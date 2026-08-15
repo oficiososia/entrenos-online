@@ -98,6 +98,7 @@ export default async function PeriodizationIndexPage({
           methodologies={methodologies}
           trainingPhases={trainingPhases}
           templatesCount={planTemplates?.length ?? 0}
+          comparableCount={rows.length}
         />
       </div>
 

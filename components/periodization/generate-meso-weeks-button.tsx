@@ -246,13 +246,17 @@ export function GenerateMesoWeeksButton({
   const hasWeeks = annotated.length > 0;
   const allFull = hasWeeks && annotated.every((w) => w.isFull);
 
-  const triggerDisabled = noMethodology || !hasWeeks || allFull;
-  const tooltipText = noMethodology
-    ? "Asigna una metodología primero"
-    : !hasWeeks
-      ? "Este mesociclo no tiene semanas"
-      : allFull
-        ? "Todas las semanas de este mesociclo están completas"
+  // Sin metodología no bloquea (mismo criterio que GenerateWeekButton y que la
+  // ruta, spec fase3 §5(d)): se genera igual, lo que no hay es doctrina contra
+  // la que medir. Lo que SÍ bloquea es no tener semanas o tenerlas todas
+  // llenas — ahí no hay nada que generar.
+  const triggerDisabled = !hasWeeks || allFull;
+  const tooltipText = !hasWeeks
+    ? "Este mesociclo no tiene semanas"
+    : allFull
+      ? "Todas las semanas de este mesociclo están completas"
+      : noMethodology
+        ? "Sin metodología: se generarán igual, pero nada las comparará con una doctrina"
         : undefined;
 
   function handleOpenChange(nextOpen: boolean) {

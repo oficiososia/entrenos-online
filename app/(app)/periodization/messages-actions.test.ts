@@ -190,6 +190,23 @@ describe("fetchThreadForAssignment", () => {
     fx.threadError = MISSING_TABLE;
     await expect(fetchThreadForAssignment(ASSIGNMENT)).resolves.toBeNull();
   });
+
+  it("error GENUINO (57014) → también null, pero SÍ se registra — límite deliberado, ver docblock", async () => {
+    // A diferencia de `fetchAthleteById`/`fetchAthletesList`/`fetchCoachRoster`
+    // (que ahora PROPAGAN un error genuino), esta función lo sigue
+    // colapsando a `null` a propósito: su único consumidor,
+    // `components/periodization/assignment-detail-sheet.tsx`, queda fuera del
+    // alcance de audit/errores-tragados-como-vacio (fichero no tocado en esa
+    // ronda). Este test fija el comportamiento ACTUAL para que un cambio
+    // futuro que lo altere sea una decisión consciente, no un efecto
+    // colateral. `fetchInboxSummary` (misma ronda) SÍ distingue, porque su
+    // consumidor (`/mensajes`) sí estaba en alcance.
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    fx.threadError = { code: "57014", message: "canceling statement due to statement timeout" };
+    await expect(fetchThreadForAssignment(ASSIGNMENT)).resolves.toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });
 
 describe("postMessageAsCoach", () => {

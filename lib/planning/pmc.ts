@@ -25,6 +25,8 @@
  *   - Initial state opcional por disciplina (atletas veteranos importados)
  */
 
+import { ALPHA_ATL, ALPHA_CTL, pasoEwma } from "./doctrina-carga"
+
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                              */
 /* -------------------------------------------------------------------------- */
@@ -65,13 +67,12 @@ export interface ComputePmcInput {
 /* Constantes EWMA                                                             */
 /* -------------------------------------------------------------------------- */
 
-/** Time constant CTL en días (Friel/Coggan). */
-const CTL_TC_DAYS = 42
-/** Time constant ATL en días. */
-const ATL_TC_DAYS = 7
-
-const ALPHA_CTL = 1 - Math.exp(-1 / CTL_TC_DAYS)
-const ALPHA_ATL = 1 - Math.exp(-1 / ATL_TC_DAYS)
+/**
+ * Alphas del EWMA: `@/lib/planning/doctrina-carga` (FUENTE ÚNICA, ver el
+ * `import` de cabecera). Aquí ya eran las correctas (exponenciales); ahora las
+ * comparte con el juez (`plan-quality-score.ts`), que usaba la aproximación
+ * lineal `1/42` y por eso puntuaba con una fórmula que ningún motor ejecuta.
+ */
 
 /** Ventana para ramp rate. */
 const RAMP_WINDOW_DAYS = 7
@@ -108,10 +109,8 @@ function validateInput(input: ComputePmcInput): void {
   }
 }
 
-/** Aplica un paso EWMA: prev + (tss - prev) * alpha. */
-function ewmaStep(prev: number, tss: number, alpha: number): number {
-  return prev + (tss - prev) * alpha
-}
+/** Aplica un paso EWMA: prev + (tss - prev) * alpha. Ver `doctrina-carga.ts`. */
+const ewmaStep = pasoEwma
 
 /* -------------------------------------------------------------------------- */
 /* Implementación                                                              */

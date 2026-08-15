@@ -181,12 +181,49 @@ export async function fetchAthleteFicha(athleteId: string): Promise<AthleteFicha
 }
 
 /**
+ * Estado de `loadEngineConstraints`. Unión discriminada A PROPÓSITO — no el
+ * booleano `available` de antes:
+ *
+ *  - `'ok'`           — lectura correcta (con o sin restricciones reales).
+ *  - `'not_deployed'` — la migración de la ficha no está aplicada en esta BD
+ *    todavía (fail-soft DELIBERADO, ver docblock de este fichero): se trata
+ *    como "sin restricciones" A PROPÓSITO. No es el bug de abajo.
+ *  - `'unknown'`      — la lectura FALLÓ por un motivo REAL (timeout 57014,
+ *    conexión, RLS mal configurada…). Esto NO es "el atleta no tiene
+ *    lesiones": es "no lo sé". Antes este caso devolvía `available: true`
+ *    con restricciones VACÍAS — indistinguible de un atleta de verdad sano,
+ *    es decir, el motor podía leer a un atleta LESIONADO como sano por un
+ *    fallo de lectura. Ver audit/errores-tragados-como-vacio (engram,
+ *    proyecto entrenos-online).
+ */
+export type EngineConstraintsStatus = "ok" | "not_deployed" | "unknown";
+
+/**
+ * Resultado de `loadEngineConstraints`. `constraints` SOLO existe en la rama
+ * `'ok'` — a propósito: un consumidor no puede leer `result.constraints` sin
+ * antes estrechar `status` (no compila leerlo a ciegas), así que un `'unknown'`
+ * no puede colarse como "sin restricciones" ni por descuido de quien lo llama.
+ */
+export type EngineConstraintsResult =
+  | { status: "ok"; constraints: EngineConstraints }
+  | { status: "not_deployed" }
+  | { status: "unknown" };
+
+/**
  * Contrato del motor (`EngineConstraints`) para un atleta. Es el punto de
  * entrada que consumirán el reparto, el scheduler y el selector en F1; en F0
  * lo usa `fillFotoGridCore` solo para AVISAR.
  *
  * Recibe el cliente por parámetro (el motor ya tiene el suyo, y así esta
  * función es testeable con el fake fluent de siempre).
+ *
+ * CONTRATO DE ERROR (el que este módulo existe para proteger): cualquier
+ * fallo REAL (no "ficha no desplegada") en CUALQUIERA de las dos consultas
+ * devuelve `status: 'unknown'` — nunca `'ok'` con datos parciales. Un atleta
+ * con lesiones reales cuya query de lesiones truena por un 57014 bajo carga
+ * NO puede leerse como "sin restricciones" solo porque su material sí se leyó
+ * bien (o viceversa): con datos incompletos, no se sabe lo suficiente para
+ * decir nada con seguridad, así que no se dice nada — se avisa "no lo sé".
  */
 export async function loadEngineConstraints(
   // El cliente de Supabase tiene un tipo enorme con generics: `any` es la
@@ -194,30 +231,40 @@ export async function loadEngineConstraints(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
   athleteId: string,
-): Promise<{ available: boolean; constraints: EngineConstraints }> {
+): Promise<EngineConstraintsResult> {
   const empty = parseRestrictions([], null);
-  if (!athleteId) return { available: true, constraints: empty };
+  if (!athleteId) return { status: "ok", constraints: empty };
 
   const [injuriesRes, athleteRes] = await Promise.all([
     supabase.from("athlete_injuries").select(INJURY_COLUMNS).eq("athlete_id", athleteId),
     supabase.from("athletes").select("equipment_profile").eq("id", athleteId).maybeSingle(),
   ]);
 
-  if (injuriesRes.error && isFichaNotDeployedError(injuriesRes.error)) {
-    return { available: false, constraints: empty };
-  }
   if (injuriesRes.error) {
+    if (isFichaNotDeployedError(injuriesRes.error)) {
+      return { status: "not_deployed" };
+    }
+    // Fallo REAL (57014, conexión…): JAMÁS "sin restricciones" — ver docblock.
     console.error("[loadEngineConstraints] injuries", injuriesRes.error);
-    return { available: true, constraints: empty };
+    return { status: "unknown" };
   }
 
-  // El material es opcional: si su columna no está desplegada, se sigue con
-  // las lesiones (que son la parte que de verdad recorta el plan).
+  // El material es opcional cuando su columna NO está desplegada: se sigue
+  // con las lesiones (que son la parte que de verdad recorta el plan). Pero
+  // un fallo REAL en el material (no "no desplegado") SÍ tumba el resultado a
+  // 'unknown' — el material también condiciona el plan (p.ej. pool_days) y
+  // perderlo en silencio es el MISMO bug con otro nombre.
   let equipment: EquipmentProfile = {};
-  if (!athleteRes.error) {
+  if (athleteRes.error) {
+    if (isFichaNotDeployedError(athleteRes.error)) {
+      // Deliberado: columna equipment_profile aún no desplegada, se sigue
+      // sin material (las lesiones, ya leídas bien, no se descartan por esto).
+    } else {
+      console.error("[loadEngineConstraints] equipment", athleteRes.error);
+      return { status: "unknown" };
+    }
+  } else {
     equipment = parseEquipmentProfile(athleteRes.data?.equipment_profile);
-  } else if (!isFichaNotDeployedError(athleteRes.error)) {
-    console.error("[loadEngineConstraints] equipment", athleteRes.error);
   }
 
   const rows = ((injuriesRes.data ?? []) as AthleteInjuryRow[]).map((r) => ({
@@ -225,5 +272,5 @@ export async function loadEngineConstraints(
     restrictions: Array.isArray(r.restrictions) ? r.restrictions : [],
   }));
 
-  return { available: true, constraints: parseRestrictions(rows, equipment) };
+  return { status: "ok", constraints: parseRestrictions(rows, equipment) };
 }

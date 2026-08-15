@@ -91,6 +91,33 @@ describe("strengthSessionsForPhase — semana de CARGA o IMPACTO no reduce", () 
   });
 });
 
+describe("strengthSessionsForPhase — opts.isMaintenancePhase (fix motores-duplicados 2026-08-11)", () => {
+  it("base + isMaintenancePhase:true → 1, NO 3 (el máximo de la tabla de base)", () => {
+    // Antes del fix: MotorPhase colapsa mantenimiento->base en phase-map.ts,
+    // así que sin esta señal explícita el caller heredaba
+    // GYM_SESSIONS_BY_PHASE.base=3 para una semana que debería llevar MENOS
+    // fuerza, no más. Efecto real verificado en seed-plan-volume-core.ts.
+    expect(strengthSessionsForPhase("base", null, { isMaintenancePhase: true })).toBe(1);
+  });
+
+  it("build/peak/taper/recovery + isMaintenancePhase:true también dan 1 (mismo suelo conservador)", () => {
+    const phases: MotorPhase[] = ["build", "peak", "race", "taper", "recovery"];
+    for (const phase of phases) {
+      expect(strengthSessionsForPhase(phase, null, { isMaintenancePhase: true })).toBe(1);
+    }
+  });
+
+  it("isMaintenancePhase:true SIGUE reduciendo -1 en semana de descarga (min 0)", () => {
+    expect(strengthSessionsForPhase("base", "REC", { isMaintenancePhase: true })).toBe(0);
+    expect(strengthSessionsForPhase("base", "AJUSTE", { isMaintenancePhase: true })).toBe(0);
+  });
+
+  it("isMaintenancePhase:false (u opts ausente) no cambia el comportamiento previo", () => {
+    expect(strengthSessionsForPhase("base", null, { isMaintenancePhase: false })).toBe(3);
+    expect(strengthSessionsForPhase("base")).toBe(3);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // La ESCALERA de fuerza — P12: progresa AL REVES que la resistencia
 // ---------------------------------------------------------------------------
@@ -281,5 +308,85 @@ describe("placeStrengthSessions — evita los dias con sesion dura", () => {
 
   it("es determinista", () => {
     expect(placeStrengthSessions(week, 3, ALL)).toEqual(placeStrengthSessions(week, 3, ALL));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// placeStrengthSessions — tope compartido de sesiones/dia (fix "fuerza apilada")
+// ---------------------------------------------------------------------------
+
+describe("placeStrengthSessions — maxSessionsPerDay: no apila sobre un dia ya en el tope si hay alternativa", () => {
+  const ALL = [1, 2, 3, 4, 5, 6, 7];
+
+  /**
+   * Semana ADVERSARIAL: los dias 1, 4 y 7 ya tienen 2 sesiones de endurance
+   * (el tope que capSessionsByDays ya aplico); 2, 3, 5 y 6 estan libres. El
+   * dia 7 es el MAS ALEJADO del dia 2 (primera eleccion), asi que el criterio
+   * de "separacion" (nº2, antes de este fix) le ganaba al de "menos carga"
+   * (nº3) y apilaba la 2ª sesion de fuerza en el dia 7 (ya a tope) en vez de
+   * en el 6 (con hueco) — exactamente el bug medido (67/271 dias con 3
+   * sesiones, "2 de catalogo + 1 de fuerza").
+   */
+  const semanaConDiasATope: StrengthPlacementDay[] = [
+    { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+    { day: 2, sessions: [] },
+    { day: 3, sessions: [] },
+    { day: 4, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+    { day: 5, sessions: [] },
+    { day: 6, sessions: [] },
+    { day: 7, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+  ];
+
+  it("CON tope: la 2ª sesion de fuerza va a un dia con hueco (6), nunca a uno ya en el tope (7)", () => {
+    const days = placeStrengthSessions(semanaConDiasATope, 2, ALL, 2);
+    expect(days).toHaveLength(2);
+    for (const d of days) expect([1, 4, 7]).not.toContain(d);
+  });
+
+  it("SIN tope (comportamiento previo, retrocompatible): la separacion SÍ puede apilar sobre un dia a tope", () => {
+    // Documenta el bug tal cual se comportaba antes del fix — mismo fixture,
+    // sin el 4º argumento: la separacion gana y elige el dia 7 (a tope) como
+    // 2ª sesion. Sirve de contraste directo con el test de arriba.
+    const days = placeStrengthSessions(semanaConDiasATope, 2, ALL);
+    expect(days).toContain(7);
+  });
+
+  it("con el tope activo, el reparto normal (dias de sobra, sin endurance) no cambia: sigue una sesion por dia", () => {
+    // Regresion: pasar maxSessionsPerDay no debe alterar el caso feliz de
+    // siempre (criterio de separacion ya existente) — solo debe entrar en
+    // juego cuando de verdad hay un dia en el tope.
+    const semanaVacia: StrengthPlacementDay[] = [];
+    const days = placeStrengthSessions(semanaVacia, 3, [1, 2, 3, 4], 1);
+    expect(days).toHaveLength(3);
+    expect(new Set(days).size).toBe(3);
+  });
+
+  it("cuando TODOS los dias disponibles ya estan en el tope, sigue colocando la sesion (nunca la deja sin sitio)", () => {
+    const ambosATope: StrengthPlacementDay[] = [
+      { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+      { day: 2, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+    ];
+    const days = placeStrengthSessions(ambosATope, 2, [1, 2], 2);
+    // El volumen NUNCA se reduce en silencio: las 2 sesiones se colocan
+    // igual, aunque eso signifique superar el tope (la semana esta
+    // genuinamente saturada — degradacion honesta, no un dato perdido).
+    expect(days).toHaveLength(2);
+  });
+
+  it("maxSessionsPerDay <= 0, null o undefined se comporta como SIN tope", () => {
+    const conNull = placeStrengthSessions(semanaConDiasATope, 2, ALL, null);
+    const conCero = placeStrengthSessions(semanaConDiasATope, 2, ALL, 0);
+    const sinArg = placeStrengthSessions(semanaConDiasATope, 2, ALL);
+    expect(conNull).toEqual(sinArg);
+    expect(conCero).toEqual(sinArg);
+  });
+
+  it("sigue evitando los dias duros incluso con tope activo (el criterio 1 no cede ante el tope)", () => {
+    const semanaDuraConHueco: StrengthPlacementDay[] = [
+      { day: 1, sessions: [{ zone: "Z4" }] }, // duro, con hueco bajo el tope
+      { day: 2, sessions: [] }, // blando, con hueco
+    ];
+    const days = placeStrengthSessions(semanaDuraConHueco, 1, [1, 2], 2);
+    expect(days).toEqual([2]);
   });
 });

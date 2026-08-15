@@ -11,25 +11,27 @@ import { Label } from "@/components/ui/label";
 import { signIn } from "@/app/(auth)/login/actions";
 
 export function LoginForm() {
-  const [isPending, startTransition] = React.useTransition();
-  const [error, setError] = React.useState<string | null>(null);
+  // `action={formAction}` (en vez de `onSubmit` + `preventDefault`) es lo que
+  // hace que el <form> siempre envie por POST, incluso si el usuario pulsa
+  // "Entrar" antes de que React termine de hidratar: Next.js incrusta la
+  // referencia al Server Action en el propio HTML servido, asi que el envio
+  // nativo del navegador (el que ocurre pre-hidratacion) ya sabe hacer POST
+  // en vez de caer al GET por defecto. Con `onSubmit`, ese envio nativo
+  // ocurria ANTES de que el handler existiera — de ahi que email/password
+  // acabasen en la query string (`/login?email=...&password=...`).
+  const [state, formAction, isPending] = React.useActionState(
+    signIn,
+    undefined,
+  );
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    setError(null);
-
-    startTransition(async () => {
-      const result = await signIn(formData);
-      if (result?.error) {
-        setError(result.error);
-        toast.error(result.error);
-      }
-    });
-  }
+  React.useEffect(() => {
+    if (state?.error) {
+      toast.error(state.error);
+    }
+  }, [state]);
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+    <form action={formAction} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">Email</Label>
         <Input
@@ -39,8 +41,8 @@ export function LoginForm() {
           autoComplete="email"
           required
           disabled={isPending}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "login-error" : undefined}
+          aria-invalid={state?.error ? true : undefined}
+          aria-describedby={state?.error ? "login-error" : undefined}
         />
       </div>
 
@@ -62,18 +64,18 @@ export function LoginForm() {
           required
           minLength={6}
           disabled={isPending}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "login-error" : undefined}
+          aria-invalid={state?.error ? true : undefined}
+          aria-describedby={state?.error ? "login-error" : undefined}
         />
       </div>
 
-      {error ? (
+      {state?.error ? (
         <p
           id="login-error"
           role="alert"
           className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
         >
-          {error}
+          {state.error}
         </p>
       ) : null}
 

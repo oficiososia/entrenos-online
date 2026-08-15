@@ -182,7 +182,7 @@ describe("generate_workout_alternative", () => {
     expect(insert.table).toBe("workouts");
     expect(insert.values.variation_index).toBeNull();
     expect(insert.values.parent_workout_id).toBe(51);
-    expect(insert.values.source).toBe("llm_variation");
+    expect(insert.values.source).toBe("machine_generated");
     expect(insert.values.block_id).toBe(80);
     // "Siempre medido antes de guardarse": el patch de métricas viaja en el INSERT.
     expect(insert.values).toHaveProperty("metrics_computed_at");

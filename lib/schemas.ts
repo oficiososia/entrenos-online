@@ -127,44 +127,6 @@ export type WorkoutUpdateInput = z.infer<typeof workoutUpdateSchema>;
 /* Warmup / Cooldown — sesión de 1 segmento creada desde /library             */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Input para crear un "calentamiento" o "vuelta a la calma" personalizados
- * desde el dialog de /library. Se materializa como `workout_sessions`
- * (kind='session', owner = auth.uid()) con un único `session_segments` de
- * `segment_kind = warmup|cooldown`.
- */
-export const warmupCooldownInsertSchema = z.object({
-  disciplineId: z
-    .number({ message: "Selecciona una disciplina" })
-    .int()
-    .positive("Selecciona una disciplina"),
-  segmentKind: z.enum(["warmup", "cooldown"], {
-    message: "Tipo no válido",
-  }),
-  name: z
-    .string()
-    .trim()
-    .min(1, "El nombre es obligatorio")
-    .max(120, "El nombre es demasiado largo"),
-  description: z
-    .string()
-    .trim()
-    .min(1, "La descripción no puede estar vacía")
-    .max(4000, "La descripción es demasiado larga"),
-  duration_seconds: positiveIntOrNull,
-  volume_meters: positiveIntOrNull,
-  notes: optionalTrimmedStringOrNull,
-  /** Referencia opcional a la plantilla del sistema usada como base. */
-  template_id: z
-    .union([z.string().uuid("Plantilla no válida"), z.null()])
-    .optional()
-    .transform((v) => (v === undefined ? null : v)),
-});
-
-export type WarmupCooldownInsertInput = z.infer<
-  typeof warmupCooldownInsertSchema
->;
-
 /* -------------------------------------------------------------------------- */
 /* Athletes                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -719,25 +681,6 @@ const phaseCode = z.enum([
   "mantenimiento",
 ]);
 
-// Tipo de evento de la periodización.
-const eventTypeSchema = z
-  .preprocess(
-    (v) => {
-      if (v === "" || v === null || v === undefined) return null;
-      return v;
-    },
-    z.enum(["sprint", "olimpico", "medio", "iron", "otro"]).nullable().optional(),
-  );
-
-const optionalDateOnly = z.preprocess(
-  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha no válida (YYYY-MM-DD)")
-    .nullable()
-    .optional(),
-);
-
 /* --- Evento objetivo declarado EN EL BORRADOR de creación ------------------ */
 //
 // Códigos de `athlete_goal_events.sport` / `.distance`. El tipo canónico vive en
@@ -813,6 +756,17 @@ export const periodizationCreateSchema = z.object({
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  /**
+   * Preferencias/restricciones en lenguaje natural — DISTINTO de `notes`.
+   * `preferences_text` es lo que alimenta LITERALMENTE el prompt del copiloto
+   * que diseña el plan (lib/ai/periodization-draft-prompt.ts, confirmedLines);
+   * `notes` es memoria libre del coach que la IA nunca lee. Antes de la
+   * columna `periodizations.preferences_text` (migración
+   * 20260809130000_periodization_preferences_text.sql) ambas se concatenaban
+   * en `notes` y la distinción se perdía. Opcional: quien no lo mande se
+   * comporta igual que antes (columna null).
+   */
+  preferences_text: optionalString,
   methodology_id: z
     .string()
     .uuid()
@@ -853,6 +807,8 @@ export const periodizationUpdateSchema = z.object({
   start_date: dateOnly,
   end_date: dateOnly,
   notes: optionalString,
+  /** Ver el docblock gemelo en periodizationCreateSchema — misma distinción notes/preferences_text. */
+  preferences_text: optionalString,
   methodology_id: z
     .preprocess(
       (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),

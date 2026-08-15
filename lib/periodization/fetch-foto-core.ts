@@ -56,6 +56,22 @@ export type PeriodizationFoto = {
     week_start: string;
     mesocycle_id: string;
     mesocycle_label: string;
+    /**
+     * `mesocycles.coach_block_objective` — LA fuente única de "Objetivo del
+     * bloque" (fusión, ver mesocycle-mode-actions.ts/mesocycle-bar.tsx).
+     * Redundante por semana (mismo criterio que `mesocycle_id`/
+     * `mesocycle_label`, ya redundantes): así la Foto pinta el objetivo en el
+     * primer microciclo de cada bloque con un colSpan, sin una consulta ni un
+     * agrupamiento aparte. `null` = el coach no ha escrito objetivo para este
+     * bloque todavía — la Foto NUNCA debe rellenar este hueco con la
+     * sugerencia de plantilla por fase (NOTE_BY_PHASE): esa sugerencia es un
+     * affordance de EDICIÓN en mesocycle-bar.tsx/mesocycle-mode-panel.tsx,
+     * nunca un dato — pintarla aquí (una vista de lectura/revisión) sería
+     * atribuirle al coach un texto que no escribió. Opcional para no romper
+     * fixtures de test que construyen `PeriodizationFoto["weeks"]` a mano sin
+     * este campo (mismo motivo que `plan_volume_computed_by_discipline`).
+     */
+    coach_block_objective?: string | null;
     phase_code: string | null;
     phase_label: string | null;
     /**
@@ -193,7 +209,48 @@ export type PeriodizationFoto = {
   }>;
   disciplines: Array<{ id: number; code: string; name: string; order_index: number }>;
   zones: Array<{ id: number; code: string; order_index: number }>;
+  /**
+   * Bugfix (Foto vacía por timeout silencioso, plan 00d6cfc5 "Ironman Vitoria
+   * 2027" — 4 bloques/38 semanas/214 asignaciones en BD, pantalla vacía):
+   * labels de las consultas SECUNDARIAS (fase de enriquecimiento sobre Q1 —
+   * fases/disciplinas/zonas/eventos/volumen/distribución de zona/tests/
+   * targets de zona/asignaciones) que FALLARON al construir esta foto, p.ej.
+   * 57014 por statement_timeout bajo carga concurrente (confirmado contra los
+   * logs de Postgres del proyecto: la RLS de estas tablas usa
+   * `fn_microcycle_managed_by_coach`/`fn_microcycle_owned_by_athlete`, SQL
+   * SECURITY DEFINER con `SET search_path` — eso IMPIDE que Postgres inlinee
+   * la función, así que la paga como llamada opaca UNA VEZ POR FILA; medido
+   * directamente contra este plan: ~1.4s solo para filtrar por RLS las 214
+   * filas de `workout_assignments`, aislado y sin contar los joins reales de
+   * la consulta ni la concurrencia de producción).
+   *
+   * Vacío = todas las consultas fueron bien. Cuando NO está vacío, los campos
+   * derivados de esas fuentes (zone_distribution, zone_targets,
+   * plan_volume_by_discipline, tss_real/eco_real, competition, test,
+   * phase_label si "phases" falló) pueden estar INCOMPLETOS aunque `weeks`
+   * los muestre vacíos: no es "no hay dato", es "no se pudo leer". La UI
+   * (periodization-foto.tsx) usa esto para pintar un aviso explícito y marcar
+   * las filas afectadas como "no disponible" — nunca como cero/vacío en
+   * silencio ("0%" y "no lo sé" no son lo mismo).
+   */
+  data_issues?: FotoDataIssue[];
 };
+
+/** Ver `PeriodizationFoto.data_issues`. */
+export interface FotoDataIssue {
+  query:
+    | "phases"
+    | "disciplines"
+    | "zones"
+    | "events"
+    | "plan_volume"
+    | "zone_dist"
+    | "tests"
+    | "zone_targets"
+    | "assignments";
+  /** Mensaje crudo de Postgres/PostgREST (para logging/soporte; la UI lo resume con un label en español). */
+  message: string;
+}
 
 /**
  * Maps a `training_phases.code` to its Excel-style Spanish row label.
@@ -219,10 +276,62 @@ export interface SupabaseLike {
   from: (table: string) => any;
 }
 
+/**
+ * Falla real de Postgres/PostgREST (57014 timeout, conexión...) en una
+ * consulta FUNDACIONAL (Q1: existe el plan y cuál es su esqueleto de
+ * semanas). Se PROPAGA en vez de devolver `null` — `null` aquí significa "el
+ * plan no existe", y `app/(app)/periodization/[id]/page.tsx` lo pinta
+ * literalmente como "Aún no hay foto. Usa Rellenar foto." (mentira para un
+ * plan con 214 asignaciones cuya única culpa fue que la consulta tardó
+ * demasiado bajo carga concurrente). Mismo criterio EXACTO que
+ * `throwOnQueryError` en `lib/periodization/queries.ts`
+ * (`fetchPeriodizationById`, bugfix hermano del mismo día — mismo síntoma,
+ * misma familia de RLS): cero filas SÍ es "no existe" (`.maybeSingle()` lo
+ * distingue de un error: `data: null, error: null`); un ERROR nunca lo es.
+ * Al no capturarse, la excepción sube por `fetch-foto.ts` hasta el
+ * `Promise.all` de la página y cae en `app/(app)/error.tsx` (ya existe,
+ * mensaje honesto + botón "Reintentar").
+ */
+function throwOnFotoQueryError(
+  context: string,
+  periodizationId: string,
+  error: unknown,
+): void {
+  if (!error) return;
+  console.error(`[fetchPeriodizationFoto] ${context}`, error);
+  const e = error as { message?: string; code?: string };
+  throw new Error(
+    `[fetchPeriodizationFoto] ${context} (periodización ${periodizationId}): ${e.message ?? String(error)} (código ${e.code ?? "?"})`,
+  );
+}
+
 export async function fetchPeriodizationFotoWithClient(
   supabase: SupabaseLike,
   periodizationId: string,
 ): Promise<PeriodizationFoto | null> {
+  // ------------------------------------------------------------------------
+  // Q1a/Q1b/Q1c — periodización+atleta / mesociclos / microciclos, en TRES
+  // consultas PLANAS en vez del embed anidado de 3 niveles que había aquí
+  // antes (`periodizations -> mesocycles -> microcycles`). Ese embed obligaba
+  // a PostgREST a resolver, DENTRO de una sola sentencia, la RLS EXISTS
+  // correlacionada de `mesocycles_owner` Y `microcycles_owner` anidada — el
+  // MISMO "planner expande políticas en cascada" ya diagnosticado y separado
+  // en `fetchPeriodizationById` (lib/periodization/queries.ts, bugfix hermano
+  // del mismo día: 57014 con `statement_timeout=8s` del rol `authenticated`
+  // bajo carga concurrente — confirmado en los logs de Postgres del proyecto,
+  // decenas de "canceling statement due to statement timeout" en ~15 min).
+  // Aquí se replica la MISMA separación en 3 sentencias, cada una filtrando
+  // por columna indexada (verificado vía Supabase MCP — `mesocycles_periodization_idx`
+  // en `mesocycles(periodization_id, order_index)` y `microcycles_meso_idx`
+  // en `microcycles(mesocycle_id, week_start)` YA EXISTEN, no hace falta
+  // migración):
+  //   Q1a — periodizations.eq(id) + athletes!inner (igual que antes, sin el
+  //         embed de mesociclos/microciclos).
+  //   Q1b — mesocycles.eq(periodization_id) → mesocycles_periodization_idx.
+  //   Q1c — microcycles.in(mesocycle_id)    → microcycles_meso_idx.
+  // Q1c depende de los ids que devuelve Q1b, así que no puede entrar en el
+  // mismo Promise.all que Q1a/Q1b (mismo motivo que fetchPeriodizationById).
+  // ------------------------------------------------------------------------
   const { data: periodData, error: pErr } = await supabase
     .from("periodizations")
     .select(
@@ -233,20 +342,13 @@ export async function fetchPeriodizationFotoWithClient(
         id, first_name, last_name, weekly_hours_target,
         min_weekly_hours, max_weekly_hours, current_fitness_level,
         recovery_cycle_weeks, current_ctl
-      ),
-      mesocycles (
-        id, phase_id, start_date, end_date, order_index,
-        microcycles ( id, week_start, target_tss, notes, microcycle_type )
       )
       `,
     )
     .eq("id", periodizationId)
     .maybeSingle();
 
-  if (pErr) {
-    console.error("[fetchPeriodizationFoto] Q1", pErr);
-    return null;
-  }
+  throwOnFotoQueryError("Q1a (periodización + atleta)", periodizationId, pErr);
   if (!periodData) return null;
 
   interface RawPeriodization {
@@ -274,6 +376,7 @@ export async function fetchPeriodizationFotoWithClient(
       start_date: string;
       end_date: string;
       order_index: number;
+      coach_block_objective: string | null;
       microcycles: Array<{
         id: string;
         week_start: string;
@@ -283,7 +386,69 @@ export async function fetchPeriodizationFotoWithClient(
       }>;
     }>;
   }
-  const raw = periodData as unknown as RawPeriodization;
+  const raw0 = periodData as unknown as Omit<RawPeriodization, "mesocycles">;
+  if (!raw0.athletes) return null;
+
+  interface RawMesocycleRow {
+    id: string;
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    order_index: number;
+    coach_block_objective: string | null;
+  }
+  const { data: mesoData, error: mesoErr } = await supabase
+    .from("mesocycles")
+    .select("id, phase_id, start_date, end_date, order_index, coach_block_objective")
+    .eq("periodization_id", periodizationId)
+    .order("order_index", { ascending: true });
+  throwOnFotoQueryError("Q1b (mesociclos)", periodizationId, mesoErr);
+  const rawMesoFlat = (mesoData ?? []) as unknown as RawMesocycleRow[];
+  const mesocycleIds = rawMesoFlat.map((m) => m.id);
+
+  interface RawMicrocycleRow {
+    id: string;
+    mesocycle_id: string;
+    week_start: string;
+    target_tss: number | null;
+    notes: string | null;
+    microcycle_type: string | null;
+  }
+  let rawMicroFlat: RawMicrocycleRow[] = [];
+  if (mesocycleIds.length > 0) {
+    const { data: microData, error: microErr } = await supabase
+      .from("microcycles")
+      .select("id, mesocycle_id, week_start, target_tss, notes, microcycle_type")
+      .in("mesocycle_id", mesocycleIds)
+      .order("week_start", { ascending: true });
+    throwOnFotoQueryError("Q1c (microciclos)", periodizationId, microErr);
+    rawMicroFlat = (microData ?? []) as unknown as RawMicrocycleRow[];
+  }
+
+  const microsByMeso = new Map<string, RawMicrocycleRow[]>();
+  for (const mc of rawMicroFlat) {
+    const arr = microsByMeso.get(mc.mesocycle_id);
+    if (arr) arr.push(mc);
+    else microsByMeso.set(mc.mesocycle_id, [mc]);
+  }
+
+  const raw: RawPeriodization = {
+    ...raw0,
+    mesocycles: rawMesoFlat.map((m) => ({
+      ...m,
+      microcycles: (microsByMeso.get(m.id) ?? []).map((mc) => ({
+        id: mc.id,
+        week_start: mc.week_start,
+        target_tss: mc.target_tss,
+        notes: mc.notes,
+        microcycle_type: mc.microcycle_type,
+      })),
+    })),
+  };
+  // Redundante en runtime (ya comprobado sobre `raw0` arriba) pero necesario
+  // para que TS estreche `raw.athletes` a no-nulo en el resto de la función:
+  // el spread `{ ...raw0, mesocycles: [...] }` no propaga el narrowing de
+  // `raw0.athletes` a la variable nueva `raw` anotada como `RawPeriodization`.
   if (!raw.athletes) return null;
 
   const allMicrocycleIds = raw.mesocycles.flatMap((m) =>
@@ -379,8 +544,24 @@ export async function fetchPeriodizationFotoWithClient(
       : Promise.resolve({ data: [], error: null }),
   ]);
 
-  // Surface sub-query failures (e.g. the authenticated role's statement_timeout)
-  // instead of silently rendering a foto with missing volume/zone data.
+  // Bugfix (Foto vacía por timeout silencioso): antes esto SOLO registraba el
+  // error en consola y seguía — el resto de la función continuaba con
+  // `.data ?? []`, así que una consulta CAÍDA (57014 bajo carga concurrente:
+  // ver el comentario de `fn_microcycle_managed_by_coach`/
+  // `fn_microcycle_owned_by_athlete` más abajo, y `PeriodizationFoto.data_issues`)
+  // se pintaba EXACTAMENTE igual que "no hay datos" — el coach veía "0
+  // sesiones"/"sin planear" cuando la verdad era "no se pudo leer".
+  //
+  // Ahora se COLECTA en `dataIssues` (expuesto como `data_issues` en el
+  // objeto devuelto) para que `PeriodizationFotoView` pinte un aviso
+  // explícito y marque las filas afectadas como "no disponible" en vez de
+  // vacío/cero. Deliberado: a diferencia de Q1 (arriba, que SÍ propaga/aborta
+  // — sin ella no hay ni siquiera el esqueleto de semanas que pintar), aquí
+  // NO se aborta la función entera: el resto de dimensiones que SÍ llegaron
+  // siguen siendo información real y útil (caso mixto: 8 de 9 consultas bien,
+  // 1 falla) — la foto sigue siendo la MEJOR foto posible con lo que se pudo
+  // leer, marcando con honestidad lo que no se pudo.
+  const dataIssues: FotoDataIssue[] = [];
   for (const [label, r] of [
     ["phases", phasesResult],
     ["disciplines", disciplinesResult],
@@ -393,7 +574,14 @@ export async function fetchPeriodizationFotoWithClient(
     ["assignments", assignmentsResult],
   ] as const) {
     const err = (r as { error?: unknown }).error;
-    if (err) console.error(`[fetchPeriodizationFoto] ${label}`, err);
+    if (err) {
+      console.error(`[fetchPeriodizationFoto] ${label}`, err);
+      const e = err as { message?: string; code?: string };
+      dataIssues.push({
+        query: label,
+        message: `${e.message ?? String(err)}${e.code ? ` (código ${e.code})` : ""}`,
+      });
+    }
   }
 
   interface PhaseRow {
@@ -823,6 +1011,7 @@ export async function fetchPeriodizationFotoWithClient(
         week_start: mc.week_start,
         mesocycle_id: m.id,
         mesocycle_label: mesoLabel,
+        coach_block_objective: m.coach_block_objective ?? null,
         phase_code: phase?.code ?? null,
         phase_label: mapPhaseCodeToLabel(phase?.code ?? null),
         microcycle_type: mc.microcycle_type ?? derivedTypeByMicro.get(mc.id) ?? null,
@@ -957,5 +1146,6 @@ export async function fetchPeriodizationFotoWithClient(
     weeks,
     disciplines,
     zones,
+    data_issues: dataIssues,
   };
 }

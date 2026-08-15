@@ -75,11 +75,6 @@ test.describe("Methodology @auth-required @flow", () => {
     // Open the methodology dropdown
     await methodologySelect.click();
 
-    // The SelectContent should appear with all 6 methodologies + "Sin metodología"
-    const selectContent = page.locator('[role="listbox"]').or(
-      page.locator('[data-radix-select-content]'),
-    );
-
     // Wait for at least one methodology item
     await expect(
       page.getByRole("option", { name: /polarizada|umbral|pirámide|friel|issurin|matveyev/i }).first(),

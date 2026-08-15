@@ -292,12 +292,20 @@ describe("GenerateMesoWeeksButton", () => {
     mockFetch.mockReset();
   });
 
-  it("disables the trigger when there is no methodology", () => {
+  /**
+   * Este test afirmaba lo contrario ("disables the trigger when there is no
+   * methodology"): congelaba la mitad de UI de la prohibición que la ruta
+   * devolvía como 400 `methodology_required`. Sin metodología SE GENERA IGUAL
+   * (spec fase3 §5(d)); lo que desaparece es el juez, y el tooltip lo dice.
+   * Lo que sí sigue bloqueando es no tener semanas o tenerlas todas llenas
+   * (los dos tests de abajo) — ahí no hay nada que generar.
+   */
+  it("sin metodología deja el disparador USABLE (lo que falta es el juez, no la semana)", () => {
     render(<GenerateMesoWeeksButton weeks={WEEKS} methodologyId={null} />);
     const btn = screen.getByRole("button", {
       name: /Generar semanas del mesociclo con IA/i,
     });
-    expect(btn).toHaveProperty("disabled", true);
+    expect(btn).toHaveProperty("disabled", false);
   });
 
   it("disables the trigger when every week is already full", () => {

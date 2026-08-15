@@ -284,13 +284,21 @@ export async function seedDayPreferencesFromCoachPattern(
   input: { periodizationId: string; planDisciplines: readonly string[] },
 ): Promise<{ seeded: number }> {
   try {
-    const coachDefaults = await fetchCoachWeekPattern(supabase);
+    // fetchCoachWeekPattern (tabla `coach_week_pattern`) y fetchDayPreferences
+    // (tabla `periodization_day_preferences`) leen tablas DISTINTAS y ninguna
+    // necesita el resultado de la otra — antes iban en serie sin motivo real.
+    // Se disparan a la vez (antes: 2 de las hasta 4 consultas de esta función
+    // en serie). Si coachDefaults sale vacío, el resultado de `existing` se
+    // tira sin usar — un SELECT barato de más, aceptable a cambio de no
+    // bloquear el camino común (coach CON default, que sí sigue hasta el
+    // final). fetchDayPreferences devuelve [] ante error, incluida la tabla
+    // destino ausente — en ese caso el upsert de abajo fallará con 42P01 y
+    // saldrá por el warn, sin romper nada.
+    const [coachDefaults, existing] = await Promise.all([
+      fetchCoachWeekPattern(supabase),
+      fetchDayPreferences(supabase, input.periodizationId),
+    ]);
     if (!coachDefaults || coachDefaults.length === 0) return { seeded: 0 };
-
-    // Pines ya presentes en el plan (fetchDayPreferences devuelve [] ante
-    // error, incluida la tabla destino ausente — en ese caso el upsert de
-    // abajo fallará con 42P01 y saldrá por el warn, sin romper nada).
-    const existing = await fetchDayPreferences(supabase, input.periodizationId);
 
     const toSeed = mergeDefaultsIntoPlan({
       coachDefaults,

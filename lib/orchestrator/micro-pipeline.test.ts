@@ -41,9 +41,7 @@ vi.mock("@/lib/orchestrator/db-helpers", async (importOriginal) => {
 })
 
 import { runMicroPipeline } from "./micro-pipeline"
-import { OrchestrateError } from "./db-helpers"
 import { callOrchestrateLLM } from "./llm-caller"
-import { fetchSuggestedWorkouts } from "@/lib/periodization/queries"
 import { callMicroCommit } from "./db-helpers"
 
 // ---------------------------------------------------------------------------

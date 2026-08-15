@@ -24,7 +24,19 @@ import {
 } from "@/lib/messages/queries";
 import { buildInbox, type InboxEntry } from "@/lib/messages/types";
 
-export async function fetchInbox(): Promise<InboxEntry[]> {
+export interface InboxResult {
+  entries: InboxEntry[];
+  /**
+   * `true` = `fetchInboxSummary` falló por un motivo REAL (no "RPC/tabla
+   * aún no desplegada") — ver `InboxSummaryResult` en lib/messages/queries.ts.
+   * El roster SIGUE viniendo de una lectura aparte (`fetchCoachAthleteOptions`)
+   * y se pinta igual: lo que puede faltar es "quién ha hablado y cuánto queda
+   * sin leer", no la lista de atletas.
+   */
+  summaryReadError: boolean;
+}
+
+export async function fetchInbox(): Promise<InboxResult> {
   const user = await requireUser();
   const supabase = await createClient();
 
@@ -42,12 +54,13 @@ export async function fetchInbox(): Promise<InboxEntry[]> {
     ),
   ]);
 
-  return buildInbox(
-    summary,
+  const entries = buildInbox(
+    summary.rows,
     roster.map((a) => ({
       id: a.id,
       name: a.name,
       hasAccount: withAccount.has(a.id),
     })),
   );
+  return { entries, summaryReadError: summary.readError };
 }

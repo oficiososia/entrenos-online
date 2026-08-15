@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildLibraryContextSection,
+  type LibraryCellContext,
   type LibraryChatContext,
 } from "@/lib/ai/library-context";
 
@@ -140,6 +141,80 @@ describe("buildLibraryContextSection — entreno en conversación", () => {
     // El entreno en conversación va ANTES: es el referente de "esto".
     expect(out.indexOf("ENTRENO EN CONVERSACIÓN")).toBeLessThan(
       out.indexOf("MEJORARLO"),
+    );
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Celda abierta (/library/celda/[disc]/[zone]/[obj])                          */
+/* -------------------------------------------------------------------------- */
+
+const cell: LibraryCellContext = {
+  discipline: "natacion",
+  zone: "Z4",
+  objectiveCode: "desarrollo_activar",
+  objectiveName: "Activar y recuperar",
+  name: "Series de activación",
+  levels: [
+    { level: 1, text: null, rungCount: 0 },
+    { level: 10, text: '16x100 Z4 r=15"', rungCount: 5, workoutId: 555 },
+  ],
+};
+
+describe("buildLibraryContextSection — celda abierta (cell)", () => {
+  it("lleva coordenada, nombre y los niveles (con vacíos) al prompt", () => {
+    const out = buildLibraryContextSection({ ...base, cell });
+
+    expect(out).toContain("CELDA ABIERTA");
+    expect(out).toContain("natación");
+    expect(out).toContain("Z4");
+    expect(out).toContain("Activar y recuperar (code: desarrollo_activar)");
+    expect(out).toContain("Series de activación");
+    expect(out).toContain("N1: vacío");
+    expect(out).toContain('N10: «16x100 Z4 r=15"» (5 peldaños) [workout_id=555]');
+  });
+
+  it("dice que use el workout_id de la celda sin inventarlo, y que asuma N10 si no da el nivel", () => {
+    const out = buildLibraryContextSection({ ...base, cell });
+    expect(out).toContain("nunca lo inventes");
+    expect(out).toContain("asume N10");
+  });
+
+  it("ignora una celda sin niveles parseables", () => {
+    const out = buildLibraryContextSection({ ...base, cell: { ...cell, levels: [] } });
+    expect(out).not.toContain("CELDA ABIERTA");
+  });
+
+  it("ignora una celda con disciplina, zona u objectiveCode inválidos (viene del cliente)", () => {
+    expect(
+      buildLibraryContextSection({ ...base, cell: { ...cell, discipline: "esqui" } }),
+    ).not.toContain("CELDA ABIERTA");
+    expect(
+      buildLibraryContextSection({ ...base, cell: { ...cell, zone: "" } }),
+    ).not.toContain("CELDA ABIERTA");
+    expect(
+      buildLibraryContextSection({ ...base, cell: { ...cell, objectiveCode: "" } }),
+    ).not.toContain("CELDA ABIERTA");
+  });
+
+  it("descarta niveles fuera de rango (1..10) pero conserva los válidos", () => {
+    const out = buildLibraryContextSection({
+      ...base,
+      cell: {
+        ...cell,
+        levels: [...cell.levels, { level: 11, text: "no debería salir", rungCount: 1 }],
+      },
+    });
+    expect(out).toContain("CELDA ABIERTA");
+    expect(out).not.toContain("no debería salir");
+  });
+
+  it("va ANTES que el entreno en conversación (about) cuando ambos están presentes", () => {
+    const out = buildLibraryContextSection({ ...base, cell, about });
+    expect(out).toContain("CELDA ABIERTA");
+    expect(out).toContain("ENTRENO EN CONVERSACIÓN");
+    expect(out.indexOf("CELDA ABIERTA")).toBeLessThan(
+      out.indexOf("ENTRENO EN CONVERSACIÓN"),
     );
   });
 });

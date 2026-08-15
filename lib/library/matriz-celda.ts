@@ -1,0 +1,634 @@
+/**
+ * LA MATRIZ DE UNA CELDA, VISTA DESDE EL CATÁLOGO — el puente que faltaba.
+ *
+ * ── Por qué existe este fichero ─────────────────────────────────────────────
+ * `lib/workouts/cell-matrix.ts` construye el esqueleto de una matriz y
+ * `lib/workouts/composition.ts` sabe leer la forma de un entreno suyo. Los dos
+ * están escritos, medidos y con test… y el 2026-08-15 **ninguno de los dos tenía
+ * un solo llamante fuera de `scripts/eval/` y sus propios tests**. Es el fallo
+ * que este repositorio repite: una regla que se calcula, se documenta y no la
+ * ejecuta nadie desde el producto.
+ *
+ * Este módulo es la puerta. Coge lo que el catálogo YA tiene —los peldaños de
+ * una celda, con su texto y su estructura guardada— y devuelve la matriz que le
+ * corresponde, lista para pintar. No escribe nada, no llama al LLM y no tiene
+ * dependencias de red: todo lo que hace es aritmética sobre entrenos suyos.
+ *
+ * ── LOS PARÁMETROS SALEN DE SUS ENTRENOS, NO DE AQUÍ ────────────────────────
+ * `buildCellMatrixSkeleton` necesita cuatro números que son DOCTRINA: el grano
+ * de la pieza (`quantum`), la pieza más corta que sigue estando en la zona
+ * (`minPiece`), el tramo continuo más largo admisible (`maxPiece`) y el tope de
+ * repeticiones. Los scripts de eval los escribían a mano —`minPiece: 100` para
+ * Z3, `50` para Z4, `maxPiece: 800`— con un comentario justificándolos. Eso es
+ * exactamente lo que él ha prohibido: los parámetros de doctrina los calibra él.
+ *
+ * Aquí no se elige ninguno: **se MIDEN de sus propios peldaños en esa misma
+ * celda**, que es el único sitio donde su criterio ya está escrito. La pieza más
+ * corta que él escribe en natación·Z4 es su piso; la más larga, su techo. Y cada
+ * número viaja con su `procedencia` para que la pantalla pueda decir de dónde
+ * salió: un parámetro sin procedencia es un número inventado con buena letra.
+ *
+ * Queda declarado lo que NO se consulta: la tabla `CONTINUOUS_CAP` de
+ * `lib/ai/rung-generator.ts` tiene el tope continuo por zona salido de su
+ * doctrina, pero su lector (`continuousCapFor`) no está exportado. Cuando lo
+ * esté, ese tope debería competir con el medido y ganar el más estricto. Hoy se
+ * dice en un aviso en vez de fingir que se aplica.
+ *
+ * ── LA COMPROBACIÓN QUE DE VERDAD IMPORTA ───────────────────────────────────
+ * `semillaEnLaMatriz` responde a una pregunta que hasta ahora nadie hacía:
+ * ¿cabe SU entreno en la rejilla que se ha construido para él? Cuando se probó
+ * a mano (2026-08-14, dos entrenos suyos de 1800 m) la respuesta fue que no en
+ * los dos casos. Una matriz que no contiene su semilla no es la matriz de esa
+ * celda: es otra celda con el mismo volumen. Por eso el resultado lo dice
+ * siempre, y en la pantalla se ve.
+ */
+
+import {
+  DEFAULT_MAX_REPS,
+  STEP_RATIO_BY_LEVEL,
+  VOLUME_TOLERANCE,
+  buildCellMatrixSkeleton,
+  sameContinuity,
+  stepRatioForLevel,
+  volumeSteps,
+  type CellMatrixSkeleton,
+  type StepRatioByLevel,
+  type StepVolume,
+} from "@/lib/workouts/cell-matrix";
+import { DEFAULT_POOL_LENGTH_M } from "@/lib/ai/rung-generator";
+import { readComposition } from "@/lib/workouts/composition";
+import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
+import { measureHardness } from "@/lib/workouts/hardness";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+
+/* ========================================================================== */
+/* Entradas y salidas                                                         */
+/* ========================================================================== */
+
+/** Un peldaño del catálogo, tal como sale de `workouts`. */
+export interface PeldanoDeCelda {
+  /** `workouts.id`. */
+  id: number;
+  /** `workouts.description` — su notación. */
+  texto: string;
+  /** `workouts.structure` tal cual viene de la base (jsonb, puede ser nulo). */
+  structure: unknown;
+}
+
+/**
+ * Un número de doctrina CON de dónde sale. La procedencia no es cosmética: es
+ * lo que la pantalla enseña para que él pueda contradecirla.
+ */
+export interface ValorConProcedencia<T> {
+  valor: T;
+  procedencia: string;
+}
+
+export interface ParametrosDeMatriz {
+  /** Grano de la pieza. En natación, la piscina. */
+  quantum: ValorConProcedencia<number>;
+  /** Pieza más corta admitida. */
+  minPiece: ValorConProcedencia<number>;
+  /** Tramo continuo más largo admitido. */
+  maxPiece: ValorConProcedencia<number>;
+  /** Doctrina §2.2: menos de 30 repeticiones. */
+  maxReps: ValorConProcedencia<number>;
+  /** Cuánto sube el volumen de una columna a la siguiente, en tanto por uno. */
+  escalon: ValorConProcedencia<number>;
+}
+
+export interface MedidaDeSemilla {
+  workoutId: number;
+  texto: string;
+  /** Volumen en zona, en `unidad`. Es la columna base de la matriz. */
+  volumen: number;
+  unidad: "m" | "s";
+  /** La coordenada de FILA de este entreno (1 / piezas efectivas). */
+  continuidad: number;
+  /** Trozos en zona. */
+  piezas: number;
+  /**
+   * Volumen que lee `readComposition`, cuando NO coincide con el medido. Es el
+   * 3,7% de herencia de zona que `composition.ts` documenta como límite
+   * conocido; se expone en vez de esconderse porque cambia qué casilla es la
+   * suya.
+   */
+  volumenSegunComposicion?: number;
+}
+
+/** Dónde cae una casilla en la rejilla: 1-indexado, como se lee en pantalla. */
+export interface CoordenadaCasilla {
+  fila: number;
+  col: number;
+}
+
+export interface MatrizCeldaOk {
+  medible: true;
+  semilla: MedidaDeSemilla;
+  parametros: ParametrosDeMatriz;
+  /** Una entrada por columna, con su incremento pedido y el conseguido. */
+  pasos: StepVolume[];
+  esqueleto: CellMatrixSkeleton;
+  /**
+   * La casilla que ocupa SU propio entreno, o `null` si la rejilla no tiene
+   * sitio para él. Ver el docblock del módulo.
+   */
+  semillaEnLaMatriz: CoordenadaCasilla | null;
+  /** Las distancias de repetición que él escribe en esta celda, ordenadas. */
+  vocabulario: number[];
+  /**
+   * Casillas cuya pieza NO está en su vocabulario de esta celda.
+   *
+   * `buildCellMatrixSkeleton` solo sabe de un mínimo, un máximo y un grano, y
+   * con eso propone cualquier múltiplo intermedio: en natación·Z6, donde él
+   * escribe 25, 50 y 100, la rejilla saca un `11x75` porque 75 cae entre medias.
+   * Es el mismo fallo que `composition.ts` documenta al justificar
+   * `allowedPieces` («75 no es una distancia que el entrenador escribe en Z4»).
+   *
+   * Se marca, NO se rechaza. Su doctrina de variedad es explícita: lo generado
+   * puede diferir de lo que él prescribe siempre que sea de la familia, y la
+   * FORMA se informa, no se veta. Lo innegociable —volumen, piso de descanso,
+   * ley dura— es otra cosa y va aparte.
+   */
+  casillasFueraDeVocabulario: CoordenadaCasilla[];
+  /** Cuántos peldaños suyos se han podido leer para medir el vocabulario. */
+  peldanosLeidos: number;
+  peldanosTotales: number;
+  /** Todo lo que hay que decir, ya deduplicado (esqueleto + columnas + éste). */
+  avisos: string[];
+}
+
+export interface MatrizCeldaNoMedible {
+  medible: false;
+  /** En castellano y concreto: qué ha faltado exactamente. */
+  motivo: string;
+}
+
+export type MatrizCelda = MatrizCeldaOk | MatrizCeldaNoMedible;
+
+export interface EntradaMatrizCelda {
+  disciplina: DisciplineCode;
+  /** Zona de la celda, p.ej. `"Z4"`. */
+  zona: string;
+  /** Nivel de la celda, N1..N10. Es quien elige el escalón del eje de volumen. */
+  nivel: number;
+  /** El peldaño del que se parte: su volumen en zona es la columna base. */
+  semilla: PeldanoDeCelda;
+  /**
+   * Todos los peldaños de la celda (la semilla puede estar o no). De aquí sale
+   * el vocabulario de piezas: su piso y su techo.
+   */
+  peldanos: readonly PeldanoDeCelda[];
+  /** Columnas de volumen ADEMÁS de la base. */
+  columnas?: number;
+  /** Tabla de escalón por nivel. Por defecto la del módulo. */
+  tablaEscalon?: StepRatioByLevel;
+  /** Cómo se llama esa tabla, para poder decirlo en pantalla. */
+  nombreTablaEscalon?: string;
+  /**
+   * Ritmo de la ZONA para el nivel de la celda, en segundos por 100 m
+   * (`zonePaceSecondsPer100` sobre `level_thresholds` + `zone_definitions`).
+   * Hace falta para despejar el descanso REAL de una SALIDA (`c/2'` es tiempo
+   * de ciclo, no descanso) y compararlo con el piso de la zona. Sin él, un
+   * entreno escrito con salidas queda con el piso SIN comprobar — y el aviso lo
+   * dice, en vez de aprobar por defecto. `null` o ausente = no hay ritmo.
+   */
+  ritmoZona?: ValorConProcedencia<number> | null;
+}
+
+/**
+ * Columnas por defecto ADEMÁS de la base. Tres columnas (base + 2) es lo que
+ * usan los informes de eval y lo que cabe legible en un panel; no es doctrina.
+ */
+export const COLUMNAS_POR_DEFECTO = 2;
+
+/* ========================================================================== */
+/* Lectura de los peldaños                                                    */
+/* ========================================================================== */
+
+/**
+ * La estructura de un peldaño. **Manda la GUARDADA**, y solo se reparsea el
+ * texto si no hay ninguna válida.
+ *
+ * No es un detalle de rendimiento. `verificarColumna` hace lo contrario
+ * (reparsea siempre el texto) y por eso da un `no_parsea` falso en el peldaño
+ * `3x(100Z6 C/2'15 + 4x25 C/45") R=200Z1` del bloque 106: su `structure` está
+ * guardada y es correcta, pero el texto tiene un paréntesis descuadrado. En una
+ * escalera de 10, un falso positivo.
+ */
+export function estructuraDePeldano(
+  peldano: PeldanoDeCelda,
+  disciplina: DisciplineCode,
+): WorkoutStructure | null {
+  if (isValidStructure(peldano.structure)) return peldano.structure;
+  const texto = (peldano.texto ?? "").trim();
+  if (!texto) return null;
+  const parseado = parseWorkoutDescription(texto, disciplina);
+  if (!parseado.structure || !isValidStructure(parseado.structure)) return null;
+  return parseado.structure;
+}
+
+/** Máximo común divisor, para el grano de las piezas de tiempo. */
+function mcd(a: number, b: number): number {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y > 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x;
+}
+
+export interface VocabularioDeCelda {
+  /** Distancias de repetición distintas que él escribe aquí, ordenadas. */
+  piezas: number[];
+  peldanosLeidos: number;
+  peldanosTotales: number;
+}
+
+/**
+ * QUÉ PIEZAS ESCRIBE ÉL EN ESTA CELDA. Es la calibración de `minPiece` y
+ * `maxPiece`, medida en vez de elegida.
+ *
+ * Se lee con `readComposition`, que trabaja sobre `distance_m`: una celda medida
+ * en TIEMPO no deja vocabulario y el resultado sale vacío. Eso no se disimula
+ * con un valor por defecto — se devuelve vacío y quien llama lo declara no
+ * medible.
+ */
+export function vocabularioDeCelda(
+  peldanos: readonly PeldanoDeCelda[],
+  disciplina: DisciplineCode,
+  zona: string,
+): VocabularioDeCelda {
+  const piezas = new Set<number>();
+  let leidos = 0;
+
+  for (const p of peldanos) {
+    const structure = estructuraDePeldano(p, disciplina);
+    if (!structure) continue;
+    const comp = readComposition(structure, zona);
+    if (!comp) continue;
+    leidos += 1;
+    for (const parte of comp.parts) {
+      if (parte.piece > 0) piezas.add(parte.piece);
+    }
+  }
+
+  return {
+    piezas: [...piezas].sort((a, b) => a - b),
+    peldanosLeidos: leidos,
+    peldanosTotales: peldanos.length,
+  };
+}
+
+/* ========================================================================== */
+/* El grano de la pieza                                                       */
+/* ========================================================================== */
+
+/**
+ * EL GRANO: el máximo común divisor de las piezas que él escribe en esta celda.
+ * Una regla, sin ramas, sin constante por defecto.
+ *
+ * ── El grano de su vocabulario, PERO la piscina es un suelo ─────────────────
+ * El MCD dice cuál de los múltiplos válidos escribe él: con piezas de 100 y 200,
+ * un grano de 25 autorizaría un `7x175` que él no escribe jamás. Por eso el MCD
+ * y no la piscina.
+ *
+ * PERO había aquí un razonamiento elegante y FALSO: "el MCD de sus piezas ya
+ * cumple la piscina siempre, porque sus piezas son nadables". Deja de ser cierto
+ * en cuanto UNA sola pieza de la celda no es múltiplo de 25 —un entreno mal
+ * parseado, un texto raro, una importación sucia—. Medido el 2026-08-15 sobre
+ * esta misma función: con piezas de 150 y 566 el MCD es **2 metros**, y la
+ * matriz salía con `8x164`, `4x330`, `3x440`… **9 casillas innadables de 12**.
+ *
+ * Y era peor que un hueco: esas casillas salían con el sello BLANDO, marcadas
+ * como "pieza que él no escribe aquí", cuya ayuda dice que es una VARIACIÓN y no
+ * un fallo. Un `4x484` no es una variación de la forma: es físicamente
+ * imposible. Mezclaba lo INNEGOCIABLE (la piscina) con la VARIACIÓN (la forma),
+ * que es justo la separación que el entrenador impuso.
+ *
+ * La regla, entonces: en natación **se descartan del vocabulario las piezas que
+ * no son nadables** —y se dice cuáles, porque eso es información sobre los
+ * datos, no algo que esconder— y el MCD se calcula sobre las que quedan. Si no
+ * queda ninguna, el grano es la propia piscina.
+ */
+export function granoDePieza(
+  vocabulario: VocabularioDeCelda,
+  /** Longitud de piscina. Solo se pasa en natación; sin ella no hay suelo físico. */
+  poolLengthM?: number,
+): ValorConProcedencia<number> | null {
+  if (vocabulario.piezas.length === 0) return null;
+
+  const nadables =
+    poolLengthM && poolLengthM > 0
+      ? vocabulario.piezas.filter((p) => p % poolLengthM === 0)
+      : vocabulario.piezas;
+  const descartadas =
+    poolLengthM && poolLengthM > 0
+      ? vocabulario.piezas.filter((p) => p % poolLengthM !== 0)
+      : [];
+
+  if (nadables.length === 0) {
+    // Todas sus piezas legibles son innadables: el dato está sucio. Se cae al
+    // suelo físico en vez de propagar un grano imposible.
+    if (!poolLengthM || poolLengthM <= 0) return null;
+    return {
+      valor: poolLengthM,
+      procedencia:
+        `la longitud de piscina (${poolLengthM} m), porque NINGUNA de las piezas leídas en esta celda ` +
+        `(${vocabulario.piezas.join(", ")}) es múltiplo de ella. Eso apunta a datos sucios en la celda, ` +
+        `no a una decisión suya`,
+    };
+  }
+
+  const grano = nadables.reduce((a, b) => mcd(a, b));
+  if (grano <= 0) return null;
+
+  return {
+    valor: grano,
+    procedencia:
+      `medido: máximo común divisor de las ${nadables.length} pieza(s) NADABLES que él escribe en esta celda ` +
+      `(${nadables.join(", ")}). NO es la longitud de piscina: ésa autorizaría piezas intermedias que él no ` +
+      `escribe` +
+      (descartadas.length > 0
+        ? `. DESCARTADAS por no ser múltiplo de ${poolLengthM} m: ${descartadas.join(", ")} — sin este filtro ` +
+          `el grano habría salido de ${vocabulario.piezas.reduce((a, b) => mcd(a, b))} m y la matriz habría ` +
+          `propuesto distancias que no se pueden nadar`
+        : ``),
+  };
+}
+
+/* ========================================================================== */
+/* La matriz                                                                  */
+/* ========================================================================== */
+
+/**
+ * Construye la matriz de una celda a partir de un entreno SUYO. Puro: ni base
+ * de datos, ni LLM, ni reloj — y sin ninguna constante de doctrina propia: los
+ * cuatro parámetros de la rejilla salen medidos de sus peldaños.
+ */
+export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
+  const { disciplina, zona, nivel, semilla } = entrada;
+
+  if (!Number.isInteger(nivel) || nivel < 1 || nivel > 10) {
+    return { medible: false, motivo: `Nivel ${nivel} fuera de N1..N10.` };
+  }
+
+  const structureSemilla = estructuraDePeldano(semilla, disciplina);
+  if (!structureSemilla) {
+    return {
+      medible: false,
+      motivo: `El peldaño ${semilla.id} no tiene estructura guardada y su texto no parsea: «${semilla.texto}».`,
+    };
+  }
+
+  const medida = measureHardness(structureSemilla, { targetZone: zona });
+  if (!medida.measurable || medida.zoneSeconds <= 0 || medida.unit === null) {
+    return {
+      medible: false,
+      motivo: `El peldaño ${semilla.id} no tiene volumen medible en ${zona}: «${semilla.texto}».`,
+    };
+  }
+
+  const vocabulario = vocabularioDeCelda(entrada.peldanos, disciplina, zona);
+  // La piscina solo es cota en natación: en bici y carrera no hay cuadrícula
+  // física que respetar.
+  const poolLengthM = disciplina === "natacion" ? DEFAULT_POOL_LENGTH_M : undefined;
+  const quantum = granoDePieza(vocabulario, poolLengthM);
+  if (vocabulario.piezas.length === 0 || quantum === null) {
+    return {
+      medible: false,
+      motivo:
+        `No se puede medir el vocabulario de piezas de esta celda: ` +
+        (vocabulario.peldanosTotales === 1
+          ? `su único peldaño no deja leer`
+          : `ninguno de sus ${vocabulario.peldanosTotales} peldaños deja leer`) +
+        ` las series por distancia. La matriz necesita saber qué piezas escribe él aquí ` +
+        `—su piso y su techo— y esos números NO se inventan.`,
+    };
+  }
+
+  const avisos: string[] = [];
+
+  const base = Math.round(medida.zoneSeconds);
+  const unidad: "m" | "s" = medida.unit;
+
+  const compSemilla = readComposition(structureSemilla, zona);
+  const volumenSegunComposicion =
+    compSemilla && compSemilla.volume !== base ? compSemilla.volume : undefined;
+  if (volumenSegunComposicion !== undefined) {
+    avisos.push(
+      `Las dos lecturas del entreno no coinciden: la dureza mide ${base} ${unidad} en ${zona} y la composición ` +
+        `lee ${volumenSegunComposicion}. Es el límite conocido de herencia de zona de \`composition.ts\` (3,7% de ` +
+        `sus entrenos); la columna base usa la medida de dureza.`,
+    );
+  }
+
+  // ── EL PISO DE DESCANSO, por fin en la ruta viva ──────────────────────────
+  // Hasta el 2026-08-15 esta comprobación solo existía en el generador, al que
+  // únicamente llegaban los arneses de eval: la app enseñaba la matriz sin
+  // mirar el piso ni una vez. Aquí se pasa sobre la SEMILLA — que es de ÉL, así
+  // que nada de esto es una violación: un descanso suyo por debajo del piso es
+  // información sobre el PARÁMETRO (lo calibra él), y una salida que deja
+  // descanso negativo es el fallo de datos exacto de la familia Z3 (salidas
+  // ancladas al ritmo de umbral). Ambos se dicen; ninguno se esconde.
+  if (compSemilla) {
+    const piso = pisoDescansoDeCelda(disciplina, zona);
+    if (piso !== null) {
+      for (const p of partesBajoPiso(compSemilla, piso)) {
+        avisos.push(
+          `Su entreno lleva r=${p.restSeconds}" en la parte ${p.parte} (${p.reps}x${p.piece}), por debajo del ` +
+            `piso de ${zona} (${piso}"). Información sobre el parámetro, no un error del entreno: el valor lo ` +
+            `calibra él.`,
+        );
+      }
+      const salidas = salidasBajoPiso(compSemilla, disciplina, zona, entrada.ritmoZona?.valor ?? null);
+      for (const v of salidas.violaciones) {
+        avisos.push(
+          `La salida c/${v.sendOffSeconds}" de la parte ${v.parte} (${v.reps}x${v.piece}) incumple el piso: ` +
+            `${v.check.reason}. O el ritmo del nivel está mal, o la salida está mal escrita — es el fallo de ` +
+            `datos de la familia Z3 (salidas ancladas al ritmo de umbral).`,
+        );
+      }
+      if (salidas.sinRitmo) {
+        avisos.push(
+          `Su entreno usa salidas (c/) y no hay ritmo de ${zona} para N${nivel}: el piso de descanso NO se ha ` +
+            `podido comprobar sobre ellas. Sin comprobar no es «bien» — es sin comprobar.`,
+        );
+      }
+    }
+  }
+
+  const minPieceValor = vocabulario.piezas[0]!;
+  const maxPieceValor = vocabulario.piezas[vocabulario.piezas.length - 1]!;
+
+  const parametros: ParametrosDeMatriz = {
+    quantum,
+    minPiece: {
+      valor: minPieceValor,
+      procedencia:
+        `medido: la pieza más corta que él escribe en esta celda ` +
+        `(${vocabulario.peldanosLeidos} de ${vocabulario.peldanosTotales} peldaños leídos)`,
+    },
+    maxPiece: {
+      valor: maxPieceValor,
+      procedencia:
+        `medido: el tramo más largo que él escribe en esta celda. NO es el tope de doctrina — ` +
+        `\`CONTINUOUS_CAP\` (lib/ai/rung-generator.ts) lo tiene por zona, pero su lector no está exportado ` +
+        `y desde aquí no se puede consultar`,
+    },
+    maxReps: {
+      valor: DEFAULT_MAX_REPS,
+      procedencia: "doctrina §2.2: «<30 repeticiones SIEMPRE» (`DEFAULT_MAX_REPS`)",
+    },
+    escalon: {
+      valor: stepRatioForLevel(nivel, entrada.tablaEscalon),
+      procedencia:
+        `escalón de N${nivel} de la tabla por nivel` +
+        (entrada.nombreTablaEscalon ? ` — ${entrada.nombreTablaEscalon}` : ""),
+    },
+  };
+
+  if (vocabulario.peldanosLeidos < vocabulario.peldanosTotales) {
+    avisos.push(
+      `Vocabulario medido sobre ${vocabulario.peldanosLeidos} de ${vocabulario.peldanosTotales} peldaños: ` +
+        `los demás no dejan leer sus series en ${zona}. El piso y el techo de la pieza pueden quedarse cortos.`,
+    );
+  }
+  if (vocabulario.peldanosLeidos === 1) {
+    avisos.push(
+      `Un solo peldaño legible: el piso (${minPieceValor}) y el techo (${maxPieceValor}) de la pieza salen de ` +
+        `ese único entreno, no del criterio de la celda.`,
+    );
+  }
+
+  const columnas = Math.max(0, Math.trunc(entrada.columnas ?? COLUMNAS_POR_DEFECTO));
+  const pasos = volumeSteps(
+    base,
+    { levelN: nivel, columns: columnas, table: entrada.tablaEscalon ?? STEP_RATIO_BY_LEVEL },
+    quantum.valor,
+    {
+      minPiece: minPieceValor,
+      maxPiece: maxPieceValor,
+      maxReps: DEFAULT_MAX_REPS,
+      // LA MISMA banda con la que se pinta el esqueleto (abajo). Sin ella,
+      // volumeSteps elegía las columnas exigiendo divisibilidad exacta y luego
+      // la rejilla se pintaba con ±3%: el eje se optimizaba contra una rejilla
+      // que no es la que se ve. Una tubería, una tolerancia.
+      volumeTolerance: VOLUME_TOLERANCE,
+    },
+  );
+
+  const esqueleto = buildCellMatrixSkeleton({
+    volumes: pasos.map((p) => p.volume),
+    quantum: quantum.valor,
+    minPiece: minPieceValor,
+    maxPiece: maxPieceValor,
+    maxReps: DEFAULT_MAX_REPS,
+    // ±3% EXPLÍCITO. Con divisibilidad exacta (el default) la rejilla se
+    // convierte en la lista de divisores del número de metros y a 1800/2000/2250
+    // se queda en 1 fila de 5; con la banda salen 5 de 5. Es la misma tolerancia
+    // que él cerró en `cierre-columna-z3-activar.md` («volumen dentro de ±3%»),
+    // y por eso cada casilla enseña su desviación: la banda solo es honesta si se ve.
+    volumeTolerance: VOLUME_TOLERANCE,
+  });
+
+  const semillaEnLaMatriz = ubicarSemilla(esqueleto, medida.shapeContinuity);
+  if (semillaEnLaMatriz === null) {
+    const hayFila = esqueleto.rows.some((r) =>
+      sameContinuity(r.targetContinuity, medida.shapeContinuity),
+    );
+    avisos.push(
+      hayFila
+        ? `Su entreno cae en la fila de continuidad ≈${medida.shapeContinuity.toFixed(3)}, pero esa fila está ` +
+          `vacía en la columna base: la rejilla no puede representar su propio entreno.`
+        : `La rejilla NO tiene fila para la continuidad de su entreno (${medida.shapeContinuity.toFixed(3)}): ` +
+          `la matriz construida para esta celda no lo contiene.`,
+    );
+  }
+
+  const casillasFueraDeVocabulario = casillasFueraDelVocabulario(esqueleto, vocabulario.piezas);
+  if (casillasFueraDeVocabulario.length > 0) {
+    const piezas = [
+      ...new Set(
+        casillasFueraDeVocabulario.map(
+          (c) => esqueleto.rows[c.fila - 1]!.cells[c.col - 1]!.piece,
+        ),
+      ),
+    ].sort((a, b) => a - b);
+    avisos.push(
+      `${casillasFueraDeVocabulario.length} casilla(s) usan piezas de ${piezas.join(", ")} ${unidad}, que él no ` +
+        `escribe en esta celda (aquí escribe ${vocabulario.piezas.join(", ")}). La rejilla solo conoce un mínimo, ` +
+        `un máximo y un grano, así que propone los múltiplos intermedios. Se MARCA, no se rechaza: la forma es ` +
+        `variación y se informa.`,
+    );
+  }
+
+  const todos = [
+    ...avisos,
+    ...pasos.flatMap((p) => p.avisos),
+    ...esqueleto.avisos,
+  ];
+
+  return {
+    medible: true,
+    semilla: {
+      workoutId: semilla.id,
+      texto: semilla.texto,
+      volumen: base,
+      unidad,
+      continuidad: medida.shapeContinuity,
+      piezas: medida.pieces,
+      volumenSegunComposicion,
+    },
+    parametros,
+    pasos,
+    esqueleto,
+    semillaEnLaMatriz,
+    vocabulario: vocabulario.piezas,
+    casillasFueraDeVocabulario,
+    peldanosLeidos: vocabulario.peldanosLeidos,
+    peldanosTotales: vocabulario.peldanosTotales,
+    avisos: [...new Set(todos)],
+  };
+}
+
+/**
+ * ¿Qué casilla de la columna base ocupa el entreno del que se ha partido?
+ * `null` si la rejilla no tiene sitio para él — que es una respuesta, y de las
+ * importantes: significa que la matriz no representa la celda de la que nació.
+ */
+export function ubicarSemilla(
+  esqueleto: CellMatrixSkeleton,
+  continuidadSemilla: number,
+): CoordenadaCasilla | null {
+  for (let i = 0; i < esqueleto.rows.length; i++) {
+    const row = esqueleto.rows[i]!;
+    if (!sameContinuity(row.targetContinuity, continuidadSemilla)) continue;
+    if (row.cells[0] === null || row.cells[0] === undefined) return null;
+    return { fila: i + 1, col: 1 };
+  }
+  return null;
+}
+
+/**
+ * Las casillas cuya pieza él no escribe en esta celda. Con el vocabulario vacío
+ * devuelve vacío: sin nada medido no se puede acusar a ninguna casilla de salirse
+ * de un vocabulario que no existe.
+ */
+export function casillasFueraDelVocabulario(
+  esqueleto: CellMatrixSkeleton,
+  vocabulario: readonly number[],
+): CoordenadaCasilla[] {
+  if (vocabulario.length === 0) return [];
+  const suyas = new Set(vocabulario);
+  const fuera: CoordenadaCasilla[] = [];
+  esqueleto.rows.forEach((row, i) => {
+    row.cells.forEach((cell, j) => {
+      if (cell && !suyas.has(cell.piece)) fuera.push({ fila: i + 1, col: j + 1 });
+    });
+  });
+  return fuera;
+}

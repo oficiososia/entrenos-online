@@ -26,6 +26,19 @@ import { getCredentialsFromEnv } from "./helpers/auth";
  * - Si la respuesta final NO contiene "/login" en la URL → sesión viva → skip.
  * - Si acaba en /login → sesión caducada → intentamos re-login.
  * - Si el dev server no responde → error explícito (nunca silencioso).
+ *
+ * BUG DE RAÍZ que este fichero arregla (2026-08-09): el middleware SSR
+ * (lib/supabase/middleware.ts, vía proxy.ts) llama a supabase.auth.getUser()
+ * en CADA request — si el access token había caducado, esa llamada lo
+ * refresca y Supabase ROTA el refresh token al hacerlo. El probe de arriba
+ * usa un contexto de navegador EFÍMERO: si ese refresh ocurre durante el
+ * probe y el contexto se descarta sin volcar las cookies nuevas a
+ * coach.json, el fichero se queda con un refresh token que Supabase ya
+ * invalidó — aunque el probe haya dicho "sesión viva" (el refresh es
+ * transparente, no redirige). El test real, que reutiliza ese coach.json
+ * caducado, acaba en /login. `probeStorageState()` persiste el storageState
+ * del contexto efímero ANTES de cerrarlo precisamente para cerrar este hueco
+ * — ver el comentario dentro de esa función para el detalle.
  */
 
 const BASE_URL = process.env["E2E_BASE_URL"] ?? "http://localhost:3000";
@@ -33,13 +46,19 @@ const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
 export const STORAGE_STATE = path.join(AUTH_DIR, "coach.json");
 
 // ── Timeout para el probe de sesión activa (ms). ─────────────────────────────
-// Suficiente para que el dev server responda, pero no tan largo que bloquee si
-// el servidor no está levantado.
-const PROBE_TIMEOUT_MS = 15_000;
+// El dev server compila rutas bajo demanda y, con una sesión larga acumulando
+// memoria, /dashboard puede tardar decenas de segundos en responder (~90s
+// medidos con curl en vivo el 2026-08-09 — ver tests/e2e/tmp-periodizacion-
+// 404-verify.spec.ts). 15s disparaba "server-unreachable" con el servidor
+// SANO, solo lento — un falso "no puedo verificar la sesión". 120s da margen
+// real sin dejar de fallar si el servidor está de verdad caído (esa rama la
+// dispara ERR_CONNECTION_REFUSED, no el timeout).
+const PROBE_TIMEOUT_MS = 120_000;
 
 // ── Timeout para el re-login vía UI (ms). ────────────────────────────────────
-// Hoy el form se quedó en "Entrando…"; con 25 s lo capturamos limpiamente.
-const RELOGIN_TIMEOUT_MS = 25_000;
+// Mismo motivo que PROBE_TIMEOUT_MS: el redirect post-login aterriza en una
+// ruta SSR (dashboard) sujeta a la misma lentitud del dev server.
+const RELOGIN_TIMEOUT_MS = 120_000;
 
 async function writeEmptyState(): Promise<void> {
   await fs.mkdir(AUTH_DIR, { recursive: true });
@@ -81,7 +100,14 @@ type ProbeResult =
  * Lanza un browser headless efímero con el storageState pre-grabado y navega
  * a /dashboard. Si la URL final NO empieza por /login → sesión viva.
  *
- * Esta función NO modifica coach.json.
+ * Esta función SÍ puede modificar coach.json: si el servidor respondió (con
+ * independencia de si la sesión resultó viva o caducada), vuelca el
+ * storageState del contexto efímero a disco ANTES de cerrarlo — necesario
+ * porque la propia navegación puede haber disparado un refresh (y
+ * consiguiente rotación del refresh token) en el middleware SSR. Solo se
+ * abstiene de tocar el fichero cuando el servidor no llegó a responder
+ * (status "server-unreachable" — ver el catch de abajo), momento en el que no
+ * hay nada nuevo que persistir.
  */
 async function probeStorageState(): Promise<ProbeResult> {
   if (!(await hasSbCookies())) {
@@ -123,6 +149,35 @@ async function probeStorageState(): Promise<ProbeResult> {
       // Detectamos si el servidor devolvió un error de conectividad
       if (response === null) {
         serverError = "goto() devolvió null (probablemente navigation fue abortada)";
+      } else {
+        // ── FIX RAÍZ (bug reportado): volcar el storageState AQUÍ ────────────
+        // El middleware SSR (lib/supabase/middleware.ts, invocado en cada
+        // request vía proxy.ts) llama a supabase.auth.getUser() — si el access
+        // token de coach.json había caducado, ESA llamada lo refresca, y
+        // Supabase ROTA el refresh token al hacerlo (el viejo queda invalidado
+        // server-side). Esas cookies nuevas existen SOLO en este contexto
+        // efímero. Si lo cerramos sin volcarlas a disco (como hacía el código
+        // anterior), coach.json se queda con un refresh token que Supabase ya
+        // invalidó, aunque el propio probe haya podido aterrizar en
+        // /dashboard con éxito (el refresh es transparente: no redirige a
+        // /login). El test real, que reutiliza coach.json, hereda entonces una
+        // sesión muerta — el síntoma exacto reportado: el setup dice "sesión
+        // viva" y el siguiente run (o el siguiente proyecto de la misma
+        // ejecución) acaba en /login. Por eso persistimos SIEMPRE que la
+        // navegación haya obtenido una respuesta real del servidor — tanto si
+        // el destino final es /dashboard (viva) como si es /login (caducada:
+        // aquí puede haber quedado un estado sin cookies sb-*, que es
+        // exactamente lo correcto reflejar) — y ANTES de que el `finally` de
+        // abajo cierre el contexto. Si el servidor ni siquiera respondió
+        // (ver catch de abajo), NO tocamos coach.json — ahí no sabemos nada
+        // nuevo que merezca sobrescribir el fichero.
+        try {
+          await context.storageState({ path: STORAGE_STATE });
+        } catch (persistErr) {
+          console.warn(
+            `[auth.setup] ⚠ No se pudo volcar el storageState del probe a disco: ${(persistErr as Error).message}`,
+          );
+        }
       }
     } catch (err) {
       const msg = (err as Error).message;

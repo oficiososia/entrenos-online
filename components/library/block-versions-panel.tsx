@@ -5,12 +5,17 @@
  * `workouts.source` pero que hasta ahora no se leía en ninguna UI. Lista cada
  * variación con:
  * - su índice (#N, ancla a `#peldano-N` de la escalera),
- * - un BADGE de origen (Coach / IA / Voz; base/catálogo → "Base", sin badge de
- *   color),
+ * - un BADGE de procedencia, SIEMPRE (ver lib/library/version-lineage.ts),
  * - "derivado de #M" cuando deriva de otra variación (enlace al ancla del padre).
  *
- * Se OMITE por completo cuando ninguna variación tiene origen ni padre — para no
- * meter ruido en piezas de catálogo puro.
+ * El badge ya no puede faltar. Antes, `source` NULL no pintaba nada y se
+ * etiquetaba "Base", que el ojo lee como «esto es del entrenador» — que es
+ * justo la afirmación falsa que costó descubrir que 90 filas «base» las había
+ * sembrado una migración. Ahora lo que no se sabe se pinta como "Sin
+ * determinar", en rojo, porque no saberlo es peor que saberlo generado.
+ *
+ * Se OMITE por completo cuando TODA la pieza es del entrenador y nada deriva de
+ * nada — ahí no hay nada que avisar.
  */
 
 import * as React from "react";
@@ -19,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   resolveLineages,
   hasVersionLineage,
+  badgeForSource,
   type LineageInput,
 } from "@/lib/library/version-lineage";
 
@@ -44,7 +50,7 @@ export function BlockVersionsPanel({ rungs }: BlockVersionsPanelProps) {
       <ul className="space-y-1.5">
         {sorted.map((w) => {
           const lineage = lineages.get(w.id);
-          const badge = lineage?.badge ?? null;
+          const badge = lineage?.badge ?? badgeForSource(w.source);
           const parentIdx = lineage?.parentVariationIndex ?? null;
           return (
             <li
@@ -57,19 +63,13 @@ export function BlockVersionsPanel({ rungs }: BlockVersionsPanelProps) {
               >
                 #{w.variation_index}
               </a>
-              {badge ? (
-                <Badge
-                  variant={badge.variant}
-                  className="h-4 px-1.5 py-0 text-[10px]"
-                  title={badge.title}
-                >
-                  {badge.label}
-                </Badge>
-              ) : (
-                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Base
-                </span>
-              )}
+              <Badge
+                variant={badge.variant}
+                className="h-4 px-1.5 py-0 text-[10px]"
+                title={badge.title}
+              >
+                {badge.label}
+              </Badge>
               {parentIdx != null && (
                 <a
                   href={`#peldano-${parentIdx}`}

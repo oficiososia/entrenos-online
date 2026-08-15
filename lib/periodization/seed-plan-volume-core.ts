@@ -18,6 +18,7 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
@@ -35,6 +36,7 @@ import { strengthSessionsForPhase } from "./strength-volume";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { selectPlanTargetEvent } from "./resolve-target-event";
+import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
 
 /**
  * Resolves the training modality from the athlete's goal event.
@@ -115,10 +117,17 @@ export async function resolveWeakestDiscipline(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Discipline | null> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("discipline_id, level_id")
-    .eq("athlete_id", athleteId);
+  // `disciplines` es un catálogo estático: no depende de `athlete_discipline_levels`
+  // ni de sus level_ids, así que se dispara A LA VEZ que esa primera consulta en
+  // vez de esperarla (antes: 3 round trips en serie; ahora 2, porque `athlete_levels`
+  // SÍ depende de los level_id que devuelve `adl`).
+  const [{ data: adl }, { data: discs }] = await Promise.all([
+    supabase
+      .from("athlete_discipline_levels")
+      .select("discipline_id, level_id")
+      .eq("athlete_id", athleteId),
+    supabase.from("disciplines").select("id, code"),
+  ]);
   const rows = (adl ?? []) as Array<{ discipline_id: number; level_id: number }>;
   if (rows.length < 2) return null;
 
@@ -129,7 +138,6 @@ export async function resolveWeakestDiscipline(
   const nById = new Map<number, number>(
     ((levels ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]),
   );
-  const { data: discs } = await supabase.from("disciplines").select("id, code");
   const codeById = new Map<number, string>(
     ((discs ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
   );
@@ -171,10 +179,16 @@ export async function resolveDisciplineLevels(
   supabase: SupabaseLike,
   athleteId: string,
 ): Promise<Partial<Record<Discipline, number>>> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("discipline_id, level_id")
-    .eq("athlete_id", athleteId);
+  // Mismo patrón que resolveWeakestDiscipline arriba: `disciplines` es estático
+  // y no depende de `athlete_discipline_levels`, así que se lanza en paralelo
+  // con esa consulta en vez de encadenarse detrás (3 round trips en serie → 2).
+  const [{ data: adl }, { data: discs }] = await Promise.all([
+    supabase
+      .from("athlete_discipline_levels")
+      .select("discipline_id, level_id")
+      .eq("athlete_id", athleteId),
+    supabase.from("disciplines").select("id, code"),
+  ]);
   const rows = (adl ?? []) as Array<{ discipline_id: number; level_id: number }>;
   if (rows.length === 0) return {};
 
@@ -185,7 +199,6 @@ export async function resolveDisciplineLevels(
   const nById = new Map<number, number>(
     ((levels ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]),
   );
-  const { data: discs } = await supabase.from("disciplines").select("id, code");
   const codeById = new Map<number, string>(
     ((discs ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
   );
@@ -272,7 +285,19 @@ export async function seedPlanVolumeCore(
   const planEndDate = (perio as { end_date: string }).end_date;
 
   // 2. Resolve athlete context: level (weakest-link), event distance, modality, limiter.
-  const levelN = await resolveLevelNInline(supabase, athleteId);
+  // resolveLevelN (canonica, lib/orchestrator/resolve-athlete-context.ts) en vez
+  // de una reimplementacion propia (audit motores-duplicados, 2026-08-11): la
+  // copia local que vivia aqui (`resolveLevelNInline`) daba el MISMO resultado
+  // pero ignoraba `error` de ambas consultas por completo -- un fallo real de
+  // BD (RLS, columna movida, timeout) se leia igual que "atleta sin niveles" y
+  // caia en silencio al default N5, sin log ni rastro. La canonica SI hace
+  // `console.warn` en cada camino de fallback, para que el error se vea en vez
+  // de tragarse. Cast: esta funcion recibe `SupabaseLike` (duck-typed, para
+  // aceptar tanto el cliente SSR real como el mock de test/harness de
+  // service-role) y `resolveLevelN` pide el tipo concreto `SupabaseClient` --
+  // mismo patron de cast que ya usan sus propios tests
+  // (resolve-athlete-context.test.ts) para pasarle un mock.
+  const levelN = await resolveLevelN(supabase as unknown as SupabaseClient, athleteId);
 
   const { data: events } = await supabase
     .from("athlete_goal_events")
@@ -467,7 +492,35 @@ export async function seedPlanVolumeCore(
       scaledByDisc[disc] = Math.max(0, Math.round(sessions[disc] * sessionFactor));
     }
     const maxPerDay = phase === "taper" ? 1 : 2;
-    const cappedByDisc = capSessionsByDays(scaledByDisc, availableDaysCount, maxPerDay);
+    // GIMNASIO DENTRO DEL CAP. Se resuelve AQUÍ, antes de repartir, y se
+    // descuenta de la capacidad de la agenda: el gimnasio ocupa un hueco del
+    // día igual que cualquier otra sesión, y así lo cuentan `scheduleWeek`,
+    // `placeStrengthSessions` y `countPlacementBreaches`. Esta siembra era la
+    // ÚNICA pieza que lo empujaba DESPUÉS y FUERA del cap — con la resistencia
+    // consumiendo el presupuesto entero, el desborde era exactamente el nº de
+    // sesiones de fuerza y estaba garantizado por construcción para todo
+    // atleta de ≤5 días con `includes_gym` (ver `capSessionsByDays`).
+    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
+    // ortogonal a la PlanPhase que usan las disciplinas de resistencia — PERO
+    // MotorPhase colapsa "mantenimiento" -> "base" (phase-map.ts), así que sin
+    // más señal heredaría GYM_SESSIONS_BY_PHASE.base=3 (el máximo de la tabla)
+    // para una fase que debería llevar MENOS fuerza, no más (fix
+    // motores-duplicados 2026-08-11). `phase` (PlanPhase, ya resuelto arriba en
+    // este mismo bucle para las horas de resistencia) SÍ distingue
+    // "maintenance" — se la pasamos a strengthSessionsForPhase.
+    const gymSessions = includesGym
+      ? strengthSessionsForPhase(
+          motorPhaseFromTrainingPhaseCode(phaseCodeByMeso.get(mc.mesocycle_id) ?? null),
+          mc.microcycle_type,
+          { isMaintenancePhase: phase === "maintenance" },
+        )
+      : 0;
+    const cappedByDisc = capSessionsByDays(
+      scaledByDisc,
+      availableDaysCount,
+      maxPerDay,
+      gymSessions,
+    );
 
     for (const disc of DISCIPLINES) {
       const discId = discIdByCode.get(disc);
@@ -508,25 +561,19 @@ export async function seedPlanVolumeCore(
       if (longS > 0) longSessionTargets.push({ microcycle_id: mc.id, discipline: disc, duration_s: longS });
     }
 
-    // GYM: si el atleta tiene includes_gym=true, añadir sesiones de fuerza.
-    // planned_duration_s = null en v1 (la fila solo muestra nº de sesiones).
-    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
-    // ortogonal a la PlanPhase que usan las disciplinas de resistencia.
-    if (includesGym) {
+    // GYM: la fila de fuerza. El CONTEO (`gymSessions`) se resuelve arriba,
+    // antes del cap de agenda, porque ahora se descuenta de él.
+    // `planned_duration_s = null` en v1 (la fila solo muestra nº de sesiones).
+    if (gymSessions > 0) {
       const gymDiscId = discIdByCode.get("gimnasio");
       if (gymDiscId != null) {
-        const phaseCode = phaseCodeByMeso.get(mc.mesocycle_id) ?? null;
-        const motorPhase = motorPhaseFromTrainingPhaseCode(phaseCode);
-        const gymSessions = strengthSessionsForPhase(motorPhase, mc.microcycle_type);
-        if (gymSessions > 0) {
-          rows.push({
-            microcycle_id: mc.id,
-            discipline_id: gymDiscId,
-            planned_sessions_count: gymSessions,
-            planned_duration_s: null,
-          });
-          seeded.add(mc.id);
-        }
+        rows.push({
+          microcycle_id: mc.id,
+          discipline_id: gymDiscId,
+          planned_sessions_count: gymSessions,
+          planned_duration_s: null,
+        });
+        seeded.add(mc.id);
       }
     }
   }
@@ -562,22 +609,4 @@ export async function seedPlanVolumeCore(
     limiterRationale,
     longSessionTargets,
   };
-}
-
-/** Inline weakest-link level resolver (avoids importing the server-only wrapper). */
-async function resolveLevelNInline(supabase: SupabaseLike, athleteId: string): Promise<number> {
-  const { data: adl } = await supabase
-    .from("athlete_discipline_levels")
-    .select("level_id")
-    .eq("athlete_id", athleteId);
-  const rows = (adl ?? []) as Array<{ level_id: number }>;
-  if (rows.length === 0) return 5;
-  const { data: levels } = await supabase
-    .from("athlete_levels")
-    .select("id, n")
-    .in("id", rows.map((r) => r.level_id));
-  const ns = ((levels ?? []) as Array<{ id: number; n: number }>)
-    .map((l) => l.n)
-    .filter((n) => typeof n === "number" && Number.isFinite(n));
-  return ns.length > 0 ? Math.min(...ns) : 5;
 }

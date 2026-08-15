@@ -18,6 +18,12 @@ export const MODEL_PRICING = {
   // Flagship GPT-5.6 (jul 2026): $5/$30 por M. cached = 10% del input (misma
   // convención que el resto de entradas OpenAI de esta tabla).
   "openai/gpt-5.6-sol": { input_per_m: 5.0, output_per_m: 30.0, cached_input_per_m: 0.5 },
+  // Nivel intermedio GPT-5.6 (jul 2026): $2/$12 por M en contexto corto.
+  // FALTABA en esta tabla y el generador del catálogo lo usa: sin entrada,
+  // `computeCost` devuelve 0 y el gasto sale INVISIBLE, no nulo — el mismo
+  // fallo que tuvo `gpt-5-nano`. Tarifa de contexto LARGO ($4/$18) no
+  // modelada: los prompts del catálogo (~5k tokens) no la alcanzan.
+  "openai/gpt-5.6-terra": { input_per_m: 2.0, output_per_m: 12.0, cached_input_per_m: 0.2 },
   // Embeddings del RAG ($0.02 por M de input; no hay tokens de salida ni
   // descuento de caché). Barato por llamada pero constante: cada búsqueda de
   // conocimiento y cada ingesta de documento pasa por aquí.

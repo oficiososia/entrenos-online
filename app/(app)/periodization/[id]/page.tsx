@@ -60,6 +60,7 @@ import { PeriodizationProposalsPanel } from "@/components/periodization/periodiz
 import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
+import { PeriodizationDataIssuesBanner } from "@/components/periodization/periodization-data-issues-banner";
 import { PlanCockpitPanel, type CockpitMesocycle } from "@/components/periodization/plan-cockpit";
 import { computePlanCockpit } from "@/lib/periodization/plan-cockpit";
 import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
@@ -73,7 +74,6 @@ import { PlanningPageShell } from "@/components/periodization/planning-page-shel
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 import { countGeneratedPending } from "@/lib/periodization/validation-queue";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -152,10 +152,13 @@ export default async function PeriodizationDetailPage({
     fetchPendingProposalsByPeriodization(periodization.id),
     fetchPeriodizationFoto(periodization.id),
     fetchAiPlanProposalsByPeriodization(periodization.id),
+    // Mismo desajuste que en /library/blocks/[blockId]: tras el split de
+    // 20260805190000 las piezas del histórico se guardan como `preparation` /
+    // `activation`, y pedir solo `warmup` dejaba fuera las 46 sembradas.
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, disciplines(code)")
-      .eq("piece_kind", "warmup")
+      .select("id, name, piece_kind, total_duration_estimate_s, disciplines(code)")
+      .in("piece_kind", ["warmup", "preparation", "activation"])
       .order("name"),
     supabase
       .from("workout_sessions")
@@ -208,6 +211,7 @@ export default async function PeriodizationDetailPage({
   type WcRow = {
     id: string;
     name: string;
+    piece_kind?: string | null;
     total_duration_estimate_s: number | null;
     disciplines: { code: string } | Array<{ code: string }> | null;
   };
@@ -218,6 +222,7 @@ export default async function PeriodizationDetailPage({
     return {
       id: row.id,
       name: row.name,
+      piece_kind: row.piece_kind ?? null,
       discipline_code: disc?.code ?? "",
       total_duration_estimate_s: row.total_duration_estimate_s,
     };
@@ -470,9 +475,9 @@ export default async function PeriodizationDetailPage({
       }
     >
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Migaja del header: nombre legible del plan en vez del uuid crudo de
-          la URL (Hallazgo P1 Review 2.0). */}
-      <SetBreadcrumbLabel label={periodization.name} />
+      {/* Migaja del header: la resuelve `app/(app)/periodization/[id]/layout.tsx`
+          (nombre legible del plan en vez del uuid crudo de la URL — Hallazgo
+          P1 Review 2.0), no esta page. */}
 
       <div>
         <Button
@@ -572,6 +577,7 @@ export default async function PeriodizationDetailPage({
               end_date: periodization.end_date,
               target_event: null,
               notes: periodization.notes,
+              preferences_text: periodization.preferences_text,
               event_type: null,
               event_date: null,
               methodology_id: periodization.methodology_id,
@@ -581,6 +587,12 @@ export default async function PeriodizationDetailPage({
           />
         </div>
       </div>
+
+      {/* Fallo de lectura en Q2/Q3a/Q3b de fetchPeriodizationById (asignaciones /
+          workouts / sesiones): ver PeriodizationDetail.data_issues. Va ANTES que
+          PlanWarnings — es un aviso sobre la FIABILIDAD de lo que sigue, no uno
+          más de la lista. */}
+      <PeriodizationDataIssuesBanner issues={periodization.data_issues} />
 
       {/* Avisos del motor A NIVEL DE PÁGINA. Vivían DENTRO de la pestaña
           "Foto", así que "faltan 8 semanas para un IM" o "no hay CTL de
@@ -637,6 +649,7 @@ export default async function PeriodizationDetailPage({
                 end_date: periodization.end_date,
                 target_event: null,
                 notes: periodization.notes,
+                preferences_text: periodization.preferences_text,
                 event_type: null,
                 event_date: null,
                 methodology_id: periodization.methodology_id,

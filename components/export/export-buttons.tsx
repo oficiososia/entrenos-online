@@ -23,6 +23,8 @@ interface CsvExportButtonProps {
   className?: string;
   /** Icono: spreadsheet (export grande) o download (export pequeño). */
   icon?: "spreadsheet" | "download";
+  /** Tooltip nativo del botón (`title`). Úsalo para aclarar alcance/limitaciones. */
+  title?: string;
 }
 
 /** Construye la URL del endpoint de descarga CSV. */
@@ -51,6 +53,11 @@ export function CsvExportButton(props: CsvExportButtonProps) {
     size = "sm",
     className,
     icon = "spreadsheet",
+    // Por defecto aclara que esto es una hoja de referencia, NO un import a
+    // TrainingPeaks: TP no tiene botón de importar CSV para planes
+    // (docs/specs/trainingpeaks-export/plan-completo.md §1.2). Sobreescribible
+    // por si algún caller quiere un matiz distinto.
+    title = "Hoja de referencia (Excel/Sheets) — TrainingPeaks no tiene botón de importar CSV, este fichero no entra solo. Usa Copiar o .zwo para llevar la sesión a TP.",
   } = props;
 
   function handleClick() {
@@ -72,6 +79,7 @@ export function CsvExportButton(props: CsvExportButtonProps) {
       size={size}
       className={className}
       onClick={handleClick}
+      title={title}
     >
       <Icon aria-hidden="true" />
       {label}
@@ -104,6 +112,7 @@ export function ZwoExportButton(props: CsvExportButtonProps) {
     size = "sm",
     className,
     icon = "download",
+    title,
   } = props;
 
   function handleClick() {
@@ -125,6 +134,7 @@ export function ZwoExportButton(props: CsvExportButtonProps) {
       size={size}
       className={className}
       onClick={handleClick}
+      title={title}
     >
       <Icon aria-hidden="true" />
       {label}

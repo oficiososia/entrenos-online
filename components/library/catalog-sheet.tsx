@@ -72,12 +72,13 @@ import {
   type LadderViewMode,
 } from "@/components/library/ladder-preview";
 import { LadderCurve } from "@/components/library/ladder-curve";
+import { useLadderMode, LADDER_MODES } from "@/components/library/use-ladder-mode";
 import {
   classifyLadderHealth,
   type LadderHealthVerdict,
 } from "@/lib/library/ladder-health";
 import { LADDER_HEALTH_TOKENS } from "@/components/library/ladder-health-tokens";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 import {
   buildScaffoldColumns,
   cellKey,
@@ -95,6 +96,8 @@ import {
   toggleLevelLock,
   togglePeldanoLock,
 } from "@/app/(app)/library/catalog-cell-actions";
+// GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
+import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 import {
   proposeCatalogColumn,
   proposeCatalogLadder,
@@ -190,49 +193,13 @@ const SCAFFOLD_LEVELS_COLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 interface CatalogSheetProps {
   rows: CatalogSheetRow[];
-  activeDisc: SidebarDisc;
+  activeDisc: LadderDisc;
 }
 
-/** Clave de la preferencia "ver progresiones" en la rejilla (localStorage). */
-const SHOW_LADDERS_KEY = "catalog-sheet:show-ladders";
-
-/** Suscriptores del toggle: permiten que varias instancias no se desincronicen. */
-const showLaddersListeners = new Set<() => void>();
-
-function subscribeShowLadders(onChange: () => void) {
-  showLaddersListeners.add(onChange);
-  return () => showLaddersListeners.delete(onChange);
-}
-
-/** Valores válidos del modo, para no fiarse de lo que haya en localStorage. */
-const LADDER_MODES: readonly LadderViewMode[] = ["off", "compact", "full"];
-
-function readLadderMode(): LadderViewMode {
-  const saved = window.localStorage.getItem(SHOW_LADDERS_KEY);
-  return LADDER_MODES.includes(saved as LadderViewMode)
-    ? (saved as LadderViewMode)
-    : "compact";
-}
-
-/**
- * Cuánto se enseña de la escalera en la rejilla, recordado entre visitas y
- * leído sin romper la hidratación: el servidor no tiene localStorage, así que
- * su snapshot es SIEMPRE el valor por defecto y React reconcilia en el
- * cliente. `useSyncExternalStore` es el mecanismo previsto para esto — evita
- * el `setState` dentro de un efecto (que además parpadea al primer pintado).
- */
-function useLadderMode(): [LadderViewMode, (next: LadderViewMode) => void] {
-  const value = React.useSyncExternalStore(
-    subscribeShowLadders,
-    readLadderMode,
-    () => "compact" as LadderViewMode,
-  );
-  const set = React.useCallback((next: LadderViewMode) => {
-    window.localStorage.setItem(SHOW_LADDERS_KEY, next);
-    for (const listener of showLaddersListeners) listener();
-  }, []);
-  return [value, set];
-}
+/* El modo de progresión (`useLadderMode`) vivía aquí como barra global de la
+   hoja. Se mudó a `use-ladder-mode.ts` y su control a la pantalla de la celda,
+   que es donde la pregunta "¿cuánto quiero ver de esta escalera?" significa
+   algo. La hoja sigue leyendo la misma preferencia. */
 
 // Keep SCAFFOLD_LEVELS_DISPLAY for fillDown compatibility (N1..N10 descending used in filter)
 const SCAFFOLD_LEVELS_DISPLAY = [...SCAFFOLD_LEVELS].reverse() as number[];
@@ -448,6 +415,10 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           return;
         }
         toast.success(successMsg);
+        // GUARDAR NO DESTRUYE: el lote no aborta por una celda, la OMITE — y
+        // aquí se dice cuál y cuánto, con el aviso separado del éxito para que
+        // no se lea como parte de él.
+        if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
         router.refresh();
       });
     },
@@ -543,6 +514,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           return;
         }
         toast.success(`Columna ${colFill.zone} rellenada · ${cells.length} niveles`);
+        if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
         setColFill(null);
         router.refresh();
       });
@@ -593,13 +565,17 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
     (peldanos: Array<{ peldano: number; text: string }>) => {
       if (!ladderFill) return;
       startBatch(async () => {
-        const res = await setCatalogLadder({
-          discipline_code: activeDisc,
-          zone_code: ladderFill.zone,
-          objective_code: ladderFill.objCode,
-          level_n: ladderFill.level,
-          peldanos,
-        });
+        const res = await guardarAunquePierda((confirmar_perdida) =>
+          setCatalogLadder({
+            discipline_code: activeDisc,
+            zone_code: ladderFill.zone,
+            objective_code: ladderFill.objCode,
+            level_n: ladderFill.level,
+            peldanos,
+            confirmar_perdida,
+          }),
+        );
+        if (!res) return; // el entrenador ha dicho que no quiere perderlo
         if (!res.ok) {
           toast.error(res.error);
           return;
@@ -1230,7 +1206,7 @@ function ShortcutHint({
 
 interface CatalogCellProps {
   coord: CellCoord;
-  disc: SidebarDisc;
+  disc: LadderDisc;
   row: CatalogSheetRow | undefined;
   isEditing: boolean;
   isActive: boolean;
@@ -1528,7 +1504,7 @@ function CatalogCell({
 /* Cell editor                                                                 */
 /* -------------------------------------------------------------------------- */
 
-const DISC_TO_NOTATION: Record<SidebarDisc, NotationDisciplineCode> = {
+const DISC_TO_NOTATION: Record<LadderDisc, NotationDisciplineCode> = {
   natacion: "natacion",
   ciclismo: "ciclismo",
   carrera: "carrera",
@@ -1542,7 +1518,7 @@ type CellDerivationState = "canonical" | "locked" | "auto" | "standalone" | "emp
 
 interface CellEditorProps {
   coord: CellCoord;
-  disc: SidebarDisc;
+  disc: LadderDisc;
   initialText: string;
   /** Los peldaños guardados, CON sus métricas de dureza — las pinta LadderCurve. */
   initialPeldanos: CatalogPeldano[];
@@ -1696,13 +1672,17 @@ function SingleCellEditor({
       return;
     }
     startTransition(async () => {
-      const res = await upsertCatalogCell({
-        discipline_code: disc,
-        zone_code: coord.zone,
-        objective_code: coord.objCode,
-        level_n: coord.level,
-        text: trimmed,
-      });
+      const res = await guardarAunquePierda((confirmar_perdida) =>
+        upsertCatalogCell({
+          discipline_code: disc,
+          zone_code: coord.zone,
+          objective_code: coord.objCode,
+          level_n: coord.level,
+          text: trimmed,
+          confirmar_perdida,
+        }),
+      );
+      if (!res) return; // el entrenador ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;
@@ -2045,13 +2025,17 @@ function PeldanosEditor({
       return;
     }
     startTransition(async () => {
-      const res = await setCatalogLadder({
-        discipline_code: disc,
-        zone_code: coord.zone,
-        objective_code: coord.objCode,
-        level_n: coord.level,
-        peldanos,
-      });
+      const res = await guardarAunquePierda((confirmar_perdida) =>
+        setCatalogLadder({
+          discipline_code: disc,
+          zone_code: coord.zone,
+          objective_code: coord.objCode,
+          level_n: coord.level,
+          peldanos,
+          confirmar_perdida,
+        }),
+      );
+      if (!res) return; // el entrenador ha dicho que no quiere perderlo
       if (!res.ok) {
         toast.error(res.error);
         return;

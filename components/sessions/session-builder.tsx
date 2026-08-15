@@ -60,7 +60,6 @@ import {
   type DisciplineCode,
   type SegmentItem,
   type SegmentKind,
-  // SessionSlotKind kept for backwards compat — not used here
 } from "./session-builder-types"
 import type { CatalogDimensions } from "@/components/library/save-block-dialog"
 

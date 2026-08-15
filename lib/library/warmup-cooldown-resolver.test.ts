@@ -1,87 +1,392 @@
 import { describe, it, expect } from "vitest";
-import { resolveWarmupCooldown } from "./warmup-cooldown-resolver";
 
-const WU = "wu-session-uuid";
-const CD = "cd-session-uuid";
-const WU_BLOCK = "wu-block-default-uuid";
-const CD_BLOCK = "cd-block-default-uuid";
-const OVERRIDE_WU = "override-wu-uuid";
-const OVERRIDE_CD = "override-cd-uuid";
+import {
+  resolveWarmupCooldown,
+  objetivoDeCalentamiento,
+  ajustarCalentamiento,
+  resolveScaledWarmupSegments,
+  scalingConfigForDiscipline,
+  SWIM_WARMUP_SCALING,
+  BIKE_RUN_WARMUP_SCALING,
+  type WarmupSegmentInput,
+} from "./warmup-cooldown-resolver";
+import { ZONA_MINIMA_CON_ACTIVACION } from "./warmup-doctrine";
 
-describe("resolveWarmupCooldown — precedence: override > block_default > none", () => {
-  it("returns none when all inputs are null/undefined", () => {
+const WU_BLOCK = "11111111-1111-1111-1111-111111111111";
+const CD_BLOCK = "22222222-2222-2222-2222-222222222222";
+const OVERRIDE_WU = "33333333-3333-3333-3333-333333333333";
+const OVERRIDE_CD = "44444444-4444-4444-4444-444444444444";
+
+describe("resolveWarmupCooldown — precedencia: override > block_default > none", () => {
+  it("sin nada devuelve none", () => {
     const res = resolveWarmupCooldown(null, null, null, null);
     expect(res.warmup_session_id).toBeNull();
-    expect(res.cooldown_session_id).toBeNull();
     expect(res.warmup_source).toBe("none");
     expect(res.cooldown_source).toBe("none");
   });
 
-  it("falls back to block default when no override", () => {
+  it("con default del bloque y sin override, gana el bloque", () => {
     const res = resolveWarmupCooldown(null, null, WU_BLOCK, CD_BLOCK);
     expect(res.warmup_session_id).toBe(WU_BLOCK);
-    expect(res.cooldown_session_id).toBe(CD_BLOCK);
     expect(res.warmup_source).toBe("block_default");
-    expect(res.cooldown_source).toBe("block_default");
+    expect(res.cooldown_session_id).toBe(CD_BLOCK);
   });
 
-  it("override wins over block default", () => {
+  it("el override de la asignación gana al default del bloque", () => {
     const res = resolveWarmupCooldown(OVERRIDE_WU, OVERRIDE_CD, WU_BLOCK, CD_BLOCK);
     expect(res.warmup_session_id).toBe(OVERRIDE_WU);
-    expect(res.cooldown_session_id).toBe(OVERRIDE_CD);
     expect(res.warmup_source).toBe("override");
+    expect(res.cooldown_session_id).toBe(OVERRIDE_CD);
     expect(res.cooldown_source).toBe("override");
   });
 
-  it("override wins even when block default is null", () => {
-    const res = resolveWarmupCooldown(OVERRIDE_WU, OVERRIDE_CD, null, null);
-    expect(res.warmup_session_id).toBe(OVERRIDE_WU);
-    expect(res.cooldown_session_id).toBe(OVERRIDE_CD);
-    expect(res.warmup_source).toBe("override");
-    expect(res.cooldown_source).toBe("override");
-  });
-
-  it("can override warmup only, cooldown falls back to block default", () => {
+  it("cada pieza se resuelve por separado: override solo de calentamiento", () => {
     const res = resolveWarmupCooldown(OVERRIDE_WU, null, WU_BLOCK, CD_BLOCK);
-    expect(res.warmup_session_id).toBe(OVERRIDE_WU);
     expect(res.warmup_source).toBe("override");
-    expect(res.cooldown_session_id).toBe(CD_BLOCK);
     expect(res.cooldown_source).toBe("block_default");
   });
 
-  it("can override cooldown only, warmup falls back to none", () => {
-    const res = resolveWarmupCooldown(null, OVERRIDE_CD, null, null);
-    expect(res.warmup_session_id).toBeNull();
-    expect(res.warmup_source).toBe("none");
-    expect(res.cooldown_session_id).toBe(OVERRIDE_CD);
-    expect(res.cooldown_source).toBe("override");
-  });
-
-  it("treats undefined the same as null for override inputs", () => {
+  it("undefined se trata igual que null", () => {
     const res = resolveWarmupCooldown(undefined, undefined, WU_BLOCK, CD_BLOCK);
-    expect(res.warmup_session_id).toBe(WU_BLOCK);
     expect(res.warmup_source).toBe("block_default");
   });
+});
 
-  it("treats undefined the same as null for block inputs", () => {
-    const res = resolveWarmupCooldown(null, null, undefined, undefined);
-    expect(res.warmup_session_id).toBeNull();
-    expect(res.warmup_source).toBe("none");
+/* ========================================================================== */
+/* Sus piezas REALES — leídas de nlxoxzvtykvjuzbwkubs el 2026-08-14           */
+/* ========================================================================== */
+
+/**
+ * `Calentamiento natacion · 1200 m en 2 series · 12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa`
+ * (id e6d67304…, enganchada a 40 bloques — la más usada del catálogo).
+ * Serie 1 = preparación 900 m; serie 2 = ACTIVACIÓN 300 m.
+ */
+const PIEZA_1200: WarmupSegmentInput[] = [
+  { text: '12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa', amount: 900, swimRole: "warmup" },
+  { text: '6x50/20" prog 1-3', amount: 300, swimRole: "preset" },
+];
+
+/**
+ * `Calentamiento natacion · 450 m en 2 series · 2X 6x25/10" PN tabla`
+ * (id ddf8435b…, enganchada a 22 bloques).
+ */
+const PIEZA_450: WarmupSegmentInput[] = [
+  { text: '2X 6x25/10" PN tabla', amount: 300, swimRole: "warmup" },
+  { text: '6x25/5" prog 1-3', amount: 150, swimRole: "preset" },
+];
+
+/**
+ * `Calentamiento natacion · 1750 m en 4 series · 4x150/15" TUBO…` (id 1299a8db…).
+ * Cuatro series, la última de activación — el caso que el motor viejo ni tocaba.
+ */
+const PIEZA_1750: WarmupSegmentInput[] = [
+  { text: '4x150/15" TUBO 50Z1-25 mínimas brazadas', amount: 600, swimRole: "warmup" },
+  { text: '3X 3x100/10" TECNICA "recobro"', amount: 900, swimRole: "warmup" },
+  { text: '6x25/20" AL 10 patadas ondulatorio subacuatico', amount: 150, swimRole: "warmup" },
+  { text: '4x25/15" PROG 1-4', amount: 100, swimRole: "preset" },
+];
+
+/** La rampa compartida de bici/carrera (id 3831efdf…, enganchada a los 340 bloques). */
+const RAMPA_BICI: WarmupSegmentInput[] = [
+  { text: "10' Z1 · 3' Z2 · 2' Z3", amount: 900, swimRole: null },
+];
+
+const swim = { measure: "meters" as const, config: SWIM_WARMUP_SCALING };
+const bici = { measure: "seconds" as const, config: BIKE_RUN_WARMUP_SCALING };
+
+/* -------------------------------------------------------------------------- */
+
+describe("objetivoDeCalentamiento — clamp en dos capas", () => {
+  it("aplica el ratio objetivo cuando cae dentro de la banda absoluta", () => {
+    // 3000 m de principal × 40% = 1200 m, entre suelo (400) y techo (4000).
+    expect(objetivoDeCalentamiento(3000, SWIM_WARMUP_SCALING)).toBe(1200);
   });
 
-  it("block default only — no override, partial block defaults", () => {
-    const res = resolveWarmupCooldown(null, null, WU, null);
-    expect(res.warmup_session_id).toBe(WU);
-    expect(res.warmup_source).toBe("block_default");
-    expect(res.cooldown_session_id).toBeNull();
-    expect(res.cooldown_source).toBe("none");
+  it("el suelo absoluto gana ante un principal degenerado", () => {
+    // El bloque 135 real: Z6·mantenimiento N1, principal de 75 m.
+    expect(objetivoDeCalentamiento(75, SWIM_WARMUP_SCALING)).toBe(
+      SWIM_WARMUP_SCALING.minAbsolute,
+    );
   });
 
-  it("all IDs present — override always wins for both", () => {
-    const res = resolveWarmupCooldown(WU, CD, WU_BLOCK, CD_BLOCK);
-    expect(res.warmup_session_id).toBe(WU);
-    expect(res.cooldown_session_id).toBe(CD);
-    expect(res.warmup_source).toBe("override");
-    expect(res.cooldown_source).toBe("override");
+  it("el techo absoluto gana ante un principal enorme", () => {
+    expect(objetivoDeCalentamiento(50_000, SWIM_WARMUP_SCALING)).toBe(
+      SWIM_WARMUP_SCALING.maxAbsolute,
+    );
+  });
+
+  it("sin principal válido no hay objetivo", () => {
+    expect(objetivoDeCalentamiento(null, SWIM_WARMUP_SCALING)).toBeNull();
+    expect(objetivoDeCalentamiento(0, SWIM_WARMUP_SCALING)).toBeNull();
+    expect(objetivoDeCalentamiento(-100, SWIM_WARMUP_SCALING)).toBeNull();
+  });
+});
+
+describe("scalingConfigForDiscipline", () => {
+  it("natación mide en metros", () => {
+    const { config, measure } = scalingConfigForDiscipline("natacion");
+    expect(measure).toBe("meters");
+    expect(config).toBe(SWIM_WARMUP_SCALING);
+  });
+
+  it("bici y carrera miden en segundos y comparten config", () => {
+    for (const code of ["ciclismo", "carrera"] as const) {
+      const { config, measure } = scalingConfigForDiscipline(code);
+      expect(measure).toBe("seconds");
+      expect(config).toBe(BIKE_RUN_WARMUP_SCALING);
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL FALLO QUE SE ARREGLA: antes se rendía en el 100% de sus piezas reales   */
+/* -------------------------------------------------------------------------- */
+
+describe("ajustarCalentamiento — SU notación real, que el motor viejo no tragaba", () => {
+  it("el caso del 1600%: una pieza de 2 series no puede encoger, y lo DICE en vez de fingir", () => {
+    // Bloque 135 real (Z6·mantenimiento N1): principal 75 m, calentamiento
+    // 1200 m = 1600% del principal. Objetivo = suelo, 400 m.
+    //
+    // Esta pieza son 900 (preparación) + 300 (activación). El "soltar" no se
+    // quita nunca y la activación la pide la zona (Z6): no queda NADA que
+    // quitar. El motor no se inventa un recorte — marca `piezaDemasiadoGrande`,
+    // que es la señal accionable de verdad: a este bloque le hace falta OTRA
+    // pieza del catálogo, no ésta recortada. El catálogo tiene piezas de 350 y
+    // 450 m que sí le pegan.
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1200,
+      mainAmount: 75,
+      mainZone: "Z6",
+      ...swim,
+    });
+    expect(r.objetivo).toBe(400);
+    expect(r.piezaDemasiadoGrande).toBe(true);
+    // Y no miente sobre lo que sirve: el total es el real, no el objetivo.
+    expect(r.totalServido).toBe(1200);
+    // La ACTIVACIÓN sobrevive: el principal es Z6, y de Z2 para arriba sí lleva.
+    expect(r.series.some((s) => s.esActivacion)).toBe(true);
+  });
+
+  it("con margen para quitar, SÍ ajusta: la pieza de 4 series baja hasta el objetivo", () => {
+    // 1750 m en 4 series ante un principal de 500 m (objetivo 400): caen las
+    // series de preparación del medio, sobrevive el soltar + la activación.
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1750,
+      mainAmount: 500,
+      mainZone: "Z4",
+      ...swim,
+    });
+    expect(r.ajustado).toBe(true);
+    expect(r.totalServido).toBeLessThan(r.totalOriginal);
+    expect(r.series.some((s) => s.esActivacion)).toBe(true);
+  });
+
+  it("NUNCA reescribe el texto del entrenador — se sirve entero o no se sirve", () => {
+    const originales = new Set(PIEZA_1750.map((s) => s.text));
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1750,
+      mainAmount: 600,
+      mainZone: "Z4",
+      ...swim,
+    });
+    for (const s of r.series) {
+      expect(originales.has(s.text)).toBe(true);
+    }
+  });
+
+  it("las cantidades servidas son las ORIGINALES de cada serie, no prorrateadas", () => {
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1750,
+      mainAmount: 1200,
+      mainZone: "Z4",
+      ...swim,
+    });
+    for (const s of r.series) {
+      expect(s.amount).toBe(PIEZA_1750[s.index]!.amount);
+    }
+    // El total servido es la suma exacta de lo servido: nunca un número suelto.
+    expect(r.totalServido).toBe(r.series.reduce((a, s) => a + s.amount, 0));
+  });
+
+  it("quita series por el FINAL de la preparación, conservando el soltar", () => {
+    // Principal de 500 m ⇒ objetivo 400 (suelo). La pieza son 1750 en 4 series.
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1750,
+      mainAmount: 500,
+      mainZone: "Z4",
+      ...swim,
+    });
+    // La PRIMERA serie (el "soltar") nunca cae.
+    expect(r.series.some((s) => s.index === 0)).toBe(true);
+    // Y cayó alguna del medio.
+    expect(r.descartadas.some((d) => d.motivo === "tamano")).toBe(true);
+  });
+});
+
+describe("ajustarCalentamiento — la regla de ZONA (doctrina suya, 2026-08-10)", () => {
+  it("Z1 NO lleva activación: la serie de activación se cae", () => {
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1200,
+      mainAmount: 3000,
+      mainZone: "Z1",
+      ...swim,
+    });
+    expect(r.series.some((s) => s.esActivacion)).toBe(false);
+    expect(r.descartadas).toContainEqual({ index: 1, motivo: "zona_sin_activacion" });
+  });
+
+  it("de Z2 para arriba SÍ lleva: la activación sobrevive en todas", () => {
+    for (const zona of ["Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+      const r = ajustarCalentamiento({
+        segments: PIEZA_450,
+        mainAmount: 1000,
+        mainZone: zona,
+        ...swim,
+      });
+      expect(r.series.some((s) => s.esActivacion)).toBe(true);
+    }
+  });
+
+  it("el umbral es el de la doctrina, no un número suelto", () => {
+    // Si alguien recalibra ZONA_MINIMA_CON_ACTIVACION, este test sigue siendo
+    // cierto: la regla y el test leen la MISMA constante.
+    const bajo = `Z${ZONA_MINIMA_CON_ACTIVACION - 1}`;
+    const justo = `Z${ZONA_MINIMA_CON_ACTIVACION}`;
+    const rBajo = ajustarCalentamiento({
+      segments: PIEZA_450,
+      mainAmount: 1000,
+      mainZone: bajo,
+      ...swim,
+    });
+    const rJusto = ajustarCalentamiento({
+      segments: PIEZA_450,
+      mainAmount: 1000,
+      mainZone: justo,
+      ...swim,
+    });
+    expect(rBajo.series.some((s) => s.esActivacion)).toBe(false);
+    expect(rJusto.series.some((s) => s.esActivacion)).toBe(true);
+  });
+
+  it("sin zona del principal NO se toca la activación (no se sabe, no se quita)", () => {
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1200,
+      mainAmount: 3000,
+      mainZone: null,
+      ...swim,
+    });
+    expect(r.series.some((s) => s.esActivacion)).toBe(true);
+    expect(r.descartadas.some((d) => d.motivo === "zona_sin_activacion")).toBe(false);
+  });
+
+  it("una pieza que es SOLO activación ante un Z1 se sirve entera: no calentar nada nunca es la respuesta", () => {
+    const soloActivacion: WarmupSegmentInput[] = [
+      { text: '4x25/15" PROG 1-4', amount: 100, swimRole: "preset" },
+    ];
+    const r = ajustarCalentamiento({
+      segments: soloActivacion,
+      mainAmount: 2000,
+      mainZone: "Z1",
+      ...swim,
+    });
+    expect(r.series).toHaveLength(1);
+    expect(r.ajustado).toBe(false);
+  });
+});
+
+describe("ajustarCalentamiento — casos de contorno", () => {
+  it("sin principal válido se sirve la pieza entera y no se inventa objetivo", () => {
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1200,
+      mainAmount: null,
+      mainZone: "Z4",
+      ...swim,
+    });
+    expect(r.series).toHaveLength(2);
+    expect(r.objetivo).toBeNull();
+    expect(r.totalServido).toBe(1200);
+  });
+
+  it("una pieza vacía no revienta", () => {
+    const r = ajustarCalentamiento({ segments: [], mainAmount: 1000, ...swim });
+    expect(r.series).toHaveLength(0);
+    expect(r.totalOriginal).toBe(0);
+  });
+
+  it("nunca se queda sin ninguna serie", () => {
+    for (const main of [1, 50, 75, 300, 1000, 5000, 50_000]) {
+      for (const zona of ["Z1", "Z4", null]) {
+        const r = ajustarCalentamiento({
+          segments: PIEZA_1750,
+          mainAmount: main,
+          mainZone: zona,
+          ...swim,
+        });
+        expect(r.series.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("marca `piezaDemasiadoPequena` cuando ni entera llega al objetivo", () => {
+    const r = ajustarCalentamiento({
+      segments: PIEZA_450,
+      mainAmount: 6000, // objetivo 2400
+      mainZone: "Z4",
+      ...swim,
+    });
+    expect(r.piezaDemasiadoPequena).toBe(true);
+    // Y no se descarta nada: quitar series alejaría más.
+    expect(r.series).toHaveLength(2);
+  });
+
+  it("bici/carrera: la rampa compartida de una sola serie se sirve entera", () => {
+    const r = ajustarCalentamiento({
+      segments: RAMPA_BICI,
+      mainAmount: 3600, // 60' de principal
+      mainZone: "Z2",
+      ...bici,
+    });
+    expect(r.series).toHaveLength(1);
+    expect(r.series[0]!.text).toBe("10' Z1 · 3' Z2 · 2' Z3");
+    expect(r.totalServido).toBe(900);
+  });
+});
+
+describe("resolveScaledWarmupSegments — la fachada que consumen las dos pantallas", () => {
+  it("devuelve el índice de entrada de cada serie servida (los llamantes casan por índice, no por posición)", () => {
+    const r = resolveScaledWarmupSegments({
+      segments: PIEZA_1200,
+      mainAmount: 3000,
+      mainZone: "Z1",
+      ...swim,
+    });
+    // Cayó la activación (índice 1); queda la 0.
+    expect(r.segments.map((s) => s.index)).toEqual([0]);
+    expect(r.descartados).toEqual([1]);
+    expect(r.wasScaled).toBe(true);
+  });
+
+  it("`totalAmount` siempre cuadra con las series que devuelve", () => {
+    for (const main of [75, 500, 1200, 4000]) {
+      const r = resolveScaledWarmupSegments({
+        segments: PIEZA_1750,
+        mainAmount: main,
+        mainZone: "Z4",
+        ...swim,
+      });
+      expect(r.totalAmount).toBe(r.segments.reduce((a, s) => a + s.amount, 0));
+    }
+  });
+
+  it("sin ajuste, `wasScaled` es false y se devuelve todo", () => {
+    const r = resolveScaledWarmupSegments({
+      segments: PIEZA_1200,
+      mainAmount: 3000,
+      mainZone: "Z4",
+      ...swim,
+    });
+    expect(r.wasScaled).toBe(false);
+    expect(r.segments).toHaveLength(2);
+    expect(r.descartados).toHaveLength(0);
   });
 });

@@ -99,23 +99,55 @@ export type BlockMode = "base" | "calidad" | "descarga" | "afinamiento";
 export const BLOCK_MODES: readonly BlockMode[] = ["base", "calidad", "descarga", "afinamiento"];
 
 /**
- * Etiqueta legible de cada modo. Vive AQUI (y no en un componente) porque hoy
- * hay tres copias locales del mismo mapa —MODE_META (mesocycle-mode-panel),
- * MODE_BADGE_META (mesocycle-bar) y BLOCK_MODE_LABELS (periodization-timeline)—
- * y ninguna es importable sin arrastrar un modulo "use client" a un Server
- * Component. Este es el sitio que el propio comentario de mesocycle-bar señala
- * como destino ("candidato a extraer a block-modes.ts"); las copias existentes
- * se dejan intactas a proposito (fuera de alcance), pero lo nuevo consume esta.
+ * Etiqueta legible de cada modo — FUENTE UNICA. Vive AQUI (y no en un
+ * componente) porque un modulo "use client" no es importable sin arrastrarlo
+ * a un Server Component. plan-cockpit.tsx, season-brief-card.tsx y
+ * mesocycle-structure-menu.tsx ya consumian esta fuente unica; hasta el
+ * rename "afinamiento" -> "Puesta a punto" (vocabulario del coach — no usa
+ * "afinamiento" en su metodologia destilada, ver
+ * doctrina/vocabulario-de-fases en engram) quedaban ademas TRES copias
+ * locales del mismo mapa con el label hardcodeado — MODE_META
+ * (mesocycle-mode-panel), MODE_BADGE_META (mesocycle-bar) y un
+ * BLOCK_MODE_LABELS propio (periodization-timeline), la ultima señalada por
+ * el propio comentario de mesocycle-bar como "candidato a extraer a
+ * block-modes.ts". Ese rename las hubiera dejado desincronizadas de raiz, asi
+ * que las tres se consolidaron para leer el label de AQUI (className/hint
+ * siguen siendo locales — eso SI varia por componente).
+ *
+ * IMPORTANTE: este label es SOLO texto de UI. La clave `afinamiento` (valor
+ * de BlockMode, persistido en `mesocycles.coach_block_mode`) NO cambia — ver
+ * el resto de este fichero, donde "afinamiento" sigue siendo el identificador
+ * interno en todos los switch/case, tipos y tests.
  */
 export const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
   base: "Base",
   calidad: "Calidad",
   descarga: "Descarga",
-  afinamiento: "Afinamiento",
+  afinamiento: "Puesta a punto",
 };
 
 /** Banda de CALIDAD objetivo. En 'long' la calidad es Z3-Z4 (mid); en 'short'/'all' es Z5+ (high). */
 export type QualityBand = "mid" | "high";
+
+/**
+ * Banda que `qualityFactorForZone` sabe apuntar. Es `QualityBand` MÁS `"low"`
+ * (Z1/Z2) — y esa tercera opción no es decorativa: sin ella la función era
+ * ESTRUCTURALMENTE incapaz de tocar el eje aeróbico, porque `zoneBand("Z1")`
+ * devuelve `"low"` y ninguna banda declarable valía `"low"`, así que el guard
+ * `zoneBand(zoneCode) !== bias.band` devolvía 1 SIEMPRE para Z1/Z2.
+ *
+ * Hoy ningún llamador de producción declara `"low"` (los modos de bloque apuntan
+ * a la calidad de su distancia y la intención por disciplina a `mid|high`, que es
+ * además lo que restringe el CHECK de `mesocycle_discipline_intent.quality_band`).
+ * Se admite para que el tipo no mienta y para que un control futuro de "más
+ * recuperación / más base" tenga dónde entrar sin reescribir la mecánica.
+ *
+ * LO QUE NO ARREGLA, y conviene tenerlo escrito: un factor UNIFORME sobre Z1 y Z2
+ * no puede cambiar el REPARTO DE SESIONES aeróbico, porque `allocateByWeights` es
+ * invariante a escala. El eje aeróbico↔calidad en sesiones lo mueve el TAMAÑO de
+ * la bolsa de calidad (`qualitySessionCount`), no un pre-multiplicador por zona.
+ */
+export type ZoneBandTarget = QualityBand | "low";
 
 /**
  * Multiplicadores de HORAS por modo. Misma familia que el ±12% del dial de
@@ -141,7 +173,7 @@ export const DELOAD_HOURS_MULTIPLIER = 0.67;
  * tope DIAL_HARD_CAP. +1 sube la calidad de su distancia, -1 la baja.
  */
 export interface QualityBias {
-  band: QualityBand | null;
+  band: ZoneBandTarget | null;
   strength: number;
 }
 
@@ -331,11 +363,15 @@ function clampUnit(value: number): number {
 
 /**
  * Factor multiplicativo para una zona segun el qualityBias del modo. Solo afecta
- * a las zonas de la banda objetivo (mid o high); el resto queda x1. Reutiliza el
- * contrato del dial: `1 + strength*DIAL_SCALE`, con el swing acotado a
- * ±DIAL_HARD_CAP. La banda objetivo es SIEMPRE mid o high (nunca low), asi que
- * este pre-multiplicador jamas toca Z1/Z2 y no interfiere con el floor aerobico
- * de applyZoneEmphasis.
+ * a las zonas de la banda objetivo; el resto queda x1. Reutiliza el contrato del
+ * dial: `1 + strength*DIAL_SCALE`, con el swing acotado a ±DIAL_HARD_CAP.
+ *
+ * La banda objetivo puede ser `mid`, `high` o `low` (ver `ZoneBandTarget`). Los
+ * llamadores de HOY solo declaran mid/high, asi que en la practica sigue sin
+ * tocar Z1/Z2 y no interfiere con el floor aerobico de applyZoneEmphasis — pero
+ * ya no es IMPOSIBLE que lo haga, que es distinto: la version anterior tipaba la
+ * banda como `mid|high` y por tanto el eje aerobico quedaba fuera de alcance por
+ * construccion, no por decision.
  */
 export function qualityFactorForZone(zoneCode: string, bias: QualityBias): number {
   if (!bias.band) return 1;

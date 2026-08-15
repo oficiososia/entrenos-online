@@ -4,9 +4,14 @@
  * LadderCopyActions — versión DENSA (icono) de `CopyToTrainingPeaks` para las
  * filas de la escalera de peldaños (`block-ladder-view.tsx`).
  *
- * Mismo contrato y misma fuente de verdad (`workoutToTrainingPeaks`): dos
- * acciones del modelo dual de un entreno —"Copiar bloques" (laps) y "Copiar
- * descripción" (prosa)— con feedback "Copiado ✓" temporal.
+ * Mismo contrato y misma fuente de verdad (`composeTrainingPeaksSession` +
+ * `workoutToTrainingPeaks`): dos acciones del modelo dual de un entreno
+ * —"Copiar bloques" (laps) y "Copiar descripción" (prosa)— con feedback
+ * "Copiado ✓" temporal. Cuando el bloque tiene calentamiento/vuelta a la
+ * calma por defecto (`warmup`/`cooldown`), los botones copian la SESIÓN
+ * COMPLETA (calentamiento + este peldaño + vuelta a la calma) — es el
+ * comportamiento por defecto, no un modo aparte (encargo del coach: "que se
+ * copiara con su calentamiento y su suelto").
  *
  * La ÚNICA diferencia con `CopyToTrainingPeaks` es la presentación: aquí el
  * texto vive en `aria-label` + `title` en vez de dentro del botón, para que las
@@ -14,7 +19,9 @@
  * El NOMBRE ACCESIBLE se conserva exactamente ("Copiar bloques" / "Copiar
  * descripción" → "Copiado ✓"), así que lectores de pantalla y los tests e2e
  * (`tests/e2e/export-lineage-books.spec.ts`, que consulta por rol+nombre) siguen
- * viendo lo mismo que antes.
+ * viendo lo mismo que antes. La señal de "esto no cruzará estructurado" y el
+ * alcance del copiado (con/sin calentamiento) viajan en el `title` — no hay
+ * sitio para texto persistente en 28px sin romper la densidad de la tabla.
  *
  * La ficha sigue usando `CopyToTrainingPeaks` con texto completo en la sección
  * "Estructura" (fallback sin peldaños), donde sí hay sitio.
@@ -26,9 +33,14 @@ import { ClipboardCheck, Copy, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  composeTrainingPeaksSession,
+  describeTrainingPeaksScope,
   workoutToTrainingPeaks,
   type DisciplineCode,
+  type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
+import { workoutStructureToZwo } from "@/lib/workouts/zwo";
+import { structuredCoverageNote } from "@/lib/library/structured-coverage-note";
 
 interface LadderCopyActionsProps {
   /** Esqueleto de laps del entreno (jsonb crudo; puede ser null/parcial). */
@@ -38,6 +50,10 @@ interface LadderCopyActionsProps {
   /** Disciplina del bloque, para formatear los laps. */
   disciplineCode: DisciplineCode;
   className?: string;
+  /** Calentamiento/vuelta a la calma por defecto del bloque, ya resueltos a
+   *  texto. `null`/`undefined` = sin asociar — no se inventa ninguno. */
+  warmup?: TrainingPeaksDual | null;
+  cooldown?: TrainingPeaksDual | null;
 }
 
 type CopyKey = "laps" | "description";
@@ -49,11 +65,25 @@ export function LadderCopyActions({
   description,
   disciplineCode,
   className,
+  warmup,
+  cooldown,
 }: LadderCopyActionsProps) {
-  const { laps, description: prose } = React.useMemo(
+  const mainDual = React.useMemo(
     () => workoutToTrainingPeaks(structure, description, disciplineCode),
     [structure, description, disciplineCode],
   );
+  const { laps, description: prose } = React.useMemo(
+    () => composeTrainingPeaksSession({ main: mainDual, warmup, cooldown }),
+    [mainDual, warmup, cooldown],
+  );
+  const zwo = React.useMemo(
+    () => workoutStructureToZwo(structure, { name: "", discipline: disciplineCode }),
+    [structure, disciplineCode],
+  );
+  const coverageNote = structuredCoverageNote(zwo);
+  const scopeLabel = describeTrainingPeaksScope(warmup, cooldown);
+  const lapsTitleBase = `Copiar la estructura (laps) — ${scopeLabel} — para pegar en TrainingPeaks`;
+  const lapsTitle = coverageNote ? `${lapsTitleBase}. ${coverageNote}` : lapsTitleBase;
 
   const [copied, setCopied] = React.useState<CopyKey | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,11 +119,7 @@ export function LadderCopyActions({
         onClick={() => copy("laps", laps)}
         disabled={!hasLaps}
         aria-label={copied === "laps" ? COPIED_LABEL : "Copiar bloques"}
-        title={
-          hasLaps
-            ? "Copiar la estructura (laps) para pegar en TrainingPeaks"
-            : "Sin estructura que copiar"
-        }
+        title={hasLaps ? lapsTitle : "Sin estructura que copiar"}
       >
         {copied === "laps" ? (
           <ClipboardCheck aria-hidden="true" />

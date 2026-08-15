@@ -37,13 +37,19 @@ const WARNING_TITLES: Record<string, string> = {
   sin_taper_train_through: "Sin fase de afilamiento",
   volumen_fuera_de_banda: "Volumen fuera de banda",
   horas_asumidas: "Horas semanales asumidas",
+  dias_asumidos: "Días entrenables asumidos",
   nivel_asumido: "Nivel del atleta asumido",
   limitador_sin_efecto: "Limitador sin efecto",
   dial_fuera_doctrina: "Diales fuera de doctrina",
+  z5_fuera_doctrina: "Intensidad fuera de doctrina",
   contenido_generado: "Contenido generado por validar",
   calendario_ajustado: "Calendario ajustado",
   ctl_desconocido: "CTL de partida desconocido",
   brecha_nivel: "Brecha de nivel en la biblioteca",
+  capa3_fallida: "Calendario de sesiones no generado",
+  restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
+  dia_no_disponible_clonado: "Día no disponible tras clonar",
+  dias_disponibles_cambiados: "Días disponibles cambiados",
 };
 
 /** A partir de cuántos avisos el bloque arranca plegado. */

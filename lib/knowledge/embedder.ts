@@ -6,13 +6,41 @@ import { recordAiUsage } from '@/lib/ai/usage-recorder'
 // text-embedding-3-small returns 1536 dimensions by default
 const embeddingModel = openai.embedding('text-embedding-3-small')
 
+/**
+ * Cota dura de latencia (anti-cuelgue): esta llamada no traía NINGÚN timeout ni
+ * abortSignal, a diferencia del resto de llamadas al modelo en el proyecto
+ * (swim-generator.ts `SWIM_MODEL_TIMEOUT_MS`). Es la que de verdad puede colgar
+ * `searchKnowledge` (y con ella `search_knowledge` y el RAG de
+ * `generate_swim_technique_block`) para SIEMPRE si el proveedor se queda
+ * colgado: se llama ANTES de cualquier otra protección de tiempo del generador
+ * y con reintentos por defecto del SDK (2) sin capar. Un embedding es pequeño y
+ * rápido (normalmente <2 s): 20 s es generoso y falla rápido en vez de dejar la
+ * conversación "ejecutando" sin límite.
+ */
+const EMBED_TIMEOUT_MS = 20_000
+
 export async function embedText(text: string): Promise<number[]> {
-  const { embedding, usage } = await embed({
-    model: embeddingModel,
-    value: text,
-  })
-  await recordAiUsage({ task: 'embedding', usage })
-  return embedding
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), EMBED_TIMEOUT_MS)
+  try {
+    const { embedding, usage } = await embed({
+      model: embeddingModel,
+      value: text,
+      abortSignal: controller.signal,
+      maxRetries: 1,
+    })
+    await recordAiUsage({ task: 'embedding', usage })
+    return embedding
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        `El embedding superó el presupuesto de ${EMBED_TIMEOUT_MS / 1000} s y se abortó (evita colgar la búsqueda).`,
+      )
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function embedBatch(texts: string[]): Promise<number[][]> {

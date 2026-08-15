@@ -24,6 +24,8 @@
  * Puro (sin DB, sin IA): fuente única, testeable, reusable en cliente/servidor.
  */
 
+import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
+
 /** Una sesión a colocar: su disciplina y su zona OBJETIVO (serie principal). */
 export interface PrescribedSession {
   discipline: string; // natacion | ciclismo | carrera | gimnasio | ...
@@ -36,6 +38,16 @@ export interface PrescribedSession {
   objectiveCode?: string;
   /** Nivel del atleta (N1-N10) para la coordenada. */
   levelN?: number;
+  /**
+   * F1 · LESIÓN/MATERIAL (ficha del atleta): días permitidos para ESTA
+   * sesión, subconjunto de `ScheduleConstraints.availableDays` — el caso real
+   * es `EngineConstraints.poolDays` para natación (`build-week-schedule.ts`).
+   * Ausente = cualquier día disponible del atleta, el comportamiento de
+   * siempre. Si la intersección con `availableDays` queda vacía (o llena),
+   * la sesión no se coloca — mismo canal `warnings` que el resto del
+   * scheduler, nunca en silencio (ver `daysFor` más abajo).
+   */
+  allowedDays?: number[];
 }
 
 export interface ScheduleConstraints {
@@ -89,13 +101,160 @@ export interface ScheduleResult {
   warnings: string[];
 }
 
-/** Una sesión es DURA cuando su zona objetivo es Z4 o superior. */
+/**
+ * Una sesión es DURA cuando su zona objetivo es Z4 o superior.
+ *
+ * Lectura única en `@/lib/zones`. La copia local hacía
+ * `replace(/[^0-9]/g, "")`, que CONCATENA los dígitos: `"Z1-Z2"` salía 12, y
+ * `12 >= 4` daba **dura** a una sesión suave. Con eso el scheduler le exigía
+ * días de descanso a dos rodajes fáciles y los contaba en
+ * `twoHardSameDay`.
+ */
 export function isHardZone(zone: string): boolean {
-  const n = Number(String(zone).replace(/[^0-9]/g, ""));
-  return Number.isFinite(n) && n >= 4;
+  return isHighIntensityZone(zone);
+}
+
+/**
+ * Etiqueta de zona para los AVISOS: `"Z4"`, y de un rango su extremo alto
+ * (`"Z4-Z5"` → `"Z5"`, misma lectura que `isHardZone`).
+ *
+ * Los dos avisos de abajo componían la etiqueta con
+ * `zone.replace(/[^0-9]/g, "")` — la MISMA lectura rota que este fichero
+ * acababa de quitar de `isHardZone`, superviviente en el texto. Concatenaba los
+ * dígitos: al coach se le decía «Bici Z12» de un `"Z1-Z2"` y «Carrera Z45» de
+ * un `"Z4-Z5"`. Zonas que no existen, justo en la frase que le explica por qué
+ * su semana no cuadra.
+ */
+function zoneLabel(zone: string): string {
+  const n = zoneNumber(zone);
+  return n != null ? `Z${n}` : zone;
 }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
+
+/** Tope de sesiones por día por defecto — el mismo que usa `scheduleWeek`. */
+export const DEFAULT_MAX_SESSIONS_PER_DAY = 2;
+/** Días mínimos entre duras del MISMO sistema por defecto — el mismo que `scheduleWeek`. */
+export const DEFAULT_MIN_REST_DAYS_BETWEEN_HARD = 2;
+
+/** Una sesión YA COLOCADA en un día, para auditar el resultado FINAL. */
+export interface PlacedSession {
+  discipline: string;
+  /** Zona de resistencia. Las de FUERZA no tienen: pasa `strength: true`. */
+  zone: string;
+  day: number;
+  /** Sesión de gimnasio (sin zona). */
+  strength?: boolean;
+  /** Días permitidos para ESTA sesión (p.ej. días de piscina). */
+  allowedDays?: readonly number[] | null;
+}
+
+/** Recuento de reglas ROTAS en un reparto ya cerrado. */
+export interface PlacementBreaches {
+  /** Dos o más sesiones DURAS (Z4+) el mismo día. [HEURÍSTICA, ver cabecera] */
+  twoHardSameDay: number;
+  /** Días que superan el tope de sesiones/día. */
+  overCapacity: number;
+  /** Fuerza el mismo día que una dura de resistencia. [evidencia: Robineau 2016] */
+  strengthWithHard: number;
+  /** Duras de la MISMA disciplina a menos de `minRest` días. [evidencia: 48-72 h] */
+  sameSystemTooClose: number;
+  /** Sesiones fuera de sus días permitidos (piscina/material de la ficha). */
+  outsideAllowedDays: number;
+  /** Frases cortas, listas para un aviso al coach (las más útiles primero). */
+  details: string[];
+}
+
+/**
+ * AUDITA UN REPARTO YA CERRADO: cuántas veces se rompe cada regla de separación
+ * en los días que de verdad se van a escribir en el calendario.
+ *
+ * Existe porque las reglas se DECIDÍAN en `scheduleWeek` pero se IMPONÍAN en
+ * otra capa: cuando el scheduler se negaba a colocar una sesión, el reparto de
+ * abajo (`assignDays`, assign-catalog-workouts.ts) la colocaba igual con una
+ * rotación ciega que no miraba tope, ni días duros, ni días de piscina — y el
+ * coach solo veía «en N semanas el reparto no pudo cumplir todas las reglas».
+ * Medir sobre el RESULTADO, y no sobre la intención, es lo que convierte esa
+ * frase en un hecho comprobable.
+ *
+ * Puro y determinista. No juzga: cuenta. Quien decide qué hacer con el
+ * recuento (avisar, recolocar, mover de semana) es el llamador.
+ */
+export function countPlacementBreaches(
+  placed: readonly PlacedSession[],
+  constraints: { maxSessionsPerDay?: number; minRestDaysBetweenHard?: number } = {},
+): PlacementBreaches {
+  const maxPerDay = constraints.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY;
+  const minRest = constraints.minRestDaysBetweenHard ?? DEFAULT_MIN_REST_DAYS_BETWEEN_HARD;
+  const out: PlacementBreaches = {
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [],
+  };
+  const isHard = (s: PlacedSession): boolean => s.strength !== true && isHardZone(s.zone);
+
+  const byDay = new Map<number, PlacedSession[]>();
+  for (const s of placed) {
+    const arr = byDay.get(s.day);
+    if (arr) arr.push(s);
+    else byDay.set(s.day, [s]);
+  }
+  for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
+    const its = byDay.get(day)!;
+    const hards = its.filter(isHard);
+    if (hards.length >= 2) {
+      out.twoHardSameDay += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: ${hards.map((h) => `${h.discipline} ${h.zone}`).join(" + ")} (dos sesiones duras el mismo día)`,
+      );
+    }
+    if (its.length > maxPerDay) {
+      out.overCapacity += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: ${its.length} sesiones en un día (tope ${maxPerDay})`,
+      );
+    }
+    if (hards.length > 0 && its.some((x) => x.strength === true)) {
+      out.strengthWithHard += 1;
+      out.details.push(
+        `${DAY_NAMES[day - 1] ?? day}: fuerza junto a ${hards.map((h) => `${h.discipline} ${h.zone}`).join(", ")} (interferencia fuerza+resistencia)`,
+      );
+    }
+  }
+
+  const hardDaysByDisc = new Map<string, number[]>();
+  for (const s of placed) {
+    if (!isHard(s)) continue;
+    const arr = hardDaysByDisc.get(s.discipline);
+    if (arr) arr.push(s.day);
+    else hardDaysByDisc.set(s.discipline, [s.day]);
+  }
+  for (const disc of [...hardDaysByDisc.keys()].sort()) {
+    const days = [...new Set(hardDaysByDisc.get(disc)!)].sort((a, b) => a - b);
+    for (let i = 1; i < days.length; i++) {
+      if (days[i]! - days[i - 1]! < minRest) {
+        out.sameSystemTooClose += 1;
+        out.details.push(
+          `${disc}: duras en ${DAY_NAMES[days[i - 1]! - 1] ?? days[i - 1]} y ${DAY_NAMES[days[i]! - 1] ?? days[i]} (menos de ${minRest} días del mismo sistema)`,
+        );
+      }
+    }
+  }
+
+  for (const s of placed) {
+    if (s.allowedDays == null || s.allowedDays.length === 0) continue;
+    if (s.allowedDays.includes(s.day)) continue;
+    out.outsideAllowedDays += 1;
+    out.details.push(
+      `${s.discipline} ${s.zone} en ${DAY_NAMES[s.day - 1] ?? s.day}: fuera de los días permitidos en la ficha del atleta`,
+    );
+  }
+
+  return out;
+}
 
 function hasCloseGap(daysAsc: number[], minGap: number): boolean {
   for (let i = 1; i < daysAsc.length; i++) {
@@ -189,9 +348,18 @@ export function scheduleWeek(
   const availableDays = (constraints.availableDays ?? ALL_DAYS)
     .filter((d) => d >= 1 && d <= 7)
     .sort((a, b) => a - b);
-  const maxPerDay = constraints.maxSessionsPerDay ?? 2;
-  const minRest = constraints.minRestDaysBetweenHard ?? 2;
+  const maxPerDay = constraints.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY;
+  const minRest = constraints.minRestDaysBetweenHard ?? DEFAULT_MIN_REST_DAYS_BETWEEN_HARD;
   const warnings: string[] = [];
+
+  /**
+   * Días candidatos para UNA sesión: su `allowedDays` (si trae) acotado a los
+   * días entrenables del atleta — nunca al revés, así que `allowedDays` solo
+   * puede ESTRECHAR el resultado, jamás añadir un día que el atleta no tenga.
+   * Sin `allowedDays`, es exactamente `availableDays` (comportamiento actual).
+   */
+  const daysFor = (s: PrescribedSession): number[] =>
+    s.allowedDays ? availableDays.filter((d) => s.allowedDays!.includes(d)) : availableDays;
 
   const byDay = new Map<number, PrescribedSession[]>();
   const hardDay = new Set<number>();
@@ -241,16 +409,27 @@ export function scheduleWeek(
     if (!target) continue; // Esta semana no tiene sesión de ese tipo/disciplina: nada que fijar.
     const day = pin.dayOfWeek;
     const dayInRange = Number.isInteger(day) && day >= 1 && day <= 7;
+    // El pin tampoco puede saltarse los días PERMITIDOS de ESA sesión
+    // (`allowedDays`: los días de piscina de la ficha para natación). Antes
+    // esta comprobación no existía y el pin GANABA EN SILENCIO: un día de
+    // calidad de nado clavado en un día sin piscina se colocaba igual, sin
+    // aviso, y ni el filtro de días de la fase 2 podía verlo (los pines nunca
+    // pasan por allí). Ahora el pin CEDE a la heurística —que sí respeta
+    // `allowedDays`— y el choque se reporta como cualquier otro.
+    const allowedForTarget = target.allowedDays == null || target.allowedDays.includes(day);
     const free =
       dayInRange &&
       availableDays.includes(day) &&
+      allowedForTarget &&
       !claimedByPin.has(day) &&
       (byDay.get(day)?.length ?? 0) < maxPerDay;
     if (!free) {
       const razon =
         !dayInRange || !availableDays.includes(day)
           ? "ese día no está entre los disponibles del atleta"
-          : "el día ya está reclamado por otra sesión fijada del patrón semanal";
+          : !allowedForTarget
+            ? "ese día no está entre los días permitidos para esa disciplina en la ficha del atleta (p.ej. días con piscina)"
+            : "el día ya está reclamado por otra sesión fijada del patrón semanal";
       const tipo = pin.kind === "long" ? "la sesión larga" : "la sesión de calidad";
       warnings.push(
         `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`,
@@ -294,7 +473,7 @@ export function scheduleWeek(
   //    Las YA fijadas por un pin (fase 0) se saltan aquí.
   for (const s of longs) {
     if (pinnedSessions.has(s)) continue;
-    const free = availableDays.filter(
+    const free = daysFor(s).filter(
       (d) => byDay.get(d)!.length < maxPerDay && !longDay.has(d) && !claimedByPin.has(d),
     );
     if (free.length === 0) {
@@ -337,7 +516,17 @@ export function scheduleWeek(
   const unplacedHard: PrescribedSession[] = [];
   const tightDiscs: string[] = [];
   for (const [disc, discHard] of discByLoad) {
-    const free = midweekDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
+    // `allowedDays` (poolDays de la ficha) es uniforme dentro de una
+    // disciplina — build-week-schedule.ts lo pone igual en TODAS las
+    // sesiones de natación de la semana — así que basta mirar la primera.
+    // (El caso "un pin cae fuera de este pool" ya NO llega hasta aquí: la
+    // fase 0 comprueba `allowedDays` antes de honrar el pin y, si no encaja,
+    // el pin cede a esta heurística y se avisa. Antes ese pin ganaba en
+    // silencio.)
+    const groupAllowedDays = discHard[0]?.allowedDays
+      ? midweekDays.filter((d) => discHard[0]!.allowedDays!.includes(d))
+      : midweekDays;
+    const free = groupAllowedDays.filter((d) => !usedHardDays.has(d)).sort((a, b) => a - b);
     // Con ANCLAS (pines de calidad de ESTA disciplina, fase 0 — puede haber
     // varias, multi-calidad): el resto se EMPAQUETA ALREDEDOR maximizando
     // distancia a todas las anclas y entre sí (packAroundAnchors). Sin ancla,
@@ -378,7 +567,7 @@ export function scheduleWeek(
   if (unplacedHard.length > 0) {
     warnings.push(
       `${unplacedHard.length} sesión(es) dura(s) (Z4+) no caben sin poner dos duras el mismo día en los ${midweekDays.length} días entre semana disponibles. Reduce las duras, añade días o baja alguna a Z3. Sin colocar: ${unplacedHard
-        .map((s) => `${s.discipline} Z${s.zone.replace(/[^0-9]/g, "")}`)
+        .map((s) => `${s.discipline} ${zoneLabel(s.zone)}`)
         .join(", ")}.`,
     );
   } else if (tightDiscs.length > 0) {
@@ -396,10 +585,19 @@ export function scheduleWeek(
   // 2b. FÁCILES: repartir CADA disciplina en días no consecutivos (nado L-X-V,
   //     no L-M-X). Score: (a) día más vacío; (b) más lejos de la misma disciplina.
   for (const s of normals) {
-    const candidates = availableDays.filter((d) => byDay.get(d)!.length < maxPerDay);
+    const dayPool = daysFor(s);
+    const candidates = dayPool.filter((d) => byDay.get(d)!.length < maxPerDay);
     if (candidates.length === 0) {
+      // Dos motivos distintos, dos mensajes distintos: sin días PERMITIDOS
+      // (p.ej. ningún día de piscina de la ficha coincide con lo que queda
+      // libre) no es lo mismo que "está todo lleno" — el primero apunta a la
+      // ficha del atleta, el segundo a añadir un día de entreno.
+      const reason =
+        dayPool.length === 0
+          ? "no tiene ningún día permitido disponible (restricción de días de la ficha del atleta)"
+          : `todos los días llenos (máx. ${maxPerDay}/día)`;
       warnings.push(
-        `No cabe una sesión de ${s.discipline} (Z${s.zone.replace(/[^0-9]/g, "")}): todos los días llenos (máx. ${maxPerDay}/día).`,
+        `No cabe una sesión de ${s.discipline} (${zoneLabel(s.zone)}): ${reason}.`,
       );
       continue;
     }

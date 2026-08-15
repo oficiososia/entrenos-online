@@ -3,8 +3,12 @@
 import * as React from "react";
 import { BookOpen, Layers, Sparkles, Timer } from "lucide-react";
 
+import { AgentRoster } from "@/components/chat/agent-roster";
+
 /**
- * Empty state del chat en la biblioteca. Muestra starters orientados a crear
+ * Empty state del chat en la biblioteca. Presenta el reparto de agentes (aquí
+ * es donde vive Swim Pro y donde el relevo entre agentes ocurre de verdad, así
+ * que decirlo antes de escribir importa) y muestra starters orientados a crear
  * y revisar contenido de biblioteca (bloques, sesiones, escaleras), en lugar
  * de los starters genéricos de planificación de atletas.
  */
@@ -53,10 +57,13 @@ export function LibraryChatEmptyState({ onPick }: LibraryChatEmptyStateProps) {
           ¿Qué quieres crear o revisar?
         </p>
         <p className="max-w-md text-sm text-muted-foreground">
-          Puedo crear bloques y sesiones para todos los niveles, revisar lo que
-          ya tienes o sugerirte mejoras. Prueba con:
+          Si pides natación responde Swim Pro; el resto lo lleva Biblioteca.
+          Puedes fijar uno a mano en la barra de arriba.
         </p>
       </div>
+
+      <AgentRoster className="grid w-full max-w-xl gap-2" />
+
       <ul className="flex w-full max-w-xl flex-col gap-2">
         {LIBRARY_STARTER_PROMPTS.map((item) => (
           <li key={item.prompt}>

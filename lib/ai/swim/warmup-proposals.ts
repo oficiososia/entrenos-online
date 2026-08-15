@@ -234,7 +234,9 @@ export async function coachPiecesStyleBrief(
 
   const { data } = await supabase
     .from("workout_sessions")
-    .select("piece_kind, level_min, level_max, historical_uses, session_segments(custom_description)")
+    .select(
+      "piece_kind, level_min, level_max, historical_uses, session_segments(position, custom_description)",
+    )
     .eq("kind", "template")
     .is("owner_user_id", null)
     .in("piece_kind", pieceKinds)
@@ -245,7 +247,7 @@ export async function coachPiecesStyleBrief(
     level_min: number | null;
     level_max: number | null;
     historical_uses: number | null;
-    session_segments: Array<{ custom_description: string | null }>;
+    session_segments: Array<{ position: number; custom_description: string | null }>;
   }>;
 
   const enNivel = filas.filter(
@@ -256,10 +258,25 @@ export async function coachPiecesStyleBrief(
   );
   if (enNivel.length === 0) return null;
 
+  // TODAS las series de cada pieza, no solo la primera.
+  //
+  // Esto leía `session_segments[0]` — el modelo viejo, en que una pieza era UN
+  // segmento. Sus 46 calentamientos recompuestos tienen de 2 a 5 series, así
+  // que el copiloto aprendía su notación a partir de una cuarta parte del
+  // contenido: veía el "soltar" y nunca la activación, que es justo la parte
+  // específica de competición. Se unen con " · ", que es como el resto del
+  // código concatena las series de una pieza.
   const literales = enNivel
     .sort((a, b) => (b.historical_uses ?? 0) - (a.historical_uses ?? 0))
-    .map((f) => f.session_segments?.[0]?.custom_description?.trim())
-    .filter((t): t is string => !!t)
+    .map((f) =>
+      (f.session_segments ?? [])
+        .slice()
+        .sort((g1, g2) => g1.position - g2.position)
+        .map((g) => g.custom_description?.trim())
+        .filter((t): t is string => !!t)
+        .join(" · "),
+    )
+    .filter((t) => t.length > 0)
     .slice(0, 8);
 
   if (literales.length === 0) return null;

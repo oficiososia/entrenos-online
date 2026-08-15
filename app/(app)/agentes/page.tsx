@@ -1,14 +1,11 @@
 import { cookies } from "next/headers";
-import { Bot, CalendarRange, BookOpen, Lock, Route, Waves } from "lucide-react";
+import { Lock, Route } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import {
-  AGENT_IDS,
-  AGENT_META,
-  agentToolNames,
-  type AgentId,
-} from "@/lib/ai/agent-router";
+import { AGENT_IDS, AGENT_META, agentToolNames } from "@/lib/ai/agent-router";
+import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
+import { AgentAvatar } from "@/components/domain/agent-avatar";
 import {
   Card,
   CardHeader,
@@ -41,20 +38,16 @@ interface DocWithChunks extends KnowledgeDocRow {
 
 /**
  * ESTA PANTALLA NO DEFINE AGENTES. El registro vive en
- * `lib/ai/agent-router.ts` (`AGENT_META` + `agentToolNames`), que es el mismo
- * que usa `app/api/chat/route.ts` para enrutar el turno y seleccionar tools.
- * Aquí solo se decide el ICONO — lo único que es puramente de UI. Un agente
- * nuevo aparece automáticamente (con icono genérico si no se le asigna uno).
+ * `lib/ai/agent-identity.ts` (`AGENT_META`), que es el mismo que leen
+ * `app/api/chat/route.ts` para enrutar el turno y seleccionar tools, y el hilo
+ * del chat para firmar cada respuesta. El ICONO y el COLOR también salen de
+ * ahí (vía `resolveAgentIdentity`), no de esta pantalla: así el agente que
+ * firma un mensaje y el que se describe aquí tienen la misma cara. Un agente
+ * nuevo aparece automáticamente.
  */
-const AGENT_ICONS: Partial<Record<AgentId, typeof BookOpen>> = {
-  biblioteca: BookOpen,
-  planificacion: CalendarRange,
-  natacion: Waves,
-};
-
 const AGENTS = AGENT_IDS.map((id) => ({
   ...AGENT_META[id],
-  icon: AGENT_ICONS[id] ?? Bot,
+  identity: resolveAgentIdentity(id)!,
   tools: agentToolNames(id),
 }));
 
@@ -154,12 +147,11 @@ export default async function AgentesPage() {
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {AGENTS.map((agent) => {
-            const Icon = agent.icon;
             return (
               <Card key={agent.id}>
                 <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <Icon className="h-5 w-5 text-muted-foreground shrink-0" />
+                  <div className="flex items-center gap-2.5">
+                    <AgentAvatar identity={agent.identity} size="md" />
                     <CardTitle>{agent.name}</CardTitle>
                   </div>
                   <CardDescription>{agent.description}</CardDescription>

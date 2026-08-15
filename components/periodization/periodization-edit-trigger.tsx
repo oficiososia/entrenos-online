@@ -27,6 +27,8 @@ interface PeriodizationEditTriggerProps {
     end_date: string;
     target_event: string | null;
     notes: string | null;
+    /** Ver EditPeriodizationDialogProps.defaultValues.preferences_text. */
+    preferences_text?: string | null;
     event_type: string | null;
     event_date: string | null;
     methodology_id?: string | null;

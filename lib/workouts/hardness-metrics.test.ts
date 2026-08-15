@@ -51,6 +51,8 @@ function fx(overrides: Partial<HardnessMetrics>): HardnessMetrics {
     pieces: 2,
     density: 0.5,
     continuity: 0.5,
+    effectivePieces: 2,
+    shapeContinuity: 0.5,
     hardness: 0.5,
     measurable: true,
     ...overrides,

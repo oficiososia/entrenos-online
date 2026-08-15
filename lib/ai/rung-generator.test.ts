@@ -307,6 +307,52 @@ describe("checkHardLaw", () => {
     const check = checkHardLaw(s, m, { discipline_code: "ciclismo", zone_code: "Z5" }, "m")
     expect(check.violations.some((v) => v.includes("dimensión"))).toBe(true)
   })
+
+  /* ---------------------------------------------------------------------- */
+  /* Z4 de NATACIÓN — la fila que faltaba en CONTINUOUS_CAP                  */
+  /*                                                                        */
+  /* `doctrina-escalera.md` §2.1 la dejaba en «muestra corta» y este         */
+  /* comprobador leía ese hueco como «sin tope»: `continuousCapFor` devolvía */
+  /* null y checkHardLaw callaba ante un `1x1700Z4` de nado. El techo sí     */
+  /* está medido, en `docs/metodologias/umbral-natacion-z4.md` §4 (regla a): */
+  /* un tramo continuo de Z4 en un main repetible ≤ ~800 m.                  */
+  /* ---------------------------------------------------------------------- */
+
+  /** Estructura de natación desde texto REAL, con el parser de verdad. */
+  function nado(texto: string): WorkoutStructure {
+    const p = parseWorkoutDescription(texto, "natacion")
+    if (p.status !== "parsed" || !p.structure) throw new Error(`no parsea "${texto}" (${p.status})`)
+    return p.structure as WorkoutStructure
+  }
+
+  it("rechaza un continuo de Z4 nado por encima de 800 m (umbral-natacion-z4.md §4, regla (a))", () => {
+    const s = nado("1x1700Z4")
+    const m = measureHardness(s, { targetZone: "Z4" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z4" }, "m")
+    expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
+    expect(check.violations.some((v) => v.includes("800m"))).toBe(true)
+  })
+
+  it("...y la condición PUEDE ser falsa: 800 m clavados pasan (el documento dice ≤ ~800, no < 800)", () => {
+    const s = nado("1x800Z4")
+    const m = measureHardness(s, { targetZone: "Z4" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z4" }, "m")
+    expect(check.violations).toEqual([])
+  })
+
+  it("el mismo volumen FRACCIONADO no toca el tope: lo que se acota es el tramo, no la sesión", () => {
+    const s = nado(`4x400Z4 r=30"`) // 1600 m en cuatro trozos de 400
+    const m = measureHardness(s, { targetZone: "Z4" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z4" }, "m")
+    expect(check.violations).toEqual([])
+  })
+
+  it("Z3 de nado sigue SIN tope: ningún documento lo mide, y no se inventa uno", () => {
+    const s = nado("1x1700Z3")
+    const m = measureHardness(s, { targetZone: "Z3" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z3" }, "m")
+    expect(check.violations).toEqual([])
+  })
 })
 
 /* ========================================================================== */

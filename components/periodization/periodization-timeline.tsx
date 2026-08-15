@@ -27,7 +27,7 @@ import type {
   UserSessionSummary,
 } from "@/lib/periodization/queries";
 import { Badge } from "@/components/ui/badge";
-import type { BlockMode } from "@/lib/periodization/block-modes";
+import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import { MesocycleBar } from "./mesocycle-bar";
@@ -41,6 +41,7 @@ import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { AssignmentCardGhost } from "./assignment-card";
 import { WeeklyTotals } from "./weekly-totals";
 import { assignWorkout, moveAssignment } from "@/app/(app)/periodization/actions";
+import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
 import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
@@ -62,19 +63,6 @@ const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
  * él la memoización de todo el árbol del calendario).
  */
 const EMPTY_UNREAD: Record<string, number> = {};
-
-/**
- * Increment 2 (modos de bloque): etiquetas cortas SOLO LECTURA para el badge
- * del encabezado de cada mesociclo. La edicion vive en MesocycleModePanel
- * (panel de individualizacion) -- este badge es puramente informativo, para
- * que el modo de un bloque sea visible sin abrir el panel.
- */
-const BLOCK_MODE_LABELS: Record<BlockMode, string> = {
-  base: "Base",
-  calidad: "Calidad",
-  descarga: "Descarga",
-  afinamiento: "Afinamiento",
-};
 
 /**
  * Store externo mínimo para sincronizar el estado abierto/cerrado del panel
@@ -275,6 +263,32 @@ export function PeriodizationTimeline({
     [movingAssignmentId, unreadByAssignment],
   );
 
+  // Fusión "Objetivo del bloque" (docs/specs pendiente de archivar):
+  // `mesocycles.coach_block_objective` NO viaja en `MesocycleRow`
+  // (lib/periodization/queries.ts) — mismo motivo por el que ya necesitó su
+  // propio self-fetch en mesocycle-mode-panel.tsx. Se resuelve UNA vez aquí
+  // (no una por barra) y se reparte por prop, para que abrir un plan con 5-6
+  // mesociclos no dispare 5-6 fetches redundantes del mismo picker. Depende
+  // SOLO de `periodizationId`: los guardados desde la propia barra actualizan
+  // su bar con estado local optimista (ver mesocycle-bar.tsx), y los
+  // guardados desde el paso "Objetivos de los bloques" llegan aquí en la
+  // siguiente navegación/montaje (esta pantalla y esa son rutas distintas).
+  const [objectiveByMesocycle, setObjectiveByMesocycle] = React.useState<
+    Record<string, string | null>
+  >({});
+  React.useEffect(() => {
+    let cancelled = false;
+    void fetchMesocyclesForModePicker(periodizationId).then((rows) => {
+      if (cancelled) return;
+      setObjectiveByMesocycle(
+        Object.fromEntries(rows.map((r) => [r.id, r.coach_block_objective])),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [periodizationId]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 4 },
@@ -392,6 +406,7 @@ export function PeriodizationTimeline({
                     weeklyHoursTarget={m.weekly_hours_target}
                     athleteWeeklyHoursTarget={athleteWeeklyHoursTarget}
                     notes={m.notes}
+                    coachBlockObjective={objectiveByMesocycle[m.id] ?? null}
                     coachBlockMode={m.coach_block_mode as BlockMode | null}
                     periodizationId={periodizationId}
                     mesocycleId={m.id}

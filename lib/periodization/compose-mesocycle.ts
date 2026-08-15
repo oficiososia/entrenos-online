@@ -40,6 +40,7 @@ import {
   planPhaseFromTrainingPhaseCode,
   type PlanPhase,
 } from "./discipline-volume";
+import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { addDays, formatDate, parseDate } from "./utils";
 import { renormalizeTo100, type ZoneTargets } from "./foto-copilot-helpers";
 import type { MicrocycleType } from "../planning/peak-weeks";
@@ -331,7 +332,10 @@ export function composeMesocycle(input: ComposeMesocycleInput): MesocycleComposi
     const zoneTargets = isRecoveryEaseType(wp.type)
       ? easeTowardAerobic(blockZoneTargets, RECOVERY_EASE_K)
       : blockZoneTargets.map((r) => ({ ...r }));
-    const isDeload = wp.type === "REC" || wp.type === "RECU" || wp.type === "AJUSTE";
+    // isDeloadMicrocycleType (microcycle-type-factors.ts, FUENTE ÚNICA desde
+    // el audit motores-duplicados 2026-08-11) en vez del inline REC/RECU/
+    // AJUSTE que vivía aquí como una de las 4 copias del mismo criterio.
+    const isDeload = isDeloadMicrocycleType(wp.type);
     return {
       weekIndex: i + 1,
       type: wp.type,

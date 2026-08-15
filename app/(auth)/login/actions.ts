@@ -7,7 +7,14 @@ import { signInSchema } from "@/lib/schemas";
 
 export type SignInResult = { error: string } | undefined;
 
-export async function signIn(formData: FormData): Promise<SignInResult> {
+// `prevState` (primer parametro) es la firma que exige React `useActionState`
+// para poder usar este Server Action directamente como `<form action={...}>`
+// — es lo que hace que el formulario funcione incluso ANTES de hidratar
+// (siempre por POST, nunca en la URL). No se usa dentro de la funcion.
+export async function signIn(
+  _prevState: SignInResult,
+  formData: FormData,
+): Promise<SignInResult> {
   const raw = {
     email: String(formData.get("email") ?? ""),
     password: String(formData.get("password") ?? ""),

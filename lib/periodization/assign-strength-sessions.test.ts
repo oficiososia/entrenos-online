@@ -22,6 +22,7 @@ interface FakeInsertedRow {
   planned_tss: number | null;
   planned_duration_s: number | null;
   custom_description: string;
+  is_manual_override?: boolean;
 }
 
 interface FakeExistingRow {
@@ -291,6 +292,78 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
       expect(row.planned_duration_s).toBeNull();
     }
   });
+
+  it("marca is_manual_override=true: la fuerza es contenido prescrito por el entrenador, nunca regenerable por el motor", async () => {
+    const { supabase, inserted } = makeFakeSupabase();
+    await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.length).toBeGreaterThan(0);
+    for (const row of inserted) {
+      expect(row.is_manual_override).toBe(true);
+    }
+  });
+});
+
+describe("assignStrengthSessions — tope compartido de sesiones/dia (fix 'fuerza apilada')", () => {
+  /**
+   * Semana ADVERSARIAL (misma forma que el fixture equivalente de
+   * strength-volume.test.ts): los dias 1, 4 y 7 YA tienen 2 sesiones de
+   * endurance — el tope que `capSessionsByDays` aplico al sembrar la foto
+   * (`seed-plan-volume-core.ts`, fase != taper → maxPerDay=2); 2, 3, 5 y 6
+   * estan libres. El dia 7 es el mas alejado de la 1ª eleccion (dia 2), asi
+   * que sin el tope el criterio de "separacion" ganaba y apilaba ahi una 3ª
+   * sesion — el bug medido: 67 de 271 dias con "2 de catalogo + 1 de fuerza".
+   */
+  const DOS_DIAS_A_TOPE: WeekSchedule[] = [
+    {
+      microcycle_id: MICRO_1,
+      days: [
+        { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        { day: 2, sessions: [] },
+        { day: 3, sessions: [] },
+        { day: 4, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        { day: 5, sessions: [] },
+        { day: 6, sessions: [] },
+        { day: 7, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+      ],
+    },
+  ];
+
+  it("no apila una 3ª sesion en un dia ya a tope (2) si hay otro dia con hueco", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, DOS_DIAS_A_TOPE);
+
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
+    expect(w1).toHaveLength(2);
+    const yaATope = new Set([dateOf(WEEK_1, 1), dateOf(WEEK_1, 4), dateOf(WEEK_1, 7)]);
+    for (const row of w1) {
+      expect(yaATope.has(row.scheduled_date)).toBe(false);
+    }
+    // Y sigue sin apilarlas entre si (criterio de separacion de siempre).
+    expect(new Set(w1.map((r) => r.scheduled_date)).size).toBe(2);
+  });
+
+  it("cuando TODOS los dias entrenables ya estan a tope, la fuerza se coloca igual (nunca se pierde una sesion)", async () => {
+    const todosATope: WeekSchedule[] = [
+      {
+        microcycle_id: MICRO_1,
+        days: [
+          { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+          { day: 2, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        ],
+      },
+    ];
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+      availableDays: [1, 2],
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, todosATope);
+
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
+    // Semana genuinamente saturada: las 2 sesiones se crean de todos modos.
+    expect(w1).toHaveLength(2);
+  });
 });
 
 describe("assignStrengthSessions — idempotencia sin destruir nada ajeno", () => {
@@ -381,14 +454,48 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
   it("atleta sin gimnasio (sin filas de gym sembradas) → no crea nada", async () => {
     const { supabase, inserted } = makeFakeSupabase({ gymSessions: { [MICRO_1]: 0, [MICRO_2]: 0 } });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
+    expect(res).toEqual({
+      ok: true,
+      created: 0,
+      skipped: 0,
+      weeks: 0,
+      items: 0,
+      // Auditoria de separacion (fuerza junto a dura / tope por dia): el
+      // campo TIENE que estar aunque no se coloque nada — este test compara
+      // la forma COMPLETA del resultado a proposito.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
+    });
     expect(inserted).toHaveLength(0);
   });
 
   it("despliegue sin la disciplina gimnasio → no crea nada y no falla", async () => {
     const { supabase, inserted } = makeFakeSupabase({ withoutGymDiscipline: true });
     const res = await assignStrengthSessions(supabase, PERIO_ID);
-    expect(res).toEqual({ ok: true, created: 0, skipped: 0, weeks: 0, items: 0 });
+    expect(res).toEqual({
+      ok: true,
+      created: 0,
+      skipped: 0,
+      weeks: 0,
+      items: 0,
+      // Auditoria de separacion (fuerza junto a dura / tope por dia): el
+      // campo TIENE que estar aunque no se coloque nada — este test compara
+      // la forma COMPLETA del resultado a proposito.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
+    });
     expect(inserted).toHaveLength(0);
   });
 
@@ -548,5 +655,39 @@ describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v
     await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
     // La semana ya estaba cubierta: no se crea asignación, luego no hay líneas.
     expect(items).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F1 · LESIÓN — sin_fuerza (constraints.noStrength)
+// ---------------------------------------------------------------------------
+
+describe("assignStrengthSessions — F1 · sin_fuerza (EngineConstraints.noStrength)", () => {
+  it("noStrength=true: NO crea NINGUNA sesión de fuerza nueva, aunque haya gym sembrado", async () => {
+    const { supabase, inserted, items, deleteCalls } = makeFakeSupabase();
+
+    const res = await assignStrengthSessions(supabase, PERIO_ID, undefined, { noStrength: true });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.created).toBe(0);
+    expect(res.weeks).toBe(0);
+    expect(inserted).toHaveLength(0);
+    expect(items).toHaveLength(0);
+    // Docblock: "nunca borra nada ajeno" — sigue siendo cierto con la lesión:
+    // esta función no borra fuerza YA asignada de antes de la lesión.
+    expect(deleteCalls()).toBe(0);
+  });
+
+  it("noStrength=false y ausente: comportamiento IDÉNTICO (un atleta sin sin_fuerza no nota F1)", async () => {
+    const a = makeFakeSupabase();
+    const b = makeFakeSupabase();
+
+    const resSinOpcion = await assignStrengthSessions(a.supabase, PERIO_ID);
+    const resConFalse = await assignStrengthSessions(b.supabase, PERIO_ID, undefined, { noStrength: false });
+
+    expect(resSinOpcion).toEqual(resConFalse);
+    expect(a.inserted).toEqual(b.inserted);
+    expect(a.inserted.length).toBeGreaterThan(0);
   });
 });

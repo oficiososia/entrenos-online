@@ -11,6 +11,7 @@
  * foto recalcula los avisos); la página de periodización los muestra.
  */
 
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
@@ -21,12 +22,22 @@ export interface PlanWarning {
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
-   * brecha_nivel | bloque_sin_escalera.
+   * brecha_nivel | bloque_sin_escalera | capa3_fallida |
+   * dia_no_disponible_clonado.
    *
    * Los de la FICHA DEPORTIVA (lesiones y material del atleta) los computa
    * `computeRestrictionWarnings` en `lib/athletes/injuries.ts` y los inyecta
    * `fillFotoGridCore` por este mismo canal: restriccion_lesion |
-   * restriccion_material | restriccion_solo_aviso | restriccion_conflicto.
+   * restriccion_material | restriccion_solo_aviso | restriccion_conflicto |
+   * restriccion_ficha_no_disponible (este último, construido directamente en
+   * `fillFotoGridCore` cuando `loadEngineConstraints` devuelve
+   * `status: 'unknown'` — lectura de la ficha FALLIDA, no "sin restricciones").
+   * restriccion_adaptada (F1, este módulo — `restrictionContentAdjustedWarning`
+   * más abajo) es el resultado CONCRETO de aplicar esas restricciones al
+   * generar ESTE plan: qué sesiones no se generaron y cuáles se sirvieron en
+   * una zona distinta — complementa a restriccion_lesion (que dice QUÉ
+   * restricción manda y POR QUÉ lesión) con el QUÉ pasó de verdad al
+   * calendario.
    */
   code: string;
   message: string;
@@ -126,6 +137,19 @@ export interface PlanWarningsInput {
   hasEvent: boolean;
   /** weekly_hours_target del atleta (null = el motor asume un fallback). */
   weeklyHoursTarget: number | null;
+  /**
+   * `athletes.available_days` CRUDOS.
+   *
+   * `null` = el atleta NO los ha declarado → el motor asume la semana entera
+   * (`ASSUMED_AVAILABLE_DAYS`) y lo AVISA (`dias_asumidos`). `undefined` = el
+   * caller no pudo consultarlo (plan sin atleta resuelto) y no se avisa nada —
+   * misma convención que `currentCtl`.
+   *
+   * Hasta la migración `20260815140000` la columna era `NOT NULL DEFAULT
+   * '{1..7}'`, así que este aviso era IMPOSIBLE de escribir: "no me lo has
+   * dicho" y "entreno los siete días" se guardaban idénticos.
+   */
+  availableDays?: number[] | null;
   /** Nº de niveles por disciplina declarados (0 = el motor asume N5). */
   declaredLevelsCount: number;
   /** El coach movió un dial de intensidad (volume_vs_intensity<0 o progresion>0). */
@@ -225,6 +249,28 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
     });
   }
 
+  // DÍAS ENTRENABLES ASUMIDOS. Hermano de `horas_asumidas`, y hasta la
+  // migración `20260815140000_athletes_available_days_nullable.sql` era
+  // imposible de escribir: `available_days` era NOT NULL DEFAULT '{1..7}', así
+  // que "aún no me lo ha dicho" y "entrena los siete días" eran la MISMA fila.
+  //
+  // No es una suposición inocente. De los días cuelgan las dos cosas que
+  // dimensionan la semana — el tope de sesiones (`capSessionsByDays`: días × 2)
+  // y el techo de duras (`hardCap`, foto-fill.ts) — así que asumir 7 le da al
+  // atleta el plan de alguien que entrena todos los días.
+  //
+  // `undefined` (el caller no consultó al atleta) NO avisa: solo el `null`
+  // explícito, que es "consultado y sin declarar". Misma convención que
+  // `currentCtl`, y la razón por la que un plan sin atleta resuelto no se
+  // llena de avisos que nadie puede accionar.
+  if (input.availableDays === null) {
+    out.push({
+      code: "dias_asumidos",
+      message:
+        "El atleta no tiene días entrenables declarados: el motor ha asumido que puede entrenar los 7 días de la semana. Eso ensancha el tope de sesiones y el techo de sesiones duras, así que el plan puede ir más cargado de lo que su semana real admite. Declara sus días disponibles en la ficha del atleta y vuelve a generar.",
+    });
+  }
+
   // CTL DE PARTIDA AUSENTE: la foto no proyectará TSB ni rampa (fetch-foto-core.ts).
   // `undefined` = el caller no lo consultó → no se inventa un aviso tampoco.
   if (input.currentCtl !== undefined) {
@@ -266,11 +312,25 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
     });
   }
 
-  if (input.hasIntensityDial && (input.maxZ5PlusPct ?? 0) > Z5_DOCTRINE_CEILING_PCT) {
-    out.push({
-      code: "dial_fuera_doctrina",
-      message: `Los diales de intensidad del coach llevan el tiempo en Z5+ hasta ${(input.maxZ5PlusPct ?? 0).toFixed(1)}% en la semana más dura, por encima del techo doctrinal (~11% élite, Cejuela). El motor respeta la decisión del coach, pero la señala: es un plan más agresivo que la doctrina por defecto.`,
-    });
+  // TECHO DOCTRINAL Z5+. El techo es del PLAN, no de los diales: hasta ahora la
+  // condición exigía `hasIntensityDial`, así que un plan cuya metodología ya
+  // prescribía >13% en Z5+ sin que el coach tocara nada NO podía disparar el
+  // aviso nunca — un guardarraíl que solo mira una de las dos formas de
+  // romperlo. Sigue habiendo DOS mensajes porque la acción es distinta: con
+  // dial, el coach baja el dial; sin dial, es la metodología la que se pasa.
+  const maxZ5Plus = input.maxZ5PlusPct ?? 0;
+  if (maxZ5Plus > Z5_DOCTRINE_CEILING_PCT) {
+    out.push(
+      input.hasIntensityDial
+        ? {
+            code: "dial_fuera_doctrina",
+            message: `Los diales de intensidad del coach llevan el tiempo en Z5+ hasta ${maxZ5Plus.toFixed(1)}% en la semana más dura, por encima del techo doctrinal (~11% élite, Cejuela). El motor respeta la decisión del coach, pero la señala: es un plan más agresivo que la doctrina por defecto.`,
+          }
+        : {
+            code: "z5_fuera_doctrina",
+            message: `La semana más dura del plan llega al ${maxZ5Plus.toFixed(1)}% del tiempo en Z5+, por encima del techo doctrinal (~11% élite, Cejuela) — y aquí NO hay diales del coach de por medio: sale de la distribución de la metodología elegida. Revisa la metodología del plan o baja la intensidad de esas semanas.`,
+          },
+    );
   }
 
   return out;
@@ -293,17 +353,263 @@ export function generatedContentWarning(count: number): PlanWarning | null {
 }
 
 /**
- * Aviso de CALENDARIO AJUSTADO: en `count` semanas el scheduler no pudo cumplir
- * todas las reglas de recuperación (una dura sin hueco, una larga que no cabe en
- * los días disponibles…) y lo resolvió lo mejor posible. Antes estos avisos se
- * computaban y se DESCARTABAN en silencio (P2 it12); ahora llegan al coach. Puro.
- * null si no hubo ninguno.
+ * Aviso de RESTRICCIÓN APLICADA AL CALENDARIO (F1 · lesión, ver injuries.ts):
+ * el resultado CONCRETO de imponer las restricciones DURAS de la ficha del
+ * atleta (disciplina excluida, tope de zona) al generar ESTE plan. Se
+ * computa TARDE, igual que `generatedContentWarning`/`levelGapWarning`
+ * (necesita los contadores de `assignCatalogWorkouts`), y complementa —
+ * nunca sustituye— a `restriccion_lesion` (`computeRestrictionWarnings`,
+ * injuries.ts): aquel dice QUÉ restricción manda y POR QUÉ lesión; este dice
+ * QUÉ pasó de verdad con las sesiones — "qué se cambió y qué se puso en su
+ * lugar" (o que no se puso nada, y por qué). Puro y determinista; `null` si
+ * las tres cuentas son 0 (atleta sin restricciones activas, o restricciones
+ * que no llegaron a afectar ninguna sesión de este plan).
  */
-export function schedulerAdjustedWarning(count: number): PlanWarning | null {
-  if (count <= 0) return null;
+export interface RestrictionContentAdjustments {
+  /**
+   * Sesiones que NO se han generado porque su disciplina está excluida por
+   * una restricción de la ficha (`sin:<disc>`). Hueco DELIBERADO.
+   */
+  excludedCount: number;
+  /**
+   * Sesiones servidas en una zona MÁS BAJA que la prescrita por un
+   * `tope_zona` de la ficha. Contenido REAL del catálogo, adaptado.
+   */
+  zoneCappedCount: number;
+  /**
+   * Sesiones que NI SIQUIERA al tope de zona permitido encontraron
+   * contenido del catálogo. Hueco, no inventado.
+   */
+  zoneCapGapCount: number;
+}
+
+export function restrictionContentAdjustedWarning(
+  a: RestrictionContentAdjustments,
+): PlanWarning | null {
+  if (a.excludedCount <= 0 && a.zoneCappedCount <= 0 && a.zoneCapGapCount <= 0) return null;
+  const parts: string[] = [];
+  if (a.excludedCount > 0) {
+    const plural = a.excludedCount !== 1;
+    parts.push(
+      `${a.excludedCount} ${plural ? "sesiones no se han generado" : "sesión no se ha generado"} porque su disciplina está excluida por una lesión de la ficha`,
+    );
+  }
+  if (a.zoneCappedCount > 0) {
+    const plural = a.zoneCappedCount !== 1;
+    parts.push(
+      `${a.zoneCappedCount} ${plural ? "sesiones se han servido" : "sesión se ha servido"} en una zona más baja que la prescrita, por el tope de zona de una lesión (contenido real del catálogo, marcado para tu validación)`,
+    );
+  }
+  if (a.zoneCapGapCount > 0) {
+    const plural = a.zoneCapGapCount !== 1;
+    parts.push(
+      `${a.zoneCapGapCount} ${plural ? "sesiones se han quedado" : "sesión se ha quedado"} sin entreno: ni siquiera al tope de zona permitido había contenido en el catálogo`,
+    );
+  }
+  return {
+    code: "restriccion_adaptada",
+    message: `Este plan se ha adaptado a las restricciones de la ficha del atleta: ${parts.join("; ")}. Son huecos y ajustes deliberados por seguridad, no un fallo del motor — revísalos en el calendario (cola «Por validar» para los servidos en otra zona).`,
+  };
+}
+
+/**
+ * Aviso de CALENDARIO AJUSTADO: el reparto por días no pudo cumplir todas las
+ * reglas de separación y recuperación. Antes estos avisos se computaban y se
+ * DESCARTABAN en silencio (P2 it12); ahora llegan al coach. Puro.
+ *
+ * ── QUÉ CAMBIÓ, Y POR QUÉ EL RECUENTO SOLO NO BASTABA ───────────────────────
+ * Este aviso nació contando SEMANAS EN LAS QUE AL SCHEDULER LE COSTÓ
+ * (`schedWarningWeeks`), que no es lo mismo que "qué quedó roto". El scheduler
+ * podía negarse a colocar una sesión —y avisar— mientras la capa de abajo
+ * (`assignDays`) la colocaba igual con una rotación ciega: dos duras el mismo
+ * día, tres sesiones en un día, un nado sin piscina. El coach leía "en 3
+ * semanas el reparto no pudo cumplir todas las reglas" y no tenía forma de
+ * saber que la regla se había roto de verdad, ni dónde.
+ *
+ * Ahora el aviso lleva las DOS cosas: cuántas semanas le costaron, y qué
+ * quedó ROTO en el calendario final, medido sobre las asignaciones que se
+ * escriben (`countPlacementBreaches`, session-scheduler.ts) con el día y el
+ * motivo. `null` si no hubo ni lo uno ni lo otro.
+ *
+ * NIVEL DE EVIDENCIA de cada regla, para que el texto no mienta:
+ *  · fuerza junto a resistencia dura → EVIDENCIA (Hickson 1980; meta Wilson
+ *    2012; Robineau 2016 mide la separación: <6 h degrada, ≥6 h preserva).
+ *  · ≥48-72 h entre duras del MISMO sistema → EVIDENCIA (glucógeno/DOMS).
+ *  · dos duras de DISTINTA disciplina de resistencia el mismo día →
+ *    HEURÍSTICA declarada, no medida (ver cabecera de session-scheduler.ts).
+ *    Se avisa igual, pero se nombra como lo que es.
+ */
+export interface SchedulerAdjustments {
+  /** Semanas en las que `scheduleWeek` no pudo cumplir todas las reglas. */
+  weeksWithWarnings: number;
+  /** Dos o más duras (Z4+) el mismo día, en el reparto FINAL. [heurística] */
+  twoHardSameDay: number;
+  /** Días por encima del tope de sesiones/día, en el reparto FINAL. */
+  overCapacity: number;
+  /** Fuerza el mismo día que una dura de resistencia. [evidencia] */
+  strengthWithHard: number;
+  /** Duras del MISMO sistema a <48 h. [evidencia] */
+  sameSystemTooClose: number;
+  /** Sesiones fuera de sus días permitidos (piscina/material de la ficha). */
+  outsideAllowedDays: number;
+  /** Ejemplos concretos («semana del 2026-08-18 — martes: …»). */
+  details: readonly string[];
+}
+
+export function schedulerAdjustedWarning(
+  input: number | SchedulerAdjustments,
+): PlanWarning | null {
+  // Compat: el recuento pelado sigue valiendo (tests y llamadas antiguas).
+  const a: SchedulerAdjustments =
+    typeof input === "number"
+      ? {
+          weeksWithWarnings: input,
+          twoHardSameDay: 0,
+          overCapacity: 0,
+          strengthWithHard: 0,
+          sameSystemTooClose: 0,
+          outsideAllowedDays: 0,
+          details: [],
+        }
+      : input;
+
+  const broken =
+    a.twoHardSameDay + a.overCapacity + a.strengthWithHard + a.sameSystemTooClose + a.outsideAllowedDays;
+  if (a.weeksWithWarnings <= 0 && broken <= 0) return null;
+
+  const parts: string[] = [];
+  if (a.strengthWithHard > 0) {
+    parts.push(
+      `${a.strengthWithHard} ${a.strengthWithHard === 1 ? "día junta" : "días juntan"} fuerza con una sesión dura de resistencia (interferencia demostrada: conviene separarlas ≥6 h o cambiarlas de día)`,
+    );
+  }
+  if (a.sameSystemTooClose > 0) {
+    parts.push(
+      `${a.sameSystemTooClose} ${a.sameSystemTooClose === 1 ? "par de sesiones duras de la misma disciplina queda" : "pares de sesiones duras de la misma disciplina quedan"} a menos de 48 h (recuperación del mismo sistema)`,
+    );
+  }
+  if (a.twoHardSameDay > 0) {
+    parts.push(
+      `${a.twoHardSameDay} ${a.twoHardSameDay === 1 ? "día lleva" : "días llevan"} dos sesiones duras (criterio del entrenador, no medido en la literatura para resistencia+resistencia)`,
+    );
+  }
+  if (a.overCapacity > 0) {
+    parts.push(
+      `${a.overCapacity} ${a.overCapacity === 1 ? "día supera" : "días superan"} el tope de sesiones por día`,
+    );
+  }
+  if (a.outsideAllowedDays > 0) {
+    parts.push(
+      `${a.outsideAllowedDays} ${a.outsideAllowedDays === 1 ? "sesión cae" : "sesiones caen"} fuera de los días permitidos en la ficha (p.ej. días con piscina)`,
+    );
+  }
+
+  if (parts.length === 0) {
+    // Al scheduler le costó, pero el reparto final cumple: el mensaje de siempre.
+    return {
+      code: "calendario_ajustado",
+      message: `En ${a.weeksWithWarnings} ${a.weeksWithWarnings === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+    };
+  }
+
+  const ejemplos = a.details.length > 0 ? ` Por ejemplo: ${a.details.slice(0, 4).join("; ")}.` : "";
   return {
     code: "calendario_ajustado",
-    message: `En ${count} ${count === 1 ? "semana" : "semanas"} el reparto por días no pudo cumplir todas las reglas de recuperación (p.ej. una sesión dura o una larga sin hueco ideal en los días disponibles del atleta). El motor las colocó lo mejor posible; revisa esas semanas o añade un día de entrenamiento.`,
+    message: `Las sesiones de este plan NO caben en los días disponibles del atleta sin romper alguna regla de separación: ${parts.join("; ")}.${ejemplos} El motor las ha colocado lo mejor posible en vez de hacerlas desaparecer, pero esto NO está resuelto: añade un día de entrenamiento, reduce las sesiones duras de la semana, o mueve alguna a mano.`,
+  };
+}
+
+/**
+ * Aviso de DÍAS DISPONIBLES CAMBIADOS: el plan se generó con unos días
+ * entrenables y la ficha del atleta ya tiene otros, así que `count` sesiones
+ * están programadas en días en los que el atleta ya NO puede entrenar.
+ *
+ * Por qué hace falta, y por qué NO se recoloca solo: cambiar
+ * `athletes.available_days` es hoy una escritura de columna y dos
+ * `revalidatePath` (`upsertAthleteField`, lib/athletes/field-actions.ts) — el
+ * plan ya generado conserva sus fechas indefinidamente, el banner de drift no
+ * lo ve (`loadCalendarDrift` solo compara la rejilla contra el calendario, y
+ * un cambio de días no toca ninguna de las dos tablas) y no había ningún
+ * aviso. El atleta puede además cambiarlos él mismo desde `/perfil`.
+ *
+ * Recolocar automáticamente NO se hace aquí a propósito: cuando las sesiones
+ * no caben en los días nuevos, la salida correcta es decidir entre romper una
+ * regla de separación o mover una sesión a otra semana, y eso es DOCTRINA del
+ * entrenador, no del motor. Se avisa y se deja la decisión — misma postura
+ * que `clonedDayAvailabilityWarning`, del que este aviso es el hermano para
+ * el MISMO atleta (aquel solo se calcula al clonar a otro).
+ */
+export function dayAvailabilityChangedWarning(
+  count: number,
+  availableDays?: readonly number[],
+): PlanWarning | null {
+  if (count <= 0) return null;
+  const plural = count !== 1;
+  const dias =
+    availableDays && availableDays.length > 0
+      ? ` Días entrenables actuales de la ficha: ${availableDays
+          .map((d) => DAY_NAMES_SHORT[d - 1] ?? String(d))
+          .join(", ")}.`
+      : "";
+  return {
+    code: "dias_disponibles_cambiados",
+    message: `${count} ${plural ? "sesiones de este plan están programadas" : "sesión de este plan está programada"} en días en los que el atleta ya NO puede entrenar (la ficha se ha cambiado después de generar el plan).${dias} El motor no las recoloca solo: recolocarlas puede obligar a juntar dos sesiones duras o a mover una sesión de semana, y esa decisión es tuya. Pulsa «Regenerar» para que el motor reparta con los días nuevos, o ${plural ? "muévelas" : "muévela"} a mano.`,
+  };
+}
+
+/** Nombres cortos de día para los avisos (índice 0 = lunes). */
+const DAY_NAMES_SHORT = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+/**
+ * Aviso de DÍA NO DISPONIBLE TRAS CLONAR: `clonePeriodizationToAthlete`
+ * (clone-periodization-actions.ts) conserva el DÍA DE LA SEMANA de cada
+ * asignación del plan origen (mismo criterio que `remapPlanDates`: lunes→
+ * lunes, sábado→sábado…), pero eso no comprueba si el atleta DESTINO puede
+ * entrenar ese día (`athletes.available_days`) — antes esto era una pérdida
+ * SILENCIOSA (docblock de clone-level-adaptation.ts). No se corrige moviendo
+ * asignaciones (eso es recolocar el calendario, la complejidad de scheduler
+ * que la estrategia in-place de la adaptación de nivel decidió NO
+ * re-ejecutar): solo se cuenta y se avisa, para que el coach decida —
+ * moverlas a mano (drag&drop ya existe) o ajustar los días disponibles del
+ * atleta. `count` lo calcula `countUnavailableDayAssignments`
+ * (clone-periodization.ts). `null` si `count` es 0. Puro.
+ */
+export function clonedDayAvailabilityWarning(count: number): PlanWarning | null {
+  if (count <= 0) return null;
+  const plural = count !== 1;
+  return {
+    code: "dia_no_disponible_clonado",
+    message: `Este plan es una copia: ${count} ${plural ? "sesiones cayeron" : "sesión cayó"} en el mismo día de la semana que en el plan origen, pero el atleta destino no está disponible ese día (ficha del atleta → días disponibles). El contenido y el nivel SÍ están adaptados; ${plural ? "muévelas" : "muévela"} a mano al día que corresponda, o amplía los días disponibles del atleta.`,
+  };
+}
+
+/**
+ * Aviso de CAPA 3 FALLIDA (docs/specs/planificacion-3-capas): enlazar el
+ * calendario de sesiones con el catálogo (`assignCatalogWorkouts`) y/o
+ * colocar la fuerza (`assignStrengthSessions`) no se completó.
+ *
+ * EL BUG QUE ESTO CIERRA: `fillFotoGridCore` sigue devolviendo `ok: true` en
+ * este caso a propósito (rejilla + horas — Capas 1-2 — SÍ se escribieron y
+ * son un producto válido por sí solas), así que el toast de "Rellenar foto"
+ * ("N semanas · M celdas") sigue anunciando éxito. Sin este aviso, un fallo
+ * total de Capa 3 antes desaparecía en un `catch` mudo (ni `console.error`) y
+ * un `ok: false` de `assignCatalogWorkouts` no dejaba NINGÚN rastro visible —
+ * el coach leía éxito mientras el calendario se quedaba exactamente como
+ * estaba (o a medias). Puro; puede combinar 1 o 2 motivos. `null` si no hubo
+ * ninguno.
+ */
+export function catalogAssignmentFailedWarning(
+  reasons: ReadonlyArray<{ step: "calendario" | "fuerza"; detail: string }>,
+): PlanWarning | null {
+  if (reasons.length === 0) return null;
+  const parts = reasons.map((r) =>
+    r.step === "calendario"
+      ? `el calendario de sesiones (enlazar cada celda de la rejilla con un entreno del catálogo) no se pudo completar: ${r.detail}`
+      : `las sesiones de fuerza no se pudieron colocar en el calendario: ${r.detail}`,
+  );
+  return {
+    code: "capa3_fallida",
+    message: `La rejilla y las horas SÍ se guardaron, pero ${parts.join("; y ")}. El calendario de este plan puede tener menos entrenos concretos de los que esperas (o los mismos de antes de "Rellenar foto"). Revísalo y vuelve a pulsar "Rellenar foto" o "Regenerar" para reintentarlo.`,
   };
 }
 
@@ -365,10 +671,16 @@ export interface LevelGapCoord {
   hasFamily: boolean;
 }
 
-/** Nº de zona de un código "Z3" → 3; NaN si no aplica. */
+/**
+ * Nº de zona de un código "Z3" → 3; NaN si no aplica (toda comparación con NaN
+ * es false, que es lo que quieren los dos filtros de abajo). Lee el código con
+ * `zoneCodeNumber` de `@/lib/zones` (fuente única): antes hacía
+ * `replace(/\D/g, "")`, que CONCATENA los dígitos y le daba 35 a un rango
+ * "Z3-Z5" — con eso `35 >= MEASURED_TIER_MIN_ZONE` era siempre cierto y todo
+ * rango caía en "propaga" sin mirar su zona real.
+ */
 function zoneNumber(zoneCode: string): number {
-  const n = Number(zoneCode.replace(/\D/g, ""));
-  return Number.isFinite(n) ? n : NaN;
+  return zoneCodeNumber(zoneCode) ?? NaN;
 }
 
 /** Etiqueta de coach para una disciplina; el código crudo si no se conoce. */
@@ -462,6 +774,91 @@ export function levelGapWarning(gaps: readonly LevelGapCoord[]): PlanWarning | n
     code: "brecha_nivel",
     message: `En ${n} ${n === 1 ? "coordenada" : "coordenadas"} (disciplina × zona) la biblioteca no tiene el nivel del atleta y el motor sirvió el entreno más cercano: ${detalle}. Por debajo la dosis se queda corta; por encima, y más en las zonas de calidad, se pasa.${acciones}`,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// COBERTURA DE CALENDARIO (el hueco que `capa3_fallida` NO cubría)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// EL BUG QUE ESTO CIERRA (plan real "Ironman Vitoria 2027", periodización
+// 00d6cfc5): los mesociclos Específico y Pico (19 semanas) tenían la rejilla
+// (`microcycle_zone_distribution`) perfectamente sembrada — 8 sesiones/semana,
+// igual que el resto del plan — pero CERO asignaciones de catálogo en
+// `workout_assignments` en las 19 semanas, sin que `capa3_fallida` saltara.
+//
+// POR QUÉ NO SALTABA: `capa3_fallida` (más abajo, `catalogAssignmentFailedWarning`)
+// solo se dispara cuando `assignCatalogWorkouts`/`assignStrengthSessions`
+// devuelven `ok:false` o lanzan. Pero hay un tercer camino, mudo del todo:
+// `assignCatalogWorkouts` puede terminar con `ok:true` habiendo escrito CERO
+// filas para una semana concreta, sin que ESO cuente como fallo — por diseño,
+// cuando una semana queda fuera de `options.microcycleIds`
+// (`calendarMicrocycleIds` de `fillFotoGridCore`) el bucle la recorre para
+// mantener el cursor de la escalera pero hace `continue` antes de emitir nada
+// (assign-catalog-workouts.ts, comentario "Semana fuera del alcance: ya ha
+// cumplido su único papel"). Ese `continue` es CORRECTO cuando la semana ya
+// tenía calendario de antes (no hay razón para tocarla); es un
+// AGUJERO NEGRO cuando nunca lo tuvo: la rejilla promete N sesiones y nada,
+// ni un `unresolved`, ni un `ok:false`, se entera de que el calendario se
+// quedó vacío.
+//
+// LA SEÑAL: no "¿falló la llamada?" sino "¿el calendario de esta semana tiene
+// de verdad lo que la rejilla acaba de prometer?" — un chequeo de COBERTURA,
+// no de excepción. Ortogonal a `calendar-drift.ts` (que compara SELLOS DE
+// TIEMPO para detectar ediciones posteriores): una semana que NUNCA tuvo
+// calendario tiene `newestEngineMs == null`, y si además tiene fuerza
+// (`workout_id` null pero `is_manual_override:true`, ver
+// `assign-strength-sessions.ts`) `classifyMicrocycleDrift` la cuenta como
+// "protegida" (`protectedCount > 0`) y la declara `stale:false` — exactamente
+// el plan real de arriba, donde 1-2 sesiones de gimnasio por semana hacían
+// que el desfase de calendario tampoco la señalara. Este chequeo no mira
+// sellos de tiempo ni propiedad: mira CUÁNTO hay contra cuánto se prometió.
+
+/**
+ * Fracción MÍNIMA de cobertura real (asignaciones que NO son fuerza) frente a
+ * lo que pide la rejilla antes de considerar la semana un HUECO DE
+ * CALENDARIO. 0,34 deja margen a una semana con un par de sesiones sin
+ * resolver (fallo parcial normal de catálogo, ya cubierto por
+ * `brecha_nivel`/`contenido_generado`) y solo dispara ante un vacío CASI
+ * TOTAL — el caso que este chequeo existe para cazar es "0 de 8", no "6 de 8".
+ */
+export const CALENDAR_COVERAGE_MIN_RATIO = 0.34;
+
+export interface CalendarCoverageWeek {
+  microcycleId: string;
+  /** Suma de `microcycle_zone_distribution.planned_sessions_count` de la semana. */
+  gridSessions: number;
+  /**
+   * `workout_assignments` 'planned' de la semana que SÍ cubren una sesión de
+   * la rejilla: catálogo (`workout_id`), biblioteca (`session_id`) o texto
+   * real del coach — la fuerza (dosis `N x M … 1RM`, `workout_id`/`session_id`
+   * nulos) NO cuenta: no vive en la rejilla, que no tiene zonas de gimnasio.
+   */
+  realAssignments: number;
+}
+
+/** Semanas con rejilla pero cuyo calendario real está MUY por debajo. Pura. */
+export function findCalendarCoverageGapWeeks(
+  weeks: readonly CalendarCoverageWeek[],
+): CalendarCoverageWeek[] {
+  return weeks.filter(
+    (w) => w.gridSessions > 0 && w.realAssignments < w.gridSessions * CALENDAR_COVERAGE_MIN_RATIO,
+  );
+}
+
+/**
+ * Traduce las semanas con hueco a un `detail` para `catalogAssignmentFailedWarning`
+ * (mismo aviso `capa3_fallida`: para el coach es la MISMA señal —"el
+ * calendario no tiene lo que la rejilla promete"— tanto si la llamada falló
+ * como si corrió entera y aun así dejó el hueco). `null` si no hay ninguna.
+ * Pura y determinista.
+ */
+export function calendarCoverageGapDetail(weeks: readonly CalendarCoverageWeek[]): string | null {
+  const gaps = findCalendarCoverageGapWeeks(weeks);
+  if (gaps.length === 0) return null;
+  const totalGrid = gaps.reduce((sum, w) => sum + w.gridSessions, 0);
+  const totalReal = gaps.reduce((sum, w) => sum + w.realAssignments, 0);
+  const n = gaps.length;
+  return `${n} ${n === 1 ? "semana tiene" : "semanas tienen"} muchas menos sesiones reales en el calendario de las que pide la rejilla (${totalReal} de ${totalGrid} sesiones esperadas en ${n === 1 ? "esa semana" : "esas semanas"}): puede ser un desajuste de alcance entre el relleno de la rejilla y el del calendario, o contenido que no se pudo resolver sin que quedara registrado. Pulsa "Regenerar" para reintentar sobre todo el plan.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -581,4 +978,107 @@ export async function appendPlanWarning(
       { onConflict: "periodization_id,code" },
     );
   return error ? (error.message as string) : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* DÍAS DISPONIBLES CAMBIADOS — recálculo del aviso para un atleta             */
+/* -------------------------------------------------------------------------- */
+
+/** ISO date → 1 (lunes) .. 7 (domingo), en UTC y sin dependencias. */
+function isoDayOfWeekFromDate(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wd = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).getUTCDay();
+  return wd === 0 ? 7 : wd;
+}
+
+/**
+ * Recalcula el aviso `dias_disponibles_cambiados` de TODOS los planes de un
+ * atleta: cuántas sesiones futuras siguen programadas en días en los que ya no
+ * puede entrenar.
+ *
+ * POR QUÉ EXISTE: cambiar `athletes.available_days` era hasta ahora una
+ * escritura de columna y dos `revalidatePath` — el plan ya generado conservaba
+ * sus fechas para siempre, el banner de desfase no podía verlo
+ * (`loadCalendarDrift` compara la rejilla contra el calendario, y un cambio de
+ * días no toca ninguna de las dos tablas) y NADIE se enteraba. El atleta puede
+ * además cambiarlos él mismo desde `/perfil`, así que el coach podía
+ * encontrarse el plan desalineado sin haber tocado nada.
+ *
+ * Detecta y AVISA; no recoloca. Recolocar puede obligar a juntar dos duras o a
+ * mover una sesión de semana, y esa es una decisión de doctrina del entrenador
+ * (ver `dayAvailabilityChangedWarning`). Cuando el conflicto desaparece —el
+ * coach regenera, mueve las sesiones o vuelve a ampliar los días— el aviso se
+ * BORRA solo, para que no quede un aviso fantasma de algo ya resuelto.
+ *
+ * No-fatal por contrato: un fallo aquí NUNCA debe impedir guardar el campo del
+ * atleta (es un aviso, no el dato). Devuelve el motivo para poder registrarlo.
+ */
+export async function syncDayAvailabilityWarning(
+  supabase: SupabaseLike,
+  athleteId: string,
+  today: string = new Date().toISOString().slice(0, 10),
+): Promise<{ ok: true; plansFlagged: number } | { ok: false; error: string }> {
+  const { data: athRow, error: athErr } = await supabase
+    .from("athletes")
+    .select("available_days")
+    .eq("id", athleteId)
+    .single();
+  if (athErr) return { ok: false, error: athErr.message as string };
+  const availableDays = (athRow as { available_days: number[] | null } | null)?.available_days;
+  // Sin días declarados = sin restricción: nada que avisar (y se limpia lo que
+  // hubiera de antes).
+  const allowed =
+    Array.isArray(availableDays) && availableDays.length > 0
+      ? availableDays.filter((d) => d >= 1 && d <= 7)
+      : [];
+
+  const { data: perRows, error: perErr } = await supabase
+    .from("periodizations")
+    .select("id")
+    .eq("athlete_id", athleteId);
+  if (perErr) return { ok: false, error: perErr.message as string };
+  const planIds = ((perRows ?? []) as Array<{ id: string }>).map((p) => p.id);
+  if (planIds.length === 0) return { ok: true, plansFlagged: 0 };
+
+  let plansFlagged = 0;
+  for (const planId of planIds) {
+    const { data: mesoRows } = await supabase
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", planId);
+    const mesoIds = ((mesoRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+    let count = 0;
+    if (allowed.length > 0 && mesoIds.length > 0) {
+      const { data: microRows } = await supabase
+        .from("microcycles")
+        .select("id")
+        .in("mesocycle_id", mesoIds);
+      const microIds = ((microRows ?? []) as Array<{ id: string }>).map((m) => m.id);
+      if (microIds.length > 0) {
+        const { data: asgRows } = await supabase
+          .from("workout_assignments")
+          .select("scheduled_date")
+          .in("microcycle_id", microIds)
+          .eq("status", "planned")
+          .gte("scheduled_date", today);
+        for (const a of (asgRows ?? []) as Array<{ scheduled_date: string }>) {
+          if (!allowed.includes(isoDayOfWeekFromDate(a.scheduled_date))) count += 1;
+        }
+      }
+    }
+    const warning = dayAvailabilityChangedWarning(count, allowed);
+    if (warning) {
+      plansFlagged += 1;
+      const err = await appendPlanWarning(supabase, planId, warning);
+      if (err) return { ok: false, error: err };
+    } else {
+      // Ya no hay conflicto: retira el aviso si lo había (nunca toca otros códigos).
+      await supabase
+        .from("plan_warnings")
+        .delete()
+        .eq("periodization_id", planId)
+        .eq("code", "dias_disponibles_cambiados");
+    }
+  }
+  return { ok: true, plansFlagged };
 }

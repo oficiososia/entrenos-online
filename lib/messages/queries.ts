@@ -216,6 +216,24 @@ function toSummaryRow(raw: unknown): InboxSummaryRow | null {
 }
 
 /**
+ * Resultado de `fetchInboxSummary`. Regla 2 (audit/errores-tragados-como-vacio,
+ * engram proyecto entrenos-online): el resumen DECORA la bandeja `/mensajes`
+ * (el roster, que manda sobre quién aparece, se lee aparte y no depende de
+ * esto) — pero un `[]` por un 57014 no puede ser indistinguible de "nadie te
+ * ha escrito todavía". `readError` es esa distinción.
+ */
+export interface InboxSummaryResult {
+  rows: InboxSummaryRow[];
+  /**
+   * `true` = el RPC falló por un motivo REAL (57014, conexión…), no por "la
+   * función/tabla aún no existe" (`isMissingRelationError`, deploy-gated
+   * esperado). `rows` queda `[]` en ambos casos — la interfaz debe avisar
+   * solo cuando `readError` es `true`.
+   */
+  readError: boolean;
+}
+
+/**
  * Resumen de la bandeja del coach: por atleta CON conversación, el último
  * mensaje y cuántos quedan sin leer.
  *
@@ -225,16 +243,20 @@ function toSummaryRow(raw: unknown): InboxSummaryRow | null {
  *
  * Fail-soft con lista VACÍA (no `null`): una bandeja sin resumen sigue siendo
  * una bandeja usable — se pinta el roster y se puede iniciar conversación. Es
- * la misma lógica que los badges, no la de los hilos.
+ * la misma lógica que los badges, no la de los hilos. Pero el motivo del
+ * fallo SÍ se distingue en `readError` (ver `InboxSummaryResult`): "la
+ * migración no está desplegada" y "el RPC dio timeout" son cosas muy
+ * distintas para el coach que abre `/mensajes` y no ve nada.
  */
 export async function fetchInboxSummary(
   supabase: MessagesRpcSupabaseLike,
-): Promise<InboxSummaryRow[]> {
+): Promise<InboxSummaryResult> {
   const { data, error } = await supabase.rpc("coach_inbox_summary");
 
   if (error) {
     logUnexpected("[fetchInboxSummary]", error);
-    return [];
+    const normalized = { code: error.code ?? "", message: error.message ?? "" };
+    return { rows: [], readError: !isMissingRelationError(normalized) };
   }
 
   const out: InboxSummaryRow[] = [];
@@ -242,7 +264,7 @@ export async function fetchInboxSummary(
     const row = toSummaryRow(raw);
     if (row) out.push(row);
   }
-  return out;
+  return { rows: out, readError: false };
 }
 
 /**

@@ -90,8 +90,25 @@ export interface HardnessMetrics {
   /**
    * CONTINUIDAD ∈ [0,1]: trozo más largo / trabajo total en zona.
    * 1 = una sola pieza continua. Capta la mecánica de "juntar los trozos".
+   *
+   * Es un MÁXIMO: solo mira el trozo mayor y no ve cómo está repartido el
+   * resto. Para la DUREZA eso es lo que se quiere (ver `effectivePieces` para
+   * la discusión y para la medida que sí ve el reparto).
    */
   continuity: number;
+  /**
+   * PIEZAS EFECTIVAS ∈ [1, pieces]: cuántos trozos IGUALES repartirían este
+   * volumen con la misma concentración que el reparto real. Ver
+   * `effectivePieces`. Con trozos iguales coincide exactamente con `pieces`.
+   */
+  effectivePieces: number;
+  /**
+   * CONTINUIDAD DE LA FORMA ∈ (0,1] = 1 / `effectivePieces`. Es la COORDENADA
+   * DE FILA de la matriz de una celda (`lib/workouts/cell-matrix.ts`), y con n
+   * trozos iguales vale 1/n — igual que `continuity`. Ver `effectivePieces`
+   * para por qué son dos números y no uno.
+   */
+  shapeContinuity: number;
   /**
    * DUREZA ∈ [0,1]: media de las dos. Ponderación 50/50 por defecto — la
    * valida (o la corrige) el contraste contra el orden real del coach.
@@ -202,6 +219,146 @@ export const DEFAULT_HARDNESS_WEIGHTS: HardnessWeights = {
  * `Infinity` restaura la herencia sin refinar del 2026-08-05.
  */
 export const MUTE_RECOVERY_SCALE_RATIO = 5;
+
+/**
+ * PIEZAS EFECTIVAS — cuántos trozos IGUALES repartirían este volumen con la
+ * misma concentración que el reparto real.
+ *
+ *     n_ef = (Σx)² / Σx²        con x = el tamaño de cada trozo en zona
+ *
+ * Con n trozos iguales da exactamente n. Con un solo trozo continuo da 1. Con
+ * `3x100 + 12x25` (600 m) da 9,6: quince trozos, pero pesan como nueve y pico
+ * porque doce de ellos son minucia.
+ *
+ * ── POR QUÉ HACE FALTA, medido ──────────────────────────────────────────────
+ * La coordenada de FILA de la matriz de una celda era `continuity` — el trozo
+ * más largo partido por el volumen. Sobre la escalera REAL de nado Z6 del
+ * entrenador (bloques 105 y 106, diez peldaños suyos, `zone_amount` 600 m en
+ * nueve de ellos) esa coordenada toma DOS valores en diez peldaños:
+ *
+ *   peldaño 1  15x50               0,0667
+ *   peldaños 2-10                  0,1667   ← los nueve, el mismo número
+ *
+ * Sus peldaños 2 y 10 —`3x100 + 12x25` frente a `6x100`, que son literalmente
+ * el extremo fraccionado y el extremo continuo de su propia escalera— caen en
+ * la MISMA fila. La matriz no podía representar la escalera para la que se
+ * construyó. La causa es que `continuity` es un MÁXIMO: los dos tienen un
+ * trozo de 100 m, así que los dos puntúan 100/600, y que la mitad del volumen
+ * del peldaño 2 vaya en piezas de 25 m no lo ve nadie.
+ *
+ * Con `1/n_ef` los mismos diez peldaños dan SEIS valores distintos, y la
+ * correlación con el orden que él les dio sube de ρ=0,522 a ρ=0,673.
+ *
+ * No es un caso aislado. Sobre las 328 celdas del catálogo con ≥5 peldaños
+ * (9,89 peldaños de media), medido el 2026-08-15 con
+ * `scripts/tmp-medir-coordenada-fila.ts`:
+ *
+ *                                        continuity    1/n_ef
+ *   coordenadas distintas por celda         5,54        6,87
+ *   celdas con ≤3 coordenadas            74 (22,6%)  43 (13,1%)
+ *   celdas con UNA SOLA coordenada           11          11
+ *
+ * Las once que siguen colapsadas se miraron una a una, y diez de ellas NO son
+ * un fallo de la medida sino lo contrario: son sus escaleras de DENSIDAD
+ * (bloques 23-32, `10x2'Z4 r=2'` → `r=1'50"` → `r=1'40"` …), donde la forma es
+ * idéntica en los diez peldaños y lo que progresa es el descanso. Ahí la
+ * coordenada de fila DEBE ser la misma: es una sola fila de la matriz
+ * recorriendo otro eje. La undécima (bloque 21, `6x8' / 4x12' / 3x17'` en
+ * puerto) sí son formas distintas, pero su notación no anota descanso entre
+ * repeticiones, así que el aplanado las funde en un único tramo continuo y las
+ * mide todas a 1,000. Eso no lo arregla ninguna coordenada: lo arregla el
+ * texto o el parser.
+ *
+ * Las cifras del contraste contra su orden están en `shapeContinuity`.
+ *
+ * ── POR QUÉ ESTA Y NO OTRA ──────────────────────────────────────────────────
+ * `1/n_ef` y `continuity` son la MISMA FAMILIA de medidas sobre la misma lista
+ * de trozos, con distinto exponente. Llamando `s` a la fracción del volumen
+ * que aporta cada trozo (Σs = 1):
+ *
+ *     continuity   = máx(s)      ← solo el trozo mayor           (grado ∞)
+ *     1 / n_ef     = Σ s²        ← todos, pesados por su tamaño  (grado 2)
+ *     1 / pieces   = 1/N         ← todos, todos igual            (grado 1)
+ *
+ * Las tres valen 1/n con n trozos iguales y 1 con un trozo continuo. La del
+ * grado 2 es la única que ve el REPARTO sin dar a una pieza de 25 m el mismo
+ * voto que a una de 400. Y no es una elección libre entre las tres: se cumple
+ * siempre `1/N ≤ Σs² ≤ máx(s)`, así que la nueva coordenada queda encajada
+ * entre las dos que ya se habían considerado (número de piezas y pieza más
+ * larga), coincidiendo con ambas justo donde ambas funcionaban — el caso de
+ * piezas iguales, que son **2.246 de los 3.406 entrenos medibles (65,9%)**.
+ * Es decir: en dos tercios del catálogo esto no cambia ni un número, y en el
+ * tercio restante —las composiciones, la categoría más grande de su
+ * histórico— es donde la medida vieja no distinguía.
+ *
+ * LO QUE NO VE, dicho para que nadie lo descubra tarde: es una medida de
+ * REPARTO, no de ORDEN. `3x100 + 12x25` y `3x(100 + 4x25)` tienen los mismos
+ * trozos en distinto orden y la misma n_ef — son los peldaños 2 y 6 de su
+ * escalera, y esta coordenada los pone en la misma fila. Separarlos exige un
+ * tercer eje (el intercalado), que él no ha dictado y que aquí no se inventa.
+ *
+ * @param amounts tamaños de los trozos en zona, en la unidad del entreno.
+ */
+export function effectivePieces(amounts: readonly number[]): number {
+  let suma = 0;
+  let sumaCuadrados = 0;
+  for (const x of amounts) {
+    if (!(x > 0)) continue;
+    suma += x;
+    sumaCuadrados += x * x;
+  }
+  if (sumaCuadrados <= 0) return 0;
+  return (suma * suma) / sumaCuadrados;
+}
+
+/**
+ * LA COORDENADA DE FILA de la matriz de una celda = 1 / `effectivePieces`.
+ *
+ * Está aquí, y no en `cell-matrix.ts`, por una razón concreta: la continuidad
+ * ya la calculaba este módulo y la consumía media docena de sitios. Tener dos
+ * funciones llamadas "continuidad" en dos ficheros, con dos fórmulas, es el
+ * fallo más caro de este código y ya había CUATRO copias de `pieza más larga /
+ * volumen` repartidas (`hardness.ts`, `composition.ts`, `cell-matrix.ts` y
+ * `cell-matrix-generator.ts`). Una sola fórmula, en el módulo que mide.
+ *
+ * ── POR QUÉ `continuity` NO CAMBIA, con los números ──────────────────────────
+ * La tentación era sustituir `continuity` por esto y quedarse con un número.
+ * Se midió antes de decidir, con el método de la casa (`hardness-validate.ts`:
+ * correlación de Spearman entre la medida y el ORDEN QUE ÉL dio a sus
+ * escaleras, que es la verdad). Sobre sus **316 escaleras de ≥8 peldaños**,
+ * 2026-08-15, `scripts/tmp-medir-coordenada-fila.ts`:
+ *
+ *                                          continuity   1/n_ef
+ *   ρ media, solo la continuidad              0,603      0,635
+ *   ρ media, dureza (0,3 dens + 0,7 cont)     0,634      0,654
+ *   escaleras perfectas (ρ = 1)                 18         23
+ *   escalera a escalera: mejora 157 · empeora 54 · igual 105
+ *
+ * Es MEJOR, pero por poco y no en todas partes: empeora 54 escaleras suyas. Y
+ * el precio de cambiarla sería alto y silencioso: `workouts.continuity` está
+ * PERSISTIDA en los 3.406 entrenos medibles del catálogo, la leen doce módulos
+ * y ordena escaleras en producción. Cambiar la fórmula sin reescribir la
+ * columna deja media biblioteca medida con una vara y media con otra — que es
+ * exactamente el aviso que ya lleva escrito `swimPaceSecondsPer100`. Y esos 54
+ * empeoramientos son suyos: recalibrar la dureza es una decisión de doctrina,
+ * con estos números delante, no un efecto colateral de arreglar la matriz.
+ *
+ * Si algún día decide cambiarla, el cambio es de UNA línea (`continuity` pasa a
+ * ser `shapeContinuity`) más un backfill de la columna: no hay dos fórmulas que
+ * reconciliar, porque las dos salen de la misma lista de trozos.
+ *
+ * Así que conviven dos números y NO son dos definiciones de lo mismo:
+ *   · `continuity`      responde «¿cuánto va de una tirada?» — es la DUREZA,
+ *                       la mecánica de "juntar los trozos" que él describe.
+ *   · `shapeContinuity` responde «¿en cuántos trozos está repartido?» — es la
+ *                       COORDENADA de la fila, que tiene que separar formas.
+ * Un `1x300 + 12x25` y un `1x300 + 3x100` tienen la misma tirada máxima (la
+ * misma dureza por continuidad) y NO son la misma casilla de la matriz.
+ */
+export function shapeContinuity(amounts: readonly number[]): number {
+  const n = effectivePieces(amounts);
+  return n > 0 ? 1 / n : 0;
+}
 
 /**
  * Zona objetivo de un entreno: la de MAYOR intensidad que aparece. Es la que
@@ -377,16 +534,33 @@ function flatten(
   workTolerance: number,
   inheritZone: boolean,
   muteRecovery: ReadonlySet<Step>,
+  /**
+   * Ritmo de referencia en segundos por 100 m. Cuando se conoce, los descansos
+   * en TIEMPO dentro de un entreno en METROS dejan de ser incontables: se
+   * convierten a su equivalente en metros y la densidad vuelve a ser medible.
+   * Ver `measureHardness.swimPaceSecondsPer100`.
+   */
+  paceSecondsPer100?: number,
 ): void {
+  /** Metros que se recorrerían en `seconds` al ritmo dado. */
+  const secondsToMeters = (seconds: number): number | null =>
+    paceSecondsPer100 && paceSecondsPer100 > 0 ? (seconds * 100) / paceSecondsPer100 : null;
+  /** Segundos que cuesta nadar `meters` al ritmo dado. */
+  const metersToSeconds = (meters: number): number | null =>
+    paceSecondsPer100 && paceSecondsPer100 > 0 ? (meters * paceSecondsPer100) / 100 : null;
+
+  /** Distancia de la última pieza emitida, para derivar el descanso de la salida. */
+  let lastAmount = 0;
+
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
       for (let i = 0; i < reps; i++)
-        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -406,7 +580,19 @@ function flatten(
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
     const otherUnitAmount = unit === "s" ? (s.distance_m ?? 0) : (s.duration_s ?? 0);
     if (amount <= 0) {
-      if (otherUnitAmount > 0) out.push({ inZone: false, amount: 0, crossUnit: true });
+      if (otherUnitAmount > 0) {
+        // Con el ritmo conocido, un descanso en tiempo dentro de un entreno en
+        // metros SÍ se puede contar: se convierte a los metros que se habrían
+        // recorrido. El cociente resultante es idéntico al que daría medirlo
+        // todo en segundos (trabajo y descanso escalan por el mismo factor),
+        // así que la densidad recuperada es la de verdad, no una aproximación.
+        const equivalente = unit === "m" ? secondsToMeters(otherUnitAmount) : null;
+        if (equivalente != null && equivalente > 0) {
+          out.push({ inZone: false, amount: equivalente });
+        } else {
+          out.push({ inZone: false, amount: 0, crossUnit: true });
+        }
+      }
       continue; // sin dosis en ninguna unidad: no es un tramo real
     }
     const zone = s.target?.zone;
@@ -436,6 +622,7 @@ function flatten(
           segRank <= targetRank &&
           targetRank - segRank <= workTolerance);
     out.push({ inZone, amount });
+    lastAmount = amount;
     // La SALIDA de natación (`c/…` → `send_off_s`) lleva el descanso DENTRO
     // del ciclo: se nada la pieza y se ESPERA hasta el siguiente arranque. La
     // convención del repo es que el send-off NO emite paso `rest` (el
@@ -448,7 +635,23 @@ function flatten(
     // del atleta): mismo tratamiento que la dosis en la otra unidad — no
     // suma, corta la racha y deja la densidad sin fiar.
     if (typeof s.send_off_s === "number" && s.send_off_s > 0) {
-      out.push({ inZone: false, amount: 0, crossUnit: true });
+      // Con el ritmo conocido, el descanso que esconde la salida SÍ se puede
+      // despejar: es la salida menos lo que cuesta nadar la pieza. Es
+      // exactamente la cuenta que ya hace `lib/ai/swim/session-validity.ts`
+      // para comprobar el piso de descanso de la zona — el dato estaba al lado
+      // y la dureza no lo usaba, así que la densidad de TODA la natación se
+      // declaraba no fiable teniendo con qué medirla.
+      const nadoS = unit === "m" ? metersToSeconds(lastAmount) : null;
+      const descansoS = nadoS == null ? null : s.send_off_s - nadoS;
+      const equivalente = descansoS != null && descansoS > 0 ? secondsToMeters(descansoS) : null;
+      if (equivalente != null && equivalente > 0) {
+        out.push({ inZone: false, amount: equivalente });
+      } else {
+        // Sin ritmo, o con una salida que no deja descanso (que es un error de
+        // prescripción, no una densidad de 1): se mantiene el comportamiento
+        // honesto de cortar la racha sin fingir que se ha medido.
+        out.push({ inZone: false, amount: 0, crossUnit: true });
+      }
     }
   }
 }
@@ -526,6 +729,26 @@ export function measureHardness(
      * recalibrarlo con datos; `Infinity` desactiva el refinamiento.
      */
     muteRecoveryScaleRatio?: number;
+    /**
+     * Ritmo de referencia en SEGUNDOS POR 100 m (p.ej.
+     * `level_thresholds.z4_pace_seconds` del nivel de la celda, o el umbral del
+     * propio atleta). Sin él, la natación se mide como se ha medido siempre: los
+     * descansos en tiempo y el que esconde la salida `c/…` no se pueden sumar,
+     * `density` sale inflada a 1,00 y `densityReliable` queda en false, así que
+     * la dureza se apoya solo en la continuidad.
+     *
+     * Con él, esos descansos se convierten a metros equivalentes y **la densidad
+     * vuelve a ser medible en natación** — el segundo eje de la dureza, que
+     * hasta ahora estaba apagado en toda la disciplina. El cociente que sale es
+     * idéntico al de medirlo todo en segundos, porque trabajo y descanso escalan
+     * por el mismo factor.
+     *
+     * OJO: cambia el número de dureza de los entrenos de nado. Pasarlo donde
+     * antes no se pasaba REORDENA escaleras. Es intencionado, pero no se puede
+     * activar a medias: o todo el catálogo se mide con ritmo o ninguno, o se
+     * estarán comparando peldaños medidos con dos varas distintas.
+     */
+    swimPaceSecondsPer100?: number;
   },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
@@ -537,6 +760,8 @@ export function measureHardness(
     pieces: 0,
     density: 0,
     continuity: 0,
+    effectivePieces: 0,
+    shapeContinuity: 0,
     hardness: 0,
     measurable: false,
   };
@@ -581,6 +806,7 @@ export function measureHardness(
     opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE,
     inheritZone,
     muteRecovery,
+    opts?.swimPaceSecondsPer100,
   );
   if (flat.length === 0) return empty;
 
@@ -590,11 +816,17 @@ export function measureHardness(
   let longestBout = 0;
   let currentBout = 0;
   let hasCrossUnit = false;
+  // La lista de trozos, para poder resumirla de las DOS maneras que hacen falta
+  // (el máximo → `continuity`; el reparto → `effectivePieces`). Es la misma
+  // lista: dos estadísticos de un solo conjunto de objetos, no dos medidas
+  // paralelas que puedan divergir.
+  const bouts: number[] = [];
   for (const seg of flat) {
     if (seg.crossUnit) {
       // Dosis en la otra unidad: no suma, pero corta la racha (es un descanso
       // real). Deja la recuperación infravalorada → la densidad no es fiable.
       hasCrossUnit = true;
+      if (currentBout > 0) bouts.push(currentBout);
       currentBout = 0;
       continue;
     }
@@ -605,9 +837,11 @@ export function measureHardness(
       if (currentBout > longestBout) longestBout = currentBout;
     } else {
       recoverySeconds += seg.amount;
+      if (currentBout > 0) bouts.push(currentBout);
       currentBout = 0; // el descanso corta la racha
     }
   }
+  if (currentBout > 0) bouts.push(currentBout);
 
   if (zoneSeconds <= 0) return empty;
 
@@ -635,6 +869,8 @@ export function measureHardness(
     pieces,
     density,
     continuity,
+    effectivePieces: effectivePieces(bouts),
+    shapeContinuity: shapeContinuity(bouts),
     hardness,
     measurable: true,
   };

@@ -69,6 +69,44 @@ export const targetSchema = z
 export type Target = z.infer<typeof targetSchema>
 
 /* -------------------------------------------------------------------------- */
+/* Progresión AUTORREGULADA (la del calentamiento)                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `4x50/10" PROG 1-4`, `6x50/10" prog 1-3`.
+ *
+ * Doctrina dictada por el entrenador (2026-08-11, confirmada 2026-08-12):
+ * *"cada persona lo lleva a donde está cómodo, es una progresión a ritmo de
+ * entrenamiento en el caso del calentamiento"*. Hay DOS progresiones distintas
+ * y el modelo tiene que poder separarlas:
+ *
+ *  1. **Prescrita** — `4x2' progresivo PZ5 a PZ6`. Origen y destino en zonas
+ *     absolutas: eso ya es un `ramp`.
+ *  2. **Autorregulada** — `prog 1-4`. NO hay zona destino: se llega al *ritmo
+ *     de entrenamiento del atleta*, que es relativo a la persona. No cabe en
+ *     `ramp` (exigiría un `ramp_to` absoluto que aquí no existe), y meterla
+ *     como `modifier:"PROG"` la aplana a texto.
+ *
+ * `over_reps` es **sobre cuántas repeticiones se reparte la subida**, que es lo
+ * que dice el `1-4`. NO es el número de repeticiones del bloque: en
+ * `6x50/10" prog 1-3` el bloque son seis y la subida se reparte de tres en
+ * tres. Guardar el número deja ver su progresión DE la progresión — la misma
+ * escalera pasa de `prog 1-3` (semana 1) a `prog 1-4` (semana 3): reparte la
+ * subida sobre una repetición más.
+ *
+ * **No sube la dureza.** Es preparación, no estímulo dosificado: `hardness.ts`
+ * no lee este campo a propósito.
+ */
+export const progressionSchema = z
+  .object({
+    kind: z.literal("autorregulada"),
+    over_reps: z.number().int().min(1),
+  })
+  .strict()
+
+export type StepProgression = z.infer<typeof progressionSchema>
+
+/* -------------------------------------------------------------------------- */
 /* Natación: estilo, modo y material (ejes de variedad)                       */
 /* -------------------------------------------------------------------------- */
 
@@ -156,6 +194,11 @@ export interface Step {
   reps?: number
   /** solo `repeat`: pasos hijos (no vacío). */
   children?: Step[]
+  /**
+   * solo `repeat`: progresión AUTORREGULADA repartida sobre N repeticiones
+   * (`prog 1-4`). Ver `progressionSchema`. No sube la dureza.
+   */
+  progression?: StepProgression
   /** `interval`/`rest`: distancia en metros (XOR `duration_s`). */
   distance_m?: number
   /** `interval`/`rest`: duración en segundos (XOR `distance_m`). */
@@ -184,6 +227,7 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
       type: stepTypeSchema,
       reps: z.number().int().min(1).optional(),
       children: z.array(stepSchema).optional(),
+      progression: progressionSchema.optional(),
       distance_m: z.number().positive().optional(),
       duration_s: z.number().positive().optional(),
       target: targetSchema.optional(),
@@ -197,6 +241,15 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
     })
     .strict()
     .superRefine((step, ctx) => {
+      // La progresión autorregulada se reparte SOBRE repeticiones: sin `repeat`
+      // que las cuente, el `over_reps` no significa nada.
+      if (step.progression !== undefined && step.type !== "repeat") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["progression"],
+          message: "progression solo tiene sentido en un repeat",
+        })
+      }
       switch (step.type) {
         case "repeat": {
           if (step.reps === undefined || step.reps < 1) {
@@ -215,8 +268,7 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
           }
           break
         }
-        case "interval":
-        case "rest": {
+        case "interval": {
           const hasDistance = step.distance_m !== undefined
           const hasDuration = step.duration_s !== undefined
           // XOR: exactamente uno de los dos.
@@ -226,6 +278,26 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
               path: ["distance_m"],
               message:
                 "interval/rest requiere distance_m XOR duration_s (exactamente uno)",
+            })
+          }
+          break
+        }
+        case "rest": {
+          const hasDistance = step.distance_m !== undefined
+          const hasDuration = step.duration_s !== undefined
+          /* DESCANSO ABIERTO: un `rest` puede no traer medida ninguna.
+             El entrenador escribe recuperaciones que no son un número —
+             `10'PZ4/bajada`, `r':la bajada` — y son descansos de verdad: se
+             recupera bajando el puerto, y dura lo que dure. Antes esto no
+             cabía en el modelo, así que el parser metía `distance_m = 1` como
+             relleno: de ahí los entrenos de 2700 m que medían 1 m.
+             Ahora el descanso existe sin medida y lleva su `note`; lo que NO
+             se admite nunca es traer las dos medidas a la vez. */
+          if (hasDistance && hasDuration) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["distance_m"],
+              message: "rest no puede traer distance_m y duration_s a la vez",
             })
           }
           break

@@ -37,7 +37,6 @@
  * NO persiste nada: devuelve una propuesta para la card del copiloto.
  */
 
-import { generateObject } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -45,6 +44,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { stringifyStructure } from "@/lib/workouts/stringify";
@@ -53,6 +53,8 @@ import {
   blockSignature,
   buildReferenceSection,
   equipmentNotAvailable,
+  generateSwimObject,
+  SWIM_MODEL_TIMEOUT_MS,
   type SwimSegmentMeta,
   type SwimSegmentRole,
 } from "@/lib/ai/swim-generator";
@@ -318,11 +320,14 @@ Devuelve el bloque de técnica completo: los segmentos con su notación numéric
 /* Verificación                                                                */
 /* ========================================================================== */
 
-/** Zona numérica de un código "Z4" → 4. `null` si no es una zona reconocible. */
-function zoneNumber(zone: string | null | undefined): number | null {
-  const m = /^z(\d)$/i.exec((zone ?? "").trim());
-  return m ? Number(m[1]) : null;
-}
+/**
+ * Zona numérica de un código "Z4" → 4. `null` si no es una zona reconocible.
+ * Lectura única en `@/lib/zones`: la copia local usaba `^z(\d)$`, que devolvía
+ * `null` para un rango "Z3-Z5" (así que un tramo que llega a Z5 NO se contaba
+ * como que supera el tope de técnica) y tampoco sabía leer zonas de dos
+ * dígitos.
+ */
+const zoneNumber = zoneCodeNumber;
 
 /** Zonas presentes en la estructura que superan el tope de la técnica. */
 export function zonesAboveTechniqueCap(structure: WorkoutStructure): string[] {
@@ -455,7 +460,13 @@ export function verifyTechniqueBlock(input: TechniqueVerifyInput): TechniqueVeri
 /* Motor                                                                       */
 /* ========================================================================== */
 
-const TECHNIQUE_TIMEOUT_MS = 120_000;
+// El presupuesto de tiempo/reintentos/esfuerzo de razonamiento es el MISMO que
+// el resto de generadores de natación (swim-generator.ts `generateSwimObject`):
+// no se cablea un valor propio aquí. Ese wrapper documenta por qué (QA vio
+// `generate_swim_session` ">7 min pensando" con gpt-5 en razonamiento por
+// defecto + reintentos del SDK sin capar) y por qué un timeout suelto y
+// divergente (esto usaba 120 s) es justo el antipatrón a evitar.
+const TECHNIQUE_TIMEOUT_MS = SWIM_MODEL_TIMEOUT_MS;
 
 /** Convierte la salida cruda del LLM al input del ensamblador del generador. */
 function toAssembleInput(out: TechniqueLlmOutput, poolLen: number) {
@@ -598,13 +609,26 @@ export async function generateSwimTechniqueBlock(
   /* ── 5. Generar, verificar, reintentar con la violación concreta ───────── */
   const generate: GenerateTechniqueFn =
     deps.generate ??
-    (async ({ system, prompt, abortSignal }) => {
-      const { object, usage } = await generateObject({
+    (async ({ system, prompt }) => {
+      // UNIFICADO (audit/motores-duplicados): esto reimplementaba su propia
+      // llamada a `generateObject`, copiando a mano los valores de
+      // `generateSwimObject` (maxRetries/reasoningEffort) pero SIN su catch de
+      // timeout — un abort se colaba como error crudo del SDK en vez de un
+      // mensaje claro. Ahora delega en el envoltorio compartido (ya exportado
+      // para esto), que trae su PROPIO AbortController/timeout con el mismo
+      // presupuesto (`TECHNIQUE_TIMEOUT_MS` = `SWIM_MODEL_TIMEOUT_MS`) y su
+      // mensaje en español al abortar. El `abortSignal` que arma el bucle de
+      // reintentos de más abajo (controller/timer, uno por intento) se
+      // mantiene por compatibilidad con `GenerateTechniqueFn` — lo siguen
+      // usando los `deps.generate` inyectados en tests — pero ya no hace falta
+      // reenviarlo aquí: `generateSwimObject` no acepta una señal externa,
+      // gestiona la suya con el mismo presupuesto de tiempo.
+      const { object, usage } = await generateSwimObject({
         model: modelFor("swim_session"),
         schema: TechniqueOutputSchema,
         system,
         prompt,
-        abortSignal,
+        timeoutMs: deps.timeoutMs ?? TECHNIQUE_TIMEOUT_MS,
       });
       await recordAiUsage({
         task: "swim_session",

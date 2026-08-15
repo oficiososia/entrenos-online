@@ -287,7 +287,16 @@ export function AthletesTable({
               <TableHead>Email</TableHead>
               <TableHead className="w-[80px] text-right">Edad</TableHead>
               <TableHead className="w-[260px]">Niveles</TableHead>
-              <TableHead className="w-[120px]">Disponibilidad</TableHead>
+              {/* "Días disponibles", no "Preferencias" a secas (prohibido por la
+                  regla de nombres) ni "Preferencias de entrenamiento" (no cabe
+                  en columna estrecha). Mismo dato que en la ficha del atleta
+                  (available_days + weekly_hours_target, que SÍ mueven el
+                  motor) — ver "Preferencias de entrenamiento (atleta)" en
+                  athlete-form.tsx. w-[140px] (antes 120px): "Disponibilidad"
+                  encajaba en 120px pero "Días disponibles" es 3 caracteres
+                  más largo; el ensanche evita que whitespace-nowrap fuerce la
+                  columna más allá de lo previsto. */}
+              <TableHead className="w-[140px]">Días disponibles</TableHead>
               <TableHead className="w-[100px]">Estado</TableHead>
               <TableHead className="w-[48px]" aria-label="Acciones" />
             </TableRow>

@@ -22,6 +22,7 @@ import {
   type IntentDisciplineCode,
   type QualityBand,
 } from "./discipline-intent";
+import { getAllPhaseDirectives } from "./phase-directive";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import {
   seedPlanVolumeCore,
@@ -37,10 +38,11 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, dayAvailabilityChangedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
-import { computeRestrictionWarnings } from "@/lib/athletes/injuries";
+import { isStrengthDoseTitle } from "./strength-volume";
+import { computeRestrictionWarnings, ENGINE_ENFORCED_RESTRICTION_KINDS, type EngineConstraints } from "@/lib/athletes/injuries";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
@@ -266,10 +268,11 @@ export async function fillFotoGridCore(
   //     Used to restrict the zone grid to relevant disciplines (e.g. cycling-only → no swim/run).
   const { data: perioRow } = await supabase
     .from("periodizations")
-    .select("athlete_id")
+    .select("athlete_id, methodology_id")
     .eq("id", periodizationId)
     .maybeSingle();
   const athleteId = (perioRow as { athlete_id: string } | null)?.athlete_id ?? null;
+  const methodologyId = (perioRow as { methodology_id: string | null } | null)?.methodology_id ?? null;
   let sportCode: string | null = null;
   let linkedDistance: string | null = null;
   let hasEvent = false;
@@ -294,6 +297,17 @@ export async function fillFotoGridCore(
   // en las dos. Vacío = no se pudo resolver → el sembrado usa su fallback.
   let disciplineLevels: Partial<Record<Discipline, number>> = {};
 
+  // F1 · LESIÓN: restricciones YA compiladas de la ficha del atleta
+  // (resuelto dentro del bloque de avisos de abajo, paso 1c). `undefined` =
+  // no se pudo resolver (sin athleteId, ficha no desplegada, o lectura
+  // FALLIDA de verdad) → la Capa 3 de más abajo recibe `constraints:
+  // undefined` y se comporta EXACTAMENTE como antes de F1 — mismo criterio
+  // fail-soft que el resto de este módulo. Declarada aquí (fuera del try de
+  // abajo) porque sobrevive hasta la Capa 3, que es quien de verdad APLICA
+  // sin_disciplina/tope_zona/poolDays/sin_fuerza; el bloque de abajo solo
+  // computa los AVISOS.
+  let engineConstraints: EngineConstraints | undefined;
+
   // 1c. AVISOS del plan (P1 it01: degradación silenciosa). El motor computa y
   //     PERSISTE los avisos de honestidad (ventana insuficiente por distancia,
   //     horas/nivel asumidos, sin evento, limitador elegido pero sin efecto) en
@@ -308,6 +322,10 @@ export async function fillFotoGridCore(
     // (pool_days ∩ available_days = ∅), que no se puede detectar con el mero
     // recuento de `availableDaysCount`.
     let availableDays: number[] | null = null;
+    // ¿Se consultó al atleta y NO tenía días declarados? Distinto de
+    // `availableDays === null` de arriba, que también vale cuando no hay
+    // atleta que consultar. Solo esto genera `dias_asumidos`.
+    let availableDaysAssumed = false;
     // Limitador EFECTIVO de cada bloque + niveles del atleta: son exactamente
     // los dos inputs de computeGapNormalizado, y sirven para avisar cuando el
     // coach prioriza una disciplina que el motor no puede sesgar por falta de
@@ -337,6 +355,14 @@ export async function fillFotoGridCore(
       if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
         availableDaysCount = a.available_days.length;
         availableDays = a.available_days;
+      } else if (a) {
+        // Atleta CONSULTADO y sin días declarados (columna anulable desde
+        // 20260815140000). Se asume la semana entera para poder planificar —
+        // `availableDaysCount` ya vale 7 — y se DECLARA con `null` para que
+        // `computePlanWarnings` emita `dias_asumidos`. Antes esta rama no
+        // existía: el default de la BD hacía que este caso llegara aquí
+        // indistinguible de un atleta que sí entrena los siete días.
+        availableDaysAssumed = true;
       }
       const { data: lvlRows } = await supabase
         .from("athlete_discipline_levels")
@@ -365,8 +391,17 @@ export async function fillFotoGridCore(
         (d.dial_name === "volume_vs_intensity" && Number(d.value) < 0) ||
         (d.dial_name === "progresion_base_vs_especifico" && Number(d.value) > 0),
     );
+    // Z5+ MÁXIMO PROYECTADO. Se calcula SIEMPRE, haya diales o no.
+    //
+    // Antes esta consulta estaba dentro de `if (hasIntensityDial)`, así que sin
+    // diales `maxZ5PlusPct` se quedaba en 0 y el techo doctrinal NO PODÍA
+    // saltar. El guardarraíl solo miraba una de las dos formas de romperlo: la
+    // del coach. Un plan cuya METODOLOGÍA ya prescribe >13% en Z5+ pasaba mudo.
+    // `computePlanWarnings` distingue los dos casos (`dial_fuera_doctrina` vs
+    // `z5_fuera_doctrina`) porque la acción del coach es distinta; lo que no
+    // puede depender del dial es el DATO.
     let maxZ5PlusPct = 0;
-    if (hasIntensityDial) {
+    {
       const { data: z5Rows } = await supabase
         .from("microcycle_zone_targets")
         .select("microcycle_id, zone_code, target_pct")
@@ -386,6 +421,10 @@ export async function fillFotoGridCore(
       distance: linkedDistance,
       hasEvent,
       weeklyHoursTarget,
+      // `null` SOLO cuando se consultó al atleta y no tenía días declarados
+      // (→ aviso `dias_asumidos`); `undefined` cuando no hubo atleta que
+      // consultar (→ sin aviso, no hay nada que el coach pueda accionar).
+      availableDays: availableDaysAssumed ? null : (availableDays ?? undefined),
       declaredLevelsCount,
       hasIntensityDial,
       maxZ5PlusPct,
@@ -395,30 +434,60 @@ export async function fillFotoGridCore(
       currentCtl,
     });
 
-    // FICHA DEPORTIVA (lesiones + material) — F0 de
+    // FICHA DEPORTIVA (lesiones + material) — F1 PARCIAL de
     // docs/specs/ficha-deportiva-adaptador/spec.md §3.3 y §5.
     //
-    // El motor determinista TODAVÍA no impone nada de la ficha (eso es F1:
-    // reparto, scheduler, selector). Por eso se pasa `enforced: false` y el
-    // aviso que sale es `restriccion_solo_aviso`: decirle al coach "este plan
-    // no lleva series de carrera por la rodilla" cuando sí las lleva sería
-    // mentir. Lo que sí se computa igual son los CONFLICTOS
-    // (`restriccion_conflicto`), porque son incoherencias de la propia ficha y
-    // no dependen de que el motor imponga nada.
-    //
-    // Cuando F1 conecte los filtros duros, el único cambio aquí es
-    // `enforced: true` — y los mismos datos pasan a emitir
-    // `restriccion_lesion` / `restriccion_material`.
+    // El motor determinista YA impone sin_disciplina/tope_zona (elección de
+    // contenido, Capa 3 más abajo → assignCatalogWorkouts) y sin_fuerza
+    // (assignStrengthSessions) — ver `ENGINE_ENFORCED_RESTRICTION_KINDS` en
+    // injuries.ts. tope_duracion y tope_bloque siguen siendo F0 (solo
+    // aviso): por eso `enforced: true` va SIEMPRE acompañado de
+    // `enforcedKinds` — el flag global, solo, mentiría sobre esos dos
+    // últimos ("ya lo impongo" cuando no es cierto). Los CONFLICTOS
+    // (`restriccion_conflicto`) se computan igual en F0 y F1: son
+    // incoherencias de la propia ficha, no dependen de que el motor imponga
+    // nada.
     if (athleteId) {
-      const { available, constraints } = await loadEngineConstraints(supabase, athleteId);
-      if (available) {
-        warnings.push(
-          ...computeRestrictionWarnings({
-            constraints,
-            availableDays,
-            enforced: false,
-          }),
-        );
+      const engineConstraintsResult = await loadEngineConstraints(supabase, athleteId);
+      // Switch EXHAUSTIVO (con chequeo `never` en el default): añadir un
+      // cuarto estado a `EngineConstraintsStatus` sin tocar este bloque deja
+      // de compilar — es la garantía de que ningún estado futuro puede colarse
+      // como "sano" por descuido (ver injuries-queries.ts).
+      switch (engineConstraintsResult.status) {
+        case "ok":
+          // Sobrevive al try/catch: la Capa 3 de más abajo la necesita para
+          // aplicar (no solo avisar) sin_disciplina/tope_zona/poolDays/sin_fuerza.
+          engineConstraints = engineConstraintsResult.constraints;
+          warnings.push(
+            ...computeRestrictionWarnings({
+              constraints: engineConstraintsResult.constraints,
+              availableDays,
+              enforced: true,
+              enforcedKinds: ENGINE_ENFORCED_RESTRICTION_KINDS,
+            }),
+          );
+          break;
+        case "not_deployed":
+          // Deliberado (fail-soft): la migración de la ficha no está aplicada
+          // todavía en este entorno — nada que avisar, comportamiento idéntico
+          // al de antes de que existiera la ficha.
+          break;
+        case "unknown": {
+          // Fallo REAL leyendo la ficha (timeout, conexión, RLS…): el atleta
+          // puede tener lesiones o material que este plan NO ha tenido en
+          // cuenta. Decirlo explícitamente en vez de tragárselo como "sin
+          // restricciones" — ver audit/errores-tragados-como-vacio (engram).
+          warnings.push({
+            code: "restriccion_ficha_no_disponible",
+            message:
+              "No se ha podido leer la ficha del atleta (lesiones y material) al generar este plan: puede haber restricciones activas que este plan no tiene en cuenta. Revisa la ficha del atleta a mano y vuelve a generar la foto cuando quieras confirmarlo.",
+          });
+          break;
+        }
+        default: {
+          const _exhaustive: never = engineConstraintsResult;
+          throw new Error(`[fillFotoGridCore] estado de ficha no manejado: ${JSON.stringify(_exhaustive)}`);
+        }
       }
     }
 
@@ -652,6 +721,33 @@ export async function fillFotoGridCore(
   const microcycleToMesocycle = new Map(microRows.map((m) => [m.id, m.mesocycle_id] as const));
   const intentHooks = composeDisciplineIntentHooks({ intentsByMesocycle, microcycleToMesocycle });
 
+  // 5c. `quality_sessions_per_week` DE LA METODOLOGÍA, por fase (Fase 3, paso 3
+  //     de docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md).
+  //
+  //     Estaba sembrado para las 9 metodologías × sus fases, con valores
+  //     realmente distintos (pirámide build 3, polarizado 2, cejuela base 1) —
+  //     doctrina escrita, diferenciada y persistida— y el ÚNICO consumidor en
+  //     todo el motor lo pedía solo para la fase "descarga" y solo para sacar el
+  //     taper. Nadie leía este campo. Éste es su punto de llamada.
+  //
+  //     `getAllPhaseDirectives` ya hace fetch por lotes: la lectura es una sola
+  //     consulta. Sin metodología (plan sin doctrina) el mapa queda vacío y el
+  //     reparto lo decide la cuota de calidad del % sembrado — que es el
+  //     comportamiento correcto de "sin juez, no sin números".
+  const qspwByMeso = new Map<string, number | null>();
+  if (methodologyId) {
+    try {
+      const directives = await getAllPhaseDirectives(supabase as never, methodologyId);
+      for (const m of mesoRows) {
+        const phaseCode = m.phase_id != null ? phaseCodeById.get(m.phase_id) : undefined;
+        const directive = phaseCode ? directives.get(phaseCode) : undefined;
+        qspwByMeso.set(m.id, directive?.qualitySessionsPerWeek ?? null);
+      }
+    } catch (err) {
+      console.error("[fillFotoGridCore] getAllPhaseDirectives", err);
+    }
+  }
+
   // 6. Compute the deterministic grid.
   const weeks: FotoFillWeekInput[] = microRows
     .filter((m) => fillSet.has(m.id))
@@ -660,6 +756,7 @@ export async function fillFotoGridCore(
       microcycle_type: m.microcycle_type,
       phase: planPhaseByMeso.get(m.mesocycle_id) ?? "base",
       zone_targets: zoneTargetsByMicro.get(m.id) ?? [],
+      methodology_quality_sessions_per_week: qspwByMeso.get(m.mesocycle_id) ?? null,
       planned_sessions_by_discipline: plannedByMicro.get(m.id),
     }));
   // Reservas de día para largas = nº de disciplinas con larga real (bici+carrera
@@ -767,6 +864,21 @@ export async function fillFotoGridCore(
   let assignmentsUnresolved: number | undefined;
   let assignmentsPreserved: number | undefined;
   let strengthAssignmentsCreated: number | undefined;
+  // Motivos de fallo de Capa 3 (calendario / fuerza) — ver
+  // catalogAssignmentFailedWarning (plan-warnings.ts). Antes un `ok: false` de
+  // assignCatalogWorkouts/assignStrengthSessions, o una excepción cualquiera,
+  // desaparecía sin dejar NINGÚN rastro visible mientras el resultado seguía
+  // anunciando éxito (`ok: true`, "N semanas · M celdas"). `capa3Stage` marca
+  // en qué paso estamos por si el `catch` de abajo dispara SIN haber podido
+  // distinguir cuál de las dos llamadas lanzó.
+  const capa3Failures: Array<{ step: "calendario" | "fuerza"; detail: string }> = [];
+  let capa3Stage: "calendario" | "fuerza" = "calendario";
+  /**
+   * Reglas de separacion rotas en el reparto final: se llena con lo del
+   * endurance y luego con lo de la fuerza, y se emite UN aviso al cerrar la
+   * Capa 3 (ver schedulerAdjustedWarning).
+   */
+  let schedulerAdjustments: SchedulerAdjustments | null = null;
   try {
     // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
     // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
@@ -781,6 +893,11 @@ export async function fillFotoGridCore(
       // El nivel REAL de cada disciplina, ya resuelto arriba (paso 1c). Sin
       // esto, assignCatalogWorkouts volvía a leerlo y lo promediaba.
       levelByDiscipline: disciplineLevels,
+      // F1 · LESIÓN: `undefined` cuando no se pudo resolver (sin atleta,
+      // ficha no desplegada, o lectura fallida) → comportamiento idéntico a
+      // antes de F1. Con datos, recorta la elección de contenido y traduce
+      // los días de piscina al scheduler (ver AssignCatalogOptions.constraints).
+      constraints: engineConstraints,
     });
     let weekSchedules: WeekSchedule[] = [];
     if (assigned.ok) {
@@ -797,12 +914,19 @@ export async function fillFotoGridCore(
         if (wErr) console.error("[fillFotoGridCore] contenido_generado", wErr);
       }
       // Avisos del scheduler (semanas donde no cupieron todas las reglas): antes se
-      // descartaban; ahora llegan al panel del coach (P2 it12).
-      const schedWarn = schedulerAdjustedWarning(assigned.schedWarningWeeks);
-      if (schedWarn) {
-        const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
-        if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
-      }
+      // descartaban; ahora llegan al panel del coach (P2 it12). El aviso se
+      // EMITE más abajo, después de colocar la fuerza: la fuerza también puede
+      // romper reglas de separación (es la que tiene evidencia de verdad) y el
+      // coach debe leer UN solo aviso con todo, no dos a medias.
+      schedulerAdjustments = {
+        weeksWithWarnings: assigned.schedWarningWeeks,
+        twoHardSameDay: assigned.placementBreaches.twoHardSameDay,
+        overCapacity: assigned.placementBreaches.overCapacity,
+        strengthWithHard: assigned.placementBreaches.strengthWithHard,
+        sameSystemTooClose: assigned.placementBreaches.sameSystemTooClose,
+        outsideAllowedDays: assigned.placementBreaches.outsideAllowedDays,
+        details: [...assigned.placementBreaches.details],
+      };
       // BRECHA DE NIVEL: coordenadas servidas con un nivel que no es el del
       // atleta porque la biblioteca no lo tiene (el fallback de nivel de
       // resolveCatalogWorkout, hasta ahora mudo). Agregado por coordenada, con
@@ -824,6 +948,24 @@ export async function fillFotoGridCore(
         const wErr = await appendPlanWarning(supabase, periodizationId, ladderWarn);
         if (wErr) console.error("[fillFotoGridCore] bloque_sin_escalera", wErr);
       }
+      // F1 · LESIÓN: qué se ha adaptado DE VERDAD en este calendario por las
+      // restricciones de la ficha — complementa a `restriccion_lesion`
+      // (QUÉ restricción manda y POR QUÉ lesión, calculado en el paso 1c)
+      // con el QUÉ pasó realmente con las sesiones de ESTE plan.
+      const restrictionWarn = restrictionContentAdjustedWarning({
+        excludedCount: assigned.restrictedExcludedCount,
+        zoneCappedCount: assigned.restrictedZoneCappedCount,
+        zoneCapGapCount: assigned.restrictedZoneCapGapCount,
+      });
+      if (restrictionWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, restrictionWarn);
+        if (wErr) console.error("[fillFotoGridCore] restriccion_adaptada", wErr);
+      }
+    } else {
+      // Antes esto no dejaba NINGÚN rastro: `ok: true` seguía saliendo del
+      // todo con "N semanas · M celdas" sin que nada dijera que el calendario
+      // se quedó exactamente como estaba. Ver catalogAssignmentFailedWarning.
+      capa3Failures.push({ step: "calendario", detail: assigned.error });
     }
 
     // FASE 2b — la FUERZA llega al calendario. Hermana de assignCatalogWorkouts
@@ -835,11 +977,132 @@ export async function fillFotoGridCore(
     // asignaciones planificadas del plan. Si `assignCatalogWorkouts` devolvió
     // ok:false (p.ej. catálogo vacío) la fuerza SIGUE colocándose: solo pierde
     // la información de días duros.
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules);
-    if (strength.ok) strengthAssignmentsCreated = strength.created;
-    else console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
-  } catch {
-    // Silencioso: enlazar entrenos es aditivo, nunca tumba el rellenado.
+    capa3Stage = "fuerza";
+    // F1 · LESIÓN: `constraints.noStrength` (sin_fuerza) hace que esta
+    // llamada no cree fuerza nueva — `undefined` cuando no se pudo resolver
+    // (comportamiento idéntico a antes de F1).
+    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints);
+    if (strength.ok) {
+      strengthAssignmentsCreated = strength.created;
+      // La fuerza junto a una dura es la regla CON evidencia (Robineau 2016);
+      // hasta ahora su colocador la rompía en silencio cuando no le quedaba
+      // día libre. Se acumula en el MISMO aviso que el resto del reparto.
+      if (schedulerAdjustments) {
+        schedulerAdjustments.strengthWithHard += strength.placementBreaches.strengthWithHard;
+        schedulerAdjustments.overCapacity += strength.placementBreaches.overCapacity;
+        schedulerAdjustments.details = [
+          ...schedulerAdjustments.details,
+          ...strength.placementBreaches.details,
+        ];
+      } else if (
+        strength.placementBreaches.strengthWithHard > 0 ||
+        strength.placementBreaches.overCapacity > 0
+      ) {
+        schedulerAdjustments = {
+          weeksWithWarnings: 0,
+          twoHardSameDay: 0,
+          overCapacity: strength.placementBreaches.overCapacity,
+          strengthWithHard: strength.placementBreaches.strengthWithHard,
+          sameSystemTooClose: 0,
+          outsideAllowedDays: 0,
+          details: [...strength.placementBreaches.details],
+        };
+      }
+    } else {
+      console.error("[fillFotoGridCore] assignStrengthSessions", strength.error);
+      capa3Failures.push({ step: "fuerza", detail: strength.error });
+    }
+
+    // UN SOLO aviso de calendario, con endurance + fuerza dentro.
+    if (schedulerAdjustments) {
+      const schedWarn = schedulerAdjustedWarning(schedulerAdjustments);
+      if (schedWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, schedWarn);
+        if (wErr) console.error("[fillFotoGridCore] calendario_ajustado", wErr);
+      }
+    }
+  } catch (err) {
+    // Antes esto era mudo del todo (ni console.error): un fallo aquí
+    // desaparecía sin dejar rastro y el resultado seguía anunciando éxito.
+    // Sigue siendo NO-FATAL (enlazar entrenos es aditivo, nunca tumba el
+    // rellenado) pero ahora se registra Y se avisa al coach — mismo criterio
+    // que el resto de esta Capa 3.
+    console.error(`[fillFotoGridCore] Capa 3 (${capa3Stage}) threw`, err);
+    capa3Failures.push({
+      step: capa3Stage,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // SEGURO DE COBERTURA (ver § "COBERTURA DE CALENDARIO" en plan-warnings.ts):
+  // ni `ok:false` ni `unresolved` cazan el caso real de "Ironman Vitoria
+  // 2027" — 19 semanas con la rejilla perfectamente sembrada (8
+  // sesiones/semana) y CERO asignaciones de catálogo, porque esas semanas
+  // quedaron fuera de `calendarMicrocycleIds` mientras la rejilla SÍ las
+  // cubría (assign-catalog-workouts.ts, "Semana fuera del alcance… no se le
+  // crean filas"). La pregunta aquí no es "¿falló la llamada?" sino "¿el
+  // calendario de lo que ESTA pasada acaba de escribir en la rejilla tiene de
+  // verdad algo?". Se salta si `capa3Failures` YA tiene un motivo de
+  // "calendario" (el mensaje de `ok:false`/excepción ya es más específico) y
+  // corre SIEMPRE que haya rejilla nueva que comprobar — gane o pierda el
+  // try de arriba, exactamente igual que el resto de esta Capa 3.
+  if (!capa3Failures.some((f) => f.step === "calendario")) {
+    try {
+      const gridSessionsByMicro = new Map<string, number>();
+      for (const r of rowsToWrite) {
+        gridSessionsByMicro.set(
+          r.microcycle_id,
+          (gridSessionsByMicro.get(r.microcycle_id) ?? 0) + r.planned_sessions_count,
+        );
+      }
+      if (gridSessionsByMicro.size > 0) {
+        const { data: covRows, error: covErr } = await supabase
+          .from("workout_assignments")
+          .select("microcycle_id, workout_id, session_id, custom_description")
+          .in("microcycle_id", [...gridSessionsByMicro.keys()])
+          .eq("status", "planned");
+        if (covErr) {
+          console.error("[fillFotoGridCore] coverage check", covErr);
+        } else {
+          const realByMicro = new Map<string, number>();
+          for (const a of (covRows ?? []) as Array<{
+            microcycle_id: string;
+            workout_id: number | null;
+            session_id: string | null;
+            custom_description: string | null;
+          }>) {
+            // Fuerza: no cubre una sesión de la rejilla (que no tiene zonas
+            // de gimnasio) — mismo reconocimiento que assign-strength-
+            // sessions.ts usa para no duplicarse a sí mismo.
+            if (a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description)) {
+              continue;
+            }
+            realByMicro.set(a.microcycle_id, (realByMicro.get(a.microcycle_id) ?? 0) + 1);
+          }
+          const coverageWeeks: CalendarCoverageWeek[] = [...gridSessionsByMicro.entries()].map(
+            ([microcycleId, gridSessions]) => ({
+              microcycleId,
+              gridSessions,
+              realAssignments: realByMicro.get(microcycleId) ?? 0,
+            }),
+          );
+          const detail = calendarCoverageGapDetail(coverageWeeks);
+          if (detail) capa3Failures.push({ step: "calendario", detail });
+        }
+      }
+    } catch (err) {
+      // No-fatal como el resto de Capa 3: un fallo AQUÍ (comprobando si algo
+      // falló) no puede tumbar un rellenado que sí funcionó.
+      console.error("[fillFotoGridCore] coverage check threw", err);
+    }
+  }
+
+  if (capa3Failures.length > 0) {
+    const capa3Warn = catalogAssignmentFailedWarning(capa3Failures);
+    if (capa3Warn) {
+      const wErr = await appendPlanWarning(supabase, periodizationId, capa3Warn);
+      if (wErr) console.error("[fillFotoGridCore] capa3_fallida", wErr);
+    }
   }
 
   return {

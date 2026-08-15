@@ -132,8 +132,21 @@ en remoto/repo del atleta; firma en `lib/database.types.ts:2820`.
 
 ### `upsert_athlete_field_atomic(p_athlete_id uuid, p_field_name text, p_new_value jsonb, p_updated_by uuid, p_updated_by_role text) → jsonb`
 Escribe un campo del perfil Y su fila de auditoría (`athlete_field_history`) en una
-transacción. Caller: `lib/athletes/field-actions.ts:258`. Definida directamente en remoto
-(sin migración local).
+transacción. Caller: `lib/athletes/field-actions.ts`.
+
+**SECURITY DEFINER** desde `20260815120000_athlete_self_write_upsert_field.sql` (aplicada
+en producción el 2026-08-15). Antes era INVOKER y **el atleta no podía guardar su propia
+ficha**: sin policy de UPDATE para él, el UPDATE afectaba a 0 filas sin dar error, el
+INSERT de historial sí pasaba, y la función devolvía `old_value` → la app mostraba un
+toast verde sobre un cambio descartado, con el historial afirmando que había ocurrido.
+Afectaba a `weekly_hours_target` y `available_days`, los dos que el motor de
+periodización asume cuando faltan.
+
+La autorización la hace ahora la función: coach dueño o el propio atleta, con el rol
+declarado atado a `auth.uid()` real (si no, un atleta podría declararse `coach` y ampliar
+su lista blanca) y lista blanca de campos por rol — el atleta no puede tocar
+`coach_notes`, `constraints_notes` ni `notes`. Y **si el UPDATE no toca ninguna fila,
+lanza excepción**: un guardado que no guarda no puede reportarse como éxito.
 
 ### `upsert_athlete_family_progress(p_athlete_id uuid, p_family_id uuid, p_new_level integer, p_inferred boolean, p_microcycle_id? uuid) → void`
 Upsert del peldaño actual del atleta en una familia (regla: un valor explícito no se

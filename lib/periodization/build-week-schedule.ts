@@ -49,6 +49,15 @@ export interface BuildWeekInput {
    * honrar, cae a la heurística y lo reporta en `warnings`).
    */
   pinnedDays?: ScheduleConstraints["pinnedDays"];
+  /**
+   * F1 · LESIÓN/MATERIAL (`EngineConstraints.poolDays` en injuries.ts): días
+   * (1=lunes…7=domingo) con acceso a piscina. `null`/ausente = sin
+   * restricción (el comportamiento de siempre). Se traduce a
+   * `PrescribedSession.allowedDays` SOLO en las sesiones de NATACIÓN — el
+   * resto de disciplinas no lo ven, así que un atleta sin piscina fuera de
+   * ciertos días no pierde días de bici o carrera por ello.
+   */
+  poolDays?: number[] | null;
 }
 
 export interface BuiltWeek extends ScheduleResult {
@@ -63,12 +72,20 @@ export interface BuiltWeek extends ScheduleResult {
 export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
   const longSet = new Set(input.longDisciplines ?? ["ciclismo", "carrera"]);
 
-  // 1. Expandir la distribución en sesiones individuales.
+  // 1. Expandir la distribución en sesiones individuales. Las de NATACIÓN
+  //    llevan `allowedDays` cuando la ficha del atleta acota los días de
+  //    piscina (F1 · lesión/material) — el resto de disciplinas no lo ven.
+  const swimAllowedDays =
+    input.poolDays && input.poolDays.length > 0 ? input.poolDays : null;
   const sessions: PrescribedSession[] = [];
   for (const zc of input.zoneCounts) {
     const n = Math.max(0, Math.round(zc.count));
     for (let i = 0; i < n; i++) {
-      sessions.push({ discipline: zc.discipline, zone: zc.zone });
+      sessions.push({
+        discipline: zc.discipline,
+        zone: zc.zone,
+        ...(zc.discipline === "natacion" && swimAllowedDays ? { allowedDays: swimAllowedDays } : {}),
+      });
     }
   }
 

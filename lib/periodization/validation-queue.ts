@@ -67,11 +67,15 @@ export function isGeneratedPendingAssignment(
 
 /**
  * true si el error de Postgres/PostgREST significa "columna inexistente"
- * (SQLSTATE 42703 `undefined_column`). Patrón copiado de
- * `isMissingColumnError` en `lib/athletes/roster-queries.ts` (añadido para
- * `athletes.is_test`, supabase/migrations/20260717120000_athletes_is_test.sql)
- * — se centraliza aquí (en vez de triplicarse) porque los 3 puntos que lo
- * necesitan para `generated_status` (el SELECT de
+ * (SQLSTATE 42703 `undefined_column`) O "columna ausente del caché de esquema
+ * de PostgREST" (`PGRST204` — mismo efecto práctico: el INSERT/UPDATE que
+ * menciona esa columna falla entero, aunque la columna SÍ exista ya en
+ * Postgres y solo falte que PostgREST recargue su caché tras un `ALTER
+ * TABLE`). Patrón copiado de `isMissingColumnError` en
+ * `lib/athletes/roster-queries.ts` (añadido para `athletes.is_test`,
+ * supabase/migrations/20260717120000_athletes_is_test.sql) — se centraliza
+ * aquí (en vez de triplicarse) porque los puntos que lo necesitan para
+ * `generated_status`/`is_manual_override` (el SELECT de
  * `lib/periodization/queries.ts`, el UPDATE de las server actions en
  * `app/(app)/periodization/actions.ts`, y el INSERT de
  * `lib/periodization/assign-catalog-workouts.ts`) pueden importar este
@@ -80,12 +84,21 @@ export function isGeneratedPendingAssignment(
  * compilación — no arrastra el runtime de `queries.ts` (que sí lleva
  * `server-only`) a `assign-catalog-workouts.ts` (que debe seguir corriendo
  * fuera de Next, desde `scripts/eval`).
+ *
+ * PGRST204 añadido junto con `workout_assignments.is_manual_override`
+ * (supabase/migrations/20260810110000_workout_assignments_manual_override.sql):
+ * es el código que en la práctica devuelve PostgREST justo después de aplicar
+ * una migración, mientras su caché de esquema no se ha recargado todavía —
+ * ver el mismo razonamiento, ya aplicado, en `isMissingManualOverrideColumn`
+ * (lib/periodization/foto-fill-core.ts, para
+ * `microcycle_zone_distribution.is_manual_override`). Ampliar aquí beneficia
+ * de golpe a todos los callers existentes (antes solo cazaban 42703).
  */
 export function isMissingColumnError(
   error: Pick<PostgrestError, "code" | "message"> | null | undefined,
 ): boolean {
   if (!error) return false;
-  if (error.code === "42703") return true;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
   return /column .*does not exist/i.test(error.message ?? "");
 }
 

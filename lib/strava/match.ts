@@ -149,13 +149,3 @@ export function computeVerdict(args: {
   };
 }
 
-export const VERDICT_STYLE: Record<
-  VerdictKind,
-  { bg: string; fg: string; ring: string; icon: string }
-> = {
-  ok: { bg: "bg-emerald-100", fg: "text-emerald-800", ring: "ring-emerald-300", icon: "✓" },
-  partial: { bg: "bg-amber-100", fg: "text-amber-800", ring: "ring-amber-300", icon: "~" },
-  off: { bg: "bg-red-100", fg: "text-red-800", ring: "ring-red-300", icon: "×" },
-  mismatch: { bg: "bg-amber-100", fg: "text-amber-800", ring: "ring-amber-300", icon: "≠" },
-  "no-data": { bg: "bg-neutral-100", fg: "text-neutral-700", ring: "ring-neutral-300", icon: "·" },
-};

@@ -84,6 +84,19 @@ export const STRENGTH_PHASES = ["aa", "mxs", "conversion", "mantenimiento"] as c
 export type StrengthPhase = (typeof STRENGTH_PHASES)[number];
 
 /**
+ * Etiquetas de coach para `STRENGTH_PHASES`. Términos ya usados en los
+ * comentarios de este fichero ("fuerza maxima" línea ~168, "adaptacion
+ * anatomica" en la nota de sentadilla goblet) — no son vocabulario nuevo,
+ * solo la primera vez que se muestran en una pantalla.
+ */
+export const STRENGTH_PHASE_LABELS: Record<StrengthPhase, string> = {
+  aa: "Adaptación anatómica",
+  mxs: "Fuerza máxima",
+  conversion: "Conversión",
+  mantenimiento: "Mantenimiento",
+};
+
+/**
  * Material necesario. Vocabulario controlado y deliberadamente GRUESO: es el
  * que habra que espejar en la ficha del atleta, donde hoy `EQUIPMENT_FLAGS`
  * (lib/athletes/injuries.ts:183-194) no tiene NINGUN material de gimnasio.
@@ -104,6 +117,36 @@ export const STRENGTH_EQUIPMENT = [
 ] as const;
 
 export type StrengthEquipment = (typeof STRENGTH_EQUIPMENT)[number];
+
+/**
+ * Etiquetas de coach para `STRENGTH_PATTERNS` — usadas por la pantalla
+ * Biblioteca > Gimnasio (components/library/gym-catalog-view.tsx) para
+ * mostrar el patrón de cada ejercicio del catálogo. No existían antes de esa
+ * pantalla (el motor solo comparaba codes, nunca los mostraba).
+ */
+export const STRENGTH_PATTERN_LABELS: Record<StrengthPattern, string> = {
+  rodilla_dominante: "Rodilla dominante",
+  cadera_dominante: "Cadera dominante",
+  tobillo: "Tobillo",
+  pliometria: "Pliometría",
+  empuje: "Empuje",
+  traccion: "Tracción",
+  core: "Core",
+  natacion_seco: "Natación en seco",
+};
+
+/**
+ * Etiquetas de coach para `STRENGTH_REGIMENS`. El régimen es del EJERCICIO
+ * (esta tabla), no de la prescripción — ver el comentario de `regimen` más
+ * arriba. Mismo vocabulario que ya usa `strength-actions.ts` en sus mensajes
+ * de validación, solo que ahí es texto libre y aquí es un lookup reusable.
+ */
+export const STRENGTH_REGIMEN_LABELS: Record<StrengthRegimen, string> = {
+  carga: "Carga (%1RM)",
+  reps: "Repeticiones",
+  tiempo: "Tiempo",
+  contactos: "Contactos (pliometría)",
+};
 
 export interface StrengthExercise {
   /** Identificador estable. Es la clave del seed: NO renombrar. */

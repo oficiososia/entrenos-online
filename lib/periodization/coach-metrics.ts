@@ -17,6 +17,7 @@
  */
 
 import { rampCapPerWeek, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
+import { ALPHA_ATL, ALPHA_CTL } from "@/lib/planning/doctrina-carga";
 
 /* -------------------------------------------------------------------------- */
 /* CTL de partida: "desconocido" NO es "cero"                                 */
@@ -82,10 +83,11 @@ export function resolveStartCtl(raw: number | null | undefined): StartCtl {
 /* TSB / forma proyectada (PMC simple semanal)                                */
 /* -------------------------------------------------------------------------- */
 
-/** Time constant CTL (dias): mismo valor que `lib/planning/pmc.ts` (Friel/Coggan). */
-const CTL_TC_DAYS = 42;
-/** Time constant ATL (dias). */
-const ATL_TC_DAYS = 7;
+/**
+ * Constantes de tiempo y alphas del EWMA: `@/lib/planning/doctrina-carga`
+ * (FUENTE UNICA, compartida con `pmc.ts` y con el juez de calidad). Antes esto
+ * era una copia local del 42/7 y de la exponencial.
+ */
 
 /**
  * PMC semanal aproximado: en vez de EWMA diaria (que exige el historial
@@ -140,8 +142,8 @@ export function projectWeeklyPmc(
   startAtl: number | null,
   weeks: WeeklyPmcInput[],
 ): WeeklyPmcPoint[] {
-  const alphaCtl = 1 - Math.exp(-1 / CTL_TC_DAYS);
-  const alphaAtl = 1 - Math.exp(-1 / ATL_TC_DAYS);
+  const alphaCtl = ALPHA_CTL;
+  const alphaAtl = ALPHA_ATL;
 
   let ctl = Number.isFinite(startCtl) ? startCtl : 0;
   let atl = startAtl != null && Number.isFinite(startAtl) ? startAtl : ctl;

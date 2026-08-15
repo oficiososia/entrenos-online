@@ -28,13 +28,25 @@
  *     Por defecto (0.5) añade ~5% de buffer, equivalente a una semana de
  *     deload cada 4 con intensidad media 0.5.
  *
- * Reglas de seguridad (Friel):
- *   - ramp <= 5 TSS/día/sem: seguro principiante
- *   - ramp <= 7 TSS/día/sem: seguro experimentado (umbral por defecto)
- *   - ramp >  8 TSS/día/sem: warning (riesgo overreaching)
+ * Reglas de seguridad — parámetros de doctrina en `doctrina-carga.ts`
+ * (FUENTE ÚNICA, compartida con el motor y con el juez):
+ *   - ramp <= `RAMPA_COMODA_CTL_SEM` (5): seguro principiante.
+ *   - ramp <= `RAMPA_TOPE_CTL_SEM` (8): dentro del tope que el motor se impone
+ *     al generar (`rampCapPerWeek`) → `is_safe`.
+ *   - ramp >  `RAMPA_TOPE_CTL_SEM`: warning (riesgo overreaching).
+ *
+ * LA BANDA MUDA QUE ESTO CIERRA: este mismo fichero traía DOS umbrales, 7 para
+ * `is_safe` y 8 para el texto del aviso. En la banda 7 < ramp <= 8 devolvía
+ * `is_safe:false` y `warning: undefined`, y `lib/orchestrator/prompts/macro.ts`
+ * imprimía al LLM «Es seguro: NO — ramp rate excesivo» SIN una sola frase que
+ * lo explicara. Esa banda es justo donde topa el motor para cualquier atleta
+ * con CTL >= 23,3 (`rampCapPerWeek` da 7,5 con CTL 25 y 8,0 con CTL >= 26,7):
+ * el cálculo declaraba inseguro, sin motivo, su propia salida por defecto.
  *
  * Sin imports de servidor — reutilizable en cliente y servidor.
  */
+
+import { RAMPA_TOPE_CTL_SEM } from "./doctrina-carga";
 
 export type TssInverseInput = {
   /** CTL (fitness Friel) actual del atleta. */
@@ -54,14 +66,24 @@ export type TssInverseOutput = {
   tss_diario_promedio: number;
   /** Delta CTL/sem esperado (TSS/día/sem). */
   ramp_rate_diario: number;
-  /** true si el ramp rate está dentro del límite seguro experimentado (≤ 7). */
+  /**
+   * true si el ramp rate está dentro del tope de doctrina
+   * (`RAMPA_TOPE_CTL_SEM`) — el MISMO que el motor no cruza al generar.
+   */
   is_safe: boolean;
-  /** Mensaje si ramp > 8 TSS/día/sem o si hay alguna circunstancia atípica. */
+  /**
+   * Mensaje cuando `is_safe` es false o hay alguna circunstancia atípica.
+   * INVARIANTE: `is_safe === false` ⇒ siempre hay `warning` (ver cabecera).
+   */
   warning?: string;
 };
 
-const SAFE_RAMP_THRESHOLD = 7;
-const WARNING_RAMP_THRESHOLD = 8;
+/**
+ * Un solo umbral para las dos cosas: no puede haber una banda en la que el
+ * cálculo diga "inseguro" y no sepa decir por qué.
+ */
+const SAFE_RAMP_THRESHOLD = RAMPA_TOPE_CTL_SEM;
+const WARNING_RAMP_THRESHOLD = RAMPA_TOPE_CTL_SEM;
 
 /**
  * Calcula el TSS semanal necesario para llegar de ctl_actual a ctl_objetivo
@@ -119,7 +141,7 @@ export function computeTssInverse(
   if (absRamp > WARNING_RAMP_THRESHOLD) {
     warning =
       rampRateDiario > 0
-        ? `Ramp rate ${rampRateDiario.toFixed(2)} TSS/día/sem supera el umbral seguro (8). Riesgo de overreaching — considere extender el macrociclo o reducir el CTL objetivo.`
+        ? `Ramp rate ${rampRateDiario.toFixed(2)} TSS/día/sem supera el tope de doctrina (${RAMPA_TOPE_CTL_SEM}). Riesgo de overreaching — considere extender el macrociclo o reducir el CTL objetivo.`
         : `Ramp rate ${rampRateDiario.toFixed(2)} TSS/día/sem (detraining muy agresivo). Considere extender el macrociclo para una bajada gradual.`;
   } else if (rampRateDiario < 0) {
     warning = `Ramp rate negativo (${rampRateDiario.toFixed(2)} TSS/día/sem): plan de detraining / offseason.`;

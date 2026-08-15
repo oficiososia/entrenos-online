@@ -162,7 +162,7 @@ medida]`.
 - **Buist I, Bredeweg SW, et al. (2008)**. RCT, n=532 corredores noveles (estudio GRONORUN). Un
   programa graduado de 13 semanas basado en la regla del 10% (~10.5%/semana) se comparó contra un
   programa estándar de 8 semanas (~23.7%/semana). **No hubo diferencia** en incidencia de lesiones
-  entre ambos grupos. *Am J Sports Med* 36(1):33-39. DOI: 10.1177/0363546507307505. PMID: 17985980
+  entre ambos grupos. *Am J Sports Med* 36(1):33-39. DOI: 10.1177/0363546507307505. PMID: 17940147
   `[evidencia, ya verificado en `docs/specs/motor-distancia-ironman/evidencia.md`, reutilizado sin
   re-verificar]`.
 - **Nielsen RØ, Parner ET, Nohr EA, Sørensen H, Lind M, Rasmussen S (2014)**. "Excessive
@@ -188,7 +188,7 @@ también para el marco ΔCTL.
 Este es el hallazgo más accionable de todo el brief, y es reciente (2025):
 
 **Frandsen JSB, Hulme A, Parner ET, et al. (2025). "How much running is too much? Identifying
-high-risk running sessions in a 5200-person cohort study." *Br J Sports Med* 59(17):e109380. DOI:
+high-risk running sessions in a 5200-person cohort study." *Br J Sports Med* 59(17):1203-1210. DOI:
 10.1136/bjsports-2024-109380. PMID: 40623829** `[evidencia, verificado vía fetch directo de
 PMC]`. Cohorte prospectiva, **n=5.205 corredores** de 87 países, 18 meses, 588.071 sesiones vía
 Garmin. Comparó 3 formas de definir "exceso de carga":

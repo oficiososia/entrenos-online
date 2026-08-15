@@ -1,12 +1,13 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { phaseBorderFromHex } from "@/components/domain/zone-tokens";
 import {
   BLOCK_MODE_LABELS,
   type BlockMode,
 } from "@/lib/periodization/block-modes";
 import { formatShortDate } from "@/lib/periodization/utils";
+import { ResumenSectionHeading } from "./resumen-section-heading";
+import { TabJumpLink } from "./tab-jump-link";
 import type {
   CockpitWeekRef,
   HoursKpi,
@@ -14,25 +15,45 @@ import type {
 } from "@/lib/periodization/plan-cockpit";
 
 /**
- * plan-cockpit.tsx — cabina de mando de la pestaña "Resumen".
+ * plan-cockpit.tsx — el "Resumen" del plan.
  *
- * Sustituye a los cuatro KPIs de vanidad (semana N/M, días restantes,
- * % completado, fase actual): ninguno movía una decisión. Estos cinco sí —
- * horas de esta semana contra su objetivo, si la carga sube o baja, cuánto
- * queda para el evento, qué hay pendiente de validar y cuántos avisos tiene el
- * motor abiertos— y debajo la franja de mesociclos, que es el mapa del plan.
+ * QUÉ CAMBIÓ Y POR QUÉ (rediseño de presentación, ningún dato nuevo ni
+ * recalculado):
  *
- * Server Component: no hay estado ni interacción salvo el ancla a los avisos
- * (`#plan-avisos`, un hash puro que NO dispara navegación RSC — esta pantalla
- * ya arrastra historial de statement_timeout y no puede permitirse refetches
- * gratuitos por hacer click en una cifra).
+ * Antes esto eran CINCO fichas idénticas —cada cifra en su cajita con borde y
+ * fondo— seguidas de una franja de N tarjetas de mesociclo, también con borde,
+ * y de una píldora de metodología, también con borde. Con todo encajonado, todo
+ * pesaba lo mismo: la desviación de horas de esta semana (una decisión) se leía
+ * igual de fuerte que un contador de avisos a cero. Ésa es la textura de "hecho
+ * con IA": la jerarquía la construían los rectángulos, no la tipografía.
  *
- * Todos los números los computa `lib/periodization/plan-cockpit.ts` (puro y
- * testeado); aquí sólo se pintan.
+ * Ahora hay TRES secciones separadas por aire y por un rótulo, y dentro de cada
+ * una manda el tamaño:
+ *
+ *   1. "Esta semana"  → las dos cifras que mueven una decisión (horas contra su
+ *      objetivo, carga contra la semana anterior) en grande y SIN caja, con la
+ *      semana y el bloque como encabezado que las hace legibles.
+ *   2. "El plan"      → el horizonte hasta el evento dicho en palabras, y el
+ *      mapa de bloques como una banda proporcional (el ancho de cada bloque es
+ *      su duración) en vez de N tarjetas del mismo tamaño, que mentían sobre la
+ *      forma del plan.
+ *   3. "Pendiente"    → sólo si hay algo. Un contador a cero no es información.
+ *
+ * SE QUITÓ el KPI "Avisos": duplicaba la banda ámbar `PlanWarnings`, que se
+ * pinta A NIVEL DE PÁGINA justo encima de las pestañas (con los mensajes
+ * enteros, no un número) y es visible desde las cinco. Un contador cuyo texto de
+ * apoyo era literalmente "Ver el detalle arriba" es un enlace a algo que ya está
+ * en pantalla. El prop `warningsCount` se sigue aceptando para no obligar a
+ * tocar la página, pero ya no se pinta.
+ *
+ * Server Component: sin estado. Lo único interactivo es `TabJumpLink` (salto a
+ * la pestaña "Por validar" por `replaceState`, sin refetch RSC) y el ancla a los
+ * avisos ya no hace falta. Todos los números los computa
+ * `lib/periodization/plan-cockpit.ts` (puro y testeado); aquí sólo se pintan.
  */
 
 /* -------------------------------------------------------------------------- */
-/* Tile                                                                       */
+/* Tono y formateo                                                            */
 /* -------------------------------------------------------------------------- */
 
 type Tone = "neutral" | "ok" | "warn";
@@ -42,62 +63,6 @@ const TONE_CLS: Record<Tone, string> = {
   ok: "text-emerald-600 dark:text-emerald-400",
   warn: "text-amber-600 dark:text-amber-400",
 };
-
-interface KpiTileProps {
-  label: string;
-  value: string;
-  /** Segunda línea: la referencia contra la que se lee la cifra. */
-  hint?: string | null;
-  tone?: Tone;
-  /** Cifra secundaria a la derecha del valor (Δ%, objetivo…). */
-  delta?: { text: string; tone: Tone } | null;
-  /** Ancla interna (#id). Sin navegación RSC. */
-  href?: string;
-}
-
-function KpiTile({ label, value, hint, tone = "neutral", delta, href }: KpiTileProps) {
-  const body = (
-    <>
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </span>
-      <span className="flex items-baseline gap-1.5">
-        <span className={cn("font-mono text-xl leading-none tabular-nums", TONE_CLS[tone])}>
-          {value}
-        </span>
-        {delta ? (
-          <span
-            className={cn(
-              "font-mono text-xs leading-none tabular-nums",
-              TONE_CLS[delta.tone],
-            )}
-          >
-            {delta.text}
-          </span>
-        ) : null}
-      </span>
-      <span className="truncate text-[11px] leading-tight text-muted-foreground">
-        {hint ?? " "}
-      </span>
-    </>
-  );
-
-  const cls =
-    "flex flex-col gap-1 rounded-md border border-border bg-card px-2.5 py-2";
-
-  if (href) {
-    return (
-      <a href={href} className={cn(cls, "transition-colors hover:border-foreground/30")}>
-        {body}
-      </a>
-    );
-  }
-  return <div className={cls}>{body}</div>;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Formateo                                                                   */
-/* -------------------------------------------------------------------------- */
 
 /** Segundos → "12,5 h" (una décima, es el idioma del coach para el volumen). */
 function formatHours(seconds: number): string {
@@ -124,14 +89,74 @@ function loadDeltaTone(deltaPct: number): Tone {
   return deltaPct > 15 ? "warn" : "neutral";
 }
 
-const WEEK_KIND_HINT: Record<CockpitWeekRef["kind"], string> = {
-  current: "Semana en curso",
-  next: "Aún sin empezar",
-  last: "Plan terminado",
+/**
+ * Sólo se dice algo cuando la semana de referencia NO es la actual. Si es la de
+ * hoy, rotularla "Semana en curso" bajo un título que ya dice "Esta semana" es
+ * ruido; si NO lo es, callarlo haría pasar una semana futura por el presente.
+ */
+const WEEK_KIND_NOTE: Record<CockpitWeekRef["kind"], string | null> = {
+  current: null,
+  next: "El plan aún no ha empezado: éstas son las cifras de su primera semana.",
+  last: "El plan ya terminó: éstas son las cifras de su última semana.",
 };
 
 /* -------------------------------------------------------------------------- */
-/* Franja de mesociclos                                                       */
+/* Cifra grande, sin caja                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Una cifra de decisión. La jerarquía es TIPOGRÁFICA, no un rectángulo:
+ * etiqueta 12px muted → cifra 30px mono seminegrita → apoyo 12px muted. Es la
+ * misma rampa de `components/usage/usage-kpi-card.tsx`, que la revisión de UI
+ * señaló como el ejemplo bueno de la app, pero sin la tarjeta alrededor.
+ */
+function Metric({
+  label,
+  value,
+  delta,
+  support,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string;
+  delta?: { text: string; tone: Tone } | null;
+  support?: string | null;
+  tone?: Tone;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="flex items-baseline gap-2">
+        <span
+          className={cn(
+            "font-mono text-3xl font-semibold leading-none tabular-nums",
+            TONE_CLS[tone],
+          )}
+        >
+          {value}
+        </span>
+        {delta ? (
+          <span
+            className={cn(
+              "font-mono text-sm font-medium leading-none tabular-nums",
+              TONE_CLS[delta.tone],
+            )}
+          >
+            {delta.text}
+          </span>
+        ) : null}
+      </span>
+      {support ? (
+        <span className="text-xs leading-tight text-muted-foreground">
+          {support}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Banda de bloques                                                           */
 /* -------------------------------------------------------------------------- */
 
 export interface CockpitMesocycle {
@@ -143,70 +168,113 @@ export interface CockpitMesocycle {
   weeks: number;
 }
 
-function MesocycleStrip({
+/**
+ * Modo del bloque, PERO sólo si aporta algo: la fase y el modo se llaman igual
+ * muy a menudo ("Descarga · Descarga", "Base · Base"), y repetir la palabra
+ * no informa — sólo roba el ancho que
+ * necesita el nombre para no partirse en "Desc…".
+ */
+function blockMode(m: CockpitMesocycle): string | null {
+  const label =
+    m.coach_block_mode && m.coach_block_mode in BLOCK_MODE_LABELS
+      ? BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode]
+      : null;
+  if (label == null) return null;
+  return label.toLowerCase() === m.phase.name.toLowerCase() ? null : label;
+}
+
+/**
+ * Mapa del plan. Antes eran N tarjetas con borde y ANCHO IGUAL, así que un
+ * bloque de 2 semanas ocupaba lo mismo que uno de 6: la franja mentía sobre la
+ * forma del plan. Ahora el ancho de cada bloque es proporcional a su duración
+ * (`flexGrow: weeks`) y el borde desaparece: lo que separa un bloque del
+ * siguiente es el aire y su color de fase, que además ya lleva el dato.
+ *
+ * La fecha de FIN se cae: es redundante con "empieza el X y dura N semanas", y
+ * el siguiente bloque ya dice dónde termina éste.
+ */
+function PlanBlocks({
   mesocycles,
-  currentMesocycleId,
+  highlightId,
 }: {
   mesocycles: readonly CockpitMesocycle[];
-  currentMesocycleId: string | null;
+  highlightId: string | null;
 }) {
   if (mesocycles.length === 0) return null;
   return (
-    <div
+    <ol
       aria-label="Bloques del plan"
-      className="flex gap-1.5 overflow-x-auto pb-0.5"
+      // `min-w-0` + `w-full`: sin ellos el `overflow-x-auto` NO llega a actuar.
+      // Los hijos de un flex traen `min-width: auto`, así que la banda imponía
+      // su ancho mínimo a toda la columna y era la PÁGINA la que se desbordaba
+      // a lo ancho en móvil (pasaba ya antes del rediseño, con tarjetas de
+      // 8,5rem). Con esto, la banda se recorta y hace scroll ella sola.
+      className="flex w-full min-w-0 gap-3 overflow-x-auto pb-1"
     >
       {mesocycles.map((m) => {
-        const isCurrent = m.id === currentMesocycleId;
-        const mode =
-          m.coach_block_mode && m.coach_block_mode in BLOCK_MODE_LABELS
-            ? BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode]
-            : null;
+        const isCurrent = m.id === highlightId;
+        const mode = blockMode(m);
         return (
-          <div
+          <li
             key={m.id}
-            className={cn(
-              "flex min-w-[8.5rem] flex-1 flex-col gap-0.5 rounded-md border bg-card px-2 py-1.5",
-              isCurrent && "ring-1 ring-foreground/25",
-            )}
-            style={{ borderColor: phaseBorderFromHex(m.phase.color_hex) }}
+            className="flex min-w-[6.5rem] shrink-0 basis-0 flex-col gap-1.5"
+            style={{ flexGrow: Math.max(1, m.weeks) }}
           >
-            <span className="flex items-center gap-1.5">
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: m.phase.color_hex }}
-                aria-hidden="true"
-              />
-              <span className="truncate text-xs font-medium text-foreground">
-                {m.phase.name}
-              </span>
-              {mode ? (
-                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] font-medium leading-4 text-muted-foreground">
-                  {mode}
+            {/* El único "borde" que sobrevive aquí lleva dato: la fase. */}
+            <span
+              className="h-[3px] w-full rounded-full"
+              style={{
+                backgroundColor: m.phase.color_hex,
+                // 0,65 y no 0,4: las fases grises (#94A3B8 Base, #64748B
+                // Descarga) se desvanecían hasta no verse, y esta regla es lo
+                // ÚNICO que separa un bloque del siguiente.
+                opacity: isCurrent ? 1 : 0.65,
+              }}
+              aria-hidden="true"
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <span
+                  className={cn(
+                    "truncate text-xs",
+                    isCurrent
+                      ? "font-semibold text-foreground"
+                      : "font-medium text-muted-foreground",
+                  )}
+                >
+                  {m.phase.name}
                 </span>
-              ) : null}
+                {mode ? (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    {mode}
+                  </span>
+                ) : null}
+              </span>
+              <span className="truncate font-mono text-[11px] leading-tight tabular-nums text-muted-foreground">
+                {formatShortDate(m.start_date)} · {m.weeks} sem
+              </span>
             </span>
-            <span className="font-mono text-[11px] leading-tight tabular-nums text-muted-foreground">
-              {formatShortDate(m.start_date)} – {formatShortDate(m.end_date)} ·{" "}
-              {m.weeks} sem
-            </span>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Cabina                                                                     */
+/* Resumen                                                                    */
 /* -------------------------------------------------------------------------- */
 
 interface PlanCockpitPanelProps {
   cockpit: PlanCockpit;
   /** Entrenos GENERADOS pendientes de validar (mismo conteo que el badge). */
   pendingValidationCount: number;
-  /** Avisos activos del motor (`plan_warnings` + los derivados al leer). */
-  warningsCount: number;
+  /**
+   * Avisos activos del motor. YA NO SE PINTA AQUÍ: la banda `PlanWarnings` vive
+   * a nivel de página, justo encima de las pestañas, con los mensajes enteros.
+   * Se sigue aceptando el prop para no forzar un cambio en la página.
+   */
+  warningsCount?: number;
   mesocycles: readonly CockpitMesocycle[];
   currentMesocycleId: string | null;
 }
@@ -214,26 +282,25 @@ interface PlanCockpitPanelProps {
 export function PlanCockpitPanel({
   cockpit,
   pendingValidationCount,
-  warningsCount,
   mesocycles,
   currentMesocycleId,
 }: PlanCockpitPanelProps) {
   const { week, hours, load, event } = cockpit;
 
-  /* --- 1. Horas de la semana vs objetivo --------------------------------- */
+  /* --- Horas de la semana vs su objetivo --------------------------------- */
   const hoursValue = hours.seconds != null ? formatHours(hours.seconds) : "—";
-  const hoursHint =
+  const hoursSupport =
     hours.targetHours != null
-      ? `Objetivo ${hours.targetHours.toLocaleString("es-ES", {
+      ? `de ${hours.targetHours.toLocaleString("es-ES", {
           maximumFractionDigits: 1,
-        })} h · ${hours.targetSource === "mesocycle" ? "del bloque" : "del atleta"}`
+        })} h objetivo ${hours.targetSource === "mesocycle" ? "del bloque" : "del atleta"}`
       : "Sin horas objetivo declaradas";
   const hoursDelta =
     hours.deviationPct != null
       ? { text: formatSignedPct(hours.deviationPct), tone: hoursTone(hours.status) }
       : null;
 
-  /* --- 2. Carga de la semana vs la anterior ------------------------------ */
+  /* --- Carga de la semana vs la anterior --------------------------------- */
   const loadValue =
     load.value != null
       ? load.value.toLocaleString("es-ES", { maximumFractionDigits: 0 })
@@ -242,83 +309,171 @@ export function PlanCockpitPanel({
     load.deltaPct != null
       ? { text: formatSignedPct(load.deltaPct), tone: loadDeltaTone(load.deltaPct) }
       : null;
-  const loadHint =
+  const loadSupport =
     load.unit == null
       ? "Sin carga planificada"
       : load.prevValue != null
-        ? `${load.unit} · anterior ${load.prevValue.toLocaleString("es-ES", {
+        ? `anterior ${load.prevValue.toLocaleString("es-ES", {
             maximumFractionDigits: 0,
           })}`
-        : `${load.unit} planificado · sin semana previa`;
+        : "sin semana previa con la que comparar";
 
-  /* --- 3. Evento -------------------------------------------------------- */
-  const eventValue = event
-    ? event.isPast
-      ? "—"
-      : `${event.weeks} sem`
-    : "—";
-  const eventHint = event
-    ? `${event.priority} · ${event.name}${event.isPast ? " (ya disputado)" : ""}`
-    : "Sin evento objetivo vinculado";
-
-  /* --- 5. Avisos -------------------------------------------------------- */
-  const warningsHint =
-    warningsCount > 0 ? "Ver el detalle arriba" : "El motor no ha marcado nada";
+  /* --- El bloque al que pertenece la semana de referencia -----------------
+     Se busca por la semana, no por "hoy": si el plan no ha empezado, el bloque
+     que enmarca las cifras es el de esa primera semana, no el actual. */
+  const weekBlock =
+    (week ? mesocycles.find((m) => m.id === week.mesocycleId) : null) ?? null;
+  const weekBlockMode = weekBlock ? blockMode(weekBlock) : null;
+  const weekNote = week ? WEEK_KIND_NOTE[week.kind] : null;
 
   return (
-    <section aria-label="Estado del plan" className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        <KpiTile
-          label={week?.kind === "current" ? "Horas esta semana" : "Horas de la semana"}
-          value={hoursValue}
-          hint={hoursHint}
-          tone={hoursTone(hours.status)}
-          delta={hoursDelta}
-        />
-        <KpiTile
-          label="Carga semanal"
-          value={loadValue}
-          hint={loadHint}
-          delta={loadDelta}
-        />
-        <KpiTile label="Al evento" value={eventValue} hint={eventHint} />
-        <KpiTile
-          label="Por validar"
-          value={pendingValidationCount.toLocaleString("es-ES")}
-          hint={
-            pendingValidationCount > 0
-              ? "Entrenos generados pendientes"
-              : "Nada pendiente de validar"
-          }
-          tone={pendingValidationCount > 0 ? "warn" : "neutral"}
-        />
-        <KpiTile
-          label="Avisos"
-          value={warningsCount.toLocaleString("es-ES")}
-          hint={warningsHint}
-          tone={warningsCount > 0 ? "warn" : "neutral"}
-          href={warningsCount > 0 ? "#plan-avisos" : undefined}
-        />
-      </div>
+    // `min-w-0` en toda la columna: ver la nota de `PlanBlocks`. Sin esto, la
+    // banda de bloques ensancha la pestaña entera en pantallas estrechas.
+    <div className="flex min-w-0 flex-col gap-8">
+      {/* ---------------------------------------------------------------- */}
+      {/* 1. La semana: lo primero que mira el coach al abrir el plan.      */}
+      {/* ---------------------------------------------------------------- */}
+      <section aria-labelledby="resumen-semana" className="flex min-w-0 flex-col gap-3">
+        <ResumenSectionHeading id="resumen-semana">
+          {week?.kind === "current" ? "Esta semana" : "Semana de referencia"}
+        </ResumenSectionHeading>
 
-      {/* Contexto de la semana de referencia: si el plan no ha empezado (o ya
-          terminó) las cifras de arriba NO son "esta semana" y hay que decirlo,
-          no dejar que se lean como el presente. */}
-      {week ? (
-        <p className="text-[11px] leading-tight text-muted-foreground">
-          Semana{" "}
-          <span className="font-mono tabular-nums text-foreground">
-            {week.weekNumber}
-          </span>{" "}
-          · {formatShortDate(week.weekStart)} ·{" "}
-          {WEEK_KIND_HINT[week.kind]}
-        </p>
+        {week ? (
+          <>
+            {/* El marco que hace legibles las cifras: qué semana, desde
+                cuándo y de qué bloque. Antes esto era una nota de 11px
+                DEBAJO de los números; sin él, las cifras no se sabe de qué
+                son. */}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-lg font-semibold tracking-tight text-foreground">
+                Semana{" "}
+                <span className="font-mono tabular-nums">{week.weekNumber}</span>
+              </span>
+              <span className="font-mono text-sm tabular-nums text-muted-foreground">
+                · {formatShortDate(week.weekStart)}
+              </span>
+              {weekBlock ? (
+                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                  ·
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: weekBlock.phase.color_hex }}
+                    aria-hidden="true"
+                  />
+                  {weekBlock.phase.name}
+                  {weekBlockMode ? ` · ${weekBlockMode}` : ""}
+                </span>
+              ) : null}
+            </p>
+
+            {weekNote ? (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                {weekNote}
+              </p>
+            ) : null}
+
+            {/* Las dos cifras de decisión. Una hairline las separa: son dos,
+                pero se leen juntas. No es una caja — es la tinta mínima para
+                decir "aquí acaba una y empieza la otra". */}
+            <div className="mt-1 flex min-w-0 flex-col gap-5 sm:flex-row sm:gap-0">
+              <div className="sm:min-w-0 sm:flex-1 sm:pr-8">
+                <Metric
+                  label="Horas planificadas"
+                  value={hoursValue}
+                  delta={hoursDelta}
+                  support={hoursSupport}
+                  tone={hoursTone(hours.status)}
+                />
+              </div>
+              <div className="sm:min-w-0 sm:flex-1 sm:border-l sm:border-border sm:pl-8">
+                <Metric
+                  label={load.unit ? `Carga (${load.unit})` : "Carga"}
+                  value={loadValue}
+                  delta={loadDelta}
+                  support={loadSupport}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Este plan todavía no tiene foto, así que no hay horas ni carga que
+            mostrar.
+          </p>
+        )}
+      </section>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* 2. El plan: horizonte + mapa de bloques.                          */}
+      {/* ---------------------------------------------------------------- */}
+      <section aria-labelledby="resumen-plan" className="flex min-w-0 flex-col gap-3">
+        <ResumenSectionHeading id="resumen-plan">El plan</ResumenSectionHeading>
+
+        {/* "Al evento" ya no es un número en una caja: es una frase. Es lo que
+            de verdad significa —dónde estamos del camino— y se lee de un
+            vistazo sin traducir un "8 sem" suelto. */}
+        {event ? (
+          event.isPast ? (
+            <p className="text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">{event.name}</span>{" "}
+              ya se disputó · {formatShortDate(event.eventDate)} · prioridad{" "}
+              {event.priority}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              <span className="text-foreground">
+                {event.weeks <= 0 ? (
+                  "El evento es esta semana:"
+                ) : (
+                  <>
+                    Falta{event.weeks === 1 ? "" : "n"}{" "}
+                    <span className="font-mono font-semibold tabular-nums">
+                      {event.weeks}
+                    </span>{" "}
+                    semana{event.weeks === 1 ? "" : "s"} para
+                  </>
+                )}{" "}
+                <span className="font-medium">{event.name}</span>
+              </span>{" "}
+              · {formatShortDate(event.eventDate)} · prioridad {event.priority}
+            </p>
+          )
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Sin evento objetivo vinculado a este plan.
+          </p>
+        )}
+
+        <PlanBlocks
+          mesocycles={mesocycles}
+          highlightId={weekBlock?.id ?? currentMesocycleId}
+        />
+      </section>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* 3. Pendiente: SÓLO si hay algo. Un cero no es información.        */}
+      {/* ---------------------------------------------------------------- */}
+      {pendingValidationCount > 0 ? (
+        <section
+          aria-labelledby="resumen-pendiente"
+          className="flex flex-col gap-2"
+        >
+          <ResumenSectionHeading id="resumen-pendiente">
+            Pendiente
+          </ResumenSectionHeading>
+          {/* Aquí SÍ sobrevive un borde, y sólo aquí: no es decoración, es una
+              llamada a la acción. Una regla lateral, no una caja. */}
+          <p className="border-l-2 border-amber-500/60 py-0.5 pl-3 text-sm text-muted-foreground">
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {pendingValidationCount.toLocaleString("es-ES")}
+            </span>{" "}
+            entreno{pendingValidationCount === 1 ? "" : "s"} generado
+            {pendingValidationCount === 1 ? "" : "s"} espera
+            {pendingValidationCount === 1 ? "" : "n"} tu validación.{" "}
+            <TabJumpLink tab="porValidar">Revisarlos</TabJumpLink>
+          </p>
+        </section>
       ) : null}
-
-      <MesocycleStrip
-        mesocycles={mesocycles}
-        currentMesocycleId={currentMesocycleId}
-      />
-    </section>
+    </div>
   );
 }

@@ -27,11 +27,87 @@ import { Separator } from "@/components/ui/separator";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
+import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { WorkoutCard } from "@/components/domain/workout-card";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 
 const ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
+
+/**
+ * Casos reales para el `ZoneSplitBar`: el peldaño mono-zona de siempre, el
+ * mixto que motivó la columna (`2x20' Z4 + 6x15" Z7`), y el que el catálogo
+ * archiva en Z7 teniendo más dosis en Z6 (familia del bloque 224).
+ */
+const SPLIT_DEMOS: Array<{ label: string; structure: WorkoutStructure }> = [
+  {
+    label: "Mono-zona · 4x6' Z3 r=2'",
+    structure: {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", duration_s: 360, target: { zone: "Z3" } },
+            { type: "rest", duration_s: 120, target: { zone: "Z1" } },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    label: "Multi-zona · 2x20' Z4 + 6x15\" Z7 — la celda dice Z7, la dosis dice Z4",
+    structure: {
+      version: 1,
+      steps: [
+        { type: "interval", duration_s: 900, target: { zone: "Z1" } },
+        {
+          type: "repeat",
+          reps: 2,
+          children: [
+            { type: "interval", duration_s: 1200, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 300, target: { zone: "Z1" } },
+          ],
+        },
+        {
+          type: "repeat",
+          reps: 6,
+          children: [
+            { type: "interval", duration_s: 15, target: { zone: "Z7" } },
+            { type: "rest", duration_s: 45, target: { zone: "Z1" } },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    label: "Multi-zona · 900\" Z6 + 400\" Z7 (familia del bloque 224)",
+    structure: {
+      version: 1,
+      steps: [
+        { type: "interval", duration_s: 900, target: { zone: "Z6" } },
+        { type: "rest", duration_s: 300, target: { zone: "Z1" } },
+        { type: "interval", duration_s: 400, target: { zone: "Z7" } },
+      ],
+    },
+  },
+  {
+    label: "Rampa · prog Z2→Z4 10' (se reparte al 50/50 entre los extremos)",
+    structure: {
+      version: 1,
+      steps: [
+        {
+          type: "ramp",
+          duration_s: 600,
+          ramp_from: { zone: "Z2" },
+          ramp_to: { zone: "Z4" },
+        },
+      ],
+    },
+  },
+];
 
 function Section({
   title,
@@ -86,6 +162,22 @@ export default function DesignSmokeTestPage() {
           {ZONES.map((z) => (
             <ZoneBadge key={z} code={z} />
           ))}
+        </div>
+      </Section>
+
+      <Section title="Reparto por zona (ZoneSplitBar)">
+        <div className="space-y-2 text-xs">
+          {SPLIT_DEMOS.map((d) => (
+            <div key={d.label} className="flex items-center gap-3">
+              <ZoneSplitBar structure={d.structure} />
+              <span className="text-muted-foreground">{d.label}</span>
+            </div>
+          ))}
+          <p className="pt-1 text-[11px] text-muted-foreground">
+            La barra es la dosis por zona DENTRO del entreno; los códigos son
+            las zonas de trabajo por dosis descendente (Z1 se pinta pero no se
+            nombra: es sostén). El detalle completo va en el <code>title</code>.
+          </p>
         </div>
       </Section>
 

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { scheduleWeek, isHardZone, type PrescribedSession } from "./session-scheduler";
+import {
+  scheduleWeek,
+  isHardZone,
+  countPlacementBreaches,
+  type PrescribedSession,
+} from "./session-scheduler";
 
 function sess(discipline: string, zone: string): PrescribedSession {
   return { discipline, zone };
@@ -484,5 +489,213 @@ describe("scheduleWeek — multi-calidad (varios pines de calidad por disciplina
     expect(warnings).toHaveLength(0);
     expect(days.find((d) => d.sessions.some((s) => s.isLong))!.day).toBe(7);
     expect(hardDaysOf(days, "ciclismo")).toEqual([2, 4]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// allowedDays — F1 · LESIÓN/MATERIAL (días de piscina de la ficha del atleta)
+// ---------------------------------------------------------------------------
+//
+// El caso real: `build-week-schedule.ts` pone `allowedDays` en las sesiones
+// de NATACIÓN cuando `EngineConstraints.poolDays` acota la piscina. Aquí se
+// prueba el mecanismo GENÉRICO del scheduler, sin esa capa.
+
+describe("scheduleWeek — allowedDays (subconjunto de días permitido por sesión)", () => {
+  it("una sesión FÁCIL con allowedDays solo cae en uno de sus días permitidos", () => {
+    const restringida: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: [2, 4] };
+    const { days } = scheduleWeek([restringida], { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const day = days.find((d) => d.sessions.length > 0)!.day;
+    expect([2, 4]).toContain(day);
+  });
+
+  it("NO afecta a sesiones de otra disciplina sin allowedDays — solo se acota la que lo trae", () => {
+    const nadoRestringido: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: [2] };
+    const bici = sess("ciclismo", "Z2");
+    const { days } = scheduleWeek([nadoRestringido, bici], { availableDays: [1, 2, 3] });
+    const nadoDay = days.find((d) => d.sessions.some((s) => s.discipline === "natacion"))!.day;
+    expect(nadoDay).toBe(2);
+    // La bici pudo colocarse en cualquier día libre — no heredó la restricción.
+    const totalPlaced = days.reduce((n, d) => n + d.sessions.length, 0);
+    expect(totalPlaced).toBe(2);
+  });
+
+  it("intersección VACÍA con availableDays → la sesión NO se coloca y lo avisa (nunca en silencio)", () => {
+    const imposible: PrescribedSession = { discipline: "natacion", zone: "Z1", allowedDays: [6, 7] };
+    const { days, warnings } = scheduleWeek([imposible], { availableDays: [1, 2, 3] });
+    const totalPlaced = days.reduce((n, d) => n + d.sessions.length, 0);
+    expect(totalPlaced).toBe(0);
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.join(" ")).toMatch(/restricción de días de la ficha del atleta/);
+  });
+
+  it("allowedDays SATURADO (todos los días permitidos ya llenos) → mensaje de 'lleno', no de 'sin días permitidos'", () => {
+    const dos: PrescribedSession[] = [
+      { discipline: "natacion", zone: "Z1", allowedDays: [2] },
+      { discipline: "natacion", zone: "Z2", allowedDays: [2] },
+      { discipline: "natacion", zone: "Z1", allowedDays: [2] },
+    ];
+    const { warnings } = scheduleWeek(dos, { availableDays: [1, 2, 3], maxSessionsPerDay: 2 });
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.join(" ")).toMatch(/todos los días llenos/);
+  });
+
+  it("sesión DURA (Z4+) con allowedDays respeta el tope Y el subconjunto de días", () => {
+    const duraNado: PrescribedSession = { discipline: "natacion", zone: "Z4", allowedDays: [1, 3, 5] };
+    const { days } = scheduleWeek([duraNado], { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const day = days.find((d) => d.sessions.length > 0)!.day;
+    expect([1, 3, 5]).toContain(day);
+  });
+
+  it("DOS duras de natación con allowedDays siguen espaciándose ≥minRest DENTRO del subconjunto permitido", () => {
+    const dos: PrescribedSession[] = [
+      { discipline: "natacion", zone: "Z4", allowedDays: [1, 2, 3, 4, 5] },
+      { discipline: "natacion", zone: "Z5", allowedDays: [1, 2, 3, 4, 5] },
+    ];
+    const { days } = scheduleWeek(dos, { availableDays: [1, 2, 3, 4, 5, 6, 7] });
+    const hardDays = days.filter((d) => d.sessions.some((s) => isHardZone(s.zone))).map((d) => d.day);
+    expect(hardDays).toHaveLength(2);
+    expect(Math.abs(hardDays[1]! - hardDays[0]!)).toBeGreaterThanOrEqual(2);
+    for (const d of hardDays) expect([1, 2, 3, 4, 5]).toContain(d);
+  });
+
+  it("sin allowedDays (ausente): comportamiento IDÉNTICO al de antes — mismo resultado con y sin el campo", () => {
+    const sinCampo = sess("natacion", "Z2");
+    const conUndefined: PrescribedSession = { discipline: "natacion", zone: "Z2", allowedDays: undefined };
+    const a = scheduleWeek([sinCampo], { availableDays: [1, 2, 3, 4, 5] });
+    const b = scheduleWeek([conUndefined], { availableDays: [1, 2, 3, 4, 5] });
+    expect(a).toEqual(b);
+  });
+});
+
+
+describe("pin del coach vs. días permitidos de la ficha (piscina)", () => {
+  // EL CONFLICTO QUE SE RESOLVÍA EN SILENCIO: un pin de calidad de natación
+  // en un día SIN piscina se colocaba igual. Los pines nunca pasaban por el
+  // filtro de `allowedDays` (fase 2), así que nadie —ni el motor ni el
+  // coach— se enteraba de que el plan mandaba nadar un día sin piscina.
+  const poolDays = [1, 3]; // lunes y miércoles
+  const swim = (zone: string): PrescribedSession => ({
+    discipline: "natacion",
+    zone,
+    allowedDays: poolDays,
+  });
+
+  it("un pin en un día SIN piscina CEDE a la heurística y se avisa", () => {
+    const res = scheduleWeek([swim("Z4")], {
+      availableDays: [1, 2, 3, 4, 5],
+      pinnedDays: [{ discipline: "natacion", kind: "hard", dayOfWeek: 2 }], // martes: sin piscina
+    });
+    const placed = res.days.flatMap((d) => d.sessions.map(() => d.day));
+    expect(placed).toHaveLength(1);
+    expect(poolDays).toContain(placed[0]); // NO el martes
+    expect(res.warnings.some((w) => /días permitidos/i.test(w))).toBe(true);
+  });
+
+  it("un pin en un día CON piscina se respeta y no avisa nada", () => {
+    const res = scheduleWeek([swim("Z4")], {
+      availableDays: [1, 2, 3, 4, 5],
+      pinnedDays: [{ discipline: "natacion", kind: "hard", dayOfWeek: 3 }], // miércoles: sí
+    });
+    const day = res.days.find((d) => d.sessions.length > 0)?.day;
+    expect(day).toBe(3);
+    expect(res.warnings).toEqual([]);
+  });
+});
+
+describe("countPlacementBreaches — auditar el reparto FINAL, no la intención", () => {
+  it("cuenta dos duras el mismo día", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "ciclismo", zone: "Z5", day: 2 },
+    ]);
+    expect(b.twoHardSameDay).toBe(1);
+  });
+
+  it("cuenta los días por encima del tope", () => {
+    const b = countPlacementBreaches(
+      [
+        { discipline: "natacion", zone: "Z1", day: 1 },
+        { discipline: "ciclismo", zone: "Z1", day: 1 },
+        { discipline: "carrera", zone: "Z1", day: 1 },
+      ],
+      { maxSessionsPerDay: 2 },
+    );
+    expect(b.overCapacity).toBe(1);
+  });
+
+  it("cuenta la fuerza junto a una dura de resistencia (la regla CON evidencia)", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 3 },
+      { discipline: "gimnasio", zone: "-", day: 3, strength: true },
+    ]);
+    expect(b.strengthWithHard).toBe(1);
+    // Una sesión de fuerza NO cuenta como "dura" a efectos de la otra regla.
+    expect(b.twoHardSameDay).toBe(0);
+  });
+
+  it("cuenta duras del MISMO sistema a menos de 48 h", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "carrera", zone: "Z5", day: 3 },
+    ]);
+    expect(b.sameSystemTooClose).toBe(1);
+  });
+
+  it("NO cuenta duras de DISTINTA disciplina en días contiguos (eso es legal)", () => {
+    const b = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2 },
+      { discipline: "ciclismo", zone: "Z5", day: 3 },
+    ]);
+    expect(b.sameSystemTooClose).toBe(0);
+    expect(b.twoHardSameDay).toBe(0);
+  });
+
+  it("cuenta las sesiones fuera de sus días permitidos", () => {
+    const b = countPlacementBreaches([
+      { discipline: "natacion", zone: "Z2", day: 2, allowedDays: [1, 3] },
+    ]);
+    expect(b.outsideAllowedDays).toBe(1);
+  });
+
+  it("un reparto limpio no rompe nada", () => {
+    const b = countPlacementBreaches([
+      { discipline: "natacion", zone: "Z2", day: 1 },
+      { discipline: "carrera", zone: "Z4", day: 3 },
+      { discipline: "ciclismo", zone: "Z4", day: 6 },
+    ]);
+    expect(b).toMatchObject({
+      twoHardSameDay: 0,
+      overCapacity: 0,
+      strengthWithHard: 0,
+      sameSystemTooClose: 0,
+      outsideAllowedDays: 0,
+    });
+    expect(b.details).toEqual([]);
+  });
+});
+
+describe("etiqueta de zona en los AVISOS — un rango no se concatena", () => {
+  it("una dura que no cabe se nombra por su extremo alto (Z5), no como Z45", () => {
+    // Tres duras de carrera con un solo día entre semana: dos no caben.
+    const r = scheduleWeek(
+      [sess("carrera", "Z4-Z5"), sess("carrera", "Z4-Z5"), sess("carrera", "Z4-Z5")],
+      { availableDays: [3] },
+    );
+    const aviso = r.warnings.find((w) => w.includes("no caben"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("carrera Z5");
+    expect(aviso).not.toContain("Z45");
+  });
+
+  it("una fácil que no cabe se nombra Z2, no Z12", () => {
+    // Un solo día, tope 2/día: la tercera fácil no cabe.
+    const r = scheduleWeek(
+      [sess("natacion", "Z1-Z2"), sess("natacion", "Z1-Z2"), sess("natacion", "Z1-Z2")],
+      { availableDays: [3] },
+    );
+    const aviso = r.warnings.find((w) => w.includes("No cabe una sesión"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("(Z2)");
+    expect(aviso).not.toContain("Z12");
   });
 });

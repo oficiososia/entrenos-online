@@ -115,16 +115,6 @@ function makeMesoRow(opts: {
 }
 
 /**
- * Generates a sequence of mock microcycle UUIDs.
- */
-function makeMicroIds(n: number): string[] {
-  return Array.from(
-    { length: n },
-    (_, i) => `cccccccc-cccc-4ccc-8ccc-${String(i).padStart(12, "0")}`,
-  )
-}
-
-/**
  * Creates a minimal fake SupabaseClient that:
  *  - Returns the given meso row for mesocycles queries
  *  - Returns empty arrays / nulls for ai_plan_proposals queries (no pending proposals)

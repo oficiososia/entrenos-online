@@ -57,7 +57,7 @@ import {
   type ZoneEmphasisContext,
 } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
-import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import {
   computeGapNormalizado,
   type Discipline,
@@ -503,20 +503,30 @@ export async function insertMesocycleAfter(payload: {
       // que usa reseed-zone-targets.ts).
       const { data: evRows } = await supabase
         .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date")
+        .select("distance, periodization_id, sport, event_date, created_at")
         .eq("athlete_id", ctx.plan.athlete_id);
+      const evs = (evRows ?? []) as Array<{
+        distance: string | null;
+        periodization_id: string | null;
+        sport: string | null;
+        event_date: string | null;
+        created_at?: string | null;
+      }>;
       const linked = selectPlanTargetEvent(
-        (evRows ?? []) as Array<{
-          distance: string | null;
-          periodization_id: string | null;
-          sport: string | null;
-          event_date: string | null;
-        }>,
+        evs,
         ctx.plan.id,
         ctx.plan.start_date,
         ctx.plan.end_date,
       );
       distanceBand = distanceToBand(linked?.distance ?? null);
+      const ambiguity = describeTargetEventAmbiguity(evs, linked);
+      if (ambiguity) {
+        console.warn(
+          `[insertMesocycleAfter] selectPlanTargetEvent: ambiguedad real en athlete_id=${ctx.plan.athlete_id} — ` +
+            `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+            `event_date=${ambiguity.event_date}. Elegido por creado-más-reciente: distance=${ambiguity.selected_distance ?? "custom"}.`,
+        );
+      }
       declaredLimiter = await resolveDeclaredLimiter(supabase, ctx.plan.athlete_id);
       disciplineLevels = await resolveDisciplineLevels(supabase, ctx.plan.athlete_id);
       const { gapNormalizado } = computeGapNormalizado(declaredLimiter, disciplineLevels);

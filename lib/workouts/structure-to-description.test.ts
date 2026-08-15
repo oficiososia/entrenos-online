@@ -3,7 +3,6 @@ import {
   formatDurationShort,
   structureToDescription,
   structureToCustomDescription,
-  type ProposedBlock,
   type ProposedWorkoutStructure,
   type ProposedMeta,
 } from "@/lib/workouts/structure-to-description";

@@ -1,7 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, Clock, Flame, Inbox, Ruler, Snowflake, Sparkles } from "lucide-react";
+import Link from "next/link";
+import {
+  ChevronDown,
+  Clock,
+  Flame,
+  Inbox,
+  Layers,
+  Ruler,
+  Snowflake,
+  Sparkles,
+} from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
@@ -45,24 +55,12 @@ function disciplineAccentClass(code: string): string {
   }
 }
 
-function disciplineHoverRingClass(code: string): string {
-  switch (code) {
-    case "natacion":
-      return "hover:ring-discipline-natacion/40";
-    case "ciclismo":
-      return "hover:ring-discipline-ciclismo/40";
-    case "carrera":
-      return "hover:ring-discipline-carrera/40";
-    default:
-      return "hover:ring-border";
-  }
-}
-
-// TODO(dead-end): implement open/delete actions — see docs/ui-review/02-biblioteca.md
-// Adding these requires: a detail page at /library/templates/[sessionId], a
-// deleteTemplate server action in app/(app)/library/swim-warmup-actions.ts (and
-// analogous for generic warmup/cooldown), and a confirmation dialog. The card
-// would need to become interactive. Estimated: > 2h.
+// EL DESTINO YA EXISTE (2026-08-14): `/library/piezas/[sessionId]` enseña la
+// pieza con sus N series en orden, su procedencia y —si es suya— el editor.
+// Durante meses esta card fue deliberadamente NO interactiva porque no había
+// adónde ir (engram `ux/arreglos-superficie-muerta`: se quitó incluso el hover
+// para no prometer lo que no cumplía). Ahora la promesa se cumple, así que
+// vuelven a la vez el `Link` y el hover — nunca uno sin el otro.
 function TemplateCard({
   card,
   kind,
@@ -78,14 +76,14 @@ function TemplateCard({
   const volume = formatVolume(card.volume_meters);
 
   return (
-    <div
+    <Link
+      href={`/library/piezas/${card.session_id}`}
       className={cn(
-        "group relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all",
+        "relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4",
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
-        "ring-1 ring-transparent",
-        disciplineHoverRingClass(card.disc_code),
-        "hover:-translate-y-0.5 hover:shadow-md",
+        "transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-md",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -119,6 +117,18 @@ function TemplateCard({
             Personalizado
           </span>
         )}
+        {/* Una pieza puede tener N series (de 2 a 5 en sus 46 recompuestas).
+            Decirlo en la card evita que la vista previa —que las une con " · "—
+            se lea como una sola serie muy larga. */}
+        {card.segment_count > 1 ? (
+          <span
+            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
+            title="Series de la pieza"
+          >
+            <Layers aria-hidden="true" className="size-3" />
+            {card.segment_count} series
+          </span>
+        ) : null}
       </div>
 
       <p className="text-sm font-semibold text-foreground">{card.name}</p>
@@ -146,7 +156,7 @@ function TemplateCard({
           <span className="font-mono text-muted-foreground">Sin objetivo</span>
         ) : null}
       </div>
-    </div>
+    </Link>
   );
 }
 

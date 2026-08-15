@@ -40,7 +40,7 @@ vi.mock("@/lib/library/variation-cache", () => ({
   generateAllVariations: generateAllVariationsMock,
 }))
 
-import { propagateFamily } from "@/lib/library/propagate-family"
+import { propagateFamily, previewPropagationDeletions } from "@/lib/library/propagate-family"
 import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
@@ -841,5 +841,274 @@ describe("propagateFamily — anclaje por defecto (N10) = comportamiento histór
       expect(explicit10.levelsWritten).toBe(noOpts.levelsWritten)
       expect(explicit10.levelsWritten).toBe(9)
     }
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* previewPropagationDeletions — aviso de pérdida ANTES de propagar            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Fake Supabase DEDICADO — no reutiliza `buildSupabaseFake`/`buildDefaultHandler`
+ * de arriba: las consultas de `previewPropagationDeletions` no calzan con su
+ * dispatch por table+op (pensado para el motor de propagación completo, con
+ * `single`/`maybeSingle`/`insert`/`update` en `workout_blocks` que aquí no
+ * aplican), y mezclar los dos arriesgaba reventar los ~30 tests de arriba por
+ * un cambio que no les incumbe.
+ *
+ * Cada builder es "thenable" en cualquier punto de la cadena (como el cliente
+ * real de supabase-js): `.then()` resuelve según los filtros YA capturados en
+ * ese momento, así que el orden exacto de `.eq()/.in()/.not()/.order()` no
+ * importa — solo qué filtros se acumularon.
+ */
+type PreviewPeldanoFixture = {
+  variation_index: number
+  description: string | null
+  peldano_locked: boolean
+}
+
+interface PreviewFakeState {
+  /** variation_index de los peldaños del bloque ANCLA (la semilla real). */
+  anchorVariationIndexes: number[]
+  levels?: Array<{ id: number; n: number }>
+  blocks?: Array<{ id: number; level_id: number; level_locked: boolean }>
+  peldanosByBlock?: Map<number, PreviewPeldanoFixture[]>
+}
+
+function buildPreviewFake(state: PreviewFakeState) {
+  const levels = state.levels ?? Array.from({ length: 10 }, (_, i) => ({ id: i + 1, n: i + 1 }))
+  const blocks = state.blocks ?? []
+  const peldanosByBlock = state.peldanosByBlock ?? new Map<number, PreviewPeldanoFixture[]>()
+
+  function chain(resolver: (filters: Record<string, unknown>) => { data: unknown; error: null }) {
+    const filters: Record<string, unknown> = {}
+    const builder: Record<string, unknown> = {
+      eq(col: string, val: unknown) { filters[`eq_${col}`] = val; return builder },
+      in(col: string, val: unknown) { filters[`in_${col}`] = val; return builder },
+      not(col: string, _op: string, _val: unknown) { filters[`not_${col}`] = true; return builder },
+      lte(col: string, val: unknown) { filters[`lte_${col}`] = val; return builder },
+      order(_col: string, _opts?: unknown) { return builder },
+      then(onFulfilled: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
+        return Promise.resolve(resolver(filters)).then(onFulfilled, onRejected)
+      },
+    }
+    return builder
+  }
+
+  return {
+    from(table: string) {
+      return {
+        select(_cols: string) {
+          if (table === "workouts") {
+            return chain((filters) => {
+              if (filters["eq_block_id"] !== undefined) {
+                // Query de la semilla (ancla): un único block_id vía .eq
+                return {
+                  data: state.anchorVariationIndexes.map((v) => ({ variation_index: v })),
+                  error: null,
+                }
+              }
+              if (filters["in_block_id"] !== undefined) {
+                // Query de peldaños derivados: varios block_id vía .in
+                const ids = filters["in_block_id"] as number[]
+                const rows = ids.flatMap((bid) =>
+                  (peldanosByBlock.get(bid) ?? []).map((p) => ({ block_id: bid, ...p })),
+                )
+                return { data: rows, error: null }
+              }
+              return { data: [], error: null }
+            })
+          }
+          if (table === "athlete_levels") {
+            return chain(() => ({ data: levels, error: null }))
+          }
+          if (table === "workout_blocks") {
+            return chain(() => ({ data: blocks, error: null }))
+          }
+          return chain(() => ({ data: [], error: null }))
+        },
+      }
+    },
+  }
+}
+
+type PreviewParam = Parameters<typeof previewPropagationDeletions>[0]
+
+const PREVIEW_COORD = {
+  disciplineId: 1,
+  zoneId: 4,
+  objectiveId: 1,
+  ownerUserId: "user-uuid-0001",
+  anchorBlockId: 9000,
+}
+
+describe("previewPropagationDeletions — aviso de pérdida antes de propagar (P0 §1)", () => {
+  it("caso real reportado: ancla con 1 peldaño, N7 con 2 → detecta EXACTAMENTE el 2º peldaño de N7, con su notación", async () => {
+    const peldanosByBlock = new Map([
+      [
+        700,
+        [
+          { variation_index: 1, description: "8x100 Z4 r=20''", peldano_locked: false },
+          { variation_index: 2, description: "4x200 Z4 r=30''", peldano_locked: false },
+        ],
+      ],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1], // el N10 (ancla) solo tiene el peldaño 1
+      blocks: [{ id: 700, level_id: 7, level_locked: false }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([
+      { levelN: 7, variationIndex: 2, text: "4x200 Z4 r=30''" },
+    ])
+  })
+
+  it("el peldaño que SÍ existe en el ancla nunca aparece como pérdida", async () => {
+    const peldanosByBlock = new Map([
+      [700, [{ variation_index: 1, description: "8x100 Z4 r=20''", peldano_locked: false }]],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1],
+      blocks: [{ id: 700, level_id: 7, level_locked: false }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([])
+  })
+
+  it("peldano_locked SÍ protege: el peldaño en riesgo no aparece si está bloqueado", async () => {
+    const peldanosByBlock = new Map([
+      [
+        700,
+        [
+          { variation_index: 1, description: "8x100 Z4 r=20''", peldano_locked: false },
+          { variation_index: 2, description: "4x200 Z4 r=30''", peldano_locked: true },
+        ],
+      ],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1],
+      blocks: [{ id: 700, level_id: 7, level_locked: false }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([])
+  })
+
+  it("level_locked salta el nivel entero: nada se pierde ahí aunque tenga peldaños fuera del ancla", async () => {
+    const peldanosByBlock = new Map([
+      [
+        700,
+        [
+          { variation_index: 1, description: "8x100 Z4 r=20''", peldano_locked: false },
+          { variation_index: 2, description: "4x200 Z4 r=30''", peldano_locked: false },
+        ],
+      ],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1],
+      blocks: [{ id: 700, level_id: 7, level_locked: true }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([])
+  })
+
+  it("varios niveles afectados: agrupa por nivel y ordena descendente (N7 antes que N5)", async () => {
+    const peldanosByBlock = new Map([
+      [
+        700,
+        [
+          { variation_index: 1, description: "N7 base", peldano_locked: false },
+          { variation_index: 2, description: "N7 extra", peldano_locked: false },
+        ],
+      ],
+      [
+        500,
+        [
+          { variation_index: 1, description: "N5 base", peldano_locked: false },
+          { variation_index: 3, description: "N5 extra", peldano_locked: false },
+        ],
+      ],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1],
+      blocks: [
+        { id: 700, level_id: 7, level_locked: false },
+        { id: 500, level_id: 5, level_locked: false },
+      ],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([
+      { levelN: 7, variationIndex: 2, text: "N7 extra" },
+      { levelN: 5, variationIndex: 3, text: "N5 extra" },
+    ])
+  })
+
+  it("sin niveles derivados con block todavía → deletions: [] (nada que perder)", async () => {
+    const supabase = buildPreviewFake({ anchorVariationIndexes: [1] })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([])
+  })
+
+  it("peldaño sin descripción → usa un rótulo legible en vez de texto vacío", async () => {
+    const peldanosByBlock = new Map([
+      [700, [{ variation_index: 2, description: null, peldano_locked: false }]],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [],
+      blocks: [{ id: 700, level_id: 7, level_locked: false }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([{ levelN: 7, variationIndex: 2, text: "Peldaño 2" }])
+  })
+
+  it("compara contra el conjunto de variation_index del ancla que llega por parámetro, no uno fijo", async () => {
+    // Mismo fixture de N7 que el caso real, pero con una semilla que SÍ tiene
+    // ambos peldaños (p.ej. si el coach ya lo estructuró en el ancla): ya no
+    // hay nada que perder. Descarta que la comparación esté hardcodeada.
+    const peldanosByBlock = new Map([
+      [
+        700,
+        [
+          { variation_index: 1, description: "8x100 Z4 r=20''", peldano_locked: false },
+          { variation_index: 2, description: "4x200 Z4 r=30''", peldano_locked: false },
+        ],
+      ],
+    ])
+    const supabase = buildPreviewFake({
+      anchorVariationIndexes: [1, 2], // el ancla YA tiene los dos peldaños
+      blocks: [{ id: 700, level_id: 7, level_locked: false }],
+      peldanosByBlock,
+    })
+    const result = await previewPropagationDeletions(
+      supabase as unknown as PreviewParam,
+      { ...PREVIEW_COORD, anchorLevel: 10 },
+    )
+    expect(result.deletions).toEqual([])
   })
 })

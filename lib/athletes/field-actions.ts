@@ -5,12 +5,12 @@ import { z } from "zod"
 
 import { getCurrentUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { syncDayAvailabilityWarning } from "@/lib/periodization/plan-warnings"
 
 import {
   ATHLETE_EDITABLE_FIELDS,
   ATHLETE_COACH_ONLY_FIELDS,
   isEditableByAthlete,
-  type AthleteEditableField,
 } from "./editable-fields"
 
 /* -------------------------------------------------------------------------- */
@@ -198,7 +198,22 @@ const FetchHistoryInput = z.object({
  *  1. Validación de input (athleteId UUID, field string, value unknown).
  *  2. Validación shape+size del value por campo (FieldValueSchemas).
  *  3. Rol resuelto pre-RPC (necesario para enforcement editable-por-atleta).
- *  4. RPC atómica con RLS via SECURITY INVOKER.
+ *  4. RPC atómica `upsert_athlete_field_atomic`, SECURITY DEFINER desde la
+ *     migración 20260815120000. La autorización la hace la propia función
+ *     (coach dueño o el propio atleta), con lista blanca de campos por rol y
+ *     con el rol declarado atado a `auth.uid()` real.
+ *
+ * Por qué DEFINER y no una policy de UPDATE: el atleta NO tiene policy de
+ * escritura sobre `athletes`, y con SECURITY INVOKER su UPDATE afectaba a 0
+ * filas SIN dar error — mientras el INSERT de historial sí pasaba y la función
+ * devolvía el `old_value`. Resultado: toast verde, cambio descartado, historial
+ * afirmando que ocurrió, y el motor de periodización planificando con las horas
+ * y los días viejos. Una policy amplia habría dejado al atleta escribir
+ * `coach_id` o `coach_notes`; la RPC ya tenía la lista blanca y solo le faltaba
+ * poder ejecutar el UPDATE y comprobar quién llama.
+ *
+ * Y la guarda que generaliza: si el UPDATE no toca ninguna fila, la función
+ * REVIENTA. Un guardado que no guarda no puede reportarse como éxito.
  *
  * Errores en español.
  */
@@ -297,9 +312,34 @@ export async function upsertAthleteField(
     return { ok: false, error: "No hemos podido guardar el cambio." }
   }
 
+  // 6b. DÍAS DISPONIBLES: si han cambiado, los planes YA GENERADOS conservan
+  //     sus fechas — nadie los recoloca. Hasta ahora eso era una pérdida
+  //     silenciosa: el banner de desfase no puede verlo (compara la rejilla
+  //     contra el calendario, y esto no toca ninguna de las dos tablas) y el
+  //     atleta puede cambiarlos él mismo desde /perfil sin que el coach se
+  //     entere. Se recalcula el aviso `dias_disponibles_cambiados` de sus
+  //     planes (y se retira solo cuando el conflicto desaparece).
+  //
+  //     NO-FATAL a propósito: el campo ya está guardado y eso es lo que pidió
+  //     el usuario; un fallo calculando un AVISO no puede convertirse en un
+  //     "no hemos podido guardar el cambio".
+  if (field === "available_days") {
+    try {
+      const sync = await syncDayAvailabilityWarning(client, athleteId)
+      if (!sync.ok) {
+        console.error("[upsertAthleteField:diasDisponibles]", sync.error)
+      }
+    } catch (err) {
+      console.error("[upsertAthleteField:diasDisponibles] threw", err)
+    }
+  }
+
   // 7. Revalidate paths.
   revalidatePath(`/athletes/${athleteId}`, "page")
   revalidatePath("/perfil", "page")
+  // El aviso nuevo vive en la página del plan, no en la ficha: sin esto el
+  // coach no lo vería hasta el siguiente refresco natural.
+  revalidatePath("/periodization", "page")
 
   return { ok: true, updated_by_role: role }
 }

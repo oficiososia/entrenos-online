@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -495,11 +495,33 @@ const ROSTER_SELECT_BASE =
   "id, first_name, last_name, photo_path, is_active, current_ctl";
 
 /**
+ * Un error GENUINO (57014, conexión…) en cualquiera de las queries de este
+ * módulo listadas más abajo se PROPAGA como excepción — nunca se convierte en
+ * `[]`/`0`. Antes de esto, un timeout en `fetchAthletesRaw` vaciaba el roster
+ * del dashboard exactamente igual que un coach sin atletas, y `0` en los
+ * contadores (`countCoachAthletes`/`countCoachPeriodizations`) mentía en la
+ * cabecera y en el saludo. `[]`/`0` quedan reservados a "columna `is_test`
+ * ausente" (`isMissingColumnError`, degradación conocida y esperada) o a un
+ * cero CONFIRMADO. El dashboard (`app/(app)/dashboard/page.tsx`) atrapa esta
+ * excepción POR SECCIÓN (Suspense independiente para saludo/roster/
+ * biblioteca) para no tirar toda la página por un widget. Ver
+ * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ */
+function throwOnQueryError(
+  context: string,
+  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
+): void {
+  if (!error) return;
+  console.error(`[${context}]`, error);
+  throw new Error(`[${context}]: ${error.message} (código ${error.code ?? "?"})`);
+}
+
+/**
  * One query: active athletes for a coach, honoring the `is_test` visibility
  * toggle — DEFENSIVE against the column not existing yet (see
  * `isMissingColumnError`). On fallback, the roster is served unfiltered
  * (pre-deploy behavior is unchanged: no `is_test` column means nothing CAN be
- * hidden yet).
+ * hidden yet). A GENUINE error throws — see `throwOnQueryError` above.
  */
 async function fetchAthletesRaw(
   supabase: SC,
@@ -535,11 +557,8 @@ async function fetchAthletesRaw(
       .limit(ROSTER_CAP));
   }
 
-  if (error || !data) {
-    if (error) console.error("[fetchAthletesRaw] athletes", error);
-    return [];
-  }
-  return data as RawAthleteBase[];
+  throwOnQueryError("fetchAthletesRaw", error);
+  return (data ?? []) as RawAthleteBase[];
 }
 
 /**
@@ -572,10 +591,7 @@ export async function countCoachAthletes(
       .eq("is_active", true));
   }
 
-  if (error) {
-    console.error("[countCoachAthletes]", error);
-    return 0;
-  }
+  throwOnQueryError("countCoachAthletes", error);
   return count ?? 0;
 }
 
@@ -585,7 +601,8 @@ export async function countCoachAthletes(
  * toggle at all — no point offering it when there's nothing to reveal.
  * Defensive: returns 0 (not an error) when the column doesn't exist yet,
  * which is the correct answer pre-deploy (nothing is flagged, because
- * nothing CAN be flagged).
+ * nothing CAN be flagged). A GENUINE error (not missing-column) throws — see
+ * `throwOnQueryError`.
  */
 export async function countTestAthletes(
   supabase: SC,
@@ -598,10 +615,8 @@ export async function countTestAthletes(
     .eq("is_active", true)
     .eq("is_test", true);
 
-  if (error) {
-    if (!isMissingColumnError(error)) console.error("[countTestAthletes]", error);
-    return 0;
-  }
+  if (error && isMissingColumnError(error)) return 0;
+  throwOnQueryError("countTestAthletes", error);
   return count ?? 0;
 }
 
@@ -669,10 +684,7 @@ export async function countCoachPeriodizations(
     ({ count, error } = await countAll());
   }
 
-  if (error) {
-    console.error("[countCoachPeriodizations]", error);
-    return 0;
-  }
+  throwOnQueryError("countCoachPeriodizations", error);
   return count ?? 0;
 }
 
@@ -689,9 +701,20 @@ export interface AthleteOption {
  *
  * Para superficies que solo necesitan saber QUÉ atletas tiene el coach —
  * p.ej. el chat general (`/chat`), que se lo pasa al copiloto para que
- * pregunte a cuál se refiere en vez de razonar sin atleta. Misma visibilidad
- * (`is_test`, activos, tope `ROSTER_CAP`) y mismo fallback defensivo que
- * `fetchCoachRoster`, para que las dos pantallas nunca discrepen.
+ * pregunte a cuál se refiere en vez de razonar sin atleta, y la bandeja de
+ * mensajes (`/mensajes`). Misma visibilidad (`is_test`, activos, tope
+ * `ROSTER_CAP`) que `fetchCoachRoster`.
+ *
+ * A DIFERENCIA de `fetchCoachRoster` (que ahora deja propagar un error
+ * genuino de `fetchAthletesRaw` — ver `throwOnQueryError` — para que el
+ * dashboard lo pinte como aviso), esta función ATRAPA esa excepción y
+ * degrada a `[]` a propósito: sus llamadoras (`/chat`, la bandeja de
+ * `/mensajes`) usan el roster como un insumo SECUNDARIO — "a qué atleta se
+ * refiere", "de quién es esta conversación" — no como el contenido principal
+ * de una pantalla dedicada a listar atletas, y quedan fuera del alcance de
+ * este arreglo (ver audit/errores-tragados-como-vacio, engram, proyecto
+ * entrenos-online). Un fallo aquí no debe convertir el chat o la bandeja en
+ * una pantalla de error.
  */
 export async function fetchCoachAthleteOptions(
   supabase: SC,
@@ -699,7 +722,13 @@ export async function fetchCoachAthleteOptions(
   options: RosterVisibilityOptions = {},
 ): Promise<AthleteOption[]> {
   const includeTest = options.includeTest ?? false;
-  const athletes = await fetchAthletesRaw(supabase, coachId, includeTest);
+  let athletes: RawAthleteBase[];
+  try {
+    athletes = await fetchAthletesRaw(supabase, coachId, includeTest);
+  } catch (err) {
+    console.error("[fetchCoachAthleteOptions]", err);
+    return [];
+  }
   return athletes.map((a) => ({
     id: a.id,
     name: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Sin nombre",

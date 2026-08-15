@@ -18,6 +18,7 @@ import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import { verificarColumna, type HallazgoColumna } from "@/lib/workouts/verificar-columna";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
@@ -70,6 +71,19 @@ export interface ColumnProposal {
   examples_used: number;
   /** Citas verificables del RAG que respaldan la generación (Fuentes). */
   citations: Citation[];
+  /**
+   * Incumplimientos de la doctrina de escalado MEDIDOS sobre lo devuelto.
+   *
+   * `COLUMN_SYSTEM` le pide al modelo el escalonado, una mecánica por escalón,
+   * la piscina y que no use el recupero como dial — y hasta el 2026-08-14 nadie
+   * comprobaba nada de eso. La única columna que este generador produjo en
+   * natación (Z3 · activar) violaba TRES de esas reglas a la vez y entró en el
+   * catálogo. Ahora se mide y se devuelve: quien llame decide si rechaza,
+   * reintenta o se lo enseña al entrenador, pero ya no puede no enterarse.
+   *
+   * Vacío = la columna cumple.
+   */
+  hallazgos: HallazgoColumna[];
 }
 
 const LevelProposalSchema = z.object({
@@ -172,7 +186,7 @@ nuestra: cumplirlas es obligatorio y prevalecen sobre cualquier otra consideraci
   series CORTAS por encima de Z4: "8x50Z6" → "8x25Z6" sí es un escalón. En series largas o
   suaves ("10x400Z2") quitar 25 m es ruido, no un escalón: ahí se quita una repetición entera
   (mecánica (a)).
-- El recupero suele atarse a la longitud de la rep; en natación el send-off puede apretarse arriba. NO asumas "el principiante descansa más": imita los ejemplos.
+- El recupero suele atarse a la longitud de la rep; en natación el send-off puede apretarse arriba, pero NUNCA por debajo del piso ejecutable de su zona (docs/metodologias/umbral-natacion-z4.md §5 — p.ej. Z3 no baja de 10" de descanso real, sea cual sea la salida "c/" que lo produzca). Un send-off que deje descanso negativo o cero en los niveles altos es SIEMPRE un error de escalado, nunca "el escalón más difícil" — prescribe el descanso primero y DERIVA la salida de él, no al revés. NO asumas "el principiante descansa más": imita los ejemplos.
 
 HEURÍSTICA DE INGENIERÍA (nuestra, NO confirmada por el entrenador — cede ante lo anterior):
 - N1 ≈ 30-40% del volumen de N10, como orden de magnitud. Monotónico en VOLUMEN: cada nivel
@@ -281,7 +295,25 @@ export async function generateColumnProposal(
       levels.push({ level_n: l.level_n, text: l.text.trim() });
     }
     levels.sort((a, b) => a.level_n - b.level_n);
-    return { levels, rationale: object.rationale, examples_used: examples.length, citations };
+
+    // VERIFICACIÓN. El N10 del coach entra en la comprobación: el escalón de N9
+    // a N10 es un escalón como los demás, y sin él no se puede ver si la
+    // columna generada encaja con lo que él escribió arriba.
+    const { hallazgos } = verificarColumna(
+      [...levels, { level_n: 10, text: params.max_text }],
+      {
+        discipline_code: params.discipline_code as DisciplineCode,
+        zone_code: params.zone_code,
+      },
+    );
+
+    return {
+      levels,
+      rationale: object.rationale,
+      examples_used: examples.length,
+      citations,
+      hallazgos,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -372,6 +404,7 @@ REGLA DE ORO 2: PROGRESIÓN ESTRICTAMENTE MONÓTONA Y GRADUAL
   * El número de repeticiones DEBE SER MONÓTONAMENTE NO CRECIENTE (debe disminuir o mantenerse igual, NUNCA aumentar). Ej. 20 -> 10 -> 5 -> 4 -> 2 -> 1.
   * Está terminantemente prohibido romper este orden. Por ejemplo, si el Peldaño 4 es "4x500Z4", el Peldaño 5 no puede ser "12x100Z4" (rompe volumen y progresión), ni "10x200Z4" (las repeticiones disminuyen de longitud en lugar de aumentar).
   * Si dos peldaños consecutivos tienen la misma estructura de series/repeticiones, la dificultad del peldaño posterior debe incrementarse reduciendo el descanso (ej. Peldaño 3: "10x200Z4 r=45\"" -> Peldaño 4: "10x200Z4 r=30\"").
+  * PISO DURO del descanso: NUNCA lo bajes por debajo de lo mínimo ejecutable EN esa zona/sistema energético (en natación, docs/metodologias/umbral-natacion-z4.md §5 — p.ej. Z3 no baja de 10" reales, Z4 no baja de ~10-15" según la distancia de la repe). Si seguir reduciendo el descanso lo dejaría en cero, negativo, o por debajo de ese piso, NO lo hagas: sube la dificultad del siguiente peldaño por la OTRA mecánica (menos repeticiones, más continuidad) en su lugar. Un descanso por debajo del piso de su zona no es "el peldaño más difícil": es una serie INEJECUTABLE (el nadador/corredor/ciclista no puede sostenerse EN esa zona con ese descanso).
 
 REGLAS ADICIONALES DE ESTILO:
 - La ZONA se mantiene fija (la zona del entreno de referencia). NO cambies la zona.
@@ -484,7 +517,22 @@ Recuerda: El volumen total de cada peldaño debe calcularse multiplicando repeti
 export async function generateLadderProposal(
   supabase: Db,
   params: LadderParams,
-  opts: { timeoutMs?: number; modelId?: string } = {},
+  opts: {
+    timeoutMs?: number;
+    modelId?: string;
+    /**
+     * Usuario al que imputar el gasto. SOLO lo necesitan los harnesses de
+     * `scripts/eval/`: `recordAiUsage` resuelve el usuario del contexto de
+     * request y, si no lo encuentra, se rinde en silencio — así que TODA
+     * generación lanzada desde un script quedaba SIN registrar y su coste
+     * salía invisible. Verificado el 2026-08-14: `ai_usage` tenía 39 filas de
+     * por vida (solo chat y voz) pese a existir baterías de eval que llaman a
+     * estos generadores. En un request de Next no hace falta pasarlo.
+     */
+    usageUserId?: string | null;
+    /** Metadatos de imputación mezclados en `ai_usage.metadata` (p.ej. `{ run_id }`). */
+    usageMetadata?: Record<string, unknown> | null;
+  } = {},
 ): Promise<LadderProposal> {
   const count = params.count ?? 10;
   const examples = await fetchExampleLadders(supabase, params.discipline_code, params.objective_code);
@@ -608,6 +656,8 @@ export async function generateLadderProposal(
       // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
       model: opts.modelId ? `openai/${opts.modelId}` : undefined,
       supabase,
+      userId: opts.usageUserId ?? undefined,
+      metadata: opts.usageMetadata ?? undefined,
     });
 
     const seen = new Set<number>();

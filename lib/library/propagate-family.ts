@@ -56,6 +56,7 @@ import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure"
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
+import { medirEstructura } from "@/lib/workouts/structure-loss"
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync"
 
 type Db = SupabaseClient<Database>
@@ -204,7 +205,18 @@ export interface DefaultRuleProposalParams {
 }
 
 export type PropagateFamilyResult =
-  | { ok: true; levelsWritten: number; levelsSkipped: number }
+  | {
+      ok: true
+      levelsWritten: number
+      levelsSkipped: number
+      /**
+       * Peldaños derivados que NO se han tocado porque el escalado no producía
+       * estructura y escribirla habría vaciado la que ya tenían. Cero en el
+       * caso normal; si sube, la regla de escalado no está resolviendo y hay
+       * algo que mirar — pero nunca a costa de perder el peldaño.
+       */
+      peldanosPreservados?: number
+    }
   | {
       ok: false
       error: string
@@ -389,6 +401,130 @@ async function upsertDerivedBlock(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Preview de borrado (dry-run, solo lectura)                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Un peldaño derivado que `propagateFamily` BORRARÍA (paso 5d) si corriera ahora. */
+export interface PendingPeldanoDeletion {
+  /** Nivel derivado donde vive el peldaño en riesgo. */
+  levelN: number
+  /** `workouts.variation_index` del peldaño — no existe en la semilla (ancla). */
+  variationIndex: number
+  /** Notación del peldaño, para que el coach lo reconozca en el aviso. */
+  text: string
+}
+
+export interface PropagationDeletionPreview {
+  deletions: PendingPeldanoDeletion[]
+}
+
+/**
+ * DRY-RUN de solo lectura (CERO escrituras): calcula EXACTAMENTE qué peldaños
+ * borraría `propagateFamily` en su paso 5d si se ejecutara ahora mismo con este
+ * ancla — para que un caller (el diálogo "Adaptar a todos los niveles") pueda
+ * ENSEÑAR la pérdida ANTES de que el coach confirme, en vez de que ocurra en
+ * silencio como hoy.
+ *
+ * Un peldaño derivado se pierde cuando, en su nivel:
+ * - el nivel NO está `level_locked` (si lo está, TODO el nivel se salta — 5b,
+ *   nada se toca ahí, así que nada de él puede perderse), Y
+ * - su `variation_index` NO existe en el ancla (5d), Y
+ * - el propio peldaño NO está `peldano_locked` (la ÚNICA salvaguarda real —
+ *   5d la respeta explícitamente: SÍ protege).
+ *
+ * Espejo deliberado de las lecturas de `propagateFamily` (mismas tablas,
+ * mismos filtros) pero SIN depender de que exista ya una fila
+ * `workout_families`: trabaja directo sobre la coordenada + el bloque ancla,
+ * así puede llamarse ANTES de `resolveOrCreateFamily` (que si la familia no
+ * existía la CREARÍA — un efecto que un preview no debe disparar) y antes de
+ * que la familia tenga `scaling_rule` calibrada.
+ */
+export async function previewPropagationDeletions(
+  supabase: Db,
+  params: {
+    disciplineId: number
+    zoneId: number
+    objectiveId: number
+    ownerUserId: string
+    /** Bloque de la semilla (el nivel ancla) — sus peldaños son la verdad. */
+    anchorBlockId: number
+    anchorLevel: number
+  },
+): Promise<PropagationDeletionPreview> {
+  // Peldaños del ancla (la semilla real) — mismo filtro que canonicalPeldanos
+  // en propagateFamily: solo la ESPINA (variation_index no nulo).
+  const { data: anchorPeldanos } = await supabase
+    .from("workouts")
+    .select("variation_index")
+    .eq("block_id", params.anchorBlockId)
+    .not("variation_index", "is", null)
+
+  const anchorVariationIndexes = new Set(
+    (anchorPeldanos ?? []).map((p) => p.variation_index),
+  )
+
+  // Todos los niveles 1..10 salvo el ancla.
+  const { data: allLevelRows } = await supabase
+    .from("athlete_levels")
+    .select("id, n")
+    .lte("n", 10)
+    .order("n", { ascending: true })
+
+  const otherLevels = (allLevelRows ?? []).filter((l) => l.n !== params.anchorLevel)
+  if (otherLevels.length === 0) return { deletions: [] }
+
+  // Los blocks derivados que YA existen para esta coordenada (los que no
+  // existen todavía no pueden perder nada: se crearán vacíos).
+  const { data: blocks } = await supabase
+    .from("workout_blocks")
+    .select("id, level_id, level_locked")
+    .eq("discipline_id", params.disciplineId)
+    .eq("zone_id", params.zoneId)
+    .eq("objective_id", params.objectiveId)
+    .eq("owner_user_id", params.ownerUserId)
+    .in(
+      "level_id",
+      otherLevels.map((l) => l.id),
+    )
+
+  const levelNById = new Map(otherLevels.map((l) => [l.id, l.n]))
+  const levelNByBlockId = new Map<number, number>()
+  const blockIdsToCheck: number[] = []
+  for (const b of blocks ?? []) {
+    if (b.level_locked) continue // 5b: nivel entero fijado, se salta -> nada se toca ahí
+    const levelN = levelNById.get(b.level_id)
+    if (levelN == null) continue
+    levelNByBlockId.set(b.id, levelN)
+    blockIdsToCheck.push(b.id)
+  }
+  if (blockIdsToCheck.length === 0) return { deletions: [] }
+
+  const { data: derivedPeldanos } = await supabase
+    .from("workouts")
+    .select("block_id, variation_index, description, peldano_locked")
+    .in("block_id", blockIdsToCheck)
+    .not("variation_index", "is", null)
+
+  const deletions: PendingPeldanoDeletion[] = []
+  for (const p of derivedPeldanos ?? []) {
+    if (p.peldano_locked) continue // salvaguarda real: SÍ protege (ver 5d)
+    const vi = p.variation_index
+    if (vi == null) continue // ya filtrado por la query; defensivo para TS
+    if (anchorVariationIndexes.has(vi)) continue
+    const levelN = levelNByBlockId.get(p.block_id)
+    if (levelN == null) continue
+    deletions.push({
+      levelN,
+      variationIndex: vi,
+      text: (p.description ?? "").trim() || `Peldaño ${vi}`,
+    })
+  }
+
+  deletions.sort((a, b) => b.levelN - a.levelN || a.variationIndex - b.variationIndex)
+  return { deletions }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Función principal                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -546,6 +682,8 @@ export async function propagateFamily(
 
   let levelsWritten = 0
   let levelsSkipped = 0
+  /** Ver `PropagateFamilyResult.peldanosPreservados`. */
+  let peldanosPreservados = 0
   let canonicalLinked = false
   const now = new Date().toISOString()
 
@@ -589,7 +727,7 @@ export async function propagateFamily(
     // peldaños — ni se pisan ni se borran por la sincronización de la espina.
     const { data: derivedPeldanos } = await supabase
       .from("workouts")
-      .select("id, variation_index, peldano_locked")
+      .select("id, variation_index, peldano_locked, structure")
       .eq("block_id", blockInfo.block_id)
       .not("variation_index", "is", null)
 
@@ -633,6 +771,26 @@ export async function propagateFamily(
         }
       }
 
+      // GUARDAR NO DESTRUYE (ver lib/workouts/structure-loss.ts). El `??
+      // { version: 1, steps: [] }` de aquí abajo es un relleno: cuando el
+      // escalado no produce estructura, escribía una VACÍA encima de la que el
+      // peldaño derivado ya tenía. Eso no es propagar, es borrar — y sin decir
+      // nada. Que un nivel derivado mida MENOS que otro es normal (para eso
+      // está la regla de escalado), así que aquí no se compara volumen: se
+      // corta el único caso que nunca es intencionado, el vacío sobre lo lleno.
+      const escaladoVacio =
+        !resolved.structure ||
+        !isValidStructure(resolved.structure as unknown) ||
+        medirEstructura(resolved.structure as unknown as WorkoutStructure).pasos === 0
+      if (
+        existing &&
+        escaladoVacio &&
+        medirEstructura(existing.structure as unknown as WorkoutStructure).pasos > 0
+      ) {
+        peldanosPreservados++
+        continue
+      }
+
       const peldanoPayload = {
         block_id: blockInfo.block_id,
         variation_index: cp.variation_index,
@@ -651,18 +809,27 @@ export async function propagateFamily(
         { cellZone: familyZoneCode },
       )
 
+      // PROCEDENCIA `machine_generated`: la propagación ESCALA el canónico del
+      // entrenador por una regla (factores por nivel) — es decir, se inventa
+      // números que él no ha escrito. No es `machine_composed`: componer es
+      // pegar piezas suyas LITERALES, sin estirar ni encoger nada. Esta ruta
+      // dejaba `source` en NULL, que es como la familia natación·Z3 acabó
+      // pareciendo suya (bloques 524-532, corregidos a mano el 2026-08-12 por
+      // la migración 20260812120000 catorce días después de sembrarse).
       if (existing) {
         await supabase.from("workouts").update({
           description: peldanoPayload.description,
           structure: peldanoPayload.structure as never,
           structure_status: peldanoPayload.structure_status,
           peldano_locked: false,
+          source: "machine_generated",
           ...hardnessPatch,
         }).eq("id", existing.id)
       } else {
         await supabase.from("workouts").insert({
           ...peldanoPayload,
           structure: peldanoPayload.structure as never,
+          source: "machine_generated",
           ...hardnessPatch,
         })
       }
@@ -733,5 +900,10 @@ export async function propagateFamily(
     }
   }
 
-  return { ok: true, levelsWritten, levelsSkipped }
+  return {
+    ok: true,
+    levelsWritten,
+    levelsSkipped,
+    ...(peldanosPreservados > 0 ? { peldanosPreservados } : {}),
+  }
 }

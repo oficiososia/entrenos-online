@@ -292,6 +292,20 @@ const SAMPLE_PROGRESSION = {
   },
 };
 
+/**
+ * Las filas de `session_segments` que se intentaron insertar, aplanadas. El
+ * insert es SIEMPRE un array desde que una pieza puede nacer con N series.
+ */
+function segmentRows(): Array<Record<string, unknown>> {
+  return supabaseFixture.inserts
+    .filter((i) => i.table === "session_segments")
+    .flatMap((i) =>
+      (Array.isArray(i.values) ? i.values : [i.values]) as Array<
+        Record<string, unknown>
+      >,
+    );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -327,13 +341,13 @@ describe("createPiece — warmup", () => {
 
   it("inserta un session_segment de tipo warmup", async () => {
     await createPiece(warmupInput());
-    const seg = supabaseFixture.inserts.find(
-      (i) => i.table === "session_segments",
-    );
-    expect(seg).toBeDefined();
-    const v = seg!.values as Record<string, unknown>;
-    expect(v.segment_kind).toBe("warmup");
-    expect(v.session_id).toBe(supabaseFixture.nextSessionId);
+    // El insert de segmentos SIEMPRE es un array desde que una pieza puede
+    // nacer con N series (antes era un objeto suelto con `position: 1`).
+    const rows = segmentRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].segment_kind).toBe("warmup");
+    expect(rows[0].session_id).toBe(supabaseFixture.nextSessionId);
+    expect(rows[0].position).toBe(1);
   });
 
   it("upserts tags en workout_session_tags (no en workout_tag_assignments)", async () => {
@@ -349,6 +363,78 @@ describe("createPiece — warmup", () => {
   });
 });
 
+/**
+ * La regresión que estos tests existen para impedir: `position: 1` estaba
+ * CABLEADO, así que una pieza no podía nacer con más de una serie desde la
+ * aplicación — aunque el esquema lo aguantara desde siempre y sus 46
+ * calentamientos recompuestos tuvieran de 2 a 5 (122 series en total).
+ */
+describe("createPiece — una pieza de N series", () => {
+  function multiSeriesInput(): CreatePieceInput {
+    return {
+      ...warmupInput(),
+      name: "Calentamiento 4 series",
+      series: [
+        { text: '4x100/15" Z1', volume_meters: 400, swim_role: "warmup" },
+        { text: '8x50/10" 1 Z1 - 1 25M25Z1', volume_meters: 400, swim_role: "warmup" },
+        { text: "2x 200 AL.", volume_meters: 400, swim_role: "drill" },
+        { text: "4x50 PROG 1-4", volume_meters: 200, swim_role: "preset" },
+      ],
+    };
+  }
+
+  it("escribe las 4 series con posiciones 1..4 (nada de `position: 1` cableado)", async () => {
+    const result = await createPiece(multiSeriesInput());
+    expect(result.ok).toBe(true);
+
+    const rows = segmentRows();
+    expect(rows).toHaveLength(4);
+    expect(rows.map((r) => r.position)).toEqual([1, 2, 3, 4]);
+    expect(rows.map((r) => r.custom_description)).toEqual([
+      '4x100/15" Z1',
+      '8x50/10" 1 Z1 - 1 25M25Z1',
+      "2x 200 AL.",
+      "4x50 PROG 1-4",
+    ]);
+    // Y todas cuelgan de la MISMA sesión.
+    expect(new Set(rows.map((r) => r.session_id)).size).toBe(1);
+  });
+
+  it("guarda el rol por serie: la activación (`preset`) es la última", async () => {
+    await createPiece(multiSeriesInput());
+    const roles = segmentRows().map((r) => r.swim_role);
+    expect(roles).toEqual(["warmup", "warmup", "drill", "preset"]);
+  });
+
+  it("guarda los metros por serie, no solo el total", async () => {
+    await createPiece(multiSeriesInput());
+    expect(segmentRows().map((r) => r.volume_meters)).toEqual([
+      400, 400, 400, 200,
+    ]);
+  });
+
+  it("EL CAMINO SIMPLE SIGUE COSTANDO LO MISMO: sin `series` sale 1 sola serie", async () => {
+    // La mayoría de vueltas a la calma son de una serie. No mandar `series`
+    // conserva exactamente el comportamiento anterior.
+    await createPiece(cooldownInput());
+    const rows = segmentRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].position).toBe(1);
+    expect(rows[0].custom_description).toBe("Suave 10'");
+    expect(rows[0].duration_seconds).toBe(600);
+    expect(rows[0].swim_role).toBe(null);
+  });
+
+  it("rechaza una serie vacía en vez de escribir un segmento sin contenido", async () => {
+    const result = await createPiece({
+      ...warmupInput(),
+      series: [{ text: '4x100/15" Z1' }, { text: "   " }],
+    });
+    expect(result.ok).toBe(false);
+    expect(segmentRows()).toHaveLength(0);
+  });
+});
+
 describe("createPiece — cooldown", () => {
   it("inserta segment_kind=cooldown en workout_sessions", async () => {
     const result = await createPiece(cooldownInput());
@@ -356,12 +442,7 @@ describe("createPiece — cooldown", () => {
     if (!result.ok || result.target !== "session") {
       throw new Error("expected session target");
     }
-    const seg = supabaseFixture.inserts.find(
-      (i) => i.table === "session_segments",
-    );
-    expect((seg!.values as Record<string, unknown>).segment_kind).toBe(
-      "cooldown",
-    );
+    expect(segmentRows()[0].segment_kind).toBe("cooldown");
     const sessionVals = supabaseFixture.inserts.find(
       (i) => i.table === "workout_sessions",
     )!.values as Record<string, unknown>;

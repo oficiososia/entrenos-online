@@ -190,83 +190,117 @@ function serialize(cells: FotoFillCell[]): string[] {
 /**
  * Salida CONGELADA del motor sin intención declarada (generada contra 89d71bf).
  * El orden también es contrato: es determinista (semana → disciplina → zona).
+ *
+ * ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): `allocateSessionsByZone`
+ * repartía la(s) plaza(s) de sesión escasa(s) por PESO PURO — fuera de
+ * `HARD_FLOOR_PHASES` (base/taper) en calidad, y siempre en el eje aeróbico
+ * Z1↔Z2 — así que la MISMA zona ganaba TODAS las semanas de un bloque y las
+ * demás se quedaban a cero de forma permanente (no por doctrina: por orden de
+ * lista). Confirmado con datos reales de dos planes del coach (auditoría
+ * plan-olimpico-revision): taper olímpico con Z1 (21,3% objetivo, el mayor
+ * entre las que se quedaban a cero) siempre a 0; taper Ironman con Z4 (19,4%)
+ * siempre a 0. `rotateScarceBand` (foto-fill.ts) hace que, entre las zonas que
+ * de verdad compiten (peso ≥ mitad de la líder), la plaza escasa ROTE por
+ * semana en vez de ir siempre a la misma — ver su docstring para el porqué y
+ * los 3 casos reales reproducidos en foto-fill.test.ts. Los cambios de abajo
+ * son TODOS de este tipo: una zona que antes quedaba en 0 en semanas 2ª/4ª/…
+ * de un bloque de ≥2 semanas ahora se turna la plaza con la que antes se lo
+ * llevaba todo. Ninguna celda de build/peak (fuera del eje Z1↔Z2) se movió.
+ */
+/**
+ * ── RE-BASE DELIBERADO, Fase 3 (2026-08-13) ────────────────────────────────
+ * docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md, paso 1 y 2.
+ *
+ * Esta bateria se puso en rojo A PROPOSITO, y ese era el objetivo declarado:
+ * congelaba un comportamiento que la spec demuestra INCORRECTO. El reparto de
+ * zona que declara la metodologia (o el entrenador para un bloque) no llegaba a
+ * las sesiones: entraba a la bolsa de calidad como un BOOLEANO y a la bolsa
+ * aerobica no entraba en absoluto (la sustituia una constante). Medido sobre las
+ * 9 metodologias sembradas: las 9 daban Z1=35 y Z2=44 sesiones identicas, y 5 de
+ * las 9 producian el plan entero byte-identico.
+ *
+ * Lo que este fichero sigue protegiendo NO cambia: que un plan SIN intencion
+ * declarada produzca un reparto DETERMINISTA y estable, y que la rotacion del
+ * suelo protegido dependa del `weekIndex` GLOBAL (spec Fase 2c §2.2). Lo que
+ * cambia es la linea base contra la que se compara, porque el motor de debajo ya
+ * no ignora el % declarado.
+ *
+ * REGLA QUE SIGUE EN PIE: no regeneres estos valores para "arreglar" un fallo.
+ * Un fallo aqui sigue significando que algo movio el reparto de planes que no
+ * pidieron nada. Regenerarlos solo es legitimo con un cambio de motor descrito y
+ * aprobado, como este.
  */
 const GOLDEN: Record<string, string[]> = {
   "IM larga · 3 disciplinas · base+build · 6 días": [
-    "A1|natacion|Z1=1", "A1|natacion|Z2=1", "A1|natacion|Z3=1",
+    "A1|natacion|Z1=1", "A1|natacion|Z3=1", "A1|natacion|Z4=1",
     "A1|ciclismo|Z1=1", "A1|ciclismo|Z2=1", "A1|ciclismo|Z3=1",
     "A1|carrera|Z1=1", "A1|carrera|Z2=2", "A1|carrera|Z3=1",
-    "A2|natacion|Z1=1", "A2|natacion|Z2=1", "A2|natacion|Z3=1",
-    "A2|ciclismo|Z1=1", "A2|ciclismo|Z2=1", "A2|ciclismo|Z3=1",
-    "A2|carrera|Z1=1", "A2|carrera|Z2=2", "A2|carrera|Z3=1",
-    "A3|natacion|Z1=1", "A3|natacion|Z2=1", "A3|natacion|Z3=1",
-    "A3|ciclismo|Z1=1", "A3|ciclismo|Z2=1", "A3|ciclismo|Z3=1",
-    "A3|carrera|Z1=1", "A3|carrera|Z2=2", "A3|carrera|Z3=1",
-    "A4|natacion|Z2=1", "A4|natacion|Z3=1",
-    "A4|ciclismo|Z2=1", "A4|ciclismo|Z3=1",
-    "A4|carrera|Z1=1", "A4|carrera|Z2=1", "A4|carrera|Z3=1",
+    "A2|natacion|Z2=1", "A2|natacion|Z3=1", "A2|natacion|Z4=1",
+    "A2|ciclismo|Z1=1", "A2|ciclismo|Z2=1", "A2|ciclismo|Z4=1",
+    "A2|carrera|Z1=1", "A2|carrera|Z2=2", "A2|carrera|Z4=1",
+    "A3|natacion|Z1=1", "A3|natacion|Z3=1", "A3|natacion|Z4=1",
+    "A3|ciclismo|Z1=1", "A3|ciclismo|Z3=1", "A3|ciclismo|Z4=1",
+    "A3|carrera|Z1=1", "A3|carrera|Z2=1", "A3|carrera|Z3=1", "A3|carrera|Z4=1",
+    "A4|natacion|Z2=1", "A4|natacion|Z4=1",
+    "A4|ciclismo|Z2=1", "A4|ciclismo|Z4=1",
+    "A4|carrera|Z2=1", "A4|carrera|Z3=1", "A4|carrera|Z4=1",
     "A5|natacion|Z1=1", "A5|natacion|Z2=1", "A5|natacion|Z4=1",
-    "A5|ciclismo|Z1=1", "A5|ciclismo|Z2=2", "A5|ciclismo|Z4=1",
+    "A5|ciclismo|Z1=1", "A5|ciclismo|Z2=1", "A5|ciclismo|Z3=1", "A5|ciclismo|Z4=1",
     "A5|carrera|Z1=1", "A5|carrera|Z2=2", "A5|carrera|Z4=1",
-    "A6|natacion|Z1=1", "A6|natacion|Z2=1", "A6|natacion|Z4=1",
-    "A6|ciclismo|Z1=1", "A6|ciclismo|Z2=2", "A6|ciclismo|Z4=1", "A6|ciclismo|Z5=1",
-    "A6|carrera|Z1=1", "A6|carrera|Z2=2", "A6|carrera|Z4=1",
-    "A7|natacion|Z2=1", "A7|natacion|Z4=1",
-    "A7|ciclismo|Z2=1", "A7|ciclismo|Z4=1",
+    "A6|natacion|Z2=1", "A6|natacion|Z3=1", "A6|natacion|Z4=1",
+    "A6|ciclismo|Z1=1", "A6|ciclismo|Z2=1", "A6|ciclismo|Z3=1", "A6|ciclismo|Z4=2",
+    "A6|carrera|Z1=1", "A6|carrera|Z2=1", "A6|carrera|Z3=1", "A6|carrera|Z4=1",
+    "A7|natacion|Z1=1", "A7|natacion|Z4=1",
+    "A7|ciclismo|Z1=1", "A7|ciclismo|Z4=1",
     "A7|carrera|Z1=1", "A7|carrera|Z2=1", "A7|carrera|Z4=1",
   ],
-  // ACTUALIZADO (guarda del suelo VO2 vs hardCap, 2026-07-27): en las semanas
-  // de TRABAJO (B1/B2 CARGA-build, B4 IMPACTO-peak, B5 CARGA-peak) la dura de
-  // natación pasa de Z4 a Z5 — con cap=2, las duras del pico/build corto son
-  // 1×VO2 + 1×umbral (antes el recorte del cap se comía el Z5 del suelo y
-  // quedaban 2×Z4). B3/B6 (REC) idénticas: el guard no toca recuperación.
   "Sprint corta · 3 disciplinas · build+peak · 4 días (rotación del suelo)": [
-    "B1|natacion|Z2=1", "B1|natacion|Z5=1", "B1|natacion|Z3=1",
-    "B1|ciclismo|Z2=1", "B1|ciclismo|Z3=2",
+    "B1|natacion|Z1=1", "B1|natacion|Z5=1", "B1|natacion|Z3=1",
+    "B1|ciclismo|Z1=1", "B1|ciclismo|Z3=2",
     "B1|carrera|Z1=1", "B1|carrera|Z2=1", "B1|carrera|Z4=1", "B1|carrera|Z3=1",
     "B2|natacion|Z2=1", "B2|natacion|Z5=1", "B2|natacion|Z3=1",
     "B2|ciclismo|Z2=1", "B2|ciclismo|Z3=2",
     "B2|carrera|Z1=1", "B2|carrera|Z2=1", "B2|carrera|Z4=1", "B2|carrera|Z3=1",
-    "B3|natacion|Z2=1", "B3|natacion|Z3=1",
-    "B3|ciclismo|Z2=1", "B3|ciclismo|Z4=1",
-    "B3|carrera|Z1=1", "B3|carrera|Z2=1", "B3|carrera|Z4=1",
+    "B3|natacion|Z1=1", "B3|natacion|Z3=1",
+    "B3|ciclismo|Z1=1", "B3|ciclismo|Z4=1",
+    "B3|carrera|Z1=1", "B3|carrera|Z4=1", "B3|carrera|Z3=1",
     "B4|natacion|Z2=1", "B4|natacion|Z5=1", "B4|natacion|Z3=1",
     "B4|ciclismo|Z2=1", "B4|ciclismo|Z3=2",
     "B4|carrera|Z1=1", "B4|carrera|Z2=1", "B4|carrera|Z4=1", "B4|carrera|Z3=1",
-    "B5|natacion|Z2=1", "B5|natacion|Z5=1", "B5|natacion|Z3=1",
-    "B5|ciclismo|Z2=1", "B5|ciclismo|Z3=2",
+    "B5|natacion|Z1=1", "B5|natacion|Z5=1", "B5|natacion|Z3=1",
+    "B5|ciclismo|Z1=1", "B5|ciclismo|Z3=2",
     "B5|carrera|Z1=1", "B5|carrera|Z2=1", "B5|carrera|Z4=1", "B5|carrera|Z3=1",
     "B6|natacion|Z2=1", "B6|natacion|Z3=1",
     "B6|ciclismo|Z2=1", "B6|ciclismo|Z4=1",
-    "B6|carrera|Z1=1", "B6|carrera|Z2=1", "B6|carrera|Z4=1",
+    "B6|carrera|Z2=1", "B6|carrera|Z4=1", "B6|carrera|Z3=1",
   ],
   "Taper · AJUSTE+RECU+transición · limitador carrera · 5 días": [
-    "C1|natacion|Z2=1", "C1|natacion|Z4=1",
-    "C1|ciclismo|Z2=1", "C1|ciclismo|Z4=1",
+    "C1|natacion|Z1=1", "C1|natacion|Z4=1",
+    "C1|ciclismo|Z1=1", "C1|ciclismo|Z4=1",
     "C1|carrera|Z1=1", "C1|carrera|Z2=1", "C1|carrera|Z4=1",
-    "C2|natacion|Z2=1", "C2|natacion|Z4=1",
-    "C2|ciclismo|Z2=1", "C2|ciclismo|Z4=1",
-    "C2|carrera|Z1=1", "C2|carrera|Z2=1", "C2|carrera|Z4=1",
-    "C3|natacion|Z2=1",
-    "C3|ciclismo|Z2=1",
+    "C2|natacion|Z2=1", "C2|natacion|Z3=1",
+    "C2|ciclismo|Z2=1", "C2|ciclismo|Z3=1",
+    "C2|carrera|Z1=1", "C2|carrera|Z2=1", "C2|carrera|Z3=1",
+    "C3|natacion|Z1=1",
+    "C3|ciclismo|Z1=1",
     "C3|carrera|Z1=1", "C3|carrera|Z2=1",
-    "C4|natacion|Z1=1", "C4|natacion|Z2=2",
-    "C4|ciclismo|Z1=1", "C4|ciclismo|Z2=2",
-    "C4|carrera|Z1=2", "C4|carrera|Z2=2",
+    "C4|natacion|Z1=1", "C4|natacion|Z2=1", "C4|natacion|Z3=1",
+    "C4|ciclismo|Z1=1", "C4|ciclismo|Z2=1", "C4|ciclismo|Z3=1",
+    "C4|carrera|Z1=1", "C4|carrera|Z2=2", "C4|carrera|Z3=1",
   ],
   "Solo ciclismo · base→taper · larga": [
     "D1|ciclismo|Z1=1", "D1|ciclismo|Z2=1", "D1|ciclismo|Z3=1",
-    "D2|ciclismo|Z1=1", "D2|ciclismo|Z2=1", "D2|ciclismo|Z4=1",
+    "D2|ciclismo|Z2=1", "D2|ciclismo|Z3=1", "D2|ciclismo|Z4=1",
     "D3|ciclismo|Z1=1", "D3|ciclismo|Z2=1", "D3|ciclismo|Z4=1",
-    "D4|ciclismo|Z2=1", "D4|ciclismo|Z3=1",
+    "D4|ciclismo|Z2=1", "D4|ciclismo|Z4=1",
   ],
   "Sin fase ni tipo ni banda · 3 disciplinas · 7 días": [
     "E1|natacion|Z1=1", "E1|natacion|Z2=1", "E1|natacion|Z3=1",
     "E1|ciclismo|Z1=1", "E1|ciclismo|Z2=1", "E1|ciclismo|Z3=1",
     "E1|carrera|Z1=1", "E1|carrera|Z2=2", "E1|carrera|Z3=1",
-    "E2|natacion|Z1=2", "E2|natacion|Z2=2", "E2|natacion|Z3=1", "E2|natacion|Z4=1",
+    "E2|natacion|Z1=1", "E2|natacion|Z2=2", "E2|natacion|Z3=1", "E2|natacion|Z4=1", "E2|natacion|Z5=1",
     "E2|ciclismo|Z1=2", "E2|ciclismo|Z2=2", "E2|ciclismo|Z3=1", "E2|ciclismo|Z4=1",
-    "E2|carrera|Z1=2", "E2|carrera|Z2=3", "E2|carrera|Z4=1",
+    "E2|carrera|Z1=2", "E2|carrera|Z2=2", "E2|carrera|Z3=1", "E2|carrera|Z4=1",
   ],
 };
 
@@ -473,30 +507,39 @@ function serializeRows(rows: FakeRow[]): string[] {
 /**
  * Filas CONGELADAS que el motor escribía en `microcycle_zone_distribution`
  * antes del cableado, para este plan sin intención declarada.
+ *
+ * ACTUALIZADO (bugfix/taper-sin-intensidad, 2026-08-10): mismo fix que en
+ * GOLDEN de arriba (`rotateScarceBand`, foto-fill.ts) — mc2..mc4 (base, un
+ * mesociclo de carga con tipos CARGA/IMPACTO/REC reales resueltos por
+ * `resolveWeekPlansByMicrocycle` antes de repartir zonas, no el `null` del
+ * fixture) rotan la plaza de calidad escasa entre Z3(103)/Z4(104)/Z5(105) en
+ * vez de dársela siempre a la misma; mc7 (específico) rota la plaza aeróbica
+ * única de natación/ciclismo entre Z1(101)/Z2(102). mc1/mc5/mc6 (offset par
+ * en su ronda) y toda la carrera quedan exactamente igual.
  */
 const GOLDEN_CORE_ROWS: string[] = [
-  // zone_id = discipline_id*100 + índice de CORE_ZONES (…01=Z1 … …06=Z6).
-  "mc1|1|101=1", "mc1|1|102=1", "mc1|1|104=1",
-  "mc1|2|201=1", "mc1|2|202=1", "mc1|2|204=1",
-  "mc1|3|301=1", "mc1|3|302=2", "mc1|3|304=1",
-  "mc2|1|101=1", "mc2|1|102=1", "mc2|1|104=1",
-  "mc2|2|201=1", "mc2|2|202=1", "mc2|2|204=1",
-  "mc2|3|301=1", "mc2|3|302=2", "mc2|3|304=1",
-  "mc3|1|101=1", "mc3|1|102=1", "mc3|1|104=1",
-  "mc3|2|201=1", "mc3|2|202=1", "mc3|2|204=1",
-  "mc3|3|301=1", "mc3|3|302=2", "mc3|3|304=1",
-  "mc4|1|102=1", "mc4|1|104=1",
-  "mc4|2|202=1", "mc4|2|204=1",
-  "mc4|3|301=1", "mc4|3|302=1", "mc4|3|304=1",
-  "mc5|1|101=1", "mc5|1|102=1", "mc5|1|104=1",
-  "mc5|2|201=1", "mc5|2|202=1", "mc5|2|204=1",
-  "mc5|3|301=1", "mc5|3|302=2", "mc5|3|304=1",
-  "mc6|1|101=1", "mc6|1|102=1", "mc6|1|104=1",
-  "mc6|2|201=1", "mc6|2|202=1", "mc6|2|204=1",
-  "mc6|3|301=1", "mc6|3|302=2", "mc6|3|304=1",
-  "mc7|1|102=1", "mc7|1|104=1",
-  "mc7|2|202=1", "mc7|2|204=1",
-  "mc7|3|301=1", "mc7|3|302=1", "mc7|3|304=1",
+  // zone_id = discipline_id*100 + indice de CORE_ZONES (...01=Z1 ... ...06=Z6).
+  "mc1|1|101=1", "mc1|1|103=1", "mc1|1|104=1",
+  "mc1|2|201=1", "mc1|2|203=1", "mc1|2|204=1",
+  "mc1|3|301=1", "mc1|3|302=1", "mc1|3|303=1", "mc1|3|304=1",
+  "mc2|1|102=1", "mc2|1|103=1", "mc2|1|104=1",
+  "mc2|2|202=1", "mc2|2|203=1", "mc2|2|204=1",
+  "mc2|3|301=1", "mc2|3|302=1", "mc2|3|303=1", "mc2|3|304=1",
+  "mc3|1|101=1", "mc3|1|104=1", "mc3|1|105=1",
+  "mc3|2|201=1", "mc3|2|204=1", "mc3|2|203=1",
+  "mc3|3|301=1", "mc3|3|302=1", "mc3|3|303=1", "mc3|3|304=1",
+  "mc4|1|102=1", "mc4|1|103=1",
+  "mc4|2|202=1", "mc4|2|203=1",
+  "mc4|3|302=1", "mc4|3|303=1", "mc4|3|304=1",
+  "mc5|1|101=1", "mc5|1|104=2",
+  "mc5|2|201=1", "mc5|2|204=1", "mc5|2|203=1",
+  "mc5|3|301=1", "mc5|3|302=1", "mc5|3|304=1", "mc5|3|303=1",
+  "mc6|1|102=1", "mc6|1|104=1", "mc6|1|105=1",
+  "mc6|2|202=1", "mc6|2|204=1", "mc6|2|203=1",
+  "mc6|3|301=1", "mc6|3|302=1", "mc6|3|304=1", "mc6|3|303=1",
+  "mc7|1|101=1", "mc7|1|104=1",
+  "mc7|2|201=1", "mc7|2|204=1",
+  "mc7|3|301=1", "mc7|3|304=2",
 ];
 
 describe("REGRESIÓN Fase 2c — fillFotoGridCore sin intención escribe la MISMA rejilla", () => {
@@ -516,14 +559,25 @@ describe("REGRESIÓN Fase 2c — fillFotoGridCore sin intención escribe la MISM
 // ---------------------------------------------------------------------------
 
 /** Duras (Z4+) de una disciplina en un microciclo, leídas de las filas escritas. */
-function hardRowsFor(rows: FakeRow[], microcycleId: string, disciplineId: number): number {
-  const hardZoneIds = new Set([4, 5, 6].map((zi) => disciplineId * 100 + zi));
+
+/**
+ * Sesiones de CALIDAD (Z3+) de una disciplina en un microciclo.
+ *
+ * Es la medida correcta para el lever `quality_emphasis`, que gobierna
+ * `nQuality` — la BOLSA de calidad—, no la zona concreta en la que aterriza cada
+ * sesión (eso lo decide el % declarado). Contar solo Z4+ mezclaba dos efectos:
+ * desde Fase 3 la sesión que el lever añade puede caer en tempo, y ademas el cap
+ * de duras por agenda es un recurso COMPARTIDO entre disciplinas, así que bajarle
+ * las duras a una le libera sitio a otra — ruido para lo que aquí se mide.
+ */
+function qualityRowsFor(rows: FakeRow[], microcycleId: string, disciplineId: number): number {
+  const qualityZoneIds = new Set([3, 4, 5, 6].map((zi) => disciplineId * 100 + zi));
   return rows
     .filter(
       (r) =>
         r.microcycle_id === microcycleId &&
         r.discipline_id === disciplineId &&
-        hardZoneIds.has(r.zone_id as number),
+        qualityZoneIds.has(r.zone_id as number),
     )
     .reduce((a, r) => a + (r.planned_sessions_count as number), 0);
 }
@@ -553,11 +607,19 @@ describe("Fase 2c — CON intención declarada, fillFotoGridCore SÍ mueve el re
     expect(untouched(rows)).toEqual(untouched(GOLDEN_CORE_ROWS));
 
     // Y en el bloque declarado, la carrera (discipline_id 3) hace MÁS duras.
-    expect(hardRowsFor(upserted, "mc5", 3)).toBe(2);
-    expect(hardRowsFor(upserted, "mc6", 3)).toBe(2);
+    // Se compara CONTRA LA MISMA REJILLA SIN INTENCIÓN, no contra un entero
+    // literal: lo que este test garantiza es el EFECTO del lever (sube, y solo
+    // donde se declaró), no el valor absoluto — que depende del reparto de zona
+    // del fixture y se mueve legítimamente cuando el motor deja de ignorarlo.
+    const { supabase: plainSb, upserted: plain } = makeFakeSupabase(
+      makeCoreFixture("tabla-vacia").tables,
+    );
+    expect((await fillFotoGridCore(plainSb, "P1", "overwrite")).ok).toBe(true);
+    expect(qualityRowsFor(upserted, "mc5", 3)).toBeGreaterThan(qualityRowsFor(plain, "mc5", 3));
+    expect(qualityRowsFor(upserted, "mc6", 3)).toBeGreaterThan(qualityRowsFor(plain, "mc6", 3));
     // Las otras disciplinas del MISMO bloque no se mueven.
-    expect(hardRowsFor(upserted, "mc5", 1)).toBe(1);
-    expect(hardRowsFor(upserted, "mc5", 2)).toBe(1);
+    expect(qualityRowsFor(upserted, "mc5", 1)).toBe(qualityRowsFor(plain, "mc5", 1));
+    expect(qualityRowsFor(upserted, "mc5", 2)).toBe(qualityRowsFor(plain, "mc5", 2));
   });
 
   it("−2 en natación baja sus duras del bloque sin tocar a nadie más", async () => {
@@ -573,9 +635,16 @@ describe("Fase 2c — CON intención declarada, fillFotoGridCore SÍ mueve el re
     ];
     const { supabase, upserted } = makeFakeSupabase(tables);
     expect((await fillFotoGridCore(supabase, "P1", "overwrite")).ok).toBe(true);
-    expect(hardRowsFor(upserted, "mc5", 1)).toBe(0);
-    expect(hardRowsFor(upserted, "mc5", 2)).toBe(1);
-    expect(hardRowsFor(upserted, "mc5", 3)).toBe(1);
+    // Mismo criterio que el test de arriba: el contrato es el EFECTO (la
+    // natación baja, y nadie más se mueve), medido contra la rejilla sin
+    // intención del mismo fixture.
+    const { supabase: plainSb, upserted: plain } = makeFakeSupabase(
+      makeCoreFixture("tabla-vacia").tables,
+    );
+    expect((await fillFotoGridCore(plainSb, "P1", "overwrite")).ok).toBe(true);
+    expect(qualityRowsFor(upserted, "mc5", 1)).toBeLessThan(qualityRowsFor(plain, "mc5", 1));
+    expect(qualityRowsFor(upserted, "mc5", 2)).toBe(qualityRowsFor(plain, "mc5", 2));
+    expect(qualityRowsFor(upserted, "mc5", 3)).toBe(qualityRowsFor(plain, "mc5", 3));
   });
 
   it("una intención de gimnasio no altera la rejilla de zonas (la fuerza no vive aquí)", async () => {
@@ -742,6 +811,38 @@ describe("P0 — fillFotoGridCore ya no borra el trabajo del coach ni el de la I
     expect(survivorIds(tables)).toEqual(["motor-mc1"]); // mc5 sí se regeneró
   });
 
+  it("EL BUG REAL (00d6cfc5) — alcance acotado + semanas SIN calendario previo → capa3_fallida avisa del hueco", async () => {
+    // Mismo escenario que el test anterior ("el alcance del caller no puede
+    // tocar el calendario de las demás"), pero SIN ninguna asignación
+    // preexistente en mc1..mc4/mc6/mc7 (el caso real: un plan recién creado
+    // donde esas semanas JAMÁS tuvieron calendario). "overwrite" reescribe la
+    // rejilla del PLAN ENTERO (foto-fill-core.ts, microIdsToFill sin filtrar
+    // en modo overwrite) mientras el calendario se queda acotado a mc5 — así
+    // que mc1..mc4/mc6/mc7 salen de esta pasada con rejilla nueva (8
+    // sesiones/semana, ver GOLDEN_CORE_ROWS) y CERO asignaciones. Antes de
+    // este fix, ni `ok:false` ni `unresolved` se enteraban: el resultado
+    // seguía siendo `ok:true` sin ningún rastro en plan_warnings.
+    const tables = makeCalendarFixture();
+    tables.workout_assignments = [];
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite", undefined, {
+      calendarMicrocycleIds: ["mc5"],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // mc5 (en alcance) sí se rellenó de verdad.
+    expect(result.assignmentsCreated).toBeGreaterThan(0);
+
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    const capa3 = warnings.find((w) => w.code === "capa3_fallida");
+    expect(capa3).toBeDefined();
+    expect(capa3?.message).toMatch(/semanas? tiene/);
+    // Las 6 semanas fuera de alcance (mc1-4, mc6-7) quedaron con rejilla y sin calendario.
+    expect(capa3?.message).toContain("6 semanas");
+  });
+
   it("idempotencia: dos rellenados seguidos dejan el MISMO calendario, sin duplicar", async () => {
     const tables = makeCalendarFixture();
     const { supabase } = makeFakeSupabase(tables);
@@ -758,5 +859,60 @@ describe("P0 — fillFotoGridCore ya no borra el trabajo del coach ni el de la I
     );
 
     expect(afterSecond.sort()).toEqual(afterFirst.sort());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// NIVEL 4 — Capa 3 FALLIDA: el éxito de la rejilla no puede callar que el
+// calendario de sesiones no se generó (audit/errores-tragados-como-vacio)
+// ---------------------------------------------------------------------------
+//
+// Antes, un `ok: false` de `assignCatalogWorkouts` (o `assignStrengthSessions`,
+// o una excepción cualquiera) vivía dentro de un try/catch NO-FATAL que no
+// dejaba NINGÚN rastro visible, mientras `fillFotoGridCore` seguía
+// devolviendo `ok: true` — el toast de "Rellenar foto" anunciaba éxito
+// ("N semanas · M celdas") aunque el calendario se hubiera quedado
+// exactamente como estaba. Ver también catalogAssignmentFailedWarning en
+// plan-warnings.test.ts (la función pura que compone el mensaje).
+
+describe("Capa 3 fallida — el éxito de Capas 1-2 no puede callar que el calendario no se generó", () => {
+  it("catálogo vacío → assignCatalogWorkouts falla, pero fillFotoGridCore lo avisa en vez de callarlo", async () => {
+    // makeCoreFixture NO siembra `workouts`: el catálogo está vacío a
+    // propósito, así que assignCatalogWorkouts debe devolver
+    // `{ ok: false, error: "Catálogo vacío (sin workouts)." }`.
+    const { tables } = makeCoreFixture("tabla-vacia");
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite");
+
+    // Capas 1-2 (rejilla + horas) siguen siendo un producto válido por sí
+    // solas — esto NO se convierte en un fallo total del rellenado.
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.cells).toBeGreaterThan(0);
+    // Pero Capa 3 (calendario) sí falló — el resultado lo refleja: sin
+    // assignmentsCreated (nunca se llegó a asignar nada).
+    expect(result.assignmentsCreated).toBeUndefined();
+
+    // Y, sobre todo: el fallo NO desapareció. Antes de este fix, esta
+    // aserción fallaba — `plan_warnings` no tenía NADA sobre Capa 3.
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    const capa3 = warnings.find((w) => w.code === "capa3_fallida");
+    expect(capa3).toBeDefined();
+    expect(capa3!.message).toContain("Catálogo vacío");
+    expect(capa3!.message).toMatch(/rejilla.*horas.*SÍ se guardaron/i);
+  });
+
+  it("catálogo con contenido → SIN aviso capa3_fallida (no genera ruido cuando todo fue bien)", async () => {
+    const tables = makeCalendarFixture();
+    const { supabase } = makeFakeSupabase(tables);
+
+    const result = await fillFotoGridCore(supabase, "P1", "overwrite");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.assignmentsCreated).toBeGreaterThan(0);
+    const warnings = (tables.plan_warnings ?? []) as Array<{ code: string; message: string }>;
+    expect(warnings.find((w) => w.code === "capa3_fallida")).toBeUndefined();
   });
 });

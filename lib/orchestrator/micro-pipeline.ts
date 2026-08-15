@@ -482,7 +482,7 @@ export async function runMicroPipeline(
   const escalationThreshold = input.escalation_threshold ?? 60
   const tssRatio = targetTss > 0 ? 1 : 0 // used for scoring in escalation
 
-  const { object: llmResult, meta: llmMeta, ai_meta: llmAiMeta } = await callOrchestrateLLM({
+  const { object: llmResult, ai_meta: llmAiMeta } = await callOrchestrateLLM({
     task: "week_generation",
     schema: MicroPlanSchema,
     systemPrompt: buildSystemPrompt(methodology.code, microcycleType),

@@ -12,7 +12,8 @@ import {
 // ---------------------------------------------------------------------------
 
 function baseInput(
-  methodology_code: MethodologyCode,
+  /** `null` = plan sin metodología (modo, no error) — ver el último describe. */
+  methodology_code: MethodologyCode | null,
   phase_code: PhaseCode,
   overrides: Partial<WeekPlanInput> = {},
 ): WeekPlanInput {
@@ -830,5 +831,56 @@ describe("planWeekStructure — remap de zonas a zone_targets", () => {
     // No debe haber Z6 ni Z7; el antiguo vo2max/Z6 debe haber bajado a Z5.
     expect(output.slots.some((s) => s.primary_zone === "Z6")).toBe(false);
     expect(output.slots.some((s) => s.primary_zone === "Z7")).toBe(false);
+  });
+});
+
+/**
+ * SIN METODOLOGÍA (spec docs/specs/intencion-mesociclo/fase3-reparto-por-bloque.md
+ * §5(d)): `methodology_code: null` es un MODO, no un error ni un hueco que se
+ * rellena con una escuela cualquiera. La semana sale igual — el planner necesita
+ * una forma para colocar los días — pero lo que sale es un ANDAMIO declarado, y
+ * el resumen no puede afirmar una doctrina que el plan no tiene.
+ *
+ * Antes de esto, los dos caminos de IA se contradecían: la ruta devolvía 400 y
+ * `tools.ts` plantaba `polarized_80_20` en silencio. La segunda es la que este
+ * test cierra: si alguien vuelve a colar una metodología por defecto aquí, el
+ * resumen dejará de decir "sin metodología" y este test se pondrá rojo.
+ */
+describe("planWeekStructure — sin metodología: andamio declarado, nunca una escuela fingida", () => {
+  it("produce una semana real (la generación no se bloquea por no tener metodología)", () => {
+    const output = planWeekStructure(baseInput(null, "base"));
+    expect(output.slots.filter((s) => s.session_type !== "rest").length).toBeGreaterThan(0);
+  });
+
+  it("lo DICE: hay una nota que nombra el andamio y avisa de que no hay juez", () => {
+    const output = planWeekStructure(baseInput(null, "base"));
+    expect(output.notes.some((n) => /sin metodolog/i.test(n))).toBe(true);
+    expect(output.notes.some((n) => /andamio/i.test(n))).toBe(true);
+  });
+
+  it("el resumen NO se atribuye a ninguna escuela (ni a la que da la forma)", () => {
+    const output = planWeekStructure(baseInput(null, "base"));
+    expect(output.methodology_summary).toMatch(/sin metodolog/i);
+    // El andamio interno es piramidal; el resumen no puede venderlo como tal.
+    expect(output.methodology_summary).not.toMatch(/piramidal/i);
+    expect(output.methodology_summary).not.toMatch(/polarizado|80\/20/i);
+  });
+
+  it("una semana sin días disponibles también sale sin doctrina atribuida", () => {
+    const output = planWeekStructure(
+      baseInput(null, "base", { available_days: [], occupied_days: [1, 2, 3, 4, 5, 6, 7] }),
+    );
+    expect(output.slots).toHaveLength(0);
+    expect(output.methodology_summary).toMatch(/sin metodolog/i);
+  });
+
+  it("un código DESCONOCIDO sigue siendo otra cosa: cae al patrón por defecto y lo dice como fallback", () => {
+    const output = planWeekStructure(
+      baseInput("no_existe" as MethodologyCode, "base"),
+    );
+    expect(output.notes.some((n) => /sin patrón en el planner/i.test(n))).toBe(true);
+    // No es "sin metodología": el plan SÍ declara una, solo que el planner no
+    // la conoce. El resumen sigue siendo el del patrón que se usó.
+    expect(output.methodology_summary).not.toMatch(/sin metodolog/i);
   });
 });

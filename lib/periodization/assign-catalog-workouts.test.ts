@@ -15,6 +15,7 @@ import {
 import { resolveLongSessionDuration } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
+import { parseRestrictions, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 
 describe("assignDays (reparto de días del scheduler — donde vivía el P0 it11)", () => {
   const schedule = [
@@ -72,6 +73,88 @@ describe("assignDays (reparto de días del scheduler — donde vivía el P0 it11
     const s = [{ discipline: "ciclismo", zone: "Z4" }];
     expect(assignDays(schedule, s, ALL)).toEqual(assignDays(schedule, s, ALL));
   });
+
+  // ───────────────────────────────────────────────────────────────────────
+  // EL DESBORDE YA NO ROMPE LAS REGLAS EN SILENCIO
+  //
+  // Cuando `scheduleWeek` se NIEGA a colocar una sesión (dura sin hueco,
+  // nado sin día de piscina) la sesión llega aquí sin día. Antes el reparto
+  // era una rotación ciega que no miraba tope, ni días duros, ni días
+  // permitidos — la regla se declaraba arriba y se rompía abajo. Estos
+  // tests fijan que el desborde elige el mejor día LEGAL.
+  // ───────────────────────────────────────────────────────────────────────
+
+  it("el desborde NO junta dos duras el mismo día si queda un día libre", () => {
+    // El scheduler colocó UNA dura de carrera el martes y se negó con la
+    // segunda; hay días libres de sobra. Antes caía en el primer día de la
+    // rotación (lunes) sin mirar nada; ahora debe evitar el día que ya tiene
+    // una dura y separarse de ella.
+    const sched = [{ day: 2, sessions: [{ discipline: "carrera", zone: "Z4" }] }];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "carrera", zone: "Z4" },
+        { discipline: "ciclismo", zone: "Z5" },
+      ],
+      ALL,
+    );
+    // La primera consume el día del scheduler; la segunda (dura) NO puede
+    // caer en ese mismo día.
+    expect(days[0]).toBe(2);
+    expect(days[1]).not.toBe(2);
+  });
+
+  it("el desborde respeta el tope de sesiones por día mientras quede hueco", () => {
+    // Lunes y martes ya llenos (2 sesiones cada uno); miércoles libre.
+    const sched = [
+      { day: 1, sessions: [{ discipline: "natacion", zone: "Z1" }, { discipline: "ciclismo", zone: "Z1" }] },
+      { day: 2, sessions: [{ discipline: "carrera", zone: "Z1" }, { discipline: "natacion", zone: "Z2" }] },
+    ];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "natacion", zone: "Z1" },
+        { discipline: "ciclismo", zone: "Z1" },
+        { discipline: "carrera", zone: "Z1" },
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "carrera", zone: "Z3" }, // ← esta desborda
+      ],
+      [1, 2, 3],
+      { maxSessionsPerDay: 2 },
+    );
+    expect(days[4]).toBe(3); // al día con hueco, no encima de uno lleno
+  });
+
+  it("el desborde respeta los días permitidos de la sesión (días de piscina)", () => {
+    // Nado con piscina SOLO lunes y miércoles. El scheduler colocó dos y se
+    // negó con la tercera: el desborde no puede mandarla a un día sin
+    // piscina. Antes sí lo hacía, y sin decir nada.
+    const sched = [
+      { day: 1, sessions: [{ discipline: "natacion", zone: "Z2" }] },
+      { day: 3, sessions: [{ discipline: "natacion", zone: "Z2" }] },
+    ];
+    const days = assignDays(
+      sched,
+      [
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "natacion", zone: "Z2" },
+        { discipline: "natacion", zone: "Z2" },
+      ],
+      [1, 2, 3, 4, 5],
+      { allowedDaysBySession: [[1, 3], [1, 3], [1, 3]] },
+    );
+    expect([1, 3]).toContain(days[2]);
+  });
+
+  it("sigue sin dejar NINGUNA sesión sin día (una fila necesita fecha)", () => {
+    const days = assignDays(
+      [],
+      Array.from({ length: 5 }, () => ({ discipline: "carrera", zone: "Z4" })),
+      [1, 2],
+    );
+    expect(days).toHaveLength(5);
+    for (const d of days) expect([1, 2]).toContain(d);
+  });
 });
 
 describe("buildLongTargetIndex / resolveLongDurationOverride (helpers puros del wiring it13)", () => {
@@ -127,6 +210,8 @@ interface FakeAssignmentRow {
   custom_description: string | null;
   /** Obj6 completo — ausente del todo (no solo `undefined`) cuando el insert cayó al fallback defensivo sin la columna. */
   generated_status?: "pending" | null;
+  /** El motor SIEMPRE la escribe `false` — ausente del todo cuando cae al fallback defensivo (mismo criterio que `generated_status`). */
+  is_manual_override?: boolean;
 }
 
 /** Chain fluent mínima: cualquier método pass-through devuelve la misma chain;
@@ -219,6 +304,8 @@ type FakeExistingAssignment = {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   generated_status?: "pending" | "accepted" | "rejected" | null;
+  /** Señal PRIMARIA de propiedad (migración 20260810110000_workout_assignments_manual_override.sql). */
+  is_manual_override?: boolean;
   /** El fake filtra por él, igual que el `.eq("status","planned")` real. */
   status: "planned" | "completed" | "skipped";
 };
@@ -232,10 +319,14 @@ interface FakeSupabaseOptions {
    */
   includeZ3Gap?: boolean;
   /**
-   * Obj6 completo: simula que `workout_assignments.generated_status` NO
-   * existe todavía en BD — tanto el SELECT de propiedad como el INSERT
-   * devuelven 42703 al mencionar la columna, para ejercitar los dos
-   * reintentos defensivos de `assignCatalogWorkouts`.
+   * Obj6 completo (ampliado para is_manual_override, migración
+   * 20260810110000_workout_assignments_manual_override.sql): simula que
+   * `workout_assignments.generated_status` (Y `is_manual_override`, mismo
+   * reintento combinado en el código real) NO existen todavía en BD — tanto
+   * el SELECT de propiedad como el INSERT devuelven 42703 al mencionar
+   * `generated_status`, para ejercitar los dos reintentos defensivos de
+   * `assignCatalogWorkouts`. El nombre del flag se conserva (no se renombra)
+   * para no ensanchar el diff de los tests existentes.
    */
   forceMissingGeneratedStatusColumn?: boolean;
   /** Asignaciones planificadas ya presentes en los microciclos del alcance. */
@@ -484,7 +575,7 @@ describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
     for (const r of normalRows) expect(r.generated_status).toBeNull();
   });
 
-  it("DEFENSIVO: columna generated_status ausente (42703) — reintenta el insert sin el campo, la generación no se rompe", async () => {
+  it("DEFENSIVO: columna generated_status ausente (42703) — reintenta el insert sin el campo (Y sin is_manual_override, mismo reintento), la generación no se rompe", async () => {
     const { supabase, insertedRows } = makeFakeSupabase({
       includeZ3Gap: true,
       forceMissingGeneratedStatusColumn: true,
@@ -494,10 +585,14 @@ describe("assignCatalogWorkouts — generated_status (Obj6 completo)", () => {
 
     expect(result.ok).toBe(true);
     expect(insertedRows.length).toBeGreaterThan(0);
-    // El fallback quitó el campo POR COMPLETO (no solo lo dejó null/undefined)
-    // — el insert queda indistinguible del comportamiento previo a Obj6.
+    // El fallback quitó AMBOS campos POR COMPLETO (no solo los dejó
+    // null/undefined) — el insert queda indistinguible del comportamiento
+    // previo a Obj6 y a la migración de is_manual_override.
     for (const r of insertedRows) {
       expect(Object.prototype.hasOwnProperty.call(r, "generated_status")).toBe(
+        false,
+      );
+      expect(Object.prototype.hasOwnProperty.call(r, "is_manual_override")).toBe(
         false,
       );
     }
@@ -548,6 +643,7 @@ function existingAssignment(
     override_warmup_session_id: null,
     override_cooldown_session_id: null,
     generated_status: null,
+    is_manual_override: false,
     status: "planned",
     ...overrides,
   };
@@ -591,6 +687,7 @@ describe("isEngineSeededAssignment — de quién es cada asignación (predicado 
     ["generado que el coach YA validó", { generated_status: "accepted" as const }],
     ["generado que el coach rechazó", { generated_status: "rejected" as const }],
     ["entreno de catálogo puesto a mano (sin carga del motor)", { planned_tss: null }],
+    ["marcado a mano por el coach (is_manual_override=true)", { is_manual_override: true }],
   ])("NO es del motor: %s", (_label, patch) => {
     expect(isEngineSeededAssignment(engineSeededAssignment({ id: "a", ...patch }))).toBe(false);
   });
@@ -599,6 +696,23 @@ describe("isEngineSeededAssignment — de quién es cada asignación (predicado 
     const { generated_status: _omit, ...withoutColumn } = engineSeededAssignment({ id: "a" });
     void _omit;
     expect(isEngineSeededAssignment(withoutColumn)).toBe(true);
+  });
+
+  it("columna is_manual_override AUSENTE (migración sin aplicar) = sin información, cae a las condiciones heredadas", () => {
+    const { is_manual_override: _omit, ...withoutColumn } = engineSeededAssignment({ id: "a" });
+    void _omit;
+    expect(isEngineSeededAssignment(withoutColumn)).toBe(true);
+  });
+
+  it("SÍ protege SIN ninguna otra marca: shape 100% motor (workout_id + planned_tss, nada más) con is_manual_override=true — el caso de orchestrate_micro_commit tras el parche", () => {
+    // Antes de is_manual_override esta fila era indistinguible del motor
+    // (§ LÍMITE HISTÓRICO del docblock de isEngineSeededAssignment): mismo
+    // workout_id, misma carga, sin session_id/scheduled_time/overrides/texto
+    // humano/generated_status que la delataran. is_manual_override=true es
+    // la ÚNICA razón de que ahora quede protegida.
+    expect(
+      isEngineSeededAssignment(engineSeededAssignment({ id: "a", is_manual_override: true })),
+    ).toBe(false);
   });
 });
 
@@ -615,6 +729,25 @@ describe("assignCatalogWorkouts — (a) el trabajo de la IA sobrevive al rellena
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(deletedIds).not.toContain("ia-1");
+    expect(result.preserved).toBe(1);
+    expect(result.deleted).toBe(0);
+  });
+
+  it("una propuesta de IA comprometida vía orchestrate_micro_commit (el coach la ACEPTÓ en el asistente) NO se borra — shape indistinguible del motor salvo is_manual_override", async () => {
+    // orchestrate_micro_commit (supabase/migrations/20260810110100_patch_
+    // micro_commit_manual_override.sql) escribe EXACTAMENTE
+    // {microcycle_id, scheduled_date, workout_id, planned_tss, status,
+    // is_manual_override:true} -- antes del parche, sin la última columna,
+    // esta fila era el caso (b) del § LÍMITE HISTÓRICO (docblock de
+    // isEngineSeededAssignment): indistinguible del motor byte a byte.
+    const aiCommitted = engineSeededAssignment({ id: "ia-micro-commit", is_manual_override: true });
+    const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [aiCommitted] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(deletedIds).not.toContain("ia-micro-commit");
     expect(result.preserved).toBe(1);
     expect(result.deleted).toBe(0);
   });
@@ -707,17 +840,28 @@ describe("assignCatalogWorkouts — (c) una movida de día sobrevive", () => {
     expect(result.ok && result.preserved).toBe(1);
   });
 
-  it("LÍMITE CONOCIDO: mover una fila que el motor sembró NO la protege — es indistinguible de una sin mover", async () => {
-    // Documentado a propósito (ver isEngineSeededAssignment): sin una columna
-    // de PROCEDENCIA, una fila del motor arrastrada a otro día sigue teniendo
-    // exactamente las mismas columnas que una que nadie tocó. Este test fija
-    // el límite para que no se descubra en producción.
-    const engineMoved = engineSeededAssignment({ id: "motor-movida", scheduled_date: "2026-01-11" });
+  it("YA NO es un límite conocido: mover una fila que el motor sembró SÍ la protege — moveAssignment marca is_manual_override=true", async () => {
+    // Hasta la migración 20260810110000_workout_assignments_manual_override.sql
+    // este test se llamaba "LÍMITE CONOCIDO" y fijaba a propósito que una fila
+    // del motor arrastrada a otro día seguía teniendo exactamente las mismas
+    // columnas que una que nadie tocó (sin columna de PROCEDENCIA, drag&drop
+    // solo hacía UPDATE de scheduled_date/microcycle_id — ver el § LÍMITE
+    // HISTÓRICO del docblock de isEngineSeededAssignment). moveAssignment
+    // (app/(app)/periodization/actions.ts) ahora marca is_manual_override=true
+    // al mover, así que la fila SIEMPRE llega aquí ya protegida — el gemelo de
+    // sabotaje de este test (que la fila SIN mover sí se borra) sigue vivo en
+    // el describe "(d) regenerar SÍ rehace lo que el motor sembró".
+    const engineMoved = engineSeededAssignment({
+      id: "motor-movida",
+      scheduled_date: "2026-01-11",
+      is_manual_override: true,
+    });
     const { supabase, deletedIds } = makeFakeSupabase({ existingAssignments: [engineMoved] });
 
-    await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
 
-    expect(deletedIds).toEqual(["motor-movida"]);
+    expect(deletedIds).toEqual([]);
+    expect(result.ok && result.preserved).toBe(1);
   });
 });
 
@@ -842,7 +986,25 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       created: 0,
       generated: 0,
       unresolved: 0,
+      // F1 · LESIÓN: restrictedExcludedCount/restrictedZoneCappedCount/
+      // restrictedZoneCapGapCount — campos nuevos de AssignResult, también
+      // en 0 en la salida temprana de alcance vacío (no se procesó ninguna
+      // sesión, y este test no pasa `constraints` de todos modos).
+      restrictedExcludedCount: 0,
+      restrictedZoneCappedCount: 0,
+      restrictedZoneCapGapCount: 0,
       schedWarningWeeks: 0,
+      // Auditoría del reparto FINAL (dos duras el mismo día, tope por día,
+      // días de piscina): campo nuevo de AssignResult, en 0 en la salida
+      // temprana de alcance vacío — no se repartió ninguna sesión.
+      placementBreaches: {
+        twoHardSameDay: 0,
+        overCapacity: 0,
+        strengthWithHard: 0,
+        sameSystemTooClose: 0,
+        outsideAllowedDays: 0,
+        details: [],
+      },
       deleted: 0,
       preserved: 0,
       skippedOccupied: 0,
@@ -2299,5 +2461,234 @@ describe("assignCatalogWorkouts — (f) la política de peldaño la decide la SE
 
     const soloUltimas = entera.insertedRows.filter((r) => ultimasTres.includes(r.microcycle_id));
     expect(mitad.insertedRows).toEqual(soloUltimas);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F1 · LESIÓN — EngineConstraints llega al motor (assignCatalogWorkouts)
+// ---------------------------------------------------------------------------
+//
+// Fixture PROPIO (no el `makeFakeSupabase` de cabecera): DOS disciplinas —
+// carrera, con Z2 Y Z4 en la rejilla (para poder excluirla/toparla), y
+// ciclismo, con Z2 (debe sobrevivir INTACTO) — así los tests prueban que la
+// restricción es SELECTIVA (una disciplina, un tope), no un apagón general.
+
+const DISC_CARRERA_R = 3;
+const DISC_CICLISMO_R = 2;
+const ZONE_Z2_R = 220;
+const ZONE_Z4_R = 240;
+const LEVEL_ID_R = 600;
+const WORKOUT_CARRERA_Z2 = 701;
+const WORKOUT_CARRERA_Z4 = 702;
+const WORKOUT_CICLISMO_Z2 = 703;
+const PERIO_ID_R = "90000000-0000-4000-8000-000000000001";
+const ATHLETE_ID_R = "90000000-0000-4000-8000-000000000002";
+const MESO_ID_R = "90000000-0000-4000-8000-000000000003";
+const MICRO_ID_R = "90000000-0000-4000-8000-000000000004";
+const PHASE_ID_R = 9;
+
+function makeRestrictionFakeSupabase(): {
+  supabase: SupabaseLike;
+  insertedRows: FakeAssignmentRow[];
+} {
+  const insertedRows: FakeAssignmentRow[] = [];
+  const supabase: SupabaseLike = {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    from(table: string): any {
+      switch (table) {
+        case "disciplines":
+          return makeChain({
+            data: [
+              { id: DISC_CARRERA_R, code: "carrera" },
+              { id: DISC_CICLISMO_R, code: "ciclismo" },
+            ],
+            error: null,
+          });
+        case "zones":
+          return makeChain({ data: [{ id: ZONE_Z2_R, code: "Z2" }, { id: ZONE_Z4_R, code: "Z4" }], error: null });
+        case "athlete_levels":
+          return makeChain({ data: [{ id: LEVEL_ID_R, n: 6 }], error: null });
+        case "objectives":
+          return makeChain({ data: [], error: null });
+        case "periodization_day_preferences":
+          return makeChain({ data: [], error: null });
+        case "periodizations":
+          return makeChain({ data: { athlete_id: ATHLETE_ID_R }, error: null });
+        case "athletes":
+          return makeChain({ data: { available_days: [1, 2, 3, 4, 5, 6, 7] }, error: null });
+        case "workouts":
+          return makeChain({
+            data: [
+              {
+                id: WORKOUT_CARRERA_Z2,
+                workout_blocks: { discipline_id: DISC_CARRERA_R, zone_id: ZONE_Z2_R, objective_id: 1, level_id: LEVEL_ID_R, estimated_tss: 40 },
+              },
+              {
+                id: WORKOUT_CARRERA_Z4,
+                workout_blocks: { discipline_id: DISC_CARRERA_R, zone_id: ZONE_Z4_R, objective_id: 1, level_id: LEVEL_ID_R, estimated_tss: 70 },
+              },
+              {
+                id: WORKOUT_CICLISMO_Z2,
+                workout_blocks: { discipline_id: DISC_CICLISMO_R, zone_id: ZONE_Z2_R, objective_id: 1, level_id: LEVEL_ID_R, estimated_tss: 50 },
+              },
+            ],
+            error: null,
+          });
+        case "mesocycles":
+          return makeChain({ data: [{ id: MESO_ID_R, phase_id: PHASE_ID_R }], error: null });
+        case "training_phases":
+          return makeChain({ data: [{ id: PHASE_ID_R, code: "especifico" }], error: null });
+        case "microcycles":
+          return makeChain({
+            data: [{ id: MICRO_ID_R, week_start: "2026-01-05", microcycle_type: "CARGA", mesocycle_id: MESO_ID_R, target_tss: 300 }],
+            error: null,
+          });
+        case "microcycle_zone_distribution":
+          return makeFilteredChain([
+            { microcycle_id: MICRO_ID_R, zone_id: ZONE_Z2_R, discipline_id: DISC_CARRERA_R, planned_sessions_count: 1 },
+            { microcycle_id: MICRO_ID_R, zone_id: ZONE_Z4_R, discipline_id: DISC_CARRERA_R, planned_sessions_count: 1 },
+            { microcycle_id: MICRO_ID_R, zone_id: ZONE_Z2_R, discipline_id: DISC_CICLISMO_R, planned_sessions_count: 1 },
+          ]);
+        case "microcycle_plan_volume":
+          return makeFilteredChain([
+            { microcycle_id: MICRO_ID_R, discipline_id: DISC_CARRERA_R, planned_duration_s: 5 * 3600, planned_sessions_count: 2 },
+            { microcycle_id: MICRO_ID_R, discipline_id: DISC_CICLISMO_R, planned_duration_s: 3 * 3600, planned_sessions_count: 1 },
+          ]);
+        case "workout_assignments":
+          return {
+            select: () => makeFilteredChain([]),
+            delete: () => {
+              const chain: Record<string, unknown> = {};
+              chain.in = () => makeChain({ error: null });
+              chain.eq = () => chain;
+              chain.then = (resolve: (v: unknown) => void) => Promise.resolve({ error: null }).then(resolve);
+              return chain;
+            },
+            insert: (rows: FakeAssignmentRow[]) => {
+              insertedRows.push(...rows);
+              return Promise.resolve({ error: null });
+            },
+          };
+        default:
+          throw new Error(`fake supabase (F1 restricciones): tabla no esperada en este test: "${table}"`);
+      }
+    },
+  };
+  return { supabase, insertedRows };
+}
+
+/** Lesión mínima válida — solo lo que `parseRestrictions` necesita. */
+function fakeInjuryR(overrides: Partial<AthleteInjuryRow> & { restrictions: string[] }): AthleteInjuryRow {
+  return {
+    id: "inj-r1",
+    athlete_id: ATHLETE_ID_R,
+    body_zone: "rodilla",
+    side: null,
+    status: "activa",
+    severity: null,
+    title: "Lesión de prueba",
+    notes: null,
+    started_on: "2026-01-01",
+    resolved_on: null,
+    source: "coach",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("assignCatalogWorkouts — F1 · EngineConstraints llega al motor (lesión)", () => {
+  it("sin restricciones (constraints ausente vs. EngineConstraints VACÍO): resultado IDÉNTICO — un atleta sano no debe notar que F1 existe", async () => {
+    const a = makeRestrictionFakeSupabase();
+    const resultSinOpcion = await assignCatalogWorkouts(a.supabase, PERIO_ID_R, 6);
+
+    const b = makeRestrictionFakeSupabase();
+    const resultConVacio = await assignCatalogWorkouts(b.supabase, PERIO_ID_R, 6, undefined, {
+      constraints: parseRestrictions([], null),
+    });
+
+    expect(resultSinOpcion.ok).toBe(true);
+    expect(resultConVacio.ok).toBe(true);
+    expect(resultConVacio).toEqual(resultSinOpcion);
+    expect(a.insertedRows).toHaveLength(3); // carrera Z2 + Z4 + ciclismo Z2
+    expect(b.insertedRows).toEqual(a.insertedRows);
+  });
+
+  it("disciplina EXCLUIDA (sin:carrera): el plan NO trae sesiones de carrera; ciclismo sigue intacto", async () => {
+    const constraints = parseRestrictions([fakeInjuryR({ restrictions: ["sin:carrera"] })], null);
+    const { supabase, insertedRows } = makeRestrictionFakeSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID_R, 6, undefined, { constraints });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CARRERA_Z2 || r.workout_id === WORKOUT_CARRERA_Z4)).toBe(false);
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CICLISMO_Z2)).toBe(true);
+    // Hueco DELIBERADO — nunca cuenta como "unresolved" (eso mentiría sobre
+    // la causa: no es que el catálogo no tuviera nada para esa coordenada).
+    expect(result.restrictedExcludedCount).toBe(2);
+    expect(result.unresolved).toBe(0);
+    expect(result.generated).toBe(0);
+  });
+
+  it("tope de zona (tope_zona:carrera:Z2): NINGÚN contenido de carrera se sirve por encima de Z2", async () => {
+    const constraints = parseRestrictions([fakeInjuryR({ restrictions: ["tope_zona:carrera:Z2"] })], null);
+    const { supabase, insertedRows } = makeRestrictionFakeSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID_R, 6, undefined, { constraints });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // La sesión que pedía Z4 se sirvió con el workout de Z2 — nunca con el de Z4.
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CARRERA_Z4)).toBe(false);
+    const carreraRows = insertedRows.filter((r) => r.workout_id === WORKOUT_CARRERA_Z2);
+    expect(carreraRows).toHaveLength(2); // la que pedía Z2 + la que pedía Z4, ambas serv. Z2
+    // Marcada con el marcador de RESTRICCIÓN (no el de contenido_generado: la
+    // causa es la ficha del atleta, no un hueco de catálogo).
+    const adjusted = insertedRows.filter((r) =>
+      r.custom_description?.startsWith("⚙ AJUSTADO (ficha del atleta):"),
+    );
+    expect(adjusted).toHaveLength(1);
+    expect(adjusted[0]!.workout_id).toBe(WORKOUT_CARRERA_Z2);
+    expect(adjusted[0]!.generated_status).toBe("pending"); // entra en la cola "Por validar"
+    expect(result.restrictedZoneCappedCount).toBe(1);
+    expect(result.restrictedZoneCapGapCount).toBe(0);
+    expect(result.generated).toBe(0); // NUNCA se confunde con contenido_generado (hueco de catálogo)
+    // Ciclismo, ajeno a la restricción, sigue intacto.
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CICLISMO_Z2)).toBe(true);
+  });
+
+  it("tope de zona sin NINGÚN contenido ni al tope: hueco marcado, NUNCA inventa por encima", async () => {
+    // Tope en Z1: ni el workout de Z2 ni el de Z4 (los dos únicos de carrera
+    // del fixture) caben — ninguna sesión de carrera debe resolverse.
+    const constraints = parseRestrictions([fakeInjuryR({ restrictions: ["tope_zona:carrera:Z1"] })], null);
+    const { supabase, insertedRows } = makeRestrictionFakeSupabase();
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID_R, 6, undefined, { constraints });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CARRERA_Z2 || r.workout_id === WORKOUT_CARRERA_Z4)).toBe(false);
+    expect(result.restrictedZoneCapGapCount).toBe(2); // Z2 pedida y Z4 pedida, ninguna resoluble al tope
+    expect(result.restrictedZoneCappedCount).toBe(0);
+    expect(result.unresolved).toBe(0); // la causa es la restricción, no un catálogo pobre
+    expect(insertedRows.some((r) => r.workout_id === WORKOUT_CICLISMO_Z2)).toBe(true);
+  });
+
+  it("isEngineSeededAssignment reconoce las filas AJUSTADAS por restricción como del motor (regenerables)", () => {
+    expect(
+      isEngineSeededAssignment({
+        workout_id: WORKOUT_CARRERA_Z2,
+        session_id: null,
+        scheduled_time: null,
+        custom_description:
+          "⚙ AJUSTADO (ficha del atleta): pedía Z4 y se sirvió Z2 — tope de zona de la ficha del atleta, pendiente de validación del coach",
+        planned_tss: 100,
+        generated_status: "pending",
+        override_warmup_session_id: null,
+        override_cooldown_session_id: null,
+        is_manual_override: false,
+      }),
+    ).toBe(true);
   });
 });

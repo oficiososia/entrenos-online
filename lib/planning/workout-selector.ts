@@ -45,8 +45,20 @@ export interface WorkoutSelectorInput {
    * planifique como fase base.
    */
   phase: MotorPhase
-  methodologyId: string
-  methodologyCode: string   // para planWeekStructure
+  /**
+   * `null` = el plan no tiene metodología. Hoy este motor no lee el id (la
+   * doctrina entra por `zoneTargets` y `methodologyCode`), pero el tipo dice la
+   * verdad: antes los llamadores tenían que inventarse un `"none"` para
+   * satisfacer un `string` que nadie usaba.
+   */
+  methodologyId: string | null
+  /**
+   * Código de la metodología para planWeekStructure, o `null` cuando el plan no
+   * tiene ninguna. NO lo rellenes con una metodología cualquiera: un plan sin
+   * escuela planificado como polarizado es una mentira que no deja rastro
+   * (spec fase3 §5.1). Sin metodología el planner usa un andamio y lo dice.
+   */
+  methodologyCode: string | null
   availableDays: number[]
   weeklyHours: number
   zoneTargets: MicrocycleZoneTargetRow[]
@@ -217,8 +229,16 @@ export async function selectWorkoutsForMicrocycle(
   // ── 3. planWeekStructure ───────────────────────────────────────────────────
   // Mapear phase a PhaseCode (week-planner solo acepta base/build/peak/race)
   const phaseCode = mapToWeekPlannerPhase(input.phase)
+  // Sin metodología NO se sustituye por otra: se propaga el null y el planner
+  // arma la semana sobre un andamio declarado. Se anota aquí además de en las
+  // `notes` del planner porque estos warnings son los que llegan al chat y a la
+  // telemetría del llamador — que el plan no tiene juez tiene que verse desde
+  // fuera, no solo dentro del planner.
+  if (input.methodologyCode == null) {
+    warnings.push("sin_metodologia:semana_sin_juez")
+  }
   const weekPlan = planWeekStructure({
-    methodology_code: input.methodologyCode as MethodologyCode,
+    methodology_code: (input.methodologyCode ?? null) as MethodologyCode | null,
     phase_code: phaseCode,
     target_tss: null,
     tss_min: 0,

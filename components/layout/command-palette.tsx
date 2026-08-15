@@ -35,6 +35,7 @@ import {
   type GlobalSearchItem,
   type GlobalSearchResults,
 } from "@/lib/search/global-search";
+import { submitLogoutForm } from "@/lib/auth/logout-form";
 
 /**
  * Custom event used by sibling components (e.g. the header search button) to
@@ -191,16 +192,6 @@ export default function CommandPalette() {
     [closePalette],
   );
 
-  // TODO(logout-dedup): duplicado en user-menu.tsx, sidebar-user.tsx y
-  // account-card.tsx. Extraer a `lib/auth/logout-form.ts` o un hook.
-  const handleLogout = React.useCallback(() => {
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/logout";
-    document.body.appendChild(form);
-    form.submit();
-  }, []);
-
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length > 0;
   const searchActive = trimmedQuery.length >= GLOBAL_SEARCH_MIN_QUERY_LENGTH;
@@ -233,7 +224,7 @@ export default function CommandPalette() {
       icon: CalendarRange,
       run: () => router.push(newPeriodizationHref),
     },
-    { label: "Cerrar sesión", icon: LogOut, run: handleLogout },
+    { label: "Cerrar sesión", icon: LogOut, run: submitLogoutForm },
   ];
   const visibleActions = hasQuery
     ? quickActions.filter((item) => matchesQuery(item.label, trimmedQuery))

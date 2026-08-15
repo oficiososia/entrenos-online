@@ -12,6 +12,7 @@ import {
   Flame,
   Loader2,
   Pencil,
+  Play,
   Plus,
   Snowflake,
   Target,
@@ -25,6 +26,11 @@ import {
 } from "@/lib/export/trainingpeaks";
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { AUTO_RAMP_SOURCE } from "@/lib/workouts/warmup-ramp";
+import {
+  resolveScaledWarmupSegments,
+  scalingConfigForDiscipline,
+} from "@/lib/library/warmup-cooldown-resolver";
 import {
   brickLabel,
   disciplinesPresent,
@@ -139,6 +145,135 @@ function isZoneCode(s: string | undefined): s is ZoneCode {
     s === "Z7" ||
     s === "Z8"
   );
+}
+
+/**
+ * Versión "para mostrar" de los segmentos EFECTIVOS de una asignación: el
+ * calentamiento escalado al tamaño REAL del principal de ESTA sesión
+ * concreta (`lib/library/warmup-cooldown-resolver.ts`, cableado 2026-08-11 —
+ * antes tenía 27 tests y ningún caller). No toca `session_segments` en BD, solo
+ * lo que `SessionBody`/`SessionHeaderBadges` pintan — mismo principio que la
+ * propia librería ("se escala lo que se SIRVE, no lo que hay en BD").
+ *
+ * `mainAmount` sale de la SUMA de los segmentos `main` de ESTA sesión: su
+ * propio `duration_seconds`/`volume_meters` (ya resuelto, más preciso que el
+ * objetivo del bloque — una asignación ya sabe lo que REALMENTE va a nadar/
+ * rodar el atleta) y, si el segmento no lo trae (algunos segmentos que
+ * referencian un `workout` no duplican la dosis a nivel de fila — vive en
+ * `workout.structure`, sin resolver aquí), cae al objetivo del BLOQUE de ese
+ * workout (`target_duration_seconds`/`target_volume_meters`) — misma idea de
+ * "mide primero, declarado después" que `catalog-volume.ts` en la
+ * biblioteca, adaptada a los campos que hay disponibles en una asignación.
+ * Filtra por unidad (`segmentMeasure`) para no sumar segundos de un tramo de
+ * carrera con metros de uno de natación si algún día hay un brick mixto.
+ *
+ * Vuelta a la calma: NO se escala (mismo motivo que en la biblioteca — sin
+ * ratio propio calibrado para cooldown, ver comentario en
+ * `app/(app)/library/blocks/[blockId]/page.tsx`).
+ *
+ * Solo reescribe segmentos SIN `workout` (texto suelto en
+ * `custom_description` — el caso real de hoy para toda pieza de
+ * calentamiento sembrada); un segmento que referencia un `workout` con su
+ * propia `structure` queda intacto (el resolutor no reescribe árboles de
+ * pasos, solo notación de texto) — y su botón "Copiar para TrainingPeaks"
+ * (que lee `w.structure`/`w.description`) sigue mostrando exactamente lo
+ * mismo que el `<pre>` de al lado: nunca un número escalado con un texto que
+ * no lo describe.
+ */
+function segmentMeasure(disciplineCode: string | null | undefined): "meters" | "seconds" | null {
+  if (disciplineCode === "natacion") return "meters";
+  if (disciplineCode === "ciclismo" || disciplineCode === "carrera") return "seconds";
+  return null;
+}
+
+function scaleWarmupForDisplay(
+  segments: SessionSegmentSummary[],
+  disciplineCode: string,
+): SessionSegmentSummary[] {
+  if (!isDisciplineCode(disciplineCode)) return segments;
+  const { config, measure } = scalingConfigForDiscipline(disciplineCode);
+
+  const mainAmount = segments
+    .filter((s) => s.segment_kind === "main")
+    .filter((s) => segmentMeasure(s.discipline_code ?? disciplineCode) === measure)
+    .reduce((acc, s) => {
+      const own = measure === "meters" ? s.volume_meters : s.duration_seconds;
+      const blockTarget =
+        measure === "meters"
+          ? s.workout?.block?.target_volume_meters
+          : s.workout?.block?.target_duration_seconds;
+      return acc + (own ?? blockTarget ?? 0);
+    }, 0);
+  if (!(mainAmount > 0)) return segments;
+
+  // EL CALENTAMIENTO ES UNA PIEZA, NO N PIEZAS (arreglado 2026-08-12). Una
+  // sesión ya trae HOY dos segmentos `warmup` (preparación + activación, ver
+  // `createSessionFromMain`), y al recomponer sus calentamientos reales desde
+  // el histórico serán tres o cuatro. Escalando segmento a segmento, cada uno
+  // pedía el 40% del principal por su cuenta: cuatro series = 160%. El ratio
+  // se aplica UNA vez al TOTAL y se reparte (`resolveScaledWarmupSegments`).
+  //
+  // Fuera del reparto quedan (y se sirven intactos):
+  //  - los segmentos con `workout` (árbol de pasos: el resolutor solo reescribe
+  //    notación de texto),
+  //  - los tramos SINTÉTICOS de la rampa (`AUTO_RAMP_SOURCE`), que no son
+  //    contenido del entrenador sino puente/piso añadidos por el motor.
+  const idxs: number[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    if (seg.segment_kind !== "warmup") continue;
+    if (seg.workout != null || seg.source === AUTO_RAMP_SOURCE) return segments;
+    idxs.push(i);
+  }
+  if (idxs.length === 0) return segments;
+
+  // Zona del principal: la decide la activación (Z1 no lleva, Z2+ sí). Se lee
+  // del bloque del segmento `main`; sin ella el resolutor no toca la activación.
+  const mainZone =
+    segments.find((s) => s.segment_kind === "main")?.workout?.block?.zone_code ?? null;
+
+  const scaled = resolveScaledWarmupSegments({
+    segments: idxs.map((i) => {
+      const seg = segments[i]!;
+      const own = measure === "meters" ? seg.volume_meters : seg.duration_seconds;
+      return {
+        text: seg.custom_description ?? "",
+        amount: own ?? 0,
+        swimRole: seg.swim_role ?? null,
+      };
+    }),
+    mainAmount,
+    mainZone,
+    measure,
+    config,
+  });
+  if (!scaled.wasScaled) return segments;
+
+  // CAMBIO DE CONTRATO (2026-08-14): el ajuste ya no reescribe el texto de cada
+  // serie — decide CUÁNTAS de sus series se sirven, que es su mecanismo
+  // (*"un calentamiento grande se hace añadiendo series"*). Así que aquí se
+  // QUITAN las series descartadas; las que quedan van con su texto original,
+  // intacto. Antes se sustituían textos, y como el reescritor se rendía en el
+  // 100% de sus piezas reales, esto no hacía nada en ningún caso.
+  // Mecánica (a): se quitan las series descartadas.
+  // Mecánica (b): se sustituye el texto y la cifra por los SERVIDOS — su misma
+  // notación con los números bajados, con material y estilo intactos.
+  const fuera = new Set(scaled.descartados.map((k) => idxs[k]!));
+  const servidas = new Map(scaled.segments.map((s) => [idxs[s.index]!, s]));
+  // Sustituir ANTES de filtrar: al filtrar, los índices se desplazan y
+  // `servidas` está indexado por la posición ORIGINAL.
+  return segments
+    .map((seg, i) => {
+      const s = servidas.get(i);
+      if (s == null) return seg;
+      return {
+        ...seg,
+        custom_description: s.text,
+        duration_seconds: measure === "seconds" ? s.amount : seg.duration_seconds,
+        volume_meters: measure === "meters" ? s.amount : seg.volume_meters,
+      };
+    })
+    .filter((_, i) => !fuera.has(i));
 }
 
 function statusLabel(status: AssignmentRow["status"]): string {
@@ -685,55 +820,78 @@ function ExportSection({
   const showCopyDual = !!workout && isDisciplineCode(workoutDisc);
 
   // Aviso honesto cuando NO hay .zwo (natación / sin estructura estructurable).
+  // "Copiar" es la alternativa real (pega texto en TP); el CSV NO lo es — ver
+  // la sección separada más abajo — así que no se nombra aquí.
   const zwoUnavailableNote =
     zwo && !zwo.ok
       ? zwo.reason === "swim"
-        ? "La natación va como texto: TrainingPeaks no estructura la piscina en .zwo."
-        : "Sin estructura para .zwo: esta sesión va como texto (usa Copiar o CSV)."
+        ? "La natación va como texto: el .zwo (Zwift) no admite piscina estructurada — no es TrainingPeaks, que sí la modela a mano en su Workout Builder."
+        : "Sin equivalente en el .zwo: esta sesión va como texto (usa Copiar)."
       : null;
 
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        Exportar a TrainingPeaks
-      </h3>
-      {showCopyDual ? (
-        <CopyToTrainingPeaks
-          structure={workout.structure}
-          description={workout.description}
-          disciplineCode={workoutDisc as DisciplineCode}
-        />
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        {zwo?.ok ? (
-          <ZwoExportButton
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Exportar a TrainingPeaks
+        </h3>
+        {showCopyDual ? (
+          <CopyToTrainingPeaks
+            structure={workout.structure}
+            description={workout.description}
+            disciplineCode={workoutDisc as DisciplineCode}
+          />
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {zwo?.ok ? (
+            <ZwoExportButton
+              type="session"
+              periodizationId={periodizationId}
+              assignmentId={assignment.id}
+              label="Descargar .zwo"
+              icon="download"
+            />
+          ) : null}
+          <CopyTextButton text={plainText} />
+        </div>
+        {zwo?.ok && zwo.degradedSteps > 0 ? (
+          <p className="text-[11px] text-muted-foreground">
+            {zwo.degradedSteps === 1
+              ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
+              : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+          </p>
+        ) : null}
+        {zwoUnavailableNote ? (
+          <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
+        ) : null}
+      </section>
+
+      {/* Hoja de referencia (CSV) — DELIBERADAMENTE fuera de "Exportar a
+          TrainingPeaks": TP no tiene botón de importar CSV para planes
+          (docs/specs/trainingpeaks-export/plan-completo.md §1.2), así que
+          agruparla con Copiar/.zwo (que sí aterrizan en TP) prometía una vía
+          de entrada que no existe. Sigue siendo útil como hoja de trabajo
+          (Excel/Sheets) o para un puente de terceros — por eso se conserva,
+          solo que con su propio rótulo honesto. */}
+      <section className="flex flex-col gap-1.5">
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Hoja de referencia (CSV)
+        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <CsvExportButton
             type="session"
             periodizationId={periodizationId}
             assignmentId={assignment.id}
-            label="Descargar .zwo"
+            label="Descargar CSV"
             icon="download"
           />
-        ) : null}
-        <CopyTextButton text={plainText} />
-        <CsvExportButton
-          type="session"
-          periodizationId={periodizationId}
-          assignmentId={assignment.id}
-          label="Descargar CSV"
-          icon="download"
-        />
-      </div>
-      {zwo?.ok && zwo.degradedSteps > 0 ? (
+        </div>
         <p className="text-[11px] text-muted-foreground">
-          {zwo.degradedSteps === 1
-            ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
-            : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+          Para tu Excel/Sheets, no para TrainingPeaks: TP no tiene botón de
+          importar CSV, este fichero no entra solo.
         </p>
-      ) : null}
-      {zwoUnavailableNote ? (
-        <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
-      ) : null}
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -746,7 +904,10 @@ function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
   // debajo. (`total_duration_estimate_s` es la estimación guardada de la
   // sesión de catálogo; cuando existe sigue mandando, como en el resto de la
   // app.)
-  const segments = assignmentEffectiveSegments(assignment);
+  const segments = scaleWarmupForDisplay(
+    assignmentEffectiveSegments(assignment),
+    session.discipline.code,
+  );
   const total =
     session.total_duration_estimate_s ??
     segments.reduce((acc, s) => acc + (s.duration_seconds ?? 0), 0);
@@ -1148,7 +1309,11 @@ function StrengthItemLine({
   const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   return (
-    <li className="flex flex-col gap-0.5 rounded-md border border-border bg-card px-3 py-2">
+    <li className="flex gap-2 rounded-md border border-border bg-card px-3 py-2">
+      {item.media_url ? (
+        <StrengthMediaThumb url={item.media_url} name={item.name} />
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-sm font-medium text-foreground">{item.name}</span>
         {item.principal ? (
@@ -1239,7 +1404,44 @@ function StrengthItemLine({
           </Button>
         )}
       </div>
+      </div>
     </li>
+  );
+}
+
+/** Extensiones de vídeo reconocidas en `media_url` (mismos 3 mime types que
+ * acepta el bucket `strength-media`, ver la migración del bucket). Sin
+ * columna `media_type` propia: el catálogo es 39 filas, la extensión del
+ * path ya basta para distinguir foto de vídeo. */
+const STRENGTH_VIDEO_EXT_RE = /\.(mp4|webm|mov)(\?.*)?$/i;
+
+/**
+ * Miniatura clicable del ejercicio (spec de esta pantalla, ver
+ * `docs/specs/gym-fuerza`): foto → recorte cuadrado; vídeo → icono de play
+ * (sin reproductor inline, abre el fichero en pestaña nueva). Bucket público:
+ * la URL ya es servible tal cual, sin firmar.
+ */
+// Exportado SOLO para test (assignment-detail-sheet.strength-media.test.tsx):
+// el resto del fichero se consume vía <AssignmentDetailSheet>, esta es la
+// única pieza nueva que merece un render test aislado sin arrastrar el sheet
+// entero (Base UI Dialog, useRouter, copiloto...).
+export function StrengthMediaThumb({ url, name }: { url: string; name: string }) {
+  const isVideo = STRENGTH_VIDEO_EXT_RE.test(url);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted"
+      title={isVideo ? `Ver vídeo — ${name}` : `Ver foto — ${name}`}
+    >
+      {isVideo ? (
+        <Play className="size-4 text-muted-foreground" aria-hidden="true" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- bucket público de Storage, next/image no está configurado en este proyecto.
+        <img src={url} alt="" className="size-full object-cover" />
+      )}
+    </a>
   );
 }
 
@@ -1646,8 +1848,14 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   // Fuente ÚNICA (lib/workouts/assignment-segments.ts → effective-segments.ts):
   // lo que se PINTA es el calentamiento / la vuelta a la calma EFECTIVOS — el
   // override del coach cuando lo hay — exactamente los mismos que salen por el
-  // export y los mismos que suma la cabecera.
-  const ordered = assignmentEffectiveSegments(assignment);
+  // export y los mismos que suma la cabecera. `scaleWarmupForDisplay` además
+  // escala el calentamiento al tamaño REAL del principal de esta sesión (ver
+  // su docstring) — cubre tanto el flujo agrupado de debajo como
+  // `BrickSessionBody`, que pinta este mismo `ordered` en orden de posición.
+  const ordered = scaleWarmupForDisplay(
+    assignmentEffectiveSegments(assignment),
+    session.discipline.code,
+  );
 
   // Detección de brick: ≥2 disciplinas efectivas distintas entre los segmentos.
   const brickSegInputs = ordered.map((s) => ({

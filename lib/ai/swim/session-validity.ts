@@ -23,6 +23,22 @@
  *    `REST_ANCHOR_POINTS_S`, `restAnchorSecondsForDistance`,
  *    `restSecondsForRep`. Generaliza Z5-Z8 (antes solo Z4 estaba
  *    evidence-anchored; F1a dejó Z5-Z8 como heurística plana).
+ * 1b. Piso duro de descanso por zona — `ZONE_REST_FLOOR_S`,
+ *    `zoneRestFloorSeconds`, `isRestBelowZoneFloor`. Guardarraíl: un
+ *    descanso por debajo del piso de su zona hace la fila INEJECUTABLE (no
+ *    se puede nadar EN esa zona) y no debe escribirse. Nace del caso real
+ *    natación·Z3·desarrollo_activar (2026-08, ver
+ *    `scripts/fix-swim-z3-rest-based-send-offs.ts`): un backfill ancló la
+ *    salida al ritmo de umbral Z4 y dejó descanso 0 o negativo en los 10
+ *    niveles de la familia.
+ * 1c. El mismo piso, pero partiendo de una SALIDA — `zonePaceSecondsPer100`,
+ *    `checkSendOffRestFloor`. Una salida (`c/2'30"`) es tiempo de CICLO, no
+ *    descanso: hay que restarle el tiempo de nado ANTES de compararla con el
+ *    piso. Sin esa conversión, `isRestBelowZoneFloor` recibía la salida
+ *    entera (150 s contra un piso de 10 s) y aprobaba SIEMPRE — el
+ *    guardarraíl de 1b no veía el fallo para el que se construyó. Y cuando no
+ *    hay ritmo con el que estimar, el veredicto es `"unknown"`, nunca `"ok"`:
+ *    un guardarraíl que aprueba por defecto es peor que ninguno.
  * 2. Techo (y piso) de calentamiento — `WARMUP_VOLUME_FLOOR_M`,
  *    `WARMUP_VOLUME_SHARE_CEILING`, `isWarmupVolumeInsufficient`,
  *    `isWarmupShareExcessive`. Antes solo había piso.
@@ -40,7 +56,13 @@
  *    `mentionsAlternativeVariant`, `stripAlternativeVariantMentions`.
  *    Detección del texto con el que el LLM ofrece DOS variantes de la misma
  *    serie ("elige UNA de las dos") dentro de UNA sola pieza.
+ *
+ * Dependencias: `computePaceZone` de `lib/zones.ts` (§1c). Es la ÚNICA, y no
+ * crea ciclo — `lib/zones.ts` solo depende de `lib/format.ts`, que no importa
+ * nada. El módulo sigue sin conocer ni el LLM ni la BD.
  */
+
+import { computePaceZone } from "@/lib/zones";
 
 /* ========================================================================== */
 /* 1. Descansos por zona / sistema energético                                  */
@@ -189,42 +211,217 @@ export function restSecondsForRep(distanceM: number, zone: string): number {
 }
 
 /* ========================================================================== */
+/* 1b. Piso duro de descanso por zona — guardarraíl "no escribas lo           */
+/* inejecutable"                                                              */
+/* ========================================================================== */
+
+/**
+ * Piso duro de descanso (s) por zona: por debajo de este valor el nadador no
+ * puede nadar la repe EN esa zona (Maglischo, zona En-2: "nunca tan corto que
+ * impida nadar en la zona" — `docs` no lo cita literal todavía, ver memoria
+ * del proyecto `research/descanso-por-zonas-y-salida-en-nado`, principio §3).
+ * Distinto de `REST_CEILING_S` (techo GLOBAL, una sola cifra para las 8
+ * zonas): esto es un PISO, y solo está poblado para las zonas con piso
+ * REALMENTE investigado.
+ *
+ * `[evidencia, certeza baja-moderada]` Z3 = 10 s — Maglischo En-1 (equivale a
+ * Z3 de este motor): rango citado 10-30 s, rango operativo recomendado en el
+ * brief 10-20 s, PISO 10 s (memoria `research/descanso-por-zonas-y-salida-en-
+ * nado`, tabla "APLICABLE AL MODELO"). Caso real que motivó esto: la familia
+ * natación·Z3·desarrollo_activar (bloques 512/524-532) tenía descanso 0 o
+ * NEGATIVO en los 10 niveles porque la salida se ancló al ritmo de umbral Z4
+ * en vez de al de Z3 — ver `scripts/fix-swim-z3-rest-based-send-offs.ts`.
+ *
+ * El resto de zonas NO tiene piso investigado todavía: caen al piso genérico
+ * del reloj de piscina vía `zoneRestFloorSeconds` (5 s — el mismo mínimo que
+ * ya impone `restSecondsForRep`). AMPLIAR esta tabla con literatura real
+ * cuando exista, nunca con un número inventado (mismo criterio que el resto
+ * del módulo: no recalibrar sin evidencia).
+ */
+export const ZONE_REST_FLOOR_S: Partial<Record<string, number>> = {
+  Z3: 10,
+};
+
+/** Piso de descanso (s) para `zone`: el investigado en `ZONE_REST_FLOOR_S`, o si no el piso genérico del reloj de piscina (5 s). */
+export function zoneRestFloorSeconds(zone: string): number {
+  return ZONE_REST_FLOOR_S[zone] ?? 5;
+}
+
+/**
+ * GUARDARRAÍL DURO: ¿`restS` — un DESCANSO, en segundos — cae por debajo del
+ * piso de `zone`? `true` ⇒ la fila es INVÁLIDA: abortar y avisar, NUNCA
+ * escribir un entreno inejecutable (ni "arreglarlo" en silencio subiendo el
+ * descanso por debajo cuerda).
+ *
+ * ⚠️ `restS` TIENE QUE SER UN DESCANSO. Una **salida** (`c/2'30"`, send-off)
+ * NO lo es: es el tiempo de CICLO — nadar + descansar. Pasarle una salida a
+ * esta función la hace decir "ok" SIEMPRE (150 s contra un piso de 10 s), y
+ * eso es exactamente lo que pasó: la familia natación·Z3·desarrollo_activar
+ * se escribía con salidas y este guardarraíl, mirándolas, aprobaba las diez.
+ * Para una SALIDA hay que usar `checkSendOffRestFloor` (justo debajo), que
+ * primero la convierte en descanso con el ritmo de la zona.
+ *
+ * Un valor válido aquí es una recuperación EXPLÍCITA: el `10` de `6x100Z3
+ * r=10"`, o el descanso objetivo que un script deriva antes de componer la
+ * salida (`fix-swim-z3-rest-based-send-offs.ts`).
+ */
+export function isRestBelowZoneFloor(restS: number, zone: string): boolean {
+  return restS < zoneRestFloorSeconds(zone);
+}
+
+/**
+ * Ritmo (s/100 m) de una zona para un nivel, derivado del umbral y de la banda
+ * de la zona. Envoltorio FINO de `computePaceZone` (`lib/zones.ts`) — la misma
+ * función que usa `getAthleteZones` para las 8 zonas de un atleta real y la
+ * que ya usó `scripts/fix-swim-z3-rest-based-send-offs.ts` para reconstruir
+ * esta misma familia: no se reimplementa el cálculo en ningún sitio.
+ *
+ * `thresholdPaceSeconds` es el umbral de nado en s/100 m
+ * (`level_thresholds.z4_pace_seconds` para un nivel del catálogo, o el umbral
+ * propio del atleta). `pctLow`/`pctHigh` son la banda de la zona en
+ * `zone_definitions` (fracción de VELOCIDAD, no de tiempo).
+ *
+ * Una zona es una BANDA, no un punto. `bandPoint` elige qué punto de la banda
+ * representa "el" ritmo de la zona: `"mid"` (por defecto, el punto medio —
+ * misma decisión que tomó el arreglo de la familia Z3), `"fast"` (pct_high, el
+ * borde exigente: el descanso sale MAYOR, guardarraíl más permisivo) o
+ * `"slow"` (pct_low, el borde suave: descanso MENOR, guardarraíl más estricto).
+ *
+ * Devuelve `null` si falta cualquiera de las tres entradas o no son
+ * utilizables — y quien lo llama debe tratar ese `null` como "no lo sé", nunca
+ * como "está bien".
+ */
+export function zonePaceSecondsPer100(input: {
+  thresholdPaceSeconds: number | null | undefined;
+  pctLow: number | null | undefined;
+  pctHigh: number | null | undefined;
+  bandPoint?: "mid" | "fast" | "slow";
+}): number | null {
+  const { thresholdPaceSeconds: th, pctLow, pctHigh } = input;
+  if (typeof th !== "number" || !Number.isFinite(th) || th <= 0) return null;
+  if (typeof pctLow !== "number" || !Number.isFinite(pctLow) || pctLow <= 0) return null;
+  if (typeof pctHigh !== "number" || !Number.isFinite(pctHigh) || pctHigh <= 0) return null;
+  const { slowest, fastest } = computePaceZone(th, pctLow, pctHigh);
+  const point = input.bandPoint ?? "mid";
+  const pace = point === "fast" ? fastest : point === "slow" ? slowest : (slowest + fastest) / 2;
+  return Number.isFinite(pace) && pace > 0 ? pace : null;
+}
+
+/**
+ * Veredicto del guardarraíl de la salida. TRES estados a propósito: un
+ * guardarraíl que no puede saberlo tiene que DECIRLO, no aprobar. "Aprueba por
+ * defecto" es peor que no tener guardarraíl — parece que alguien mira.
+ */
+export type SendOffRestVerdict = "ok" | "below_floor" | "unknown";
+
+export interface SendOffRestCheck {
+  verdict: SendOffRestVerdict;
+  /** Descanso REAL estimado (s) = salida − tiempo de nado. `null` si `unknown`. */
+  restS: number | null;
+  /** Tiempo estimado de la repetición (s) al ritmo de la zona. `null` si `unknown`. */
+  repSecondsEstimate: number | null;
+  /** El piso de la zona contra el que se comparó. */
+  floorS: number;
+  /** Por qué este veredicto, en una frase, para poder enseñárselo al coach. */
+  reason: string;
+}
+
+/**
+ * GUARDARRAÍL DE LA SALIDA — el que faltaba.
+ *
+ * Una **salida** (send-off, `c/2'30"`) es el tiempo de CICLO: el nadador sale
+ * cada 2'30" tanto si la repe le cuesta 2'00" como 2'28". El descanso REAL es
+ * lo que sobra:
+ *
+ *     descanso = salida − tiempo_estimado_de_la_repe
+ *     tiempo_estimado_de_la_repe = (distancia / 100) × ritmo_de_la_zona
+ *
+ * y ESO es lo que se compara contra `zoneRestFloorSeconds`. Sin la conversión,
+ * comparar la salida entera contra el piso da "ok" siempre (150 s > 10 s) y el
+ * guardarraíl no ve el fallo para el que se construyó: la familia
+ * natación·Z3·desarrollo_activar, cuyas salidas VIEJAS eran exactamente el
+ * ritmo de UMBRAL (Z4) del nivel y dejaban descanso 0 a Z4 y NEGATIVO a Z3.
+ *
+ * `zonePaceSecondsPer100` sale de `zonePaceSecondsPer100(...)` (o del ritmo
+ * real del atleta si se tiene). Si NO se tiene, el veredicto es `"unknown"`:
+ * no hay con qué estimar el tiempo de la repe, así que no se puede afirmar ni
+ * que está bien ni que está mal. Igual con una salida o una distancia que no
+ * vienen: `"unknown"`, nunca `"ok"`.
+ */
+export function checkSendOffRestFloor(input: {
+  sendOffS: number | null | undefined;
+  repDistanceM: number | null | undefined;
+  zone: string;
+  zonePaceSecondsPer100: number | null | undefined;
+}): SendOffRestCheck {
+  const floorS = zoneRestFloorSeconds(input.zone);
+  const base = { restS: null, repSecondsEstimate: null, floorS } as const;
+
+  const { sendOffS, repDistanceM, zonePaceSecondsPer100: pace } = input;
+  if (typeof sendOffS !== "number" || !Number.isFinite(sendOffS) || sendOffS <= 0) {
+    return { ...base, verdict: "unknown", reason: "sin salida: no hay tiempo de ciclo que repartir" };
+  }
+  if (typeof repDistanceM !== "number" || !Number.isFinite(repDistanceM) || repDistanceM <= 0) {
+    return {
+      ...base,
+      verdict: "unknown",
+      reason: "sin distancia de repetición: no se puede estimar cuánto se tarda en nadarla",
+    };
+  }
+  if (typeof pace !== "number" || !Number.isFinite(pace) || pace <= 0) {
+    return {
+      ...base,
+      verdict: "unknown",
+      reason: `sin ritmo de ${input.zone} para este nivel: no se puede saber qué descanso deja la salida`,
+    };
+  }
+
+  const repSecondsEstimate = (repDistanceM / 100) * pace;
+  const restS = sendOffS - repSecondsEstimate;
+  const below = isRestBelowZoneFloor(restS, input.zone);
+  return {
+    verdict: below ? "below_floor" : "ok",
+    restS,
+    repSecondsEstimate,
+    floorS,
+    reason: below
+      ? `la salida de ${Math.round(sendOffS)}s deja ${Math.round(restS)}s de descanso real sobre ${Math.round(repSecondsEstimate)}s de nado: por debajo del piso de ${input.zone} (${floorS}s), no se puede nadar en esa zona`
+      : `la salida de ${Math.round(sendOffS)}s deja ${Math.round(restS)}s de descanso real sobre ${Math.round(repSecondsEstimate)}s de nado (piso de ${input.zone}: ${floorS}s)`,
+  };
+}
+
+/* ========================================================================== */
 /* 2. Techo (y piso) de calentamiento                                          */
 /* ========================================================================== */
 
 /**
- * PISO absoluto de calentamiento (m) — YA vigente en
- * `docs/metodologias/umbral-natacion-z4.md` §5: "≥400-700 m progresivos
- * (Z1→Z2)". Formalizado aquí como constante numérica para que el juez F1b lo
- * compare sin re-parsear prosa. Sin cambios (no es objeto de este brief).
+ * PISO y TECHO de calentamiento.
+ *
+ * REEXPORTADOS desde `lib/library/warmup-doctrine.ts`, que es desde 2026-08-14
+ * la fuente ÚNICA de los parámetros de doctrina del calentamiento. Vivían aquí
+ * como constantes propias y contradecían al escalado servido
+ * (`minAbsolute: 300` en el resolutor frente a este piso de 400): el resolutor
+ * servía calentamientos que este mismo módulo marcaba como insuficientes.
+ * Ahora hay un solo número por regla, y el entrenador lo calibra en un sitio.
+ *
+ * La evidencia detrás de cada uno (doctrina Z4 §5 para el piso; Neiva et al.
+ * 2015 para el techo) está documentada en el módulo de doctrina.
  */
-export const WARMUP_VOLUME_FLOOR_M = 400;
+export {
+  WARMUP_VOLUME_FLOOR_M,
+  WARMUP_VOLUME_SHARE_CEILING,
+} from "@/lib/library/warmup-doctrine";
 
-/**
- * TECHO de calentamiento — proporción MÁXIMA del volumen TOTAL de sesión que
- * debe ocupar el calentamiento (mismo denominador que usa
- * `warmupGuidanceForLevel`: ~15% N1-3, ~15-20% N4-6, ~20-25% N7-10). NUEVO
- * respecto a F1a: la doctrina previa solo fijaba un piso, nunca un techo.
- *
- * `[evidencia, certeza baja-moderada, n pequeño]` Neiva et al. (2015, *J
- * Strength Cond Res*, n=11, crossover, nadadores nacionales): comparando
- * calentamientos de 600/1200/1800 m antes de un 100 libre, los DOS más
- * CORTOS rindieron mejor (~59.3 s) que el de 1800 m (60.18 s) — calentar de
- * MÁS también perjudica, no solo de menos.
- *
- * `estructura-sesion-validez.md` §1.1/§7.2 (criterio A1) traduce esto a un
- * techo operativo: "no debería superponerse al rango ya codificado de
- * 15-25% del volumen — si un calentamiento se va muy por encima de ese
- * rango, es señal de mala proporción, no de 'más seguridad'". 25% es el TOP
- * de ese rango (el límite que `warmupGuidanceForLevel` ya usaba como
- * orientación para N7-N10) — aquí se generaliza como techo DURO para TODOS
- * los niveles, no solo una redacción aproximada.
- */
-export const WARMUP_VOLUME_SHARE_CEILING = 0.25;
+// Importados además de reexportados: los dos predicados de abajo los usan, y
+// un `export … from` no trae los símbolos al ámbito de este módulo.
+import {
+  WARMUP_VOLUME_FLOOR_M as PISO_M,
+  WARMUP_VOLUME_SHARE_CEILING as TECHO_FRACCION,
+} from "@/lib/library/warmup-doctrine";
 
 /** ¿El calentamiento generado incumple el piso absoluto ya vigente (§5 doctrina Z4)? */
 export function isWarmupVolumeInsufficient(warmupVolumeM: number): boolean {
-  return warmupVolumeM < WARMUP_VOLUME_FLOOR_M;
+  return warmupVolumeM < PISO_M;
 }
 
 /**
@@ -233,7 +430,7 @@ export function isWarmupVolumeInsufficient(warmupVolumeM: number): boolean {
  */
 export function isWarmupShareExcessive(warmupVolumeM: number, totalVolumeM: number): boolean {
   if (totalVolumeM <= 0) return false;
-  return warmupVolumeM / totalVolumeM > WARMUP_VOLUME_SHARE_CEILING;
+  return warmupVolumeM / totalVolumeM > TECHO_FRACCION;
 }
 
 /* ========================================================================== */

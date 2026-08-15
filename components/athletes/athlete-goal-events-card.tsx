@@ -605,7 +605,7 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="goal-event-notes">Notas</Label>
+            <Label htmlFor="goal-event-notes">Notas del evento</Label>
             <Textarea
               id="goal-event-notes"
               name="notes"

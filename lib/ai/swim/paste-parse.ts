@@ -445,7 +445,7 @@ SALIDA: una lista de SEGMENTOS en el ORDEN del original. Cada segmento:
 - El ESTILO/MODO/MATERIAL van en campos aparte: stroke (crol|espalda|braza|mariposa|estilos), mode (nado|patada|brazada|tecnica), equipment (palas, pull_buoy, aletas, tabla, banda, snorkel, paracaidas).
 - "note": el detalle que la notación no captura (nombre del drill, cue técnico).
 
-ZONAS: si el original trae zonas (Z1..Z8) úsalas TAL CUAL. Si trae intensidades en palabras, tradúcelas al equivalente más cercano y dilo en "note": suave/aeróbico=Z1-Z2, ritmo/tempo=Z3, umbral/threshold=Z4, VO2/fuerte=Z5, sprint=Z6-Z7. Si no hay NINGUNA pista de intensidad, usa Z2 y avísalo en "note".
+ZONAS: si el original trae zonas (Z1..Z8) úsalas TAL CUAL. Si trae intensidades en palabras, tradúcelas al equivalente más cercano y dilo en "note": suave/aeróbico=Z1-Z2, ritmo/tempo=Z3, umbral/threshold=Z4, VO2/fuerte=Z5, sprint=Z6-Z7. PROGRESIÓN SIN ZONA DESTINO en un calentamiento ("prog", "prog 1-4", "PROG 1-N"): NO es una rampa entre dos zonas fijas, es AUTORREGULADA hasta el ritmo de entrenamiento del propio atleta (doctrina del coach). NO le inventes una zona de llegada ni la fuerces a Z2 "porque no hay pista": dilo tal cual en "note" ("progresión autorregulada, sin zona fija") y deja el segmento sin zona si esa es su única pista de intensidad. Para el resto de casos, si no hay NINGUNA pista de intensidad, usa Z2 y avísalo en "note".
 
 DISTANCIAS: si el original viene en YARDAS, conviértelas a metros redondeando al múltiplo de piscina y dilo en "note". Si viene en metros, no toques los números.
 

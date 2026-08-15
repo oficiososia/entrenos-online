@@ -7,6 +7,8 @@ import {
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
+  ASSUMED_AVAILABLE_DAYS,
+  availableDaysOrAssumed,
   capSessionsByDays,
   resolveEffectiveLimiterDiscipline,
   DEFAULT_LIMITER_K,
@@ -43,6 +45,38 @@ describe("capSessionsByDays (foto ≤ agenda, P1 it01)", () => {
     expect(out.natacion + out.ciclismo + out.carrera).toBe(8);
     // Nunca deja negativos y respeta el orden de recorte.
     expect(Object.values(out).every((v) => v >= 0)).toBe(true);
+  });
+
+  // EL DESBORDE DEL GIMNASIO: el cap solo veía natación/ciclismo/carrera y la
+  // siembra empujaba las filas de fuerza DESPUÉS y FUERA. Con la resistencia
+  // consumiendo el presupuesto entero, el desborde era exactamente el nº de
+  // sesiones de gym, garantizado por construcción para todo atleta de ≤5 días.
+  it("las sesiones reservadas (gimnasio) se descuentan de la capacidad", () => {
+    // 5 días · base: capacidad 10, 3 de gym reservadas → 7 para resistencia.
+    const out = capSessionsByDays({ natacion: 3, ciclismo: 4, carrera: 3 }, 5, 2, 3);
+    expect(out.natacion + out.ciclismo + out.carrera).toBe(7);
+  });
+
+  it("el TOTAL con gimnasio ya no supera días×maxPerDay", () => {
+    for (const dias of [3, 4, 5, 6, 7]) {
+      for (const gym of [1, 2, 3]) {
+        const out = capSessionsByDays({ natacion: 3, ciclismo: 4, carrera: 3 }, dias, 2, gym);
+        const total = out.natacion + out.ciclismo + out.carrera + gym;
+        expect(total, `dias=${dias} gym=${gym}`).toBeLessThanOrEqual(dias * 2);
+      }
+    }
+  });
+
+  it("el gimnasio NUNCA se recorta: si no cabe, la resistencia llega a 0", () => {
+    // 2 días · capacidad 4, 4 de gym reservadas → 0 huecos de resistencia.
+    const out = capSessionsByDays({ natacion: 3, ciclismo: 3, carrera: 3 }, 2, 2, 4);
+    expect(out).toEqual({ natacion: 0, ciclismo: 0, carrera: 0 });
+  });
+
+  it("sin reserva, el comportamiento es EXACTAMENTE el de siempre", () => {
+    const sinArg = capSessionsByDays({ natacion: 4, ciclismo: 4, carrera: 4 }, 5);
+    const conCero = capSessionsByDays({ natacion: 4, ciclismo: 4, carrera: 4 }, 5, 2, 0);
+    expect(conCero).toEqual(sinArg);
   });
 });
 
@@ -797,5 +831,31 @@ describe("resolveEffectiveLimiterDiscipline — increment 2: override por-mesoci
       const result = resolveEffectiveLimiterDiscipline(override, declared);
       expect(result === "none" || result === "natacion" || result === "ciclismo" || result === "carrera").toBe(true);
     }
+  });
+});
+
+describe("availableDaysOrAssumed (días entrenables asumidos)", () => {
+  it("días declarados → se devuelven tal cual", () => {
+    expect(availableDaysOrAssumed([2, 4, 6])).toEqual([2, 4, 6]);
+  });
+
+  it("null/undefined/vacío → los 7 asumidos", () => {
+    expect(availableDaysOrAssumed(null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(availableDaysOrAssumed(undefined)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(availableDaysOrAssumed([])).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("devuelve una COPIA: mutar el resultado no toca la constante", () => {
+    const a = availableDaysOrAssumed(null);
+    a.push(99);
+    expect(availableDaysOrAssumed(null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect([...ASSUMED_AVAILABLE_DAYS]).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("el cap de agenda con días asumidos usa capacidad 14, no 0", () => {
+    // Es la razón de ser del aviso: asumir 7 ensancha el tope de sesiones.
+    const dias = availableDaysOrAssumed(null).length;
+    const out = capSessionsByDays({ natacion: 5, ciclismo: 5, carrera: 5 }, dias, 2);
+    expect(out.natacion + out.ciclismo + out.carrera).toBe(14);
   });
 });

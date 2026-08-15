@@ -960,6 +960,10 @@ export async function acceptAsCustom(
       custom_description: customDescription,
       status: "planned",
       user_id: user.id,
+      // El coach acaba de ACEPTAR esta propuesta de IA — es contenido
+      // aprobado explícitamente, no algo que el motor pueda regenerar (ver
+      // isEngineSeededAssignment, assign-catalog-workouts.ts).
+      is_manual_override: true,
     })
     .select("id")
     .single();

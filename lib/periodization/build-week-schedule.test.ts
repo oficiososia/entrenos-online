@@ -62,3 +62,59 @@ describe("buildWeekSchedule", () => {
     expect(bikeLong.objectiveCode).toBe("salida_larga");
   });
 });
+
+// ---------------------------------------------------------------------------
+// poolDays — F1 · LESIÓN/MATERIAL (días de piscina de la ficha del atleta)
+// ---------------------------------------------------------------------------
+
+describe("buildWeekSchedule — poolDays (días de piscina)", () => {
+  it("las sesiones de NATACIÓN solo caen en días de piscina; el resto de disciplinas no lo nota", () => {
+    const week: ZoneCount[] = [
+      { discipline: "natacion", zone: "Z1", count: 2 },
+      { discipline: "natacion", zone: "Z2", count: 1 },
+      { discipline: "ciclismo", zone: "Z2", count: 1 },
+    ];
+    const { days } = buildWeekSchedule({
+      zoneCounts: week,
+      phase: "base",
+      levelN: 6,
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      poolDays: [2, 4],
+    });
+    const swimDays = days.filter((d) => d.sessions.some((s) => s.discipline === "natacion")).map((d) => d.day);
+    for (const d of swimDays) expect([2, 4]).toContain(d);
+    // Las 3 sesiones de nado caben en los 2 días de piscina (maxPerDay=2 por defecto).
+    const totalSwim = days.reduce((n, d) => n + d.sessions.filter((s) => s.discipline === "natacion").length, 0);
+    expect(totalSwim).toBe(3);
+    // Ciclismo se coloca sin más restricción que sus días disponibles.
+    const bikeDay = days.find((d) => d.sessions.some((s) => s.discipline === "ciclismo"))!.day;
+    expect([1, 2, 3, 4, 5, 6, 7]).toContain(bikeDay);
+  });
+
+  it("sin poolDays (ausente/null): comportamiento IDÉNTICO al de antes — natación no lleva allowedDays", () => {
+    const week: ZoneCount[] = [{ discipline: "natacion", zone: "Z2", count: 1 }];
+    const a = buildWeekSchedule({ zoneCounts: week, phase: "base", levelN: 6, availableDays: [1, 2, 3, 4, 5] });
+    const b = buildWeekSchedule({
+      zoneCounts: week,
+      phase: "base",
+      levelN: 6,
+      availableDays: [1, 2, 3, 4, 5],
+      poolDays: null,
+    });
+    expect(a).toEqual(b);
+  });
+
+  it("poolDays FUERA de availableDays (conflicto de ficha) → el nado no se coloca, no inventa un día", () => {
+    const week: ZoneCount[] = [{ discipline: "natacion", zone: "Z1", count: 1 }];
+    const { days, warnings } = buildWeekSchedule({
+      zoneCounts: week,
+      phase: "base",
+      levelN: 6,
+      availableDays: [1, 2, 3],
+      poolDays: [6, 7],
+    });
+    const totalSwim = days.reduce((n, d) => n + d.sessions.filter((s) => s.discipline === "natacion").length, 0);
+    expect(totalSwim).toBe(0);
+    expect(warnings.length).toBeGreaterThan(0);
+  });
+});

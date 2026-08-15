@@ -192,3 +192,41 @@ describe("NewPeriodizationLauncher — escape 'Prefiero el formulario'", () => {
     expect(readDraftHandoff()).not.toBeNull();
   });
 });
+
+describe("NewPeriodizationLauncher — entrada a 'Comparar atletas'", () => {
+  // Aserciones con DOM plano (getAttribute/propiedades), sin matchers de
+  // jest-dom: no está cableado en este proyecto (setupFiles: [] en
+  // vitest.config.ts, ver el mismo comentario en validation-queue-panel.test.tsx).
+  // Nota: Base UI's <Button> pone role="button" SIEMPRE, incluso cuando
+  // `render={<Link/>}` monta un <a href> por debajo — por eso se consulta
+  // por rol "button" también en el caso habilitado, y el destino se verifica
+  // leyendo el atributo `href` directamente.
+
+  it("sin comparableCount (llamante que no lo pasa), el botón se deshabilita con motivo", () => {
+    render(<NewPeriodizationLauncher athletes={athletes} />);
+
+    const btn = screen.getByRole("button", { name: "Comparar atletas" });
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    expect(btn.getAttribute("title")).toBe(
+      "Crea al menos 2 periodizaciones para comparar atletas entre sí",
+    );
+    expect(btn.tagName).toBe("BUTTON");
+  });
+
+  it("con 0 o 1 periodización, el botón queda VISIBLE pero deshabilitado (no se oculta)", () => {
+    render(<NewPeriodizationLauncher athletes={athletes} comparableCount={1} />);
+
+    const btn = screen.getByRole("button", { name: "Comparar atletas" });
+    expect(btn).toBeTruthy();
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("con 2+ periodizaciones, navega a /periodization/comparar (no queda disabled)", () => {
+    render(<NewPeriodizationLauncher athletes={athletes} comparableCount={2} />);
+
+    const link = screen.getByRole("button", { name: "Comparar atletas" });
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/periodization/comparar");
+    expect(link.hasAttribute("disabled")).toBe(false);
+  });
+});

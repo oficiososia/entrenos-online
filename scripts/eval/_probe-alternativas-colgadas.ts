@@ -59,7 +59,7 @@ async function hang(db: SupabaseClient<Database>, texto: string): Promise<number
       description: texto,
       variation_index: null,
       parent_workout_id: SEED_ID,
-      source: "llm_variation",
+      source: "machine_generated",
       structure: structure as never,
       structure_status: "parsed",
       ...patch,

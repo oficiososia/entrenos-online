@@ -9,6 +9,7 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
+import { asWorkoutSource, type WorkoutSource } from "@/lib/library/version-lineage";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -152,6 +153,9 @@ export async function createBlockFromSegment(
   let description: string;
   let structure: WorkoutStructure | null = null;
   let structureStatus: "parsed" | "partial" | "unparsed" = "unparsed";
+  // Sin valor por defecto: cada rama de abajo DEBE decidirlo. TypeScript no
+  // deja usarla sin asignar.
+  let source: WorkoutSource;
   let targetDurationSeconds: number | null = null;
   let targetVolumeMeters: number | null = null;
 
@@ -161,7 +165,7 @@ export async function createBlockFromSegment(
     const { data: workoutRow, error: workoutErr } = await supabase
       .from("workouts")
       .select(
-        "description, structure, structure_status, block_id, workout_blocks!inner(target_duration_seconds, target_volume_meters)",
+        "description, structure, structure_status, block_id, source, workout_blocks!inner(target_duration_seconds, target_volume_meters)",
       )
       .eq("id", content.workout_id)
       .single();
@@ -176,6 +180,7 @@ export async function createBlockFromSegment(
       structure: unknown;
       structure_status: string | null;
       block_id: number;
+      source: string | null;
       workout_blocks: {
         target_duration_seconds: number | null;
         target_volume_meters: number | null;
@@ -183,6 +188,11 @@ export async function createBlockFromSegment(
     };
 
     description = wr.description;
+    // PROCEDENCIA HEREDADA: copiar un entreno no cambia quién lo escribió.
+    // Si el original lo generó la máquina, la copia sigue siendo de la
+    // máquina — si no, guardar como bloque sería un lavadero de procedencia:
+    // entra `machine_generated`, sale «del entrenador».
+    source = asWorkoutSource(wr.source);
 
     // Intentar usar la estructura del workout original si existe y es válida.
     if (
@@ -206,8 +216,9 @@ export async function createBlockFromSegment(
       targetVolumeMeters = wr.workout_blocks.target_volume_meters;
     }
   } else {
-    // Caso 2: Texto libre del builder.
+    // Caso 2: Texto libre del builder — lo ha tecleado él.
     description = content.description.trim();
+    source = "coach_authored";
 
     // Intentar parsear con el parser determinista.
     const disciplineCode = content.discipline_code as
@@ -295,6 +306,7 @@ export async function createBlockFromSegment(
     variation_index: 1,
     description,
     structure_status: structureStatus,
+    source,
     ...computeWorkoutHardnessPatch(structure, { cellZone: zoneRow?.code ?? undefined }),
   });
 

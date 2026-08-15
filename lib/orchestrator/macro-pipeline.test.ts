@@ -46,6 +46,8 @@ import { MacroInputSchema } from "@/lib/orchestrator/types";
 import { OrchestrateError } from "./db-helpers";
 import { callOrchestrateLLM } from "@/lib/orchestrator/llm-caller";
 import { scorePlanQuality } from "@/lib/planning/plan-quality-score";
+import { proposeMesocycleStructure } from "@/lib/methodologies/propose-structure";
+import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 
 // ---------------------------------------------------------------------------
 // Typed mock refs
@@ -649,6 +651,79 @@ describe("distributeMesocycles — taper injection", () => {
     const eventDateMs = new Date("2026-06-15T12:00:00Z").getTime();
     const taperEndMs = new Date(taperMeso!.end_date + "T12:00:00Z").getTime();
     expect(taperEndMs).toBeGreaterThanOrEqual(eventDateMs);
+  });
+
+  it("REGRESIÓN audit/plan-olimpico-revision: olímpico A en plan largo (38 sem) — wizard IA y diálogo clásico dan el MISMO taper de 1 semana", () => {
+    // Caso real que destapó el bug (memoria del proyecto, topic_key
+    // audit/plan-olimpico-revision): un plan olímpico de 38 semanas con
+    // metodología seleccionada heredaba ~3 semanas de descarga (el taper de
+    // un Ironman) en vez de 1. Causa: `distributeMesocycles` (este wizard) no
+    // reenviaba `event_distance`/`event_tier` a `proposeMesocycleStructure`,
+    // así que el bloque "race" interno nacía del RATIO de la metodología
+    // (round(38 * 0.08) = 3 para polarized_80_20) en vez de
+    // `taperWeeksForEvent` (olímpico A = 7 días = 1 semana). Como
+    // taperWeeks(=1) < 2, `useSeparateTaperMeso` es false y el código NO
+    // inyecta un mesociclo de taper aparte — solo RENOMBRA el último bloque
+    // ("race" de 3 semanas) a "taper" y le aplica el override de intensidad a
+    // su ÚLTIMA semana, dejando 2 semanas de "taper" con la carga íntegra del
+    // ratio. El diálogo clásico (new-periodization-dialog.tsx →
+    // buildMesocycleStructure → proposeMesocycleStructure) ya reenviaba estos
+    // campos, así que el mismo plan por ese camino SÍ daba 1 semana — de ahí
+    // la divergencia "recreo el plan por el wizard y me cambia el taper".
+    const START = "2026-01-05"; // lunes
+    const END = "2026-09-27"; // fin exacto de la semana 38 (START + 38*7-1 días)
+    const TOTAL_WEEKS = 38;
+    const METHODOLOGY = "polarized_80_20" as const;
+
+    // Fuente única: olímpico A siempre da 1 semana de taper sea cual sea la
+    // ventana del plan (7 días de taper_days nunca cruza el umbral de 14 que
+    // da la 3ª semana de afinamiento) — documenta el porqué del "1" de abajo.
+    expect(
+      taperWeeksForEvent({ priority: "A", distance: "olympic", plan_weeks: TOTAL_WEEKS }),
+    ).toBe(1);
+
+    // --- Wizard "Plan IA — fases" (lib/orchestrator/macro-pipeline.ts) ---
+    const phaseMap = makePhaseMap();
+    const wizardPlans = distributeMesocycles(
+      TOTAL_WEEKS,
+      START,
+      true,
+      phaseMap,
+      [{ event_date: END, priority: "A" as const, distance: "olympic" as const }],
+      30,
+      METHODOLOGY,
+    );
+    const wizardTaper = wizardPlans.find((m) => m.phase_label === "taper");
+    expect(wizardTaper).toBeDefined();
+    expect(wizardTaper!.duration_weeks).toBe(1);
+
+    // --- Diálogo clásico (new-periodization-dialog.tsx → buildMesocycleStructure
+    //     → proposeMesocycleStructure), misma metodología, mismo evento ---
+    // Nota: no se compara base/build/peak bloque-a-bloque entre los dos
+    // caminos — el wizard aplica ADEMÁS `applyDeloadCycleAlignment` (ajuste de
+    // ciclos de carga que el diálogo clásico no tiene y que es correcto que
+    // difiera). Lo que este test fija es el taper/race final, que es
+    // exactamente el número que ambos caminos deben compartir.
+    const dialogBlocks = proposeMesocycleStructure({
+      start_date: START,
+      end_date: END,
+      methodology_code: METHODOLOGY,
+      event_date: END,
+      available_phases: [
+        { id: 1, code: "base", name: "base" },
+        { id: 2, code: "especifico", name: "especifico" },
+        { id: 3, code: "pico", name: "pico" },
+        { id: 4, code: "descarga", name: "descarga" },
+      ],
+      event_distance: "olympic",
+      event_tier: "A",
+    });
+    const dialogRace = dialogBlocks[dialogBlocks.length - 1]!;
+    expect(dialogRace.meta_phase).toBe("race");
+    expect(dialogRace.weeks).toBe(1);
+
+    // Mismo plan olímpico, mismo evento → mismo taper por los dos caminos.
+    expect(wizardTaper!.duration_weeks).toBe(dialogRace.weeks);
   });
 });
 

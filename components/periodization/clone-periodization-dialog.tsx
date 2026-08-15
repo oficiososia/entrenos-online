@@ -11,11 +11,16 @@
  *
  * A diferencia de `DuplicateWeekDialog` (una semana, MISMO plan), esto clona
  * el plan ENTERO a OTRO atleta — la action
- * (`clonePeriodizationToAthlete`) re-ancla todas las fechas y reescala
- * horas/zona al nivel del destino. Versión F1: sin selector de "modo de
- * adaptación" (§5.3 del diseño solo esboza "copiar tal cual" / "reescalar" /
- * "adaptar con IA") — este slice SIEMPRE reescala por nivel (el camino
- * determinista); el adaptador IA (L2) es trabajo futuro, no de esta pieza.
+ * (`clonePeriodizationToAthlete`) re-ancla todas las fechas, reescala
+ * horas/zona al nivel del destino Y (research/clonar-plan-adaptar-nivel)
+ * sustituye el `workout_id` de cada sesión por su equivalente en la MISMA
+ * familia al nivel del destino, disciplina por disciplina — sin equivalente
+ * en el catálogo, se deja el entreno original y queda avisado en el plan
+ * (`plan_warnings`, código `brecha_nivel`), nunca inventado. Versión F1: sin
+ * selector de "modo de adaptación" (§5.3 del diseño solo esboza "copiar tal
+ * cual" / "reescalar" / "adaptar con IA") — este slice SIEMPRE reescala por
+ * nivel (el camino determinista); el adaptador IA (L2) es trabajo futuro, no
+ * de esta pieza.
  */
 
 import * as React from "react";
@@ -211,10 +216,17 @@ export function ClonePeriodizationDialog({
               no se copia el historial de cumplimiento del atleta origen).
             </p>
             <p>
-              Las horas y el reparto de zona se{" "}
-              <span className="font-medium text-foreground">recalculan para el nivel</span>{" "}
-              del atleta destino; solo se conservan los ajustes que fijaste a mano en el
-              origen.
+              Las horas, el reparto de zona y{" "}
+              <span className="font-medium text-foreground">
+                los entrenos de cada sesión
+              </span>{" "}
+              se adaptan al nivel del atleta destino, disciplina por disciplina; solo se
+              conservan los ajustes que fijaste a mano en el origen.
+            </p>
+            <p>
+              Si alguna sesión no tiene un equivalente en tu biblioteca para ese nivel, se
+              deja el entreno original y queda avisado en el plan — nunca se inventa
+              contenido.
             </p>
           </div>
         </div>

@@ -55,3 +55,38 @@ export function microcycleTypeFactor(
   const f = MICROCYCLE_TYPE_FACTORS[microcycleType];
   return f != null && Number.isFinite(f) && f > 0 ? f : 1;
 }
+
+/**
+ * Tipos de microciclo que son DESCARGA/reducción de volumen A PROPÓSITO —
+ * "esta semana el volumen baja a propósito" (REC/RECU son descarga real,
+ * AJUSTE es la semana recortada del taper). CARGA/IMPACTO nunca lo son.
+ *
+ * FUENTE ÚNICA (audit motores-duplicados, 2026-08-11): antes había 4 copias
+ * de este mismo criterio — `assign-catalog-workouts.ts::isDeloadWeekType`,
+ * `compose-mesocycle.ts` (inline), `strength-volume.ts::DISCHARGE_MICRO_TYPES`
+ * (las tres coincidían por CASUALIDAD: los 3 valores en MAYÚSCULA, porque hoy
+ * es lo único que escribe la BD — ver el contrato del orquestador,
+ * supabase/migrations/20260611120000_orchestrate_procs.sql:88, "CARGA |
+ * IMPACTO | REC", y `MICROCYCLE_TYPE_FACTORS`/`mesocycleWeekPlan` arriba, que
+ * solo emiten mayúscula) — y `lib/coaching/principles.ts::DELOAD_WEEK_TYPES`,
+ * con 7 sinónimos en minúscula ("rec", "recu", "ajuste", "descarga",
+ * "recupera", "recuperacion", "recuperación") que verificamos MUERTOS: nada
+ * escribe `microcycle_type` en minúscula ni con esas etiquetas — ni la BD
+ * (contrato de arriba) ni la UI (`MICROCYCLE_TYPE_META` en
+ * periodization-foto.tsx usa el MISMO código en mayúscula como label, p.ej.
+ * "CARGA", no la palabra española). Se retiran esos 4 sinónimos por ser
+ * código muerto confirmado; se conserva la tolerancia a mayúscula/minúscula
+ * de REC/RECU/AJUSTE como red de seguridad barata (mismo espíritu defensivo
+ * que tenía principles.ts, sin inventar synonyms nuevos). Este módulo ya se
+ * autodeclaraba FUENTE ÚNICA de constantes de tipo de microciclo — es pura
+ * (sin DB, sin "server-only"), así que tanto `principles.ts` como
+ * `compose-mesocycle.ts` (ambos puros) pueden importar de aquí sin arrastrar
+ * Supabase.
+ */
+export function isDeloadMicrocycleType(
+  microcycleType: string | null | undefined,
+): boolean {
+  if (microcycleType == null) return false;
+  const t = microcycleType.trim().toUpperCase();
+  return t === "REC" || t === "RECU" || t === "AJUSTE";
+}

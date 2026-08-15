@@ -49,8 +49,26 @@ export async function fetchCompareTable(periodizationIds: string[]): Promise<Com
   const supabaseLike = supabase as unknown as SupabaseLike;
 
   // 1. Foto completa por periodización (reutiliza el mismo fetcher que la vista individual).
+  //
+  // `fetchPeriodizationFotoWithClient` ahora PROPAGA los errores reales de su
+  // consulta fundacional (Q1a/b/c: 57014 timeout, conexión...) en vez de
+  // tragarlos como `null` indistinguible de "no existe" (bugfix: la Foto
+  // individual dejaba caer ese `null` en un mensaje textual "Aún no hay
+  // foto", mintiendo sobre un plan con datos reales — ver fetch-foto-core.ts).
+  // La vista individual deja que esa excepción suba hasta
+  // `app/(app)/error.tsx`; esta vista MULTI-atleta prefiere seguir
+  // degradando por periodización (mismo criterio que el `if (!foto) continue`
+  // de más abajo) antes que tirar la comparativa ENTERA por un fallo
+  // transitorio en un solo atleta.
   const fotos = await Promise.all(
-    periodizationIds.map((id) => fetchPeriodizationFotoWithClient(supabaseLike, id)),
+    periodizationIds.map(async (id) => {
+      try {
+        return await fetchPeriodizationFotoWithClient(supabaseLike, id);
+      } catch (err) {
+        console.error(`[fetchCompareTable] fetchPeriodizationFotoWithClient(${id})`, err);
+        return null;
+      }
+    }),
   );
 
   const inputs: CompareAthleteInput[] = [];

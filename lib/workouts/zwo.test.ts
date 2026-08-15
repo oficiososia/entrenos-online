@@ -119,9 +119,14 @@ describe("buildZwo — degradación de pasos sin equivalente `.zwo`", () => {
     // El repeat por distancia NO se estructura (no hay OnDuration inventado).
     expect(result.xml).not.toContain("IntervalsT");
     // …y aparece como texto en <description>, con encabezado claro. El
-    // apóstrofo va XML-escapado porque toda la descripción se escapa.
+    // apóstrofo va XML-escapado porque toda la descripción se escapa. Lleva
+    // el % del umbral (Z4/Z1 carrera → "umbral", ver
+    // lib/workouts/trainingpeaks-format.ts): esta descripción degradada usa
+    // `structureToTrainingPeaksLaps` tal cual, así que hereda el cálculo.
     expect(result.xml).toContain("Pasos sin estructura en TrainingPeaks");
-    expect(result.xml).toContain("6x 400m @ Z4 / descanso 1&apos; @ Z1");
+    expect(result.xml).toContain(
+      "6x 400m @ Z4 (94-105% umbral) / descanso 1&apos; @ Z1 (60-75% umbral)",
+    );
     // sportType de carrera.
     expect(result.xml).toContain("<sportType>run</sportType>");
   });

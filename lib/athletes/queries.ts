@@ -1,9 +1,37 @@
 import "server-only";
 
+import type { PostgrestError } from "@supabase/supabase-js";
+
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getAthletePhotoUrl } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
+import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
+
+/**
+ * Un error de verdad (timeout 57014, conexión…) en una query ANCLA de este
+ * módulo se PROPAGA como excepción — nunca se convierte en `null`/`[]`. `null`
+ * (una fila) y `[]` (una lista) quedan reservados EXCLUSIVAMENTE para "de
+ * verdad no hay nada" (id inexistente, RLS, o cero resultados confirmados).
+ *
+ * Mismo patrón que `throwOnQueryError` en `lib/periodization/queries.ts`
+ * (bugfix/periodizacion-404-fetchperiodizationbyid-q1): antes de esto,
+ * `fetchAthleteById` devolvía `null` ante CUALQUIER error, y sus dos páginas
+ * (`/athletes/[id]`, `/athletes/[id]/analysis`) hacen `if (!athlete)
+ * notFound()` — un timeout producía "Página no encontrada" para un atleta
+ * real, del coach, con RLS correcta. Igual de grave: `fetchAthletesList`
+ * devolvía `{rows: [], totalActive: 0, ...}` ante un error, indistinguible de
+ * "no tienes atletas" para un coach que sí los tiene. Ver
+ * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ */
+function throwOnQueryError(
+  context: string,
+  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
+): void {
+  if (!error) return;
+  console.error(`[${context}]`, error);
+  throw new Error(`[${context}]: ${error.message} (código ${error.code ?? "?"})`);
+}
 
 export interface AthleteRow {
   id: string;
@@ -15,6 +43,14 @@ export interface AthleteRow {
   is_active: boolean;
   created_at: string;
   levels: Record<string, number>; // discipline_code → level n
+  /**
+   * Días entrenables YA RESUELTOS: los declarados, o los ASUMIDOS (los 7)
+   * si el atleta no los ha declarado (`athletes.available_days` es NULL
+   * desde la migración 20260815140000). Nunca null aquí — este es un VM
+   * de pantalla y la UI necesita algo que pintar. Quien tiene que
+   * distinguir «declarado» de «asumido» es el MOTOR, que lee la columna
+   * cruda y emite `dias_asumidos` (plan-warnings.ts).
+   */
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
@@ -183,6 +219,11 @@ function buildAthletesListQuery(
  * el listado, para que la cabecera no anuncie 14 atletas cuando se ven 1.
  * `testOnly` invierte el filtro (cuántos hay ocultos). Defensiva: sin columna
  * `is_test`, "de prueba" son 0 y el resto se cuenta sin filtrar.
+ *
+ * Un error GENUINO (no columna ausente) se PROPAGA: este total decide si
+ * `/athletes` pinta la tabla o el empty state (`totalAll > 0 ? <tabla> :
+ * ...`), así que "0" tiene que ser un cero CONFIRMADO — nunca el resultado de
+ * un timeout. Ver `throwOnQueryError` arriba.
  */
 async function countAthletes(
   supabase: AthletesListQueryClient,
@@ -205,13 +246,20 @@ async function countAthletes(
     ({ count, error } = await base());
   }
 
-  if (error) {
-    console.error("[fetchAthletesList] count", error);
-    return 0;
-  }
+  throwOnQueryError("fetchAthletesList count", error);
   return count ?? 0;
 }
 
+/**
+ * El listado de `/athletes`. La lista de filas ES el contenido de la página
+ * (no una decoración sobre algo más grande) — un error genuino aquí se
+ * PROPAGA (`throwOnQueryError`) para que la page caiga en
+ * `app/(app)/error.tsx` con un mensaje honesto y "Reintentar", en vez de
+ * devolver `{rows: [], totalActive: 0, ...}` y dejar que la page pinte el
+ * empty state "Sin atletas todavía. Crea el primero" — que MIENTE para un
+ * coach que sí tiene atletas y solo tuvo un timeout. Ver
+ * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ */
 export async function fetchAthletesList(
   filters: AthletesListFilters,
 ): Promise<AthletesListResult> {
@@ -237,13 +285,11 @@ export async function fetchAthletesList(
     ));
   }
 
-  if (error || !rows) {
-    if (error) console.error("[fetchAthletesList]", error);
-    return { rows: [], totalActive: 0, totalAll: 0, totalTest: 0 };
-  }
+  throwOnQueryError("fetchAthletesList", error);
+  const safeRows = rows ?? [];
 
   const list: AthleteRow[] = await Promise.all(
-    (rows as RawAthleteWithLevels[]).map(async (r) => {
+    (safeRows as RawAthleteWithLevels[]).map(async (r) => {
       const levels: Record<string, number> = {};
       for (const lvl of r.athlete_discipline_levels ?? []) {
         const discCode = disciplineMap.get(lvl.discipline_id);
@@ -263,7 +309,7 @@ export async function fetchAthletesList(
         is_active: r.is_active,
         created_at: r.created_at,
         levels,
-        available_days: r.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+        available_days: availableDaysOrAssumed(r.available_days),
         weekly_hours_target: r.weekly_hours_target,
         constraints_notes: r.constraints_notes,
         photo_path: r.photo_path,
@@ -302,6 +348,37 @@ async function fetchDisciplinesById(): Promise<Map<number, string>> {
   return map;
 }
 
+/**
+ * Nombre del atleta (un SELECT de first_name/last_name) — para resolver la
+ * migaja de pan del segmento `[id]` desde
+ * `app/(app)/athletes/[id]/layout.tsx` SIN pagar el coste de
+ * `fetchAthleteById` (niveles, umbrales, ficha deportiva...). Mismo patrón
+ * que `fetchPeriodizationName` en `lib/periodization/queries.ts`: el layout
+ * corre para TODA la subruta (`/athletes/[id]`, `/analysis`, futuras rutas
+ * hijas) y sobrevive a que la page hija haga `notFound()` o falle.
+ *
+ * Si el atleta no existe o no es visible para este coach (RLS), devuelve
+ * `null` — el layout no registra ninguna etiqueta y la migaja cae al
+ * fallback `OPAQUE_ID` de `components/layout/breadcrumbs.tsx`.
+ */
+export const fetchAthleteName = cache(
+  async function fetchAthleteName(
+    id: string,
+  ): Promise<{ id: string; first_name: string; last_name: string } | null> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("athletes")
+      .select("id, first_name, last_name")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      console.error("[fetchAthleteName]", error);
+      return null;
+    }
+    return data;
+  },
+);
+
 export interface AthleteDetail {
   id: string;
   first_name: string;
@@ -314,6 +391,14 @@ export interface AthleteDetail {
   created_at: string;
   /** discipline_code → level n */
   levels: Record<string, number>;
+  /**
+   * Días entrenables YA RESUELTOS: los declarados, o los ASUMIDOS (los 7)
+   * si el atleta no los ha declarado (`athletes.available_days` es NULL
+   * desde la migración 20260815140000). Nunca null aquí — este es un VM
+   * de pantalla y la UI necesita algo que pintar. Quien tiene que
+   * distinguir «declarado» de «asumido» es el MOTOR, que lee la columna
+   * cruda y emite `dias_asumidos` (plan-warnings.ts).
+   */
   available_days: number[];
   weekly_hours_target: number | null;
   constraints_notes: string | null;
@@ -339,6 +424,18 @@ export interface AthleteDetail {
   intervals_icu_athlete_id: string | null;
 }
 
+/**
+ * Query ANCLA de `/athletes/[id]` y `/athletes/[id]/analysis`: las dos pages
+ * hacen `if (!athlete) notFound()`. Un error genuino (57014, conexión…) se
+ * PROPAGA como excepción — nunca se convierte en `null` — para que
+ * `app/(app)/error.tsx` lo recoja con un mensaje honesto y "Reintentar" en
+ * vez de un 404 engañoso para un atleta real, del coach, con RLS correcta.
+ * `null` queda reservado a "de verdad no hay fila" (`.maybeSingle()` sin
+ * error = id inexistente o atleta oculto por RLS). Calco de
+ * `throwOnQueryError`/Q1 en `lib/periodization/queries.ts`
+ * (bugfix/periodizacion-404-fetchperiodizationbyid-q1). Ver
+ * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ */
 export async function fetchAthleteById(
   id: string,
 ): Promise<AthleteDetail | null> {
@@ -368,10 +465,7 @@ export async function fetchAthleteById(
     fetchDisciplinesById(),
   ]);
 
-  if (error) {
-    console.error("[fetchAthleteById]", error);
-    return null;
-  }
+  throwOnQueryError("fetchAthleteById", error);
   if (!data) return null;
 
   const row = data as RawAthleteWithLevels;
@@ -397,7 +491,7 @@ export async function fetchAthleteById(
     is_active: row.is_active,
     created_at: row.created_at,
     levels,
-    available_days: row.available_days ?? [1, 2, 3, 4, 5, 6, 7],
+    available_days: availableDaysOrAssumed(row.available_days),
     weekly_hours_target: row.weekly_hours_target,
     constraints_notes: row.constraints_notes,
     photo_path: row.photo_path,

@@ -3,17 +3,28 @@
 import { createClient } from "@/lib/supabase/server";
 import { forgotPasswordSchema } from "@/lib/schemas";
 
-export type RequestPasswordResetResult = { ok: true } | { ok: false; error: string };
+// Estado con 3 valores (no un booleano `ok`) para poder alimentar
+// `useActionState` con un `initialState` explicito ("idle") ademas de los dos
+// resultados posibles de la accion.
+export type RequestPasswordResetState =
+  | { status: "idle" }
+  | { status: "sent" }
+  | { status: "error"; error: string };
 
+// `prevState` (primer parametro) es la firma que exige React `useActionState`
+// para usar este Server Action directamente como `<form action={...}>` — ver
+// el comentario equivalente en `app/(auth)/login/actions.ts` sobre por que
+// esto importa para seguridad (POST garantizado, incluso pre-hidratacion).
 export async function requestPasswordReset(
+  _prevState: RequestPasswordResetState,
   formData: FormData,
-): Promise<RequestPasswordResetResult> {
+): Promise<RequestPasswordResetState> {
   const raw = { email: String(formData.get("email") ?? "") };
 
   const parsed = forgotPasswordSchema.safeParse(raw);
   if (!parsed.success) {
     return {
-      ok: false,
+      status: "error",
       error: parsed.error.issues[0]?.message ?? "Email no válido.",
     };
   }
@@ -37,11 +48,11 @@ export async function requestPasswordReset(
     // problema real (rate limit, servicio caído), no un email inexistente.
     console.error("[requestPasswordReset]", error);
     return {
-      ok: false,
+      status: "error",
       error:
         "No hemos podido enviar el email ahora mismo. Inténtalo de nuevo en unos minutos.",
     };
   }
 
-  return { ok: true };
+  return { status: "sent" };
 }

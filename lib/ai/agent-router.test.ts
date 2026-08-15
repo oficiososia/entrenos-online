@@ -61,7 +61,9 @@ describe("routeLibraryAgent — heurísticas deterministas", () => {
   })
 
   it("el registro tiene nombres legibles", () => {
-    expect(AGENT_META.natacion.name).toBe("Agente Natación")
+    // El agente de natación se llama como lo llama el entrenador (y como lo
+    // llaman sus specs, docs/specs/autoria-directa-entrenador/swim-pro-*.md).
+    expect(AGENT_META.natacion.name).toBe("Swim Pro")
     expect(AGENT_META.biblioteca.name).toBe("Agente Biblioteca")
   })
 })

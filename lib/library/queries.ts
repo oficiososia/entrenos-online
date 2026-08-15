@@ -10,6 +10,7 @@ import {
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
 import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
+import { extractDisplayName } from "@/lib/library/display-name";
 // Mismo helper que usan `lib/athletes/queries.ts` y `roster-queries.ts` para el
 // fallback 42703: es el precedente de los módulos de query.
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -26,6 +27,7 @@ import {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
   OBJECTIVE_LABELS,
+  LADDER_DISCS,
   type DisciplineCode,
   type ZoneCode,
   type LibraryCatalog,
@@ -35,6 +37,7 @@ import {
   type TemplatesByDiscipline,
   type SidebarTipo,
   type SidebarDisc,
+  type LadderDisc,
   type LibraryNav,
   type BlockAxisFilters,
   type ObjectiveCode,
@@ -52,6 +55,7 @@ export type {
   TemplatesByDiscipline,
   SidebarTipo,
   SidebarDisc,
+  LadderDisc,
   LibraryNav,
   BlockAxisFilters,
   ObjectiveCode,
@@ -62,12 +66,13 @@ export {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
   OBJECTIVE_LABELS,
+  LADDER_DISCS,
 };
 
 export const DEFAULT_TIPO: SidebarTipo = "block";
 export const DEFAULT_DISC: SidebarDisc = "natacion";
 
-function createStaticClient(cookieList: Array<{ name: string; value: string }>) {
+export function createStaticClient(cookieList: Array<{ name: string; value: string }>) {
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -94,8 +99,14 @@ export function parseLibraryNav(
   const typeVal = get("type");
   const discVal = get("disc");
 
-  const validTypes: SidebarTipo[] = ["block", "warmup", "cooldown", "session"];
-  const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera"];
+  const validTypes: SidebarTipo[] = [
+    "block",
+    "warmup",
+    "cooldown",
+    "session",
+    "transition",
+  ];
+  const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera", "gimnasio"];
 
   const type = validTypes.includes(typeVal as SidebarTipo)
     ? (typeVal as SidebarTipo)
@@ -126,6 +137,42 @@ export function parseLibraryNav(
 }
 
 
+
+/**
+ * Nombre para mostrar de un bloque (un SELECT de `notes`) — para la migaja de
+ * pan del segmento `[blockId]` desde
+ * `app/(app)/library/blocks/[blockId]/layout.tsx` SIN pagar la query
+ * completa de detalle (workouts + ladder + tags + calentamientos/vueltas a
+ * la calma...) que hace la page. Usa el MISMO cómputo que la propia page para
+ * su `<h1>` (`extractDisplayName(notes, "Bloque #<id>")`, 2 argumentos, sin
+ * la columna `name` — la page tampoco la usa hoy) para que la migaja y la
+ * cabecera digan siempre lo mismo.
+ *
+ * RLS-scoped igual que la query de detalle (owner_user_id = auth.uid() OR
+ * canónico): si el bloque no existe o no es visible, devuelve `null` y el
+ * layout no registra ninguna etiqueta.
+ */
+export const fetchBlockDisplayName = cache(
+  async function fetchBlockDisplayName(
+    blockId: number,
+  ): Promise<{ id: number; displayName: string } | null> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("workout_blocks")
+      .select("id, notes")
+      .eq("id", blockId)
+      .maybeSingle();
+    if (error) {
+      console.error("[fetchBlockDisplayName]", error);
+      return null;
+    }
+    if (!data) return null;
+    return {
+      id: data.id,
+      displayName: extractDisplayName(data.notes, `Bloque #${data.id}`),
+    };
+  },
+);
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.
@@ -275,7 +322,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
   let segQuery = supabase
     .from("session_segments")
     .select(
-      "session_id, segment_kind, custom_description, duration_seconds, volume_meters",
+      "session_id, position, segment_kind, custom_description, duration_seconds, volume_meters",
     )
     .eq("segment_kind", args.segmentKind);
 
@@ -341,11 +388,38 @@ export async function getWarmupOrCooldownTemplatesRaw(
   }
 
   // 4. Join + pivot por disciplina.
-  const segBySession = new Map<string, (typeof segRows)[number]>();
+  //
+  // UNA PIEZA PUEDE TENER N SERIES (arreglado 2026-08-12). Antes este Map
+  // guardaba UN segmento por sesión, así que de una pieza compuesta la lista
+  // enseñaba solo la ÚLTIMA serie y su volumen — el calentamiento de 2.000 m
+  // en cuatro series se veía como uno de 200 m. Ahora se agregan todas, en
+  // orden de `position`: el texto se une con " · " (el mismo separador que ya
+  // usan las piezas del catálogo y que entiende el tokenizador de
+  // `warmup-cooldown-resolver.ts`) y el volumen se SUMA.
+  type SegRow = (typeof segRows)[number];
+  const segsBySession = new Map<string, SegRow[]>();
   for (const s of segRows) {
-    // Cada plantilla tiene exactamente 1 segmento del kind; sesiones del coach
-    // también: el dialog crea sesiones de 1 segmento.
-    segBySession.set(s.session_id, s);
+    const list = segsBySession.get(s.session_id);
+    if (list) list.push(s);
+    else segsBySession.set(s.session_id, [s]);
+  }
+  const segBySession = new Map<
+    string,
+    {
+      custom_description: string | null;
+      volume_meters: number | null;
+      segment_count: number;
+    }
+  >();
+  for (const [sessionId, list] of segsBySession) {
+    const sorted = list.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const texts = sorted.map((s) => s.custom_description?.trim()).filter(Boolean) as string[];
+    const volumes = sorted.map((s) => s.volume_meters).filter((v): v is number => v != null);
+    segBySession.set(sessionId, {
+      custom_description: texts.length > 0 ? texts.join(" · ") : null,
+      volume_meters: volumes.length > 0 ? volumes.reduce((a, b) => a + b, 0) : null,
+      segment_count: sorted.length,
+    });
   }
 
   // Bucket sintético para las piezas MULTIDISCIPLINA (discipline_id IS NULL).
@@ -376,6 +450,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
       total_duration_estimate_s: s.total_duration_estimate_s,
       custom_description: seg.custom_description,
       volume_meters: seg.volume_meters,
+      segment_count: seg.segment_count,
     };
     let bucket = byDiscMap.get(disc.code);
     if (!bucket) {
@@ -454,7 +529,7 @@ interface SessionQueryArgs {
  * -> zones (ver el comentario dentro de `getUserSessionsRaw` sobre por qué
  * está acotado a estos campos y no al resto del bloque).
  */
-interface RawSegmentJoinRow {
+export interface RawSegmentJoinRow {
   id: string;
   session_id: string;
   position: number;
@@ -486,7 +561,7 @@ interface RawSegmentJoinRow {
  * pagar los 3 joins extra (disciplines/objectives/athlete_levels) que esta
  * card no necesita.
  */
-function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
+export function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
   const workout = row.workouts;
   const block = workout?.workout_blocks ?? null;
   return {
@@ -527,6 +602,29 @@ function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary {
 }
 
 /**
+ * ¿Esta fila de `workout_sessions` es una PIEZA (calentamiento / vuelta a la
+ * calma) y no una sesión?
+ *
+ * Manda `piece_kind`, que es la columna que lo declara. La comprobación por
+ * segmentos queda SOLO como red para las filas anteriores a que la columna
+ * existiera (`piece_kind IS NULL`), y ahí sí vale la heurística vieja de "un
+ * único segmento warmup|cooldown" — porque en aquel modelo una pieza no podía
+ * tener más de uno. Para todo lo demás, una pieza de 4 series es una pieza.
+ */
+export function esPieza(
+  pieceKind: string | null | undefined,
+  segments: ReadonlyArray<{ segment_kind: string }>,
+): boolean {
+  if (pieceKind != null) {
+    return ["warmup", "cooldown", "preparation", "activation"].includes(pieceKind);
+  }
+  return (
+    segments.length === 1 &&
+    (segments[0]!.segment_kind === "warmup" || segments[0]!.segment_kind === "cooldown")
+  );
+}
+
+/**
  * Lista las sesiones compuestas (`kind='session'`) del usuario actual. Excluye
  * las sesiones que el dialog crea como "calentamiento/suave personalizado"
  * (heurística: sesión con 1 único segmento warmup|cooldown) — esas aparecen en
@@ -556,7 +654,7 @@ export async function getUserSessionsRaw(
   let sessQuery = supabase
     .from("workout_sessions")
     .select(
-      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id",
+      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id, piece_kind",
     )
     .eq("kind", "session")
     .not("owner_user_id", "is", null);
@@ -633,14 +731,17 @@ export async function getUserSessionsRaw(
   let total = 0;
   for (const s of sessionRows) {
     const segments = segmentsBySession.get(s.id) ?? [];
-    // Excluye sesiones-de-1-segmento warmup|cooldown (son los "personalizados").
-    if (
-      segments.length === 1 &&
-      (segments[0].segment_kind === "warmup" ||
-        segments[0].segment_kind === "cooldown")
-    ) {
-      continue;
-    }
+    // Excluye las PIEZAS (calentamiento / vuelta a la calma): tienen su propia
+    // rejilla y no son sesiones.
+    //
+    // Antes esto era la heurística "1 solo segmento warmup|cooldown", del
+    // modelo viejo en que una pieza era un único segmento. Sus calentamientos
+    // reales tienen de 2 a 5 series (recompuestos en 20260812190000), así que
+    // la heurística dejaba de reconocerlos justo cuando dejaban de ser
+    // triviales: 46 piezas compuestas se colaban en el listado de sesiones
+    // haciéndose pasar por sesiones completas. Ahora manda `piece_kind`, que es
+    // la columna que declara qué es cada fila.
+    if (esPieza(s.piece_kind, segments)) continue;
     const disc = discById.get(s.discipline_id);
     if (!disc) continue;
     const card: SessionCardData = {
@@ -723,6 +824,12 @@ export interface CatalogPeldano {
   /** variation_index. */
   idx: number;
   text: string;
+  /**
+   * PROCEDENCIA cruda de `workouts.source`. Se normaliza con
+   * `asWorkoutSource` en el punto de pintado — aquí viaja tal cual porque en BD
+   * conviven todavía los valores heredados y los NULL de antes del backfill.
+   */
+  source: string | null;
   peldano_locked: boolean;
   hardness: number | null;
   density: number | null;
@@ -857,11 +964,31 @@ const SHEET_SELECT_SEMANTICS = SHEET_SELECT_BASE.replace(
 
 const SHEET_SELECTS = [SHEET_SELECT_SEMANTICS, SHEET_SELECT_BASE] as const;
 
-async function getCatalogSheetRaw(
+/**
+ * Resultado de `getCatalogSheet`/`getCatalogSheetRaw`. Regla 2
+ * (audit/errores-tragados-como-vacio, engram proyecto entrenos-online): la
+ * hoja del catálogo DECORA una pantalla que ya existe (`/library?type=block`)
+ * — un fallo de lectura no debe tirar la página, pero tampoco puede
+ * indistinguirse de "esta disciplina no tiene contenido todavía".
+ */
+export interface CatalogSheetResult {
+  rows: CatalogSheetRow[];
+  /**
+   * `true` = la lectura falló por un motivo REAL (57014, conexión…), no por
+   * "columna `progression_semantics` ausente" (`isMissingColumnError`, que
+   * sigue degradando en silencio como hasta ahora — eso NO es un fallo).
+   * `rows` queda `[]` en ese caso, pero un `[]` con `readError: true` NO
+   * significa "sin bloques": significa "no se pudo leer". La interfaz debe
+   * pintar el aviso en vez de dejar que se lea como catálogo vacío.
+   */
+  readError: boolean;
+}
+
+export async function getCatalogSheetRaw(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   const client = createStaticClient(cookieList);
 
   const run = (sel: string) =>
@@ -882,11 +1009,11 @@ async function getCatalogSheetRaw(
 
   if (error) {
     console.error("[getCatalogSheet] error:", error);
-    return [];
+    return { rows: [], readError: true };
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => {
+  const rows = (data ?? []).map((row: any) => {
     // PostgREST returns joins as single objects or arrays — handle both shapes.
     const zone = Array.isArray(row.zones) ? row.zones[0] : row.zones;
     const obj = Array.isArray(row.objectives) ? row.objectives[0] : row.objectives;
@@ -916,6 +1043,7 @@ async function getCatalogSheetRaw(
         id: w.id as number,
         idx: w.variation_index as number,
         text: ((w.description as string | null) ?? "").trim(),
+        source: (w.source as string | null) ?? null,
         peldano_locked: (w.peldano_locked as boolean | null) ?? false,
         hardness: (w.hardness as number | null) ?? null,
         density: (w.density as number | null) ?? null,
@@ -986,13 +1114,14 @@ async function getCatalogSheetRaw(
       progression_semantics: parseProgressionSemantics(row.progression_semantics),
     };
   });
+  return { rows, readError: false };
 }
 
 async function getCatalogSheetCached(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   "use cache";
   // Busted by any block mutation (same broad tag as coverage matrix).
   cacheTag(`library:blocks:${userId}`);
@@ -1006,11 +1135,16 @@ async function getCatalogSheetCached(
  * Returns all blocks for a discipline, shaped for the catalog sheet (hoja).
  * Cached with `library:blocks:{userId}` — busted by any block mutation.
  * Always requires cookieList for RLS-safe cookie injection.
+ *
+ * `result.readError` distingue "sin bloques" de "no se pudo leer" — ver
+ * `CatalogSheetResult`. NOTA: al ir detrás de "use cache", un `readError`
+ * también queda cacheado unos minutos (`cacheLife("minutes")`) — mismo
+ * comportamiento que ya tenía el `[]` silencioso de antes, ahora honesto.
  */
 export async function getCatalogSheet(
   userId: string,
-  disc: SidebarDisc,
+  disc: LadderDisc,
   cookieList: Array<{ name: string; value: string }>
-): Promise<CatalogSheetRow[]> {
+): Promise<CatalogSheetResult> {
   return getCatalogSheetCached(userId, disc, cookieList);
 }

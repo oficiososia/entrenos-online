@@ -92,6 +92,15 @@ export interface MesocycleModeOption {
    * degrada a `false` (ver el fallback 42703 más abajo).
    */
   coach_block_adjusted: boolean;
+  /**
+   * Código REAL de `training_phases` (base/especifico/pico/descarga/
+   * transicion, u otro catálogo). Fusión "Objetivo del bloque": alimenta la
+   * SUGERENCIA por fase (NOTE_BY_PHASE, lib/periodization/
+   * build-default-macro.ts) que MesocycleModeEditor pinta como placeholder
+   * cuando `coach_block_objective` está vacío. Opcional/nullable — un fixture
+   * o fallback sin este dato simplemente no ofrece sugerencia.
+   */
+  phase_code?: string | null;
 }
 
 /**
@@ -121,7 +130,7 @@ export async function fetchMesocyclesForModePicker(
   // funcionando en cualquier combinación, degradando a null/false lo que la
   // BD todavía no tenga.
   const MODE_PICKER_SELECT_BASE =
-    "id, order_index, start_date, end_date, coach_block_mode, coach_limiter_discipline, training_phases ( name, color_hex )";
+    "id, order_index, start_date, end_date, coach_block_mode, coach_limiter_discipline, training_phases ( code, name, color_hex )";
   const MODE_PICKER_SELECT_WITH_OBJECTIVE = `${MODE_PICKER_SELECT_BASE}, coach_block_objective`;
   const MODE_PICKER_SELECT_FULL = `${MODE_PICKER_SELECT_WITH_OBJECTIVE}, coach_block_adjusted`;
 
@@ -159,7 +168,7 @@ export async function fetchMesocyclesForModePicker(
     coach_block_objective?: string | null;
     coach_limiter_discipline: string | null;
     coach_block_adjusted?: boolean | null;
-    training_phases: { name: string; color_hex: string } | null;
+    training_phases: { code: string; name: string; color_hex: string } | null;
   };
 
   return ((data ?? []) as unknown as Row[]).map((m) => ({
@@ -169,6 +178,7 @@ export async function fetchMesocyclesForModePicker(
     end_date: m.end_date,
     phase_name: m.training_phases?.name ?? "Fase",
     phase_color_hex: m.training_phases?.color_hex ?? "#94A3B8",
+    phase_code: m.training_phases?.code ?? null,
     coach_block_mode: (m.coach_block_mode ?? null) as BlockMode | null,
     coach_block_objective: (m.coach_block_objective ?? null) as string | null,
     coach_limiter_discipline: (m.coach_limiter_discipline ?? null) as LimiterDisciplineOption | null,
@@ -458,6 +468,99 @@ export async function saveMesocycleBlockMode(input: {
   }
 
   revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/* ========================================================================== */
+/* FUSIÓN "OBJETIVO DEL BLOQUE" — coach_block_objective como fuente ÚNICA     */
+/* ========================================================================== */
+
+/**
+ * Persiste SOLO `mesocycles.coach_block_objective`, sin tocar
+ * modo/limitador/disciplinas y SIN recompute ni re-render de la foto.
+ *
+ * POR QUÉ EXISTE APARTE de `saveMesocycleBlockMode`/`saveBlockIntents`: esas
+ * dos SIEMPRE recalculan `microcycle_zone_targets` + re-renderizan la foto
+ * entera (coste real, no cosmético — ver sus propios docblocks), porque modo y
+ * limitador MUEVEN el reparto de zona. El objetivo del bloque es "solo
+ * anotación" (tag explícito en block-objective-editor.tsx: no mueve la foto,
+ * solo describe la intención) — pagar un recompute completo por cada tecla
+ * que confirma el coach en el editor inline de la barra del timeline
+ * (mesocycle-bar.tsx) sería tan caro como incorrecto semánticamente.
+ *
+ * Es el action que usa la barra del timeline (edición inline, un mesociclo a
+ * la vez); el paso "Objetivos de los bloques" sigue usando
+ * `saveMesocycleBlockMode`/`saveBlockIntents` porque ahí el objetivo viaja
+ * JUNTO al modo/limitador/disciplinas en el mismo "Aplicar cambios" — pero
+ * ambas superficies escriben la MISMA columna, así que lo que guarda una la ve
+ * la otra en cuanto refresca.
+ */
+export async function saveMesocycleBlockObjective(input: {
+  periodizationId: string;
+  mesocycleId: string;
+  /** `null`/""/solo espacios borra el objetivo (acción explícita del coach). */
+  objectiveText: string | null;
+}): Promise<MesocycleModeActionResult> {
+  await requireUser();
+
+  const periodizationIdCheck = UUID.safeParse(input.periodizationId);
+  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+  const mesocycleIdCheck = UUID.safeParse(input.mesocycleId);
+  if (!mesocycleIdCheck.success) return { ok: false, error: mesocycleIdCheck.error.message };
+  const objectiveCheck = objectiveTextSchema.safeParse(input.objectiveText);
+  if (!objectiveCheck.success) return { ok: false, error: objectiveCheck.error.message };
+
+  const supabase = await createClient();
+
+  // Procedencia DURABLE (mesocycles.coach_block_adjusted, migración
+  // 20260726090000_mesocycle_coach_block_adjusted.sql): esta era la ÚNICA
+  // superficie que escribía coach_block_objective SIN marcarla — el editor de
+  // "Objetivos de los bloques" (saveBlockIntents, más abajo en este fichero)
+  // sí lo hace, así que un objetivo guardado DESDE AQUÍ (el timeline,
+  // mesocycle-bar.tsx) seguía leyéndose como "Propuesta del plan" en esa
+  // pantalla aunque lo hubiera escrito el coach — la app se atribuía su
+  // trabajo. Se marca en el MISMO UPDATE: ni una query nueva, ni el recompute
+  // pesado que esta action evita a propósito (es "solo anotación", ver el
+  // docblock de arriba).
+  const upd1 = await supabase
+    .from("mesocycles")
+    .update({
+      coach_block_objective: normalizeIntentText(objectiveCheck.data),
+      coach_block_adjusted: true,
+    })
+    .eq("id", input.mesocycleId)
+    .eq("periodization_id", input.periodizationId);
+  let error = upd1.error;
+
+  // DEFENSIVO pre-deploy (mismo patrón que saveMesocycleBlockMode/
+  // saveBlockIntents en este mismo fichero): coach_block_adjusted es una
+  // columna MÁS NUEVA que coach_block_objective y puede no estar desplegada
+  // todavía (DEPLOY-GATED). Si el UPDATE falla por columna ausente, se
+  // reintenta sin ella para que el objetivo SIGA guardándose — la procedencia
+  // durable cae al fallback de SESIÓN (touchedIds en
+  // block-objective-editor.tsx) hasta que se aplique la migración, igual que
+  // ya le pasa a fetchMesocyclesForModePicker.
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[saveMesocycleBlockObjective] columna coach_block_adjusted no existe todavía (migración sin aplicar) — guardando el objetivo sin marcar procedencia durable",
+    );
+    const upd2 = await supabase
+      .from("mesocycles")
+      .update({ coach_block_objective: normalizeIntentText(objectiveCheck.data) })
+      .eq("id", input.mesocycleId)
+      .eq("periodization_id", input.periodizationId);
+    error = upd2.error;
+  }
+
+  if (error) {
+    console.error("[saveMesocycleBlockObjective] update mesocycles", error);
+    return { ok: false, error: error.message };
+  }
+
+  // Revalida las DOS superficies que leen coach_block_objective/coach_block_adjusted:
+  // la barra del timeline (page.tsx, plan detail) y el editor de objetivos.
+  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  revalidatePath(`/periodization/${input.periodizationId}/objetivos`, "page");
   return { ok: true };
 }
 

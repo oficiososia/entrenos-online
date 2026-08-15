@@ -15,7 +15,7 @@
  *   - Ciclismo trabaja en W/kg directos: zona_wkg = pct * ftp_wkg (sin invertir).
  */
 
-import { formatPace, formatCyclingPower } from "@/lib/format";
+import { formatPace } from "@/lib/format";
 
 export type DisciplineKind = "natacion" | "ciclismo" | "carrera";
 
@@ -178,10 +178,40 @@ export function formatZoneRange(
   return `${fastestValue}–${slowest}`; // "4:05–4:18 /km"
 }
 
+/* ========================================================================== */
+/* Lectura del CÓDIGO de zona — fuente única                                   */
+/* ========================================================================== */
+
 /**
- * Helper de formato directo de potencia (re-export semántico).
- * Útil cuando solo se quiere un valor puntual de W/kg.
+ * Número de zona de un código: `"Z4"` → 4, `"z4"` → 4, `"Z4-Z5"` → **5**.
+ * `null` si no hay ningún dígito.
+ *
+ * **De un RANGO se toma el EXTREMO ALTO.** Es la lectura conservadora: una
+ * serie que llega a Z5 es de Z5 aunque arranque en Z3, y todas las decisiones
+ * que cuelgan de aquí (vuelta a la calma, tope de tramo continuo, tope de
+ * técnica, cap por lesión) deben mirar al pico, no al arranque.
+ *
+ * FUENTE ÚNICA. Antes vivían CUATRO lecturas distintas del mismo concepto y
+ * las cuatro respondían cosas diferentes a `"Z3-Z5"`:
+ *   - `lib/workouts/warmup-ramp.ts`  → 5   (máximo — la que gana)
+ *   - `lib/ai/swim-generator.ts`     → 3   (primer número)
+ *   - `lib/ai/swim/technique-block.ts` → null (regex estricta `^z(\d)$`,
+ *     que además no sabía leer zonas de dos dígitos)
+ *   - `lib/athletes/injuries.ts` y `lib/periodization/plan-warnings.ts` → **35**
+ *     (concatenaban los dígitos con `replace(/\D/g, "")` — avería, no criterio)
  */
-export function formatPowerValue(v: number | null | undefined): string {
-  return formatCyclingPower(v);
+export function zoneNumber(zone: string | null | undefined): number | null {
+  if (!zone) return null;
+  const nums = zone.match(/\d+/g);
+  if (!nums || nums.length === 0) return null;
+  return Math.max(...nums.map(Number));
+}
+
+/**
+ * Zona de ALTA intensidad = Z4+ (umbral/VO2). Acepta `"Z4"`, `"z4"`, `"Z4-Z5"`.
+ * Deriva de `zoneNumber`, así que un rango se juzga por su extremo alto.
+ */
+export function isHighIntensityZone(zone: string | null | undefined): boolean {
+  const n = zoneNumber(zone);
+  return n !== null && n >= 4;
 }

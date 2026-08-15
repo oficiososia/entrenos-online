@@ -123,6 +123,14 @@ export async function saveSwimWarmupsToLibrary(
         // `template`: es una pieza reutilizable de calentamiento, no una sesión
         // de entrenamiento — es lo que lee el picker de bloques.
         kind: "template",
+        // `piece_kind` NO estaba, y era el motivo de que estas piezas NUNCA
+        // aparecieran en el picker de bloques pese a que la cabecera de este
+        // módulo prometía que sí: las dos consultas del selector filtran por
+        // `piece_kind` (`.in([...])` en la ficha del bloque, `.eq("cooldown")`
+        // en la vuelta a la calma) y la columna no tiene default ni trigger
+        // (`NULL = sesión normal`). Se guardaban y solo se podían enganchar por
+        // el camino explícito `attach_to_block_id`.
+        piece_kind: kind,
         owner_user_id: user.id,
         discipline_id: discRow.id,
         name: p.name,
@@ -141,6 +149,14 @@ export async function saveSwimWarmupsToLibrary(
       return { ok: false, error: "No se ha podido guardar la pieza en la biblioteca." };
     }
 
+    // UNA serie. HUECO CONOCIDO, no descuido: la card del copiloto
+    // (`components/chat/swim-warmups-card.tsx`, `SwimWarmupProposalData`) solo
+    // transporta el texto plano de la propuesta, no sus segmentos, así que aquí
+    // no hay N series que escribir aunque el modelo las aguante desde siempre.
+    // El camino que SÍ escribe piezas de varias series es el formulario del
+    // coach (`createPiece` con `series[]`) y el editor
+    // (`savePieceSeries`). Para cerrarlo por el copiloto hay que subir
+    // `segments` por la cadena tool → card → esta acción.
     const { error: segErr } = await supabase.from("session_segments").insert({
       session_id: sessionRow.id,
       position: 1,
@@ -150,6 +166,10 @@ export async function saveSwimWarmupsToLibrary(
       duration_seconds: null,
       volume_meters: p.total_volume_m ?? null,
       notes: null,
+      // Sin rol, la serie es invisible para la regla de zona del ajuste (que
+      // mira `swim_role === 'preset'`). Una pieza de una sola serie es
+      // preparación por definición: no hay activación separada que proteger.
+      swim_role: kind === "warmup" ? "warmup" : "cooldown",
     });
 
     if (segErr) {

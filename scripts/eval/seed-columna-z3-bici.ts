@@ -431,7 +431,10 @@ async function main() {
     if (varSelErr) throw new Error(`SELECT workout N${r.level_n}: ${varSelErr.message}`);
     // Origen (regla del coach): entrenos del histórico (Excel) = 'coach';
     // los peldaños extrapolados los calcula la IA = 'llm_variation'.
-    const wantSource = r.origen === "real" ? "coach" : "llm_variation";
+    // `coach_imported` cuando la fila sale de una FOTO suya (origen "real") —
+    // la escribió él, fuera de la app. `machine_generated` cuando la IA
+    // extrapoló el nivel. Antes eran 'coach'/'llm_variation'.
+    const wantSource = r.origen === "real" ? "coach_imported" : "machine_generated";
     if (existingVar?.id) {
       // Auto-sanador: corrige source/descripción de filas ya sembradas.
       await supa

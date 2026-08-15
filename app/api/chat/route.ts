@@ -20,7 +20,10 @@ import {
   type PlanningChatContext,
   buildPlanningContextSection,
 } from "@/lib/ai/planning-context";
-import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
+import {
+  fetchMethodologyAiContextByPeriodizationId,
+  type MethodologyAiContext,
+} from "@/lib/ai/methodology-context";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
@@ -29,10 +32,24 @@ import {
   isSwimAgentIntent,
   agentToolNames,
   AGENT_META,
+  isAgentId,
   type AgentId,
   type AgentMeta,
 } from "@/lib/ai/agent-router";
 import type { Citation } from "@/lib/knowledge/citation";
+
+// Sin esto, la plataforma aplica su límite POR DEFECTO (bastante más corto
+// que lo que tarda una generación de natación real) y mata la función a medio
+// stream: el cliente se queda con el tool call en "ejecutando" para siempre,
+// sin ningún evento de error que lo resuelva (ver bug: generate_swim_technique_block
+// colgado). Las otras rutas con llamadas IA lentas de este repo ya declaran la
+// suya (`app/api/ai/orchestrate/route.ts` = 60, `app/api/voice/transcribe/route.ts`
+// = 60); esta ruta le faltaba pese a ser la que hospeda las tools de natación
+// (swim_session = gpt-5, ~60-70 s típico, hasta 2 intentos internos con tope
+// SWIM_MODEL_TIMEOUT_MS=75s cada uno ⇒ ~150s peor caso). 300s da margen sin
+// pasarse del techo configurable habitual de Vercel (Hobby: si no soporta este
+// valor, la plataforma lo recorta — revisa el plan si sigue cortándose).
+export const maxDuration = 300;
 
 interface ChatRequestBody {
   conversationId: string;
@@ -41,6 +58,11 @@ interface ChatRequestBody {
   libraryContext?: unknown;
   /** Contexto opcional de planificación (cuando el chat es el copiloto de un atleta). */
   planningContext?: PlanningChatContext;
+  /**
+   * Agente FIJADO por el coach en la barra del hilo. Se salta el orquestador.
+   * Se valida contra el registro antes de usarse: viene del cliente.
+   */
+  forcedAgentId?: unknown;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -60,6 +82,85 @@ function selectTools(agent: AgentId): Partial<ChatToolsRecord> {
   return Object.fromEntries(
     Object.entries(chatTools).filter(([key]) => allowed.has(key)),
   ) as Partial<ChatToolsRecord>;
+}
+
+/**
+ * Prompt de sistema y tools de un agente FIJADO a mano, sin pasar por el
+ * orquestador. Es la contrapartida servidor de la barra de agente del hilo:
+ * cuando el coach fija uno, el enrutado automático sobra.
+ *
+ * El contexto de biblioteca se le pasa a natación y biblioteca (lo saben leer);
+ * planificación arma su prompt con la metodología, igual que en la rama
+ * automática.
+ */
+function buildForcedAgentTurn(
+  agent: AgentId,
+  opts: {
+    libraryContext?: unknown;
+    methodologyCtx?: MethodologyAiContext | null;
+  },
+): { systemPrompt: string; activeTools: Partial<ChatToolsRecord> } {
+  const librarySection =
+    opts.libraryContext != null
+      ? buildLibraryContextSection(opts.libraryContext)
+      : "";
+
+  if (agent === "natacion") {
+    return {
+      systemPrompt: buildSwimAgentPrompt() + librarySection,
+      activeTools: selectTools("natacion"),
+    };
+  }
+  if (agent === "biblioteca") {
+    return {
+      systemPrompt: buildLibraryAgentPrompt() + librarySection,
+      activeTools: selectTools("biblioteca"),
+    };
+  }
+  return {
+    systemPrompt: buildPlanningAgentPrompt(opts.methodologyCtx ?? null),
+    activeTools: selectTools("planificacion"),
+  };
+}
+
+/**
+ * Metodología activa del contexto de planificación, resuelta en SERVIDOR para
+ * que la sección METODOLOGÍA ACTIVA del prompt vaya poblada sin gastar un
+ * turno en una tool. Prefiere la periodización que el coach está mirando
+ * (`periodizationId`); si no, resuelve la activa por atleta.
+ *
+ * Se extrajo de la rama automática para que la rama de agente FIJADO use
+ * exactamente la misma resolución (si no, fijar "Planificación" a mano dejaba
+ * al agente sin metodología y razonando a ciegas).
+ *
+ * No lanza: si falla, el agente sigue funcionando vía la tool.
+ */
+async function resolveMethodologyContext(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  planningContext: PlanningChatContext,
+): Promise<MethodologyAiContext | null> {
+  try {
+    let periodizationId = planningContext.periodizationId ?? null;
+    if (!periodizationId && planningContext.athleteId) {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: periodization } = await supabase
+        .from("periodizations")
+        .select("id")
+        .eq("athlete_id", planningContext.athleteId)
+        .lte("start_date", today)
+        .gte("end_date", today)
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      periodizationId = periodization?.id ?? null;
+    }
+    if (!periodizationId) return null;
+    return await fetchMethodologyAiContextByPeriodizationId(periodizationId);
+  } catch (err) {
+    // Non-fatal: if the fetch fails the agent still works via the tool.
+    console.warn("[/api/chat] methodology prefetch failed:", err);
+    return null;
+  }
 }
 
 const CHAT_RATE_MAX = 20;
@@ -241,7 +342,28 @@ export async function POST(req: Request) {
     .map((m) => extractUserText(m))
     .find((t) => t.length > 0) ?? "";
 
-  if (libraryContext != null) {
+  // AGENTE FIJADO POR EL COACH (barra del hilo). Manda sobre el orquestador:
+  // si ha elegido a mano, el router no tiene nada que decidir. Se valida contra
+  // el registro — el valor llega del cliente y podría ser cualquier cosa.
+  const forcedAgent: AgentId | null = isAgentId(body.forcedAgentId)
+    ? body.forcedAgentId
+    : null;
+
+  if (forcedAgent != null) {
+    agentMeta = AGENT_META[forcedAgent];
+    // El agente de planificación necesita su metodología igual que en la rama
+    // automática; los otros dos no la usan.
+    let methodologyCtx: MethodologyAiContext | null = null;
+    if (forcedAgent === "planificacion" && planningContext != null) {
+      methodologyCtx = await resolveMethodologyContext(supabase, planningContext);
+    }
+    const turn = buildForcedAgentTurn(forcedAgent, {
+      libraryContext,
+      methodologyCtx,
+    });
+    systemPrompt = turn.systemPrompt;
+    activeTools = turn.activeTools;
+  } else if (libraryContext != null) {
     // Copiloto de Biblioteca = ORQUESTADOR: enruta el turno al especialista.
     const discipline =
       typeof (libraryContext as { discipline?: unknown }).discipline === "string"
@@ -276,35 +398,10 @@ export async function POST(req: Request) {
     activeTools = selectTools("natacion");
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
-    // Fetch methodology server-side so the METODOLOGÍA ACTIVA section is
-    // populated without a round-trip tool call. Prefer the periodization the
-    // coach is actually viewing (planningContext.periodizationId); fall back to
-    // resolving the active periodization by athleteId.
-    let methodologyCtx = null;
-    try {
-      let periodizationId = planningContext.periodizationId ?? null;
-      if (!periodizationId && planningContext.athleteId) {
-        const today = new Date().toISOString().slice(0, 10);
-        const { data: periodization } = await supabase
-          .from("periodizations")
-          .select("id")
-          .eq("athlete_id", planningContext.athleteId)
-          .lte("start_date", today)
-          .gte("end_date", today)
-          .order("start_date", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        periodizationId = periodization?.id ?? null;
-      }
-      if (periodizationId) {
-        methodologyCtx = await fetchMethodologyAiContextByPeriodizationId(
-          periodizationId,
-        );
-      }
-    } catch (err) {
-      // Non-fatal: if the fetch fails the agent still works via the tool.
-      console.warn("[/api/chat] methodology prefetch failed:", err);
-    }
+    const methodologyCtx = await resolveMethodologyContext(
+      supabase,
+      planningContext,
+    );
     systemPrompt =
       buildPlanningAgentPrompt(methodologyCtx) +
       buildPlanningContextSection(planningContext);

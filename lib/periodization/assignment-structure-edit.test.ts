@@ -92,6 +92,20 @@ describe("isCoachEditedCopy", () => {
   it("una pieza creada a mano en biblioteca (source='coach' SIN padre) NO es copia", () => {
     expect(isCoachEditedCopy({ source: "coach", parent_workout_id: null })).toBe(false);
   });
+
+  it("reconoce TAMBIÉN el valor nuevo coach_authored", () => {
+    expect(
+      isCoachEditedCopy({ source: "coach_authored", parent_workout_id: 501 }),
+    ).toBe(true);
+  });
+
+  it("sigue reconociendo el valor HEREDADO 'coach' — si no, cada edición de una copia vieja crearía otra copia", () => {
+    // Regresión concreta: al cambiar COACH_COPY_SOURCE de 'coach' a
+    // 'coach_authored', este reconocedor dejó de ver las copias ya escritas y
+    // el vehículo pasó de "update-in-place" a "fork" — filas duplicadas en
+    // silencio en cada guardado.
+    expect(isCoachEditedCopy({ source: "coach", parent_workout_id: 501 })).toBe(true);
+  });
 });
 
 /* -------------------------------------------------------------------------- */
@@ -154,7 +168,7 @@ describe("buildCoachCopyWorkoutInsert", () => {
     expect(row.block_id).toBe(42);
     expect(row.variation_index).toBe(11);
     expect(row.parent_workout_id).toBe(501);
-    expect(row.source).toBe("coach");
+    expect(row.source).toBe("coach_authored");
     expect(row.peldano_locked).toBe(true);
     expect(row.structure_status).toBe("manual");
   });

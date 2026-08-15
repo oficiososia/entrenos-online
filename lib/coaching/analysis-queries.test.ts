@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadOf, zoneDurationsOf } from "./analysis-queries";
+/**
+ * `getMicrocycleSuggestions` llama a `fetchPeriodizationById` — mockeada aquí
+ * (patrón de `lib/export/zwo-export.test.ts`) para el bloque de regresión de
+ * más abajo ("degradación ante fallo de fetchPeriodizationById"). El resto de
+ * este fichero prueba funciones PURAS (`loadOf`/`zoneDurationsOf`/etc.) y no
+ * la toca.
+ */
+const fetchPeriodizationById = vi.fn();
+
+vi.mock("@/lib/periodization/queries", () => ({
+  fetchPeriodizationById: (id: string) => fetchPeriodizationById(id),
+}));
+
+import { getMicrocycleSuggestions, loadOf, zoneDurationsOf } from "./analysis-queries";
 import type {
   AssignmentRow,
   SessionSegmentSummary,
@@ -569,5 +582,36 @@ describe("disciplineLoadsOf — brick reparte carga/horas por disciplina", () =>
     expect(loads).toHaveLength(1);
     expect(loads[0].disciplineCode).toBe("ciclismo");
     expect(loads[0].duration_s).toBe(5400);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* getMicrocycleSuggestions — degradación ante fallo de fetchPeriodizationById */
+/* -------------------------------------------------------------------------- */
+
+describe("getMicrocycleSuggestions — degradación ante fallo de fetchPeriodizationById", () => {
+  beforeEach(() => {
+    fetchPeriodizationById.mockReset();
+  });
+
+  /**
+   * Regresión directa de bugfix/periodizacion-404-fetchperiodizationbyid-q1:
+   * `fetchPeriodizationById` ahora LANZA ante un error real de Postgres (antes
+   * devolvía `null`). Esta llamada vive dentro del `Promise.all` de
+   * `app/(app)/periodization/[id]/page.tsx`, JUNTO a otras ~16 promesas — la
+   * page YA resolvió y validó la periodización por su cuenta antes de ese
+   * Promise.all, así que un fallo aquí (segunda lectura, redundante, solo
+   * para sugerencias) NO debe tirar la página entera a error.tsx.
+   */
+  it("no lanza y devuelve [] si fetchPeriodizationById lanza (Postgres 57014 u otro)", async () => {
+    fetchPeriodizationById.mockRejectedValue(
+      new Error("[fetchPeriodizationById] query1a (periodización + atleta): timeout"),
+    );
+    await expect(getMicrocycleSuggestions("per-1")).resolves.toEqual([]);
+  });
+
+  it("devuelve [] si fetchPeriodizationById resuelve null (el plan no existe)", async () => {
+    fetchPeriodizationById.mockResolvedValue(null);
+    await expect(getMicrocycleSuggestions("per-1")).resolves.toEqual([]);
   });
 });

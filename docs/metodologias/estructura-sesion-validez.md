@@ -84,6 +84,65 @@ accionables que hoy NO están codificados**:
   certeza baja, resultados mixtos]` No es una base sólida para exigir bloques de PAP explícitos
   en la rúbrica; queda como técnica opcional de alto nivel, no como criterio de validez.
 
+### 1.1bis Estructura interna del calentamiento — doctrina del coach, no literatura externa
+
+**Naturaleza de esta subsección: distinta de todo lo anterior en §1.1.** Lo de arriba es
+literatura peer-reviewed externa. Esto es **doctrina dictada por el propio entrenador
+(2026-08-11) y verificada contra su histórico real** (2 temporadas, TrainingPeaks) — dato medido
+o dictado, no cita de autor externo. Se documenta aquí, con el mismo rigor de fuente que el resto
+del documento, porque responde a la MISMA pregunta de §1 (qué hace válida la estructura de un
+calentamiento) — solo que la fuente es el propio coach, no un journal.
+
+- **Un calentamiento es UN BLOQUE con varias series dentro, no una pieza plana.** Re-análisis a
+  nivel de ISLA (no del segmento fusionado por el extractor histórico) sobre 120 sesiones de
+  natación con principal detectable: **60,0 % tienen 2+ series antes del main, 35,0 % tienen 3+**,
+  mediana 2, máximo real 9 `[evidencia, medido — n=120 sesiones, memoria del proyecto
+  calentamientos/sesion-completa-varias-activaciones]`. La cifra previa que sugería un
+  calentamiento casi siempre plano (77 % en 400/600/800 m) era un artefacto del extractor, que
+  FUSIONABA islas adyacentes del mismo rol antes de contar — al deshacer esa fusión, la
+  distribución real cae a media 1668 m, mediana 1600 m, sin ningún pico dominante. **Implicación
+  para el motor**: el modelo de segmentos múltiples que `SWIM_SYSTEM` ya usa (warmup → drill →
+  preset como piezas separadas, ver `lib/ai/swim-generator.ts`) es la forma correcta; una pieza
+  de calentamiento PLANA (un solo tramo continuo estirado) no tiene precedente en el histórico
+  real — es la razón por la que se retiraron el mismo día 3 piezas "GENERADA" con esa forma (ver
+  memoria `calentamientos/bloque-con-series-dentro`).
+- **Gramática casi ley: la activación va SIEMPRE al final.** De las secuencias con activación,
+  **84,1 % terminan en activación** en natación y **100 %** en ciclismo y carrera; solo 1,2 % de
+  las secuencias de nado invierte el orden `[evidencia, medido]`. El 65,9 % de las secuencias de
+  nado EMPIEZAN por continuo/técnica. Coincide con el orden que `SWIM_SYSTEM` ya impone (SOLTAR →
+  TÉCNICA/DRILLS → ACTIVACIÓN ASCENDENTE): el dato nuevo **confirma** con evidencia real un orden
+  que el prompt ya tenía, no lo cambia.
+- **El número/presencia de activación escala con la ZONA del principal, no con su tamaño.** El
+  tamaño (nº de series o volumen total previo al main) NO correlaciona con la zona
+  (r(zona,volumen)=-0,210) — vía muerta. Pero la PRESENCIA de activación sí, y con claridad:
+  **Z4 62,5 % · Z6 61,1 % · Z7 100 % · Z8 71,4 %** de las sesiones llevan activación, frente a
+  **Z3 10,5 % · recuperación/RT 8,3 %** `[evidencia, medido, r(zona,nActivación)=0,334]`.
+  Detectado por CONTENIDO (qué dice la serie), no solo por posición: el detector posicional
+  anterior perdía cerca de la mitad de las activaciones reales porque notación pegada tipo
+  "5CLPROG-5CLZ1" no cumplía el límite de palabra que exigía el regex.
+  **Tensión abierta con el código actual — señalada, NO resuelta aquí.** `activationForMainZone`
+  (`lib/ai/swim-generator.ts`) agrupa Z3 y Z4 en la MISMA banda ("ACTIVACIÓN entre umbrales"),
+  tratándolas igual. El dato nuevo sugiere que Z3 se comporta más como las zonas SIN activación
+  (10,5 %, similar a RT) que como Z4 (62,5 %). No se ha tocado ese código como parte de esta
+  ingesta de literatura/prompts — es una decisión de umbral de doctrina, y el criterio de este
+  proyecto es que esos valores los calibra el coach, no un agente.
+- **`prog 1-N` en un calentamiento es autorregulado, no una rampa prescrita entre dos zonas.**
+  Dictado por el coach: *"cada persona lo lleva a donde está cómodo, es una progresión a ritmo de
+  entrenamiento en el caso del calentamiento"*. El destino es el RITMO DE ENTRENAMIENTO del
+  propio atleta (relativo a la persona), no una zona absoluta declarada — a diferencia de una
+  progresión PRESCRITA en el bloque principal (`4x2' progresivo PZ5 a PZ6`), que sí tiene origen
+  y destino declarados. `[dictado por el coach, no medido ni de literatura]`. Consecuencia
+  directa: la dureza NO debe subir por una progresión autorregulada de calentamiento — es
+  preparación, no estímulo dosificado; si una métrica la cuenta como trabajo, sobreestima el
+  calentamiento. Sigue ABIERTO (fuera del alcance de esta ingesta) cómo representar esto en el
+  schema de `Step`/`repeat` de `lib/workouts/structure.ts` — hoy el parser determinista no
+  reconoce "prog 1-N" en absoluto (cae a `status:"unparsed"`).
+
+Fuente de las cuatro doctrinas de arriba: memorias del proyecto `doctrina/progresion-
+autorregulada-calentamiento` y `calentamientos/sesion-completa-varias-activaciones` (ambas
+2026-08-11). No son literatura externa — son hallazgos verificados contra el histórico real del
+entrenador (TrainingPeaks, 2 temporadas) y una decisión que él mismo dictó explícitamente.
+
 ### 1.2 Diseño del MAIN — validez (no complejidad; eso es §2)
 
 La validez del *main* es la parte MEJOR respaldada de toda la sesión, y ya está mayormente
@@ -290,7 +349,7 @@ cubierto:
 |---|---|---|---|---|---|
 | **Z1** | Recuperación activa | continuo 15-25 min | — | Alta (dirección) | Baldari 2005, Lomax 2012 (ya en `z1-base-clasificacion.md`) |
 | **Z2** | Base aeróbica | continuo largo / reps largas, descanso mínimo | alta | Alta (dirección) | `z1-base-clasificacion.md` (prescrito por volumen, no por descanso) |
-| **Z3** | Tempo / "zona gris" | corto-medio, sin doctrina propia fuerte | — | **Baja — sin literatura dedicada** | ninguna fuente específica encontrada; tratar como heurística intermedia entre Z2 y Z4 |
+| **Z3** | Tempo / "zona gris" | 10-20", piso DURO 10" | 4:1-7:1 | **Baja-moderada — cerrado 2026-08-11** | Maglischo 2012 "Training Zones Revisited" (En-1); ver `umbral-natacion-z4.md` §5 para el desarrollo completo, incluida la discrepancia código (`ZONE_REST_MULTIPLIER.Z3`=1.0) vs. histórico del coach (0.67 medido) |
 | **Z4** | Umbral (≈VT2/MLSS) | 10-25" (100-400m) · 40-45" (600m) | 4:1 a 6:1 | Alta | Nikitakis 2019, Dekerle 2005, Toubekis 2013 (doctrina ya vigente) |
 | **Z5-Z6** | VO2max / sobre-umbral | **largos** (≥1-2min esfuerzo): pasivo si descanso <2-3min, activo ≥3-4min submáx si más largo · **cortos** (15-30s esfuerzo): pasivo ≤15-20s (no habituados) o activo ≥20s (~70% vVO2max) | ~1:1 a 1:2 | **Moderada (NUEVO)** | Buchheit & Laursen 2013 Parte I |
 | **Z7-Z8** | Velocidad / anaeróbico-aláctico | **largo** — ni 3 ni 6 min bastan para resíntesis COMPLETA de PCr (~78-85% a los 3,8-6min, no 100%); si el objetivo es máxima calidad por repe, ratio 1:4 a 1:10; si el objetivo es vía glucolítica (tipo SIT ~30s all-out), descanso ≥4min | 1:4 a 1:10 | **Moderada (NUEVO, extrapolación ciclismo→natación)** | Bogdanis 1995/1996, Buchheit & Laursen 2013 Parte II |
@@ -429,8 +488,12 @@ razón necesita matizarse:
 - **Foster (1998)**: no se pudo confirmar de primera mano el deporte de la muestra ni un tamaño de
   efecto agregado — las cifras "monotonía >2.0" o "77-89 %" que circulan en fuentes derivadas NO
   están verificadas contra el texto completo.
-- **Z3 (tempo/"zona gris") no tiene doctrina de descanso propia** en ninguna fuente encontrada —
-  se trata como heurística intermedia entre Z2 y Z4, sin respaldo directo.
+- **Z3 (tempo/"zona gris") — CERRADO 2026-08-11** (era el hueco anotado aquí; ya no es cierto que
+  no haya fuente). Memoria `research/descanso-por-zonas-y-salida-en-nado` + `umbral-natacion-
+  z4.md` §5 anclan Z3 en Maglischo 2012 (zona En-1: 10-30", operativo 10-20", piso 10") y en dos
+  estudios controlados de natación (Toubekis 2011, Funai 2025) que muestran que el nado se
+  prescribe por RATIO trabajo:descanso, no por salida fija — certeza baja-moderada (doctrina de
+  entrenador + 2 estudios, no un RCT dedicado a Z3), pero ya no es un hueco sin ninguna fuente.
 
 **Qué búsquedas adicionales subirían la confianza:**
 - Acceso a texto completo de McGowan et al. (2015) y Faghy, Lomax & Brown (2019) (ambos

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 import { requireUser } from "@/lib/auth";
 import { getCatalogSheet } from "@/lib/library/queries";
-import type { SidebarDisc } from "@/lib/library/types";
+import type { LadderDisc } from "@/lib/library/types";
 
 export interface CatalogSuggestion {
   id: string;
@@ -12,7 +12,7 @@ export interface CatalogSuggestion {
   prompt: string;
 }
 
-const DISC_LABEL: Record<SidebarDisc, string> = {
+const DISC_LABEL: Record<LadderDisc, string> = {
   natacion: "natación",
   ciclismo: "ciclismo",
   carrera: "carrera",
@@ -29,14 +29,14 @@ const DISC_LABEL: Record<SidebarDisc, string> = {
  * Cualquier fallo devuelve [].
  */
 export async function getCatalogSuggestions(
-  discipline: SidebarDisc,
+  discipline: LadderDisc,
 ): Promise<CatalogSuggestion[]> {
   try {
     const user = await requireUser();
     const cookieStore = await cookies();
     const cookieList = cookieStore.getAll();
 
-    const rows = await getCatalogSheet(user.id, discipline, cookieList);
+    const { rows } = await getCatalogSheet(user.id, discipline, cookieList);
 
     const suggestions: CatalogSuggestion[] = [];
     const discLabel = DISC_LABEL[discipline];

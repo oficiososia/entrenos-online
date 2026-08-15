@@ -11,24 +11,32 @@
  *  2. Horas — guardar (blur y Enter), cancelar (Escape), volver a herencia
  *     (vaciar el campo y botón "x" dedicado), validación de rango,
  *     fallo de la action (no actualiza el valor mostrado).
- *  3. Objetivo (notes) — guardar, cancelar, "Sin objetivo" cuando no hay.
- *  4. El estado "confirmed" compartido: editar horas y luego el objetivo (sin
- *     re-render de props entre medias) preserva el cambio de horas ya
- *     guardado en el payload del segundo guardado — updateMesocycle escribe
- *     ambas columnas juntas (no hace merge parcial en servidor), así que un
- *     editor no puede usar una prop desactualizada para el campo que no está
- *     tocando.
+ *  3. Objetivo del bloque (coach_block_objective, fusión "Objetivo del
+ *     bloque" — antes editaba `notes`, ahora la MISMA columna que el editor
+ *     de "Objetivos de los bloques") — guardar, cancelar, borrar, la
+ *     SUGERENCIA por fase (NOTE_BY_PHASE) cuando está vacío, validación de
+ *     longitud, fallo de la action.
+ *  4. Horas y objetivo son acciones INDEPENDIENTES (dos columnas, dos
+ *     server actions, dos estados locales, dos transitions) — a diferencia
+ *     de antes de la fusión, cuando ambas viajaban en la misma llamada a
+ *     `updateMesocycle` y compartían un único estado "confirmed" para evitar
+ *     que una pisara a la otra con una prop desactualizada. Esa razón ya no
+ *     aplica: se prueba que son independientes, no que se protegen entre sí.
  *
  * Mocks:
  *  - next/navigation useRouter → refreshMock (vi.hoisted)
  *  - sonner toast → vi.fn()
- *  - @/app/(app)/periodization/actions → updateMesocycle mockeada
+ *  - @/app/(app)/periodization/actions → updateMesocycle mockeada (horas)
+ *  - @/app/(app)/periodization/[id]/mesocycle-mode-actions →
+ *    saveMesocycleBlockObjective mockeada (objetivo)
  *
- * No se pasa `periodizationId` en estos tests: sin él, el control de "modo
- * de bloque" (ya existente, no tocado por Obj1) cae a su rama de solo
- * lectura y no monta el Popover/MesocycleModePanel — evita depender de
- * portales de @base-ui/react/popover en jsdom para algo que no es parte de
- * esta cola.
+ * `periodizationId` NO se pasa en los tests de horas/fallback (sin él, el
+ * control de "modo de bloque" cae a su rama de solo lectura y no monta el
+ * Popover/MesocycleModePanel — evita depender de portales de
+ * @base-ui/react/popover en jsdom para algo ajeno a esa cola). El objetivo
+ * del bloque SÍ lo exige (saveMesocycleBlockObjective lo necesita, igual que
+ * el resto de acciones de mesocycle-mode-actions.ts) — sus tests lo pasan
+ * explícitamente vía `withPerio`.
  */
 
 import * as React from "react";
@@ -52,8 +60,13 @@ vi.mock("@/app/(app)/periodization/actions", () => ({
   updateMesocycle: vi.fn(),
 }));
 
+vi.mock("@/app/(app)/periodization/[id]/mesocycle-mode-actions", () => ({
+  saveMesocycleBlockObjective: vi.fn(),
+}));
+
 import { toast } from "sonner";
 import { updateMesocycle } from "@/app/(app)/periodization/actions";
+import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { MesocycleBar } from "./mesocycle-bar";
 import type { TrainingPhaseRow } from "@/lib/periodization/queries";
 
@@ -72,6 +85,9 @@ const baseProps = {
   widthPct: 25,
   mesocycleId: "meso-1",
 };
+
+/** Mismos props + periodizationId — lo exige el campo de objetivo del bloque. */
+const withPerio = { ...baseProps, periodizationId: "perio-1" };
 
 describe("MesocycleBar — horas/semana inline", () => {
   beforeEach(() => {
@@ -251,25 +267,56 @@ describe("MesocycleBar — horas/semana inline", () => {
   });
 });
 
-describe("MesocycleBar — objetivo del bloque inline", () => {
+describe("MesocycleBar — objetivo del bloque inline (coach_block_objective)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(updateMesocycle).mockResolvedValue({ ok: true });
+    vi.mocked(saveMesocycleBlockObjective).mockResolvedValue({ ok: true });
   });
 
-  it('muestra "Sin objetivo" cuando el mesociclo no tiene notas', () => {
-    render(<MesocycleBar {...baseProps} notes={null} />);
+  it('sin coach_block_objective y sin sugerencia por fase (phase.code "build" no es canónico), muestra "Sin objetivo"', () => {
+    render(<MesocycleBar {...withPerio} coachBlockObjective={null} />);
     expect(screen.getByText("Sin objetivo")).toBeTruthy();
   });
 
-  it("muestra el texto del objetivo cuando existe", () => {
-    render(<MesocycleBar {...baseProps} notes="Aumentar volumen aeróbico" />);
-    expect(screen.getByText("Aumentar volumen aeróbico")).toBeTruthy();
+  it("sin coach_block_objective pero con phase.code canónico, muestra la SUGERENCIA por fase (NOTE_BY_PHASE) sin guardarla", () => {
+    render(
+      <MesocycleBar
+        {...withPerio}
+        phase={{ ...PHASE, code: "base" }}
+        coachBlockObjective={null}
+      />,
+    );
+    expect(screen.getByText("Base aeróbica con volumen progresivo")).toBeTruthy();
+    expect(saveMesocycleBlockObjective).not.toHaveBeenCalled();
   });
 
-  it("guarda un objetivo nuevo preservando las horas ya fijadas", async () => {
+  it("muestra el texto real cuando coach_block_objective tiene contenido (gana a la sugerencia por fase)", () => {
     render(
-      <MesocycleBar {...baseProps} weeklyHoursTarget={10} athleteWeeklyHoursTarget={8} notes={null} />,
+      <MesocycleBar
+        {...withPerio}
+        phase={{ ...PHASE, code: "base" }}
+        coachBlockObjective="Aumentar volumen aeróbico"
+      />,
+    );
+    expect(screen.getByText("Aumentar volumen aeróbico")).toBeTruthy();
+    expect(screen.queryByText("Base aeróbica con volumen progresivo")).toBeNull();
+  });
+
+  it("sin periodizationId, el campo de objetivo no se muestra en absoluto (aunque haya mesocycleId)", () => {
+    render(<MesocycleBar {...baseProps} coachBlockObjective="Algo real" />);
+    expect(screen.queryByText("Algo real")).toBeNull();
+    expect(screen.queryByText("Sin objetivo")).toBeNull();
+  });
+
+  it("guarda un objetivo nuevo con saveMesocycleBlockObjective (NO con updateMesocycle)", async () => {
+    render(
+      <MesocycleBar
+        {...withPerio}
+        weeklyHoursTarget={10}
+        athleteWeeklyHoursTarget={8}
+        coachBlockObjective={null}
+      />,
     );
     fireEvent.click(screen.getByText("Sin objetivo"));
     const input = screen.getByPlaceholderText("Objetivo del bloque");
@@ -277,63 +324,110 @@ describe("MesocycleBar — objetivo del bloque inline", () => {
     fireEvent.blur(input);
 
     await waitFor(() => {
-      expect(updateMesocycle).toHaveBeenCalledWith("meso-1", {
-        phase_id: 2,
-        start_date: "2026-08-01",
-        end_date: "2026-08-28",
-        notes: "Aumentar volumen aeróbico",
-        weekly_hours_target: 10,
+      expect(saveMesocycleBlockObjective).toHaveBeenCalledWith({
+        periodizationId: "perio-1",
+        mesocycleId: "meso-1",
+        objectiveText: "Aumentar volumen aeróbico",
       });
     });
+    // Columna y action independientes de las horas: updateMesocycle no se llama.
+    expect(updateMesocycle).not.toHaveBeenCalled();
     expect(await screen.findByText("Aumentar volumen aeróbico")).toBeTruthy();
+    // Las horas, ya fijadas por props, siguen mostrándose sin tocar.
+    expect(screen.getByText("10h")).toBeTruthy();
   });
 
   it("Escape cancela la edición del objetivo sin guardar", () => {
-    render(<MesocycleBar {...baseProps} notes="Original" />);
+    render(<MesocycleBar {...withPerio} coachBlockObjective="Original" />);
     fireEvent.click(screen.getByText("Original"));
     const input = screen.getByPlaceholderText("Objetivo del bloque");
     fireEvent.change(input, { target: { value: "Cambiado" } });
     fireEvent.keyDown(input, { key: "Escape" });
 
-    expect(updateMesocycle).not.toHaveBeenCalled();
+    expect(saveMesocycleBlockObjective).not.toHaveBeenCalled();
     expect(screen.getByText("Original")).toBeTruthy();
   });
 
-  it("vaciar el objetivo lo borra (notes: null)", async () => {
-    render(<MesocycleBar {...baseProps} notes="Original" />);
+  it("vaciar el objetivo lo borra (objectiveText: null) y vuelve a mostrar la sugerencia por fase", async () => {
+    render(
+      <MesocycleBar
+        {...withPerio}
+        phase={{ ...PHASE, code: "base" }}
+        coachBlockObjective="Original"
+      />,
+    );
     fireEvent.click(screen.getByText("Original"));
-    const input = screen.getByPlaceholderText("Objetivo del bloque");
+    // Mientras edita, el placeholder del input YA es la sugerencia por fase
+    // (phase.code "base"), no el genérico "Objetivo del bloque".
+    const input = screen.getByPlaceholderText("Base aeróbica con volumen progresivo");
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.blur(input);
 
     await waitFor(() => {
-      expect(updateMesocycle).toHaveBeenCalledWith(
-        "meso-1",
-        expect.objectContaining({ notes: null }),
+      expect(saveMesocycleBlockObjective).toHaveBeenCalledWith(
+        expect.objectContaining({ objectiveText: null }),
       );
     });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Objetivo del bloque borrado."));
-    expect(await screen.findByText("Sin objetivo")).toBeTruthy();
+    // Vacío + fase "base": vuelve a enseñar la sugerencia, no un genérico "Sin objetivo".
+    expect(await screen.findByText("Base aeróbica con volumen progresivo")).toBeTruthy();
+  });
+
+  it("un objetivo de más de 500 caracteres muestra un toast de error, no guarda y sigue en edición", async () => {
+    render(<MesocycleBar {...withPerio} coachBlockObjective={null} />);
+    fireEvent.click(screen.getByText("Sin objetivo"));
+    const input = screen.getByPlaceholderText("Objetivo del bloque");
+    fireEvent.change(input, { target: { value: "x".repeat(501) } });
+    fireEvent.blur(input);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("El objetivo no puede superar los 500 caracteres."),
+    );
+    expect(saveMesocycleBlockObjective).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Objetivo del bloque")).toBeTruthy();
+  });
+
+  it("si la action falla, muestra el error y NO actualiza el valor mostrado", async () => {
+    vi.mocked(saveMesocycleBlockObjective).mockResolvedValueOnce({
+      ok: false,
+      error: "No hemos podido guardar el objetivo.",
+    });
+    render(
+      <MesocycleBar
+        {...withPerio}
+        phase={{ ...PHASE, code: "base" }}
+        coachBlockObjective="Original"
+      />,
+    );
+    fireEvent.click(screen.getByText("Original"));
+    // Mismo motivo que el test anterior: placeholder = sugerencia por fase.
+    const input = screen.getByPlaceholderText("Base aeróbica con volumen progresivo");
+    fireEvent.change(input, { target: { value: "Cambiado" } });
+    fireEvent.blur(input);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("No hemos podido guardar el objetivo."),
+    );
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(await screen.findByText("Original")).toBeTruthy();
+    expect(screen.queryByText("Cambiado")).toBeNull();
   });
 
   it(
-    "editar horas y luego el objetivo conserva el cambio de horas ya guardado " +
-      "(el estado confirmado es compartido — evita la carrera de updateMesocycle)",
+    "editar horas y luego el objetivo son guardados INDEPENDIENTES: dos acciones " +
+      "distintas, ninguna espera ni pisa a la otra (ya no comparten un único " +
+      "estado 'confirmed' como antes de la fusión)",
     async () => {
       render(
         <MesocycleBar
-          {...baseProps}
+          {...withPerio}
           weeklyHoursTarget={null}
           athleteWeeklyHoursTarget={8}
-          notes={null}
+          coachBlockObjective={null}
         />,
       );
 
-      // 1. Edita horas y espera a que el guardado asiente del todo (incluido
-      //    que `pending` vuelva a false — no basta con que el texto "12h" ya
-      //    esté en el DOM, porque eso ocurre de forma optimista ANTES de que
-      //    la transition/round-trip terminen; si el paso 2 hiciera click
-      //    mientras el botón sigue disabled, el click sería un no-op).
+      // 1. Edita horas y espera a que el guardado asiente del todo.
       fireEvent.click(screen.getByText("8h (herencia)"));
       fireEvent.change(screen.getByPlaceholderText("h/sem"), { target: { value: "12" } });
       fireEvent.blur(screen.getByPlaceholderText("h/sem"));
@@ -341,24 +435,23 @@ describe("MesocycleBar — objetivo del bloque inline", () => {
         expect((screen.getByText("12h") as HTMLButtonElement).disabled).toBe(false);
       });
       expect(updateMesocycle).toHaveBeenCalledTimes(1);
+      expect(saveMesocycleBlockObjective).not.toHaveBeenCalled();
 
-      // 2. Ahora edita el objetivo — las props originales (weeklyHoursTarget=null)
-      //    nunca cambiaron en este render; solo el estado interno confirmado lo hizo.
+      // 2. Edita el objetivo — acción totalmente separada.
       fireEvent.click(screen.getByText("Sin objetivo"));
       fireEvent.change(screen.getByPlaceholderText("Objetivo del bloque"), {
         target: { value: "Bloque de calidad" },
       });
       fireEvent.blur(screen.getByPlaceholderText("Objetivo del bloque"));
 
-      await waitFor(() => expect(updateMesocycle).toHaveBeenCalledTimes(2));
-      expect(updateMesocycle).toHaveBeenNthCalledWith(
-        2,
-        "meso-1",
-        expect.objectContaining({
-          weekly_hours_target: 12,
-          notes: "Bloque de calidad",
-        }),
-      );
+      await waitFor(() => expect(saveMesocycleBlockObjective).toHaveBeenCalledTimes(1));
+      expect(saveMesocycleBlockObjective).toHaveBeenCalledWith({
+        periodizationId: "perio-1",
+        mesocycleId: "meso-1",
+        objectiveText: "Bloque de calidad",
+      });
+      // updateMesocycle NO se vuelve a llamar por editar el objetivo.
+      expect(updateMesocycle).toHaveBeenCalledTimes(1);
     },
   );
 });

@@ -2,9 +2,15 @@
 
 > Convención canónica de organización de `entrenos-online` (Next.js App Router +
 > Supabase, app del coach de triatlón). **Mantener esta estructura siempre**;
-> cualquier fichero nuevo va donde dice este documento. El plan de migración
-> hacia ella (con la lista de movimientos por lotes) está en
-> [`docs/refactor/code-structure-proposal.md`](./refactor/code-structure-proposal.md).
+> cualquier fichero nuevo va donde dice este documento.
+>
+> ⚠️ **El árbol de abajo es el OBJETIVO, no el mapa de lo que hay hoy.**
+> `AGENTS.md` manda leer este fichero antes de crear nada, así que conviene
+> saber qué parte es real: ver [Estado de adopción](#estado-de-adopción) al
+> final, que lista carpeta por carpeta lo que existe y lo que no. El plan de
+> migración por lotes que se citaba aquí (`docs/refactor/code-structure-proposal.md`)
+> **nunca llegó a existir en el repo** — el enlace llevaba roto desde el
+> principio.
 
 ## Principio rector
 
@@ -92,8 +98,23 @@ tests/     e2e/ · helpers/
 
 La estructura es el **objetivo**. Migración por lotes verificados (`tsc → eslint →
 vitest → next build` entre lotes), empezando por limpiar la raíz/`scripts/` y
-subdividir `lib/ai/` por dominio. Detalle y orden en
-[`docs/refactor/code-structure-proposal.md`](./refactor/code-structure-proposal.md).
-`components/` se deja como está (ya separado por feature). `lib/library/` y partir
-`lib/ai/tools.ts` se posponen hasta después de multideporte (que reescribirá esa
-superficie).
+subdividir `lib/ai/` por dominio. `components/` se deja como está (ya separado por
+feature). `lib/library/` y partir `lib/ai/tools.ts` se posponen hasta después de
+multideporte (que reescribirá esa superficie).
+
+**Qué es real hoy** (medido 2026-08-15 — comprobar antes de fiarse del árbol):
+
+| Prometido arriba | Estado |
+|---|---|
+| `lib/ai/swim/` | ✅ existe |
+| `lib/ai/messages/` | ✅ existe (no está en el árbol de arriba) |
+| `lib/ai/planning/`, `lib/ai/library/`, `lib/ai/shared/`, `lib/ai/voice/`, `lib/ai/methodology/` | ❌ **no existen** — `lib/ai/` sigue plano |
+| `lib/ai/bike/`, `lib/ai/run/` | ❌ no existen (declarados "futuros", correcto) |
+| `lib/knowledge/`, `lib/library/`, `lib/workouts/`, `lib/planning/`, `lib/periodization/`, `lib/orchestrator/`, `lib/methodologies/`, `lib/athletes/`, `lib/strava/`, `lib/sessions/` | ✅ existen |
+| `lib/coaching/`, `lib/mcp/`, `lib/messages/`, `lib/publish/`, `lib/search/`, `lib/strength/`, `lib/schemas/`, `lib/auth/`, `lib/chat/`, `lib/export/` | ✅ existen (no están en el árbol de arriba) |
+| `components/copilot/` | ❌ **no existe** — hoy es `components/chat/` (+ `components/library/`, `components/messages/`) |
+| `docs/refactor/` | ❌ **no existe**; el plan de migración por lotes nunca se escribió |
+
+Es decir: de las 6 sub-carpetas de dominio que el árbol promete bajo `lib/ai/`,
+**hay 1**; y `lib/` tiene 10 dominios reales que el árbol no menciona. Quien
+venga a colocar un fichero nuevo debe mirar esta tabla, no solo el dibujo.

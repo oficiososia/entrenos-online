@@ -1,6 +1,6 @@
 import "server-only";
 
-import { tool, generateObject } from "ai";
+import { tool } from "ai";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
@@ -10,6 +10,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
 import {
   fetchMicrocycleZoneTargets,
@@ -62,6 +63,7 @@ import {
 } from "@/lib/periodization/foto-copilot-helpers"
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
+import { availableDaysOrAssumed, fallbackWeeklyHours, type Modality } from "@/lib/periodization/discipline-volume"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1361,7 +1363,11 @@ const proposeMicrocyclePlan = tool({
           id: string;
           first_name: string;
           last_name: string;
-          available_days: number[];
+          // NULL = el atleta no ha declarado sus días (columna anulable desde
+          // 20260815140000). El tipo escrito a mano decía `number[]` y MENTÍA:
+          // `tsc` no puede ver dentro de un cast de PostgREST, así que un NULL
+          // habría viajado hasta abajo sin que nada lo detectara.
+          available_days: number[] | null;
           weekly_hours_target: number | null;
           min_weekly_hours: number | null;
           max_weekly_hours: number | null;
@@ -1388,14 +1394,25 @@ const proposeMicrocyclePlan = tool({
     const zoneTargetsMap = await fetchMicrocycleZoneTargets([microcycle_id]);
     const dbZoneTargets: MicrocycleZoneTargetRow[] = zoneTargetsMap.get(microcycle_id) ?? [];
 
+    // Presupuesto ASUMIDO cuando no hay horas por ningún lado: la MISMA fuente
+    // que el motor determinista (`fallbackWeeklyHours`, discipline-volume.ts).
+    // Antes era un `?? 6` a pelo, una hora MENOS que las 7 del motor y cuatro
+    // menos que las 10 de `generate-week-v2` — el mismo atleta recibía tres
+    // presupuestos distintos según por dónde entrara, y solo el del motor
+    // levantaba el aviso `horas_asumidas`.
     const hours =
       hours_target ??
       meso.weekly_hours_target ??
       athlete.weekly_hours_target ??
-      6;
+      fallbackWeeklyHours(
+        (athlete.modality as Modality | null) ?? "triathlon",
+      );
+    // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
+    // suposición que el motor determinista y con el mismo nombre — antes esto
+    // pasaba el valor crudo y un NULL habría llegado a un `.length` aguas abajo.
     const days = allowed_days && allowed_days.length > 0
       ? allowed_days
-      : athlete.available_days;
+      : availableDaysOrAssumed(athlete.available_days);
 
     const levelsByDiscipline = athlete.athlete_discipline_levels
       .map((l) => ({
@@ -1427,9 +1444,20 @@ const proposeMicrocyclePlan = tool({
     }
     for (const id of exclude_workout_ids ?? []) recentWorkoutIds.add(id);
 
-    // Obtener methodologyCode para el motor compartido
+    // Obtener methodologyCode para el motor compartido.
+    //
+    // SIN METODOLOGÍA = SIN METODOLOGÍA. Aquí había un fallback a
+    // "polarized_80_20" (un código REAL, no un centinela): un plan al que el
+    // coach no le puso escuela se planificaba como polarizado y nadie se
+    // enteraba — ni el plan, ni la telemetría, ni él. Era la mentira que la
+    // spec fase3 §5.1 señala como la peor de las dos, porque el otro camino
+    // (el 400 de generate-week-v2) al menos se veía.
+    //
+    // Ahora se propaga `null` hasta planWeekStructure, que arma la semana sobre
+    // un andamio DECLARADO y devuelve el aviso en `warnings`/`notes`. Lo que se
+    // pierde sin metodología no es la semana: es el juez.
     const methodologyId: string | null = meso.periodizations.methodology_id ?? null
-    let methodologyCode = "polarized_80_20" // fallback (código REAL) si no hay metodología
+    let methodologyCode: string | null = null
     if (methodologyId) {
       const methodCtx = await fetchMethodologyAiContextByPeriodizationId(meso.periodizations.id)
       if (methodCtx) methodologyCode = methodCtx.methodology_code
@@ -1459,7 +1487,9 @@ const proposeMicrocyclePlan = tool({
         athleteId: athlete.id,
         microcycleId: microcycle_id,
         phase: normalizedPhase,
-        methodologyId: methodologyId ?? "none",
+        // `null`, no el centinela "none": el motor ya acepta la ausencia y
+        // fingir un id que no existe solo servía para callar al compilador.
+        methodologyId,
         methodologyCode,
         availableDays: days,
         weeklyHours: hours,
@@ -2038,37 +2068,48 @@ async function structureFromModel(opts: {
       }
     | undefined;
   try {
-    const result = await generateObject({
-      model: modelFor("chat"),
-      schema: workoutStructureSchema,
-      schemaName: "WorkoutStructure",
-      schemaDescription:
-        "Estructura de un entreno: árbol de pasos (repeat/interval/rest/ramp). interval/rest requieren distance_m XOR duration_s. repeat requiere reps>=1 y children no vacío.",
-      system: [
-        "Eres un experto en planificación de entrenamiento de triatlón.",
-        "Recibes la ESTRUCTURA base de un entreno (árbol de pasos) y una",
-        "instrucción de cambio. Devuelves la NUEVA estructura completa,",
-        "coherente y entrenable, respetando el schema:",
-        "- version siempre = 1.",
-        "- interval/rest: exactamente uno de distance_m o duration_s.",
-        "- repeat: reps>=1 y children no vacío.",
-        "- Mantén las unidades coherentes con la disciplina:",
-        "  natacion/carrera en metros, ciclismo en segundos (duration_s).",
-        "- Conserva la intención del entreno; cambia SOLO lo que pide la instrucción.",
-        "- No inventes campos fuera del schema.",
-      ].join(" "),
-      prompt: JSON.stringify(
-        {
-          discipline: opts.discipline,
-          zone: opts.zone,
-          original_description: opts.description,
-          base_structure: opts.base,
-          instruction: opts.instruction,
-        },
-        null,
-        2,
-      ),
-    });
+    // generateObjectGuarded (no generateObject crudo): esta llamada usa
+    // modelFor("chat") = gpt-5 con razonamiento por defecto sobre un schema
+    // grande de structured output — el MISMO perfil que hizo que
+    // generate_swim_session se colgara ">7 min" antes de que
+    // generateSwimObject tuviera timeout (swim-generator.ts). Mismo
+    // presupuesto (75 s) y esfuerzo de razonamiento acotado ("low") que ESE
+    // fix probado, para no inventar un número nuevo (audit
+    // motores-duplicados, 2026-08-11).
+    const result = await generateObjectGuarded(
+      {
+        model: modelFor("chat"),
+        schema: workoutStructureSchema,
+        schemaName: "WorkoutStructure",
+        schemaDescription:
+          "Estructura de un entreno: árbol de pasos (repeat/interval/rest/ramp). interval/rest requieren distance_m XOR duration_s. repeat requiere reps>=1 y children no vacío.",
+        system: [
+          "Eres un experto en planificación de entrenamiento de triatlón.",
+          "Recibes la ESTRUCTURA base de un entreno (árbol de pasos) y una",
+          "instrucción de cambio. Devuelves la NUEVA estructura completa,",
+          "coherente y entrenable, respetando el schema:",
+          "- version siempre = 1.",
+          "- interval/rest: exactamente uno de distance_m o duration_s.",
+          "- repeat: reps>=1 y children no vacío.",
+          "- Mantén las unidades coherentes con la disciplina:",
+          "  natacion/carrera en metros, ciclismo en segundos (duration_s).",
+          "- Conserva la intención del entreno; cambia SOLO lo que pide la instrucción.",
+          "- No inventes campos fuera del schema.",
+        ].join(" "),
+        prompt: JSON.stringify(
+          {
+            discipline: opts.discipline,
+            zone: opts.zone,
+            original_description: opts.description,
+            base_structure: opts.base,
+            instruction: opts.instruction,
+          },
+          null,
+          2,
+        ),
+      },
+      { timeoutMs: 75_000, reasoningEffort: "low" },
+    );
     object = result.object;
     usage = result.usage;
   } catch (err) {
@@ -3611,7 +3652,13 @@ async function interpretPeriodObjective(opts: {
   | { ok: false; error: string }
 > {
   try {
-    const result = await generateObject({
+    // generateObjectGuarded (no generateObject crudo): mismo bucle de
+    // tool-calling del chat que structureFromModel arriba — sin guarda, esta
+    // llamada podía colgarse para siempre igual que aquella (audit
+    // motores-duplicados, 2026-08-11). gpt-5-mini con schema pequeño: usa el
+    // presupuesto/tope de reintentos por defecto del envoltorio, sin forzar
+    // reasoningEffort (no hay evidencia de que esta tarea lo necesite).
+    const result = await generateObjectGuarded({
       model: modelFor("period_objective_interpretation"),
       schema: periodObjectiveInterpretationSchema,
       schemaName: "PeriodObjectiveInterpretation",

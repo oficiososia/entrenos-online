@@ -67,8 +67,6 @@ export async function requestGenerateWeek(
         const json = await res.json();
         if (json?.message) {
           message = json.message;
-        } else if (json?.error === "methodology_required") {
-          message = "Asigna una metodología a la periodización primero.";
         } else if (res.status === 502) {
           message = "La IA no pudo generar la semana. Inténtalo de nuevo.";
         } else if (res.status === 500) {
@@ -94,7 +92,11 @@ export async function requestGenerateWeek(
 
 interface GenerateWeekButtonProps {
   microcycleId: string;
-  /** True when the parent periodization has no methodology assigned. */
+  /**
+   * True cuando la periodización no tiene metodología. NO deshabilita el botón
+   * — solo cambia el tooltip: sin metodología se genera igual, lo que falta es
+   * el juez (spec fase3 §5(d)).
+   */
   noMethodology?: boolean;
   /** True when the microcycle already has enough assignments (5+). */
   alreadyFull?: boolean;
@@ -131,12 +133,19 @@ export function GenerateWeekButton({
   const [loading, setLoading] = React.useState(false);
   const [slowWarning, setSlowWarning] = React.useState(false);
 
-  const disabled = noMethodology || alreadyFull || loading;
+  // Sin metodología YA NO BLOQUEA. Era la mitad de UI de la misma prohibición
+  // que la ruta devolvía como 400 `methodology_required`: entre las dos, el
+  // coach que trabaja "sin metodología" —la de su entrenador, la que se basa en
+  // todo un poco— se quedaba sin generar semanas. Lo que desaparece sin
+  // metodología no es el botón: es el juez (nada compara la semana contra una
+  // plantilla, no hay panel de cumplimiento ni aviso de divergencia). El
+  // tooltip lo dice en vez de negar la acción.
+  const disabled = alreadyFull || loading;
 
-  const tooltipText = noMethodology
-    ? "Asigna una metodología primero"
-    : alreadyFull
-      ? "Esta semana ya está completa"
+  const tooltipText = alreadyFull
+    ? "Esta semana ya está completa"
+    : noMethodology
+      ? "Sin metodología: se generará igual, pero nada la comparará con una doctrina"
       : undefined;
 
   async function handleClick() {

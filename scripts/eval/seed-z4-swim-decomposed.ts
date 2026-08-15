@@ -626,7 +626,7 @@ async function main() {
           description: v.description,
           structure: v.structure,
           structure_status: "parsed",
-          source: "coach",
+          source: "coach_imported",
           peldano_locked: false,
         });
         if (varInsErr) throw new Error(`INSERT workout N${n} vi=${v.variationIndex}: ${varInsErr.message}`);

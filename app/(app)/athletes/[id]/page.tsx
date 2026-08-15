@@ -42,7 +42,6 @@ import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import {
   computeAgeYears,
@@ -221,8 +220,8 @@ export default async function AthleteProfilePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Migaja del header: nombre del atleta en vez del uuid crudo. */}
-      <SetBreadcrumbLabel label={fullName} />
+      {/* Migaja del header: nombre del atleta — la registra
+          app/(app)/athletes/[id]/layout.tsx para toda la subruta. */}
 
       {/* Back link */}
       <div>
@@ -363,8 +362,9 @@ export default async function AthleteProfilePage({
                 <CardTitle>Lesiones y restricciones</CardTitle>
                 <CardDescription>
                   Qué le pasa al atleta y qué NO puede hacer. Lo que marques como
-                  restricción llega al plan: hoy como aviso, y como filtro duro cuando
-                  el motor lo imponga. El atleta ve sus lesiones en su app.
+                  restricción llega al plan: disciplina excluida, tope de zona y sin
+                  gimnasio ya se aplican al generar; el resto (duración, bloque, terreno)
+                  todavía solo avisa. El atleta ve sus lesiones en su app.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -397,10 +397,10 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
 
-            {/* Notas privadas del coach */}
+            {/* Notas del coach (privadas) */}
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Notas privadas (solo visible para ti)</CardTitle>
+                <CardTitle>Notas del coach (privadas — el atleta nunca las ve)</CardTitle>
                 <CardDescription>
                   El atleta nunca puede ver estas notas.
                 </CardDescription>

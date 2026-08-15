@@ -79,6 +79,19 @@ const DOCS: DocConfig[] = [
     source: 'Metodología interna — Catálogo de Entrenos',
   },
   {
+    // Documento HERMANO del anterior, y la pareja es el punto: "peldaño"
+    // significaba DOS cosas —avanzar dentro de la celda y subir de nivel— y el
+    // RAG solo documentaba la primera. El troceador (lib/knowledge/chunker.ts)
+    // solo corta por H2/H3, nunca por H1, y la cita se etiqueta con el TÍTULO
+    // del documento: por eso son dos ficheros y no dos secciones de uno.
+    filePath: 'scripts/docs/progresion-de-nivel.md',
+    title: 'Progresión de Nivel — Rampa de Volumen N1→N10',
+    category: 'material_tecnico',
+    description:
+      'El eje NIVEL del catálogo (workout_blocks.level_id): el volumen sube al subir de nivel (corr +0,95), a diferencia del eje variación, donde se mantiene constante. Gramática de transiciones, palancas medidas y las excepciones de Z8 y ciclismo.',
+    source: 'Metodología interna — Catálogo de Entrenos',
+  },
+  {
     filePath: 'docs/PLANIFICACION-referencia-entrenador.md',
     title: 'Sistema de Planificación — Referencia del Entrenador',
     category: 'periodizacion',

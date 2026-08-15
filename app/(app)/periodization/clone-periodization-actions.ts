@@ -60,9 +60,13 @@ import {
   buildClonedMesocycleRows,
   buildClonedMicrocycleRows,
   buildClonedAssignmentRows,
+  assignmentNaturalKey,
   buildClonedDayPreferenceRows,
   buildClonedManualZoneTargetRows,
   buildClonedManualPlanVolumeRows,
+  buildClonedStrengthItemRows,
+  buildClonedDisciplineIntentRows,
+  countUnavailableDayAssignments,
   correlateInsertedRows,
   microcycleKey,
   remapPlanDates,
@@ -72,7 +76,16 @@ import {
   type SourceDayPreferenceRow,
   type SourceZoneTargetOverrideRow,
   type SourcePlanVolumeOverrideRow,
+  type SourceStrengthItemRow,
+  type SourceDisciplineIntentRow,
 } from "@/lib/periodization/clone-periodization";
+import {
+  loadCatalogIndex,
+  adaptClonedAssignmentLevels,
+  representativeLevelN,
+  groupLevelAdaptationUpdates,
+  type ClonedAssignmentForLevelAdaptation,
+} from "@/lib/periodization/clone-level-adaptation";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 import {
   seedPlanVolumeCore,
@@ -82,8 +95,9 @@ import {
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import { computeGapNormalizado } from "@/lib/periodization/discipline-volume";
-import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
+import { levelGapWarning, clonedDayAvailabilityWarning, appendPlanWarning } from "@/lib/periodization/plan-warnings";
 
 export type CloneActionResult =
   | { ok: true; data: { id: string } }
@@ -161,13 +175,14 @@ export async function clonePeriodizationToAthlete(
   // sobre la siguiente consulta), pedida literalmente por la spec.
   const { data: targetAthleteRow, error: targetAthleteErr } = await supabase
     .from("athletes")
-    .select("id, coach_id")
+    .select("id, coach_id, available_days")
     .eq("id", targetAthleteId)
     .maybeSingle();
   if (targetAthleteErr || !targetAthleteRow) {
     return { ok: false, error: "No se encontró el atleta destino." };
   }
-  if ((targetAthleteRow as { coach_id: string }).coach_id !== coachId) {
+  const targetAthlete = targetAthleteRow as { id: string; coach_id: string; available_days: number[] | null };
+  if (targetAthlete.coach_id !== coachId) {
     return { ok: false, error: "No tienes permiso sobre el atleta destino." };
   }
 
@@ -212,7 +227,7 @@ export async function clonePeriodizationToAthlete(
     const { data: assignRows, error: assignErr } = await supabase
       .from("workout_assignments")
       .select(
-        "microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id",
+        "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id",
       )
       .in("microcycle_id", sourceMicroIds);
     if (assignErr) {
@@ -264,6 +279,42 @@ export async function clonePeriodizationToAthlete(
     }
     sourceZoneOverrides = (zoneRes.data ?? []) as SourceZoneTargetOverrideRow[];
     sourcePlanVolumeOverrides = (volRes.data ?? []) as SourcePlanVolumeOverrideRow[];
+  }
+
+  // 9. Intención por disciplina y mesociclo (mesocycle_discipline_intent) —
+  // una de las cuatro pérdidas silenciosas (research/clonar-plan-adaptar-nivel):
+  // hoy no se copiaba en absoluto. NO fatal si la tabla no está desplegada.
+  let sourceDisciplineIntents: SourceDisciplineIntentRow[] = [];
+  {
+    const { data: mdiRows, error: mdiErr } = await supabase
+      .from("mesocycle_discipline_intent")
+      .select("mesocycle_id, discipline_code, intent_text, quality_emphasis, quality_band")
+      .in("mesocycle_id", sourceMesoIds);
+    if (mdiErr && !isMissingRelationError(mdiErr)) {
+      console.error("[clonePeriodizationToAthlete] fetch mesocycle_discipline_intent (non-fatal)", mdiErr);
+    }
+    sourceDisciplineIntents = (mdiRows ?? []) as SourceDisciplineIntentRow[];
+  }
+
+  // 10. Detalle de fuerza (strength_session_items) — segunda pérdida
+  // silenciosa: hoy solo sobrevive el `custom_description` resumen porque la
+  // FK es dura a `workout_assignments.id` (el id VIEJO). Se leen ahora
+  // (necesita los ids ORIGEN de `sourceAssignments`, ya disponibles) y se
+  // insertan MÁS ABAJO, tras correlacionar con los ids NUEVOS. NO fatal si la
+  // tabla no está desplegada.
+  let sourceStrengthItems: SourceStrengthItemRow[] = [];
+  if (sourceAssignments.length > 0) {
+    const { data: siRows, error: siErr } = await supabase
+      .from("strength_session_items")
+      .select("assignment_id, exercise_id, ord, sets, reps, duration_s, pct_1rm, rest_s, principal, note")
+      .in(
+        "assignment_id",
+        sourceAssignments.map((a) => a.id),
+      );
+    if (siErr && !isMissingRelationError(siErr)) {
+      console.error("[clonePeriodizationToAthlete] fetch strength_session_items (non-fatal)", siErr);
+    }
+    sourceStrengthItems = (siRows ?? []) as SourceStrengthItemRow[];
   }
 
   // ---------------------------------------------------------------------
@@ -374,10 +425,22 @@ export async function clonePeriodizationToAthlete(
     insertedMicros = typedInserted.map((r) => ({ id: r.id, mesocycle_id: r.mesocycle_id }));
   }
 
+  // Columnas que se piden de vuelta al insertar asignaciones — SIEMPRE las
+  // mismas, con o sin `generated_status` en el INSERT (ver más abajo): son
+  // exactamente los campos que `assignmentNaturalKey` necesita para
+  // correlacionar, y ninguno es `generated_status`, así que pedirla de vuelta
+  // nunca depende de si esa columna existe en esta BD.
+  const ASSIGNMENT_CORRELATION_SELECT =
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id";
+
   // ---------------------------------------------------------------------
   // INSERT 4/4 (FATAL): asignaciones. Reintento defensivo sin
-  // `generated_status` si la columna aún no existiera en esta BD (42703) —
-  // mismo patrón que `duplicateMicrocycleAssignments` (actions.ts).
+  // `generated_status`/`is_manual_override` si alguna de las dos columnas
+  // aún no existiera en esta BD (42703/PGRST204) — mismo patrón que
+  // `duplicateMicrocycleAssignments` (actions.ts). Con `.select()` (antes no
+  // lo pedía): recolgar `strength_session_items` y adaptar el nivel (más
+  // abajo, ambos NO FATALES) necesitan saber qué id NUEVO le tocó a cada
+  // asignación ORIGEN.
   // ---------------------------------------------------------------------
   const builtAssignments = buildClonedAssignmentRows({
     sourceAssignments,
@@ -385,25 +448,60 @@ export async function clonePeriodizationToAthlete(
     sourcePlanStart: source.start_date,
     targetPlanStart: newStartDate,
   });
+  let oldAssignmentIdToNewAssignmentId = new Map<string, string>();
   if (builtAssignments.length > 0) {
-    const firstAttempt = await supabase.from("workout_assignments").insert(builtAssignments);
+    const firstAttempt = await supabase
+      .from("workout_assignments")
+      .insert(builtAssignments.map((b) => b.row))
+      .select(ASSIGNMENT_CORRELATION_SELECT);
+    let insertedAssignRaw = firstAttempt.data;
     let insertAssignErr = firstAttempt.error;
     if (insertAssignErr && isMissingColumnError(insertAssignErr)) {
       console.warn(
-        "[clonePeriodizationToAthlete] workout_assignments.generated_status no existe todavía — reintentando sin ese campo",
+        "[clonePeriodizationToAthlete] workout_assignments.generated_status o is_manual_override no existe todavía — reintentando sin esos campos",
       );
-      const retry = await supabase.from("workout_assignments").insert(
-        builtAssignments.map(({ generated_status: _drop, ...rest }) => {
-          void _drop;
-          return rest;
-        }),
-      );
+      const retry = await supabase
+        .from("workout_assignments")
+        .insert(
+          builtAssignments.map((b) => {
+            const { generated_status: _drop, is_manual_override: _drop2, ...rest } = b.row;
+            void _drop;
+            void _drop2;
+            return rest;
+          }),
+        )
+        .select(ASSIGNMENT_CORRELATION_SELECT);
+      insertedAssignRaw = retry.data;
       insertAssignErr = retry.error;
     }
     if (insertAssignErr) {
       await rollback("insert workout_assignments", insertAssignErr);
       return { ok: false, error: "No hemos podido clonar las sesiones del plan." };
     }
+    // Correlación NO FATAL a propósito, a diferencia de mesociclos/
+    // microciclos: las asignaciones son el ÚLTIMO insert FATAL, nada aguas
+    // abajo depende de él para que el plan sea usable. Si el SELECT-back no
+    // trajera filas (no debería — misma RLS que ya funciona para mesociclos/
+    // microciclos), lo único que se pierde son las dos mejoras NO FATALES de
+    // más abajo (detalle de fuerza, adaptación de nivel); el plan clonado
+    // sigue intacto.
+    const insertedAssignments = (insertedAssignRaw ?? []) as Array<{
+      id: string;
+      microcycle_id: string;
+      scheduled_date: string;
+      scheduled_time: string | null;
+      workout_id: number | null;
+      session_id: string | null;
+      custom_description: string | null;
+      override_warmup_session_id: string | null;
+      override_cooldown_session_id: string | null;
+    }>;
+    oldAssignmentIdToNewAssignmentId = correlateInsertedRows(
+      builtAssignments.map((b) => ({ sourceId: b.sourceId, key: b.key })),
+      insertedAssignments,
+      (r) => assignmentNaturalKey(r),
+      (r) => r.id,
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -419,6 +517,23 @@ export async function clonePeriodizationToAthlete(
       .insert(dpRows);
     if (dpInsertErr) {
       console.error("[clonePeriodizationToAthlete] insert day preferences (non-fatal)", dpInsertErr);
+    }
+  }
+
+  // Intención por disciplina y mesociclo (mesocycle_discipline_intent) — antes
+  // no se copiaba en absoluto (research/clonar-plan-adaptar-nivel).
+  if (sourceDisciplineIntents.length > 0) {
+    const intentRows = buildClonedDisciplineIntentRows(sourceDisciplineIntents, oldMesoIdToNewMesoId);
+    if (intentRows.length > 0) {
+      const { error: intentInsertErr } = await supabase
+        .from("mesocycle_discipline_intent")
+        .insert(intentRows);
+      if (intentInsertErr) {
+        console.error(
+          "[clonePeriodizationToAthlete] insert mesocycle_discipline_intent (non-fatal)",
+          intentInsertErr,
+        );
+      }
     }
   }
 
@@ -462,6 +577,45 @@ export async function clonePeriodizationToAthlete(
     }
   }
 
+  // Detalle de fuerza (strength_session_items) — tercera pérdida silenciosa:
+  // antes solo sobrevivía el `custom_description` resumen. Requiere la
+  // correlación assignment VIEJO→NUEVO de más arriba; si esa correlación
+  // vino vacía (ver el comentario del INSERT 4/4), esto simplemente no
+  // inserta nada — no falla.
+  if (sourceStrengthItems.length > 0 && oldAssignmentIdToNewAssignmentId.size > 0) {
+    const strengthItemRows = buildClonedStrengthItemRows(sourceStrengthItems, oldAssignmentIdToNewAssignmentId);
+    if (strengthItemRows.length > 0) {
+      const { error: strengthInsertErr } = await supabase
+        .from("strength_session_items")
+        .insert(strengthItemRows);
+      if (strengthInsertErr) {
+        console.error(
+          "[clonePeriodizationToAthlete] insert strength_session_items (non-fatal)",
+          strengthInsertErr,
+        );
+      }
+    }
+  }
+
+  // Fechas vs. disponibilidad del atleta DESTINO — cuarta pérdida silenciosa:
+  // el clonado conserva el DÍA DE SEMANA del origen (remapPlanDates) sin
+  // comprobar si el atleta destino puede entrenar ese día. No se corrige
+  // moviendo asignaciones (ver el docblock de countUnavailableDayAssignments)
+  // — solo se cuenta y se avisa.
+  {
+    const unavailableCount = countUnavailableDayAssignments(
+      builtAssignments.map((b) => b.row),
+      targetAthlete.available_days ?? [],
+    );
+    const dayWarning = clonedDayAvailabilityWarning(unavailableCount);
+    if (dayWarning) {
+      const warnErr = await appendPlanWarning(supabase, newPeriodizationId, dayWarning);
+      if (warnErr) {
+        console.error("[clonePeriodizationToAthlete] append day-availability warning (non-fatal)", warnErr);
+      }
+    }
+  }
+
   // ---------------------------------------------------------------------
   // RESCALADO al atleta DESTINO (pieza 5 de la auditoría) — mismo camino que
   // createPeriodization usa para la siembra de % de zona
@@ -491,16 +645,27 @@ export async function clonePeriodizationToAthlete(
       if (microsNeedingZoneSeed.length > 0) {
         const { data: evRows } = await supabase
           .from("athlete_goal_events")
-          .select("distance, periodization_id, sport, event_date")
+          .select("distance, periodization_id, sport, event_date, created_at")
           .eq("athlete_id", targetAthleteId);
         const evs = (evRows ?? []) as Array<{
           distance: string | null;
           periodization_id: string | null;
           sport: string | null;
           event_date: string | null;
+          created_at?: string | null;
         }>;
         const linked = selectPlanTargetEvent(evs, newPeriodizationId, newStartDate, targetEndDate);
         const distanceBand = distanceToBand(linked?.distance ?? null);
+        // TRAZADO (no silencioso) — mismo criterio que createPeriodization.
+        const ambiguity = describeTargetEventAmbiguity(evs, linked);
+        if (ambiguity) {
+          console.warn(
+            `[clonePeriodizationToAthlete] selectPlanTargetEvent: ambiguedad real en athlete_id=${targetAthleteId} — ` +
+              `${ambiguity.distances.length} distancias distintas (${ambiguity.distances.join(", ")}) comparten ` +
+              `event_date=${ambiguity.event_date}. Elegido por creado-más-reciente: ` +
+              `distance=${ambiguity.selected_distance ?? "custom"} (periodization_id=${newPeriodizationId}).`,
+          );
+        }
 
         const declaredLimiter = await resolveDeclaredLimiter(supabase, targetAthleteId);
         const disciplineLevels = await resolveDisciplineLevels(supabase, targetAthleteId);
@@ -542,6 +707,116 @@ export async function clonePeriodizationToAthlete(
     }
   } catch (err) {
     console.error("[clonePeriodizationToAthlete] seedPlanVolumeCore threw (non-fatal)", err);
+  }
+
+  // ---------------------------------------------------------------------
+  // QUINTO PASO, NO FATAL — ADAPTACIÓN DE NIVEL (research/clonar-plan-
+  // adaptar-nivel): hasta aquí el clonado reescala HORAS y % DE ZONA al
+  // atleta destino, pero cada asignación sigue apuntando al `workout_id`
+  // LITERAL del atleta ORIGEN. Este paso lo corrige EN SITIO — sustituye el
+  // `workout_id` de cada asignación clonada por su equivalente en la MISMA
+  // familia al nivel del atleta destino, DISCIPLINA POR DISCIPLINA (nunca la
+  // media — un N4 en nado y N7 en bici/carrera no puede recibir un único
+  // nivel para las tres) — sin tocar fecha ni día (eso es
+  // `assignCatalogWorkouts` entero, deliberadamente NO re-ejecutado aquí, ver
+  // clone-level-adaptation.ts). Si una coordenada no tiene equivalente en su
+  // familia al nivel destino, la asignación se queda con el entreno ORIGINAL
+  // y se agrega a `plan_warnings` vía `levelGapWarning` — nunca se inventa
+  // contenido, nunca se calla.
+  //
+  // RECOMENDACIÓN (no implementada a propósito — "flaguea, no decidas"): las
+  // filas que este paso sustituye siguen sin `planned_tss`, así que
+  // `isEngineSeededAssignment` (assign-catalog-workouts.ts) las seguirá
+  // clasificando como "escritas a mano por el coach" y "Rellenar foto" seguirá
+  // sin poder regenerarlas. Escribir `planned_tss` aquí las haría
+  // regenerables, pero ese campo es HOY la única señal que separa "el motor
+  // lo sembró" de "el coach lo asignó a mano" — tocarlo cambia a qué filas
+  // considera suyas el motor en TODO el codebase, no solo en el clonado, y
+  // ese es un cambio de contrato que le corresponde decidir al coach, no a
+  // este parche.
+  // ---------------------------------------------------------------------
+  try {
+    const clonedAssignmentsForLevelAdaptation: ClonedAssignmentForLevelAdaptation[] = [];
+    for (const b of builtAssignments) {
+      if (b.row.workout_id == null) continue;
+      const newAssignmentId = oldAssignmentIdToNewAssignmentId.get(b.sourceId);
+      if (!newAssignmentId) continue;
+      clonedAssignmentsForLevelAdaptation.push({
+        assignmentId: newAssignmentId,
+        workoutId: b.row.workout_id,
+      });
+    }
+
+    if (clonedAssignmentsForLevelAdaptation.length > 0) {
+      const [{ data: discRows }, { data: zoneRows }, { data: athLevelRows }] = await Promise.all([
+        supabase.from("disciplines").select("id, code"),
+        supabase.from("zones").select("id, code"),
+        supabase.from("athlete_levels").select("id, n"),
+      ]);
+      const discCodeById = new Map<number, string>(
+        ((discRows ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
+      );
+      const zoneCodeById = new Map<number, string>(
+        ((zoneRows ?? []) as Array<{ id: number; code: string }>).map((z) => [z.id, z.code]),
+      );
+      const levelIdByN = new Map<number, number>();
+      const nByLevelId = new Map<number, number>();
+      for (const l of (athLevelRows ?? []) as Array<{ id: number; n: number }>) {
+        levelIdByN.set(l.n, l.id);
+        nByLevelId.set(l.id, l.n);
+      }
+
+      const index = await loadCatalogIndex(supabase, zoneCodeById);
+      // Nivel REAL por disciplina del atleta destino — MISMA función que ya
+      // resuelve fillFotoGridCore/assignCatalogWorkouts, nunca una media.
+      const targetDisciplineLevels = await resolveDisciplineLevels(supabase, targetAthleteId);
+      const fallbackLevelN = representativeLevelN(targetDisciplineLevels);
+
+      const adaptation = adaptClonedAssignmentLevels({
+        assignments: clonedAssignmentsForLevelAdaptation,
+        index,
+        discCodeById,
+        levelByDiscipline: targetDisciplineLevels,
+        fallbackLevelN,
+        levelIdByN,
+        nByLevelId,
+      });
+
+      for (const group of groupLevelAdaptationUpdates(adaptation.updates)) {
+        const { error: updErr } = await supabase
+          .from("workout_assignments")
+          .update({ workout_id: group.newWorkoutId })
+          .in("id", group.assignmentIds);
+        if (updErr) {
+          console.error(
+            `[clonePeriodizationToAthlete] level adaptation: update a workout_id=${group.newWorkoutId} (non-fatal)`,
+            updErr,
+          );
+        }
+      }
+
+      if (adaptation.gaps.length > 0) {
+        const gapWarning = levelGapWarning(adaptation.gaps);
+        if (gapWarning) {
+          const warnErr = await appendPlanWarning(supabase, newPeriodizationId, gapWarning);
+          if (warnErr) {
+            console.error("[clonePeriodizationToAthlete] append level-gap warning (non-fatal)", warnErr);
+          }
+        }
+      }
+
+      if (adaptation.unresolvedCount > 0) {
+        console.warn(
+          `[clonePeriodizationToAthlete] adaptación de nivel: ${adaptation.unresolvedCount} asignaciones con workout_id no reconocido en el índice del catálogo (no se tocaron)`,
+        );
+      }
+
+      console.info(
+        `[clonePeriodizationToAthlete] adaptación de nivel: ${adaptation.adaptedCount} sustituidas, ${adaptation.keptCount} conservadas, ${adaptation.gaps.reduce((n, g) => n + g.count, 0)} sin equivalente (avisadas), ${adaptation.unresolvedCount} no reconocidas`,
+      );
+    }
+  } catch (err) {
+    console.error("[clonePeriodizationToAthlete] adaptación de nivel threw (non-fatal)", err);
   }
 
   revalidatePath("/periodization", "page");

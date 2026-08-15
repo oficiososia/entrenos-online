@@ -24,13 +24,14 @@
  * mesociclo de fase "peak" (pico) ANTES y DESPUÉS de re-sembrar — para
  * comprobar que el Z5 aparece cuando la banda corregida deja de ser "long".
  *
- * ADVERTENCIA: este script BORRA las filas actuales de
- * `microcycle_zone_targets` del plan antes de re-sembrar (ver
- * reseedPlanZoneTargets). Cualquier ajuste manual del coach
- * (is_manual_override=true) o cualquier recompute de diales posterior a la
- * creación del plan SE PIERDE — la re-siembra reconstruye desde la plantilla
- * de la metodología + la banda corregida, igual que createPeriodization en
- * el momento de crear el plan. NO se ejecuta contra planes reales sin
+ * ADVERTENCIA: este script rehace las filas de `microcycle_zone_targets` del
+ * plan (ver reseedPlanZoneTargets). Cualquier recompute de diales posterior a
+ * la creación SE PIERDE — la re-siembra reconstruye desde la plantilla de la
+ * metodología + la banda corregida, igual que createPeriodization en el
+ * momento de crear el plan. Lo que SÍ sobrevive desde 2026-08-13 son los
+ * ajustes manuales del entrenador (is_manual_override=true): se leen antes de
+ * borrar y vuelven a su sitio después (el script los cuenta como
+ * "Overrides intactos"). Aun así, NO se ejecuta contra planes reales sin
  * supervisión explícita.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -123,6 +124,8 @@ async function main() {
 
     const z5After = await peakZ5Average(supabase, planId);
     console.log(`  Filas sembradas:  ${result.reseeded}`);
+    // Lo que la re-siembra NO tocó: el reparto que escribió el entrenador.
+    console.log(`  Overrides intactos: ${result.overridesPreserved}`);
     console.log(`  Z5 pico DESPUÉS:  ${fmtPct(z5After)}`);
   }
 

@@ -25,8 +25,9 @@
  * Tampoco hay retry-on-mismatch: las hermanas hacen un intento + error honesto.
  */
 
-import { generateObject } from "ai";
 import { z } from "zod";
+
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -161,7 +162,10 @@ export async function interpretSeasonBrief(input: {
   };
 
   try {
-    const { object } = await generateObject({
+    // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
+    // 2026-08-11): antes sin guarda — podía colgarse para siempre en vez de
+    // caer en el catch de abajo (que ya sabe devolver el error honesto).
+    const { object } = await generateObjectGuarded({
       // gpt-5-mini: structured output con constraints acotados (mismo criterio
       // que conversational_draft_extraction / period_objective_interpretation).
       model: modelFor("season_brief_interpretation"),

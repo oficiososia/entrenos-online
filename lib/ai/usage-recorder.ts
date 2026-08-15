@@ -282,6 +282,26 @@ export function stripNewColumns(row: AiUsageRow): Omit<AiUsageRow, "task" | "too
   return rest;
 }
 
+/**
+ * Quita `total_tokens`, que en la BD es una columna GENERADA
+ * (`prompt_tokens + completion_tokens`). Postgres RECHAZA el INSERT entero con
+ * «cannot insert a non-DEFAULT value into column "total_tokens"» si se manda,
+ * así que mandarla no era un detalle cosmético: tumbaba el registro completo.
+ *
+ * Cazado el 2026-08-14 corriendo el motor del catálogo de verdad por primera
+ * vez. Es la SEGUNDA causa, independiente, de que `ai_usage` llevara desde el
+ * 2026-07-31 sin una sola fila (la primera es que `recordAiUsage` se rinde sin
+ * usuario, que solo afecta a los scripts — ésta afecta también a producción).
+ * `buildAiUsageRow` la sigue devolviendo a propósito: es el total que consumen
+ * los tests y quien quiera el número sin releer la fila.
+ */
+export function stripGeneratedColumns<T extends { total_tokens?: number }>(
+  row: T,
+): Omit<T, "total_tokens"> {
+  const { total_tokens: _total, ...rest } = row;
+  return rest;
+}
+
 // ---------------------------------------------------------------------------
 // Impuro: resolución de contexto + INSERT
 // ---------------------------------------------------------------------------
@@ -300,7 +320,11 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
 
     const row = buildAiUsageRow({ ...input, userId });
 
-    const { error } = await supabase.from("ai_usage").insert(row);
+    // `total_tokens` es GENERADA en la BD: mandarla hace que Postgres rechace
+    // el INSERT entero (ver stripGeneratedColumns).
+    const insertable = stripGeneratedColumns(row);
+
+    const { error } = await supabase.from("ai_usage").insert(insertable);
     if (!error) return;
 
     // La migración de `task`/`tool` aún no está aplicada: reintentamos sin
@@ -308,7 +332,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
     if (isMissingColumnError(error)) {
       const { error: retryError } = await supabase
         .from("ai_usage")
-        .insert(stripNewColumns(row));
+        .insert(stripGeneratedColumns(stripNewColumns(row)));
       if (retryError) {
         console.warn("[recordAiUsage] insert (fallback) error:", retryError.message);
       }

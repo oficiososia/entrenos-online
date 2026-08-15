@@ -30,6 +30,7 @@ import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
@@ -127,8 +128,18 @@ export const SWIM_GEN_MAX_ATTEMPTS = 2;
  * esfuerzo de razonamiento de gpt-5. Centraliza el anti-cuelgue: ningún call
  * site debe volver a cablear su propio timeout a mano (evita divergencias como
  * el 90 s/120 s que había suelto). En timeout, lanza un error CLARO y rápido.
+ *
+ * EXPORTADA (audit/motores-duplicados, 2026-08-11): antes era privada de este
+ * fichero y `lib/ai/swim/technique-block.ts` no podía importarla — así que
+ * reimplementó su propia llamada a `generateObject`, copiando a mano los
+ * valores (`SWIM_MODEL_MAX_RETRIES`/`SWIM_REASONING_EFFORT`) pero SIN el catch
+ * de timeout de aquí abajo: un abort se colaba como error crudo del SDK en vez
+ * de este mensaje claro. Exportarla permite que technique-block.ts (y
+ * cualquier otro generador de natación futuro) delegue en el mismo sitio en
+ * vez de mantener una copia. Los 5 call sites internos de este fichero no
+ * cambian de comportamiento — siguen llamándola igual.
  */
-async function generateSwimObject<S extends z.ZodType>(args: {
+export async function generateSwimObject<S extends z.ZodType>(args: {
   model: LanguageModelArg;
   schema: S;
   system: string;
@@ -338,12 +349,13 @@ export { defaultVolumeForLevel } from "@/lib/ai/swim/session-validity";
 /**
  * Zona de ALTA intensidad (Z4+). Tras una serie principal así, la vuelta a la
  * calma debe ser más larga para limpiar lactato. Acepta "Z4", "z4", "Z4-Z5"…
+ *
+ * Reexportada desde `@/lib/zones` (fuente única). Antes tenía copia propia que
+ * leía el PRIMER número del código, así que `"Z3-Z5"` le salía Z3 → NO alta
+ * intensidad, mientras la copia de `warmup-ramp.ts` decía Z5 → SÍ. Ningún test
+ * cubría ese caso y las dos convivían desde hacía meses.
  */
-export function isHighIntensityZone(zone: string | null | undefined): boolean {
-  if (!zone) return false;
-  const m = /(\d+)/.exec(zone.trim());
-  return m ? Number(m[1]) >= 4 : false;
-}
+export { isHighIntensityZone };
 
 /**
  * Requisito de vuelta a la calma ESCALADO a la intensidad de la serie principal.
@@ -392,6 +404,13 @@ export function activationForMainZone(zone: string | null | undefined): string |
     return null;
   }
   if (z <= 4) {
+    // TENSIÓN ABIERTA, no resuelta (documentada 2026-08-11 en
+    // estructura-sesion-validez.md §1.1bis, NO cambiado aquí): esta banda mete
+    // Z3 y Z4 en el mismo texto de activación, pero el histórico real del
+    // coach mide que Z3 lleva activación en solo 10,5% de sus sesiones —
+    // similar a las zonas SIN activación (Z1-Z2, RT 8,3%) — mientras Z4 la
+    // lleva en 62,5%. Si se revisa esta banda, es una decisión de umbral que
+    // le toca calibrar al coach, no una corrección automática de este comentario.
     return "ACTIVACIÓN (entre umbrales): unos progresivos cortos que toquen el ritmo del main. Solo hay que encontrar el ritmo, no potenciar.";
   }
   if (z <= 6) {
@@ -1389,10 +1408,11 @@ REGLAS:
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
 - Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás — ${COOLDOWN_RATIONALE_HONEST}. NUNCA la vendas en el rationale/note como si "previniera lesiones" o "evitara agujetas"/DOMS (esa evidencia es muy baja-baja, Van Hooren & Peake 2018): la razón real es aclarar lactato, no "recuperación".
-- CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
+- CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es un BLOQUE CON VARIAS SERIES dentro, no una pieza plana (su histórico real: mediana 2 series antes del main, 35% con 3+, hasta 9 — docs/metodologias/estructura-sesion-validez.md §1.1bis): PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
   · SOLTAR: nado continuo fácil Z1-Z2 para entrar en calor y sentir el agua (puedes mezclar estilos: crol/espalda). Ej.: "300Z1" o "200Z1 + 100Z2".
   · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos". ${TRIATHLETE_TECHNICAL_EMPHASIS}
-  · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text".
+  · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text". Es una progresión AUTORREGULADA hacia el ritmo de entrenamiento del atleta, no un estímulo dosificado con destino fijo: no la trates como si fuera parte de la serie principal.
+  · GRAMÁTICA (casi ley en su histórico: 84% de las secuencias con activación en natación, 100% en bici/carrera, terminan en activación — solo 1,2% la invierte): la ACTIVACIÓN va SIEMPRE la ÚLTIMA fase, pegada al main. Nunca la pongas antes de SOLTAR o de TÉCNICA/DRILLS.
   · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
 - PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.
 - VOCABULARIO DE FORMAS DEL MAIN (evita el "Nx100" plano en niveles altos; aplica también a pull/kick/preset cuando aporte variedad):
@@ -1402,6 +1422,7 @@ REGLAS:
   · COMPUESTO (anidado) — "Nx(Mx D Zn)": series dentro de series. Nivel N7-N10.
   · PIRÁMIDE — "D1+D2+...+Dn Zn R=r" ascendente/descendente/diamante. Nivel N7-N10, o desarrollo_progresion (ascendente).
   El sistema puede sustituir tu serie principal por una ya CONSTRUIDA siguiendo este vocabulario (no la reescribas si llega así); si no llega construida, escribe tú una serie principal con una de estas formas — nunca un recto plano en niveles N7+.
+- TEMPO (Z3) — DESCANSO POR RATIO, NUNCA SALIDA COPIADA DE UN RITMO DE UMBRAL (docs/metodologias/umbral-natacion-z4.md §5): en Z3 el descanso va 10-20" a 100 m (ratio ≈4:1-7:1) — PISO DURO 10", nunca por debajo. Si derivas la salida "c/" a partir de un ritmo, comprueba que deje ese descanso: una salida calculada desde el ritmo de UMBRAL (Z4) aplicada a una repetición de Z3 deja descanso NEGATIVO o CERO en niveles altos — es el bug real que rompió la escalera de Z3 del catálogo. Ante la duda usa "r=" (descanso explícito) en vez de "c/" (salida) en Z3.
 - UMBRAL (Z4) — LÍMITES DEL SISTEMA (coach validado, docs/metodologias/umbral-natacion-z4.md §4): el volumen EN Z4 escala con el nivel en perfil TRIATLETA (de ~400-550 m en N1 a ~1800-2000 m en N10); TOPE ~2000 m en Z4, nunca lo superes. El umbral se entrena FRACCIONADO: PROHIBIDO un tramo CONTINUO en Z4 (o superior) de más de 800 m seguidos — si necesitas ese volumen, FRACCIÓNALO en repeticiones de 200-400 m (p.ej. "4x400Z4 r=30\"", nunca "1x1600Z4" continuo). El descanso escala con la distancia de cada repetición: 100→10-20" · 200→15-25" · 400→25-35" · 600→40-45".
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
@@ -2181,7 +2202,7 @@ REGLAS DE CALIDAD:
 - Calentamiento y vuelta a la calma SIEMPRE suaves (Z1-Z2), sin material de carga (nada de palas/paracaídas).
 - MATERIAL COHERENTE (máx. 2 equipos por serie): kick → tabla; pull → pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, y ≥3 equipos. Si pones equipment, pon el mode acorde (no equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo.
 - Respeta el MATERIAL DISPONIBLE: no uses material fuera de la lista si se da una.
-- send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Descansos cortos van con "r=" (descanso), no con "c/" (salida).
+- send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Descansos cortos van con "r=" (descanso), no con "c/" (salida). PISO POR ZONA — nunca lo cruces (docs/metodologias/umbral-natacion-z4.md §5): Z3 no baja de 10" reales de descanso, Z4 no baja de ~10-15" según la distancia de la repe. Prescribe el descanso primero y DERIVA "c/" de él, no al revés: una salida copiada de un ritmo de umbral (Z4) y aplicada a una repetición de Z3 es exactamente el bug que dejó descanso negativo en una escalera real del catálogo.
 - Ajusta send-off y volumen al NIVEL del atleta. Acércate al volumen objetivo del bloque (±15%).
 - VARIEDAD: evita reproducir las firmas de bloques recientes que se te indiquen.
 - Imita el estilo de notación de los ejemplos reales del coach.
@@ -2614,7 +2635,7 @@ REGLA 2 — MISMO VOLUMEN, MISMA ZONA:
 
 REGLA 3 — PROGRESIÓN FRACCIONADO → CONTINUO:
 - Peldaño 1 = MÁS fraccionado (muchas repes cortas, más descanso). Peldaño N = MÁS continuo (bloque(s) largo(s), menos descanso).
-- Al subir de peldaño: la distancia por repetición NO decrece y el nº de repes NO crece. Si dos peldaños comparten estructura, el posterior BAJA el descanso.
+- Al subir de peldaño: la distancia por repetición NO decrece y el nº de repes NO crece. Si dos peldaños comparten estructura, el posterior BAJA el descanso — pero NUNCA por debajo del PISO ejecutable de la zona (docs/metodologias/umbral-natacion-z4.md §5: Z3 no baja de 10" reales, Z4 no baja de ~10-15" según distancia). Si bajar más el descanso lo dejaría en cero, negativo, o bajo ese piso, sube la dificultad del peldaño siguiente por la OTRA vía (menos repes, más continuidad) en vez de forzar el descanso — un peldaño con descanso imposible no es "el más difícil", es INEJECUTABLE.
 - Usa formas de natación variadas (NO solo "Nx100"): sets compuestos "3x(200Z4 + 8x50Z4 c/1')", "2x(400Z4 r=20\" + 4x100Z4 r=15\")", pirámides "400+300+200+100", bloques con recuperación "R=100Z1" entre series.
 
 NOTACIÓN (natación):

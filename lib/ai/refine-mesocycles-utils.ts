@@ -34,7 +34,7 @@ export function repairMesocycleWeeks<T extends MesocycleWeekEntry>(
 
   const delta = expectedWeeks - actual; // positive → need more weeks, negative → too many
 
-  const repaired = mesocycles.map((m, i) => ({ ...m }) as T);
+  const repaired = mesocycles.map((m) => ({ ...m }) as T);
   const last = repaired[repaired.length - 1];
   const newLastWeeks = last.weeks + delta;
 

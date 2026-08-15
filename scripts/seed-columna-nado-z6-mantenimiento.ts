@@ -49,7 +49,7 @@ const DISCIPLINE_CODE = "natacion";
 const ZONE_CODE = "Z6";
 const OBJECTIVE_CODE = "mantenimiento";
 /** En este catálogo `source` no-nulo significa GENERADO; la mano del entrenador es NULL. */
-const SOURCE = "llm_variation";
+const SOURCE = "machine_generated";
 /** La zona de la celda: la hereda la medida cuando el texto calla (P0-5). */
 const CELL_ZONE = "Z6";
 

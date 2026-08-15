@@ -8,18 +8,32 @@
  * `athlete_injuries` + `athletes.equipment_profile` → `fillFotoGridCore` →
  * fila persistida en `plan_warnings`.
  *
- * Lo que este test FIJA de F0:
- *   1. Una lesión con restricción dura NO produce `restriccion_lesion`: el
- *      motor todavía no la impone y decir lo contrario sería mentir. Sale como
- *      `restriccion_solo_aviso`.
+ * Lo que este test FIJA (F1 PARCIAL — ver ENGINE_ENFORCED_RESTRICTION_KINDS
+ * en injuries.ts):
+ *   1. Una lesión con `tope_zona` (un kind YA enchufado: assignCatalogWorkouts
+ *      recorta la elección de contenido) produce `restriccion_lesion`, NO
+ *      `restriccion_solo_aviso` — el motor SÍ la impone y decir lo contrario
+ *      sería mentir.
+ *   1b. Una lesión con `tope_bloque` (un kind TODAVÍA no enchufado) sigue
+ *      produciendo `restriccion_solo_aviso` aunque `enforced=true` viaje
+ *      globalmente — la honestidad es POR KIND, no solo por plan.
  *   2. Los conflictos de ficha (pool_days ∩ available_days = ∅) SÍ salen ya:
  *      no dependen de que el motor imponga nada.
  *   3. Sin lesiones ni material, la ficha no añade ruido.
  *   4. Si la tabla no está desplegada, la generación sigue como siempre.
+ *   5. Si la LECTURA de la ficha FALLA de verdad (57014, no "no desplegada"),
+ *      el motor lo dice explícitamente (`restriccion_ficha_no_disponible`) en
+ *      vez de tragárselo como "sin restricciones" — audit/errores-tragados-
+ *      como-vacio (engram, proyecto entrenos-online): loadEngineConstraints
+ *      (lib/athletes/injuries-queries.ts) devuelve `status: 'unknown'` para
+ *      este caso, nunca `'ok'` con datos vacíos.
  *
  * Solo interesa el paso 1c (avisos): el fixture no trae objetivos de zona a
  * propósito, así que `fillFotoGridCore` devuelve `ok:false` DESPUÉS de haber
- * escrito los avisos. Se asierta sobre las filas persistidas.
+ * escrito los avisos. Se asierta sobre las filas persistidas. La APLICACIÓN
+ * real de sin_disciplina/tope_zona al calendario (Capa 3) se fija en
+ * `assign-catalog-workouts.test.ts`, no aquí — este fichero solo fija el
+ * CABLEADO de los avisos.
  */
 
 import { describe, it, expect } from "vitest";
@@ -33,7 +47,15 @@ type Tables = Record<string, Row[]>;
 /** Tablas que deben responder como "todavía no existe" (pre-deploy). */
 type MissingTables = ReadonlySet<string>;
 
-function makeFakeSupabase(tables: Tables, missing: MissingTables = new Set()) {
+/** Tablas que deben responder con un error ARBITRARIO (no 42P01) — modela un
+ * fallo REAL de lectura (57014, conexión…) distinto de "no desplegada". */
+type CustomErrors = Readonly<Record<string, { code: string; message: string }>>;
+
+function makeFakeSupabase(
+  tables: Tables,
+  missing: MissingTables = new Set(),
+  customErrors: CustomErrors = {},
+) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const from = (table: string): any => {
     const filters: Array<(r: Row) => boolean> = [];
@@ -46,6 +68,9 @@ function makeFakeSupabase(tables: Tables, missing: MissingTables = new Set()) {
           data: null,
           error: { code: "42P01", message: `relation "${table}" does not exist` },
         };
+      }
+      if (customErrors[table]) {
+        return { data: null, error: customErrors[table] };
       }
       const src = tables[table] ?? (tables[table] = []);
       const matched = src.filter((r) => filters.every((f) => f(r)));
@@ -178,22 +203,23 @@ function injuryRow(over: Row = {}): Row {
 async function persistedWarnings(
   opts: FixtureOpts,
   missing?: MissingTables,
+  customErrors?: CustomErrors,
 ): Promise<Array<{ code: string; message: string }>> {
   const tables = makeTables(opts);
-  await fillFotoGridCore(makeFakeSupabase(tables, missing), "P1", "overwrite");
+  await fillFotoGridCore(makeFakeSupabase(tables, missing, customErrors), "P1", "overwrite");
   return (tables.plan_warnings ?? []).map((w) => ({
     code: String(w.code),
     message: String(w.message),
   }));
 }
 
-describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
+describe("fillFotoGridCore → avisos de la ficha deportiva (F1 parcial)", () => {
   it("sin lesiones ni material, la ficha NO añade ruido", async () => {
     const codes = (await persistedWarnings({})).map((w) => w.code);
     expect(codes.filter((c) => c.startsWith("restriccion_"))).toEqual([]);
   });
 
-  it("lesión activa con restricción dura → solo_aviso, NUNCA restriccion_lesion (F0 no impone)", async () => {
+  it("lesión activa con tope_zona (F1 YA lo impone) → restriccion_lesion, NUNCA solo_aviso", async () => {
     const warnings = await persistedWarnings({
       injuries: [
         injuryRow({
@@ -203,12 +229,32 @@ describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
       ],
     });
     const codes = warnings.map((w) => w.code);
+    expect(codes).toContain(RESTRICTION_WARNING_CODES.lesion);
+    expect(codes).not.toContain(RESTRICTION_WARNING_CODES.soloAviso);
+
+    const aviso = warnings.find((w) => w.code === RESTRICTION_WARNING_CODES.lesion)!;
+    expect(aviso.message).toContain("Carrera: nada por encima de Z2");
+    expect(aviso.message).toContain("Tendinopatía rotuliana");
+  });
+
+  it("lesión activa con tope_bloque (F1 todavía NO lo impone) → sigue en solo_aviso aunque enforced=true", async () => {
+    const warnings = await persistedWarnings({
+      injuries: [
+        injuryRow({
+          title: "Fascitis plantar",
+          restrictions: ["tope_bloque:carrera:8"],
+        }),
+      ],
+    });
+    const codes = warnings.map((w) => w.code);
+    // La honestidad es POR KIND, no solo por plan: tope_bloque no está en
+    // ENGINE_ENFORCED_RESTRICTION_KINDS todavía (ningún código filtra
+    // candidatos por workouts.longest_bout), así que sigue siendo aviso.
     expect(codes).toContain(RESTRICTION_WARNING_CODES.soloAviso);
     expect(codes).not.toContain(RESTRICTION_WARNING_CODES.lesion);
 
     const aviso = warnings.find((w) => w.code === RESTRICTION_WARNING_CODES.soloAviso)!;
-    expect(aviso.message).toContain("Carrera: nada por encima de Z2");
-    expect(aviso.message).toContain("Tendinopatía rotuliana");
+    expect(aviso.message).toContain("Fascitis plantar");
   });
 
   it("lesión HISTÓRICA no genera ningún aviso (no afecta al plan)", async () => {
@@ -254,5 +300,22 @@ describe("fillFotoGridCore → avisos de la ficha deportiva (F0)", () => {
     );
     expect(codes).toContain("sin_evento");
     expect(codes.filter((c) => c.startsWith("restriccion_"))).toEqual([]);
+  });
+
+  it("FALLO REAL (57014, no 'no desplegada') leyendo lesiones → aviso EXPLÍCITO, nunca silencio ni 'sin restricciones'", async () => {
+    const warnings = await persistedWarnings({}, undefined, {
+      athlete_injuries: { code: "57014", message: "canceling statement due to statement timeout" },
+    });
+    const codes = warnings.map((w) => w.code);
+    // El resto de avisos del motor (no relacionados con la ficha) sigue saliendo.
+    expect(codes).toContain("sin_evento");
+    // Y la ficha, en vez de callarse, avisa que NO pudo leerse.
+    expect(codes).toContain("restriccion_ficha_no_disponible");
+    const aviso = warnings.find((w) => w.code === "restriccion_ficha_no_disponible")!;
+    expect(aviso.message).not.toMatch(/sin restricciones|no tiene lesiones/i);
+    // NUNCA sale disfrazado de "solo aviso normal" (que sí sale cuando la
+    // lectura fue correcta pero el motor F0 no impone) ni de un conflicto —
+    // son canales distintos con causas distintas.
+    expect(codes).not.toContain("restriccion_conflicto");
   });
 });

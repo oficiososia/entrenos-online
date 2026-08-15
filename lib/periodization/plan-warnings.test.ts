@@ -2,12 +2,20 @@ import { describe, it, expect } from "vitest";
 
 import {
   appendPlanWarning,
+  calendarCoverageGapDetail,
+  catalogAssignmentFailedWarning,
+  clonedDayAvailabilityWarning,
   computePlanWarnings,
+  dayAvailabilityChangedWarning,
   ctlUnknownWarning,
+  findCalendarCoverageGapWeeks,
   generatedContentWarning,
   levelGapWarning,
+  schedulerAdjustedWarning,
   noLadderBlockWarning,
+  restrictionContentAdjustedWarning,
   CTL_UNKNOWN_WARNING_CODE,
+  type CalendarCoverageWeek,
   type LevelGapCoord,
 } from "./plan-warnings";
 
@@ -67,9 +75,23 @@ describe("computePlanWarnings (degradación CON aviso, P1 it01)", () => {
     expect(w.map((x) => x.code)).not.toContain("dial_fuera_doctrina");
   });
 
-  it("Z5+ alto SIN dial (doctrina base) → no es dial_fuera_doctrina", () => {
+  it("Z5+ alto SIN dial (doctrina base) → z5_fuera_doctrina, NO dial_fuera_doctrina", () => {
+    // El techo es del PLAN, no del dial. Antes la condición exigía
+    // `hasIntensityDial`, así que un plan cuya METODOLOGÍA ya se pasaba de Z5+
+    // no podía disparar el aviso nunca: el guardarraíl solo miraba una de las
+    // dos formas de romperlo.
     const w = computePlanWarnings({ ...BASE, hasIntensityDial: false, maxZ5PlusPct: 20 });
-    expect(w.map((x) => x.code)).not.toContain("dial_fuera_doctrina");
+    const codes = w.map((x) => x.code);
+    expect(codes).toContain("z5_fuera_doctrina");
+    expect(codes).not.toContain("dial_fuera_doctrina");
+    expect(w.find((x) => x.code === "z5_fuera_doctrina")!.message).toContain("metodología");
+  });
+
+  it("Z5+ dentro del techo y sin dial → ningún aviso de Z5", () => {
+    const w = computePlanWarnings({ ...BASE, hasIntensityDial: false, maxZ5PlusPct: 10 });
+    const codes = w.map((x) => x.code);
+    expect(codes).not.toContain("z5_fuera_doctrina");
+    expect(codes).not.toContain("dial_fuera_doctrina");
   });
 
   it("evento SIN meso de descarga (tier C) → sin_taper_train_through", () => {
@@ -308,6 +330,126 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
   });
 });
 
+describe("restrictionContentAdjustedWarning (F1 · lesión — qué se adaptó DE VERDAD en el calendario)", () => {
+  it("las tres cuentas en 0 → sin aviso (atleta sin restricciones activas en este plan)", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 0, zoneCapGapCount: 0 }),
+    ).toBeNull();
+  });
+
+  it("cuentas negativas (defensivo) → sin aviso", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: -1, zoneCappedCount: -1, zoneCapGapCount: -1 }),
+    ).toBeNull();
+  });
+
+  it("solo excludedCount > 0 → menciona el hueco por disciplina excluida, no las otras dos causas", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 4, zoneCappedCount: 0, zoneCapGapCount: 0 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("4");
+    expect(w?.message).toContain("excluida por una lesión");
+    expect(w?.message).not.toContain("zona más baja");
+    expect(w?.message).not.toContain("se han quedado");
+  });
+
+  it("solo zoneCappedCount > 0 → menciona el contenido servido en zona más baja, marcado para validar", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 2, zoneCapGapCount: 0 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("2");
+    expect(w?.message).toContain("zona más baja");
+    expect(w?.message.toLowerCase()).toContain("validación");
+  });
+
+  it("solo zoneCapGapCount > 0 → menciona el hueco sin entreno ni al tope de zona", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 0, zoneCappedCount: 0, zoneCapGapCount: 3 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("3");
+    expect(w?.message).toContain("sin entreno");
+  });
+
+  it("las tres a la vez → un único aviso que combina las tres causas", () => {
+    const w = restrictionContentAdjustedWarning({ excludedCount: 1, zoneCappedCount: 2, zoneCapGapCount: 1 });
+    expect(w?.code).toBe("restriccion_adaptada");
+    expect(w?.message).toContain("excluida por una lesión");
+    expect(w?.message).toContain("zona más baja");
+    expect(w?.message).toContain("sin entreno");
+  });
+
+  it("singular vs plural en cada causa", () => {
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 1, zoneCappedCount: 0, zoneCapGapCount: 0 })?.message,
+    ).toContain("1 sesión no se ha generado");
+    expect(
+      restrictionContentAdjustedWarning({ excludedCount: 2, zoneCappedCount: 0, zoneCapGapCount: 0 })?.message,
+    ).toContain("2 sesiones no se han generado");
+  });
+});
+
+describe("clonedDayAvailabilityWarning (clonado: día conservado que el destino no tiene disponible)", () => {
+  it("0 asignaciones afectadas → sin aviso", () => {
+    expect(clonedDayAvailabilityWarning(0)).toBeNull();
+    expect(clonedDayAvailabilityWarning(-1)).toBeNull();
+  });
+
+  it("N>0 → aviso dia_no_disponible_clonado con el conteo, y deja claro que NO se movieron solas", () => {
+    const w = clonedDayAvailabilityWarning(19);
+    expect(w?.code).toBe("dia_no_disponible_clonado");
+    expect(w?.message).toContain("19");
+    expect(w?.message.toLowerCase()).toContain("día");
+  });
+
+  it("singular vs plural", () => {
+    expect(clonedDayAvailabilityWarning(1)?.message).toContain("1 sesión cayó");
+    expect(clonedDayAvailabilityWarning(2)?.message).toContain("2 sesiones cayeron");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// catalogAssignmentFailedWarning — CAPA 3 FALLIDA (calendario y/o fuerza)
+// ---------------------------------------------------------------------------
+//
+// El bug que cierra: antes un `ok: false` de assignCatalogWorkouts/
+// assignStrengthSessions (o una excepción cualquiera) desaparecía sin dejar
+// NINGÚN rastro mientras `fillFotoGridCore` seguía devolviendo `ok: true` y
+// el toast anunciaba éxito ("N semanas · M celdas"). Este aviso es lo que
+// hace que un éxito PARCIAL diga qué NO se generó.
+
+describe("catalogAssignmentFailedWarning (Capa 3 fallida: calendario y/o fuerza)", () => {
+  it("sin motivos → sin aviso", () => {
+    expect(catalogAssignmentFailedWarning([])).toBeNull();
+  });
+
+  it("solo falló el calendario → menciona el calendario, no la fuerza", () => {
+    const w = catalogAssignmentFailedWarning([
+      { step: "calendario", detail: "Catálogo vacío (sin workouts)." },
+    ]);
+    expect(w?.code).toBe("capa3_fallida");
+    expect(w?.message).toContain("calendario de sesiones");
+    expect(w?.message).toContain("Catálogo vacío (sin workouts).");
+    expect(w?.message).not.toContain("fuerza");
+  });
+
+  it("solo falló la fuerza → menciona la fuerza, no el calendario", () => {
+    const w = catalogAssignmentFailedWarning([{ step: "fuerza", detail: "boom" }]);
+    expect(w?.message).toContain("fuerza");
+    expect(w?.message).not.toContain("calendario de sesiones");
+  });
+
+  it("fallan las DOS → un solo aviso combinando ambos motivos", () => {
+    const w = catalogAssignmentFailedWarning([
+      { step: "calendario", detail: "timeout" },
+      { step: "fuerza", detail: "boom" },
+    ]);
+    expect(w?.message).toContain("calendario de sesiones");
+    expect(w?.message).toContain("fuerza");
+  });
+
+  it("nunca dice que el rellenado entero falló (rejilla+horas SÍ se guardaron)", () => {
+    const w = catalogAssignmentFailedWarning([{ step: "calendario", detail: "x" }]);
+    expect(w?.message).toMatch(/rejilla.*horas.*SÍ se guardaron/i);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // noLadderBlockWarning — bloque sin escalera / entreno repetido en la semana
 // ---------------------------------------------------------------------------
@@ -318,6 +460,85 @@ describe("generatedContentWarning (honestidad de contenido generado — Capa 3)"
 // REPETIR un entreno ya usado esa misma semana porque la exclusión de
 // assign-catalog-workouts.ts agotó todos los tiers (P0 "dos días el mismo
 // entreno").
+
+// ---------------------------------------------------------------------------
+// findCalendarCoverageGapWeeks / calendarCoverageGapDetail — COBERTURA DE
+// CALENDARIO (el hueco que capa3_fallida NO cubría)
+// ---------------------------------------------------------------------------
+//
+// El bug real que esto cierra: plan "Ironman Vitoria 2027" (00d6cfc5), 19
+// semanas con la rejilla en 8 sesiones/semana y CERO asignaciones de catálogo,
+// sin que `ok:false` ni `unresolved` lo hubieran contado nunca — esas semanas
+// habían quedado fuera de `calendarMicrocycleIds` aunque la rejilla SÍ las
+// cubría (ver assign-catalog-workouts.ts:1464, "Semana fuera del alcance").
+
+describe("findCalendarCoverageGapWeeks (rejilla vs calendario real)", () => {
+  const week = (over: Partial<CalendarCoverageWeek>): CalendarCoverageWeek => ({
+    microcycleId: "mc1",
+    gridSessions: 0,
+    realAssignments: 0,
+    ...over,
+  });
+
+  it("sin rejilla (gridSessions=0) → nunca es hueco, aunque no haya calendario", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 0, realAssignments: 0 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 sesiones y CERO en el calendario → hueco (el caso real)", () => {
+    const w = week({ microcycleId: "mc-especifico", gridSessions: 8, realAssignments: 0 });
+    expect(findCalendarCoverageGapWeeks([w])).toEqual([w]);
+  });
+
+  it("rejilla de 8 y calendario completo → sin hueco", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 8, realAssignments: 8 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 con solo 1-2 sin resolver → SIN hueco (degradación parcial normal, no esto)", () => {
+    expect(findCalendarCoverageGapWeeks([week({ gridSessions: 8, realAssignments: 6 })])).toEqual([]);
+  });
+
+  it("rejilla de 8 con la mayoría sin cubrir (2 de 8) → SÍ es hueco", () => {
+    const w = week({ gridSessions: 8, realAssignments: 2 });
+    expect(findCalendarCoverageGapWeeks([w])).toEqual([w]);
+  });
+
+  it("mezcla: solo devuelve las semanas realmente huecas", () => {
+    const ok = week({ microcycleId: "ok", gridSessions: 8, realAssignments: 8 });
+    const hueco = week({ microcycleId: "hueco", gridSessions: 8, realAssignments: 0 });
+    expect(findCalendarCoverageGapWeeks([ok, hueco])).toEqual([hueco]);
+  });
+});
+
+describe("calendarCoverageGapDetail (mensaje para catalogAssignmentFailedWarning)", () => {
+  it("sin huecos → null", () => {
+    expect(
+      calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 8 }]),
+    ).toBeNull();
+  });
+
+  it("con huecos → menciona el nº de semanas y el total esperado/real", () => {
+    const detail = calendarCoverageGapDetail([
+      { microcycleId: "mc1", gridSessions: 8, realAssignments: 0 },
+      { microcycleId: "mc2", gridSessions: 8, realAssignments: 0 },
+      { microcycleId: "mc3", gridSessions: 8, realAssignments: 8 }, // no cuenta: sin hueco
+    ]);
+    expect(detail).toContain("2 semanas");
+    expect(detail).toContain("0 de 16");
+  });
+
+  it("singular correcto para una sola semana", () => {
+    const detail = calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 0 }]);
+    expect(detail).toContain("1 semana tiene");
+  });
+
+  it("integrado en catalogAssignmentFailedWarning produce el código capa3_fallida", () => {
+    const detail = calendarCoverageGapDetail([{ microcycleId: "mc1", gridSessions: 8, realAssignments: 0 }]);
+    expect(detail).not.toBeNull();
+    const w = catalogAssignmentFailedWarning([{ step: "calendario", detail: detail! }]);
+    expect(w?.code).toBe("capa3_fallida");
+    expect(w?.message).toContain("calendario de sesiones");
+  });
+});
 
 describe("noLadderBlockWarning (bloque sin escalera / entreno repetido)", () => {
   it("las dos cuentas en 0 → sin aviso", () => {
@@ -535,5 +756,115 @@ describe("appendPlanWarning (P2 auditoría: upsert por periodization_id+code, no
 
     expect(table).toHaveLength(1);
     expect(table[0].code).toBe("brecha_nivel");
+  });
+});
+
+
+describe("schedulerAdjustedWarning — el aviso dice QUÉ se rompió, no solo que costó", () => {
+  const zero = {
+    weeksWithWarnings: 0,
+    twoHardSameDay: 0,
+    overCapacity: 0,
+    strengthWithHard: 0,
+    sameSystemTooClose: 0,
+    outsideAllowedDays: 0,
+    details: [] as string[],
+  };
+
+  it("sin nada que avisar → null", () => {
+    expect(schedulerAdjustedWarning(zero)).toBeNull();
+    expect(schedulerAdjustedWarning(0)).toBeNull();
+  });
+
+  it("compat: el recuento pelado sigue dando el mensaje de siempre", () => {
+    const w = schedulerAdjustedWarning(3);
+    expect(w?.code).toBe("calendario_ajustado");
+    expect(w?.message).toContain("3 semanas");
+  });
+
+  it("nombra la fuerza junto a una dura y la separa de la heurística", () => {
+    const w = schedulerAdjustedWarning({ ...zero, strengthWithHard: 2 });
+    expect(w?.message).toMatch(/fuerza/i);
+    // La regla CON evidencia se afirma; no se la disfraza de criterio.
+    expect(w?.message).toMatch(/interferencia demostrada/i);
+  });
+
+  it("marca la regla de dos duras como criterio NO medido (honestidad de evidencia)", () => {
+    const w = schedulerAdjustedWarning({ ...zero, twoHardSameDay: 1 });
+    expect(w?.message).toMatch(/no medido en la literatura/i);
+  });
+
+  it("incluye ejemplos concretos cuando los hay", () => {
+    const w = schedulerAdjustedWarning({
+      ...zero,
+      overCapacity: 1,
+      details: ["semana del 2026-08-18 — martes: 3 sesiones en un día (tope 2)"],
+    });
+    expect(w?.message).toContain("2026-08-18");
+  });
+
+  it("dice que NO está resuelto (no se traga el problema)", () => {
+    const w = schedulerAdjustedWarning({ ...zero, overCapacity: 1 });
+    expect(w?.message).toMatch(/NO está resuelto/);
+  });
+});
+
+describe("dayAvailabilityChangedWarning", () => {
+  it("0 sesiones en conflicto → null", () => {
+    expect(dayAvailabilityChangedWarning(0, [1, 2, 3])).toBeNull();
+  });
+
+  it("avisa con el número y los días actuales, y deja la decisión al coach", () => {
+    const w = dayAvailabilityChangedWarning(4, [2, 4, 6]);
+    expect(w?.code).toBe("dias_disponibles_cambiados");
+    expect(w?.message).toContain("4 sesiones");
+    expect(w?.message).toContain("martes");
+    expect(w?.message).toMatch(/esa decisión es tuya/i);
+  });
+});
+
+describe("dias_asumidos — hermano de horas_asumidas", () => {
+  // Hasta la migración `20260815140000_athletes_available_days_nullable.sql`
+  // este aviso era IMPOSIBLE de escribir: `available_days` era NOT NULL DEFAULT
+  // '{1..7}', así que "aún no me lo ha dicho" y "entrena los siete días" se
+  // guardaban en la misma fila y el motor no podía distinguirlos.
+  it("días NO declarados (null) → dias_asumidos", () => {
+    const w = computePlanWarnings({ ...BASE, availableDays: null });
+    expect(w.map((x) => x.code)).toContain("dias_asumidos");
+    const aviso = w.find((x) => x.code === "dias_asumidos")!;
+    // El aviso tiene que decir QUÉ se asumió y QUÉ consecuencia tiene, no solo
+    // que falta un dato.
+    expect(aviso.message).toContain("7 días");
+    expect(aviso.message).toContain("duras");
+  });
+
+  it("días declarados → sin aviso, aunque sean los 7 a propósito", () => {
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: [1, 2, 3, 4, 5, 6, 7] }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: [2, 4, 6] }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+  });
+
+  it("caller que NO consultó al atleta (undefined) → sin aviso", () => {
+    // Misma convención que `currentCtl`: un plan sin atleta resuelto no debe
+    // llenarse de avisos que el coach no puede accionar.
+    expect(computePlanWarnings({ ...BASE }).map((x) => x.code)).not.toContain("dias_asumidos");
+    expect(
+      computePlanWarnings({ ...BASE, availableDays: undefined }).map((x) => x.code),
+    ).not.toContain("dias_asumidos");
+  });
+
+  it("un atleta sin NADA declarado acumula los tres avisos de suposición", () => {
+    const codes = computePlanWarnings({
+      ...BASE,
+      weeklyHoursTarget: null,
+      declaredLevelsCount: 0,
+      availableDays: null,
+    }).map((x) => x.code);
+    expect(codes).toContain("horas_asumidas");
+    expect(codes).toContain("dias_asumidos");
+    expect(codes).toContain("nivel_asumido");
   });
 });
