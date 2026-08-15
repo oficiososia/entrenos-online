@@ -1,0 +1,179 @@
+/**
+ * ELEGIR LA PIEZA DE CALENTAMIENTO PARA UN BLOQUE — por disciplina, tamaño y zona.
+ *
+ * El cuarto eslabón del circuito: "que quede asociado a la matriz de entrenos".
+ *
+ * QUÉ ESTABA ROTO (medido en BD el 2026-08-14): el selector de calentamiento de
+ * la ficha del bloque listaba **todas** las piezas sin filtrar por nada salvo
+ * `piece_kind` — un bloque de ciclismo ofrecía calentamientos de natación — y
+ * sin ninguna señal de si la pieza le pega al bloque. El resultado se ve en los
+ * datos: **340 bloques de bici y carrera comparten UNA sola pieza** y los 92
+ * bloques de natación con calentamiento se reparten **4**. La cobertura del
+ * 100% en bici/carrera es un espejismo: todos apuntan a la misma fila.
+ *
+ * ESTE MÓDULO NO ESCRIBE NADA. Ordena y anota; quien elige es el entrenador.
+ * Es deliberado: la asociación es una decisión suya, y su histórico dice que el
+ * foco técnico —lo que de verdad distingue una preparación de otra— **no
+ * ordena** (r con el tamaño −0,109, p=0,341: cae en cualquier casilla). Una
+ * máquina que eligiera "la mejor" estaría inventando un criterio que él no
+ * tiene. Lo que sí se puede hacer, y es lo que se hace, es quitar de en medio
+ * las que no encajan y decirle a cuánto queda cada una de lo que pide el
+ * peldaño.
+ */
+
+import {
+  numeroDeZona,
+  pideActivacion,
+  type WarmupScalingConfig,
+} from "@/lib/library/warmup-doctrine";
+import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+
+/** Una pieza candidata, con lo mínimo para juzgar si le pega a un bloque. */
+export interface PiezaCandidata {
+  id: string;
+  name: string;
+  /** Código de disciplina de la pieza. `null` = compartida (la rampa de bici/carrera). */
+  disciplineCode?: string | null;
+  /** Suma de `volume_meters` (natación) o `duration_seconds` (bici/carrera) de sus series. */
+  totalAmount: number | null;
+  /** Nº de series de la pieza. */
+  nSeries: number;
+  /** Nº de series marcadas como activación (`swim_role === 'preset'`). */
+  nActivaciones: number;
+}
+
+/** El bloque para el que se busca calentamiento. */
+export interface BloqueDestino {
+  disciplineCode: "natacion" | "ciclismo" | "carrera";
+  /** Volumen/duración del principal de ESTE peldaño. */
+  mainAmount: number | null | undefined;
+  /** Zona del principal (`"Z4"`). */
+  mainZone?: string | null;
+}
+
+/** Por qué una pieza no sirve para este bloque. */
+export type MotivoExclusion = "otra_disciplina";
+
+/** Aviso: la pieza sirve, pero con un pero. */
+export type AvisoEncaje =
+  /** El principal es Z2+ y la pieza no trae ninguna serie de activación. */
+  | "sin_activacion_y_la_pide"
+  /** El principal es Z1 y la pieza trae activación (se le quitará al servirla). */
+  | "activacion_que_sobra"
+  /** No llega al objetivo ni entera, y crecer pide añadir series (no agrandarlas). */
+  | "demasiado_pequena";
+
+export interface PiezaValorada {
+  pieza: PiezaCandidata;
+  /** true si la pieza es de otra disciplina (se excluye de la lista). */
+  excluida: MotivoExclusion | null;
+  /** Distancia absoluta entre el tamaño de la pieza y el objetivo del peldaño. `null` si no se pudo calcular. */
+  desvio: number | null;
+  /** Desvío como fracción del objetivo (0 = clavado). `null` si no se pudo calcular. */
+  desvioRelativo: number | null;
+  avisos: AvisoEncaje[];
+}
+
+/**
+ * Valora una lista de piezas contra un bloque: excluye las de otra disciplina,
+ * calcula a cuánto queda cada una del objetivo y anota los avisos de doctrina.
+ *
+ * Devuelve la lista ORDENADA: primero las que encajan (por desvío ascendente),
+ * después las que solo tienen avisos, y al final las excluidas — que se
+ * devuelven igualmente, marcadas, para que la UI pueda decidir si las esconde o
+ * las enseña en gris. Nunca se borran en silencio: una pieza que desaparece sin
+ * explicación es indistinguible de una consulta que falló.
+ */
+export function valorarPiezas(
+  piezas: readonly PiezaCandidata[],
+  bloque: BloqueDestino,
+  config: WarmupScalingConfig,
+): PiezaValorada[] {
+  const banda = bandaDeCalentamiento(bloque.mainAmount, config);
+  const objetivo = banda?.objetivo ?? null;
+  const quiereActivacion = pideActivacion(bloque.mainZone);
+
+  const valoradas = piezas.map<PiezaValorada>((pieza) => {
+    const excluida = encajaDisciplina(pieza, bloque.disciplineCode)
+      ? null
+      : ("otra_disciplina" as const);
+
+    const total = pieza.totalAmount;
+    const desvio =
+      objetivo != null && total != null && total > 0
+        ? Math.abs(total - objetivo)
+        : null;
+    const desvioRelativo =
+      desvio != null && objetivo != null && objetivo > 0 ? desvio / objetivo : null;
+
+    const avisos: AvisoEncaje[] = [];
+    if (quiereActivacion === true && pieza.nActivaciones === 0) {
+      avisos.push("sin_activacion_y_la_pide");
+    }
+    if (quiereActivacion === false && pieza.nActivaciones > 0) {
+      avisos.push("activacion_que_sobra");
+    }
+    if (banda != null && total != null && total > 0) {
+      // SOLO se avisa de que se queda CORTA.
+      //
+      // Que se pase de grande ya NO es un problema de encaje: al servirla, el
+      // escalado de nivel la baja con una de sus dos mecánicas — y con la (b)
+      // (bajar la dosis) hasta una pieza de una sola serie encoge. Medido sobre
+      // los 432 bloques reales: los 245 de bici y carrera que antes se marcaban
+      // como "no encaja" pasaron a encajar en cuanto se restauró la (b).
+      //
+      // Quedarse corta sí es un problema real, porque crecer NO es agrandar las
+      // repeticiones (eso convierte un `6x25` de técnica en un `6x125`): es
+      // AÑADIR series, y eso no se puede hacer sin inventar contenido suyo.
+      if (total < banda.min) avisos.push("demasiado_pequena");
+    }
+
+    return { pieza, excluida, desvio, desvioRelativo, avisos };
+  });
+
+  return valoradas.sort((a, b) => {
+    if ((a.excluida != null) !== (b.excluida != null)) return a.excluida ? 1 : -1;
+    if (a.avisos.length !== b.avisos.length) return a.avisos.length - b.avisos.length;
+    if (a.desvio == null) return b.desvio == null ? 0 : 1;
+    if (b.desvio == null) return -1;
+    return a.desvio - b.desvio;
+  });
+}
+
+/**
+ * ¿Es esta pieza de la disciplina del bloque?
+ *
+ * `disciplineCode == null` = pieza COMPARTIDA y vale para todas: así está en BD
+ * la rampa de bici/carrera (`discipline_id` NULL, enganchada a los 340 bloques
+ * de ambas). No es un dato que falte: es el modelo.
+ */
+export function encajaDisciplina(
+  pieza: Pick<PiezaCandidata, "disciplineCode">,
+  disciplineCode: string,
+): boolean {
+  if (pieza.disciplineCode == null) return true;
+  return pieza.disciplineCode === disciplineCode;
+}
+
+/** Texto listo para pintar de cada aviso. */
+export const AVISO_ENCAJE_LABELS: Record<AvisoEncaje, string> = {
+  sin_activacion_y_la_pide:
+    "El principal no es Z1: esta pieza no trae serie de activación.",
+  activacion_que_sobra:
+    "El principal es Z1: la activación de esta pieza no se servirá (Z1 no lleva).",
+  demasiado_pequena: "Se queda corta para el tamaño de este peldaño.",
+};
+
+/**
+ * Zona a la que llega una pieza, leída de la zona más alta que toque su texto.
+ * Se usa para decidir si una pieza SIN `swim_role` relleno tiene activación de
+ * facto — 48 de las 182 series de calentamiento en BD lo tienen a NULL.
+ */
+export function tocaZonaDeActivacion(
+  zonasDeLasSeries: readonly (string | null | undefined)[],
+): boolean {
+  return zonasDeLasSeries.some((z) => {
+    const n = numeroDeZona(z);
+    return n !== null && n >= 2;
+  });
+}

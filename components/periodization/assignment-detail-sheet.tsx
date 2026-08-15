@@ -227,30 +227,53 @@ function scaleWarmupForDisplay(
   }
   if (idxs.length === 0) return segments;
 
+  // Zona del principal: la decide la activación (Z1 no lleva, Z2+ sí). Se lee
+  // del bloque del segmento `main`; sin ella el resolutor no toca la activación.
+  const mainZone =
+    segments.find((s) => s.segment_kind === "main")?.workout?.block?.zone_code ?? null;
+
   const scaled = resolveScaledWarmupSegments({
     segments: idxs.map((i) => {
       const seg = segments[i]!;
       const own = measure === "meters" ? seg.volume_meters : seg.duration_seconds;
-      return { text: seg.custom_description ?? "", amount: own ?? 0 };
+      return {
+        text: seg.custom_description ?? "",
+        amount: own ?? 0,
+        swimRole: seg.swim_role ?? null,
+      };
     }),
     mainAmount,
+    mainZone,
     measure,
     config,
   });
   if (!scaled.wasScaled) return segments;
 
-  const out = segments.slice();
-  idxs.forEach((segIdx, k) => {
-    const seg = out[segIdx]!;
-    const s = scaled.segments[k]!;
-    out[segIdx] = {
-      ...seg,
-      custom_description: s.text,
-      duration_seconds: measure === "seconds" ? s.amount : seg.duration_seconds,
-      volume_meters: measure === "meters" ? s.amount : seg.volume_meters,
-    };
-  });
-  return out;
+  // CAMBIO DE CONTRATO (2026-08-14): el ajuste ya no reescribe el texto de cada
+  // serie — decide CUÁNTAS de sus series se sirven, que es su mecanismo
+  // (*"un calentamiento grande se hace añadiendo series"*). Así que aquí se
+  // QUITAN las series descartadas; las que quedan van con su texto original,
+  // intacto. Antes se sustituían textos, y como el reescritor se rendía en el
+  // 100% de sus piezas reales, esto no hacía nada en ningún caso.
+  // Mecánica (a): se quitan las series descartadas.
+  // Mecánica (b): se sustituye el texto y la cifra por los SERVIDOS — su misma
+  // notación con los números bajados, con material y estilo intactos.
+  const fuera = new Set(scaled.descartados.map((k) => idxs[k]!));
+  const servidas = new Map(scaled.segments.map((s) => [idxs[s.index]!, s]));
+  // Sustituir ANTES de filtrar: al filtrar, los índices se desplazan y
+  // `servidas` está indexado por la posición ORIGINAL.
+  return segments
+    .map((seg, i) => {
+      const s = servidas.get(i);
+      if (s == null) return seg;
+      return {
+        ...seg,
+        custom_description: s.text,
+        duration_seconds: measure === "seconds" ? s.amount : seg.duration_seconds,
+        volume_meters: measure === "meters" ? s.amount : seg.volume_meters,
+      };
+    })
+    .filter((_, i) => !fuera.has(i));
 }
 
 function statusLabel(status: AssignmentRow["status"]): string {

@@ -105,6 +105,15 @@ export interface SessionSegmentSummary {
    */
   discipline_code?: string | null;
   /**
+   * `session_segments.swim_role` — rol de esta serie dentro de la pieza.
+   * `'preset'` = ACTIVACIÓN (la serie que empalma con el principal), `'warmup'`
+   * = preparación. Lo consume `ajustarCalentamiento`
+   * (lib/library/warmup-cooldown-resolver.ts) para aplicar su regla de zona:
+   * Z1 no lleva activación, de Z2 para arriba sí. Sin este campo la regla
+   * existía y no se ejecutaba.
+   */
+  swim_role?: string | null;
+  /**
    * Estructura parseada del segmento (árbol de pasos con zonas). Casi siempre
    * `undefined`: los segmentos de catálogo llevan su estructura EN
    * `workout.structure` (jsonb crudo). Este campo lo rellena la RAMPA
@@ -629,6 +638,7 @@ interface RawSessionFull {
     duration_seconds: number | null;
     volume_meters: number | null;
     notes: string | null;
+    swim_role: string | null;
     disciplines: { code: string } | null;
     workouts: RawWorkoutFull | null;
   }>;
@@ -1074,7 +1084,7 @@ export async function fetchPeriodizationById(
             disciplines ( id, code, name ),
             session_segments (
               id, position, segment_kind, custom_description,
-              duration_seconds, volume_meters, notes,
+              duration_seconds, volume_meters, notes, swim_role,
               disciplines!session_segments_discipline_id_fkey ( code ),
               workouts (
                 id, description, variation_index, structure,
@@ -1319,6 +1329,10 @@ function mapSessionSummary(s: RawSessionFull | null): SessionSummary | null {
         // Disciplina PROPIA del segmento (null ⇒ hereda la de la sesión). La
         // aprovecha el reparto por disciplina de un brick (brick-split.ts).
         discipline_code: seg.disciplines?.code ?? null,
+        // Rol de la serie dentro de la pieza (`preset` = activación). Lo usa el
+        // ajuste del calentamiento para aplicar su regla de zona: Z1 no lleva
+        // activación, de Z2 para arriba sí.
+        swim_role: seg.swim_role ?? null,
       }))
       .sort((s1, s2) => s1.position - s2.position),
   };

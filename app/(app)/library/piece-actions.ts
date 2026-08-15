@@ -174,17 +174,39 @@ export async function savePieceSeries(
     };
   }
 
-  const rows = series.map((s, i) => ({
-    session_id,
-    position: i + 1,
-    segment_kind: s.segment_kind,
-    workout_id: null,
-    custom_description: s.text,
-    duration_seconds: s.duration_seconds ?? null,
-    volume_meters: s.volume_meters ?? null,
-    notes: s.notes ?? null,
-    swim_role: s.swim_role ?? null,
-  }));
+  /* GUARDAR NO PUEDE REDUCIR EN SILENCIO LO QUE HAY GUARDADO.
+   *
+   * Esto es un DELETE + INSERT, así que todo lo que no se reinserte se pierde.
+   * El editor solo maneja cinco campos (texto, tipo, rol, metros, minutos), y
+   * la fila tiene tres más que él nunca envía: `workout_id` (la referencia al
+   * entreno del catálogo, que el detalle SÍ pinta como "Entreno #N"), `notes`
+   * de la serie y `discipline_id` (el segmento de otra disciplina en un brick).
+   * Antes se reinsertaban como `null` / se omitían: cualquier guardado, aunque
+   * solo cambiara una coma del texto, los borraba sin decir nada.
+   *
+   * Hoy en BD ninguna pieza de calentamiento usa esos tres campos (verificado:
+   * 0 filas), así que la pérdida era LATENTE — pero latente no es inofensivo:
+   * en cuanto una serie apunte a un entreno, el primer guardado la desengancha.
+   * Se conservan desde la foto previa, casando por POSICIÓN, que es la
+   * identidad estable de una serie a ojos del editor (reordenar arrastra el
+   * campo con la serie, que es lo que el coach espera al mover una fila).
+   */
+  const previaPorPosicion = new Map(snapshot.map((r) => [r.position, r]));
+  const rows = series.map((s, i) => {
+    const previa = previaPorPosicion.get(i + 1);
+    return {
+      session_id,
+      position: i + 1,
+      segment_kind: s.segment_kind,
+      workout_id: previa?.workout_id ?? null,
+      custom_description: s.text,
+      duration_seconds: s.duration_seconds ?? null,
+      volume_meters: s.volume_meters ?? null,
+      notes: s.notes ?? previa?.notes ?? null,
+      swim_role: s.swim_role ?? null,
+      discipline_id: previa?.discipline_id ?? null,
+    };
+  });
 
   const { error: insErr } = await supabase.from("session_segments").insert(rows);
 

@@ -67,7 +67,13 @@ export type ModelId =
   // Frontera GPT-5.6 (jul 2026). Candidato del A/B de contenido
   // (scripts/eval/swim-model-ab.ts, dump-generations.ts). NO es default de
   // ninguna tarea: promocionarlo = cambiar el modelId en TASK_MODEL_SPEC.
-  | "gpt-5.6-sol";
+  | "gpt-5.6-sol"
+  // Nivel intermedio de la misma frontera ($2/$12 por M, ~6x más barato que
+  // Sol y solo ~60% por encima de gpt-5). Elegido por el entrenador para el
+  // generador de contenido del catálogo. OJO: por encima del tramo de
+  // contexto corto sube a $4/$18 — los prompts del catálogo rondan los 5k
+  // tokens, muy por debajo de ese umbral.
+  | "gpt-5.6-terra";
 
 /**
  * Despacha un `(provider, modelId)` al SDK del proveedor correspondiente.

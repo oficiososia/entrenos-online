@@ -134,6 +134,7 @@ export function MainBlockPostCreate({
         </h2>
         <BlockWarmupCooldownPicker
           key={pickerVersion}
+          blockDisciplineCode={info.disciplineCode}
           blockId={info.primaryBlockId}
           warmupOptions={warmupOpts}
           cooldownOptions={cooldownOpts}

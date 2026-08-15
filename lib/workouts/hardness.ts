@@ -377,16 +377,33 @@ function flatten(
   workTolerance: number,
   inheritZone: boolean,
   muteRecovery: ReadonlySet<Step>,
+  /**
+   * Ritmo de referencia en segundos por 100 m. Cuando se conoce, los descansos
+   * en TIEMPO dentro de un entreno en METROS dejan de ser incontables: se
+   * convierten a su equivalente en metros y la densidad vuelve a ser medible.
+   * Ver `measureHardness.swimPaceSecondsPer100`.
+   */
+  paceSecondsPer100?: number,
 ): void {
+  /** Metros que se recorrerían en `seconds` al ritmo dado. */
+  const secondsToMeters = (seconds: number): number | null =>
+    paceSecondsPer100 && paceSecondsPer100 > 0 ? (seconds * 100) / paceSecondsPer100 : null;
+  /** Segundos que cuesta nadar `meters` al ritmo dado. */
+  const metersToSeconds = (meters: number): number | null =>
+    paceSecondsPer100 && paceSecondsPer100 > 0 ? (meters * paceSecondsPer100) / 100 : null;
+
+  /** Distancia de la última pieza emitida, para derivar el descanso de la salida. */
+  let lastAmount = 0;
+
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
       for (let i = 0; i < reps; i++)
-        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -406,7 +423,19 @@ function flatten(
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
     const otherUnitAmount = unit === "s" ? (s.distance_m ?? 0) : (s.duration_s ?? 0);
     if (amount <= 0) {
-      if (otherUnitAmount > 0) out.push({ inZone: false, amount: 0, crossUnit: true });
+      if (otherUnitAmount > 0) {
+        // Con el ritmo conocido, un descanso en tiempo dentro de un entreno en
+        // metros SÍ se puede contar: se convierte a los metros que se habrían
+        // recorrido. El cociente resultante es idéntico al que daría medirlo
+        // todo en segundos (trabajo y descanso escalan por el mismo factor),
+        // así que la densidad recuperada es la de verdad, no una aproximación.
+        const equivalente = unit === "m" ? secondsToMeters(otherUnitAmount) : null;
+        if (equivalente != null && equivalente > 0) {
+          out.push({ inZone: false, amount: equivalente });
+        } else {
+          out.push({ inZone: false, amount: 0, crossUnit: true });
+        }
+      }
       continue; // sin dosis en ninguna unidad: no es un tramo real
     }
     const zone = s.target?.zone;
@@ -436,6 +465,7 @@ function flatten(
           segRank <= targetRank &&
           targetRank - segRank <= workTolerance);
     out.push({ inZone, amount });
+    lastAmount = amount;
     // La SALIDA de natación (`c/…` → `send_off_s`) lleva el descanso DENTRO
     // del ciclo: se nada la pieza y se ESPERA hasta el siguiente arranque. La
     // convención del repo es que el send-off NO emite paso `rest` (el
@@ -448,7 +478,23 @@ function flatten(
     // del atleta): mismo tratamiento que la dosis en la otra unidad — no
     // suma, corta la racha y deja la densidad sin fiar.
     if (typeof s.send_off_s === "number" && s.send_off_s > 0) {
-      out.push({ inZone: false, amount: 0, crossUnit: true });
+      // Con el ritmo conocido, el descanso que esconde la salida SÍ se puede
+      // despejar: es la salida menos lo que cuesta nadar la pieza. Es
+      // exactamente la cuenta que ya hace `lib/ai/swim/session-validity.ts`
+      // para comprobar el piso de descanso de la zona — el dato estaba al lado
+      // y la dureza no lo usaba, así que la densidad de TODA la natación se
+      // declaraba no fiable teniendo con qué medirla.
+      const nadoS = unit === "m" ? metersToSeconds(lastAmount) : null;
+      const descansoS = nadoS == null ? null : s.send_off_s - nadoS;
+      const equivalente = descansoS != null && descansoS > 0 ? secondsToMeters(descansoS) : null;
+      if (equivalente != null && equivalente > 0) {
+        out.push({ inZone: false, amount: equivalente });
+      } else {
+        // Sin ritmo, o con una salida que no deja descanso (que es un error de
+        // prescripción, no una densidad de 1): se mantiene el comportamiento
+        // honesto de cortar la racha sin fingir que se ha medido.
+        out.push({ inZone: false, amount: 0, crossUnit: true });
+      }
     }
   }
 }
@@ -526,6 +572,26 @@ export function measureHardness(
      * recalibrarlo con datos; `Infinity` desactiva el refinamiento.
      */
     muteRecoveryScaleRatio?: number;
+    /**
+     * Ritmo de referencia en SEGUNDOS POR 100 m (p.ej.
+     * `level_thresholds.z4_pace_seconds` del nivel de la celda, o el umbral del
+     * propio atleta). Sin él, la natación se mide como se ha medido siempre: los
+     * descansos en tiempo y el que esconde la salida `c/…` no se pueden sumar,
+     * `density` sale inflada a 1,00 y `densityReliable` queda en false, así que
+     * la dureza se apoya solo en la continuidad.
+     *
+     * Con él, esos descansos se convierten a metros equivalentes y **la densidad
+     * vuelve a ser medible en natación** — el segundo eje de la dureza, que
+     * hasta ahora estaba apagado en toda la disciplina. El cociente que sale es
+     * idéntico al de medirlo todo en segundos, porque trabajo y descanso escalan
+     * por el mismo factor.
+     *
+     * OJO: cambia el número de dureza de los entrenos de nado. Pasarlo donde
+     * antes no se pasaba REORDENA escaleras. Es intencionado, pero no se puede
+     * activar a medias: o todo el catálogo se mide con ritmo o ninguno, o se
+     * estarán comparando peldaños medidos con dos varas distintas.
+     */
+    swimPaceSecondsPer100?: number;
   },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
@@ -581,6 +647,7 @@ export function measureHardness(
     opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE,
     inheritZone,
     muteRecovery,
+    opts?.swimPaceSecondsPer100,
   );
   if (flat.length === 0) return empty;
 

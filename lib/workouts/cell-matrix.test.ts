@@ -1,0 +1,241 @@
+import { describe, it, expect } from "vitest";
+
+import {
+  buildCellMatrixSkeleton,
+  validShapes,
+  volumeSteps,
+  DEFAULT_MAX_REPS,
+  DEFAULT_STEP_RATIO,
+  STEP_TOLERANCE,
+  STEP_BAND,
+  sameContinuity,
+} from "@/lib/workouts/cell-matrix";
+
+it("el escalón por defecto es +10%, el techo de la banda más segura de Frandsen 2025", () => {
+  expect(DEFAULT_STEP_RATIO).toBe(0.1);
+  expect(STEP_TOLERANCE).toBe(0.03);
+});
+
+/**
+ * Los casos vienen de la primera tirada REAL del motor
+ * (scripts/eval/_rejilla-celda-z3.md, Terra, 2026-08-14): cada `it` de la
+ * primera sección reproduce un fallo concreto que salió allí y comprueba que
+ * el esqueleto determinista ya no puede producirlo.
+ */
+describe("validShapes", () => {
+  it("nunca devuelve la pieza corta que el modelo soltó (28x50 en una zona de tempo)", () => {
+    const shapes = validShapes(1400, 25, 100);
+    expect(shapes.every((s) => s.piece >= 100)).toBe(true);
+    expect(shapes.some((s) => s.reps === 28 && s.piece === 50)).toBe(false);
+  });
+
+  it("respeta la ley dura de <30 repeticiones", () => {
+    // Con pieza mínima de 25 m, 1000 m daría 40x25: queda fuera por repeticiones.
+    const shapes = validShapes(1000, 25, 25);
+    expect(shapes.every((s) => s.reps <= DEFAULT_MAX_REPS)).toBe(true);
+  });
+
+  it("toda pieza es múltiplo de la piscina y el volumen cuadra EXACTO", () => {
+    for (const v of [1000, 1200, 1400, 1600]) {
+      for (const s of validShapes(v, 25, 100)) {
+        expect(s.piece % 25).toBe(0);
+        expect(s.reps * s.piece).toBe(v);
+      }
+    }
+  });
+
+  it("ordena de más fraccionado a más continuo (hacia el esfuerzo continuo)", () => {
+    const shapes = validShapes(1200, 25, 100);
+    const conts = shapes.map((s) => s.continuity);
+    expect(conts).toEqual([...conts].sort((a, b) => a - b));
+    expect(shapes.at(-1)!.reps).toBe(1); // el último es el continuo
+  });
+
+  it("no inventa formas cuando el volumen no se deja partir", () => {
+    // 1075 = 43 × 25. Con pieza ≥100 solo cabe el continuo (1075) porque 43 es primo.
+    const shapes = validShapes(1075, 25, 100);
+    expect(shapes).toHaveLength(1);
+    expect(shapes[0]!.reps).toBe(1);
+  });
+});
+
+describe("buildCellMatrixSkeleton", () => {
+  const VOLS = [1000, 1200, 1400];
+
+  it("la fila significa lo MISMO en las tres columnas (era el fallo de fondo)", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: VOLS, quantum: 25, minPiece: 100 });
+    // La fila de continuidad ≈0,25 debe ser 4 repeticiones en los tres volúmenes:
+    // 4x250, 4x300, 4x350. El motor había dado 4x250 / 4x300 / 7x200.
+    const fila = sk.rows.find((r) => Math.abs(r.targetContinuity - 0.25) < 1e-9)!;
+    expect(fila.cells.map((c) => c?.reps)).toEqual([4, 4, 4]);
+    expect(fila.cells.map((c) => c?.piece)).toEqual([250, 300, 350]);
+  });
+
+  it("cada columna mantiene su volumen invariante en todas las filas", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: VOLS, quantum: 25, minPiece: 100 });
+    for (const row of sk.rows) {
+      row.cells.forEach((c, i) => {
+        if (c) expect(c.reps * c.piece).toBe(VOLS[i]);
+      });
+    }
+  });
+
+  it("la continuidad sube monótona al bajar por las filas", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: VOLS, quantum: 25, minPiece: 100 });
+    for (let col = 0; col < VOLS.length; col++) {
+      const conts = sk.rows.map((r) => r.cells[col]?.continuity).filter((x): x is number => x != null);
+      expect(conts).toEqual([...conts].sort((a, b) => a - b));
+    }
+  });
+
+  it("NO emite dos filas idénticas para llegar a un número (el peldaño duplicado)", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: VOLS, quantum: 25, minPiece: 100 });
+    const firmas = sk.rows.map((r) => r.cells.map((c) => (c ? `${c.reps}x${c.piece}` : "-")).join("|"));
+    expect(new Set(firmas).size).toBe(firmas.length);
+  });
+
+  it("el número de filas sale de la geometría, no de la convención de 10", () => {
+    // Un volumen primo-en-cuartos deja MUY pocas formas: la matriz debe
+    // encogerse sola en vez de rellenar.
+    const sk = buildCellMatrixSkeleton({ volumes: [1075], quantum: 25, minPiece: 100 });
+    expect(sk.rows).toHaveLength(1);
+    expect(sk.avisos.some((a) => a.includes("geometría"))).toBe(true);
+  });
+
+  it("declara los huecos en vez de taparlos", () => {
+    // 1400 no admite continuidad ~1/12 con pieza ≥200: el hueco debe salir dicho.
+    const sk = buildCellMatrixSkeleton({ volumes: [1200, 1400], quantum: 25, minPiece: 200 });
+    const conHueco = sk.rows.some((r) => r.cells.includes(null));
+    if (conHueco) expect(sk.avisos.some((a) => a.startsWith("hueco:"))).toBe(true);
+  });
+});
+
+describe("volumeSteps", () => {
+  const OPTS = { minPiece: 100 };
+
+  it("el incremento es PROPORCIONAL: al doble de base, el doble de metros", () => {
+    const chico = volumeSteps(1000, [0.1], 25, OPTS);
+    const grande = volumeSteps(2000, [0.1], 25, OPTS);
+    const subeChico = chico[1]!.volume - 1000;
+    const subeGrande = grande[1]!.volume - 2000;
+    expect(subeGrande).toBeGreaterThan(subeChico);
+    // Y en RELATIVO los dos caen en la misma banda: es el mismo estímulo.
+    expect(chico[1]!.real).toBeGreaterThanOrEqual(0.05);
+    expect(grande[1]!.real).toBeGreaterThanOrEqual(0.05);
+  });
+
+  it("el incremento real cae en la banda defendible (5-15% cuando se pide 10%)", () => {
+    for (const base of [800, 1000, 1400, 1750, 2400]) {
+      for (const p of volumeSteps(base, [0.1, 0.1], 25, OPTS).slice(1)) {
+        expect(p.real).toBeGreaterThanOrEqual(0.1 * STEP_BAND[0] - 1e-9);
+        expect(p.real).toBeLessThanOrEqual(0.1 * STEP_BAND[1] + 1e-9);
+      }
+    }
+  });
+
+  it("la tolerancia de alineación es RELATIVA, no absoluta", () => {
+    // 20x75 (0,050) y 28x50 (0,036) difieren en 0,014 — pasaban la tolerancia
+    // absoluta de 0,02 y NO son la misma fila (28% de diferencia relativa).
+    expect(sameContinuity(0.05, 1 / 28)).toBe(false);
+    // 16x100 (0,0625) y 14x100 (0,0714) sí lo son: 12% relativo.
+    expect(sameContinuity(1 / 16, 1 / 14)).toBe(true);
+    expect(sameContinuity(0.25, 0.25)).toBe(true);
+    expect(sameContinuity(0.5, 0.333)).toBe(false);
+  });
+
+  it("ningún volumen de la banda conserva más filas que el elegido", () => {
+    const OPTS4 = { minPiece: 50, maxPiece: 800 };
+    for (const base of [1400, 1000, 1800, 2000]) {
+      const elegido = volumeSteps(base, [0.1], 25, OPTS4)[1]!;
+      const previas = validShapes(base, 25, 50, DEFAULT_MAX_REPS, 800).map((s) => s.continuity);
+      const conserva = (v: number) => {
+        const formas = validShapes(v, 25, 50, DEFAULT_MAX_REPS, 800);
+        return previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length;
+      };
+      const lo = Math.ceil((base * (1 + 0.1 * STEP_BAND[0])) / 25) * 25;
+      const hi = Math.floor((base * (1 + 0.1 * STEP_BAND[1])) / 25) * 25;
+      for (let v = lo; v <= hi; v += 25) {
+        expect(conserva(elegido.volume)).toBeGreaterThanOrEqual(conserva(v));
+      }
+    }
+  });
+
+  it("elige el volumen que ALINEA con la columna anterior, no el que más formas tiene", () => {
+    // Desde 1000 m, 1050 admite 5 formas y 1100 solo 4 — pero 1050 casi no
+    // comparte continuidades con 1000 y parte las filas. Debe ganar 1100.
+    const pasos = volumeSteps(1000, [0.1], 25, OPTS);
+    expect(pasos[1]!.volume).toBe(1100);
+    expect(pasos[1]!.aligned).toBeGreaterThanOrEqual(3);
+  });
+
+  it("NO elige un volumen que se deje trocear mal (el 1550 que arruinó la columna)", () => {
+    // 1550 solo admite `2x775` y `1x1550` con pieza ≥100: la columna salía con
+    // `2x775` repetido en cuatro filas. Desde 1400 al +10%, 1550 está en banda
+    // pero debe perder frente a un volumen con más formas.
+    const pasos = volumeSteps(1400, [0.1], 25, OPTS);
+    expect(pasos[1]!.volume).not.toBe(1550);
+    expect(pasos[1]!.shapes).toBeGreaterThanOrEqual(3);
+  });
+
+  it("compone sobre el escalón anterior, no sobre la base", () => {
+    const pasos = volumeSteps(1000, [0.1, 0.1], 25, OPTS);
+    expect(pasos[2]!.volume).toBeGreaterThan(pasos[1]!.volume);
+    expect(pasos[2]!.real).toBeCloseTo(pasos[2]!.volume / pasos[1]!.volume - 1, 9);
+  });
+
+  it("todo escalón cae en el múltiplo de piscina", () => {
+    for (const p of volumeSteps(1750, [0.07, 0.07, 0.07], 25, OPTS)) {
+      expect(p.volume % 25).toBe(0);
+    }
+  });
+});
+
+describe("el techo de tramo continuo (maxPiece)", () => {
+  it("no propone 1x1700 en umbral cuando el techo de la zona son 800 m", () => {
+    const shapes = validShapes(1700, 25, 50, DEFAULT_MAX_REPS, 800);
+    expect(shapes.every((s) => s.piece <= 800)).toBe(true);
+    expect(shapes.some((s) => s.reps === 1)).toBe(false);
+  });
+
+  it("con techo, la fila más continua ya no es el bloque entero", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1400, 1600],
+      quantum: 25,
+      minPiece: 50,
+      maxPiece: 800,
+    });
+    for (const row of sk.rows) {
+      for (const c of row.cells) {
+        if (c) expect(c.piece).toBeLessThanOrEqual(800);
+      }
+    }
+  });
+});
+
+describe("sin repeticiones dentro de una columna", () => {
+  it("deja HUECO en vez de repetir la misma forma (el 2x775 cuatro veces)", () => {
+    // 1550 solo tiene dos formas: si se piden 7 continuidades, cinco casillas
+    // deben quedar vacías, no rellenas con la misma serie.
+    const sk = buildCellMatrixSkeleton({ volumes: [1550], quantum: 25, minPiece: 100 });
+    const usadas = sk.rows.map((r) => r.cells[0]).filter((c) => c != null).map((c) => `${c!.reps}x${c!.piece}`);
+    expect(new Set(usadas).size).toBe(usadas.length);
+  });
+
+  it("avisa de que un volumen se deja trocear mal", () => {
+    const sk = buildCellMatrixSkeleton({ volumes: [1550], quantum: 25, minPiece: 100 });
+    expect(sk.avisos.some((a) => a.includes("se deja trocear mal"))).toBe(true);
+  });
+
+  it("ninguna forma se repite en ninguna columna, en varios volúmenes reales", () => {
+    for (const vols of [[1000, 1100, 1200], [1400, 1600, 1800], [800, 900, 1000]]) {
+      const sk = buildCellMatrixSkeleton({ volumes: vols, quantum: 25, minPiece: 100 });
+      vols.forEach((_, col) => {
+        const usadas = sk.rows
+          .map((r) => r.cells[col])
+          .filter((c) => c != null)
+          .map((c) => `${c!.reps}x${c!.piece}`);
+        expect(new Set(usadas).size).toBe(usadas.length);
+      });
+    }
+  });
+});

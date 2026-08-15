@@ -148,7 +148,19 @@ base → peldaños fragmentados · build → mezcla, subiendo · peak → contin
 ## 7. Reglas deterministas del motor (literatura)
 
 Números para calibrar (encajan con los factores que ya existen):
-- **Rampa CTL: 5-8 TSS/semana** (no la "regla del 10%", desacreditada). [TrainingPeaks/Coggan; PubMed 40623829]
+- **Rampa CTL: 5-8 TSS/semana** (no la "regla del 10%" SEMANAL, desacreditada). [TrainingPeaks/Coggan; Buist 2008, PMID 17940147]
+  - **OJO con la unidad, y esta línea la tenía mal.** Citaba a Frandsen 2025 (PMID 40623829) como
+    quien desacredita "la regla del 10%", y ese estudio dice casi lo contrario. Lo que desacredita
+    es el 10% **semanal** y el ACWR; lo que su conclusión RECOMIENDA es un corte **por sesión** por
+    debajo del 10% (*"a session-specific cut-off below 10%"*). En su cohorte de 5.205 corredores y
+    588.071 sesiones, la categoría de referencia —la de menor tasa de lesión por sobreuso— es
+    «regresión o progresión hasta +10%» de una sesión frente a la más larga de los 30 días previos,
+    y las bandas superiores suben (>10-30%: HRR 1,64 [1,31-2,05]; >100%: 2,28 [1,50-3,48]).
+  - Quien está desacreditado es el 10% SEMANAL, por el único ECA que lo probó: Buist et al. 2008,
+    n=532 corredores noveles, 20,8% vs 20,3% de lesionados (p=0,90).
+  - Consecuencia para el catálogo: el eje de volumen de una celda ES un escalón por sesión, así que
+    le aplica el hallazgo de Frandsen, no el desmentido de Buist. Ver `DEFAULT_STEP_RATIO` en
+    `lib/workouts/cell-matrix.ts`.
 - **Carga 2:1 / 3:1**; **deload −40-60% volumen, mantener intensidad**. (factor REC 0.5 encaja)
 - **Taper 8-14 días, −41-60% volumen, mantener intensidad** → +2.6-3% rendimiento. [PLOS 2023; Mujika/Bosquet]
 - **Secuenciación: 48h entre HIT, 2-4 HIT/sem**; clave pronto, larga/brick finde, brick antes de día fácil.

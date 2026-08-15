@@ -602,6 +602,29 @@ export function mapSegmentSummary(row: RawSegmentJoinRow): SessionSegmentSummary
 }
 
 /**
+ * ¿Esta fila de `workout_sessions` es una PIEZA (calentamiento / vuelta a la
+ * calma) y no una sesión?
+ *
+ * Manda `piece_kind`, que es la columna que lo declara. La comprobación por
+ * segmentos queda SOLO como red para las filas anteriores a que la columna
+ * existiera (`piece_kind IS NULL`), y ahí sí vale la heurística vieja de "un
+ * único segmento warmup|cooldown" — porque en aquel modelo una pieza no podía
+ * tener más de uno. Para todo lo demás, una pieza de 4 series es una pieza.
+ */
+export function esPieza(
+  pieceKind: string | null | undefined,
+  segments: ReadonlyArray<{ segment_kind: string }>,
+): boolean {
+  if (pieceKind != null) {
+    return ["warmup", "cooldown", "preparation", "activation"].includes(pieceKind);
+  }
+  return (
+    segments.length === 1 &&
+    (segments[0]!.segment_kind === "warmup" || segments[0]!.segment_kind === "cooldown")
+  );
+}
+
+/**
  * Lista las sesiones compuestas (`kind='session'`) del usuario actual. Excluye
  * las sesiones que el dialog crea como "calentamiento/suave personalizado"
  * (heurística: sesión con 1 único segmento warmup|cooldown) — esas aparecen en
@@ -631,7 +654,7 @@ export async function getUserSessionsRaw(
   let sessQuery = supabase
     .from("workout_sessions")
     .select(
-      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id",
+      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id, piece_kind",
     )
     .eq("kind", "session")
     .not("owner_user_id", "is", null);
@@ -708,14 +731,17 @@ export async function getUserSessionsRaw(
   let total = 0;
   for (const s of sessionRows) {
     const segments = segmentsBySession.get(s.id) ?? [];
-    // Excluye sesiones-de-1-segmento warmup|cooldown (son los "personalizados").
-    if (
-      segments.length === 1 &&
-      (segments[0].segment_kind === "warmup" ||
-        segments[0].segment_kind === "cooldown")
-    ) {
-      continue;
-    }
+    // Excluye las PIEZAS (calentamiento / vuelta a la calma): tienen su propia
+    // rejilla y no son sesiones.
+    //
+    // Antes esto era la heurística "1 solo segmento warmup|cooldown", del
+    // modelo viejo en que una pieza era un único segmento. Sus calentamientos
+    // reales tienen de 2 a 5 series (recompuestos en 20260812190000), así que
+    // la heurística dejaba de reconocerlos justo cuando dejaban de ser
+    // triviales: 46 piezas compuestas se colaban en el listado de sesiones
+    // haciéndose pasar por sesiones completas. Ahora manda `piece_kind`, que es
+    // la columna que declara qué es cada fila.
+    if (esPieza(s.piece_kind, segments)) continue;
     const disc = discById.get(s.discipline_id);
     if (!disc) continue;
     const card: SessionCardData = {

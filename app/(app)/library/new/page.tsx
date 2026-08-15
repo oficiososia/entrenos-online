@@ -37,6 +37,7 @@ interface NewPiecePageProps {
 function mapWarmupCooldownRow(row: {
   id: string;
   name: string;
+  piece_kind?: string | null;
   total_duration_estimate_s: number | null;
   disciplines: { code: string } | { code: string }[] | null;
 }): WarmupCooldownOption {
@@ -44,6 +45,9 @@ function mapWarmupCooldownRow(row: {
   return {
     id: row.id,
     name: row.name,
+    // Sin esto la etiqueta "Preparación"/"Activación" del picker nunca se
+    // pintaba en esta pantalla (sí en la ficha del bloque, que sí lo mapea).
+    piece_kind: row.piece_kind ?? null,
     discipline_code: disc?.code ?? "",
     total_duration_estimate_s: row.total_duration_estimate_s,
   };
@@ -67,12 +71,12 @@ export default async function NewPiecePage({
     fetchLibraryCatalog(),
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
-      .eq("piece_kind", "warmup")
+      .select("id, name, piece_kind, total_duration_estimate_s, discipline_id, disciplines(code)")
+      .in("piece_kind", ["warmup", "preparation", "activation"])
       .order("name"),
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
+      .select("id, name, piece_kind, total_duration_estimate_s, discipline_id, disciplines(code)")
       .eq("piece_kind", "cooldown")
       .order("name"),
   ]);

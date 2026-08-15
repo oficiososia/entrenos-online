@@ -75,6 +75,7 @@ import {
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-cooldown-resolver";
+import { valorarPiezas, type PiezaCandidata } from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
@@ -246,6 +247,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     cooldownRes,
     warmupPieceRes,
     cooldownPieceRes,
+    candidateSegmentsRes,
   ] = await Promise.all([
     supabase
       .from("workout_variations")
@@ -307,6 +309,14 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           .eq("session_id", cooldownSessionId)
           .order("position", { ascending: true })
       : Promise.resolve({ data: null, error: null }),
+    // Series de TODAS las piezas candidatas, para poder valorar cuáles le pegan
+    // a este bloque por TAMAÑO y por ZONA (`lib/library/warmup-picker.ts`).
+    // Sin esto el selector solo sabe el nombre de cada pieza — que es como se
+    // llegó a que 340 bloques de bici y carrera compartan una sola.
+    supabase
+      .from("session_segments")
+      .select("session_id, volume_meters, duration_seconds, swim_role")
+      .in("segment_kind", ["warmup", "cooldown"]),
   ]);
 
   const variationsCount = variationsRes.count ?? 0;
@@ -396,17 +406,25 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     if (!scaling || mainAmount == null) return null;
     const sorted = (rows ?? []).slice().sort((a, b) => a.position - b.position);
     if (sorted.length === 0) return null;
-    const inputs: Array<{ text: string; amount: number }> = [];
+    const inputs: Array<{ text: string; amount: number; swimRole: string | null }> = [];
     for (const row of sorted) {
       const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
       if (w) return null;
       const amount = scaling.measure === "meters" ? row.volume_meters : row.duration_seconds;
       if (amount == null || !(amount > 0)) return null;
-      inputs.push({ text: row.custom_description ?? "", amount });
+      inputs.push({
+        text: row.custom_description ?? "",
+        amount,
+        swimRole: (row as SegRow & { swim_role?: string | null }).swim_role ?? null,
+      });
     }
     const result = resolveScaledWarmupSegments({
       segments: inputs,
       mainAmount,
+      // La ZONA del principal decide la activación (Z1 no lleva, Z2+ sí). Sin
+      // pasarla, el resolutor no toca la activación — que es exactamente lo
+      // que pasaba antes: la regla existía y no la ejecutaba nadie.
+      mainZone: zone?.code ?? null,
       measure: scaling.measure,
       config: scaling.config,
     });
@@ -415,33 +433,49 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const warmupScaled = scaleWarmupRows(warmupPieceRes.data as SegRow[] | null);
 
   /**
-   * `overrideTexts` sustituye el texto de CADA serie, en el mismo orden por
-   * `position`. Solo se aplica cuando el escalado cubrió la pieza entera (es
-   * todo-o-nada en el resolutor), así que no puede mezclar series escaladas
-   * con series originales.
+   * `servedIndexes` es el subconjunto de series que el ajuste deja servir, por
+   * índice dentro del array YA ORDENADO por `position`.
+   *
+   * OJO al cambio de contrato (2026-08-14): el ajuste ya no reescribe el texto
+   * de cada serie — elige CUÁNTAS de sus series se sirven, que es su mecanismo
+   * (*"un calentamiento grande se hace añadiendo series"*). Así que aquí se
+   * FILTRAN filas, no se sustituyen textos. El texto que se copia es siempre el
+   * que él escribió.
    */
-  function toPieceSegments(rows: SegRow[] | null, overrideTexts?: string[]): PieceSegment[] {
+  function toPieceSegments(
+    rows: SegRow[] | null,
+    servidas?: Array<{ index: number; text: string }>,
+  ): PieceSegment[] {
     const sorted = (rows ?? []).slice().sort((a, b) => a.position - b.position);
-    const useOverride = overrideTexts != null && overrideTexts.length === sorted.length;
-    return sorted.map((row, i) => {
-      const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
-      if (useOverride && !w) {
-        return { structure: undefined, text: overrideTexts[i]! };
-      }
-      return {
-        structure: w?.structure,
-        text: w?.description ?? row.custom_description ?? null,
-      };
-    });
+    const porIndice = servidas != null ? new Map(servidas.map((s) => [s.index, s.text])) : null;
+    return sorted
+      .map((row, idx) => {
+        const w = pick(row.workouts as Embed<{ structure: unknown; description: string | null }>);
+        // Un segmento que apunta a un `workout` queda fuera del ajuste (el
+        // resolutor se rinde entero en ese caso): ni se filtra ni se sustituye.
+        const servido = w == null ? porIndice?.get(idx) : undefined;
+        const fuera = porIndice != null && w == null && !porIndice.has(idx);
+        return {
+          fuera,
+          seg: {
+            structure: w?.structure,
+            // Con mecánica (b) el texto servido lleva los NÚMEROS cambiados; con
+            // la (a) es idéntico al de BD. En ambos casos se pinta el que
+            // devuelve el resolutor, nunca el crudo — si no, el texto copiado
+            // diría una cosa y la cifra del panel otra.
+            text: servido ?? w?.description ?? row.custom_description ?? null,
+          } satisfies PieceSegment,
+        };
+      })
+      .filter((r) => !r.fuera)
+      .map((r) => r.seg);
   }
   const warmupPiece: TrainingPeaksDual | null =
     pieceDiscipline && warmupSessionId
       ? pieceToTrainingPeaks(
           toPieceSegments(
             warmupPieceRes.data as SegRow[] | null,
-            warmupScaled?.result.wasScaled
-              ? warmupScaled.result.segments.map((s) => s.text)
-              : undefined,
+            warmupScaled?.result.wasScaled ? warmupScaled.result.segments : undefined,
           ),
           pieceDiscipline,
         )
@@ -480,24 +514,38 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
    * piezas de una sola serie casi bastaba, pero sus calentamientos reales son
    * de varias (el del 23-12-2025 son 2.000 m en cuatro) y el contenido no
    * aparecía en ninguna parte de esta pantalla, solo dentro del texto que
-   * copian los botones. Se listan las series SERVIDAS: si el escalado tuvo
-   * efecto, los textos y cantidades ya escalados; si no (su notación real casi
-   * nunca entra en la gramática del reescritor), los originales.
+   * copian los botones.
+   *
+   * Se listan TODAS las series de la pieza, marcando cuáles NO se sirven en
+   * este peldaño (`descartada`). Enseñar solo las servidas escondería que la
+   * pieza tiene más contenido del que este bloque usa — y esa diferencia es
+   * justo la señal de que a este bloque le pega otra pieza.
    */
   const warmupSeriesPreview: WarmupSeriesPreview[] = (() => {
     const rows = ((warmupPieceRes.data ?? []) as Array<SegRow & { swim_role?: string | null }>)
       .slice()
       .sort((a, b) => a.position - b.position);
     if (rows.length === 0) return [];
-    const escaladas = warmupScaled?.result.wasScaled ? warmupScaled.result.segments : null;
-    return rows.map((row, i) => ({
-      position: row.position,
-      text: escaladas?.[i]?.text ?? row.custom_description,
-      amount:
-        escaladas?.[i]?.amount ??
-        (scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters),
-      swimRole: row.swim_role ?? null,
-    }));
+    const descartados = new Set(warmupScaled?.result.descartados ?? []);
+    const servidas = new Map(
+      (warmupScaled?.result.wasScaled ? warmupScaled.result.segments : []).map((s) => [
+        s.index,
+        s,
+      ]),
+    );
+    return rows.map((row, i) => {
+      const servida = servidas.get(i);
+      return {
+        position: row.position,
+        // Con mecánica (b) esto es SU notación con los números bajados.
+        text: servida?.text ?? row.custom_description,
+        amount:
+          servida?.amount ??
+          (scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters),
+        swimRole: row.swim_role ?? null,
+        descartada: descartados.has(i),
+      };
+    });
   })();
 
   // Ladder rungs — all workouts ordered by variation_index.
@@ -628,12 +676,71 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       total_duration_estimate_s: row.total_duration_estimate_s,
     };
   }
-  const warmupOptions: WarmupCooldownOption[] = (
+  const warmupOptionsRaw: WarmupCooldownOption[] = (
     (warmupRes.data ?? []) as WcRaw[]
   ).map(mapWcOption);
   const cooldownOptions: WarmupCooldownOption[] = (
     (cooldownRes.data ?? []) as WcRaw[]
   ).map(mapWcOption);
+
+  /* ── ORDENAR EL SELECTOR POR LO QUE LE PEGA A ESTE BLOQUE ──────────────────
+     Hasta 2026-08-14 el selector listaba las piezas por NOMBRE, sin ninguna
+     señal de si encajaban. Los datos enseñan a dónde lleva eso: 340 bloques de
+     bici y carrera comparten UNA pieza, y los 92 de natación con calentamiento
+     se reparten CUATRO — de 52 disponibles.
+
+     `valorarPiezas` no elige (elegir es suyo: su histórico dice que el foco
+     técnico no ordena, cae en cualquier casilla). Ordena por cercanía al
+     tamaño que pide este peldaño y anota los avisos de doctrina — la de zona
+     incluida: si el principal no es Z1 y la pieza no trae activación, lo dice. */
+  const seriesPorPieza = new Map<string, { total: number; n: number; act: number }>();
+  for (const row of (candidateSegmentsRes.data ?? []) as Array<{
+    session_id: string;
+    volume_meters: number | null;
+    duration_seconds: number | null;
+    swim_role: string | null;
+  }>) {
+    const acc = seriesPorPieza.get(row.session_id) ?? { total: 0, n: 0, act: 0 };
+    const amount =
+      scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters;
+    acc.total += amount ?? 0;
+    acc.n += 1;
+    if (row.swim_role === "preset") acc.act += 1;
+    seriesPorPieza.set(row.session_id, acc);
+  }
+
+  const warmupOptions: WarmupCooldownOption[] = (() => {
+    if (!pieceDiscipline) return warmupOptionsRaw;
+    const candidatas: PiezaCandidata[] = warmupOptionsRaw.map((o) => {
+      const agg = seriesPorPieza.get(o.id);
+      return {
+        id: o.id,
+        name: o.name,
+        disciplineCode: o.discipline_code || null,
+        totalAmount: agg && agg.total > 0 ? agg.total : null,
+        nSeries: agg?.n ?? 0,
+        nActivaciones: agg?.act ?? 0,
+      };
+    });
+    const valoradas = valorarPiezas(
+      candidatas,
+      { disciplineCode: pieceDiscipline, mainAmount, mainZone: zone?.code ?? null },
+      scaling!.config,
+    );
+    const porId = new Map(warmupOptionsRaw.map((o) => [o.id, o]));
+    const out: WarmupCooldownOption[] = [];
+    for (const v of valoradas) {
+      const base = porId.get(v.pieza.id);
+      if (!base) continue;
+      out.push({
+        ...base,
+        total_amount: v.pieza.totalAmount,
+        n_series: v.pieza.nSeries,
+        avisos: v.avisos,
+      });
+    }
+    return out;
+  })();
 
   /* ── Panel lateral: pestañas ────────────────────────────────────────────
      Cada pestaña ENVUELVE el componente que ya existía en su antigua sección
@@ -763,6 +870,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           readOnly={isCanonical}
           scaledWarmupPreview={warmupScalePreview}
           warmupSegments={warmupSeriesPreview}
+          blockDisciplineCode={disc?.code ?? null}
         />
       </>
     ),

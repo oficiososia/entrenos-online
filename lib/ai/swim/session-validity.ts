@@ -395,38 +395,33 @@ export function checkSendOffRestFloor(input: {
 /* ========================================================================== */
 
 /**
- * PISO absoluto de calentamiento (m) — YA vigente en
- * `docs/metodologias/umbral-natacion-z4.md` §5: "≥400-700 m progresivos
- * (Z1→Z2)". Formalizado aquí como constante numérica para que el juez F1b lo
- * compare sin re-parsear prosa. Sin cambios (no es objeto de este brief).
+ * PISO y TECHO de calentamiento.
+ *
+ * REEXPORTADOS desde `lib/library/warmup-doctrine.ts`, que es desde 2026-08-14
+ * la fuente ÚNICA de los parámetros de doctrina del calentamiento. Vivían aquí
+ * como constantes propias y contradecían al escalado servido
+ * (`minAbsolute: 300` en el resolutor frente a este piso de 400): el resolutor
+ * servía calentamientos que este mismo módulo marcaba como insuficientes.
+ * Ahora hay un solo número por regla, y el entrenador lo calibra en un sitio.
+ *
+ * La evidencia detrás de cada uno (doctrina Z4 §5 para el piso; Neiva et al.
+ * 2015 para el techo) está documentada en el módulo de doctrina.
  */
-export const WARMUP_VOLUME_FLOOR_M = 400;
+export {
+  WARMUP_VOLUME_FLOOR_M,
+  WARMUP_VOLUME_SHARE_CEILING,
+} from "@/lib/library/warmup-doctrine";
 
-/**
- * TECHO de calentamiento — proporción MÁXIMA del volumen TOTAL de sesión que
- * debe ocupar el calentamiento (mismo denominador que usa
- * `warmupGuidanceForLevel`: ~15% N1-3, ~15-20% N4-6, ~20-25% N7-10). NUEVO
- * respecto a F1a: la doctrina previa solo fijaba un piso, nunca un techo.
- *
- * `[evidencia, certeza baja-moderada, n pequeño]` Neiva et al. (2015, *J
- * Strength Cond Res*, n=11, crossover, nadadores nacionales): comparando
- * calentamientos de 600/1200/1800 m antes de un 100 libre, los DOS más
- * CORTOS rindieron mejor (~59.3 s) que el de 1800 m (60.18 s) — calentar de
- * MÁS también perjudica, no solo de menos.
- *
- * `estructura-sesion-validez.md` §1.1/§7.2 (criterio A1) traduce esto a un
- * techo operativo: "no debería superponerse al rango ya codificado de
- * 15-25% del volumen — si un calentamiento se va muy por encima de ese
- * rango, es señal de mala proporción, no de 'más seguridad'". 25% es el TOP
- * de ese rango (el límite que `warmupGuidanceForLevel` ya usaba como
- * orientación para N7-N10) — aquí se generaliza como techo DURO para TODOS
- * los niveles, no solo una redacción aproximada.
- */
-export const WARMUP_VOLUME_SHARE_CEILING = 0.25;
+// Importados además de reexportados: los dos predicados de abajo los usan, y
+// un `export … from` no trae los símbolos al ámbito de este módulo.
+import {
+  WARMUP_VOLUME_FLOOR_M as PISO_M,
+  WARMUP_VOLUME_SHARE_CEILING as TECHO_FRACCION,
+} from "@/lib/library/warmup-doctrine";
 
 /** ¿El calentamiento generado incumple el piso absoluto ya vigente (§5 doctrina Z4)? */
 export function isWarmupVolumeInsufficient(warmupVolumeM: number): boolean {
-  return warmupVolumeM < WARMUP_VOLUME_FLOOR_M;
+  return warmupVolumeM < PISO_M;
 }
 
 /**
@@ -435,7 +430,7 @@ export function isWarmupVolumeInsufficient(warmupVolumeM: number): boolean {
  */
 export function isWarmupShareExcessive(warmupVolumeM: number, totalVolumeM: number): boolean {
   if (totalVolumeM <= 0) return false;
-  return warmupVolumeM / totalVolumeM > WARMUP_VOLUME_SHARE_CEILING;
+  return warmupVolumeM / totalVolumeM > TECHO_FRACCION;
 }
 
 /* ========================================================================== */

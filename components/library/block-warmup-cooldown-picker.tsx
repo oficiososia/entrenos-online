@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Flame, Loader2, Snowflake, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { formatDuration, formatVolume } from "@/lib/format";
+import { AVISO_ENCAJE_LABELS, type AvisoEncaje } from "@/lib/library/warmup-picker";
 
 export interface WarmupCooldownOption {
   id: string;
@@ -26,6 +28,16 @@ export interface WarmupCooldownOption {
    * la etiqueta es lo único que distingue los dos actos en la lista.
    */
   piece_kind?: string | null;
+  /** Tamaño total de la pieza (metros o segundos según disciplina). */
+  total_amount?: number | null;
+  /** Nº de series de la pieza — su mecanismo del tamaño. */
+  n_series?: number | null;
+  /**
+   * Avisos de encaje con ESTE bloque (`lib/library/warmup-picker.ts`): tamaño y
+   * regla de zona. Vacío = le pega. La lista ya llega ORDENADA por cercanía al
+   * tamaño que pide el peldaño.
+   */
+  avisos?: AvisoEncaje[];
 }
 
 /**
@@ -65,6 +77,13 @@ export interface WarmupSeriesPreview {
   amount: number | null;
   /** `preset` = activación (la serie que empalma con el principal). */
   swimRole: string | null;
+  /**
+   * true si esta serie NO se sirve en este peldaño — porque el principal es Z1
+   * (y Z1 no lleva activación) o porque la pieza se pasa de tamaño para este
+   * bloque. Se pinta tachada en vez de esconderse: una serie que desaparece sin
+   * explicación es indistinguible de un fallo de carga.
+   */
+  descartada?: boolean;
 }
 
 interface BlockWarmupCooldownPickerProps {
@@ -79,6 +98,33 @@ interface BlockWarmupCooldownPickerProps {
   scaledWarmupPreview?: ScaledWarmupPreview | null;
   /** Series del calentamiento por defecto, en orden. Vacío = no mostrar nada. */
   warmupSegments?: WarmupSeriesPreview[];
+  /**
+   * Disciplina del BLOQUE. Filtra las opciones a las piezas de esa disciplina
+   * (más las compartidas, `discipline_code` vacío — así vive en BD la rampa de
+   * bici/carrera, con `discipline_id` NULL y enganchada a los 340 bloques de
+   * las dos).
+   *
+   * Hasta 2026-08-14 este selector listaba TODAS las piezas: un bloque de
+   * ciclismo ofrecía los 52 calentamientos de natación. `discipline_code` ya se
+   * rellenaba en los tres mapeadores y no lo leía nadie — era un campo muerto.
+   * Sin valor no se filtra nada (comportamiento anterior), para no romper los
+   * puntos de entrada que todavía no lo pasan.
+   */
+  blockDisciplineCode?: string | null;
+}
+
+/**
+ * Piezas que valen para un bloque de esta disciplina. Una pieza SIN disciplina
+ * es compartida y vale para todas: no es un dato que falte, es el modelo.
+ */
+function optionsForDiscipline(
+  options: WarmupCooldownOption[],
+  blockDisciplineCode: string | null | undefined,
+): WarmupCooldownOption[] {
+  if (!blockDisciplineCode) return options;
+  return options.filter(
+    (o) => !o.discipline_code || o.discipline_code === blockDisciplineCode,
+  );
 }
 
 const NONE_VALUE = "__none__";
@@ -101,14 +147,32 @@ function WarmupSeriesList({
       {segments.map((s) => (
         <li
           key={s.position}
-          className="flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5"
+          className={
+            s.descartada
+              ? "flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/10 px-2 py-1.5 opacity-55"
+              : "flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5"
+          }
         >
           <span className="mt-px shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
             {s.position}
           </span>
-          <span className="min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-foreground">
+          <span
+            className={
+              s.descartada
+                ? "min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-muted-foreground line-through"
+                : "min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-foreground"
+            }
+          >
             {s.text ?? "—"}
           </span>
+          {s.descartada ? (
+            <span
+              className="shrink-0 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground"
+              title="No se sirve en este peldaño"
+            >
+              No se sirve
+            </span>
+          ) : null}
           {s.swimRole === "preset" ? (
             <span className="shrink-0 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
               Activación
@@ -128,13 +192,46 @@ function WarmupSeriesList({
 export function BlockWarmupCooldownPicker({
   blockId,
   warmupSegments,
-  warmupOptions,
-  cooldownOptions,
+  warmupOptions: warmupOptionsRaw,
+  cooldownOptions: cooldownOptionsRaw,
   initialWarmupId,
   initialCooldownId,
   readOnly = false,
   scaledWarmupPreview = null,
+  blockDisciplineCode = null,
 }: BlockWarmupCooldownPickerProps) {
+  // Unidad en la que se pinta el tamaño de cada opción: la misma que usa la
+  // vista previa del escalado, para no mezclar metros y minutos en un selector.
+  const warmupMeasure: "meters" | "seconds" = scaledWarmupPreview?.measure ?? "meters";
+  // La pieza YA asociada nunca se esconde, aunque sea de otra disciplina: si el
+  // filtro la sacara de la lista, el selector se quedaría mostrando un id sin
+  // nombre y el coach no podría ni ver ni cambiar lo que hay puesto.
+  const warmupOptions = React.useMemo(
+    () =>
+      optionsForDiscipline(warmupOptionsRaw, blockDisciplineCode).concat(
+        warmupOptionsRaw.filter(
+          (o) =>
+            o.id === initialWarmupId &&
+            !optionsForDiscipline(warmupOptionsRaw, blockDisciplineCode).some(
+              (k) => k.id === o.id,
+            ),
+        ),
+      ),
+    [warmupOptionsRaw, blockDisciplineCode, initialWarmupId],
+  );
+  const cooldownOptions = React.useMemo(
+    () =>
+      optionsForDiscipline(cooldownOptionsRaw, blockDisciplineCode).concat(
+        cooldownOptionsRaw.filter(
+          (o) =>
+            o.id === initialCooldownId &&
+            !optionsForDiscipline(cooldownOptionsRaw, blockDisciplineCode).some(
+              (k) => k.id === o.id,
+            ),
+        ),
+      ),
+    [cooldownOptionsRaw, blockDisciplineCode, initialCooldownId],
+  );
   const [warmupId, setWarmupId] = React.useState<string | null>(initialWarmupId);
   const [cooldownId, setCooldownId] = React.useState<string | null>(initialCooldownId);
   const [saving, setSaving] = React.useState<"warmup" | "cooldown" | null>(null);
@@ -180,9 +277,9 @@ export function BlockWarmupCooldownPicker({
         {warmupOptions.length === 0 ? (
           <p className="text-[12px] italic text-muted-foreground">
             No hay calentamientos en tu catálogo. Crea uno desde{" "}
-            <a href="/library/new" className="underline underline-offset-2 hover:text-foreground">
+            <Link href="/library/new" className="underline underline-offset-2 hover:text-foreground">
               /library/new
-            </a>
+            </Link>
             .
           </p>
         ) : readOnly ? (
@@ -220,9 +317,22 @@ export function BlockWarmupCooldownPicker({
                       </span>
                     ) : null}
                     {o.name}
-                    {o.total_duration_estimate_s != null ? (
+                    {o.total_amount != null ? (
+                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                        {formatScaledAmount(o.total_amount, warmupMeasure)}
+                        {o.n_series ? ` · ${o.n_series} ser.` : ""}
+                      </span>
+                    ) : o.total_duration_estimate_s != null ? (
                       <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
+                      </span>
+                    ) : null}
+                    {o.avisos && o.avisos.length > 0 ? (
+                      <span
+                        className="ml-1.5 text-[10px] text-muted-foreground"
+                        title={o.avisos.map((a) => AVISO_ENCAJE_LABELS[a]).join(" ")}
+                      >
+                        ⚠
                       </span>
                     ) : null}
                   </SelectItem>
@@ -280,9 +390,9 @@ export function BlockWarmupCooldownPicker({
         {cooldownOptions.length === 0 ? (
           <p className="text-[12px] italic text-muted-foreground">
             No hay vueltas a la calma en tu catálogo. Crea una desde{" "}
-            <a href="/library/new" className="underline underline-offset-2 hover:text-foreground">
+            <Link href="/library/new" className="underline underline-offset-2 hover:text-foreground">
               /library/new
-            </a>
+            </Link>
             .
           </p>
         ) : readOnly ? (
@@ -312,9 +422,22 @@ export function BlockWarmupCooldownPicker({
                 {cooldownOptions.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
                     {o.name}
-                    {o.total_duration_estimate_s != null ? (
+                    {o.total_amount != null ? (
+                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                        {formatScaledAmount(o.total_amount, warmupMeasure)}
+                        {o.n_series ? ` · ${o.n_series} ser.` : ""}
+                      </span>
+                    ) : o.total_duration_estimate_s != null ? (
                       <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
+                      </span>
+                    ) : null}
+                    {o.avisos && o.avisos.length > 0 ? (
+                      <span
+                        className="ml-1.5 text-[10px] text-muted-foreground"
+                        title={o.avisos.map((a) => AVISO_ENCAJE_LABELS[a]).join(" ")}
+                      >
+                        ⚠
                       </span>
                     ) : null}
                   </SelectItem>
