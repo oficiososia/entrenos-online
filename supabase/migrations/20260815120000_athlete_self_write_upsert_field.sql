@@ -1,6 +1,13 @@
 -- ============================================================================
--- PROPUESTA — NO ES UNA MIGRACION EN ORDEN (a proposito, sin prefijo de fecha:
--- para que ninguna herramienta la recoja por accidente).
+-- APLICADA EN PRODUCCION el 2026-08-15, autorizada por el entrenador
+-- ("aplica la migracion del perfil que eso es urgente").
+--
+-- Comprobado ANTES de aplicar: (1) el cuerpo vivo de `pg_proc.prosrc` coincidia
+-- con la transcripcion de abajo, (2) NINGUN llamante usa clave de servicio —
+-- `lib/athletes/field-actions.ts` llama con el cliente de la sesion, asi que
+-- `auth.uid()` siempre existe y la autorizacion nueva no rompe el camino del
+-- coach. Verificado DESPUES: prosecdef=true, search_path fijado, EXECUTE
+-- retirado a `public` y `anon`.
 -- ============================================================================
 --
 -- Generada 2026-08-15 por la auditoria del dominio de PERIODIZACION. SOLO

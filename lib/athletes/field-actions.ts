@@ -198,7 +198,22 @@ const FetchHistoryInput = z.object({
  *  1. Validación de input (athleteId UUID, field string, value unknown).
  *  2. Validación shape+size del value por campo (FieldValueSchemas).
  *  3. Rol resuelto pre-RPC (necesario para enforcement editable-por-atleta).
- *  4. RPC atómica con RLS via SECURITY INVOKER.
+ *  4. RPC atómica `upsert_athlete_field_atomic`, SECURITY DEFINER desde la
+ *     migración 20260815120000. La autorización la hace la propia función
+ *     (coach dueño o el propio atleta), con lista blanca de campos por rol y
+ *     con el rol declarado atado a `auth.uid()` real.
+ *
+ * Por qué DEFINER y no una policy de UPDATE: el atleta NO tiene policy de
+ * escritura sobre `athletes`, y con SECURITY INVOKER su UPDATE afectaba a 0
+ * filas SIN dar error — mientras el INSERT de historial sí pasaba y la función
+ * devolvía el `old_value`. Resultado: toast verde, cambio descartado, historial
+ * afirmando que ocurrió, y el motor de periodización planificando con las horas
+ * y los días viejos. Una policy amplia habría dejado al atleta escribir
+ * `coach_id` o `coach_notes`; la RPC ya tenía la lista blanca y solo le faltaba
+ * poder ejecutar el UPDATE y comprobar quién llama.
+ *
+ * Y la guarda que generaliza: si el UPDATE no toca ninguna fila, la función
+ * REVIENTA. Un guardado que no guarda no puede reportarse como éxito.
  *
  * Errores en español.
  */
