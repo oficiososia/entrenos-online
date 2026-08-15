@@ -35,6 +35,7 @@
 
 import type { Step, Target, WorkoutStructure } from "./structure";
 import type { EffectiveSegmentLike } from "./effective-segments";
+import { zoneNumber, isHighIntensityZone } from "@/lib/zones";
 
 /* -------------------------------------------------------------------------- */
 /* Marcador de origen                                                          */
@@ -93,23 +94,12 @@ const COOLDOWN = "cooldown";
 /* Zona: parsing y comparación                                                 */
 /* -------------------------------------------------------------------------- */
 
-/** Número de zona de un código "Z4" / "z4" / "Z4-Z5" (toma el MAYOR de un rango). `null` si no parsea. */
-export function zoneNumber(zone: string | null | undefined): number | null {
-  if (!zone) return null;
-  const nums = zone.match(/\d+/g);
-  if (!nums || nums.length === 0) return null;
-  return Math.max(...nums.map(Number));
-}
-
 /**
- * Zona de ALTA intensidad = Z4+. Mismo criterio que `isHighIntensityZone` de
- * `swim-generator.ts:234-238` (no importable aquí por capas), replicado por la
- * regla del arco (§3): "Z4+ = umbral/VO2".
+ * Lectura del código de zona. La definición vive en `@/lib/zones` (fuente
+ * única); aquí solo se reexporta porque este módulo y sus consumidores
+ * (`warmup-doctrine.ts` la sirve como `numeroDeZona`) la usan en cada paso.
  */
-export function isHighIntensityZone(zone: string | null | undefined): boolean {
-  const n = zoneNumber(zone);
-  return n !== null && n >= 4;
-}
+export { zoneNumber, isHighIntensityZone };
 
 /* -------------------------------------------------------------------------- */
 /* Lectura de la estructura de un segmento                                     */

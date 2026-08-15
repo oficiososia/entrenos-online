@@ -11,6 +11,7 @@
  * foto recalcula los avisos); la página de periodización los muestra.
  */
 
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
@@ -621,10 +622,16 @@ export interface LevelGapCoord {
   hasFamily: boolean;
 }
 
-/** Nº de zona de un código "Z3" → 3; NaN si no aplica. */
+/**
+ * Nº de zona de un código "Z3" → 3; NaN si no aplica (toda comparación con NaN
+ * es false, que es lo que quieren los dos filtros de abajo). Lee el código con
+ * `zoneCodeNumber` de `@/lib/zones` (fuente única): antes hacía
+ * `replace(/\D/g, "")`, que CONCATENA los dígitos y le daba 35 a un rango
+ * "Z3-Z5" — con eso `35 >= MEASURED_TIER_MIN_ZONE` era siempre cierto y todo
+ * rango caía en "propaga" sin mirar su zona real.
+ */
 function zoneNumber(zoneCode: string): number {
-  const n = Number(zoneCode.replace(/\D/g, ""));
-  return Number.isFinite(n) ? n : NaN;
+  return zoneCodeNumber(zoneCode) ?? NaN;
 }
 
 /** Etiqueta de coach para una disciplina; el código crudo si no se conoce. */

@@ -30,6 +30,7 @@
  */
 
 import type { StrengthEquipment } from "@/lib/strength/catalog";
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 
 /* -------------------------------------------------------------------------- */
 /* 1. Vocabulario de disciplinas y zonas                                      */
@@ -780,10 +781,15 @@ export function parseRestrictions(
   return out;
 }
 
-/** "Z3" → 3. `Infinity` si no es una zona reconocible (no puede ganar el "más restrictivo"). */
+/**
+ * "Z3" → 3. `Infinity` si no es una zona reconocible (no puede ganar el "más
+ * restrictivo"). Lee el código con `zoneCodeNumber` de `@/lib/zones` (fuente
+ * única): antes hacía `replace(/\D/g, "")`, que CONCATENA los dígitos y le
+ * daba 35 a un rango "Z3-Z5" — un cap así no ganaba nunca el mínimo, así que
+ * el rango se ignoraba en silencio como tope por lesión.
+ */
 function zoneNumber(zone: string): number {
-  const n = Number(zone.replace(/\D/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : Number.POSITIVE_INFINITY;
+  return zoneCodeNumber(zone) ?? Number.POSITIVE_INFINITY;
 }
 
 /** True si la ficha no impone NADA (ni lesiones vigentes ni material acotado). */

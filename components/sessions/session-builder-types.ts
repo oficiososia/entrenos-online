@@ -9,9 +9,6 @@
 import type { SuggestedWorkout } from "@/lib/periodization/queries"
 import type { ParseResult } from "@/lib/workouts/parser"
 
-/** @deprecated Usar `SegmentKind` (5 valores). Se mantiene por compatibilidad con código existente. */
-export type SessionSlotKind = "warmup" | "main" | "cooldown"
-
 /** Los 5 valores permitidos por la restricción CHECK de `session_segments.segment_kind`. */
 export type SegmentKind = "warmup" | "main" | "cooldown" | "transition" | "free"
 

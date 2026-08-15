@@ -30,6 +30,7 @@ import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
@@ -348,12 +349,13 @@ export { defaultVolumeForLevel } from "@/lib/ai/swim/session-validity";
 /**
  * Zona de ALTA intensidad (Z4+). Tras una serie principal así, la vuelta a la
  * calma debe ser más larga para limpiar lactato. Acepta "Z4", "z4", "Z4-Z5"…
+ *
+ * Reexportada desde `@/lib/zones` (fuente única). Antes tenía copia propia que
+ * leía el PRIMER número del código, así que `"Z3-Z5"` le salía Z3 → NO alta
+ * intensidad, mientras la copia de `warmup-ramp.ts` decía Z5 → SÍ. Ningún test
+ * cubría ese caso y las dos convivían desde hacía meses.
  */
-export function isHighIntensityZone(zone: string | null | undefined): boolean {
-  if (!zone) return false;
-  const m = /(\d+)/.exec(zone.trim());
-  return m ? Number(m[1]) >= 4 : false;
-}
+export { isHighIntensityZone };
 
 /**
  * Requisito de vuelta a la calma ESCALADO a la intensidad de la serie principal.
