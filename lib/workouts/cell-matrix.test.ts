@@ -196,6 +196,32 @@ describe("volumeSteps", () => {
     expect(pasos[1]!.shapes).toBeGreaterThanOrEqual(3);
   });
 
+  it("elegir columnas y pintar la rejilla usan LA MISMA tolerancia (2026-08-15)", () => {
+    // El defecto: construirMatrizCelda pintaba con ±3% pero volumeSteps elegía
+    // con divisibilidad exacta — el eje se optimizaba contra una rejilla que no
+    // es la que se ve. El invariante que lo fija: el `shapes` que reporta cada
+    // escalón debe ser EXACTAMENTE lo que validShapes cuenta con esa misma
+    // tolerancia. Si alguien vuelve a dejar caer el argumento, esto se pone rojo.
+    const OPTS4 = { minPiece: 50, maxPiece: 800, volumeTolerance: VOLUME_TOLERANCE };
+    for (const base of [1700, 1800, 2000]) {
+      for (const p of volumeSteps(base, N5, 25, OPTS4)) {
+        expect(p.shapes).toBe(
+          validShapes(p.volume, 25, 50, DEFAULT_MAX_REPS, 800, VOLUME_TOLERANCE).length,
+        );
+      }
+    }
+  });
+
+  it("con la banda, un volumen de malos divisores deja de estar ciego a sus formas", () => {
+    // 1700 = 68×25: con divisibilidad exacta y pieza ≥50 admite DOS formas.
+    // La banda de ±3% ve las demás — que son las que la rejilla pintará.
+    const sin = volumeSteps(1700, N5, 25, { minPiece: 50, maxPiece: 800 });
+    const con = volumeSteps(1700, N5, 25, {
+      minPiece: 50, maxPiece: 800, volumeTolerance: VOLUME_TOLERANCE,
+    });
+    expect(con[0]!.shapes).toBeGreaterThan(sin[0]!.shapes);
+  });
+
   it("compone sobre el escalón anterior, no sobre la base", () => {
     const pasos = volumeSteps(1000, { levelN: 5, columns: 2 }, 25, OPTS);
     expect(pasos[2]!.volume).toBeGreaterThan(pasos[1]!.volume);

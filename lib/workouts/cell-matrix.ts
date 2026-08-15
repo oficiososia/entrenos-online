@@ -711,11 +711,27 @@ export function volumeSteps(
   base: number,
   eje: VolumeAxisSpec,
   quantum: number,
-  opts: { minPiece?: number; maxPiece?: number; maxReps?: number } = {},
+  opts: {
+    minPiece?: number;
+    maxPiece?: number;
+    maxReps?: number;
+    /**
+     * LA MISMA banda que usará quien pinte la rejilla. Sin este parámetro,
+     * volumeSteps elegía las columnas con divisibilidad exacta (tolerancia 0)
+     * mientras `buildCellMatrixSkeleton` pintaba con ±3%: el eje de volumen se
+     * optimizaba contra una rejilla QUE NO ES LA QUE SE VE. Cazado por el
+     * escéptico del flujo del 2026-08-15 — dos tolerancias para la misma regla
+     * dentro de la misma tubería es la clase de divergencia silenciosa que este
+     * repo ya ha pagado con el piso de descanso (300/400) y la lectura de zona.
+     */
+    volumeTolerance?: number;
+  } = {},
 ): StepVolume[] {
   const minPiece = opts.minPiece ?? quantum;
   const maxReps = opts.maxReps ?? DEFAULT_MAX_REPS;
-  const shapeCount = (v: number) => validShapes(v, quantum, minPiece, maxReps, opts.maxPiece).length;
+  const tolerance = opts.volumeTolerance ?? 0;
+  const shapeCount = (v: number) =>
+    validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance).length;
 
   const ratio = stepRatioForLevel(eje.levelN, eje.table);
   const deHorquilla = avisoDeEscalon(eje.levelN, eje.table);
@@ -742,7 +758,7 @@ export function volumeSteps(
 
     // Continuidades de la columna ANTERIOR: es contra ellas contra las que hay
     // que alinearse.
-    const previas = validShapes(acumulado, quantum, minPiece, maxReps, opts.maxPiece).map(
+    const previas = validShapes(acumulado, quantum, minPiece, maxReps, opts.maxPiece, tolerance).map(
       (s) => s.continuity,
     );
 
@@ -750,7 +766,7 @@ export function volumeSteps(
     let mejorAlineadas = -1;
     let mejorFormas = 0;
     for (let v = lo; v <= hi; v += quantum) {
-      const formas = validShapes(v, quantum, minPiece, maxReps, opts.maxPiece);
+      const formas = validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
       // ALINEACIÓN, no cantidad. El eje de volumen sirve para recorrer una
       // FILA: si la columna nueva no comparte continuidades con la anterior,
       // las filas se parten y el eje deja de poder recorrerse. Puntuar por

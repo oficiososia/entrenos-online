@@ -27,7 +27,6 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
-import { zoneRestFloorSeconds } from "@/lib/ai/swim/session-validity";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { Database } from "@/lib/database.types";
@@ -38,6 +37,12 @@ import {
   type MatrixCell,
 } from "@/lib/workouts/cell-matrix";
 import { readComposition, tramosDeComposicion, type Composition } from "@/lib/workouts/composition";
+import {
+  partesBajoPiso as partesBajoPisoImpl,
+  pisoDescansoDeCelda as pisoDescansoDeCeldaImpl,
+  pisoDesmentidoPorElEntrenador as pisoDesmentidoImpl,
+  salidasBajoPiso as salidasBajoPisoImpl,
+} from "@/lib/workouts/piso-descanso";
 import { measureHardness, shapeContinuity } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
@@ -45,133 +50,29 @@ import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structur
 type Db = SupabaseClient<Database>;
 
 /* ========================================================================== */
-/* EL PISO DE DESCANSO — una sola fuente, y un aviso que sabe a quién señalar  */
+/* EL PISO DE DESCANSO — vive en lib/workouts/piso-descanso.ts (módulo hoja)   */
 /* ========================================================================== */
 
 /**
- * Piso de descanso (s) de una celda del catálogo. **Única entrada** de todo el
- * catálogo a este parámetro: delega en `zoneRestFloorSeconds`
- * (`lib/ai/swim/session-validity.ts`), que es donde vive la tabla y donde el
- * entrenador la calibra.
- *
- * ── Por qué existe esta función y no un número ──────────────────────────────
- * Había TRES valores para lo mismo: la tabla canónica (Z3=10, resto 5), un
- * `PISO_DESCANSO = 10` a mano en `scripts/eval/matriz-composicion.ts` y un
- * `restFloorSeconds: 10` repetido en los 5 escenarios de
- * `scripts/eval/rejilla-celda-2d.ts`. Los dos scripts lo aplicaban a **Z4**,
- * donde el canon dice 5 — y el docblock que justificaba el 10 citaba
- * `umbral-natacion-z4.md` §5, que efectivamente dice 10" pero **para Z3**. La
- * cita era correcta y el uso no.
- *
- * Medido el 2026-08-15 sobre los **768** peldaños de natación del catálogo con
- * `structure` válida (**209** con recupero explícito legible):
- *
- *   · incumplen el CANON ................................  **0**
- *   · incumplen el 10" plano de los arneses .............  **62**  (Z7=35, Z8=26, Z4=1)
- *
- * Los 62 son entrenos SUYOS. El 10" no protegía de nada que el canon no
- * protegiera ya: solo corregía al entrenador —sus `4x25Z7 r=5"`, sus
- * `12x25Z8 r=5"` y el `18x50Z4 r=8"` del workout 3578— en 62 sitios.
- *
- * `null` = esa disciplina no tiene piso medido. El piso es de natación: el 5 s
- * genérico es el reloj de la piscina, y para bici/carrera no hay número
- * investigado. Devolver `null` (y saltarse la comprobación, diciéndolo) es lo
- * honesto; inventar un 5 s para bici sería exactamente lo que la nota de
- * `ZONE_REST_FLOOR_S` prohíbe. Es también lo que ya hace la única ruta que hoy
- * aplica bien el canon (`grid-autofill.ts`, que gatea con
- * `opts.discipline === "natacion"`).
+ * MOVIDO, no copiado (2026-08-15). Estos ayudantes nacieron aquí y la RUTA VIVA
+ * de la matriz (`lib/library/matriz-celda.ts`) no podía importarlos sin
+ * arrastrar el SDK de IA, el RAG y el registro de coste — así que el piso solo
+ * corría en los arneses de eval. En `lib/workouts/piso-descanso.ts` (hoja) lo
+ * importan las dos orillas y sigue habiendo UNA definición; aquí se re-exportan
+ * para los consumidores históricos de este módulo. La historia de por qué la
+ * fuente es única (los tres valores divergentes, el `18x50Z4 r=8\"` corregido
+ * al entrenador) está en la cabecera de aquel fichero.
  */
-export function pisoDescansoDeCelda(discipline: DisciplineCode, zone: string): number | null {
-  if (discipline !== "natacion") return null;
-  return zoneRestFloorSeconds(zone);
-}
+export {
+  partesBajoPiso,
+  pisoDescansoDeCelda,
+  pisoDesmentidoPorElEntrenador,
+  salidasBajoPiso,
+  type DescansoBajoPiso,
+  type PisoDesmentido,
+  type SalidasBajoPiso,
+} from "@/lib/workouts/piso-descanso";
 
-/** Una parte cuyo recupero explícito cae por debajo del piso de su zona. */
-export interface DescansoBajoPiso {
-  /** 1-based, dentro de la composición. */
-  parte: number;
-  reps: number;
-  piece: number;
-  restSeconds: number;
-}
-
-/** Las partes de una composición cuyo recupero EXPLÍCITO queda por debajo de `piso`. */
-export function partesBajoPiso(comp: Composition, piso: number): DescansoBajoPiso[] {
-  const out: DescansoBajoPiso[] = [];
-  comp.parts.forEach((p, i) => {
-    if (p.restSeconds != null && p.restSeconds < piso) {
-      out.push({ parte: i + 1, reps: p.reps, piece: p.piece, restSeconds: p.restSeconds });
-    }
-  });
-  return out;
-}
-
-/** El piso de una zona, desmentido por los entrenos que el entrenador escribe de verdad. */
-export interface PisoDesmentido {
-  /** El piso vigente (el de `pisoDescansoDeCelda`). */
-  piso: number;
-  /** El recupero MÁS CORTO que él mismo escribe por debajo del piso. */
-  menor: number;
-  /** Cómo lo escribe, para poder citarlo: `18x50 r=8"`. */
-  ejemplo: string;
-  /** El texto suyo del que sale. */
-  fuente: string;
-}
-
-/**
- * ¿Alguno de los textos DEL ENTRENADOR incumple el piso de esta zona?
- *
- * ── Por qué esto no es una comprobación más ─────────────────────────────────
- * Medido: con el piso a 10 s, el modelo reescribió el `18x50Z4 r=8"` **del
- * propio entrenador** (workout 3578) como `r=10"`. Un invariante que corrige al
- * entrenador o está mal calibrado o no es un invariante — y el propio
- * `docs/metodologias/umbral-natacion-z4.md` §5 le da la razón a él: *"5-10" en
- * 50s"*. Su `r=8"` está DENTRO de la horquilla del documento; el 10 que lo
- * corregía era el literal de un script.
- *
- * Unificar la fuente arregla ESE caso —y los 62 del catálogo— sin tocar el
- * valor. Pero no cierra la clase: el piso de Z3 sigue siendo 10", y el día que
- * él escriba un Z3 por debajo, la pregunta vuelve. Por eso esto existe: para
- * que la próxima vez el hallazgo salga como pregunta sobre el parámetro y no
- * como corrección al entrenador.
- *
- * El valor NO se toca aquí: lo calibra él. Lo que cambia es de quién es la
- * culpa. Cuando la referencia suya de la celda también cae por debajo, el
- * hallazgo deja de ser «la casilla está mal» y pasa a ser «el parámetro está
- * por encima de lo que él escribe» — información, no error. Se emite como
- * AVISO y no como violación, con su entreno citado dentro.
- *
- * `menor` es lo que impide que esto sea barra libre: la casilla se perdona
- * hasta donde llega SU práctica, no más abajo. Un `r=8"` con el `18x50 r=8"`
- * suyo delante es aviso; un `r=3"` sigue siendo violación.
- */
-export function pisoDesmentidoPorElEntrenador(
-  textos: readonly string[],
-  discipline: DisciplineCode,
-  zone: string,
-): PisoDesmentido | null {
-  const piso = pisoDescansoDeCelda(discipline, zone);
-  if (piso === null) return null;
-
-  let mejor: PisoDesmentido | null = null;
-  for (const texto of textos) {
-    const parsed = parseWorkoutDescription(texto, discipline);
-    if (parsed.status !== "parsed" || !parsed.structure || !isValidStructure(parsed.structure)) continue;
-    const comp = readComposition(parsed.structure as WorkoutStructure, zone);
-    if (!comp) continue;
-    for (const p of partesBajoPiso(comp, piso)) {
-      if (mejor === null || p.restSeconds < mejor.menor) {
-        mejor = {
-          piso,
-          menor: p.restSeconds,
-          ejemplo: `${p.reps}x${p.piece} r=${p.restSeconds}"`,
-          fuente: texto,
-        };
-      }
-    }
-  }
-  return mejor;
-}
 
 /**
  * EJECUTA el piso sobre una composición ya leída, repartiendo cada hallazgo
@@ -187,16 +88,36 @@ function comprobarPiso(
   discipline: DisciplineCode,
   zone: string,
   referencias: readonly string[] | undefined,
+  /**
+   * Ritmo de la zona para el nivel de la celda (s/100 m), para poder despejar
+   * el descanso REAL de una SALIDA (`c/…` = ciclo, no descanso). Sin él, las
+   * salidas quedan SIN comprobar y se dice — nunca se aprueban por defecto.
+   */
+  ritmoZonaSegPor100?: number | null,
 ): { violaciones: string[]; avisos: string[] } {
   const violaciones: string[] = [];
   const avisos: string[] = [];
-  const piso = pisoDescansoDeCelda(discipline, zone);
+  const piso = pisoDescansoDeCeldaImpl(discipline, zone);
   if (piso === null) return { violaciones, avisos };
 
-  const bajo = partesBajoPiso(comp, piso);
+  // ── La mitad que faltaba: las SALIDAS. Medido (escéptico 2026-08-15): un
+  // `10x100Z3 c/55"` pasaba con cero avisos y descanso real NEGATIVO, y el
+  // prompt autoriza expresamente escribir toda la matriz con `c/`.
+  const salidas = salidasBajoPisoImpl(comp, discipline, zone, ritmoZonaSegPor100 ?? null);
+  for (const v of salidas.violaciones) {
+    violaciones.push(`parte ${v.parte} (${v.reps}x${v.piece} c/${v.sendOffSeconds}"): ${v.check.reason}`);
+  }
+  if (salidas.sinRitmo) {
+    avisos.push(
+      `hay salidas (c/) y no hay ritmo de ${zone} para este nivel: el piso de descanso NO se ha podido ` +
+        `comprobar sobre ellas. Sin comprobar no es "bien" — es sin comprobar.`,
+    );
+  }
+
+  const bajo = partesBajoPisoImpl(comp, piso);
   if (bajo.length === 0) return { violaciones, avisos };
 
-  const desmentido = pisoDesmentidoPorElEntrenador(referencias ?? [], discipline, zone);
+  const desmentido = pisoDesmentidoImpl(referencias ?? [], discipline, zone);
   for (const p of bajo) {
     if (desmentido !== null && p.restSeconds >= desmentido.menor) {
       avisos.push(
@@ -306,10 +227,10 @@ function lineaDelPiso(
   zone: string,
   referencias: readonly string[] | undefined,
 ): string {
-  const piso = pisoDescansoDeCelda(discipline, zone);
+  const piso = pisoDescansoDeCeldaImpl(discipline, zone);
   if (piso === null) return "";
   let linea = `- Piso de descanso REAL de esta zona: ${piso} segundos. No bajes de ahí en ninguna casilla.\n`;
-  const desmentido = pisoDesmentidoPorElEntrenador(referencias ?? [], discipline, zone);
+  const desmentido = pisoDesmentidoImpl(referencias ?? [], discipline, zone);
   if (desmentido !== null) {
     linea +=
       `- AVISO: el entrenador escribe \`${desmentido.ejemplo}\` en ${zone}, por debajo de ese piso. ` +
@@ -397,6 +318,12 @@ export function verifyCell(
    * la culpa cuando el piso de descanso falla (ver `comprobarPiso`).
    */
   referencias?: readonly string[],
+  /**
+   * Ritmo de la zona (s/100 m) para despejar el descanso real de las SALIDAS
+   * (`c/…`). Sin él, una casilla escrita con salidas queda con el piso SIN
+   * comprobar — y `comprobarPiso` lo dice en un aviso en vez de aprobarla.
+   */
+  ritmoZonaSegPor100?: number | null,
 ): Pick<FilledCell, "violaciones" | "avisos" | "continuidadMedida" | "volumenMedido"> {
   const violaciones: string[] = [];
   const avisos: string[] = [];
@@ -452,7 +379,7 @@ export function verifyCell(
   // con un número que le pasaba el llamante, que es la otra mitad de la avería.
   const comp = readComposition(parsed.structure as WorkoutStructure, zone);
   if (comp) {
-    const piso = comprobarPiso(comp, discipline, zone, referencias);
+    const piso = comprobarPiso(comp, discipline, zone, referencias, ritmoZonaSegPor100);
     violaciones.push(...piso.violaciones);
     avisos.push(...piso.avisos);
   }
@@ -693,6 +620,12 @@ export function verifyCompositionText(
      * incluso cuando la casilla está copiando su criterio.
      */
     semilla?: string;
+    /**
+     * Ritmo de la zona (s/100 m) para despejar el descanso real de las SALIDAS
+     * (`c/…`). Sin él, una casilla escrita con salidas queda con el piso SIN
+     * comprobar — y el aviso lo dice, en vez de aprobarla por defecto.
+     */
+    ritmoZonaSegPor100?: number | null;
   },
 ): {
   violaciones: string[];
@@ -752,7 +685,13 @@ export function verifyCompositionText(
   }
   // El piso de descanso, derivado de la zona y no recibido. `avisos` recoge el
   // caso en que quien no lo cumple es el propio entrenador.
-  const piso = comprobarPiso(comp, params.discipline_code, params.zone_code, [params.semilla ?? ""]);
+  const piso = comprobarPiso(
+    comp,
+    params.discipline_code,
+    params.zone_code,
+    [params.semilla ?? ""],
+    params.ritmoZonaSegPor100,
+  );
   violaciones.push(...piso.violaciones);
   avisos.push(...piso.avisos);
   if (!/^\s*\d+\s*x/i.test(text)) violaciones.push(`sin prefijo "Nx"`);

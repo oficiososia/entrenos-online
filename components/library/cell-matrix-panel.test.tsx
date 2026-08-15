@@ -65,12 +65,17 @@ describe("CellMatrixPanel", () => {
 
     // Las tres columnas de volumen, con su incremento REAL. «1400 m» sale dos
     // veces a propósito: es el volumen de la semilla y el de la columna base.
+    // La tercera columna es 1750, NO 1800, desde que elegir y pintar usan la
+    // MISMA tolerancia (2026-08-15): con la banda de ±3% el 1750 deja de estar
+    // ciego a sus formas y gana porque 1600→1750 (+9,4%) es más fiel al +10%
+    // nominal que 1600→1800 (+12,5%).
     await waitFor(() => expect(screen.getAllByText("1400 m").length).toBe(2));
     expect(screen.getByText("1600 m")).toBeTruthy();
-    expect(screen.getByText("1800 m")).toBeTruthy();
+    expect(screen.getByText("1750 m")).toBeTruthy();
     expect(screen.getByText("base")).toBeTruthy();
-    // El eje pidió +10% y da +14,3%: se enseñan LOS DOS, no solo el bonito.
+    // El eje pidió +10% y da +14,3% y +9,4%: se enseñan LOS DOS, no solo el bonito.
     expect(screen.getByText(/\+14,3%.*pedía \+10,0%/)).toBeTruthy();
+    expect(screen.getByText(/\+9,4%.*pedía \+10,0%/)).toBeTruthy();
 
     // Las casillas, con su forma.
     expect(screen.getByText("7x200Z4")).toBeTruthy();
@@ -93,15 +98,37 @@ describe("CellMatrixPanel", () => {
   });
 
   it("enseña la DESVIACIÓN de volumen de cada casilla", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    const v = vista(0);
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    // `5x350` son 1750 en una columna de 1800: −2,8%. Sin la banda de ±3% esa
-    // casilla no existiría, así que su desviación tiene que verse.
-    await waitFor(() => expect(screen.getByText("5x350Z4")).toBeTruthy());
-    expect(screen.getByText(/2,8% de 1800/)).toBeTruthy();
-    // Y las exactas lo dicen también.
-    expect(screen.getAllByText(/exacto/).length).toBeGreaterThan(0);
+    // La casilla desviada se DERIVA del fixture (que sale del motor real) en
+    // vez de cablearse a mano: la versión anterior fijaba «5x350 = −2,8% de
+    // 1800», y al unificar la tolerancia la columna pasó a 1750 y ese 5x350 se
+    // volvió EXACTO — el test rompía por decir la verdad. Así sobrevive a que
+    // el motor recoloque columnas sin dejar de poder fallar si la desviación
+    // deja de pintarse.
+    if (!v.matriz.medible) throw new Error("la matriz del fixture debería ser medible");
+    const { esqueleto } = v.matriz;
+    let desviada: string | null = null;
+    let hayExacta = false;
+    esqueleto.rows.forEach((row) => {
+      row.cells.forEach((c, col) => {
+        if (!c) return;
+        if (c.volumeDeviation > 1e-9 && desviada === null) {
+          const signo = c.volume > esqueleto.volumes[col]! ? "\\+" : "−";
+          desviada = `${signo}${(c.volumeDeviation * 100).toFixed(1).replace(".", ",")}% de ${esqueleto.volumes[col]}`;
+        }
+        if (c.volumeDeviation <= 1e-9) hayExacta = true;
+      });
+    });
+    // La banda tiene que estar TRABAJANDO en esta celda: si ninguna casilla se
+    // desvía, la tolerancia unificada ha dejado de aplicarse y esto debe caer.
+    expect(desviada).not.toBeNull();
+    expect(hayExacta).toBe(true);
+
+    await waitFor(() => expect(screen.getAllByText(/exacto/).length).toBeGreaterThan(0));
+    expect(screen.getAllByText(new RegExp(desviada!)).length).toBeGreaterThan(0);
   });
 
   it("dice DÓNDE cae su entreno cuando la rejilla lo contiene", async () => {

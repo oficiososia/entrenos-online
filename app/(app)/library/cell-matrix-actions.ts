@@ -20,6 +20,7 @@
 
 import { z } from "zod";
 
+import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -76,11 +77,75 @@ interface FilaSemilla {
   workout_blocks: Embed<{
     id: number;
     owner_user_id: string | null;
+    discipline_id: number;
+    level_id: number;
     disciplines: Embed<{ code: string }>;
     zones: Embed<{ code: string }>;
     objectives: Embed<{ code: string; name: string }>;
     athlete_levels: Embed<{ n: number }>;
   }>;
+}
+
+/**
+ * Ritmo de la zona (s/100 m) para el nivel de la celda, o `null` con el motivo
+ * en el log. Solo natación: el piso de descanso es de natación, y sin piso el
+ * ritmo no comprueba nada.
+ *
+ * Es la pieza que convierte una SALIDA (`c/2'` = tiempo de ciclo) en descanso
+ * real comparable con el piso. Se deriva con la misma cadena que ya usó el
+ * arreglo de la familia Z3: umbral del nivel (`level_thresholds`) + banda de la
+ * zona (`zone_definitions`) → `zonePaceSecondsPer100` (punto medio de la banda).
+ * Si cualquiera de las dos consultas falla o falta el dato, se devuelve `null`
+ * — y `construirMatrizCelda` avisa de que las salidas quedan SIN comprobar, que
+ * no es lo mismo que aprobadas.
+ */
+async function ritmoDeZonaParaCelda(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bloque: { discipline_id: number; level_id: number },
+  disciplina: DisciplineCode,
+  zona: string,
+  nivel: number,
+): Promise<{ valor: number; procedencia: string } | null> {
+  if (disciplina !== "natacion") return null;
+
+  const [umbral, banda] = await Promise.all([
+    supabase
+      .from("level_thresholds")
+      .select("z4_pace_seconds")
+      .eq("discipline_id", bloque.discipline_id)
+      .eq("level_id", bloque.level_id)
+      .maybeSingle(),
+    supabase
+      .from("zone_definitions")
+      .select("pct_low, pct_high")
+      .eq("discipline_id", bloque.discipline_id)
+      .eq("zone_code", zona)
+      .maybeSingle(),
+  ]);
+
+  if (umbral.error) {
+    console.error("[proponerMatrizCelda] fallo leyendo level_thresholds:", umbral.error);
+    return null;
+  }
+  if (banda.error) {
+    console.error("[proponerMatrizCelda] fallo leyendo zone_definitions:", banda.error);
+    return null;
+  }
+
+  const valor = zonePaceSecondsPer100({
+    thresholdPaceSeconds: umbral.data?.z4_pace_seconds ?? null,
+    pctLow: banda.data?.pct_low ?? null,
+    pctHigh: banda.data?.pct_high ?? null,
+  });
+  if (valor === null) return null;
+
+  return {
+    valor,
+    procedencia:
+      `ritmo medio de ${zona} para N${nivel}: umbral del nivel (level_thresholds.z4_pace_seconds = ` +
+      `${umbral.data?.z4_pace_seconds}s/100m) por la banda de la zona (zone_definitions ${banda.data?.pct_low}–` +
+      `${banda.data?.pct_high}), punto medio — la misma cadena que reconstruyó la familia Z3`,
+  };
 }
 
 function esDisciplina(code: string | null | undefined): DisciplineCode | null {
@@ -119,7 +184,7 @@ export async function proponerMatrizCelda(
         "description",
         "structure",
         "block_id",
-        "workout_blocks!inner(id, owner_user_id, disciplines(code), zones(code), objectives(code, name), athlete_levels(n))",
+        "workout_blocks!inner(id, owner_user_id, discipline_id, level_id, disciplines(code), zones(code), objectives(code, name), athlete_levels(n))",
       ].join(", "),
     )
     .eq("id", workout_id)
@@ -185,6 +250,13 @@ export async function proponerMatrizCelda(
     ? peldanos
     : [semilla, ...peldanos];
 
+  // El ritmo de la zona, para que el piso de descanso pueda mirar las SALIDAS
+  // (`c/…`) de la semilla. Sin él la matriz sale igual, pero con el aviso de
+  // que las salidas quedaron sin comprobar.
+  const ritmoZona = bloque
+    ? await ritmoDeZonaParaCelda(supabase, bloque, disciplina, zona, nivel)
+    : null;
+
   const matriz = construirMatrizCelda({
     disciplina,
     zona,
@@ -192,6 +264,7 @@ export async function proponerMatrizCelda(
     semilla,
     peldanos: conSemilla,
     columnas: columnas ?? COLUMNAS_POR_DEFECTO,
+    ritmoZona,
   });
 
   return {

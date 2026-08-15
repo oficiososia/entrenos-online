@@ -188,7 +188,17 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
       expect(paso.levelN).toBe(5);
       expect(paso.ratio).toBeCloseTo(0.1, 6);
     }
-    expect(matriz.esqueleto.volumes).toEqual([1400, 1600, 1800]);
+    // 1400 → 1600 → 1750, NO 1800. Cambió el 2026-08-15 al unificar la
+    // tolerancia: cuando volumeSteps elegía con divisibilidad exacta, 1750
+    // (68 formas... pocas exactas) estaba ciego a sus formas y perdía contra
+    // 1800; con la MISMA banda de ±3% con la que se pinta la rejilla, 1750
+    // compite — y gana porque 1600→1750 es +9,4%, más fiel al +10% nominal
+    // que el +12,5% de 1800. El escalón real de cada columna lo confirma:
+    for (const paso of matriz.pasos.slice(1)) {
+      expect(paso.real).toBeGreaterThanOrEqual(paso.ratio * 0.5 - 1e-9);
+      expect(paso.real).toBeLessThanOrEqual(paso.ratio * 1.5 + 1e-9);
+    }
+    expect(matriz.esqueleto.volumes).toEqual([1400, 1600, 1750]);
   });
 
   it("declara los HUECOS en vez de rellenarlos", () => {
@@ -252,6 +262,74 @@ describe("construirMatrizCelda — la comprobación que nadie hacía", () => {
     if (!m.medible) throw new Error("debería ser medible");
     expect(m.semillaEnLaMatriz).not.toBeNull();
     expect(m.avisos.some((a) => a.includes("no lo contiene"))).toBe(false);
+  });
+});
+
+describe("construirMatrizCelda — el piso de descanso corre en la RUTA VIVA (2026-08-15)", () => {
+  /**
+   * Hasta hoy el piso solo existía en el generador, al que únicamente llegaban
+   * los arneses de eval: la app enseñaba la matriz sin mirarlo ni una vez. Y
+   * donde corría era ciego a la SALIDA: `10x100Z3 c/55"` pasaba con cero
+   * avisos y descanso real NEGATIVO (caso del escéptico). Estos tests fijan que
+   * la función que llama la server action lo ejecuta de verdad — en las dos
+   * notaciones, y sin aprobar por defecto cuando no puede saber.
+   */
+  const SALIDA_IMPOSIBLE = [peldano(900, `10x100Z3 c/55"`)];
+
+  it("con ritmo, una salida que deja descanso negativo sale AVISADA", () => {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z3",
+      nivel: 5,
+      semilla: SALIDA_IMPOSIBLE[0]!,
+      peldanos: SALIDA_IMPOSIBLE,
+      ritmoZona: { valor: 90, procedencia: "test: 90 s/100 m" },
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.avisos.some((a) => a.includes("incumple el piso"))).toBe(true);
+  });
+
+  it("SIN ritmo no aprueba: dice que las salidas quedaron sin comprobar", () => {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z3",
+      nivel: 5,
+      semilla: SALIDA_IMPOSIBLE[0]!,
+      peldanos: SALIDA_IMPOSIBLE,
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.avisos.some((a) => a.includes("sin comprobar"))).toBe(true);
+    expect(m.avisos.some((a) => a.includes("incumple el piso"))).toBe(false);
+  });
+
+  it("un recupero SUYO bajo el piso es información sobre el parámetro, no un error", () => {
+    // Z3 tiene piso 10"; un r=8" suyo queda por debajo. Es SU entreno: el aviso
+    // señala al parámetro, nunca lo corrige (lección del `18x50Z4 r=8"`).
+    const suyo = [peldano(901, `6x100Z3 r=8"`)];
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z3",
+      nivel: 5,
+      semilla: suyo[0]!,
+      peldanos: suyo,
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.avisos.some((a) => a.includes("Información sobre el parámetro"))).toBe(true);
+  });
+
+  it("la condición puede ser falsa: una salida holgada no dispara nada", () => {
+    const holgado = [peldano(902, `10x100Z3 c/2'30"`)];
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z3",
+      nivel: 5,
+      semilla: holgado[0]!,
+      peldanos: holgado,
+      ritmoZona: { valor: 90, procedencia: "test: 90 s/100 m" },
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.avisos.some((a) => a.includes("incumple el piso"))).toBe(false);
+    expect(m.avisos.some((a) => a.includes("sin comprobar"))).toBe(false);
   });
 });
 

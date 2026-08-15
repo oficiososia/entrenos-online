@@ -57,6 +57,7 @@ import {
 } from "@/lib/workouts/cell-matrix";
 import { DEFAULT_POOL_LENGTH_M } from "@/lib/ai/rung-generator";
 import { readComposition } from "@/lib/workouts/composition";
+import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
@@ -185,6 +186,15 @@ export interface EntradaMatrizCelda {
   tablaEscalon?: StepRatioByLevel;
   /** Cómo se llama esa tabla, para poder decirlo en pantalla. */
   nombreTablaEscalon?: string;
+  /**
+   * Ritmo de la ZONA para el nivel de la celda, en segundos por 100 m
+   * (`zonePaceSecondsPer100` sobre `level_thresholds` + `zone_definitions`).
+   * Hace falta para despejar el descanso REAL de una SALIDA (`c/2'` es tiempo
+   * de ciclo, no descanso) y compararlo con el piso de la zona. Sin él, un
+   * entreno escrito con salidas queda con el piso SIN comprobar — y el aviso lo
+   * dice, en vez de aprobar por defecto. `null` o ausente = no hay ritmo.
+   */
+  ritmoZona?: ValorConProcedencia<number> | null;
 }
 
 /**
@@ -416,6 +426,41 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     );
   }
 
+  // ── EL PISO DE DESCANSO, por fin en la ruta viva ──────────────────────────
+  // Hasta el 2026-08-15 esta comprobación solo existía en el generador, al que
+  // únicamente llegaban los arneses de eval: la app enseñaba la matriz sin
+  // mirar el piso ni una vez. Aquí se pasa sobre la SEMILLA — que es de ÉL, así
+  // que nada de esto es una violación: un descanso suyo por debajo del piso es
+  // información sobre el PARÁMETRO (lo calibra él), y una salida que deja
+  // descanso negativo es el fallo de datos exacto de la familia Z3 (salidas
+  // ancladas al ritmo de umbral). Ambos se dicen; ninguno se esconde.
+  if (compSemilla) {
+    const piso = pisoDescansoDeCelda(disciplina, zona);
+    if (piso !== null) {
+      for (const p of partesBajoPiso(compSemilla, piso)) {
+        avisos.push(
+          `Su entreno lleva r=${p.restSeconds}" en la parte ${p.parte} (${p.reps}x${p.piece}), por debajo del ` +
+            `piso de ${zona} (${piso}"). Información sobre el parámetro, no un error del entreno: el valor lo ` +
+            `calibra él.`,
+        );
+      }
+      const salidas = salidasBajoPiso(compSemilla, disciplina, zona, entrada.ritmoZona?.valor ?? null);
+      for (const v of salidas.violaciones) {
+        avisos.push(
+          `La salida c/${v.sendOffSeconds}" de la parte ${v.parte} (${v.reps}x${v.piece}) incumple el piso: ` +
+            `${v.check.reason}. O el ritmo del nivel está mal, o la salida está mal escrita — es el fallo de ` +
+            `datos de la familia Z3 (salidas ancladas al ritmo de umbral).`,
+        );
+      }
+      if (salidas.sinRitmo) {
+        avisos.push(
+          `Su entreno usa salidas (c/) y no hay ritmo de ${zona} para N${nivel}: el piso de descanso NO se ha ` +
+            `podido comprobar sobre ellas. Sin comprobar no es «bien» — es sin comprobar.`,
+        );
+      }
+    }
+  }
+
   const minPieceValor = vocabulario.piezas[0]!;
   const maxPieceValor = vocabulario.piezas[vocabulario.piezas.length - 1]!;
 
@@ -464,7 +509,16 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     base,
     { levelN: nivel, columns: columnas, table: entrada.tablaEscalon ?? STEP_RATIO_BY_LEVEL },
     quantum.valor,
-    { minPiece: minPieceValor, maxPiece: maxPieceValor, maxReps: DEFAULT_MAX_REPS },
+    {
+      minPiece: minPieceValor,
+      maxPiece: maxPieceValor,
+      maxReps: DEFAULT_MAX_REPS,
+      // LA MISMA banda con la que se pinta el esqueleto (abajo). Sin ella,
+      // volumeSteps elegía las columnas exigiendo divisibilidad exacta y luego
+      // la rejilla se pintaba con ±3%: el eje se optimizaba contra una rejilla
+      // que no es la que se ve. Una tubería, una tolerancia.
+      volumeTolerance: VOLUME_TOLERANCE,
+    },
   );
 
   const esqueleto = buildCellMatrixSkeleton({
