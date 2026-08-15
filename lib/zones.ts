@@ -15,7 +15,7 @@
  *   - Ciclismo trabaja en W/kg directos: zona_wkg = pct * ftp_wkg (sin invertir).
  */
 
-import { formatPace, formatCyclingPower } from "@/lib/format";
+import { formatPace } from "@/lib/format";
 
 export type DisciplineKind = "natacion" | "ciclismo" | "carrera";
 
@@ -176,14 +176,6 @@ export function formatZoneRange(
   const slowest = formatPace(range.low, unit); // "4:18 /km"
   const fastestValue = fastest.split(" ")[0]; // "4:05"
   return `${fastestValue}–${slowest}`; // "4:05–4:18 /km"
-}
-
-/**
- * Helper de formato directo de potencia (re-export semántico).
- * Útil cuando solo se quiere un valor puntual de W/kg.
- */
-export function formatPowerValue(v: number | null | undefined): string {
-  return formatCyclingPower(v);
 }
 
 /* ========================================================================== */

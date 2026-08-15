@@ -123,14 +123,6 @@ export function formatDays(days: number[]): string {
 
 export type EventTypeCode = "sprint" | "olimpico" | "medio" | "iron" | "otro";
 
-export const EVENT_TYPE_CODES: ReadonlyArray<EventTypeCode> = [
-  "sprint",
-  "olimpico",
-  "medio",
-  "iron",
-  "otro",
-];
-
 export function eventTypeLabel(code: string | null): string {
   switch (code) {
     case "sprint":
@@ -148,19 +140,3 @@ export function eventTypeLabel(code: string | null): string {
   }
 }
 
-/**
- * Devuelve clases utilitarias del tema para cada tipo de evento.
- * El tema es monocromo, así que diferenciamos mediante intensidad y borde.
- */
-export function eventTypeBadgeClass(code: string | null): string {
-  switch (code) {
-    case "sprint":
-    case "olimpico":
-    case "medio":
-    case "iron":
-      return "bg-secondary text-secondary-foreground border-border";
-    case "otro":
-    default:
-      return "bg-muted text-muted-foreground border-border";
-  }
-}
