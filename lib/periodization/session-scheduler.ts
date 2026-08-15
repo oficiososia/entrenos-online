@@ -24,6 +24,8 @@
  * Puro (sin DB, sin IA): fuente única, testeable, reusable en cliente/servidor.
  */
 
+import { isHighIntensityZone } from "@/lib/zones";
+
 /** Una sesión a colocar: su disciplina y su zona OBJETIVO (serie principal). */
 export interface PrescribedSession {
   discipline: string; // natacion | ciclismo | carrera | gimnasio | ...
@@ -99,10 +101,17 @@ export interface ScheduleResult {
   warnings: string[];
 }
 
-/** Una sesión es DURA cuando su zona objetivo es Z4 o superior. */
+/**
+ * Una sesión es DURA cuando su zona objetivo es Z4 o superior.
+ *
+ * Lectura única en `@/lib/zones`. La copia local hacía
+ * `replace(/[^0-9]/g, "")`, que CONCATENA los dígitos: `"Z1-Z2"` salía 12, y
+ * `12 >= 4` daba **dura** a una sesión suave. Con eso el scheduler le exigía
+ * días de descanso a dos rodajes fáciles y los contaba en
+ * `twoHardSameDay`.
+ */
 export function isHardZone(zone: string): boolean {
-  const n = Number(String(zone).replace(/[^0-9]/g, ""));
-  return Number.isFinite(n) && n >= 4;
+  return isHighIntensityZone(zone);
 }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -323,8 +332,8 @@ export function scheduleWeek(
   const availableDays = (constraints.availableDays ?? ALL_DAYS)
     .filter((d) => d >= 1 && d <= 7)
     .sort((a, b) => a - b);
-  const maxPerDay = constraints.maxSessionsPerDay ?? 2;
-  const minRest = constraints.minRestDaysBetweenHard ?? 2;
+  const maxPerDay = constraints.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY;
+  const minRest = constraints.minRestDaysBetweenHard ?? DEFAULT_MIN_REST_DAYS_BETWEEN_HARD;
   const warnings: string[] = [];
 
   /**

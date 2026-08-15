@@ -20,6 +20,7 @@
  */
 
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
+import { isHighIntensityZone } from "@/lib/zones";
 
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
 export const ENDURANCE_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
@@ -309,7 +310,7 @@ function zoneBandFor(zone: string): "low" | "mid" | "high" {
  * % de tiempo. Aquí Z3 NO es dura: una sesión de tempo no es calidad de intensidad.
  */
 function isHardZone(zone: string): boolean {
-  return /^Z[4-8]$/.test(zone);
+  return isHighIntensityZone(zone);
 }
 
 /** Factor de peso de una zona según el tipo de microciclo (1.0 = sin sesgo). */

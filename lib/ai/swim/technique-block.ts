@@ -44,6 +44,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { stringifyStructure } from "@/lib/workouts/stringify";
@@ -319,11 +320,14 @@ Devuelve el bloque de técnica completo: los segmentos con su notación numéric
 /* Verificación                                                                */
 /* ========================================================================== */
 
-/** Zona numérica de un código "Z4" → 4. `null` si no es una zona reconocible. */
-function zoneNumber(zone: string | null | undefined): number | null {
-  const m = /^z(\d)$/i.exec((zone ?? "").trim());
-  return m ? Number(m[1]) : null;
-}
+/**
+ * Zona numérica de un código "Z4" → 4. `null` si no es una zona reconocible.
+ * Lectura única en `@/lib/zones`: la copia local usaba `^z(\d)$`, que devolvía
+ * `null` para un rango "Z3-Z5" (así que un tramo que llega a Z5 NO se contaba
+ * como que supera el tope de técnica) y tampoco sabía leer zonas de dos
+ * dígitos.
+ */
+const zoneNumber = zoneCodeNumber;
 
 /** Zonas presentes en la estructura que superan el tope de la técnica. */
 export function zonesAboveTechniqueCap(structure: WorkoutStructure): string[] {

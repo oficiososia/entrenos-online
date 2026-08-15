@@ -547,7 +547,22 @@ interface SiblingRow {
   variationIndex: number | null;
   description: string;
   structure: WorkoutStructure | null;
-  /** true si `workouts.source IS NULL` (autoría del coach). */
+  /**
+   * `workouts.source IS NULL`.
+   *
+   * OJO — esto NO es "autoría del coach", aunque el nombre lo sugiera y así se
+   * documentó hasta el 2026-08-13. `lib/library/version-lineage.ts` lo midió y
+   * lo refutó: de las 3.064 filas con `source` NULL, 90 las sembraron dos
+   * migraciones de este repo. NULL nunca quiso decir "suyo"; quiere decir
+   * "nadie lo apuntó".
+   *
+   * Se deja el criterio VIEJO a propósito. Cambiarlo hoy a `isCoachOwn()`
+   * empeoraría el desempate: mientras
+   * `supabase/migrations/PROPUESTA_NO_APLICADA_workouts_source_backfill.sql`
+   * siga sin aplicarse, las 2.974 filas que él SÍ escribió siguen en NULL y
+   * pasarían en bloque a contar como "generado". El cambio de criterio va
+   * atado a ese backfill, y es decisión del entrenador.
+   */
   isCoach: boolean;
 }
 
