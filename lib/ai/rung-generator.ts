@@ -295,8 +295,16 @@ const CONTINUOUS_CAP: Record<
 /* Ley dura (helpers puros, exportados para test directo)                    */
 /* ========================================================================== */
 
-/** ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4). */
-function hasClimbContext(structure: WorkoutStructure): boolean {
+/**
+ * ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4).
+ *
+ * EXPORTADA (2026-08-16) porque el tope continuo de bici Z4 depende de ella
+ * («60' en puerto / 2' en llano — el contexto manda») y quien pregunta por el
+ * tope desde fuera —la matriz de una celda— tiene las estructuras de sus
+ * peldaños pero no puede reimplementar esta detección sin fabricar la segunda
+ * copia de una regla de doctrina.
+ */
+export function hasClimbContext(structure: WorkoutStructure): boolean {
   let found = false;
   const visit = (steps: readonly Step[]) => {
     for (const s of steps) {
@@ -309,24 +317,48 @@ function hasClimbContext(structure: WorkoutStructure): boolean {
   return found;
 }
 
+/** El tope de tramo continuo de una zona, con la fuente que lo respalda. */
+export interface TopeContinuo {
+  /** El tope, en la unidad pedida (`s` o `m`). */
+  cap: number;
+  /** El documento del que sale. Viaja con el número, nunca por separado. */
+  fuente: string;
+}
+
 /**
- * El tope y DE DÓNDE SALE. La fuente viaja con el número porque no todas las
- * filas vienen del mismo sitio: la de Z4 nado es de `umbral-natacion-z4.md` §4
- * y el resto de `doctrina-escalera.md` §2.1. El mensaje de violación citaba
- * §2.1 para todas — una cita falsa en la mitad de los casos en cuanto se añadió
- * la primera fila de otra procedencia.
+ * EL LECTOR LIMPIO DE `CONTINUOUS_CAP` — el único, y ahora exportado.
+ *
+ * La fuente viaja con el número porque no todas las filas vienen del mismo
+ * sitio: la de Z4 nado es de `umbral-natacion-z4.md` §4 y el resto de
+ * `doctrina-escalera.md` §2.1. El mensaje de violación citaba §2.1 para todas —
+ * una cita falsa en la mitad de los casos en cuanto se añadió la primera fila
+ * de otra procedencia.
+ *
+ * ── Por qué se exporta (2026-08-16) ─────────────────────────────────────────
+ * `lib/library/matriz-celda.ts` medía el techo de pieza de una celda como «el
+ * tramo más largo que ÉL escribe aquí», y su propio comentario declaraba que la
+ * tabla de doctrina existía pero «su lector no está exportado y desde aquí no se
+ * puede consultar». Consecuencia medida: la matriz **nunca podía proponer nada
+ * más continuo de lo que él ya había escrito**, aunque la doctrina lo permitiera.
+ * En natación·Z4 su tope son 800 m y una celda suya con piezas de hasta 400 se
+ * quedaba en 400: la medición se había convertido en techo.
+ *
+ * Firma con `climbContext` como BOOLEANO y no con la estructura: el contexto de
+ * puerto es una propiedad de la CELDA (todos sus peldaños), no del entreno
+ * suelto que se esté mirando. Quien tenga una estructura lo deriva con
+ * `hasClimbContext`, que también está exportada.
  */
-function continuousCapFor(
+export function continuousCapFor(
   disc: DisciplineCode,
   zone: string,
   unit: Unit,
-  structure: WorkoutStructure,
-): { cap: number; fuente: string } | null {
+  climbContext = false,
+): TopeContinuo | null {
   const entry = CONTINUOUS_CAP[disc]?.[zone.toUpperCase()];
   if (!entry) return null;
   const cap =
     unit === "s"
-      ? entry.sClimb && hasClimbContext(structure)
+      ? entry.sClimb && climbContext
         ? entry.sClimb
         : (entry.s ?? null)
       : (entry.m ?? null);
@@ -358,7 +390,12 @@ export function checkHardLaw(
   }
 
   if (metrics.unit) {
-    const tope = continuousCapFor(coord.discipline_code, coord.zone_code, metrics.unit, structure);
+    const tope = continuousCapFor(
+      coord.discipline_code,
+      coord.zone_code,
+      metrics.unit,
+      hasClimbContext(structure),
+    );
     if (tope != null && metrics.longestBoutSeconds > tope.cap) {
       violations.push(
         `tramo continuo de ${metrics.longestBoutSeconds}${metrics.unit} supera el tope de ${tope.cap}${metrics.unit} ` +

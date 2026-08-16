@@ -54,6 +54,37 @@ function vista(indiceSemilla: number): MatrizDeCeldaVista {
   };
 }
 
+/**
+ * Su celda REAL de ciclismo·Z4·mantenimiento·N10 (`workout_blocks` 22). Va por
+ * TIEMPO, que es la mitad del catálogo que la matriz no sabía ni leer hasta el
+ * 2026-08-16: el panel nunca había pintado una celda así.
+ */
+const CELDA_BICI: PeldanoDeCelda[] = [
+  { id: 1261, texto: "16x1' PZ4 en llano. R':1'PZ1", structure: null },
+  { id: 1349, texto: "15x2' PZ4 en llano. R':2'PZ1", structure: null },
+];
+
+function vistaBici(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 22,
+      disciplina: "ciclismo",
+      zona: "Z4",
+      objetivo: "mantenimiento",
+      objetivoNombre: "Mantenimiento",
+      nivel: 10,
+    },
+    peldanos: CELDA_BICI.length,
+    matriz: construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: CELDA_BICI[0]!,
+      peldanos: CELDA_BICI,
+    }),
+  };
+}
+
 beforeEach(() => {
   proponerMatrizCelda.mockReset();
 });
@@ -132,13 +163,78 @@ describe("CellMatrixPanel", () => {
   });
 
   it("dice DÓNDE cae su entreno cuando la rejilla lo contiene", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    // La coordenada se DERIVA del motor, no se cablea: desde que el eje de
+    // filas va anclado en sus peldaños (2026-08-16) la rejilla gana filas por
+    // debajo y el `7x200` se corre hacia abajo. Cablear el número obligaría a
+    // reescribir este test cada vez que el motor recoloca filas por una razón
+    // buena, y peor: podría pasar en verde señalando la casilla equivocada.
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("la matriz del fixture debería ser medible");
+    const coord = v.matriz.semillaEnLaMatriz;
+    expect(coord).not.toBeNull();
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
     await waitFor(() =>
-      expect(screen.getByText(/Su entreno es la casilla fila 2 · columna 1/)).toBeTruthy(),
+      expect(
+        screen.getByText(
+          new RegExp(`Su entreno es la casilla fila ${coord!.fila} · columna ${coord!.col}`),
+        ),
+      ).toBeTruthy(),
     );
     expect(screen.getByText("es su entreno")).toBeTruthy();
+  });
+
+  it("cuenta cuántos peldaños suyos tienen fila en el eje", async () => {
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("la matriz del fixture debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    const { conFila, medibles } = v.matriz.contencion;
+    await waitFor(() =>
+      expect(screen.getByText(`${conFila} de ${medibles} peldaños suyos con fila`)).toBeTruthy(),
+    );
+  });
+
+  it("enseña el techo del nivel, y «sin medir» cuando nadie lo ha pasado", async () => {
+    const v = vista(0);
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("techo del nivel")).toBeTruthy());
+    // El fixture no pasa techo: se escribe «sin medir», no se deja en blanco.
+    expect(screen.getByText("sin medir")).toBeTruthy();
+    expect(
+      screen.getByText("techo del nivel").closest("li")?.getAttribute("title"),
+    ).toContain("nadie ha buscado");
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* UNA CELDA DE TIEMPO (ciclismo) — antes ni llegaba a pintarse              */
+  /* ------------------------------------------------------------------------ */
+
+  it("pinta una celda de TIEMPO en su notación, no en segundos crudos", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaBici() });
+    render(<CellMatrixPanel workoutId={1261} />);
+
+    // Las columnas van en segundos, que es la unidad de la celda…
+    await waitFor(() => expect(screen.getAllByText("960 s").length).toBeGreaterThan(0));
+    // …y las casillas en la notación del entrenador: `16x1'`, no `16x60`.
+    expect(screen.getByText("16x1'Z4")).toBeTruthy();
+    expect(screen.getByText("8x2'Z4")).toBeTruthy();
+    expect(screen.queryByText("16x60Z4")).toBeNull();
+  });
+
+  it("una celda de bici NO enseña nada del piso de descanso de natación", async () => {
+    const v = vistaBici();
+    if (!v.matriz.medible) throw new Error("la matriz de bici debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1261} />);
+
+    await waitFor(() => expect(screen.getByText("16x1'Z4")).toBeTruthy());
+    for (const a of v.matriz.avisos) expect(a).not.toContain("piso");
   });
 
   it("y avisa cuando NO lo contiene — la condición puede ser falsa", async () => {

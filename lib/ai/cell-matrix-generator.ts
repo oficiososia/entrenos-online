@@ -377,7 +377,10 @@ export function verifyCell(
   // el prompt ("no bajes de X segundos") y después nadie miraba si había bajado.
   // Su hermana `verifyCompositionText` sí lo comprobaba desde el primer día —
   // con un número que le pasaba el llamante, que es la otra mitad de la avería.
-  const comp = readComposition(parsed.structure as WorkoutStructure, zone);
+  // La composición se lee en la unidad que acaba de medir `measureHardness`:
+  // sin ella, una casilla de bici (que va en minutos) salía ilegible y el piso
+  // de descanso se saltaba entera la comprobación sin decir nada.
+  const comp = readComposition(parsed.structure as WorkoutStructure, zone, m.unit ?? "m");
   if (comp) {
     const piso = comprobarPiso(comp, discipline, zone, referencias, ritmoZonaSegPor100);
     violaciones.push(...piso.violaciones);

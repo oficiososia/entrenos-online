@@ -33,6 +33,24 @@ function pct(x: number, decimales = 1): string {
 }
 
 /**
+ * Una dosis en la unidad de la celda, escrita como la escribe ÉL.
+ *
+ * En metros no hay nada que hacer (`1300`). En SEGUNDOS sí: su notación es
+ * `1'`, `2'`, `40"`, `1'30"` — nunca `60 s`. Desde que la matriz sabe leer las
+ * celdas de tiempo (bici), la mitad de las casillas se pintan en esta unidad y
+ * enseñarlas en segundos crudos sería enseñarle su propio catálogo en un idioma
+ * que él no usa.
+ */
+export function dosis(valor: number, unidad: "m" | "s"): string {
+  if (unidad === "m") return String(valor);
+  const v = Math.round(valor);
+  const min = Math.floor(v / 60);
+  const seg = v % 60;
+  if (min === 0) return `${seg}"`;
+  return seg === 0 ? `${min}'` : `${min}'${String(seg).padStart(2, "0")}"`;
+}
+
+/**
  * El estado lleva SIEMPRE el `para` del entreno al que pertenece. Así, cuando
  * cambia `workoutId`, la pantalla vuelve a «cargando» sin un `setState`
  * síncrono dentro del efecto (que dispara renders en cascada): lo que había es
@@ -148,6 +166,13 @@ function Semilla({
         </span>{" "}
         en zona · {s.piezas} trozos · continuidad{" "}
         <span className="tabular-nums">{s.continuidad.toFixed(3).replace(".", ",")}</span>
+        {" · "}
+        {/* CONTENCIÓN: cuántos de sus peldaños tienen fila en este eje. Es la
+            pregunta del eje de continuidad, y hasta el 2026-08-16 la respuesta
+            en su celda de carrera·Z3·N5 era 6 de 10. */}
+        <span title="Peldaños suyos de esta celda cuya continuidad tiene fila en la rejilla.">
+          {matriz.contencion.conFila} de {matriz.contencion.medibles} peldaños suyos con fila
+        </span>
         {s.volumenSegunComposicion !== undefined ? (
           <>
             {" "}
@@ -182,12 +207,21 @@ function Semilla({
 
 function Parametros({ matriz }: { matriz: MatrizCeldaOk }) {
   const p = matriz.parametros;
+  const u = matriz.semilla.unidad;
   const items: Array<{ etiqueta: string; valor: string; procedencia: string }> = [
-    { etiqueta: "grano", valor: String(p.quantum.valor), procedencia: p.quantum.procedencia },
-    { etiqueta: "pieza mín.", valor: String(p.minPiece.valor), procedencia: p.minPiece.procedencia },
-    { etiqueta: "pieza máx.", valor: String(p.maxPiece.valor), procedencia: p.maxPiece.procedencia },
+    { etiqueta: "grano", valor: dosis(p.quantum.valor, u), procedencia: p.quantum.procedencia },
+    { etiqueta: "pieza mín.", valor: dosis(p.minPiece.valor, u), procedencia: p.minPiece.procedencia },
+    { etiqueta: "pieza máx.", valor: dosis(p.maxPiece.valor, u), procedencia: p.maxPiece.procedencia },
     { etiqueta: "repes máx.", valor: `<${p.maxReps.valor + 1}`, procedencia: p.maxReps.procedencia },
     { etiqueta: "escalón", valor: `+${pct(p.escalon.valor)}%`, procedencia: p.escalon.procedencia },
+    { etiqueta: "filas", valor: String(p.filas.valor), procedencia: p.filas.procedencia },
+    {
+      // El TECHO del eje de volumen. «Sin medir» se escribe, no se deja en
+      // blanco: un hueco se lee como «no tiene», y no es lo mismo.
+      etiqueta: "techo del nivel",
+      valor: p.techoVolumen.valor === null ? "sin medir" : `${dosis(p.techoVolumen.valor, u)} ${u}`,
+      procedencia: p.techoVolumen.procedencia,
+    },
   ];
 
   return (
@@ -253,6 +287,9 @@ function Rejilla({ matriz, zona }: { matriz: MatrizCeldaOk; zona: string }) {
                     +{pct(paso.real)}% {Math.abs(paso.real - paso.nominal) > 1e-9 ? `(pedía +${pct(paso.nominal)}%)` : null}
                   </span>
                 )}
+                {/* El eje se ha parado aquí porque más dosis ya es otro nivel.
+                    Se dice en la columna, no solo en la lista de avisos. */}
+                {paso.topeDeNivel ? <span className="block">tope del nivel</span> : null}
               </th>
             ))}
           </tr>
@@ -335,8 +372,9 @@ function Casilla({
         esLaSuya ? "border-emerald-500/50 bg-emerald-500/5" : "bg-background",
       )}
     >
+      {/* Su notación: `8x200Z4` en metros, `16x1'PZ4` en tiempo. Ver `dosis`. */}
       <code className="font-mono text-[11px] font-medium leading-snug text-foreground">
-        {cell.reps}x{cell.piece}
+        {cell.reps}x{dosis(cell.piece, unidad)}
         {zona}
       </code>
       {/* LA DESVIACIÓN DE VOLUMEN, SIEMPRE. La banda de ±3% es lo que hace que
@@ -362,7 +400,7 @@ function Casilla({
       {fueraDeVocabulario ? (
         <span
           className="text-[10px] leading-snug text-muted-foreground"
-          title={`Aquí él escribe ${vocabulario.join(", ")} ${unidad}. La pieza de ${cell.piece} es una variación de la rejilla, no un fallo.`}
+          title={`Aquí él escribe ${vocabulario.map((v) => dosis(v, unidad)).join(", ")}. La pieza de ${dosis(cell.piece, unidad)} es NUEVA: la rejilla propone formas que él no ha escrito, que es lo que se busca. Información, no reproche.`}
         >
           ✎ pieza que no escribe aquí
         </span>

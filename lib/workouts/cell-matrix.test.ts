@@ -1,12 +1,16 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  AVISO_TECHO_NIVEL,
   buildCellMatrixSkeleton,
+  continuityTargetsFromAnchors,
   validShapes,
   volumeSteps,
   stepRatioForLevel,
   avisoDeEscalon,
   uniformStepRatios,
+  CONTINUITY_MATCH_RATIO,
+  DEFAULT_CONTINUITY_TARGETS,
   DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
   NIVELES,
@@ -118,6 +122,157 @@ describe("buildCellMatrixSkeleton", () => {
     const sk = buildCellMatrixSkeleton({ volumes: [1200, 1400], quantum: 25, minPiece: 200 });
     const conHueco = sk.rows.some((r) => r.cells.includes(null));
     if (conHueco) expect(sk.avisos.some((a) => a.startsWith("hueco:"))).toBe(true);
+  });
+});
+
+/* ========================================================================== */
+/* EL EJE DE FILAS VA ANCLADO EN SUS PELDAÑOS (2026-08-16)                    */
+/* ========================================================================== */
+
+describe("continuityTargetsFromAnchors", () => {
+  /**
+   * Sus diez peldaños REALES de carrera·Z3·desarrollo_activar·N5 (block 5),
+   * medidos con `measureHardness` el 2026-08-16. Todos son 13.000 m en zona;
+   * lo que cambia es la forma.
+   */
+  const BLOCK_5 = [
+    0.038461, // 26x500 r=15"
+    0.052632, // 18x700 +400
+    0.076923, // 13x1000
+    0.1, // 10x1300
+    0.111888, // 8x1500 +1000
+    0.147783, // 6x2000 +1000
+    0.218935, // 4x3000 +1000
+    0.502959, // 7000+6000
+    0.526627, // 8000+5000
+    1, // 13000 continuo
+  ];
+
+  it("TODA continuidad suya tiene fila (era 6 de 10 con la rejilla por defecto)", () => {
+    const targets = continuityTargetsFromAnchors(BLOCK_5).map((t) => t.continuity);
+    for (const c of BLOCK_5) {
+      expect(targets.some((t) => sameContinuity(t, c))).toBe(true);
+    }
+    // Y la condición PUEDE ser falsa: con la rejilla por defecto no lo era.
+    const conDefault = DEFAULT_CONTINUITY_TARGETS;
+    const cubiertos = BLOCK_5.filter((c) => conDefault.some((t) => sameContinuity(t, c)));
+    expect(cubiertos).toHaveLength(6);
+  });
+
+  it("no fabrica dos filas que sean la misma: dedup con `sameContinuity`", () => {
+    const targets = continuityTargetsFromAnchors(BLOCK_5).map((t) => t.continuity);
+    for (let i = 1; i < targets.length; i++) {
+      expect(sameContinuity(targets[i - 1]!, targets[i]!)).toBe(false);
+    }
+    // Sus 0,503 y 0,527 son la MISMA fila (4,5% relativo): una sola.
+    expect(targets.filter((t) => t > 0.4 && t < 0.7)).toHaveLength(1);
+  });
+
+  it("el ANCLA gana al relleno cuando chocan — la fila la pone él", () => {
+    // 0,077 (su 13x1000) y 1/12 = 0,0833 caen dentro del ±15%: sobrevive el suyo.
+    const targets = continuityTargetsFromAnchors(BLOCK_5);
+    const cerca = targets.filter((t) => sameContinuity(t.continuity, 1 / 12));
+    expect(cerca).toHaveLength(1);
+    expect(cerca[0]!.origen).toBe("ancla");
+    expect(cerca[0]!.continuity).toBeCloseTo(0.076923, 5);
+  });
+
+  it("el relleno SIGUE entrando donde no choca: la variedad no se recorta", () => {
+    // Entre su 0,219 y su 0,503 no hay nada suyo; 1/3 tiene que colarse ahí.
+    const targets = continuityTargetsFromAnchors(BLOCK_5);
+    const relleno = targets.filter((t) => t.origen === "relleno").map((t) => t.continuity);
+    expect(relleno).toContain(1 / 3);
+    expect(relleno).toContain(1 / 8);
+    expect(relleno.length).toBeGreaterThan(0);
+  });
+
+  it("sin anclas se comporta EXACTAMENTE como la rejilla por defecto", () => {
+    expect(continuityTargetsFromAnchors([]).map((t) => t.continuity)).toEqual(
+      [...DEFAULT_CONTINUITY_TARGETS].sort((a, b) => a - b),
+    );
+    expect(continuityTargetsFromAnchors([]).every((t) => t.origen === "relleno")).toBe(true);
+  });
+
+  it("descarta ceros y negativos en vez de fabricar una fila imposible", () => {
+    const targets = continuityTargetsFromAnchors([0, -1, 0.25]);
+    expect(targets.every((t) => t.continuity > 0)).toBe(true);
+    expect(targets.some((t) => t.origen === "ancla" && t.continuity === 0.25)).toBe(true);
+  });
+
+  it("la tolerancia es la MISMA con la que se ubica un entreno (una vara)", () => {
+    // Si el dedup usara otra banda, habría filas que `ubicarSemilla` no
+    // reconocería como suyas. Se comprueba atándolas: dos anclas separadas justo
+    // por encima de la banda son dos filas; justo por debajo, una.
+    const justoFuera = [0.1, 0.1 / (1 - CONTINUITY_MATCH_RATIO) + 1e-6];
+    const justoDentro = [0.1, 0.1 * (1 + CONTINUITY_MATCH_RATIO * 0.5)];
+    expect(continuityTargetsFromAnchors(justoFuera, []).length).toBe(2);
+    expect(continuityTargetsFromAnchors(justoDentro, []).length).toBe(1);
+  });
+});
+
+describe("buildCellMatrixSkeleton con el eje anclado", () => {
+  it("una fila anclada en él sobrevive si la geometría la puede realizar", () => {
+    // 26x500 = 13.000: la fila 0,0385 existe de verdad a ese volumen.
+    const sk = buildCellMatrixSkeleton({
+      volumes: [13000],
+      quantum: 100,
+      minPiece: 400,
+      maxPiece: 13000,
+      volumeTolerance: VOLUME_TOLERANCE,
+      continuityTargets: continuityTargetsFromAnchors([1 / 26, 1 / 13, 1]).map((t) => t.continuity),
+    });
+    const fila = sk.rows.find((r) => sameContinuity(r.targetContinuity, 1 / 26));
+    expect(fila).toBeDefined();
+    expect(`${fila!.cells[0]!.reps}x${fila!.cells[0]!.piece}`).toBe("26x500");
+  });
+
+  it("«más cercana» se mide en la escala del eje, que es multiplicativa", () => {
+    // Con distancia ABSOLUTA, 16x100 (0,0625) empataba entre las filas 0,0417 y
+    // 0,0833 y se lo llevaba la primera del array — una forma en la fila de las
+    // 24 piezas. En relativo gana 0,0833, que es a la que se parece.
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1600],
+      quantum: 50,
+      minPiece: 50,
+      maxPiece: 800,
+      volumeTolerance: VOLUME_TOLERANCE,
+      continuityTargets: [1 / 24, 1 / 12, 1 / 4],
+    });
+    const fila = sk.rows.find((r) => Math.abs(r.targetContinuity - 1 / 12) < 1e-9);
+    expect(fila).toBeDefined();
+    expect(`${fila!.cells[0]!.reps}x${fila!.cells[0]!.piece}`).toBe("16x100");
+    expect(sk.rows.some((r) => Math.abs(r.targetContinuity - 1 / 24) < 1e-9)).toBe(false);
+  });
+
+  it("una fila anclada que la geometría no puede realizar se cae, y se dice", () => {
+    // A 1.400 m con grano 25 y pieza ≥100 no hay forma de 24 piezas efectivas.
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1400],
+      quantum: 25,
+      minPiece: 100,
+      continuityTargets: continuityTargetsFromAnchors([1 / 24]).map((t) => t.continuity),
+    });
+    expect(sk.rows.some((r) => sameContinuity(r.targetContinuity, 1 / 24))).toBe(false);
+    expect(sk.avisos.some((a) => a.includes("geometría"))).toBe(true);
+  });
+
+  it("avisa si el eje anclado se pasa de sus 10 filas, pero NO recorta", () => {
+    // Recortar significaría borrar una fila suya. Diez anclas separadas + relleno.
+    const anclas = [1 / 26, 1 / 19, 1 / 13, 1 / 10, 1 / 7, 1 / 5, 1 / 3, 1 / 2, 1];
+    const sk = buildCellMatrixSkeleton({
+      volumes: [13000, 14300],
+      quantum: 100,
+      minPiece: 400,
+      maxPiece: 13000,
+      volumeTolerance: VOLUME_TOLERANCE,
+      continuityTargets: continuityTargetsFromAnchors(anclas).map((t) => t.continuity),
+    });
+    if (sk.rows.length > NIVELES) {
+      expect(sk.avisos.some((a) => a.includes(`más que las ${NIVELES}`))).toBe(true);
+    } else {
+      // La condición puede ser falsa, y aquí lo es: entonces NO debe avisar.
+      expect(sk.avisos.some((a) => a.includes(`más que las ${NIVELES}`))).toBe(false);
+    }
   });
 });
 
@@ -411,6 +566,94 @@ describe("el escalón del eje de volumen es un parámetro POR NIVEL", () => {
       // desviarse, pero no hasta parecer un escalón del 10% (que daría ~+21%).
       expect(totalReal).toBeGreaterThan(0.21);
     });
+  });
+});
+
+/* ========================================================================== */
+/* EL TECHO DEL EJE DE VOLUMEN: el nivel fija el máximo, no la tasa            */
+/* ========================================================================== */
+
+describe("el techo del eje de volumen (VolumeAxisSpec.ceiling)", () => {
+  const OPTS = { minPiece: 400, maxPiece: 13000, volumeTolerance: VOLUME_TOLERANCE };
+  /**
+   * Su celda REAL de carrera·Z3·desarrollo_activar. Columna de niveles entera y
+   * poblada (medido 2026-08-16, `workout_blocks.zone_volume_meters`):
+   *   N1 7.000 · N2 8.000 · N3 9.000 · N4 11.000 · N5 13.000 · N6 15.000 …
+   * El techo del N5 son los 15.000 del N6 (block 6).
+   */
+  const N5_CARRERA = 13000;
+  const TECHO_N6 = { valor: 15000, procedencia: "workout_blocks 6, zone_volume_meters" };
+
+  it("NINGUNA columna cruza el techo, por muchas que se pidan", () => {
+    for (const columnas of [1, 2, 3, 4, 6]) {
+      const pasos = volumeSteps(
+        N5_CARRERA,
+        { levelN: 5, columns: columnas, ceiling: TECHO_N6 },
+        100,
+        OPTS,
+      );
+      for (const p of pasos) expect(p.volume).toBeLessThanOrEqual(TECHO_N6.valor);
+    }
+  });
+
+  it("el aviso SALTA cuando el eje se para, con el techo, su procedencia y «subir de nivel»", () => {
+    const pasos = volumeSteps(N5_CARRERA, { levelN: 5, columns: 4, ceiling: TECHO_N6 }, 100, OPTS);
+    const ultima = pasos.at(-1)!;
+    expect(ultima.topeDeNivel).toBe(true);
+    const aviso = ultima.avisos.find((a) => a.startsWith(AVISO_TECHO_NIVEL))!;
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("15000");
+    expect(aviso).toContain("workout_blocks 6");
+    expect(aviso).toContain("SUBIR DE NIVEL");
+  });
+
+  it("y NO salta en una celda corta que ni se acerca — la condición puede ser falsa", () => {
+    const pasos = volumeSteps(N5_CARRERA, { levelN: 5, columns: 1, ceiling: TECHO_N6 }, 100, OPTS);
+    expect(pasos.every((p) => p.topeDeNivel !== true)).toBe(true);
+    expect(pasos.flatMap((p) => p.avisos).some((a) => a.startsWith(AVISO_TECHO_NIVEL))).toBe(false);
+    expect(pasos).toHaveLength(2);
+  });
+
+  it("sin techo el eje sube igual que siempre: nada cambia si nadie lo pasa", () => {
+    const sin = volumeSteps(N5_CARRERA, { levelN: 5, columns: 4 }, 100, OPTS);
+    const nulo = volumeSteps(N5_CARRERA, { levelN: 5, columns: 4, ceiling: null }, 100, OPTS);
+    const declarado = volumeSteps(
+      N5_CARRERA,
+      { levelN: 5, columns: 4, ceiling: { valor: null, procedencia: "no hay N6" } },
+      100,
+      OPTS,
+    );
+    expect(nulo.map((p) => p.volume)).toEqual(sin.map((p) => p.volume));
+    expect(declarado.map((p) => p.volume)).toEqual(sin.map((p) => p.volume));
+    // Y sin techo llegan más lejos que con él: el techo está HACIENDO algo.
+    const con = volumeSteps(N5_CARRERA, { levelN: 5, columns: 4, ceiling: TECHO_N6 }, 100, OPTS);
+    expect(sin.at(-1)!.volume).toBeGreaterThan(con.at(-1)!.volume);
+  });
+
+  it("si el techo cae DENTRO de la banda, la columna se recorta en vez de perderse", () => {
+    // Desde 13.000 al +10%, la banda va de 13.700 a 14.900. Con el techo en
+    // 14.400 la columna sigue existiendo, tocando el techo o por debajo.
+    const pasos = volumeSteps(
+      13000,
+      { levelN: 5, columns: 1, ceiling: { valor: 14400, procedencia: "test" } },
+      100,
+      OPTS,
+    );
+    expect(pasos).toHaveLength(2);
+    expect(pasos[1]!.volume).toBeLessThanOrEqual(14400);
+    expect(pasos[1]!.volume).toBeGreaterThan(13000);
+  });
+
+  it("con la base YA en el techo no se genera ni una columna, y se dice", () => {
+    const pasos = volumeSteps(
+      13000,
+      { levelN: 5, columns: 3, ceiling: { valor: 13000, procedencia: "test" } },
+      100,
+      OPTS,
+    );
+    expect(pasos).toHaveLength(1);
+    expect(pasos[0]!.topeDeNivel).toBe(true);
+    expect(pasos[0]!.avisos.some((a) => a.startsWith(AVISO_TECHO_NIVEL))).toBe(true);
   });
 });
 

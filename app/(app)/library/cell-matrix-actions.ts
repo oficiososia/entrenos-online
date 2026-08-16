@@ -26,9 +26,12 @@ import { createClient } from "@/lib/supabase/server";
 import {
   COLUMNAS_POR_DEFECTO,
   construirMatrizCelda,
+  unidadDeCelda,
   type MatrizCelda,
   type PeldanoDeCelda,
+  type ValorConProcedencia,
 } from "@/lib/library/matriz-celda";
+import { NIVELES } from "@/lib/workouts/cell-matrix";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 
 export type ActionResult<T = void> =
@@ -78,6 +81,8 @@ interface FilaSemilla {
     id: number;
     owner_user_id: string | null;
     discipline_id: number;
+    zone_id: number;
+    objective_id: number;
     level_id: number;
     disciplines: Embed<{ code: string }>;
     zones: Embed<{ code: string }>;
@@ -153,6 +158,93 @@ function esDisciplina(code: string | null | undefined): DisciplineCode | null {
 }
 
 /**
+ * EL TECHO DEL EJE DE VOLUMEN: el volumen en zona de **la misma celda en el
+ * nivel siguiente**.
+ *
+ * Doctrina suya, dicha dos veces: «genera una rejilla sabiendo volúmenes
+ * máximos y tiempos máximos que puede estar cada nivel» y «el nivel fija el
+ * volumen absoluto y el techo, no la tasa». El número no se inventa ni se
+ * calcula: ya está en su catálogo. Medido el 2026-08-16 sobre carrera·Z3·
+ * desarrollo_activar, que tiene la columna de niveles entera y poblada:
+ *
+ *   N1 7.000 · N2 8.000 · N3 9.000 · N4 11.000 · N5 13.000 · N6 15.000 ·
+ *   N7 17.000 · N8 19.000 · N9 21.000 m
+ *
+ * El techo del N5 son los 15.000 del N6: subir más no es progresar dentro del
+ * nivel, es haberse cambiado de nivel.
+ *
+ * Devuelve SIEMPRE un valor con procedencia, nunca `null` a secas: cuando no hay
+ * techo, lo que viaja es el MOTIVO (no hay N+1, es N10, la columna está sin
+ * poblar, la consulta falló). «Sin comprobar» no es «sin techo».
+ */
+async function techoDeNivelSiguiente(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bloque: { discipline_id: number; zone_id: number; objective_id: number },
+  nivel: number,
+  unidad: "m" | "s" | null,
+): Promise<ValorConProcedencia<number | null>> {
+  if (unidad === null) {
+    return {
+      valor: null,
+      procedencia:
+        "no se ha podido medir la unidad de la celda, así que no se sabe si el techo del vecino está en metros " +
+        "o en segundos. No se elige uno al azar",
+    };
+  }
+  if (nivel >= NIVELES) {
+    return {
+      valor: null,
+      procedencia:
+        `N${NIVELES} es el nivel más alto del catálogo (\`athlete_levels\` tiene ${NIVELES} filas): no hay celda ` +
+        `de N${NIVELES + 1} de la que sacar el techo, y no hay otra fuente medida para éste`,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select("id, zone_volume_meters, zone_volume_seconds, athlete_levels!inner(n)")
+    .eq("discipline_id", bloque.discipline_id)
+    .eq("zone_id", bloque.zone_id)
+    .eq("objective_id", bloque.objective_id)
+    .eq("athlete_levels.n", nivel + 1)
+    .limit(1);
+
+  if (error) {
+    console.error("[proponerMatrizCelda] fallo leyendo la celda del nivel siguiente:", error);
+    return {
+      valor: null,
+      procedencia: `la consulta de la celda de N${nivel + 1} FALLÓ, así que no hay techo — que no es lo mismo que ` +
+        `no tenerlo`,
+    };
+  }
+
+  const vecino = (data ?? [])[0];
+  if (!vecino) {
+    return {
+      valor: null,
+      procedencia: `no existe (o no es visible) la misma celda en N${nivel + 1}: esta columna de niveles no llega ` +
+        `hasta ahí, así que no hay techo medido`,
+    };
+  }
+
+  const columna = unidad === "m" ? "zone_volume_meters" : "zone_volume_seconds";
+  const valor = unidad === "m" ? vecino.zone_volume_meters : vecino.zone_volume_seconds;
+  if (valor === null || valor <= 0) {
+    return {
+      valor: null,
+      procedencia: `la celda de N${nivel + 1} existe (workout_blocks ${vecino.id}) pero tiene ` +
+        `\`${columna}\` sin poblar: no hay techo medido y no se inventa`,
+    };
+  }
+
+  return {
+    valor,
+    procedencia: `volumen en zona de ESTA MISMA celda en N${nivel + 1} (workout_blocks ${vecino.id}, ` +
+      `\`${columna}\` = ${valor} ${unidad}). Su doctrina: el nivel fija el volumen absoluto y el techo`,
+  };
+}
+
+/**
  * La matriz de la celda a la que pertenece `workout_id`, partiendo de ESE
  * entreno como columna base.
  *
@@ -184,7 +276,7 @@ export async function proponerMatrizCelda(
         "description",
         "structure",
         "block_id",
-        "workout_blocks!inner(id, owner_user_id, discipline_id, level_id, disciplines(code), zones(code), objectives(code, name), athlete_levels(n))",
+        "workout_blocks!inner(id, owner_user_id, discipline_id, zone_id, objective_id, level_id, disciplines(code), zones(code), objectives(code, name), athlete_levels(n))",
       ].join(", "),
     )
     .eq("id", workout_id)
@@ -253,9 +345,17 @@ export async function proponerMatrizCelda(
   // El ritmo de la zona, para que el piso de descanso pueda mirar las SALIDAS
   // (`c/…`) de la semilla. Sin él la matriz sale igual, pero con el aviso de
   // que las salidas quedaron sin comprobar.
-  const ritmoZona = bloque
-    ? await ritmoDeZonaParaCelda(supabase, bloque, disciplina, zona, nivel)
-    : null;
+  //
+  // Y el TECHO del eje de volumen: el volumen de esta misma celda en el nivel
+  // siguiente. La unidad sale de `unidadDeCelda` (misma regla que usará la
+  // matriz) porque el bloque vecino puede tener las dos columnas pobladas y
+  // elegir la que no es recortaría el eje sin decir nada.
+  const [ritmoZona, techoVolumen] = await Promise.all([
+    bloque ? ritmoDeZonaParaCelda(supabase, bloque, disciplina, zona, nivel) : Promise.resolve(null),
+    bloque
+      ? techoDeNivelSiguiente(supabase, bloque, nivel, unidadDeCelda(semilla, disciplina, zona))
+      : Promise.resolve(null),
+  ]);
 
   const matriz = construirMatrizCelda({
     disciplina,
@@ -265,6 +365,7 @@ export async function proponerMatrizCelda(
     peldanos: conSemilla,
     columnas: columnas ?? COLUMNAS_POR_DEFECTO,
     ritmoZona,
+    techoVolumen,
   });
 
   return {

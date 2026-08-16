@@ -53,9 +53,25 @@ import { sameContinuity } from "@/lib/workouts/cell-matrix";
 import { shapeContinuity } from "@/lib/workouts/hardness";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 
+/**
+ * En qué se mide la PIEZA de una composición. Es la unidad dominante de la
+ * celda, la misma que devuelve `measureHardness(...).unit`.
+ *
+ * ── El agujero que esto tapa (medido 2026-08-16) ────────────────────────────
+ * Este lector exigía `distance_m` en cada pieza, así que **el ciclismo entero
+ * era ilegible**: la bici va por TIEMPO. Los bloques 21 y 22 de ciclismo·Z4 —
+ * `16x1' PZ4 en llano. R':1'PZ1` … `15x2'`, diez peldaños suyos por bloque—
+ * salían de la matriz con «ninguno de sus 10 peldaños deja leer las series por
+ * distancia». No era falta de datos: `measureHardness` mide esos mismos
+ * entrenos sin problema porque SÍ maneja la unidad `s`. Era falta de
+ * construcción en este fichero.
+ */
+export type UnidadDePieza = "m" | "s";
+
 /** Una sub-serie: `reps × piece` en la zona objetivo. */
 export interface CompositionPart {
   reps: number;
+  /** Metros o segundos, según la `UnidadDePieza` con la que se leyó. */
   piece: number;
   /** Recupero intra-serie leído de la semilla, si lo había (`r=15"`). */
   restSeconds?: number;
@@ -124,10 +140,26 @@ export interface CompositionTemplate {
 export function readComposition(
   structure: WorkoutStructure | null | undefined,
   zone: string,
+  /**
+   * La unidad de la CELDA. La pone quien llama porque es él quien la sabe, y
+   * sale de un solo sitio en todo el repo: `measureHardness(...).unit`
+   * (`dominantUnit` en `hardness.ts`). Reimplementar aquí la elección de unidad
+   * sería la segunda copia de una regla que ya divergió una vez.
+   *
+   * El defecto es `"m"` A PROPÓSITO: los llamantes de fuera de la matriz
+   * (`verificar-columna.ts`, `piso-descanso.ts`) leían metros y no se les cambia
+   * el comportamiento de tapadillo. Lo que sí queda dicho: **`verificarColumna`
+   * sigue ciega a las celdas de tiempo** — sus `piezas`/`descansos` salen vacíos
+   * en bici. No es de este arreglo, pero tampoco es un detalle que se descubra
+   * tarde.
+   */
+  unidad: UnidadDePieza = "m",
 ): Composition | null {
   if (!structure?.steps?.length) return null;
   const zoneUpper = zone.toUpperCase();
   const parts: CompositionPart[] = [];
+  /** La dosis de la pieza en la unidad de la celda. 0 = no la tiene. */
+  const dosis = (s: Step): number => (unidad === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0));
 
   /**
    * HERENCIA DE ZONA, y el límite honesto de este lector.
@@ -181,10 +213,12 @@ export function readComposition(
         visitar(s.children, factor * reps);
         continue;
       }
-      if (!enZona(s) || !s.distance_m || s.distance_m <= 0) continue;
+      const amount = dosis(s);
+      if (!enZona(s) || amount <= 0) continue;
 
       // El descanso de esta pieza es el `rest` que la sigue dentro de su mismo
-      // grupo; se busca en el nivel donde está, no en el de arriba.
+      // grupo; se busca en el nivel donde está, no en el de arriba. El descanso
+      // se mide SIEMPRE en segundos, vaya la pieza en metros o en segundos.
       const idx = steps.indexOf(s);
       const siguiente = steps[idx + 1];
       const restSeconds =
@@ -198,13 +232,13 @@ export function readComposition(
       const ultima = parts[parts.length - 1];
       if (
         ultima &&
-        ultima.piece === s.distance_m &&
+        ultima.piece === amount &&
         ultima.restSeconds === restSeconds &&
         ultima.sendOffSeconds === sendOffSeconds
       ) {
         ultima.reps += factor;
       } else {
-        parts.push({ reps: factor, piece: s.distance_m, restSeconds, sendOffSeconds });
+        parts.push({ reps: factor, piece: amount, restSeconds, sendOffSeconds });
       }
     }
   };
@@ -235,9 +269,9 @@ export interface BuildCompositionOpts {
   /** Doctrina §2.2: menos de 30 repeticiones en TODO el entreno, no por parte. */
   maxTotalReps?: number;
   /**
-   * Distancias de repetición PERMITIDAS, en metros. Cuando se pasa, toda pieza
-   * se ajusta a la más cercana de esta lista en vez de a cualquier múltiplo del
-   * quantum.
+   * Distancias de repetición PERMITIDAS, en la unidad de la celda (metros en
+   * natación, segundos en bici). Cuando se pasa, toda pieza se ajusta a la más
+   * cercana de esta lista en vez de a cualquier múltiplo del quantum.
    *
    * Existe porque un mínimo numérico no basta: con `minPiece: 50` el generador
    * soltó un `4x75Z4` en el tramo bajo de una pirámide, y **75 no es una

@@ -100,6 +100,56 @@ describe("lo que ANTES no se podía leer (46,8% de su catálogo)", () => {
   });
 });
 
+/* -------------------------------------------------------------------------- */
+/* LA PIEZA EN LA UNIDAD DE LA CELDA — el agujero por el que se caía la bici   */
+/* -------------------------------------------------------------------------- */
+
+describe("readComposition lee en la UNIDAD de la celda (2026-08-16)", () => {
+  /** Sus entrenos reales de ciclismo·Z4 (`workout_blocks` 22). */
+  const BICI_1 = "16x1' PZ4 en llano. R':1'PZ1";
+  const BICI_2 = "15x2' PZ4 en llano. R':2'PZ1";
+
+  const leerBici = (texto: string, unidad: "m" | "s") => {
+    const p = parseWorkoutDescription(texto, "ciclismo");
+    expect(p.status).toBe("parsed");
+    return readComposition(p.structure as WorkoutStructure, "Z4", unidad);
+  };
+
+  it("en SEGUNDOS lee sus series de bici; en metros no hay nada que leer", () => {
+    // El diagnóstico que devolvía la matriz —«ninguno de sus 10 peldaños deja
+    // leer las series por distancia»— era literal y por eso engañaba: sonaba a
+    // datos sucios y era falta de construcción. `measureHardness` mide este
+    // mismo entreno sin despeinarse.
+    expect(leerBici(BICI_1, "m")).toBeNull();
+    const c = leerBici(BICI_1, "s")!;
+    expect(c).not.toBeNull();
+    expect(c.parts).toEqual([{ reps: 16, piece: 60, restSeconds: 60 }]);
+    expect(c.volume).toBe(960);
+    expect(c.continuity).toBeCloseTo(1 / 16, 9);
+  });
+
+  it("sus `2'` son piezas de 120 s, y el descanso sigue en segundos", () => {
+    const c = leerBici(BICI_2, "s")!;
+    expect(c.parts).toEqual([{ reps: 15, piece: 120, restSeconds: 120 }]);
+    expect(c.volume).toBe(1800);
+  });
+
+  it("el DEFECTO sigue siendo metros: ningún llamante cambia de comportamiento", () => {
+    const p = parseWorkoutDescription(DOS_SETS, "natacion");
+    const conDefecto = readComposition(p.structure as WorkoutStructure, "Z4");
+    const explicito = readComposition(p.structure as WorkoutStructure, "Z4", "m");
+    expect(conDefecto).toEqual(explicito);
+    expect(conDefecto!.volume).toBe(1400);
+  });
+
+  it("la natación leída en segundos NO inventa piezas: no las tiene", () => {
+    // La otra rama de la condición. Pedirle segundos a un entreno en metros da
+    // `null`, que es la respuesta honesta — no un volumen sacado del descanso.
+    const p = parseWorkoutDescription(DOS_SETS, "natacion");
+    expect(readComposition(p.structure as WorkoutStructure, "Z4", "s")).toBeNull();
+  });
+});
+
 describe("compositionTemplate", () => {
   it("la pirámide es 0,50 · 0,75 · 1,00 — y eso no depende del tamaño", () => {
     const t = compositionTemplate(leer(PIRAMIDE));

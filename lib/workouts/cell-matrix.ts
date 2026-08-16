@@ -135,13 +135,97 @@ export interface BuildMatrixParams {
    * dobla aproximadamente en cada paso (1/12 → 1/8 → 1/5 → 1/4 → 1/3 → 1/2 → 1)
    * para que dos filas contiguas se distingan de verdad. SUPUESTO DE
    * INGENIERÍA: el entrenador no ha dictado esta rejilla de continuidades.
+   *
+   * Quien construye la matriz de una celda REAL no debería pasar el default a
+   * secas: sus propios peldaños son las filas que la matriz tiene que contener,
+   * y el default solo sirve de RELLENO. Ver `continuityTargetsFromAnchors`.
    */
   continuityTargets?: number[];
 }
 
 export const DEFAULT_MAX_REPS = 29;
 
+/**
+ * La rejilla de RELLENO. **No es el eje**: es lo que se pone donde sus peldaños
+ * no dicen nada.
+ *
+ * Fue el amo hasta el 2026-08-16, y por eso el eje de filas estaba truncado por
+ * abajo. Medido sobre su celda de carrera·Z3·desarrollo_activar·N5 (block 5),
+ * donde sus diez peldaños son diez formas de 13.000 m en zona:
+ *
+ *   peldaño            continuidad   ¿tenía fila con esta rejilla?
+ *   26x500 r=15"          0,038      NO — por debajo de 1/12
+ *   18x700 +400           0,053      NO
+ *   13x1000               0,077      sí (1/12, a un 8% relativo)
+ *   10x1300               0,100      NO — ni 1/12 ni 1/8 la aceptan a ±15%
+ *   8x1500 +1000          0,112      sí (1/8)
+ *   6x2000 +1000          0,148      NO
+ *   4x3000 +1000          0,219      sí (1/5)
+ *   7000+6000             0,503      sí (1/2)
+ *   8000+5000             0,527      sí (1/2)
+ *   13000                 1,000      sí (1)
+ *
+ * Seis de diez. Y el que faltaba incluía **la semilla**: `semillaEnLaMatriz`
+ * salía `null` en la celda que se había construido PARA ese entreno. Una matriz
+ * que no contiene el entreno del que nació no es el mapa de esa celda, y como
+ * el propósito de la matriz es ADAPTAR —moverse desde donde él está— sin
+ * casilla de partida no hay desde dónde moverse.
+ *
+ * Lo que NO significa esto: que las formas del relleno (`12x1100`, `5x2600`…)
+ * sean un defecto. Son formas nuevas, que es el objetivo declarado del catálogo
+ * («puede diferir de lo que él prescribe siempre que sea de la familia»). El
+ * defecto era la ausencia de sus filas, no la presencia de las otras.
+ */
 export const DEFAULT_CONTINUITY_TARGETS = [1 / 12, 1 / 8, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 1];
+
+/** Qué es cada fila del eje: una continuidad suya, o relleno de la rejilla. */
+export interface ContinuityTarget {
+  continuity: number;
+  /** `ancla` = sale de un peldaño suyo. `relleno` = de `DEFAULT_CONTINUITY_TARGETS`. */
+  origen: "ancla" | "relleno";
+}
+
+/**
+ * EL EJE DE FILAS DE UNA CELDA REAL: sus peldaños son las ANCLAS y la rejilla
+ * por defecto solo rellena los huecos que dejan.
+ *
+ * Las dos reglas, y ninguna más:
+ *
+ *   1. **Toda continuidad suya es una fila.** Se recorren de más fraccionada a
+ *      más continua y se descarta la que ya sea «la misma fila» que una
+ *      aceptada (`sameContinuity`, ±15% relativo — la MISMA vara con la que
+ *      `ubicarSemilla`, `buildComposition` y `verifyCell` deciden si dos formas
+ *      comparten fila; usar aquí otra tolerancia fabricaría filas que el
+ *      verificador de aguas abajo no reconocería).
+ *   2. **El relleno entra donde no molesta.** Cada valor de `relleno` se acepta
+ *      solo si no cae en la banda de una fila ya aceptada. Si colisiona, gana
+ *      el ancla: la fila la pone él, no la convención.
+ *
+ * Lo que esto NO hace, a propósito: **no sesga la matriz hacia sus formas.** El
+ * relleno sigue produciendo casillas que él no ha escrito nunca —que es la
+ * variedad que el catálogo busca— y esas casillas no se penalizan, ni se filtran,
+ * ni se ordenan detrás. Anclar solo GARANTIZA que sus peldaños tienen dónde
+ * caer; lo demás del eje sigue siendo libre.
+ *
+ * El número de filas lo sigue dictando la geometría: esto propone objetivos, y
+ * `buildCellMatrixSkeleton` deja fuera los que no llegan a tener ni una casilla.
+ */
+export function continuityTargetsFromAnchors(
+  anclas: readonly number[],
+  relleno: readonly number[] = DEFAULT_CONTINUITY_TARGETS,
+  ratio = CONTINUITY_MATCH_RATIO,
+): ContinuityTarget[] {
+  const out: ContinuityTarget[] = [];
+  const cabe = (c: number) => !out.some((t) => sameContinuity(t.continuity, c, ratio));
+
+  for (const c of [...anclas].filter((x) => x > 0).sort((a, b) => a - b)) {
+    if (cabe(c)) out.push({ continuity: c, origen: "ancla" });
+  }
+  for (const c of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
+    if (cabe(c)) out.push({ continuity: c, origen: "relleno" });
+  }
+  return out.sort((a, b) => a.continuity - b.continuity);
+}
 
 /**
  * Formas válidas para un volumen: toda partición en repeticiones iguales cuya
@@ -243,6 +327,23 @@ export function validShapes(
  * reclaman la misma fila gana la más cercana y la otra se DESCARTA (se
  * devuelve para poder decirlo), porque meterla en una fila que no es la suya
  * es lo que desalinea.
+ *
+ * ── «Más cercana» es RELATIVO, no absoluto (2026-08-16) ─────────────────────
+ * El eje es multiplicativo (1/n) y su tolerancia también lo es desde el
+ * principio (`CONTINUITY_MATCH_RATIO`), pero esta función medía la distancia en
+ * ABSOLUTO — dos varas para el mismo eje dentro del mismo fichero. Deja de ser
+ * inofensivo en cuanto las filas dejan de estar espaciadas de forma regular,
+ * que es justo lo que pasa al anclarlas en sus peldaños:
+ *
+ *   filas 0,042 (ancla) y 0,083 (relleno), forma `16x100` = 0,0625.
+ *   absoluto → empate exacto (0,0208 a cada lado) y gana la primera del array,
+ *              o sea 0,042: un `16x100` en la fila de las 24 piezas.
+ *   relativo → 0,0208/0,0625 = 33% contra 0,0208/0,0833 = 25% → gana 0,083,
+ *              que es la fila a la que de verdad se parece (1/16 frente a 1/12).
+ *
+ * Con la medida absoluta, anclar filas podía meter una forma en una fila que no
+ * es la suya y romper la alineación entre columnas — el fallo exacto que esta
+ * función existe para evitar.
  */
 function assignShapesToTargets(
   shapes: MatrixCell[],
@@ -250,12 +351,17 @@ function assignShapesToTargets(
 ): { byTarget: Map<number, MatrixCell>; descartadas: MatrixCell[] } {
   const byTarget = new Map<number, MatrixCell>();
   const descartadas: MatrixCell[] = [];
+  /** Distancia en la escala del eje: relativa, como `sameContinuity`. */
+  const distancia = (a: number, b: number) => {
+    const escala = Math.max(Math.abs(a), Math.abs(b));
+    return escala === 0 ? 0 : Math.abs(a - b) / escala;
+  };
 
   for (const shape of shapes) {
     let mejor = 0;
     let mejorGap = Infinity;
     targets.forEach((t, i) => {
-      const gap = Math.abs(shape.continuity - t);
+      const gap = distancia(shape.continuity, t);
       if (gap < mejorGap) {
         mejorGap = gap;
         mejor = i;
@@ -268,7 +374,7 @@ function assignShapesToTargets(
       continue;
     }
     // Dos formas para la misma fila: se queda la que de verdad es de ahí.
-    if (mejorGap < Math.abs(actual.continuity - targets[mejor]!)) {
+    if (mejorGap < distancia(actual.continuity, targets[mejor]!)) {
       byTarget.set(mejor, shape);
       descartadas.push(actual);
     } else {
@@ -346,6 +452,17 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     avisos.push(
       `${rows.length} filas de ${targets.length} continuidades pedidas: el resto no aporta una forma distinta. ` +
         `El número de filas lo dicta la geometría, no la convención de 10.`,
+    );
+  }
+  if (rows.length > NIVELES) {
+    // Su convención son 10 («pueden ser menos, habitualmente lo serán»). Anclar
+    // el eje en sus peldaños puede pasarse por arriba cuando su escalera trae
+    // muchas formas distintas: no se recorta —recortar significaría borrar una
+    // fila suya— pero se dice.
+    avisos.push(
+      `${rows.length} filas, más que las ${NIVELES} de su convención: el eje va anclado en las continuidades de ` +
+        `sus propios peldaños y esta celda trae muchas formas distintas. No se recorta (recortar sería borrar una ` +
+        `fila suya), se declara.`,
     );
   }
 
@@ -654,12 +771,43 @@ export interface StepVolume {
    */
   ratio: number;
   /**
-   * Lo que hay que decir de esta columna. Dos cosas distintas caben aquí: que
+   * Lo que hay que decir de esta columna. Tres cosas distintas caben aquí: que
    * el escalón configurado se sale de la horquilla con evidencia
-   * (`avisoDeEscalon`), y que el volumen elegido no ha podido dar lo que se
-   * pedía (`STEP_TOLERANCE`). Vacío = nada que declarar.
+   * (`avisoDeEscalon`), que el volumen elegido no ha podido dar lo que se pedía
+   * (`STEP_TOLERANCE`), y que el eje se ha parado en el techo del nivel
+   * (`AVISO_TECHO_NIVEL`). Vacío = nada que declarar.
    */
   avisos: string[];
+  /**
+   * true en la ÚLTIMA columna cuando el eje se ha detenido por el techo del
+   * nivel. Es un booleano y no solo un texto a propósito: una pantalla o un
+   * test que quiera saber si la columna se paró no debería tener que buscar una
+   * subcadena en castellano.
+   */
+  topeDeNivel?: boolean;
+}
+
+/**
+ * Prefijo del aviso de techo. Tiene código propio porque no es la misma clase
+ * de cosa que los otros dos: los otros hablan del PARÁMETRO, éste dice que la
+ * celda se ha quedado sin recorrido y que el paso siguiente es cambiar de
+ * nivel.
+ */
+export const AVISO_TECHO_NIVEL = "techo de nivel:";
+
+/**
+ * EL TECHO DEL EJE DE VOLUMEN, con de dónde sale — o con por qué no lo hay.
+ *
+ * Tres estados y ninguno ambiguo, que es lo que este repositorio paga caro
+ * cuando se confunden: `undefined` (nadie ha mirado) ≠ `{valor:null}` (se ha
+ * mirado y no hay, con el motivo) ≠ `{valor:N}` (hay techo). «Sin comprobar»
+ * no es «sin techo», igual que sin comprobar no es «bien».
+ */
+export interface VolumeCeiling {
+  /** El techo en la unidad de la celda, o `null` si se buscó y no hay. */
+  valor: number | null;
+  /** De dónde sale el número — o por qué falta. Nunca vacío. */
+  procedencia: string;
 }
 
 /**
@@ -678,6 +826,26 @@ export interface VolumeAxisSpec {
    * el ratio sale de `stepRatioForLevel`.
    */
   table?: StepRatioByLevel;
+  /**
+   * TECHO del eje: hasta dónde puede subir la dosis DENTRO de este nivel.
+   *
+   * Doctrina suya, dicha dos veces: «genera una rejilla sabiendo volúmenes
+   * máximos y tiempos máximos que puede estar cada nivel» y «el nivel fija el
+   * volumen absoluto y el techo, no la tasa». Encaja con lo que la literatura
+   * sostiene: el PORCENTAJE de subida no se separa por nivel (ver
+   * `STEP_RATIO_BY_LEVEL`), pero el volumen absoluto sí — y sin techo la
+   * columna de un N5 trepa indefinidamente hasta cruzarse con la de N7 sin que
+   * nadie lo diga.
+   *
+   * El número NO se inventa aquí ni se calcula: se MIDE en el catálogo (la
+   * misma celda en el nivel siguiente) y lo pasa quien tiene base de datos —
+   * `app/(app)/library/cell-matrix-actions.ts`. Este módulo es puro.
+   *
+   * Cuando el siguiente escalón cruzaría el techo, la columna **no se genera**
+   * (o se recorta al techo si éste cae dentro de la banda de búsqueda) y se
+   * dice, porque lo que toca ahí no es estirar la columna: es SUBIR DE NIVEL.
+   */
+  ceiling?: VolumeCeiling | null;
 }
 
 /**
@@ -738,6 +906,14 @@ export function volumeSteps(
   const columnas = Math.max(0, Math.trunc(eje.columns));
   const steps = new Array<number>(columnas).fill(ratio);
 
+  // EL TECHO, ya cuantizado. `undefined` = nadie ha mirado; `{valor:null}` = se
+  // miró y no hay. Los dos casos dejan el eje sin tope, pero el motivo se dice
+  // aguas arriba (`construirMatrizCelda`) y no se confunden.
+  const techo =
+    eje.ceiling && typeof eje.ceiling.valor === "number" && eje.ceiling.valor > 0
+      ? { q: Math.floor(eje.ceiling.valor / quantum) * quantum, ...eje.ceiling }
+      : null;
+
   const out: StepVolume[] = [
     {
       volume: base,
@@ -751,10 +927,43 @@ export function volumeSteps(
   ];
   let acumulado = base;
 
+  /** Para el eje aquí y dilo en la última columna que sí existe. */
+  const pararEnElTecho = (motivo: string) => {
+    const ultima = out[out.length - 1]!;
+    ultima.topeDeNivel = true;
+    ultima.avisos = [
+      ...ultima.avisos,
+      `${AVISO_TECHO_NIVEL} el eje de volumen se detiene en ${ultima.volume} porque el techo de N${eje.levelN} es ` +
+        `${techo!.valor} (${techo!.procedencia}). ${motivo} Lo que toca a partir de aquí no es estirar la columna: ` +
+        `es SUBIR DE NIVEL — más dosis con la misma celda ya es la celda del nivel siguiente.`,
+    ];
+  };
+
   for (const step of steps) {
     const ideal = acumulado * (1 + step);
     const lo = Math.ceil((acumulado * (1 + step * STEP_BAND[0])) / quantum) * quantum;
-    const hi = Math.floor((acumulado * (1 + step * STEP_BAND[1])) / quantum) * quantum;
+    let hi = Math.floor((acumulado * (1 + step * STEP_BAND[1])) / quantum) * quantum;
+
+    if (techo !== null) {
+      if (acumulado >= techo.q) {
+        pararEnElTecho(`La columna base ya está en el techo o por encima.`);
+        break;
+      }
+      if (lo > techo.q) {
+        // Ni el escalón MÁS PEQUEÑO de la banda cabe por debajo del techo: la
+        // columna no se genera. Recortarla al techo daría un escalón por debajo
+        // de la mitad del pedido, que es donde el propio `STEP_BAND` dice que
+        // deja de distinguirse del anterior.
+        pararEnElTecho(
+          `El escalón más corto de la banda (${lo}) ya lo cruzaría, así que esa columna no se genera.`,
+        );
+        break;
+      }
+      // El techo cae DENTRO de la banda: se recorta la búsqueda, no se salta la
+      // columna. Ese último escalón es más pequeño de lo pedido y `STEP_TOLERANCE`
+      // ya lo dirá por su cuenta.
+      hi = Math.min(hi, techo.q);
+    }
 
     // Continuidades de la columna ANTERIOR: es contra ellas contra las que hay
     // que alinearse.

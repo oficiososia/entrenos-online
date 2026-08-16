@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
   COLUMNAS_POR_DEFECTO,
   casillasFueraDelVocabulario,
+  celdaEnPuerto,
   construirMatrizCelda,
   estructuraDePeldano,
   granoDePieza,
   ubicarSemilla,
+  unidadDeCelda,
   vocabularioDeCelda,
   type PeldanoDeCelda,
 } from "@/lib/library/matriz-celda";
+import { continuousCapFor } from "@/lib/ai/rung-generator";
+import { AVISO_TECHO_NIVEL, sameContinuity } from "@/lib/workouts/cell-matrix";
+import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure } from "@/lib/workouts/structure";
 
@@ -71,10 +76,37 @@ describe("vocabularioDeCelda", () => {
     expect(v.peldanosTotales).toBe(3);
   });
 
-  it("no inventa vocabulario cuando la celda no es de distancia", () => {
-    const v = vocabularioDeCelda([peldano(1, "4x8'Z4 r=2'")], "ciclismo", "Z4");
-    expect(v.piezas).toEqual([]);
-    expect(v.peldanosLeidos).toBe(0);
+  it("lee la pieza en la UNIDAD que se le pasa, no siempre en metros", () => {
+    // El agujero del ciclismo: pidiéndole metros a una celda de tiempo no lee
+    // nada —correcto, no hay metros— y ANTES no había forma de pedirle otra cosa.
+    const enMetros = vocabularioDeCelda([peldano(1, "4x8'Z4 r=2'")], "ciclismo", "Z4", "m");
+    expect(enMetros.piezas).toEqual([]);
+    expect(enMetros.peldanosLeidos).toBe(0);
+
+    const enSegundos = vocabularioDeCelda([peldano(1, "4x8'Z4 r=2'")], "ciclismo", "Z4", "s");
+    expect(enSegundos.piezas).toEqual([480]);
+    expect(enSegundos.peldanosLeidos).toBe(1);
+  });
+
+  it("`unidadDeCelda` da la unidad SIN base de datos: la usa la server action", () => {
+    // La server action tiene que elegir entre `zone_volume_meters` y
+    // `zone_volume_seconds` del bloque vecino, y el block 5 tiene las DOS
+    // pobladas (13.000 m y 3.000 s): equivocarse no da error, da un techo de
+    // 3.360 sobre un eje en metros. La regla es una y vive aquí.
+    expect(unidadDeCelda(peldano(1, "4x8'Z4 r=2'"), "ciclismo", "Z4")).toBe("s");
+    expect(unidadDeCelda(peldano(2, SERIE_SIMPLE), "natacion", "Z4")).toBe("m");
+    expect(unidadDeCelda(peldano(3, "esto no es notación"), "carrera", "Z3")).toBeNull();
+  });
+
+  it("sus `1'` y `2'` de bici dan un vocabulario de 60 y 120 segundos", () => {
+    const v = vocabularioDeCelda(
+      [peldano(1261, "16x1' PZ4 en llano. R':1'PZ1"), peldano(1349, "15x2' PZ4 en llano. R':2'PZ1")],
+      "ciclismo",
+      "Z4",
+      "s",
+    );
+    expect(v.piezas).toEqual([60, 120]);
+    expect(v.peldanosLeidos).toBe(2);
   });
 });
 
@@ -170,15 +202,29 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
     if (!matriz.medible) throw new Error("debería ser medible");
     const p = matriz.parametros;
     expect(p.minPiece.valor).toBe(50); // la pieza más corta que él escribe
-    expect(p.maxPiece.valor).toBe(400); // el tramo más largo que él escribe
     expect(p.quantum.valor).toBe(50); // MCD de 50,100,200,300,400
     expect(p.maxReps.valor).toBe(29);
     expect(p.escalon.valor).toBeCloseTo(0.1, 6);
+    // EL TECHO DE PIEZA ES EL DOCTRINAL, no su máximo (cambio 2026-08-16). Aquí
+    // él escribe hasta 400 m, y `umbral-natacion-z4.md` §4 permite hasta 800: la
+    // matriz podía ofrecer el doble de recorrido y se quedaba en lo ya escrito.
+    expect(p.maxPiece.valor).toBe(800);
+    expect(Math.max(...matriz.vocabulario)).toBe(400);
+    expect(p.maxPiece.procedencia).toContain("umbral-natacion-z4.md");
     // Ninguna procedencia puede estar vacía: un número sin procedencia es un
     // número inventado con buena letra.
     for (const v of Object.values(p)) {
       expect(v.procedencia.length).toBeGreaterThan(10);
     }
+  });
+
+  it("el escalón cita LAS DOS fuentes en conflicto y no elige por él", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const proc = matriz.parametros.escalon.procedencia;
+    expect(proc).toContain("Frandsen"); // la literatura, por SESIÓN
+    expect(proc).toContain("LADDER_DOCTRINE.volumeStepRatio"); // su práctica
+    expect(proc).toContain("+10%");
+    expect(proc).toContain("+20%");
   });
 
   it("el escalón sale del NIVEL y viaja en cada columna", () => {
@@ -224,10 +270,39 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
 
   it("SU entreno cabe en la matriz construida para él", () => {
     if (!matriz.medible) throw new Error("debería ser medible");
-    expect(matriz.semillaEnLaMatriz).toEqual({ fila: 2, col: 1 });
-    const casilla =
-      matriz.esqueleto.rows[1]!.cells[0]!;
+    // La FILA se deriva del motor, no se cablea: al anclar el eje en sus
+    // peldaños la rejilla gana filas por debajo y el 7x200 se corre hacia abajo.
+    // Lo que se comprueba es lo que importa — que la casilla señalada ES la
+    // suya, no en qué número de fila cayó.
+    expect(matriz.semillaEnLaMatriz).not.toBeNull();
+    const { fila, col } = matriz.semillaEnLaMatriz!;
+    const casilla = matriz.esqueleto.rows[fila - 1]!.cells[col - 1]!;
     expect(`${casilla.reps}x${casilla.piece}`).toBe("7x200");
+    expect(col).toBe(1);
+  });
+
+  it("el eje de filas contiene TODOS sus peldaños medibles", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.medibles).toBe(CELDA_Z4.length);
+    expect(matriz.contencion.conFila).toBe(CELDA_Z4.length);
+    expect(matriz.contencion.sinFila).toEqual([]);
+  });
+
+  it("ofrece filas MÁS continuas que su máximo, marcadas como pieza nueva", () => {
+    // La otra mitad del arreglo del techo: con el tope doctrinal en 800 m la
+    // rejilla propone tramos por encima de los 400 que él escribe. No se
+    // recortan — se marcan, que es información de novedad y no un reproche.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const suMaximo = Math.max(...matriz.vocabulario);
+    const porEncima = matriz.esqueleto.rows.flatMap((r, i) =>
+      r.cells.map((c, j) => (c && c.piece > suMaximo ? { c, fila: i + 1, col: j + 1 } : null)),
+    ).filter((x) => x !== null);
+    expect(porEncima.length).toBeGreaterThan(0);
+    const marcadas = new Set(matriz.casillasFueraDeVocabulario.map((c) => `${c.fila}:${c.col}`));
+    for (const p of porEncima) {
+      expect(p!.c.piece).toBeLessThanOrEqual(800);
+      expect(marcadas.has(`${p!.fila}:${p!.col}`)).toBe(true);
+    }
   });
 });
 
@@ -334,13 +409,17 @@ describe("construirMatrizCelda — el piso de descanso corre en la RUTA VIVA (20
 });
 
 describe("construirMatrizCelda — lo que NO se puede medir se declara", () => {
-  it("celda de tiempo: no medible, con el motivo, y sin inventar piezas", () => {
+  it("una celda de TIEMPO ya no se declara ilegible (era el agujero de la bici)", () => {
+    // Este test decía lo contrario hasta el 2026-08-16: `4x8'Z4 r=2'` salía «no
+    // medible» porque `vocabularioDeCelda` solo sabía leer metros. No faltaban
+    // datos —`measureHardness` mide ese mismo entreno— faltaba construcción.
     const p = [peldano(1, "4x8'Z4 r=2'")];
     const m = construirMatrizCelda({ disciplina: "ciclismo", zona: "Z4", nivel: 5, semilla: p[0]!, peldanos: p });
-    expect(m.medible).toBe(false);
-    if (m.medible) return;
-    expect(m.motivo).toContain("vocabulario de piezas");
-    expect(m.motivo).toContain("NO se inventan");
+    expect(m.medible).toBe(true);
+    if (!m.medible) return;
+    expect(m.semilla.unidad).toBe("s");
+    expect(m.semilla.volumen).toBe(1920); // 4 × 8'
+    expect(m.vocabulario).toEqual([480]);
   });
 
   it("peldaño sin estructura ni texto parseable: no medible", () => {
@@ -362,6 +441,301 @@ describe("construirMatrizCelda — lo que NO se puede medir se declara", () => {
     if (!m.medible) throw new Error("debería ser medible");
     expect(m.peldanosLeidos).toBe(1);
     expect(m.avisos.some((a) => a.includes("Un solo peldaño legible"))).toBe(true);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* DEFECTO 1 — el eje de FILAS estaba truncado por abajo                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su celda REAL de carrera·Z3·desarrollo_activar·N5 (`workout_blocks` 5), los
+ * diez peldaños tal como están en la base. Todos son 13.000 m en zona: lo que
+ * progresa es la FORMA, que es exactamente para lo que sirve el eje de filas.
+ *
+ * Medido el 2026-08-16 con la rejilla por defecto: **6 de 10 tenían fila** y la
+ * semilla (`26x500`, continuidad 0,038) no era una de ellas — la matriz de esta
+ * celda no contenía el entreno del que nacía.
+ */
+const CELDA_CARRERA_Z3: PeldanoDeCelda[] = [
+  peldano(3440, `26x500Z3 r=15"Z1`),
+  peldano(3441, `18x700Z3 r=20"Z1 +400Z3`),
+  peldano(3442, `13x1000Z3 r=30"Z1`),
+  peldano(3443, `10x1300Z3 r=35"Z1`),
+  peldano(3444, `8x1500Z3 r=35"Z1 +1000Z3`),
+  peldano(3445, `6x2000Z3 r=40"Z1 +1000Z3`),
+  peldano(3446, `4x3000Z3 r=50"Z1 +1000Z3`),
+  peldano(3447, `7000+6000Z3 r=1'30"Z1`),
+  peldano(3448, `8000+5000Z3 r=1'Z1`),
+  peldano(1840, `13000Z3`),
+];
+
+describe("carrera·Z3·N5 (block 5) — los DIEZ peldaños tienen fila", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "carrera",
+    zona: "Z3",
+    nivel: 5,
+    semilla: CELDA_CARRERA_Z3[0]!, // el 26x500, el que se quedaba fuera
+    peldanos: CELDA_CARRERA_Z3,
+  });
+
+  it("la celda se mide entera: 13.000 m en zona en los diez", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.semilla.volumen).toBe(13000);
+    expect(matriz.semilla.unidad).toBe("m");
+    expect(matriz.semilla.continuidad).toBeCloseTo(1 / 26, 4);
+    expect(matriz.peldanosLeidos).toBe(10);
+  });
+
+  it("CADA peldaño suyo encuentra fila — 10 de 10, era 6", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.medibles).toBe(10);
+    expect(matriz.contencion.conFila).toBe(10);
+    expect(matriz.contencion.sinFila).toEqual([]);
+    // Y cada uno se puede UBICAR en la columna base, que es donde está su volumen.
+    for (const p of CELDA_CARRERA_Z3) {
+      const st = estructuraDePeldano(p, "carrera")!;
+      const m = measureHardness(st, { targetZone: "Z3" });
+      expect(ubicarSemilla(matriz.esqueleto, m.shapeContinuity)).not.toBeNull();
+    }
+  });
+
+  it("`semillaEnLaMatriz` deja de ser null para el 26x500", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.semillaEnLaMatriz).not.toBeNull();
+    const { fila, col } = matriz.semillaEnLaMatriz!;
+    const casilla = matriz.esqueleto.rows[fila - 1]!.cells[col - 1]!;
+    expect(`${casilla.reps}x${casilla.piece}`).toBe("26x500");
+    expect(matriz.avisos.some((a) => a.includes("no lo contiene"))).toBe(false);
+  });
+
+  it("las filas NO son la rejilla por defecto: son las suyas", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const filas = matriz.esqueleto.rows.map((r) => r.targetContinuity);
+    // Su 0,038 y su 0,053 no existen en `DEFAULT_CONTINUITY_TARGETS` (que
+    // empieza en 1/12 = 0,083): son anclas suyas.
+    expect(filas.some((f) => sameContinuity(f, 1 / 26))).toBe(true);
+    expect(filas.some((f) => sameContinuity(f, 1 / 19))).toBe(true);
+    expect(matriz.parametros.filas.procedencia).toContain("ANCLADAS");
+  });
+
+  it("las formas NUEVAS del relleno siguen ahí y solo van MARCADAS", () => {
+    // La variedad es el objetivo del catálogo: anclar no debe sesgar la rejilla
+    // hacia sus formas. Se comprueba que sigue habiendo casillas que él no
+    // escribe, que están marcadas, y que NO se han quitado.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.casillasFueraDeVocabulario.length).toBeGreaterThan(0);
+    for (const c of matriz.casillasFueraDeVocabulario) {
+      const casilla = matriz.esqueleto.rows[c.fila - 1]!.cells[c.col - 1];
+      expect(casilla).not.toBeNull();
+      expect(matriz.vocabulario).not.toContain(casilla!.piece);
+    }
+  });
+
+  it("carrera·Z3 no tiene tope doctrinal, y eso se DICE en vez de fingirlo", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(continuousCapFor("carrera", "Z3", "m")).toBeNull();
+    expect(matriz.parametros.maxPiece.valor).toBe(13000); // su 13000 continuo
+    expect(matriz.parametros.maxPiece.procedencia).toContain("NO MEDIDO");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* DEFECTO 2 — el CICLISMO entero era ilegible                                 */
+/* -------------------------------------------------------------------------- */
+
+/** Su celda REAL de ciclismo·Z4·mantenimiento·N10 (`workout_blocks` 22). */
+const CELDA_BICI_Z4: PeldanoDeCelda[] = [
+  peldano(1261, "16x1' PZ4 en llano. R':1'PZ1"),
+  peldano(1269, "17x1' PZ4 en llano. R':1'PZ1"),
+  peldano(1279, "18x1' PZ4 en llano. R':1'PZ1"),
+  peldano(1289, "19x1' PZ4 en llano. R':1'PZ1"),
+  peldano(1299, "20x1' PZ4 en llano. R':1'PZ1"),
+  peldano(1309, "11x2' PZ4 en llano. R':2'PZ1"),
+  peldano(1319, "12x2' PZ4 en llano. R':2'PZ1"),
+  peldano(1329, "13x2' PZ4 en llano. R':2'PZ1"),
+  peldano(1339, "14x2' PZ4 en llano. R':2'PZ1"),
+  peldano(1349, "15x2' PZ4 en llano. R':2'PZ1"),
+];
+
+describe("ciclismo·Z4 (block 22) — la celda de TIEMPO ya es legible", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "ciclismo",
+    zona: "Z4",
+    nivel: 10,
+    semilla: CELDA_BICI_Z4[0]!, // el 16x1'
+    peldanos: CELDA_BICI_Z4,
+    columnas: 4,
+  });
+
+  it("es MEDIBLE — salía «ninguno de sus 10 peldaños deja leer»", () => {
+    expect(matriz.medible).toBe(true);
+    if (!matriz.medible) return;
+    expect(matriz.peldanosLeidos).toBe(10);
+    expect(matriz.semilla.unidad).toBe("s");
+    expect(matriz.semilla.volumen).toBe(960); // 16 × 1'
+  });
+
+  it("el grano sale del MCD de sus piezas: 60 s, sin cuadrícula de piscina", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.vocabulario).toEqual([60, 120]);
+    expect(matriz.parametros.quantum.valor).toBe(60);
+    expect(matriz.parametros.quantum.procedencia).toContain("máximo común divisor");
+    expect(matriz.parametros.quantum.procedencia).toContain("cuadrícula física");
+    expect(matriz.parametros.minPiece.valor).toBe(60);
+  });
+
+  it("las columnas van en SEGUNDOS y su 16x1' está dentro", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.esqueleto.volumes[0]).toBe(960);
+    for (const v of matriz.esqueleto.volumes) expect(v % 60).toBe(0);
+    expect(matriz.semillaEnLaMatriz).not.toBeNull();
+    const { fila, col } = matriz.semillaEnLaMatriz!;
+    const casilla = matriz.esqueleto.rows[fila - 1]!.cells[col - 1]!;
+    expect(`${casilla.reps}x${casilla.piece}`).toBe("16x60");
+  });
+
+  it("el techo de pieza es el DOCTRINAL de bici·Z4 en llano (2 minutos)", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(continuousCapFor("ciclismo", "Z4", "s")?.cap).toBe(120);
+    expect(matriz.parametros.maxPiece.valor).toBe(120);
+    for (const row of matriz.esqueleto.rows) {
+      for (const c of row.cells) if (c) expect(c.piece).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("NADA del piso de descanso de natación se activa en bici", () => {
+    // `salidasBajoPiso` es de natación (`pisoDescansoDeCelda` devuelve null para
+    // el resto). Si alguna vez se activara aquí, avisaría de un piso que nadie
+    // ha medido para el ciclismo — inventarlo es lo que la nota de
+    // `ZONE_REST_FLOOR_S` prohíbe expresamente.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    for (const a of matriz.avisos) {
+      expect(a).not.toContain("piso");
+      expect(a).not.toContain("salida");
+      expect(a).not.toContain("sin comprobar");
+    }
+  });
+
+  it("el contexto de PUERTO cambia el tope, y sale de sus propias palabras", () => {
+    // Bici Z4 tiene dos topes («60' en puerto / 2' en llano — el contexto
+    // manda»). El parser pierde el modificador de `6x8' PZ4, subiendo puerto`
+    // (va tras una coma), así que el contexto se lee también del texto suyo.
+    expect(celdaEnPuerto(CELDA_BICI_Z4, "ciclismo")).toBe(false);
+    const enPuerto = [peldano(1262, "6x8' PZ4, subiendo puerto")];
+    expect(celdaEnPuerto(enPuerto, "ciclismo")).toBe(true);
+    expect(continuousCapFor("ciclismo", "Z4", "s", true)?.cap).toBe(3600);
+
+    const m = construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: enPuerto[0]!,
+      peldanos: enPuerto,
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.parametros.maxPiece.valor).toBe(3600);
+    expect(m.parametros.maxPiece.procedencia).toContain("PUERTO");
+    // Y NO se le acusa de pasarse de un tope que en puerto no le aplica.
+    expect(m.avisos.some((a) => a.includes("pasa del tope doctrinal"))).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL TECHO DEL EJE DE VOLUMEN: el nivel fija el máximo                        */
+/* -------------------------------------------------------------------------- */
+
+describe("construirMatrizCelda — el techo del nivel para las columnas", () => {
+  /** Medido: la misma celda en N6 es `workout_blocks` 6 con 15.000 m en zona. */
+  const TECHO_N6 = {
+    valor: 15000,
+    procedencia: "volumen en zona de ESTA MISMA celda en N6 (workout_blocks 6, `zone_volume_meters` = 15000 m)",
+  };
+
+  const conTecho = construirMatrizCelda({
+    disciplina: "carrera",
+    zona: "Z3",
+    nivel: 5,
+    semilla: CELDA_CARRERA_Z3[0]!,
+    peldanos: CELDA_CARRERA_Z3,
+    columnas: 4,
+    techoVolumen: TECHO_N6,
+  });
+
+  it("ninguna columna pasa de los 15.000 del N6", () => {
+    if (!conTecho.medible) throw new Error("debería ser medible");
+    for (const v of conTecho.esqueleto.volumes) expect(v).toBeLessThanOrEqual(15000);
+    expect(conTecho.parametros.techoVolumen.valor).toBe(15000);
+    expect(conTecho.parametros.techoVolumen.procedencia).toContain("N6");
+  });
+
+  it("y sin techo llegarían más lejos: el parámetro está HACIENDO algo", () => {
+    const sinTecho = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z3",
+      nivel: 5,
+      semilla: CELDA_CARRERA_Z3[0]!,
+      peldanos: CELDA_CARRERA_Z3,
+      columnas: 4,
+    });
+    if (!sinTecho.medible || !conTecho.medible) throw new Error("deberían ser medibles");
+    expect(sinTecho.esqueleto.volumes.at(-1)!).toBeGreaterThan(15000);
+    expect(conTecho.esqueleto.volumes.length).toBeLessThan(sinTecho.esqueleto.volumes.length);
+  });
+
+  it("el aviso dice el techo, su procedencia y que lo que toca es SUBIR DE NIVEL", () => {
+    if (!conTecho.medible) throw new Error("debería ser medible");
+    const aviso = conTecho.avisos.find((a) => a.startsWith(AVISO_TECHO_NIVEL));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("15000");
+    expect(aviso).toContain("workout_blocks 6");
+    expect(aviso).toContain("SUBIR DE NIVEL");
+  });
+
+  it("una celda corta NO lo toca — la condición puede ser falsa", () => {
+    const corta = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z3",
+      nivel: 5,
+      semilla: CELDA_CARRERA_Z3[0]!,
+      peldanos: CELDA_CARRERA_Z3,
+      columnas: 1,
+      techoVolumen: TECHO_N6,
+    });
+    if (!corta.medible) throw new Error("debería ser medible");
+    expect(corta.avisos.some((a) => a.startsWith(AVISO_TECHO_NIVEL))).toBe(false);
+    expect(corta.esqueleto.volumes).toHaveLength(2);
+  });
+
+  it("sin vecino de nivel se DECLARA, con el motivo, y no se inventa techo", () => {
+    const sinVecino = construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: CELDA_BICI_Z4[0]!,
+      peldanos: CELDA_BICI_Z4,
+      columnas: 3,
+      techoVolumen: { valor: null, procedencia: "N10 es el nivel más alto del catálogo" },
+    });
+    if (!sinVecino.medible) throw new Error("debería ser medible");
+    expect(sinVecino.parametros.techoVolumen.valor).toBeNull();
+    expect(sinVecino.avisos.some((a) => a.includes("no tiene techo MEDIDO"))).toBe(true);
+    expect(sinVecino.avisos.some((a) => a.includes("N10 es el nivel más alto"))).toBe(true);
+    expect(sinVecino.esqueleto.volumes.length).toBe(4); // sube igual
+  });
+
+  it("«nadie lo ha buscado» NO es lo mismo que «no lo tiene»", () => {
+    const sinPreguntar = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z3",
+      nivel: 5,
+      semilla: CELDA_CARRERA_Z3[0]!,
+      peldanos: CELDA_CARRERA_Z3,
+    });
+    if (!sinPreguntar.medible) throw new Error("debería ser medible");
+    expect(sinPreguntar.avisos.some((a) => a.includes("nadie lo ha buscado"))).toBe(true);
+    expect(sinPreguntar.avisos.some((a) => a.includes("no tiene techo MEDIDO"))).toBe(false);
+    expect(sinPreguntar.parametros.techoVolumen.procedencia).toContain("nadie ha buscado");
   });
 });
 
