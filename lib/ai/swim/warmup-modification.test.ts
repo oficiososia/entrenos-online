@@ -1,0 +1,837 @@
+import { describe, it, expect } from "vitest";
+
+import {
+  construirPromptModificar,
+  diffPorTramos,
+  indiceDeContinuidad,
+  mencionaPoyete,
+  modificarCalentamiento,
+  repeticionesDelTexto,
+  totalMetrosConFuente,
+  verificarInstruccion,
+  zonaPicoDeTramos,
+  type ModificarParams,
+  type SalidaDelModeloModificar,
+} from "@/lib/ai/swim/warmup-modification";
+import type { LecturaCalentamiento } from "@/lib/ai/swim/warmup-understanding";
+
+const fakeSupabase = {} as never;
+
+/* ========================================================================== */
+/* Sus piezas reales                                                          */
+/* ========================================================================== */
+
+/**
+ * Su escalera TAL Y COMO LA GUARDÓ LA IMPORTACIÓN: el `2x400/10"` llegó sin su
+ * contenido, que el segmentador mandó al bloque principal.
+ */
+const ESCALERA =
+  '8x50/10" 1 Z1 - 1 25M25Z1 · 4x100/10". 75Z1-25DESC · 4x200/15" 50Z2-150Z1. saltando estimulo · 2x400/10"';
+
+/** La misma escalera CON el cuerpo que le falta (`100Z1 - 100 prog Z3`). */
+const ESCALERA_COMPLETA =
+  '8x50/10" 1 Z1 - 1 25M25Z1 · 4x100/10". 75Z1-25DESC · 4x200/15" 50Z2-150Z1. saltando estimulo · 2x400/10" 100Z1 - 100 prog Z3';
+
+const LECTURA_ESCALERA: LecturaCalentamiento = {
+  tramos: [
+    {
+      textoOriginal: '8x50/10" 1 Z1 - 1 25M25Z1',
+      papel: "entrada",
+      metros: 400,
+      segundos: null,
+      zona: "Z1",
+      material: [],
+      estilos: ["M"],
+      focoTecnico: null,
+    },
+    {
+      textoOriginal: '4x100/10". 75Z1-25DESC',
+      papel: "entrada",
+      metros: 400,
+      segundos: null,
+      zona: "Z1",
+      material: [],
+      estilos: [],
+      focoTecnico: null,
+    },
+    {
+      textoOriginal: '4x200/15" 50Z2-150Z1. saltando estimulo',
+      papel: "aproximacion",
+      metros: 800,
+      segundos: null,
+      zona: "Z2",
+      material: [],
+      estilos: [],
+      focoTecnico: null,
+    },
+    {
+      textoOriginal: '2x400/10"',
+      papel: "sin_declarar",
+      metros: 800,
+      segundos: null,
+      zona: null,
+      material: [],
+      estilos: [],
+      focoTecnico: null,
+    },
+  ],
+  totalMetrosDeclarado: 2400,
+  nActivaciones: 0,
+  esEscaleraDeLongitud: true,
+  focoTecnicoDominante: "rodaje largo",
+  notaDeFrontera: null,
+  lecturaGlobal: "Escalera de longitud de 2.400 m.",
+};
+
+/**
+ * La lectura BUENA: el último tramo trae su cuerpo, y con él la activación en
+ * Z3 que la pieza amputada no tenía.
+ */
+const LECTURA_ESCALERA_COMPLETA: LecturaCalentamiento = {
+  ...LECTURA_ESCALERA,
+  tramos: [
+    ...LECTURA_ESCALERA.tramos.slice(0, 3),
+    {
+      textoOriginal: '2x400/10" 100Z1 - 100 prog Z3',
+      papel: "activacion",
+      metros: 800,
+      segundos: null,
+      zona: "Z3",
+      material: [],
+      estilos: [],
+      focoTecnico: null,
+    },
+  ],
+  nActivaciones: 1,
+};
+
+const POYETE = '2x500 vr · 8x50 ps 500 20tec 100 prog 200 tec · 2x100 salida y viraje tope';
+
+const LECTURA_POYETE: LecturaCalentamiento = {
+  tramos: [
+    {
+      textoOriginal: "2x500 vr",
+      papel: "entrada",
+      metros: 1000,
+      segundos: null,
+      zona: null,
+      material: [],
+      estilos: [],
+      focoTecnico: null,
+    },
+    {
+      textoOriginal: "8x50 ps 500 20tec 100 prog 200 tec",
+      papel: "tecnica",
+      metros: 400,
+      segundos: null,
+      zona: null,
+      material: ["PS"],
+      estilos: [],
+      focoTecnico: "técnica",
+    },
+    {
+      textoOriginal: "2x100 salida y viraje tope",
+      papel: "activacion",
+      metros: 200,
+      segundos: null,
+      zona: null,
+      material: [],
+      estilos: [],
+      focoTecnico: "salidas y virajes",
+    },
+  ],
+  totalMetrosDeclarado: 1600,
+  nActivaciones: 1,
+  esEscaleraDeLongitud: false,
+  focoTecnicoDominante: "salidas y virajes",
+  notaDeFrontera: null,
+  lecturaGlobal: "Calentamiento de 1.600 m que remata con salidas y virajes a tope.",
+};
+
+function params(over: Partial<ModificarParams> = {}): ModificarParams {
+  return {
+    textoCrudo: ESCALERA_COMPLETA,
+    lectura: LECTURA_ESCALERA_COMPLETA,
+    instruccion: { clave: "menos_tiempo" },
+    mainZone: "Z3",
+    mainVolumeM: 3000,
+    levelN: 5,
+    poolLengthM: 25,
+    ...over,
+  };
+}
+
+function modeloQueDevuelve(salida: SalidaDelModeloModificar) {
+  const prompts: string[] = [];
+  return {
+    prompts,
+    generate: async ({ prompt }: { system: string; prompt: string }) => {
+      prompts.push(prompt);
+      return salida;
+    },
+  };
+}
+
+const tramo = (
+  texto: string,
+  metros: number | null,
+  over: Partial<SalidaDelModeloModificar["tramos"][number]> = {},
+): SalidaDelModeloModificar["tramos"][number] => ({
+  texto,
+  papel: "entrada",
+  metros,
+  zona: "Z1",
+  procedeDe: null,
+  cambio: "anadido",
+  ...over,
+});
+
+/* ========================================================================== */
+
+describe("«menos tiempo»: el total tiene que HABER BAJADO, medido", () => {
+  it("baja de verdad ⇒ cumplida", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo('4x100/10". 75Z1-25DESC', 400, {
+          procedeDe: '4x100/10". 75Z1-25DESC',
+          cambio: "conservado",
+        }),
+        tramo('2x200/15" 50Z2-150Z1. saltando estimulo', 400, {
+          zona: "Z2",
+          papel: "aproximacion",
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "modificado",
+        }),
+        tramo('400/10" 100Z1 - 100 prog Z3', 400, {
+          zona: "Z3",
+          papel: "activacion",
+          procedeDe: '2x400/10" 100Z1 - 100 prog Z3',
+          cambio: "modificado",
+        }),
+      ],
+      resumenDelCambio: "Bajados el 4x200 a 2x200 y el 2x400 a un 400.",
+      loQueNoHeTocado: "La entrada y la activación en Z3, que la pide el principal.",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+
+    expect(out.totalAntes).toBe(2400);
+    expect(out.totalDespues).toBe(1600);
+    expect(out.verificacion.cumplida).toBe(true);
+    expect(out.verificacion.detalle).toMatch(/−800 m/);
+    // Nada duro en rojo: sigue habiendo activación para un principal de Z3.
+    expect(out.durasIntroducidas).toHaveLength(0);
+    expect(out.estado).toBe("aceptada");
+  });
+
+  it("NO baja ⇒ la verificación falla (la comprobación puede salir en rojo)", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        ...LECTURA_ESCALERA_COMPLETA.tramos.map((t) =>
+          tramo(t.textoOriginal, t.metros, {
+            papel: t.papel,
+            zona: t.zona,
+            procedeDe: t.textoOriginal,
+            cambio: "conservado",
+          }),
+        ),
+        tramo('4x100/10" Z1', 400),
+      ],
+      resumenDelCambio: "He añadido una serie.",
+      loQueNoHeTocado: "Todo.",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+
+    expect(out.totalDespues).toBe(2800);
+    expect(out.verificacion.cumplida).toBe(false);
+    expect(out.verificacion.detalle).toMatch(/no ha bajado/);
+    expect(out.estado).toBe("aceptada_con_reparos");
+  });
+});
+
+/**
+ * HALLAZGO, no fallo del agente — y es decisión SUYA, no del agente.
+ *
+ * Su escalera de los sábados, TAL Y COMO LA GUARDÓ LA IMPORTACIÓN, incumple su
+ * propia doctrina: el principal de esa sesión toca Z3 y la pieza no trae ni una
+ * serie que suba de Z2, así que `activacion_segun_zona` sale en rojo.
+ *
+ * Pero la pieza suya SÍ tenía activación: es el `100Z1 - 100 prog Z3` que le
+ * corresponde al `2x400/10"` y que el segmentador se llevó al bloque principal.
+ * O sea, **el aviso de doctrina no es sobre su calentamiento: es sobre la
+ * amputación**. Este test lo fija para que se vea, y para que quede claro que
+ * el agente no lo ha roto (sale como HEREDADO).
+ */
+describe("HALLAZGO: la amputación del segmentador hace que su propia pieza rompa su doctrina", () => {
+  const mismoTexto = (l: LecturaCalentamiento): SalidaDelModeloModificar => ({
+    tramos: l.tramos.map((t) =>
+      tramo(t.textoOriginal, t.metros, {
+        papel: t.papel,
+        zona: t.zona,
+        procedeDe: t.textoOriginal,
+        cambio: "conservado",
+      }),
+    ),
+    resumenDelCambio: "Sin cambios.",
+    loQueNoHeTocado: "Todo.",
+  });
+
+  it("amputada ⇒ activación en rojo, y HEREDADA (no la ha roto el agente)", async () => {
+    const { generate } = modeloQueDevuelve(mismoTexto(LECTURA_ESCALERA));
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({ textoCrudo: ESCALERA, lectura: LECTURA_ESCALERA, mainZone: "Z3" }),
+      { generate },
+    );
+    expect(out.estado).toBe("rechazada");
+    expect(out.durasHeredadas.join(" ")).toMatch(/Activación según la zona/i);
+    expect(out.durasIntroducidas).toHaveLength(0);
+  });
+
+  it("con su cuerpo devuelto ⇒ la misma pieza cumple", async () => {
+    const { generate } = modeloQueDevuelve(mismoTexto(LECTURA_ESCALERA_COMPLETA));
+    const out = await modificarCalentamiento(fakeSupabase, params({ mainZone: "Z3" }), {
+      generate,
+    });
+    expect(out.comprobaciones.find((c) => c.id === "activacion_segun_zona")!.estado).toBe("ok");
+    expect(out.estado).not.toBe("rechazada");
+  });
+});
+
+describe("«más continuo»: se mide el TROCEADO, no la palabra del modelo", () => {
+  it("8x50 + 4x100 pasan a nados largos ⇒ cumplida", () => {
+    const v = verificarInstruccion(
+      "mas_continuo",
+      null,
+      [
+        { texto: '8x50/10" 1 Z1', metros: 400 },
+        { texto: '4x100/10" Z1', metros: 400 },
+      ],
+      [
+        { texto: "400 Z1", metros: 400 },
+        { texto: '2x200/20" Z1', metros: 400 },
+      ],
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.medidaAntes).toBe("12 rep · 67 m/rep");
+    expect(v.medidaDespues).toBe("3 rep · 267 m/rep");
+  });
+
+  it("si trocea MÁS, la verificación lo dice", () => {
+    const v = verificarInstruccion(
+      "mas_continuo",
+      null,
+      [{ texto: '4x200/15" Z1', metros: 800 }],
+      [{ texto: '16x50/10" Z1', metros: 800 }],
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/no ha aflojado/);
+  });
+
+  it("cuenta las repeticiones anidadas (`3X 6x25`)", () => {
+    expect(repeticionesDelTexto('3X 6x25/10" PN tabla')).toBe(18);
+    expect(repeticionesDelTexto('8x50/10" 1 Z1 - 1 25M25Z1')).toBe(8);
+    expect(repeticionesDelTexto('800/20" AL PA Z1')).toBe(1);
+    expect(indiceDeContinuidad([{ texto: '8x50/10"', metros: 400 }])).toBe(50);
+  });
+});
+
+describe("«sin poyete»: la salida de PARED no es poyete", () => {
+  it("distingue las dos cosas", () => {
+    expect(mencionaPoyete("2x100 salida y viraje tope")).toBe(true);
+    expect(mencionaPoyete("20x25 c/45 1 15 tope con salida")).toBe(true);
+    expect(mencionaPoyete("2 salidas desde el poyete")).toBe(true);
+    // La de PARED se queda: se puede hacer en cualquier piscina.
+    expect(mencionaPoyete("aumentando 1 ondulatorio en cada salida de pared.")).toBe(false);
+    expect(mencionaPoyete('4x200/15" 50Z2-150Z1. saltando estimulo')).toBe(false);
+  });
+
+  it("sustituirlas por trabajo de pared ⇒ cumplida", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo("2x500 vr", 1000, { procedeDe: "2x500 vr", cambio: "conservado", zona: null }),
+        tramo("8x50 ps 500 20tec 100 prog 200 tec", 400, {
+          papel: "tecnica",
+          zona: null,
+          procedeDe: "8x50 ps 500 20tec 100 prog 200 tec",
+          cambio: "conservado",
+        }),
+        tramo("2x100 salida de pared y viraje tope", 200, {
+          papel: "activacion",
+          zona: "Z5",
+          procedeDe: "2x100 salida y viraje tope",
+          cambio: "modificado",
+        }),
+      ],
+      resumenDelCambio: "Las salidas de poyete pasan a salidas de pared.",
+      loQueNoHeTocado: "El resto de la pieza.",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({
+        textoCrudo: POYETE,
+        lectura: LECTURA_POYETE,
+        instruccion: { clave: "sin_poyete" },
+        mainZone: "Z4",
+        mainVolumeM: 2000,
+      }),
+      { generate },
+    );
+    expect(out.verificacion.cumplida).toBe(true);
+    expect(out.verificacion.medidaDespues).toMatch(/0 tramo/);
+  });
+
+  it("si se dejan puestas, la verificación falla", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: LECTURA_POYETE.tramos.map((t) =>
+        tramo(t.textoOriginal, t.metros, {
+          papel: t.papel,
+          zona: t.zona,
+          procedeDe: t.textoOriginal,
+          cambio: "conservado",
+        }),
+      ),
+      resumenDelCambio: "No he cambiado nada.",
+      loQueNoHeTocado: "Todo.",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({
+        textoCrudo: POYETE,
+        lectura: LECTURA_POYETE,
+        instruccion: { clave: "sin_poyete" },
+        mainZone: "Z4",
+        mainVolumeM: 2000,
+      }),
+      { generate },
+    );
+    expect(out.verificacion.cumplida).toBe(false);
+    expect(out.verificacion.detalle).toMatch(/Siguen quedando/);
+  });
+
+  it("si no había poyete, se dice que no aplica en vez de aprobar de gratis", () => {
+    const v = verificarInstruccion(
+      "sin_poyete",
+      null,
+      [{ texto: '8x50/10" 1 Z1', metros: 400 }],
+      [{ texto: '8x50/10" 1 Z1', metros: 400 }],
+    );
+    expect(v.cumplida).toBeNull();
+    expect(v.detalle).toMatch(/no pedía salidas de poyete/);
+  });
+});
+
+describe("«cambiar el foco técnico»: el foco nuevo tiene que APARECER", () => {
+  it("aparece y no estaba ⇒ cumplida", () => {
+    const v = verificarInstruccion(
+      "cambiar_foco_tecnico",
+      "rolido y respiración bilateral",
+      [{ texto: '3x100 tecnica puños-PMD-gambrill', metros: 300 }],
+      [{ texto: '3x100 tecnica rolido - respiracion bilateral', metros: 300 }],
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/rolido/);
+  });
+
+  it("no aparece ⇒ falla", () => {
+    const v = verificarInstruccion(
+      "cambiar_foco_tecnico",
+      "rolido y respiración bilateral",
+      [{ texto: '3x100 tecnica puños-PMD-gambrill', metros: 300 }],
+      [{ texto: '3x100 tecnica puños-PMD-gambrill', metros: 300 }],
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/NO aparece/);
+  });
+
+  it("si ya estaba, no se puede distinguir de no hacer nada — y se dice", () => {
+    const v = verificarInstruccion(
+      "cambiar_foco_tecnico",
+      "rolido",
+      [{ texto: "3x100 rolido", metros: 300 }],
+      [{ texto: "3x100 rolido", metros: 300 }],
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/ya estaban/);
+  });
+});
+
+describe("«escalar a nivel»: acercarse al objetivo del peldaño", () => {
+  it("se acerca ⇒ cumplida; se aleja ⇒ no", () => {
+    const antes = [{ texto: "2400", metros: 2400 }];
+    const cerca = verificarInstruccion(
+      "escalar_a_nivel",
+      "N3",
+      antes,
+      [{ texto: "1500", metros: 1500 }],
+      { objetivoConNivel: 1400 },
+    );
+    expect(cerca.cumplida).toBe(true);
+    const lejos = verificarInstruccion(
+      "escalar_a_nivel",
+      "N3",
+      antes,
+      [{ texto: "2800", metros: 2800 }],
+      { objetivoConNivel: 1400 },
+    );
+    expect(lejos.cumplida).toBe(false);
+  });
+
+  it("sin objetivo no se inventa un veredicto", () => {
+    const v = verificarInstruccion("escalar_a_nivel", "N3", [{ texto: "x", metros: 2400 }], [
+      { texto: "y", metros: 1500 },
+    ]);
+    expect(v.cumplida).toBeNull();
+  });
+});
+
+describe("INNEGOCIABLE se rechaza; VARIACIÓN se informa", () => {
+  it("bajar del piso de 400 m ⇒ RECHAZADA, y se dice que la ha roto la modificación", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [tramo("300 Z1", 300, { procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1', cambio: "modificado" })],
+      resumenDelCambio: "Lo he dejado en 300 m.",
+      loQueNoHeTocado: "Nada.",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+
+    expect(out.estado).toBe("rechazada");
+    expect(out.motivoRechazo).toMatch(/Piso de 400 m/);
+    expect(out.durasIntroducidas).toContain("Piso de 400 m");
+    expect(out.durasHeredadas).toHaveLength(0);
+    // Y el texto rechazado SE DEVUELVE: el entrenador tiene que poder verlo.
+    expect(out.textoDespues).toBe("300 Z1");
+  });
+
+  it("meter activación con el principal en Z1 ⇒ RECHAZADA", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo('4x50 PROG Z5', 200, { papel: "activacion", zona: "Z5" }),
+      ],
+      resumenDelCambio: "Rematado con progresivos.",
+      loQueNoHeTocado: "La entrada.",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      // Se parte de la pieza SIN activación: así el rojo es de la modificación.
+      params({ textoCrudo: ESCALERA, lectura: LECTURA_ESCALERA, mainZone: "Z1" }),
+      { generate },
+    );
+    expect(out.estado).toBe("rechazada");
+    expect(out.motivoRechazo).toMatch(/Activación según la zona/i);
+    expect(out.durasIntroducidas.join(" ")).toMatch(/Activación según la zona/i);
+  });
+
+  it("una regla dura que YA venía rota de su pieza sale como HEREDADA, no como culpa del agente", async () => {
+    // Su pieza original ya lleva activación (Z5) con un principal Z1.
+    const lecturaConActivacion: LecturaCalentamiento = {
+      ...LECTURA_ESCALERA,
+      tramos: [
+        LECTURA_ESCALERA.tramos[0],
+        {
+          textoOriginal: "4x50 PROG Z5",
+          papel: "activacion",
+          metros: 200,
+          segundos: null,
+          zona: "Z5",
+          material: [],
+          estilos: [],
+          focoTecnico: null,
+        },
+      ],
+      nActivaciones: 1,
+    };
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo("4x50 PROG Z5", 200, {
+          papel: "activacion",
+          zona: "Z5",
+          procedeDe: "4x50 PROG Z5",
+          cambio: "conservado",
+        }),
+      ],
+      resumenDelCambio: "Conservado.",
+      loQueNoHeTocado: "Todo.",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({
+        lectura: lecturaConActivacion,
+        textoCrudo: '8x50/10" 1 Z1 - 1 25M25Z1 · 4x50 PROG Z5',
+        mainZone: "Z1",
+      }),
+      { generate },
+    );
+    expect(out.estado).toBe("rechazada");
+    expect(out.durasHeredadas.join(" ")).toMatch(/Activación según la zona/i);
+    expect(out.durasIntroducidas).toHaveLength(0);
+    expect(out.motivoRechazo).toMatch(/Ya venía rota/);
+  });
+
+  it("salirse de la banda de tamaño es FORMA: avisa y NO rechaza", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo("3000 Z1", 3000, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "modificado",
+        }),
+        tramo("4x50 PROG Z3", 200, {
+          papel: "activacion",
+          zona: "Z3",
+          procedeDe: '2x400/10" 100Z1 - 100 prog Z3',
+          cambio: "modificado",
+        }),
+      ],
+      resumenDelCambio: "Un continuo largo rematado con progresivos.",
+      loQueNoHeTocado: "La activación en Z3.",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+    const c = out.comprobaciones.find((c) => c.id === "tamano_en_banda")!;
+    expect(c.estado).toBe("aviso");
+    expect(c.dura).toBe(false);
+    expect(out.estado).not.toBe("rechazada");
+    // La banda y el objetivo salen de SU doctrina, ajustados por nivel.
+    expect(out.banda).toEqual({ min: 1300, max: 2100, objetivo: 1600 });
+    expect(out.objetivoConNivel).toBe(1493); // 1600 × factor(N5) = 1600 × 0,933
+  });
+});
+
+describe("el DIFF se mide; la etiqueta del modelo se contrasta", () => {
+  it("conservado / modificado / quitado, contados sobre el texto", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo('2x100/10". 75Z1-25DESC', 200, {
+          procedeDe: '4x100/10". 75Z1-25DESC',
+          cambio: "modificado",
+        }),
+        tramo('4x200/15" 50Z2-150Z1. saltando estimulo', 800, {
+          papel: "aproximacion",
+          zona: "Z2",
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "conservado",
+        }),
+      ],
+      resumenDelCambio: "Bajado el 4x100 a 2x100 y quitado el 2x400.",
+      loQueNoHeTocado: "La entrada y el 4x200.",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+
+    const porCambio = out.diff.reduce<Record<string, number>>((a, f) => {
+      a[f.cambio] = (a[f.cambio] ?? 0) + 1;
+      return a;
+    }, {});
+    expect(porCambio).toEqual({ conservado: 2, modificado: 1, quitado: 1 });
+    expect(out.diff.find((f) => f.cambio === "quitado")!.antes).toBe(
+      '2x400/10" 100Z1 - 100 prog Z3',
+    );
+  });
+
+  it('un "conservado" sobre un texto que cambió sale avisado', async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado", // ← miente: el texto no es el mismo
+        }),
+        tramo('4x100/10". 75Z1-25DESC', 400, {
+          procedeDe: '4x100/10". 75Z1-25DESC',
+          cambio: "conservado",
+        }),
+        tramo('4x200/15" 50Z2-150Z1. saltando estimulo', 800, {
+          papel: "aproximacion",
+          zona: "Z2",
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "conservado",
+        }),
+      ],
+      resumenDelCambio: "…",
+      loQueNoHeTocado: "…",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+    expect(out.avisos.join(" ")).toMatch(/se etiquetan distinto/);
+    expect(out.tramosDespues[0].cambioMedido).toBe("modificado");
+    expect(out.tramosDespues[0].cambioDeclarado).toBe("conservado");
+  });
+
+  it("el material que se cae sin que nadie lo pidiera sale avisado", async () => {
+    const lecturaConMaterial: LecturaCalentamiento = {
+      ...LECTURA_ESCALERA,
+      tramos: [
+        {
+          textoOriginal: '800/20" AL PA Z1',
+          papel: "entrada",
+          metros: 800,
+          segundos: null,
+          zona: "Z1",
+          material: ["AL", "PA"],
+          estilos: [],
+          focoTecnico: null,
+        },
+        LECTURA_ESCALERA.tramos[2],
+      ],
+    };
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('800/20" Z1', 800, { procedeDe: '800/20" AL PA Z1', cambio: "modificado" }),
+        tramo('4x200/15" 50Z2-150Z1. saltando estimulo', 800, {
+          papel: "aproximacion",
+          zona: "Z2",
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "conservado",
+        }),
+      ],
+      resumenDelCambio: "…",
+      loQueNoHeTocado: "…",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({
+        lectura: lecturaConMaterial,
+        textoCrudo: '800/20" AL PA Z1 · 4x200/15" 50Z2-150Z1. saltando estimulo',
+      }),
+      { generate },
+    );
+    expect(out.avisos.join(" ")).toMatch(/Se ha perdido material/);
+    expect(out.avisos.join(" ")).toMatch(/AL/);
+  });
+});
+
+/** Los tres defectos que cazó la primera tanda en vivo (`cal-agente-34481`). */
+describe("lo que cazó la primera tanda en vivo", () => {
+  it("la COSTURA de la importación no viaja a la pieza modificada", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1 ·', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1 ·',
+          cambio: "conservado",
+        }),
+        tramo('400/10" 100Z1 - 100 prog Z3', 400, {
+          papel: "activacion",
+          zona: "Z3",
+          procedeDe: '2x400/10" 100Z1 - 100 prog Z3',
+          cambio: "modificado",
+        }),
+      ],
+      resumenDelCambio: "…",
+      loQueNoHeTocado: "…",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+    expect(out.textoDespues).toBe('8x50/10" 1 Z1 - 1 25M25Z1 + 400/10" 100Z1 - 100 prog Z3');
+    // Y el emparejamiento sigue funcionando pese a la costura del `procedeDe`.
+    expect(out.tramosDespues[0].cambioMedido).toBe("conservado");
+  });
+
+  it("un total que MEZCLA metros del agente con metros de la regex lo declara", () => {
+    const m = totalMetrosConFuente([
+      { texto: "2x500 vr", metros: 1000 },
+      { texto: "8x50 ps 500 20tec 100 prog 200 tec", metros: null },
+    ]);
+    expect(m.medidosPorRegex).toEqual(["8x50 ps 500 20tec 100 prog 200 tec"]);
+    expect(m.total).toBeGreaterThan(1000);
+    // Sin tramos sin medir, no hay mezcla que declarar.
+    expect(totalMetrosConFuente([{ texto: "2x500 vr", metros: 1000 }]).medidosPorRegex).toEqual([]);
+  });
+
+  it("subir la zona pico sin que la instrucción lo pidiera sale avisado", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo('4x200/15" 50Z2-100Z1-50Z3. saltando estimulo', 800, {
+          papel: "activacion",
+          zona: "Z3",
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "modificado",
+        }),
+      ],
+      resumenDelCambio: "…",
+      loQueNoHeTocado: "…",
+    });
+    // Se parte de la pieza SIN el tramo de Z3: el pico sube de Z2 a Z3.
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({ textoCrudo: ESCALERA, lectura: LECTURA_ESCALERA }),
+      { generate },
+    );
+    expect(zonaPicoDeTramos(LECTURA_ESCALERA.tramos.map((t) => ({ texto: t.textoOriginal, zona: t.zona })))).toBe(2);
+    expect(out.avisos.join(" ")).toMatch(/SUBE la zona pico de Z2 a Z3/);
+  });
+
+  it("si el pico no sube, no se avisa de nada", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: LECTURA_ESCALERA_COMPLETA.tramos.map((t) =>
+        tramo(t.textoOriginal, t.metros, {
+          papel: t.papel,
+          zona: t.zona,
+          procedeDe: t.textoOriginal,
+          cambio: "conservado",
+        }),
+      ),
+      resumenDelCambio: "…",
+      loQueNoHeTocado: "…",
+    });
+    const out = await modificarCalentamiento(fakeSupabase, params(), { generate });
+    expect(out.avisos.join(" ")).not.toMatch(/SUBE la zona pico/);
+  });
+});
+
+describe("diffPorTramos es puro y empareja sin fiarse del modelo", () => {
+  it("empareja por texto idéntico aunque el modelo no diga de dónde viene", () => {
+    const filas = diffPorTramos(LECTURA_ESCALERA.tramos, [
+      {
+        texto: '4x100/10". 75Z1-25DESC',
+        papel: "entrada",
+        metros: 400,
+        zona: "Z1",
+        procedeDe: null,
+        cambioDeclarado: "anadido",
+        cambioMedido: "conservado",
+      },
+    ]);
+    expect(filas[0].cambio).toBe("conservado");
+    expect(filas.filter((f) => f.cambio === "quitado")).toHaveLength(3);
+  });
+});
+
+describe("el prompt no impone plantilla y sí protege su escalera", () => {
+  it("cuando la pieza es escalera, se lo dice explícitamente", () => {
+    const p = construirPromptModificar(params());
+    expect(p).toMatch(/ESCALERA DE LONGITUD/);
+    expect(p).toMatch(/CONSÉRVALA/);
+  });
+
+  it("la banda va como orientación, no como muro", () => {
+    const p = construirPromptModificar(params());
+    expect(p).toMatch(/ORIENTACIÓN, no muro/);
+    expect(p).toMatch(/1300-2100 m/);
+  });
+
+  it("la instrucción llega con su brief entero", () => {
+    const p = construirPromptModificar(params({ instruccion: { clave: "sin_poyete" } }));
+    expect(p).toMatch(/NO TIENE POYETE/);
+    expect(p).toMatch(/«salida de pared» o «viraje» NO son poyete/);
+  });
+
+  it("el foco nuevo viaja en el prompt", () => {
+    const p = construirPromptModificar(
+      params({ instruccion: { clave: "cambiar_foco_tecnico", argumento: "rolido" } }),
+    );
+    expect(p).toMatch(/CAMBIA EL FOCO TÉCNICO a: «rolido»/);
+  });
+});
