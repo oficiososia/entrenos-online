@@ -74,7 +74,7 @@ interface Caso {
   /** Lo que viene detrás en su sesión, para la pregunta de la frontera. */
   textoPosterior?: string;
   /** Modificaciones que se le piden a ESTA pieza. */
-  modificaciones: Array<{ clave: ClaveInstruccion; argumento?: string }>;
+  modificaciones: Array<{ clave: ClaveInstruccion; argumento?: string; levelN?: number }>;
 }
 
 const CASOS: Caso[] = [
@@ -87,8 +87,19 @@ const CASOS: Caso[] = [
     procedencia:
       "Sesión del 2025-06-30 (y 5 repeticiones más). La zona y el tamaño del principal salen de SU propio texto: " +
       "`800 LOCOMOTOR Z1-Z3`. No se ha inventado ningún número.",
-    textoPosterior: '100Z1 - 100 prog Z3 800 LOCOMOTOR Z1-Z3 200Z1',
-    modificaciones: [{ clave: "menos_tiempo" }, { clave: "mas_continuo" }],
+    // Hasta el 2026-08-16 esto empezaba por `100Z1 - 100 prog Z3`: era la cola
+    // que la importación había CORTADO de la última serie. La migración
+    // 20260816162840 la devolvió a su sitio, así que lo que viene detrás ya es
+    // solo el principal y la vuelta a la calma — como en su literal.
+    textoPosterior: '800 LOCOMOTOR Z1-Z3 200Z1',
+    // «escalar_a_nivel» va aquí y no en un caso propio: la escalera es SU pieza
+    // más repetida y con 2.400 m queda LEJOS del objetivo de N3 (banda 1.600 ×
+    // factor 0,87 ≈ 1.390 m) — si el agente escala de verdad, se tiene que ver.
+    modificaciones: [
+      { clave: "menos_tiempo" },
+      { clave: "mas_continuo" },
+      { clave: "escalar_a_nivel", argumento: "N3", levelN: 3 },
+    ],
   },
   {
     clave: "material",
@@ -361,6 +372,18 @@ async function main() {
     return;
   }
 
+  // `--caso=escalera` corre UN caso (y `--solo=escalar_a_nivel` una instrucción):
+  // cada llamada cuesta dinero de verdad y probar una pieza no debe re-pagar todas.
+  const soloCaso = process.argv.find((a) => a.startsWith("--caso="))?.slice("--caso=".length);
+  const soloInstruccion = process.argv
+    .find((a) => a.startsWith("--solo="))
+    ?.slice("--solo=".length);
+  const casos = soloCaso ? CASOS.filter((c) => c.clave === soloCaso) : CASOS;
+  if (soloCaso && casos.length === 0) {
+    console.error(`✖ no hay ningún caso «${soloCaso}» (hay: ${CASOS.map((c) => c.clave).join(", ")})`);
+    return;
+  }
+
   console.log(`run_id=${RUN_ID} · modelo=${MODELO}`);
   const secciones: string[] = [];
   let nLecturas = 0;
@@ -368,7 +391,7 @@ async function main() {
   let nRechazadas = 0;
   let nIncumplidas = 0;
 
-  for (const caso of CASOS) {
+  for (const caso of casos) {
     const { pieza, error } = await cargarPiezaDeCalentamiento(db, caso.pieceId);
     if (!pieza) {
       console.error(`✖ ${caso.clave}: ${error}`);
@@ -403,7 +426,10 @@ async function main() {
 
     secciones.push(lecturaMarkdown(caso, pieza, lectura));
 
-    for (const mod of caso.modificaciones) {
+    const mods = soloInstruccion
+      ? caso.modificaciones.filter((m) => m.clave === soloInstruccion)
+      : caso.modificaciones;
+    for (const mod of mods) {
       console.log(`   → modificando: ${mod.clave}${mod.argumento ? ` (${mod.argumento})` : ""}…`);
       const t1 = Date.now();
       const m = await modificarCalentamiento(
@@ -414,7 +440,7 @@ async function main() {
           instruccion: { clave: mod.clave, argumento: mod.argumento ?? null },
           mainZone: caso.mainZone,
           mainVolumeM: caso.mainVolumeM,
-          levelN: null,
+          levelN: mod.levelN ?? null,
           poolLengthM: 25,
         },
         {
@@ -495,12 +521,17 @@ async function main() {
       return `| N${n} | ${f.toFixed(2)} | ${obj} m |`;
     }),
     "",
-    "> En esta tanda el nivel va en `null` (factor 1, objetivo 1.600 m): tus piezas se sembraron con `level_id` NULL y ponerles un nivel sería inventarlo.",
+    "> El nivel solo entra cuando la instrucción lo trae («escalar a nivel», que declara su N): tus piezas se sembraron con `level_id` NULL y ponerles un nivel de oficio sería inventarlo. En el resto de instrucciones, factor 1.",
     "",
   ].join("\n");
 
-  writeFileSync(SALIDA, `${cabecera}\n${secciones.join("\n")}\n`, "utf8");
-  console.log(`\n→ ${SALIDA}`);
+  // Una tanda filtrada escribe a su propio fichero: el volcado completo no se pisa.
+  const salida =
+    soloCaso || soloInstruccion
+      ? SALIDA.replace(/\.md$/, `-${[soloCaso, soloInstruccion].filter(Boolean).join("-")}.md`)
+      : SALIDA;
+  writeFileSync(salida, `${cabecera}\n${secciones.join("\n")}\n`, "utf8");
+  console.log(`\n→ ${salida}`);
 }
 
 main().catch((e) => {
