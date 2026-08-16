@@ -69,48 +69,54 @@ describe("valorarPiezas — el filtro que faltaba (un bloque de bici ofrecía na
 });
 
 describe("valorarPiezas — ordena por lo que pide el peldaño", () => {
-  it("un N1 pequeño ve primero las piezas pequeñas", () => {
-    // Bloque 135 real: Z6·mantenimiento N1, principal 75 m ⇒ objetivo = suelo (400).
+  it("con SU banda, el principal pequeño ya NO arrastra el objetivo: manda la banda", () => {
+    // Bloque 135 real: Z6·mantenimiento N1, principal 75 m. Antes el objetivo
+    // caía al suelo (400) y la pieza de 450 ganaba. Con SU banda (2026-08-16:
+    // 1300-2100, objetivo 1600) gana la de 2000 — la única DENTRO de la banda.
+    // La tensión con su correlación negativa tamaño↔zona (sprint corto → menos
+    // calentamiento) queda declarada en warmup-doctrine; la banda se aplica tal
+    // y como la eligió.
     const r = valorarPiezas(
       CATALOGO_NADO,
       { disciplineCode: "natacion", mainAmount: 75, mainZone: "Z6" },
       SWIM_WARMUP_SCALING,
     );
-    expect(r[0]!.pieza.id).toBe("450"); // 450 está a 50 del objetivo; 350 a 50 también
-    expect(["350", "450"]).toContain(r[0]!.pieza.id);
-    // La de 3900 queda la última de las que encajan por disciplina.
+    expect(r[0]!.pieza.id).toBe("2000");
+    expect(r[0]!.avisos).toHaveLength(0);
+    // La de 3900 sigue la última de las que encajan por disciplina.
     expect(r.at(-1)!.pieza.id).toBe("3900");
   });
 
-  it("un N10 grande ve primero las piezas grandes", () => {
-    // Principal de 4000 m ⇒ objetivo 1600, banda [1000, 2600].
-    // La de 1200 y la de 2000 empatan a 400 de desvío y las DOS caen dentro de
-    // la banda, así que ninguna lleva aviso: el orden entre ellas es estable.
-    // Lo que importa —y es lo que este test fija— es que las dos van DELANTE de
-    // las que no encajan.
-    const r = valorarPiezas(
+  it("la banda es la MISMA sea cual sea el principal — eso es lo que significa absoluta", () => {
+    // Con el ratio, un principal de 4000 daba una banda distinta que uno de 75.
+    // Con SU banda absoluta las dos consultas ordenan igual.
+    const grande = valorarPiezas(
       CATALOGO_NADO,
       { disciplineCode: "natacion", mainAmount: 4000, mainZone: "Z4" },
       SWIM_WARMUP_SCALING,
     );
-    expect(["1200", "2000"]).toContain(r[0]!.pieza.id);
-    expect(r[0]!.desvio).toBe(400);
-    expect(r[0]!.avisos).toHaveLength(0);
-    const orden = r.map((v) => v.pieza.id);
+    const chico = valorarPiezas(
+      CATALOGO_NADO,
+      { disciplineCode: "natacion", mainAmount: 75, mainZone: "Z4" },
+      SWIM_WARMUP_SCALING,
+    );
+    expect(grande.map((v) => v.pieza.id)).toEqual(chico.map((v) => v.pieza.id));
+    expect(grande[0]!.pieza.id).toBe("2000"); // la única dentro de [1300, 2100]
+    const orden = grande.map((v) => v.pieza.id);
     expect(orden.indexOf("2000")).toBeLessThan(orden.indexOf("350"));
     expect(orden.indexOf("1200")).toBeLessThan(orden.indexOf("350"));
   });
 
-  it("el desvío relativo es fracción del objetivo", () => {
+  it("el desvío relativo es fracción del objetivo — el de SU banda", () => {
     const r = valorarPiezas(
       CATALOGO_NADO,
-      { disciplineCode: "natacion", mainAmount: 3000, mainZone: "Z4" }, // objetivo 1200
+      { disciplineCode: "natacion", mainAmount: 3000, mainZone: "Z4" },
       SWIM_WARMUP_SCALING,
     );
-    const clavada = r.find((v) => v.pieza.id === "1200")!;
-    expect(clavada.desvio).toBe(0);
-    expect(clavada.desvioRelativo).toBe(0);
-    expect(clavada.avisos).toHaveLength(0);
+    // Objetivo = 1600 (su banda). La pieza de 1200 desvía 400 → 25% relativo.
+    const pieza1200 = r.find((v) => v.pieza.id === "1200")!;
+    expect(pieza1200.desvio).toBe(400);
+    expect(pieza1200.desvioRelativo).toBeCloseTo(400 / 1600, 9);
   });
 });
 

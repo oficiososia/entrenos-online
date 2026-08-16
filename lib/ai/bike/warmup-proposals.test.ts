@@ -92,10 +92,10 @@ describe("su secuencia dominante sale entera y medida", () => {
 
     expect(out.banda).toEqual({ min: 480, max: 1440, objetivo: 720 });
     expect(c.estado).toBe("aviso");
-    // El aviso declara que puede ser del ratio y no de la pieza, CON LOS
-    // NÚMEROS DE BICI — no con los de natación, que es lo que decía antes.
-    expect(c.detalle).toMatch(/interpol/);
-    expect(c.detalle).toContain("58'");
+    // El aviso lleva la nota de doctrina de SU decisión del 2026-08-16 (banda
+    // por ZONA — la interpolación del 20% quedó como respaldo), y sigue sin
+    // confundir disciplinas: nada del 0,86 de natación aquí.
+    expect(c.detalle).toMatch(/ZONA/i);
     expect(c.detalle).not.toMatch(/0,86/);
     // Y no cuenta como incumplir doctrina dura: el tamaño es forma.
     expect(c.dura).toBe(false);

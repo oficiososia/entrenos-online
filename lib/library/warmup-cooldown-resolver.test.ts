@@ -93,29 +93,57 @@ const RAMPA_BICI: WarmupSegmentInput[] = [
 
 const swim = { measure: "meters" as const, config: SWIM_WARMUP_SCALING };
 const bici = { measure: "seconds" as const, config: BIKE_RUN_WARMUP_SCALING };
+/**
+ * Config de RESPALDO (sin banda absoluta): ejercita la mecánica de escalado por
+ * ratio, que sigue viva para llamantes sin banda. La banda de él (1.300-2.100,
+ * su decisión del 2026-08-16) cambia QUÉ objetivo se pide, no CÓMO se ajusta.
+ */
+const swimSinBanda = {
+  measure: "meters" as const,
+  config: { ...SWIM_WARMUP_SCALING, bandaAbsoluta: undefined },
+};
 
 /* -------------------------------------------------------------------------- */
 
-describe("objetivoDeCalentamiento — clamp en dos capas", () => {
-  it("aplica el ratio objetivo cuando cae dentro de la banda absoluta", () => {
-    // 3000 m de principal × 40% = 1200 m, entre suelo (400) y techo (4000).
-    expect(objetivoDeCalentamiento(3000, SWIM_WARMUP_SCALING)).toBe(1200);
+describe("objetivoDeCalentamiento — la banda absoluta MANDA (su decisión, 2026-08-16)", () => {
+  /**
+   * Estos tests fijaban el clamp en dos capas (ratio 0,40 × principal, acotado
+   * por suelo/techo). Ese mundo terminó cuando la literatura desmontó el ratio
+   * —nadie ha estudiado el calentamiento como proporción del principal; lo
+   * medido es un óptimo ABSOLUTO— y ÉL eligió su banda: 1.300-2.100 con
+   * objetivo 1.600 (su práctica sobre 82 calentamientos). Con banda, el tamaño
+   * del principal deja de mover el objetivo.
+   */
+  const b = SWIM_WARMUP_SCALING.bandaAbsoluta!;
+
+  it("el objetivo es el de SU banda, no una fracción del principal", () => {
+    // Antes: 3000 × 0,40 = 1200. Ahora: su objetivo, 1600.
+    expect(objetivoDeCalentamiento(3000, SWIM_WARMUP_SCALING)).toBe(b.objetivo);
   });
 
-  it("el suelo absoluto gana ante un principal degenerado", () => {
-    // El bloque 135 real: Z6·mantenimiento N1, principal de 75 m.
-    expect(objetivoDeCalentamiento(75, SWIM_WARMUP_SCALING)).toBe(
-      SWIM_WARMUP_SCALING.minAbsolute,
-    );
+  it("el principal degenerado ya no arrastra el objetivo al suelo — y la tensión queda DECLARADA", () => {
+    // Bloque 135 real (principal de 75 m): antes objetivo = 400 (el suelo).
+    // Con la banda plana sale 1600, que es 21× el principal. Su PROPIA
+    // correlación negativa tamaño↔zona sugiere menos antes de un sprint corto,
+    // pero modular la banda por zona sería recalibrar doctrina por él: la banda
+    // se aplica tal y como la eligió, y este comentario deja la tensión a la
+    // vista para cuando la calibre.
+    expect(objetivoDeCalentamiento(75, SWIM_WARMUP_SCALING)).toBe(b.objetivo);
   });
 
-  it("el techo absoluto gana ante un principal enorme", () => {
-    expect(objetivoDeCalentamiento(50_000, SWIM_WARMUP_SCALING)).toBe(
-      SWIM_WARMUP_SCALING.maxAbsolute,
-    );
+  it("un principal enorme tampoco lo infla: la banda es absoluta", () => {
+    // Antes: 50.000 × 0,40 acotado al techo = 4000. Ahora: 1600.
+    expect(objetivoDeCalentamiento(50_000, SWIM_WARMUP_SCALING)).toBe(b.objetivo);
   });
 
-  it("sin principal válido no hay objetivo", () => {
+  it("sin banda (config de respaldo), el ratio sigue funcionando igual que siempre", () => {
+    const sinBanda = { ...SWIM_WARMUP_SCALING, bandaAbsoluta: undefined };
+    expect(objetivoDeCalentamiento(3000, sinBanda)).toBe(1200);
+    expect(objetivoDeCalentamiento(75, sinBanda)).toBe(sinBanda.minAbsolute);
+    expect(objetivoDeCalentamiento(50_000, sinBanda)).toBe(sinBanda.maxAbsolute);
+  });
+
+  it("sin principal válido no hay objetivo — la banda no aplica sin contexto", () => {
     expect(objetivoDeCalentamiento(null, SWIM_WARMUP_SCALING)).toBeNull();
     expect(objetivoDeCalentamiento(0, SWIM_WARMUP_SCALING)).toBeNull();
     expect(objetivoDeCalentamiento(-100, SWIM_WARMUP_SCALING)).toBeNull();
@@ -143,21 +171,18 @@ describe("scalingConfigForDiscipline", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("ajustarCalentamiento — SU notación real, que el motor viejo no tragaba", () => {
-  it("el caso del 1600%: una pieza de 2 series no puede encoger, y lo DICE en vez de fingir", () => {
+  it("el caso del 1600%, con el RESPALDO por ratio: no puede encoger y lo DICE en vez de fingir", () => {
     // Bloque 135 real (Z6·mantenimiento N1): principal 75 m, calentamiento
-    // 1200 m = 1600% del principal. Objetivo = suelo, 400 m.
-    //
-    // Esta pieza son 900 (preparación) + 300 (activación). El "soltar" no se
-    // quita nunca y la activación la pide la zona (Z6): no queda NADA que
-    // quitar. El motor no se inventa un recorte — marca `piezaDemasiadoGrande`,
-    // que es la señal accionable de verdad: a este bloque le hace falta OTRA
-    // pieza del catálogo, no ésta recortada. El catálogo tiene piezas de 350 y
-    // 450 m que sí le pegan.
+    // 1200 m = 1600% del principal. Con el respaldo por ratio, objetivo = suelo
+    // (400 m). Esta pieza son 900 (preparación) + 300 (activación): el "soltar"
+    // no se quita nunca y la activación la pide la zona (Z6) — no queda NADA
+    // que quitar. El motor no se inventa un recorte: marca
+    // `piezaDemasiadoGrande`, la señal accionable de verdad.
     const r = ajustarCalentamiento({
       segments: PIEZA_1200,
       mainAmount: 75,
       mainZone: "Z6",
-      ...swim,
+      ...swimSinBanda,
     });
     expect(r.objetivo).toBe(400);
     expect(r.piezaDemasiadoGrande).toBe(true);
@@ -167,14 +192,33 @@ describe("ajustarCalentamiento — SU notación real, que el motor viejo no trag
     expect(r.series.some((s) => s.esActivacion)).toBe(true);
   });
 
+  it("el MISMO caso con SU banda: la pieza de 1200 ya no es 'demasiado grande' — está POR DEBAJO", () => {
+    // Su decisión del 2026-08-16 voltea la historia: con banda 1300-2100 y
+    // objetivo 1600, la pieza de 1200 que era «1600% del principal» queda por
+    // debajo del mínimo de SU banda. El motor sirve entera (no hay nada que
+    // inventar para crecer) y la honestidad cambia de bando.
+    const r = ajustarCalentamiento({
+      segments: PIEZA_1200,
+      mainAmount: 75,
+      mainZone: "Z6",
+      ...swim,
+    });
+    expect(r.objetivo).toBe(SWIM_WARMUP_SCALING.bandaAbsoluta!.objetivo);
+    expect(r.piezaDemasiadoGrande).toBe(false);
+    expect(r.totalServido).toBe(1200);
+    expect(r.series.some((s) => s.esActivacion)).toBe(true);
+  });
+
   it("con margen para quitar, SÍ ajusta: la pieza de 4 series baja hasta el objetivo", () => {
-    // 1750 m en 4 series ante un principal de 500 m (objetivo 400): caen las
-    // series de preparación del medio, sobrevive el soltar + la activación.
+    // 1750 m en 4 series ante un principal de 500 m (objetivo 400 con el
+    // respaldo por ratio): caen las series de preparación del medio, sobrevive
+    // el soltar + la activación. Con SU banda esta pieza encaja tal cual (1750
+    // ∈ [1300, 2100]) y no habría nada que ajustar — por eso el respaldo.
     const r = ajustarCalentamiento({
       segments: PIEZA_1750,
       mainAmount: 500,
       mainZone: "Z4",
-      ...swim,
+      ...swimSinBanda,
     });
     expect(r.ajustado).toBe(true);
     expect(r.totalServido).toBeLessThan(r.totalOriginal);
@@ -209,12 +253,13 @@ describe("ajustarCalentamiento — SU notación real, que el motor viejo no trag
   });
 
   it("quita series por el FINAL de la preparación, conservando el soltar", () => {
-    // Principal de 500 m ⇒ objetivo 400 (suelo). La pieza son 1750 en 4 series.
+    // Principal de 500 m ⇒ objetivo 400 (suelo, respaldo por ratio — con SU
+    // banda la pieza encaja y no se quita nada). La pieza son 1750 en 4 series.
     const r = ajustarCalentamiento({
       segments: PIEZA_1750,
       mainAmount: 500,
       mainZone: "Z4",
-      ...swim,
+      ...swimSinBanda,
     });
     // La PRIMERA serie (el "soltar") nunca cae.
     expect(r.series.some((s) => s.index === 0)).toBe(true);

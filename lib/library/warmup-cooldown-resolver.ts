@@ -224,6 +224,14 @@ export function bandaDeCalentamiento(
   config: WarmupScalingConfig,
 ): { min: number; max: number; objetivo: number } | null {
   if (mainAmount == null || !(mainAmount > 0)) return null;
+  // La banda ABSOLUTA manda cuando existe (decisión del entrenador 2026-08-16:
+  // la literatura desmontó el ratio — lo medido es un óptimo absoluto con
+  // meseta, no una proporción del principal). El `mainAmount` se sigue
+  // exigiendo: sin principal no hay contexto para juzgar nada.
+  if (config.bandaAbsoluta) {
+    const b = config.bandaAbsoluta;
+    return { min: b.min, max: b.max, objetivo: b.objetivo };
+  }
   const acotar = (x: number) =>
     Math.round(Math.min(Math.max(x, config.minAbsolute), config.maxAbsolute));
   const min = acotar(mainAmount * config.minRatio);

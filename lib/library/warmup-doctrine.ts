@@ -148,30 +148,38 @@ export interface WarmupScalingConfig {
   minAbsolute: number;
   /** Techo absoluto — el calentamiento nunca se dispara. */
   maxAbsolute: number;
+  /**
+   * Banda ABSOLUTA que, cuando existe, MANDA sobre el ratio.
+   *
+   * Existe porque la literatura desmontó el planteamiento del ratio: nadie ha
+   * estudiado jamás el calentamiento como proporción del principal (verificado:
+   * esa pregunta tiene 3 registros en todo PubMed y ninguno la contesta). Lo
+   * medido es un óptimo ABSOLUTO con meseta ancha y techo dañino — una forma
+   * funcional distinta de una recta proporcional. El ratio se conserva como
+   * respaldo para cuando no hay banda.
+   */
+  bandaAbsoluta?: { min: number; objetivo: number; max: number };
 }
 
 /**
- * ⚠️ DECISIÓN PENDIENTE DEL ENTRENADOR — el número de abajo está EN DISPUTA.
+ * ✅ DISPUTA RESUELTA POR ÉL — 2026-08-16, con la literatura delante.
  *
- * `targetRatio: 0.4` se calibró contra los DOS únicos pares (pieza, familia)
- * que existían en BD en agosto de 2026, y **esas piezas eran sintéticas y ya se
- * han borrado**. El número sobrevivió a los datos que lo justificaban.
+ * La disputa era «ratio 0,40 (calibrado sobre piezas sintéticas ya borradas)
+ * contra ~0,86 de sus datos». La investigación verificada (48 refs) la desmontó:
+ * **nadie ha estudiado el calentamiento como proporción del principal** — lo
+ * medido es un óptimo ABSOLUTO: meseta 600-1.200 m indistinguibles (Neiva 2015
+ * n=11; Saini 2026 n=40), techo dañino replicado en 1.800 m, y práctica de
+ * élite 1.300-2.100 m (McGowan 2016, 46 entrenadores).
  *
- * Lo que dicen sus datos REALES (82 calentamientos de natación medidos el
- * 2026-08-12): su calentamiento mediano son **1.600 m**, y el ratio
- * calentamiento:principal que se desprende de su histórico ronda el **86%** —
- * más del doble de lo que hay puesto aquí. Y hay un dato que empuja en la misma
- * dirección: la correlación tamaño↔zona es **NEGATIVA** (r=−0,314, p=0,008):
- * cuanto MÁS grande es el calentamiento, MÁS suave es lo que viene detrás.
+ * Se le presentaron las tres bandas (óptimo experimental 600-1.500 · su
+ * práctica 1.300-2.100 · híbrido) y ELIGIÓ LA SUYA: banda 1.300-2.100 con
+ * objetivo ~1.600 — su mediana real sobre 82 calentamientos, dentro de la
+ * práctica de élite y por encima del óptimo experimental, con un argumento que
+ * la literatura no refuta (no lo ha estudiado): **al entrenar, el calentamiento
+ * ES volumen de entrenamiento útil** — el exceso no se desperdicia como antes
+ * de una carrera, que es lo único que los estudios miden.
  *
- * NO se ha cambiado a 0,86 en este arreglo, y es deliberado: recalibrar
- * doctrina no es trabajo del agente. Lo que sí se ha hecho es (a) dejarlo en un
- * solo sitio, (b) documentar la disputa, y (c) hacer que el motor degrade con
- * dignidad — el ratio ya solo decide CUÁNTAS de SUS series se sirven, nunca
- * reescribe lo que él escribió, así que un ratio mal calibrado produce una
- * pieza más corta o más larga, jamás una prescripción inventada.
- *
- * Para recalibrar: cambiar `targetRatio` aquí. Nada más. Es el único sitio.
+ * El ratio 0,40 queda como RESPALDO para llamantes sin banda; la banda manda.
  */
 export const SWIM_WARMUP_SCALING: WarmupScalingConfig = {
   targetRatio: 0.4,
@@ -181,20 +189,18 @@ export const SWIM_WARMUP_SCALING: WarmupScalingConfig = {
   minAbsolute: WARMUP_VOLUME_FLOOR_M,
   /** Su calentamiento más grande medido son 3.950 m; el mayor del catálogo, 3.900. */
   maxAbsolute: 4000,
+  /** SU decisión (2026-08-16): su práctica medida, elegida sobre el óptimo experimental. */
+  bandaAbsoluta: { min: 1300, objetivo: 1600, max: 2100 },
 };
 
 /**
- * Bici/carrera — 20% de la duración del principal.
+ * Bici/carrera — RESPALDO por ratio, para llamantes que no saben la zona.
  *
- * PROCEDENCIA: la ÚNICA pieza cableada hoy (rampa 15' = 900 s) cubre los 340
- * bloques de ambas disciplinas, con principales de 43 a 194 minutos: su ratio
- * implícito va del 34,9% (el más corto) al 7,7% (la tirada larga). 20% cae
- * entre ambos extremos.
- *
- * ⚠️ MISMO AVISO: esto NO es una medición de su histórico de bici/carrera —
- * es una interpolación sobre una sola pieza compartida. Cuando haya
- * calentamientos reales suyos de bici/carrera en BD, hay que volver a medirlo.
- * Suyo de calibrar.
+ * ⚠️ SUPERADO POR `bandaPorZonaBiciCarrera` (decisión suya, 2026-08-16): el
+ * tamaño del principal es MAL predictor del calentamiento que hace falta — el
+ * bueno es la INTENSIDAD. Este config solo sirve de red cuando la zona del
+ * principal no consta. La interpolación original (20% sobre la única pieza
+ * compartida por los 340 bloques) queda documentada en el historial de git.
  */
 export const BIKE_RUN_WARMUP_SCALING: WarmupScalingConfig = {
   targetRatio: 0.2,
@@ -202,9 +208,120 @@ export const BIKE_RUN_WARMUP_SCALING: WarmupScalingConfig = {
   maxRatio: 0.4,
   /** 8' — mínimo funcional (la sola activación ya ronda varios minutos). */
   minAbsolute: 480,
-  /** 25' — generoso sin comerse un tercio de una tirada corta. */
+  /** 25' — tope absoluto: pasarse penaliza (Tramontin 2022: −5% con 45'). */
   maxAbsolute: 1500,
 };
+
+/** Una banda de calentamiento de bici/carrera según la ZONA del principal. */
+export interface BandaPorZona {
+  /** Segundos. `min` 0 = puede no haber pieza. */
+  min: number;
+  objetivo: number;
+  max: number;
+  /**
+   * true = la pieza es OPCIONAL: el inicio progresivo de la propia sesión ya
+   * hace de calentamiento y la pieza existe solo para quien prefiere el ritual.
+   */
+  opcional: boolean;
+  /** Qué lleva al final, si lleva. `null` = solo rodaje progresivo. */
+  priming: string | null;
+  procedencia: string;
+}
+
+/**
+ * EL EJE CORRECTO en bici y carrera es la ZONA del principal, no su tamaño.
+ * Decisión suya (2026-08-16, opción «banda por zona, pero Z1-Z2 con pieza corta
+ * opcional»), sobre la evidencia verificada:
+ *
+ *   · Para principales SUAVES de ≥20', calentar NO cambia el rendimiento
+ *     (Barranco-Gil 2020 n=15; Zourdos 2017; Binnie 2012 en triatlón sprint) —
+ *     el inicio progresivo ES el calentamiento. Por eso Z1-Z2 es OPCIONAL.
+ *   · Para esfuerzos duros, 10-15' progresivos + toques al ritmo objetivo
+ *     añaden un 1-3% real (Burnley 2005, Ingham 2013, Alves 2023; Bishop 2003).
+ *   · Pasarse penaliza: −5% con 45' de calentamiento (Tramontin 2022), y el
+ *     calentamiento «tradicional» largo redujo la potencia pico (Tomaras 2011).
+ *
+ * Coincide con su propia doctrina («la zona del principal manda») y explica su
+ * catálogo: una sola pieza de calentamiento para 340 bloques no era un hueco —
+ * sus rodajes suaves empiezan progresivos, sin pieza aparte.
+ */
+export function bandaPorZonaBiciCarrera(mainZone: string | null | undefined): BandaPorZona | null {
+  const n = zoneNumber(mainZone);
+  if (n === null) return null;
+  if (n <= 2) {
+    return {
+      min: 0,
+      objetivo: 450,
+      max: 600,
+      opcional: true,
+      priming: null,
+      procedencia:
+        "Z1-Z2: el inicio progresivo ES el calentamiento (dos estudios nulos a 20-30' + triatlón sprint nulo); " +
+        "pieza corta de 5-10' OPCIONAL — su decisión 2026-08-16, para quien prefiere el ritual",
+    };
+  }
+  if (n === 3) {
+    return {
+      min: 600,
+      objetivo: 750,
+      max: 900,
+      opcional: false,
+      priming: "2-3 aceleraciones cortas al final",
+      procedencia: "Z3: 10-15' progresivos + aceleraciones (Hajoglou 2005; Silva 2018: 10-15')",
+    };
+  }
+  return {
+    min: 600,
+    objetivo: 750,
+    max: 900,
+    opcional: false,
+    priming: `3-5×30-60" a ritmo objetivo o superior, terminando 5-10' antes del principal`,
+    procedencia:
+      "Z4+: 10-15' progresivos + priming al ritmo (Burnley 2005, Ingham 2013, Alves 2023; efecto real 1-3%). " +
+      `Tope absoluto ${BIKE_RUN_WARMUP_SCALING.maxAbsolute} s: pasarse penaliza (Tramontin 2022)`,
+  };
+}
+
+/* ========================================================================== */
+/* Eje NIVEL — el calentamiento crece con el nivel, TODO su volumen           */
+/* ========================================================================== */
+
+/**
+ * Factor del volumen TOTAL del calentamiento según el nivel N1..N10.
+ *
+ * DECISIÓN SUYA (2026-08-16): le gustó el crecimiento modesto concentrado en la
+ * activación, PERO con una corrección — *"hay que adaptar TODO el volumen del
+ * calentamiento"*, no solo la activación con el rodaje constante. Así que el
+ * factor multiplica el objetivo ENTERO de la banda.
+ *
+ * La literatura está MUDA en este eje (cero estudios de calentamiento por nivel
+ * en resistencia): el rango +20-40% de N1 a N10 es consenso de expertos, con un
+ * anclaje indirecto (Seitz & Haff 2016: los más entrenados potencian más; los
+ * menos entrenados necesitan más recuperación tras el estímulo intenso) y una
+ * contraintuición que empuja al «modesto»: un calentamiento fijo es MAYOR
+ * fracción de la capacidad de un N1 — el coste de fatiga es más alto para el
+ * principiante, no menor. Lineal 0,80 (N1) → 1,10 (N10) = +37,5%, dentro del
+ * rango. SUYO de recalibrar con sus datos.
+ */
+export function factorNivelCalentamiento(nivel: number | null | undefined): number {
+  if (nivel == null || !Number.isFinite(nivel)) return 1;
+  const n = Math.min(10, Math.max(1, Math.round(nivel)));
+  return 0.8 + ((n - 1) / 9) * 0.3;
+}
+
+/**
+ * Guía de series de ACTIVACIÓN por nivel — la parte del crecimiento que se
+ * concentra arriba. Consenso de expertos (mismo informe): para N1-N3, si hay
+ * activación, pocas repeticiones y pausas MÁS largas (los menos entrenados
+ * recuperan peor el estímulo intenso); arriba, más repeticiones. El techo de
+ * SERIES sigue siendo `MAX_SERIES_ACTIVACION` (2): esto habla de REPETICIONES
+ * dentro de la serie, no de series.
+ */
+export const ACTIVACION_REPS_POR_NIVEL: ReadonlyArray<{ hastaNivel: number; reps: string }> = [
+  { hastaNivel: 3, reps: "0-2 repeticiones, pausas largas" },
+  { hastaNivel: 7, reps: "2-4 repeticiones" },
+  { hastaNivel: 10, reps: "4-6 repeticiones" },
+];
 
 /**
  * La salvedad que hay que decir SIEMPRE que se avise por tamaño, con los
@@ -221,9 +338,18 @@ export function notaDeRatioEnDisputa(
   disciplineCode: "natacion" | "ciclismo" | "carrera",
 ): string {
   if (disciplineCode === "natacion") {
-    return `Ojo: el ratio que define esta banda está EN DISPUTA — hay puesto ${SWIM_WARMUP_SCALING.targetRatio} y de sus 82 calentamientos reales se desprende ~0,86. El aviso puede ser del ratio y no de la pieza.`;
+    const b = SWIM_WARMUP_SCALING.bandaAbsoluta!;
+    return (
+      `Banda elegida por el entrenador (2026-08-16): ${b.min}-${b.max} m con objetivo ${b.objetivo} — su práctica ` +
+      `medida sobre 82 calentamientos, dentro del rango de élite (1.300-2.100, McGowan 2016) y por encima del ` +
+      `óptimo experimental (600-1.200); al entrenar, el calentamiento es volumen útil.`
+    );
   }
-  return `Ojo: el ratio que define esta banda (${BIKE_RUN_WARMUP_SCALING.targetRatio}) NO está medido sobre su histórico de bici/carrera — se interpoló sobre la ÚNICA pieza que comparten los 340 bloques. Además el tope absoluto son ${BIKE_RUN_WARMUP_SCALING.maxAbsolute} s (${Math.round(BIKE_RUN_WARMUP_SCALING.maxAbsolute / 60)}'), y su secuencia dominante medida (\`50' Z1 + 4x1' Z5\`) son ~58'. El aviso puede ser del ratio y no de la pieza.`;
+  return (
+    `Banda POR ZONA elegida por el entrenador (2026-08-16): el tamaño del principal es mal predictor — manda su ` +
+    `intensidad. Z1-Z2 pieza opcional de 5-10'; Z3+ 10-15' con priming; tope ${Math.round(BIKE_RUN_WARMUP_SCALING.maxAbsolute / 60)}'. ` +
+    `Si esta banda salió del RATIO de respaldo es porque la zona del principal no consta.`
+  );
 }
 
 /** Config de escalado + unidad de medida para una disciplina. */

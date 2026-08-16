@@ -37,6 +37,8 @@ import {
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import {
   notaDeRatioEnDisputa,
+  bandaPorZonaBiciCarrera,
+  factorNivelCalentamiento,
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-doctrine";
@@ -223,8 +225,30 @@ export async function proponerCalentamientosParaBloque(
   }
 
   const { config, measure } = scalingConfigForDiscipline(coordenada.disciplineCode);
-  const banda = bandaDeCalentamiento(coordenada.mainAmount, config);
+
+  // EL EJE POR DISCIPLINA (decisión suya, 2026-08-16). Natación: SU banda
+  // absoluta (1.300-2.100, objetivo 1.600), que `bandaDeCalentamiento` ya
+  // aplica. Bici/carrera: la ZONA del principal manda — el tamaño es mal
+  // predictor —, y el ratio queda solo de respaldo cuando la zona no consta.
+  const bandaZona =
+    coordenada.disciplineCode !== "natacion"
+      ? bandaPorZonaBiciCarrera(coordenada.mainZone)
+      : null;
+  const banda = bandaZona
+    ? { min: bandaZona.min, max: bandaZona.max, objetivo: bandaZona.objetivo }
+    : bandaDeCalentamiento(coordenada.mainAmount, config);
   const warnings: string[] = [];
+
+  if (bandaZona?.opcional) {
+    warnings.push(
+      "Principal Z1-Z2: la pieza de calentamiento es OPCIONAL — el inicio progresivo de la propia sesión ya " +
+        "hace de calentamiento (dos estudios nulos a 20-30' y uno en triatlón sprint). La propuesta existe para " +
+        "quien prefiere el ritual; no proponerla también es correcto.",
+    );
+  }
+  if (bandaZona?.priming) {
+    warnings.push(`El remate que pide esta zona: ${bandaZona.priming}.`);
+  }
 
   const base = {
     blockId: coordenada.blockId,
@@ -247,7 +271,16 @@ export async function proponerCalentamientosParaBloque(
     );
   }
 
-  const cantidad = params.amount ?? banda?.objetivo ?? null;
+  // EL NIVEL adapta TODO el volumen (su corrección, 2026-08-16: no solo la
+  // activación). El objetivo de la banda se multiplica por el factor y se acota
+  // a la propia banda: la banda es suya y el nivel no la puede romper.
+  const factorNivel = factorNivelCalentamiento(coordenada.levelN);
+  const objetivoConNivel =
+    banda === null
+      ? null
+      : Math.round(Math.min(Math.max(banda.objetivo * factorNivel, banda.min), banda.max));
+
+  const cantidad = params.amount ?? objetivoConNivel ?? null;
   if (cantidad == null) {
     return {
       ...base,
@@ -261,8 +294,17 @@ export async function proponerCalentamientosParaBloque(
     };
   }
   if (params.amount == null) {
+    const fuente = bandaZona
+      ? `la banda por ZONA del principal (${coordenada.mainZone})`
+      : config.bandaAbsoluta
+        ? `SU banda absoluta (${config.bandaAbsoluta.min}-${config.bandaAbsoluta.max}, objetivo ${config.bandaAbsoluta.objetivo})`
+        : `el ratio ${config.targetRatio} de respaldo`;
+    const notaNivel =
+      coordenada.levelN != null && factorNivel !== 1
+        ? ` Ajustado por nivel N${coordenada.levelN} (factor ${factorNivel.toFixed(2)} sobre TODO el volumen — su corrección del 2026-08-16).`
+        : "";
     warnings.push(
-      `El tamaño (${cantidad} ${measure === "meters" ? "m" : "s"}) NO lo ha dicho el entrenador: lo deriva el ratio ${config.targetRatio} de su doctrina sobre el principal. ${notaDeRatioEnDisputa(coordenada.disciplineCode)}`,
+      `El tamaño (${cantidad} ${measure === "meters" ? "m" : "s"}) sale de ${fuente}.${notaNivel} ${notaDeRatioEnDisputa(coordenada.disciplineCode)}`,
     );
   }
 
