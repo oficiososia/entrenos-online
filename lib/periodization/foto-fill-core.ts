@@ -38,7 +38,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, dayAvailabilityChangedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 import { isStrengthDoseTitle } from "./strength-volume";
@@ -607,6 +607,40 @@ export async function fillFotoGridCore(
       if (seed.ok) {
         planVolumeRows = seed.rows;
         longSessionTargets = seed.longSessionTargets ?? [];
+        // REPARTO DEL GIMNASIO: qué cedió el motor para que la resistencia y el
+        // gimnasio cupieran en los días del atleta, y en qué orden (doctrina
+        // del entrenador 2026-08-16, ver reparto-gimnasio.ts). Se avisa AQUÍ y
+        // no en el paso 1c porque el dato solo existe DESPUÉS de repartir — y
+        // por `appendPlanWarning`, porque `persistPlanWarnings` (1c) ya corrió
+        // y borró. Con la agenda holgada `cesionesGimnasio` llega `undefined`
+        // y no se emite ninguno: los cuatro avisos PUEDEN no dispararse.
+        const ces = seed.cesionesGimnasio;
+        if (ces) {
+          const cesionWarnings = [
+            gymSharedDayWarning({
+              semanas: ces.semanasComparteDia,
+              sesiones: ces.sesionesCompartidas,
+            }),
+            gymTrimmedWarning({
+              semanas: ces.semanasGymRecortado,
+              sesionesRecortadas: ces.sesionesGymRecortadas,
+            }),
+            volumeTrimmedWarning({
+              semanas: ces.semanasVolumenRecortado,
+              recortePctMax: ces.recorteHorasPctMax,
+              crecimientoSesionPctMax: ces.crecimientoSesionPctMax,
+            }),
+            frequencyTrimmedWarning({
+              semanas: ces.semanasFrecuenciaRecortada,
+              sesionesPerdidas: ces.sesionesResistenciaPerdidas,
+            }),
+          ];
+          for (const w of cesionWarnings) {
+            if (!w) continue;
+            const wErr = await appendPlanWarning(supabase, periodizationId, w);
+            if (wErr) console.error("[fillFotoGridCore] plan_warnings reparto-gimnasio", wErr);
+          }
+        }
       } else {
         console.error("[fillFotoGridCore] seedPlanVolume", seed.error);
       }

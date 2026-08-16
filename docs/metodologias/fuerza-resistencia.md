@@ -47,6 +47,15 @@ sí se han ensayado.)
 frecuencia manteniendo la intensidad alta**. Una sola sesión pesada por semana preserva la fuerza
 durante semanas (Spiering et al. 2021). Bajar la carga hace perder fuerza, que es un error común.
 
+**Segundo dial: las HORAS del atleta** (dictado del entrenador, 2026-08-16). La fase dice cuánta
+fuerza *pide* el macrociclo; las horas semanales disponibles ponen el **techo**: «uno, dos o tres
+días máximo de gym a la semana». La sesión de la semana es el mínimo de los dos. Los cortes de
+horas son **propuesta a calibrar por el entrenador** y viven en un solo sitio
+(`lib/periodization/doctrina-gimnasio.ts`); están anclados en el caso límite de arriba («poco
+tiempo: 2 sesiones pesadas/semana ya dan beneficio») y en el coste real de una sesión de fuerza
+máxima (~45 min): tres sesiones son ~2,25 h/semana, que sobre 6 h de presupuesto es el 37% de la
+semana de un deportista de resistencia.
+
 ## Entrenamiento concurrente e interferencia
 
 - **Separa la fuerza de las sesiones clave de resistencia** (otro día u otro momento del día): en
@@ -120,8 +129,16 @@ Una sesión pesada corta de mantenimiento (carga alta, 1-3 series), lejos de la 
 
 ## Notas de implementación
 
-- En el sistema, la fuerza se planifica como **sesiones/semana por fase** (la fila "GYM Nº ses" de
-  la foto), no por zonas. Solo se planifica si el atleta tiene `includes_gym = true`.
+- En el sistema, la fuerza se planifica como **sesiones/semana por fase Y por horas disponibles**
+  (la fila "GYM Nº ses" de la foto), no por zonas. Solo se planifica si el atleta tiene
+  `includes_gym = true`. La función de doctrina es `sesionesDeGymPorSemana`
+  (`lib/periodization/doctrina-gimnasio.ts`), donde viven las dos tablas con su procedencia.
+- **Cuando la resistencia y el gimnasio no caben** en los días del atleta hay un orden de cesión
+  fijado por el entrenador (`lib/periodization/reparto-gimnasio.ts`): (a) la fuerza comparte día
+  con una sesión de resistencia suave (Z1/Z2), (b) se recorta el gimnasio al mínimo de la fase
+  redistribuyendo el volumen, (c) se recortan horas de resistencia un 10-20% preservando la
+  intensidad, y (d) solo entonces baja la frecuencia de resistencia. Nunca se añade un día de
+  entreno ni se alargan las sesiones sin freno. Cada cesión aplicada genera su aviso en el plan.
 - Es **transversal**: se combina con cualquier metodología de zonas de resistencia.
 - La estructura concreta de cada sesión (series/reps/%1RM, ejercicios) y un catálogo de fuerza son
   trabajo posterior; esta metodología fija **cuándo y cuánta** fuerza, no el detalle de cada sesión.

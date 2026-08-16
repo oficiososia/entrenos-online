@@ -20,6 +20,7 @@
  */
 
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
+import { topeSesionesDurasPorAgenda } from "./discipline-volume";
 import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
@@ -1137,7 +1138,11 @@ export function computeZoneDistribution(
   const daysCount = Math.max(1, Math.min(7, options.availableDaysCount ?? 7));
   const longDisc = disciplines.filter((d) => d === "ciclismo" || d === "carrera").length;
   const nLongs = options.longDayReservations ?? longDisc;
-  const hardCap = Math.max(1, daysCount - nLongs);
+  // Fuente única con el reparto del gimnasio (`sesionesSuavesEstimadas`,
+  // reparto-gimnasio.ts): las sesiones que NO son duras son las que pueden
+  // compartir día con la fuerza, así que las dos capas tienen que leer el
+  // MISMO techo. Antes era esta misma fórmula escrita dos veces.
+  const hardCap = topeSesionesDurasPorAgenda(daysCount, nLongs);
   /** Orden de recorte del EXCESO (impacto primero): carrera → ciclismo → natación. */
   const DEMOTE_ORDER = ["carrera", "ciclismo", "natacion"];
 

@@ -71,6 +71,12 @@ interface FakeOptions {
   existing?: FakeExistingRow[];
   /** El catálogo de fuerza (v2) todavía no está desplegado en esta BD. */
   withoutStrengthCatalog?: boolean;
+  /**
+   * `training_phases.code` del mesociclo. Por defecto "base". "descarga" →
+   * MotorPhase "taper" → `maxSessionsPerDay = 1`, que es donde la fuerza NO
+   * puede compartir día con nada (la semana de afilar reduce frecuencia).
+   */
+  phaseCode?: string;
 }
 
 /** Una línea de ejercicio tal y como llega a `strength_session_items`. */
@@ -135,7 +141,7 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
             error: null,
           });
         case "training_phases":
-          return makeChain({ data: [{ id: 1, code: "base" }], error: null });
+          return makeChain({ data: [{ id: 1, code: opts.phaseCode ?? "base" }], error: null });
         case "microcycles":
           return makeChain({
             data: [
@@ -363,6 +369,101 @@ describe("assignStrengthSessions — tope compartido de sesiones/dia (fix 'fuerz
     const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
     // Semana genuinamente saturada: las 2 sesiones se crean de todos modos.
     expect(w1).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// COMPARTIR DIA (doctrina del entrenador 2026-08-16, reparto-gimnasio.ts)
+//
+// La siembra de la foto ya NO le reserva un hueco entero a la sesion de fuerza
+// que se empareja con una de resistencia SUAVE: ese es el primer escalon del
+// orden de cesion. Si la auditoria de aqui siguiera contando esa fuerza como
+// "tope de dia superado", `calendario_ajustado` saltaria en TODO plan de un
+// atleta con agenda justa — un aviso que salta siempre no informa de nada.
+//
+// Pero la excepcion NO es una amnistia: solo cubre 1 sesion de fuerza sobre un
+// dia cuyas sesiones son TODAS Z1/Z2 y fuera del taper.
+// ---------------------------------------------------------------------------
+
+describe("assignStrengthSessions — la fuerza que COMPARTE dia con resistencia suave no es un desborde", () => {
+  const dosZ2: WeekSchedule[] = [
+    {
+      microcycle_id: MICRO_1,
+      days: [
+        { day: 1, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+        { day: 2, sessions: [{ zone: "Z2" }, { zone: "Z2" }] },
+      ],
+    },
+  ];
+
+  it("dia con 2 sesiones Z2 + 1 de fuerza → NO cuenta como tope superado", async () => {
+    const { supabase } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+      availableDays: [1, 2],
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, dosZ2);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.placementBreaches.overCapacity).toBe(0);
+    expect(res.placementBreaches.details.some((d) => d.includes("se apilo"))).toBe(false);
+  });
+
+  it("pero con TEMPO (Z3) el dia SI cuenta: el corte esta en el umbral, no en el gusto", async () => {
+    const conZ3: WeekSchedule[] = [
+      {
+        microcycle_id: MICRO_1,
+        days: [
+          { day: 1, sessions: [{ zone: "Z3" }, { zone: "Z2" }] },
+          { day: 2, sessions: [{ zone: "Z3" }, { zone: "Z2" }] },
+        ],
+      },
+    ];
+    const { supabase } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+      availableDays: [1, 2],
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, conZ3);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.placementBreaches.overCapacity).toBeGreaterThan(0);
+  });
+
+  it("y una DURA (Z4+) sigue contando por su propio canal (interferencia demostrada)", async () => {
+    const conDura: WeekSchedule[] = [
+      {
+        microcycle_id: MICRO_1,
+        days: [
+          { day: 1, sessions: [{ zone: "Z5" }, { zone: "Z2" }] },
+          { day: 2, sessions: [{ zone: "Z5" }, { zone: "Z2" }] },
+        ],
+      },
+    ];
+    const { supabase } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 0 },
+      availableDays: [1, 2],
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, conDura);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.placementBreaches.strengthWithHard).toBeGreaterThan(0);
+    expect(res.placementBreaches.overCapacity).toBeGreaterThan(0);
+  });
+
+  it("un dia VACIO de resistencia no 'comparte' nada: si supera el tope, cuenta", async () => {
+    // Taper (maxSessionsPerDay = 1): 1 sesion de resistencia + 1 de fuerza en
+    // el unico dia disponible YA es desborde — en afilamiento no se comparte.
+    const taper: WeekSchedule[] = [
+      { microcycle_id: MICRO_1, days: [{ day: 1, sessions: [{ zone: "Z2" }] }] },
+    ];
+    const { supabase } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 1, [MICRO_2]: 0 },
+      availableDays: [1],
+      phaseCode: "descarga",
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, taper);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.placementBreaches.overCapacity).toBeGreaterThan(0);
   });
 });
 

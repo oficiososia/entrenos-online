@@ -50,6 +50,13 @@ const WARNING_TITLES: Record<string, string> = {
   restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
   dia_no_disponible_clonado: "Día no disponible tras clonar",
   dias_disponibles_cambiados: "Días disponibles cambiados",
+  // REPARTO DEL GIMNASIO — uno por cada escalón del orden de cesión
+  // (doctrina del entrenador 2026-08-16, lib/periodization/reparto-gimnasio.ts).
+  // El título dice QUÉ cedió; el mensaje, cuánto y por qué.
+  gym_comparte_dia: "El gimnasio comparte día",
+  gym_recortado: "Gimnasio recortado",
+  volumen_recortado: "Horas de resistencia recortadas",
+  frecuencia_recortada: "Frecuencia de resistencia recortada",
 };
 
 /** A partir de cuántos avisos el bloque arranca plegado. */

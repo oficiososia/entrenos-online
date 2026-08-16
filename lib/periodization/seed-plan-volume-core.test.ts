@@ -112,7 +112,13 @@ describe("seedPlanVolumeCore — fuerza en mantenimiento (fix motores-duplicados
     expect(gymRow?.planned_sessions_count).toBe(1);
   });
 
-  it("una semana de BASE real (no mantenimiento) sigue dando 3 sesiones — no se tocó la doctrina existente", async () => {
+  it("una semana de BASE real (no mantenimiento) da 2 sesiones con 6 h/semana — la fase pide 3 y el DIAL DE HORAS lo baja", async () => {
+    // CAMBIO DE DOCTRINA 2026-08-16: el gimnasio ya no depende solo de la fase.
+    // «Se puede ajustar la carga de gimnasio en función de las horas: uno, dos
+    // o tres días máximo de gym a la semana». Este atleta declara 6 h/semana;
+    // tres sesiones de fuerza serían ~37% de su semana, así que el techo por
+    // horas es 2 aunque la fase base pida 3 (ver GYM_TOPE_POR_HORAS,
+    // doctrina-gimnasio.ts). No es el cap de agenda: aquí hay 7 días libres.
     const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
     const supabase = makeFakeSupabase({
       tables: baseTables({
@@ -128,7 +134,141 @@ describe("seedPlanVolumeCore — fuerza en mantenimiento (fix motores-duplicados
       p_rows: Array<{ discipline_id: number; planned_sessions_count: number | null }>;
     };
     const gymRow = rpcArgs.p_rows.find((r) => r.discipline_id === 4);
-    expect(gymRow?.planned_sessions_count).toBe(3);
+    expect(gymRow?.planned_sessions_count).toBe(2);
+    // Y con la agenda holgada NO ha cedido nada: ningún aviso de reparto.
+    expect(result.ok && result.cesionesGimnasio).toBeUndefined();
+  });
+
+  it("el MISMO atleta con 12 h/semana sí llega a las 3 sesiones que pide la fase base", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        training_phases: { data: [{ id: 10, code: "base" }], error: null },
+        athletes: {
+          data: {
+            weekly_hours_target: 12,
+            includes_gym: true,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+
+    expect(result.ok).toBe(true);
+    const rpcArgs = rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number; planned_sessions_count: number | null }>;
+    };
+    expect(rpcArgs.p_rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(3);
+  });
+
+  it("includes_gym = false ⇒ ninguna fila de gimnasio y ninguna cesión", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        training_phases: { data: [{ id: 10, code: "base" }], error: null },
+        athletes: {
+          data: {
+            weekly_hours_target: 12,
+            includes_gym: false,
+            available_days: [1, 2],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+
+    expect(result.ok).toBe(true);
+    const rpcArgs = rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number; planned_sessions_count: number | null }>;
+    };
+    expect(rpcArgs.p_rows.find((r) => r.discipline_id === 4)).toBeUndefined();
+    expect(result.ok ? result.cesionesGimnasio : undefined).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// EL REPARTO DEL GIMNASIO llega hasta la SIEMBRA (no se queda en el cálculo)
+// ---------------------------------------------------------------------------
+
+/** Escenario de carrera con `n` días entrenables. 10k · base · N5 → 4 sesiones. */
+function tablasConDias(dias: number[]): Record<string, TableResponse> {
+  return baseTables({
+    training_phases: { data: [{ id: 10, code: "base" }], error: null },
+    athletes: {
+      data: {
+        weekly_hours_target: 6,
+        includes_gym: true,
+        available_days: dias,
+        max_weekly_hours: null,
+      },
+      error: null,
+    },
+  });
+}
+
+async function sembrar(dias: number[]) {
+  const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+  const supabase = makeFakeSupabase({ tables: tablasConDias(dias), rpc });
+  const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+  const rpcArgs = rpc.mock.calls[0]?.[1] as
+    | { p_rows: Array<{ discipline_id: number; planned_sessions_count: number | null; planned_duration_s: number | null }> }
+    | undefined;
+  return { result, rows: rpcArgs?.p_rows ?? [] };
+}
+
+describe("seedPlanVolumeCore — el orden de cesión del gimnasio, cableado de punta a punta", () => {
+  it("agenda holgada (7 días): nada cede y no se devuelve ninguna cesión", async () => {
+    const { result, rows } = await sembrar([1, 2, 3, 4, 5, 6, 7]);
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.cesionesGimnasio).toBeUndefined();
+    expect(rows.find((r) => r.discipline_id === 3)?.planned_sessions_count).toBe(4);
+    expect(rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(2);
+  });
+
+  it("agenda justa (2 días): la fuerza COMPARTE día y la resistencia NO pierde ni una sesión", async () => {
+    // capacidad 2×2 = 4; 4 carrera + 2 gym = 6 → faltan 2 huecos.
+    const { result, rows } = await sembrar([1, 2]);
+    expect(result.ok).toBe(true);
+    // La resistencia sigue con sus 4 sesiones y el gimnasio con las 2 suyas.
+    expect(rows.find((r) => r.discipline_id === 3)?.planned_sessions_count).toBe(4);
+    expect(rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(2);
+    const ces = result.ok ? result.cesionesGimnasio : undefined;
+    expect(ces?.semanasComparteDia).toBe(1);
+    expect(ces?.sesionesCompartidas).toBe(2);
+    expect(ces?.semanasFrecuenciaRecortada).toBe(0);
+    expect(ces?.semanasVolumenRecortado).toBe(0);
+  });
+
+  it("agenda imposible (1 día): se agotan los cuatro escalones — y las HORAS se recortan DE VERDAD", async () => {
+    const holgada = await sembrar([1, 2, 3, 4, 5, 6, 7]);
+    const apretada = await sembrar([1]);
+
+    expect(apretada.result.ok).toBe(true);
+    const ces = apretada.result.ok ? apretada.result.cesionesGimnasio : undefined;
+    expect(ces?.semanasComparteDia).toBe(1);
+    expect(ces?.semanasGymRecortado).toBe(1);
+    expect(ces?.sesionesGymRecortadas).toBe(1); // 2 → 1 (el suelo de la fase)
+    expect(ces?.semanasVolumenRecortado).toBe(1);
+    expect(ces?.semanasFrecuenciaRecortada).toBe(1);
+    expect(ces?.sesionesResistenciaPerdidas).toBe(2); // 4 → 2
+
+    // LO QUE ESTE TEST EXISTE PARA CAZAR: que el recorte de horas se APLIQUE.
+    // Un factor calculado y no usado sería exactamente el patrón que este
+    // proyecto persigue — la regla que se calcula, se muestra y no se aplica.
+    const horasHolgada = holgada.rows.find((r) => r.discipline_id === 3)?.planned_duration_s ?? 0;
+    const horasApretada = apretada.rows.find((r) => r.discipline_id === 3)?.planned_duration_s ?? 0;
+    expect(horasHolgada).toBeGreaterThan(0);
+    // Recorte máximo de la banda (10-20%): 4 → 2 sesiones pide más del 20%.
+    expect(horasApretada).toBeCloseTo(horasHolgada * 0.8, 0);
   });
 });
 

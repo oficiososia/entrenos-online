@@ -15,6 +15,12 @@ import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
+import {
+  INTENSIDAD_MINIMA_PCT_1RM,
+  SEPARACION_MINIMA_H,
+  SEPARACION_PREFERIDA_H,
+} from "./doctrina-gimnasio";
+import { RECORTE_HORAS_MAX_PCT } from "./reparto-gimnasio";
 
 export interface PlanWarning {
   /**
@@ -24,6 +30,10 @@ export interface PlanWarning {
    * contenido_generado | calendario_ajustado | ctl_desconocido |
    * brecha_nivel | bloque_sin_escalera | capa3_fallida |
    * dia_no_disponible_clonado.
+   *
+   * REPARTO DEL GIMNASIO (doctrina del entrenador 2026-08-16, uno por cada
+   * escalón del orden de cesión — ver `reparto-gimnasio.ts`):
+   * gym_comparte_dia | gym_recortado | volumen_recortado | frecuencia_recortada.
    *
    * Los de la FICHA DEPORTIVA (lesiones y material del atleta) los computa
    * `computeRestrictionWarnings` en `lib/athletes/injuries.ts` y los inyecta
@@ -123,9 +133,12 @@ const TYPICAL_WEEKLY_HOURS_BY_DISTANCE: Partial<Record<string, readonly [number,
   ironman: [14, 25],
 };
 
-/** Formatea horas sin decimales inútiles (19 → "19", 12.5 → "12.5"). */
-function fmtHours(h: number): string {
-  return Number.isInteger(h) ? String(h) : String(Math.round(h * 10) / 10);
+/**
+ * Formatea un número sin decimales inútiles (19 → "19", 12.5 → "12.5"). Lo usan
+ * tanto las horas semanales como los porcentajes de los avisos del reparto.
+ */
+function fmtNumero(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
 }
 
 export interface PlanWarningsInput {
@@ -235,7 +248,7 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
             : "por DEBAJO: el plan puede quedarse corto para ese objetivo";
         out.push({
           code: "volumen_fuera_de_banda",
-          message: `El plan usa ${fmtHours(hours)} h/semana objetivo para una distancia "${input.distance}", fuera de la banda típica de esa distancia (~${lo}-${hi} h/semana) — ${sentido}. Es solo un aviso: el motor respeta la decisión del entrenador y puedes ignorarlo.`,
+          message: `El plan usa ${fmtNumero(hours)} h/semana objetivo para una distancia "${input.distance}", fuera de la banda típica de esa distancia (~${lo}-${hi} h/semana) — ${sentido}. Es solo un aviso: el motor respeta la decisión del entrenador y puedes ignorarlo.`,
         });
       }
     }
@@ -516,6 +529,86 @@ export function schedulerAdjustedWarning(
   return {
     code: "calendario_ajustado",
     message: `Las sesiones de este plan NO caben en los días disponibles del atleta sin romper alguna regla de separación: ${parts.join("; ")}.${ejemplos} El motor las ha colocado lo mejor posible en vez de hacerlas desaparecer, pero esto NO está resuelto: añade un día de entrenamiento, reduce las sesiones duras de la semana, o mueve alguna a mano.`,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * REPARTO DEL GIMNASIO — un aviso por cada CESIÓN aplicada
+ * ────────────────────────────────────────────────────────────────────────────
+ *
+ * Cuando la resistencia y el gimnasio no caben en los días del atleta, algo
+ * cede. QUÉ cede y en qué ORDEN es doctrina del entrenador (2026-08-16, ver
+ * `reparto-gimnasio.ts`); estos cuatro avisos dicen QUÉ se cedió de verdad en
+ * ESTE plan y POR QUÉ, con la cita de la regla que lo autoriza.
+ *
+ * Los cuatro comparten una propiedad que este proyecto exige: **su condición
+ * puede ser falsa**. Con una agenda holgada `seedPlanVolumeCore` no acumula
+ * ninguna cesión, `cesionesGimnasio` llega `undefined` y no se emite ninguno —
+ * a diferencia de un aviso que salta en todo plan generado, que no informa de
+ * nada (mismo criterio que `rampaExcedeElTope`, doctrina-carga.ts).
+ *
+ * Los cuatro son PUROS y devuelven `null` cuando su contador está a 0. Se
+ * computan TARDE (después de la siembra de horas, paso 3b de fillFotoGridCore),
+ * así que viajan por `appendPlanWarning` como `contenido_generado` y compañía.
+ */
+
+/** Sesiones de fuerza que comparten día con una de resistencia SUAVE. */
+export function gymSharedDayWarning(counts: {
+  semanas: number;
+  sesiones: number;
+}): PlanWarning | null {
+  if (counts.semanas <= 0 || counts.sesiones <= 0) return null;
+  const s = counts.sesiones !== 1;
+  const w = counts.semanas !== 1;
+  return {
+    code: "gym_comparte_dia",
+    message: `Para que la semana cupiera en los días disponibles del atleta sin quitarle sesiones de resistencia, ${counts.sesiones} ${s ? "sesiones de fuerza comparten" : "sesión de fuerza comparte"} día con una sesión de resistencia SUAVE (Z1/Z2), en ${counts.semanas} ${w ? "semanas" : "semana"}. Es la primera cesión de la doctrina, y está medida: 6 h después de fuerza pesada, una sesión por debajo del umbral sale intacta; una de umbral o VO₂máx sale comprometida (Doma & Deakin 2014, n=15 corredores entrenados). CÓMO HACERLO: sepáralas al menos ${SEPARACION_MINIMA_H} h —idealmente ${SEPARACION_PREFERIDA_H}— y haz PRIMERO la sesión de resistencia, que es la prioritaria del triatleta. El calendario no guarda hora del día, así que esa parte la pones tú.`,
+  };
+}
+
+/** Sesiones de gimnasio recortadas para que la semana quepa. */
+export function gymTrimmedWarning(counts: {
+  semanas: number;
+  sesionesRecortadas: number;
+}): PlanWarning | null {
+  if (counts.semanas <= 0 || counts.sesionesRecortadas <= 0) return null;
+  const s = counts.sesionesRecortadas !== 1;
+  const w = counts.semanas !== 1;
+  return {
+    code: "gym_recortado",
+    message: `Compartir día no bastó: se ${s ? "han quitado" : "ha quitado"} ${counts.sesionesRecortadas} ${s ? "sesiones" : "sesión"} de gimnasio en ${counts.semanas} ${w ? "semanas" : "semana"} para que la resistencia no cediera. Es la segunda cesión de la doctrina y NO borra el estímulo: en los dos metaanálisis mayores (n=652 y n=894) las sesiones/semana NO fueron moderador del efecto, y 1 sesión/semana conserva fuerza y masa hasta 32 semanas si se mantiene la carga relativa (Spiering 2021). QUÉ HACER: **redistribuye el volumen** de la sesión que falta entre las que quedan (más series), y NO bajes la carga — por debajo del ${INTENSIDAD_MINIMA_PCT_1RM}% de 1RM el efecto desaparece (Llanos-Lagos 2024: 40-79% 1RM no da efecto significativo). El motor no reparte solo ese volumen: la dosis por sesión sale de tu escalera de fuerza y no se toca sin que tú lo digas.`,
+  };
+}
+
+/** Horas de resistencia recortadas para que la sesión no se alargue. */
+export function volumeTrimmedWarning(counts: {
+  semanas: number;
+  recortePctMax: number;
+  crecimientoSesionPctMax: number;
+}): PlanWarning | null {
+  if (counts.semanas <= 0) return null;
+  const w = counts.semanas !== 1;
+  const cola =
+    counts.crecimientoSesionPctMax > 0
+      ? ` AUN ASÍ la duración media por sesión sube hasta un ${fmtNumero(counts.crecimientoSesionPctMax)}% en la peor semana: el recorte topa en el ${RECORTE_HORAS_MAX_PCT}% que fija la doctrina y el motor NO puede añadir un día para arreglarlo (menos de 2 días de descanso a la semana multiplica por 5,2 el riesgo de lesión, Ristolainen 2014). Si ese crecimiento no te vale, hay que quitar carga del objetivo o revisar los días disponibles del atleta.`
+      : " Con eso la duración media por sesión se queda plana: ninguna sesión se alarga por haber quitado otras.";
+  return {
+    code: "volumen_recortado",
+    message: `En ${counts.semanas} ${w ? "semanas" : "semana"} se han recortado horas de resistencia (hasta un ${fmtNumero(counts.recortePctMax)}%) MANTENIENDO la intensidad. Es deliberado: la premisa de "mantener las horas a toda costa" está retirada — en 44 estudios el volumen semanal no se asoció con el VO₂máx ni con la contrarreloj en ciclistas entrenados (Cove 2025) — y sin este recorte, quitar sesiones alarga las que quedan, que es justo lo que dispara el riesgo (superar en +10% la sesión más larga de los últimos 30 días: HR 1,64, Frandsen 2025, n=5.205).${cola}`,
+  };
+}
+
+/** Frecuencia de resistencia recortada: la ÚLTIMA cesión, la que más duele. */
+export function frequencyTrimmedWarning(counts: {
+  semanas: number;
+  sesionesPerdidas: number;
+}): PlanWarning | null {
+  if (counts.semanas <= 0 || counts.sesionesPerdidas <= 0) return null;
+  const s = counts.sesionesPerdidas !== 1;
+  const w = counts.semanas !== 1;
+  return {
+    code: "frecuencia_recortada",
+    message: `ÚLTIMO recurso agotado: en ${counts.semanas} ${w ? "semanas" : "semana"} ${s ? "se han quitado" : "se ha quitado"} ${counts.sesionesPerdidas} ${s ? "sesiones" : "sesión"} de resistencia porque no cabían en los días disponibles del atleta ni compartiendo día con la fuerza, ni recortando el gimnasio, ni recortando horas. El motor NO resuelve esto añadiendo un día de entreno (menos de 2 días de descanso a la semana multiplica por 5,2 el riesgo de lesión, Ristolainen 2014) ni alargando las sesiones que quedan. Lo que sí puedes hacer tú: ampliar los días disponibles del atleta en su ficha si de verdad los tiene, o bajar el objetivo de horas semanales para que el plan sea coherente con su semana real.`,
   };
 }
 

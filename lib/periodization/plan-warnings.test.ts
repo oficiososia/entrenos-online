@@ -14,6 +14,10 @@ import {
   schedulerAdjustedWarning,
   noLadderBlockWarning,
   restrictionContentAdjustedWarning,
+  gymSharedDayWarning,
+  gymTrimmedWarning,
+  volumeTrimmedWarning,
+  frequencyTrimmedWarning,
   CTL_UNKNOWN_WARNING_CODE,
   type CalendarCoverageWeek,
   type LevelGapCoord,
@@ -866,5 +870,106 @@ describe("dias_asumidos — hermano de horas_asumidas", () => {
     expect(codes).toContain("horas_asumidas");
     expect(codes).toContain("dias_asumidos");
     expect(codes).toContain("nivel_asumido");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// REPARTO DEL GIMNASIO — un aviso por cada escalón del orden de cesión
+// ---------------------------------------------------------------------------
+
+describe("avisos del reparto del gimnasio — su condición PUEDE ser falsa", () => {
+  it("los cuatro devuelven null con sus contadores a cero (ninguno salta siempre)", () => {
+    expect(gymSharedDayWarning({ semanas: 0, sesiones: 0 })).toBeNull();
+    expect(gymTrimmedWarning({ semanas: 0, sesionesRecortadas: 0 })).toBeNull();
+    expect(
+      volumeTrimmedWarning({ semanas: 0, recortePctMax: 0, crecimientoSesionPctMax: 0 }),
+    ).toBeNull();
+    expect(frequencyTrimmedWarning({ semanas: 0, sesionesPerdidas: 0 })).toBeNull();
+  });
+
+  it("un contador a medias (semanas sin sesiones) tampoco produce un aviso vacío", () => {
+    expect(gymSharedDayWarning({ semanas: 3, sesiones: 0 })).toBeNull();
+    expect(gymTrimmedWarning({ semanas: 3, sesionesRecortadas: 0 })).toBeNull();
+    expect(frequencyTrimmedWarning({ semanas: 3, sesionesPerdidas: 0 })).toBeNull();
+  });
+
+  it("gym_comparte_dia dice CUÁNTAS, con qué zona y cómo separarlas", () => {
+    const w = gymSharedDayWarning({ semanas: 4, sesiones: 12 });
+    expect(w?.code).toBe("gym_comparte_dia");
+    expect(w?.message).toContain("12 sesiones de fuerza comparten");
+    expect(w?.message).toContain("4 semanas");
+    expect(w?.message).toMatch(/Z1\/Z2/);
+    expect(w?.message).toContain("Doma & Deakin 2014");
+    expect(w?.message).toContain("3 h");
+    expect(w?.message).toContain("6");
+  });
+
+  it("gym_recortado manda REDISTRIBUIR el volumen y NO bajar la carga", () => {
+    const w = gymTrimmedWarning({ semanas: 2, sesionesRecortadas: 2 });
+    expect(w?.code).toBe("gym_recortado");
+    expect(w?.message).toContain("redistribuye el volumen");
+    expect(w?.message).toContain("80% de 1RM");
+    expect(w?.message).toContain("Spiering 2021");
+    expect(w?.message).toContain("Llanos-Lagos 2024");
+  });
+
+  it("volumen_recortado distingue «media plana» de «la media sube igual»", () => {
+    const plana = volumeTrimmedWarning({
+      semanas: 5,
+      recortePctMax: 10,
+      crecimientoSesionPctMax: 0,
+    });
+    expect(plana?.code).toBe("volumen_recortado");
+    expect(plana?.message).toContain("se queda plana");
+    expect(plana?.message).not.toContain("AUN ASÍ");
+
+    const sube = volumeTrimmedWarning({
+      semanas: 5,
+      recortePctMax: 20,
+      crecimientoSesionPctMax: 14.3,
+    });
+    expect(sube?.message).toContain("AUN ASÍ");
+    expect(sube?.message).toContain("14.3%");
+    expect(sube?.message).toContain("Ristolainen 2014");
+    expect(sube?.message).toContain("Frandsen 2025");
+  });
+
+  it("frecuencia_recortada se declara ÚLTIMO recurso y prohíbe el 6º día", () => {
+    const w = frequencyTrimmedWarning({ semanas: 3, sesionesPerdidas: 7 });
+    expect(w?.code).toBe("frecuencia_recortada");
+    expect(w?.message).toContain("ÚLTIMO recurso");
+    expect(w?.message).toContain("7 sesiones");
+    expect(w?.message).toContain("Ristolainen 2014");
+    expect(w?.message).toContain("NO resuelve esto añadiendo un día");
+  });
+
+  it("singular y plural correctos (una semana, una sesión)", () => {
+    expect(gymSharedDayWarning({ semanas: 1, sesiones: 1 })?.message).toContain(
+      "1 sesión de fuerza comparte día",
+    );
+    expect(gymSharedDayWarning({ semanas: 1, sesiones: 1 })?.message).toContain("1 semana.");
+    expect(frequencyTrimmedWarning({ semanas: 1, sesionesPerdidas: 1 })?.message).toContain(
+      "se ha quitado 1 sesión",
+    );
+  });
+
+  it("los cuatro códigos son distintos entre sí y no chocan con los existentes", () => {
+    const nuevos = [
+      gymSharedDayWarning({ semanas: 1, sesiones: 1 })!.code,
+      gymTrimmedWarning({ semanas: 1, sesionesRecortadas: 1 })!.code,
+      volumeTrimmedWarning({ semanas: 1, recortePctMax: 10, crecimientoSesionPctMax: 0 })!.code,
+      frequencyTrimmedWarning({ semanas: 1, sesionesPerdidas: 1 })!.code,
+    ];
+    expect(new Set(nuevos).size).toBe(4);
+    const existentes = computePlanWarnings({
+      ...BASE,
+      hasEvent: false,
+      distance: null,
+      weeklyHoursTarget: null,
+      declaredLevelsCount: 0,
+      availableDays: null,
+      currentCtl: null,
+    }).map((w) => w.code);
+    for (const c of nuevos) expect(existentes).not.toContain(c);
   });
 });

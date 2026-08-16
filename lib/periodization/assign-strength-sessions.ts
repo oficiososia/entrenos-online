@@ -41,6 +41,7 @@ import {
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
+import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
   countPlacementBreaches,
   type PlacedSession,
@@ -370,7 +371,28 @@ export async function assignStrengthSessions(
       }
       // El tope por dia SOLO cuenta aqui si lo rompe la fuerza (el endurance
       // solo llega a `maxSessionsPerDay`; el desborde por encima es la 3ª).
+      //
+      // EXCEPCION DOCTRINAL (entrenador 2026-08-16, ver reparto-gimnasio.ts):
+      // una sesion de fuerza que COMPARTE dia con resistencia SUAVE (Z1/Z2) no
+      // es un desborde — es el primer escalon del orden de cesion, y esta
+      // medido que a >=3-6 h de separacion esa resistencia sale intacta (Doma &
+      // Deakin 2014; Schumann 2022). La siembra de la foto ya cuenta con ello
+      // (no le reserva hueco), asi que contarlo aqui como regla ROTA haria que
+      // `calendario_ajustado` saltara en TODO plan de un atleta con agenda
+      // justa — un aviso que salta siempre no informa de nada.
+      //
+      // Lo que SI sigue contando: dos sesiones de fuerza el mismo dia, fuerza
+      // sobre un dia con una DURA (eso lo cuenta `strengthWithHard`, que no se
+      // toca), fuerza en un dia con Z3+ y cualquier apilado en TAPER
+      // (`maxSessionsPerDay === 1`: ahi no se comparte dia con nada).
+      const comparteConSuave = (d: number): boolean => {
+        if (maxSessionsPerDay < 2) return false;
+        if (days.filter((x) => x === d).length !== 1) return false;
+        const sesiones = enduranceDays.find((x) => x.day === d)?.sessions ?? [];
+        return sesiones.length > 0 && sesiones.every((s) => esZonaCompartibleConFuerza(s.zone));
+      };
       const overByStrength = [...new Set(days)].filter((d) => {
+        if (comparteConSuave(d)) return false;
         const endurance = enduranceDays.find((x) => x.day === d)?.sessions.length ?? 0;
         const gym = days.filter((x) => x === d).length;
         return endurance + gym > maxSessionsPerDay;

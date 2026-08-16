@@ -17,44 +17,53 @@
 
 import { isHardZone } from "./session-scheduler";
 import type { MotorPhase } from "./phase-map";
+import type { PlanPhase } from "./discipline-volume";
+import { GYM_SESIONES_POR_FASE } from "./doctrina-gimnasio";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 
 /**
- * Sesiones de fuerza por defecto segun la meta-fase del motor.
+ * Traduccion `MotorPhase` -> `PlanPhase` para leer la tabla de doctrina del
+ * gimnasio (`GYM_SESIONES_POR_FASE`, doctrina-gimnasio.ts).
  *
- * DISCREPANCIA CONOCIDA con P12 (metodologia-destilada.md) — NO se corrige aqui
- * a proposito. El entrenador medido hace lo contrario: concentra el 56 % de sus
+ * LA TABLA DE SESIONES DE FUERZA POR FASE YA NO VIVE AQUI (2026-08-16). Se
+ * mudo a `lib/periodization/doctrina-gimnasio.ts` junto con el SEGUNDO dial que
+ * pidio el entrenador —las HORAS disponibles del atleta— para que los dos
+ * vivan en el mismo sitio con su procedencia al lado. Este fichero conserva
+ * `strengthSessionsForPhase` como la lectura de SOLO-FASE de esa tabla (ver su
+ * docblock); la ruta viva del motor es `sesionesDeGymPorSemana`.
+ *
+ * `race` -> `peak`: PlanPhase no tiene fase de competicion propia y la doctrina
+ * es la misma (mantenimiento: carga alta, volumen minimo). `recovery` ->
+ * `transition`: el bloque de transicion post-temporada.
+ *
+ * DISCREPANCIA CONOCIDA con P12 (metodologia-destilada.md) — NO se corrige a
+ * proposito. El entrenador medido hace lo contrario: concentra el 56 % de sus
  * 27 sesiones de fuerza del ano en el mes POSTERIOR a la carrera A y hace CERO
- * durante el bloque de mas volumen de bici. Esta tabla es doctrina de otro
- * origen (Bompa/Friel + Llanos-Lagos/Vikmoen/Spiering, ver cabecera) con sus
- * propias fuentes, asi que recalibrarla es una decision de doctrina aparte
- * (fase 5 de docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md §6).
- * Lo que la sobrescribira es la INTENCION POR BLOQUE del coach, no un cambio de
- * default — ver el punto de enganche comentado bajo `strengthSessionsForPhase`.
- *
- * base     -> 3: Adaptacion Anatomica + Fuerza Maxima (mayor volumen).
- * build    -> 2: Conversion a potencia; mantiene estimulo pero cede tiempo
- *                al bloque de resistencia especifica.
- * peak     -> 1: Mantenimiento (carga alta, volumen minimo; Spiering 2021).
- * race     -> 1: Igual que peak — mantenimiento en semana de competicion.
- * taper    -> 1: Descarga de resistencia, pero la fuerza se mantiene con 1
- *                sesion para no perder ganancia neuro.
- * recovery -> 1: Fase de transicion post-temporada; regeneracion activa.
- *
- * Fallback ante fase desconocida: 1 (conservador).
+ * durante el bloque de mas volumen de bici. La tabla es doctrina de otro origen
+ * (Bompa/Friel + Llanos-Lagos/Vikmoen/Spiering) con sus propias fuentes, asi
+ * que recalibrarla es una decision de doctrina aparte (fase 5 de
+ * docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md §6). Lo que la
+ * sobrescribira es la INTENCION POR BLOQUE del coach, no un cambio de default —
+ * ver el punto de enganche comentado bajo `strengthSessionsForPhase`.
  */
-const GYM_SESSIONS_BY_PHASE: Record<MotorPhase, number> = {
-  base:     3,
-  build:    2,
-  peak:     1,
-  race:     1,
-  taper:    1,
-  recovery: 1,
+const PLAN_PHASE_BY_MOTOR_PHASE: Record<MotorPhase, PlanPhase> = {
+  base:     "base",
+  build:    "build",
+  peak:     "peak",
+  race:     "peak",
+  taper:    "taper",
+  recovery: "transition",
 };
 
 /**
  * Sesiones de fuerza en semana de MANTENIMIENTO (bloque de sostenimiento
  * fuera de temporada — training_phases.code = "mantenimiento").
+ *
+ * EL NUMERO YA NO VIVE AQUI: es `GYM_SESIONES_POR_FASE.maintenance`
+ * (doctrina-gimnasio.ts), donde el entrenador lo fijo explicitamente en 1
+ * («en mantenimiento/pico, 1», 2026-08-16) — antes era un valor conservador
+ * elegido por el codigo a falta de doctrina. Lo que queda aqui es el MOTIVO por
+ * el que hace falta un parametro explicito en vez de deducirlo de `MotorPhase`:
  *
  * INCOHERENCIA CORREGIDA (audit motores-duplicados, 2026-08-11): `MotorPhase`
  * (phase-map.ts, la fuente unica declarada del vocabulario espanol->ingles)
@@ -78,16 +87,12 @@ const GYM_SESSIONS_BY_PHASE: Record<MotorPhase, number> = {
  * "un solo diccionario" para ESTE dato, sin tocar los otros 10 consumidores
  * de MotorPhase.
  *
- * NUMERO: *cuanta* fuerza debe llevar una semana de mantenimiento es
- * doctrina del entrenador y NO esta decidida (no hay tabla equivalente a
- * GYM_SESSIONS_BY_PHASE para mantenimiento en ningun documento de doctrina
- * existente). Hasta que la fije, se usa el valor MAS CONSERVADOR ya presente
- * en esta misma tabla -- el suelo de 1 sesion/semana que comparten
- * build/peak/race/taper/recovery -- en vez de inventar un numero nuevo o
- * heredar el 3 de base (el peor de los dos posibles por ser justo el
- * maximo). Ajustar aqui cuando el entrenador decida la dosis real.
+ * NUMERO: ya decidido por el entrenador (2026-08-16) y fijado en
+ * `GYM_SESIONES_POR_FASE.maintenance`. Coincide con el valor conservador que
+ * este fichero usaba mientras no habia doctrina, asi que el comportamiento no
+ * cambia — pero ahora es una decision suya, no un default del codigo.
  */
-const MAINTENANCE_GYM_SESSIONS = 1;
+const MAINTENANCE_PLAN_PHASE: PlanPhase = "maintenance";
 
 /**
  * Tipos de microciclo que aplican reduccion de -1 sesion de gym.
@@ -108,17 +113,25 @@ const MAINTENANCE_GYM_SESSIONS = 1;
  */
 
 /**
- * Devuelve el numero de sesiones de fuerza por semana dado:
+ * Sesiones de fuerza por semana **mirando SOLO la fase** (y el tipo de semana).
+ *
+ * ⚠️ NO ES LA RUTA VIVA DEL MOTOR. Desde 2026-08-16 el entrenador quiere DOS
+ * diales —fase de la temporada **y horas disponibles**— y quien los aplica es
+ * `sesionesDeGymPorSemana` (doctrina-gimnasio.ts), que es lo que llama la
+ * siembra de la foto. Esta funcion se conserva como la lectura de solo-fase de
+ * la MISMA tabla (`GYM_SESIONES_POR_FASE`): sirve para responder «que pide esta
+ * fase» sin conocer al atleta, y sus tests son los que fijan la tabla. Si
+ * necesitas el numero REAL de una semana concreta, usa `sesionesDeGymPorSemana`.
+ *
+ * Argumentos:
  *   - la meta-fase del motor (base / build / peak / race / taper / recovery)
  *   - el tipo de microciclo (REC / RECU / AJUSTE → -1 sesion; CARGA / IMPACTO
  *     → sin cambio). null/undefined = semana normal (sin modificador).
  *   - `opts.isMaintenancePhase`: true cuando el microciclo pertenece a un
  *     mesociclo de MANTENIMIENTO (training_phases.code = "mantenimiento").
  *     `metaPhase` por si solo NO puede distinguir esto (MotorPhase colapsa
- *     mantenimiento -> base, ver MAINTENANCE_GYM_SESSIONS arriba) — el
- *     caller debe pasar la senal explicitamente. Cuando es true, usa
- *     MAINTENANCE_GYM_SESSIONS (1) en vez de GYM_SESSIONS_BY_PHASE[metaPhase]
- *     como base ANTES de aplicar la reduccion de semana de descarga.
+ *     mantenimiento -> base, ver arriba) — el caller debe pasar la senal
+ *     explicitamente.
  *
  * Minimo siempre 0 (nunca devuelve negativo).
  *
@@ -136,9 +149,10 @@ export function strengthSessionsForPhase(
   microcycleType?: string | null,
   opts?: { isMaintenancePhase?: boolean },
 ): number {
-  const base = opts?.isMaintenancePhase
-    ? MAINTENANCE_GYM_SESSIONS
-    : (GYM_SESSIONS_BY_PHASE[metaPhase] ?? 1);
+  const planPhase = opts?.isMaintenancePhase
+    ? MAINTENANCE_PLAN_PHASE
+    : (PLAN_PHASE_BY_MOTOR_PHASE[metaPhase] ?? "base");
+  const base = GYM_SESIONES_POR_FASE[planPhase] ?? 1;
   const reduction = isDeloadMicrocycleType(microcycleType) ? 1 : 0;
   return Math.max(0, base - reduction);
 }

@@ -73,10 +73,16 @@ export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "t
  * `placeStrengthSessions`, `countPlacementBreaches`— ya cuenta el gimnasio como
  * un hueco de la agenda; la siembra era la única pieza que no.
  *
- * ⚠️ DECISIÓN DE DOCTRINA (del entrenador, no del código): quién cede. Hoy cede
- * la RESISTENCIA en FRECUENCIA — las horas semanales NO cambian, se reparten en
- * menos sesiones y más largas. Las alternativas son recortar el gimnasio, o no
- * contar la sesión de gym como un hueco entero de la agenda.
+ * ⚠️ QUIÉN CEDE — YA NO SE DECIDE AQUÍ (2026-08-16). Esta función sigue siendo
+ * el mecanismo del ÚLTIMO escalón (bajar la frecuencia de resistencia), pero el
+ * ORDEN DE CESIÓN lo gobierna ahora `repartirSemana` (reparto-gimnasio.ts) con
+ * la doctrina que dictó el entrenador: primero la fuerza COMPARTE día con una
+ * sesión suave, luego se recorta el gimnasio al suelo de la fase, luego se
+ * recortan horas de resistencia un 10-20% — y solo entonces se llama aquí. El
+ * comportamiento de siempre («cede la resistencia en frecuencia, las horas no
+ * cambian») lo rechazó explícitamente: «hacer menos sesiones pero más largas es
+ * pésimo». `reservedSessions` recibe hoy SOLO el gimnasio que ocupa hueco
+ * entero, no todo el gimnasio.
  */
 export function capSessionsByDays<T extends string>(
   counts: Record<T, number>,
@@ -102,6 +108,31 @@ export function capSessionsByDays<T extends string>(
     total -= 1;
   }
   return out;
+}
+
+/**
+ * Techo de sesiones DURAS (Z4+) que caben en una semana por AGENDA: días
+ * entrenables − las salidas largas (bici y carrera reservan su día; el
+ * scheduler impone ≤1 dura/día y nunca una dura en el día de la larga).
+ * Prescribir más duras que esto deja sesiones sin colocar.
+ *
+ * FUENTE ÚNICA: la usan el reparto de zonas de la foto (`hardCap`, foto-fill.ts)
+ * y la estimación de sesiones SUAVES del reparto del gimnasio
+ * (`sesionesSuavesEstimadas`, reparto-gimnasio.ts) — que necesita saber cuántas
+ * sesiones pueden compartir día con la fuerza. Vivían como la misma fórmula
+ * escrita dos veces; ahora es una.
+ *
+ * Mínimo 1: una semana siempre puede llevar al menos una sesión de calidad.
+ */
+export function topeSesionesDurasPorAgenda(
+  diasDisponibles: number,
+  sesionesLargas: number,
+): number {
+  const dias = Number.isFinite(diasDisponibles)
+    ? Math.max(1, Math.min(7, Math.floor(diasDisponibles)))
+    : 7;
+  const largas = Number.isFinite(sesionesLargas) ? Math.max(0, Math.floor(sesionesLargas)) : 0;
+  return Math.max(1, dias - largas);
 }
 
 export type Discipline = "natacion" | "ciclismo" | "carrera";

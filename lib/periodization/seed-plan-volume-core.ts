@@ -26,13 +26,21 @@ import {
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
-  capSessionsByDays,
+  fallbackWeeklyHours,
+  topeSesionesDurasPorAgenda,
   type EventDistance,
   type Discipline,
   type Modality,
 } from "./discipline-volume";
-import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
-import { strengthSessionsForPhase } from "./strength-volume";
+import { minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
+import {
+  acumularCesiones,
+  cesionesGimnasioVacias,
+  hayCesiones,
+  repartirSemana,
+  sesionesSuavesEstimadas,
+  type CesionesGimnasio,
+} from "./reparto-gimnasio";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { selectPlanTargetEvent } from "./resolve-target-event";
@@ -104,6 +112,18 @@ export type SeedPlanVolumeResult =
        * quedar plano al nivel del catálogo (raíz del veredicto it13).
        */
       longSessionTargets?: LongSessionTarget[];
+      /**
+       * REPARTO DEL GIMNASIO: qué se cedió, en todo el plan, para que la
+       * resistencia y el gimnasio cupieran en los días del atleta — y en qué
+       * orden (doctrina del entrenador 2026-08-16, ver `reparto-gimnasio.ts`).
+       *
+       * `undefined` cuando el seed no llegó a repartir nada. Con todas las
+       * cuentas a 0 significa que la semana cupo entera y NO hay nada que
+       * avisar: `fillFotoGridCore` lo traduce a avisos (`gym_comparte_dia`,
+       * `gym_recortado`, `volumen_recortado`, `frecuencia_recortada`) que por
+       * eso pueden no dispararse nunca en un plan holgado.
+       */
+      cesionesGimnasio?: CesionesGimnasio;
     }
   | { ok: false; error: string };
 
@@ -384,14 +404,13 @@ export async function seedPlanVolumeCore(
   const phaseCodeById = new Map<number, string>(
     ((phases ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]),
   );
+  // UNA sola fase por mesociclo para TODO lo que se siembra aquí — horas de
+  // resistencia, sesiones y gimnasio. El gimnasio usaba antes su propio
+  // vocabulario (`MotorPhase`), que colapsa "mantenimiento" -> "base" y por eso
+  // necesitaba un parámetro extra para no heredar el máximo de la tabla; con la
+  // doctrina de gimnasio leyendo `PlanPhase` directamente, ese rodeo desaparece.
   const phaseByMeso = new Map(
     mesoRows.map((m) => [m.id, planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id))] as const),
-  );
-  // Raw phase code per meso — used by the gym resolver (motorPhaseFromTrainingPhaseCode)
-  // which understands a different phase vocabulary (MotorPhase) than the resistance
-  // resolver (PlanPhase). Both resolve from the same DB code.
-  const phaseCodeByMeso = new Map(
-    mesoRows.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? null] as const),
   );
 
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -441,6 +460,12 @@ export async function seedPlanVolumeCore(
     : modality === "swimming" ? ["natacion"]
     : ["ciclismo", "carrera"]; // triatlón / duatlón (duatlón no nada)
   const longSessionTargets: LongSessionTarget[] = [];
+
+  // REPARTO DEL GIMNASIO: lo que se cede semana a semana, acumulado para todo
+  // el plan. Empieza a CERO en todas sus cuentas, y con una agenda holgada se
+  // queda a cero — que es lo que hace que los cuatro avisos de cesión puedan no
+  // dispararse (ver `hayCesiones`).
+  const cesionesGimnasio = cesionesGimnasioVacias();
 
   for (const mc of microRows) {
     const phase = phaseByMeso.get(mc.mesocycle_id) ?? "base";
@@ -492,35 +517,71 @@ export async function seedPlanVolumeCore(
       scaledByDisc[disc] = Math.max(0, Math.round(sessions[disc] * sessionFactor));
     }
     const maxPerDay = phase === "taper" ? 1 : 2;
-    // GIMNASIO DENTRO DEL CAP. Se resuelve AQUÍ, antes de repartir, y se
-    // descuenta de la capacidad de la agenda: el gimnasio ocupa un hueco del
-    // día igual que cualquier otra sesión, y así lo cuentan `scheduleWeek`,
-    // `placeStrengthSessions` y `countPlacementBreaches`. Esta siembra era la
-    // ÚNICA pieza que lo empujaba DESPUÉS y FUERA del cap — con la resistencia
-    // consumiendo el presupuesto entero, el desborde era exactamente el nº de
-    // sesiones de fuerza y estaba garantizado por construcción para todo
-    // atleta de ≤5 días con `includes_gym` (ver `capSessionsByDays`).
-    // La meta-fase del motor (MotorPhase) gobierna la tabla de fuerza; es
-    // ortogonal a la PlanPhase que usan las disciplinas de resistencia — PERO
-    // MotorPhase colapsa "mantenimiento" -> "base" (phase-map.ts), así que sin
-    // más señal heredaría GYM_SESSIONS_BY_PHASE.base=3 (el máximo de la tabla)
-    // para una fase que debería llevar MENOS fuerza, no más (fix
-    // motores-duplicados 2026-08-11). `phase` (PlanPhase, ya resuelto arriba en
-    // este mismo bucle para las horas de resistencia) SÍ distingue
-    // "maintenance" — se la pasamos a strengthSessionsForPhase.
-    const gymSessions = includesGym
-      ? strengthSessionsForPhase(
-          motorPhaseFromTrainingPhaseCode(phaseCodeByMeso.get(mc.mesocycle_id) ?? null),
-          mc.microcycle_type,
-          { isMaintenancePhase: phase === "maintenance" },
-        )
-      : 0;
-    const cappedByDisc = capSessionsByDays(
-      scaledByDisc,
-      availableDaysCount,
-      maxPerDay,
-      gymSessions,
-    );
+
+    // ── GIMNASIO: LOS DOS DIALES DEL ENTRENADOR ──────────────────────────────
+    // «Se puede ajustar la carga de gimnasio en función de las horas: uno, dos
+    //  o tres días máximo de gym a la semana, y en función de la parte de la
+    //  temporada» (2026-08-16). Los dos diales viven juntos en
+    // `sesionesDeGymPorSemana` (doctrina-gimnasio.ts) con su procedencia; aquí
+    // solo se le pasan los datos del atleta y de la semana.
+    //
+    // HORAS: se usa el presupuesto REAL del atleta y, si no lo declaró, el
+    // MISMO fallback que ya usa el reparto de horas de resistencia
+    // (`fallbackWeeklyHours`) — no un cero que colapsaría el dial al escalón
+    // más bajo por un dato ausente. El plan ya avisa de la suposición
+    // (`horas_asumidas`).
+    //
+    // FASE: `phase` es la PlanPhase ya resuelta arriba en este mismo bucle
+    // para las horas de resistencia, y SÍ distingue "maintenance" — que es
+    // justo lo que MotorPhase no puede (phase-map.ts colapsa mantenimiento ->
+    // base, fix motores-duplicados 2026-08-11).
+    const gymInput = {
+      horasSemanales: weeklyHours ?? fallbackWeeklyHours(modality),
+      fase: phase,
+      incluyeGym: includesGym,
+      tipoMicrociclo: mc.microcycle_type,
+    };
+    const gymPedido = sesionesDeGymPorSemana(gymInput);
+    const gymMinimo = minimoDeGymPorSemana(gymInput);
+
+    // ── ORDEN DE CESIÓN cuando resistencia + gimnasio no caben ───────────────
+    // Antes esto era una sola línea: `capSessionsByDays(..., gymSessions)`, que
+    // reservaba un hueco entero por sesión de gimnasio y hacía ceder SIEMPRE la
+    // FRECUENCIA de resistencia manteniendo las horas — es decir, menos
+    // sesiones y más largas. El entrenador lo rechazó («hacer menos sesiones
+    // pero más largas es pésimo») y dictó un orden: (a) la fuerza comparte día
+    // con una sesión suave, (b) se recorta el gimnasio al suelo de la fase,
+    // (c) se recortan horas 10-20% preservando intensidad, (d) solo entonces
+    // baja la frecuencia — y con aviso. `repartirSemana` lo aplica entero;
+    // `capSessionsByDays` sigue siendo el mecanismo del paso (d), dentro.
+    const totalResistenciaPedida = DISCIPLINES.reduce((a, d) => a + scaledByDisc[d], 0);
+    const reparto = repartirSemana({
+      sesionesResistencia: scaledByDisc,
+      gymPedido,
+      gymMinimo,
+      diasDisponibles: availableDaysCount,
+      maxPorDia: maxPerDay,
+      // Cota inferior de sesiones SUAVES (Z1/Z2), las únicas con las que la
+      // fuerza puede compartir día sin comprometerlas (Doma & Deakin 2014).
+      // Se deriva del techo de duras por agenda que ya usa el reparto de zonas
+      // (`topeSesionesDurasPorAgenda`, fuente única con foto-fill.ts).
+      sesionesCompartibles: sesionesSuavesEstimadas(
+        totalResistenciaPedida,
+        topeSesionesDurasPorAgenda(availableDaysCount, longDisciplines.length),
+      ),
+    });
+    acumularCesiones(cesionesGimnasio, reparto.cesiones);
+    const cappedByDisc = reparto.sesionesResistencia;
+    const gymSessions = reparto.gym;
+
+    // (c) RECORTE DE HORAS — APLICADO, no solo calculado. Es lo que impide que
+    // el recorte de frecuencia del paso (d) alargue las sesiones que quedan
+    // (Frandsen 2025: +10% sobre la más larga de los últimos 30 días → HR de
+    // lesión 1,64). `factorHoras` vale 1 —y esto no hace nada— siempre que la
+    // semana quepa sin bajar frecuencia, que es el caso normal.
+    if (reparto.factorHoras < 1) {
+      for (const d of DISCIPLINES) hours[d] = (hours[d] ?? 0) * reparto.factorHoras;
+    }
 
     for (const disc of DISCIPLINES) {
       const discId = discIdByCode.get(disc);
@@ -561,8 +622,10 @@ export async function seedPlanVolumeCore(
       if (longS > 0) longSessionTargets.push({ microcycle_id: mc.id, discipline: disc, duration_s: longS });
     }
 
-    // GYM: la fila de fuerza. El CONTEO (`gymSessions`) se resuelve arriba,
-    // antes del cap de agenda, porque ahora se descuenta de él.
+    // GYM: la fila de fuerza. El CONTEO (`gymSessions`) sale del reparto de
+    // arriba (`repartirSemana`), que ya aplicó los dos diales del entrenador y
+    // el orden de cesión — puede ser MENOR que `gymPedido` si hubo que
+    // recortarlo para que la semana cupiera (paso b), y eso se avisa.
     // `planned_duration_s = null` en v1 (la fila solo muestra nº de sesiones).
     if (gymSessions > 0) {
       const gymDiscId = discIdByCode.get("gimnasio");
@@ -588,7 +651,21 @@ export async function seedPlanVolumeCore(
       ? computeLimiterVolumeBonus(REFERENCE_SHARE, declaredLimiter, disciplineLevels).rationale
       : undefined;
 
-  if (rows.length === 0) return { ok: true, seededMicrocycles: 0, rows: 0, limiterRationale, longSessionTargets };
+  // Cesiones del reparto del gimnasio: solo se devuelven si hubo alguna. Un
+  // objeto con todo a cero significaría lo mismo, pero `undefined` deja el
+  // contrato explícito para el caller: NADA que avisar (ver `hayCesiones`).
+  const cesionesResultado = hayCesiones(cesionesGimnasio) ? cesionesGimnasio : undefined;
+
+  if (rows.length === 0) {
+    return {
+      ok: true,
+      seededMicrocycles: 0,
+      rows: 0,
+      limiterRationale,
+      longSessionTargets,
+      cesionesGimnasio: cesionesResultado,
+    };
+  }
 
   // 5. Privileged fill-empty upsert via the SECURITY DEFINER RPC. Runs as the
   // function owner (bypasses RLS + the authenticated role's statement_timeout
@@ -608,5 +685,6 @@ export async function seedPlanVolumeCore(
     rows: typeof written === "number" ? written : Number(written ?? 0),
     limiterRationale,
     longSessionTargets,
+    cesionesGimnasio: cesionesResultado,
   };
 }
