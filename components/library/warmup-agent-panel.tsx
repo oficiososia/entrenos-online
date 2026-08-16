@@ -1,0 +1,1285 @@
+"use client";
+
+/**
+ * EL AGENTE DE CALENTAMIENTOS, EN PANTALLA. Los tres verbos.
+ *
+ * El camino de datos estaba entero y probado en vivo; lo que faltaba era esto:
+ * una pantalla desde la que invocarlo. Es el último eslabón del patrón que este
+ * proyecto persigue —un motor que nadie puede llamar— aplicado a
+ * `warmup-proposal-actions.ts` y `warmup-agent-actions.ts`.
+ *
+ * ── LA REGLA DURA: GUARDAR ES SIEMPRE UN CLIC SUYO ──────────────────────────
+ * PROPONER, ENTENDER y MODIFICAR no escriben NADA en el catálogo (lo único que
+ * toca la BD en toda la cadena es `ai_usage`, que es registro de coste). La
+ * única escritura vive detrás del botón «Guardar en biblioteca», y una regla
+ * INNEGOCIABLE rota lo deshabilita DICIENDO cuál.
+ *
+ * ── LO QUE SE PINTA, SE PINTA ENTERO ────────────────────────────────────────
+ * Cada dato que la action devuelve tiene su sitio aquí: las comprobaciones con
+ * su veredicto y su número, la banda con su procedencia, el contraste de metros
+ * a tres bandas, `durasHeredadas` separadas de `durasIntroducidas`, el diff por
+ * tramos y la NOTA DE FRONTERA. Ese último es el hallazgo estrella del arco: el
+ * aviso rojo falso venía del corte que hizo la importación, no de la pieza — así
+ * que se pinta en grande y aparte, no enterrado entre avisos.
+ *
+ * ── QUÉ DISCIPLINAS ─────────────────────────────────────────────────────────
+ * PROPONER vale para las tres (`lib/library/warmup-proposal-for-block.ts`).
+ * ENTENDER y MODIFICAR son de NATACIÓN: el agente vive en `lib/ai/swim/` y la
+ * doctrina se ejecuta con `disciplineCode: "natacion"` cableado. No se disimula:
+ * en bici y carrera se dice que no existen todavía.
+ */
+
+import * as React from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Flame,
+  Loader2,
+  Save,
+  ScissorsLineDashed,
+  Sparkles,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  WarmupAvisos,
+  WarmupChecksList,
+  hayRechazadas,
+} from "@/components/library/warmup-checks-list";
+import { proposeWarmupsForBlock } from "@/app/(app)/library/warmup-proposal-actions";
+import {
+  entenderCalentamientoDePieza,
+  modificarCalentamientoDePieza,
+} from "@/app/(app)/library/warmup-agent-actions";
+import { saveSwimWarmupsToLibrary } from "@/app/(app)/library/swim-warmup-actions";
+import type { PropuestasParaBloque } from "@/lib/library/warmup-proposal-for-block";
+import type { PiezaDeCalentamiento } from "@/lib/ai/swim/warmup-piece-source";
+import type { ResultadoEntender } from "@/lib/ai/swim/warmup-understanding";
+import type {
+  ClaveInstruccion,
+  ResultadoModificacion,
+} from "@/lib/ai/swim/warmup-modification";
+
+/* ========================================================================== */
+/* Las cinco instrucciones, en el idioma de la pantalla                       */
+/* ========================================================================== */
+
+/**
+ * Las etiquetas viven aquí y no se importan de `warmup-modification.ts` a
+ * propósito: ese módulo arrastra el SDK del modelo, supabase y zod, y meterlo en
+ * el bundle del navegador por cinco cadenas de texto sería pagar el motor entero
+ * para escribir un botón.
+ *
+ * El tipo `Record<ClaveInstruccion, …>` es lo que impide que se desincronicen:
+ * si mañana `CLAVES_INSTRUCCION` gana una sexta, esto NO compila.
+ */
+const INSTRUCCIONES: Record<
+  ClaveInstruccion,
+  { etiqueta: string; pideArgumento: false | "texto" | "nivel"; ayuda: string }
+> = {
+  menos_tiempo: {
+    etiqueta: "Menos tiempo",
+    pideArgumento: false,
+    ayuda: "Recorta quitando una serie entera o repeticiones, nunca encogiendo la notación.",
+  },
+  mas_continuo: {
+    etiqueta: "Más continuo",
+    pideArgumento: false,
+    ayuda: "Mismo metraje, menos paradas: nados más largos.",
+  },
+  cambiar_foco_tecnico: {
+    etiqueta: "Cambiar el foco técnico",
+    pideArgumento: "texto",
+    ayuda: "Los tramos de técnica pasan a trabajar el foco que escribas.",
+  },
+  escalar_a_nivel: {
+    etiqueta: "Escalar a nivel",
+    pideArgumento: "nivel",
+    ayuda: "El nivel adapta TODO el volumen del calentamiento, no solo la activación.",
+  },
+  sin_poyete: {
+    etiqueta: "Sin poyete",
+    pideArgumento: false,
+    ayuda: "Sustituye las salidas de bloque; los virajes y las salidas de pared se quedan.",
+  },
+};
+
+const CLAVES = Object.keys(INSTRUCCIONES) as ClaveInstruccion[];
+
+/* ========================================================================== */
+/* Utilidades de presentación                                                 */
+/* ========================================================================== */
+
+/** Latencia medida EN EL NAVEGADOR. Se etiqueta como tal: no viene de la action. */
+function duracion(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+}
+
+/** Metros o segundos, en la unidad que toque. `null` se ESCRIBE, no se calla. */
+function cantidad(valor: number | null, measure: "meters" | "seconds" | null): string {
+  if (valor == null) return "sin medir";
+  if (measure === "seconds") {
+    const min = Math.floor(valor / 60);
+    const seg = valor % 60;
+    return seg === 0 ? `${min}'` : `${min}'${String(seg).padStart(2, "0")}"`;
+  }
+  return `${valor} m`;
+}
+
+/** El estado de una llamada al agente. Cada fase tiene su pantalla. */
+type Fase<T> =
+  | { fase: "inicial" }
+  | { fase: "cargando" }
+  | { fase: "error"; mensaje: string }
+  | { fase: "listo"; datos: T; ms: number };
+
+type Verbo = "proponer" | "entender" | "modificar";
+
+function Cargando({ texto }: { texto: string }) {
+  return (
+    <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-4 text-sm text-muted-foreground">
+      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      {texto}
+    </div>
+  );
+}
+
+/**
+ * Un fallo se enseña COMO FALLO. «La consulta falló» nunca puede salir vestido
+ * de «no hay datos»: es la regla de la casa y el patrón que este repo persigue.
+ */
+function ErrorDeAction({ mensaje }: { mensaje: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
+    >
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <div>
+        <p className="font-medium">No se ha podido completar la llamada al agente.</p>
+        <p className="mt-0.5 text-xs leading-relaxed">{mensaje}</p>
+      </div>
+    </div>
+  );
+}
+
+function Latencia({ ms }: { ms: number }) {
+  return (
+    <span
+      className="text-[10px] tabular-nums text-muted-foreground"
+      title="Tiempo de ida y vuelta medido en el navegador. El COSTE de la llamada se registra en `ai_usage` pero la action no lo devuelve, así que aquí no se puede enseñar."
+    >
+      {duracion(ms)} · coste no devuelto por la action
+    </span>
+  );
+}
+
+/* ========================================================================== */
+/* El panel                                                                   */
+/* ========================================================================== */
+
+export interface WarmupAgentPanelProps {
+  blockId: number;
+  /** `natacion` | `ciclismo` | `carrera` | otro. */
+  disciplineCode: string | null;
+  /** Zona del principal (`"Z4"`). */
+  mainZone: string | null;
+  /** Volumen del principal en METROS (solo natación). */
+  mainVolumeM: number | null;
+  levelN: number | null;
+  /** Pieza de calentamiento asociada al bloque, si la hay. */
+  warmupSessionId: string | null;
+  warmupNombre?: string | null;
+  /** Bloque canónico: se puede leer y proponer, pero no asociar. */
+  readOnly?: boolean;
+}
+
+export function WarmupAgentPanel({
+  blockId,
+  disciplineCode,
+  mainZone,
+  mainVolumeM,
+  levelN,
+  warmupSessionId,
+  warmupNombre,
+  readOnly = false,
+}: WarmupAgentPanelProps) {
+  const esNatacion = disciplineCode === "natacion";
+  const tienePieza = warmupSessionId != null;
+
+  const [verbo, setVerbo] = React.useState<Verbo>(tienePieza ? "entender" : "proponer");
+  const [piscina, setPiscina] = React.useState<25 | 50>(25);
+
+  return (
+    <section className="space-y-3 rounded-md border bg-muted/20 p-3">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <Flame className="size-3.5" aria-hidden />
+          Agente de calentamientos
+        </p>
+        <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          Piscina
+          <select
+            value={piscina}
+            onChange={(e) => setPiscina(Number(e.target.value) === 50 ? 50 : 25)}
+            className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+            aria-label="Longitud de la piscina"
+          >
+            <option value={25}>25 m</option>
+            <option value={50}>50 m</option>
+          </select>
+        </label>
+      </header>
+
+      {/* Los tres verbos. `Entender`/`Modificar` piden pieza; se dice por qué
+          cuando no la hay, en vez de esconder el botón sin explicación. */}
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Verbos del agente">
+        {(
+          [
+            ["proponer", "Proponer", true],
+            ["entender", "Entender", tienePieza],
+            ["modificar", "Modificar", tienePieza],
+          ] as const
+        ).map(([v, etiqueta, habilitado]) => (
+          <Button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={verbo === v}
+            size="sm"
+            variant={verbo === v ? "secondary" : "ghost"}
+            disabled={!habilitado}
+            title={
+              habilitado
+                ? undefined
+                : "Este bloque no tiene calentamiento asociado: no hay pieza que leer ni que modificar."
+            }
+            onClick={() => setVerbo(v)}
+          >
+            {etiqueta}
+          </Button>
+        ))}
+      </div>
+
+      <p className="text-[10px] leading-relaxed text-muted-foreground">
+        Proponer, entender y modificar NO escriben nada en el catálogo. Lo único que se guarda es lo
+        que tú guardes con su botón.
+      </p>
+
+      {verbo === "proponer" ? (
+        <VerboProponer
+          blockId={blockId}
+          poolLengthM={piscina}
+          esNatacion={esNatacion}
+          readOnly={readOnly}
+        />
+      ) : null}
+
+      {verbo === "entender" && warmupSessionId ? (
+        <VerboEntender
+          pieceId={warmupSessionId}
+          nombre={warmupNombre ?? null}
+          mainZone={mainZone}
+          mainVolumeM={mainVolumeM}
+          levelN={levelN}
+          poolLengthM={piscina}
+          esNatacion={esNatacion}
+        />
+      ) : null}
+
+      {verbo === "modificar" && warmupSessionId ? (
+        <VerboModificar
+          pieceId={warmupSessionId}
+          mainZone={mainZone}
+          mainVolumeM={mainVolumeM}
+          levelN={levelN}
+          poolLengthM={piscina}
+          esNatacion={esNatacion}
+          blockId={blockId}
+          readOnly={readOnly}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/* ========================================================================== */
+/* VERBO 1 — PROPONER                                                          */
+/* ========================================================================== */
+
+function VerboProponer({
+  blockId,
+  poolLengthM,
+  esNatacion,
+  readOnly,
+}: {
+  blockId: number;
+  poolLengthM: 25 | 50;
+  esNatacion: boolean;
+  readOnly: boolean;
+}) {
+  const [estado, setEstado] = React.useState<Fase<PropuestasParaBloque>>({ fase: "inicial" });
+  const [count, setCount] = React.useState<2 | 3>(2);
+
+  const pedir = async () => {
+    setEstado({ fase: "cargando" });
+    const t0 = performance.now();
+    try {
+      const res = await proposeWarmupsForBlock({
+        block_id: blockId,
+        count,
+        pool_length_m: poolLengthM,
+      });
+      const ms = Math.round(performance.now() - t0);
+      setEstado(
+        res.ok
+          ? { fase: "listo", datos: res.data, ms }
+          : { fase: "error", mensaje: res.error },
+      );
+    } catch (err) {
+      console.error("[WarmupAgentPanel] proponer:", err);
+      setEstado({
+        fase: "error",
+        mensaje:
+          err instanceof Error
+            ? err.message
+            : "La llamada a la action no llegó a devolver nada.",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={pedir} disabled={estado.fase === "cargando"}>
+          {estado.fase === "cargando" ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <Sparkles aria-hidden />
+          )}
+          {estado.fase === "listo" ? "Proponer otras" : "Proponer calentamientos"}
+        </Button>
+        <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          Cuántas
+          <select
+            value={count}
+            onChange={(e) => setCount(Number(e.target.value) === 3 ? 3 : 2)}
+            className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+            aria-label="Cuántas propuestas"
+          >
+            <option value={2}>2</option>
+            <option value={3}>3</option>
+          </select>
+        </label>
+        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+      </div>
+
+      {estado.fase === "cargando" ? <Cargando texto="Escribiendo calentamientos…" /> : null}
+      {estado.fase === "error" ? <ErrorDeAction mensaje={estado.mensaje} /> : null}
+
+      {estado.fase === "listo" ? (
+        <PropuestasVista
+          datos={estado.datos}
+          blockId={blockId}
+          esNatacion={esNatacion}
+          readOnly={readOnly}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function PropuestasVista({
+  datos,
+  blockId,
+  esNatacion,
+  readOnly,
+}: {
+  datos: PropuestasParaBloque;
+  blockId: number;
+  esNatacion: boolean;
+  readOnly: boolean;
+}) {
+  // `faltan_metros` y `sin_coordenada` NO son "no hay nada": son una PREGUNTA o
+  // un fallo de lectura. Se enseñan como lo que son.
+  if (datos.status !== "ok") {
+    return (
+      <div className="space-y-2">
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2.5">
+          <p className="text-sm font-medium text-foreground">
+            {datos.status === "faltan_metros"
+              ? "Falta un dato antes de poder proponer"
+              : "No se ha podido leer la coordenada del bloque"}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {datos.question ?? "La action no ha dicho qué falta."}
+          </p>
+        </div>
+        <WarmupAvisos avisos={datos.warnings} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {/* La BANDA con su procedencia. El objetivo y los límites son de SU
+          doctrina; de dónde sale el número concreto lo cuentan los avisos. */}
+      <p className="text-[11px] text-muted-foreground">
+        {datos.disciplineCode ?? "sin disciplina"}
+        {datos.mainZone ? ` · principal ${datos.mainZone}` : " · sin zona de principal"}
+        {" · principal "}
+        <span className="tabular-nums">{cantidad(datos.mainAmount, datos.measure)}</span>
+        {datos.objetivo != null ? (
+          <>
+            {" · objetivo "}
+            <span className="font-medium tabular-nums text-foreground">
+              {cantidad(datos.objetivo, datos.measure)}
+            </span>
+          </>
+        ) : null}
+        {datos.banda ? (
+          <>
+            {" · banda "}
+            <span className="tabular-nums">
+              {cantidad(datos.banda.min, datos.measure)}–{cantidad(datos.banda.max, datos.measure)}
+            </span>
+          </>
+        ) : (
+          " · sin banda (no hay tamaño de principal del que derivarla)"
+        )}
+      </p>
+
+      <WarmupAvisos avisos={datos.warnings} />
+
+      {datos.propuestas.length === 0 ? (
+        <p className="text-xs italic text-muted-foreground">
+          La action ha respondido correctamente pero sin ninguna propuesta.
+        </p>
+      ) : null}
+
+      {datos.propuestas.map((p) => (
+        <PropuestaCard
+          key={p.id}
+          propuesta={p}
+          measure={datos.measure}
+          blockId={blockId}
+          esNatacion={esNatacion}
+          readOnly={readOnly}
+        />
+      ))}
+    </div>
+  );
+}
+
+type EstadoGuardado =
+  | { fase: "idle" }
+  | { fase: "guardando" }
+  | { fase: "guardado"; asociada: boolean }
+  | { fase: "error"; mensaje: string };
+
+function PropuestaCard({
+  propuesta,
+  measure,
+  blockId,
+  esNatacion,
+  readOnly,
+}: {
+  propuesta: PropuestasParaBloque["propuestas"][number];
+  measure: "meters" | "seconds" | null;
+  blockId: number;
+  esNatacion: boolean;
+  readOnly: boolean;
+}) {
+  const [nombre, setNombre] = React.useState(propuesta.etiqueta);
+  const [asociar, setAsociar] = React.useState(false);
+  const [guardado, setGuardado] = React.useState<EstadoGuardado>({ fase: "idle" });
+
+  const rechazada = hayRechazadas(propuesta.comprobaciones);
+  const motivoBloqueo = rechazada
+    ? "Incumple una regla INNEGOCIABLE de su doctrina (la ves marcada abajo). No se guarda."
+    : !esNatacion
+      ? "El guardado solo existe para natación: `saveSwimWarmupsToLibrary` resuelve la disciplina a «natacion» a mano. Para ciclismo y carrera hay que crear la pieza desde el formulario de la biblioteca."
+      : null;
+
+  const guardar = async () => {
+    setGuardado({ fase: "guardando" });
+    try {
+      const res = await saveSwimWarmupsToLibrary({
+        kind: "warmup",
+        attach_to_block_id: asociar ? blockId : null,
+        attach_index: 0,
+        proposals: [
+          {
+            name: nombre.trim() || propuesta.etiqueta,
+            text: propuesta.texto,
+            total_volume_m: propuesta.cantidad ?? undefined,
+            rationale: propuesta.rationale || undefined,
+          },
+        ],
+      });
+      if (res.ok) {
+        setGuardado({ fase: "guardado", asociada: res.data?.attached_block_id != null });
+      } else {
+        setGuardado({ fase: "error", mensaje: res.error });
+      }
+    } catch (err) {
+      console.error("[WarmupAgentPanel] guardar propuesta:", err);
+      setGuardado({
+        fase: "error",
+        mensaje: err instanceof Error ? err.message : "El guardado no devolvió respuesta.",
+      });
+    }
+  };
+
+  return (
+    <article className="space-y-1.5 rounded-md border bg-background p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          {propuesta.etiqueta}
+        </span>
+        <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+          {cantidad(propuesta.cantidad, measure)}
+        </span>
+      </div>
+
+      <p className="whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
+        {propuesta.texto}
+      </p>
+
+      {propuesta.rationale ? (
+        <p className="text-[11px] italic leading-relaxed text-muted-foreground">
+          {propuesta.rationale}
+        </p>
+      ) : null}
+
+      <WarmupChecksList
+        comprobaciones={propuesta.comprobaciones}
+        titulo="Comprobaciones de su doctrina"
+      />
+      <WarmupAvisos avisos={propuesta.warnings} />
+
+      {/* GUARDAR — la única escritura de todo el panel. */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-1.5">
+        {guardado.fase === "guardado" ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            <Check className="size-3.5" aria-hidden />
+            Guardada en la biblioteca
+            {guardado.asociada ? " y asociada a este bloque" : ""}
+          </span>
+        ) : (
+          <>
+            <input
+              type="text"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className="h-7 min-w-40 flex-1 rounded border bg-background px-2 text-xs text-foreground"
+              placeholder="Nombre de la pieza"
+              aria-label="Nombre con el que se guarda la pieza"
+              disabled={guardado.fase === "guardando" || motivoBloqueo != null}
+            />
+            {!readOnly && esNatacion ? (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={asociar}
+                  onChange={(e) => setAsociar(e.target.checked)}
+                  disabled={guardado.fase === "guardando" || motivoBloqueo != null}
+                  className="size-3"
+                />
+                y asociarla a este bloque
+              </label>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={guardar}
+              disabled={guardado.fase === "guardando" || motivoBloqueo != null}
+              title={motivoBloqueo ?? undefined}
+            >
+              {guardado.fase === "guardando" ? (
+                <Loader2 className="animate-spin" aria-hidden />
+              ) : (
+                <Save aria-hidden />
+              )}
+              {guardado.fase === "error" ? "Reintentar" : "Guardar en biblioteca"}
+            </Button>
+          </>
+        )}
+      </div>
+
+      {/* El motivo por el que NO se puede guardar se DICE, no se deja adivinar
+          por un botón gris. */}
+      {motivoBloqueo ? (
+        <p
+          className={cn(
+            "text-[10px] leading-relaxed",
+            rechazada ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {motivoBloqueo}
+        </p>
+      ) : null}
+      {guardado.fase === "error" ? <ErrorDeAction mensaje={guardado.mensaje} /> : null}
+    </article>
+  );
+}
+
+/* ========================================================================== */
+/* VERBO 2 — ENTENDER                                                          */
+/* ========================================================================== */
+
+function VerboEntender({
+  pieceId,
+  nombre,
+  mainZone,
+  mainVolumeM,
+  levelN,
+  poolLengthM,
+  esNatacion,
+}: {
+  pieceId: string;
+  nombre: string | null;
+  mainZone: string | null;
+  mainVolumeM: number | null;
+  levelN: number | null;
+  poolLengthM: 25 | 50;
+  esNatacion: boolean;
+}) {
+  const [estado, setEstado] = React.useState<
+    Fase<{ pieza: PiezaDeCalentamiento; lectura: ResultadoEntender }>
+  >({ fase: "inicial" });
+
+  const pedir = async () => {
+    setEstado({ fase: "cargando" });
+    const t0 = performance.now();
+    try {
+      const res = await entenderCalentamientoDePieza({
+        piece_id: pieceId,
+        main_zone: mainZone,
+        main_volume_m: mainVolumeM,
+        level_n: levelN,
+        pool_length_m: poolLengthM,
+      });
+      const ms = Math.round(performance.now() - t0);
+      setEstado(
+        res.ok
+          ? { fase: "listo", datos: { pieza: res.pieza, lectura: res.lectura }, ms }
+          : { fase: "error", mensaje: res.error },
+      );
+    } catch (err) {
+      console.error("[WarmupAgentPanel] entender:", err);
+      setEstado({
+        fase: "error",
+        mensaje:
+          err instanceof Error ? err.message : "La llamada a la action no devolvió nada.",
+      });
+    }
+  };
+
+  if (!esNatacion) return <SoloNatacion verbo="Entender" />;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={pedir} disabled={estado.fase === "cargando"}>
+          {estado.fase === "cargando" ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <Sparkles aria-hidden />
+          )}
+          {estado.fase === "listo" ? "Volver a leer" : "Entender esta pieza"}
+        </Button>
+        {nombre ? (
+          <span className="text-[11px] text-muted-foreground">{nombre}</span>
+        ) : null}
+        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+      </div>
+
+      {estado.fase === "cargando" ? <Cargando texto="Leyendo la pieza entera…" /> : null}
+      {estado.fase === "error" ? <ErrorDeAction mensaje={estado.mensaje} /> : null}
+      {estado.fase === "listo" ? (
+        <LecturaVista pieza={estado.datos.pieza} lectura={estado.datos.lectura} />
+      ) : null}
+    </div>
+  );
+}
+
+function SoloNatacion({ verbo }: { verbo: string }) {
+  return (
+    <div className="rounded-md border bg-muted/20 px-3 py-2.5">
+      <p className="text-sm font-medium text-foreground">
+        «{verbo}» solo existe hoy para natación
+      </p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        El agente vive en <code className="font-mono">lib/ai/swim/</code> y la doctrina se ejecuta
+        con la disciplina «natacion» cableada. Para bici y carrera todavía no hay lector ni
+        modificador: proponer sí funciona en las tres.
+      </p>
+    </div>
+  );
+}
+
+function LecturaVista({
+  pieza,
+  lectura,
+}: {
+  pieza: PiezaDeCalentamiento;
+  lectura: ResultadoEntender;
+}) {
+  const { lectura: l, comprobaciones, contraste, avisos } = lectura;
+
+  return (
+    <div className="space-y-2">
+      {/* ── LA NOTA DE FRONTERA — el hallazgo estrella, en grande ─────────── */}
+      {l.notaDeFrontera ? (
+        <div className="flex items-start gap-2 rounded-md border-2 border-amber-500/60 bg-amber-500/10 px-3 py-2.5">
+          <ScissorsLineDashed
+            className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-500"
+            aria-hidden
+          />
+          <div>
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-400">
+              Sospecha de corte: el trozo puede partir una serie por la mitad
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-foreground">{l.notaDeFrontera}</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+              {pieza.notaDeProcedencia}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="rounded-md border bg-background p-2.5">
+        <p className="text-[11px] font-medium text-muted-foreground">Lectura global</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-foreground">{l.lecturaGlobal}</p>
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {pieza.series.length} serie(s) en el catálogo
+          {pieza.usosHistoricos != null ? ` · ${pieza.usosHistoricos} usos suyos` : ""}
+          {" · "}
+          {l.nActivaciones} activación(es) leída(s)
+          {l.esEscaleraDeLongitud ? " · ES escalera de longitud" : ""}
+          {l.focoTecnicoDominante ? ` · foco: ${l.focoTecnicoDominante}` : ""}
+        </p>
+      </div>
+
+      {/* ── LOS TRAMOS, VERBATIM ──────────────────────────────────────────── */}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[30rem] text-left text-xs">
+          <caption className="sr-only">
+            Tramos leídos por el agente, con su papel, medida, zona y material.
+          </caption>
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th scope="col" className="py-1 pr-2 font-medium">papel</th>
+              <th scope="col" className="py-1 pr-2 font-medium">su texto (verbatim)</th>
+              <th scope="col" className="py-1 pr-2 font-medium">medida</th>
+              <th scope="col" className="py-1 font-medium">zona · material · foco</th>
+            </tr>
+          </thead>
+          <tbody>
+            {l.tramos.map((t, i) => (
+              <tr key={i} className="border-t border-border/60 align-top">
+                <td className="py-1 pr-2 text-[10px] text-muted-foreground">{t.papel}</td>
+                <td className="py-1 pr-2">
+                  <code className="break-words font-mono text-[11px] text-foreground">
+                    {t.textoOriginal}
+                  </code>
+                </td>
+                <td className="py-1 pr-2 tabular-nums text-[11px] text-muted-foreground">
+                  {t.metros != null
+                    ? `${t.metros} m`
+                    : t.segundos != null
+                      ? `${t.segundos} s`
+                      : "sin medir"}
+                </td>
+                <td className="py-1 text-[10px] text-muted-foreground">
+                  {[
+                    t.zona,
+                    t.material.length ? t.material.join(" ") : null,
+                    t.estilos.length ? t.estilos.join(" ") : null,
+                    t.focoTecnico,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* ── EL CONTRASTE A TRES BANDAS: nadie es oráculo ──────────────────── */}
+      <div className="rounded-md border bg-background p-2.5">
+        <p className="text-[11px] font-medium text-muted-foreground">
+          Metros medidos por tres vías (ninguna es la verdad)
+        </p>
+        <ul className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
+          {(
+            [
+              ["agente (suma de tramos)", contraste.metrosDelAgente],
+              ["agente (total declarado)", contraste.metrosDeclaradosPorElAgente],
+              ["parser", contraste.metrosDelParser],
+              ["regex de respaldo", contraste.metrosDeLaRegex],
+            ] as const
+          ).map(([etiqueta, valor]) => (
+            <li key={etiqueta} className="rounded border bg-muted/40 px-1.5 py-0.5">
+              {etiqueta}{" "}
+              <span className="font-medium tabular-nums text-foreground">
+                {valor == null ? "no consta" : `${valor} m`}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {!contraste.parserPudoLeer ? (
+          <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-500">
+            El parser genérico NO ha podido leer esta pieza: aquí no hay contraste posible.
+          </p>
+        ) : null}
+      </div>
+
+      <WarmupChecksList
+        comprobaciones={comprobaciones}
+        titulo="La lectura, comprobada contra su texto"
+      />
+      <WarmupAvisos avisos={avisos} />
+
+      {!l.notaDeFrontera ? (
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
+          {pieza.notaDeProcedencia}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ========================================================================== */
+/* VERBO 3 — MODIFICAR                                                         */
+/* ========================================================================== */
+
+function VerboModificar({
+  pieceId,
+  mainZone,
+  mainVolumeM,
+  levelN,
+  poolLengthM,
+  esNatacion,
+  blockId,
+  readOnly,
+}: {
+  pieceId: string;
+  mainZone: string | null;
+  mainVolumeM: number | null;
+  levelN: number | null;
+  poolLengthM: 25 | 50;
+  esNatacion: boolean;
+  blockId: number;
+  readOnly: boolean;
+}) {
+  const [clave, setClave] = React.useState<ClaveInstruccion>("menos_tiempo");
+  const [argumento, setArgumento] = React.useState("");
+  const [estado, setEstado] = React.useState<Fase<ResultadoModificacion>>({ fase: "inicial" });
+
+  const inst = INSTRUCCIONES[clave];
+  const faltaArgumento = inst.pideArgumento !== false && argumento.trim() === "";
+
+  const pedir = async () => {
+    setEstado({ fase: "cargando" });
+    const t0 = performance.now();
+    try {
+      const res = await modificarCalentamientoDePieza({
+        piece_id: pieceId,
+        main_zone: mainZone,
+        main_volume_m: mainVolumeM,
+        level_n: levelN,
+        pool_length_m: poolLengthM,
+        instruccion: clave,
+        argumento: argumento.trim() || null,
+      });
+      const ms = Math.round(performance.now() - t0);
+      setEstado(
+        res.ok
+          ? { fase: "listo", datos: res.modificacion, ms }
+          : { fase: "error", mensaje: res.error },
+      );
+    } catch (err) {
+      console.error("[WarmupAgentPanel] modificar:", err);
+      setEstado({
+        fase: "error",
+        mensaje:
+          err instanceof Error ? err.message : "La llamada a la action no devolvió nada.",
+      });
+    }
+  };
+
+  if (!esNatacion) return <SoloNatacion verbo="Modificar" />;
+
+  return (
+    <div className="space-y-2">
+      {/* Las CINCO instrucciones, como controles simples. */}
+      <div className="flex flex-wrap gap-1.5">
+        {CLAVES.map((c) => (
+          <Button
+            key={c}
+            type="button"
+            size="xs"
+            variant={clave === c ? "secondary" : "outline"}
+            aria-pressed={clave === c}
+            title={INSTRUCCIONES[c].ayuda}
+            onClick={() => {
+              setClave(c);
+              setArgumento("");
+            }}
+          >
+            {INSTRUCCIONES[c].etiqueta}
+          </Button>
+        ))}
+      </div>
+
+      <p className="text-[10px] leading-relaxed text-muted-foreground">{inst.ayuda}</p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {inst.pideArgumento === "texto" ? (
+          <input
+            type="text"
+            value={argumento}
+            onChange={(e) => setArgumento(e.target.value)}
+            placeholder="El foco nuevo, en tu vocabulario"
+            aria-label="Foco técnico nuevo"
+            className="h-7 min-w-48 flex-1 rounded border bg-background px-2 text-xs text-foreground"
+          />
+        ) : null}
+        {inst.pideArgumento === "nivel" ? (
+          <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            Nivel destino
+            <select
+              value={argumento}
+              onChange={(e) => setArgumento(e.target.value)}
+              aria-label="Nivel destino"
+              className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+            >
+              <option value="">—</option>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={`N${n}`}>
+                  N{n}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={pedir}
+          disabled={estado.fase === "cargando" || faltaArgumento}
+          title={faltaArgumento ? "Esta instrucción necesita que digas a qué." : undefined}
+        >
+          {estado.fase === "cargando" ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <ArrowRight aria-hidden />
+          )}
+          Modificar
+        </Button>
+        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+      </div>
+
+      {estado.fase === "cargando" ? (
+        <Cargando texto="Leyendo la pieza y después modificándola…" />
+      ) : null}
+      {estado.fase === "error" ? <ErrorDeAction mensaje={estado.mensaje} /> : null}
+      {estado.fase === "listo" ? (
+        <ModificacionVista
+          modificacion={estado.datos}
+          blockId={blockId}
+          readOnly={readOnly}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const ESTADO_MODIFICACION: Record<
+  ResultadoModificacion["estado"],
+  { etiqueta: string; clase: string }
+> = {
+  aceptada: {
+    etiqueta: "Aceptada",
+    clase: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  aceptada_con_reparos: {
+    etiqueta: "Aceptada con reparos",
+    clase: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-500",
+  },
+  rechazada: {
+    etiqueta: "Rechazada",
+    clase: "border-destructive/40 bg-destructive/10 text-destructive",
+  },
+};
+
+function ModificacionVista({
+  modificacion: m,
+  blockId,
+  readOnly,
+}: {
+  modificacion: ResultadoModificacion;
+  blockId: number;
+  readOnly: boolean;
+}) {
+  const [nombre, setNombre] = React.useState(
+    `${m.instruccion.etiqueta}${m.instruccion.argumento ? ` · ${m.instruccion.argumento}` : ""}`,
+  );
+  const [asociar, setAsociar] = React.useState(false);
+  const [guardado, setGuardado] = React.useState<EstadoGuardado>({ fase: "idle" });
+
+  const bloqueada = m.estado === "rechazada";
+  const est = ESTADO_MODIFICACION[m.estado];
+
+  const guardar = async () => {
+    setGuardado({ fase: "guardando" });
+    try {
+      const res = await saveSwimWarmupsToLibrary({
+        kind: "warmup",
+        attach_to_block_id: asociar ? blockId : null,
+        attach_index: 0,
+        proposals: [
+          {
+            name: nombre.trim() || m.instruccion.etiqueta,
+            text: m.textoDespues,
+            total_volume_m: m.totalDespues ?? undefined,
+            rationale: m.resumenDelCambio || undefined,
+          },
+        ],
+      });
+      if (res.ok) {
+        setGuardado({ fase: "guardado", asociada: res.data?.attached_block_id != null });
+      } else {
+        setGuardado({ fase: "error", mensaje: res.error });
+      }
+    } catch (err) {
+      console.error("[WarmupAgentPanel] guardar modificación:", err);
+      setGuardado({
+        fase: "error",
+        mensaje: err instanceof Error ? err.message : "El guardado no devolvió respuesta.",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", est.clase)}>
+          {est.etiqueta}
+        </span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">
+          {m.totalAntes == null ? "sin medir" : `${m.totalAntes} m`} →{" "}
+          <span className="font-medium text-foreground">
+            {m.totalDespues == null ? "sin medir" : `${m.totalDespues} m`}
+          </span>
+          {m.objetivoConNivel != null ? ` · objetivo ${m.objetivoConNivel} m` : ""}
+          {m.banda ? ` · banda ${m.banda.min}–${m.banda.max} m` : " · sin banda"}
+        </span>
+      </div>
+
+      {m.motivoRechazo ? (
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+        >
+          {m.motivoRechazo}
+        </div>
+      ) : null}
+
+      {/* HEREDADAS vs INTRODUCIDAS. No es lo mismo que su pieza ya viniera rota
+          que que la haya roto el agente, y por eso llegan separadas. */}
+      {m.durasHeredadas.length > 0 || m.durasIntroducidas.length > 0 ? (
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          <div className="rounded border border-border/60 bg-background px-2 py-1.5">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Ya venía rota de su pieza
+            </p>
+            <p className="text-[11px] leading-snug text-foreground">
+              {m.durasHeredadas.length > 0 ? m.durasHeredadas.join(" · ") : "ninguna"}
+            </p>
+          </div>
+          <div className="rounded border border-destructive/40 bg-destructive/5 px-2 py-1.5">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-destructive">
+              La ha roto la modificación
+            </p>
+            <p className="text-[11px] leading-snug text-foreground">
+              {m.durasIntroducidas.length > 0 ? m.durasIntroducidas.join(" · ") : "ninguna"}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ── ¿SE HA HECHO LO QUE SE PIDIÓ? Con números. ────────────────────── */}
+      <div className="rounded-md border bg-background p-2.5">
+        <p className="text-[11px] font-medium text-foreground">
+          {m.verificacion.etiqueta}
+          {m.verificacion.argumento ? `: ${m.verificacion.argumento}` : ""} —{" "}
+          <span
+            className={cn(
+              m.verificacion.cumplida === true
+                ? "text-emerald-700 dark:text-emerald-400"
+                : m.verificacion.cumplida === false
+                  ? "text-destructive"
+                  : "text-muted-foreground",
+            )}
+          >
+            {m.verificacion.cumplida === true
+              ? "cumplida"
+              : m.verificacion.cumplida === false
+                ? "NO cumplida"
+                : "no se ha podido medir"}
+          </span>
+        </p>
+        <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+          {m.verificacion.detalle}
+        </p>
+        {m.verificacion.medidaAntes || m.verificacion.medidaDespues ? (
+          <p className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
+            antes {m.verificacion.medidaAntes ?? "—"} · después{" "}
+            {m.verificacion.medidaDespues ?? "—"}
+          </p>
+        ) : null}
+      </div>
+
+      {/* ── EL DIFF POR TRAMOS ───────────────────────────────────────────── */}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-left text-xs">
+          <caption className="sr-only">Diff por tramos: antes, después y qué pasó con cada uno.</caption>
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th scope="col" className="py-1 pr-2 font-medium">antes</th>
+              <th scope="col" className="py-1 pr-2 font-medium">después</th>
+              <th scope="col" className="py-1 font-medium">cambio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {m.diff.map((f, i) => (
+              <tr key={i} className="border-t border-border/60 align-top">
+                <td className="py-1 pr-2">
+                  <code className="break-words font-mono text-[11px] text-muted-foreground">
+                    {f.antes ?? "—"}
+                  </code>
+                  {f.metrosAntes != null ? (
+                    <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
+                      ({f.metrosAntes} m)
+                    </span>
+                  ) : null}
+                </td>
+                <td className="py-1 pr-2">
+                  <code className="break-words font-mono text-[11px] text-foreground">
+                    {f.despues ?? "—"}
+                  </code>
+                  {f.metrosDespues != null ? (
+                    <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
+                      ({f.metrosDespues} m)
+                    </span>
+                  ) : null}
+                </td>
+                <td className="py-1 text-[10px]">
+                  <span
+                    className={cn(
+                      "rounded px-1 py-px",
+                      f.cambio === "conservado"
+                        ? "bg-muted text-muted-foreground"
+                        : f.cambio === "quitado"
+                          ? "bg-destructive/10 text-destructive"
+                          : "bg-amber-500/10 text-amber-700 dark:text-amber-500",
+                    )}
+                  >
+                    {f.cambio}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="rounded-md border bg-background p-2.5">
+        <p className="text-[11px] font-medium text-muted-foreground">La pieza modificada</p>
+        <p className="mt-0.5 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
+          {m.textoDespues}
+        </p>
+        <p className="mt-1 text-[11px] italic leading-relaxed text-muted-foreground">
+          {m.resumenDelCambio}
+        </p>
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
+          Sin tocar: {m.loQueNoHeTocado}
+        </p>
+      </div>
+
+      <WarmupChecksList
+        comprobaciones={m.comprobaciones}
+        titulo="Su doctrina, ejecutada sobre la pieza modificada"
+      />
+      <WarmupAvisos avisos={m.avisos} />
+
+      {/* GUARDAR — bloqueado si hay reglas duras rotas. */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-1.5">
+        {guardado.fase === "guardado" ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            <Check className="size-3.5" aria-hidden />
+            Guardada en la biblioteca
+            {guardado.asociada ? " y asociada a este bloque" : ""}
+          </span>
+        ) : (
+          <>
+            <input
+              type="text"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className="h-7 min-w-40 flex-1 rounded border bg-background px-2 text-xs text-foreground"
+              placeholder="Nombre de la pieza"
+              aria-label="Nombre con el que se guarda la pieza modificada"
+              disabled={bloqueada || guardado.fase === "guardando"}
+            />
+            {!readOnly ? (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={asociar}
+                  onChange={(e) => setAsociar(e.target.checked)}
+                  disabled={bloqueada || guardado.fase === "guardando"}
+                  className="size-3"
+                />
+                y asociarla a este bloque
+              </label>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={guardar}
+              disabled={bloqueada || guardado.fase === "guardando"}
+              title={
+                bloqueada
+                  ? "La modificación rompe una regla INNEGOCIABLE: no se puede guardar."
+                  : undefined
+              }
+            >
+              {guardado.fase === "guardando" ? (
+                <Loader2 className="animate-spin" aria-hidden />
+              ) : (
+                <Save aria-hidden />
+              )}
+              {bloqueada
+                ? "No se puede guardar: hay reglas rotas"
+                : guardado.fase === "error"
+                  ? "Reintentar"
+                  : "Guardar en biblioteca"}
+            </Button>
+          </>
+        )}
+      </div>
+      {guardado.fase === "error" ? <ErrorDeAction mensaje={guardado.mensaje} /> : null}
+    </div>
+  );
+}

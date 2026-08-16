@@ -91,6 +91,7 @@ import {
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
+import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -872,6 +873,30 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           warmupSegments={warmupSeriesPreview}
           blockDisciplineCode={disc?.code ?? null}
         />
+
+        {/* EL AGENTE DE CALENTAMIENTOS, cableado a pantalla (2026-08-16).
+            `warmup-proposal-actions.ts` y `warmup-agent-actions.ts` estaban
+            probados en vivo y no tenían ni un caller de UI: proponer, entender
+            y modificar solo se podían invocar desde scripts. Va DEBAJO del
+            selector a propósito — el picker es la elección manual, y esto es lo
+            que se hace cuando no hay pieza que elegir o la que hay no sirve. */}
+        <div className="mt-4">
+          <WarmupAgentPanel
+            blockId={blockId}
+            disciplineCode={disc?.code ?? null}
+            mainZone={zone?.code ?? null}
+            /* En metros SOLO en natación: `mainAmount` viene en la unidad de la
+               disciplina, y pasar segundos de bici como si fueran metros daría
+               una banda sin sentido. */
+            mainVolumeM={scaling?.measure === "meters" ? mainAmount : null}
+            levelN={level?.n ?? null}
+            warmupSessionId={b.default_warmup_session_id}
+            warmupNombre={
+              warmupOptionsRaw.find((o) => o.id === b.default_warmup_session_id)?.name ?? null
+            }
+            readOnly={isCanonical}
+          />
+        </div>
       </>
     ),
   });
