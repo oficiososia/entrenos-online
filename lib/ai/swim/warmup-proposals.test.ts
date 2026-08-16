@@ -178,6 +178,26 @@ describe("proposeSwimWarmups — con metros, se RESPETAN", () => {
     expect(out.proposals[0].warnings.join(" ")).toMatch(/1200 m frente a los 600 m/);
   });
 
+  /**
+   * Cazado EN VIVO (run `warmups-82487`, gpt-5.6-terra): dos briefs distintos
+   * ("Estilos mezclados" y "Patada + movilidad") devolvieron la misma notación
+   * al carácter. El filtro de repetidas no las vio porque `blockSignature`
+   * incluye stroke/mode —que sí diferían— y `stringifyStructure` no los emite.
+   * Para el entrenador eran DOS PIEZAS IGUALES presentadas como variedad.
+   */
+  it("dos propuestas que se LEEN igual se declaran, aunque su firma difiera", async () => {
+    const { fn } = makeGenerateBlock(); // firmas distintas, misma estructura
+    const out = await proposeSwimWarmups(
+      fakeSupabase,
+      baseParams({ meters_m: 600, count: 2 }),
+      { generateBlock: fn, rng: () => 0 },
+    );
+    // No se descarta ninguna (la diferencia de estilo/material es contenido
+    // real), pero se dice que como variedad no cuentan como dos.
+    expect(out.proposals).toHaveLength(2);
+    expect(out.warnings.join(" ")).toMatch(/se LEEN idénticas/);
+  });
+
   it("la tolerancia es el redondeo a piscina, no un cheque en blanco", () => {
     expect(metersToleranceM(600, 25)).toBe(30);
     expect(metersToleranceM(300, 25)).toBe(25);

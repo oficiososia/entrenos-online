@@ -55,6 +55,7 @@ function fakeWarmups(): NonNullable<EditPartDeps["proposeWarmups"]> {
       signature: id,
       warnings: [],
       citations: [],
+      comprobaciones: [],
     });
     return {
       status: "ok" as const,
@@ -564,6 +565,7 @@ describe("cortes de seguridad", () => {
               signature: "a",
               warnings: [],
               citations: [],
+              comprobaciones: [],
             },
           ],
           warnings: [],

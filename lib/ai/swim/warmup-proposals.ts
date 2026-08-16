@@ -48,6 +48,18 @@ import {
 } from "@/lib/ai/swim-generator";
 import type { Citation } from "@/lib/knowledge/citation";
 import type { SwimEquipment, WorkoutStructure } from "@/lib/workouts/structure";
+import {
+  SWIM_WARMUP_SCALING,
+  WARMUP_VOLUME_FLOOR_M,
+  notaDeRatioEnDisputa,
+  pideActivacion,
+} from "@/lib/library/warmup-doctrine";
+import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+import {
+  comprobarCalentamiento,
+  seriesDesdeSegmentosNatacion,
+  type Comprobacion,
+} from "@/lib/library/warmup-checks";
 
 type Db = SupabaseClient<Database>;
 
@@ -313,13 +325,36 @@ export function warmupCoherenceBrief(
   // La zona del main YA está en esta función: no pasarla era el bug — el
   // nivel calibra la complejidad, pero quien decide la activación es el main.
   parts.push(warmupGuidanceForLevel(levelN, mainZone));
-  if (isHighIntensityZone(mainZone)) {
+
+  // La regla de Z1 se dice EXPLÍCITAMENTE, y como prohibición.
+  //
+  // Antes, la rama del `else` decía que el main "no necesita puente de
+  // activación FUERTE" — que es permiso, no prohibición: un modelo que lea eso
+  // puede meter un 4x50 Z5 y no habrá desobedecido nada. Su doctrina para Z1 no
+  // es "no hace falta", es **"Z1 no lleva"** (dictada el 2026-08-10). Quien
+  // decide es `pideActivacion`, de `warmup-doctrine.ts`, que es el único sitio
+  // donde vive ese umbral y el que él calibra — no `isHighIntensityZone`, que
+  // mide otra cosa (Z4+) y usarlo aquí como si fuera lo mismo metía una segunda
+  // versión de la regla.
+  //
+  // Y aunque lo diga el prompt, se COMPRUEBA después sobre la salida
+  // (`comprobarCalentamiento`): pedirlo no es aplicarlo.
+  const quiereActivacion = pideActivacion(mainZone);
+  if (quiereActivacion === false) {
+    parts.push(
+      `PROHIBIDO ACTIVAR: el main va en ${mainZone} y Z1 NO LLEVA ACTIVACIÓN — no hay salto que preparar. TODO el calentamiento va en Z1 (a lo sumo algún tramo en Z2). NO emitas ningún segmento con role="preset", ni progresivos que suban de Z2, ni "toques" a zona alta.`,
+    );
+  } else if (isHighIntensityZone(mainZone)) {
     parts.push(
       `PRIMING OBLIGATORIO: el main es de alta intensidad (${mainZone}), así que el calentamiento REMATA con un puente breve hacia esa zona (p.ej. 4x25 progresivos que lleguen a ${mainZone}, o un 100 build). Emítelo como un SEGUNDO segmento con role="preset". Ese puente es BREVE: como mucho un 15% del metraje del calentamiento; TODO lo demás va en Z1-Z2. No se entra en frío a un esfuerzo de ${mainZone}.`,
     );
+  } else if (quiereActivacion === true) {
+    parts.push(
+      `El main (${mainZone}) pide activación pero NO es de alta intensidad: basta con rematar en unos progresivos cortos que encuentren el ritmo del main, emitidos como segmento con role="preset". El resto va en Z1-Z2.`,
+    );
   } else {
     parts.push(
-      `El main NO es de alta intensidad: el calentamiento se queda en Z1-Z2 y no necesita puente de activación fuerte.`,
+      `El main no declara zona: quédate en Z1-Z2 y no metas activación por tu cuenta — sin saber qué viene detrás, un puente a zona alta es carga que nadie ha pedido.`,
     );
   }
   return parts.join(" ");
@@ -353,6 +388,12 @@ export interface SwimWarmupProposal {
   signature: string;
   warnings: string[];
   citations: Citation[];
+  /**
+   * La doctrina EJECUTADA sobre esta propuesta (piso de 400 m, activación según
+   * la zona del principal, tope de activaciones, orden). No es decorado: es lo
+   * único que distingue "el prompt se lo pidió" de "la pieza lo cumple".
+   */
+  comprobaciones: Comprobacion[];
 }
 
 export type WarmupProposalsStatus = "ok" | "faltan_metros";
@@ -398,12 +439,34 @@ export interface WarmupProposalDeps {
   generateBlock?: (
     supabase: Db,
     params: SwimBlockParams,
-    opts?: { timeoutMs?: number; usageTool?: string },
+    opts?: {
+      timeoutMs?: number;
+      modelId?: string;
+      usageTool?: string;
+      usageUserId?: string | null;
+      usageMetadata?: Record<string, unknown> | null;
+    },
   ) => Promise<SwimBlockProposal>;
   /** Inyectable en tests: fuente de aleatoriedad de la rotación de briefs. */
   rng?: () => number;
   /** Tool que originó la llamada, para el registro de gasto. */
   usageTool?: string;
+  /**
+   * Fuerza un modelo concreto (`gpt-5.6-terra` en los harnesses).
+   *
+   * NO estaba, y era la primera razón por la que este camino no se podía
+   * probar en vivo contra un modelo elegido: `generateSwimBlock` acepta
+   * `modelId` desde siempre, pero aquí no había por dónde pasárselo.
+   */
+  modelId?: string;
+  /**
+   * Usuario al que imputar el gasto. Imprescindible desde `scripts/eval/`:
+   * sin contexto de request, `recordAiUsage` se rinde en silencio y la
+   * generación no deja rastro en `ai_usage`.
+   */
+  usageUserId?: string | null;
+  /** Metadatos para `ai_usage.metadata` (p.ej. `{ run_id }`), y así poder leer el coste. */
+  usageMetadata?: Record<string, unknown> | null;
 }
 
 /**
@@ -481,6 +544,18 @@ export async function proposeSwimWarmups(
   const warnings: string[] = [];
   const tolerance = metersToleranceM(metersM, poolLengthM);
 
+  // El PISO se comprueba también sobre lo PEDIDO, no solo sobre lo generado: si
+  // el coach (o el agente en su nombre) pide 300 m, ninguna propuesta podrá
+  // cumplir el piso de su metodología y conviene decirlo ANTES de gastar tres
+  // llamadas al modelo, no después.
+  if (kind === "warmup" && metersM < WARMUP_VOLUME_FLOOR_M) {
+    warnings.push(
+      `Se han pedido ${metersM} m, por debajo del piso de ${WARMUP_VOLUME_FLOOR_M} m de su metodología (umbral-natacion-z4.md §5): las propuestas saldrán cortas por construcción.`,
+    );
+  }
+  const banda =
+    kind === "warmup" ? bandaDeCalentamiento(mainVolumeM, SWIM_WARMUP_SCALING) : null;
+
   const notesFor = (brief: WarmupVariantBrief) =>
     [
       coherence,
@@ -519,6 +594,9 @@ export async function proposeSwimWarmups(
         {
           timeoutMs: WARMUP_TIMEOUT_MS,
           usageTool: deps.usageTool ?? "propose_swim_warmups",
+          modelId: deps.modelId,
+          usageUserId: deps.usageUserId,
+          usageMetadata: deps.usageMetadata,
         },
       ),
     ),
@@ -561,6 +639,29 @@ export async function proposeSwimWarmups(
       );
     }
 
+    // ── LA DOCTRINA, EJECUTADA SOBRE LA SALIDA ─────────────────────────────
+    // Hasta aquí, la regla de activación y el piso solo VIAJABAN EN EL PROMPT
+    // (`warmupCoherenceBrief`). Contárselo al modelo no es comprobarlo: una
+    // pieza con activación para un main de Z1 salía sin un solo aviso. Ahora se
+    // mide lo que ha devuelto, con los mismos parámetros de `warmup-doctrine.ts`
+    // que usa el resolutor al servir las piezas suyas.
+    //
+    // Se AVISA, no se corrige: en natación la pieza la escribe el generador
+    // entera y recortarle una serie aquí sería reescribir una prescripción a
+    // medias. En bici/carrera, donde los tramos vienen separados por papel, la
+    // de Z1 sí se cae (ver `lib/ai/bike/warmup-proposals.ts`).
+    const { comprobaciones, avisos } = comprobarCalentamiento({
+      disciplineCode: "natacion",
+      measure: "meters",
+      mainZone: params.mainZone,
+      series: seriesDesdeSegmentosNatacion(block.segments),
+      totalCantidad: block.total_volume_m || null,
+      objetivo: metersM,
+      banda: banda ? { min: banda.min, max: banda.max } : null,
+      notaDeBanda: notaDeRatioEnDisputa("natacion"),
+    });
+    blockWarnings.push(...avisos);
+
     proposals.push({
       id: `${kind}_${brief.id}`,
       variant: brief.id,
@@ -574,11 +675,40 @@ export async function proposeSwimWarmups(
       signature,
       warnings: blockWarnings,
       citations: block.citations,
+      comprobaciones,
     });
   }
 
   if (proposals.length === 0) {
     warnings.push("No se pudo generar ninguna propuesta; inténtalo de nuevo.");
+  }
+
+  // ── VARIEDAD DE VERDAD: dos piezas que se LEEN igual no son dos piezas ────
+  //
+  // Cazado en la primera tanda en vivo (run `warmups-82487`, 2026-08-16): los
+  // briefs "Estilos mezclados" y "Patada + movilidad" devolvieron la MISMA
+  // notación al carácter — `17x25Z1 r=10" + 3x25Z6 r=45"` — y las dos pasaron
+  // el filtro de repetidas. No es un fallo del filtro: `blockSignature` incluye
+  // `stroke` y `mode`, que SÍ diferían, mientras que `stringifyStructure` no
+  // los emite. O sea, la diferencia existe en el dato y se pierde en lo que el
+  // entrenador lee.
+  //
+  // NO se descarta ninguna: la diferencia de estilo/material es contenido real
+  // y tirarla sería destruir información. Lo que no puede pasar es que se le
+  // presenten dos piezas idénticas como si fueran variedad — su corrección
+  // explícita fue *"si lo haces como dices se volvería muy monótono"*.
+  const porTexto = new Map<string, string[]>();
+  for (const p of proposals) {
+    const clave = p.text.replace(/\s+/g, " ").trim().toLowerCase();
+    porTexto.set(clave, [...(porTexto.get(clave) ?? []), p.variantLabel]);
+  }
+  for (const [, labels] of porTexto) {
+    if (labels.length < 2) continue;
+    warnings.push(
+      `Estas propuestas se LEEN idénticas aunque el modelo las pensó distintas (${labels.join(
+        " / ",
+      )}): la diferencia está en el estilo/material, que no aparece en la notación. Como variedad, no cuentan como dos.`,
+    );
   }
 
   return {

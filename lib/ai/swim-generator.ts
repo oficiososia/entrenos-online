@@ -2273,7 +2273,21 @@ Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos
 export async function generateSwimBlock(
   supabase: Db,
   params: SwimBlockParams,
-  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
+  opts: {
+    timeoutMs?: number;
+    modelId?: string;
+    usageTool?: string;
+    /**
+     * Usuario al que imputar el gasto. SOLO hace falta desde los harnesses de
+     * `scripts/eval/`: `recordAiUsage` resuelve el usuario del contexto de
+     * request y, fuera de él, se rinde EN SILENCIO — así que toda generación
+     * lanzada desde un script quedaba sin registrar y su coste, invisible.
+     * Mismo parámetro y misma razón que en `generateLadderProposal`.
+     */
+    usageUserId?: string | null;
+    /** Metadatos mezclados en `ai_usage.metadata` (p.ej. `{ run_id }`). */
+    usageMetadata?: Record<string, unknown> | null;
+  } = {},
 ): Promise<SwimBlockProposal> {
   const poolLen = params.pool_length_m ?? 25;
   const volumeTarget =
@@ -2305,6 +2319,8 @@ export async function generateSwimBlock(
       usage,
       model: opts.modelId ? `openai/${opts.modelId}` : undefined,
       supabase,
+      userId: opts.usageUserId ?? undefined,
+      metadata: opts.usageMetadata ?? undefined,
     });
 
     object.pool_length_m = poolLen;

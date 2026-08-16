@@ -206,6 +206,26 @@ export const BIKE_RUN_WARMUP_SCALING: WarmupScalingConfig = {
   maxAbsolute: 1500,
 };
 
+/**
+ * La salvedad que hay que decir SIEMPRE que se avise por tamaño, con los
+ * números de ESA disciplina.
+ *
+ * Vive aquí, pegada a las constantes que describe, porque el texto contiene los
+ * mismos números que ellas: escrito en otro módulo, se queda desfasado en
+ * cuanto él recalibre el ratio y el aviso pasa a mentir. Cazado en la primera
+ * tanda en vivo (2026-08-16): el aviso de bici y carrera salía diciendo «0,40
+ * frente al ~0,86 de sus datos», que son los números de NATACIÓN — en
+ * bici/carrera el ratio es 0,20 y el 0,86 no se ha medido jamás.
+ */
+export function notaDeRatioEnDisputa(
+  disciplineCode: "natacion" | "ciclismo" | "carrera",
+): string {
+  if (disciplineCode === "natacion") {
+    return `Ojo: el ratio que define esta banda está EN DISPUTA — hay puesto ${SWIM_WARMUP_SCALING.targetRatio} y de sus 82 calentamientos reales se desprende ~0,86. El aviso puede ser del ratio y no de la pieza.`;
+  }
+  return `Ojo: el ratio que define esta banda (${BIKE_RUN_WARMUP_SCALING.targetRatio}) NO está medido sobre su histórico de bici/carrera — se interpoló sobre la ÚNICA pieza que comparten los 340 bloques. Además el tope absoluto son ${BIKE_RUN_WARMUP_SCALING.maxAbsolute} s (${Math.round(BIKE_RUN_WARMUP_SCALING.maxAbsolute / 60)}'), y su secuencia dominante medida (\`50' Z1 + 4x1' Z5\`) son ~58'. El aviso puede ser del ratio y no de la pieza.`;
+}
+
 /** Config de escalado + unidad de medida para una disciplina. */
 export function scalingConfigForDiscipline(
   disciplineCode: "natacion" | "ciclismo" | "carrera",
