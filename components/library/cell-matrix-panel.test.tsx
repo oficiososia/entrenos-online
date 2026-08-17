@@ -13,15 +13,43 @@
 
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
+import type { AdaptPreviewData } from "@/app/(app)/library/adapt-levels-actions";
+import type { ImpactoDeEscribirCelda } from "@/app/(app)/library/cell-edit-impact-actions";
 
 const proponerMatrizCelda = vi.fn();
 vi.mock("@/app/(app)/library/cell-matrix-actions", () => ({
   proponerMatrizCelda: (...args: unknown[]) => proponerMatrizCelda(...args),
 }));
+
+/* Escribir una casilla pasa por el editor, y el editor por estas cuatro. Se
+   mockean porque son server actions (tocan `next/headers`), no para esquivar
+   nada: lo que se comprueba es CON QUÉ se llaman y CUÁNDO. */
+const upsertCatalogCell = vi.fn();
+vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
+  upsertCatalogCell: (...args: unknown[]) => upsertCatalogCell(...args),
+}));
+
+const getAdaptPreview = vi.fn();
+const adaptToAllLevels = vi.fn();
+vi.mock("@/app/(app)/library/adapt-levels-actions", () => ({
+  getAdaptPreview: (...args: unknown[]) => getAdaptPreview(...args),
+  adaptToAllLevels: (...args: unknown[]) => adaptToAllLevels(...args),
+}));
+
+const medirImpactoDeEscribirCelda = vi.fn();
+vi.mock("@/app/(app)/library/cell-edit-impact-actions", () => ({
+  medirImpactoDeEscribirCelda: (...args: unknown[]) => medirImpactoDeEscribirCelda(...args),
+}));
+
+const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: nav.refresh }) }));
+
+const avisos = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: avisos }));
 
 import { CellMatrixPanel } from "./cell-matrix-panel";
 
@@ -130,8 +158,55 @@ function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVi
   };
 }
 
+/**
+ * Los 10 niveles con el ancla en N5 (el nivel de la celda de nado del fixture),
+ * ninguno fijado y nada que se pierda. Es el caso normal; cada prueba que
+ * quiera otra cosa lo dice explícitamente.
+ */
+function nivelesConAncla(ancla: number, extra?: Partial<AdaptPreviewData>): AdaptPreviewData {
+  return {
+    anchor_level: ancla,
+    discipline_code: "natacion",
+    discipline_label: "Natación",
+    zone_code: "Z4",
+    block_name: "Z4 · Habilidad · N5",
+    seed_exists: true,
+    levels: Array.from({ length: 10 }, (_, i) => ({
+      level_n: i + 1,
+      peldanos: [],
+      locked: false,
+      is_anchor: i + 1 === ancla,
+      exists: true,
+    })),
+    pending_deletions: [],
+    ...extra,
+  };
+}
+
+const IMPACTO_LIMPIO: ImpactoDeEscribirCelda = {
+  puedesEscribir: true,
+  motivo: null,
+  sabeBajarDeNivel: true,
+  enElCalendario: 0,
+  enElCalendarioOtrosNiveles: 0,
+  proximaFecha: null,
+};
+
 beforeEach(() => {
   proponerMatrizCelda.mockReset();
+  upsertCatalogCell.mockReset();
+  getAdaptPreview.mockReset();
+  adaptToAllLevels.mockReset();
+  medirImpactoDeEscribirCelda.mockReset();
+  nav.refresh.mockReset();
+  avisos.success.mockReset();
+  avisos.error.mockReset();
+  medirImpactoDeEscribirCelda.mockResolvedValue({ ok: true, data: IMPACTO_LIMPIO });
+  getAdaptPreview.mockResolvedValue({ ok: true, data: nivelesConAncla(5) });
+  upsertCatalogCell.mockResolvedValue({
+    ok: true,
+    data: { block_id: 1, family: { family_id: "f", levels_written: 9, levels_skipped: 0 } },
+  });
 });
 
 describe("CellMatrixPanel", () => {
@@ -168,8 +243,10 @@ describe("CellMatrixPanel", () => {
     render(<CellMatrixPanel workoutId={3575} />);
 
     await waitFor(() => expect(screen.getAllByText("no cabe").length).toBeGreaterThan(0));
-    const hueco = screen.getAllByText("no cabe")[0]!.closest("div");
+    const hueco = screen.getAllByText("no cabe")[0]!.closest("button");
     expect(hueco?.getAttribute("title")).toContain("no hay manera de repartir");
+    // Y se puede escribir en él: un hueco no es una casilla muerta.
+    expect(hueco?.getAttribute("title")).toContain("Pincha para escribir aquí lo tuyo");
   });
 
   it("enseña la DESVIACIÓN de volumen de cada casilla", async () => {
@@ -227,7 +304,7 @@ describe("CellMatrixPanel", () => {
         ),
       ).toBeTruthy(),
     );
-    expect(screen.getAllByText("tu entreno").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("guardado").length).toBeGreaterThan(0);
   });
 
   it("cuenta cuántos peldaños suyos tienen fila en el eje", async () => {
@@ -275,9 +352,9 @@ describe("CellMatrixPanel", () => {
     // Se cuenta DENTRO de la tabla: la leyenda también lleva la etiqueta.
     await waitFor(() => expect(screen.getByText("6x300Z4")).toBeTruthy());
     const tabla = within(screen.getByRole("table"));
-    expect(tabla.getAllByText("tu entreno")).toHaveLength(2);
+    expect(tabla.getAllByText("guardado")).toHaveLength(2);
     const casilla = screen.getByText("6x300Z4").closest("div")!;
-    expect(casilla.textContent).toContain("tu entreno");
+    expect(casilla.textContent).toContain("guardado");
   });
 
   it("ENLAZA cada casilla suya con su peldaño de la escalera", async () => {
@@ -312,11 +389,11 @@ describe("CellMatrixPanel", () => {
     });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getAllByText("tu entreno").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("guardado").length).toBeGreaterThan(0));
     expect(screen.queryByRole("link", { name: "peldaño 1" })).toBeNull();
     expect(screen.getByText("entreno 3575 (sin nº de peldaño)")).toBeTruthy();
     // Y la leyenda no promete un enlace que no está.
-    expect(screen.getByText(/es un entreno que escribiste de verdad/).textContent).toContain(
+    expect(screen.getByText(/ya está en tu biblioteca/).textContent).toContain(
       "el número del entreno",
     );
   });
@@ -377,9 +454,9 @@ describe("CellMatrixPanel", () => {
     // TRES casillas suyas desde que el eje se ancla en sus dosis: la de 48'
     // (`6x8'` y `4x12'`), la de 50' (los tres que antes no cabían) y la de 60'
     // (los cinco de una hora). Ninguna de las tres se podía marcar antes.
-    await waitFor(() => expect(screen.getByText("2 entrenos tuyos")).toBeTruthy());
-    expect(screen.getByText("3 entrenos tuyos")).toBeTruthy();
-    expect(screen.getByText("5 entrenos tuyos")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("2 guardados")).toBeTruthy());
+    expect(screen.getByText("3 guardados")).toBeTruthy();
+    expect(screen.getByText("5 guardados")).toBeTruthy();
     // Y ya no hay ninguno fuera: el aviso de «no caben» desaparece.
     expect(screen.queryByText(/no caben en ninguna casilla/)).toBeNull();
   });
@@ -450,9 +527,10 @@ describe("CellMatrixPanel", () => {
     // Fila y columna, en su idioma.
     expect(screen.getByText(/todas las casillas de una fila llevan el mismo volumen/)).toBeTruthy();
     expect(screen.getByText(/un escalón de volumen/)).toBeTruthy();
-    // Qué es «tu entreno».
-    const tuyo = screen.getByText(/es un entreno que escribiste de verdad/);
+    // Qué es «guardado» — y SIN dueño: no dice quién lo escribió.
+    const tuyo = screen.getByText(/ya está en tu biblioteca/);
     expect(tuyo).toBeTruthy();
+    expect(tuyo.textContent).not.toMatch(/escribiste|tuyo|agente/);
     // Con índices hay enlace, y la leyenda lo dice. Sin ellos NO lo promete.
     expect(tuyo.textContent).toContain("almohadilla");
     // Qué es la desviación, y qué es «no cabe».
@@ -555,5 +633,191 @@ describe("CellMatrixPanel", () => {
     await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
     expect(proponerMatrizCelda).toHaveBeenCalledTimes(1);
     expect(proponerMatrizCelda).toHaveBeenCalledWith({ workout_id: 3575 });
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* LLEVÁRSELA — la rejilla dejó de ser un callejón sin salida                */
+  /* ------------------------------------------------------------------------ */
+
+  it("cada casilla se puede copiar a los DOS destinos, desde dentro de la tabla", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    await waitFor(() => expect(screen.getByText("6x8'Z4")).toBeTruthy());
+    const tabla = within(screen.getByRole("table"));
+    const aTp = tabla.getAllByRole("button", { name: "TrainingPeaks" });
+    const aIcu = tabla.getAllByRole("button", { name: "intervals.icu" });
+    // Uno por casilla NO vacía, ni uno más: los huecos no se pueden copiar.
+    const v = vistaPuerto();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    const casillas = v.matriz.esqueleto.rows.reduce(
+      (n, r) => n + r.cells.filter((c) => c !== null).length,
+      0,
+    );
+    expect(aTp).toHaveLength(casillas);
+    expect(aIcu).toHaveLength(casillas);
+    // Copiar no publica ni guarda: la única llamada al servidor sigue siendo la
+    // de lectura que ya se hizo al montar.
+    expect(proponerMatrizCelda).toHaveBeenCalledTimes(1);
+  });
+
+  it("avisa DENTRO de la casilla de que no lleva descanso, con la cifra de esa casilla", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    // Su `6x8'` son 48' seguidos si se copia tal cual, y la casilla lo dice.
+    await waitFor(() => expect(screen.getByText("6x8'Z4")).toBeTruthy());
+    const casilla = screen.getByText("6x8'Z4").closest("div")!;
+    // Colapsado a símbolo: la frase con la cifra vive en el nombre accesible.
+    expect(
+      casilla.querySelector('[aria-label*="sin descanso"]')?.getAttribute("aria-label"),
+    ).toContain("sale como 48' seguidos en Z4");
+
+    // Y la de una sola repetición NO lo dice: ahí no falta ningún descanso.
+    const continua = screen.getByText("1x48'Z4").closest("div")!;
+    expect(continua.querySelector('[aria-label*="sin descanso"]')).toBeNull();
+  });
+
+  it("la leyenda explica el copiado y el aviso, sin pasar el ratón", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    await waitFor(() => expect(screen.getByText("TrainingPeaks · intervals.icu")).toBeTruthy());
+    expect(screen.getByText(/se copia a tu portapapeles en el formato de cada destino/)).toBeTruthy();
+    // Que copiar NO escribe ni publica se dice en pantalla, no solo en el código.
+    expect(screen.getByText(/No guarda nada en el catálogo ni publica nada/)).toBeTruthy();
+    // Y el aviso entero: qué sale y qué tiene que hacer él con ello.
+    expect(screen.getByText("⚠ sin descanso")).toBeTruthy(); // la leyenda, a pie de tabla
+    expect(screen.getByText(/el descanso lo pones tú en el destino/)).toBeTruthy();
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* RELLENARLA — la rejilla dejó de ser de solo lectura (2026-08-17)          */
+  /* ------------------------------------------------------------------------ */
+
+  it("se pincha una casilla y se abre para escribirla, con su notación dentro", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+
+    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
+    expect(campo.value).toBe("7x200Z4");
+    // Y se dice DÓNDE se está escribiendo, que es la celda entera y no la casilla.
+    expect(screen.getByText(/Lo que guardes aquí es el entreno de esta celda en N5/)).toBeTruthy();
+  });
+
+  it("abrir una casilla NO escribe nada: guardar es siempre un clic suyo", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+    await screen.findByLabelText("Entreno de esta celda");
+
+    expect(upsertCatalogCell).not.toHaveBeenCalled();
+    expect(adaptToAllLevels).not.toHaveBeenCalled();
+  });
+
+  it("el texto lo valida el PARSER de verdad, antes de guardar", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+    const campo = await screen.findByLabelText("Entreno de esta celda");
+
+    // Su notación se entiende…
+    expect(screen.getByText("✓ Estructura reconocida")).toBeTruthy();
+    // …y lo que no, se dice. No es una regex nueva: es `parseWorkoutDescription`.
+    fireEvent.change(campo, { target: { value: "asdfgh" } });
+    await waitFor(() => expect(screen.getByText("Notación no reconocida")).toBeTruthy());
+  });
+
+  it("antes de guardar dice a cuántos niveles baja y quién lo tiene ya en el calendario", async () => {
+    medirImpactoDeEscribirCelda.mockResolvedValue({
+      ok: true,
+      data: {
+        ...IMPACTO_LIMPIO,
+        enElCalendario: 2,
+        enElCalendarioOtrosNiveles: 1,
+        proximaFecha: "2026-08-21",
+      },
+    });
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+
+    expect(await screen.findByText(/Baja a los otros 9 niveles/)).toBeTruthy();
+    expect(
+      screen.getByText(/3 entrenos ya puestos en el calendario salen de aquí; el más próximo, el 21/),
+    ).toBeTruthy();
+  });
+
+  it("guardar escribe en la coordenada de la celda y la pantalla vuelve a leer", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+    await screen.findByLabelText("Entreno de esta celda");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(upsertCatalogCell).toHaveBeenCalledTimes(1));
+    // La MISMA acción que la hoja del catálogo, con la coordenada de la celda.
+    expect(upsertCatalogCell).toHaveBeenCalledWith({
+      discipline_code: "natacion",
+      zone_code: "Z4",
+      objective_code: "desarrollo_habilidad",
+      level_n: 5,
+      text: "7x200Z4",
+      confirmar_perdida: false,
+    });
+    // REFRESCAR DE VERDAD: la tabla (la pinta el cliente) y la escalera de
+    // arriba (la pinta el servidor). Ya pasó dos veces que no se veía.
+    await waitFor(() => expect(proponerMatrizCelda).toHaveBeenCalledTimes(2));
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it("un hueco también se escribe: se abre vacío y Guardar espera a que escriba", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getAllByText("no cabe").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText("no cabe")[0]!);
+
+    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
+    expect(campo.value).toBe("");
+    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.change(campo, { target: { value: "10x100Z4 r=15\"" } });
+    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it("cuando no está dicho cómo cambia de nivel, lo DICE en vez de fallar", async () => {
+    medirImpactoDeEscribirCelda.mockResolvedValue({
+      ok: true,
+      data: { ...IMPACTO_LIMPIO, sabeBajarDeNivel: false },
+    });
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    fireEvent.click(screen.getByText("7x200Z4"));
+
+    expect(
+      await screen.findByText(/todavía no está dicho cuánto cambia este entreno de un nivel/),
+    ).toBeTruthy();
+    // Y se puede guardar igual: la celda es suya, lo que falta es la bajada.
+    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 });
