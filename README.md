@@ -22,7 +22,7 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
 - **Sesiones compuestas** — editor `/sessions/new` con DnD: warm-up + main + cool-down.
 - **Atletas** — perfiles con foto, niveles por disciplina (natación / ciclismo / carrera), disponibilidad y umbrales (pace, FTP, FCmax).
 - **Periodización** — timeline mesociclos/microciclos, assignments por día (workout o sesión), DnD para mover/copiar, panel lateral con biblioteca filtrada.
-- **Chat IA** — GPT-5 con tools (`propose_session`, `propose_workout`, lecturas de catálogo, periodización y atletas). Propuestas se aceptan/rechazan desde el hilo.
+- **Chat IA** — con tools (`propose_session`, `propose_assignment`, lecturas de catálogo, periodización y atletas). Propuestas se aceptan/rechazan desde el hilo. (`propose_workout`, que ponía aquí, **no ha existido nunca** en ningún commit; el modelo por tarea lo fija `lib/ai/model-config.ts`, no este README.)
 - **Voz** — Whisper transcribe dictado, GPT-5 propone sesiones. FAB inline en periodización (drawer, no navega).
 - **Visor `/usage`** — coste real de GPT-5 vs hipotético Sonnet, por mensaje y agregado.
 - **Settings + ⌘K** — paleta de comandos, atajos y configuración de cuenta.

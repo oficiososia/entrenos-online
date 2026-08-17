@@ -47,6 +47,13 @@ fallos silenciosos que fingen éxito, y responsive de tablas/hoja en móvil.
 | Tarjetas Calentamientos/Cooldowns/Sesiones = dead-end (sin abrir/editar/borrar) | Biblioteca | ⏳ feature |
 | Foto arranca vacía sin metodología/CTL; fila "PERSONAL" sin notas | Periodización | ⏳ pendiente |
 
+> **AVISO (2026-08-17): este backlog está RANCIO y no se puede usar para
+> priorizar.** Una auditoría lo comprobó punto por punto: los cuatro P0-1 sí
+> llaman a `router.refresh()`, el P0-2 de fuerza está cableado, las tarjetas de
+> la biblioteca sí se abren, y los dos ficheros que lista como «código muerto»
+> se borraron el mismo día de esta revisión. Lo que sigue vale como FOTO de lo
+> que se vio el 2026-08-09, no como lista de trabajo pendiente.
+
 ### P2/P3 — pulido (no bloquean)
 Logout duplicado ×3 · "Sonnet 4.7" hardcodeado en leyenda · command palette 6/11 secciones ·
 código muerto (`floating-copilot.tsx`, `library-sidebar.tsx`) · window.confirm vs Dialog ·
