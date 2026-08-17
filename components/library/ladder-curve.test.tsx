@@ -113,17 +113,26 @@ describe("LadderCurve — densidad no fiable", () => {
     expect(screen.queryByTestId("rung-2")).toBeNull();
   });
 
-  it("y lo EXPLICA: la dureza ahí se apoya solo en la continuidad", () => {
+  // La nota en prosa se quitó: saltaba en casi todos los niveles y el
+  // entrenador la leía como «nueve de mis diez niveles no son de fiar», sin
+  // nada que poder hacer al respecto. El aviso vive solo en la forma del punto.
+  it("lo señala SIN sermonear: ni prosa ni jerga en el pie", () => {
     const { container } = render(<LadderCurve rungs={conMezcla} />);
-    expect(container.textContent).toContain("densidad no fiable en 2");
-    expect(container.textContent).toContain("solo en la continuidad");
+    expect(container.textContent).not.toContain("densidad");
+    expect(container.textContent).not.toContain("no fiable");
+    // …pero la señal sigue estando donde importa.
+    expect(screen.getByTestId("rung-unreliable-2")).toBeDefined();
   });
 
-  it("sin ningún peldaño dudoso no aparece la nota (un aviso que salta siempre no informa)", () => {
+  it("sin ningún peldaño dudoso no marca ninguno (una señal que salta siempre no informa)", () => {
     const { container } = render(
       <LadderCurve rungs={[rung(1, 0.3), rung(2, 0.7)]} />,
     );
-    expect(container.textContent).not.toContain("densidad no fiable");
+    expect(container.querySelectorAll('[data-testid^="rung-unreliable-"]')).toHaveLength(
+      0,
+    );
+    expect(screen.getByTestId("rung-1")).toBeDefined();
+    expect(screen.getByTestId("rung-2")).toBeDefined();
   });
 });
 

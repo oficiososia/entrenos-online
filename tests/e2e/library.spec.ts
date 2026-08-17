@@ -100,8 +100,12 @@ test.describe("Library @auth-required", () => {
     // El nav de filtros vive en el topbar de la biblioteca.
     const typeNav = page.getByRole("navigation", { name: /filtros de biblioteca/i });
     await expect(typeNav).toBeVisible({ timeout: 30_000 });
-    // Click en "Cooldowns" → ?type=cooldown&disc=ciclismo (preserva disciplina).
-    await typeNav.getByRole("link", { name: /cooldowns/i }).first().click();
+    // Click en "Vueltas a la calma" → ?type=cooldown&disc=ciclismo (preserva
+    // disciplina). El `type` sigue siendo "cooldown": es valor de API, no texto.
+    await typeNav
+      .getByRole("link", { name: /vueltas a la calma/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/type=cooldown/);
     await expect(page).toHaveURL(/disc=ciclismo/);
   });

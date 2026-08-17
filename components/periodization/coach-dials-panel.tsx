@@ -54,21 +54,21 @@ import { MesocycleModePanel } from "@/components/periodization/mesocycle-mode-pa
 const DIAL_META: Record<DialName, { label: string; lowLabel: string; highLabel: string; hint: string }> = {
   volume_vs_intensity: {
     label: "Volumen vs. intensidad",
-    lowLabel: "Mas intensidad",
-    highLabel: "Mas volumen",
-    hint: "Mueve peso entre Z1-Z2 (volumen facil) y Z5-Z8 (alta intensidad).",
+    lowLabel: "Más intensidad",
+    highLabel: "Más volumen",
+    hint: "Mueve peso entre Z1-Z2 (volumen fácil) y Z5-Z8 (alta intensidad).",
   },
   progresion_base_vs_especifico: {
-    label: "Progresion base vs. especifico",
-    lowLabel: "Mas base",
-    highLabel: "Mas especifico",
+    label: "Progresión base vs. específico",
+    lowLabel: "Más base",
+    highLabel: "Más específico",
     hint: "Mueve peso entre Z1-Z2 y Z5-Z8 en sentido contrario al dial anterior.",
   },
   limiter_emphasis: {
-    label: "Enfasis en el limitador",
+    label: "Énfasis en el limitador",
     lowLabel: "Sin sesgo",
-    highLabel: "Maximo sesgo",
-    hint: "Escala k del sesgo hacia Z2 en la disciplina limitante declarada (0 a 0.20).",
+    highLabel: "Máximo sesgo",
+    hint: "Cuánto se carga hacia Z2 en la disciplina que has marcado como limitante.",
   },
 };
 
@@ -242,7 +242,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     void revertCoachDials(periodizationId).then((result) => {
       setReverting(false);
       if (result.ok) {
-        toast.success("Diales revertidos al default del motor.");
+        toast.success("Diales como estaban.");
         setSavedDials(ZERO_DIALS);
         setDraftDials(ZERO_DIALS);
         setPreview(null);
@@ -350,7 +350,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
 
           {inverse ? (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
-              Periodización inversa activa: desactívala para poder mover los diales (ambos reponderan el mismo gradiente y no se combinan en V1).
+              Periodización inversa activa: desactívala para poder mover los diales.
             </p>
           ) : null}
 
@@ -451,7 +451,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
         <div className="flex flex-col">
           <span className="text-xs font-medium text-foreground">Periodización inversa</span>
           <span className="text-[10px] text-muted-foreground">
-            OFF por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
+            Desactivado por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
           </span>
           {inversePending != null && inversePending !== inverse ? (
             <span className="text-[10px] text-amber-600 dark:text-amber-400">

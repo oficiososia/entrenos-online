@@ -589,8 +589,6 @@ describe("AiPhaseWizard — plegado cuando las 3 fases están 'Generado'", () =>
     expect(screen.getByText("Mesociclo")).toBeDefined();
     expect(screen.getByText("Microciclo")).toBeDefined();
     expect(screen.getByRole("button", { name: "Regenerar" })).toBeDefined();
-    // El aviso de confirmación destructiva sigue intacto
-    expect(screen.getByText(/se pedirá confirmación/)).toBeDefined();
   });
 
   it("el mismo control vuelve a plegar", () => {

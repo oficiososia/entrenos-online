@@ -2021,7 +2021,8 @@ function CoachWeekPatternLine() {
       {pattern.length > 0 ? (
         <>
           <span className="text-muted-foreground">
-            se aplicará tu patrón ({pattern.length} {pattern.length === 1 ? "pin" : "pines"})
+            se aplicará tu patrón ({pattern.length}{" "}
+            {pattern.length === 1 ? "día fijado" : "días fijados"})
           </span>
           <span className="text-muted-foreground" aria-hidden="true">
             ·
@@ -2052,9 +2053,8 @@ function CoachWeekPatternLine() {
             onChange={setDraft}
             footnote={
               <p className="text-[10px] text-muted-foreground">
-                Esto es tu <span className="font-medium text-foreground">default</span>: se
-                siembra al crear cada plan. Cambiarlo no toca los planes ya creados. Los clics
-                de aquí arriba no se guardan solos: pulsa{" "}
+                Esto es lo que se pone de partida en cada plan nuevo. Cambiarlo no toca los
+                planes ya creados. Los clics de aquí arriba no se guardan solos: pulsa{" "}
                 <span className="font-medium text-foreground">Guardar</span> para aplicarlos.
               </p>
             }

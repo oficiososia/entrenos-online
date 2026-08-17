@@ -215,7 +215,7 @@ export default function CommandPalette() {
       run: () => router.push("/athletes?new=1"),
     },
     {
-      label: "Nuevo workout",
+      label: "Nuevo entreno",
       icon: Plus,
       run: () => router.push("/library?new=1"),
     },

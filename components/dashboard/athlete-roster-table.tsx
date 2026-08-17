@@ -417,7 +417,7 @@ export function AthleteRosterTable({
       <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
         <UserCircle2 className="size-10 opacity-40" />
         <p className="text-sm">
-          {filterCondition ? "Sin atletas en esta categoría" : "Sin atletas activos"}
+          {filterCondition ? "Ningún atleta cumple ese filtro." : "Sin atletas activos"}
         </p>
       </div>
     );
@@ -437,7 +437,7 @@ export function AthleteRosterTable({
                 Avisos
               </Th>
               <Th col="complianceWeek" sort={sort} onSort={toggleSort} className="text-center">
-                Compliance sem.
+                Cumplido sem.
               </Th>
               <Th col="tsbNow" sort={sort} onSort={toggleSort} className="text-center">
                 TSB
@@ -446,11 +446,11 @@ export function AthleteRosterTable({
                 CTL
               </Th>
               <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className="text-center">
-                Último sync
+                Última actividad
               </Th>
               <TableHead>Próximo A</TableHead>
               <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
-                Perdidas
+                Sin hacer
               </Th>
               <Th
                 col="unreadMessages"
@@ -654,7 +654,7 @@ export function AthleteRosterTable({
               {/* Metrics grid */}
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-muted-foreground">Compliance</span>
+                  <span className="text-muted-foreground">Cumplido</span>
                   {complianceBadge(row.complianceWeek)}
                 </div>
                 <div className="flex flex-col gap-0.5">
@@ -662,7 +662,7 @@ export function AthleteRosterTable({
                   {tsbBadge(row.tsbNow)}
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-muted-foreground">Sync</span>
+                  <span className="text-muted-foreground">Última actividad</span>
                   {syncBadge(row.daysSinceSync)}
                 </div>
               </div>
@@ -683,8 +683,7 @@ export function AthleteRosterTable({
               {row.missedThisWeek > 0 && (
                 <div className="text-xs text-destructive">
                   {row.missedThisWeek} sesión
-                  {row.missedThisWeek > 1 ? "es" : ""} perdida
-                  {row.missedThisWeek > 1 ? "s" : ""} esta semana
+                  {row.missedThisWeek > 1 ? "es" : ""} sin hacer esta semana
                 </div>
               )}
 

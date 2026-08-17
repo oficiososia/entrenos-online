@@ -293,13 +293,12 @@ export function LadderCurve({
         {unmeasured.length > 0 && (
           <span className="tabular-nums">· sin medir: {unmeasured.join(", ")}</span>
         )}
-        {curve.unreliableIdx.length > 0 && (
-          <span className="basis-full tabular-nums">
-            <b className="font-semibold text-foreground">*</b> densidad no fiable en{" "}
-            {curve.unreliableIdx.join(", ")} — la dureza se apoya solo en la
-            continuidad (descansos en otra unidad).
-          </span>
-        )}
+        {/* Aquí había una nota en gris pequeño —«densidad no fiable en 1, 2, 3,
+            …»— que en la práctica se disparaba en casi todos los niveles. El
+            entrenador que revisó la app lo leyó como «nueve de mis diez niveles
+            no son de fiar», sin ninguna acción que ofrecerle. El aviso se
+            queda en la FORMA del punto (rombo hueco, `rung-unreliable-*`), que
+            señala sin sermonear. */}
       </figcaption>
     </figure>
   );

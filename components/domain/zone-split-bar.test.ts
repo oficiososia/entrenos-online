@@ -92,10 +92,10 @@ describe("summarizeZoneSplit", () => {
 });
 
 describe("describeZoneSplit", () => {
-  it("anuncia MULTI-ZONA y nombra la de más dosis, marcándola SIN PONDERAR", () => {
+  it("anuncia MULTI-ZONA y nombra la de más dosis", () => {
     const texto = describeZoneSplit(summarizeZoneSplit(sessionZoneSplit(CASO_Z4_Z7)));
     expect(texto).toContain("Multi-zona");
-    expect(texto).toContain("más dosis (sin ponderar): Z4");
+    expect(texto).toContain("más dosis: Z4");
   });
 
   it("NO usa la palabra «dominante» — ésa es la titular por dosis PONDERADA, y los pesos no están fijados", () => {
@@ -112,7 +112,7 @@ describe("describeZoneSplit", () => {
     ]);
     const texto = describeZoneSplit(summarizeZoneSplit(sessionZoneSplit(b224)));
     expect(texto).not.toContain("dominante");
-    expect(texto).toContain("más dosis (sin ponderar): Z6");
+    expect(texto).toContain("más dosis: Z6");
   });
 
   it("no anuncia multi-zona cuando solo hay una zona de trabajo", () => {
@@ -130,6 +130,6 @@ describe("describeZoneSplit", () => {
 
   it("una structure vacía no revienta", () => {
     const s = summarizeZoneSplit(sessionZoneSplit(S([])));
-    expect(describeZoneSplit(s)).toBe("Sin dosis repartible");
+    expect(describeZoneSplit(s)).toBe("Sin reparto por zonas");
   });
 });

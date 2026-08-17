@@ -175,7 +175,7 @@ export function AssignmentWarmupCooldownOverride({
                 size="icon"
                 className="size-8 shrink-0"
                 onClick={() => void handleWarmupChange(NONE_VALUE)}
-                aria-label="Quitar override calentamiento"
+                aria-label="Quitar calentamiento propio"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </Button>
@@ -257,7 +257,7 @@ export function AssignmentWarmupCooldownOverride({
                 size="icon"
                 className="size-8 shrink-0"
                 onClick={() => void handleCooldownChange(NONE_VALUE)}
-                aria-label="Quitar override vuelta a la calma"
+                aria-label="Quitar vuelta a la calma propia"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </Button>

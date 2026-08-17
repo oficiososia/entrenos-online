@@ -18,7 +18,7 @@ export function EmptyPeriodizations({
     <EmptyState
       icon={<CalendarRange className="size-8 text-muted-foreground" aria-hidden="true" />}
       title="Sin periodizaciones activas"
-      description="Para planificar la temporada de un atleta, crea una periodización con fechas, evento target y mesociclos."
+      description="Para planificar la temporada de un atleta, crea una periodización con fechas, competición objetivo y mesociclos."
       action={
         onCreate
           ? { label: "Nueva periodización", onClick: onCreate }

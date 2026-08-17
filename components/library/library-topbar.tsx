@@ -32,7 +32,7 @@ interface TypeTab {
 const TYPE_TABS: TypeTab[] = [
   { type: "block", label: "Bloques", icon: Layers },
   { type: "warmup", label: "Calentamientos", icon: Flame },
-  { type: "cooldown", label: "Cooldowns", icon: Snowflake },
+  { type: "cooldown", label: "Vueltas a la calma", icon: Snowflake },
   { type: "session", label: "Sesiones", icon: Dumbbell },
   { type: "transition", label: "Transiciones", icon: Shuffle },
 ];
@@ -61,7 +61,8 @@ const DISC_PILLS: DiscPill[] = [
 
 /**
  * Barra horizontal superior de la biblioteca.
- * – Lado izquierdo: pestañas de tipo (Bloques / Calentamientos / Cooldowns / Sesiones).
+ * – Lado izquierdo: pestañas de tipo (Bloques / Calentamientos / Vueltas a la
+ *   calma / Sesiones / Transiciones).
  * – Centro: separador + pills de disciplina (Natación / Bici / Carrera).
  * – Lado derecho: CTA de nuevo elemento, seguido del icono de "Migrar
  *   familias" (herramienta puntual, ver comentario junto a ese `<Link>`).

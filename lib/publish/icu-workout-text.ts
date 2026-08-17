@@ -85,6 +85,14 @@ function formatTarget(
  * material y la salida cada X de natación. Va como texto —ellos no tienen
  * campos tipados para esto, es una petición abierta en su foro— pero al menos
  * el atleta lo lee en el reloj.
+ *
+ * El `modifier` del objetivo entra aquí desde el 2026-08-17. Es el texto libre
+ * irreductible de ciclismo que el entrenador pega a la zona (`cuesta 5-7%`,
+ * `de pie`, `en llano`): decide CÓMO se hace el intervalo. TrainingPeaks ya lo
+ * imprimía (`formatTarget` de `trainingpeaks-format.ts`) y esta vía no —medido
+ * con su `10x1’ cuesta 5-7% PZ6 r’=1’ PZ2`, que llegaba al reloj como diez
+ * minutos sueltos en Z6 sin la cuesta. Va antes que la `note` porque describe
+ * el esfuerzo, no una alternativa.
  */
 function formatComment(step: Step): string {
   const parts: string[] = [];
@@ -92,6 +100,8 @@ function formatComment(step: Step): string {
   if (step.stroke && step.stroke !== "crol") parts.push(step.stroke);
   if (step.equipment?.length) parts.push(step.equipment.join("+"));
   if (step.send_off_s) parts.push(`c/${formatDuration(step.send_off_s)}`);
+  const modifier = step.target?.modifier?.trim();
+  if (modifier) parts.push(modifier);
   if (step.note?.trim()) parts.push(step.note.trim());
   return parts.length > 0 ? ` // ${parts.join(" ")}` : "";
 }
@@ -165,6 +175,32 @@ function flatten(
 }
 
 /**
+ * Pega el contexto de ejecución del entreno ENTERO (`subiendo puerto`) al
+ * primer paso, como comentario suyo.
+ *
+ * DÓNDE CABE, y por qué ahí. Su mini-lenguaje no tiene una ranura de texto
+ * libre a nivel de entreno: la `description` del evento **es** el entreno
+ * cuando publicamos por esta vía (su parser lee los pasos de ahí, ver
+ * `icu-payload.ts`), así que una línea suelta al principio no sería una nota,
+ * sería un paso mal formado. El único hueco de texto libre que su formato
+ * documenta —y que esta casa ya usa en producción para el material de
+ * natación— es el comentario `//` de un paso. Así que el contexto del entreno
+ * viaja en el comentario del PRIMER paso: no es su sitio natural, pero es el
+ * único sitio donde el atleta lo lee y donde su parser no se atraganta.
+ *
+ * Se elige el primer paso a propósito: es lo que el atleta ve antes de
+ * empezar. Si el primer paso ya trae comentario, el contexto se antepone.
+ */
+function pegarContextoAlPrimerPaso(lineas: string[], contexto: string): void {
+  const i = lineas.findIndex((l) => l.startsWith("- "));
+  if (i === -1) return;
+  const linea = lineas[i]!;
+  lineas[i] = linea.includes(" // ")
+    ? linea.replace(" // ", ` // ${contexto} `)
+    : `${linea} // ${contexto}`;
+}
+
+/**
  * Estructura → texto del mini-lenguaje de intervals.icu, o `null` si no queda
  * ningún paso expresable (y entonces el llamante manda solo la descripción).
  */
@@ -172,11 +208,25 @@ export function stepsToIcuWorkoutText(input: {
   steps: ReadonlyArray<Step>;
   discipline: DisciplineKind;
   definitions?: ZoneDefinitionsByDiscipline;
+  /**
+   * Contexto de ejecución del entreno entero (`workouts.execution_notes`, o lo
+   * que `contextoDeEjecucion` deriva de la descripción). Sin esto el atleta
+   * recibía `6x8'` en Z4 sin saber que era subiendo un puerto. Ver
+   * `pegarContextoAlPrimerPaso` para dónde acaba y por qué.
+   */
+  contexto?: string | null;
 }): string | null {
-  const { steps, discipline, definitions = DEFAULT_ZONE_DEFINITIONS } = input;
+  const { steps, discipline, definitions = DEFAULT_ZONE_DEFINITIONS, contexto } = input;
 
   const out: string[] = [];
   flatten(steps, discipline, definitions, out);
+
+  const c = contexto?.trim();
+  // No se repite lo que ya esté escrito (p.ej. si el mismo texto vino además
+  // como `note` de un paso y `formatComment` ya lo imprimió).
+  if (c && !out.join("\n").toLowerCase().includes(c.toLowerCase())) {
+    pegarContextoAlPrimerPaso(out, c);
+  }
 
   // Limpia líneas en blanco duplicadas o en los extremos.
   const text = out

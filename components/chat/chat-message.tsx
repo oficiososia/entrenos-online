@@ -79,6 +79,7 @@ import {
   type EditPartStale,
 } from "@/components/chat/swim-edit-part-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
+import { objectiveLabel } from "@/lib/library/types";
 
 const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
   "natacion",
@@ -154,7 +155,9 @@ function WorkoutInlineCard({
       </p>
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">{target}</span>
-        <span className="uppercase tracking-wider">{workout.objective}</span>
+        <span className="uppercase tracking-wider">
+          {objectiveLabel(workout.objective)}
+        </span>
       </div>
     </div>
   );
@@ -226,7 +229,7 @@ function ProposeAssignmentPart({
         <span className="font-mono tabular-nums">{target}</span>
         {output.workout.objective ? (
           <span className="uppercase tracking-wider">
-            {output.workout.objective}
+            {objectiveLabel(output.workout.objective)}
           </span>
         ) : null}
       </div>

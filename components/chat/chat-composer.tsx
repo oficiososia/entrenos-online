@@ -147,7 +147,7 @@ export function ChatComposer({
           ref={textareaRef}
           rows={1}
           value={value}
-          placeholder="Pregúntame por workouts, atletas o propuestas de asignación…"
+          placeholder="Pregúntame por entrenos, atletas o qué ponerle a alguien…"
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {

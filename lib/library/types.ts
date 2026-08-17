@@ -206,6 +206,18 @@ export const OBJECTIVE_LABELS: Record<ObjectiveCode, string> = {
   desarrollo_progresion: "Progresión",
 };
 
+/**
+ * Nombre legible de un objetivo, para cualquier sitio que reciba el CÓDIGO.
+ *
+ * El código (`desarrollo_progresion`) es la clave del catálogo y viaja por la
+ * API; el entrenador no tiene por qué leerlo nunca. Un código desconocido se
+ * devuelve tal cual: preferimos enseñar algo feo a esconder un dato.
+ */
+export function objectiveLabel(code: string | null | undefined): string {
+  if (!code) return "";
+  return OBJECTIVE_LABELS[code as ObjectiveCode] ?? code;
+}
+
 /** Filters specific to the block browsing path (type=block). */
 export interface BlockAxisFilters {
   /** Zone code, e.g. "Z4". Absent = no filter. */

@@ -500,7 +500,7 @@ export function MesocycleBar({
               type="button"
               onClick={() => persistHours(null)}
               disabled={pendingHours}
-              title="Quitar el override de horas — volver a heredar del atleta"
+              title="Quitar las horas propias — volver a las del atleta"
               className="inline-flex shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="size-2.5" aria-hidden="true" />

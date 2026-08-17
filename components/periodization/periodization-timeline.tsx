@@ -516,7 +516,7 @@ export function PeriodizationTimeline({
               {/* Close button */}
               <button
                 type="button"
-                aria-label="Colapsar panel de workouts"
+                aria-label="Colapsar panel de entrenos"
                 onClick={() => setPanelOpen(false)}
                 className="absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
@@ -532,7 +532,7 @@ export function PeriodizationTimeline({
             /* Collapsed vertical bar */
             <button
               type="button"
-              aria-label="Expandir panel de workouts"
+              aria-label="Expandir panel de entrenos"
               onClick={() => setPanelOpen(true)}
               className="flex h-full w-10 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -541,7 +541,7 @@ export function PeriodizationTimeline({
                 className="text-[10px] font-medium uppercase tracking-wider whitespace-nowrap"
                 style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
               >
-                Workouts disponibles
+                Entrenos disponibles
               </span>
             </button>
           )}

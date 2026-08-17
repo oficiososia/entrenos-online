@@ -121,3 +121,79 @@ describe("stepsToIcuWorkoutText — casos límite", () => {
     expect(swim([])).toBeNull();
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* El contexto que se perdía (2026-08-17)                                      */
+/* -------------------------------------------------------------------------- */
+
+describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", () => {
+  it("el modificador de la zona ya no se tira: la CUESTA viaja", () => {
+    // Medido con su `10x1’ cuesta 5-7% PZ6 r’=1’ PZ2`: TrainingPeaks sí
+    // imprimía la cuesta y esta vía no, así que el atleta recibía diez minutos
+    // sueltos en Z6 sin saber que eran cuesta arriba.
+    const text = bike([
+      {
+        type: "repeat",
+        reps: 10,
+        children: [
+          {
+            type: "interval",
+            duration_s: 60,
+            target: { zone: "Z6", metric: "power", modifier: "cuesta 5-7%" },
+          },
+          { type: "rest", duration_s: 60, target: { zone: "Z2", metric: "power" } },
+        ],
+      },
+    ]);
+    expect(text).toContain("cuesta 5-7%");
+    // Y el descanso sigue SIN objetivo (si no, el Garmin no para el crono).
+    expect(text).toBe(
+      ["10x", "- 1m 112-120% // cuesta 5-7%", "- 1m"].join("\n"),
+    );
+  });
+
+  it("el contexto del entreno ENTERO se pega al primer paso", () => {
+    const text = stepsToIcuWorkoutText({
+      steps: [
+        {
+          type: "repeat",
+          reps: 6,
+          children: [
+            { type: "interval", duration_s: 480, target: { zone: "Z4", metric: "power" } },
+          ],
+        },
+      ],
+      discipline: "ciclismo",
+      contexto: "subiendo puerto",
+    });
+    expect(text).toBe(["6x", "- 8m 94-105% // subiendo puerto"].join("\n"));
+  });
+
+  it("si el primer paso ya tenía comentario, el contexto se antepone sin pisarlo", () => {
+    const text = stepsToIcuWorkoutText({
+      steps: [{ type: "interval", distance_m: 100, target: { zone: "Z3" }, equipment: ["palas"] }],
+      discipline: "natacion",
+      contexto: "piscina de 25",
+    });
+    expect(text).toBe("- 100 mtr 85-94% Pace // piscina de 25 palas");
+  });
+
+  it("no repite un contexto que ya estaba escrito en el paso", () => {
+    const text = stepsToIcuWorkoutText({
+      steps: [{ type: "interval", duration_s: 600, note: "subiendo puerto" }],
+      discipline: "ciclismo",
+      contexto: "subiendo puerto",
+    });
+    expect(text).toBe("- 10m // subiendo puerto");
+  });
+
+  it("sin contexto, el texto sale EXACTAMENTE igual que antes", () => {
+    const steps: Step[] = [{ type: "interval", duration_s: 600, target: { zone: "Z2" } }];
+    expect(stepsToIcuWorkoutText({ steps, discipline: "ciclismo", contexto: null })).toBe(
+      bike(steps),
+    );
+    expect(stepsToIcuWorkoutText({ steps, discipline: "ciclismo", contexto: "  " })).toBe(
+      bike(steps),
+    );
+  });
+});

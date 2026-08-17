@@ -75,8 +75,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
   if (data.rows.length === 0) {
     return (
       <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        No se encontraron periodizaciones válidas para los ids indicados.
-        Revisa la query <code className="font-mono">?ids=a,b,c</code>.
+        No se han encontrado esos planes.
       </div>
     );
   }
@@ -89,9 +88,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
             <tr>
               <th className={cn(HEADER_CLS, "sticky left-0 z-10 bg-background")}>Atleta</th>
               <th className={HEADER_CLS}>Limitador</th>
-              <th className={HEADER_CLS} title="athlete_goal_events.target_ctl del evento A vinculado">
-                CTL objetivo
-              </th>
+              <th className={HEADER_CLS}>CTL objetivo</th>
               <th
                 className={HEADER_CLS}
                 title="% medio de tiempo en Z2 durante las semanas de fase build (PREPARATORIO)"
@@ -128,7 +125,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                   groupAverage={data.group_averages.target_ctl}
                   format={(v) => String(Math.round(v))}
                   rationale={(v, avg) =>
-                    `CTL objetivo ${Math.round(v)} · media del grupo ${avg != null ? Math.round(avg) : "—"}. El target_ctl viene del evento A (athlete_goal_events) vinculado a esta periodización.`
+                    `CTL objetivo ${Math.round(v)} · media del grupo ${avg != null ? Math.round(avg) : "—"}.`
                   }
                 />
                 <DeviationCell

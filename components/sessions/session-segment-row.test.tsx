@@ -151,15 +151,15 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     vi.clearAllMocks()
   })
 
-  it("renderiza las dos pestañas: 'Arrastrar workout' y 'Escribir notación'", () => {
+  it("renderiza las dos pestañas: 'Arrastrar entreno' y 'Escribir notación'", () => {
     render(<SessionSegmentRow {...baseProps()} />)
-    expect(screen.getByRole("tab", { name: /Arrastrar workout/i })).toBeTruthy()
+    expect(screen.getByRole("tab", { name: /Arrastrar entreno/i })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /Escribir notación/i })).toBeTruthy()
   })
 
-  it("en modo visual, 'Arrastrar workout' tiene aria-selected=true", () => {
+  it("en modo visual, 'Arrastrar entreno' tiene aria-selected=true", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "visual" })} />)
-    const tab = screen.getByRole("tab", { name: /Arrastrar workout/i })
+    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
     expect(tab.getAttribute("aria-selected")).toBe("true")
   })
 
@@ -175,9 +175,9 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     expect(tab.getAttribute("aria-selected")).toBe("true")
   })
 
-  it("en modo texto, 'Arrastrar workout' tiene aria-selected=false", () => {
+  it("en modo texto, 'Arrastrar entreno' tiene aria-selected=false", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "text" })} />)
-    const tab = screen.getByRole("tab", { name: /Arrastrar workout/i })
+    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
     expect(tab.getAttribute("aria-selected")).toBe("false")
   })
 
@@ -195,14 +195,14 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     expect(onToggleFreeText).toHaveBeenCalledTimes(1)
   })
 
-  it("pulsar 'Arrastrar workout' llama a onSetEmptyMode('visual')", () => {
+  it("pulsar 'Arrastrar entreno' llama a onSetEmptyMode('visual')", () => {
     const onSetEmptyMode = vi.fn()
     render(
       <SessionSegmentRow
         {...baseProps({ onSetEmptyMode, emptyMode: "text" })}
       />,
     )
-    const tab = screen.getByRole("tab", { name: /Arrastrar workout/i })
+    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
     fireEvent.click(tab)
     expect(onSetEmptyMode).toHaveBeenCalledWith("visual")
   })
@@ -217,7 +217,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
   it("en modo visual muestra instrucción de arrastrar", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "visual" })} />)
     expect(
-      screen.getByText(/Arrastra un workout desde la biblioteca/i),
+      screen.getByText(/Arrastra un entreno desde la biblioteca/i),
     ).toBeTruthy()
   })
 
@@ -234,7 +234,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     )
     // Las pestañas no deben aparecer cuando el segmento ya tiene contenido
     expect(
-      screen.queryByRole("tab", { name: /Arrastrar workout/i }),
+      screen.queryByRole("tab", { name: /Arrastrar entreno/i }),
     ).toBeNull()
   })
 })

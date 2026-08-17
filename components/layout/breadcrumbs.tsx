@@ -7,6 +7,8 @@ import { ChevronRight } from "lucide-react";
 
 import { ROUTE_LABELS } from "@/components/layout/nav-items";
 import { useBreadcrumbLabelOverrides } from "@/components/layout/breadcrumb-label-provider";
+import { OBJECTIVE_LABELS, type ObjectiveCode } from "@/lib/library/types";
+import { disciplineLabel } from "@/lib/format";
 
 // Un uuid v4 o un id opaco largo: nunca es una etiqueta legible.
 const OPAQUE_ID =
@@ -20,11 +22,22 @@ function labelFor(segment: string): string {
   // del plan. Eso rompe la promesa de más abajo. Mejor un guion que un uuid.
   if (OPAQUE_ID.test(segment)) return "—";
   // Decode dynamic segments and fall back to a humanised version.
+  let humanised: string;
   try {
-    return decodeURIComponent(segment).replace(/-/g, " ");
+    humanised = decodeURIComponent(segment).replace(/-/g, " ");
   } catch {
     return segment;
   }
+  // `/library/celda/[disc]/[zone]/[obj]` mete códigos internos en la ruta:
+  // sin esto la migaja pintaba «natacion > Z4 > desarrollo_progresion».
+  // Se reusan las tablas que ya existen (no se duplican aquí).
+  const objetivo = OBJECTIVE_LABELS[segment as ObjectiveCode];
+  if (objetivo) return objetivo;
+  // `disciplineLabel` devuelve el código tal cual si no lo conoce: si cambia,
+  // era una disciplina de verdad.
+  const disciplina = disciplineLabel(segment);
+  if (disciplina !== segment) return disciplina;
+  return humanised;
 }
 
 export function Breadcrumbs() {

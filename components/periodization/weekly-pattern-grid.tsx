@@ -335,15 +335,7 @@ export function WeeklyPatternGrid({
         <span>Clic para fijar · clic en un día activo para quitarlo.</span>
       </div>
 
-      {footnote !== undefined ? (
-        footnote
-      ) : (
-        <p className="text-[10px] text-muted-foreground">
-          Guardar aquí no recalcula nada al momento: el patrón se aplica en el próximo{" "}
-          <span className="font-medium text-foreground">Rellenar foto</span> o{" "}
-          <span className="font-medium text-foreground">Regenerar</span>.
-        </p>
-      )}
+      {footnote}
     </div>
   );
 }

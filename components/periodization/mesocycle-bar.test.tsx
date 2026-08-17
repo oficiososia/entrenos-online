@@ -191,7 +191,7 @@ describe("MesocycleBar — horas/semana inline", () => {
 
   it('el botón "x" vuelve a heredar sin pasar por el modo edición', async () => {
     render(<MesocycleBar {...baseProps} weeklyHoursTarget={10} athleteWeeklyHoursTarget={8} />);
-    const clearBtn = screen.getByTitle("Quitar el override de horas — volver a heredar del atleta");
+    const clearBtn = screen.getByTitle("Quitar las horas propias — volver a las del atleta");
     fireEvent.click(clearBtn);
 
     await waitFor(() => {
@@ -206,7 +206,7 @@ describe("MesocycleBar — horas/semana inline", () => {
   it('no hay botón "x" cuando el mesociclo no tiene override propio', () => {
     render(<MesocycleBar {...baseProps} weeklyHoursTarget={null} athleteWeeklyHoursTarget={8} />);
     expect(
-      screen.queryByTitle("Quitar el override de horas — volver a heredar del atleta"),
+      screen.queryByTitle("Quitar las horas propias — volver a las del atleta"),
     ).toBeNull();
   });
 

@@ -24,6 +24,10 @@ import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
+  metricaDeLaEstructura,
+  type MetricaDeZona,
+} from "@/lib/library/casilla-a-estructura";
+import {
   COLUMNAS_POR_DEFECTO,
   construirMatrizCelda,
   unidadDeCelda,
@@ -53,6 +57,23 @@ export interface MatrizDeCeldaVista {
   /** Cuántos peldaños tiene la espina de la celda. */
   peldanos: number;
   matriz: MatrizCelda;
+  /**
+   * LA MÉTRICA DE LA ZONA, OBSERVADA EN LA SEMILLA. `undefined` = no la trae.
+   *
+   * No va en `CoordenadaDeCelda` a propósito: la coordenada del catálogo son
+   * cuatro ejes (disciplina · zona · objetivo · nivel) y la métrica no es un
+   * quinto. Es una OBSERVACIÓN sobre el entreno del que parte la rejilla, y
+   * meterla ahí haría pasar por coordenada algo que no lo es.
+   *
+   * Para qué sirve: en ciclismo una zona a secas es ambigua (pulso o RPE) y por
+   * eso al copiar sale `Z4` pelado, sin %. Solo con `metric: "power"` sale
+   * `PZ4 (94-105% FTP)`, que es lo que él escribe de verdad — los diez peldaños
+   * del bloque 21 son todos `PZ4`. La métrica NO se deduce de la disciplina
+   * («toda zona de bici es FTP» fue el bug que motivó el prefijo `P`): se lee de
+   * la estructura que el parser ya dejó resuelta en la semilla, y si no está,
+   * no se pone ninguna.
+   */
+  metrica?: MetricaDeZona;
 }
 
 const entradaSchema = z.object({
@@ -387,6 +408,9 @@ export async function proponerMatrizCelda(
       },
       peldanos: peldanos.length,
       matriz,
+      // La estructura de la semilla ya se ha leído arriba para construir la
+      // matriz: la métrica sale de ahí sin una consulta más. Ver el campo.
+      metrica: metricaDeLaEstructura(fila.structure),
     },
   };
 }

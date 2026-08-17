@@ -72,8 +72,8 @@ export function RiskRibbon({
         >
           <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
           {noSync === 1
-            ? "1 atleta sin sync Strava"
-            : `${noSync} atletas sin sync Strava`}{" "}
+            ? "1 atleta sin datos de Strava"
+            : `${noSync} atletas sin datos de Strava`}{" "}
           <span className="opacity-70">+{NO_SYNC_DAYS}d</span>
         </button>
       )}
@@ -85,8 +85,8 @@ export function RiskRibbon({
         >
           <CalendarX className="size-3.5 shrink-0" aria-hidden="true" />
           {missed === 1
-            ? "1 atleta con sesiones perdidas"
-            : `${missed} atletas con sesiones perdidas`}
+            ? "1 atleta con sesiones sin hacer"
+            : `${missed} atletas con sesiones sin hacer`}
         </button>
       )}
       {withUnread > 0 && (

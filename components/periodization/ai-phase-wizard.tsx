@@ -575,7 +575,7 @@ function ReviewSheet({
               <span>
                 {hasAnyCritical
                   ? "Este plan tiene problemas críticos. Puedes aceptarlo igualmente, pero se requerirá una confirmación adicional."
-                  : `Score de calidad bajo (${proposal.quality_score}/100). Revisa los avisos antes de aceptar.`}
+                  : `Calidad baja (${proposal.quality_score}/100). Revisa los avisos antes de aceptar.`}
               </span>
             </div>
           )}
@@ -786,21 +786,15 @@ function StepRow({
                   : "Este paso ya está creado en el plan."}
               </p>
               {canGenerate && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onGenerate}
-                    className="gap-1.5"
-                  >
-                    <RefreshCw className="size-3.5" aria-hidden />
-                    Regenerar
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Regenerar reemplaza lo que hay ahora; se pedirá confirmación
-                    antes de borrar nada.
-                  </p>
-                </>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onGenerate}
+                  className="gap-1.5"
+                >
+                  <RefreshCw className="size-3.5" aria-hidden />
+                  Regenerar
+                </Button>
               )}
             </div>
           )}

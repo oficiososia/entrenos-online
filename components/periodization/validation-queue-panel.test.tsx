@@ -285,10 +285,5 @@ describe("ValidationQueuePanel", () => {
         expect(isDisabled).toBe(true);
       }
     });
-    // El tooltip (stub: renderiza su contenido siempre, no solo al hover)
-    // aparece en AMBAS cards ahora que las dos quedaron deshabilitadas.
-    expect(
-      screen.getAllByText(/disponible tras la próxima actualización/i).length,
-    ).toBe(2);
   });
 });

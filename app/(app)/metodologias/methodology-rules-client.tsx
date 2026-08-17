@@ -819,7 +819,7 @@ function PhaseEditCard({
 
         {/* Taper strategy */}
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-foreground">Estrategia taper</Label>
+          <Label className="text-xs font-semibold text-foreground">Estrategia de taper</Label>
           <Textarea
             className="text-sm min-h-[60px] resize-none"
             value={form.taper_strategy}

@@ -8,12 +8,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
@@ -116,11 +110,7 @@ function GeneratedItemCard({
       onClick={onAccept}
       disabled={busy || acceptDisabled}
       className="gap-1 text-[11px]"
-      aria-label={
-        acceptDisabled
-          ? "Aceptar — disponible tras la próxima actualización"
-          : "Aceptar"
-      }
+      aria-label="Aceptar"
     >
       {busy && busyAction === "accept" ? (
         <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -169,22 +159,7 @@ function GeneratedItemCard({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
-        {acceptDisabled ? (
-          <TooltipProvider>
-            <Tooltip>
-              {/* base-ui TooltipTrigger renders its children inline — no asChild needed */}
-              <TooltipTrigger render={aceptarButton} />
-              <TooltipContent>
-                <p className="max-w-56">
-                  Disponible tras la próxima actualización — usa Editar o
-                  Descartar mientras tanto.
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        ) : (
-          aceptarButton
-        )}
+        {aceptarButton}
 
         <Button
           variant="outline"

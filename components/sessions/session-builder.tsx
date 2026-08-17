@@ -380,7 +380,7 @@ export function SessionBuilder({
     if (!discipline) return "Selecciona una disciplina."
     const payload = buildPayloadSegments()
     if (payload.length === 0) {
-      return "Añade al menos un segmento con contenido (workout o texto libre)."
+      return "Añade al menos un bloque con contenido."
     }
     return null
   }

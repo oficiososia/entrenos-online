@@ -370,6 +370,29 @@ export function structureToTrainingPeaksLaps(
   return lines.join("\n").trim()
 }
 
+/**
+ * Añade el CONTEXTO DE EJECUCIÓN como última línea del texto formateado.
+ *
+ * Vive aquí, y no en `lib/workouts/contexto-ejecucion.ts`, por una razón de
+ * bundle: DERIVAR el contexto necesita el parser (~2.900 líneas) y solo se hace
+ * en servidor, mientras que PEGARLO es formateo puro y lo ejecuta el
+ * componente cliente `CopyToTrainingPeaks`. Juntar las dos cosas en un módulo
+ * arrastraría el parser entero al navegador.
+ *
+ * Dos guardas, las dos por no ensuciar lo que el entrenador pega:
+ *  - sin contexto, devuelve el texto TAL CUAL (ni una línea de más, así que un
+ *    entreno sin contexto sale idéntico a como salía antes).
+ *  - si el contexto ya aparece en el texto, no lo repite: en natación hay
+ *    prosa que sale por `executionNotes` y además quedó en la `note` de un
+ *    paso, que `formatInterval` ya imprime.
+ */
+function conContexto(texto: string, contexto: string | null | undefined): string {
+  const c = contexto?.trim()
+  if (!c) return texto
+  if (texto.toLowerCase().includes(c.toLowerCase())) return texto
+  return texto ? `${texto}\n${c}` : c
+}
+
 /** Resultado dual de `workoutToTrainingPeaks`. */
 export interface TrainingPeaksDual {
   /** Estructura (laps) formateada, pegable en el builder. "" si no hay. */
@@ -384,14 +407,25 @@ export interface TrainingPeaksDual {
  * - `description`: la prosa tal cual (con un saneado mínimo de espacios).
  *
  * Maneja con gracia structure/description nulos: cada cadena cae a "".
+ *
+ * `opciones.contexto` es el CONTEXTO DE EJECUCIÓN del entreno entero
+ * (`workouts.execution_notes`, o lo que `contextoDeEjecucion` deriva de la
+ * descripción): «subiendo puerto». No cabe en ningún `Step` —el parser lo
+ * aparta justo para que no contamine el volumen— así que hasta el 2026-08-17
+ * no llegaba a los laps: el atleta recibía `6x8'` en Z4 sin saber que era
+ * subiendo un puerto. Ahora cierra la estructura como última línea.
  */
 export function workoutToTrainingPeaks(
   structure: unknown,
   description: string | null | undefined,
   disciplineCode: DisciplineCode,
+  opciones?: { contexto?: string | null },
 ): TrainingPeaksDual {
   return {
-    laps: structureToTrainingPeaksLaps(structure, disciplineCode),
+    laps: conContexto(
+      structureToTrainingPeaksLaps(structure, disciplineCode),
+      opciones?.contexto,
+    ),
     description: (description ?? "").trim(),
   }
 }

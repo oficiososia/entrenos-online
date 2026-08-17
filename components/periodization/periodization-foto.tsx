@@ -1057,22 +1057,6 @@ function MesocycleObjectiveCell({
 /* ---------- Aviso de consultas caídas (bugfix: Foto vacía por timeout silencioso) ---------- */
 
 /**
- * Nombres en español de cada `FotoDataIssue.query` para el aviso — la UI no
- * expone los identificadores internos ("zone_dist") al coach.
- */
-const DATA_ISSUE_LABELS: Record<FotoDataIssue["query"], string> = {
-  phases: "fases del plan",
-  disciplines: "disciplinas",
-  zones: "catálogo de zonas",
-  events: "competiciones",
-  plan_volume: "horas/sesiones planeadas",
-  zone_dist: "distribución por zona (sesiones)",
-  tests: "tests",
-  zone_targets: "% objetivo de zona",
-  assignments: "carga real (entrenos completados)",
-};
-
-/**
  * Aviso cuando una o más de las consultas SECUNDARIAS de la foto fallaron
  * (`PeriodizationFoto.data_issues` — ver fetch-foto-core.ts). A diferencia de
  * `CalendarDriftBanner` (que PROPONE una acción sobre un desfase real) este
@@ -1091,25 +1075,12 @@ function FotoDataIssuesBanner({ issues }: { issues: FotoDataIssue[] }) {
 
   if (issues.length === 0) return null;
 
-  const labels = [...new Set(issues.map((i) => DATA_ISSUE_LABELS[i.query] ?? i.query))];
-
   return (
     <div className="w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
-      <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
+      <div className="flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
         <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-        Datos incompletos: fallo al leer la base de datos
+        No se han podido cargar todos los datos. Vuelve a intentarlo.
       </div>
-      <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
-        No se pudo leer: <strong>{labels.join(", ")}</strong>. Suele ser un
-        timeout transitorio por carga alta — las celdas marcadas con{" "}
-        <AlertTriangle
-          className="inline size-3 -translate-y-px text-amber-600 dark:text-amber-400"
-          aria-hidden="true"
-        />{" "}
-        <strong>no están confirmadas a cero</strong>: no se pudieron
-        consultar, no es que estén vacías. No lo interpretes como "sin
-        planear" hasta reintentar.
-      </p>
       <div className="mt-2">
         <Button
           size="sm"

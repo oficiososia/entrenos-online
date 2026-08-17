@@ -35,6 +35,7 @@ import {
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import { formatAthleteZoneRange } from "@/lib/athletes/zone-lookup";
+import { objectiveLabel } from "@/lib/library/types";
 import {
   NewWorkoutSuggestionCard,
   type NewWorkoutProposalData,
@@ -419,7 +420,7 @@ export function ProposalCard({
         ) : null}
         {workout?.objective ? (
           <span className="ml-auto text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-            {workout.objective}
+            {objectiveLabel(workout.objective)}
           </span>
         ) : isSession && session ? (
           <span

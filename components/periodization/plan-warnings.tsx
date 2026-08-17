@@ -34,7 +34,7 @@ export interface PlanWarningRow {
 const WARNING_TITLES: Record<string, string> = {
   sin_evento: "Sin evento objetivo",
   ventana_insuficiente: "Ventana de preparación corta",
-  sin_taper_train_through: "Sin fase de afilamiento",
+  sin_taper_train_through: "Sin puesta a punto",
   volumen_fuera_de_banda: "Volumen fuera de banda",
   horas_asumidas: "Horas semanales asumidas",
   dias_asumidos: "Días entrenables asumidos",

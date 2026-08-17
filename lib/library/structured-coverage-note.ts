@@ -32,7 +32,7 @@
  *   fichero que generamos.
  *
  * `reason: "empty"` (sin `structure`/inválida) se omite a propósito: esa
- * ausencia ya la señaliza `StructureStatusBadge` ("Estructura pendiente") —
+ * ausencia ya la señaliza `StructureStatusBadge` ("Sin leer") —
  * duplicarla aquí sería ruido, no una segunda señal útil.
  */
 

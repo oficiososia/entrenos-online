@@ -141,8 +141,8 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
             —base, calidad, descarga o afinamiento—, punto débil y frase de objetivo) y{" "}
             <strong className="font-medium text-foreground">cada disciplina</strong> (cuáles
             trabajan —natación, bici, carrera y fuerza— y con qué énfasis). El modo mueve el
-            reparto de zona de ese bloque; las frases solo describen la intención. Nada se
-            recalcula hasta guardar: la foto se recalcula UNA vez con todos los cambios.
+            reparto de zona de ese bloque; las frases solo describen la intención. Nada cambia
+            hasta que guardes.
           </p>
         </details>
       </header>
@@ -152,7 +152,7 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           Este plan no tiene metodología asignada. Puedes fijar objetivos
           igualmente, pero{" "}
           <strong className="font-medium">asigna una metodología</strong> (desde
-          el plan) para que estos objetivos y modos muevan la foto.
+          el plan) para que estos objetivos y modos se apliquen al plan.
         </p>
       ) : null}
 
@@ -184,9 +184,8 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
             días —hasta 3— de la{" "}
             <strong className="font-medium text-foreground">calidad</strong> de cada disciplina
             (p.ej. &ldquo;la larga de bici el domingo, la calidad de carrera martes y
-            jueves&rdquo;). El scheduler reclama esos días antes de repartir por heurística; si
-            no puede honrar un pin (día no disponible, disputado, o dos calidades demasiado
-            juntas), avisa en vez de fallar en silencio.
+            jueves&rdquo;). Los días que marques se respetan. Si alguno no cabe —el atleta no
+            entrena ese día, ya hay otra sesión dura, o dos calidades quedan pegadas— te avisa.
           </p>
         </div>
         <WeeklyPatternGrid periodizationId={periodization.id} initialPreferences={dayPreferences} />

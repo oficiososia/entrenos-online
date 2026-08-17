@@ -3,8 +3,8 @@
  *
  * - `parsed`   → no muestra nada (estructura completa, sin ruido).
  * - `manual`   → no muestra nada (estructura editada a mano, igualmente válida).
- * - `partial`  → "Estructura parcial" en ámbar.
- * - `unparsed` → "Estructura pendiente" en gris-muted.
+ * - `partial`  → "Leído a medias" en ámbar.
+ * - `unparsed` → "Sin leer" en gris-muted.
  *
  * Diseño: pequeño, sin alarmar. Es solo informativo para el coach.
  */
@@ -36,7 +36,7 @@ export function StructureStatusBadge({
           className,
         )}
       >
-        Estructura parcial
+        Leído a medias
       </span>
     );
   }
@@ -51,7 +51,7 @@ export function StructureStatusBadge({
         className,
       )}
     >
-      Estructura pendiente
+      Sin leer
     </span>
   );
 }

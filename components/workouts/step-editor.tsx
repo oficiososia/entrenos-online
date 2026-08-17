@@ -44,6 +44,36 @@ interface StepEditorProps {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Validación en palabras del entrenador                                      */
+/*                                                                            */
+/* `lib/workouts/structure.ts` habla en columnas y tipos ("repeat requiere    */
+/* reps >= 1"): correcto para el esquema, ilegible para quien escribe el      */
+/* entreno. Los mensajes de allí NO se tocan (otros módulos los consumen);    */
+/* se traducen aquí, en el único sitio donde los lee una persona.            */
+/* -------------------------------------------------------------------------- */
+
+const COACH_VALIDATION_TEXT: Record<string, string> = {
+  "interval/rest requiere distance_m XOR duration_s (exactamente uno)":
+    "Pon metros o tiempo, uno de los dos.",
+  "rest no puede traer distance_m y duration_s a la vez":
+    "En la recuperación, pon metros o tiempo, no los dos.",
+  "repeat requiere reps >= 1": "Pon cuántas repeticiones.",
+  "repeat requiere children no vacío":
+    "La serie está vacía: añade algún paso dentro.",
+  "ramp requiere ramp_from":
+    "A la rampa le falta la zona de inicio o la de final.",
+  "ramp requiere ramp_to":
+    "A la rampa le falta la zona de inicio o la de final.",
+  "progression solo tiene sentido en un repeat":
+    "La progresión solo vale dentro de una serie.",
+}
+
+/** Traduce un mensaje del validador; cualquier otro cae en una línea genérica. */
+export function coachValidationText(raw: string | undefined): string {
+  return (raw ? COACH_VALIDATION_TEXT[raw] : undefined) ?? "Falta algún dato en este paso."
+}
+
+/* -------------------------------------------------------------------------- */
 /* Helpers de mutación inmutable sobre el árbol                               */
 /*                                                                            */
 /* `path` es un array de índices: [0] = primer step de raíz,                  */
@@ -388,7 +418,7 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
     const res = workoutStructureSchema.safeParse(value)
     if (res.success) return null
     const first = res.error.issues[0]
-    return first?.message ?? "La estructura tiene campos incompletos."
+    return coachValidationText(first?.message)
   }, [value, valid])
 
   const isEmpty = value.steps.length === 0
@@ -409,7 +439,7 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
         />
         <AddRootButton
           icon={<Repeat className="size-3.5" aria-hidden="true" />}
-          label="Serie (repeat)"
+          label="Serie"
           onClick={() => onAddRoot("repeat")}
         />
         <AddRootButton
@@ -462,10 +492,6 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
         </div>
         {validationMsg ? (
           <span className="text-[11px] text-destructive">{validationMsg}</span>
-        ) : !isEmpty ? (
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-            Estructura válida
-          </span>
         ) : null}
       </div>
     </div>

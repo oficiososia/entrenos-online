@@ -107,7 +107,7 @@ export const MODE_META: Record<BlockMode, { label: string; hint: string }> = {
   },
   afinamiento: {
     label: BLOCK_MODE_LABELS.afinamiento,
-    hint: "Volumen bajo (horas ↓) pero MANTIENE la calidad de su distancia (taper clásico).",
+    hint: "Volumen bajo (horas ↓) pero MANTIENE la calidad de su distancia (puesta a punto clásica).",
   },
 };
 
@@ -123,7 +123,7 @@ const NO_LIMITER = "__none__";
 
 const LIMITER_OPTIONS: Array<{ code: LimiterDisciplineOption; label: string }> = [
   { code: "natacion", label: "Natación" },
-  { code: "ciclismo", label: "Bici" },
+  { code: "ciclismo", label: "Ciclismo" },
   { code: "carrera", label: "Carrera" },
 ];
 

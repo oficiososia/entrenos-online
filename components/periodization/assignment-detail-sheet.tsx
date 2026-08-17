@@ -42,6 +42,10 @@ import {
   ZwoExportButton,
 } from "@/components/export/export-buttons";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import {
+  componerSesionParaCopiar,
+  type SesionCompletaParaCopiar,
+} from "@/app/(app)/periodization/copiar-sesion-actions";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -819,6 +823,59 @@ function ExportSection({
   const workoutDisc = workout?.block?.disc_code;
   const showCopyDual = !!workout && isDisciplineCode(workoutDisc);
 
+  /* LA SESIÓN COMPLETA (2026-08-17). Su encargo: *«cuando lo exporte desde la
+     periodización, COMPLETO, FUNCIONAL y con su entreno de calentamiento y
+     enfriamiento»*.
+
+     Un *workout suelto* —el caso normal del calendario— no trae segmentos: sus
+     piezas viven en `workout_blocks.default_warmup_session_id`/`_cooldown_*`,
+     que hasta hoy solo se usaban para prerrellenar el desplegable de override.
+     Así que el botón de copiar mandaba el bloque principal a pelo, sin calentar
+     y sin soltar. Se piden al abrir la ficha, no antes: es una lectura extra y
+     solo hace falta cuando él está mirando ESTE entreno. */
+  const [sesionCompleta, setSesionCompleta] = React.useState<
+    | { fase: "cargando" }
+    | { fase: "error"; mensaje: string }
+    | { fase: "listo"; datos: SesionCompletaParaCopiar }
+  >({ fase: "cargando" });
+  const workoutId = workout?.id;
+
+  React.useEffect(() => {
+    if (!showCopyDual || workoutId == null) return;
+    let vivo = true;
+    setSesionCompleta({ fase: "cargando" });
+    componerSesionParaCopiar({
+      workout_id: workoutId,
+      override_warmup_session_id: assignment.override_warmup_session_id,
+      override_cooldown_session_id: assignment.override_cooldown_session_id,
+    })
+      .then((res) => {
+        if (!vivo) return;
+        setSesionCompleta(
+          res.ok ? { fase: "listo", datos: res.data } : { fase: "error", mensaje: res.error },
+        );
+      })
+      .catch((err: unknown) => {
+        if (!vivo) return;
+        // «La consulta falló» NUNCA se sirve como «no hay datos» (P0).
+        console.error("[ExportSection] fallo componiendo la sesión completa:", err);
+        setSesionCompleta({
+          fase: "error",
+          mensaje: "No se pudo leer el calentamiento y la vuelta a la calma de este entreno.",
+        });
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [
+    showCopyDual,
+    workoutId,
+    assignment.override_warmup_session_id,
+    assignment.override_cooldown_session_id,
+  ]);
+
+  const piezas = sesionCompleta.fase === "listo" ? sesionCompleta.datos : null;
+
   // Aviso honesto cuando NO hay .zwo (natación / sin estructura estructurable).
   // "Copiar" es la alternativa real (pega texto en TP); el CSV NO lo es — ver
   // la sección separada más abajo — así que no se nombra aquí.
@@ -836,11 +893,34 @@ function ExportSection({
           Exportar a TrainingPeaks
         </h3>
         {showCopyDual ? (
-          <CopyToTrainingPeaks
-            structure={workout.structure}
-            description={workout.description}
-            disciplineCode={workoutDisc as DisciplineCode}
-          />
+          <>
+            <CopyToTrainingPeaks
+              structure={workout.structure}
+              description={workout.description}
+              disciplineCode={workoutDisc as DisciplineCode}
+              warmup={piezas?.calentamiento}
+              cooldown={piezas?.vueltaALaCalma}
+              contexto={piezas?.contexto}
+            />
+            {/* Mientras se compone, se DICE — si no, el botón parece listo y
+                copiaría solo el principal sin avisar de que faltan las piezas. */}
+            {sesionCompleta.fase === "cargando" ? (
+              <p className="text-[11px] text-muted-foreground">
+                Buscando tu calentamiento y tu vuelta a la calma…
+              </p>
+            ) : null}
+            {sesionCompleta.fase === "error" ? (
+              <p className="text-[11px] text-destructive">
+                {sesionCompleta.mensaje} Lo que copies ahora llevará solo el bloque principal.
+              </p>
+            ) : null}
+            {piezas && !piezas.calentamiento && !piezas.vueltaALaCalma ? (
+              <p className="text-[11px] text-muted-foreground">
+                Este bloque no tiene calentamiento ni vuelta a la calma asociados: se copia solo el
+                principal. Puedes asignárselos arriba, en «Calent./Vuelta».
+              </p>
+            ) : null}
+          </>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {zwo?.ok ? (

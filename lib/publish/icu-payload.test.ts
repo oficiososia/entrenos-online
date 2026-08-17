@@ -239,3 +239,65 @@ describe("bulkEventsPath", () => {
     expect(bulkEventsPath(2049151)).toContain("/athlete/2049151/events/bulk");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* El contexto de ejecución llega al reloj (2026-08-17)                        */
+/* -------------------------------------------------------------------------- */
+
+describe("assignmentToIcuEvent — el contexto del entrenador no se queda en BD", () => {
+  it("natación por distancia: el contexto viaja dentro del texto del entreno", () => {
+    // Natación va por el mini-lenguaje (el `.zwo` no puede con la piscina), y
+    // ahí la `description` del evento ES el entreno: la prosa cede el sitio a
+    // la estructura. Antes, con ella se iba el contexto — que es CÓMO se hace.
+    const event = assignmentToIcuEvent(
+      makeAssignment({
+        id: "a-ctx",
+        date: "2026-08-20",
+        disc: "natacion",
+        zone: "Z3",
+        description: "8x100 Z3 c/1'40\" remadas/técnica/nado",
+        structure: {
+          version: 1,
+          steps: [
+            {
+              type: "repeat",
+              reps: 8,
+              children: [
+                { type: "interval", distance_m: 100, target: { zone: "Z3" }, send_off_s: 100 },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(event).not.toBeNull();
+    expect(event!.description).toContain("remadas/técnica/nado");
+    // Y la estructura sigue intacta: el contexto no ha desplazado ningún paso.
+    expect(event!.description).toContain("8x");
+    expect(event!.description).toContain("100 mtr");
+  });
+
+  it("un entreno sin contexto sale exactamente igual que antes", () => {
+    const event = assignmentToIcuEvent(
+      makeAssignment({
+        id: "a-sin",
+        date: "2026-08-21",
+        disc: "natacion",
+        zone: "Z3",
+        description: "8x100 Z3",
+        structure: {
+          version: 1,
+          steps: [
+            {
+              type: "repeat",
+              reps: 8,
+              children: [{ type: "interval", distance_m: 100, target: { zone: "Z3" } }],
+            },
+          ],
+        },
+      }),
+    );
+    expect(event!.description).toBe(["8x", "- 100 mtr 85-94% Pace"].join("\n"));
+  });
+});

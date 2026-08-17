@@ -141,7 +141,7 @@ function formatStep(step: Step, key: string): React.ReactNode {
     return (
       <li key={key} className="text-muted-foreground">
         <span className="mr-1 font-mono">↩</span>
-        Recupero {fmtMeasure(step)}
+        Recuperación {fmtMeasure(step)}
         {zone ? (
           <span className="ml-1 font-mono text-[10px]">{zone}</span>
         ) : null}

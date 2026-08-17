@@ -170,7 +170,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
               disabled={isBusy}
               onClick={handleRejectAll}
               className="h-6 gap-1 px-2 text-[10px] text-muted-foreground"
-              aria-label="Rechazar todas las propuestas del batch"
+              aria-label="Rechazar todas las propuestas del lote"
             >
               {bulkStatus === "rejecting" ? (
                 <Loader2 className="size-3 animate-spin" aria-hidden />
@@ -185,7 +185,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
                 disabled={isBusy}
                 onClick={handleAcceptAll}
                 className="h-6 gap-1 px-2 text-[10px]"
-                aria-label="Aceptar todas las propuestas del batch"
+                aria-label="Aceptar todas las propuestas del lote"
               >
                 {bulkStatus === "accepting" ? (
                   <Loader2 className="size-3 animate-spin" aria-hidden />
@@ -218,7 +218,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
       ) : (
         <p className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
           <Check className="size-3.5" aria-hidden />
-          Todas las propuestas de este batch han sido procesadas.
+          Todas las propuestas de este lote han sido procesadas.
         </p>
       )}
     </div>

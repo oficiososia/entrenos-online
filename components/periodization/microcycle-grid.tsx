@@ -223,7 +223,7 @@ function TargetTssInput({
       }
       lastSavedRef.current = trimmed;
       toast.success(
-        parsed === null ? "Target TSS borrado." : `Target ${parsed} TSS guardado.`,
+        parsed === null ? "Objetivo de TSS borrado." : `Objetivo de ${parsed} TSS guardado.`,
       );
     });
   };
@@ -231,7 +231,7 @@ function TargetTssInput({
   return (
     <span
       className="inline-flex items-center gap-1 rounded bg-muted/40 px-1 py-0.5"
-      title="Target TSS de la semana (vacío = no fijado)"
+      title="Objetivo de TSS de la semana"
     >
       <Target className="size-3 text-muted-foreground" aria-hidden />
       <Input

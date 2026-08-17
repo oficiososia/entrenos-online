@@ -729,9 +729,8 @@ export default async function PeriodizationDetailPage({
                       <span className="font-medium text-foreground">
                         Opción 1:
                       </span>{" "}
-                      Usa el wizard{" "}
-                      <span className="font-medium">Plan IA — fases</span> de
-                      arriba para generar el macrociclo automáticamente.
+                      Usa <span className="font-medium">Plan IA — fases</span>,
+                      arriba, para generar el plan.
                     </p>
                     <p>
                       <span className="font-medium text-foreground">

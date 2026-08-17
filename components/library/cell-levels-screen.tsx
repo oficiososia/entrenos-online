@@ -359,9 +359,11 @@ export function CellLevelsScreen({
         </ul>
       </div>
 
+      {/* Decía «N10 es el peldaño canónico … la familia propaga hacia abajo».
+          Tres palabras de dentro del programa en una frase de catorce. */}
       <p className="text-xs text-muted-foreground">
-        N10 es el peldaño canónico: al guardarlo, la familia propaga hacia abajo
-        los niveles que no estén bloqueados a mano.
+        N10 es el nivel de referencia: al guardarlo, los de debajo se copian de
+        él, salvo los que hayas escrito tú a mano.
       </p>
     </div>
   );
@@ -519,7 +521,7 @@ function LevelRow(props: LevelRowProps) {
             ) : null}
             {colgadas > 0 ? (
               <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground">
-                {colgadas} colgadas
+                {colgadas} alternativas
               </span>
             ) : null}
             {row.level_locked ? (
@@ -717,17 +719,22 @@ function LevelEditor({
         <Button type="button" size="sm" onClick={() => onSave(false)} disabled={pending}>
           {pending ? "Guardando…" : "Guardar"}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onFillDown}
-          disabled={pending}
-          title={`Escribe este texto en N${n} y en todos los niveles por debajo`}
-        >
-          <ArrowDownToLine className="size-3.5" aria-hidden />
-          Rellenar N{n} → N1
-        </Button>
+        {/* En N1 no hay nada debajo: el botón decía «Rellenar N1 → N1» y
+            rellenaba el nivel sobre sí mismo. Mismo guardarraíl que la hoja
+            del catálogo (`catalog-sheet.tsx`, `coord.level > 1`). */}
+        {n > 1 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onFillDown}
+            disabled={pending}
+            title={`Escribe este texto en N${n} y en todos los niveles por debajo`}
+          >
+            <ArrowDownToLine className="size-3.5" aria-hidden />
+            Rellenar N{n} → N1
+          </Button>
+        ) : null}
         <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
           Cancelar
         </Button>

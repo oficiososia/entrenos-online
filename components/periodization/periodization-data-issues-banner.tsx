@@ -26,12 +26,6 @@ import type { PeriodizationDataIssue } from "@/lib/periodization/queries";
  * coach mire primero.
  */
 
-const DATA_ISSUE_LABELS: Record<PeriodizationDataIssue["query"], string> = {
-  assignments: "las sesiones asignadas al calendario",
-  workouts: "el detalle de los entrenos del catálogo",
-  sessions: "el detalle de las sesiones (calentamiento, vuelta a la calma, segmentos)",
-};
-
 export function PeriodizationDataIssuesBanner({
   issues,
 }: {
@@ -42,21 +36,12 @@ export function PeriodizationDataIssuesBanner({
 
   if (!issues || issues.length === 0) return null;
 
-  const labels = [...new Set(issues.map((i) => DATA_ISSUE_LABELS[i.query] ?? i.query))];
-
   return (
     <div className="w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
-      <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
+      <div className="flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
         <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-        Datos incompletos: fallo al leer la base de datos
+        No se han podido cargar todos los datos. Vuelve a intentarlo.
       </div>
-      <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
-        No se pudo leer: <strong>{labels.join(", ")}</strong>. Suele ser un
-        timeout transitorio por carga alta. Si el calendario de abajo se ve
-        vacío o incompleto, <strong>no es que el plan esté vacío</strong> —
-        no se pudo confirmar. No lo interpretes como "sin asignar" hasta
-        reintentar.
-      </p>
       <div className="mt-2">
         <Button
           size="sm"

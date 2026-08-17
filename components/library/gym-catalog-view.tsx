@@ -146,10 +146,10 @@ function GymExerciseCard({
       <MediaThumb url={exercise.media_url} name={exercise.name} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          {/* El código interno (`prensa_piernas`) se veía pegado al nombre.
+              Es la clave del catálogo, no algo que el entrenador lea: el
+              nombre ya identifica el ejercicio. */}
           <span className="text-sm font-medium text-foreground">{exercise.name}</span>
-          <code className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
-            {exercise.code}
-          </code>
           <Button
             variant="ghost"
             size="sm"
@@ -245,7 +245,9 @@ function GymExerciseEditor({
   return (
     <li className="flex flex-col gap-3 rounded-md border border-primary/40 bg-primary/5 px-3 py-3">
       <div className="flex items-start justify-between gap-2">
-        <code className="text-[10px] text-muted-foreground">{exercise.code}</code>
+        <span className="text-[11px] font-medium text-muted-foreground">
+          {exercise.name}
+        </span>
         <Button
           variant="ghost"
           size="icon"

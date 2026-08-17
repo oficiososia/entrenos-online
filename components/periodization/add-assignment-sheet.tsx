@@ -619,8 +619,8 @@ export function AddAssignmentSheet({
                   Aún no has creado sesiones.
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Las sesiones son entrenos compuestos (warm-up + main +
-                  cool-down) reutilizables.
+                  Las sesiones son entrenos de varias partes (calentamiento,
+                  principal y vuelta a la calma).
                 </p>
                 <Button
                   size="sm"

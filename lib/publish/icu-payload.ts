@@ -36,6 +36,7 @@ import {
 import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
 import { buildZwo, zwoFilename } from "@/lib/workouts/zwo";
 import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
+import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
@@ -123,9 +124,18 @@ export function assignmentToIcuEvent(
     // Ojo: su `description` ES el entreno — el parser lee ahí los pasos. Así
     // que la prosa del entrenador cede el sitio a la estructura, y viaja en el
     // `name`, que desde el cambio del título ya lleva la serie escrita.
+    //
+    // Y con ella se iba el CONTEXTO DE EJECUCIÓN («subiendo puerto»), que no
+    // es prosa de adorno sino cómo se hace el entreno. Por eso viaja aparte,
+    // dentro del propio texto del entreno: `stepsToIcuWorkoutText` lo pega al
+    // primer paso, que es el único hueco de texto libre que su formato admite.
     const workoutText = stepsToIcuWorkoutText({
       steps: input.steps,
       discipline: input.discipline,
+      contexto: contextoDeEjecucion({
+        description: input.description,
+        disciplineCode: input.discipline,
+      }),
     });
     if (workoutText) event.description = workoutText;
   }

@@ -31,6 +31,18 @@ interface CopyToTrainingPeaksProps {
    */
   warmup?: TrainingPeaksDual | null;
   cooldown?: TrainingPeaksDual | null;
+  /**
+   * CONTEXTO DE EJECUCIÓN del entreno principal («subiendo puerto»): lo que el
+   * entrenador escribe pegado a la serie y no es medida. El parser lo aparta a
+   * `workouts.execution_notes` para que no contamine el volumen, y hasta el
+   * 2026-08-17 se quedaba ahí: el atleta recibía `6x8'` en Z4 sin enterarse de
+   * que era subiendo un puerto.
+   *
+   * Llega ya resuelto por props, NUNCA derivado aquí: derivarlo necesita el
+   * parser (~2.900 líneas) y este componente es de cliente. Lo calcula
+   * `contextoDeEjecucion` en servidor.
+   */
+  contexto?: string | null;
 }
 
 type CopyKey = "laps" | "description";
@@ -60,10 +72,11 @@ export function CopyToTrainingPeaks({
   className,
   warmup,
   cooldown,
+  contexto,
 }: CopyToTrainingPeaksProps) {
   const mainDual = React.useMemo(
-    () => workoutToTrainingPeaks(structure, description, disciplineCode),
-    [structure, description, disciplineCode],
+    () => workoutToTrainingPeaks(structure, description, disciplineCode, { contexto }),
+    [structure, description, disciplineCode, contexto],
   );
   const { laps, description: prose } = React.useMemo(
     () => composeTrainingPeaksSession({ main: mainDual, warmup, cooldown }),

@@ -301,7 +301,7 @@ export function AthleteForm({
       {mode === "edit" && defaultValues?.notes ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${formId}-notes`}>
-            Notas (campo antiguo — usa Notas del coach)
+            Notas antiguas (solo lectura)
           </Label>
           <Textarea
             id={`${formId}-notes`}
@@ -309,11 +309,6 @@ export function AthleteForm({
             defaultValue={defaultValues.notes}
             disabled
           />
-          <p className="text-[11px] text-muted-foreground">
-            Ya no se edita aquí: se conserva de solo lectura para que no
-            pierdas lo que hubiera escrito. Pásalo a &ldquo;Notas del
-            coach&rdquo; si quieres seguir usándolo.
-          </p>
         </div>
       ) : null}
 
@@ -490,7 +485,7 @@ export function AthleteForm({
             />
             <p className="text-muted-foreground text-xs">
               Para publicarle la semana en su calendario y que le baje al reloj.
-              Lo ve en intervals.icu → Settings. Necesita haberte aceptado como
+              Lo ve en intervals.icu → Ajustes. Necesita haberte aceptado como
               entrenador allí.
             </p>
           </div>
@@ -515,7 +510,7 @@ export function AthleteForm({
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Curva de volumen y recuperación (ATP)
+            Curva de volumen y recuperación
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             <FieldOriginBadge origin={fieldOrigins?.current_fitness_level} />
@@ -570,7 +565,7 @@ export function AthleteForm({
             </OptionButton>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            TP-style: afecta cuánta base extra se añade entre carreras objetivo.
+            Afecta cuánta base extra se añade entre carreras objetivo.
           </p>
         </div>
 
@@ -607,7 +602,7 @@ export function AthleteForm({
             </OptionButton>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Cada N semanas, una será de descarga (deload).
+            {`Una de cada ${recoveryCycle || "3 o 4"} semanas será de descarga.`}
           </p>
         </div>
 
@@ -634,7 +629,7 @@ export function AthleteForm({
               aria-invalid={bandError ? true : undefined}
             />
             <p className="text-[11px] text-muted-foreground">
-              TP recomienda ~40-50% del promedio semanal.
+              Referencia: ~40-50% del promedio semanal.
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -658,7 +653,7 @@ export function AthleteForm({
               aria-invalid={bandError ? true : undefined}
             />
             <p className="text-[11px] text-muted-foreground">
-              TP recomienda ~120-150% del promedio semanal.
+              Referencia: ~120-150% del promedio semanal.
             </p>
           </div>
         </div>
@@ -776,10 +771,6 @@ export function AthleteForm({
               />
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Lo declara el coach. Sesgo proporcional a la brecha del limitador
-            (heurística, no evidencia directa).
-          </p>
         </div>
 
         {/* D-F — género y seguimiento de ciclo menstrual (V1: solo captura) */}
@@ -827,10 +818,6 @@ export function AthleteForm({
               gender === "female" && menstrualCycleTracking ? "true" : "false"
             }
           />
-          <p className="text-[11px] text-muted-foreground">
-            V1: solo se captura el dato. El ajuste fino de zonas por ciclo
-            queda para una versión futura.
-          </p>
         </div>
       </div>
     </div>
@@ -923,7 +910,16 @@ function LevelSelect({ name, defaultValue, disabled }: LevelSelectProps) {
         disabled={disabled}
       >
         <SelectTrigger className="w-full">
-          <SelectValue placeholder="Sin nivel" />
+          {/* Mismo gotcha ya arreglado en athlete-levels-editor.tsx: sin
+              children explícitos, <SelectValue> cae a pintar el `value` crudo
+              ("__clear__") en el estado CERRADO en vez del placeholder. */}
+          <SelectValue placeholder="Sin nivel">
+            {value === CLEAR_VALUE || value === "" ? (
+              <span className="text-muted-foreground">Sin nivel</span>
+            ) : (
+              <LevelBadge n={Number(value)} size="sm" />
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={CLEAR_VALUE}>
@@ -954,6 +950,10 @@ function PerformanceLimiterSelect({
   onValueChange,
   disabled,
 }: PerformanceLimiterSelectProps) {
+  const selectedLabel = PERFORMANCE_LIMITER_OPTIONS.find(
+    (opt) => opt.value === value,
+  )?.label;
+
   return (
     <>
       <input type="hidden" name={name} value={value} />
@@ -965,7 +965,14 @@ function PerformanceLimiterSelect({
         disabled={disabled}
       >
         <SelectTrigger className="w-full">
-          <SelectValue placeholder="Sin declarar" />
+          {/* Mismo gotcha ya arreglado en athlete-levels-editor.tsx: sin
+              children explícitos, <SelectValue> cae a pintar el `value` crudo
+              ("__clear__") en el estado CERRADO en vez del placeholder. */}
+          <SelectValue placeholder="Sin declarar">
+            {selectedLabel ?? (
+              <span className="text-muted-foreground">Sin declarar</span>
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={CLEAR_VALUE}>
@@ -991,6 +998,8 @@ interface GenderSelectProps {
 
 /** D-F — select de género (V1: solo captura el dato). */
 function GenderSelect({ name, value, onValueChange, disabled }: GenderSelectProps) {
+  const selectedLabel = GENDER_OPTIONS.find((opt) => opt.value === value)?.label;
+
   return (
     <>
       <input type="hidden" name={name} value={value} />
@@ -1002,7 +1011,14 @@ function GenderSelect({ name, value, onValueChange, disabled }: GenderSelectProp
         disabled={disabled}
       >
         <SelectTrigger className="w-full">
-          <SelectValue placeholder="Sin especificar" />
+          {/* Mismo gotcha ya arreglado en athlete-levels-editor.tsx: sin
+              children explícitos, <SelectValue> cae a pintar el `value` crudo
+              ("__clear__") en el estado CERRADO en vez del placeholder. */}
+          <SelectValue placeholder="Sin especificar">
+            {selectedLabel ?? (
+              <span className="text-muted-foreground">Sin especificar</span>
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={CLEAR_VALUE}>

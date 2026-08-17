@@ -42,9 +42,7 @@ export function DashboardSectionErrorBanner({
         No se pudo leer {label}
       </div>
       <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
-        Ha fallado la lectura (suele ser un timeout transitorio por carga
-        alta). <strong>No significa que no tengas nada</strong> — no se pudo
-        confirmar. No lo interpretes como vacío hasta reintentar.
+        No se han podido cargar. Vuelve a intentarlo.
       </p>
       <div className="mt-2">
         <Button

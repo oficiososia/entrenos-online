@@ -14,6 +14,10 @@
  *  3. Los eslabones flex (`ol`, `li`) tienen `min-w-0` — sin esto, el `li`
  *     del segmento largo no se encoge y el `truncate` del `span`/`Link` no
  *     hace nada, desbordando el header en viewports estrechos.
+ *  4. `labelFor` traduce los códigos internos que la ruta de la celda mete en
+ *     la URL (`natacion`, `desarrollo_progresion`) y los segmentos de ruta que
+ *     faltaban en `ROUTE_LABELS` (`sessions`, `celda`…) — y NO toca nada que
+ *     no conozca.
  *
  * Mocks:
  *  - next/navigation usePathname → pathnameMock (vi.hoisted), mismo patrón
@@ -110,6 +114,47 @@ describe("Breadcrumbs", () => {
     expect(lis.length).toBeGreaterThan(0);
     lis.forEach((li) => {
       expect(li.className).toContain("min-w-0");
+    });
+  });
+
+  describe("labelFor — códigos internos fuera de la migaja", () => {
+    function migajas(pathname: string): string[] {
+      pathnameMock.mockReturnValue(pathname);
+      const { container } = render(
+        <BreadcrumbLabelProvider>
+          <Breadcrumbs />
+        </BreadcrumbLabelProvider>,
+      );
+      return Array.from(container.querySelectorAll("li")).map(
+        (li) => li.textContent?.trim() ?? "",
+      );
+    }
+
+    it("traduce el objetivo y la disciplina de la ruta de la celda", () => {
+      // Antes se leía «Biblioteca > celda > natacion > Z4 > desarrollo_progresion».
+      expect(migajas("/library/celda/natacion/Z4/desarrollo_progresion")).toEqual(
+        ["Biblioteca", "Celda", "Natación", "Z4", "Progresión"],
+      );
+    });
+
+    it("traduce las otras dos disciplinas", () => {
+      expect(migajas("/library/celda/ciclismo")).toContain("Ciclismo");
+      expect(migajas("/library/celda/carrera")).toContain("Carrera");
+    });
+
+    it("nombra los segmentos de ruta que faltaban en ROUTE_LABELS", () => {
+      expect(migajas("/sessions/new")).toEqual(["Sesiones", "Nuevo"]);
+      expect(migajas("/library/families")).toEqual(["Biblioteca", "Familias"]);
+      expect(migajas("/library/blocks")).toEqual(["Biblioteca", "Bloques"]);
+    });
+
+    it("un segmento desconocido conserva el comportamiento de siempre", () => {
+      // Ni ruta conocida, ni objetivo, ni disciplina: solo el guion → espacio.
+      expect(migajas("/library/pizarra-suelta")).toEqual([
+        "Biblioteca",
+        "pizarra suelta",
+      ]);
+      expect(migajas("/library/pizarra")).toEqual(["Biblioteca", "pizarra"]);
     });
   });
 });

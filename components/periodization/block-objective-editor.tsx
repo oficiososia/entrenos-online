@@ -872,39 +872,6 @@ function DisciplineIntentFields({
           cada una de las 4 tarjetas. Aquí vive TODO lo que explicaba cada
           control (qué mueve el énfasis, qué responde la banda, por qué la
           fuerza no tiene banda). */}
-      <details className="group/help">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-          <ChevronDown
-            className="size-3 transition-transform group-open/help:rotate-180"
-            aria-hidden="true"
-          />
-          ¿Qué mueve cada control?
-        </summary>
-        <div className="mt-1.5 flex flex-col gap-1 rounded-md border border-border/50 bg-muted/30 px-2.5 py-2 text-[10px] leading-snug text-muted-foreground">
-          <span>
-            <strong className="font-medium text-foreground">Disciplinas</strong>: elige las que
-            trabajan en este bloque (1, 2, 3 o las 4). La fuerza es una disciplina más: se
-            elige igual que las otras tres.
-          </span>
-          <span>
-            <strong className="font-medium text-foreground">Énfasis de calidad</strong> (−− a ++):
-            mueve <strong className="font-medium text-foreground">cuántas</strong> sesiones de
-            calidad reparte el motor para esa disciplina; el{" "}
-            <strong className="font-medium text-foreground">modo del bloque</strong> (grupo 1)
-            sigue gobernando el % de tiempo por zona. Con muchas sesiones a la semana,
-            «mucha menos» baja la calidad sin dejarla en cero.
-          </span>
-          <span>
-            <strong className="font-medium text-foreground">Tipo de calidad</strong>: responde a
-            «cuando haya calidad, ¿de qué tipo?» (umbral o VO2), no a cuánta. Orientativo:
-            con 1-2 sesiones duras por semana el motor apenas distingue umbral de VO2.
-          </span>
-          <span>
-            <strong className="font-medium text-foreground">Fuerza sin tipo de calidad</strong>:
-            no vive en la rejilla de zonas — su dosis son series × reps × %1RM.
-          </span>
-        </div>
-      </details>
     </div>
   );
 }

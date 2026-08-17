@@ -135,14 +135,14 @@ export function summarizeZoneSplit(split: SessionZoneSplit): ZoneSplitSummary {
  * tomada. Se dice lo que se mide: **más dosis, sin ponderar**.
  */
 export function describeZoneSplit(summary: ZoneSplitSummary): string {
-  if (summary.total <= 0) return "Sin dosis repartible";
+  if (summary.total <= 0) return "Sin reparto por zonas";
   const partes = summary.slices.map(
     (s) =>
       `${s.zone ?? "sin zona"} ${fmtDose(s.amount, summary.unit)} (${s.pct.toFixed(0)}%)`,
   );
   const cabecera =
     summary.workZones.length >= 2
-      ? `Multi-zona · más dosis (sin ponderar): ${summary.workZones[0]}. `
+      ? `Multi-zona · más dosis: ${summary.workZones[0]}. `
       : "";
   return `${cabecera}Reparto: ${partes.join(" · ")}`;
 }

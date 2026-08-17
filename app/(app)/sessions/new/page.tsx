@@ -101,7 +101,7 @@ export default async function NewSessionPage() {
           Nueva sesión
         </h1>
         <p className="text-xs text-muted-foreground">
-          Arrastra workouts del catálogo a los bloques o usa texto libre.
+          Arrastra entrenos de la biblioteca a los bloques, o escríbelos a mano.
         </p>
       </header>
 

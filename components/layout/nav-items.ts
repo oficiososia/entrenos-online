@@ -54,6 +54,10 @@ export const ROUTE_LABELS: Record<string, string> = {
   // `/library/piezas/[sessionId]` — ficha de una pieza (workout_sessions).
   // Sin esto la migaja pintaría el segmento crudo "piezas" en minúsculas.
   piezas: "Piezas",
+  sessions: "Sesiones",
+  celda: "Celda",
+  blocks: "Bloques",
+  families: "Familias",
   knowledge: "Base de Conocimiento",
   metodologias: "Metodologías",
   agentes: "Agentes",

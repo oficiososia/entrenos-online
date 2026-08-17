@@ -7,8 +7,8 @@ export function EmptyLibrary() {
   return (
     <EmptyState
       icon={<Inbox className="size-8 text-muted-foreground" aria-hidden="true" />}
-      title="Aún no hay workouts en la biblioteca"
-      description="Cuando añadas entrenos verás aquí las métricas globales."
+      title="Aún no hay entrenos en la biblioteca"
+      description="Cuando añadas entrenos verás aquí sus números."
       action={{ label: "Ir a la biblioteca", href: "/library" }}
     />
   );

@@ -466,18 +466,14 @@ async function LibrarySection({
             value={totalAthletes}
             sublabel="en tu lista"
           />
-          <Kpi
-            label="Workouts en biblioteca"
-            value={totalWorkouts}
-            sublabel="catálogo global"
-          />
+          <Kpi label="Entrenos en la biblioteca" value={totalWorkouts} />
           <Kpi
             label="Periodizaciones"
             value={totalPeriodizations}
             sublabel="activas y pasadas"
           />
           <Kpi
-            label="Próximas 7 días"
+            label="Próximos 7 días"
             value={upcomingCount}
             sublabel="sesiones planificadas"
           />
@@ -546,9 +542,6 @@ async function LibrarySection({
                   <h2 className="text-base font-semibold tracking-tight text-foreground">
                     Cobertura por nivel
                   </h2>
-                  <span className="text-xs text-muted-foreground">
-                    intensidad = densidad de workouts
-                  </span>
                 </div>
                 <div className="grid grid-cols-10 gap-1.5">
                   {Array.from({ length: 10 }, (_, i) => i + 1).map((level) => {
@@ -592,7 +585,7 @@ async function LibrarySection({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Disciplina</TableHead>
-                      <TableHead className="text-right">Workouts</TableHead>
+                      <TableHead className="text-right">Entrenos</TableHead>
                       <TableHead className="text-right">Zonas cubiertas</TableHead>
                       <TableHead className="text-right">
                         Objetivos cubiertos

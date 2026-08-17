@@ -118,8 +118,8 @@ const STATUS_META: Record<
   WorkoutSplitLapsStatus,
   { label: string; variant: "default" | "secondary" | "destructive" }
 > = {
-  parsed: { label: "Estructurado", variant: "default" },
-  partial: { label: "Parcial — revisa", variant: "secondary" },
+  parsed: { label: "Entendido", variant: "default" },
+  partial: { label: "A medias — revísalo", variant: "secondary" },
   unparsed: { label: "Sin estructura", variant: "destructive" },
 };
 
@@ -259,7 +259,7 @@ export function WorkoutSplitCard({
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             <ListTree aria-hidden className="size-3.5" />
-            Estructura (laps)
+            Estructura
           </span>
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
@@ -303,7 +303,7 @@ export function WorkoutSplitCard({
         <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             <Waves aria-hidden className="size-3.5 text-discipline-natacion" />
-            Coordenada del catálogo · {DISCIPLINE_LABEL[disciplineCode]}
+            Dónde se guarda · {DISCIPLINE_LABEL[disciplineCode]}
           </span>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {/* Zona */}
@@ -361,7 +361,7 @@ export function WorkoutSplitCard({
           </div>
           {!hasLaps ? (
             <p className="text-[11px] text-destructive">
-              Revisa la estructura: sin esqueleto no se puede guardar como pieza.
+              Escribe la estructura arriba para poder guardarla.
             </p>
           ) : null}
         </section>

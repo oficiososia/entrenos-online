@@ -122,6 +122,6 @@ describe("AthleteRosterTable — columna de mensajes sin leer", () => {
 
   it("filtrando con el mapa vacío no queda nadie, pero la tabla no rompe", () => {
     render(<AthleteRosterTable rows={ROWS} filterCondition="unread-messages" />);
-    expect(screen.getByText("Sin atletas en esta categoría")).toBeTruthy();
+    expect(screen.getByText("Ningún atleta cumple ese filtro.")).toBeTruthy();
   });
 });

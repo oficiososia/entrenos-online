@@ -129,7 +129,7 @@ export function WorkoutsSidePanel({
       .catch((err: unknown) => {
         if (!cancelled) {
           console.error("[WorkoutsSidePanel] fetch error", err);
-          setError("No se pudieron cargar los workouts.");
+          setError("No se han podido cargar los entrenos.");
           setLoading(false);
         }
       });
@@ -153,7 +153,7 @@ export function WorkoutsSidePanel({
     <aside className="flex h-full w-full flex-col gap-2 border-l border-border bg-card p-3 lg:max-w-xs">
       <div className="flex flex-col gap-1">
         <h2 className="text-sm font-semibold text-foreground">
-          Workouts disponibles
+          Entrenos disponibles
         </h2>
         <p className="text-[11px] text-muted-foreground">
           Arrastra a un día del timeline para asignar.
@@ -212,7 +212,7 @@ export function WorkoutsSidePanel({
           </p>
         ) : filtered.length === 0 ? (
           <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">
-            No hay workouts que coincidan.
+            No hay entrenos que coincidan.
           </p>
         ) : (
           filtered.map((w) => (

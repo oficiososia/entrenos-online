@@ -69,7 +69,7 @@ const OVERALL_CONFIG = {
   no_targets: {
     icon: Activity,
     className: "border-border bg-muted/50 text-muted-foreground",
-    label: "Sin targets",
+    label: "Sin objetivos",
   },
 } as const;
 
@@ -226,7 +226,7 @@ export function MethodologyCompliancePanel({
 
       {compliance.overall === "no_targets" ? (
         <p className="text-xs text-muted-foreground">
-          Este microciclo no tiene targets de zona configurados.
+          Esta semana no tiene objetivos de zona.
         </p>
       ) : (
         <>

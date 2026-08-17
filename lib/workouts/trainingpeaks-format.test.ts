@@ -471,3 +471,59 @@ describe("composeTrainingPeaksSession — calentamiento + principal + vuelta", (
     expect(description).toContain("Principal:\nSeries de calidad, foco en cadencia.")
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* El contexto de ejecución en los laps (2026-08-17)                           */
+/* -------------------------------------------------------------------------- */
+
+describe("workoutToTrainingPeaks — el contexto cierra la estructura", () => {
+  /** Su bloque 21: `6x8’ PZ4, subiendo puerto`, ya parseado. */
+  const seisPorOcho = {
+    version: 1 as const,
+    steps: [
+      {
+        type: "repeat" as const,
+        reps: 6,
+        children: [
+          {
+            type: "interval" as const,
+            duration_s: 480,
+            target: { zone: "Z4", metric: "power" as const },
+          },
+        ],
+      },
+    ],
+  }
+
+  it("el contexto va como última línea de los laps", () => {
+    const dual = workoutToTrainingPeaks(
+      seisPorOcho,
+      "6x8’ PZ4, subiendo puerto",
+      "ciclismo",
+      { contexto: "subiendo puerto" },
+    )
+    expect(dual.laps).toBe("6x 8' @ PZ4 (94-105% FTP)\nsubiendo puerto")
+  })
+
+  it("sin contexto, los laps salen EXACTAMENTE igual que antes", () => {
+    const sin = workoutToTrainingPeaks(seisPorOcho, "6x8’ PZ4", "ciclismo")
+    const conNulo = workoutToTrainingPeaks(seisPorOcho, "6x8’ PZ4", "ciclismo", {
+      contexto: null,
+    })
+    expect(conNulo.laps).toBe(sin.laps)
+    expect(sin.laps).toBe("6x 8' @ PZ4 (94-105% FTP)")
+  })
+
+  it("no repite un contexto que la estructura ya imprime", () => {
+    const dual = workoutToTrainingPeaks(
+      {
+        version: 1,
+        steps: [{ type: "interval", duration_s: 600, note: "subiendo puerto" }],
+      },
+      "10' PZ4 subiendo puerto",
+      "ciclismo",
+      { contexto: "subiendo puerto" },
+    )
+    expect(dual.laps).toBe("10' — subiendo puerto")
+  })
+})
