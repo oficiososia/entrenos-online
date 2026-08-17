@@ -58,3 +58,30 @@ describe("esHuecoSinRellenar — el hueco que parece un entreno", () => {
     expect(esHuecoSinRellenar("  1900m continuo Z4  ", 1900, "Z4")).toBe(true);
   });
 });
+
+/* ========================================================================== */
+/* LA CORRECCIÓN DEL MISMO DÍA: son DOS poblaciones, no una                   */
+/* ========================================================================== */
+
+describe("un continuo SUAVE es un entreno, no un hueco", () => {
+  it("NO marca los nados continuos de Z1 y Z2 — son prescripciones normales", () => {
+    // Las 30 filas reales de la base (20 en Z1, 10 en Z2). La primera versión
+    // de este detector las marcaba a todas: acusaba de hueco a entrenos buenos.
+    // 1.500 m suaves seguidos es un rodaje de manual.
+    expect(esHuecoSinRellenar("1500m continuo Z1", 1500, "Z1")).toBe(false);
+    expect(esHuecoSinRellenar("2000m continuo Z2", 2000, "Z2")).toBe(false);
+  });
+
+  it("SÍ marca los de Z4: media hora a umbral sin parar no la nada nadie", () => {
+    // Las 14 filas reales de Z4 — los huecos de verdad.
+    expect(esHuecoSinRellenar("1900m continuo Z4", 1900, "Z4")).toBe(true);
+    expect(esHuecoSinRellenar("1350m continuo Z4", 1350, "Z4")).toBe(true);
+  });
+
+  it("el corte está en Z2, que es la frontera medida de su rodaje", () => {
+    // No es un número elegido aquí: `ZONA_MAXIMA_DE_RODAJE` ya separa en su
+    // histórico lo que va suave de lo que es esfuerzo. Z3 es el primer esfuerzo.
+    expect(esHuecoSinRellenar("1200m continuo Z2", 1200, "Z2")).toBe(false);
+    expect(esHuecoSinRellenar("1200m continuo Z3", 1200, "Z3")).toBe(true);
+  });
+});

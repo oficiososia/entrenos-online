@@ -946,8 +946,11 @@ describe("WarmupAgentPanel · bici y carrera ya tienen agente", () => {
     pulsar(/Entender esta pieza/);
 
     // Es peor que no leer: el número existe y está corto. Si esto no se dice,
-    // el contraste a tres bandas parece una discrepancia menor.
-    await waitFor(() => expect(screen.getByText(/solo ha leído PARTE/i)).toBeTruthy());
+    // el contraste a tres bandas parece una discrepancia menor. El aviso se
+    // acortó (2026-08-17) a lo que él tiene que HACER: contarlo a mano.
+    await waitFor(() =>
+      expect(screen.getByText("Este total se deja fuera parte de la pieza: cuéntalo a mano.")).toBeTruthy(),
+    );
   });
 
   it("en una disciplina sin motor se dice, en vez de ofrecer botones que fallarían", async () => {
