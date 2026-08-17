@@ -60,7 +60,6 @@ import {
 } from "@/components/library/ladder-preview";
 import { LadderCurve } from "@/components/library/ladder-curve";
 import { useLadderMode, LADDER_MODES } from "@/components/library/use-ladder-mode";
-import { LADDER_HEALTH_TOKENS } from "@/components/library/ladder-health-tokens";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
 import { buildLadderBars } from "@/lib/library/ladder-bars";
 import {
@@ -68,6 +67,7 @@ import {
   EXPLICACION_HUECO,
   esHuecoSinRellenar,
 } from "@/lib/library/hueco-sin-rellenar";
+import { nombreParaMostrar } from "@/lib/library/nombre-de-celda";
 import { cellVolumeLabel } from "@/lib/library/catalog-volume";
 import { SCAFFOLD_LEVELS, type ScaffoldObjective } from "@/lib/library/catalog-scaffold";
 import type { CatalogSheetRow } from "@/lib/library/queries";
@@ -110,7 +110,6 @@ export function CellLevelsScreen({
     return m;
   }, [rows]);
 
-  const filledCount = byLevel.size;
   const backHref = `/library?type=block&disc=${disc}`;
 
   /* ---- Edición: crear, editar, vaciar y rellenar hacia abajo -------------
@@ -281,10 +280,8 @@ export function CellLevelsScreen({
    * filas no informa de nada: si todas son iguales, el color deja de señalar y
    * solo grita. En la fila queda lo que DIFERENCIA a ese nivel.
    */
-  const planos = React.useMemo(
-    () => rows.filter((r) => summarizeLadder(r.peldanos).isDegenerate).length,
-    [rows],
-  );
+  // El nombre, si dice algo más que la coordenada.
+  const { texto: nombreVisible } = nombreParaMostrar(name, zone, objective.code);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -306,32 +303,22 @@ export function CellLevelsScreen({
             </h1>
           </div>
 
-          <p className="mt-1 text-sm text-muted-foreground">
-            {name ? (
-              <span className="font-medium text-foreground">{name}</span>
-            ) : (
-              <span className="italic">Sin nombre</span>
-            )}
-            <span className="mx-2 text-muted-foreground">·</span>
-            <span className="tabular-nums">{filledCount}/10</span> niveles con
-            contenido
-            {planos > 0 ? (
-              <>
-                <span className="mx-2 text-muted-foreground">·</span>
-                <span
-                  className={cn(
-                    "rounded px-1.5 py-0.5 text-xs",
-                    LADDER_HEALTH_TOKENS.plana.cell,
-                  )}
-                  title="Un solo peldaño, o varios con el mismo texto: no hay con qué variar el entreno."
-                >
-                  {planos === filledCount
-                    ? "ningún nivel tiene variantes"
-                    : `${planos} niveles sin variantes`}
-                </span>
-              </>
-            ) : null}
-          </p>
+          {/* SOLO EL NOMBRE, SI LO HAY.
+              Aquí salían además dos cuentas —«10/10 niveles con contenido» y
+              «N niveles sin variantes»— que él mandó quitar el 2026-08-17 con
+              un argumento que las invalida de raíz: *«al crear las matrices
+              vamos a poder meter más volúmenes de lo mismo»*. Cuentan como si
+              cada nivel fuera UN entreno, y un nivel es una matriz entera: en
+              cuanto se puedan añadir casillas, «10/10» y «sin variantes» dejan
+              de significar nada. Una cuenta que va a mentir mañana no se
+              reescribe, se quita.
+              Y el nombre pasa por `nombreParaMostrar`: el backfill dejó nombres
+              que son la coordenada otra vez (`Z4 · desarrollo_habilidad · N3`),
+              con el código interno y su guion bajo a la vista. La coordenada ya
+              está en las insignias de arriba. */}
+          {nombreVisible ? (
+            <p className="mt-1 text-sm font-medium text-foreground">{nombreVisible}</p>
+          ) : null}
         </div>
 
         <ModeSwitcher mode={mode} onChange={setMode} />
