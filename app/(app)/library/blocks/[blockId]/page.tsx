@@ -792,35 +792,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   // peldaños (variantes DENTRO de este mismo nivel, vía workouts.variation_index)
   // y de la progresión semanal (DENTRO del nivel, semana a semana, vía
   // workout_blocks.progression_rules — deprecado). Este es el escalado que usa
-  // propagateFamily (lib/library/propagate-family.ts) para derivar N1-N9 desde el
-  // bloque canónico N10: workout_families.scaling_rule. Antes solo existía en
-  // BD/IA, sin ningún punto de entrada en la UI — FamilyScalingRulePane (F6) era
-  // 100% huérfano (ver docs/specs/gaps-ui-objetivos.md "Objetivo 4").
-  if (family) {
-    panes.push({
-      value: "escalado",
-      label: "Escalado",
-      content: (
-        <>
-          <PaneTitle hint="Regla que usa la propagación para derivar los niveles N1–N9 a partir del bloque canónico (N10) de esta familia. Distinto de la escalera de peldaños (variantes dentro de este nivel) y de la progresión semanal (dentro del nivel, semana a semana).">
-            Escalado entre niveles (familia N1→N10)
-          </PaneTitle>
-          {familyIsEditable ? (
-            <FamilyScalingRuleTrigger
-              familyId={family.id}
-              familyName={family.name}
-              scalingRule={family.scaling_rule}
-              pendingReview={familyPendingReview}
-            />
-          ) : (
-            <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-              Familia canónica (seed) — el escalado no se puede editar.
-            </p>
-          )}
-        </>
-      ),
-    });
-  }
+  // EL ESCALADO ES UN BOTÓN, NO UNA PESTAÑA (su limpieza del 2026-08-16: «el
+  // botón de escalado que sea botón, y luego toda la columna para calentamiento
+  // y vuelta a la calma»). Es una acción que se dispara de vez en cuando —
+  // calibrar cómo se derivan los diez niveles—, no algo que se consulte
+  // mientras se trabaja: no merecía una pestaña permanente compitiendo con lo
+  // que sí se mira a diario. Se monta en la cabecera, con el resto de acciones.
 
   // La pestaña «Progresión semanal» se retiró el 2026-08-16 en su limpieza de
   // interfaz. No es una decisión de estilo: `docs/bloque-motor-progresion-diseno.md`
@@ -991,6 +968,17 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                     carrera N6). Solo tiene sentido sobre entrenos propios: los
                     canónicos (seed, solo lectura) no se adaptan desde aquí. */}
                 {!isCanonical ? <AdaptToLevelsDialog blockId={blockId} /> : null}
+                {/* El escalado, aquí: es la regla con la que los diez niveles
+                    salen del canónico, y va al lado de «adaptar a todos los
+                    niveles» porque es la misma conversación. */}
+                {family && familyIsEditable ? (
+                  <FamilyScalingRuleTrigger
+                    familyId={family.id}
+                    familyName={family.name}
+                    scalingRule={family.scaling_rule}
+                    pendingReview={familyPendingReview}
+                  />
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -1121,46 +1109,37 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
           {/* DERECHA — todo lo que se consulta, no se compara. */}
           <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100svh-var(--header-height,56px)-9rem)] lg:overflow-y-auto lg:overscroll-contain">
-            <Tabs defaultValue={defaultPane} className="w-full">
-              {/* DOS FILAS QUE NO SE PISAN. Con seis pestañas ya no caben en
-                  una: la lista se partía y la segunda fila se montaba encima
-                  del contenido (visto en pantalla al añadir «Rejilla»). La
-                  causa es que la lista trae altura fija de UNA fila y sus
-                  triggers son `h-[calc(100%-1px)]` y `flex-1`: al envolverse,
-                  cada uno seguía midiendo la altura entera y estirándose.
-                  Se libera la altura, se fija la del trigger y se separa la
-                  segunda fila. No se usa scroll horizontal a propósito: una
-                  pestaña que hay que descubrir arrastrando es una pestaña que
-                  no existe. */}
-              <TabsList
-                variant="line"
-                /* `group-data-horizontal/tabs:h-auto` y no `h-auto` a secas: la altura
-                   fija de la lista viene de una clase con ESE mismo prefijo de
-                   variante, así que una `h-auto` sin prefijo no la sustituye —
-                   conviven y gana la del data-attribute. Ese era el motivo real
-                   de que la segunda fila siguiera montándose sobre el panel. */
-                className="group-data-horizontal/tabs:h-auto w-full flex-wrap justify-start gap-y-1.5 pb-1 [&>button]:h-7 [&>button]:flex-none"
-              >
-                {panes.map((p) => (
-                  <TabsTrigger key={p.value} value={p.value} className="text-xs">
-                    {p.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              {panes.map((p) => (
-                <TabsContent
-                  key={p.value}
-                  value={p.value}
-                  /* `min-w-0`: sin él, cualquier hijo con contenido ancho
-                     (el nombre largo de una pieza, una tabla) estira el panel
-                     y se sale del aside, cortando los botones de la derecha.
-                     Visto en pantalla con el calentamiento del bloque 512. */
-                  className="min-w-0 rounded-lg border bg-card/40 p-3"
+            {/* UNA COLUMNA, UN CONTENIDO. Aquí hubo seis pestañas; tras su
+                limpieza quedan calentamiento y vuelta a la calma —«toda la
+                columna para calentamiento y vuelta a la calma»— y, solo en los
+                bloques sin peldaños, la estructura suelta. Con un único panel
+                las pestañas son un adorno que roba una línea de alto, así que
+                se pintan solo cuando de verdad hay entre qué elegir. */}
+            {panes.length === 1 ? (
+              <div className="min-w-0 rounded-lg border bg-card/40 p-3">{panes[0]!.content}</div>
+            ) : (
+              <Tabs defaultValue={defaultPane} className="w-full">
+                <TabsList
+                  variant="line"
+                  className="group-data-horizontal/tabs:h-auto w-full flex-wrap justify-start gap-y-1.5 pb-1 [&>button]:h-7 [&>button]:flex-none"
                 >
-                  {p.content}
-                </TabsContent>
-              ))}
-            </Tabs>
+                  {panes.map((p) => (
+                    <TabsTrigger key={p.value} value={p.value} className="text-xs">
+                      {p.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {panes.map((p) => (
+                  <TabsContent
+                    key={p.value}
+                    value={p.value}
+                    className="min-w-0 rounded-lg border bg-card/40 p-3"
+                  >
+                    {p.content}
+                  </TabsContent>
+                ))}
+              </Tabs>
+            )}
           </aside>
         </div>
       </div>
