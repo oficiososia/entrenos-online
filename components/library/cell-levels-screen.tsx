@@ -55,11 +55,9 @@ import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 import { cn } from "@/lib/utils";
 import {
   LadderPreview,
-  LADDER_VIEW_LABELS,
   type LadderViewMode,
 } from "@/components/library/ladder-preview";
 import { LadderCurve } from "@/components/library/ladder-curve";
-import { useLadderMode, LADDER_MODES } from "@/components/library/use-ladder-mode";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
 import { buildLadderBars } from "@/lib/library/ladder-bars";
 import {
@@ -102,13 +100,30 @@ export function CellLevelsScreen({
   rows,
   name,
 }: CellLevelsScreenProps) {
-  const [mode, setMode] = useLadderMode();
+
 
   const byLevel = React.useMemo(() => {
     const m = new Map<number, CatalogSheetRow>();
     for (const row of rows) m.set(row.level_n, row);
     return m;
   }, [rows]);
+
+  /**
+   * EL NIVEL DE LA MATRIZ. Arranca en el más alto que tenga contenido: N10 es
+   * el de referencia —«al guardarlo, los de debajo se copian de él»— así que es
+   * el que enseña la forma completa. Si ese no tiene nada, se coge el mayor que
+   * sí, en vez de abrir en una matriz vacía.
+   */
+  const nivelPorDefecto = React.useMemo(() => {
+    for (const n of [...SCAFFOLD_LEVELS].sort((a, b) => b - a)) {
+      if (byLevel.has(n)) return n;
+    }
+    return SCAFFOLD_LEVELS[SCAFFOLD_LEVELS.length - 1] ?? 10;
+  }, [byLevel]);
+  const [nivelElegido, setNivelDeLaMatriz] = React.useState<number | null>(null);
+  const nivelDeLaMatriz = nivelElegido ?? nivelPorDefecto;
+  /** El entreno del que parte la matriz de ese nivel. */
+  const semillaDeLaMatriz = byLevel.get(nivelDeLaMatriz)?.peldanos[0]?.id ?? null;
 
   const backHref = `/library?type=block&disc=${disc}`;
 
@@ -321,10 +336,47 @@ export function CellLevelsScreen({
           ) : null}
         </div>
 
-        <ModeSwitcher mode={mode} onChange={setMode} />
       </div>
 
-      {/* Los 10 niveles --------------------------------------------------- */}
+      {/* ── LA MATRIZ, ARRIBA Y A LO ANCHO ─────────────────────────────────
+          Su corrección del 2026-08-17: «en la vista de progresión completa
+          realmente no es la progresión, son todos los entrenos de matriz para
+          cada nivel». Tenía razón y el selector que había arriba —«cuánta
+          progresión quieres ver»— medía la cosa equivocada: aquí no hay ninguna
+          progresión, hay una MATRIZ por nivel, y la lista enseñaba una línea
+          por nivel escondiendo el resto detrás de un botón.
+
+          Y hay UNA matriz, no diez, porque él mismo lo dijo: «el 4 va a ser
+          igual pero en menos volumen». La forma es la misma en los diez
+          niveles; lo que cambia es la dosis. Así que la matriz manda y el nivel
+          es un CONTROL: al moverlo se ven las mismas filas con otras cifras.
+
+          La lista de los diez se queda debajo como resumen: es como él lee hoy
+          la celda de un vistazo, y quitársela sería cambiarle el sitio de
+          trabajo sin darle otro. */}
+      <section className="min-w-0 rounded-lg border p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            La matriz de esta celda
+          </h2>
+          <SelectorDeNivel
+            niveles={SCAFFOLD_LEVELS}
+            conContenido={byLevel}
+            valor={nivelDeLaMatriz}
+            onChange={setNivelDeLaMatriz}
+          />
+        </div>
+        {semillaDeLaMatriz !== null ? (
+          <CellMatrixPanel workoutId={semillaDeLaMatriz} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            N{nivelDeLaMatriz} todavía no tiene ningún entreno del que partir. Escribe uno abajo y
+            la matriz sale sola.
+          </p>
+        )}
+      </section>
+
+      {/* Los 10 niveles, como resumen -------------------------------------- */}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border">
         <ul className="divide-y">
           {SCAFFOLD_LEVELS.map((n) => (
@@ -333,7 +385,7 @@ export function CellLevelsScreen({
               n={n}
               zona={zone}
               row={byLevel.get(n) ?? null}
-              mode={mode}
+              mode="off"
               disc={disc}
               isEditing={editing === n}
               draft={draft}
@@ -366,41 +418,46 @@ export function CellLevelsScreen({
 /* Los tres modos — aquí sí significan algo                                    */
 /* -------------------------------------------------------------------------- */
 
-function ModeSwitcher({
-  mode,
+/**
+ * El nivel, como CONTROL de la matriz. Los que no tienen contenido se enseñan
+ * igual pero apagados: saber que N7 está vacío es información, esconderlo no.
+ */
+function SelectorDeNivel({
+  niveles,
+  conContenido,
+  valor,
   onChange,
 }: {
-  mode: LadderViewMode;
-  onChange: (next: LadderViewMode) => void;
+  niveles: readonly number[];
+  conContenido: Map<number, unknown>;
+  valor: number;
+  onChange: (n: number) => void;
 }) {
   return (
-    <div className="shrink-0">
-      {/* La app le habla de TÚ: «enseño» ponía a la pantalla a hablar de sí misma. */}
-      <p className="mb-1 text-xs text-muted-foreground">Cuánto ves de cada nivel</p>
-      <div
-        role="radiogroup"
-        aria-label="Detalle de la progresión"
-        className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
-      >
-        {LADDER_MODES.map((m) => (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="mr-1 text-xs text-muted-foreground">Nivel</span>
+      {niveles.map((n) => {
+        const tiene = conContenido.has(n);
+        return (
           <button
-            key={m}
+            key={n}
             type="button"
-            role="radio"
-            aria-checked={mode === m}
-            onClick={() => onChange(m)}
+            onClick={() => onChange(n)}
+            aria-pressed={n === valor}
+            title={tiene ? `Ver la matriz de N${n}` : `N${n} todavía no tiene entreno`}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150",
-              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-              mode === m
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
+              "rounded px-1.5 py-0.5 text-xs tabular-nums transition-colors",
+              n === valor
+                ? "bg-foreground text-background"
+                : tiene
+                  ? "text-foreground hover:bg-muted"
+                  : "text-muted-foreground/50 hover:bg-muted",
             )}
           >
-            {LADDER_VIEW_LABELS[m]}
+            {n}
           </button>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
