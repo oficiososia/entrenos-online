@@ -446,16 +446,18 @@ describe("saveWarmupsToLibrary — asociación al bloque", () => {
   });
 
   it("si la asociación falla, las piezas NO se pierden: se guardan y se avisa", async () => {
+    // El ejemplo YA NO puede ser «bloque canónico»: desde el 2026-08-17 esa es
+    // justamente la asociación que sí se permite (ver `updateBlockWarmupCooldown`).
     updateBlockWarmupCooldownMock.mockResolvedValue({
       ok: false,
-      error: "Los bloques canónicos no se pueden editar.",
+      error: "No tienes permisos sobre este bloque.",
     } as never);
 
     const res = await saveWarmupsToLibrary(input({ attach_to_block_id: 9 }));
     expect(res.ok).toBe(true);
     expect(res.ok && res.data?.saved).toHaveLength(2);
     expect(res.ok && res.data?.attached_session_id).toBeNull();
-    expect(res.ok && res.data?.attach_warning).toMatch(/canónicos/);
+    expect(res.ok && res.data?.attach_warning).toMatch(/permisos/);
   });
 });
 

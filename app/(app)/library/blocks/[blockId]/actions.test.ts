@@ -453,12 +453,38 @@ describe("updateBlockWarmupCooldown", () => {
     expect(fixture.updates).toHaveLength(0);
   });
 
-  it("rechaza bloques canónicos (owner_user_id null)", async () => {
+  /**
+   * ANTES rechazaba los canónicos, y ése era el motivo de que 50 bloques de
+   * natación no pudieran recibir calentamiento (medido en BD el 2026-08-17). La
+   * excepción está acotada a ESTA action y razonada en su docstring: la policy
+   * `workout_blocks_write_coach` ya lo permitía en base de datos, y lo que
+   * «canónico» protege es el contenido del bloque, no un puntero a otra pieza.
+   */
+  it("SÍ deja colgar el calentamiento de un bloque canónico (owner_user_id null)", async () => {
     fixture.blocks.push(ownedBlock({ owner_user_id: null }));
     const res = await updateBlockWarmupCooldown({
       blockId: 100,
       default_warmup_session_id: WU_UUID,
     });
+    expect(res.ok).toBe(true);
+    expect(fixture.updates[0]?.values.default_warmup_session_id).toBe(WU_UUID);
+  });
+
+  it("y la vuelta a la calma también", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_cooldown_session_id: CD_UUID,
+    });
+    expect(res.ok).toBe(true);
+    expect(fixture.updates[0]?.values.default_cooldown_session_id).toBe(CD_UUID);
+  });
+
+  it("pero el contenido del canónico sigue intocable", async () => {
+    // La excepción es de la asociación, no del fichero: aceptar/rechazar reglas
+    // de progresión escriben en el bloque y siguen rechazando los canónicos.
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await rejectProgressionRules({ blockId: 100 });
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("canónicos");

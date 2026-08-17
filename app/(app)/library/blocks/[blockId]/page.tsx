@@ -867,7 +867,15 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           cooldownOptions={cooldownOptions}
           initialWarmupId={b.default_warmup_session_id}
           initialCooldownId={b.default_cooldown_session_id}
-          readOnly={isCanonical}
+          // LOS CANÓNICOS YA PUEDEN RECIBIR CALENTAMIENTO (2026-08-17). Este
+          // selector se pintaba en gris —un guion y nada más— en los bloques
+          // del catálogo compartido, y ahí es donde estaban los 50 bloques de
+          // natación sin calentamiento: el agente proponía, la pieza se
+          // guardaba, y no había forma de engancharla. El porqué de la
+          // excepción —y por qué NO se toca nada más del bloque canónico—
+          // está escrito en `updateBlockWarmupCooldown`, que es quien la
+          // autoriza. Aquí solo se deja de esconder el selector.
+          readOnly={false}
           scaledWarmupPreview={warmupScalePreview}
           warmupSegments={warmupSeriesPreview}
           blockDisciplineCode={disc?.code ?? null}
@@ -895,7 +903,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             warmupNombre={
               warmupOptionsRaw.find((o) => o.id === b.default_warmup_session_id)?.name ?? null
             }
-            readOnly={isCanonical}
+            // Mismo cambio que el selector de arriba: en un bloque canónico el
+            // agente podía proponer pero no guardar, así que su propuesta se
+            // quedaba en la pantalla y se perdía al recargar. Ahora la
+            // asociación está permitida (ver `updateBlockWarmupCooldown`), y
+            // dejar el botón apagado sería mentir sobre lo que se puede hacer.
+            readOnly={false}
           />
         </div>
       </>

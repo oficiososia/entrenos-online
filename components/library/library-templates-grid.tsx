@@ -251,6 +251,22 @@ export function LibraryTemplatesGrid({
 
   return (
     <div className="flex flex-col gap-6">
+      {/* EL CAMINO DE LA BIBLIOTECA A LOS BLOQUES (2026-08-17).
+          Aquí es donde el entrenador mira sus piezas escritas, y hasta hoy
+          desde aquí no se podía llegar a ponerlas en ningún sitio: había que
+          entrar bloque a bloque. Medido: 52 calentamientos de natación en la
+          biblioteca, 4 enganchados a un bloque. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2">
+        <p className="min-w-0 text-sm text-muted-foreground">
+          ¿Están puestas en tus bloques?
+        </p>
+        <Link
+          href={`/library/reparto?tipo=${kind === "warmup" ? "calentamiento" : "vuelta"}`}
+          className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Repartirlas a los bloques
+        </Link>
+      </div>
       {byDiscipline.map((bucket) => (
         <DisciplineSection
           key={bucket.discipline.code}

@@ -177,3 +177,56 @@ export function tocaZonaDeActivacion(
     return n !== null && n >= 2;
   });
 }
+
+/**
+ * Las zonas que menciona un texto de serie (`6x20"Z7/1'40suave` → `["Z7"]`).
+ *
+ * `session_segments` NO tiene columna de zona: la zona vive DENTRO de la
+ * notación que escribe el entrenador. Sin esta lectura, `tocaZonaDeActivacion`
+ * no tenía de dónde sacar su entrada — y por eso llevaba desde que se escribió
+ * sin un solo llamante.
+ */
+export function zonasDelTexto(texto: string | null | undefined): string[] {
+  if (!texto) return [];
+  return texto.match(/Z\s?(?:10|[1-9])/gi)?.map((z) => z.replace(/\s/g, "")) ?? [];
+}
+
+/** Una serie de una pieza, con lo justo para saber si es de activación. */
+export interface SerieDePieza {
+  /** `session_segments.swim_role`. `'preset'` = activación declarada (natación). */
+  swimRole?: string | null;
+  /** `custom_description` — la notación del entrenador. */
+  texto?: string | null;
+}
+
+/**
+ * CUÁNTAS SERIES DE ACTIVACIÓN tiene una pieza — en las TRES disciplinas.
+ *
+ * Existe porque `PiezaCandidata.nActivaciones` se venía rellenando con una sola
+ * señal, `swim_role === 'preset'`, que es de NATACIÓN por definición: la propia
+ * columna lo declara («NULL = … o no es de natación»), y `saveWarmupsToLibrary`
+ * la deja a NULL a propósito fuera del agua. Consecuencia medida sobre las filas
+ * reales: NINGUNA pieza de bici o carrera podía tener activación, así que los
+ * 206 de 226 bloques de carrera con principal Z2+ salían todos con el aviso
+ * «esta pieza no trae serie de activación» — un aviso que sale en el 91% de los
+ * casos no informa de nada, y encima era falso: el catálogo tiene ocho piezas de
+ * carrera cuyo `piece_kind` es literalmente `activation`.
+ *
+ * Tres señales, de la más explícita a la más indirecta:
+ *   1. `swim_role === 'preset'` — la declaración serie a serie (natación).
+ *   2. `piece_kind === 'activation'` — la pieza ENTERA es una activación. Es lo
+ *      que dice el modelo desde que el calentamiento se partió en dos actos
+ *      (migración 20260805190000), y vale para las tres disciplinas.
+ *   3. `tocaZonaDeActivacion` sobre las zonas que menciona el texto — la red
+ *      para las piezas que no declaran ni una cosa ni la otra.
+ */
+export function contarActivaciones(pieza: {
+  pieceKind?: string | null;
+  series: readonly SerieDePieza[];
+}): number {
+  const declaradas = pieza.series.filter((s) => s.swimRole === "preset").length;
+  if (declaradas > 0) return declaradas;
+  if (pieza.pieceKind === "activation") return Math.max(1, pieza.series.length);
+  const zonas = pieza.series.flatMap((s) => zonasDelTexto(s.texto));
+  return tocaZonaDeActivacion(zonas) ? 1 : 0;
+}

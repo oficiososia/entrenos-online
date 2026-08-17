@@ -91,8 +91,16 @@ const simpleInputSchema = z.object({
  *
  * Returns `null` ownership flag for canonical rows (owner_user_id IS NULL) —
  * those are read-only catalog and cannot be edited from this UI.
+ *
+ * ── LA EXCEPCIÓN DE LOS CANÓNICOS (2026-08-17) ──────────────────────────────
+ * `permitirCanonico` existe para UNA cosa y solo una: colgarle a un bloque
+ * canónico su calentamiento o su vuelta a la calma. La decisión, con su porqué,
+ * está documentada en `updateBlockWarmupCooldown` — aquí solo se implementa.
  */
-async function loadOwnedBlock(blockId: number) {
+async function loadOwnedBlock(
+  blockId: number,
+  opciones: { permitirCanonico?: boolean } = {},
+) {
   const user = await requireUser();
   const supabase = await createClient();
 
@@ -109,12 +117,13 @@ async function loadOwnedBlock(blockId: number) {
     return { ok: false as const, error: "Bloque no encontrado." };
   }
   if (data.owner_user_id === null) {
-    return {
-      ok: false as const,
-      error: "Los bloques canónicos no se pueden editar.",
-    };
-  }
-  if (data.owner_user_id !== user.id) {
+    if (!opciones.permitirCanonico) {
+      return {
+        ok: false as const,
+        error: "Los bloques canónicos no se pueden editar.",
+      };
+    }
+  } else if (data.owner_user_id !== user.id) {
     return { ok: false as const, error: "No tienes permisos sobre este bloque." };
   }
 
@@ -356,6 +365,36 @@ const updateWarmupCooldownSchema = z.object({
 /**
  * Persists the default warmup and/or cooldown session IDs on a block.
  * Pass `null` to clear a field; pass `undefined` / omit to leave it unchanged.
+ *
+ * ── POR QUÉ AQUÍ SÍ SE TOCAN LOS BLOQUES CANÓNICOS (2026-08-17) ─────────────
+ * Medido en BD: **50 bloques canónicos de natación** no podían recibir
+ * calentamiento porque esta action los rechazaba. El agente los proponía, la
+ * pieza se guardaba en la biblioteca… y no había forma de engancharla. El
+ * `attach_warning` de `saveWarmupsToLibrary` existe justo por eso.
+ *
+ * Se estudiaron los tres caminos y se elige el tercero:
+ *
+ *  a) FORKEAR AL TOCAR (lo que hace la hoja de celda al editar contenido).
+ *     Descartado: duplicar el bloque lo saca de su familia (`family_id`,
+ *     `canonical_block_id`), le clona su escalera de peldaños y deja dos filas
+ *     donde había una — una intervención enorme para colgar un puntero.
+ *  b) DECIRLE EN PANTALLA QUE NO SE PUEDE. Es lo que ya pasaba, y es justo lo
+ *     que hay que quitar: 50 bloques del catálogo sin forma de calentar.
+ *  c) PERMITIR **SOLO LA ASOCIACIÓN** EN CANÓNICOS. ← esta.
+ *
+ * Por qué (c) es segura y no una grieta:
+ *  · La base de datos YA lo permite. La policy `workout_blocks_write_coach`
+ *    (migración 20260603130000) autoriza a cualquier coach a escribir en
+ *    CUALQUIER fila de `workout_blocks`, canónica incluida. El veto vivía solo
+ *    en este `if` de aplicación, no en RLS: no se está abriendo ningún permiso.
+ *  · Lo que «canónico» protege es el CONTENIDO del bloque — su estructura, sus
+ *    peldaños, su regla de escalado —, que es lo que la propagación reescribe y
+ *    lo que comparten todos. `default_warmup_session_id` no es contenido: es un
+ *    PUNTERO a otra pieza. Asociar un calentamiento no cambia ni un carácter del
+ *    bloque, y quitarlo se deshace poniendo el selector en «Sin calentamiento».
+ *  · Las otras tres actions de este fichero (aceptar, rechazar y pedir reglas de
+ *    progresión) SÍ tocan contenido y siguen rechazando los canónicos: la
+ *    excepción es de esta sola action, no del fichero.
  */
 export async function updateBlockWarmupCooldown(input: {
   blockId: number;
@@ -366,7 +405,7 @@ export async function updateBlockWarmupCooldown(input: {
   if (!parsed.success) return { ok: false, error: "Datos inválidos." };
   const { blockId } = parsed.data;
 
-  const loaded = await loadOwnedBlock(blockId);
+  const loaded = await loadOwnedBlock(blockId, { permitirCanonico: true });
   if (!loaded.ok) return { ok: false, error: loaded.error };
   const { supabase } = loaded;
 

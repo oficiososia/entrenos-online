@@ -3,6 +3,8 @@ import { describe, it, expect } from "vitest";
 import {
   valorarPiezas,
   encajaDisciplina,
+  contarActivaciones,
+  zonasDelTexto,
   type PiezaCandidata,
 } from "./warmup-picker";
 import { SWIM_WARMUP_SCALING, BIKE_RUN_WARMUP_SCALING } from "./warmup-doctrine";
@@ -182,5 +184,75 @@ describe("valorarPiezas — avisos de tamaño", () => {
       expect(v.desvio).toBeNull();
       expect(v.avisos).not.toContain("demasiado_pequena");
     }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La activación FUERA DEL AGUA                                                */
+/* -------------------------------------------------------------------------- */
+
+describe("contarActivaciones — el eje que en bici y carrera estaba muerto", () => {
+  it("natación: cuenta las series marcadas como activación", () => {
+    expect(
+      contarActivaciones({
+        pieceKind: "warmup",
+        series: [
+          { swimRole: "warmup", texto: "600Z1" },
+          { swimRole: "preset", texto: "4x50Z4" },
+        ],
+      }),
+    ).toBe(1);
+  });
+
+  it("bici/carrera: una pieza cuyo `piece_kind` es `activation` LO ES", () => {
+    // Medido en BD: las 11 piezas de activación de bici y carrera tienen
+    // `swim_role` NULL (lo pone así `saveWarmupsToLibrary` a propósito), así
+    // que contando solo `preset` salían todas como "sin activación".
+    expect(
+      contarActivaciones({
+        pieceKind: "activation",
+        series: [{ swimRole: null, texto: `6x20"Z7/1'40suave` }],
+      }),
+    ).toBe(1);
+  });
+
+  it("sin declaración de ninguna clase, la zona del texto decide", () => {
+    expect(
+      contarActivaciones({
+        pieceKind: "preparation",
+        series: [{ swimRole: null, texto: "20' Z1" }],
+      }),
+    ).toBe(0);
+    expect(
+      contarActivaciones({
+        pieceKind: "preparation",
+        series: [{ swimRole: null, texto: "10' Z1 + 3' Z4" }],
+      }),
+    ).toBe(1);
+  });
+
+  it("una pieza sin texto ni rol no inventa activación", () => {
+    expect(contarActivaciones({ pieceKind: null, series: [{}] })).toBe(0);
+  });
+});
+
+describe("zonasDelTexto — la zona vive dentro de la notación, no en una columna", () => {
+  it("lee las zonas de su notación real", () => {
+    expect(zonasDelTexto(`2x(5'z2+1'z1)`)).toEqual(["z2", "z1"]);
+    expect(zonasDelTexto(`12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa`)).toEqual([
+      "Z1",
+      "Z1",
+      "Z2",
+      "Z1",
+    ]);
+  });
+
+  it("no confunde Z10 con Z1", () => {
+    expect(zonasDelTexto("5' Z10")).toEqual(["Z10"]);
+  });
+
+  it("un texto vacío no da zonas (y no revienta)", () => {
+    expect(zonasDelTexto(null)).toEqual([]);
+    expect(zonasDelTexto("")).toEqual([]);
   });
 });
