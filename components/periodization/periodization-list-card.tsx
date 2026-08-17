@@ -65,7 +65,7 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
             {row.current_phase ? (
               <span
                 className={cn(
-                  "shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  "shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
                   phaseTokenFromCode(row.current_phase.code).tint,
                 )}
               >
@@ -82,7 +82,7 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 {isUpcoming
                   ? "Por empezar"

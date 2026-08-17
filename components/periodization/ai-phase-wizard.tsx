@@ -823,35 +823,35 @@ function StepStatusBadge({ status }: { status: StepStatus }) {
   switch (status) {
     case "locked":
       return (
-        <Badge variant="secondary" className="text-[10px]">
+        <Badge variant="secondary" className="text-xs">
           Bloqueado
         </Badge>
       );
     case "available":
       return (
-        <Badge variant="outline" className="text-[10px]">
+        <Badge variant="outline" className="text-xs">
           Disponible
         </Badge>
       );
     case "generating":
       return (
-        <Badge className="text-[10px]">Generando...</Badge>
+        <Badge className="text-xs">Generando...</Badge>
       );
     case "pending":
       return (
-        <Badge className="bg-yellow-500/20 text-yellow-700 text-[10px] dark:text-yellow-400 hover:bg-yellow-500/30">
+        <Badge className="bg-yellow-500/20 text-yellow-700 text-xs dark:text-yellow-400 hover:bg-yellow-500/30">
           Revisión pendiente
         </Badge>
       );
     case "generated":
       return (
-        <Badge variant="secondary" className="text-[10px]">
+        <Badge variant="secondary" className="text-xs">
           Generado
         </Badge>
       );
     case "accepted":
       return (
-        <Badge className="bg-green-500/20 text-green-700 text-[10px] dark:text-green-400 hover:bg-green-500/30">
+        <Badge className="bg-green-500/20 text-green-700 text-xs dark:text-green-400 hover:bg-green-500/30">
           Aceptado
         </Badge>
       );
@@ -1074,7 +1074,7 @@ export function AiPhaseWizard({
                 aria-hidden
               />
               <span className="shrink-0">Plan IA — fases</span>
-              <Badge variant="secondary" className="text-[10px]">
+              <Badge variant="secondary" className="text-xs">
                 Generado
               </Badge>
               <span className="min-w-0 flex-1 truncate text-left text-xs font-normal text-muted-foreground">

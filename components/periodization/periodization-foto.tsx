@@ -306,7 +306,7 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
 function ContextField({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+      <span className="text-xs uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
       <span className="font-mono tabular-nums text-foreground">{value}</span>
@@ -370,7 +370,7 @@ function MicrocycleTypeCell({
                 : "Sin tipo de semana. Elige uno o usa «Rellenar foto» para que el motor lo asigne."
             }
             className={cn(
-              "h-6 w-full truncate rounded border border-transparent px-0.5 text-center text-[10px] font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
+              "h-6 w-full truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
               meta ? meta.cls : "bg-muted text-muted-foreground",
               // Derivado: mismo color (es el plan del motor), borde punteado
               // para distinguir "calculado ahora" de "guardado en la semana".
@@ -396,7 +396,7 @@ function MicrocycleTypeCell({
             >
               <span>{MICROCYCLE_TYPE_META[t].label}</span>
               {MICROCYCLE_TYPE_META[t].label !== t ? (
-                <span className="font-mono text-[10px] opacity-60">{t}</span>
+                <span className="font-mono text-xs opacity-60">{t}</span>
               ) : null}
             </button>
           ))}
@@ -535,22 +535,18 @@ function PlanVolumeCell({
           isOverride
             ? "Editado a mano: el motor no recalcula esta celda."
             : isComputedFallback
-              ? "Estimación calculada (misma fuente que el ECO planeado / suma de la rejilla de zonas). El coach no ha escrito un valor aquí todavía."
+              ? "Estimado. Aquí no has escrito nada todavía."
               : undefined
         }
         className={cn(
           "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
           isOverride && CELL_OVERRIDE_CLS,
-          isComputedFallback && "italic text-muted-foreground/70",
+          isComputedFallback && "italic text-muted-foreground",
         )}
       />
-      {isOverride ? (
-        <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} />
-      ) : isComputedFallback ? (
-        <span aria-hidden className={COMPUTED_FALLBACK_DOT_CLS}>
-          ≈
-        </span>
-      ) : null}
+      {/* El estimado NO lleva marca propia: la celda ya va en cursiva y apagada,
+          y a un tamaño legible el `≈` se comía la cifra. */}
+      {isOverride ? <span aria-hidden className={CELL_OVERRIDE_DOT_CLS} /> : null}
     </span>
   );
 }
@@ -689,7 +685,7 @@ function ZoneDistributionCell({
           props (fetch-foto-core). Las sesiones marcadas se preservan igual, solo
           que todavía sin distintivo propio en la rejilla.
         */}
-        <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+        <p className="mb-2 text-xs leading-snug text-muted-foreground">
           Lo que escribas aquí queda marcado como <strong>manual</strong>:
           «Regenerar» recalcula el resto de la rejilla pero ya no vuelve a tocar
           estas sesiones.
@@ -748,7 +744,7 @@ function ZoneMinutesCell({
   const display = buildZoneMinutesCellString(minutesByDiscipline, disciplines);
   return (
     <span
-      title="Minutos planeados por disciplina en esta zona (horas planeadas × % de zona). Calculado — sin edición aquí; para cambiarlo, edita las horas de PLAN o el % de zona."
+      title="Minutos en esta zona. Para cambiarlo, edita las horas del plan o el % de zona."
       className={cn(
         "flex h-6 w-full items-center justify-center rounded px-1 text-center font-mono text-xs tabular-nums",
         display ? "text-foreground/80" : EMPTY_CELL_CLS,
@@ -1017,7 +1013,7 @@ function MesocycleObjectiveCell({
               "block w-full rounded border border-transparent px-1.5 py-1 text-left leading-snug hover:border-border disabled:opacity-50",
               hasObjective
                 ? "font-medium text-foreground"
-                : "italic text-muted-foreground/60",
+                : "italic text-muted-foreground",
             )}
           >
             <span className="line-clamp-2">
@@ -1030,7 +1026,7 @@ function MesocycleObjectiveCell({
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Objetivo del bloque
         </p>
-        <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+        <p className="mb-2 text-xs leading-snug text-muted-foreground">
           Nota del coach para todo el bloque (hasta 500 caracteres). No mueve
           la rejilla ni el calendario — es solo la intención por escrito.
         </p>
@@ -1195,7 +1191,7 @@ function CalendarDriftBanner({
         <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
         El calendario va por detrás de la foto
       </div>
-      <p className="text-[13px] leading-snug text-amber-800/90 dark:text-amber-200/90">
+      <p className="text-sm leading-snug text-amber-800/90 dark:text-amber-200/90">
         {drift.staleWeeks === 1 ? "1 semana tiene" : `${drift.staleWeeks} semanas tienen`}{" "}
         sesiones del reparto anterior{weeksLabel}. Actualizarlas las rehace con la
         distribución actual ({drift.replaceable}{" "}
@@ -1288,18 +1284,18 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
       >
         Regenerar
       </Button>
-      <span className="text-[11px] text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         Reparte sesiones por zona según el % del método. «Rellenar» solo toca
         semanas vacías; «Regenerar» recalcula todas.
       </span>
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <span
           aria-hidden
           className="inline-block size-1.5 rounded-full bg-amber-500 dark:bg-amber-400"
         />
         Editado a mano: el motor nunca recalcula estas celdas.
       </span>
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <span
           aria-hidden
           className="inline-block h-3 w-4 rounded border border-dashed border-foreground/30 bg-muted"
@@ -1361,7 +1357,7 @@ function SegmentedToggle<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="inline-flex items-center rounded border border-border bg-muted/40 p-0.5 text-[10px] font-medium uppercase tracking-wider"
+      className="inline-flex items-center rounded border border-border bg-muted/40 p-0.5 text-xs font-medium uppercase tracking-wider"
     >
       {options.map((opt) => (
         <button
@@ -1573,10 +1569,10 @@ export function PeriodizationFotoView({
 /* ---------- Table ---------- */
 
 const ROW_LABEL_CLS =
-  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-[10px] font-medium uppercase tracking-wider text-foreground/70";
+  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-xs font-medium uppercase tracking-wider text-foreground/70";
 const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
 /** Vacío: casi invisible, un único glifo (P0.2). Nunca "—" en celdas de datos. */
-const EMPTY_CELL_CLS = "text-muted-foreground/25";
+const EMPTY_CELL_CLS = "text-muted-foreground";
 /** Regla vertical más marcada en la primera columna de cada bloque de mesociclo/fase (P1.1). */
 const BLOCK_START_CLS = "border-l-2 border-l-border";
 /** Zebra para las filas de métrica "planas" (sin color semántico propio) (P1.1). */
@@ -1599,16 +1595,6 @@ const CELL_OVERRIDE_CLS =
   "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200";
 const CELL_OVERRIDE_DOT_CLS =
   "pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 dark:bg-amber-400";
-/**
- * Marca "estimado" (plan B COMPUTADO, no override manual): mismo "≈" que ya
- * usa la fila ECO/TSS PLANEADO para una carga sin entrenos asociados —
- * reutiliza ese idioma visual en vez de inventar uno nuevo, deliberadamente
- * más discreta que el punto ámbar de CELL_OVERRIDE_DOT_CLS (aquí no hay nada
- * que el motor esté "pisando": la celda seguía vacía).
- */
-const COMPUTED_FALLBACK_DOT_CLS =
-  "pointer-events-none absolute left-0.5 top-0 text-[9px] leading-none text-muted-foreground/50";
-
 function FotoTable({
   data,
   isPending,
@@ -1820,7 +1806,7 @@ function FotoTable({
                   className={cn(
                     CELL_CLS,
                     bg,
-                    "text-center text-[11px] font-medium uppercase",
+                    "text-center text-xs font-medium uppercase",
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
                 >
@@ -1911,18 +1897,18 @@ function FotoTable({
                       className="size-3 text-amber-600"
                       aria-hidden="true"
                     />
-                    <span className="truncate text-[11px] font-medium">
+                    <span className="truncate text-xs font-medium">
                       {w.competition.name}
                     </span>
                     <Badge
                       variant="secondary"
-                      className="h-4 px-1 text-[10px]"
+                      className="h-4 px-1 text-xs"
                     >
                       {w.competition.priority}
                     </Badge>
                   </div>
                 ) : (
-                  <span className={cn("text-[11px]", EMPTY_CELL_CLS)}>·</span>
+                  <span className={cn("text-xs", EMPTY_CELL_CLS)}>·</span>
                 )}
               </td>
             ))}
@@ -2151,7 +2137,7 @@ function FotoTable({
                   {val != null ? (
                     w.planned_load_is_estimate ? (
                       <span title="Estimación del modelo (horas × zona). Aún no hay entrenos asociados a esta semana.">
-                        <span className="text-muted-foreground/60">≈</span> {val}
+                        <span className="text-muted-foreground">≈</span> {val}
                       </span>
                     ) : (
                       <span className="font-medium text-foreground">{val}</span>
@@ -2168,7 +2154,7 @@ function FotoTable({
 
           {/* Carga real */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td className={cn(ROW_LABEL_CLS, "text-muted-foreground/70")}>
+            <td className={cn(ROW_LABEL_CLS, "text-muted-foreground")}>
               {loadMetric} REAL
             </td>
             {weeks.map((w, idx) => {
@@ -2210,7 +2196,7 @@ function FotoTable({
           <tr className={cn("border-t-2 border-t-border", ZEBRA_ROW_CLS)}>
             <td
               className={ROW_LABEL_CLS}
-              title="Proyección PMC simple (CTL EWMA 42d, ATL 7d) desde el CTL actual del atleta + la carga planeada de cada semana. No sustituye el PMC real diario."
+              title="Proyectado desde su forma de hoy y la carga que has planeado. No es el PMC real."
             >
               TSB proyectado
             </td>
@@ -2242,7 +2228,7 @@ function FotoTable({
           <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
-              title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de carrera planeadas esa semana. No hay dato de sesión individual persistido."
+              title="Estimado: un 30% de las horas de carrera de esa semana."
             >
               Tirada larga (h)
             </td>
@@ -2271,7 +2257,7 @@ function FotoTable({
           <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
-              title="Heurística: ~30% (rango 25-35%, doctrina IM sin RCT) de las horas totales de ciclismo planeadas esa semana. No hay dato de sesión individual persistido."
+              title="Estimado: un 30% de las horas de bici de esa semana."
             >
               Rodaje largo (h)
             </td>
@@ -2300,7 +2286,7 @@ function FotoTable({
           <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
-              title="Delta CTL vs. la semana anterior. Aviso (ámbar) si supera el cap híbrido D-B: min(0.30×CTL, 8), sub-cap 5 para impacto de carrera."
+              title="Cuánto sube la forma respecto a la semana anterior. En ámbar si sube demasiado rápido."
             >
               Ramp (ΔCTL)
             </td>
@@ -2340,7 +2326,7 @@ function FotoTable({
           <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
-              title="ACWR = carga planeada de esta semana / media de las hasta 4 semanas previas planeadas. Semáforo: verde 0.8-1.3, ámbar >1.3, gris <0.8 o sin historial. SEPARADO del Cumplimiento (real/plan), ver pestaña Cumplimiento."
+              title="La carga de esta semana frente a la media de las 4 anteriores. Sano entre 0,8 y 1,3."
             >
               ACWR
             </td>

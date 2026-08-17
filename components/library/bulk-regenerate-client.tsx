@@ -732,14 +732,14 @@ function ProposalReview({
       <div className="rounded-md bg-muted/40 px-3 py-2 text-xs">
         <p className="mb-1 font-medium text-foreground">Rationale</p>
         <p className="text-muted-foreground">{proposal.rationale}</p>
-        <p className="mt-2 text-[10px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Métrica:{" "}
           <code className="font-mono">{proposal.primary_metric}</code> ·
           ejemplos usados:{" "}
           <span className="font-mono">{proposal.examples_used}</span>
         </p>
       </div>
-      <pre className="max-h-64 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-snug">
+      <pre className="max-h-64 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-xs leading-snug">
         {JSON.stringify(proposal.proposed_structure, null, 2)}
       </pre>
       <div className="flex flex-wrap items-center gap-2">
@@ -823,7 +823,7 @@ function StatusPill({ status }: { status: BlockStatus }) {
   return (
     <span
       className={cn(
-        "ml-auto inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium",
+        "ml-auto inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
         cfg.className,
       )}
     >

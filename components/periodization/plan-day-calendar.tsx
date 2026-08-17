@@ -217,7 +217,7 @@ export function PlanDayCalendar({
             type="button"
             onClick={() => setSel(i)}
             className={cn(
-              "min-w-[30px] rounded-md border border-border border-b-[3px] px-1.5 py-1 text-[11px] tabular-nums transition-colors",
+              "min-w-[30px] rounded-md border border-border border-b-[3px] px-1.5 py-1 text-xs tabular-nums transition-colors",
               PHASE_TOKENS[planPhaseFromTrainingPhaseCode(w.phase_code ?? undefined)]
                 .accentBorder,
               i === sel
@@ -236,13 +236,13 @@ export function PlanDayCalendar({
           Semana {sel + 1} · {phase} · {week.week_start.slice(5)}
         </span>
         {week.microcycle_type ? (
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             {week.microcycle_type}
           </span>
         ) : null}
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-medium",
+            "rounded-full px-2 py-0.5 text-xs font-medium",
             isReal
               ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200"
               : "bg-muted text-muted-foreground",
@@ -255,7 +255,7 @@ export function PlanDayCalendar({
         >
           {isReal ? "Real" : "≈ previsualización"}
         </span>
-        <span className="ml-auto text-[11px] text-muted-foreground">
+        <span className="ml-auto text-xs text-muted-foreground">
           {total} sesiones · {hard} duras (Z4+)
         </span>
       </div>
@@ -266,17 +266,17 @@ export function PlanDayCalendar({
           const d = displayDays.find((x) => x.day === day);
           return (
             <div key={day} className="min-h-[80px] rounded-xl border border-border bg-card p-1.5">
-              <div className="mb-1 text-center text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 text-center text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {DAY_LABELS[day]}
               </div>
               {!d || d.sessions.length === 0 ? (
-                <div className="pt-3 text-center text-[11px] text-muted-foreground/50">·</div>
+                <div className="pt-3 text-center text-xs text-muted-foreground">·</div>
               ) : (
                 d.sessions.map((s, idx) => (
                   <div
                     key={idx}
                     className={cn(
-                      "mb-1 rounded-md px-1.5 py-1 text-[11px] leading-tight",
+                      "mb-1 rounded-md px-1.5 py-1 text-xs leading-tight",
                       zoneClasses(s.zone),
                       s.status === "skipped" && "opacity-50",
                     )}
@@ -286,7 +286,7 @@ export function PlanDayCalendar({
                       {s.zone ? ` ${s.zone}` : ""}
                       {s.isLong ? " ✦" : ""}
                     </div>
-                    <div className="text-[10px] opacity-85">{s.label}</div>
+                    <div className="text-xs opacity-85">{s.label}</div>
                   </div>
                 ))
               )}
@@ -296,11 +296,11 @@ export function PlanDayCalendar({
       </div>
 
       {/* Leyenda + avisos */}
-      <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
         <span>Z1 recuperación · Z2 base · Z3-Z4 tempo/umbral · Z5+ calidad · ✦ salida larga</span>
       </div>
       {!isReal && sched.warnings.length > 0 ? (
-        <ul className="list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-400">
+        <ul className="list-disc pl-5 text-xs text-amber-700 dark:text-amber-400">
           {sched.warnings.map((w, i) => (
             <li key={i}>{w}</li>
           ))}

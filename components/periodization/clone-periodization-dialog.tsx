@@ -210,7 +210,7 @@ export function ClonePeriodizationDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-[11px] text-muted-foreground">
+          <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
             <p>
               Se copian mesociclos, semanas y entrenos (siempre como planificados —
               no se copia el historial de cumplimiento del atleta origen).

@@ -9,28 +9,16 @@
  * componente) y también dentro del paso "Objetivos de los bloques"
  * (block-objective-editor.tsx).
  *
- * POR QUÉ EL LIMITADOR ES UN <Select> Y NO UNA FILA DE BOTONES: en el paso de
- * objetivos esta tarjeta convive con los CHIPS de intención por disciplina
- * (Fase 2a). Dos filas de píldoras con los mismos nombres —Natación · Bici ·
- * Carrera— una encima de otra se leían como "elegir disciplina dos veces"
- * (feedback del entrenador, 2026-07-23). Son ejes DISTINTOS: el limitador es
- * "cuál es el punto débil del atleta" (UNO, sesga el reparto hacia Z2 vía
- * computeLimiterZoneBias) y los chips son "qué disciplinas trabajan en este
- * bloque y con qué intención" (VARIAS). Al ser un desplegable de selección
- * única deja de parecerse a los chips, y el copy dice explícitamente que NO
- * decide qué disciplinas se entrenan.
+ * EL LIMITADOR ES UN <Select>, NO BOTONES: convive con los chips de intención
+ * por disciplina, y dos filas de píldoras con los mismos nombres se leían como
+ * "elegir disciplina dos veces" (él, 2026-07-23). Son ejes distintos: el
+ * limitador es el punto débil del atleta (UNO, sesga hacia Z2 vía
+ * computeLimiterZoneBias); los chips, qué disciplinas trabajan (VARIAS).
  *
- * CONVIVE con los 3 diales (P1.3 revision-diseno-entrenador.md: ahora vive
- * debajo, en el <details> "Ajuste avanzado" de coach-dials-panel.tsx), no los
- * reemplaza (decisión de diseño,
- * documentada en seed-zone-targets.ts/coach-dial-recompute.ts): un mesociclo
- * SIN modo declarado sigue heredando los diales del plan (comportamiento
- * idéntico a antes de este incremento — "Sin modo (usa los diales)"); un
- * mesociclo CON modo declarado ignora el dial de ZONA para sus semanas
- * (applyBlockMode sustituye a applyZoneEmphasis) pero los diales siguen
- * aplicando, sin cambios, a los demás mesociclos del plan que no tengan modo.
- * El modo y los diales operan a granularidades distintas (mesociclo vs plan
- * entero) — de ahí el picker de mesociclo aquí dentro.
+ * CONVIVE con los 3 diales, no los reemplaza: sin modo declarado el mesociclo
+ * hereda los diales del plan; con modo, `applyBlockMode` sustituye a
+ * `applyZoneEmphasis` solo en SUS semanas. Granularidades distintas (mesociclo
+ * vs plan entero) — de ahí el picker de mesociclo aquí dentro.
  *
  * Mismo contrato Modo B que los diales (plan-implementacion.md §1.3, Fase 5
  * punto 5): elegir un modo/prioridad dispara un PREVIEW
@@ -253,7 +241,7 @@ export function MesocycleModePanel({
       </span>
 
       {inverseActive ? (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
           Periodización inversa activa: desactívala para poder fijar el modo de un bloque.
         </p>
       ) : null}
@@ -539,7 +527,7 @@ export function MesocycleModeEditor({
             ))}
           </SelectContent>
         </Select>
-        <span className="text-[10px] leading-snug text-muted-foreground">
+        <span className="text-xs leading-snug text-muted-foreground">
           {draftMode
             ? MODE_META[draftMode].hint
             : "Este bloque hereda los 3 diales del plan (abajo, en «Ajuste avanzado»)."}
@@ -581,7 +569,7 @@ export function MesocycleModeEditor({
             ))}
           </SelectContent>
         </Select>
-        <span className="text-[10px] leading-snug text-muted-foreground">
+        <span className="text-xs leading-snug text-muted-foreground">
           {draftLimiter
             ? "Mueve parte del reparto hacia Z2 (más base aeróbica) SOLO en este bloque. No decide qué disciplinas se entrenan."
             : "Hereda el limitador declarado en el perfil del atleta. No decide qué disciplinas se entrenan."}
@@ -594,7 +582,7 @@ export function MesocycleModeEditor({
           open={objectiveNoteOpen}
           onToggle={(e) => setObjectiveNoteOpen(e.currentTarget.open)}
         >
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-[11px] font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
             <span
               aria-hidden="true"
               className="inline-block w-3 text-center transition-transform duration-150 group-open/objective:rotate-45"
@@ -602,14 +590,14 @@ export function MesocycleModeEditor({
               +
             </span>
             Añadir nota
-            <span className="ml-auto rounded-full bg-muted px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-muted-foreground/70">
+            <span className="ml-auto rounded-full bg-muted px-1.5 py-px text-xs font-medium normal-case tracking-normal text-muted-foreground">
               solo anotación
             </span>
           </summary>
           <div className="flex flex-col gap-1 pt-2">
             <label
               htmlFor={`block-objective-${mesocycle.id}`}
-              className="text-[11px] font-medium text-muted-foreground"
+              className="text-xs font-medium text-muted-foreground"
             >
               Objetivo del bloque
             </label>
@@ -623,12 +611,9 @@ export function MesocycleModeEditor({
               placeholder={objectivePlaceholderFor(mesocycle.phase_code)}
               className="min-h-16 text-sm"
             />
-            <span className="text-[10px] leading-snug text-muted-foreground">
-              Frase libre con la intención de TODO el bloque (máx. 500). No
-              mueve la foto: solo queda anotada para quien lea el plan. La
-              intención por disciplina va un nivel más abajo, en cada chip.
-              Vacío: el texto atenuado de arriba es una SUGERENCIA por fase, no
-              un dato guardado — en cuanto escribes algo, manda lo tuyo.
+            <span className="text-xs leading-snug text-muted-foreground">
+              La intención de todo el bloque, en tus palabras. Queda anotada
+              para quien lea el plan.
             </span>
           </div>
         </details>
@@ -640,23 +625,23 @@ export function MesocycleModeEditor({
         <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
           {previewLoading ? (
             <>
-              <span className="text-[11px] font-medium text-foreground">
+              <span className="text-xs font-medium text-foreground">
                 Previsualización del impacto
               </span>
-              <span className="text-[11px] text-muted-foreground">Calculando…</span>
+              <span className="text-xs text-muted-foreground">Calculando…</span>
             </>
           ) : preview ? (
             <>
-              <span className="text-[11px] font-medium text-foreground">
+              <span className="text-xs font-medium text-foreground">
                 Previsualización del impacto
               </span>
               <div className="flex flex-col gap-1">
                 {preview.deltas.map((d) => (
-                  <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                  <div key={d.zone_code} className="flex items-center gap-2 text-xs">
                     {isZoneCode(d.zone_code) ? (
                       <ZoneBadge code={d.zone_code} size="sm" />
                     ) : (
-                      <span className="font-mono text-[10px]">{d.zone_code}</span>
+                      <span className="font-mono text-xs">{d.zone_code}</span>
                     )}
                     <span className="text-muted-foreground">{d.before}%</span>
                     <span aria-hidden>→</span>
@@ -675,7 +660,7 @@ export function MesocycleModeEditor({
                   </div>
                 ))}
               </div>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {preview.microcyclesRecomputed} semana(s) recalculadas
                 {preview.microcyclesLocked > 0
                   ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)`
@@ -686,7 +671,7 @@ export function MesocycleModeEditor({
               </span>
             </>
           ) : (
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Cambios pendientes en este bloque.
             </span>
           )}
@@ -696,19 +681,19 @@ export function MesocycleModeEditor({
       {isDirty && !deferApply ? (
         <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
           {previewLoading || preview ? (
-            <span className="text-[11px] font-medium text-foreground">Previsualización del impacto</span>
+            <span className="text-xs font-medium text-foreground">Previsualización del impacto</span>
           ) : null}
           {previewLoading ? (
-            <span className="text-[11px] text-muted-foreground">Calculando…</span>
+            <span className="text-xs text-muted-foreground">Calculando…</span>
           ) : preview ? (
             <>
               <div className="flex flex-col gap-1">
                 {preview.deltas.map((d) => (
-                  <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                  <div key={d.zone_code} className="flex items-center gap-2 text-xs">
                     {isZoneCode(d.zone_code) ? (
                       <ZoneBadge code={d.zone_code} size="sm" />
                     ) : (
-                      <span className="font-mono text-[10px]">{d.zone_code}</span>
+                      <span className="font-mono text-xs">{d.zone_code}</span>
                     )}
                     <span className="text-muted-foreground">{d.before}%</span>
                     <span aria-hidden>→</span>
@@ -727,7 +712,7 @@ export function MesocycleModeEditor({
                   </div>
                 ))}
               </div>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {preview.microcyclesRecomputed} semana(s) recalculadas
                 {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
                 {preview.microcyclesWithObjective > 0
@@ -737,10 +722,10 @@ export function MesocycleModeEditor({
             </>
           ) : null}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
+            <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={onDiscardDraft} disabled={saving}>
               Descartar
             </Button>
-            <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
+            <Button size="sm" className="h-6 text-xs" onClick={onApply} disabled={saving || previewLoading}>
               Aplicar cambios
             </Button>
           </div>

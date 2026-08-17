@@ -146,7 +146,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
                         N{levelN}
                       </span>
                       {isCanonical && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-primary">
                           Canónico
                         </span>
                       )}
@@ -164,14 +164,14 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
                   </div>
 
                   {currentPeldanos.length === 0 ? (
-                    <div className="text-center py-4 text-xs text-muted-foreground/60 border border-dashed border-border/30 rounded-md bg-background/5">
+                    <div className="text-center py-4 text-xs text-muted-foreground border border-dashed border-border/30 rounded-md bg-background/5">
                       Sin peldaños en este nivel.
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
                       {currentPeldanos.map((peldano, pIdx) => (
                         <div key={pIdx} className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-medium text-muted-foreground/70 min-w-[70px] text-right">
+                          <span className="text-xs font-mono font-medium text-muted-foreground min-w-[70px] text-right">
                             Peldaño {pIdx + 1}:
                           </span>
                           <Input
@@ -185,7 +185,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
                             variant="ghost"
                             size="icon"
                             onClick={() => removePeldano(idx, pIdx)}
-                            className="h-8 w-8 text-muted-foreground/75 hover:text-destructive hover:bg-destructive/10"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

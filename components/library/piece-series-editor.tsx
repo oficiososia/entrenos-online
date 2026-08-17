@@ -307,7 +307,7 @@ export function PieceSeriesEditor({
           {warnings.map((w) => (
             <p
               key={w.code}
-              className="flex items-start gap-2 text-[13px] leading-snug text-amber-700 dark:text-amber-400"
+              className="flex items-start gap-2 text-sm leading-snug text-amber-700 dark:text-amber-400"
             >
               <AlertTriangle
                 aria-hidden="true"
@@ -321,7 +321,7 @@ export function PieceSeriesEditor({
               </span>
             </p>
           ))}
-          <p className="pl-5 text-[11px] text-muted-foreground">
+          <p className="pl-5 text-xs text-muted-foreground">
             Es un aviso, no un bloqueo: puedes guardarlo así.
           </p>
         </div>
@@ -346,7 +346,7 @@ export function PieceSeriesEditor({
               )}
             >
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[11px] font-semibold text-muted-foreground">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs font-semibold text-muted-foreground">
                   {i + 1}
                 </span>
 
@@ -372,7 +372,7 @@ export function PieceSeriesEditor({
                 ) : s.swimRole ? (
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-full px-2 py-0.5 text-xs font-medium",
                       s.swimRole === "preset"
                         ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                         : "bg-muted text-muted-foreground",
@@ -384,7 +384,7 @@ export function PieceSeriesEditor({
 
                 {s.workoutId != null ? (
                   <span
-                    className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-foreground"
+                    className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent-foreground"
                     title="Esta serie apunta a un entreno del catálogo"
                   >
                     Entreno #{s.workoutId}
@@ -485,11 +485,11 @@ export function PieceSeriesEditor({
                     value={s.text}
                     onChange={(e) => update(s.key, { text: e.target.value })}
                     rows={2}
-                    className="font-mono text-[13px] leading-relaxed"
+                    className="font-mono text-sm leading-relaxed"
                   />
                 )
               ) : (
-                <p className="whitespace-pre-wrap font-mono text-[13px] leading-snug text-foreground">
+                <p className="whitespace-pre-wrap font-mono text-sm leading-snug text-foreground">
                   {s.text || (
                     <span className="italic text-muted-foreground">
                       Sin notación.
@@ -543,7 +543,7 @@ export function PieceSeriesEditor({
           catálogo cambia lo que se sirve en esos bloques. Se dice antes, no
           después. */}
       {editable && usedByCount > 0 ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {usedByCount === 1
             ? "1 bloque del catálogo usa esta pieza"
             : `${usedByCount} bloques del catálogo usan esta pieza`}
@@ -563,7 +563,7 @@ export function PieceSeriesEditor({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
-            className="text-[13px]"
+            className="text-sm"
           />
         </div>
       ) : null}

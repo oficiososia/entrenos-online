@@ -155,10 +155,10 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
       {/* Batch header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Semana del {batchLabel}
           </span>
-          <Badge variant="secondary" className="text-[10px] tabular-nums">
+          <Badge variant="secondary" className="text-xs tabular-nums">
             {proposals.length} propuesta{proposals.length !== 1 ? "s" : ""}
           </Badge>
         </div>
@@ -169,7 +169,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
               size="sm"
               disabled={isBusy}
               onClick={handleRejectAll}
-              className="h-6 gap-1 px-2 text-[10px] text-muted-foreground"
+              className="h-6 gap-1 px-2 text-xs text-muted-foreground"
               aria-label="Rechazar todas las propuestas del lote"
             >
               {bulkStatus === "rejecting" ? (
@@ -184,7 +184,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
                 size="sm"
                 disabled={isBusy}
                 onClick={handleAcceptAll}
-                className="h-6 gap-1 px-2 text-[10px]"
+                className="h-6 gap-1 px-2 text-xs"
                 aria-label="Aceptar todas las propuestas del lote"
               >
                 {bulkStatus === "accepting" ? (
@@ -197,7 +197,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
             ) : null}
           </div>
         ) : (
-          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Check className="size-3" aria-hidden />
             Procesado
           </span>
@@ -403,7 +403,7 @@ export function PeriodizationProposalsPanel({
         {visibleCount > 0 ? (
           <Badge
             variant="secondary"
-            className="font-mono text-[11px] tabular-nums"
+            className="font-mono text-xs tabular-nums"
           >
             {visibleCount}
           </Badge>
@@ -415,7 +415,7 @@ export function PeriodizationProposalsPanel({
               size="sm"
               disabled={planBusy}
               onClick={() => setPlanConfirm("reject")}
-              className="h-6 gap-1 px-2 text-[10px] text-muted-foreground"
+              className="h-6 gap-1 px-2 text-xs text-muted-foreground"
               aria-label="Rechazar todas las propuestas pendientes del plan"
             >
               {planAction === "rejecting" ? (
@@ -429,7 +429,7 @@ export function PeriodizationProposalsPanel({
               size="sm"
               disabled={planBusy}
               onClick={() => setPlanConfirm("accept")}
-              className="h-6 gap-1 px-2 text-[10px]"
+              className="h-6 gap-1 px-2 text-xs"
               aria-label="Aceptar todas las propuestas pendientes del plan"
             >
               {planAction === "accepting" ? (

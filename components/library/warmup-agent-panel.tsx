@@ -458,7 +458,7 @@ function CosteYLatencia({
   const sinRegistrar = coste?.sinRegistrar ?? 0;
   return (
     <span
-      className="text-[10px] tabular-nums text-muted-foreground"
+      className="text-xs tabular-nums text-muted-foreground"
       title={
         coste
           ? `Coste real de ${llamadas} llamada(s), calculado con la tabla de precios y apuntado en ai_usage.${
@@ -530,16 +530,16 @@ export function WarmupAgentPanel({
   return (
     <section className="space-y-3 rounded-md border bg-muted/20 p-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <Flame className="size-3.5" aria-hidden />
           Agente de calentamientos
         </p>
-        <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           Piscina
           <select
             value={piscina}
             onChange={(e) => setPiscina(Number(e.target.value) === 50 ? 50 : 25)}
-            className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+            className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             aria-label="Longitud de la piscina"
           >
             <option value={25}>25 m</option>
@@ -578,10 +578,9 @@ export function WarmupAgentPanel({
         ))}
       </div>
 
-      <p className="text-[10px] leading-relaxed text-muted-foreground">
-        Proponer, entender y modificar NO escriben nada en el catálogo. Lo único que se guarda es lo
-        que tú guardes con su botón.
-      </p>
+      {/* Sin el párrafo de «esto no guarda nada»: el botón de guardar se llama
+          Guardar, y prometer por escrito que lo demás no escribe era el sistema
+          tranquilizándose a sí mismo. */}
 
       {verbo === "proponer" ? (
         <VerboProponer
@@ -686,12 +685,12 @@ function VerboProponer({
           )}
           {estado.fase === "listo" ? "Proponer otras" : "Proponer calentamientos"}
         </Button>
-        <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           Cuántas
           <select
             value={count}
             onChange={(e) => setCount(Number(e.target.value) === 3 ? 3 : 2)}
-            className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+            className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             aria-label="Cuántas propuestas"
           >
             <option value={2}>2</option>
@@ -757,7 +756,7 @@ function PropuestasVista({
     <div className="space-y-2">
       {/* La BANDA con su procedencia. El objetivo y los límites son de SU
           doctrina; de dónde sale el número concreto lo cuentan los avisos. */}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {datos.disciplineCode ?? "sin disciplina"}
         {datos.mainZone ? ` · principal ${datos.mainZone}` : " · sin zona de principal"}
         {" · principal "}
@@ -879,10 +878,10 @@ function PropuestaCard({
   return (
     <article className="space-y-1.5 rounded-md border bg-background p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {propuesta.etiqueta}
         </span>
-        <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
           {cantidad(propuesta.cantidad, measure)}
         </span>
       </div>
@@ -892,7 +891,7 @@ function PropuestaCard({
       </p>
 
       {propuesta.rationale ? (
-        <p className="text-[11px] italic leading-relaxed text-muted-foreground">
+        <p className="text-xs italic leading-relaxed text-muted-foreground">
           {propuesta.rationale}
         </p>
       ) : null}
@@ -906,7 +905,7 @@ function PropuestaCard({
       {/* GUARDAR — la única escritura de todo el panel. */}
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-1.5">
         {guardado.fase === "guardado" ? (
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
             <Check className="size-3.5" aria-hidden />
             Guardada en la biblioteca
             {guardado.asociada ? " y asociada a este bloque" : ""}
@@ -926,7 +925,7 @@ function PropuestaCard({
                 no mira el código de disciplina en ningún sitio — solo la
                 propiedad del bloque, que es lo que `readOnly` ya recoge. */}
             {!readOnly ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={asociar}
@@ -961,7 +960,7 @@ function PropuestaCard({
       {motivoBloqueo ? (
         <p
           className={cn(
-            "text-[10px] leading-relaxed",
+            "text-xs leading-relaxed",
             rechazada ? "text-destructive" : "text-muted-foreground",
           )}
         >
@@ -1051,7 +1050,7 @@ function VerboEntender({
           {estado.fase === "listo" ? "Volver a leer" : "Entender esta pieza"}
         </Button>
         {nombre ? (
-          <span className="text-[11px] text-muted-foreground">{nombre}</span>
+          <span className="text-xs text-muted-foreground">{nombre}</span>
         ) : null}
         {estado.fase === "listo" ? (
           <CosteYLatencia
@@ -1082,10 +1081,10 @@ function SinMotor({ disciplineCode }: { disciplineCode: string | null }) {
       <p className="text-sm font-medium text-foreground">
         No hay agente para «{disciplineCode ?? "disciplina desconocida"}»
       </p>
+      {/* Sin rutas de código en pantalla: `lib/ai/swim/` no le dice nada a un
+          entrenador, y era el ejemplo más claro de «interfaz para agentes». */}
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        Los motores medidos son natación (<code className="font-mono">lib/ai/swim/</code>, en
-        metros) y ciclismo/carrera (<code className="font-mono">lib/ai/bike/</code>, en segundos).
-        Fuera de esas tres no hay doctrina de calentamiento medida contra su histórico.
+        Solo hay calentamientos medidos para natación, bici y carrera.
       </p>
     </div>
   );
@@ -1116,7 +1115,7 @@ function LecturaVista({
               Sospecha de corte: el trozo puede partir una serie por la mitad
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-foreground">{l.notaDeFrontera}</p>
-            <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {pieza.notaDeProcedencia}
             </p>
           </div>
@@ -1124,9 +1123,9 @@ function LecturaVista({
       ) : null}
 
       <div className="rounded-md border bg-background p-2.5">
-        <p className="text-[11px] font-medium text-muted-foreground">Lectura global</p>
+        <p className="text-xs font-medium text-muted-foreground">Lectura global</p>
         <p className="mt-0.5 text-xs leading-relaxed text-foreground">{l.lecturaGlobal}</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           {pieza.series.length} serie(s) en el catálogo
           {pieza.usosHistoricos != null ? ` · ${pieza.usosHistoricos} usos suyos` : ""}
           {" · "}
@@ -1143,7 +1142,7 @@ function LecturaVista({
             Tramos leídos por el agente, con su papel, medida, zona y material.
           </caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+            <tr className="text-xs uppercase tracking-wide text-muted-foreground">
               <th scope="col" className="py-1 pr-2 font-medium">papel</th>
               <th scope="col" className="py-1 pr-2 font-medium">su texto (verbatim)</th>
               <th scope="col" className="py-1 pr-2 font-medium">medida</th>
@@ -1153,16 +1152,16 @@ function LecturaVista({
           <tbody>
             {l.tramos.map((t, i) => (
               <tr key={i} className="border-t border-border/60 align-top">
-                <td className="py-1 pr-2 text-[10px] text-muted-foreground">{t.papel}</td>
+                <td className="py-1 pr-2 text-xs text-muted-foreground">{t.papel}</td>
                 <td className="py-1 pr-2">
-                  <code className="break-words font-mono text-[11px] text-foreground">
+                  <code className="break-words font-mono text-xs text-foreground">
                     {t.textoOriginal}
                   </code>
                 </td>
-                <td className="py-1 pr-2 tabular-nums text-[11px] text-muted-foreground">
+                <td className="py-1 pr-2 tabular-nums text-xs text-muted-foreground">
                   {cantidad(t.cantidad, measure)}
                 </td>
-                <td className="py-1 text-[10px] text-muted-foreground">
+                <td className="py-1 text-xs text-muted-foreground">
                   {/* `extras` es material y estilos en natación, y el matiz de
                       terreno («cuesta 5-7%») en bici y carrera. */}
                   {[t.zona, t.extras.length ? t.extras.join(" ") : null, t.focoTecnico]
@@ -1177,11 +1176,11 @@ function LecturaVista({
 
       {/* ── EL CONTRASTE A TRES BANDAS: nadie es oráculo ──────────────────── */}
       <div className="rounded-md border bg-background p-2.5">
-        <p className="text-[11px] font-medium text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           {measure === "meters" ? "Metros" : "Segundos"} medidos por tres vías (ninguna es la
           verdad)
         </p>
-        <ul className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
+        <ul className="mt-1 flex flex-wrap gap-1.5 text-xs">
           {(
             [
               ["agente (suma de tramos)", contraste.delAgente],
@@ -1199,7 +1198,7 @@ function LecturaVista({
           ))}
         </ul>
         {!contraste.parserPudoLeer ? (
-          <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-500">
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-500">
             El parser genérico NO ha podido leer esta pieza: aquí no hay contraste posible.
           </p>
         ) : null}
@@ -1208,9 +1207,8 @@ function LecturaVista({
             1.260). Si esto sale, el número del parser está corto y no lo dice
             por sí mismo. */}
         {contraste.parserSoloParcial ? (
-          <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-500">
-            El parser solo ha leído PARTE de la pieza y aun así ha dado un total: ese número se
-            deja fuera lo que no supo leer. Fíate antes de la regex o del agente.
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-500">
+            Este total se deja fuera parte de la pieza: cuéntalo a mano.
           </p>
         ) : null}
       </div>
@@ -1222,7 +1220,7 @@ function LecturaVista({
       <WarmupAvisos avisos={avisos} />
 
       {!l.notaDeFrontera ? (
-        <p className="text-[10px] leading-relaxed text-muted-foreground">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           {pieza.notaDeProcedencia}
         </p>
       ) : null}
@@ -1334,7 +1332,7 @@ function VerboModificar({
         ))}
       </div>
 
-      <p className="text-[10px] leading-relaxed text-muted-foreground">{inst.ayuda}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{inst.ayuda}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         {inst.pideArgumento === "texto" ? (
@@ -1348,13 +1346,13 @@ function VerboModificar({
           />
         ) : null}
         {inst.pideArgumento === "nivel" ? (
-          <label className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             Nivel destino
             <select
               value={argumento}
               onChange={(e) => setArgumento(e.target.value)}
               aria-label="Nivel destino"
-              className="rounded border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+              className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             >
               <option value="">—</option>
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -1486,10 +1484,10 @@ function ModificacionVista({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", est.clase)}>
+        <span className={cn("rounded border px-1.5 py-0.5 text-xs font-medium", est.clase)}>
           {est.etiqueta}
         </span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-xs tabular-nums text-muted-foreground">
           {m.totalAntes == null ? "sin medir" : `${m.totalAntes} m`} →{" "}
           <span className="font-medium text-foreground">
             {m.totalDespues == null ? "sin medir" : `${m.totalDespues} m`}
@@ -1513,18 +1511,18 @@ function ModificacionVista({
       {m.durasHeredadas.length > 0 || m.durasIntroducidas.length > 0 ? (
         <div className="grid gap-1.5 sm:grid-cols-2">
           <div className="rounded border border-border/60 bg-background px-2 py-1.5">
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Ya venía rota de su pieza
             </p>
-            <p className="text-[11px] leading-snug text-foreground">
+            <p className="text-xs leading-snug text-foreground">
               {m.durasHeredadas.length > 0 ? m.durasHeredadas.join(" · ") : "ninguna"}
             </p>
           </div>
           <div className="rounded border border-destructive/40 bg-destructive/5 px-2 py-1.5">
-            <p className="text-[10px] font-medium uppercase tracking-wide text-destructive">
+            <p className="text-xs font-medium uppercase tracking-wide text-destructive">
               La ha roto la modificación
             </p>
-            <p className="text-[11px] leading-snug text-foreground">
+            <p className="text-xs leading-snug text-foreground">
               {m.durasIntroducidas.length > 0 ? m.durasIntroducidas.join(" · ") : "ninguna"}
             </p>
           </div>
@@ -1533,7 +1531,7 @@ function ModificacionVista({
 
       {/* ── ¿SE HA HECHO LO QUE SE PIDIÓ? Con números. ────────────────────── */}
       <div className="rounded-md border bg-background p-2.5">
-        <p className="text-[11px] font-medium text-foreground">
+        <p className="text-xs font-medium text-foreground">
           {m.verificacion.etiqueta}
           {m.verificacion.argumento ? `: ${m.verificacion.argumento}` : ""} —{" "}
           <span
@@ -1552,11 +1550,11 @@ function ModificacionVista({
                 : "no se ha podido medir"}
           </span>
         </p>
-        <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
           {m.verificacion.detalle}
         </p>
         {m.verificacion.medidaAntes || m.verificacion.medidaDespues ? (
-          <p className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
+          <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
             antes {m.verificacion.medidaAntes ?? "—"} · después{" "}
             {m.verificacion.medidaDespues ?? "—"}
           </p>
@@ -1568,7 +1566,7 @@ function ModificacionVista({
         <table className="w-full min-w-[32rem] text-left text-xs">
           <caption className="sr-only">Diff por tramos: antes, después y qué pasó con cada uno.</caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+            <tr className="text-xs uppercase tracking-wide text-muted-foreground">
               <th scope="col" className="py-1 pr-2 font-medium">antes</th>
               <th scope="col" className="py-1 pr-2 font-medium">después</th>
               <th scope="col" className="py-1 font-medium">cambio</th>
@@ -1578,26 +1576,26 @@ function ModificacionVista({
             {m.diff.map((f, i) => (
               <tr key={i} className="border-t border-border/60 align-top">
                 <td className="py-1 pr-2">
-                  <code className="break-words font-mono text-[11px] text-muted-foreground">
+                  <code className="break-words font-mono text-xs text-muted-foreground">
                     {f.antes ?? "—"}
                   </code>
                   {f.cantidadAntes != null ? (
-                    <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
+                    <span className="ml-1 text-xs tabular-nums text-muted-foreground">
                       ({f.cantidadAntes} m)
                     </span>
                   ) : null}
                 </td>
                 <td className="py-1 pr-2">
-                  <code className="break-words font-mono text-[11px] text-foreground">
+                  <code className="break-words font-mono text-xs text-foreground">
                     {f.despues ?? "—"}
                   </code>
                   {f.cantidadDespues != null ? (
-                    <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
+                    <span className="ml-1 text-xs tabular-nums text-muted-foreground">
                       ({f.cantidadDespues} m)
                     </span>
                   ) : null}
                 </td>
-                <td className="py-1 text-[10px]">
+                <td className="py-1 text-xs">
                   <span
                     className={cn(
                       "rounded px-1 py-px",
@@ -1618,14 +1616,14 @@ function ModificacionVista({
       </div>
 
       <div className="rounded-md border bg-background p-2.5">
-        <p className="text-[11px] font-medium text-muted-foreground">La pieza modificada</p>
+        <p className="text-xs font-medium text-muted-foreground">La pieza modificada</p>
         <p className="mt-0.5 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
           {m.textoDespues}
         </p>
-        <p className="mt-1 text-[11px] italic leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-xs italic leading-relaxed text-muted-foreground">
           {m.resumenDelCambio}
         </p>
-        <p className="text-[10px] leading-relaxed text-muted-foreground">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           Sin tocar: {m.loQueNoHeTocado}
         </p>
       </div>
@@ -1639,7 +1637,7 @@ function ModificacionVista({
       {/* GUARDAR — bloqueado si hay reglas duras rotas. */}
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-1.5">
         {guardado.fase === "guardado" ? (
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
             <Check className="size-3.5" aria-hidden />
             Guardada en la biblioteca
             {guardado.asociada ? " y asociada a este bloque" : ""}
@@ -1656,7 +1654,7 @@ function ModificacionVista({
               disabled={bloqueada || guardado.fase === "guardando"}
             />
             {!readOnly ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={asociar}

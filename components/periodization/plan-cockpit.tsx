@@ -129,7 +129,7 @@ function Metric({
       <span className="flex items-baseline gap-2">
         <span
           className={cn(
-            "font-mono text-3xl font-semibold leading-none tabular-nums",
+            "font-mono text-2xl font-semibold leading-none tabular-nums",
             TONE_CLS[tone],
           )}
         >
@@ -245,12 +245,12 @@ function PlanBlocks({
                   {m.phase.name}
                 </span>
                 {mode ? (
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     {mode}
                   </span>
                 ) : null}
               </span>
-              <span className="truncate font-mono text-[11px] leading-tight tabular-nums text-muted-foreground">
+              <span className="truncate font-mono text-xs leading-tight tabular-nums text-muted-foreground">
                 {formatShortDate(m.start_date)} · {m.weeks} sem
               </span>
             </span>
@@ -345,7 +345,7 @@ export function PlanCockpitPanel({
                 DEBAJO de los números; sin él, las cifras no se sabe de qué
                 son. */}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-lg font-semibold tracking-tight text-foreground">
+              <span className="text-base font-semibold tracking-tight text-foreground">
                 Semana{" "}
                 <span className="font-mono tabular-nums">{week.weekNumber}</span>
               </span>

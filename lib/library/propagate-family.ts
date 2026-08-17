@@ -230,11 +230,8 @@ export type PropagateFamilyResult =
  * Se expone para que la UI pueda mostrarlo tal cual (y para los tests).
  */
 export const NO_SCALING_RULE_MESSAGE =
-  "Esta familia no tiene una regla de escalado calibrada, así que no se puede " +
-  "propagar: los 10 niveles se sobrescribirían con una escalera genérica que " +
-  "ignora el entreno original (mismos valores para cualquier entreno, y las " +
-  "unidades cruzadas). Calibra primero la regla de escalado de la familia y " +
-  "vuelve a intentarlo."
+  "Esta familia no tiene regla de escalado, así que no se puede propagar. " +
+  "Calíbrala y vuelve a intentarlo."
 
 /* -------------------------------------------------------------------------- */
 /* Helpers internos                                                            */

@@ -125,7 +125,7 @@ export function WeeklyTotals({ mesocycles }: WeeklyTotalsProps) {
 
   return (
     <div className="rounded-md border border-border bg-card p-3">
-      <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Totales del plan
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -139,14 +139,14 @@ export function WeeklyTotals({ mesocycles }: WeeklyTotalsProps) {
               <span className="font-mono text-xs tabular-nums text-foreground">
                 {formatDuration(it.duration)}
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 {it.volume > 0 ? formatVolume(it.volume) : `${it.sessions} ses`}
               </span>
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         Total{" "}
         <span className="font-mono tabular-nums text-foreground">
           {totalSessions}

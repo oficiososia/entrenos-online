@@ -202,12 +202,12 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
         size="sm"
       >
         <CardHeader>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {/* Discipline selector */}
             <select
               value={discipline}
               onChange={(e) => setDiscipline(e.target.value as "natacion" | "ciclismo" | "carrera")}
-              className="bg-background border border-border rounded px-1.5 py-0.5 text-[11px] font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors"
+              className="bg-background border border-border rounded px-1.5 py-0.5 text-xs font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors"
             >
               <option value="natacion">Natación</option>
               <option value="ciclismo">Ciclismo</option>
@@ -218,7 +218,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
             <select
               value={zone}
               onChange={(e) => setZone(e.target.value)}
-              className="bg-background border border-border rounded px-1.5 py-0.5 text-[11px] font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors"
+              className="bg-background border border-border rounded px-1.5 py-0.5 text-xs font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors"
             >
               {Array.from({ length: 8 }, (_, i) => `Z${i + 1}`).map((z) => (
                 <option key={z} value={z}>
@@ -231,7 +231,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
             <select
               value={objectiveCode}
               onChange={(e) => setObjectiveCode(e.target.value)}
-              className="ml-auto max-w-[140px] bg-background border border-border rounded px-1.5 py-0.5 text-[11px] font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors truncate"
+              className="ml-auto max-w-[140px] bg-background border border-border rounded px-1.5 py-0.5 text-xs font-medium font-sans focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer hover:bg-accent/50 transition-colors truncate"
             >
               {OBJECTIVE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code} title={opt.label}>
@@ -247,7 +247,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
 
         <CardContent>
           {/* Resumen legible de la propuesta */}
-          <p className="whitespace-pre-wrap break-words font-mono text-[12px] leading-snug text-muted-foreground line-clamp-3">
+          <p className="whitespace-pre-wrap break-words font-mono text-xs leading-snug text-muted-foreground line-clamp-3">
             {summaryText}
           </p>
 
@@ -255,7 +255,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
           <button
             type="button"
             onClick={() => setShowDetails(!showDetails)}
-            className="mt-3 w-full flex items-center justify-between text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            className="mt-3 w-full flex items-center justify-between text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
             <span>{showDetails ? "Ocultar desglose" : "Ver desglose de niveles y peldaños"}</span>
             {showDetails ? (
@@ -267,7 +267,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
 
           {/* Levels & peldaños details list */}
           {showDetails && (
-            <div className="mt-3 pt-3 border-t border-border space-y-3 text-[11px]">
+            <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
               {/* Tab Selector */}
               <div className="flex flex-wrap gap-1 border-b border-border pb-2.5">
                 {Array.from({ length: 10 }, (_, i) => 10 - i).map((lvlN) => {
@@ -278,7 +278,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
                       type="button"
                       onClick={() => setActiveLevelTab(lvlN)}
                       className={cn(
-                        "px-2 py-1 text-[10px] font-semibold rounded transition-colors",
+                        "px-2 py-1 text-xs font-semibold rounded transition-colors",
                         isActive
                           ? "bg-primary text-primary-foreground font-bold shadow-sm"
                           : "bg-accent/30 text-muted-foreground hover:text-foreground hover:bg-accent/50"
@@ -300,7 +300,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
                       <div className="flex items-center gap-2 font-semibold text-foreground">
                         <span>Nivel N{activeLevelTab}</span>
                         {activeLevelTab === 10 && (
-                          <span className="text-[9px] font-bold tracking-wider uppercase bg-primary/20 text-primary border border-primary/30 rounded px-1.5 py-0.5 leading-none">
+                          <span className="text-xs font-bold tracking-wider uppercase bg-primary/20 text-primary border border-primary/30 rounded px-1.5 py-0.5 leading-none">
                             Canónico
                           </span>
                         )}
@@ -308,7 +308,7 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
                       <button
                         type="button"
                         onClick={() => handleAddPeldano(activeLevelTab)}
-                        className="flex items-center gap-1 text-[10px] font-medium text-primary hover:text-primary/80 transition-colors"
+                        className="flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
                       >
                         <Plus className="size-3" />
                         Añadir peldaño
@@ -319,14 +319,14 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
                       <div className="space-y-1.5">
                         {activeLevel.peldanos.map((p, idx) => (
                           <div key={idx} className="flex items-center gap-1.5">
-                            <span className="text-muted-foreground w-6 shrink-0 font-mono text-[10px]">
+                            <span className="text-muted-foreground w-6 shrink-0 font-mono text-xs">
                               P{idx + 1}:
                             </span>
                             <input
                               type="text"
                               value={p}
                               onChange={(e) => handlePeldanoChange(activeLevelTab, idx, e.target.value)}
-                              className="flex-1 min-w-0 h-7 rounded border border-input bg-background/50 px-2 py-0.5 text-[11px] font-sans text-foreground placeholder:text-muted-foreground/50 transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+                              className="flex-1 min-w-0 h-7 rounded border border-input bg-background/50 px-2 py-0.5 text-xs font-sans text-foreground placeholder:text-muted-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
                               placeholder={`Contenido del peldaño ${idx + 1}`}
                             />
                             <button

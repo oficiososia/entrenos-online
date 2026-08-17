@@ -90,7 +90,7 @@ export function PeriodizationComparePicker({
           Comparar ({checked.size})
         </Button>
         {checked.size === 1 ? (
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Selecciona al menos 2 para comparar.
           </span>
         ) : null}

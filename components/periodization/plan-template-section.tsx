@@ -93,7 +93,7 @@ const DISTANCE_LABEL: Record<string, string> = {
 /** Guion largo como "no hay dato" — mismo idioma que la tabla de planes. */
 function Empty() {
   return (
-    <span className="text-muted-foreground/60" aria-label="Sin dato">
+    <span className="text-muted-foreground" aria-label="Sin dato">
       —
     </span>
   );
@@ -232,7 +232,7 @@ export function PlanTemplateSection({
                     </span>
                     {t.notes ? (
                       <span
-                        className="block truncate text-[11px] text-muted-foreground"
+                        className="block truncate text-xs text-muted-foreground"
                         title={t.notes}
                       >
                         {t.notes}

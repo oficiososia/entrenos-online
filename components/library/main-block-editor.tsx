@@ -318,7 +318,7 @@ export function MainBlockEditor({
           <Label htmlFor="piece-notation" className="text-sm font-medium">
             Qué se hace
           </Label>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Una línea por peldaño o nivel — pega varias de golpe
           </span>
         </div>
@@ -328,7 +328,7 @@ export function MainBlockEditor({
           onChange={(e) => setNotationText(e.target.value)}
           rows={Math.max(4, Math.min(10, previews.length + 2))}
           placeholder={"Ej: 4x8' Z4 r=2'\no pega varias líneas:\n4x100Z4\n8x50Z6 r=15\"\n2000Z1"}
-          className="font-mono text-[13px] leading-relaxed"
+          className="font-mono text-sm leading-relaxed"
         />
       </div>
 
@@ -380,7 +380,7 @@ export function MainBlockEditor({
               </SelectContent>
             </Select>
             {!zoneOverride && detectedZone ? (
-              <span className="text-[11px] text-muted-foreground">detectada</span>
+              <span className="text-xs text-muted-foreground">detectada</span>
             ) : null}
           </div>
         </div>
@@ -407,7 +407,7 @@ export function MainBlockEditor({
                 </SelectContent>
               </Select>
               {!levelOverride && anchorLevel != null ? (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {anchorLoading ? "…" : "tu nivel"}
                 </span>
               ) : null}
@@ -435,7 +435,7 @@ export function MainBlockEditor({
         </button>
         {tableOpen ? (
           <div className="flex flex-col gap-2 border-t border-border px-3 pb-3 pt-2.5">
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Cada fila escribe una línea de notación arriba — es el mismo
               campo, solo otra forma de rellenarlo.
             </p>
@@ -504,7 +504,7 @@ export function MainBlockEditor({
 function LineStatusBadge({ status }: { status: ParseResult["status"] }) {
   if (status === "parsed") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
         <Check className="size-3" aria-hidden="true" />
         reconocida
       </span>
@@ -512,14 +512,14 @@ function LineStatusBadge({ status }: { status: ParseResult["status"] }) {
   }
   if (status === "partial") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
         <AlertTriangle className="size-3" aria-hidden="true" />
         parcial
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-destructive">
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
       <AlertCircle className="size-3" aria-hidden="true" />
       no reconocida
     </span>
@@ -553,7 +553,7 @@ function LinePreviewList({
     <div className="flex flex-col gap-2.5 rounded-md border border-border bg-muted/20 p-3">
       {isMultiLine ? (
         <div className="flex flex-col gap-1.5 border-b border-border/60 pb-2.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Estas {previews.length} líneas son…
           </span>
           <div role="radiogroup" aria-label="Qué representan las líneas" className="flex gap-2">
@@ -572,7 +572,7 @@ function LinePreviewList({
               <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>
                 <span className="block font-medium text-foreground">Niveles de la escalera</span>
-                <span className="block text-[10px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   cada línea es un N distinto (bloques separados)
                 </span>
               </span>
@@ -592,7 +592,7 @@ function LinePreviewList({
               <ListOrdered className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>
                 <span className="block font-medium text-foreground">Variantes del mismo nivel</span>
-                <span className="block text-[10px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   peldaños 1..{previews.length} de un solo N{effectiveLevel}
                 </span>
               </span>
@@ -611,7 +611,7 @@ function LinePreviewList({
                   value={String(levelForLine(i))}
                   onValueChange={(v) => v && onLineLevelChange(i, Number(v))}
                 >
-                  <SelectTrigger className="h-6 w-14 shrink-0 px-1.5 text-[11px]">
+                  <SelectTrigger className="h-6 w-14 shrink-0 px-1.5 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -623,7 +623,7 @@ function LinePreviewList({
                   </SelectContent>
                 </Select>
               ) : isMultiLine ? (
-                <span className="mt-0.5 min-w-[1.75rem] shrink-0 text-right font-mono text-[10px] font-medium text-muted-foreground/70">
+                <span className="mt-0.5 min-w-[1.75rem] shrink-0 text-right font-mono text-xs font-medium text-muted-foreground">
                   P{i + 1}
                 </span>
               ) : null}
@@ -632,11 +632,11 @@ function LinePreviewList({
                   <span className="break-all font-mono text-xs text-foreground">{p.text}</span>
                   <LineStatusBadge status={p.parse.status} />
                   {estimate ? (
-                    <span className="font-mono text-[10px] text-muted-foreground">{estimate}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{estimate}</span>
                   ) : null}
                 </span>
                 {p.parse.status === "unparsed" ? (
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
                     Se guardará como texto libre.
                   </span>
                 ) : null}
@@ -670,7 +670,7 @@ function TableRow({
     <div className="flex items-start gap-2 rounded-md border border-border bg-background p-2.5">
       <div className="flex flex-1 flex-wrap items-center gap-2">
         <div className="flex flex-col gap-1">
-          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Reps</Label>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Reps</Label>
           <Input
             type="number"
             inputMode="numeric"
@@ -683,7 +683,7 @@ function TableRow({
         </div>
         <span className="mt-5 text-muted-foreground">×</span>
         <div className="flex flex-col gap-1">
-          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
             Dur (min)
           </Label>
           <Input
@@ -697,7 +697,7 @@ function TableRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
             Vol (m)
           </Label>
           <Input
@@ -712,7 +712,7 @@ function TableRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Zona</Label>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Zona</Label>
           <Select value={row.zone} onValueChange={(v) => onUpdate(index, "zone", v ?? "")}>
             <SelectTrigger className="w-20">
               <SelectValue placeholder="Z?" />

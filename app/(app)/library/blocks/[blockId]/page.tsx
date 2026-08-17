@@ -132,13 +132,11 @@ function PaneTitle({
 }) {
   return (
     <div className="mb-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {children}
       </h3>
       {hint ? (
-        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-          {hint}
-        </p>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );
@@ -1035,7 +1033,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             ) : null}
 
             {isCanonical ? (
-              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Canónico (solo lectura)
               </span>
             ) : null}
@@ -1050,7 +1048,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               {tags.map((t) => (
                 <span
                   key={t.code}
-                  className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                  className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground"
                   title={t.dimension}
                 >
                   {t.label}
@@ -1094,14 +1092,13 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 en la columna principal, sin caja que la envuelva. */}
             {firstWorkout ? (
               <section className="mt-6 min-w-0">
-                <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                {/* Sin párrafo de ejes: las cabeceras de la tabla ya dicen en
+                    cuántos trozos parte cada fila y cuánto volumen lleva cada
+                    columna. Explicárselo además al que escribió la doctrina era
+                    justificar la rejilla, no ayudarle a elegir. */}
+                <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                   Rejilla de la celda
                 </h2>
-                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
-                  Filas = hacia el esfuerzo más continuo, con el mismo volumen. Columnas =
-                  escalones de volumen. Es la rejilla de la CELDA entera, la misma para los 10
-                  niveles.
-                </p>
                 <CellMatrixPanel workoutId={firstWorkout.id} />
               </section>
             ) : null}

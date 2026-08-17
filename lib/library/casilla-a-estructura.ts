@@ -139,8 +139,7 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     return {
       ok: false,
       motivo:
-        `Esa casilla dice ${reps} repeticiones, y eso no es un número de repeticiones: hace falta un ` +
-        `entero de 1 para arriba. No se copia una forma que no se puede hacer.`,
+        `${reps} no es un número de repeticiones: hace falta un entero de 1 para arriba.`,
     };
   }
 
@@ -148,8 +147,7 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     return {
       ok: false,
       motivo:
-        `Cada repetición de esa casilla mide ${piece}, y una repetición tiene que medir más que cero ` +
-        `${unidad === "m" ? "metros" : "segundos"}.`,
+        `Cada repetición mide ${piece}, y tiene que medir más que cero ${unidad === "m" ? "metros" : "segundos"}.`,
     };
   }
 
@@ -158,8 +156,7 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     return {
       ok: false,
       motivo:
-        "Esa casilla no trae zona, y sin zona lo copiado no diría a qué intensidad se hace: llegaría al " +
-        "destino como un rato de nada en particular.",
+        "Esa casilla no trae zona: sin zona no se sabe a qué intensidad se hace.",
     };
   }
 
@@ -181,9 +178,8 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     return {
       ok: false,
       motivo:
-        `La estructura de ${reps}x${notacionDeDosis(piece, unidad)}${zonaLimpia} no pasa la validación del ` +
-        `modelo de entreno. Es un fallo de este código, no de tu celda — y antes de copiar algo a medias, ` +
-        `no se copia.`,
+        `No se puede copiar ${reps}x${notacionDeDosis(piece, unidad)}${zonaLimpia}: la app no sabe ` +
+        `construir esa forma.`,
     };
   }
 

@@ -77,7 +77,7 @@ export function BlockDetailStructureView({
       <div className="flex flex-col gap-2">
         <StructureStatusBadge status={structure_status ?? "unparsed"} />
         {description ? (
-          <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground">
+          <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
             {description}
           </pre>
         ) : (
@@ -95,12 +95,12 @@ export function BlockDetailStructureView({
       <div className="flex flex-col gap-2">
         <StructureStatusBadge status={structure_status} />
         {description ? (
-          <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground">
+          <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
             {description}
           </pre>
         ) : null}
         <details>
-          <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">
+          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
             Ver JSON raw
           </summary>
           <pre className="mt-1 overflow-x-auto rounded-md border bg-muted/30 p-3 font-mono text-xs">
@@ -176,10 +176,10 @@ export function BlockDetailStructureView({
       {/* Partial: append raw description below the parsed blocks as extra context. */}
       {structure_status === "partial" && description ? (
         <div className="rounded-md border border-dashed border-amber-300/60 bg-amber-50/40 p-3 dark:border-amber-700/40 dark:bg-amber-900/10">
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
+          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
             Descripción original
           </p>
-          <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground/80">
+          <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/80">
             {description}
           </pre>
         </div>

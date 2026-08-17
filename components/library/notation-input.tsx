@@ -82,7 +82,7 @@ export function NotationInput({
         placeholder={placeholder}
         rows={rows}
         className={cn(
-          "font-mono text-[13px] leading-relaxed",
+          "font-mono text-sm leading-relaxed",
           isUnparsed && value.trim()
             ? "border-destructive ring-1 ring-destructive"
             : "",
@@ -143,10 +143,10 @@ function formatStep(step: Step, key: string): React.ReactNode {
         <span className="mr-1 font-mono">↩</span>
         Recuperación {fmtMeasure(step)}
         {zone ? (
-          <span className="ml-1 font-mono text-[10px]">{zone}</span>
+          <span className="ml-1 font-mono text-xs">{zone}</span>
         ) : null}
         {step.note ? (
-          <span className="ml-1 text-[10px] text-muted-foreground/60">
+          <span className="ml-1 text-xs text-muted-foreground">
             ({step.note})
           </span>
         ) : null}
@@ -173,15 +173,15 @@ function formatStep(step: Step, key: string): React.ReactNode {
     <li key={key}>
       {fmtMeasure(step)}
       {zone ? (
-        <span className="ml-1 inline-block rounded bg-muted px-1 font-mono text-[10px]">
+        <span className="ml-1 inline-block rounded bg-muted px-1 font-mono text-xs">
           {zone}
         </span>
       ) : null}
       {step.note ? (
-        <span className="ml-1 text-[10px] text-amber-600">({step.note})</span>
+        <span className="ml-1 text-xs text-amber-600">({step.note})</span>
       ) : null}
       {step.send_off_s ? (
-        <span className="ml-1 text-[10px] text-muted-foreground">
+        <span className="ml-1 text-xs text-muted-foreground">
           c/{step.send_off_s}&quot;
         </span>
       ) : null}
@@ -218,7 +218,7 @@ function NotationParsePreview({
         id={id}
         role="alert"
         aria-live="polite"
-        className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-[11px] text-destructive"
+        className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
       >
         <AlertCircle
           className="mt-0.5 size-3.5 shrink-0"
@@ -227,14 +227,14 @@ function NotationParsePreview({
         <div>
           <p className="font-medium">Notación no reconocida</p>
           {unparsedRemainder ? (
-            <p className="mt-0.5 break-all font-mono text-[10px] opacity-80">
+            <p className="mt-0.5 break-all font-mono text-xs opacity-80">
               {unparsedRemainder}
             </p>
           ) : null}
           {warnings.length > 0 ? (
-            <p className="mt-0.5 text-[10px] opacity-70">{warnings[0]}</p>
+            <p className="mt-0.5 text-xs opacity-70">{warnings[0]}</p>
           ) : null}
-          <p className="mt-1 text-[10px] opacity-60">
+          <p className="mt-1 text-xs opacity-60">
             El texto se guardará como descripción libre.
           </p>
         </div>
@@ -252,7 +252,7 @@ function NotationParsePreview({
       id={id}
       aria-live="polite"
       className={cn(
-        "rounded-md border px-3 py-2 text-[11px]",
+        "rounded-md border px-3 py-2 text-xs",
         status === "parsed"
           ? "border-border bg-muted/40"
           : "border-amber-400/50 bg-amber-50/40 dark:bg-amber-950/20",
@@ -261,7 +261,7 @@ function NotationParsePreview({
       {/* Status header */}
       <div className="mb-1.5 flex items-center gap-1.5">
         {status === "parsed" ? (
-          <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+          <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
             ✓ Estructura reconocida
           </span>
         ) : (
@@ -270,13 +270,13 @@ function NotationParsePreview({
               className="size-3 text-amber-500"
               aria-hidden="true"
             />
-            <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
               Reconocido parcialmente
             </span>
           </>
         )}
         {totalMin != null && totalMin > 0 ? (
-          <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+          <span className="ml-auto font-mono text-xs text-muted-foreground">
             ~{totalMin} min
           </span>
         ) : null}
@@ -291,7 +291,7 @@ function NotationParsePreview({
       {status === "partial" && warnings.length > 0 ? (
         <div className="mt-2 border-t border-amber-300/50 pt-1.5">
           {unparsedRemainder ? (
-            <p className="break-all font-mono text-[10px] text-destructive">
+            <p className="break-all font-mono text-xs text-destructive">
               No reconocido:{" "}
               <span className="rounded bg-destructive/10 px-0.5">
                 {unparsedRemainder}
@@ -301,12 +301,12 @@ function NotationParsePreview({
           {warnings.map((w, i) => (
             <p
               key={i}
-              className="text-[10px] text-amber-700 dark:text-amber-400"
+              className="text-xs text-amber-700 dark:text-amber-400"
             >
               ⚠ {w}
             </p>
           ))}
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             El texto se guardará como está.
           </p>
         </div>

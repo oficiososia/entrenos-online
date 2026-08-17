@@ -848,7 +848,7 @@ function ToolChip({ event }: { event: ToolEvent }) {
       )}
       <span>{label}</span>
       {event.status === "error" && event.errorText ? (
-        <span className="text-[10px] opacity-70">— {event.errorText}</span>
+        <span className="text-xs opacity-70">— {event.errorText}</span>
       ) : null}
     </div>
   );

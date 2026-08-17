@@ -35,7 +35,7 @@ export function LevelBadge({
       className={cn(
         "inline-flex items-center justify-center rounded-full font-mono font-semibold tabular-nums",
         LEVEL_STYLE[clamped],
-        isSm ? "h-5 px-2 text-[10px]" : "h-6 px-2.5 text-xs",
+        isSm ? "h-5 px-2 text-xs" : "h-6 px-2.5 text-xs",
         className,
       )}
       aria-label={`Nivel ${clamped}`}

@@ -73,7 +73,7 @@ export function AthleteAvatar({
         className={cn(
           palette,
           "text-white font-semibold tracking-tight",
-          size === "sm" && "text-[10px]",
+          size === "sm" && "text-xs",
           size === "md" && "text-xs",
           size === "lg" && "text-sm",
         )}

@@ -885,7 +885,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                 <p className="text-xs font-semibold text-foreground">
                   Empieza por el nivel N10 de una zona
                 </p>
-                <p className="text-[11px] leading-snug text-muted-foreground">
+                <p className="text-xs leading-snug text-muted-foreground">
                   Abre una zona (clic en su banda), define el entreno máximo en
                   la columna N10 —la de la derecha— y deja que la IA genere la
                   escalera N1–N9.
@@ -929,7 +929,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
               {/* Esquina superior izquierda */}
               <th
                 scope="col"
-                className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-[10px] font-medium text-foreground/70"
+                className="sticky left-0 top-0 z-40 border-b border-r bg-background px-2 py-1.5 text-left text-xs font-medium text-foreground/70"
               >
                 Zona / Objetivo
               </th>
@@ -938,7 +938,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                   key={level}
                   scope="col"
                   className={cn(
-                    "sticky top-0 z-20 border-b border-r px-1 py-1.5 text-center text-[10px] font-semibold",
+                    "sticky top-0 z-20 border-b border-r px-1 py-1.5 text-center text-xs font-semibold",
                     level === 10
                       ? "bg-primary/10 text-primary"
                       : "bg-background text-muted-foreground",
@@ -971,7 +971,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                     <td
                       colSpan={11}
                       className={cn(
-                        "border-b px-2 py-1 text-[10px] font-semibold",
+                        "border-b px-2 py-1 text-xs font-semibold",
                         "bg-background/95 backdrop-blur-sm transition-colors duration-150 hover:bg-accent",
                       )}
                     >
@@ -985,16 +985,16 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                         <ZoneBadge code={zone} size="sm" />
                         <span
                           className={cn(
-                            "tabular-nums text-[10px]",
+                            "tabular-nums text-xs",
                             zoneCount > 0
                               ? "font-semibold text-foreground"
-                              : "text-muted-foreground/25",
+                              : "text-muted-foreground",
                           )}
                         >
                           {zoneCount > 0 ? zoneCount : "·"}
                         </span>
                         {zoneCount > 0 && (
-                          <span className="text-muted-foreground/50">
+                          <span className="text-muted-foreground">
                             / {cellsPerZone}
                           </span>
                         )}
@@ -1027,7 +1027,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                               <ZoneBadge code={zone} size="sm" />
                               <span
                                 className={cn(
-                                  "truncate text-[11px]",
+                                  "truncate text-xs",
                                   col.objective.parent === "mantenimiento"
                                     ? "text-amber-700 dark:text-amber-400"
                                     : "text-foreground/80",
@@ -1159,7 +1159,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
       <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground md:flex">
         <span className="inline-flex items-center gap-1">
           Click escribe en notación
-          <span className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+          <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
             4×400 Z4 r=1&apos;
           </span>
         </span>
@@ -1191,7 +1191,7 @@ function ShortcutHint({
 }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <kbd className="rounded border bg-muted px-1 font-sans text-[10px] font-medium text-foreground">
+      <kbd className="rounded border bg-muted px-1 font-sans text-xs font-medium text-foreground">
         {k}
       </kbd>
       {icon}
@@ -1376,7 +1376,7 @@ function CatalogCell({
       {/* `flex-wrap`: con la progresión visible caben conteo + 2 badges y sin
           esto se salían de la celda pisando a la vecina. */}
       <div className="flex max-w-full flex-wrap items-center justify-center gap-0.5">
-        <span className="text-[11px] tabular-nums leading-none text-muted-foreground">
+        <span className="text-xs tabular-nums leading-none text-muted-foreground">
           {row.ladder_count} pelda{row.ladder_count === 1 ? "ño" : "ños"}
         </span>
         {/* Chivato de escalera falsa: un único peldaño, o N peldaños con el
@@ -1386,24 +1386,24 @@ function CatalogCell({
         {/* Alternativas COLGADAS: la celda no cambia, solo avisa (mock
             aprobado). Cero ruido cuando no hay ninguna. */}
         {colgadasCount > 0 && (
-          <span className="rounded-full bg-violet-100 px-1.5 py-px text-[10px] font-semibold leading-none text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+          <span className="rounded-full bg-violet-100 px-1.5 py-px text-xs font-semibold leading-none text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
             +{colgadasCount} alternativa{colgadasCount === 1 ? "" : "s"}
           </span>
         )}
         {/* F4 derivation badges */}
         {state === "auto" && (
-          <span className="rounded bg-muted px-0.5 py-px text-[10px] font-medium leading-none text-muted-foreground">
+          <span className="rounded bg-muted px-0.5 py-px text-xs font-medium leading-none text-muted-foreground">
             auto
           </span>
         )}
         {state === "locked" && (
-          <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-0.5 py-px text-[10px] font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+          <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-0.5 py-px text-xs font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
             <Lock className="size-2.5" />
             fijado
           </span>
         )}
         {state === "canonical" && (
-          <span className="rounded bg-primary/10 px-0.5 py-px text-[10px] font-medium leading-none text-primary">
+          <span className="rounded bg-primary/10 px-0.5 py-px text-xs font-medium leading-none text-primary">
             N10
           </span>
         )}
@@ -1416,7 +1416,7 @@ function CatalogCell({
       tabIndex={-1}
       className={cn(
         "group/cell flex h-12 w-full min-w-[56px] cursor-pointer items-center justify-center px-1",
-        "text-muted-foreground/30 transition-colors duration-150",
+        "text-muted-foreground transition-colors duration-150",
         "hover:bg-accent hover:text-primary",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:text-primary",
       )}
@@ -1452,7 +1452,7 @@ function CatalogCell({
           render={
             <button
               type="button"
-              className="flex h-12 w-full min-w-[56px] cursor-pointer items-center justify-center px-1 text-[10px] font-semibold text-primary"
+              className="flex h-12 w-full min-w-[56px] cursor-pointer items-center justify-center px-1 text-xs font-semibold text-primary"
             >
               {row ? getCellVolume(row) || "editar" : "editar"}
             </button>
@@ -1593,7 +1593,7 @@ function LockToggleBanner({
   return (
     <div
       className={cn(
-        "mb-2 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]",
+        "mb-2 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-xs",
         isLocked
           ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
           : "border-muted bg-muted/40 text-muted-foreground",
@@ -1607,7 +1607,7 @@ function LockToggleBanner({
           </>
         ) : (
           <>
-            <span className="size-3 shrink-0 rounded-sm bg-muted-foreground/20 text-center text-[8px] font-bold leading-3 text-muted-foreground">
+            <span className="size-4 shrink-0 rounded-sm bg-muted-foreground/20 text-center text-xs font-bold leading-4 text-muted-foreground">
               A
             </span>
             Nivel automático (sigue a N10)
@@ -1619,7 +1619,7 @@ function LockToggleBanner({
         onClick={handleToggle}
         disabled={pending}
         className={cn(
-          "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium transition-colors",
+          "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium transition-colors",
           "focus-visible:outline-2 focus-visible:outline-ring",
           isLocked
             ? "hover:bg-amber-100 dark:hover:bg-amber-900/40"
@@ -1755,14 +1755,14 @@ function SingleCellEditor({
             <ZoneBadge code={coord.zone} size="sm" />
             <LevelBadge n={coord.level} size="sm" />
           </div>
-          <p className="text-[11px] font-medium text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
             {OBJ_NAME_BY_CODE[coord.objCode] ?? coord.objCode}
           </p>
         </div>
         {blockId != null ? (
           <Link
             href={`/library/blocks/${blockId}`}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             Detalle <ExternalLink className="size-3" />
           </Link>
@@ -1863,9 +1863,9 @@ function SingleCellEditor({
       >
         <Layers className="mr-1 size-4" /> Generar peldaños con IA
       </Button>
-      <p className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
-          <kbd className="rounded border bg-muted px-1 font-sans text-[9px] font-medium">
+          <kbd className="rounded border bg-muted px-1 font-sans text-xs font-medium">
             Enter
           </kbd>
           guardar y bajar
@@ -1880,7 +1880,7 @@ function SingleCellEditor({
         ) : null}
         <span aria-hidden="true">·</span>
         <span className="inline-flex items-center gap-1">
-          <kbd className="rounded border bg-muted px-1 font-sans text-[9px] font-medium">
+          <kbd className="rounded border bg-muted px-1 font-sans text-xs font-medium">
             Esc
           </kbd>
           cerrar
@@ -2122,7 +2122,7 @@ function PeldanosEditor({
             <ZoneBadge code={coord.zone} size="sm" />
             <LevelBadge n={coord.level} size="sm" />
           </div>
-          <p className="text-[11px] font-medium text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
             {OBJ_NAME_BY_CODE[coord.objCode] ?? coord.objCode} ·{" "}
             <span className="tabular-nums">{rows.length}</span> peldaños
           </p>
@@ -2130,7 +2130,7 @@ function PeldanosEditor({
         {blockId != null ? (
           <Link
             href={`/library/blocks/${blockId}`}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             Detalle <ExternalLink className="size-3" />
           </Link>
@@ -2157,7 +2157,7 @@ function PeldanosEditor({
         className="rounded-md border bg-muted/20 p-2"
       >
         <div className="mb-1 flex items-baseline justify-between gap-2">
-          <h4 className="text-[11px] font-semibold text-foreground">
+          <h4 className="text-xs font-semibold text-foreground">
             Dureza de los peldaños
           </h4>
           {/* Muestra el veredicto solo cuando hay ≥2 peldaños para comparar.
@@ -2168,7 +2168,7 @@ function PeldanosEditor({
           {ladderHealth && ladderHealth.rungs >= 2 && (
             <span
               className={cn(
-                "rounded px-1 py-px text-[10px] font-medium leading-none",
+                "rounded px-1 py-px text-xs font-medium leading-none",
                 LADDER_HEALTH_TOKENS[ladderHealth.health].cell,
               )}
               title={ladderHealth.label}
@@ -2178,7 +2178,7 @@ function PeldanosEditor({
           )}
         </div>
         <LadderCurve rungs={initialPeldanos} />
-        <p className="mt-1 text-[10px] leading-tight text-muted-foreground">
+        <p className="mt-1 text-xs leading-tight text-muted-foreground">
           Medida en el último guardado — al editar el texto, la curva se
           actualiza cuando guardas.
         </p>
@@ -2200,7 +2200,7 @@ function PeldanosEditor({
         </Button>
       ) : null}
 
-      <p className="-mt-1 text-[10px] text-muted-foreground">
+      <p className="-mt-1 text-xs text-muted-foreground">
         Peldaño 1 = más fraccionado · {rows.length} = más continuo. Edita lo que
         haya, o habla de un peldaño concreto con{" "}
         <MessagesSquare className="inline size-3 align-text-bottom" aria-hidden />.
@@ -2214,7 +2214,7 @@ function PeldanosEditor({
           <React.Fragment key={i}>
           <div className="flex items-start gap-1.5">
             <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5">
-              <span className="text-center text-[11px] font-semibold tabular-nums text-muted-foreground">
+              <span className="text-center text-xs font-semibold tabular-nums text-muted-foreground">
                 {row.peldano}
               </span>
               {/* F4: per-peldaño lock indicator (visible for derived levels in families) */}
@@ -2227,7 +2227,7 @@ function PeldanosEditor({
                     "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
                     row.peldano_locked
                       ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                      : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-accent",
+                      : "text-muted-foreground hover:text-muted-foreground hover:bg-accent",
                   )}
                   aria-label={row.peldano_locked ? `Desbloquear peldaño ${row.peldano}` : `Fijar peldaño ${row.peldano}`}
                   title={row.peldano_locked ? "Fijado — click para desvincular" : "Auto — click para fijar"}
@@ -2245,7 +2245,7 @@ function PeldanosEditor({
                 <button
                   type="button"
                   onClick={() => onTalkAbout(row.id)}
-                  className="rounded p-0.5 text-muted-foreground/40 transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label={`Hablar del peldaño ${row.peldano} con el copiloto`}
                   title="Hablar de este peldaño con el copiloto"
                 >
@@ -2257,7 +2257,7 @@ function PeldanosEditor({
               value={row.text}
               onChange={(e) => updateRow(i, e.target.value)}
               rows={1}
-              className="min-h-8 resize-y font-mono text-[12px] leading-snug"
+              className="min-h-8 resize-y font-mono text-xs leading-snug"
               aria-label={`Peldaño ${row.peldano}`}
             />
             {/* "+N ▾" — las alternativas COLGADAS de este peldaño (mock). */}
@@ -2266,7 +2266,7 @@ function PeldanosEditor({
                 type="button"
                 data-testid={`colgadas-toggle-${row.id}`}
                 onClick={() => toggleParent(row.id)}
-                className="shrink-0 rounded px-1 pt-1.5 text-[10.5px] font-bold text-violet-600 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-400 dark:hover:bg-violet-950/40"
+                className="shrink-0 rounded px-1 pt-1.5 text-xs font-bold text-violet-600 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-400 dark:hover:bg-violet-950/40"
                 aria-expanded={!rowCollapsed}
                 aria-label={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} del peldaño ${row.peldano}`}
                 title={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} colgada${rowColgadas.length === 1 ? "" : "s"} de este peldaño`}
@@ -2297,7 +2297,7 @@ function PeldanosEditor({
         type="button"
         size="sm"
         variant="ghost"
-        className="h-7 justify-start text-[11px] text-muted-foreground"
+        className="h-7 justify-start text-xs text-muted-foreground"
         onClick={addRow}
         disabled={pending}
       >
@@ -2413,13 +2413,13 @@ function ColgadaRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="break-words font-mono text-[12px] leading-snug">{colgada.text}</p>
+        <p className="break-words font-mono text-xs leading-snug">{colgada.text}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-1">
-          <span className="rounded bg-violet-100 px-1 py-px text-[9px] font-bold leading-none text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+          <span className="rounded bg-violet-100 px-1 py-px text-xs font-bold leading-none text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
             {sourceTag}
           </span>
           {fit && (
-            <span className="rounded bg-amber-100 px-1 py-px text-[9px] font-bold leading-none text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+            <span className="rounded bg-amber-100 px-1 py-px text-xs font-bold leading-none text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
               {volumeLabel ? `${volumeLabel} → ` : ""}esto es N{fit.level_n}
             </span>
           )}
@@ -2432,7 +2432,7 @@ function ColgadaRow({
             type="button"
             onClick={() => onMove(colgada.id, fit.block_id, fit.level_n)}
             disabled={disabled}
-            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
             title={`Su volumen cuadra con la celda N${fit.level_n} de la familia: llevarla allí`}
           >
             Llevar a N{fit.level_n}
@@ -2442,7 +2442,7 @@ function ColgadaRow({
             type="button"
             onClick={onPromote}
             disabled={disabled}
-            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
             title="Meterla en la escalera (pide el peldaño destino; si está ocupado, intercambio)"
           >
             ↑ Promocionar
@@ -2452,7 +2452,7 @@ function ColgadaRow({
           type="button"
           onClick={onDiscard}
           disabled={disabled}
-          className="rounded-md border px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
           title="Borrar esta alternativa (la escalera no se toca)"
         >
           Descartar

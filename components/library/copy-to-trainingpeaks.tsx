@@ -165,7 +165,7 @@ export function CopyToTrainingPeaks({
           copiar/exportar — no al descubrirlo después. Tipografía + color, sin
           caja nueva (mismo criterio que docs/ui-review). */}
       {coverageNote ? (
-        <p className="text-[11px] text-muted-foreground">{coverageNote}</p>
+        <p className="text-xs text-muted-foreground">{coverageNote}</p>
       ) : null}
     </div>
   );

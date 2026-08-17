@@ -280,7 +280,7 @@ export function PlanTemplateApplyDialog({
               </SelectContent>
             </Select>
             {athleteAEvent ? (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Recomendado: terminar en{" "}
                 <span className="font-medium text-foreground">{athleteAEvent.name}</span> (
                 {formatShortDate(athleteAEvent.event_date)}) — el taper acaba el día de la
@@ -307,7 +307,7 @@ export function PlanTemplateApplyDialog({
           {preview ? (
             preview.ok ? (
               <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2">
-                <p className="flex items-center gap-1 text-[11px] font-medium text-foreground">
+                <p className="flex items-center gap-1 text-xs font-medium text-foreground">
                   <CalendarRange className="size-3" aria-hidden="true" />
                   {formatShortDate(preview.draft.start_date)} —{" "}
                   {formatShortDate(preview.draft.end_date)} · {preview.draft.total_weeks}{" "}
@@ -319,7 +319,7 @@ export function PlanTemplateApplyDialog({
                     return (
                       <li
                         key={m.order_index}
-                        className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground"
                       >
                         <span
                           className="size-2 shrink-0 rounded-full bg-muted-foreground/40"
@@ -341,12 +341,12 @@ export function PlanTemplateApplyDialog({
                 </ul>
               </div>
             ) : (
-              <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] text-destructive">
+              <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
                 {preview.message}
               </p>
             )
           ) : (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Elige un atleta para ver los bloques resultantes.
             </p>
           )}

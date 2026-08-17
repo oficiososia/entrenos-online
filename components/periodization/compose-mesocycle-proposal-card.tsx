@@ -118,17 +118,17 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
           <span className="text-sm font-semibold text-foreground">
             Mesociclo compuesto · {output.weeks} sem
           </span>
-          <Badge variant="outline" className="shrink-0 text-[10px]">
+          <Badge variant="outline" className="shrink-0 text-xs">
             modo {output.mode}
           </Badge>
         </div>
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Propuesta desde el objetivo
         </span>
         <p className="text-xs italic text-foreground/80">
           &ldquo;{output.objective}&rdquo;
         </p>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           banda {output.distance_band} · horas del bloque {hoursPct >= 0 ? "+" : ""}
           {hoursPct}%
         </span>
@@ -138,16 +138,16 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
       <div className="flex flex-col gap-1.5 px-3">
         {output.proposed.map((w) => (
           <div key={w.week_index} className="flex items-center gap-2">
-            <span className="w-8 shrink-0 font-mono text-[10px] text-muted-foreground">
+            <span className="w-8 shrink-0 font-mono text-xs text-muted-foreground">
               S{w.week_index}
             </span>
             <Badge
               variant="outline"
-              className={cn("shrink-0 text-[10px]", TYPE_CLASS[w.type])}
+              className={cn("shrink-0 text-xs", TYPE_CLASS[w.type])}
             >
               {w.type}
             </Badge>
-            <span className="w-10 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
+            <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
               ×{w.load_factor.toFixed(2)}
             </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
@@ -157,11 +157,11 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
                     {isZoneCode(zone) ? (
                       <ZoneBadge code={zone} size="sm" />
                     ) : (
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {zone}
                       </span>
                     )}
-                    <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       {Math.round(pct)}
                     </span>
                   </span>
@@ -181,7 +181,7 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
 
       {/* Caveats */}
       {output.caveats && output.caveats.length > 0 ? (
-        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <ul className="flex list-none flex-col gap-1">
             {output.caveats.map((c, i) => (
@@ -203,7 +203,7 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
       ) : (
         <div className="flex items-center justify-between gap-2 border-t border-border/60 p-3">
           {!canAccept ? (
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Falta el contexto del plan (periodización/fase/fecha) para poder
               crearlo.
             </span>

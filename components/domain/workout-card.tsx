@@ -36,13 +36,13 @@ export function WorkoutCard({
       {...props}
     >
       <CardContent className="flex flex-col gap-2 p-0">
-        <p className="font-mono text-[13px] leading-snug text-foreground whitespace-pre-wrap break-words">
+        <p className="font-mono text-sm leading-snug text-foreground whitespace-pre-wrap break-words">
           {description}
         </p>
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="font-mono tabular-nums">{target}</span>
           {variationIndex != null ? (
-            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums">
               v{variationIndex}
             </span>
           ) : null}

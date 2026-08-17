@@ -23,7 +23,7 @@ export function ResumenSectionHeading({
   return (
     <h2
       id={id}
-      className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+      className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
     >
       {children}
     </h2>

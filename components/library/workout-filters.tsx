@@ -69,14 +69,14 @@ function DimensionAccordion({
         onClick={() => setOpen((v) => !v)}
         className={cn(
           "flex w-full items-center justify-between px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-muted/40",
-          hasActive && "text-accent",
+          hasActive && "text-primary",
         )}
         aria-expanded={open}
       >
         <span className="flex items-center gap-1.5">
           {DIMENSION_LABELS[dimension] ?? dimension}
           {hasActive ? (
-            <span className="font-mono tabular-nums text-[10px] text-accent">
+            <span className="font-mono tabular-nums text-xs text-primary">
               ({tags.filter((t) => selectedTags.includes(t.code)).length})
             </span>
           ) : null}
@@ -98,7 +98,7 @@ function DimensionAccordion({
                 onClick={() => onToggle(tag.code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                   active
                     ? "border-accent bg-accent text-accent-foreground"
                     : "border-border bg-background text-muted-foreground hover:border-accent/50 hover:text-foreground",
@@ -148,7 +148,7 @@ export function WorkoutFilters({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Filtrar por tags
         </span>
         {selectedTags.length > 0 ? (
@@ -157,7 +157,7 @@ export function WorkoutFilters({
             variant="ghost"
             size="sm"
             onClick={() => onChange([])}
-            className="h-6 gap-1 px-1.5 text-[10px]"
+            className="h-6 gap-1 px-1.5 text-xs"
             aria-label="Limpiar filtros de tags"
           >
             <X className="size-3" aria-hidden="true" />

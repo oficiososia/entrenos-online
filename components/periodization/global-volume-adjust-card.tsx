@@ -142,11 +142,11 @@ export function GlobalVolumeAdjustCard({ output }: { output: GlobalVolumeAdjustO
       <div className="flex flex-col gap-1.5 border-b border-border/60 p-3">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-semibold text-foreground">Ajuste de volumen global</span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {output.weeks_affected} {output.weeks_affected === 1 ? "semana" : "semanas"}
           </span>
         </div>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {output.discipline_code ? (
             <DisciplineBadge
               code={isDisciplineCode(output.discipline_code) ? output.discipline_code : "natacion"}
@@ -180,26 +180,26 @@ export function GlobalVolumeAdjustCard({ output }: { output: GlobalVolumeAdjustO
         {output.proposed.map((micro) => (
           <div key={micro.microcycleId} className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-foreground">Semana {micro.week_start}</span>
+              <span className="text-xs font-semibold text-foreground">Semana {micro.week_start}</span>
               {micro.skipped ? (
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {micro.skipped_reason === "manual_override"
                     ? "edición manual (sin tocar)"
                     : "sin volumen planificado"}
                 </span>
               ) : (
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
                   {fmtSeconds(micro.total_before_s)} → {fmtSeconds(micro.total_after_s)}
                 </span>
               )}
             </div>
             {!micro.skipped
               ? micro.changes.map((change) => (
-                  <div key={change.disciplineCode} className="flex items-center gap-2 text-[11px]">
+                  <div key={change.disciplineCode} className="flex items-center gap-2 text-xs">
                     {isDisciplineCode(change.disciplineCode) ? (
                       <DisciplineBadge code={change.disciplineCode} size="sm" className="shrink-0" />
                     ) : (
-                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
                         {change.disciplineCode}
                       </span>
                     )}
@@ -232,7 +232,7 @@ export function GlobalVolumeAdjustCard({ output }: { output: GlobalVolumeAdjustO
 
       {/* Impacto global */}
       {output.impact ? (
-        <p className="mx-3 font-mono text-[11px] tabular-nums text-muted-foreground">{output.impact}</p>
+        <p className="mx-3 font-mono text-xs tabular-nums text-muted-foreground">{output.impact}</p>
       ) : null}
 
       {/* Rationale */}
@@ -244,7 +244,7 @@ export function GlobalVolumeAdjustCard({ output }: { output: GlobalVolumeAdjustO
 
       {/* Caveats */}
       {output.caveats && output.caveats.length > 0 ? (
-        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <ul className="flex list-none flex-col gap-1">
             {output.caveats.map((c, i) => (

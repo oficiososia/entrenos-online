@@ -56,7 +56,7 @@ export function ZoneBadge({
         "inline-flex items-center justify-center rounded-md font-mono font-semibold tabular-nums",
         ZONE_BG[code],
         ZONE_TEXT[code],
-        isSm ? "h-5 w-7 text-[10px]" : "h-6 w-8 text-xs",
+        isSm ? "h-5 w-7 text-xs" : "h-6 w-8 text-xs",
         className,
       )}
       aria-label={`Zona ${code}`}

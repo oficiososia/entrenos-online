@@ -106,9 +106,9 @@ export function GymCatalogView({ initialExercises }: GymCatalogViewProps) {
       </p>
       {groups.map((group) => (
         <section key={group.pattern} className="flex flex-col gap-2">
-          <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {group.label}{" "}
-            <span className="text-muted-foreground/60">· {group.items.length}</span>
+            <span className="text-muted-foreground">· {group.items.length}</span>
           </h2>
           <ul className="flex flex-col gap-2">
             {group.items.map((ex) =>
@@ -153,7 +153,7 @@ function GymExerciseCard({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto h-6 gap-1 px-1.5 text-[11px]"
+            className="ml-auto h-6 gap-1 px-1.5 text-xs"
             onClick={onEdit}
           >
             <Pencil className="size-3" aria-hidden="true" />
@@ -161,23 +161,23 @@ function GymExerciseCard({
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="outline" className="text-xs">
             {STRENGTH_REGIMEN_LABELS[exercise.regimen]}
           </Badge>
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="outline" className="text-xs">
             {EQUIPMENT_LABEL[exercise.equipment] ?? exercise.equipment}
           </Badge>
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="outline" className="text-xs">
             {PRIORITY_LABEL[exercise.priority] ?? `P${exercise.priority}`}
           </Badge>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {exercise.phases
               .map((p) => STRENGTH_PHASE_LABELS[p as StrengthPhase] ?? p)
               .join(" · ")}
           </span>
         </div>
         {exercise.note ? (
-          <p className="text-[11px] text-muted-foreground">{exercise.note}</p>
+          <p className="text-xs text-muted-foreground">{exercise.note}</p>
         ) : null}
       </div>
     </li>
@@ -245,7 +245,7 @@ function GymExerciseEditor({
   return (
     <li className="flex flex-col gap-3 rounded-md border border-primary/40 bg-primary/5 px-3 py-3">
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-medium text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           {exercise.name}
         </span>
         <Button
@@ -264,7 +264,7 @@ function GymExerciseEditor({
 
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
-          <Label htmlFor={`gym-name-${exercise.id}`} className="text-[11px]">
+          <Label htmlFor={`gym-name-${exercise.id}`} className="text-xs">
             Nombre
           </Label>
           <Input
@@ -276,7 +276,7 @@ function GymExerciseEditor({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <Label id={`gym-regimen-label-${exercise.id}`} className="text-[11px]">
+          <Label id={`gym-regimen-label-${exercise.id}`} className="text-xs">
             Régimen
           </Label>
           <Select value={regimen} onValueChange={(v) => setRegimen(v as StrengthRegimen)}>
@@ -305,7 +305,7 @@ function GymExerciseEditor({
       </div>
 
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`gym-note-${exercise.id}`} className="text-[11px]">
+        <Label htmlFor={`gym-note-${exercise.id}`} className="text-xs">
           Aviso de ejecución (opcional)
         </Label>
         <Textarea
@@ -319,7 +319,7 @@ function GymExerciseEditor({
         />
       </div>
 
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Patrón, material, prioridad y fases son la clasificación doctrinal del catálogo — no se
         editan desde aquí.
       </p>
@@ -328,13 +328,13 @@ function GymExerciseEditor({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 text-[11px]"
+          className="h-7 text-xs"
           onClick={onClose}
           disabled={saving}
         >
           Cancelar
         </Button>
-        <Button size="sm" className="h-7 text-[11px]" onClick={onSave} disabled={saving}>
+        <Button size="sm" className="h-7 text-xs" onClick={onSave} disabled={saving}>
           {saving ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
           ) : (
@@ -459,7 +459,7 @@ function MediaEditor({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 text-[11px]"
+            className="h-7 text-xs"
             onClick={handlePick}
             disabled={pending}
           >
@@ -475,7 +475,7 @@ function MediaEditor({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 text-[11px] text-destructive hover:text-destructive"
+              className="h-7 text-xs text-destructive hover:text-destructive"
               onClick={handleRemove}
               disabled={pending}
             >
@@ -484,7 +484,7 @@ function MediaEditor({
             </Button>
           ) : null}
         </div>
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Foto: JPG/PNG/WEBP/AVIF, máx 5 MB. Vídeo: MP4/WEBM/MOV, máx 80 MB.
         </p>
       </div>

@@ -95,7 +95,7 @@ export function LadderFillDialog({
         </DialogHeader>
 
         {proposal.rationale ? (
-          <p className="rounded-md bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
+          <p className="rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
             {proposal.rationale}
             {/* El texto va en una sola expresión: partido en dos líneas de
                 JSX, el plural salía separado — «3 escalera s de ejemplo». */}
@@ -112,11 +112,12 @@ export function LadderFillDialog({
         <div className="flex max-h-[55vh] flex-col gap-1.5 overflow-y-auto pr-1">
           {steps.map((n) => (
             <div key={n} className="flex items-start gap-2">
-              <div className="flex w-12 shrink-0 flex-col items-center pt-1.5">
-                <span className="text-[11px] font-semibold tabular-nums text-foreground">
+              {/* w-14: «FRACC.» a 12 px no cabía en w-12 y partía en dos líneas. */}
+              <div className="flex w-14 shrink-0 flex-col items-center pt-1.5">
+                <span className="text-xs font-semibold tabular-nums text-foreground">
                   {n}
                 </span>
-                <span className="text-[8px] uppercase tracking-wide text-muted-foreground/70">
+                <span className="text-xs uppercase tracking-wide text-muted-foreground">
                   {n === 1 ? "fracc." : n === maxPeldano ? "cont." : ""}
                 </span>
               </div>
@@ -127,7 +128,7 @@ export function LadderFillDialog({
                 }
                 rows={1}
                 placeholder="(vacío — no se guardará)"
-                className="min-h-9 resize-y font-mono text-[12px] leading-snug"
+                className="min-h-9 resize-y font-mono text-xs leading-snug"
                 aria-label={`Notación peldaño ${n}`}
               />
             </div>

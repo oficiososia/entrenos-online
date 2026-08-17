@@ -126,7 +126,7 @@ export function PlanTemplateSaveDialog({
             />
           </div>
 
-          <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-[11px] text-muted-foreground">
+          <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
             Las horas y los % de zona no viajan en la plantilla: se recalculan para
             cada atleta al aplicarla.
           </p>

@@ -50,7 +50,7 @@ const STATUS_LABEL: Record<PlanStatus, string> = {
 /** Guion largo em-dash reutilizado como "no hay dato" en toda la tabla. */
 function Empty() {
   return (
-    <span className="text-muted-foreground/60" aria-label="Sin dato">
+    <span className="text-muted-foreground" aria-label="Sin dato">
       —
     </span>
   );
@@ -169,7 +169,7 @@ function HoursCell({ hours }: { hours: number | null }) {
 /* -------------------------------------------------------------------------- */
 
 const HEAD_CLS =
-  "h-8 px-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+  "h-8 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground";
 
 interface PeriodizationListTableProps {
   groups: PlanListGroup[];
@@ -239,7 +239,7 @@ export function PeriodizationListTable({ groups }: PeriodizationListTableProps) 
                     >
                       {group.athlete.first_name} {group.athlete.last_name}
                     </Link>
-                    <span className="text-[11px] font-normal text-muted-foreground">
+                    <span className="text-xs font-normal text-muted-foreground">
                       · {group.rows.length} plan
                       {group.rows.length === 1 ? "" : "es"}
                     </span>

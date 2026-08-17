@@ -386,7 +386,7 @@ export function PeriodizationTimeline({
         <div className="flex min-w-0 flex-col gap-4">
           {/* Gantt-like overview */}
           <div className="rounded-md border border-border bg-card p-3">
-            <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Mesociclos
             </p>
             <div className="flex flex-wrap items-stretch gap-1">
@@ -462,13 +462,13 @@ export function PeriodizationTimeline({
                     <span className="text-sm font-semibold text-foreground">
                       {m.phase.name}
                     </span>
-                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       {m.start_date} → {m.end_date}
                     </span>
                     {m.coach_block_mode ? (
                       <Badge
                         variant="secondary"
-                        className="text-[10px] font-normal"
+                        className="text-xs font-normal"
                         title="Modo de bloque (editar en el panel de individualización)"
                       >
                         {BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode] ?? m.coach_block_mode}
@@ -484,7 +484,7 @@ export function PeriodizationTimeline({
                       mesoLabel={`${m.phase.name} · ${m.start_date} → ${m.end_date}`}
                     />
                   </div>
-                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
                     {m.microcycles.length} sem
                   </span>
                 </div>
@@ -538,7 +538,7 @@ export function PeriodizationTimeline({
             >
               <Dumbbell className="size-4 shrink-0" aria-hidden="true" />
               <span
-                className="text-[10px] font-medium uppercase tracking-wider whitespace-nowrap"
+                className="text-xs font-medium uppercase tracking-wider whitespace-nowrap"
                 style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
               >
                 Entrenos disponibles

@@ -338,7 +338,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                className="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
                 disabled={reverting}
                 onClick={onRevert}
               >
@@ -349,7 +349,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           ) : null}
 
           {inverse ? (
-            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
               Periodización inversa activa: desactívala para poder mover los diales.
             </p>
           ) : null}
@@ -359,7 +359,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
             const value = draftDials[name] ?? 0;
             return (
               <div key={name} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-foreground">{meta.label}</span>
                   <span className="font-medium tabular-nums text-muted-foreground">
                     {dialQualitativeLabel(value)}
@@ -380,32 +380,32 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                     className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/40"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{meta.lowLabel}</span>
                   <span>{meta.highLabel}</span>
                 </div>
                 {/* BUG P1.3: `meta.hint` se definía pero nunca se pintaba. */}
-                <p className="text-[10px] leading-snug text-muted-foreground">{meta.hint}</p>
+                <p className="text-xs leading-snug text-muted-foreground">{meta.hint}</p>
               </div>
             );
           })}
 
           {isDirty ? (
             <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
-              <span className="text-[11px] font-medium text-foreground">
+              <span className="text-xs font-medium text-foreground">
                 Previsualización del impacto
               </span>
               {previewLoading ? (
-                <span className="text-[11px] text-muted-foreground">Calculando…</span>
+                <span className="text-xs text-muted-foreground">Calculando…</span>
               ) : preview ? (
                 <>
                   <div className="flex flex-col gap-1">
                     {preview.aggregateDelta.map((d) => (
-                      <div key={d.zone_code} className="flex items-center gap-2 text-[11px]">
+                      <div key={d.zone_code} className="flex items-center gap-2 text-xs">
                         {isZoneCode(d.zone_code) ? (
                           <ZoneBadge code={d.zone_code} size="sm" />
                         ) : (
-                          <span className="font-mono text-[10px]">{d.zone_code}</span>
+                          <span className="font-mono text-xs">{d.zone_code}</span>
                         )}
                         <span className="text-muted-foreground">{d.before}%</span>
                         <span aria-hidden>→</span>
@@ -424,7 +424,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                       </div>
                     ))}
                   </div>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {preview.microcyclesRecomputed} semana(s) recalculadas
                     {preview.microcyclesLocked > 0 ? ` · ${preview.microcyclesLocked} con edición manual (sin tocar)` : ""}
                     {preview.microcyclesWithObjective > 0
@@ -434,10 +434,10 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                 </>
               ) : null}
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" className="h-6 text-[11px]" onClick={onDiscardDraft} disabled={saving}>
+                <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={onDiscardDraft} disabled={saving}>
                   Descartar
                 </Button>
-                <Button size="sm" className="h-6 text-[11px]" onClick={onApply} disabled={saving || previewLoading}>
+                <Button size="sm" className="h-6 text-xs" onClick={onApply} disabled={saving || previewLoading}>
                   Aplicar cambios
                 </Button>
               </div>
@@ -450,11 +450,11 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
       <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-2">
         <div className="flex flex-col">
           <span className="text-xs font-medium text-foreground">Periodización inversa</span>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Desactivado por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
           </span>
           {inversePending != null && inversePending !== inverse ? (
-            <span className="text-[10px] text-amber-600 dark:text-amber-400">
+            <span className="text-xs text-amber-600 dark:text-amber-400">
               Pendiente de confirmar en el chat…
             </span>
           ) : null}
@@ -471,7 +471,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           <Button
             variant="outline"
             size="sm"
-            className="h-6 gap-1 px-1.5 text-[11px]"
+            className="h-6 gap-1 px-1.5 text-xs"
             onClick={() => setObjectiveFormOpen((v) => !v)}
           >
             <Sparkles className="size-3" aria-hidden />
@@ -480,13 +480,13 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
         </div>
 
         {objectives.length === 0 ? (
-          <span className="text-[11px] text-muted-foreground">Sin objetivos activos.</span>
+          <span className="text-xs text-muted-foreground">Sin objetivos activos.</span>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {objectives.map((o) => (
               <li
                 key={o.id}
-                className="flex items-start justify-between gap-2 rounded-md border border-border/60 px-2 py-1.5 text-[11px]"
+                className="flex items-start justify-between gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs"
                 title={o.rationale ?? undefined}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -499,7 +499,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-5 shrink-0 px-1 text-[10px] text-muted-foreground"
+                  className="h-5 shrink-0 px-1 text-xs text-muted-foreground"
                   onClick={() => onRemoveObjective(o.id)}
                 >
                   Quitar
@@ -511,7 +511,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
 
         {objectiveFormOpen ? (
           <div className="flex flex-col gap-2 rounded-md border border-border/60 p-2">
-            <div className="flex items-center gap-2 text-[11px]">
+            <div className="flex items-center gap-2 text-xs">
               <span className="text-muted-foreground">Semanas</span>
               <input
                 type="number"
@@ -523,7 +523,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                     Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
                   )
                 }
-                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
+                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-xs tabular-nums"
               />
               <span aria-hidden>–</span>
               <input
@@ -536,18 +536,18 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                     Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
                   )
                 }
-                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-[11px] tabular-nums"
+                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-xs tabular-nums"
               />
             </div>
 
             {DISCIPLINE_OPTIONS.map((opt) => (
               <div key={opt.code} className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-foreground">{opt.label}</span>
+                <span className="text-xs font-medium text-foreground">{opt.label}</span>
                 <Textarea
                   value={texts[opt.code]}
                   onChange={(e) => setTexts((t) => ({ ...t, [opt.code]: e.target.value }))}
                   placeholder="Deja en blanco para mantener el énfasis base…"
-                  className="min-h-10 text-[11px]"
+                  className="min-h-10 text-xs"
                   maxLength={280}
                 />
                 <div className="flex flex-wrap gap-1">
@@ -555,7 +555,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
                     <button
                       key={chip}
                       type="button"
-                      className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted"
+                      className="rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted"
                       onClick={() => setTexts((t) => ({ ...t, [opt.code]: chip }))}
                     >
                       {chip}
@@ -569,7 +569,7 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 text-[11px]"
+                className="h-6 text-xs"
                 onClick={() => {
                   setTexts({ swim: "", bike: "", run: "" });
                   setObjectiveFormOpen(false);
@@ -577,12 +577,12 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
               >
                 Cancelar
               </Button>
-              <Button size="sm" className="h-6 text-[11px]" onClick={onGenerateObjectiveProposals}>
+              <Button size="sm" className="h-6 text-xs" onClick={onGenerateObjectiveProposals}>
                 Generar propuestas
               </Button>
             </div>
             {objectives.length > 0 ? (
-              <Badge variant="secondary" className="w-fit text-[10px] font-normal">
+              <Badge variant="secondary" className="w-fit text-xs font-normal">
                 Nuevo objetivo sustituye al activo si se solapa
               </Badge>
             ) : null}

@@ -42,14 +42,14 @@ export function CatalogReadErrorBanner({
         <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
         {titulo ?? "No se pudo leer el catálogo"}
       </div>
-      <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
+      <p className="text-sm leading-snug text-red-800/90 dark:text-red-200/90">
         Ha fallado la lectura (suele ser un timeout transitorio por carga
         alta). Si lo ves vacío, <strong>no significa que no tenga
         contenido</strong> — no se pudo confirmar. No lo interpretes como
         &ldquo;sin bloques&rdquo; hasta reintentar.
       </p>
       {queFallo && queFallo.length > 0 ? (
-        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-red-800/90 dark:text-red-200/90">
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-snug text-red-800/90 dark:text-red-200/90">
           {queFallo.map((q) => (
             <li key={q}>{q}</li>
           ))}

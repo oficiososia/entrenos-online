@@ -45,7 +45,7 @@ export function MesocycleRefineCard({
             />
             <CardTitle className="text-sm">Refinamiento IA</CardTitle>
           </div>
-          <Badge variant="secondary" className="shrink-0 text-[10px]">
+          <Badge variant="secondary" className="shrink-0 text-xs">
             Sugerido por IA
           </Badge>
         </div>
@@ -75,13 +75,13 @@ export function MesocycleRefineCard({
                   {m.weeks} sem
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-muted-foreground tabular-nums shrink-0">
+              <span className="text-xs font-mono text-muted-foreground tabular-nums shrink-0">
                 {m.start_date} — {m.end_date}
               </span>
 
               {/* Hover tooltip with rationale */}
               {hoveredIdx === idx && m.rationale && (
-                <div className="absolute bottom-full left-3 z-10 mb-1 rounded-md border border-border bg-popover px-2 py-1 shadow-md text-[11px] text-popover-foreground max-w-[280px] leading-relaxed pointer-events-none">
+                <div className="absolute bottom-full left-3 z-10 mb-1 rounded-md border border-border bg-popover px-2 py-1 shadow-md text-xs text-popover-foreground max-w-[280px] leading-relaxed pointer-events-none">
                   {m.rationale}
                 </div>
               )}

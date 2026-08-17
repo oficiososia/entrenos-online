@@ -43,7 +43,7 @@ function DeviationCell({
 
   if (value == null) {
     return (
-      <td className="border-r border-b border-border px-2 py-1.5 text-center font-mono text-[12px] tabular-nums text-muted-foreground/50">
+      <td className="border-r border-b border-border px-2 py-1.5 text-center font-mono text-xs tabular-nums text-muted-foreground">
         ·
       </td>
     );
@@ -56,7 +56,7 @@ function DeviationCell({
           render={
             <button
               type="button"
-              className="w-full rounded font-mono text-[12px] tabular-nums hover:underline"
+              className="w-full rounded font-mono text-xs tabular-nums hover:underline"
             >
               {format(value)}
             </button>
@@ -69,7 +69,7 @@ function DeviationCell({
 }
 
 const HEADER_CLS =
-  "border-r border-b border-border bg-muted/40 px-2 py-1.5 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+  "border-r border-b border-border bg-muted/40 px-2 py-1.5 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground";
 
 export function PeriodizationCompareTable({ data }: { data: CompareTableResult }) {
   if (data.rows.length === 0) {
@@ -117,7 +117,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                     {row.athlete_name}
                   </Link>
                 </td>
-                <td className="border-r border-b border-border px-2 py-1.5 text-center text-[11px] text-muted-foreground">
+                <td className="border-r border-b border-border px-2 py-1.5 text-center text-xs text-muted-foreground">
                   {row.limiter ?? "—"}
                 </td>
                 <DeviationCell
@@ -133,7 +133,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                   groupAverage={data.group_averages.emphasis_z2_build_pct}
                   format={(v) => `${v.toFixed(0)}%`}
                   rationale={(v, avg) =>
-                    `${v.toFixed(0)}% del tiempo en Z2 durante build (media del grupo ${avg != null ? `${avg.toFixed(0)}%` : "—"}). Refleja la plantilla de metodología + fase, modulada por diales/objetivos si el coach los usó.`
+                    `${v.toFixed(0)}% del tiempo en Z2 durante build (media del grupo ${avg != null ? `${avg.toFixed(0)}%` : "—"}).`
                   }
                 />
                 <DeviationCell
@@ -157,7 +157,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                   groupAverage={data.group_averages.horas_run_avg}
                   format={(v) => v.toFixed(1)}
                   rationale={(v, avg) =>
-                    `${v.toFixed(1)}h/sem carrera (media ${avg != null ? avg.toFixed(1) : "—"}h).${row.limiter?.startsWith("carrera") ? " Carrera es el limitador declarado: el motor sesga volumen hacia esta disciplina (D-A)." : ""}`
+                    `${v.toFixed(1)}h/sem carrera (media ${avg != null ? avg.toFixed(1) : "—"}h).${row.limiter?.startsWith("carrera") ? " Carrera es el limitador, así que se le da más volumen." : ""}`
                   }
                 />
                 <DeviationCell

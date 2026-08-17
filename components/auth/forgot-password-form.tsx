@@ -36,7 +36,7 @@ export function ForgotPasswordForm() {
   if (state.status === "sent") {
     return (
       <div className="flex flex-col items-center gap-3 text-center">
-        <CheckCircle2 className="size-8 text-accent" aria-hidden="true" />
+        <CheckCircle2 className="size-8 text-primary" aria-hidden="true" />
         <p className="text-sm text-foreground">
           Si existe una cuenta con ese email, te hemos enviado un enlace para
           restablecer la contraseña. Revisa tu bandeja de entrada.
@@ -90,7 +90,7 @@ export function ForgotPasswordForm() {
       </Button>
 
       <p className="text-center text-xs text-muted-foreground">
-        <Link href="/login" className="hover:text-accent hover:underline">
+        <Link href="/login" className="hover:text-primary hover:underline">
           Volver al inicio de sesión
         </Link>
       </p>

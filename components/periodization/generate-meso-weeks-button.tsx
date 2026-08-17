@@ -392,7 +392,7 @@ export function GenerateMesoWeeksButton({
       size="sm"
       disabled={triggerDisabled}
       title={tooltipText}
-      className="h-6 gap-1 px-1.5 text-[10px]"
+      className="h-6 gap-1 px-1.5 text-xs"
       aria-label="Generar semanas del mesociclo con IA"
     >
       <Sparkles className="size-3" aria-hidden />
@@ -443,7 +443,7 @@ export function GenerateMesoWeeksButton({
                 {row.assignmentsCount === 1 ? "" : "es"}
               </span>
               {row.isFull ? (
-                <Badge variant="secondary" className="text-[10px] font-normal">
+                <Badge variant="secondary" className="text-xs font-normal">
                   Llena
                 </Badge>
               ) : null}
@@ -476,7 +476,7 @@ export function GenerateMesoWeeksButton({
           ))}
         </div>
 
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {retrying
             ? "Reintentando las semanas fallidas…"
             : running

@@ -100,7 +100,7 @@ export function MainBlockPostCreate({
           {isZoneCode(info.zoneCode) ? <ZoneBadge code={info.zoneCode} size="sm" /> : null}
           <LevelBadge n={info.levelN} size="sm" />
           {info.blockIds.length > 1 ? (
-            <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+            <span className="text-xs text-emerald-700 dark:text-emerald-400">
               + {otherBlockIds.length} nivel{otherBlockIds.length !== 1 ? "es" : ""} más
             </span>
           ) : null}
@@ -118,7 +118,7 @@ export function MainBlockPostCreate({
               <Link
                 key={id}
                 href={`/library/blocks/${id}`}
-                className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+                className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
               >
                 Ver bloque #{id}
               </Link>
@@ -272,7 +272,7 @@ function QuickCreatePiece({
         placeholder={kind === "warmup" ? "Ej: 10' suave + drills" : "Ej: 10' suave + estiramientos"}
       />
       <div className="flex items-center gap-2">
-        <Label htmlFor={`quick-${kind}-duration`} className="text-[10px] text-muted-foreground">
+        <Label htmlFor={`quick-${kind}-duration`} className="text-xs text-muted-foreground">
           Duración (min, opcional)
         </Label>
         <Input

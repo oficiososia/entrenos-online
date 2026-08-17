@@ -312,12 +312,12 @@ export function CellLevelsScreen({
             ) : (
               <span className="italic">Sin nombre</span>
             )}
-            <span className="mx-2 text-muted-foreground/40">·</span>
+            <span className="mx-2 text-muted-foreground">·</span>
             <span className="tabular-nums">{filledCount}/10</span> niveles con
             contenido
             {planos > 0 ? (
               <>
-                <span className="mx-2 text-muted-foreground/40">·</span>
+                <span className="mx-2 text-muted-foreground">·</span>
                 <span
                   className={cn(
                     "rounded px-1.5 py-0.5 text-xs",
@@ -388,7 +388,8 @@ function ModeSwitcher({
 }) {
   return (
     <div className="shrink-0">
-      <p className="mb-1 text-xs text-muted-foreground">Cuánto enseño de cada nivel</p>
+      {/* La app le habla de TÚ: «enseño» ponía a la pantalla a hablar de sí misma. */}
+      <p className="mb-1 text-xs text-muted-foreground">Cuánto ves de cada nivel</p>
       <div
         role="radiogroup"
         aria-label="Detalle de la progresión"
@@ -453,7 +454,7 @@ function LevelRow(props: LevelRowProps) {
     return (
       <li className="flex items-center gap-4 px-4 py-3">
         <LevelBadge n={n} size="sm" className="shrink-0 opacity-40" />
-        <span className="text-sm text-muted-foreground/70">Vacío</span>
+        <span className="text-sm text-muted-foreground">Vacío</span>
         <button
           type="button"
           onClick={props.onStartEdit}
@@ -515,12 +516,12 @@ function LevelRow(props: LevelRowProps) {
         {esHueco ? (
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span
-              className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-tight text-muted-foreground"
+              className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium leading-tight text-muted-foreground"
               title={EXPLICACION_HUECO}
             >
               {ETIQUETA_HUECO}
             </span>
-            <p className="truncate font-mono text-sm text-muted-foreground/60">
+            <p className="truncate font-mono text-sm text-muted-foreground">
               {steps[0]}
             </p>
           </div>
@@ -549,14 +550,14 @@ function LevelRow(props: LevelRowProps) {
               </span>
             ) : null}
             {colgadas > 0 ? (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground">
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs leading-tight text-muted-foreground">
                 {colgadas} alternativas
               </span>
             ) : null}
             {row.level_locked ? (
               <span
                 title="Editado a mano: la propagación desde N10 no lo pisa."
-                className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground"
+                className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs leading-tight text-muted-foreground"
               >
                 <Lock className="size-3" aria-hidden />
                 bloqueado
@@ -677,7 +678,7 @@ function TalkAboutControl({
       <DropdownMenuContent align="end" className="w-64">
         {peldanos.map((p) => (
           <DropdownMenuItem key={p.id} onClick={() => onTalkAbout(p.id)}>
-            <span className="mr-1.5 shrink-0 font-mono text-[10px] text-muted-foreground">
+            <span className="mr-1.5 shrink-0 font-mono text-xs text-muted-foreground">
               P{p.idx}
             </span>
             <span className="truncate font-mono text-xs">{p.text || "—"}</span>
@@ -714,7 +715,7 @@ function LevelEditor({
           {row ? `Editando N${n}` : `Creando N${n}`}
         </span>
         {esCanonico ? (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs leading-tight text-muted-foreground">
             canónico · al guardar propaga hacia abajo
           </span>
         ) : null}
@@ -780,7 +781,7 @@ function LevelEditor({
             Vaciar
           </Button>
         ) : null}
-        <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+        <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
           <CornerDownLeft className="size-3" aria-hidden />
           Enter guarda y baja
         </span>

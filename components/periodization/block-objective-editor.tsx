@@ -113,12 +113,12 @@ const QUALITY_BAND_SHORT: Record<QualityBand, string> = {
  * controles de énfasis/banda por disciplina (mejora 3, jerarquía por
  * importancia). Tinte primary para diferenciarlo de ANNOTATION_TAG_CLASS. */
 const MOVES_FOTO_TAG_CLASS =
-  "rounded-full bg-primary/10 px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-primary/80";
+  "rounded-full bg-primary/10 px-1.5 py-px text-xs font-medium normal-case tracking-normal text-primary/80";
 
 /** Tag "esto NO mueve la foto, solo queda anotado" — junto a cada "+ Añadir
  * nota". Gris neutro a propósito, para no competir con MOVES_FOTO_TAG_CLASS. */
 const ANNOTATION_TAG_CLASS =
-  "rounded-full bg-muted px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-muted-foreground/70";
+  "rounded-full bg-muted px-1.5 py-px text-xs font-medium normal-case tracking-normal text-muted-foreground";
 
 function formatShort(iso: string): string {
   const [, m, d] = iso.split("-");
@@ -468,7 +468,7 @@ export function BlockObjectiveEditor({
                   aria-hidden="true"
                 />
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                  <span className="text-xs font-mono tabular-nums text-muted-foreground">
                     Bloque {idx + 1}
                   </span>
                   <span
@@ -492,7 +492,7 @@ export function BlockObjectiveEditor({
 
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   {isDirty ? (
-                    <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                    <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                       Sin guardar
                     </span>
                   ) : null}
@@ -502,11 +502,11 @@ export function BlockObjectiveEditor({
                       desentonar con el resto de píldoras YA establecidas en
                       esta misma tarjeta, p.ej. "Sin guardar"). */}
                   {isTouched ? (
-                    <span className="rounded-full border border-primary/40 bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                    <span className="rounded-full border border-primary/40 bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
                       Ajustado por ti
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       <span aria-hidden="true">✦</span> Propuesta del plan
                     </span>
                   )}
@@ -522,12 +522,12 @@ export function BlockObjectiveEditor({
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         1 · Todo el bloque
                       </span>
                       <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
                     </div>
-                    <span className="text-[10px] leading-snug text-muted-foreground">
+                    <span className="text-xs leading-snug text-muted-foreground">
                       Su carácter y el punto débil que refuerza.
                     </span>
                   </div>
@@ -649,10 +649,10 @@ function DisciplineIntentFields({
           selección única y responde a otra pregunta (ver la cabecera de
           mesocycle-mode-panel.tsx). */}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           2 · Cada disciplina
         </span>
-        <span className="text-[11px] font-medium text-foreground">
+        <span className="text-xs font-medium text-foreground">
           ¿Qué disciplinas trabajan en este bloque?
         </span>
       </div>
@@ -668,7 +668,7 @@ function DisciplineIntentFields({
               onClick={() => toggle(code)}
               aria-pressed={active}
               className={cn(
-                "cursor-pointer rounded-full border px-3 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                 active
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -691,18 +691,18 @@ function DisciplineIntentFields({
             className="grid min-w-[430px] grid-cols-[minmax(5.5rem,max-content)_max-content_minmax(8.5rem,13rem)_max-content_max-content] items-center gap-x-3 gap-y-1.5"
           >
             {/* Cabeceras de columna — UNA vez, con la semántica de siempre. */}
-            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Disciplina
             </span>
-            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Énfasis de calidad
               <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
             </span>
-            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Tipo de calidad
               <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
             </span>
-            <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Nota
               <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
             </span>
@@ -720,7 +720,7 @@ function DisciplineIntentFields({
                     {row.disciplineCode !== "gimnasio" ? (
                       <DisciplineBadge code={row.disciplineCode} size="sm" />
                     ) : (
-                      <span className="text-[11px] font-semibold text-foreground">{meta.label}</span>
+                      <span className="text-xs font-semibold text-foreground">{meta.label}</span>
                     )}
                   </span>
 
@@ -742,7 +742,7 @@ function DisciplineIntentFields({
                         aria-label={`${meta.label}: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
                         title={QUALITY_EMPHASIS_LABELS[step.value]}
                         className={cn(
-                          "h-6 w-8 cursor-pointer font-mono text-[11px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                          "h-6 w-8 cursor-pointer font-mono text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                           i > 0 && "border-l border-border/60",
                           row.qualityEmphasis === step.value
                             ? "bg-primary/10 font-semibold text-primary"
@@ -796,7 +796,7 @@ function DisciplineIntentFields({
                     </Select>
                   ) : (
                     <span
-                      className="text-center text-xs text-muted-foreground/60"
+                      className="text-center text-xs text-muted-foreground"
                       title="La fuerza no vive en la rejilla de zonas: su dosis son series × reps × %1RM."
                     >
                       —
@@ -816,7 +816,7 @@ function DisciplineIntentFields({
                         "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
                         hasNote
                           ? "text-primary hover:bg-primary/10"
-                          : "text-muted-foreground/60 hover:bg-muted hover:text-foreground",
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       <NotebookPen className="size-3.5" aria-hidden="true" />
@@ -829,7 +829,7 @@ function DisciplineIntentFields({
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-72 p-2.5">
                       <div className="flex flex-col gap-1.5">
-                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                           Nota de intención — {meta.label}
                           <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
                         </span>
@@ -844,7 +844,7 @@ function DisciplineIntentFields({
                           aria-label={`Nota de intención — ${meta.label}`}
                           className="min-h-16 text-sm"
                         />
-                        <span className="text-[10px] leading-snug text-muted-foreground">
+                        <span className="text-xs leading-snug text-muted-foreground">
                           No mueve la foto: queda anotada para ti y para el copiloto.
                         </span>
                       </div>
@@ -857,7 +857,7 @@ function DisciplineIntentFields({
                     onClick={() =>
                       onChange(value.filter((r) => r.disciplineCode !== row.disciplineCode))
                     }
-                    className="cursor-pointer rounded-sm text-[10px] text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="cursor-pointer rounded-sm text-xs text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Quitar
                   </button>

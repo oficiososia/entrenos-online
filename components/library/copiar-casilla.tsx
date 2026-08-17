@@ -58,10 +58,7 @@ import { cn } from "@/lib/utils";
  * hacer al pegar.
  */
 export const AVISO_SIN_DESCANSO_ENTERO =
-  "la rejilla escribe la FORMA (tantas repeticiones por pieza), no la recuperación: entre repetición y " +
-  "repetición no hay descanso escrito. Copiada tal cual, esa casilla llega a TrainingPeaks o a " +
-  "intervals.icu como un único bloque continuo en la zona, que no se puede hacer del tirón. Se te avisa " +
-  "y se te deja copiar: el descanso lo pones tú en el destino.";
+  "La rejilla no escribe la recuperación: el descanso lo pones tú en el destino.";
 
 type Via = "trainingpeaks" | "icu";
 
@@ -143,7 +140,7 @@ export function CopiarCasilla({
     return (
       <span
         className={cn(
-          "text-[10px] leading-snug text-amber-700 dark:text-amber-500",
+          "text-xs leading-snug text-amber-700 dark:text-amber-500",
           className,
         )}
       >
@@ -172,7 +169,7 @@ export function CopiarCasilla({
     >
       {aviso ? (
         <span
-          className="cursor-help text-[10px] leading-none text-amber-700 dark:text-amber-500"
+          className="cursor-help text-xs leading-none text-amber-700 dark:text-amber-500"
           title={`${aviso}. ${AVISO_SIN_DESCANSO_ENTERO}`}
           aria-label={aviso}
         >
@@ -228,7 +225,7 @@ function BotonDeVia({
       size="xs"
       // La casilla escribe en 10px: el `xs` de la casa (h-6, text-xs) encima de
       // ella se lee como otro plano. Se ajusta la densidad, no el componente.
-      className="h-5 px-1 text-[10px] font-normal text-muted-foreground hover:text-foreground"
+      className="h-5 px-1 text-xs font-normal text-muted-foreground hover:text-foreground"
       onClick={() => onCopiar(via, texto)}
       disabled={!hayTexto}
       title={

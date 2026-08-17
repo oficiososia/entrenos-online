@@ -98,24 +98,24 @@ export function AssignmentWarmupCooldownOverride({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Calentamiento y vuelta a la calma
       </h3>
 
       {/* Warmup */}
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
           <Flame className="size-3" aria-hidden="true" />
           <span>Calentamiento</span>
           {resolved.warmup_source === "block_default" && (
-            <span className="ml-auto rounded bg-muted px-1 py-0.5 text-[10px]">herencia bloque</span>
+            <span className="ml-auto rounded bg-muted px-1 py-0.5 text-xs">herencia bloque</span>
           )}
           {resolved.warmup_source === "override" && (
-            <span className="ml-auto rounded bg-accent/20 px-1 py-0.5 text-[10px] text-accent">override</span>
+            <span className="ml-auto rounded bg-accent/20 px-1 py-0.5 text-xs text-primary">override</span>
           )}
         </div>
         {warmupOptions.length === 0 ? (
-          <p className="text-[11px] italic text-muted-foreground">
+          <p className="text-xs italic text-muted-foreground">
             Sin calentamientos en el catálogo.
           </p>
         ) : (
@@ -158,7 +158,7 @@ export function AssignmentWarmupCooldownOverride({
                   <SelectItem key={o.id} value={o.id}>
                     {o.name}
                     {o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
                       </span>
                     ) : null}
@@ -186,18 +186,18 @@ export function AssignmentWarmupCooldownOverride({
 
       {/* Cooldown */}
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
           <Snowflake className="size-3" aria-hidden="true" />
           <span>Vuelta a la calma</span>
           {resolved.cooldown_source === "block_default" && (
-            <span className="ml-auto rounded bg-muted px-1 py-0.5 text-[10px]">herencia bloque</span>
+            <span className="ml-auto rounded bg-muted px-1 py-0.5 text-xs">herencia bloque</span>
           )}
           {resolved.cooldown_source === "override" && (
-            <span className="ml-auto rounded bg-accent/20 px-1 py-0.5 text-[10px] text-accent">override</span>
+            <span className="ml-auto rounded bg-accent/20 px-1 py-0.5 text-xs text-primary">override</span>
           )}
         </div>
         {cooldownOptions.length === 0 ? (
-          <p className="text-[11px] italic text-muted-foreground">
+          <p className="text-xs italic text-muted-foreground">
             Sin vueltas a la calma en el catálogo.
           </p>
         ) : (
@@ -240,7 +240,7 @@ export function AssignmentWarmupCooldownOverride({
                   <SelectItem key={o.id} value={o.id}>
                     {o.name}
                     {o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
                       </span>
                     ) : null}

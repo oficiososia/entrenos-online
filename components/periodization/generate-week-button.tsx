@@ -198,7 +198,7 @@ export function GenerateWeekButton({
       size="sm"
       disabled={disabled}
       onClick={handleClick}
-      className={compact ? "h-6 gap-1 px-1.5 text-[10px]" : "gap-1.5"}
+      className={compact ? "h-6 gap-1 px-1.5 text-xs" : "gap-1.5"}
       aria-label="Generar semana con IA"
     >
       {loading ? (

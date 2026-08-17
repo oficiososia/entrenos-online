@@ -128,7 +128,7 @@ export function DuplicateWeekDialog({
             variant="outline"
             size="sm"
             disabled={sourceAssignmentsCount === 0}
-            className="h-6 gap-1 px-1.5 text-[10px]"
+            className="h-6 gap-1 px-1.5 text-xs"
             aria-label="Duplicar semana"
             title={
               sourceAssignmentsCount === 0
@@ -186,14 +186,14 @@ export function DuplicateWeekDialog({
               <span className="text-xs font-medium text-foreground">
                 Reemplazar entrenos existentes del destino
               </span>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Desactivado: añade sin tocar lo que ya haya esa semana.
               </span>
             </div>
             <Switch checked={replace} onCheckedChange={setReplace} size="sm" disabled={pending} />
           </div>
 
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Se copiarán {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"}.
           </p>
         </div>

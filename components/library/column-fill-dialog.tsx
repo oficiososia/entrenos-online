@@ -93,7 +93,7 @@ export function ColumnFillDialog({
         </DialogHeader>
 
         {proposal.rationale ? (
-          <p className="rounded-md bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
+          <p className="rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
             {proposal.rationale}
             {/* El texto va en una sola expresión: partido en dos líneas de
                 JSX, el plural salía separado — «3 columna s de ejemplo». */}
@@ -120,7 +120,7 @@ export function ColumnFillDialog({
                 }
                 rows={1}
                 placeholder="(vacío — no se guardará)"
-                className="min-h-9 resize-y font-mono text-[12px] leading-snug"
+                className="min-h-9 resize-y font-mono text-xs leading-snug"
                 aria-label={`Notación nivel N${n}`}
               />
             </div>
@@ -131,7 +131,7 @@ export function ColumnFillDialog({
             <div className="w-9 shrink-0 pt-1.5">
               <LevelBadge n={10} size="sm" />
             </div>
-            <p className="flex-1 rounded-md border border-dashed bg-muted/40 px-2 py-1.5 font-mono text-[12px] leading-snug text-muted-foreground">
+            <p className="flex-1 rounded-md border border-dashed bg-muted/40 px-2 py-1.5 font-mono text-xs leading-snug text-muted-foreground">
               {proposal.maxText}
               <span className="ml-1 not-italic opacity-70">(tu máximo)</span>
             </p>

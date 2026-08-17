@@ -279,7 +279,7 @@ export function EditorCasilla({
           <>
             {sustituye ? (
               <div className="rounded-md border bg-muted/30 px-2.5 py-2">
-                <p className="text-[11px] text-muted-foreground">Ahora aquí pone</p>
+                <p className="text-xs text-muted-foreground">Ahora aquí pone</p>
                 <code className="mt-0.5 block break-words font-mono text-xs leading-snug text-foreground">
                   {sustituye}
                 </code>
@@ -327,7 +327,7 @@ function esElNivelDelEntrenador(medida: EstadoMedida, nivel: number): boolean {
 function QuePasaAlGuardar({ medida, nivel }: { medida: EstadoMedida; nivel: number }) {
   if (medida.fase === "midiendo") {
     return (
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" aria-live="polite">
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
         <Loader2 className="size-3 animate-spin" aria-hidden />
         Mirando a qué afecta…
       </p>
@@ -336,7 +336,7 @@ function QuePasaAlGuardar({ medida, nivel }: { medida: EstadoMedida; nivel: numb
 
   if (medida.fase === "fallo") {
     return (
-      <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-500">
+      <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-500">
         {medida.mensaje}
       </p>
     );
@@ -346,7 +346,7 @@ function QuePasaAlGuardar({ medida, nivel }: { medida: EstadoMedida; nivel: numb
 
   if (!impacto.puedesEscribir) {
     return (
-      <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-500">
+      <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-500">
         {impacto.motivo ?? "Aquí no se puede escribir."}
       </p>
     );
@@ -401,10 +401,10 @@ function QuePasaAlGuardar({ medida, nivel }: { medida: EstadoMedida; nivel: numb
 
   return (
     <div className="rounded-md border bg-muted/20 px-2.5 py-2">
-      <p className="text-[11px] font-medium text-foreground">Al guardar</p>
+      <p className="text-xs font-medium text-foreground">Al guardar</p>
       <ul className="mt-0.5 space-y-0.5">
         {lineas.map((l) => (
-          <li key={l} className="text-[11px] leading-snug text-muted-foreground">
+          <li key={l} className="text-xs leading-snug text-muted-foreground">
             {l}
           </li>
         ))}
@@ -444,11 +444,11 @@ function YaGuardado({
   return (
     <>
       <div className="rounded-md border bg-muted/20 px-2.5 py-2">
-        <p className="text-[11px] font-medium text-foreground">
+        <p className="text-xs font-medium text-foreground">
           Guardado en N{nivel}, pero no ha bajado a los demás niveles.
         </p>
         {mensajeBloqueo ? (
-          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{mensajeBloqueo}</p>
+          <p className="mt-1 text-xs leading-snug text-muted-foreground">{mensajeBloqueo}</p>
         ) : null}
       </div>
       <DialogFooter>

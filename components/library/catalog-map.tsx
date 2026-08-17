@@ -66,7 +66,7 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
             {coverage.coordsFilled}/{coverage.coordsTotal}
           </span>{" "}
           coordenadas
-          <span className="mx-2 text-muted-foreground/40">·</span>
+          <span className="mx-2 text-muted-foreground">·</span>
           <span className="font-medium text-foreground">
             {coverage.levelsFilled}/{coverage.levelsTotal}
           </span>{" "}
@@ -179,12 +179,12 @@ function MapCell({ cell, disc }: { cell: CatalogMapCell; disc: LadderDisc }) {
         title={`Vacía — ${cell.zone} ${cell.objective.name}. Abrir para crearla.`}
         className={cn(
           "flex h-full min-h-[3.5rem] items-center justify-center gap-1 p-3",
-          "text-muted-foreground/40 transition-colors hover:bg-muted/40 hover:text-foreground",
+          "text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground",
           "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
       >
         <Plus className="size-3.5" aria-hidden />
-        <span className="text-[11px]">
+        <span className="text-xs">
           Vacía
           <span className="sr-only">
             {" "}
@@ -261,7 +261,7 @@ function LevelDots({ cell, missing }: { cell: CatalogMapCell; missing: string })
       <span
         aria-hidden
         className={cn(
-          "text-[11px] tabular-nums",
+          "text-xs tabular-nums",
           cell.filledCount === SCAFFOLD_LEVELS.length
             ? "text-muted-foreground"
             : "font-medium text-foreground",
@@ -370,12 +370,12 @@ function CellFlags({ cell }: { cell: CatalogMapCell }) {
   if (flags.length === 0) return null;
 
   return (
-    <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-[10px] leading-tight">
+    <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs leading-tight">
       {flags.flatMap((flag, i) => [
         i > 0 ? (
           <span
             key={`${flag.key}-sep`}
-            className="text-muted-foreground/30"
+            className="text-muted-foreground"
             aria-hidden="true"
           >
             ·

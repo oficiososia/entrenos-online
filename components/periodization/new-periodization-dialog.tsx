@@ -546,7 +546,7 @@ export function NewPeriodizationDialog({
         >
           <TabsList className="w-full">
             <TabsTrigger value="basics" className="flex-1 gap-2">
-              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-xs font-semibold tabular-nums">
                 1
               </span>
               Básicos
@@ -556,7 +556,7 @@ export function NewPeriodizationDialog({
               disabled={!canAdvanceFromBasics()}
               className="flex-1 gap-2"
             >
-              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-xs font-semibold tabular-nums">
                 2
               </span>
               Mesociclos
@@ -566,7 +566,7 @@ export function NewPeriodizationDialog({
               disabled={!canAdvanceFromBasics() || !canAdvanceFromMesos()}
               className="flex-1 gap-2"
             >
-              <span className="flex size-5 items-center justify-center rounded-full border border-current text-[11px] font-semibold tabular-nums">
+              <span className="flex size-5 items-center justify-center rounded-full border border-current text-xs font-semibold tabular-nums">
                 3
               </span>
               Revisión
@@ -913,7 +913,7 @@ export function NewPeriodizationDialog({
                     className="grid grid-cols-1 items-end gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                   >
                     <div className="flex min-w-0 flex-col gap-1">
-                      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                         Fase
                       </Label>
                       <Select
@@ -937,7 +937,7 @@ export function NewPeriodizationDialog({
                       </Select>
                     </div>
                     <div className="flex min-w-0 flex-col gap-1">
-                      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                         Inicio
                       </Label>
                       <Input
@@ -949,7 +949,7 @@ export function NewPeriodizationDialog({
                       />
                     </div>
                     <div className="flex min-w-0 flex-col gap-1">
-                      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                         Fin
                       </Label>
                       <Input
@@ -962,7 +962,7 @@ export function NewPeriodizationDialog({
                     </div>
                     <div className="flex items-center justify-end gap-1.5">
                       <span
-                        className="whitespace-nowrap text-[11px] font-medium tabular-nums text-muted-foreground"
+                        className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground"
                         title="Duración del mesociclo"
                       >
                         {(() => {

@@ -94,7 +94,7 @@ export function WarmupChecksList({
   if (comprobaciones.length === 0) {
     // Ni una comprobación es un dato, no un vacío: se dice.
     return (
-      <p className={cn("text-[11px] italic text-muted-foreground", className)}>
+      <p className={cn("text-xs italic text-muted-foreground", className)}>
         No se ha ejecutado ninguna comprobación sobre esto.
       </p>
     );
@@ -103,7 +103,7 @@ export function WarmupChecksList({
   return (
     <div className={className}>
       {titulo ? (
-        <p className="mb-1 text-[11px] font-medium text-muted-foreground">{titulo}</p>
+        <p className="mb-1 text-xs font-medium text-muted-foreground">{titulo}</p>
       ) : null}
       <ul className="space-y-1">
         {comprobaciones.map((c) => {
@@ -122,13 +122,13 @@ export function WarmupChecksList({
             >
               <Icono className={cn("mt-0.5 size-3 shrink-0", clase)} aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] leading-snug">
+                <p className="text-xs leading-snug">
                   <span className={cn("font-medium", clase)}>{c.titulo}</span>
                   {/* La dureza se DICE. Es lo que separa "no me gusta" de "no
                       puede ser", y es la diferencia entre avisar y bloquear. */}
                   {c.dura ? (
                     <span
-                      className="ml-1.5 rounded bg-muted px-1 py-px text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
+                      className="ml-1.5 rounded bg-muted px-1 py-px text-xs font-medium uppercase tracking-wide text-muted-foreground"
                       title="Regla INNEGOCIABLE de su doctrina: si falla, no se guarda."
                     >
                       innegociable
@@ -137,7 +137,7 @@ export function WarmupChecksList({
                   <span className="sr-only"> — {etiqueta}</span>
                 </p>
                 {/* El detalle lleva el NÚMERO medido y la procedencia. Entero. */}
-                <p className="text-[10px] leading-relaxed text-muted-foreground">{c.detalle}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">{c.detalle}</p>
               </div>
             </li>
           );
@@ -174,7 +174,7 @@ export function WarmupAvisos({
       {avisos.map((a, i) => (
         <li
           key={i}
-          className="flex items-start gap-1.5 text-[10px] leading-relaxed text-amber-700 dark:text-amber-500"
+          className="flex items-start gap-1.5 text-xs leading-relaxed text-amber-700 dark:text-amber-500"
         >
           <AlertTriangle className="mt-0.5 size-2.5 shrink-0" aria-hidden />
           <span>{a}</span>

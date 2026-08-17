@@ -18,7 +18,7 @@ export default async function AuthLayout({
       <SanitizeUrlEffect />
       <header className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-2 text-foreground">
-          <Dumbbell className="size-5 text-accent" aria-hidden />
+          <Dumbbell className="size-5 text-primary" aria-hidden />
           <span className="font-semibold tracking-tight">
             Entrenos Online
           </span>

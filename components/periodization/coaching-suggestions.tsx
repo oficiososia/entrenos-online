@@ -51,7 +51,7 @@ export function CoachingSuggestionsPanel({
         >
           Sugerencias de entrenamiento
         </h2>
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
           {total > 0 ? `${total} avisos` : "sin avisos"}
         </span>
       </div>
@@ -67,10 +67,10 @@ export function CoachingSuggestionsPanel({
           {microcycles.map((mc) => (
             <li key={mc.microcycleId} className="flex flex-col gap-1.5">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Semana del {formatShortDate(mc.weekStart)}
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
                   {mc.phaseName}
                 </span>
               </div>
@@ -107,7 +107,7 @@ const SEVERITY: Record<SuggestionSeverity, SeverityStyle> = {
   },
   warn: {
     icon: TriangleAlert,
-    iconClass: "text-accent",
+    iconClass: "text-primary",
     label: "Advertencia",
   },
   alert: {
@@ -133,7 +133,7 @@ function SuggestionRow({ suggestion }: { suggestion: CoachingSuggestion }) {
           {suggestion.title}
         </p>
         <p className="text-xs text-muted-foreground">{suggestion.detail}</p>
-        <p className="text-[10px] italic text-muted-foreground/80">
+        <p className="text-xs italic text-muted-foreground">
           Fuente: {suggestion.source}
         </p>
       </div>

@@ -185,12 +185,13 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
       {/* ── Aviso de lo que esto NO es ─────────────────────────────────── */}
       <div className="flex gap-2.5 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {/* Sin el porqué legal (API de socios, términos): no cambia nada de lo
+            que él hace aquí, que es traer entrenos por una de las dos vías. */}
         <p>
-          No hay conexión directa con TrainingPeaks: su API de socios exige acuerdo comercial y sus
-          términos prohíben usarla para un producto que compita. Lo que sí funciona hoy, y sin pedir
-          permiso a nadie: <strong className="text-foreground">copiar la descripción</strong> de un entreno,
-          o pegar el CSV de su botón <em>Export Data</em>. Del CSV solo se leen título, tipo, descripción,
-          día y duración/distancia previstas — ninguna métrica de ejecución ni de salud.
+          No hay conexión directa con TrainingPeaks. Trae los entrenos de dos maneras:{" "}
+          <strong className="text-foreground">copiando la descripción</strong> de uno, o pegando el
+          CSV de su botón <em>Export Data</em>. Del CSV solo se leen título, tipo, descripción, día
+          y duración o distancia previstas.
         </p>
       </div>
 
@@ -517,7 +518,7 @@ function StatusChip({ status }: { status: "parsed" | "partial" | "unparsed" }) {
     unparsed: { label: "no se entiende", cls: "bg-destructive/15 text-destructive" },
   } as const;
   const m = map[status];
-  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", m.cls)}>{m.label}</span>;
+  return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", m.cls)}>{m.label}</span>;
 }
 
 function Legend({ confidence, n }: { confidence: CellConfidence; n: number }) {
@@ -599,30 +600,30 @@ function Cell({
   const body = (
     <>
       <div className="flex items-center gap-1.5">
-        <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", s.chip)}>{s.label}</span>
+        <span className={cn("rounded-full px-1.5 py-0.5 text-xs font-medium", s.chip)}>{s.label}</span>
         {cell.isPlateau && (
-          <span className="text-[10px] text-muted-foreground">repite el anterior</span>
+          <span className="text-xs text-muted-foreground">repite el anterior</span>
         )}
         {approved && !isAnchor && !isEmpty && (
-          <Check aria-hidden="true" className="ml-auto size-3.5 text-accent" />
+          <Check aria-hidden="true" className="ml-auto size-3.5 text-primary" />
         )}
       </div>
       {cell.description ? (
-        <code className="block whitespace-pre-wrap break-words font-mono text-[11px] leading-snug text-foreground">
+        <code className="block whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
           {cell.description}
         </code>
       ) : (
-        <span className="block text-[11px] italic leading-snug text-muted-foreground">
+        <span className="block text-xs italic leading-snug text-muted-foreground">
           {cell.reason}
         </span>
       )}
       {cell.description && cell.reason && (
-        <span className="block text-[10px] leading-snug text-muted-foreground">{cell.reason}</span>
+        <span className="block text-xs leading-snug text-muted-foreground">{cell.reason}</span>
       )}
       {cell.warnings.map((w) => (
         <span
           key={w}
-          className="flex gap-1 text-[10px] leading-snug text-amber-700 dark:text-amber-500"
+          className="flex gap-1 text-xs leading-snug text-amber-700 dark:text-amber-500"
         >
           <AlertTriangle aria-hidden="true" className="mt-0.5 size-2.5 shrink-0" />
           {w}

@@ -57,23 +57,23 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-violet-600 dark:text-violet-400">
+        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-violet-600 dark:text-violet-400">
           <Shuffle aria-hidden="true" className="size-3" />
           Transición
         </span>
         {card.source === "system" ? (
-          <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+          <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             De tu histórico
           </span>
         ) : null}
       </div>
 
       <div>
-        <p className="text-[15px] font-semibold leading-snug text-foreground">
+        <p className="text-base font-semibold leading-snug text-foreground">
           {card.name}
         </p>
         {isDisciplineCode(card.lead_disc_code) ? (
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
             Arranca en
             <DisciplineBadge
               code={card.lead_disc_code}
@@ -85,7 +85,7 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
       </div>
 
       {card.notes ? (
-        <p className="line-clamp-2 whitespace-pre-wrap text-[13px] leading-snug text-foreground/80">
+        <p className="line-clamp-2 whitespace-pre-wrap text-sm leading-snug text-foreground/80">
           {card.notes}
         </p>
       ) : null}

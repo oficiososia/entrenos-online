@@ -414,7 +414,7 @@ export function AssignmentDetailSheet({
                         <LevelBadge n={block.level_n} size="sm" />
                       ) : null}
                       {block?.obj_name ? (
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                           {block.obj_name}
                         </span>
                       ) : null}
@@ -680,7 +680,7 @@ function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Feedback del atleta
       </h3>
       {rpeLabel || feeling ? (
@@ -780,7 +780,7 @@ function ConversationSection({ assignmentId }: { assignmentId: string }) {
     <>
       <Separator />
       <section className="flex flex-col gap-2">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Conversación
         </h3>
         <CoachAthleteThread
@@ -882,14 +882,14 @@ function ExportSection({
   const zwoUnavailableNote =
     zwo && !zwo.ok
       ? zwo.reason === "swim"
-        ? "La natación va como texto: el .zwo (Zwift) no admite piscina estructurada — no es TrainingPeaks, que sí la modela a mano en su Workout Builder."
+        ? "La natación va como texto: pégala y estructúrala en TrainingPeaks."
         : "Sin equivalente en el .zwo: esta sesión va como texto (usa Copiar)."
       : null;
 
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-2">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Exportar a TrainingPeaks
         </h3>
         {showCopyDual ? (
@@ -905,17 +905,17 @@ function ExportSection({
             {/* Mientras se compone, se DICE — si no, el botón parece listo y
                 copiaría solo el principal sin avisar de que faltan las piezas. */}
             {sesionCompleta.fase === "cargando" ? (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Buscando tu calentamiento y tu vuelta a la calma…
               </p>
             ) : null}
             {sesionCompleta.fase === "error" ? (
-              <p className="text-[11px] text-destructive">
+              <p className="text-xs text-destructive">
                 {sesionCompleta.mensaje} Lo que copies ahora llevará solo el bloque principal.
               </p>
             ) : null}
             {piezas && !piezas.calentamiento && !piezas.vueltaALaCalma ? (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Este bloque no tiene calentamiento ni vuelta a la calma asociados: se copia solo el
                 principal. Puedes asignárselos arriba, en «Calent./Vuelta».
               </p>
@@ -935,14 +935,14 @@ function ExportSection({
           <CopyTextButton text={plainText} />
         </div>
         {zwo?.ok && zwo.degradedSteps > 0 ? (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {zwo.degradedSteps === 1
               ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
               : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
           </p>
         ) : null}
         {zwoUnavailableNote ? (
-          <p className="text-[11px] text-muted-foreground">{zwoUnavailableNote}</p>
+          <p className="text-xs text-muted-foreground">{zwoUnavailableNote}</p>
         ) : null}
       </section>
 
@@ -954,7 +954,7 @@ function ExportSection({
           (Excel/Sheets) o para un puente de terceros — por eso se conserva,
           solo que con su propio rótulo honesto. */}
       <section className="flex flex-col gap-1.5">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Hoja de referencia (CSV)
         </h3>
         <div className="flex flex-wrap items-center gap-2">
@@ -966,7 +966,7 @@ function ExportSection({
             icon="download"
           />
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Para tu Excel/Sheets, no para TrainingPeaks: TP no tiene botón de
           importar CSV, este fichero no entra solo.
         </p>
@@ -1027,7 +1027,7 @@ function SessionHeaderBadges({ assignment }: { assignment: AssignmentRow }) {
         Sesión
       </Badge>
       {total > 0 ? (
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
           {formatDuration(total)}
         </span>
       ) : null}
@@ -1094,10 +1094,10 @@ function WorkoutBody({
   return (
     <>
       <section className="flex flex-col gap-1.5">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Descripción
         </h3>
-        <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground">
+        <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
           {desc}
         </pre>
       </section>
@@ -1107,13 +1107,13 @@ function WorkoutBody({
           <Separator />
           <section className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Bloque
               </h3>
               {progressionResolved ? (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-medium leading-none",
                     isDeload
                       ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
                       : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
@@ -1126,18 +1126,18 @@ function WorkoutBody({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Duración objetivo
                 </span>
-                <span className="font-mono text-lg tabular-nums text-foreground">
+                <span className="font-mono text-base tabular-nums text-foreground">
                   {formatDuration(displayDuration ?? null)}
                 </span>
               </div>
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Volumen objetivo
                 </span>
-                <span className="font-mono text-lg tabular-nums text-foreground">
+                <span className="font-mono text-base tabular-nums text-foreground">
                   {formatVolume(displayVolume ?? null)}
                 </span>
               </div>
@@ -1280,17 +1280,17 @@ function StrengthBody({
     <section className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Sesión de fuerza
           </h3>
           {doseTitle ? (
-            <p className="font-mono text-[12px] text-muted-foreground">{doseTitle}</p>
+            <p className="font-mono text-xs text-muted-foreground">{doseTitle}</p>
           ) : null}
         </div>
         <Button
           variant="outline"
           size="sm"
-          className="h-7 shrink-0 gap-1 text-[11px]"
+          className="h-7 shrink-0 gap-1 text-xs"
           onClick={() => setAddOpen((v) => !v)}
         >
           <Plus className="size-3.5" aria-hidden="true" />
@@ -1397,18 +1397,18 @@ function StrengthItemLine({
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-sm font-medium text-foreground">{item.name}</span>
         {item.principal ? (
-          <Badge variant="outline" className="shrink-0 text-[10px]">
+          <Badge variant="outline" className="shrink-0 text-xs">
             Principal
           </Badge>
         ) : null}
-        <span className="ml-auto font-mono text-[12px] tabular-nums text-muted-foreground">
+        <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
           {formatStrengthDose(item)}
         </span>
       </div>
       {item.note ? (
-        <p className="text-[11px] text-muted-foreground">{item.note}</p>
+        <p className="text-xs text-muted-foreground">{item.note}</p>
       ) : item.catalog_note ? (
-        <p className="text-[11px] text-muted-foreground">{item.catalog_note}</p>
+        <p className="text-xs text-muted-foreground">{item.catalog_note}</p>
       ) : null}
 
       <div className="mt-1 flex items-center gap-1">
@@ -1437,7 +1437,7 @@ function StrengthItemLine({
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 gap-1 px-1.5 text-[11px]"
+          className="h-6 gap-1 px-1.5 text-xs"
           disabled={busy}
           onClick={onEdit}
         >
@@ -1446,11 +1446,11 @@ function StrengthItemLine({
         </Button>
         {confirmDelete ? (
           <span className="ml-auto flex items-center gap-1">
-            <span className="text-[10px] text-muted-foreground">¿Borrar?</span>
+            <span className="text-xs text-muted-foreground">¿Borrar?</span>
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-[11px]"
+              className="h-6 px-1.5 text-xs"
               disabled={busy}
               onClick={() => setConfirmDelete(false)}
             >
@@ -1459,7 +1459,7 @@ function StrengthItemLine({
             <Button
               variant="destructive"
               size="sm"
-              className="h-6 px-1.5 text-[11px]"
+              className="h-6 px-1.5 text-xs"
               disabled={busy}
               onClick={onDelete}
             >
@@ -1628,7 +1628,7 @@ function StrengthItemEditor({
           <NumField label="%1RM" value={pct} onChange={setPct} min={1} max={100} />
         ) : null}
       </div>
-      <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
         Nota
         <Input
           value={note}
@@ -1637,7 +1637,7 @@ function StrengthItemEditor({
           className="h-8 text-xs"
         />
       </label>
-      <label className="flex items-center gap-2 text-[11px] text-foreground">
+      <label className="flex items-center gap-2 text-xs text-foreground">
         <input
           type="checkbox"
           checked={principal}
@@ -1649,7 +1649,7 @@ function StrengthItemEditor({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 text-[11px]"
+          className="h-7 text-xs"
           disabled={saving}
           onClick={onClose}
         >
@@ -1657,7 +1657,7 @@ function StrengthItemEditor({
         </Button>
         <Button
           size="sm"
-          className="h-7 text-[11px]"
+          className="h-7 text-xs"
           disabled={saving}
           onClick={onSave}
         >
@@ -1780,7 +1780,7 @@ function StrengthAddForm({
   return (
     <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Añadir ejercicio
         </span>
         <Button
@@ -1795,16 +1795,16 @@ function StrengthAddForm({
       </div>
 
       {options == null ? (
-        <p className="text-[11px] text-muted-foreground">Cargando catálogo…</p>
+        <p className="text-xs text-muted-foreground">Cargando catálogo…</p>
       ) : loadError ? (
-        <p className="text-[11px] text-destructive">{loadError}</p>
+        <p className="text-xs text-destructive">{loadError}</p>
       ) : options.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           No hay ejercicios en el catálogo.
         </p>
       ) : (
         <>
-          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Ejercicio
             <select
               value={exerciseId ?? ""}
@@ -1837,7 +1837,7 @@ function StrengthAddForm({
               <NumField label="%1RM" value={pct} onChange={setPct} min={1} max={100} />
             ) : null}
           </div>
-          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Nota (opcional)
             <Input
               value={note}
@@ -1846,7 +1846,7 @@ function StrengthAddForm({
               className="h-8 text-xs"
             />
           </label>
-          <label className="flex items-center gap-2 text-[11px] text-foreground">
+          <label className="flex items-center gap-2 text-xs text-foreground">
             <input
               type="checkbox"
               checked={principal}
@@ -1857,7 +1857,7 @@ function StrengthAddForm({
           <div className="flex justify-end">
             <Button
               size="sm"
-              className="h-7 text-[11px]"
+              className="h-7 text-xs"
               disabled={saving || exerciseId == null}
               onClick={onSave}
             >
@@ -1890,7 +1890,7 @@ function NumField({
   max?: number;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
       {label}
       <Input
         type="number"
@@ -1964,11 +1964,11 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   return (
     <section className="flex flex-col gap-2">
       {session.notes ? (
-        <p className="rounded-md border border-border bg-muted/30 p-2 text-[12px] text-muted-foreground">
+        <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
           {session.notes}
         </p>
       ) : null}
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Segmentos
       </h3>
       <div className="flex flex-col gap-2">
@@ -2014,11 +2014,11 @@ function BrickSessionBody({
   return (
     <section className="flex flex-col gap-2">
       {session.notes ? (
-        <p className="rounded-md border border-border bg-muted/30 p-2 text-[12px] text-muted-foreground">
+        <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
           {session.notes}
         </p>
       ) : null}
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Secuencia del brick
       </h3>
       <div className="flex flex-col gap-2">
@@ -2096,7 +2096,7 @@ function BrickTransitionBlock({
         Transición · {label}
       </span>
       {segment.duration_seconds ? (
-        <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
           {formatDuration(segment.duration_seconds)}
         </span>
       ) : null}
@@ -2152,7 +2152,7 @@ function SegmentAccordionItem({
         <span className="text-sm font-medium text-foreground">
           {label ?? meta.label}
         </span>
-        <span className="ml-auto flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto flex items-center gap-2 font-mono text-xs tabular-nums text-muted-foreground">
           {totalDuration > 0 ? formatDuration(totalDuration) : null}
           {totalVolume > 0 ? <span>· {formatVolume(totalVolume)}</span> : null}
           {empty ? (
@@ -2194,11 +2194,11 @@ function SegmentDetail({ segment }: { segment: SessionSegmentSummary }) {
         ) : null}
         {block?.level_n ? <LevelBadge n={block.level_n} size="sm" /> : null}
         {block?.obj_name ? (
-          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {block.obj_name}
           </span>
         ) : null}
-        <span className="ml-auto flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto flex items-center gap-2 font-mono text-xs tabular-nums text-muted-foreground">
           {segment.duration_seconds
             ? formatDuration(segment.duration_seconds)
             : null}
@@ -2208,20 +2208,20 @@ function SegmentDetail({ segment }: { segment: SessionSegmentSummary }) {
         </span>
       </div>
       {w?.description ? (
-        <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground">
+        <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
           {w.description}
         </pre>
       ) : segment.custom_description ? (
-        <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground">
+        <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
           {segment.custom_description}
         </pre>
       ) : (
-        <p className="text-[11px] italic text-muted-foreground">
+        <p className="text-xs italic text-muted-foreground">
           Sin descripción.
         </p>
       )}
       {segment.notes ? (
-        <p className="text-[11px] text-muted-foreground">{segment.notes}</p>
+        <p className="text-xs text-muted-foreground">{segment.notes}</p>
       ) : null}
       {block ? <WorkoutTargets workout={w!} /> : null}
       {w && isDisciplineCode(block?.disc_code) ? (
@@ -2243,7 +2243,7 @@ function WorkoutTargets({ workout }: { workout: WorkoutSummary }) {
     <div className="grid grid-cols-2 gap-2">
       {b.target_duration_seconds ? (
         <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
-          <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Duración
           </span>
           <span className="font-mono text-xs tabular-nums text-foreground">
@@ -2253,7 +2253,7 @@ function WorkoutTargets({ workout }: { workout: WorkoutSummary }) {
       ) : null}
       {b.target_volume_meters ? (
         <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
-          <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Volumen
           </span>
           <span className="font-mono text-xs tabular-nums text-foreground">

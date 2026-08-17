@@ -129,7 +129,7 @@ export function VoiceInputGuide({ className }: { className?: string }) {
           </div>
 
           <div>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Lo que entiende
             </p>
             <ul className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">

@@ -91,7 +91,41 @@ Verificado en vivo: cabeceras `Zona/Objetivo, N1…N10`; 48 filas renderizadas (
 
 ### 2.3 Diseño
 
-- **Densidad muy alta** (texto `text-[10px]`/`text-[11px]` en badges y contadores). Legible en desktop grande, al límite en portátil. La rampa tipográfica es casi plana: cabeceras de zona, objetivos y contenido de celda comparten tamaños diminutos.
+#### La rampa tipográfica (2026-08-17)
+
+Su queja, literal: *«letras no legibles, tamaños, y mucha info»*. Había **16
+tamaños distintos** en `components/library/` + `components/periodization/`
+(1.299 usos), y **664 de ellos por debajo de 12 px** — más de la mitad del texto
+de la biblioteca. No era una escala: eran tamaños puestos uno a uno para que
+cupiera más.
+
+Quedan **5 escalones**, y ninguno baja de 12 px:
+
+| Papel | Clase | px | Para qué |
+|---|---|---|---|
+| Cifra | `text-2xl` | 24 | El número grande de un cockpit o un cronómetro. Excepción. |
+| Título | `text-xl` | 20 | El `h1` de la pantalla. Uno por pantalla. |
+| Titular | `text-base` | 16 | Cabecera de tarjeta o de sección. |
+| Contenido | `text-sm` | 14 | El texto del entreno y todo lo que se lee de verdad. **Por defecto.** |
+| Apoyo | `text-xs` | 12 | Etiquetas, metadatos, leyendas. **Suelo: nada baja de aquí.** |
+
+Dos reglas que van con la rampa:
+
+1. **Entre «dato secundario» y «apoyo» no cambia el tamaño, cambia el color y el
+   peso** (`text-foreground` vs `text-muted-foreground`, `font-medium` vs
+   normal). No caben cuatro tamaños legibles entre 12 y 16 px; intentarlo es lo
+   que produjo los 10 px.
+2. **Si algo no cabe a 12 px, sobra información — no hace falta bajar a 10.**
+3. **Nada de opacidad sobre `text-muted-foreground`.** Ese token ya está
+   calibrado a contraste (5,83:1 sobre `muted` en oscuro); un `/50` encima lo
+   hunde por debajo de AA. Se quitaron 56 modificadores de ese tipo.
+
+Verificado en vivo con `tests/e2e/tmp-tipografia.spec.ts`, que mide el
+`font-size` computado de cada nodo con texto: **0 nodos por debajo de 12 px** en
+`/library`, `/library/celda/natacion/Z4/desarrollo_habilidad`,
+`/library/blocks/512`, `/library/blocks/21` y `/periodization`.
+
+- ~~**Densidad muy alta** (texto `text-[10px]`/`text-[11px]` en badges y contadores). Legible en desktop grande, al límite en portátil. La rampa tipográfica es casi plana: cabeceras de zona, objetivos y contenido de celda comparten tamaños diminutos.~~ **CERRADO 2026-08-17** — ver «La rampa tipográfica» más abajo.
 - El **modo "Progresión compacta"** (por defecto) muestra "1 peldaño · sin progresión · auto" en gris muy tenue sobre banda de zona teñida — contraste bajo (`ui-02-01`). En N10 el tinte `bg-primary/5` apenas se distingue del resto de columnas; la columna canónica N10 debería leerse de un vistazo.
 - El overlay rojo **"1 Issue"** de React DevTools (esquina inferior izquierda, tapando el email del avatar) aparece en todos los pantallazos por el mismo mismatch de hidratación — cosmético pero delata el P1.
 

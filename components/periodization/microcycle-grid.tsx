@@ -88,12 +88,12 @@ export function MicrocycleGrid({
 
   return (
     <div className="group flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
           Sem {formatShortDate(microcycle.week_start)}
         </span>
         {microcycle.intensity_target ? (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider">
             {microcycle.intensity_target}
           </span>
         ) : null}
@@ -106,7 +106,7 @@ export function MicrocycleGrid({
         </span>
         {feedbackCount > 0 ? (
           <span
-            className="inline-flex items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+            className="inline-flex items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
             title={`${feedbackCount} ${feedbackCount === 1 ? "sesión" : "sesiones"} con feedback del atleta`}
           >
             <MessageCircle className="size-3" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function MicrocycleGrid({
             <PublishWeekButton
               periodizationId={periodizationId}
               microcycleId={microcycle.id}
-              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             />
             <ZwoExportButton
               type="microcycle"
@@ -139,7 +139,7 @@ export function MicrocycleGrid({
               icon="download"
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             />
             <CsvExportButton
               type="microcycle"
@@ -149,7 +149,7 @@ export function MicrocycleGrid({
               icon="download"
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             />
           </>
         ) : null}
@@ -255,7 +255,7 @@ function TargetTssInput({
           }
         }}
         className={cn(
-          "h-5 w-14 border-none bg-transparent px-1 text-[10px] tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1",
+          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1",
           pending && "opacity-50",
         )}
       />

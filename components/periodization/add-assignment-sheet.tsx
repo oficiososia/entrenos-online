@@ -411,7 +411,7 @@ export function AddAssignmentSheet({
                         setSelectedDisc(t.code);
                         setSelectedZone("all");
                       }}
-                      className="h-7 px-2 text-[11px]"
+                      className="h-7 px-2 text-xs"
                     >
                       {t.icon}
                       {t.label}
@@ -427,7 +427,7 @@ export function AddAssignmentSheet({
                       variant={selectedZone === "all" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setSelectedZone("all")}
-                      className="h-6 px-2 text-[10px]"
+                      className="h-6 px-2 text-xs"
                     >
                       Todas las zonas
                     </Button>
@@ -439,7 +439,7 @@ export function AddAssignmentSheet({
                           variant={selectedZone === z ? "default" : "outline"}
                           size="sm"
                           onClick={() => setSelectedZone(z)}
-                          className="h-6 px-2 font-mono text-[10px]"
+                          className="h-6 px-2 font-mono text-xs"
                         >
                           {z}
                         </Button>
@@ -480,7 +480,7 @@ export function AddAssignmentSheet({
                     </div>
                   ) : workoutsError ? (
                     <div className="flex flex-col items-center gap-2 px-1 py-8 text-center">
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         No se pudo cargar el catálogo. Comprueba tu conexión e
                         inténtalo de nuevo.
                       </p>
@@ -489,13 +489,13 @@ export function AddAssignmentSheet({
                         variant="outline"
                         size="sm"
                         onClick={() => setRetryToken((n) => n + 1)}
-                        className="h-7 px-3 text-[11px]"
+                        className="h-7 px-3 text-xs"
                       >
                         Reintentar
                       </Button>
                     </div>
                   ) : filteredWorkouts.length === 0 ? (
-                    <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
+                    <p className="px-1 py-8 text-center text-xs text-muted-foreground">
                       No hay entrenamientos que coincidan.
                     </p>
                   ) : (
@@ -515,7 +515,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickWorkout(w)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === w.id && "opacity-60",
                         )}
                       >
@@ -531,12 +531,12 @@ export function AddAssignmentSheet({
                             <ZoneBadge code={w.zone_code} size="sm" />
                           ) : null}
                           {zoneRange ? (
-                            <span className="font-mono tabular-nums text-[10px] text-muted-foreground">
+                            <span className="font-mono tabular-nums text-xs text-muted-foreground">
                               {zoneRange}
                             </span>
                           ) : null}
                           <LevelBadge n={w.level_n} size="sm" />
-                          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+                          <span className="ml-auto font-mono tabular-nums text-xs text-muted-foreground">
                             {w.target_volume_meters
                               ? formatVolume(w.target_volume_meters)
                               : formatDuration(w.target_duration_seconds)}
@@ -548,10 +548,10 @@ export function AddAssignmentSheet({
                             />
                           ) : null}
                         </div>
-                        <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
+                        <p className="line-clamp-2 font-mono text-xs leading-tight text-foreground">
                           {w.description}
                         </p>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {w.obj_name}
                         </p>
                       </button>
@@ -565,7 +565,7 @@ export function AddAssignmentSheet({
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="custom-desc"
-                    className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                    className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
                   >
                     Descripción
                   </label>
@@ -575,9 +575,9 @@ export function AddAssignmentSheet({
                     onChange={(e) => setCustomDesc(e.target.value)}
                     placeholder="Descripción libre del entrenamiento…"
                     rows={6}
-                    className="font-mono text-[13px]"
+                    className="font-mono text-sm"
                   />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Útil para entrenos puntuales no presentes en el catálogo.
                   </p>
                 </div>
@@ -612,13 +612,13 @@ export function AddAssignmentSheet({
             {userSessions.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
                 <Layers
-                  className="size-8 text-muted-foreground/50"
+                  className="size-8 text-muted-foreground"
                   aria-hidden="true"
                 />
                 <p className="text-sm font-medium text-foreground">
                   Aún no has creado sesiones.
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Las sesiones son entrenos de varias partes (calentamiento,
                   principal y vuelta a la calma).
                 </p>
@@ -642,7 +642,7 @@ export function AddAssignmentSheet({
                       variant={selectedDisc === t.code ? "default" : "outline"}
                       size="sm"
                       onClick={() => setSelectedDisc(t.code)}
-                      className="h-7 px-2 text-[11px]"
+                      className="h-7 px-2 text-xs"
                     >
                       {t.icon}
                       {t.label}
@@ -672,7 +672,7 @@ export function AddAssignmentSheet({
 
                 <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
                   {filteredSessions.length === 0 ? (
-                    <p className="px-1 py-8 text-center text-[11px] text-muted-foreground">
+                    <p className="px-1 py-8 text-center text-xs text-muted-foreground">
                       No hay sesiones que coincidan.
                     </p>
                   ) : (
@@ -683,7 +683,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickSession(s)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === s.id && "opacity-60",
                         )}
                       >
@@ -695,10 +695,10 @@ export function AddAssignmentSheet({
                               showLabel={false}
                             />
                           ) : null}
-                          <span className="truncate text-[12px] font-medium text-foreground">
+                          <span className="truncate text-xs font-medium text-foreground">
                             {s.name}
                           </span>
-                          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+                          <span className="ml-auto font-mono tabular-nums text-xs text-muted-foreground">
                             {s.total_duration_estimate_s
                               ? formatDuration(s.total_duration_estimate_s)
                               : `${s.segments_count} seg.`}
@@ -711,7 +711,7 @@ export function AddAssignmentSheet({
                           ) : null}
                         </div>
                         {s.notes ? (
-                          <p className="line-clamp-2 text-[10px] text-muted-foreground">
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
                             {s.notes}
                           </p>
                         ) : null}

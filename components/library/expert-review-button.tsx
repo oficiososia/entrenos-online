@@ -106,12 +106,12 @@ function ScoresGrid({ scores }: { scores: ExpertReviewResult["scores"] }) {
           key={dim}
           className="flex flex-col gap-0.5 rounded border border-border/60 bg-muted/40 px-2 py-1.5"
         >
-          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {DIMENSION_LABEL[dim] ?? dim}
           </span>
           <span className="font-mono text-sm tabular-nums text-foreground">
             {score.toFixed(1)}
-            <span className="text-[10px] text-muted-foreground">/10</span>
+            <span className="text-xs text-muted-foreground">/10</span>
           </span>
         </div>
       ))}
@@ -129,16 +129,16 @@ function IssuesList({ issues }: { issues: ExpertReviewResult["issues"] }) {
             <Badge variant={severityBadgeVariant(issue.severity)}>
               {SEVERITY_LABEL[issue.severity] ?? issue.severity}
             </Badge>
-            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {DIMENSION_LABEL[issue.dimension] ?? issue.dimension}
             </span>
           </div>
           <p className="text-xs font-medium text-foreground">{issue.message}</p>
-          <p className="mt-1 text-[11px] italic text-muted-foreground">{issue.rationale}</p>
+          <p className="mt-1 text-xs italic text-muted-foreground">{issue.rationale}</p>
           {issue.citations && issue.citations.length > 0 ? (
             <ul className="mt-1.5 flex flex-col gap-0.5">
               {issue.citations.map((c, i) => (
-                <li key={i} className="text-[10px] text-muted-foreground">
+                <li key={i} className="text-xs text-muted-foreground">
                   <a
                     href={citationHref(c)}
                     target="_blank"
@@ -176,10 +176,10 @@ function ProposedSessionPreview({
         Propuesta pulida ({proposedSession.total_volume_m} m)
       </summary>
       <div className="px-2.5 pb-2.5">
-        <p className="whitespace-pre-wrap break-words rounded border border-border/60 bg-card px-2 py-1.5 font-mono text-[12px] leading-snug text-foreground">
+        <p className="whitespace-pre-wrap break-words rounded border border-border/60 bg-card px-2 py-1.5 font-mono text-xs leading-snug text-foreground">
           {proposedText}
         </p>
-        <p className="mt-1.5 text-[11px] italic text-muted-foreground">
+        <p className="mt-1.5 text-xs italic text-muted-foreground">
           {proposedSession.rationale}
         </p>
       </div>

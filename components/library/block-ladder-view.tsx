@@ -291,7 +291,7 @@ function StructureInline({
         {legacy.map((b, i) => (
           <React.Fragment key={i}>
             {i > 0 ? (
-              <span className="mx-1 select-none text-muted-foreground/50">+</span>
+              <span className="mx-1 select-none text-muted-foreground">+</span>
             ) : null}
             <span className="font-mono tabular-nums text-foreground">
               {b.reps}&times;{legacyMeasure(b)}
@@ -299,7 +299,7 @@ function StructureInline({
             {KNOWN_ZONES.has(b.zone as ZoneCode) ? (
               <ZoneBadge code={b.zone as ZoneCode} size="sm" />
             ) : (
-              <span className="font-mono text-[10px] text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 {b.zone}
               </span>
             )}
@@ -378,13 +378,13 @@ function ContinuityDots({
 
 function ContinuityMeter({ continuity }: { continuity: Continuity | null }) {
   if (!continuity) {
-    return <span className="text-muted-foreground/40">—</span>;
+    return <span className="text-muted-foreground">—</span>;
   }
   const { label, text } = CONTINUITY_CONFIG[continuity];
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 text-[10px] font-medium",
+        "inline-flex items-center gap-1 text-xs font-medium",
         text,
       )}
     >
@@ -409,7 +409,7 @@ function RungIndex({ n }: { n: number }) {
   if (ch) {
     return (
       <span
-        className="select-none text-[15px] leading-none text-muted-foreground"
+        className="select-none text-base leading-none text-muted-foreground"
         aria-label={`Peldaño ${n}`}
       >
         {ch}
@@ -418,7 +418,7 @@ function RungIndex({ n }: { n: number }) {
   }
   return (
     <span
-      className="inline-flex size-5 items-center justify-center rounded-full border text-[10px] font-semibold text-muted-foreground"
+      className="inline-flex size-5 items-center justify-center rounded-full border text-xs font-semibold text-muted-foreground"
       aria-label={`Peldaño ${n}`}
     >
       {n}
@@ -512,7 +512,7 @@ function LadderRungRow({
         className={cn(
           CELL,
           "text-right font-mono tabular-nums",
-          totalVol ? "text-foreground" : "text-muted-foreground/40",
+          totalVol ? "text-foreground" : "text-muted-foreground",
         )}
       >
         {totalVol ?? "—"}
@@ -523,7 +523,7 @@ function LadderRungRow({
         className={cn(
           CELL,
           "text-right font-mono tabular-nums",
-          totalDur ? "text-foreground" : "text-muted-foreground/40",
+          totalDur ? "text-foreground" : "text-muted-foreground",
         )}
       >
         {totalDur ?? "—"}
@@ -544,14 +544,14 @@ function LadderRungRow({
       <td className={cn(CELL, "overflow-hidden")}>
         <span className="flex items-center gap-1 whitespace-nowrap">
           {isPeak ? (
-            <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold uppercase leading-none tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
               Pico
             </span>
           ) : null}
           {lineageBadge ? (
             <Badge
               variant={lineageBadge.variant}
-              className="h-4 shrink-0 px-1.5 py-0 text-[10px]"
+              className="h-4 shrink-0 px-1.5 py-0 text-xs"
               title={lineageBadge.title}
             >
               {lineageBadge.label}
@@ -560,7 +560,7 @@ function LadderRungRow({
           {parentVariationIndex != null ? (
             <a
               href={`#peldano-${parentVariationIndex}`}
-              className="font-mono text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="font-mono text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               title={`Deriva del peldaño ${parentVariationIndex}`}
             >
               de #{parentVariationIndex}
@@ -591,7 +591,7 @@ function LadderRungRow({
 /* -------------------------------------------------------------------------- */
 
 const HEAD_CELL =
-  "sticky top-0 z-10 border-b bg-background px-2 py-1.5 text-[10px] font-medium text-foreground/70";
+  "sticky top-0 z-10 border-b bg-background px-2 py-1.5 text-xs font-medium text-foreground/70";
 
 export function BlockLadderView({
   rungs,
@@ -689,7 +689,7 @@ export function BlockLadderView({
       </div>
 
       {/* Leyenda de continuidad + recuento, en una sola línea de pie. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {(["fragmentado", "mixto", "continuo"] as const).map((c) => (
           <span key={c} className="inline-flex items-center gap-1">
             <ContinuityDots continuity={c} />
@@ -713,11 +713,9 @@ export function BlockLadderView({
           de sus botones de copiar (`LadderCopyActions`), donde es preciso en
           vez de genérico. Tipografía + color, sin caja nueva (docs/ui-review). */}
       {disciplineCode === "natacion" ? (
-        <p className="text-[11px] text-muted-foreground">
-          Natación: el fichero .zwo (Zwift) no admite piscina estructurada,
-          así que estos peldaños llegan siempre como texto (Copiar) — no es
-          una limitación de TrainingPeaks, que sí la modela: se puede
-          construir a mano en su Workout Builder.
+        <p className="text-xs text-muted-foreground">
+          En natación estos peldaños salen como texto: pégalos y estructúralos
+          en TrainingPeaks.
         </p>
       ) : null}
     </div>

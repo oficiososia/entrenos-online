@@ -25,7 +25,7 @@ export function OnboardingBanner({
         <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <Sparkles
-              className="mt-0.5 size-5 shrink-0 text-accent"
+              className="mt-0.5 size-5 shrink-0 text-primary"
               aria-hidden="true"
             />
             <div className="flex flex-col gap-1">
@@ -55,7 +55,7 @@ export function OnboardingBanner({
         <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <CalendarPlus
-              className="mt-0.5 size-5 shrink-0 text-accent"
+              className="mt-0.5 size-5 shrink-0 text-primary"
               aria-hidden="true"
             />
             <div className="flex flex-col gap-1">

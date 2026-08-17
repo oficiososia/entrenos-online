@@ -171,7 +171,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         onKeyDown={handleKey}
         aria-label={ariaLabel}
         className={cn(
-          "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
           assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
           draggable && "cursor-grab active:cursor-grabbing",
@@ -307,7 +307,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
   const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
-    <div className="flex cursor-grabbing flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-[11px] shadow-lg ring-2 ring-accent">
+    <div className="flex cursor-grabbing flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-lg ring-2 ring-accent">
       {hasSession ? (
         <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
       ) : (
@@ -355,14 +355,14 @@ function WorkoutCardBody({
         {isZoneCode(zoneCode) ? (
           <ZoneBadge code={zoneCode} size="sm" className="shrink-0" />
         ) : zoneCode ? (
-          <span className="font-mono text-[10px] text-muted-foreground">
+          <span className="font-mono text-xs text-muted-foreground">
             {zoneCode}
           </span>
         ) : null}
         {target || hasFeedback || unread > 0 ? (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1">
             {target ? (
-              <span className="font-mono tabular-nums text-[10px] text-muted-foreground">
+              <span className="font-mono tabular-nums text-xs text-muted-foreground">
                 {target}
               </span>
             ) : null}
@@ -378,7 +378,7 @@ function WorkoutCardBody({
       </div>
       {/* Tres líneas: la descripción del entreno suelto es LA información de
           la tarjeta, y a dos líneas se cortaba a media serie. */}
-      <p className="line-clamp-3 font-mono text-[10px] leading-tight text-foreground">
+      <p className="line-clamp-3 font-mono text-xs leading-tight text-foreground">
         {desc}
       </p>
     </>
@@ -456,7 +456,7 @@ function SessionCardBody({
             encoger por debajo de su contenido, así que un nombre largo empujaba
             la duración FUERA de la tarjeta y se leía flotando sobre la columna
             de al lado. `truncate` por sí solo no lo evita. */}
-        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
           {isBrick && brickDisciplines
             ? brickLabel(brickDisciplines)
             : session.name}
@@ -464,7 +464,7 @@ function SessionCardBody({
         {totalDuration > 0 || hasFeedback || unread > 0 ? (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1">
             {totalDuration > 0 ? (
-              <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
+              <span className="font-mono tabular-nums text-xs text-muted-foreground">
                 {formatDuration(totalDuration)}
               </span>
             ) : null}

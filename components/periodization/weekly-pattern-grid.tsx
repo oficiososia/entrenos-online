@@ -132,14 +132,14 @@ function PinChip({
       className={cn(
         // Área clicable generosa (32×24px) + cursor-pointer + transición corta:
         // el hover cambia color, nunca tamaño (sin saltos de layout).
-        "inline-flex h-6 w-8 cursor-pointer items-center justify-center text-[10px] font-semibold uppercase tracking-wide outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex h-6 w-8 cursor-pointer items-center justify-center text-xs font-semibold uppercase tracking-wide outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
         // FORMA por slot (además del color): La redonda, Ca cuadrada.
         tone === "long" ? "rounded-full" : "rounded-sm",
         active
           ? tone === "long"
             ? "bg-sky-500/20 text-sky-700 ring-1 ring-inset ring-sky-500/40 dark:text-sky-300"
             : "bg-amber-500/20 text-amber-700 ring-1 ring-inset ring-amber-500/40 dark:text-amber-300"
-          : "text-muted-foreground/40 hover:bg-muted hover:text-muted-foreground",
+          : "text-muted-foreground hover:bg-muted hover:text-muted-foreground",
         disabled && "cursor-not-allowed opacity-50",
       )}
     >
@@ -261,11 +261,11 @@ export function WeeklyPatternGrid({
         <table className="w-full min-w-[560px] border-collapse text-xs">
           <thead>
             <tr>
-              <th scope="col" className="w-32 p-1.5 text-left text-[11px] font-medium text-muted-foreground">
+              <th scope="col" className="w-32 p-1.5 text-left text-xs font-medium text-muted-foreground">
                 Disciplina
               </th>
               {WEEKDAYS.map((day) => (
-                <th key={day} scope="col" className="p-1.5 text-center text-[11px] font-medium text-muted-foreground">
+                <th key={day} scope="col" className="p-1.5 text-center text-xs font-medium text-muted-foreground">
                   {WEEKDAY_LABELS[day - 1]}
                 </th>
               ))}
@@ -278,12 +278,12 @@ export function WeeklyPatternGrid({
                 <tr key={disc} className="border-t border-border/60">
                   <td className="p-1.5">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="text-[12px] font-medium text-foreground">
+                      <span className="text-xs font-medium text-foreground">
                         {disciplineLabel(disc)}
                       </span>
                       {/* Estado multi-pin de un vistazo, sin leer las celdas. */}
                       {qualityCount > 1 ? (
-                        <span className="text-[10px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                        <span className="text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                           Ca ×{qualityCount}
                         </span>
                       ) : null}
@@ -317,7 +317,7 @@ export function WeeklyPatternGrid({
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <span
             className="inline-block size-3 rounded-full bg-sky-500/20 ring-1 ring-inset ring-sky-500/40"

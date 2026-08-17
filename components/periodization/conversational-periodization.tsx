@@ -1642,7 +1642,7 @@ export function ConversationalPeriodizationSurface({
                           <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-phase-${idx}`}
-                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                              className="text-xs uppercase tracking-wider text-muted-foreground"
                             >
                               Fase
                             </Label>
@@ -1670,7 +1670,7 @@ export function ConversationalPeriodizationSurface({
                           <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-start-${idx}`}
-                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                              className="text-xs uppercase tracking-wider text-muted-foreground"
                             >
                               Inicio
                             </Label>
@@ -1686,7 +1686,7 @@ export function ConversationalPeriodizationSurface({
                           <div className="flex min-w-0 flex-col gap-1">
                             <Label
                               htmlFor={`cp-meso-end-${idx}`}
-                              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+                              className="text-xs uppercase tracking-wider text-muted-foreground"
                             >
                               Fin
                             </Label>
@@ -1701,7 +1701,7 @@ export function ConversationalPeriodizationSurface({
                           </div>
                           <div className="flex items-center justify-end gap-1.5">
                             <span
-                              className="whitespace-nowrap text-[11px] font-medium tabular-nums text-muted-foreground"
+                              className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground"
                               title="Duración del mesociclo"
                             >
                               {(() => {
@@ -2052,7 +2052,7 @@ function CoachWeekPatternLine() {
             persist={draftPersist}
             onChange={setDraft}
             footnote={
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Esto es lo que se pone de partida en cada plan nuevo. Cambiarlo no toca los
                 planes ya creados. Los clics de aquí arriba no se guardan solos: pulsa{" "}
                 <span className="font-medium text-foreground">Guardar</span> para aplicarlos.

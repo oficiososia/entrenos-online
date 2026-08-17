@@ -58,16 +58,16 @@ import { saveBlockIntents } from "@/app/(app)/periodization/[id]/mesocycle-mode-
 
 /** Mismo tag gris "solo anotación" que usa la matriz del editor de bloques. */
 const ANNOTATION_TAG_CLASS =
-  "rounded-full bg-muted px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-muted-foreground/70";
+  "rounded-full bg-muted px-1.5 py-px text-xs font-medium normal-case tracking-normal text-muted-foreground";
 
 /** Disciplina que SE INCORPORA al bloque — mismo tinte primary que el pill
  * "Se aplicará" de la cabecera de bloque (ambos dicen "esto mueve la foto"). */
 const DISCIPLINE_ADDED_TAG_CLASS =
-  "rounded-full border border-primary/40 bg-primary/10 px-1.5 py-px text-[9px] font-medium text-primary";
+  "rounded-full border border-primary/40 bg-primary/10 px-1.5 py-px text-xs font-medium text-primary";
 
 /** Disciplina que SE RETIRA del bloque — mismo tinte neutro que el pill "Omitido". */
 const DISCIPLINE_REMOVED_TAG_CLASS =
-  "rounded-full border border-border/60 px-1.5 py-px text-[9px] font-medium text-muted-foreground";
+  "rounded-full border border-border/60 px-1.5 py-px text-xs font-medium text-muted-foreground";
 
 /**
  * Marcador de "no participaba" en una fila de campo (énfasis/tipo) de una
@@ -226,7 +226,7 @@ function DiffRow({
     <>
       <span
         className={cn(
-          "text-[10px] font-medium uppercase tracking-wide text-muted-foreground",
+          "text-xs font-medium uppercase tracking-wide text-muted-foreground",
           indent && "pl-3",
         )}
       >
@@ -236,13 +236,13 @@ function DiffRow({
         className={cn(
           "min-w-0",
           isPlaceholder
-            ? "text-muted-foreground/50"
+            ? "text-muted-foreground"
             : "text-muted-foreground line-through decoration-muted-foreground/40",
         )}
       >
         {from}
       </span>
-      <ArrowRight className="size-3 shrink-0 self-center text-muted-foreground/60" aria-hidden="true" />
+      <ArrowRight className="size-3 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
       <span className="min-w-0 font-medium text-foreground">{to}</span>
     </>
   );
@@ -268,7 +268,7 @@ function DisciplineGroupHeader({
       {code !== "gimnasio" ? (
         <DisciplineBadge code={code} size="sm" />
       ) : (
-        <span className="text-[11px] font-semibold text-foreground">{meta.label}</span>
+        <span className="text-xs font-semibold text-foreground">{meta.label}</span>
       )}
       {status === "added" ? <span className={DISCIPLINE_ADDED_TAG_CLASS}>Nueva</span> : null}
       {status === "removed" ? <span className={DISCIPLINE_REMOVED_TAG_CLASS}>Se retira</span> : null}
@@ -299,7 +299,7 @@ function ObjectiveDiffRow({
   const toText = to && to.trim().length > 0 ? to.trim() : null;
   return (
     <div className={cn("flex flex-col gap-1", withDivider && "border-t border-border/50 pt-2.5")}>
-      <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/80">
+      <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Frase del bloque
         <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
       </span>
@@ -309,15 +309,15 @@ function ObjectiveDiffRow({
             “{fromText}”
           </span>
         ) : (
-          <span className="text-muted-foreground/70">Sin frase</span>
+          <span className="text-muted-foreground">Sin frase</span>
         )}
-        <span aria-hidden="true" className="mx-1.5 text-muted-foreground/50">
+        <span aria-hidden="true" className="mx-1.5 text-muted-foreground">
           →
         </span>
         {toText ? (
           <span className="font-medium text-foreground">“{toText}”</span>
         ) : (
-          <span className="text-muted-foreground/70">Sin frase</span>
+          <span className="text-muted-foreground">Sin frase</span>
         )}
       </p>
     </div>
@@ -355,11 +355,11 @@ function BlockDiffCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+        <span className="text-xs font-mono tabular-nums text-muted-foreground">
           Bloque {block.blockIndex}
         </span>
         <span className="text-xs font-semibold text-foreground">{block.phaseName}</span>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {formatShort(block.startDate)}–{formatShort(block.endDate)}
         </span>
         <div className="ml-auto">
@@ -370,7 +370,7 @@ function BlockDiffCard({
               onClick={onToggle}
               aria-pressed={included}
               className={cn(
-                "cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                "cursor-pointer rounded-full border px-2 py-0.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                 included
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -379,7 +379,7 @@ function BlockDiffCard({
               {included ? "Se aplicará" : "Omitido"}
             </button>
           ) : (
-            <span className="rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span className="rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground">
               Sin cambios
             </span>
           )}
@@ -557,7 +557,7 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
         />
         <div className="flex flex-wrap items-center gap-2">
           <VoiceButton variant="inline" onTranscript={onTranscript} disabled={busy} />
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Dicta con el micro o escribe; puedes mezclar ambas cosas.
           </span>
           <div className="ml-auto">
@@ -586,11 +586,11 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
 
           {proposal.conceptMapping.length > 0 ? (
             <div className="flex flex-col gap-0.5 rounded-md border border-border/50 bg-muted/30 px-3 py-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Dónde cae cada concepto
               </span>
               {proposal.conceptMapping.map((line) => (
-                <span key={line} className="text-[11px] leading-snug text-muted-foreground">
+                <span key={line} className="text-xs leading-snug text-muted-foreground">
                   {line}
                 </span>
               ))}
@@ -632,7 +632,7 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Nada se ha escrito todavía. Al aplicar se guardan los bloques seleccionados
               (la foto se recalcula una vez) y las tarjetas de abajo se recargan con los
               valores nuevos.

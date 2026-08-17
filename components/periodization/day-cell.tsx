@@ -55,7 +55,7 @@ export function DayCell({
         isToday && "border-foreground/40",
       )}
     >
-      <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-muted-foreground">
         <span>{initial}</span>
         <span
           className={cn(

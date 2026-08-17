@@ -50,7 +50,7 @@ export const LADDER_HEALTH_TOKENS: Record<LadderHealth, LadderHealthToken> = {
   vacia: {
     label: "Vacía",
     hint: "no hay entreno en esa coordenada",
-    cell: "bg-muted/40 text-muted-foreground/60",
+    cell: "bg-muted/40 text-muted-foreground",
     swatch: "bg-muted-foreground/20",
   },
 };

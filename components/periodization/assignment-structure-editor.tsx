@@ -120,11 +120,11 @@ export function AssignmentStructureEditor({
 
         {!hasTree ? (
           <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/40 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Este entreno no tiene estructura editable — reconstruye los pasos
               desde su notación:
             </p>
-            <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground">
+            <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
               {workoutDescription || "—"}
             </pre>
           </div>

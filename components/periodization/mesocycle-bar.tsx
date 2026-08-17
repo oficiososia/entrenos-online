@@ -237,7 +237,7 @@ function MesoInlineField({
         disabled={pending}
         title={title}
         className={cn(
-          "inline-block shrink-0 rounded px-1 py-0.5 text-left text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+          "inline-block shrink-0 rounded px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
           triggerClassName,
         )}
       >
@@ -271,7 +271,7 @@ function MesoInlineField({
         }
       }}
       className={cn(
-        "h-5 shrink-0 border-none bg-muted/40 px-1 text-[10px] shadow-none focus-visible:bg-background focus-visible:ring-1",
+        "h-5 shrink-0 border-none bg-muted/40 px-1 text-xs shadow-none focus-visible:bg-background focus-visible:ring-1",
         inputClassName,
       )}
     />
@@ -531,7 +531,7 @@ export function MesocycleBar({
                   // en cursiva): es una SUGERENCIA de NOTE_BY_PHASE, no un dato
                   // guardado — nunca se guarda sola con solo abrir/cerrar el
                   // editor (initialDraft de abajo solo siembra el valor REAL).
-                  <span className="italic text-muted-foreground/60">
+                  <span className="italic text-muted-foreground">
                     {objectiveSuggestion ?? "Sin objetivo"}
                   </span>
                 )
@@ -551,7 +551,7 @@ export function MesocycleBar({
         </>
       ) : effectiveHours != null ? (
         <span
-          className="font-mono text-[10px] tabular-nums text-muted-foreground"
+          className="font-mono text-xs tabular-nums text-muted-foreground"
           title={
             isInherited
               ? "Heredado del atleta"
@@ -561,7 +561,7 @@ export function MesocycleBar({
           {effectiveHours}h{isInherited ? " (herencia)" : ""}
         </span>
       ) : null}
-      <span className="ml-auto font-mono text-[10px] tabular-nums text-muted-foreground">
+      <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
         {formatShortDate(start)} — {formatShortDate(end)}
       </span>
       {structureMenu}

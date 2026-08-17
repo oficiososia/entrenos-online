@@ -76,7 +76,7 @@ function WarningItems({ warnings }: { warnings: PlanWarningRow[] }) {
               className="mt-[7px] size-1.5 shrink-0 rounded-full bg-amber-500/70"
               aria-hidden="true"
             />
-            <p className="text-[13px] leading-snug text-muted-foreground">
+            <p className="text-sm leading-snug text-muted-foreground">
               {title ? (
                 <span className="font-medium text-foreground">{title}. </span>
               ) : null}

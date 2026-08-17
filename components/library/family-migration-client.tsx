@@ -217,7 +217,7 @@ function FamilyCard({
                     id={m.block_id}
                   </span>
                   {m.block_id === family.canonical_block_id && (
-                    <Badge variant="outline" className="text-[10px] py-0 px-1">
+                    <Badge variant="outline" className="text-xs py-0 px-1">
                       canónico
                     </Badge>
                   )}

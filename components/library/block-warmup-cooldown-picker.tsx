@@ -186,33 +186,33 @@ function WarmupSeriesList({
               : "flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5"
           }
         >
-          <span className="mt-px shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+          <span className="mt-px shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             {s.position}
           </span>
           <span
             className={
               s.descartada
-                ? "min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-muted-foreground line-through"
-                : "min-w-0 flex-1 break-words font-mono text-[12px] leading-relaxed text-foreground"
+                ? "min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground line-through"
+                : "min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-foreground"
             }
           >
             {s.text ?? "—"}
           </span>
           {s.descartada ? (
             <span
-              className="shrink-0 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground"
+              className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
               title="No se sirve en este peldaño"
             >
               No se sirve
             </span>
           ) : null}
           {s.swimRole === "preset" ? (
-            <span className="shrink-0 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
               Activación
             </span>
           ) : null}
           {s.amount != null ? (
-            <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
               {formatScaledAmount(s.amount, unidad)}
             </span>
           ) : null}
@@ -345,7 +345,7 @@ export function BlockWarmupCooldownPicker({
           Calentamiento por defecto
         </div>
         {warmupOptions.length === 0 ? (
-          <p className="text-[12px] italic text-muted-foreground">
+          <p className="text-xs italic text-muted-foreground">
             No hay calentamientos en tu catálogo. Crea uno desde{" "}
             <Link href="/library/new" className="underline underline-offset-2 hover:text-foreground">
               /library/new
@@ -384,24 +384,24 @@ export function BlockWarmupCooldownPicker({
                 {warmupOptions.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
                     {o.piece_kind && PIECE_KIND_LABEL[o.piece_kind] ? (
-                      <span className="mr-1.5 rounded border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <span className="mr-1.5 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
                         {PIECE_KIND_LABEL[o.piece_kind]}
                       </span>
                     ) : null}
                     {o.name}
                     {o.total_amount != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {formatScaledAmount(o.total_amount, warmupMeasure)}
                         {o.n_series ? ` · ${o.n_series} ser.` : ""}
                       </span>
                     ) : o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
                       </span>
                     ) : null}
                     {o.avisos && o.avisos.length > 0 ? (
                       <span
-                        className="ml-1.5 text-[10px] text-muted-foreground"
+                        className="ml-1.5 text-xs text-muted-foreground"
                         title={o.avisos.map((a) => AVISO_ENCAJE_LABELS[a]).join(" ")}
                       >
                         ⚠
@@ -438,7 +438,7 @@ export function BlockWarmupCooldownPicker({
             nulo); vuelta a la calma no lleva nota gemela porque no se escala
             (ver comentario en la page: sin ratio propio calibrado). */}
         {scaledWarmupPreview ? (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Se sirve como{" "}
             <span className="font-mono tabular-nums text-foreground">
               {formatScaledAmount(scaledWarmupPreview.scaled, scaledWarmupPreview.measure)}
@@ -463,7 +463,7 @@ export function BlockWarmupCooldownPicker({
           Vuelta a la calma por defecto
         </div>
         {cooldownOptions.length === 0 ? (
-          <p className="text-[12px] italic text-muted-foreground">
+          <p className="text-xs italic text-muted-foreground">
             No hay vueltas a la calma en tu catálogo. Crea una desde{" "}
             <Link href="/library/new" className="underline underline-offset-2 hover:text-foreground">
               /library/new
@@ -500,18 +500,18 @@ export function BlockWarmupCooldownPicker({
                   <SelectItem key={o.id} value={o.id}>
                     {o.name}
                     {o.total_amount != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {formatScaledAmount(o.total_amount, warmupMeasure)}
                         {o.n_series ? ` · ${o.n_series} ser.` : ""}
                       </span>
                     ) : o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
                       </span>
                     ) : null}
                     {o.avisos && o.avisos.length > 0 ? (
                       <span
-                        className="ml-1.5 text-[10px] text-muted-foreground"
+                        className="ml-1.5 text-xs text-muted-foreground"
                         title={o.avisos.map((a) => AVISO_ENCAJE_LABELS[a]).join(" ")}
                       >
                         ⚠

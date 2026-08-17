@@ -47,7 +47,7 @@ export function SidebarContent({
           onClick={onItemSelect}
           className="flex items-center gap-2"
         >
-          <Dumbbell className="size-5 text-accent" aria-hidden />
+          <Dumbbell className="size-5 text-primary" aria-hidden />
           <span className="font-semibold tracking-tight text-foreground">
             Entrenos Online
           </span>

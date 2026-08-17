@@ -250,7 +250,7 @@ export function SaveBlockDialog({
       type="button"
       variant="ghost"
       size="sm"
-      className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
       aria-label="Guardar este segmento como bloque reutilizable"
     >
       <BookmarkPlus className="size-3.5" aria-hidden="true" />

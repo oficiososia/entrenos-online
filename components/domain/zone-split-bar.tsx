@@ -207,7 +207,7 @@ export function ZoneSplitBar({
       {barOnly ? null : (
         <span
           className={cn(
-            "truncate font-mono text-[10px] leading-none",
+            "truncate font-mono text-xs leading-none",
             esMulti ? "font-semibold text-foreground" : "text-muted-foreground",
           )}
         >

@@ -92,7 +92,7 @@ function TemplateCard({
         ) : null}
         <span
           className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
             kind === "warmup"
               ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
               : "bg-sky-500/10 text-sky-600 dark:text-sky-400",
@@ -103,7 +103,7 @@ function TemplateCard({
         </span>
         {card.source === "system" ? (
           <span
-            className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent-foreground"
+            className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-accent-foreground"
             title="Plantilla del sistema"
           >
             <Sparkles aria-hidden="true" className="size-3" />
@@ -111,7 +111,7 @@ function TemplateCard({
           </span>
         ) : (
           <span
-            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
+            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground"
             title="Creado por ti"
           >
             Personalizado
@@ -122,7 +122,7 @@ function TemplateCard({
             se lea como una sola serie muy larga. */}
         {card.segment_count > 1 ? (
           <span
-            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
+            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground"
             title="Series de la pieza"
           >
             <Layers aria-hidden="true" className="size-3" />
@@ -134,7 +134,7 @@ function TemplateCard({
       <p className="text-sm font-semibold text-foreground">{card.name}</p>
 
       {card.custom_description ? (
-        <p className="line-clamp-3 whitespace-pre-wrap font-mono text-[13px] leading-snug text-foreground/80">
+        <p className="line-clamp-3 whitespace-pre-wrap font-mono text-sm leading-snug text-foreground/80">
           {card.custom_description}
         </p>
       ) : null}

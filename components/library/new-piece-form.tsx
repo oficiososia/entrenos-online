@@ -197,7 +197,7 @@ export function NewPieceForm({
                   aria-hidden="true"
                   className={cn(
                     "size-4",
-                    isActive ? "text-accent" : "text-muted-foreground",
+                    isActive ? "text-primary" : "text-muted-foreground",
                   )}
                 />
                 <span className="font-medium leading-tight text-foreground">
@@ -527,7 +527,7 @@ function SimplePieceForm({
             onChange={(e) => setDescription(e.target.value)}
             rows={5}
             required
-            className="font-mono text-[13px] leading-relaxed"
+            className="font-mono text-sm leading-relaxed"
           />
         )}
       </div>
@@ -618,7 +618,7 @@ function SimplePieceForm({
                 )
               }
               rows={2}
-              className="font-mono text-[13px] leading-relaxed"
+              className="font-mono text-sm leading-relaxed"
             />
           )}
         </div>
@@ -656,12 +656,12 @@ function SimplePieceForm({
           {orderWarnings.map((w) => (
             <p
               key={w.code}
-              className="text-[12px] leading-snug text-amber-700 dark:text-amber-400"
+              className="text-xs leading-snug text-amber-700 dark:text-amber-400"
             >
               {w.message}
             </p>
           ))}
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Es un aviso, no un bloqueo: puedes crearla así.
           </p>
         </div>
@@ -677,7 +677,7 @@ function SimplePieceForm({
             {inferredTags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-foreground"
+                className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-accent-foreground"
               >
                 {tag}
               </span>
@@ -841,7 +841,7 @@ function LegacyMainBlockFallback({
       <div className="flex flex-col gap-2">
         {rows.map((row, i) => (
           <div key={row.id} className="flex items-start gap-2 rounded-md border border-border bg-background p-3">
-            <span className="mt-2 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+            <span className="mt-2 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
               {i + 1}
             </span>
             <div className="flex flex-1 flex-wrap items-center gap-2">

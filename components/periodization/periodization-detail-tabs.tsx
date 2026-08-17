@@ -44,8 +44,8 @@ function TabCountBadge({
     <span
       className={
         tone === "warn"
-          ? "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 font-mono text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300"
-          : "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-medium tabular-nums text-primary-foreground"
+          ? "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 font-mono text-xs font-medium tabular-nums text-amber-700 dark:text-amber-300"
+          : "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs font-medium tabular-nums text-primary-foreground"
       }
       aria-hidden="true"
     >

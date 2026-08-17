@@ -32,7 +32,7 @@ export function StructureStatusBadge({
         className={cn(
           "inline-flex items-center rounded-full px-1.5 py-0.5",
           "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-          "text-[10px] font-medium leading-none",
+          "text-xs font-medium leading-none",
           className,
         )}
       >
@@ -47,7 +47,7 @@ export function StructureStatusBadge({
       className={cn(
         "inline-flex items-center rounded-full px-1.5 py-0.5",
         "bg-muted text-muted-foreground",
-        "text-[10px] font-medium leading-none",
+        "text-xs font-medium leading-none",
         className,
       )}
     >

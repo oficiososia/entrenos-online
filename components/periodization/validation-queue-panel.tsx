@@ -109,7 +109,7 @@ function GeneratedItemCard({
       size="sm"
       onClick={onAccept}
       disabled={busy || acceptDisabled}
-      className="gap-1 text-[11px]"
+      className="gap-1 text-xs"
       aria-label="Aceptar"
     >
       {busy && busyAction === "accept" ? (
@@ -130,7 +130,7 @@ function GeneratedItemCard({
     >
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {formatShortDate(assignment.scheduled_date)}
           </span>
           {isDisciplineCode(discCode) ? (
@@ -140,7 +140,7 @@ function GeneratedItemCard({
             <ZoneBadge code={zoneCode} size="sm" />
           ) : null}
           {target ? (
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {target}
             </span>
           ) : null}
@@ -152,7 +152,7 @@ function GeneratedItemCard({
           {desc}
         </p>
         {note ? (
-          <p className="text-[11px] leading-snug text-amber-800/90 dark:text-amber-200/80">
+          <p className="text-xs leading-snug text-amber-800/90 dark:text-amber-200/80">
             {note}
           </p>
         ) : null}
@@ -166,7 +166,7 @@ function GeneratedItemCard({
           size="sm"
           onClick={onEdit}
           disabled={busy}
-          className="gap-1 text-[11px]"
+          className="gap-1 text-xs"
         >
           <Pencil className="size-3" aria-hidden="true" />
           Editar
@@ -177,7 +177,7 @@ function GeneratedItemCard({
           size="sm"
           onClick={onDiscard}
           disabled={busy}
-          className="gap-1 text-[11px]"
+          className="gap-1 text-xs"
         >
           {busy && busyAction === "discard" ? (
             <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -365,17 +365,15 @@ export function ValidationQueuePanel({
           {totalCount > 0 ? (
             <Badge
               variant="secondary"
-              className="font-mono text-[11px] tabular-nums"
+              className="font-mono text-xs tabular-nums"
             >
               {totalCount}
             </Badge>
           ) : null}
         </div>
         <p className="max-w-prose text-xs text-muted-foreground">
-          Entrenos que el motor generó adaptando el bloque de la zona adyacente
-          más cercana porque el catálogo no tenía uno dedicado para esa
-          coordenada (disciplina × zona). Su carga es una estimación (≈) hasta
-          que los revises.
+          El catálogo no tenía nada para esa zona, así que se adaptó el de la
+          zona de al lado. La carga es una estimación hasta que los revises.
         </p>
       </div>
 
@@ -388,10 +386,10 @@ export function ValidationQueuePanel({
           {groups.map((g) => (
             <div key={g.mesocycleId} className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {g.label}
                 </span>
-                <Badge variant="secondary" className="text-[10px] tabular-nums">
+                <Badge variant="secondary" className="text-xs tabular-nums">
                   {g.items.length}
                 </Badge>
               </div>

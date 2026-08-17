@@ -202,7 +202,7 @@ export function DictatePieceDialog({ trigger }: DictatePieceDialogProps) {
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="dictate-discipline"
-                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
               >
                 Disciplina
               </label>

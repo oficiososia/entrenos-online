@@ -155,7 +155,7 @@ export function WorkoutsSidePanel({
         <h2 className="text-sm font-semibold text-foreground">
           Entrenos disponibles
         </h2>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Arrastra a un día del timeline para asignar.
         </p>
       </div>
@@ -167,12 +167,12 @@ export function WorkoutsSidePanel({
             variant={selectedDiscipline === t.code ? "default" : "outline"}
             size="sm"
             onClick={() => onSelectDiscipline(t.code)}
-            className="h-7 px-2 text-[11px]"
+            className="h-7 px-2 text-xs"
           >
             {t.icon}
             {t.label}
             {t.code !== "all" && athleteLevels[t.code] != null ? (
-              <span className="ml-1 font-mono tabular-nums text-[10px] opacity-70">
+              <span className="ml-1 font-mono tabular-nums text-xs opacity-70">
                 N{athleteLevels[t.code]}
               </span>
             ) : null}
@@ -207,11 +207,11 @@ export function WorkoutsSidePanel({
             />
           </div>
         ) : error ? (
-          <p className="px-1 py-4 text-center text-[11px] text-destructive">
+          <p className="px-1 py-4 text-center text-xs text-destructive">
             {error}
           </p>
         ) : filtered.length === 0 ? (
-          <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">
+          <p className="px-1 py-4 text-center text-xs text-muted-foreground">
             No hay entrenos que coincidan.
           </p>
         ) : (
@@ -248,7 +248,7 @@ export function WorkoutItemPreview({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 rounded-md border border-border bg-background p-2 text-[11px] shadow-sm",
+        "flex flex-col gap-1 rounded-md border border-border bg-background p-2 text-xs shadow-sm",
         !isOverlay && "cursor-grab hover:bg-muted/40 active:cursor-grabbing",
         isOverlay && "cursor-grabbing shadow-lg ring-2 ring-accent",
         isDragging && !isOverlay && "opacity-30",
@@ -267,19 +267,19 @@ export function WorkoutItemPreview({
           <ZoneBadge code={workout.zone_code} size="sm" />
         ) : null}
         <LevelBadge n={workout.level_n} size="sm" />
-        <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+        <span className="ml-auto font-mono tabular-nums text-xs text-muted-foreground">
           {target}
         </span>
       </div>
-      <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
+      <p className="line-clamp-2 font-mono text-xs leading-tight text-foreground">
         {workout.description}
       </p>
       <div className="flex items-center gap-1.5">
-        <p className="text-[10px] text-muted-foreground">{workout.obj_name}</p>
+        <p className="text-xs text-muted-foreground">{workout.obj_name}</p>
         {workout.has_auto_progression ? (
           <span
             title="Auto-progresión activa: el volumen aumenta semana a semana"
-            className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1 py-0.5 text-[9px] font-medium leading-none text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+            className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1 py-0.5 text-xs font-medium leading-none text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
           >
             <TrendingUp aria-hidden="true" className="size-2" />
             Auto

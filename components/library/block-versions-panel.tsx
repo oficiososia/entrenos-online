@@ -59,13 +59,13 @@ export function BlockVersionsPanel({ rungs }: BlockVersionsPanelProps) {
             >
               <a
                 href={`#peldano-${w.variation_index}`}
-                className="font-mono text-[13px] tabular-nums text-foreground underline-offset-2 hover:underline"
+                className="font-mono text-sm tabular-nums text-foreground underline-offset-2 hover:underline"
               >
                 #{w.variation_index}
               </a>
               <Badge
                 variant={badge.variant}
-                className="h-4 px-1.5 py-0 text-[10px]"
+                className="h-4 px-1.5 py-0 text-xs"
                 title={badge.title}
               >
                 {badge.label}
@@ -73,7 +73,7 @@ export function BlockVersionsPanel({ rungs }: BlockVersionsPanelProps) {
               {parentIdx != null && (
                 <a
                   href={`#peldano-${parentIdx}`}
-                  className="font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  className="font-mono text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                   title={`Deriva del peldaño ${parentIdx}`}
                 >
                   derivado de #{parentIdx}

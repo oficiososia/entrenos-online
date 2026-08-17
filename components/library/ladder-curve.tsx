@@ -23,13 +23,15 @@ import {
   type LadderRungMetrics,
 } from "@/lib/library/ladder-health";
 
-/* Geometría del lienzo. viewBox fijo + `w-full`: escala con el popover. */
+/* Geometría del lienzo. viewBox fijo + `w-full`: escala con el popover.
+   PAD_B da sitio a los números de peldaño a 12 px; PAD_L es estrecho porque el
+   eje Y ya no lleva etiquetas (ver Y_TICKS). */
 const W = 300;
-const H = 108;
-const PAD_L = 20;
+const H = 116;
+const PAD_L = 6;
 const PAD_R = 8;
 const PAD_T = 8;
-const PAD_B = 16;
+const PAD_B = 22;
 const INNER_W = W - PAD_L - PAD_R;
 const INNER_H = H - PAD_T - PAD_B;
 
@@ -37,9 +39,12 @@ const INNER_H = H - PAD_T - PAD_B;
 const px = (x: number) => PAD_L + x * INNER_W;
 const py = (y: number) => PAD_T + INNER_H - y * INNER_H;
 
-/** Líneas guía del eje Y. Solo 0 / .5 / 1 llevan etiqueta: el resto es ruido. */
+/**
+ * Líneas guía del eje Y, SIN etiquetas: la dureza va siempre en escala absoluta
+ * 0..1, así que rotular `0 / .5 / 1` no cambia ninguna decisión — y a un tamaño
+ * legible no cabía en el lienzo.
+ */
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1] as const;
-const Y_LABELLED = new Set([0, 0.5, 1]);
 
 function polylinePoints(seg: readonly LadderCurvePoint[]): string {
   return seg.map((p) => `${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(" ");
@@ -61,7 +66,7 @@ export function LadderCurve({
     return (
       <p
         data-testid="ladder-curve-empty"
-        className="rounded-md border border-dashed px-2 py-3 text-center text-[11px] text-muted-foreground"
+        className="rounded-md border border-dashed px-2 py-3 text-center text-xs text-muted-foreground"
       >
         Celda vacía — no hay peldaños que dibujar.
       </p>
@@ -72,7 +77,7 @@ export function LadderCurve({
     return (
       <p
         data-testid="ladder-curve-unmeasured"
-        className="rounded-md border border-dashed px-2 py-3 text-center text-[11px] text-muted-foreground"
+        className="rounded-md border border-dashed px-2 py-3 text-center text-xs text-muted-foreground"
       >
         {curve.points.length === 1 ? "El peldaño" : "Ninguno de los peldaños"} tiene
         dureza medida — la estructura no permite medirla.
@@ -115,16 +120,6 @@ export function LadderCurve({
               strokeWidth={t === 0 ? 1 : 0.5}
               strokeDasharray={t === 0 ? undefined : "2 3"}
             />
-            {Y_LABELLED.has(t) && (
-              <text
-                x={PAD_L - 4}
-                y={py(t) + 3}
-                textAnchor="end"
-                className="fill-muted-foreground text-[7px] tabular-nums"
-              >
-                {t === 0 ? "0" : t === 1 ? "1" : ".5"}
-              </text>
-            )}
           </g>
         ))}
 
@@ -254,10 +249,9 @@ export function LadderCurve({
               x={px(p.x)}
               y={H - 4}
               textAnchor="middle"
-              className={cn(
-                "text-[7px] tabular-nums",
-                p.measured ? "fill-muted-foreground" : "fill-muted-foreground/50",
-              )}
+              /* Sin apagar los no medidos: la marca del punto ya distingue
+                 medido de estimado, y al 50 % el número no se leía. */
+              className="fill-muted-foreground text-xs tabular-nums"
             >
               {p.idx}
               {p.measured && !p.densityReliable ? "*" : ""}
@@ -268,7 +262,7 @@ export function LadderCurve({
 
       {/* Los hechos, en texto. La gráfica se lee de un vistazo; esto es lo que
           se puede citar, copiar y leer con un lector de pantalla. */}
-      <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-tight text-muted-foreground">
+      <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-tight text-muted-foreground">
         {curve.span !== null && (
           <span className="tabular-nums">
             recorrido{" "}

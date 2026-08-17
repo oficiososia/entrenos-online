@@ -91,13 +91,13 @@ export function LadderPreview({
     return (
       <div data-testid="ladder-preview" className={cn(wrapper, "items-center")}>
         {summary.prefix && (
-          <span className="w-full min-w-0 truncate text-center font-mono text-[10px] leading-tight text-foreground/70">
+          <span className="w-full min-w-0 truncate text-center font-mono text-xs leading-tight text-foreground/70">
             {summary.prefix}
           </span>
         )}
         <span
           className={cn(
-            "w-full min-w-0 truncate text-center font-mono text-[10px] leading-tight",
+            "w-full min-w-0 truncate text-center font-mono text-xs leading-tight",
             // Una celda que no progresa se pinta apagada: no es contenido que
             // el coach deba leer, es trabajo pendiente.
             summary.isDegenerate ? "text-muted-foreground" : "text-foreground/90",
@@ -120,7 +120,7 @@ export function LadderPreview({
           {bars.policy.legend && (
             <p
               data-testid="ladder-bars-legend"
-              className="min-w-0 truncate text-[11px] leading-tight text-muted-foreground"
+              className="min-w-0 truncate text-xs leading-tight text-muted-foreground"
               title={bars.policy.reason}
             >
               {bars.policy.legend}
@@ -137,11 +137,11 @@ export function LadderPreview({
           <span
             key={i}
             className={cn(
-              "flex min-w-0 items-baseline gap-1 font-mono text-[10px] leading-tight",
+              "flex min-w-0 items-baseline gap-1 font-mono text-xs leading-tight",
               summary.isDegenerate ? "text-muted-foreground" : "text-foreground/90",
             )}
           >
-            <span className="w-3 shrink-0 text-right tabular-nums text-muted-foreground/70">
+            <span className="w-3 shrink-0 text-right tabular-nums text-muted-foreground">
               {i + 1}
             </span>
             <span className="min-w-0 flex-1 truncate">{text}</span>
@@ -167,7 +167,7 @@ function LadderRungRow({ row, suspect }: { row: LadderBarRow; suspect: boolean }
       data-testid={`ladder-rung-${row.idx}`}
       className="grid grid-cols-[0.9rem_2.25rem_minmax(0,1fr)_auto] items-center gap-1.5 border-b border-border/40 py-px last:border-b-0"
     >
-      <span className="text-right text-[10px] tabular-nums leading-none text-muted-foreground/70">
+      <span className="text-right text-xs tabular-nums leading-none text-muted-foreground">
         {row.idx}
       </span>
       <LadderBar row={row} suspect={suspect} />
@@ -176,7 +176,7 @@ function LadderRungRow({ row, suspect }: { row: LadderBarRow; suspect: boolean }
         <span
           data-testid={`ladder-chip-repite-${row.idx}`}
           title="Mismo entreno que el peldaño anterior — la escalera no avanza aquí"
-          className="shrink-0 rounded bg-muted px-1 text-[10px] font-semibold leading-none text-muted-foreground"
+          className="shrink-0 rounded bg-muted px-1 text-xs font-semibold leading-none text-muted-foreground"
         >
           = repite
         </span>
@@ -184,7 +184,7 @@ function LadderRungRow({ row, suspect }: { row: LadderBarRow; suspect: boolean }
         <span
           data-testid={`ladder-chip-baja-${row.idx}`}
           title="Este peldaño mide MENOS dureza que el anterior, y esta celda es una rampa: o el orden está mal, o la medida se queda corta aquí"
-          className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-semibold leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+          className="shrink-0 rounded bg-amber-100 px-1 text-xs font-semibold leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
         >
           ▾ baja
         </span>
@@ -242,7 +242,7 @@ function LadderBar({ row, suspect }: { row: LadderBarRow; suspect: boolean }) {
  */
 function RungText({ row }: { row: LadderBarRow }) {
   const { prefix, changed, suffix, repeats, wholeLine } = row.split;
-  const base = "min-w-0 truncate font-mono text-[11px] leading-tight";
+  const base = "min-w-0 truncate font-mono text-xs leading-tight";
 
   if (wholeLine || (!prefix && !suffix)) {
     return (
@@ -268,7 +268,7 @@ function RungText({ row }: { row: LadderBarRow }) {
 /** Chivato de celda sin progresión real (1 peldaño, o N idénticos). */
 export function NoLadderBadge() {
   return (
-    <span className="rounded bg-amber-100 px-0.5 py-px text-[10px] font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+    <span className="rounded bg-amber-100 px-0.5 py-px text-xs font-medium leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
       sin progresión
     </span>
   );

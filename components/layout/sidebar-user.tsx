@@ -32,7 +32,7 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
           />
         }
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-primary">
           {initials}
         </span>
         <span className="flex min-w-0 flex-1 flex-col items-start text-left">

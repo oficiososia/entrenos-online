@@ -128,12 +128,12 @@ export function AdjustMicrocycleLoadCard({
           <span className="text-sm font-semibold text-foreground">
             Cambio de tipo de microciclo
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {output.microcycles_affected}{" "}
             {output.microcycles_affected === 1 ? "microciclo" : "microciclos"}
           </span>
         </div>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           Nuevo tipo:{" "}
           <span
             className={`font-semibold ${TYPE_COLOR[output.new_type] ?? "text-foreground"}`}
@@ -146,7 +146,7 @@ export function AdjustMicrocycleLoadCard({
       {/* Tabla de cambios por microciclo */}
       <div className="flex flex-col gap-2 px-3">
         {/* Cabecera */}
-        <div className="grid grid-cols-4 gap-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="grid grid-cols-4 gap-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           <span>Semana</span>
           <span>Tipo</span>
           <span>TSS</span>
@@ -155,7 +155,7 @@ export function AdjustMicrocycleLoadCard({
         {output.proposed.map((micro) => (
           <div
             key={micro.microcycleId}
-            className="grid grid-cols-4 gap-1 text-[11px]"
+            className="grid grid-cols-4 gap-1 text-xs"
           >
             <span className="font-mono tabular-nums text-muted-foreground">
               {micro.week_start}
@@ -204,7 +204,7 @@ export function AdjustMicrocycleLoadCard({
 
       {/* Caveats */}
       {output.caveats && output.caveats.length > 0 ? (
-        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <ul className="flex list-none flex-col gap-1">
             {output.caveats.map((c, i) => (

@@ -297,7 +297,7 @@ export function QuickAddPopover({
         onClick={() => handlePick(w)}
         disabled={pendingId !== null}
         className={cn(
-          "flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-[11px] shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           pendingId === w.id && "opacity-60",
         )}
       >
@@ -309,7 +309,7 @@ export function QuickAddPopover({
             <ZoneBadge code={w.zone_code} size="sm" />
           ) : null}
           <LevelBadge n={w.level_n} size="sm" />
-          <span className="ml-auto font-mono tabular-nums text-[10px] text-muted-foreground">
+          <span className="ml-auto font-mono tabular-nums text-xs text-muted-foreground">
             {target}
           </span>
           {pendingId === w.id ? (
@@ -319,10 +319,10 @@ export function QuickAddPopover({
             />
           ) : null}
         </div>
-        <p className="line-clamp-2 font-mono text-[10px] leading-tight text-foreground">
+        <p className="line-clamp-2 font-mono text-xs leading-tight text-foreground">
           {w.description}
         </p>
-        <p className="text-[10px] text-muted-foreground">{w.obj_name}</p>
+        <p className="text-xs text-muted-foreground">{w.obj_name}</p>
       </button>
     );
   }
@@ -335,7 +335,7 @@ export function QuickAddPopover({
             type="button"
             aria-label={`Añadir entrenamiento al ${date}`}
             className={cn(
-              "mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border bg-transparent py-0.5 text-[10px] text-muted-foreground opacity-100 transition-colors hover:border-accent hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:pointer-fine:opacity-0 md:pointer-fine:group-hover/day:opacity-100",
+              "mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border bg-transparent py-0.5 text-xs text-muted-foreground opacity-100 transition-colors hover:border-accent hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:pointer-fine:opacity-0 md:pointer-fine:group-hover/day:opacity-100",
             )}
           >
             <Plus className="size-3" aria-hidden="true" />
@@ -356,7 +356,7 @@ export function QuickAddPopover({
               variant={selectedDisc === c.code ? "default" : "outline"}
               size="sm"
               onClick={() => setSelectedDisc(c.code)}
-              className="h-6 px-2 text-[10px]"
+              className="h-6 px-2 text-xs"
             >
               {c.icon}
               {c.label}
@@ -386,7 +386,7 @@ export function QuickAddPopover({
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
           {showRecentSection ? (
             <div className="flex flex-col gap-1">
-              <p className="px-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="px-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Recientes
               </p>
               <div className="flex flex-col gap-1">
@@ -397,7 +397,7 @@ export function QuickAddPopover({
 
           {showCatalogSection ? (
             <div className="flex flex-col gap-1">
-              <p className="px-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="px-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Catálogo
               </p>
               {resultsLoading ? (
@@ -408,11 +408,11 @@ export function QuickAddPopover({
                   />
                 </div>
               ) : resultsError ? (
-                <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">
+                <p className="px-1 py-4 text-center text-xs text-muted-foreground">
                   No se pudo cargar el catálogo.
                 </p>
               ) : results.length === 0 ? (
-                <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">
+                <p className="px-1 py-4 text-center text-xs text-muted-foreground">
                   No hay entrenamientos que coincidan.
                 </p>
               ) : (
@@ -437,7 +437,7 @@ export function QuickAddPopover({
           <button
             type="button"
             onClick={handleMoreOptions}
-            className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             Más opciones…
           </button>

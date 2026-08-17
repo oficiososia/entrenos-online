@@ -71,7 +71,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
         {isDisciplineCode(card.disc_code) ? (
           <DisciplineBadge code={card.disc_code} size="sm" showLabel={false} />
         ) : null}
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           <Layers aria-hidden="true" className="size-3" />
           {card.segment_count}{" "}
           {card.segment_count === 1 ? "segmento" : "segmentos"}
@@ -79,7 +79,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
       </div>
       <p className="text-sm font-semibold text-foreground">{card.name}</p>
       {card.notes ? (
-        <p className="line-clamp-3 whitespace-pre-wrap font-mono text-[13px] leading-snug text-foreground/80">
+        <p className="line-clamp-3 whitespace-pre-wrap font-mono text-sm leading-snug text-foreground/80">
           {card.notes}
         </p>
       ) : null}

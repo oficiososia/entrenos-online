@@ -38,8 +38,8 @@ export function pickAgentIcon(identity: AgentIdentity): LucideIcon {
 type AvatarSize = "sm" | "md" | "lg";
 
 const SIZE_CLASSES: Record<AvatarSize, { box: string; icon: string; text: string }> = {
-  sm: { box: "size-6", icon: "size-3", text: "text-[10px]" },
-  md: { box: "size-8", icon: "size-4", text: "text-[11px]" },
+  sm: { box: "size-6", icon: "size-3", text: "text-xs" },
+  md: { box: "size-8", icon: "size-4", text: "text-xs" },
   lg: { box: "size-10", icon: "size-5", text: "text-xs" },
 };
 
@@ -127,7 +127,7 @@ export function AgentName({ identity, suffix, className }: AgentNameProps) {
         {identity.shortName}
       </span>
       {suffix ? (
-        <span className="truncate text-[11px] text-muted-foreground">{suffix}</span>
+        <span className="truncate text-xs text-muted-foreground">{suffix}</span>
       ) : null}
     </span>
   );

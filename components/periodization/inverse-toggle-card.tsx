@@ -90,15 +90,15 @@ function ZoneDeltaRow({ delta }: { delta: ZoneDelta }) {
       {isZoneCode(delta.zone) ? (
         <ZoneBadge code={delta.zone} size="sm" className="shrink-0" />
       ) : (
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{delta.zone}</span>
+        <span className="shrink-0 font-mono text-xs text-muted-foreground">{delta.zone}</span>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <div className="h-2 rounded-sm bg-muted-foreground/30" style={{ width: widthFor(delta.before) }} aria-hidden />
-        <span className="w-7 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
+        <span className="w-7 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
           {delta.before}
         </span>
       </div>
-      <span className="shrink-0 text-[10px] text-muted-foreground" aria-hidden>
+      <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>
         →
       </span>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -112,7 +112,7 @@ function ZoneDeltaRow({ delta }: { delta: ZoneDelta }) {
         />
         <span
           className={cn(
-            "w-7 shrink-0 text-right font-mono text-[10px] font-semibold tabular-nums",
+            "w-7 shrink-0 text-right font-mono text-xs font-semibold tabular-nums",
             changed ? (up ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400") : "text-foreground",
           )}
         >
@@ -177,12 +177,12 @@ export function InverseToggleCard({ output }: InverseToggleCardProps) {
           <span className="text-sm font-semibold text-foreground">
             {output.enabled ? "Activar periodización inversa" : "Desactivar periodización inversa"}
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {output.microcycles_affected}{" "}
             {output.microcycles_affected === 1 ? "microciclo" : "microciclos"}
           </span>
         </div>
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Invierte el arco de intensidad entre fases · confirmación explícita requerida
         </span>
       </div>
@@ -190,7 +190,7 @@ export function InverseToggleCard({ output }: InverseToggleCardProps) {
       {/* Preview antes->después por fase */}
       {phases.length > 0 ? (
         <div className="flex flex-col gap-3 px-3">
-          <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
             <span className="w-7 shrink-0" aria-hidden />
             <span className="flex-1">Actual</span>
             <span className="w-3 shrink-0" aria-hidden />
@@ -198,7 +198,7 @@ export function InverseToggleCard({ output }: InverseToggleCardProps) {
           </div>
           {phases.map((phase) => (
             <div key={phase.label} className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold capitalize text-foreground">{phase.label}</span>
+              <span className="text-xs font-semibold capitalize text-foreground">{phase.label}</span>
               <div className="flex flex-col gap-1">
                 {phase.deltas.map((delta) => (
                   <ZoneDeltaRow key={delta.zone} delta={delta} />
@@ -218,7 +218,7 @@ export function InverseToggleCard({ output }: InverseToggleCardProps) {
 
       {/* Caveats */}
       {output.caveats && output.caveats.length > 0 ? (
-        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+        <div className="mx-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <ul className="flex list-none flex-col gap-1">
             {output.caveats.map((c, i) => (
