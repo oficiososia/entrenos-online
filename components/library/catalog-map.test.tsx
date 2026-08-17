@@ -154,18 +154,21 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("CatalogMap — la procedencia se pinta", () => {
-  it("una celda con source NULL avisa «sin procedencia», en rojo", () => {
-    // El estado REAL de la BD hoy: 3.064 filas con `source` NULL. Antes del
-    // cambio, esas celdas se pintaban idénticas a las suyas.
+  it("una celda con source NULL se cuenta como propuesta, sin tono de problema", () => {
+    // El estado REAL de la BD hoy: 3.064 filas con `source` NULL. Su decisión
+    // del 2026-08-16: nada de dueños ni de acusaciones. «No lo escribí yo» y
+    // «no consta» son lo mismo para su trabajo, y ninguno es un problema.
     render(
       <CatalogMap
         rows={[row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: [null, null] })]}
         activeDisc="natacion"
       />,
     );
-    const aviso = screen.getByText("sin procedencia");
+    const aviso = screen.getByText(/propuest[oa]s? por la IA/);
     expect(aviso).toBeTruthy();
-    expect(aviso.className).toContain("text-red-700");
+    // Sin tono de problema: no es un defecto, es en qué punto está la celda.
+    expect(aviso.className).not.toContain("text-red-700");
+    expect(aviso.className).not.toContain("text-amber-700");
   });
 
   it("una celda enteramente suya NO pinta ningún aviso de procedencia", () => {
@@ -179,7 +182,7 @@ describe("CatalogMap — la procedencia se pinta", () => {
     expect(screen.queryByText(/no es tuyo/)).toBeNull();
   });
 
-  it("lo generado y lo aprobado avisan «no es tuyo», en ámbar", () => {
+  it("lo generado y lo aprobado se cuentan juntos como propuesto", () => {
     render(
       <CatalogMap
         rows={[
@@ -192,8 +195,9 @@ describe("CatalogMap — la procedencia se pinta", () => {
         activeDisc="natacion"
       />,
     );
-    const aviso = screen.getByText("2 no es tuyo");
+    const aviso = screen.getByText(/2 propuestos por la IA/);
     expect(aviso).toBeTruthy();
-    expect(aviso.className).toContain("text-amber-700");
+    // Ya no va en ámbar: que la IA lo haya propuesto no es una advertencia.
+    expect(aviso.className).toContain("text-muted-foreground");
   });
 });

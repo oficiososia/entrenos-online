@@ -340,30 +340,30 @@ function CellFlags({ cell }: { cell: CatalogMapCell }) {
     });
   }
 
-  // PROCEDENCIA. Se pinta solo cuando hay algo que NO escribió el entrenador:
-  // si toda la celda es suya, no hay aviso y no hay ruido. El silencio aquí
-  // significa "esto es tuyo", y ahora esa afirmación está respaldada por un
-  // dato en vez de por la ausencia de uno.
+  // QUIÉN LO ESCRIBIÓ: dos estados, no cuatro.
+  //
+  // Aquí había tres etiquetas distintas —«sin procedencia», «no es tuyo», «N de
+  // M no los escribiste tú»— en tono de problema, y el entrenador de ojos
+  // nuevos las leyó como una acusación: *«¿no es mío? ¿de quién es entonces?
+  // ¿se lo estoy robando a alguien?»*. Su decisión del 2026-08-16: *«que no
+  // haya dueños y tal; puede estar si lo ha propuesto el agente o lo ha hecho
+  // el entrenador, y punto»*.
+  //
+  // Así que se reduce a lo único que cambia lo que él hace: si algún peldaño lo
+  // propuso la IA, se dice —para que sepa qué le queda por revisar— y ya. Lo
+  // que no se sabe quién lo escribió se cuenta con los propuestos: para el
+  // trabajo del entrenador, «no lo escribí yo» y «no consta» son lo mismo.
   const { total, notCoach, unknown } = cell.provenance;
-  if (unknown > 0) {
-    flags.push({
-      key: "sin-procedencia",
-      text: unknown === total ? "sin procedencia" : `${unknown} sin procedencia`,
-      tone: "problem",
-      title:
-        unknown === total
-          ? "De ningún peldaño de esta celda se sabe quién lo escribió. No asumas que es tuyo."
-          : `${unknown} de ${total} peldaños no declaran de dónde salieron. No asumas que son tuyos.`,
-    });
-  } else if (notCoach > 0) {
+  const propuestos = notCoach + unknown;
+  if (propuestos > 0) {
     flags.push({
       key: "procedencia",
-      text: notCoach === total ? "no es tuyo" : `${notCoach} no es tuyo`,
-      tone: "warn",
+      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuestos por la IA`,
+      tone: "info",
       title:
-        notCoach === total
-          ? "Ningún peldaño de esta celda lo escribiste tú: lo puso la máquina, o lo aprobaste sobre una propuesta suya."
-          : `${notCoach} de ${total} peldaños no los escribiste tú: los puso la máquina, o los aprobaste sobre una propuesta suya.`,
+        propuestos === total
+          ? "Ningún peldaño de esta celda lo has escrito tú: están propuestos y puedes cambiarlos."
+          : `${propuestos} de ${total} peldaños están propuestos por la IA; el resto los escribiste tú.`,
     });
   }
 
