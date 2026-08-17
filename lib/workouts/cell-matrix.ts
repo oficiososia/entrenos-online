@@ -104,15 +104,20 @@ export function notacionDeVolumen(valor: number, unidad: "m" | "s"): string {
 
 /** Una casilla del esqueleto: la FORMA, sin el descanso (que es doctrina). */
 export interface MatrixCell {
-  /** Nº de repeticiones. */
+  /** Nº de repeticiones de la primera parte (la de pieza LARGA). */
   reps: number;
-  /** Metros (o segundos) por repetición. */
+  /** Metros (o segundos) por repetición de la primera parte. */
   piece: number;
-  /** Volumen REAL de la casilla = reps × piece. */
+  /**
+   * Volumen REAL de la casilla. Uniforme: `reps × piece`. COMPUESTA:
+   * `reps × piece + segunda.reps × segunda.piece`. Nunca es el nominal de la
+   * columna: para eso está `volumeDeviation`.
+   */
   volume: number;
   /**
-   * La coordenada de la FILA: `shapeContinuity` de sus trozos. Como aquí los
-   * trozos son N piezas iguales, vale exactamente 1/N.
+   * La coordenada de la FILA: `shapeContinuity` de sus trozos. Con N piezas
+   * iguales vale exactamente 1/N; en una compuesta vale 1 / piezas EFECTIVAS,
+   * que no es el recuento (ver `piezaEfectiva`).
    */
   continuity: number;
   /**
@@ -122,6 +127,98 @@ export interface MatrixCell {
    * la invariante.
    */
   volumeDeviation: number;
+  /**
+   * LA SEGUNDA PARTE, cuando la casilla es una serie de DOS tamaños de pieza
+   * (`5x50 + 2x25`). Ausente = casilla uniforme, como toda la vida.
+   *
+   * ── Por qué existe (su queja del 2026-08-18, viendo la pantalla) ──────────
+   * «dice que NO CABE en la mayoría, esto no me gusta nada». Y era verdad: en
+   * su celda de natación·Z7·desarrollo_generico·N2, **16 de 30 casillas** decían
+   * «no cabe». La causa no era doctrinal sino aritmética: `validShapes` solo
+   * genera N repeticiones de la MISMA pieza, así que para la casilla (7 trozos,
+   * 300 m) haría falta una pieza de 42,8 m — que no existe en la cuadrícula.
+   *
+   * Pero eso él lo escribe todos los días: `5x50 + 2x25` son 7 trozos y 300 m
+   * exactos. Medido en su base, **1.184 de sus entrenos llevan un `+` dentro**;
+   * `composition.ts` ya lo tenía contado por otra vía (38,6% del catálogo). La
+   * serie compuesta no es un caso raro: es su forma normal de escribir.
+   *
+   * ── LA UNIFORME SIEMPRE GANA ─────────────────────────────────────────────
+   * Esto RELLENA lo que estaba vacío; no sustituye a nada. `buildCellMatrixSkeleton`
+   * asigna primero todas las formas uniformes y solo baja aquí en las casillas
+   * que quedaron en `null`.
+   */
+  segunda?: { reps: number; piece: number };
+}
+
+/** ¿Esta casilla es una serie de dos tamaños de pieza? */
+export function esCompuesta(cell: Pick<MatrixCell, "segunda">): boolean {
+  return cell.segunda !== undefined && cell.segunda.reps > 0 && cell.segunda.piece > 0;
+}
+
+/**
+ * Los trozos de una casilla, uno por repetición: `4x50 + 4x25` son
+ * [50,50,50,50,25,25,25,25]. Es lo que mide `shapeContinuity`, y expandirlo
+ * aquí —en vez de reimplementar la suma de cuadrados— es lo que mantiene UNA
+ * sola fórmula de continuidad en el repositorio.
+ */
+export function tramosDeCasilla(cell: Pick<MatrixCell, "reps" | "piece" | "segunda">): number[] {
+  const out = new Array<number>(cell.reps).fill(cell.piece);
+  if (cell.segunda) for (let i = 0; i < cell.segunda.reps; i++) out.push(cell.segunda.piece);
+  return out;
+}
+
+/**
+ * LA LONGITUD DE PIEZA EFECTIVA de una casilla: de qué tamaño son sus trozos.
+ *
+ * Es `volumen × continuidad` = Σp²/V, y esa igualdad no es un truco: la
+ * coordenada de fila es 1 / piezas efectivas (`shapeContinuity`), así que
+ * volumen partido por piezas efectivas ES el tamaño de la pieza efectiva.
+ *
+ * ── Para qué se necesita ────────────────────────────────────────────────────
+ * Para poder ETIQUETAR una fila sin contar trozos. Su segunda queja del
+ * 2026-08-18: «no quiero que ponga el número de trozos: ¿cómo lo va a medir en
+ * series mixtas de más de una cosa?». Tenía dos razones, no una:
+ *
+ *   1. En una compuesta el recuento deja de significar nada. `5x50 + 2x25` son
+ *      siete trozos literales pero 6,55 efectivos, y la fila que ocupa es la de
+ *      6,55 — el número que se pintaba no era el que colocaba la casilla.
+ *   2. **El recuento ni siquiera era constante a lo largo de una fila**, que es
+ *      lo que la etiqueta prometía. Medido en su Z7·N2: la fila ≈0,083 son
+ *      `12x25 · 14x25 · 15x25 · 16x25 · 18x25` — la etiqueta decía «12 trozos»
+ *      y era falsa en cuatro de las cinco columnas. Lo que se mantiene ahí es la
+ *      PIEZA (25 m en las cinco), porque la banda de fila (±15%) deja variar las
+ *      repeticiones mientras el volumen sube.
+ *
+ * Con piezas iguales devuelve exactamente la pieza (`8x50` → 50).
+ */
+export function piezaEfectiva(cell: Pick<MatrixCell, "volume" | "continuity">): number {
+  return cell.volume * cell.continuity;
+}
+
+/**
+ * LA NOTACIÓN DEL ENTRENADOR para una casilla: `8x200Z4`, `4x50Z7 + 4x25Z7`.
+ *
+ * Vive aquí, junto a `notacionDeDosis`, y no en el panel: el mismo texto lo
+ * escriben la rejilla (para pintarlo y para prellenar el editor) y los avisos de
+ * `matriz-celda.ts`, que no puede importar un componente cliente. Dos
+ * redacciones de la misma notación en la misma pantalla es la divergencia
+ * silenciosa que este módulo ya pagó con las dos tolerancias de volumen.
+ *
+ * La zona va en las DOS partes a propósito. Comprobado contra el parser de la
+ * casa: `4x50Z7 + 4x25Z7` vuelve a leerse como dos series en Z7, mientras que
+ * `4x50 + 4x25 Z7` deja la primera parte SIN zona y la composición se lee a la
+ * mitad. Lo que la rejilla escribe tiene que poder volver a entrar por el
+ * editor.
+ */
+export function notacionDeCasilla(
+  cell: Pick<MatrixCell, "reps" | "piece" | "segunda">,
+  zona: string,
+  unidad: "m" | "s",
+): string {
+  const parte = (reps: number, piece: number) => `${reps}x${notacionDeDosis(piece, unidad)}${zona}`;
+  const primera = parte(cell.reps, cell.piece);
+  return cell.segunda ? `${primera} + ${parte(cell.segunda.reps, cell.segunda.piece)}` : primera;
 }
 
 /** Una fila de la matriz: la misma forma a distintas dosis. */
@@ -185,6 +282,25 @@ export interface BuildMatrixParams {
    * y el default solo sirve de RELLENO. Ver `continuityTargetsFromAnchors`.
    */
   continuityTargets?: number[];
+  /**
+   * RELLENAR LOS HUECOS CON SERIES DE DOS TAMAÑOS (`5x50 + 2x25`). Ver
+   * `MatrixCell.segunda` y `mejorCompuesta`.
+   *
+   * Va apagado por defecto, y no por prudencia decorativa: una casilla
+   * compuesta rompe la invariante `reps × piece === volume` con la que trabajan
+   * los dos consumidores que hay aguas abajo de este tipo —
+   * `lib/library/casilla-a-estructura.ts` (que convertiría solo la primera
+   * parte) y `lib/ai/cell-matrix-generator.ts`—, así que se enciende donde el
+   * llamante sabe leerla. Hoy la enciende `lib/library/matriz-celda.ts`, que es
+   * el único camino que llega a la pantalla.
+   */
+  compuestas?: boolean;
+  /**
+   * Las piezas que él escribe en esta celda. Solo la usa el relleno compuesto
+   * (ver `OpcionesDeCompuesta.vocabulario`): las formas uniformes se marcan
+   * fuera de vocabulario aguas arriba, no se filtran aquí.
+   */
+  vocabulario?: readonly number[];
 }
 
 export const DEFAULT_MAX_REPS = 29;
@@ -398,6 +514,174 @@ export function validShapes(
   return out.sort((a, b) => a.continuity - b.continuity);
 }
 
+/* ========================================================================== */
+/* FORMAS COMPUESTAS: `a×p + b×q`, que es como él escribe de verdad            */
+/* ========================================================================== */
+
+/**
+ * Distancia entre dos continuidades EN LA ESCALA DEL EJE: relativa, como
+ * `sameContinuity`. Una sola definición, porque la usan tres cosas que tienen
+ * que estar de acuerdo: a qué fila pertenece una forma uniforme
+ * (`assignShapesToTargets`), a qué fila pertenece una compuesta
+ * (`mejorCompuesta`) y cuál de dos candidatas se parece más a la fila pedida.
+ */
+function distanciaEnElEje(a: number, b: number): number {
+  const escala = Math.max(Math.abs(a), Math.abs(b));
+  return escala === 0 ? 0 : Math.abs(a - b) / escala;
+}
+
+/** Índice de la fila a la que MÁS se parece una continuidad. -1 si no hay filas. */
+function filaMasCercana(continuidad: number, objetivos: readonly number[]): number {
+  let mejor = -1;
+  let mejorGap = Infinity;
+  objetivos.forEach((t, i) => {
+    const gap = distanciaEnElEje(continuidad, t);
+    if (gap < mejorGap) {
+      mejorGap = gap;
+      mejor = i;
+    }
+  });
+  return mejor;
+}
+
+/**
+ * Un ejemplo SUYO para los avisos: 7 trozos y 300 m exactos, la casilla que la
+ * rejilla no sabía construir. Que el aviso hable en su notación y no en álgebra.
+ */
+const EJEMPLO_COMPUESTA = "5x50 + 2x25";
+
+export interface OpcionesDeCompuesta {
+  quantum: number;
+  minPiece: number;
+  maxPiece: number;
+  /** Doctrina §2.2: «<30 repeticiones SIEMPRE», y cuenta el TOTAL de las dos partes. */
+  maxReps: number;
+  /** Banda de volumen. La MISMA con la que se pinta cualquier otra casilla. */
+  tolerance: number;
+  /**
+   * Las piezas que él escribe en esta celda (`vocabularioDeCelda`). Cuando se
+   * pasa, manda dos cosas:
+   *   · una compuesta con las DOS piezas inventadas no se propone — un hueco
+   *     honesto es mejor que una forma que él no escribiría ni de lejos;
+   *   · entre dos candidatas gana la que use más piezas suyas.
+   * Vacío o ausente = no se sabe, y entonces no se puntúa (ni se veta) por esto.
+   */
+  vocabulario?: readonly number[];
+}
+
+/**
+ * LA MEJOR SERIE DE DOS TAMAÑOS para una casilla vacía, o `null` si no hay
+ * ninguna razonable. Puro y determinista.
+ *
+ * Busca `a·p + b·q ≈ volumen` con `p` y `q` múltiplos del grano dentro de
+ * [`minPiece`, `maxPiece`], `p > q`, `a ≥ 1`, `b ≥ 1` y `a + b ≤ maxReps`. De
+ * todas las que cuadran se queda con UNA, y el orden de preferencia no es
+ * arbitrario:
+ *
+ *   1. **Menos piezas fuera de su vocabulario.** Es lo que separa una forma
+ *      suya de una forma legal.
+ *   2. **Volumen exacto** antes que volumen dentro de la banda.
+ *   3. **Más cerca del centro de su fila.** La fila tiene que significar lo
+ *      mismo en todas las columnas; ése es el propósito entero del eje.
+ *   4. **Menos repeticiones en total.** Entre `6x50 + 3x25` y `1x100 + 11x25`
+ *      —los dos exactos a 375 m y en la misma fila— la primera es la que él
+ *      escribe.
+ *   5. Pieza larga mayor, solo para desempatar sin depender del orden de
+ *      recorrido.
+ *
+ * ── DOS FILTROS QUE NO SE NEGOCIAN ─────────────────────────────────────────
+ *   · La forma tiene que caer DENTRO de la banda de su fila (`sameContinuity`),
+ *     la misma vara con la que el verificador juzga aguas abajo: generar con una
+ *     vara y juzgar con otra hace nacer casillas ya rechazadas.
+ *   · Y esa fila tiene que ser **la suya**: la más cercana de todas
+ *     (`filaMasCercana`). Sin esto, una misma compuesta podría rellenar dos
+ *     filas de la misma columna, que es la desalineación que
+ *     `assignShapesToTargets` existe para impedir.
+ *
+ * `null` es una respuesta legítima y frecuente: esa fila, a esa dosis, no
+ * admite ninguna forma de dos tamaños que él fuera a escribir. Entonces la
+ * casilla sigue diciendo «no cabe», que es lo honesto.
+ */
+export function mejorCompuesta(
+  volume: number,
+  fila: number,
+  objetivos: readonly number[],
+  op: OpcionesDeCompuesta,
+): MatrixCell | null {
+  const objetivo = objetivos[fila];
+  if (objetivo === undefined || !(volume > 0) || !(op.quantum > 0)) return null;
+
+  const vocabulario = op.vocabulario ?? [];
+  const suyas = new Set(vocabulario);
+  const primera = Math.max(op.quantum, Math.ceil(op.minPiece / op.quantum) * op.quantum);
+  const ultima = Math.floor(Math.min(op.maxPiece, volume) / op.quantum) * op.quantum;
+  const techoVolumen = volume * (1 + op.tolerance);
+
+  let mejor: MatrixCell | null = null;
+  let mejorNota: readonly number[] | null = null;
+
+  for (let p = primera + op.quantum; p <= ultima; p += op.quantum) {
+    for (let q = primera; q < p; q += op.quantum) {
+      // Ni la compuesta más pequeña (una de cada) cabe en el volumen: con piezas
+      // más grandes tampoco, así que se corta la rama entera.
+      if (p + q > techoVolumen) break;
+      const fueraDeVocabulario =
+        vocabulario.length === 0 ? 0 : (suyas.has(p) ? 0 : 1) + (suyas.has(q) ? 0 : 1);
+      // Las DOS inventadas: no se propone. Su doctrina de variedad admite una
+      // pieza nueva —se marca con ✎ y él decide—, pero una forma entera que no
+      // toca ni una de sus distancias ya no es una variación de lo suyo.
+      if (fueraDeVocabulario === 2) continue;
+
+      const maxA = Math.min(op.maxReps - 1, Math.floor(techoVolumen / p));
+      for (let a = 1; a <= maxA; a++) {
+        const resto = volume - a * p;
+        const ideal = resto / q;
+        for (const b of new Set([Math.floor(ideal), Math.ceil(ideal)])) {
+          if (b < 1 || a + b > op.maxReps) continue;
+          const total = a * p + b * q;
+          const desviacion = Math.abs(total - volume) / volume;
+          if (desviacion > op.tolerance + 1e-9) continue;
+
+          const continuity = shapeContinuity(tramosDeCasilla({ reps: a, piece: p, segunda: { reps: b, piece: q } }));
+          if (!sameContinuity(continuity, objetivo)) continue;
+          if (filaMasCercana(continuity, objetivos) !== fila) continue;
+
+          const nota = [
+            fueraDeVocabulario,
+            desviacion > 1e-9 ? 1 : 0,
+            distanciaEnElEje(continuity, objetivo),
+            a + b,
+            -p,
+          ];
+          if (mejorNota !== null && !esMejor(nota, mejorNota)) continue;
+          mejorNota = nota;
+          mejor = {
+            reps: a,
+            piece: p,
+            volume: total,
+            continuity,
+            volumeDeviation: desviacion,
+            segunda: { reps: b, piece: q },
+          };
+        }
+      }
+    }
+  }
+
+  return mejor;
+}
+
+/** Comparación lexicográfica de dos notas: la primera cifra que difiera manda. */
+function esMejor(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x < y - 1e-12) return true;
+    if (x > y + 1e-12) return false;
+  }
+  return false;
+}
+
 /**
  * Reparte las formas de UNA columna entre las filas: cada forma va a la fila
  * cuya continuidad objetivo tiene más cerca — no a la primera que la reclame.
@@ -439,21 +723,11 @@ function assignShapesToTargets(
   const byTarget = new Map<number, MatrixCell>();
   const descartadas: MatrixCell[] = [];
   /** Distancia en la escala del eje: relativa, como `sameContinuity`. */
-  const distancia = (a: number, b: number) => {
-    const escala = Math.max(Math.abs(a), Math.abs(b));
-    return escala === 0 ? 0 : Math.abs(a - b) / escala;
-  };
+  const distancia = distanciaEnElEje;
 
   for (const shape of shapes) {
-    let mejor = 0;
-    let mejorGap = Infinity;
-    targets.forEach((t, i) => {
-      const gap = distancia(shape.continuity, t);
-      if (gap < mejorGap) {
-        mejorGap = gap;
-        mejor = i;
-      }
-    });
+    const mejor = Math.max(0, filaMasCercana(shape.continuity, targets));
+    const mejorGap = distancia(shape.continuity, targets[mejor] ?? shape.continuity);
 
     const actual = byTarget.get(mejor);
     if (!actual) {
@@ -515,9 +789,38 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     }
   });
 
+  // La rejilla ENTERA, fila × columna, antes de decidir qué filas sobreviven:
+  // el relleno compuesto puede dar casillas a una fila que las uniformes dejaban
+  // vacía, y descartarla antes de mirarlo la borraría sin haberlo intentado.
+  const celdas: Array<Array<MatrixCell | null>> = ordenados.map((_, i) =>
+    asignaciones.map((a) => a.byTarget.get(i) ?? null),
+  );
+
+  // ── EL RELLENO COMPUESTO, SOLO DONDE LA UNIFORME NO LLEGÓ ─────────────────
+  // La uniforme SIEMPRE gana: aquí ya solo quedan casillas en `null`.
+  let compuestas = 0;
+  if (params.compuestas) {
+    ordenados.forEach((_target, i) => {
+      params.volumes.forEach((v, j) => {
+        if (celdas[i]![j] !== null) return;
+        const comp = mejorCompuesta(v, i, ordenados, {
+          quantum: params.quantum,
+          minPiece: params.minPiece,
+          maxPiece: params.maxPiece ?? v,
+          maxReps,
+          tolerance: params.volumeTolerance ?? 0,
+          vocabulario: params.vocabulario,
+        });
+        if (comp === null) return;
+        celdas[i]![j] = comp;
+        compuestas += 1;
+      });
+    });
+  }
+
   const rows: MatrixRow[] = [];
   ordenados.forEach((target, i) => {
-    const cells = asignaciones.map((a) => a.byTarget.get(i) ?? null);
+    const cells = celdas[i]!;
     // Fila vacía: ninguna columna tiene una forma que pertenezca a esta
     // continuidad. Se omite en vez de rellenarla con la de al lado — rellenar
     // es lo que producía `2x775` cuatro veces seguidas.
@@ -525,14 +828,31 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     rows.push({ targetContinuity: target, cells });
   });
 
+  if (compuestas > 0) {
+    avisos.push(
+      `${compuestas} casilla(s) se rellenan con una serie de DOS tamaños de repetición (${EJEMPLO_COMPUESTA}): ` +
+        `a esa dosis y en esa fila no cabe ninguna serie de repeticiones iguales, y así es como lo escribes tú. ` +
+        `La uniforme siempre gana: esto solo entra donde la rejilla se quedaba en blanco.`,
+    );
+  }
+
+  // ── LOS HUECOS QUE QUEDAN, en UNA línea y no en una por casilla ───────────
+  // Eran un aviso por hueco y en su celda de Z7·N2 eso son dieciséis párrafos
+  // para decir dieciséis veces lo mismo — «muchos avisos y no sé por qué no
+  // caben», literal. Se dicen todos, juntos, con su coordenada.
+  const huecos: string[] = [];
   for (const row of rows) {
     row.cells.forEach((c, i) => {
-      if (c === null) {
-        avisos.push(
-          `hueco: continuidad ≈${row.targetContinuity.toFixed(2)} no cabe en el volumen ${params.volumes[i]}.`,
-        );
-      }
+      if (c === null) huecos.push(`≈${row.targetContinuity.toFixed(2)} a ${params.volumes[i]}`);
     });
+  }
+  if (huecos.length > 0) {
+    avisos.push(
+      `hueco: ${huecos.length} casilla(s) siguen sin forma (fila · volumen: ${huecos.join(" · ")}). ` +
+        `Ni una serie de repeticiones iguales ni una de dos tamaños reparte ese volumen con esa continuidad con ` +
+        `repeticiones de ${params.minPiece} a ${params.maxPiece ?? "el volumen"} en múltiplos de ${params.quantum}. ` +
+        `Se declara en blanco: rellenar con la casilla de al lado sería inventarse un entreno.`,
+    );
   }
 
   if (rows.length < targets.length) {
@@ -867,6 +1187,13 @@ export interface StepVolume {
    */
   esAncla?: boolean;
   /**
+   * `true` en la columna del entreno del que NACE la rejilla — la dosis de
+   * partida. Desde que el eje también baja (2026-08-18) puede haber columnas a
+   * su izquierda, así que «la base» ya no es «la primera»: sin esta marca la
+   * pantalla etiquetaría como base la columna más corta de todas.
+   */
+  esBase?: boolean;
+  /**
    * Lo que hay que decir de esta columna. Tres cosas distintas caben aquí: que
    * el escalón configurado se sale de la horquilla con evidencia
    * (`avisoDeEscalon`), que el volumen elegido no ha podido dar lo que se pedía
@@ -1026,6 +1353,7 @@ export function volumeSteps(
       shapes: shapeCount(base),
       levelN: eje.levelN,
       ratio,
+      esBase: true,
       avisos: deHorquilla ? [deHorquilla] : [],
     },
   ];
@@ -1140,10 +1468,29 @@ export function volumeSteps(
   // generadas por el escalón rellenan lo que quede libre. Si sobran, se van
   // primero las generadas: una columna donde él tiene un entreno vale más que
   // una que solo propone el escalón.
-  const anclas = (opts.anclas ?? []).filter((v) => v > base + base * tolerance);
-  if (anclas.length === 0) return out;
-
+  //
+  // ── EL EJE TAMBIÉN BAJA (2026-08-18) ──────────────────────────────────────
+  // Aquí ponía `filter((v) => v > base + base * tolerance)`: solo se anclaban
+  // las dosis que SUPERAN la columna base. Y la columna base es la del primer
+  // peldaño de la celda, así que todo entreno suyo más corto que ése se quedaba
+  // sin columna por construcción. Medido sobre el catálogo entero
+  // (`scripts/eval/_no-caben-panorama.ts`, 963 entrenos suyos en 310
+  // celdas-nivel): **163 de los 204 que no cabían eran esto** — el 80%, y una
+  // sola condición.
+  //
+  // El escalón sigue subiendo (el eje de volumen es una progresión, y generar
+  // hacia abajo sería proponer descargas que nadie ha pedido). Lo que cambia es
+  // que sus dosis reales entran estén donde estén, también a la izquierda de la
+  // base. Y el techo del nivel sigue acotando SOLO por arriba: por debajo no hay
+  // nada que acotar.
   const cuantizar = (v: number) => Math.round(v / quantum) * quantum;
+  // La BASE no se mueve: es la dosis del entreno del que nace la rejilla. Sus
+  // dosis a menos de la tolerancia de ella serían esa misma columna otra vez.
+  const anclas = (opts.anclas ?? [])
+    .filter((v) => v > 0)
+    .map(cuantizar)
+    .filter((v) => Math.abs(v - base) / base > tolerance);
+  if (anclas.length === 0) return out;
   const generadas = out.slice(1).map((c) => c.volume);
   // EL TECHO NO PUEDE ECHAR A SUS PROPIOS ENTRENOS.
   //
@@ -1161,7 +1508,7 @@ export function volumeSteps(
   // algo más largo, gana lo suyo CON aviso»). Así que sus dosis entran siempre
   // y las generadas siguen respetando el techo.
   const cabenTodas = volumeTargetsFromAnchors(
-    anclas.map(cuantizar),
+    anclas,
     generadas.filter((v) => (techo === null ? true : v <= techo.q)),
     tolerance,
   );
@@ -1182,21 +1529,43 @@ export function volumeSteps(
   // columnas y no hay nada que explicar.
   const anclasElegidas = cabenTodas.filter((t) => t.origen === "ancla");
   const huecosLibres = Math.max(0, columnas - anclasElegidas.length);
-  const elegidas = [
+  // La BASE entra en la lista como una columna más y se ordena con las demás:
+  // desde que el eje también baja puede no ser la primera.
+  const elegidas: Array<{ volume: number; origen: "base" | "ancla" | "relleno" }> = [
+    { volume: base, origen: "base" as const },
     ...anclasElegidas,
     ...cabenTodas.filter((t) => t.origen !== "ancla").slice(0, huecosLibres),
   ].sort((a, b) => a.volume - b.volume);
 
-  const recompuesto: StepVolume[] = [out[0]!];
-  let anterior = base;
+  const recompuesto: StepVolume[] = [];
+  let anterior: number | null = null;
   for (const t of elegidas) {
+    if (t.origen === "base") {
+      // La columna del entreno del que nace la rejilla. Conserva su ficha
+      // original (avisos incluidos) y se marca para que la pantalla pueda
+      // decir «base» donde de verdad está, no en la primera de la izquierda.
+      const col: StepVolume = { ...out[0]! };
+      if (anterior !== null) {
+        col.nominal = ratio;
+        col.real = t.volume / anterior - 1;
+      }
+      recompuesto.push(col);
+      anterior = t.volume;
+      continue;
+    }
     const formas = validShapes(t.volume, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
-    const previas = validShapes(anterior, quantum, minPiece, maxReps, opts.maxPiece, tolerance).map(
-      (f) => f.continuity,
-    );
-    const real = t.volume / anterior - 1;
+    const previas =
+      anterior === null
+        ? []
+        : validShapes(anterior, quantum, minPiece, maxReps, opts.maxPiece, tolerance).map(
+            (f) => f.continuity,
+          );
+    // La columna MÁS A LA IZQUIERDA no tiene anterior contra la que medirse: su
+    // escalón es 0 y la pantalla no pinta porcentaje. Enseñar ahí un «−25%»
+    // respecto a la base sería un número sin pregunta detrás.
+    const real = anterior === null ? 0 : t.volume / anterior - 1;
     const avisos = deHorquilla ? [deHorquilla] : [];
-    if (t.origen !== "ancla" && Math.abs(real - ratio) > STEP_TOLERANCE) {
+    if (anterior !== null && t.origen !== "ancla" && Math.abs(real - ratio) > STEP_TOLERANCE) {
       avisos.push(
         `columna ${t.volume}: se pidió +${(ratio * 100).toFixed(1)}% y el eje da +${(real * 100).toFixed(1)}%. ` +
           `Manda que el eje contenga tus dosis reales: las columnas se colocan donde tú entrenas.`,
@@ -1204,7 +1573,7 @@ export function volumeSteps(
     }
     recompuesto.push({
       volume: t.volume,
-      nominal: ratio,
+      nominal: anterior === null ? 0 : ratio,
       real,
       shapes: formas.length,
       aligned: previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length,

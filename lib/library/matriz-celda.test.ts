@@ -13,10 +13,17 @@ import {
   ubicarSemilla,
   unidadDeCelda,
   vocabularioDeCelda,
+  zonasAjenas,
   type PeldanoDeCelda,
 } from "@/lib/library/matriz-celda";
 import { continuousCapFor } from "@/lib/ai/rung-generator";
-import { AVISO_TECHO_NIVEL, sameContinuity } from "@/lib/workouts/cell-matrix";
+import {
+  AVISO_TECHO_NIVEL,
+  VOLUME_TOLERANCE,
+  buildCellMatrixSkeleton,
+  notacionDeCasilla,
+  sameContinuity,
+} from "@/lib/workouts/cell-matrix";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure } from "@/lib/workouts/structure";
@@ -265,7 +272,11 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
     expect(casillas.length).toBeGreaterThan(0);
     for (const c of casillas) {
       expect(c!.volumeDeviation).toBeLessThanOrEqual(0.03 + 1e-9);
-      expect(c!.reps * c!.piece).toBe(c!.volume);
+      // El volumen de una casilla es la suma de sus partes: una (`7x200`) o dos
+      // (`4x50 + 4x25`). Antes se comprobaba `reps × piece` a secas, que dejó de
+      // ser la definición al entrar las series de dos tamaños.
+      const suma = c!.reps * c!.piece + (c!.segunda ? c!.segunda.reps * c!.segunda.piece : 0);
+      expect(suma).toBe(c!.volume);
     }
     // Con divisibilidad EXACTA esta casilla no existiría: `5x350` son 1750 y la
     // columna pide 1800. Está gracias a la banda, y por eso hay que verla.
@@ -1034,8 +1045,15 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
 /**
  * Su celda REAL de natación·Z6·N2 (`workout_blocks` 106), los diez peldaños de
  * la base con sus ids y sus índices. Es su escalera de composiciones: nueve de
- * los diez son 600 m y el primero 750, así que la rejilla que nace del primero
- * no alcanza a los otros nueve — y eso hay que poder verlo.
+ * los diez son 600 m o 400 y el primero 750, y **el primero es la semilla** —
+ * el peldaño del que la pantalla hace nacer la rejilla.
+ *
+ * Era la peor celda medida del catálogo: uno de diez entrenos suyos tenía
+ * casilla. Los dos motivos, los dos arreglados el 2026-08-18:
+ *   · el eje de volumen SOLO CRECÍA (`v > base + base*tolerance`), así que las
+ *     dosis por debajo de la semilla no tenían columna — nueve entrenos;
+ *   · las casillas solo sabían ser N repeticiones iguales, y esta escalera suya
+ *     es entera de series mixtas.
  */
 const CELDA_NADO_Z6: PeldanoDeCelda[] = [
   { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", structure: null, indice: 1 },
@@ -1050,7 +1068,7 @@ const CELDA_NADO_Z6: PeldanoDeCelda[] = [
   { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", structure: null, indice: 10 },
 ];
 
-describe("natación·Z6·N2 (block 106) — cuando la rejilla no alcanza su escalera", () => {
+describe("natación·Z6·N2 (block 106) — la peor celda del catálogo, ahora entera", () => {
   const matriz = construirMatrizCelda({
     disciplina: "natacion",
     zona: "Z6",
@@ -1063,62 +1081,72 @@ describe("natación·Z6·N2 (block 106) — cuando la rejilla no alcanza su esca
     return matriz.peldanosUbicados.find((x) => x.id === id)!;
   }
 
-  it("el peldaño del que nace la rejilla SÍ tiene casilla", () => {
-    // La condición puede ser falsa: en esta misma celda nueve de diez no la
-    // tienen. Si el primero tampoco la tuviera, no habría rejilla que mirar.
+  it("EL EJE DE VOLUMEN BAJA: hay columnas por debajo de la dosis de partida", () => {
+    // Su semilla son 750 m y nueve de sus diez entrenos miden 600 o 400. Con el
+    // eje creciendo solo hacia arriba ninguno tenía columna: no era doctrina,
+    // era un `filter` de una línea.
     if (!matriz.medible) throw new Error("debería ser medible");
-    expect(ubicado(51).casilla).toEqual({ fila: 1, col: 1 });
-    expect(ubicado(51).codigo).toBeNull();
-    expect(ubicado(51).motivo).toBeNull();
+    const base = matriz.pasos.find((p) => p.esBase)!;
+    expect(base.volume).toBe(750);
+    expect(matriz.esqueleto.volumes.some((v) => v < base.volume)).toBe(true);
+    // Y las columnas siguen ordenadas de menos a más, sin duplicar la base.
+    expect(matriz.esqueleto.volumes).toEqual([...matriz.esqueleto.volumes].sort((a, b) => a - b));
+    expect(matriz.pasos.filter((p) => p.esBase)).toHaveLength(1);
   });
 
-  it("y NUEVE de sus diez se quedan fuera — con el motivo de cada uno", () => {
-    // Su primer peldaño son 750 m y los otros nueve, 600 o 400: la rejilla que
-    // nace del primero no llega a ellos. Es información sobre la SEMILLA y sobre
-    // el eje de volumen, no sobre sus entrenos, y por eso tiene que verse.
+  it("la columna MÁS A LA IZQUIERDA no finge un escalón", () => {
+    // Contra nada no se mide un porcentaje: la pantalla no pinta ninguno ahí, y
+    // ninguna columna sale con un incremento negativo.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const primera = matriz.pasos[0]!;
+    expect(primera.esBase).toBeFalsy();
+    expect(primera.nominal).toBe(0);
+    expect(primera.real).toBe(0);
+    for (const p of matriz.pasos) expect(p.real).toBeGreaterThanOrEqual(0);
+  });
+
+  it("SUS DIEZ ENTRENOS tienen casilla — antes tenía uno", () => {
     if (!matriz.medible) throw new Error("debería ser medible");
     expect(matriz.contencion.medibles).toBe(10);
-    expect(matriz.contencion.conCasilla).toBe(1);
-    expect(matriz.contencion.sinCasilla).toHaveLength(9);
-    // Ninguno se queda con un `null` mudo.
+    expect(matriz.contencion.conCasilla).toBe(10);
+    expect(matriz.contencion.sinCasilla).toEqual([]);
+    expect(matriz.contencion.sinFila).toEqual([]);
+    // Ninguno se queda con un `null` mudo si algún día vuelve a fallar.
     for (const u of matriz.peldanosUbicados) {
-      if (u.casilla !== null) continue;
+      if (u.casilla !== null) {
+        expect(u.codigo).toBeNull();
+        expect(u.motivo).toBeNull();
+        continue;
+      }
       expect(u.codigo).not.toBeNull();
       expect(u.motivo!.length).toBeGreaterThan(40);
       expect(u.motivo).toContain(`workout ${u.id}`);
     }
   });
 
-  it("SIN FILA: su `3x(2x100)` no tiene ninguna fila con esa forma", () => {
-    // Continuidad 0,167 contra filas de 0,067 / 0,083 / 0,104: la más cercana
-    // está a un 37%, muy fuera del ±15% del eje. El eje se ancló en sus
-    // peldaños, pero esa fila se cayó por quedarse vacía en las tres columnas.
+  it("el peldaño del que nace la rejilla cae en la columna BASE, no en la primera", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const colBase = matriz.pasos.findIndex((p) => p.esBase);
+    expect(colBase).toBeGreaterThan(0); // hay columnas a su izquierda
+    expect(ubicado(51).casilla).toEqual({ fila: 1, col: colBase + 1 });
+    expect(matriz.semillaEnLaMatriz).toEqual({ fila: 1, col: colBase + 1 });
+  });
+
+  it("su `3x(2x100)` de continuidad 1/6 tiene fila, y su dosis de 600 tiene columna", () => {
     if (!matriz.medible) throw new Error("debería ser medible");
     const u = ubicado(96);
-    expect(u.codigo).toBe("sin_fila");
     expect(u.continuidad).toBeCloseTo(1 / 6, 3);
-    expect(u.motivo).toContain("no tiene ninguna fila");
-    // El motivo ENUMERA las filas que sí hay: sin eso no se sabe qué falta.
-    expect(u.motivo).toContain("0,067");
-    expect(matriz.contencion.sinFila).toContain(96);
+    expect(u.casilla).not.toBeNull();
+    expect(matriz.esqueleto.volumes[u.casilla!.col - 1]).toBe(600);
   });
 
-  it("VOLUMEN FUERA: su forma está, su dosis no", () => {
+  it("y su escalera de series mixtas se apoya en casillas de dos tamaños", () => {
     if (!matriz.medible) throw new Error("debería ser medible");
-    const u = ubicado(56);
-    expect(u.codigo).toBe("volumen_fuera");
-    expect(u.volumen).toBe(600);
-    expect(u.motivo).toContain("750"); // la casilla más próxima con su forma
-    expect(u.motivo).toContain("20,0%");
-    expect(u.motivo).toContain("otra columna");
-  });
-
-  it("`sin_fila` y `volumen_fuera` NO se confunden: son cosas distintas", () => {
-    if (!matriz.medible) throw new Error("debería ser medible");
-    const codigos = new Set(matriz.peldanosUbicados.map((u) => u.codigo));
-    expect(codigos).toContain("sin_fila");
-    expect(codigos).toContain("volumen_fuera");
-    expect(codigos).toContain(null); // y alguno SÍ cabe
+    const compuestas = matriz.esqueleto.rows.reduce(
+      (n, r) => n + r.cells.filter((c) => c?.segunda !== undefined).length,
+      0,
+    );
+    expect(compuestas).toBeGreaterThan(0);
   });
 });
 
@@ -1280,5 +1308,350 @@ describe("ubicarSemilla", () => {
       avisos: [],
     };
     expect(ubicarSemilla(esqueleto, 0.25)).toEqual({ fila: 2, col: 1 });
+  });
+});
+
+/* ========================================================================== */
+/* SU CELDA DE NATACIÓN·Z7·desarrollo_generico·N2, ENTERA (2026-08-18)        */
+/* ========================================================================== */
+
+/**
+ * Los DIEZ peldaños reales de `workout_blocks` 196, copiados de la base tal cual
+ * (`workouts` 55…100, `variation_index` 1..10). No son inventados: es la celda
+ * que él abrió y de la que dijo «dice que NO CABE en la mayoría, esto no me
+ * gusta nada» — 16 de 30 casillas en blanco.
+ *
+ * Van con `structure: null` a propósito: comprobado contra la base el
+ * 2026-08-18, el reparseo del texto da EXACTAMENTE el mismo volumen y la misma
+ * continuidad que la estructura guardada en los diez. Así el fixture se lee.
+ */
+const CELDA_Z7_N2: PeldanoDeCelda[] = [
+  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", structure: null, indice: 1 },
+  { id: 60, texto: "6x50 c/2’", structure: null, indice: 2 },
+  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
+  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", structure: null, indice: 4 },
+  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
+  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
+  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
+  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 8 },
+  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", structure: null, indice: 9 },
+  { id: 100, texto: "4x75 Z7 c/5’", structure: null, indice: 10 },
+];
+
+describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía «no cabe»", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "natacion",
+    zona: "Z7",
+    nivel: 2,
+    semilla: CELDA_Z7_N2[0]!,
+    peldanos: CELDA_Z7_N2,
+  });
+
+  function ok() {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    return matriz;
+  }
+
+  /** La MISMA rejilla sin el relleno compuesto: es lo que él tenía delante. */
+  function comoEstabaAntes() {
+    const m = ok();
+    return buildCellMatrixSkeleton({
+      volumes: m.esqueleto.volumes,
+      quantum: m.parametros.quantum.valor,
+      minPiece: m.parametros.minPiece.valor,
+      maxPiece: m.parametros.maxPiece.valor,
+      maxReps: m.parametros.maxReps.valor,
+      continuityTargets: m.esqueleto.rows.map((r) => r.targetContinuity),
+      volumeTolerance: VOLUME_TOLERANCE,
+    });
+  }
+
+  const huecosDe = (rows: ReadonlyArray<{ cells: ReadonlyArray<unknown | null> }>) =>
+    rows.reduce((n, r) => n + r.cells.filter((c) => c === null).length, 0);
+
+  it("los parámetros salen de sus peldaños: piscina de 25 y sus tres distancias", () => {
+    const m = ok();
+    expect(m.vocabulario).toEqual([25, 50, 75]);
+    expect(m.parametros.quantum.valor).toBe(25);
+    expect(m.parametros.minPiece.valor).toBe(25);
+    // El techo lo pone la doctrina de la zona, no su pieza más larga (75).
+    expect(m.parametros.maxPiece.valor).toBe(100);
+  });
+
+  it("MÁS DE LA MITAD de los «no cabe» desaparecen, y los que quedan siguen en blanco", () => {
+    const m = ok();
+    const antes = huecosDe(comoEstabaAntes().rows);
+    const ahora = huecosDe(m.esqueleto.rows);
+    // No es «casi todo lleno»: es que antes la mayoría estaba vacía.
+    expect(antes).toBeGreaterThan(m.esqueleto.rows.length * m.esqueleto.volumes.length * 0.4);
+    expect(ahora).toBeLessThan(antes / 2);
+    // Y lo que no cabe SIGUE sin caber: no se rellena nada por rellenar.
+    expect(ahora).toBeGreaterThan(0);
+  });
+
+  it("SUS DIEZ PELDAÑOS caben ahora en la rejilla (antes, seis)", () => {
+    const m = ok();
+    expect(m.contencion.medibles).toBe(10);
+    expect(m.contencion.conCasilla).toBe(10);
+    expect(m.contencion.sinCasilla).toEqual([]);
+    expect(m.semillaEnLaMatriz).not.toBeNull();
+  });
+
+  it("las compuestas cuadran el volumen de su columna dentro de la banda", () => {
+    const m = ok();
+    let compuestas = 0;
+    m.esqueleto.rows.forEach((row) => {
+      row.cells.forEach((c, j) => {
+        if (!c?.segunda) return;
+        compuestas += 1;
+        expect(c.reps * c.piece + c.segunda.reps * c.segunda.piece).toBe(c.volume);
+        const columna = m.esqueleto.volumes[j]!;
+        expect(Math.abs(c.volume - columna) / columna).toBeLessThanOrEqual(VOLUME_TOLERANCE + 1e-9);
+        expect(c.reps + c.segunda.reps).toBeLessThan(30);
+      });
+    });
+    expect(compuestas).toBeGreaterThan(0);
+  });
+
+  it("la casilla que él escribe y la rejilla no sabía: 7 trozos y 300 m", () => {
+    const m = ok();
+    // Su `2x(1x75; 4x25)` de 350 m marca esa fila; a la dosis de partida (300 m)
+    // la rejilla no tenía NADA, y ahora tiene una serie de dos tamaños suya.
+    const fila = m.esqueleto.rows.find((r) => sameContinuity(r.targetContinuity, 0.1327))!;
+    expect(fila).toBeDefined();
+    const casilla = fila.cells[0]!;
+    expect(casilla).not.toBeNull();
+    expect(casilla.segunda).toBeDefined();
+    expect(notacionDeCasilla(casilla, "Z7", "m")).toBe("4x50Z7 + 4x25Z7");
+  });
+
+  it("ninguna compuesta usa DOS distancias que él no escribe aquí", () => {
+    const m = ok();
+    const suyas = new Set(m.vocabulario);
+    for (const row of m.esqueleto.rows) {
+      for (const c of row.cells) {
+        if (!c?.segunda) continue;
+        expect([c.piece, c.segunda.piece].filter((p) => !suyas.has(p)).length).toBeLessThan(2);
+      }
+    }
+  });
+
+  it("los huecos que quedan se dicen una vez, con su coordenada", () => {
+    const m = ok();
+    const huecos = m.avisos.filter((a) => a.startsWith("hueco:"));
+    expect(huecos).toHaveLength(1);
+    expect(huecos[0]!).toContain(`${huecosDe(m.esqueleto.rows)} casilla(s)`);
+  });
+});
+
+describe("casillasFueraDelVocabulario mira las DOS piezas", () => {
+  const compuesta = {
+    reps: 3,
+    piece: 100,
+    volume: 400,
+    continuity: 0.25,
+    volumeDeviation: 0,
+    segunda: { reps: 2, piece: 50 },
+  };
+  const esqueleto = {
+    volumes: [400],
+    rows: [{ targetContinuity: 0.25, cells: [compuesta] }],
+    avisos: [],
+  };
+
+  it("marca la casilla cuando la SEGUNDA pieza no es suya", () => {
+    // Escribe 100 pero no 50: sin mirar la segunda parte, esta casilla pasaba
+    // por limpia y le proponía media serie con una distancia que no usa.
+    expect(casillasFueraDelVocabulario(esqueleto, [100])).toEqual([{ fila: 1, col: 1 }]);
+  });
+
+  it("no la marca cuando las dos son suyas", () => {
+    expect(casillasFueraDelVocabulario(esqueleto, [50, 100])).toEqual([]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LAS CELDAS QUE NO SE DEJAN MEDIR — el rescate, y lo que hay que DECIR       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Los dos motivos por los que una celda suya se quedaba sin rejilla, medidos
+ * sobre el catálogo entero el 2026-08-18 (`scripts/eval/_celdas-mudas*.ts`):
+ *
+ *   1. ESTRUCTURA GUARDADA CADUCADA — sus `N’ puerto progresivos PZ3 a PZ6` de
+ *      ciclismo·Z6·desarrollo_habilidad tienen guardada una rampa SIN duración,
+ *      escrita por un parser más antiguo. El de hoy lee sus `8’` y sus `20’`
+ *      sin despeinarse. Se arregla: la lectura cae al texto.
+ *   2. LA ZONA ESCRITA NO ES LA DE LA CELDA — la familia `(95%RZ6)` de
+ *      natación·Z5 (bloques 69 a 72): «a 95% del ritmo de Z6» deja las series
+ *      etiquetadas Z6 dentro de una celda de Z5. Eso NO se arregla aquí (o la
+ *      etiqueta está mal, o la celda es otra, y lo decide él): se DICE.
+ */
+describe("celdas que no se dejan medir", () => {
+  /** `workouts` 759 — la rampa que hay GUARDADA: sin `duration_s`, ilegible. */
+  const RAMPA_CADUCADA = {
+    // `version` no es decorativo: sin él `isValidStructure` rechaza el fixture y
+    // la lectura se cae al texto por el camino de siempre, con lo que el test
+    // pasaría sin probar el rescate. Costó dos fallos rojos descubrirlo.
+    version: 1 as const,
+    steps: [
+      {
+        type: "ramp" as const,
+        ramp_from: { zone: "Z3", metric: "power" as const },
+        ramp_to: { zone: "Z6", metric: "power" as const },
+        note: "progresivos PZ3 a PZ6",
+      },
+    ],
+  };
+  /** El texto suyo, que el parser de hoy sí sabe leer: 8 minutos. */
+  const RAMPA_TEXTO = "8’ puerto progresivos PZ3 a PZ6";
+
+  describe("cuando la estructura guardada está caducada", () => {
+    it("con la zona delante, la lectura cae a SU texto", () => {
+      const suyo: PeldanoDeCelda = { id: 759, texto: RAMPA_TEXTO, structure: RAMPA_CADUCADA };
+
+      // Sin zona no hay rescate: manda la guardada, y de la guardada no sale
+      // ni un segundo. (Se mira `zoneSeconds` y no `measurable` porque ésa es
+      // la vara con la que decide `mideEnZona`: una rampa sin duración puede
+      // declararse «medible» y no traer volumen ninguno.)
+      const aCiegas = estructuraDePeldano(suyo, "ciclismo");
+      expect(aCiegas).toBe(RAMPA_CADUCADA);
+      expect(measureHardness(aCiegas!, { targetZone: "Z6" }).zoneSeconds).toBe(0);
+
+      // Con la zona, gana el texto — y son los 8' que él escribió.
+      const conZona = estructuraDePeldano(suyo, "ciclismo", "Z6");
+      const m = measureHardness(conZona!, { targetZone: "Z6" });
+      expect(m.measurable).toBe(true);
+      expect(Math.round(m.zoneSeconds)).toBe(480);
+    });
+
+    it("NO toca la guardada cuando la guardada sí mide, diga lo que diga el texto", () => {
+      // La regla que protege los 16 peldaños `structure_status='manual'` que él
+      // sembró a mano: la única puerta del rescate es «de nada a algo».
+      const buena = parseWorkoutDescription('6x100Z4 r=15"', "natacion").structure!;
+      const suyo: PeldanoDeCelda = { id: 1, texto: '9x100Z4 r=15"', structure: buena };
+      expect(estructuraDePeldano(suyo, "natacion", "Z4")).toBe(buena);
+    });
+
+    it("la celda de bici que estaba muda ya levanta rejilla", () => {
+      const celda: PeldanoDeCelda[] = [
+        { id: 731, texto: "4x(2’ +1’ cuesta 5-7% PZ6 r’=3’/2’)r’=5’ PZ1", structure: null },
+        { id: 759, texto: RAMPA_TEXTO, structure: RAMPA_CADUCADA },
+      ];
+      const m = construirMatrizCelda({
+        disciplina: "ciclismo",
+        zona: "Z6",
+        nivel: 2,
+        semilla: celda[1]!,
+        peldanos: celda,
+      });
+      if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
+      expect(m.semilla.volumen).toBe(480);
+      expect(m.semilla.unidad).toBe("s");
+    });
+  });
+
+  describe("cuando la zona escrita no es la de la celda", () => {
+    /** Su `(95%RZ6)` tal como está GUARDADO: las series, etiquetadas Z6. */
+    const serieEnZ6 = (id: number, texto: string, reps: number, piece: number): PeldanoDeCelda => ({
+      id,
+      texto,
+      structure: {
+        version: 1 as const,
+        steps: [
+          {
+            type: "repeat" as const,
+            reps,
+            children: [
+              { type: "interval" as const, distance_m: piece, target: { zone: "Z6" }, note: "95%R" },
+              { type: "rest" as const, distance_m: 100, target: { zone: "Z1" } },
+            ],
+          },
+        ],
+      },
+    });
+
+    const CELDA_95R: PeldanoDeCelda[] = [
+      serieEnZ6(443, "9x300/100Z1 (95%RZ6)", 9, 300),
+      serieEnZ6(400, "12x200/100Z1 (95%RZ6)", 12, 200),
+    ];
+
+    it("lo DICE en su idioma: qué zona lleva escrita, cuál cuenta la celda y por dónde salir", () => {
+      const m = construirMatrizCelda({
+        disciplina: "natacion",
+        zona: "Z5",
+        nivel: 8,
+        semilla: CELDA_95R[0]!,
+        peldanos: CELDA_95R,
+      });
+      if (m.medible) throw new Error("no debería ser medible: sus series llevan Z6");
+
+      expect(m.motivo).toContain("Z6");
+      expect(m.motivo).toContain("Z5");
+      expect(m.motivo).toContain("9x300/100Z1 (95%RZ6)");
+      // En su idioma: ni número interno de entreno, ni jerga del motor.
+      expect(m.motivo).not.toContain("443");
+      expect(m.motivo).not.toMatch(/peldañ|vocabulario|esqueleto|coordenada|grano|measurable/i);
+      // Y no hay salida por otro entreno, porque aquí no la hay: se dice.
+      expect(m.motivo).toContain("con los demás entrenos de esta celda pasa lo mismo");
+    });
+
+    it("cuando SÍ hay por dónde salir, la frase lo dice", () => {
+      const conUnoLegible: PeldanoDeCelda[] = [
+        ...CELDA_95R,
+        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', structure: null },
+      ];
+      const m = construirMatrizCelda({
+        disciplina: "natacion",
+        zona: "Z5",
+        nivel: 8,
+        semilla: CELDA_95R[0]!,
+        peldanos: conUnoLegible,
+      });
+      if (m.medible) throw new Error("no debería ser medible desde ESA semilla");
+      expect(m.motivo).toContain("otro entreno de la escalera");
+    });
+
+    it("los que no se dejan medir SALEN en la rejilla en vez de desaparecer", () => {
+      // El defecto que esto cierra: `medirPeldanos` los descartaba en silencio,
+      // así que la línea «N de tus M entrenos… no caben» contaba M sobre los
+      // MEDIDOS y los demás no aparecían por ninguna parte de la pantalla.
+      const celda: PeldanoDeCelda[] = [
+        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', structure: null },
+        ...CELDA_95R,
+      ];
+      const m = construirMatrizCelda({
+        disciplina: "natacion",
+        zona: "Z5",
+        nivel: 8,
+        semilla: celda[0]!,
+        peldanos: celda,
+      });
+      if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
+
+      // Los tres están en el mapa, no uno.
+      expect(m.peldanosUbicados).toHaveLength(3);
+      const mudos = m.peldanosUbicados.filter((u) => u.codigo === "sin_medida");
+      expect(mudos.map((u) => u.id).sort((a, b) => a - b)).toEqual([400, 443]);
+      for (const u of mudos) {
+        expect(u.casilla).toBeNull();
+        expect(u.motivo).toContain("Z6");
+        expect(u.motivo).toContain(`workout ${u.id}`);
+      }
+
+      // Y en pantalla, UNA frase para los dos — no un párrafo por entreno.
+      const suyos = m.avisos.filter((a) => a.includes("no salen en la tabla"));
+      expect(suyos).toHaveLength(1);
+      expect(suyos[0]!).toContain("2 de tus 3 entrenos");
+      expect(suyos[0]!).toContain("Z6");
+      expect(suyos[0]!).toContain("Z5");
+    });
+  });
+
+  it("`zonasAjenas` no cuenta los descansos: un Z1 de recuperación no es otra zona", () => {
+    const st = parseWorkoutDescription('6x200Z5 r=100Z1', "natacion").structure!;
+    expect(zonasAjenas(st, "Z5")).toEqual([]);
+    // La condición puede ser falsa: con otra zona de celda, la suya sí sale.
+    expect(zonasAjenas(st, "Z4")).toEqual(["Z5"]);
   });
 });

@@ -4,8 +4,13 @@ import {
   AVISO_TECHO_NIVEL,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
+  esCompuesta,
+  mejorCompuesta,
+  notacionDeCasilla,
+  piezaEfectiva,
   validShapes,
   volumeSteps,
+  type CellMatrixSkeleton,
   stepRatioForLevel,
   avisoDeEscalon,
   uniformStepRatios,
@@ -772,5 +777,222 @@ describe("sin repeticiones dentro de una columna", () => {
         expect(new Set(usadas).size).toBe(usadas.length);
       });
     }
+  });
+});
+
+/* ========================================================================== */
+/* SERIES DE DOS TAMAÑOS: el relleno de los «no cabe» (2026-08-18)            */
+/* ========================================================================== */
+
+/**
+ * Los parámetros NO están elegidos: son los que `matriz-celda.ts` MIDE en su
+ * celda real de natación·Z7·desarrollo_generico·N2 (`workout_blocks` 196) —
+ * piscina de 25, repeticiones de 25 a 100 y las tres distancias que él escribe
+ * ahí. La celda entera, con sus diez peldaños, se prueba en
+ * `lib/library/matriz-celda.test.ts`.
+ */
+const Z7_N2 = {
+  quantum: 25,
+  minPiece: 25,
+  maxPiece: 100,
+  maxReps: DEFAULT_MAX_REPS,
+  tolerance: VOLUME_TOLERANCE,
+  vocabulario: [25, 50, 75],
+} as const;
+
+/** Las filas de esa celda, ancladas en las continuidades de sus diez peldaños. */
+const FILAS_Z7 = [1 / 12, 0.1327, 0.1563, 0.2, 0.25, 1 / 3];
+/** La fila donde él tiene un `2x(1x75; 4x25)` y la rejilla no tenía nada. */
+const FILA_1327 = 1;
+
+describe("mejorCompuesta", () => {
+  it("LA CASILLA QUE MOTIVÓ ESTO: a 300 m no cabía nada uniforme en esa fila", () => {
+    // El diagnóstico, comprobado aquí y no de memoria: con repeticiones IGUALES
+    // esa fila no existe a 300 m. Haría falta una pieza de ~40 m, que no está en
+    // la cuadrícula de una piscina de 25.
+    const uniformes = validShapes(300, 25, 25, DEFAULT_MAX_REPS, 100, VOLUME_TOLERANCE);
+    expect(uniformes.some((s) => sameContinuity(s.continuity, FILAS_Z7[FILA_1327]!))).toBe(false);
+
+    const c = mejorCompuesta(300, FILA_1327, FILAS_Z7, Z7_N2);
+    expect(c).not.toBeNull();
+    // Volumen EXACTO y repartido entre las dos partes.
+    expect(c!.reps * c!.piece + c!.segunda!.reps * c!.segunda!.piece).toBe(300);
+    expect(c!.volume).toBe(300);
+    expect(c!.volumeDeviation).toBe(0);
+    // Y cae en la fila que se le pidió, con la misma vara que juzga aguas abajo.
+    expect(sameContinuity(c!.continuity, FILAS_Z7[FILA_1327]!)).toBe(true);
+    // Las dos piezas son distancias suyas.
+    expect(Z7_N2.vocabulario).toContain(c!.piece);
+    expect(Z7_N2.vocabulario).toContain(c!.segunda!.piece);
+  });
+
+  it("la pieza larga va primero: se lee como él lo escribe", () => {
+    const c = mejorCompuesta(300, FILA_1327, FILAS_Z7, Z7_N2)!;
+    expect(c.piece).toBeGreaterThan(c.segunda!.piece);
+    expect(notacionDeCasilla(c, "Z7", "m")).toBe("4x50Z7 + 4x25Z7");
+  });
+
+  it("NO se salta la ley dura de las repeticiones para rellenar", () => {
+    // Con tope de 7 la única forma de esa casilla (8 trozos) deja de ser legal:
+    // la respuesta correcta vuelve a ser «no cabe», no una compuesta ilegal.
+    expect(mejorCompuesta(300, FILA_1327, FILAS_Z7, { ...Z7_N2, maxReps: 7 })).toBeNull();
+  });
+
+  it("las dos piezas respetan el mínimo, el máximo y el grano", () => {
+    for (const v of [300, 350, 375, 400, 450]) {
+      for (let i = 0; i < FILAS_Z7.length; i++) {
+        const c = mejorCompuesta(v, i, FILAS_Z7, Z7_N2);
+        if (!c) continue;
+        for (const p of [c.piece, c.segunda!.piece]) {
+          expect(p % Z7_N2.quantum).toBe(0);
+          expect(p).toBeGreaterThanOrEqual(Z7_N2.minPiece);
+          expect(p).toBeLessThanOrEqual(Z7_N2.maxPiece);
+        }
+        expect(c.reps + c.segunda!.reps).toBeLessThanOrEqual(Z7_N2.maxReps);
+        expect(c.volumeDeviation).toBeLessThanOrEqual(VOLUME_TOLERANCE + 1e-9);
+      }
+    }
+  });
+
+  it("SU VOCABULARIO cambia la forma elegida, no solo la marca", () => {
+    // Con sus tres distancias sale `4x50 + 4x25`. Diciéndole que en esta celda
+    // solo escribe 75, esa forma tiene las DOS piezas inventadas y se descarta:
+    // gana la que sí toca una distancia suya. La condición puede ser falsa.
+    const conTodas = mejorCompuesta(300, FILA_1327, FILAS_Z7, Z7_N2)!;
+    const soloSetentaYCinco = mejorCompuesta(300, FILA_1327, FILAS_Z7, {
+      ...Z7_N2,
+      vocabulario: [75],
+    })!;
+    expect(notacionDeCasilla(conTodas, "", "m")).toBe("4x50 + 4x25");
+    expect(soloSetentaYCinco).not.toBeNull();
+    expect([soloSetentaYCinco.piece, soloSetentaYCinco.segunda!.piece]).toContain(75);
+    expect(notacionDeCasilla(soloSetentaYCinco, "", "m")).not.toBe("4x50 + 4x25");
+  });
+
+  it("un hueco honesto: cuando no hay forma razonable devuelve null", () => {
+    // La fila más continua (1/3) a 450 m pide trozos de 150 y el tope de tramo
+    // continuo de esta celda son 100. Ni uniforme ni compuesta: se dice.
+    expect(mejorCompuesta(450, FILAS_Z7.length - 1, FILAS_Z7, Z7_N2)).toBeNull();
+  });
+});
+
+describe("buildCellMatrixSkeleton con series de dos tamaños", () => {
+  const VOLS_Z7 = [300, 350, 375, 400, 450];
+  const base = {
+    volumes: VOLS_Z7,
+    quantum: 25,
+    minPiece: 25,
+    maxPiece: 100,
+    continuityTargets: FILAS_Z7,
+    volumeTolerance: VOLUME_TOLERANCE,
+  };
+  const conCompuestas = { ...base, compuestas: true, vocabulario: [25, 50, 75] };
+  const huecosDe = (sk: CellMatrixSkeleton) =>
+    sk.rows.reduce((n, r) => n + r.cells.filter((c) => c === null).length, 0);
+
+  it("APAGADO por defecto: quien no sepa leerlas no las recibe", () => {
+    const sk = buildCellMatrixSkeleton(base);
+    expect(sk.rows.flatMap((r) => r.cells).some((c) => c?.segunda !== undefined)).toBe(false);
+  });
+
+  it("rellena los huecos de su celda Z7·N2 y lo dice con un número", () => {
+    const sin = buildCellMatrixSkeleton(base);
+    const con = buildCellMatrixSkeleton(conCompuestas);
+    expect(huecosDe(sin)).toBeGreaterThan(huecosDe(con));
+    expect(con.rows.length).toBeGreaterThanOrEqual(sin.rows.length);
+    expect(con.avisos.some((a) => a.includes("DOS tamaños de repetición"))).toBe(true);
+  });
+
+  it("LA UNIFORME SIEMPRE GANA: donde ya había una, la casilla no cambia", () => {
+    const sin = buildCellMatrixSkeleton(base);
+    const con = buildCellMatrixSkeleton(conCompuestas);
+    con.rows.forEach((row) => {
+      const gemela = sin.rows.find((r) => r.targetContinuity === row.targetContinuity);
+      row.cells.forEach((c, j) => {
+        const antes = gemela?.cells[j] ?? null;
+        if (antes === null) return;
+        expect(c?.segunda).toBeUndefined();
+        expect(`${c?.reps}x${c?.piece}`).toBe(`${antes.reps}x${antes.piece}`);
+      });
+    });
+  });
+
+  it("ninguna forma se repite en dos filas de la misma columna", () => {
+    const sk = buildCellMatrixSkeleton(conCompuestas);
+    VOLS_Z7.forEach((_, col) => {
+      const usadas = sk.rows
+        .map((r) => r.cells[col])
+        .filter((c) => c != null)
+        .map((c) => notacionDeCasilla(c!, "", "m"));
+      expect(new Set(usadas).size).toBe(usadas.length);
+    });
+  });
+
+  it("el volumen de la columna sigue siendo la invariante, también en las compuestas", () => {
+    const sk = buildCellMatrixSkeleton(conCompuestas);
+    sk.rows.forEach((row) => {
+      row.cells.forEach((c, j) => {
+        if (!c) return;
+        const suma = c.reps * c.piece + (c.segunda ? c.segunda.reps * c.segunda.piece : 0);
+        expect(suma).toBe(c.volume);
+        expect(Math.abs(c.volume - VOLS_Z7[j]!) / VOLS_Z7[j]!).toBeLessThanOrEqual(
+          VOLUME_TOLERANCE + 1e-9,
+        );
+      });
+    });
+  });
+
+  it("toda compuesta cae DENTRO de la banda de su fila — la uniforme no lo garantiza", () => {
+    // Asimetría a propósito, y conviene no perderla: `assignShapesToTargets`
+    // coloca cada forma uniforme en la fila más cercana AUNQUE se salga de la
+    // banda (medido en `cell-matrix-generator.ts`: 12 de 73 casillas). El
+    // relleno compuesto no hereda eso — descarta sin contemplaciones lo que no
+    // cae en la fila—, porque generar con una vara y juzgar con otra aguas abajo
+    // es lo que hacía nacer casillas ya rechazadas.
+    const sk = buildCellMatrixSkeleton(conCompuestas);
+    let vistas = 0;
+    for (const row of sk.rows) {
+      for (const c of row.cells) {
+        if (!c?.segunda) continue;
+        vistas += 1;
+        expect(sameContinuity(c.continuity, row.targetContinuity)).toBe(true);
+      }
+    }
+    expect(vistas).toBeGreaterThan(0);
+  });
+
+  it("los huecos que quedan se declaran UNA vez, no uno por casilla", () => {
+    const sk = buildCellMatrixSkeleton(conCompuestas);
+    const huecos = sk.avisos.filter((a) => a.startsWith("hueco:"));
+    expect(huecos).toHaveLength(1);
+    expect(huecos[0]!).toContain(`${huecosDe(sk)} casilla(s)`);
+  });
+});
+
+describe("piezaEfectiva y la notación de una casilla", () => {
+  it("con piezas iguales es la pieza, clavada", () => {
+    for (const s of validShapes(1200, 25, 100)) {
+      expect(piezaEfectiva(s)).toBeCloseTo(s.piece, 9);
+    }
+  });
+
+  it("en una compuesta cae ENTRE los dos tamaños, y NO es el recuento", () => {
+    const c = mejorCompuesta(300, FILA_1327, FILAS_Z7, Z7_N2)!;
+    const efectiva = piezaEfectiva(c);
+    expect(efectiva).toBeGreaterThan(c.segunda!.piece);
+    expect(efectiva).toBeLessThan(c.piece);
+    // `4x50 + 4x25` son OCHO trozos literales y 41,7 m de trozo efectivo: el
+    // recuento y la coordenada de la fila no son el mismo número.
+    expect(efectiva).toBeCloseTo(41.67, 1);
+    expect(1 / c.continuity).not.toBeCloseTo(c.reps + c.segunda!.reps, 1);
+  });
+
+  it("la zona va en las DOS partes: lo que se pinta tiene que volver a parsear", () => {
+    const c = mejorCompuesta(300, FILA_1327, FILAS_Z7, Z7_N2)!;
+    expect(notacionDeCasilla(c, "Z7", "m")).toBe("4x50Z7 + 4x25Z7");
+    // Uniforme y en tiempo: su notación de bici, sin cambios.
+    expect(notacionDeCasilla({ reps: 16, piece: 60 }, "PZ4", "s")).toBe("16x1'PZ4");
+    expect(esCompuesta({ segunda: undefined })).toBe(false);
+    expect(esCompuesta(c)).toBe(true);
   });
 });

@@ -159,6 +159,48 @@ function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVi
 }
 
 /**
+ * Su celda REAL de natación·Z7·desarrollo_generico·N2 (`workout_blocks` 196),
+ * los diez peldaños tal cual están en la base. Es LA celda que él abrió el
+ * 2026-08-18 y de la que dijo «dice que NO CABE en la mayoría, esto no me gusta
+ * nada»: 16 de 30 casillas en blanco. Va con `structure: null` porque el
+ * reparseo del texto da exactamente la misma medida que la estructura guardada
+ * en los diez (comprobado contra la base ese mismo día).
+ */
+const CELDA_Z7: PeldanoDeCelda[] = [
+  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", structure: null, indice: 1 },
+  { id: 60, texto: "6x50 c/2’", structure: null, indice: 2 },
+  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
+  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", structure: null, indice: 4 },
+  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
+  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
+  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
+  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 8 },
+  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", structure: null, indice: 9 },
+  { id: 100, texto: "4x75 Z7 c/5’", structure: null, indice: 10 },
+];
+
+function vistaZ7(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 196,
+      disciplina: "natacion",
+      zona: "Z7",
+      objetivo: "desarrollo_generico",
+      objetivoNombre: "Genérico",
+      nivel: 2,
+    },
+    peldanos: CELDA_Z7.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z7",
+      nivel: 2,
+      semilla: CELDA_Z7[0]!,
+      peldanos: CELDA_Z7,
+    }),
+  };
+}
+
+/**
  * Los 10 niveles con el ancla en N5 (el nivel de la celda de nado del fixture),
  * ninguno fijado y nada que se pierda. Es el caso normal; cada prueba que
  * quiera otra cosa lo dice explícitamente.
@@ -415,7 +457,11 @@ describe("CellMatrixPanel", () => {
     expect(screen.getByText("entreno 3575 (sin nº de peldaño)")).toBeTruthy();
   });
 
-  it("los entrenos suyos que NO caben se VEN, con su motivo, fuera de los avisos", async () => {
+  it("los que NO caben se dicen en UNA línea, y el motivo se va al desplegable", async () => {
+    // Su petición del 2026-08-18: «eliminar los avisos esos naranjas». Aquí
+    // había un bloque ámbar con un párrafo por entreno —su texto, su porcentaje
+    // de diferencia y qué columna haría falta—. Se queda el hecho, en una frase
+    // del mismo tono que la tabla, y el detalle baja al `<details>`.
     const v = vista(0);
     if (!v.matriz.medible) throw new Error("debería ser medible");
     expect(v.matriz.contencion.sinCasilla).toEqual([3578]);
@@ -423,18 +469,17 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() =>
-      expect(
-        screen.getByText("1 de tus 3 entrenos de esta celda no caben en ninguna casilla"),
-      ).toBeTruthy(),
+    const linea = await screen.findByText(
+      "1 de tus 3 entrenos de esta celda todavía no caben en ninguna casilla.",
     );
-    // El motivo, entero y a la vista. Sale DOS veces a propósito: aquí, junto a
-    // la tabla, y otra en la lista de avisos plegada. Lo que se comprueba es que
-    // al menos una NO está dentro del `<details>` — si solo estuviera ahí,
-    // habría que descubrirlo abriendo un desplegable.
+    expect(linea).toBeTruthy();
+    // Ni ámbar ni naranja en esa línea ni en lo que la envuelve.
+    expect(linea.className).not.toMatch(/amber|orange/);
+    // El motivo largo NO se pierde: sigue calculado y sigue en pantalla, pero
+    // solo dentro del desplegable. Ni una copia fuera.
     const motivos = screen.getAllByText(/tiene su forma en la rejilla pero no su dosis/);
     expect(motivos.length).toBeGreaterThan(0);
-    expect(motivos.some((n) => n.closest("details") === null)).toBe(true);
+    expect(motivos.every((n) => n.closest("details") !== null)).toBe(true);
   });
 
   it("cuando caben TODOS no aparece ese bloque — la condición puede ser falsa", async () => {
@@ -663,11 +708,14 @@ describe("CellMatrixPanel", () => {
     const tabla = within(screen.getByRole("table"));
     const aTp = tabla.getAllByRole("button", { name: "TrainingPeaks" });
     const aIcu = tabla.getAllByRole("button", { name: "intervals.icu" });
-    // Uno por casilla NO vacía, ni uno más: los huecos no se pueden copiar.
+    // Uno por casilla UNIFORME, ni uno más. Los huecos no se pueden copiar, y
+    // las compuestas tampoco: `casilla-a-estructura.ts` convierte `reps × pieza`
+    // y de un `4x50 + 4x25` se llevaría solo la primera parte. Mejor sin botón
+    // que con un botón que copia medio entreno.
     const v = vistaPuerto();
     if (!v.matriz.medible) throw new Error("debería ser medible");
     const casillas = v.matriz.esqueleto.rows.reduce(
-      (n, r) => n + r.cells.filter((c) => c !== null).length,
+      (n, r) => n + r.cells.filter((c) => c !== null && c.segunda === undefined).length,
       0,
     );
     expect(aTp).toHaveLength(casillas);
@@ -838,5 +886,160 @@ describe("CellMatrixPanel", () => {
     expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL EJE DE FILAS DEJA DE CONTAR TROZOS + LAS SERIES DE DOS TAMAÑOS          */
+/* (sus dos quejas del 2026-08-18, sobre su celda de natación·Z7·N2)          */
+/* -------------------------------------------------------------------------- */
+
+describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
+  it("el eje de filas dice el TAMAÑO del trozo, y ya no cuenta trozos", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    // La cabecera nombra el eje una sola vez; cada fila solo pone su tamaño.
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    const tabla = within(screen.getByRole("table"));
+    for (const etiqueta of ["≈25 m", "≈42 m", "≈50 m", "≈63 m", "≈75 m", "≈100 m"]) {
+      expect(tabla.getByText(etiqueta)).toBeTruthy();
+    }
+    // Ni un recuento en el eje: era «12 trozos», y encima falso en cuatro de las
+    // cinco columnas de esa fila (`12x25 · 14x25 · 15x25 · 16x25 · 18x25`).
+    expect(screen.queryByText(/^\d+ trozos$/)).toBeNull();
+    // Ni el decimal pelado que había antes de eso.
+    expect(screen.queryByText(/^≈0,\d+$/)).toBeNull();
+  });
+
+  it("las etiquetas del eje no se repiten y suben de arriba abajo", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    const filas = screen
+      .getAllByRole("rowheader")
+      .map((th) => Number(th.textContent!.replace(/[^\d]/g, "")));
+    expect(new Set(filas).size).toBe(filas.length);
+    expect(filas).toEqual([...filas].sort((a, b) => a - b));
+  });
+
+  it("una casilla compuesta se pinta ENTERA, con la zona en las dos partes", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    // La casilla que motivó todo: 7 trozos y 300 m, que él escribe y la rejilla
+    // no sabía construir con repeticiones iguales.
+    await waitFor(() => expect(screen.getByText("4x50Z7 + 4x25Z7")).toBeTruthy());
+    // Y la uniforme de al lado sigue igual: la compuesta no sustituye a nadie.
+    expect(screen.getByText("6x50Z7")).toBeTruthy();
+  });
+
+  it("la compuesta NO trae botones de copiar, y la leyenda dice por qué", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    const compuesta = (await screen.findByText("4x50Z7 + 4x25Z7")).closest("div")!;
+    // `casilla-a-estructura.ts` convierte `reps × pieza`: de aquí se llevaría
+    // 4x50 —200 m de los 300— sin decirlo. Mejor sin botón.
+    expect(within(compuesta).queryByRole("button", { name: "TrainingPeaks" })).toBeNull();
+    // La uniforme de la misma tabla sí lo trae: la condición puede ser falsa.
+    const uniforme = screen.getByText("6x50Z7").closest("div")!;
+    expect(within(uniforme).getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
+    // Y se explica UNA vez, debajo, no en cada casilla.
+    expect(screen.getByText("4x50 + 4x25")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "dos tamaños en la misma serie: ahí no cabía ninguna con repeticiones iguales. Todavía no se copian.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("la casilla compuesta se abre para escribir con su notación completa", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    fireEvent.click(await screen.findByText("4x50Z7 + 4x25Z7"));
+    const campo = (await screen.findByLabelText(/entreno/i)) as HTMLTextAreaElement;
+    expect(campo.value).toContain("4x50Z7 + 4x25Z7");
+  });
+
+  it("los diez entrenos suyos caben: ni una línea de «no caben»", async () => {
+    const v = vistaZ7();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    expect(v.matriz.contencion.conCasilla).toBe(10);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    expect(screen.queryByText(/no caben en ninguna casilla/)).toBeNull();
+  });
+
+  it("y el resumen de la semilla habla en tamaños, no en recuentos ni decimales", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    // Su `2x(3x50 c/2')` son 300 m en trozos de 50: ni «6 trozos» ni «0,167».
+    // La misma vara que el eje de la tabla, para que su entreno y la fila donde
+    // cae se lean en la misma unidad — por eso el `≈50 m` sale dos veces.
+    const enElDesplegable = screen
+      .getAllByText("≈50 m")
+      .filter((n) => n.closest("details") !== null);
+    expect(enElDesplegable.length).toBeGreaterThan(0);
+    expect(screen.queryByText("6 trozos")).toBeNull();
+    expect(screen.queryByText("0,167")).toBeNull();
+  });
+});
+
+describe("CellMatrixPanel — el eje de volumen también baja", () => {
+  it("«base» va donde está la dosis de partida, aunque tenga columnas a su izquierda", async () => {
+    // Su celda de natación·Z6·N2: la semilla son 750 m y nueve de sus diez
+    // entrenos miden 600 o 400, así que la base acaba a la DERECHA.
+    const peldanos: PeldanoDeCelda[] = [
+      { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", structure: null, indice: 1 },
+      { id: 56, texto: '3x100Z6 C/2’15  + 12x25Z6 C/45"', structure: null, indice: 2 },
+      { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", structure: null, indice: 3 },
+    ];
+    const matriz = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 2,
+      semilla: peldanos[0]!,
+      peldanos,
+    });
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const colBase = matriz.pasos.findIndex((p) => p.esBase);
+    expect(colBase).toBeGreaterThan(0);
+
+    proponerMatrizCelda.mockResolvedValue({
+      ok: true,
+      data: {
+        coordenada: {
+          blockId: 106,
+          disciplina: "natacion",
+          zona: "Z6",
+          objetivo: "desarrollo_generico",
+          objetivoNombre: "Genérico",
+          nivel: 2,
+        },
+        peldanos: peldanos.length,
+        matriz,
+      } satisfies MatrizDeCeldaVista,
+    });
+    render(<CellMatrixPanel workoutId={51} />);
+
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    const cabeceras = screen
+      .getAllByRole("columnheader")
+      .slice(1)
+      .map((th) => th.textContent ?? "");
+    // «base» aparece UNA vez y no en la primera columna.
+    expect(cabeceras.filter((t) => t.includes("base"))).toHaveLength(1);
+    expect(cabeceras[0]).not.toContain("base");
+    // Y la primera columna no inventa un escalón: ni «+0,0%» ni un negativo.
+    expect(cabeceras[0]).not.toMatch(/%/);
+    expect(screen.queryByText(/^-\d/)).toBeNull();
   });
 });

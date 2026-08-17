@@ -32,7 +32,14 @@ import { EditorCasilla, type CasillaParaEditar } from "@/components/library/edit
 import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
 import type { MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
-import { notacionDeDosis, notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import {
+  esCompuesta,
+  notacionDeCasilla,
+  notacionDeDosis,
+  notacionDeVolumen,
+  piezaEfectiva,
+  type MatrixCell,
+} from "@/lib/workouts/cell-matrix";
 import { cn } from "@/lib/utils";
 
 /** `0.028` → `"2,8"`. En castellano la coma decimal no es opcional. */
@@ -251,9 +258,14 @@ function Semilla({
         {s.texto}
       </code>
       <p className="text-xs text-muted-foreground">
-        <span className="tabular-nums">{volumen(s.volumen, s.unidad)}</span> en zona · {s.piezas}{" "}
-        trozos · continuidad{" "}
-        <span className="tabular-nums">{s.continuidad.toFixed(3).replace(".", ",")}</span>
+        {/* TAMAÑO DE TROZO, no recuento ni decimal pelado — la misma vara que el
+            eje de filas de la tabla, para que su entreno y la fila donde cae se
+            lean en la misma unidad. `s.piezas` era el recuento literal (6 en un
+            `2x(3x50)`) y `continuidad 0,167` el número crudo del motor. */}
+        <span className="tabular-nums">{volumen(s.volumen, s.unidad)}</span> en zona · trozos de{" "}
+        <span className="tabular-nums">
+          ≈{volumen(Math.round(piezaEfectiva({ volume: s.volumen, continuity: s.continuidad })), s.unidad)}
+        </span>
         {" · "}
         {/* CONTENCIÓN: cuántos de sus peldaños tienen FILA (no casilla — son
             cosas distintas, y confundirlas convierte un hueco normal del eje de
@@ -379,6 +391,13 @@ function Rejilla({
 }) {
   const { esqueleto, pasos } = matriz;
   const unidad = matriz.semilla.unidad;
+  /**
+   * La dosis de la PRIMERA columna. Es la vara con la que se nombra el eje de
+   * filas: la de la izquierda, que es la que queda pegada a la etiqueta. No es
+   * necesariamente la columna base — desde que el eje también baja, la dosis de
+   * partida puede tener columnas a su izquierda.
+   */
+  const volumenIzquierda = esqueleto.volumes[0] ?? matriz.semilla.volumen;
   const fueraDeVocabulario = new Set(
     matriz.casillasFueraDeVocabulario.map((c) => `${c.fila}:${c.col}`),
   );
@@ -392,11 +411,14 @@ function Rejilla({
         </caption>
         <thead>
           <tr>
+            {/* EL EJE DE FILAS, NOMBRADO ARRIBA Y UNA SOLA VEZ. Con la cabecera
+                puesta, cada fila solo tiene que decir su tamaño (`≈50 m`) y no
+                hace falta explicar nada dentro de la casilla. */}
             <th
               scope="col"
               className="w-20 text-left align-bottom text-xs font-normal text-muted-foreground"
             >
-              cómo se parte
+              trozos de
             </th>
             {pasos.map((paso, j) => (
               <th
@@ -409,11 +431,14 @@ function Rejilla({
                 <span className="block font-medium tabular-nums text-foreground">
                   {volumen(paso.volume, unidad)}
                 </span>
-                {/* El escalón real. Lo que se había PEDIDO es cuenta interna
-                    del motor: no cambia qué columna elige. */}
-                {paso.nominal === 0 ? (
+                {/* El escalón real, contra la columna de su izquierda. «base»
+                    va donde de verdad está la dosis de partida: desde que el eje
+                    también baja puede tener columnas a la izquierda, y la más a
+                    la izquierda no tiene nada contra lo que medirse — ahí no se
+                    pinta porcentaje en vez de un «−25%» sin pregunta detrás. */}
+                {paso.esBase ? (
                   <span className="block">base</span>
-                ) : (
+                ) : paso.nominal === 0 ? null : (
                   <span className="block tabular-nums">+{pct(paso.real)}%</span>
                 )}
                 {/* El eje se ha parado aquí porque más dosis ya es otro nivel.
@@ -426,19 +451,17 @@ function Rejilla({
         <tbody>
           {esqueleto.rows.map((row, i) => (
             <tr key={i}>
-              {/* EN TROZOS, NO EN DECIMALES. Decía `≈0,42`, y eso no es un
-                  idioma que hable nadie: es la continuidad de la fila tal cual
-                  la calcula el motor. Un entrenador piensa «esta fila lo parte
-                  en siete». El número sigue estando, en el `title`, para quien
-                  quiera contrastarlo. Las repeticiones son constantes a lo largo
-                  de una fila —es la definición del eje—, así que tomar las de su
-                  primera casilla no inventa nada. */}
+              {/* EL TAMAÑO DEL TROZO, NO CUÁNTOS. Ver `etiquetaDeFila`. */}
               <th
                 scope="row"
                 className="text-left align-top text-xs font-medium tabular-nums text-muted-foreground"
-                title={`Continuidad de la fila: ≈${row.targetContinuity.toFixed(2).replace(".", ",")}`}
+                title={
+                  `Tamaño de trozo en la primera columna (${volumen(volumenIzquierda, unidad)}); ` +
+                  `hacia la derecha sube con la dosis. Continuidad de la fila: ` +
+                  `≈${row.targetContinuity.toFixed(2).replace(".", ",")}`
+                }
               >
-                {etiquetaDeFila(row)}
+                {etiquetaDeFila(row, volumenIzquierda, unidad)}
               </th>
               {row.cells.map((cell, j) => (
                 <td key={j} className="align-top">
@@ -465,21 +488,59 @@ function Rejilla({
 }
 
 /**
- * Cómo se llama una fila cuando la mira una persona: `7 trozos`, o `seguido`
- * cuando no parte nada.
+ * Cómo se llama una fila: por el TAMAÑO de sus trozos (`≈50 m`, `≈1'30"`), o
+ * `seguido` cuando no parte nada.
  *
- * Las repeticiones se mantienen a lo largo de una fila —sube el volumen y sube
- * la pieza, que es la definición del eje—, así que las de su primera casilla
- * valen para toda la fila. Si la fila entera está vacía no se inventa nada: se
- * escribe el único número que hay.
+ * ── Por qué ya no cuenta trozos (su corrección del 2026-08-18) ──────────────
+ * «no quiero que ponga el número de trozos: ¿cómo lo va a medir en series mixtas
+ * de más de una cosa?». Tenía dos razones, y la segunda ni siquiera hacía falta
+ * que hubiera compuestas:
+ *
+ *   1. En una serie mixta el recuento no significa nada. `5x50 + 2x25` son siete
+ *      trozos literales y 6,55 EFECTIVOS, y la fila donde cae es la de 6,55.
+ *   2. **El recuento tampoco era constante a lo largo de la fila**, que era
+ *      justo lo que la etiqueta prometía («las repeticiones se mantienen»).
+ *      Medido en su Z7·N2: la fila ≈0,083 son `12x25 · 14x25 · 15x25 · 16x25 ·
+ *      18x25` y la etiqueta decía «12 trozos» — falsa en cuatro de cinco
+ *      columnas. Lo que se conserva ahí es la PIEZA: 25 m en las cinco.
+ *
+ * ── De dónde sale el número, y por qué de ahí ───────────────────────────────
+ * De la casilla de la PRIMERA COLUMNA, que es la que el entrenador tiene justo
+ * al lado al leer la etiqueta: `piezaEfectiva` = volumen × continuidad. Con
+ * `6x50` da 50 clavados; con `4x50 + 4x25`, 41,7.
+ *
+ * Medirlas TODAS en la misma columna es lo que hace que el eje no se pueda
+ * repetir ni desordenar: dentro de una columna el volumen es fijo, así que la
+ * pieza efectiva es proporcional a la continuidad de cada casilla, y las
+ * continuidades de dos filas distintas nunca coinciden (si coincidieran serían
+ * la misma casilla). Tomarlo de «la primera casilla no nula» de cada fila
+ * mezclaba columnas y podía sacar dos filas con la misma etiqueta o al revés.
+ *
+ * Cuando esa columna está vacía en esa fila se usa el NOMINAL de la fila
+ * (`continuidad objetivo × volumen de la primera columna`), que es la misma
+ * magnitud sin realizar. Mejor eso que dejar la fila sin nombre.
+ *
+ * Redondeado a la unidad entera, NO al grano de la piscina: con un grano de 25 m
+ * dos filas contiguas de su Z7·N2 (≈42 m y ≈50 m) colapsarían las dos en «50 m»
+ * y el eje enseñaría la misma etiqueta dos veces. Un `≈42 m` dice algo
+ * verdadero —esta fila es más fina que la de los 50 limpios—; un «50 m»
+ * repetido, no.
  */
-function etiquetaDeFila(row: {
-  targetContinuity: number;
-  cells: ReadonlyArray<{ reps: number } | null>;
-}): string {
-  const primera = row.cells.find((c) => c !== null);
-  if (!primera) return `≈${row.targetContinuity.toFixed(2).replace(".", ",")}`;
-  return primera.reps === 1 ? "seguido" : `${primera.reps} trozos`;
+export function etiquetaDeFila(
+  row: {
+    targetContinuity: number;
+    cells: ReadonlyArray<Pick<MatrixCell, "volume" | "continuity"> | null>;
+  },
+  volumenIzquierda: number,
+  unidad: "m" | "s",
+): string {
+  const primera = row.cells[0];
+  const trozo = primera ? piezaEfectiva(primera) : row.targetContinuity * volumenIzquierda;
+  if (!(trozo > 0)) return "—";
+  // El volumen entero de una tirada. «≈300 m» ahí repetiría la cabecera de la
+  // columna y perdería lo único que importa de esa fila.
+  if (trozo >= volumenIzquierda - 1e-9) return "seguido";
+  return `≈${notacionDeVolumen(Math.round(trozo), unidad)}`;
 }
 
 /**
@@ -506,7 +567,7 @@ function Casilla({
   fueraDeVocabulario,
   onEditar,
 }: {
-  cell: { reps: number; piece: number; volume: number; volumeDeviation: number } | null;
+  cell: MatrixCell | null;
   zona: string;
   unidad: "m" | "s";
   /** Disciplina de la celda, para formatear al copiar. */
@@ -547,7 +608,11 @@ function Casilla({
   const desvio = cell.volumeDeviation;
   const exacto = desvio <= 1e-9;
   const guardado = tuyos.length > 0;
-  const notacion = `${cell.reps}x${dosis(cell.piece, unidad)}${zona}`;
+  // `4x50Z7` o `4x50Z7 + 4x25Z7`. La escribe `cell-matrix.ts` para que el texto
+  // que se pinta sea EXACTAMENTE el que se prellena en el editor y el que citan
+  // los avisos. Ver `notacionDeCasilla`.
+  const notacion = notacionDeCasilla(cell, zona, unidad);
+  const compuesta = esCompuesta(cell);
 
   return (
     <div
@@ -631,15 +696,23 @@ function Casilla({
           `6x8'PZ4` a TrainingPeaks había que teclearlo a mano mirando la
           pantalla. Copiar NO publica en ningún sitio, y el aviso de que la
           casilla no lleva descanso va DENTRO del propio control, antes de los
-          botones: se avisa y se deja copiar, que la decisión es suya. */}
-      <CopiarCasilla
-        className="mt-0.5"
-        casilla={cell}
-        zona={zona}
-        unidad={unidad}
-        disciplina={disciplina}
-        metrica={metrica}
-      />
+          botones: se avisa y se deja copiar, que la decisión es suya.
+
+          EN LAS COMPUESTAS NO SE PINTA, y eso es lo honesto:
+          `casilla-a-estructura.ts` convierte `reps × pieza` y de un
+          `4x50 + 4x25` se llevaría solo los 4x50 —200 m de los 300— sin decir
+          nada. Un botón que copia la mitad del entreno es peor que no tenerlo;
+          la leyenda lo dice una vez, debajo. */}
+      {compuesta ? null : (
+        <CopiarCasilla
+          className="mt-0.5"
+          casilla={cell}
+          zona={zona}
+          unidad={unidad}
+          disciplina={disciplina}
+          metrica={metrica}
+        />
+      )}
     </div>
   );
 }
@@ -649,10 +722,23 @@ function Casilla({
 /* -------------------------------------------------------------------------- */
 
 /**
- * VISIBLE, no plegado. Un entreno suyo sin casilla es lo más interesante que
- * puede decir esta pantalla: significa que la rejilla construida para su celda
- * no llega a un entreno que él ya escribió, y eso es información sobre la
- * REJILLA, no un defecto del entreno.
+ * UNA LÍNEA, y solo cuando la hay. Que un entreno suyo no quepa sigue siendo lo
+ * más interesante que puede decir esta pantalla —habla de la REJILLA, no del
+ * entreno—, pero decirlo no requiere un muro ámbar.
+ *
+ * ── Qué había aquí, y por qué se ha ido (2026-08-18) ────────────────────────
+ * Un bloque naranja con un párrafo POR ENTRENO: su texto, su porcentaje de
+ * diferencia y la explicación de qué columna haría falta. En su celda de
+ * carrera eso eran cuatro párrafos ámbar debajo de la tabla. Su petición,
+ * literal: «eliminar los avisos esos naranjas».
+ *
+ * La regla de la casa es quitar la CAUSA, no el mensaje, y eso es lo que se ha
+ * hecho: el eje de volumen ahora baja a sus dosis más cortas y los huecos se
+ * rellenan con series de dos tamaños, así que en la mayoría de celdas esta
+ * línea ya no aparece. Lo que quede se dice en una frase, sin cifras ni
+ * justificaciones y en el tono de la tabla; el detalle de cada uno —que sigue
+ * calculándose entero— vive en «De dónde sale esta rejilla», que está a un
+ * clic y no empuja la rejilla hacia abajo.
  */
 function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
   const fuera = matriz.peldanosUbicados.filter((u) => u.casilla === null);
@@ -660,21 +746,11 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
   if (fuera.length === 0 || total === 0) return null;
 
   return (
-    <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2">
-      {/* La frase va de una pieza y no troceada por `{}`: partida en tres nodos
-          de texto, ni una búsqueda del navegador ni un test la encuentran. */}
-      <p className="text-xs font-medium text-amber-700 dark:text-amber-500">
-        {`${fuera.length} de tus ${total} entrenos de esta celda no caben en ninguna casilla`}
-      </p>
-      <ul className="mt-1 space-y-1">
-        {fuera.map((u) => (
-          <li key={u.id} className="text-xs leading-snug text-muted-foreground">
-            <code className="font-mono text-foreground">{u.texto}</code>
-            <span className="block">{u.motivo}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    // La frase va de una pieza y no troceada por `{}`: partida en varios nodos
+    // de texto, ni una búsqueda del navegador ni un test la encuentran.
+    <p className="text-xs leading-snug text-muted-foreground">
+      {`${fuera.length} de tus ${total} entrenos de esta celda todavía no caben en ninguna casilla.`}
+    </p>
   );
 }
 
@@ -694,6 +770,9 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
   const haySinDescanso = matriz.esqueleto.rows.some((r) =>
     r.cells.some((c) => c !== null && c.reps > 1),
   );
+  const hayCompuesta = matriz.esqueleto.rows.some((r) =>
+    r.cells.some((c) => c !== null && esCompuesta(c)),
+  );
 
   const entradas: Array<{ marca: React.ReactNode; texto: string }> = [
     {
@@ -704,6 +783,17 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
       texto: "se abre para escribirla, tenga algo dentro o no.",
     },
   ];
+
+  if (hayCompuesta) {
+    // Una sola línea y solo cuando hay compuestas. Dice las DOS cosas que él no
+    // puede deducir mirando la casilla: por qué está ahí (la uniforme no cabía)
+    // y qué no puede hacer con ella todavía (llevársela).
+    entradas.push({
+      marca: <span className="font-medium text-foreground">4x50 + 4x25</span>,
+      texto:
+        "dos tamaños en la misma serie: ahí no cabía ninguna con repeticiones iguales. Todavía no se copian.",
+    });
+  }
 
   if (hayNueva) {
     entradas.push({
