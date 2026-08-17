@@ -9,8 +9,8 @@
  * que son puros y testeables sin request.
  *
  * MODO PROPUESTA: esta action NO escribe en el catálogo. Devuelve candidatos
- * para que el entrenador los lea. Quien guarda es `saveSwimWarmupsToLibrary`
- * (`swim-warmup-actions.ts`), y solo cuando él acepta.
+ * para que el entrenador los lea. Quien guarda es `saveWarmupsToLibrary`
+ * (`warmup-save-actions.ts`), y solo cuando él acepta.
  *
  * Los avisos viajan TAL CUAL hasta la respuesta. No se filtran los feos: una
  * propuesta que incumple el piso de 400 m tiene que llegar diciéndolo, porque

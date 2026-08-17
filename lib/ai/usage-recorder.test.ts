@@ -8,6 +8,7 @@ import {
   normalizeUsage,
   recordAiUsage,
   stripNewColumns,
+  sumarCostes,
   type AiUsageRow,
 } from "@/lib/ai/usage-recorder";
 import { computeCost, computeWhisperCost } from "@/lib/ai/pricing";
@@ -347,13 +348,16 @@ describe("recordAiUsage", () => {
     expect(retry.kind).toBe("generation");
   });
 
-  it("otro error de insert no reintenta ni lanza", async () => {
+  it("otro error de insert no reintenta ni lanza, y el coste VUELVE sin registrar", async () => {
     const { state, client } = fakeSupabase([{ code: "23503", message: "fk violation" }]);
-    await expect(
-      recordAiUsage({ task: "chat", supabase: client, userId: USER }),
-    ).resolves.toBeUndefined();
+    const coste = await recordAiUsage({ task: "chat", supabase: client, userId: USER });
     expect(state.rows).toHaveLength(1);
     expect(warn).toHaveBeenCalled();
+    // El coste es un hecho de la LLAMADA; el registro es otro paso. Que el
+    // insert falle no borra lo que se gastó — se devuelve con `registrado`
+    // en false para que quien lo enseñe pueda decir que no quedó apuntado.
+    expect(coste).not.toBeNull();
+    expect(coste!.registrado).toBe(false);
   });
 
   it("sin usuario resoluble no inserta nada (no hay a quién imputarlo)", async () => {
@@ -378,8 +382,82 @@ describe("recordAiUsage", () => {
       },
       auth: { getUser: () => Promise.resolve({ data: { user: { id: USER } } }) },
     };
+    // NUNCA lanza: eso es lo innegociable, porque esta función envuelve una
+    // generación que ya salió bien. `null` = ni siquiera se pudo calcular el
+    // coste, y es distinto de un coste de 0.
     await expect(
       recordAiUsage({ task: "chat", supabase: client, userId: USER }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
+  });
+
+  it("sin usuario devuelve el coste igualmente, pero sin registrar", async () => {
+    const { state } = fakeSupabase([null]);
+    const client = {
+      from: () => ({
+        insert: (v: unknown) => {
+          state.rows.push(v);
+          return Promise.resolve({ error: null });
+        },
+      }),
+      auth: { getUser: () => Promise.resolve({ data: { user: null } }) },
+    };
+    const coste = await recordAiUsage({
+      task: "chat",
+      usage: { inputTokens: 1000, outputTokens: 500 },
+      supabase: client,
+    });
+    // Nada escrito (no hay a quién imputarlo)…
+    expect(state.rows).toHaveLength(0);
+    // …pero la llamada COSTÓ dinero y eso se puede decir. Es el caso de los
+    // scripts de `scripts/eval/` sin contexto de request.
+    expect(coste).not.toBeNull();
+    expect(coste!.registrado).toBe(false);
+    expect(coste!.costUsd).toBeGreaterThan(0);
+  });
+});
+
+/* ========================================================================== */
+/* La TANDA: 2-3 llamadas se enseñan como un solo número, sin mentir          */
+/* ========================================================================== */
+
+describe("sumarCostes", () => {
+  const c = (costUsd: number, registrado = true) => ({
+    costUsd,
+    promptTokens: 100,
+    completionTokens: 50,
+    model: "openai/gpt-5",
+    registrado,
+  });
+
+  it("suma la tanda y dice cuántas llamadas eran", () => {
+    const t = sumarCostes([c(0.01), c(0.02), c(0.03)])!;
+    expect(t.costUsd).toBeCloseTo(0.06, 10);
+    expect(t.llamadas).toBe(3);
+    expect(t.sinRegistrar).toBe(0);
+    expect(t.modelos).toEqual(["openai/gpt-5"]);
+  });
+
+  it("una llamada SIN medir no cuenta como 0: se queda fuera del recuento", () => {
+    // Es la diferencia entre «tres llamadas costaron 0,03» y «se pudieron medir
+    // dos». Sumar el null como 0 daría un total que parece completo y no lo es.
+    const t = sumarCostes([c(0.02), null, c(0.01)])!;
+    expect(t.costUsd).toBeCloseTo(0.03, 10);
+    expect(t.llamadas).toBe(2);
+  });
+
+  it("cuenta aparte las que costaron pero NO quedaron apuntadas", () => {
+    const t = sumarCostes([c(0.02), c(0.01, false)])!;
+    expect(t.costUsd).toBeCloseTo(0.03, 10);
+    expect(t.sinRegistrar).toBe(1);
+  });
+
+  it("sin ninguna medible devuelve null, que no es un coste de 0", () => {
+    expect(sumarCostes([null, undefined])).toBeNull();
+    expect(sumarCostes([])).toBeNull();
+  });
+
+  it("declara los modelos distintos si la tanda mezcló dos", () => {
+    const t = sumarCostes([c(0.01), { ...c(0.02), model: "openai/gpt-5.6-terra" }])!;
+    expect(t.modelos).toHaveLength(2);
   });
 });

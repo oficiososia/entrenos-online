@@ -19,9 +19,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import {
-  saveSwimWarmupsToLibrary,
+  saveWarmupsToLibrary,
   resolveBlockIdForWorkout,
-} from "@/app/(app)/library/swim-warmup-actions";
+} from "@/app/(app)/library/warmup-save-actions";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por propose_swim_warmups)                            */
@@ -160,14 +160,18 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
         ...chosen.filter((p) => p.id !== defaultId),
       ];
 
-      const res = await saveSwimWarmupsToLibrary({
+      const res = await saveWarmupsToLibrary({
+        // Esta card la pinta `propose_swim_warmups`: siempre es natación, y por
+        // eso su cantidad son METROS. La disciplina se declara igualmente —
+        // la action no tiene default, a propósito.
+        discipline_code: "natacion",
         kind: data.kind,
         attach_to_block_id: blockId,
         attach_index: 0,
         proposals: ordered.map((p) => ({
           name: p.name,
           text: p.text,
-          total_volume_m: p.totalVolumeM ?? undefined,
+          total_amount: p.totalVolumeM ?? undefined,
           rationale: p.rationale ?? undefined,
         })),
       });

@@ -45,7 +45,7 @@ import type { PiezaDeCalentamiento } from "@/lib/ai/swim/warmup-piece-source";
 const proposeWarmupsForBlock = vi.fn();
 const entenderCalentamientoDePieza = vi.fn();
 const modificarCalentamientoDePieza = vi.fn();
-const saveSwimWarmupsToLibrary = vi.fn();
+const saveWarmupsToLibrary = vi.fn();
 
 vi.mock("@/app/(app)/library/warmup-proposal-actions", () => ({
   proposeWarmupsForBlock: (...a: unknown[]) => proposeWarmupsForBlock(...a),
@@ -54,8 +54,8 @@ vi.mock("@/app/(app)/library/warmup-agent-actions", () => ({
   entenderCalentamientoDePieza: (...a: unknown[]) => entenderCalentamientoDePieza(...a),
   modificarCalentamientoDePieza: (...a: unknown[]) => modificarCalentamientoDePieza(...a),
 }));
-vi.mock("@/app/(app)/library/swim-warmup-actions", () => ({
-  saveSwimWarmupsToLibrary: (...a: unknown[]) => saveSwimWarmupsToLibrary(...a),
+vi.mock("@/app/(app)/library/warmup-save-actions", () => ({
+  saveWarmupsToLibrary: (...a: unknown[]) => saveWarmupsToLibrary(...a),
 }));
 
 import { WarmupAgentPanel } from "./warmup-agent-panel";
@@ -318,8 +318,8 @@ beforeEach(() => {
   proposeWarmupsForBlock.mockReset();
   entenderCalentamientoDePieza.mockReset();
   modificarCalentamientoDePieza.mockReset();
-  saveSwimWarmupsToLibrary.mockReset();
-  saveSwimWarmupsToLibrary.mockResolvedValue({
+  saveWarmupsToLibrary.mockReset();
+  saveWarmupsToLibrary.mockResolvedValue({
     ok: true,
     data: { saved: [{ session_id: "s1", name: "x" }], attached_session_id: null, attached_block_id: null },
   });
@@ -400,7 +400,7 @@ describe("WarmupAgentPanel · proponer", () => {
     expect(screen.getByText(/Incumple una regla INNEGOCIABLE/)).toBeTruthy();
 
     fireEvent.click(botones[1]!);
-    expect(saveSwimWarmupsToLibrary).not.toHaveBeenCalled();
+    expect(saveWarmupsToLibrary).not.toHaveBeenCalled();
   });
 
   it("guardar es un clic EXPLÍCITO y no asocia al bloque por defecto", async () => {
@@ -410,12 +410,13 @@ describe("WarmupAgentPanel · proponer", () => {
 
     await waitFor(() => expect(screen.getByText("Técnica + progresivos")).toBeTruthy());
     // Proponer NO ha escrito nada.
-    expect(saveSwimWarmupsToLibrary).not.toHaveBeenCalled();
+    expect(saveWarmupsToLibrary).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getAllByRole("button", { name: /Guardar en biblioteca/ })[0]!);
 
-    await waitFor(() => expect(saveSwimWarmupsToLibrary).toHaveBeenCalledTimes(1));
-    expect(saveSwimWarmupsToLibrary).toHaveBeenCalledWith({
+    await waitFor(() => expect(saveWarmupsToLibrary).toHaveBeenCalledTimes(1));
+    expect(saveWarmupsToLibrary).toHaveBeenCalledWith({
+      discipline_code: "natacion",
       kind: "warmup",
       attach_to_block_id: null, // asociar es OTRA decisión, y va desmarcada
       attach_index: 0,
@@ -423,7 +424,7 @@ describe("WarmupAgentPanel · proponer", () => {
         {
           name: "Técnica + progresivos",
           text: '600 Z1 + 8x50/10" 1 Z1 - 1 25M25Z1 + 4x100/15" 100Z1 - 100 prog Z3',
-          total_volume_m: 1400,
+          total_amount: 1400,
           rationale: "Entrada larga, toques de estilo y un remate progresivo hasta Z3.",
         },
       ],
@@ -431,7 +432,7 @@ describe("WarmupAgentPanel · proponer", () => {
     await waitFor(() => expect(screen.getByText(/Guardada en la biblioteca/)).toBeTruthy());
   });
 
-  it("en bici y carrera el guardado está deshabilitado CON el motivo dicho", async () => {
+  it("en bici y carrera TAMBIÉN se guarda, y el total viaja en segundos", async () => {
     proposeWarmupsForBlock.mockResolvedValue({
       ok: true,
       data: {
@@ -458,10 +459,63 @@ describe("WarmupAgentPanel · proponer", () => {
 
     await waitFor(() => expect(screen.getByText("Rodaje + toques")).toBeTruthy());
     const boton = screen.getByRole("button", { name: /Guardar en biblioteca/ });
-    expect(deshabilitado(boton)).toBe(true);
-    expect(screen.getByText(/solo existe para natación/)).toBeTruthy();
+    // Hasta el 2026-08-16 esto era un CALLEJÓN: se podía proponer en bici y
+    // carrera y no había forma de quedárselo. Ahora se guarda.
+    expect(deshabilitado(boton)).toBe(false);
+
+    fireEvent.click(boton);
+    await waitFor(() => expect(saveWarmupsToLibrary).toHaveBeenCalledTimes(1));
+    const enviado = saveWarmupsToLibrary.mock.calls[0]![0] as {
+      discipline_code: string;
+      proposals: Array<{ total_amount?: number }>;
+    };
+    expect(enviado.discipline_code).toBe("ciclismo");
+    // 900 SEGUNDOS, no 900 metros: la action escribe en `duration_seconds`.
+    expect(enviado.proposals[0]!.total_amount).toBe(900);
     // Y la cantidad se enseña en la unidad de la disciplina, no en metros.
     expect(screen.getByText("15'")).toBeTruthy();
+  });
+
+  it("el COSTE real se enseña, no un «no lo devuelve la action»", async () => {
+    proposeWarmupsForBlock.mockResolvedValue({
+      ok: true,
+      data: {
+        ...propuestas(),
+        // Lo que devuelve la cadena desde el 2026-08-16: la tanda entera.
+        coste: {
+          costUsd: 0.0324,
+          promptTokens: 3368,
+          completionTokens: 2142,
+          llamadas: 2,
+          sinRegistrar: 0,
+          modelos: ["openai/gpt-5.6-terra"],
+        },
+        latenciaMs: 18_000,
+      } satisfies PropuestasParaBloque,
+    });
+    render(<WarmupAgentPanel {...PROPS_NATACION} warmupSessionId={null} />);
+    pulsar(/Proponer calentamientos/);
+
+    await waitFor(() => expect(screen.getByText("Técnica + progresivos")).toBeTruthy());
+    // El número, con sus dos llamadas y las DOS latencias distinguidas.
+    expect(screen.getByText(/\$0,0324/)).toBeTruthy();
+    expect(screen.getByText(/2 llamadas/)).toBeTruthy();
+    expect(screen.getByText(/18,0 s el modelo/)).toBeTruthy();
+    // Y ya no queda rastro de la disculpa vieja.
+    expect(screen.queryByText(/coste no devuelto/)).toBeNull();
+  });
+
+  it("un coste que NO se pudo medir se dice; no se pinta como 0", async () => {
+    proposeWarmupsForBlock.mockResolvedValue({
+      ok: true,
+      data: { ...propuestas(), coste: null } satisfies PropuestasParaBloque,
+    });
+    render(<WarmupAgentPanel {...PROPS_NATACION} warmupSessionId={null} />);
+    pulsar(/Proponer calentamientos/);
+
+    await waitFor(() => expect(screen.getByText("Técnica + progresivos")).toBeTruthy());
+    expect(screen.getByText(/coste sin medir/)).toBeTruthy();
+    expect(screen.queryByText(/\$0,0000/)).toBeNull();
   });
 
   it("«faltan metros» es una PREGUNTA, no una lista vacía", async () => {
@@ -696,7 +750,7 @@ describe("WarmupAgentPanel · modificar", () => {
     const boton = screen.getByRole("button", { name: /No se puede guardar: hay reglas rotas/ });
     expect(deshabilitado(boton)).toBe(true);
     fireEvent.click(boton);
-    expect(saveSwimWarmupsToLibrary).not.toHaveBeenCalled();
+    expect(saveWarmupsToLibrary).not.toHaveBeenCalled();
   });
 
   it("una modificación con solo avisos SÍ se puede guardar", async () => {
@@ -714,11 +768,12 @@ describe("WarmupAgentPanel · modificar", () => {
     expect(deshabilitado(boton)).toBe(false);
 
     fireEvent.click(boton);
-    await waitFor(() => expect(saveSwimWarmupsToLibrary).toHaveBeenCalledTimes(1));
-    expect(saveSwimWarmupsToLibrary.mock.calls[0]![0]).toMatchObject({
+    await waitFor(() => expect(saveWarmupsToLibrary).toHaveBeenCalledTimes(1));
+    expect(saveWarmupsToLibrary.mock.calls[0]![0]).toMatchObject({
+      discipline_code: "natacion",
       kind: "warmup",
       attach_to_block_id: null,
-      proposals: [{ text: MOD_ACEPTADA.textoDespues, total_volume_m: MOD_ACEPTADA.totalDespues }],
+      proposals: [{ text: MOD_ACEPTADA.textoDespues, total_amount: MOD_ACEPTADA.totalDespues }],
     });
   });
 

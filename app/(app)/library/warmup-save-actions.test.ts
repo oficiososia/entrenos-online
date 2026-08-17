@@ -1,15 +1,21 @@
 /**
- * Tests de `saveSwimWarmupsToLibrary` (server action): GUARDADO + ASOCIACIÓN de
- * los calentamientos que propone el copiloto.
+ * Tests de `saveWarmupsToLibrary` (server action): GUARDADO + ASOCIACIÓN de las
+ * piezas de calentamiento que propone el copiloto, en LAS TRES DISCIPLINAS.
  *
  * Lo que se blinda aquí es la mitad "y que se guarden asociados" del encargo:
  *  - cada pieza aceptada aterriza como `workout_sessions` kind='template' del
  *    coach + un `session_segments` con la notación (el mismo modelo que las 15
  *    plantillas del seed y que lee el picker manual),
+ *  - LA CANTIDAD ATERRIZA EN LA COLUMNA DE SU MEDIDA: metros en natación,
+ *    SEGUNDOS en bici y carrera. Es la razón de ser de este módulo: guardar una
+ *    duración en `volume_meters` es un dato corrupto que el selector lee como
+ *    tamaño de la pieza,
+ *  - `swim_role` solo se escribe en natación (fuera de ella no significa nada),
  *  - la elegida queda como `default_warmup_session_id` del bloque,
  *  - si se aceptan VARIAS, solo una se asocia y las demás quedan en la
  *    biblioteca (decisión documentada en la cabecera de la action),
- *  - si la asociación falla, las piezas NO se pierden: se avisa.
+ *  - si la asociación falla, las piezas NO se pierden: se avisa,
+ *  - "falló la consulta" y "no existe la disciplina" NO son el mismo error.
  *
  * Mocks: `requireUser`, `createClient` (supabase fluido falso), `next/cache` y
  * la action de asociación del picker (que es la que ya valida propiedad).
@@ -42,10 +48,10 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
-  saveSwimWarmupsToLibrary,
+  saveWarmupsToLibrary,
   resolveBlockIdForWorkout,
-  type SaveSwimWarmupsInput,
-} from "./swim-warmup-actions";
+  type SaveWarmupsInput,
+} from "./warmup-save-actions";
 
 /* -------------------------------------------------------------------------- */
 /* Fake Supabase                                                               */
@@ -57,7 +63,10 @@ interface InsertCall {
 }
 
 interface Fixture {
-  disciplineId: number | null;
+  /** Catálogo de disciplinas. Se busca por `code`, como hace la action. */
+  disciplineIdByCode: Record<string, number>;
+  /** true = la consulta de disciplinas revienta (distinto de "no hay fila"). */
+  failDisciplineLookup: boolean;
   sessionIds: string[];
   inserts: InsertCall[];
   deletes: Array<{ table: string; val: unknown }>;
@@ -67,7 +76,8 @@ interface Fixture {
 
 function emptyFixture(): Fixture {
   return {
-    disciplineId: 1,
+    disciplineIdByCode: { natacion: 1, ciclismo: 2, carrera: 3 },
+    failDisciplineLookup: false,
     sessionIds: ["s-1", "s-2", "s-3"],
     inserts: [],
     deletes: [],
@@ -111,8 +121,13 @@ function makeSupabase(fx: Fixture) {
       }
 
       if (table === "disciplines") {
-        if (fx.disciplineId == null) return { data: [], error: null };
-        return { data: [{ id: fx.disciplineId, code: "natacion" }], error: null };
+        if (fx.failDisciplineLookup) {
+          return { data: null, error: { message: "connection reset" } };
+        }
+        const code = filters.find((f) => f.col === "code")?.val as string | undefined;
+        const id = code ? fx.disciplineIdByCode[code] : undefined;
+        if (id == null) return { data: [], error: null };
+        return { data: [{ id, code }], error: null };
       }
       if (table === "workouts") {
         if (fx.blockIdForWorkout == null) return { data: [], error: null };
@@ -164,26 +179,57 @@ function makeSupabase(fx: Fixture) {
 /* Input                                                                       */
 /* -------------------------------------------------------------------------- */
 
-function input(overrides: Partial<SaveSwimWarmupsInput> = {}): SaveSwimWarmupsInput {
+/** Natación: la cantidad son METROS. */
+function input(overrides: Partial<SaveWarmupsInput> = {}): SaveWarmupsInput {
   return {
+    discipline_code: "natacion",
     kind: "warmup",
     attach_index: 0,
     proposals: [
       {
         name: "Calentamiento natación 600 m · Técnica + progresivos",
         text: '300Z1 + 4x50Z2 r=15" + 4x25Z3 r=10"',
-        total_volume_m: 600,
+        total_amount: 600,
         rationale: "Soltar, técnica y activación ascendente hacia Z4.",
       },
       {
         name: "Calentamiento natación 600 m · Estilos mezclados",
         text: '400Z1 + 4x50Z2 r=15"',
-        total_volume_m: 600,
+        total_amount: 600,
         rationale: "Movilidad de hombro y cadera antes del umbral.",
       },
     ],
     ...overrides,
   };
+}
+
+/** Bici/carrera: la MISMA forma, pero la cantidad son SEGUNDOS. */
+function inputPorTiempo(
+  discipline_code: "ciclismo" | "carrera",
+  overrides: Partial<SaveWarmupsInput> = {},
+): SaveWarmupsInput {
+  return {
+    discipline_code,
+    kind: "warmup",
+    attach_index: 0,
+    proposals: [
+      {
+        name: `Calentamiento ${discipline_code} 15' · Rampa a Z4`,
+        text: "10' Z1 + 3x1' Z3 r=1' + 2' Z1",
+        total_amount: 900,
+        rationale: "Rampa progresiva y priming corto antes del umbral.",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function sesiones() {
+  return fixture.inserts.filter((i) => i.table === "workout_sessions");
+}
+
+function segmentos() {
+  return fixture.inserts.filter((i) => i.table === "session_segments");
 }
 
 beforeEach(() => {
@@ -196,58 +242,161 @@ beforeEach(() => {
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
 
-describe("saveSwimWarmupsToLibrary — guardado", () => {
-  it("guarda cada pieza como plantilla del coach (kind='template', natación)", async () => {
-    const res = await saveSwimWarmupsToLibrary(input());
+describe("saveWarmupsToLibrary — guardado", () => {
+  it("guarda cada pieza como plantilla del coach (kind='template', piece_kind)", async () => {
+    const res = await saveWarmupsToLibrary(input());
     expect(res.ok).toBe(true);
 
-    const sessions = fixture.inserts.filter((i) => i.table === "workout_sessions");
-    expect(sessions).toHaveLength(2);
-    for (const s of sessions) {
+    expect(sesiones()).toHaveLength(2);
+    for (const s of sesiones()) {
       expect(s.values.kind).toBe("template");
+      // Sin `piece_kind` la pieza es invisible en el picker: fue un bug real.
+      expect(s.values.piece_kind).toBe("warmup");
       expect(s.values.owner_user_id).toBe("user-123");
       expect(s.values.discipline_id).toBe(1);
     }
-    expect(sessions[0].values.name).toContain("Técnica + progresivos");
-    expect(sessions[0].values.notes).toContain("activación ascendente");
+    expect(sesiones()[0].values.name).toContain("Técnica + progresivos");
+    expect(sesiones()[0].values.notes).toContain("activación ascendente");
   });
 
   it("guarda la notación como session_segments con el segment_kind correcto", async () => {
-    await saveSwimWarmupsToLibrary(input());
-    const segments = fixture.inserts.filter((i) => i.table === "session_segments");
-    expect(segments).toHaveLength(2);
-    expect(segments[0].values.segment_kind).toBe("warmup");
-    expect(segments[0].values.position).toBe(1);
-    expect(segments[0].values.custom_description).toContain("300Z1");
-    expect(segments[0].values.volume_meters).toBe(600);
+    await saveWarmupsToLibrary(input());
+    expect(segmentos()).toHaveLength(2);
+    expect(segmentos()[0].values.segment_kind).toBe("warmup");
+    expect(segmentos()[0].values.position).toBe(1);
+    expect(segmentos()[0].values.custom_description).toContain("300Z1");
     // Es contenido inline, no una referencia a un `workouts` existente.
-    expect(segments[0].values.workout_id).toBeNull();
+    expect(segmentos()[0].values.workout_id).toBeNull();
   });
 
   it("la vuelta a la calma usa segment_kind='cooldown'", async () => {
-    await saveSwimWarmupsToLibrary(input({ kind: "cooldown" }));
-    const segments = fixture.inserts.filter((i) => i.table === "session_segments");
-    expect(segments[0].values.segment_kind).toBe("cooldown");
+    await saveWarmupsToLibrary(input({ kind: "cooldown" }));
+    expect(segmentos()[0].values.segment_kind).toBe("cooldown");
+    expect(sesiones()[0].values.piece_kind).toBe("cooldown");
   });
 
   it("sin propuestas → error de validación, sin tocar la BD", async () => {
-    const res = await saveSwimWarmupsToLibrary(input({ proposals: [] }));
+    const res = await saveWarmupsToLibrary(input({ proposals: [] }));
     expect(res.ok).toBe(false);
     expect(fixture.inserts).toHaveLength(0);
   });
 
   it("si falla el segundo segmento, se hace rollback de TODA la tanda", async () => {
     fixture.failSegmentInsertOnCall = 2;
-    const res = await saveSwimWarmupsToLibrary(input());
+    const res = await saveWarmupsToLibrary(input());
     expect(res.ok).toBe(false);
     // Se borra la sesión huérfana de la 2ª y también la 1ª ya guardada.
     expect(fixture.deletes.map((d) => d.val).sort()).toEqual(["s-1", "s-2"]);
   });
 });
 
-describe("saveSwimWarmupsToLibrary — asociación al bloque", () => {
+describe("saveWarmupsToLibrary — la medida es la de la disciplina", () => {
+  it("natación: la cantidad son METROS → volume_meters, duration_seconds NULL", async () => {
+    await saveWarmupsToLibrary(input());
+    expect(segmentos()[0].values.volume_meters).toBe(600);
+    expect(segmentos()[0].values.duration_seconds).toBeNull();
+  });
+
+  it("natación: la cabecera NO inventa una duración a partir de los metros", async () => {
+    await saveWarmupsToLibrary(input());
+    expect(sesiones()[0].values.total_duration_estimate_s).toBeNull();
+  });
+
+  it.each([
+    ["ciclismo", 2],
+    ["carrera", 3],
+  ] as const)(
+    "%s: la cantidad son SEGUNDOS → duration_seconds, y volume_meters queda NULL",
+    async (code, disciplineId) => {
+      const res = await saveWarmupsToLibrary(inputPorTiempo(code));
+      expect(res.ok).toBe(true);
+
+      expect(sesiones()[0].values.discipline_id).toBe(disciplineId);
+      expect(segmentos()[0].values.duration_seconds).toBe(900);
+      // La trampa que motivó todo esto: 900 en la columna de metros se leería
+      // como una pieza de 900 m de nado.
+      expect(segmentos()[0].values.volume_meters).toBeNull();
+    },
+  );
+
+  it.each(["ciclismo", "carrera"] as const)(
+    "%s: la cabecera sí guarda la duración estimada (el picker pinta ahí el tamaño)",
+    async (code) => {
+      await saveWarmupsToLibrary(inputPorTiempo(code));
+      expect(sesiones()[0].values.total_duration_estimate_s).toBe(900);
+    },
+  );
+
+  it("sin cantidad, ninguna de las dos columnas se inventa un número", async () => {
+    await saveWarmupsToLibrary(
+      inputPorTiempo("ciclismo", {
+        proposals: [{ name: "Rampa suelta", text: "10' Z1", total_amount: null }],
+      }),
+    );
+    expect(segmentos()[0].values.duration_seconds).toBeNull();
+    expect(segmentos()[0].values.volume_meters).toBeNull();
+  });
+});
+
+describe("saveWarmupsToLibrary — swim_role solo en natación", () => {
+  it("natación marca el rol fino de la serie", async () => {
+    await saveWarmupsToLibrary(input());
+    expect(segmentos()[0].values.swim_role).toBe("warmup");
+  });
+
+  it("natación: la vuelta a la calma va con rol 'cooldown'", async () => {
+    await saveWarmupsToLibrary(input({ kind: "cooldown" }));
+    expect(segmentos()[0].values.swim_role).toBe("cooldown");
+  });
+
+  it.each(["ciclismo", "carrera"] as const)(
+    "%s deja swim_role NULL: fuera de natación no significa nada",
+    async (code) => {
+      await saveWarmupsToLibrary(inputPorTiempo(code));
+      expect(segmentos()[0].values.swim_role).toBeNull();
+    },
+  );
+});
+
+describe("saveWarmupsToLibrary — la disciplina es obligatoria y explícita", () => {
+  it("sin discipline_code → error legible, sin tocar la BD (nada de default a natación)", async () => {
+    const sinDisciplina = { ...input() } as Partial<SaveWarmupsInput>;
+    delete sinDisciplina.discipline_code;
+
+    const res = await saveWarmupsToLibrary(sinDisciplina as SaveWarmupsInput);
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.error).toMatch(/disciplina/i);
+    expect(fixture.inserts).toHaveLength(0);
+  });
+
+  it("una disciplina fuera del vocabulario no se cuela", async () => {
+    const res = await saveWarmupsToLibrary(
+      input({ discipline_code: "triatlon" as never }),
+    );
+    expect(res.ok).toBe(false);
+    expect(fixture.inserts).toHaveLength(0);
+  });
+
+  it("si la CONSULTA de disciplinas falla, se dice que falló (no «no existe»)", async () => {
+    fixture.failDisciplineLookup = true;
+    const res = await saveWarmupsToLibrary(inputPorTiempo("ciclismo"));
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.error).toMatch(/falló la consulta/i);
+    expect(fixture.inserts).toHaveLength(0);
+  });
+
+  it("si la disciplina NO está en el catálogo, el error es otro distinto", async () => {
+    fixture.disciplineIdByCode = { natacion: 1 };
+    const res = await saveWarmupsToLibrary(inputPorTiempo("carrera"));
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.error).toMatch(/no existe la disciplina/i);
+    expect(fixture.inserts).toHaveLength(0);
+  });
+});
+
+describe("saveWarmupsToLibrary — asociación al bloque", () => {
   it("asocia la elegida como calentamiento por defecto del bloque", async () => {
-    const res = await saveSwimWarmupsToLibrary(
+    const res = await saveWarmupsToLibrary(
       input({ attach_to_block_id: 514, attach_index: 0 }),
     );
     expect(res.ok).toBe(true);
@@ -259,8 +408,19 @@ describe("saveSwimWarmupsToLibrary — asociación al bloque", () => {
     expect(res.ok && res.data?.attached_block_id).toBe(514);
   });
 
+  it("una pieza de bici se asocia igual que una de nado", async () => {
+    const res = await saveWarmupsToLibrary(
+      inputPorTiempo("ciclismo", { attach_to_block_id: 77 }),
+    );
+    expect(res.ok).toBe(true);
+    expect(updateBlockWarmupCooldownMock).toHaveBeenCalledWith({
+      blockId: 77,
+      default_warmup_session_id: "s-1",
+    });
+  });
+
   it("con varias aceptadas, SOLO una se asocia; el resto queda en la biblioteca", async () => {
-    const res = await saveSwimWarmupsToLibrary(
+    const res = await saveWarmupsToLibrary(
       input({ attach_to_block_id: 514, attach_index: 0 }),
     );
     expect(res.ok).toBe(true);
@@ -271,9 +431,7 @@ describe("saveSwimWarmupsToLibrary — asociación al bloque", () => {
   });
 
   it("una vuelta a la calma se asocia a la columna de cooldown", async () => {
-    await saveSwimWarmupsToLibrary(
-      input({ kind: "cooldown", attach_to_block_id: 514 }),
-    );
+    await saveWarmupsToLibrary(input({ kind: "cooldown", attach_to_block_id: 514 }));
     expect(updateBlockWarmupCooldownMock).toHaveBeenCalledWith({
       blockId: 514,
       default_cooldown_session_id: "s-1",
@@ -281,7 +439,7 @@ describe("saveSwimWarmupsToLibrary — asociación al bloque", () => {
   });
 
   it("sin bloque destino, guarda y no asocia nada", async () => {
-    const res = await saveSwimWarmupsToLibrary(input());
+    const res = await saveWarmupsToLibrary(input());
     expect(res.ok).toBe(true);
     expect(updateBlockWarmupCooldownMock).not.toHaveBeenCalled();
     expect(res.ok && res.data?.attached_session_id).toBeNull();
@@ -293,7 +451,7 @@ describe("saveSwimWarmupsToLibrary — asociación al bloque", () => {
       error: "Los bloques canónicos no se pueden editar.",
     } as never);
 
-    const res = await saveSwimWarmupsToLibrary(input({ attach_to_block_id: 9 }));
+    const res = await saveWarmupsToLibrary(input({ attach_to_block_id: 9 }));
     expect(res.ok).toBe(true);
     expect(res.ok && res.data?.saved).toHaveLength(2);
     expect(res.ok && res.data?.attached_session_id).toBeNull();

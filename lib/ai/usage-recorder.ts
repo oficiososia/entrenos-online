@@ -307,25 +307,92 @@ export function stripGeneratedColumns<T extends { total_tokens?: number }>(
 // ---------------------------------------------------------------------------
 
 /**
- * Registra una llamada al LLM en `ai_usage`. Best-effort: NUNCA lanza y nunca
- * debe cambiar el resultado de la operación que la envuelve.
+ * Lo que costó UNA llamada, devuelto al que la hizo.
+ *
+ * Hasta el 2026-08-16 `recordAiUsage` escribía el coste en `ai_usage` y lo
+ * tiraba: la pantalla del agente de calentamientos tenía que decir "el coste no
+ * lo devuelve la action". El número ya estaba calculado aquí — solo faltaba
+ * devolverlo. `registrado` distingue "costó esto Y quedó apuntado" de "costó
+ * esto pero no se pudo apuntar" (sin usuario, sin cliente, insert fallido):
+ * el coste es un hecho de la llamada, el registro es otro paso.
  */
-export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
+export interface CosteDeLlamada {
+  costUsd: number;
+  promptTokens: number;
+  completionTokens: number;
+  model: string;
+  /** `true` solo si la fila aterrizó en `ai_usage`. */
+  registrado: boolean;
+}
+
+/** Coste de una TANDA de llamadas (las propuestas hacen 2-3 en paralelo). */
+export interface CosteAgregado {
+  costUsd: number;
+  promptTokens: number;
+  completionTokens: number;
+  /** Cuántas llamadas se pudieron medir. */
+  llamadas: number;
+  /** De ésas, cuántas NO quedaron apuntadas en `ai_usage`. */
+  sinRegistrar: number;
+  /** Modelos distintos que intervinieron (normalmente uno). */
+  modelos: string[];
+}
+
+/**
+ * Suma los costes de una tanda DICIENDO cuántos venían sin medir.
+ *
+ * Un `null` en la lista es una llamada cuyo coste no se pudo calcular; se
+ * cuenta aparte en vez de sumarse como 0, porque «costó 0» y «no se sabe» no
+ * son lo mismo y presentarlos juntos convierte un hueco en un número falso.
+ */
+export function sumarCostes(
+  costes: ReadonlyArray<CosteDeLlamada | null | undefined>,
+): CosteAgregado | null {
+  const medidos = costes.filter((c): c is CosteDeLlamada => c != null);
+  if (medidos.length === 0) return null;
+  return {
+    costUsd: medidos.reduce((a, c) => a + c.costUsd, 0),
+    promptTokens: medidos.reduce((a, c) => a + c.promptTokens, 0),
+    completionTokens: medidos.reduce((a, c) => a + c.completionTokens, 0),
+    llamadas: medidos.length,
+    sinRegistrar: medidos.filter((c) => !c.registrado).length,
+    modelos: [...new Set(medidos.map((c) => c.model))],
+  };
+}
+
+/**
+ * Registra una llamada al LLM en `ai_usage` y DEVUELVE su coste. Best-effort:
+ * NUNCA lanza, nunca cambia el resultado de la operación que la envuelve, y
+ * todos los call sites que ignoran el retorno siguen valiendo tal cual.
+ * `null` solo si ni siquiera se pudo calcular (fallo inesperado).
+ */
+export async function recordAiUsage(
+  input: RecordAiUsageInput,
+): Promise<CosteDeLlamada | null> {
   try {
     const supabase = input.supabase ?? (await resolveSupabase());
-    if (!supabase) return;
+    const userId = supabase ? (input.userId ?? (await resolveUserId(supabase))) : null;
 
-    const userId = input.userId ?? (await resolveUserId(supabase));
-    if (!userId) return; // sin usuario no hay a quién imputar el gasto
+    // El coste se calcula SIEMPRE que haya modelo+tokens: es un hecho de la
+    // llamada, exista o no a quién imputarlo. El userId de relleno no sale de
+    // esta función cuando no hay usuario: la fila solo se inserta con uno real.
+    const row = buildAiUsageRow({ ...input, userId: userId ?? "(sin usuario)" });
+    const coste: CosteDeLlamada = {
+      costUsd: row.cost_usd,
+      promptTokens: row.prompt_tokens,
+      completionTokens: row.completion_tokens,
+      model: row.model,
+      registrado: false,
+    };
 
-    const row = buildAiUsageRow({ ...input, userId });
+    if (!supabase || !userId) return coste; // sin usuario no hay a quién imputar el gasto
 
     // `total_tokens` es GENERADA en la BD: mandarla hace que Postgres rechace
     // el INSERT entero (ver stripGeneratedColumns).
     const insertable = stripGeneratedColumns(row);
 
     const { error } = await supabase.from("ai_usage").insert(insertable);
-    if (!error) return;
+    if (!error) return { ...coste, registrado: true };
 
     // La migración de `task`/`tool` aún no está aplicada: reintentamos sin
     // ellas para no perder el coste (el desglose llegará cuando se aplique).
@@ -335,16 +402,19 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
         .insert(stripGeneratedColumns(stripNewColumns(row)));
       if (retryError) {
         console.warn("[recordAiUsage] insert (fallback) error:", retryError.message);
+        return coste;
       }
-      return;
+      return { ...coste, registrado: true };
     }
 
     console.warn("[recordAiUsage] insert error:", error.message);
+    return coste;
   } catch (err) {
     console.warn(
       "[recordAiUsage] no se pudo registrar el consumo:",
       err instanceof Error ? err.message : String(err),
     );
+    return null;
   }
 }
 

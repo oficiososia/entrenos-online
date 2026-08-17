@@ -55,6 +55,7 @@ import {
   pideActivacion,
 } from "@/lib/library/warmup-doctrine";
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+import { sumarCostes, type CosteAgregado } from "@/lib/ai/usage-recorder";
 import {
   comprobarCalentamiento,
   seriesDesdeSegmentosNatacion,
@@ -410,6 +411,10 @@ export interface SwimWarmupProposalsResult {
   mainVolumeM: number;
   proposals: SwimWarmupProposal[];
   warnings: string[];
+  /** Coste de la TANDA (2-3 llamadas). Null si no se pudo medir ninguna. */
+  coste?: CosteAgregado | null;
+  /** Milisegundos de la tanda, medidos AQUÍ (las llamadas van en paralelo). */
+  latenciaMs?: number;
 }
 
 export interface SwimWarmupParams {
@@ -572,6 +577,7 @@ export async function proposeSwimWarmups(
   // se asume porque la palanca FUERTE de variedad no es esa lista sino el BRIEF
   // de forma, que sí es distinto por propuesta, y porque las colisiones que
   // queden se cazan igual con la deduplicación por firma de abajo.
+  const t0 = Date.now();
   const settled = await Promise.allSettled(
     briefs.map((brief) =>
       generateBlock(
@@ -720,5 +726,9 @@ export async function proposeSwimWarmups(
     mainVolumeM,
     proposals,
     warnings,
+    // El coste sale de las N generaciones, no de una: `sumarCostes` dice
+    // cuántas se pudieron medir y cuántas no quedaron apuntadas.
+    coste: sumarCostes(settled.map((r) => (r.status === "fulfilled" ? r.value.coste : null))),
+    latenciaMs: Date.now() - t0,
   };
 }

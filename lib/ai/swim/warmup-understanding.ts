@@ -42,7 +42,7 @@ import { z } from "zod";
 import type { Database } from "@/lib/database.types";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { modelFor } from "@/lib/ai/model-config";
-import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { metrosDelTexto, zonaMaximaDelTexto } from "@/lib/library/warmup-checks";
@@ -404,6 +404,10 @@ export interface ResultadoEntender {
   contraste: ContrasteDeMetros;
   /** Comprobaciones en rojo, en texto plano. */
   avisos: string[];
+  /** Lo que costó la llamada (null con `generate` inyectado o si no se pudo calcular). */
+  coste: CosteDeLlamada | null;
+  /** Milisegundos de la llamada al modelo, medidos AQUÍ (no en el navegador). */
+  latenciaMs: number;
 }
 
 /* ========================================================================== */
@@ -769,7 +773,9 @@ export async function entenderCalentamiento(
   const system = SISTEMA_ENTENDER;
   const prompt = construirPromptEntender(params);
 
+  const t0 = Date.now();
   let salida: SalidaDelModeloEntender;
+  let coste: CosteDeLlamada | null = null;
   if (opts.generate) {
     salida = await opts.generate({ system, prompt });
   } else {
@@ -785,7 +791,7 @@ export async function entenderCalentamiento(
     );
     salida = object;
 
-    await recordAiUsage({
+    coste = await recordAiUsage({
       task: "workout_parse",
       tool: opts.usageTool ?? "entender_calentamiento",
       usage,
@@ -795,6 +801,7 @@ export async function entenderCalentamiento(
       metadata: opts.usageMetadata ?? undefined,
     });
   }
+  const latenciaMs = Date.now() - t0;
 
   // La COSTURA de la importación se limpia de los bordes y se DICE: si el
   // agente se traga el ` · ` como si fuera texto suyo, viaja a la pieza
@@ -843,5 +850,7 @@ export async function entenderCalentamiento(
           ]
         : []),
     ],
+    coste,
+    latenciaMs,
   };
 }

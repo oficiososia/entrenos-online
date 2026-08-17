@@ -11,7 +11,7 @@
  * CERO escrituras. Ni `workouts`, ni `workout_sessions`, ni `session_segments`,
  * ni el `default_warmup_session_id` del bloque. Lo único que se escribe en toda
  * la cadena es `ai_usage`, que es registro de coste. Guardar es otra acción
- * (`saveSwimWarmupsToLibrary`) y la dispara el entrenador, no esto.
+ * (`saveWarmupsToLibrary`) y la dispara el entrenador, no esto.
  *
  * ── QUÉ DECIDE ESTE MÓDULO Y QUÉ DELEGA ──────────────────────────────────────
  * DECIDE: qué disciplina, qué tamaño pide el peldaño (`bandaDeCalentamiento`
@@ -35,6 +35,7 @@ import {
   type DisciplinaTiempo,
 } from "@/lib/ai/bike/warmup-proposals";
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+import { sumarCostes, type CosteAgregado } from "@/lib/ai/usage-recorder";
 import {
   notaDeRatioEnDisputa,
   bandaPorZonaBiciCarrera,
@@ -170,6 +171,14 @@ export interface PropuestasParaBloque {
   question?: string;
   propuestas: PropuestaDeCalentamiento[];
   warnings: string[];
+  /**
+   * Lo que costó la tanda, para poder ENSEÑARLO. Hasta el 2026-08-16 el número
+   * se escribía en `ai_usage` y no volvía: la pantalla tenía que decir «el
+   * coste no lo devuelve la action». Null = no se pudo medir, que no es 0.
+   */
+  coste?: CosteAgregado | null;
+  /** Milisegundos de la tanda, medidos en el servidor. */
+  latenciaMs?: number;
 }
 
 export interface ProponerParams {
@@ -334,6 +343,8 @@ export async function proponerCalentamientosParaBloque(
 
     return {
       ...base,
+      coste: res.coste ?? null,
+      latenciaMs: res.latenciaMs,
       status: res.status === "ok" ? "ok" : "faltan_metros",
       question: res.question,
       propuestas: res.proposals.map((p) => ({
@@ -370,6 +381,10 @@ export async function proponerCalentamientosParaBloque(
 
   return {
     ...base,
+    // Una sola llamada, pero se envuelve en el MISMO agregado que natación
+    // para que la pantalla no tenga que distinguir dos formas de coste.
+    coste: sumarCostes([res.coste]),
+    latenciaMs: res.latenciaMs,
     status: "ok",
     propuestas: res.proposals.map((p) => ({
       id: p.id,

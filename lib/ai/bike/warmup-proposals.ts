@@ -47,7 +47,7 @@ import { z } from "zod";
 import type { Database } from "@/lib/database.types";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { modelFor } from "@/lib/ai/model-config";
-import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -210,6 +210,10 @@ export interface BikeRunWarmupResult {
   banda: { min: number; max: number; objetivo: number } | null;
   proposals: BikeRunWarmupProposal[];
   warnings: string[];
+  /** Lo que costó la llamada (null con `generate` inyectado o si no se pudo medir). */
+  coste?: CosteDeLlamada | null;
+  /** Milisegundos de la llamada al modelo, medidos AQUÍ (no en el navegador). */
+  latenciaMs?: number;
 }
 
 export interface BikeRunWarmupOpts {
@@ -303,7 +307,9 @@ export async function proposeBikeRunWarmups(
   const system = SISTEMA;
   const prompt = construirPromptBikeRun({ ...params, count, targetDurationS });
 
+  const t0 = Date.now();
   let salida: z.infer<typeof SalidaSchema>;
+  let coste: CosteDeLlamada | null = null;
   if (opts.generate) {
     salida = await opts.generate({ system, prompt });
   } else {
@@ -319,7 +325,7 @@ export async function proposeBikeRunWarmups(
     );
     salida = object;
 
-    await recordAiUsage({
+    coste = await recordAiUsage({
       task: "workout_variation",
       tool: opts.usageTool ?? "propose_bike_run_warmups",
       usage,
@@ -416,5 +422,7 @@ export async function proposeBikeRunWarmups(
     banda,
     proposals,
     warnings,
+    coste,
+    latenciaMs: Date.now() - t0,
   };
 }

@@ -24,7 +24,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
-import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
@@ -1979,6 +1979,13 @@ export interface SwimBlockProposal {
   examples_used: number;
   /** Citas verificables del RAG que respaldan la generación (Fuentes). */
   citations: Citation[];
+  /**
+   * Lo que costó ESTA generación, para que el llamante lo pueda enseñar.
+   * Opcional a propósito: un generador inyectado en tests no llama al modelo y
+   * no tiene coste que declarar — y ahí `undefined` significa «no se sabe»,
+   * que no es lo mismo que 0.
+   */
+  coste?: CosteDeLlamada | null;
 }
 
 /**
@@ -2313,7 +2320,7 @@ export async function generateSwimBlock(
       timeoutMs: opts.timeoutMs,
     });
 
-    await recordAiUsage({
+    const coste = await recordAiUsage({
       task: "swim_session",
       tool: opts.usageTool ?? null,
       usage,
@@ -2381,6 +2388,7 @@ export async function generateSwimBlock(
       warnings,
       examples_used: examples.length,
       citations,
+      coste,
     };
   }
 }

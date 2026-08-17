@@ -349,7 +349,7 @@ async function main() {
    *   · Pool de cal/suave = `workout_sessions` (kind='template', piece_kind=
    *     'warmup'|'cooldown', owner NULL) + UN `session_segments`
    *     (segment_kind='warmup'|'cooldown', custom_description = notación). Es la
-   *     forma que ya usan las 15 piezas semilla y `saveSwimWarmupsToLibrary`, y la
+   *     forma que ya usan las 15 piezas semilla y `saveWarmupsToLibrary`, y la
    *     ÚNICA que lee el selector de bloques (`getWarmupOrCooldownTemplatesRaw`
    *     filtra por `session_segments.segment_kind`, no por `piece_kind`).
    *   · Familias + N10 canónico + scaling_rule + link family_id + workouts:

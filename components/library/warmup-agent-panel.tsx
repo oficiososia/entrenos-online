@@ -53,7 +53,7 @@ import {
   entenderCalentamientoDePieza,
   modificarCalentamientoDePieza,
 } from "@/app/(app)/library/warmup-agent-actions";
-import { saveSwimWarmupsToLibrary } from "@/app/(app)/library/swim-warmup-actions";
+import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import type { PropuestasParaBloque } from "@/lib/library/warmup-proposal-for-block";
 import type { PiezaDeCalentamiento } from "@/lib/ai/swim/warmup-piece-source";
 import type { ResultadoEntender } from "@/lib/ai/swim/warmup-understanding";
@@ -112,7 +112,7 @@ const CLAVES = Object.keys(INSTRUCCIONES) as ClaveInstruccion[];
 /* Utilidades de presentación                                                 */
 /* ========================================================================== */
 
-/** Latencia medida EN EL NAVEGADOR. Se etiqueta como tal: no viene de la action. */
+/** Duración legible. Quién la midió se dice en cada sitio donde se enseña. */
 function duracion(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 }
@@ -165,13 +165,71 @@ function ErrorDeAction({ mensaje }: { mensaje: string }) {
   );
 }
 
-function Latencia({ ms }: { ms: number }) {
+/** Dólares con la precisión que hace falta: 4 decimales, coma decimal. */
+function dolares(usd: number): string {
+  return `$${usd.toFixed(4).replace(".", ",")}`;
+}
+
+/**
+ * Suma los costes de las DOS llamadas de «modificar» (entender y modificar).
+ *
+ * Cuenta solo las que se pudieron medir y lo dice en `llamadas`: si una vino
+ * sin coste, el total sería mentira presentado como si fueran dos. No se
+ * importa `sumarCostes` de `lib/ai/usage-recorder` a propósito — ese módulo
+ * arrastra supabase y la tabla de precios al bundle del navegador por una suma.
+ */
+function sumarCosteDeDos(
+  a: { costUsd: number; registrado: boolean } | null | undefined,
+  b: { costUsd: number; registrado: boolean } | null | undefined,
+): { costUsd: number; llamadas: number; sinRegistrar: number } | null {
+  const medidos = [a, b].filter((c): c is { costUsd: number; registrado: boolean } => c != null);
+  if (medidos.length === 0) return null;
+  return {
+    costUsd: medidos.reduce((t, c) => t + c.costUsd, 0),
+    llamadas: medidos.length,
+    sinRegistrar: medidos.filter((c) => !c.registrado).length,
+  };
+}
+
+/**
+ * Lo que ha costado la llamada, al lado de lo que ha tardado.
+ *
+ * Se enseñan DOS latencias distintas y se dice cuál es cuál: la del servidor
+ * (solo el modelo) y la del navegador (ida y vuelta entera). Restarlas a ojo es
+ * lo único que permite ver si lo que tarda es el modelo o la red.
+ */
+function CosteYLatencia({
+  ms,
+  coste,
+  latenciaServidorMs,
+}: {
+  ms: number;
+  coste?: { costUsd: number; llamadas?: number; sinRegistrar?: number } | null;
+  latenciaServidorMs?: number;
+}) {
+  const llamadas = coste?.llamadas ?? (coste ? 1 : 0);
+  const sinRegistrar = coste?.sinRegistrar ?? 0;
   return (
     <span
       className="text-[10px] tabular-nums text-muted-foreground"
-      title="Tiempo de ida y vuelta medido en el navegador. El COSTE de la llamada se registra en `ai_usage` pero la action no lo devuelve, así que aquí no se puede enseñar."
+      title={
+        coste
+          ? `Coste real de ${llamadas} llamada(s), calculado con la tabla de precios y apuntado en ai_usage.${
+              sinRegistrar > 0
+                ? ` OJO: ${sinRegistrar} no se pudo apuntar (el coste es cierto, el registro falló).`
+                : ""
+            }`
+          : "Esta respuesta no ha llamado al modelo (o no se pudo medir su coste): no hay coste que enseñar, que no es lo mismo que 0."
+      }
     >
-      {duracion(ms)} · coste no devuelto por la action
+      {duracion(ms)} en el navegador
+      {latenciaServidorMs != null ? ` · ${duracion(latenciaServidorMs)} el modelo` : ""}
+      {" · "}
+      {coste
+        ? `${dolares(coste.costUsd)}${llamadas > 1 ? ` (${llamadas} llamadas)` : ""}${
+            sinRegistrar > 0 ? " · sin apuntar" : ""
+          }`
+        : "coste sin medir"}
     </span>
   );
 }
@@ -373,7 +431,13 @@ function VerboProponer({
             <option value={3}>3</option>
           </select>
         </label>
-        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+        {estado.fase === "listo" ? (
+          <CosteYLatencia
+            ms={estado.ms}
+            coste={estado.datos.coste}
+            latenciaServidorMs={estado.datos.latenciaMs}
+          />
+        ) : null}
       </div>
 
       {estado.fase === "cargando" ? <Cargando texto="Escribiendo calentamientos…" /> : null}
@@ -465,7 +529,10 @@ function PropuestasVista({
           propuesta={p}
           measure={datos.measure}
           blockId={blockId}
-          esNatacion={esNatacion}
+          /* La disciplina sale de la RESPUESTA, no de la prop del panel: es la
+             que resolvió el servidor leyendo el bloque, y es la que la action
+             exige para escribir el total en la columna correcta. */
+          disciplineCode={datos.disciplineCode}
           readOnly={readOnly}
         />
       ))}
@@ -483,13 +550,13 @@ function PropuestaCard({
   propuesta,
   measure,
   blockId,
-  esNatacion,
+  disciplineCode,
   readOnly,
 }: {
   propuesta: PropuestasParaBloque["propuestas"][number];
   measure: "meters" | "seconds" | null;
   blockId: number;
-  esNatacion: boolean;
+  disciplineCode: PropuestasParaBloque["disciplineCode"];
   readOnly: boolean;
 }) {
   const [nombre, setNombre] = React.useState(propuesta.etiqueta);
@@ -497,16 +564,22 @@ function PropuestaCard({
   const [guardado, setGuardado] = React.useState<EstadoGuardado>({ fase: "idle" });
 
   const rechazada = hayRechazadas(propuesta.comprobaciones);
+  // Desde el 2026-08-16 el guardado es de las TRES disciplinas
+  // (`saveWarmupsToLibrary` recibe la disciplina y escribe el total en la
+  // columna que toca: metros en natación, segundos en bici y carrera). Lo único
+  // que bloquea guardar es la doctrina.
   const motivoBloqueo = rechazada
     ? "Incumple una regla INNEGOCIABLE de su doctrina (la ves marcada abajo). No se guarda."
-    : !esNatacion
-      ? "El guardado solo existe para natación: `saveSwimWarmupsToLibrary` resuelve la disciplina a «natacion» a mano. Para ciclismo y carrera hay que crear la pieza desde el formulario de la biblioteca."
+    : disciplineCode == null
+      ? "El servidor no ha podido resolver la disciplina de este bloque. Guardar sin disciplina metería la pieza en un sitio equivocado, así que no se guarda."
       : null;
 
   const guardar = async () => {
     setGuardado({ fase: "guardando" });
     try {
-      const res = await saveSwimWarmupsToLibrary({
+      if (disciplineCode == null) return; // el botón ya está bloqueado; guarda de red
+      const res = await saveWarmupsToLibrary({
+        discipline_code: disciplineCode,
         kind: "warmup",
         attach_to_block_id: asociar ? blockId : null,
         attach_index: 0,
@@ -514,7 +587,10 @@ function PropuestaCard({
           {
             name: nombre.trim() || propuesta.etiqueta,
             text: propuesta.texto,
-            total_volume_m: propuesta.cantidad ?? undefined,
+            // `cantidad` ya viene en la medida de la disciplina (metros en
+            // natación, segundos en bici/carrera) y la action escribe en la
+            // columna que toca: no hay conversión que hacer aquí.
+            total_amount: propuesta.cantidad ?? undefined,
             rationale: propuesta.rationale || undefined,
           },
         ],
@@ -579,7 +655,10 @@ function PropuestaCard({
               aria-label="Nombre con el que se guarda la pieza"
               disabled={guardado.fase === "guardando" || motivoBloqueo != null}
             />
-            {!readOnly && esNatacion ? (
+            {/* Asociar no depende de la disciplina: `updateBlockWarmupCooldown`
+                no mira el código de disciplina en ningún sitio — solo la
+                propiedad del bloque, que es lo que `readOnly` ya recoge. */}
+            {!readOnly ? (
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
                 <input
                   type="checkbox"
@@ -695,7 +774,13 @@ function VerboEntender({
         {nombre ? (
           <span className="text-[11px] text-muted-foreground">{nombre}</span>
         ) : null}
-        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+        {estado.fase === "listo" ? (
+          <CosteYLatencia
+            ms={estado.ms}
+            coste={estado.datos.lectura.coste}
+            latenciaServidorMs={estado.datos.lectura.latenciaMs}
+          />
+        ) : null}
       </div>
 
       {estado.fase === "cargando" ? <Cargando texto="Leyendo la pieza entera…" /> : null}
@@ -880,7 +965,9 @@ function VerboModificar({
 }) {
   const [clave, setClave] = React.useState<ClaveInstruccion>("menos_tiempo");
   const [argumento, setArgumento] = React.useState("");
-  const [estado, setEstado] = React.useState<Fase<ResultadoModificacion>>({ fase: "inicial" });
+  const [estado, setEstado] = React.useState<
+    Fase<{ lectura: ResultadoEntender; modificacion: ResultadoModificacion }>
+  >({ fase: "inicial" });
 
   const inst = INSTRUCCIONES[clave];
   const faltaArgumento = inst.pideArgumento !== false && argumento.trim() === "";
@@ -901,7 +988,14 @@ function VerboModificar({
       const ms = Math.round(performance.now() - t0);
       setEstado(
         res.ok
-          ? { fase: "listo", datos: res.modificacion, ms }
+          ? {
+              fase: "listo",
+              // Se guarda TAMBIÉN la lectura: «modificar» son dos llamadas al
+              // modelo y enseñar solo el coste de la segunda escondería la
+              // mitad del gasto.
+              datos: { lectura: res.lectura, modificacion: res.modificacion },
+              ms,
+            }
           : { fase: "error", mensaje: res.error },
       );
     } catch (err) {
@@ -985,7 +1079,21 @@ function VerboModificar({
           )}
           Modificar
         </Button>
-        {estado.fase === "listo" ? <Latencia ms={estado.ms} /> : null}
+        {estado.fase === "listo" ? (
+          <CosteYLatencia
+            ms={estado.ms}
+            /* Modificar son DOS llamadas: entender y después modificar. Se
+               suman y se dice cuántas son — enseñar solo la segunda escondería
+               la mitad del gasto. */
+            coste={sumarCosteDeDos(
+              estado.datos.lectura.coste,
+              estado.datos.modificacion.coste,
+            )}
+            latenciaServidorMs={
+              estado.datos.lectura.latenciaMs + estado.datos.modificacion.latenciaMs
+            }
+          />
+        ) : null}
       </div>
 
       {estado.fase === "cargando" ? (
@@ -994,7 +1102,7 @@ function VerboModificar({
       {estado.fase === "error" ? <ErrorDeAction mensaje={estado.mensaje} /> : null}
       {estado.fase === "listo" ? (
         <ModificacionVista
-          modificacion={estado.datos}
+          modificacion={estado.datos.modificacion}
           blockId={blockId}
           readOnly={readOnly}
         />
@@ -1042,7 +1150,10 @@ function ModificacionVista({
   const guardar = async () => {
     setGuardado({ fase: "guardando" });
     try {
-      const res = await saveSwimWarmupsToLibrary({
+      const res = await saveWarmupsToLibrary({
+        // El agente que modifica vive en `lib/ai/swim/`: lo que sale de aquí es
+        // natación por construcción, y se declara en vez de deducirse.
+        discipline_code: "natacion",
         kind: "warmup",
         attach_to_block_id: asociar ? blockId : null,
         attach_index: 0,
@@ -1050,7 +1161,7 @@ function ModificacionVista({
           {
             name: nombre.trim() || m.instruccion.etiqueta,
             text: m.textoDespues,
-            total_volume_m: m.totalDespues ?? undefined,
+            total_amount: m.totalDespues ?? undefined,
             rationale: m.resumenDelCambio || undefined,
           },
         ],

@@ -42,7 +42,7 @@ import { z } from "zod";
 import type { Database } from "@/lib/database.types";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { modelFor } from "@/lib/ai/model-config";
-import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import {
   SWIM_WARMUP_SCALING,
   WARMUP_VOLUME_FLOOR_M,
@@ -335,6 +335,10 @@ export interface ResultadoModificacion {
   loQueNoHeTocado: string;
   motivoRechazo: string | null;
   avisos: string[];
+  /** Lo que costó la llamada (null con `generate` inyectado o si no se pudo calcular). */
+  coste: CosteDeLlamada | null;
+  /** Milisegundos de la llamada al modelo, medidos AQUÍ (no en el navegador). */
+  latenciaMs: number;
 }
 
 /* ========================================================================== */
@@ -750,7 +754,9 @@ export async function modificarCalentamiento(
   const system = SISTEMA_MODIFICAR;
   const prompt = construirPromptModificar(params);
 
+  const t0 = Date.now();
   let salida: SalidaDelModeloModificar;
+  let coste: CosteDeLlamada | null = null;
   if (opts.generate) {
     salida = await opts.generate({ system, prompt });
   } else {
@@ -766,7 +772,7 @@ export async function modificarCalentamiento(
     );
     salida = object;
 
-    await recordAiUsage({
+    coste = await recordAiUsage({
       task: "workout_modify",
       tool: opts.usageTool ?? "modificar_calentamiento",
       usage,
@@ -776,6 +782,7 @@ export async function modificarCalentamiento(
       metadata: opts.usageMetadata ?? undefined,
     });
   }
+  const latenciaMs = Date.now() - t0;
 
   const avisos: string[] = [];
   const norm = (s: string) => normalizarParaComparar(s).toLowerCase();
@@ -971,5 +978,7 @@ export async function modificarCalentamiento(
     loQueNoHeTocado: salida.loQueNoHeTocado.trim(),
     motivoRechazo,
     avisos: [...avisos, ...avisosDoctrina],
+    coste,
+    latenciaMs,
   };
 }
