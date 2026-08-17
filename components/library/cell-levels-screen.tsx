@@ -63,6 +63,11 @@ import { useLadderMode, LADDER_MODES } from "@/components/library/use-ladder-mod
 import { LADDER_HEALTH_TOKENS } from "@/components/library/ladder-health-tokens";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
 import { buildLadderBars } from "@/lib/library/ladder-bars";
+import {
+  ETIQUETA_HUECO,
+  EXPLICACION_HUECO,
+  esHuecoSinRellenar,
+} from "@/lib/library/hueco-sin-rellenar";
 import { cellVolumeLabel } from "@/lib/library/catalog-volume";
 import { SCAFFOLD_LEVELS, type ScaffoldObjective } from "@/lib/library/catalog-scaffold";
 import type { CatalogSheetRow } from "@/lib/library/queries";
@@ -339,6 +344,7 @@ export function CellLevelsScreen({
             <LevelRow
               key={n}
               n={n}
+              zona={zone}
               row={byLevel.get(n) ?? null}
               mode={mode}
               disc={disc}
@@ -418,6 +424,8 @@ function ModeSwitcher({
 interface LevelRowProps {
   n: number;
   row: CatalogSheetRow | null;
+  /** Zona de la celda: hace falta para reconocer los huecos de la siembra. */
+  zona: string;
   mode: LadderViewMode;
   disc: LadderDisc;
   isEditing: boolean;
@@ -460,6 +468,9 @@ function LevelRow(props: LevelRowProps) {
 
   const summary = summarizeLadder(row.peldanos);
   const semantics = row.progression_semantics ?? null;
+  const esHueco =
+    summary.count <= 1 &&
+    esHuecoSinRellenar((row.peldanos[0]?.text ?? "").trim(), row.zone_volume_meters, props.zona);
   const steps = row.peldanos
     .map((p) => (p.text ?? "").trim())
     .filter((t) => t.length > 0);
@@ -495,7 +506,25 @@ function LevelRow(props: LevelRowProps) {
           de la fila; con un peldaño no hay progresión que resumir, así que se
           pinta el texto tal cual. */}
       <div className="min-w-0 flex-1 space-y-1">
-        {mode === "off" || summary.count <= 1 ? (
+        {/* EL HUECO NO SE DISFRAZA DE ENTRENO (2026-08-17). `1900m continuo Z4`
+            se lee como una prescripción y es el volumen del nivel escrito por
+            la siembra: él lo confirmó — «son huecos que le faltan al entrenador
+            por rellenar». Se sigue enseñando el texto, porque dice cuánto toca,
+            pero apagado y con la etiqueta delante para que no cuente como
+            contenido. */}
+        {esHueco ? (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span
+              className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-tight text-muted-foreground"
+              title={EXPLICACION_HUECO}
+            >
+              {ETIQUETA_HUECO}
+            </span>
+            <p className="truncate font-mono text-sm text-muted-foreground/60">
+              {steps[0]}
+            </p>
+          </div>
+        ) : mode === "off" || summary.count <= 1 ? (
           <p className="truncate font-mono text-sm text-foreground">
             {steps[0] ?? "—"}
           </p>

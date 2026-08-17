@@ -1145,19 +1145,47 @@ export function volumeSteps(
 
   const cuantizar = (v: number) => Math.round(v / quantum) * quantum;
   const generadas = out.slice(1).map((c) => c.volume);
+  // EL TECHO NO PUEDE ECHAR A SUS PROPIOS ENTRENOS.
+  //
+  // Cazado en vivo el 2026-08-17 en su celda de natación·Z7·desarrollo·N1: el
+  // techo del nivel la paraba en 300 m —una sola columna, «de 300 m a 300 m»—
+  // mientras sus diez peldaños de esa celda miden 350, 375, 400 y 450 m. Al
+  // filtrar las anclas por el techo, SIETE DE SUS DIEZ ENTRENOS quedaban fuera
+  // de su propia rejilla, con siete párrafos explicando por qué. Su reacción
+  // fue exacta: «muchos avisos de que no caben y no sé por qué no caben».
+  //
+  // El techo acota lo que se GENERA —cuánto puede crecer la dosis dentro del
+  // nivel antes de que eso sea el nivel siguiente—, no lo que él ya escribió.
+  // Si su entreno lo cruza, el dato raro es el techo, no el entreno: es el
+  // mismo criterio que este fichero ya aplica al tope de pieza («si él escribe
+  // algo más largo, gana lo suyo CON aviso»). Así que sus dosis entran siempre
+  // y las generadas siguen respetando el techo.
   const cabenTodas = volumeTargetsFromAnchors(
     anclas.map(cuantizar),
-    generadas,
+    generadas.filter((v) => (techo === null ? true : v <= techo.q)),
     tolerance,
-  ).filter((t) => (techo === null ? true : t.volume <= techo.q));
+  );
+  const anclasSobreElTecho =
+    techo === null ? [] : cabenTodas.filter((t) => t.origen === "ancla" && t.volume > techo.q);
 
-  // El ancho no crece: el eje sigue teniendo las columnas que se pidieron. Lo
-  // que cambia es CUÁLES.
-  const elegidas = cabenTodas
-    .slice()
-    .sort((a, b) => (a.origen === b.origen ? a.volume - b.volume : a.origen === "ancla" ? -1 : 1))
-    .slice(0, columnas)
-    .sort((a, b) => a.volume - b.volume);
+  // EL ANCHO LO DICTAN SUS DOSIS, NO LA CONVENCIÓN.
+  //
+  // El primer intento recortaba a `columnas` (2 por defecto) y con eso volvían
+  // a quedarse fuera entrenos suyos: en su celda de Z7·N1 tiene CUATRO dosis
+  // distintas (350, 375, 400 y 450) y sólo cabían dos. Es exactamente el mismo
+  // razonamiento que este fichero ya aplica al eje de filas —«el número de
+  // filas lo dicta la geometría, no la convención de 10»—: una rejilla que no
+  // contiene sus entrenos no es la rejilla de su celda.
+  //
+  // Así que TODAS sus dosis entran, y las generadas rellenan hasta el ancho
+  // pedido si aún queda sitio. Si él tiene cuatro dosis, la rejilla tiene cinco
+  // columnas y no hay nada que explicar.
+  const anclasElegidas = cabenTodas.filter((t) => t.origen === "ancla");
+  const huecosLibres = Math.max(0, columnas - anclasElegidas.length);
+  const elegidas = [
+    ...anclasElegidas,
+    ...cabenTodas.filter((t) => t.origen !== "ancla").slice(0, huecosLibres),
+  ].sort((a, b) => a.volume - b.volume);
 
   const recompuesto: StepVolume[] = [out[0]!];
   let anterior = base;
@@ -1186,6 +1214,21 @@ export function volumeSteps(
       avisos,
     });
     anterior = t.volume;
+  }
+
+  // Si alguna dosis suya cruza el techo, se DICE en su columna: ni se esconde
+  // el entreno ni se calla que el techo del nivel se ha quedado corto.
+  if (anclasSobreElTecho.length > 0 && techo !== null) {
+    for (const col of recompuesto) {
+      if (!col.esAncla || col.volume <= techo.q) continue;
+      col.avisos = [
+        ...col.avisos,
+        `Esta columna es una dosis TUYA (${col.volume}) y pasa del techo de N${eje.levelN}, que está en ` +
+          `${techo.valor} (${techo.procedencia}). Entra igual —la rejilla no puede dejar fuera un entreno que ` +
+          `ya escribiste—, pero el techo de este nivel se te ha quedado corto: o es el techo el que hay que ` +
+          `revisar, o este entreno pertenece al nivel de arriba.`,
+      ];
+    }
   }
 
   // El tope de nivel se conserva si el eje recompuesto llega hasta él.

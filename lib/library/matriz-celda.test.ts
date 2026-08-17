@@ -757,7 +757,12 @@ describe("construirMatrizCelda — el techo del nivel para las columnas", () => 
     expect(sinVecino.parametros.techoVolumen.valor).toBeNull();
     expect(sinVecino.avisos.some((a) => a.includes("no tiene techo MEDIDO"))).toBe(true);
     expect(sinVecino.avisos.some((a) => a.includes("N10 es el nivel más alto"))).toBe(true);
-    expect(sinVecino.esqueleto.volumes.length).toBe(4); // sube igual
+    // Sube igual, y AHORA el ancho lo dictan sus dosis: cada volumen distinto
+    // que él escribe en la celda es una columna («puede haber más columnas, no
+    // hay mínimo ni máximo» — su decisión del 2026-08-17). `columnas: 3` ya no
+    // es un tope: es cuántas GENERADAS se añaden si queda sitio.
+    expect(sinVecino.esqueleto.volumes.length).toBeGreaterThanOrEqual(4);
+    expect(sinVecino.pasos.filter((p) => p.esAncla).length).toBeGreaterThan(0);
   });
 
   it("«nadie lo ha buscado» NO es lo mismo que «no lo tiene»", () => {
@@ -959,11 +964,11 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
     expect(anclas.map((p) => p.volume)).toEqual([3000, 3600]);
   });
 
-  it("el que de verdad NO cabe sigue diciendo por qué, y en MINUTOS", () => {
-    // La condición tiene que poder ser FALSA: si el motivo dejara de calcularse
-    // este test pasaría en verde sin comprobar nada. Se mete un peldaño con una
-    // dosis que ninguna columna puede alcanzar (2 h contra un eje de 48'-60') y
-    // se exige que el motivo salga, y en su notación.
+  it("una dosis suya que nadie esperaba SE HACE SU COLUMNA", () => {
+    // Antes, un peldaño de 2 h contra un eje de 48'-60' se quedaba fuera y la
+    // pantalla lo explicaba en un párrafo. Desde que el eje se ancla en sus
+    // dosis SIN tope de ancho, no hay nada que explicar: entra y trae su propia
+    // columna. Es la diferencia entre justificar un hueco y no tenerlo.
     const conIntruso = construirMatrizCelda({
       disciplina: "ciclismo",
       zona: "Z4",
@@ -973,11 +978,11 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
     });
     if (!conIntruso.medible) throw new Error("debería ser medible");
     const intruso = conIntruso.peldanosUbicados.find((u) => u.id === 9999)!;
-    expect(intruso.casilla).toBeNull();
-    expect(intruso.motivo).toBeTruthy();
-    // Su idioma: minutos, nunca segundos crudos.
-    expect(intruso.motivo).toContain("120'");
-    expect(intruso.motivo).not.toContain("7200");
+    expect(intruso.casilla).not.toBeNull();
+    // Y su columna es SUYA, no una aproximación del escalón.
+    const columna = conIntruso.pasos[intruso.casilla!.col - 1]!;
+    expect(columna.esAncla).toBe(true);
+    expect(columna.volume).toBe(7200);
   });
 
   it("`conCasilla` es la cifra estricta, y NO coincide con las viejas", () => {
