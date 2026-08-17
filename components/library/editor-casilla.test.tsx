@@ -73,6 +73,7 @@ function niveles(ancla: number): AdaptPreviewData {
     zone_code: "Z4",
     block_name: "Z4 · Habilidad",
     seed_exists: true,
+  familia_calibrada: true,
     levels: Array.from({ length: 10 }, (_, i) => ({
       level_n: i + 1,
       peldanos: [],

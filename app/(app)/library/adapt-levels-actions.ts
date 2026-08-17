@@ -95,6 +95,19 @@ export interface AdaptPreviewData {
    * hay nada real que avisar.
    */
   pending_deletions: AdaptPendingDeletion[];
+  /**
+   * ¿Está calibrada la regla de escalado de la familia? Sin ella,
+   * `propagateFamily` ABORTA y no escribe ni un nivel.
+   *
+   * Viaja hasta el preview porque hasta el 2026-08-17 NO lo hacía y el diálogo
+   * mentía: enumeraba los nueve niveles que iba a generar —con su notación
+   * concreta y un «SIN GENERAR · se generará al adaptar»— sobre una acción que
+   * escribiría CERO. Medido: 30 de 44 familias no tienen regla, así que la
+   * promesa era falsa en dos de cada tres. Y el dato ya se calculaba aquí
+   * (`familyHasScalingRule`, dentro de `resolvePendingDeletions`) y se tiraba:
+   * el entrenador solo se enteraba DESPUÉS de pulsar.
+   */
+  familia_calibrada: boolean;
 }
 
 export interface AdaptResultData extends AdaptPreviewData {
@@ -405,17 +418,15 @@ export async function getAdaptPreview(
       coord,
       anchorLevel,
     );
-    const pendingDeletions = await resolvePendingDeletions(
-      supabase,
-      coord,
-      user.id,
-      anchorLevel,
-      seedBlockId,
-    );
+    const [pendingDeletions, familiaCalibrada] = await Promise.all([
+      resolvePendingDeletions(supabase, coord, user.id, anchorLevel, seedBlockId),
+      familyHasScalingRule(supabase, coord, user.id),
+    ]);
 
     return {
       ok: true,
       data: {
+        familia_calibrada: familiaCalibrada,
         anchor_level: anchorLevel,
         discipline_code: coord.discipline_code,
         discipline_label: coord.discipline_label,
@@ -523,6 +534,9 @@ export async function adaptToAllLevels(
     return {
       ok: true,
       data: {
+        // Si la propagación ha llegado hasta aquí, la regla existía: sin ella
+        // `propagateFamily` habría abortado antes.
+        familia_calibrada: true,
         anchor_level: anchorLevel,
         discipline_code: coord.discipline_code,
         discipline_label: coord.discipline_label,

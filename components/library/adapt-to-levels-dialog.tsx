@@ -212,7 +212,7 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
         {status === "empty" && data ? (
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-              <Layers className="size-7 text-muted-foreground/60" aria-hidden="true" />
+              <Layers className="size-7 text-muted-foreground" aria-hidden="true" />
               <p className="text-sm font-medium text-foreground">
                 Aún no hay semilla en tu nivel
               </p>
@@ -313,6 +313,22 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
                       ) : null}
                       .
                     </>
+                  ) : !data.familia_calibrada ? (
+                    /* NO PROMETER LO QUE NO SE VA A HACER. Sin regla de escalado
+                       `propagateFamily` aborta y no escribe ni un nivel — pasa
+                       en 30 de sus 44 familias. Hasta el 2026-08-17 el diálogo
+                       enumeraba aquí los nueve niveles que iba a generar, con su
+                       notación y un «SIN GENERAR · se generará al adaptar», y el
+                       entrenador solo descubría que no pasaba nada DESPUÉS de
+                       pulsar. El dato ya se calculaba y se tiraba. */
+                    <>
+                      Esta familia todavía no tiene dicho{" "}
+                      <strong className="font-semibold text-foreground">
+                        cuánto cambia el entreno de un nivel al siguiente
+                      </strong>
+                      , así que adaptar no escribiría nada. Calíbralo primero en{" "}
+                      «Editar escalado de la familia», en la cabecera de este entreno.
+                    </>
                   ) : (
                     <>
                       Se anclará en tu nivel{" "}
@@ -363,7 +379,14 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
               <Button
                 size="sm"
                 onClick={handlePrimaryClick}
-                disabled={adapting}
+                /* Sin regla calibrada la acción no escribiría nada: el botón se
+                   apaga en vez de dejarle pulsar para descubrirlo después. */
+                disabled={adapting || !data.familia_calibrada}
+                title={
+                  data.familia_calibrada
+                    ? undefined
+                    : "Falta decir cuánto cambia el entreno de un nivel al siguiente."
+                }
                 className="gap-1.5"
               >
                 {adapting ? (
@@ -452,7 +475,7 @@ function DeletionConfirmView({
                 <span className="min-w-[2rem] font-mono text-sm font-semibold text-foreground">
                   N{levelN}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   se pierde{items.length !== 1 ? "n" : ""} {items.length} peldaño
                   {items.length !== 1 ? "s" : ""}
                 </span>
@@ -460,7 +483,7 @@ function DeletionConfirmView({
               <ol className="flex flex-col gap-1.5">
                 {items.map((d) => (
                   <li key={d.variation_index} className="flex items-start gap-2">
-                    <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-[10px] font-medium text-muted-foreground/70">
+                    <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-xs font-medium text-muted-foreground">
                       P{d.variation_index}
                     </span>
                     <span className="flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">
@@ -475,9 +498,8 @@ function DeletionConfirmView({
 
         <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Los peldaños que SÍ están fijados (bloqueados) no se tocan — es la
-          única protección real. Fíjalos desde la hoja del catálogo si quieres
-          conservarlos sin tener que revisar este aviso cada vez.
+          Los peldaños fijados no se tocan. Fíjalos desde la hoja del catálogo
+          para conservarlos.
         </p>
       </div>
 
@@ -526,18 +548,18 @@ function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
             N{level.level_n}
           </span>
           {level.is_anchor ? (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-primary">
               Tu nivel · semilla
             </span>
           ) : null}
           {level.locked && !level.is_anchor ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
               <Lock className="size-2.5" aria-hidden="true" />
               Fijado
             </span>
           ) : null}
           {!level.exists ? (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Sin generar
             </span>
           ) : null}
@@ -545,7 +567,7 @@ function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
       </div>
 
       {level.peldanos.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border/30 bg-background/5 py-3 text-center text-xs text-muted-foreground/60">
+        <div className="rounded-md border border-dashed border-border/30 bg-background/5 py-3 text-center text-xs text-muted-foreground">
           {level.exists
             ? "Sin peldaños en este nivel."
             : "Se generará al adaptar a todos los niveles."}
@@ -554,7 +576,7 @@ function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
         <ol className="flex flex-col gap-1.5">
           {level.peldanos.map((peldano, idx) => (
             <li key={idx} className="flex items-start gap-2">
-              <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-[10px] font-medium text-muted-foreground/70">
+              <span className="mt-0.5 min-w-[1.75rem] text-right font-mono text-xs font-medium text-muted-foreground">
                 P{idx + 1}
               </span>
               <span className="flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">

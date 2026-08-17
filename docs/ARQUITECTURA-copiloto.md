@@ -233,11 +233,18 @@ Ingesta de documentos largos / libros para alimentar el conocimiento citable.
 ## 10. Modelo de IA
 
 - Configurado por tarea en `lib/ai/model-config.ts` (mapea `AiTask`→modelo).
-- **Decisión (A/B con juez en vivo): se queda en `gpt-5-mini`.** NO subir a `gpt-5` full:
-  2× latencia, vary con peor fiabilidad de parseo, generate aborta a 90s. La palanca real de
-  calidad es la **notación/material**, no el modelo.
-- `swim_session` / `swim_block`→gpt-5-mini; `workout_parse`→gpt-5-nano; routing ambiguo→gpt-5-nano.
-- El repo usa OpenAI (gpt-5/mini/nano), **no** Claude.
+- **Esta sección decía lo contrario que el código y PROHIBÍA lo que el código ya
+  había hecho** (corregido 2026-08-17). Decía: «se queda en `gpt-5-mini`, NO subir a
+  `gpt-5`». La decisión real, con la misma metodología (A/B en
+  `scripts/eval/swim-model-ab.ts`) y anotada en `lib/ai/model-config.ts`, fue la
+  contraria: **`gpt-5` para chat y sesiones de natación**, porque da más variedad y
+  es MÁS fiable (`gpt-5-mini` soltaba sesiones sin serie principal) con latencia
+  comparable (~60-70 s). Un documento que prohíbe una acción ya tomada es peor que
+  uno desactualizado: el siguiente que lo lea «arregla» el motor hacia atrás.
+- El catálogo de modelos incluye además `gpt-5.6-sol` y `gpt-5.6-terra`, en uso hoy
+  (`lib/ai/bike/warmup-proposals.ts` y los harnesses de `scripts/eval/`).
+- **La fuente de verdad es `lib/ai/model-config.ts`**, no esta sección. Antes de
+  citar un modelo desde aquí, míralo ahí.
 
 ---
 

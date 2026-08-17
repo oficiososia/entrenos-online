@@ -9,7 +9,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 Organiza por **dominio**, no por tipo. `app/` = solo routing (actions finas que
 delegan en `lib/`); `lib/` = lógica por dominio (pura separada de `"use server"`,
 test colocado); `components/` espeja los dominios + `ui/` + `layout/`. La IA vive
-en `lib/ai/<dominio>/` (`swim/`, futuro `bike/`/`run/` con el mismo contrato);
+en `lib/ai/<dominio>/` (`swim/`, `bike/`, `run/` — los tres con el MISMO
+contrato: `warmup-proposals` · `warmup-understanding` · `warmup-modification`);
 el modelo de entreno compartido en `lib/workouts/`. Imports por alias `@/…`.
 
 **Antes de crear un fichero nuevo, mira dónde va en

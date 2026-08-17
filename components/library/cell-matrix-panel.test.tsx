@@ -166,6 +166,9 @@ function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVi
 function nivelesConAncla(ancla: number, extra?: Partial<AdaptPreviewData>): AdaptPreviewData {
   return {
     anchor_level: ancla,
+    // El caso normal: la familia SÍ está calibrada. Las pruebas que quieran
+    // el otro caso lo dicen con `extra`.
+    familia_calibrada: true,
     discipline_code: "natacion",
     discipline_label: "Natación",
     zone_code: "Z4",
@@ -214,18 +217,23 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    // Las tres columnas de volumen, con su incremento REAL. «1400 m» sale dos
-    // veces a propósito: es el volumen de la semilla y el de la columna base.
-    // Desde que el eje se ancla en SUS dosis (2026-08-16) la tercera es 1800:
-    // no la elige el escalón, la elige que él entrena ahí.
-    await waitFor(() => expect(screen.getAllByText("1400 m").length).toBe(2));
-    expect(screen.getByText("1600 m")).toBeTruthy();
-    expect(screen.getByText("1800 m")).toBeTruthy();
+    // Las tres columnas de volumen, con su incremento REAL. Se buscan DENTRO de
+    // las cabeceras: desde que cada casilla enseña su propio volumen a secas,
+    // «1400 m» sale también en las casillas, y un `getAllByText` suelto contaría
+    // esas. Desde que el eje se ancla en SUS dosis (2026-08-16) la tercera
+    // columna es 1800: no la elige el escalón, la elige que él entrena ahí.
+    await waitFor(() => expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(1));
+    const cabeceras = screen.getAllByRole("columnheader").map((h) => h.textContent ?? "");
+    expect(cabeceras.filter((t) => t.includes("1400 m")).length).toBe(1);
+    expect(cabeceras.some((t) => t.includes("1600 m"))).toBe(true);
+    expect(cabeceras.some((t) => t.includes("1800 m"))).toBe(true);
     expect(screen.getByText("base")).toBeTruthy();
-    // El escalón real de cada columna se enseña aunque no cuadre con el pedido:
-    // es lo que separa «el parámetro se aplicó» de «el parámetro se cumplió».
-    expect(screen.getByText(/\+14,3%.*pedía \+10,0%/)).toBeTruthy();
-    expect(screen.getByText(/\+12,5%.*pedía \+10,0%/)).toBeTruthy();
+    // El escalón REAL de cada columna, que es lo que sube de verdad. Lo que se
+    // había PEDIDO ya no se pinta: era cuenta interna del motor y no cambiaba
+    // qué columna elige.
+    expect(screen.getByText("+14,3%")).toBeTruthy();
+    expect(screen.getByText("+12,5%")).toBeTruthy();
+    expect(screen.queryByText(/pedía/)).toBeNull();
 
     // Las casillas, con su forma.
     expect(screen.getByText("7x200Z4")).toBeTruthy();
@@ -244,43 +252,56 @@ describe("CellMatrixPanel", () => {
 
     await waitFor(() => expect(screen.getAllByText("no cabe").length).toBeGreaterThan(0));
     const hueco = screen.getAllByText("no cabe")[0]!.closest("button");
-    expect(hueco?.getAttribute("title")).toContain("no hay manera de repartir");
-    // Y se puede escribir en él: un hueco no es una casilla muerta.
-    expect(hueco?.getAttribute("title")).toContain("Pincha para escribir aquí lo tuyo");
+    // Se puede escribir en él: un hueco no es una casilla muerta. Del PORQUÉ no
+    // cabe ya no se habla — era el motor justificándose, y «no cabe» lo dice.
+    expect(hueco).not.toBeNull();
+    expect(hueco?.getAttribute("title")).toBe("Pincha para escribir aquí lo tuyo.");
   });
 
-  it("enseña la DESVIACIÓN de volumen de cada casilla", async () => {
+  it("marca la casilla que NO cuadra con su columna, sin escribir la aritmética", async () => {
     const v = vista(0);
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
     // La casilla desviada se DERIVA del fixture (que sale del motor real) en
-    // vez de cablearse a mano: la versión anterior fijaba «5x350 = −2,8% de
-    // 1800», y al unificar la tolerancia la columna pasó a 1750 y ese 5x350 se
-    // volvió EXACTO — el test rompía por decir la verdad. Así sobrevive a que
-    // el motor recoloque columnas sin dejar de poder fallar si la desviación
-    // deja de pintarse.
+    // vez de cablearse a mano: al unificar la tolerancia, una casilla cableada
+    // a mano se volvió EXACTA y el test rompía por decir la verdad.
     if (!v.matriz.medible) throw new Error("la matriz del fixture debería ser medible");
     const { esqueleto } = v.matriz;
-    let desviada: string | null = null;
-    let hayExacta = false;
+    let notacionDesviada: string | null = null;
+    let volumenPedido = 0;
+    let notacionExacta: string | null = null;
     esqueleto.rows.forEach((row) => {
       row.cells.forEach((c, col) => {
         if (!c) return;
-        if (c.volumeDeviation > 1e-9 && desviada === null) {
-          const signo = c.volume > esqueleto.volumes[col]! ? "\\+" : "−";
-          desviada = `${signo}${(c.volumeDeviation * 100).toFixed(1).replace(".", ",")}% de ${esqueleto.volumes[col]} m`;
+        const n = `${c.reps}x${c.piece}Z4`;
+        if (c.volumeDeviation > 1e-9 && notacionDesviada === null) {
+          notacionDesviada = n;
+          volumenPedido = esqueleto.volumes[col]!;
         }
-        if (c.volumeDeviation <= 1e-9) hayExacta = true;
+        if (c.volumeDeviation <= 1e-9 && notacionExacta === null) notacionExacta = n;
       });
     });
     // La banda tiene que estar TRABAJANDO en esta celda: si ninguna casilla se
     // desvía, la tolerancia unificada ha dejado de aplicarse y esto debe caer.
-    expect(desviada).not.toBeNull();
-    expect(hayExacta).toBe(true);
+    expect(notacionDesviada).not.toBeNull();
+    expect(notacionExacta).not.toBeNull();
 
-    await waitFor(() => expect(screen.getAllByText(/exacto/).length).toBeGreaterThan(0));
-    expect(screen.getAllByText(new RegExp(desviada!)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByText(notacionDesviada!)).toBeTruthy());
+
+    // La casilla desviada lleva el volumen en ámbar y la columna que pedía en
+    // el `title`. Lo que ya NO lleva es `+1,7% de 1380 m` dentro de la casilla:
+    // esa cuenta justificaba la banda de ±3% del motor.
+    const desviada = screen.getByText(notacionDesviada!).closest("button")!;
+    const volDesviada = desviada.querySelector("span.text-amber-700");
+    expect(volDesviada).not.toBeNull();
+    expect(volDesviada?.getAttribute("title")).toBe(`La columna pide ${volumenPedido} m.`);
+    expect(desviada.textContent).not.toMatch(/%/);
+
+    // Y la exacta no se marca ni dice «exacto»: lo normal no se rotula.
+    const exacta = screen.getByText(notacionExacta!).closest("button")!;
+    expect(exacta.querySelector("span.text-amber-700")).toBeNull();
+    expect(exacta.textContent).not.toMatch(/exacto/);
   });
 
   it("dice DÓNDE cae su entreno cuando la rejilla lo contiene", async () => {
@@ -392,10 +413,6 @@ describe("CellMatrixPanel", () => {
     await waitFor(() => expect(screen.getAllByText("guardado").length).toBeGreaterThan(0));
     expect(screen.queryByRole("link", { name: "peldaño 1" })).toBeNull();
     expect(screen.getByText("entreno 3575 (sin nº de peldaño)")).toBeTruthy();
-    // Y la leyenda no promete un enlace que no está.
-    expect(screen.getByText(/ya está en tu biblioteca/).textContent).toContain(
-      "el número del entreno",
-    );
   });
 
   it("los entrenos suyos que NO caben se VEN, con su motivo, fuera de los avisos", async () => {
@@ -418,7 +435,6 @@ describe("CellMatrixPanel", () => {
     const motivos = screen.getAllByText(/tiene su forma en la rejilla pero no su dosis/);
     expect(motivos.length).toBeGreaterThan(0);
     expect(motivos.some((n) => n.closest("details") === null)).toBe(true);
-    expect(screen.getByText(/no es un fallo de tus entrenos/i)).toBeTruthy();
   });
 
   it("cuando caben TODOS no aparece ese bloque — la condición puede ser falsa", async () => {
@@ -518,40 +534,39 @@ describe("CellMatrixPanel", () => {
   /* LA LEYENDA — «añade qué significa cada cosa» (él, 2026-08-17)             */
   /* ------------------------------------------------------------------------ */
 
-  it("explica qué es cada cosa SIN pasar el ratón por encima", async () => {
+  it("la leyenda dice cómo se entra a escribir, y NO reexplica los ejes", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("cada fila")).toBeTruthy());
-    expect(screen.getByText("cada columna")).toBeTruthy();
-    // Fila y columna, en su idioma.
-    expect(screen.getByText(/todas las casillas de una fila llevan el mismo volumen/)).toBeTruthy();
-    expect(screen.getByText(/un escalón de volumen/)).toBeTruthy();
-    // Qué es «guardado» — y SIN dueño: no dice quién lo escribió.
-    const tuyo = screen.getByText(/ya está en tu biblioteca/);
-    expect(tuyo).toBeTruthy();
-    expect(tuyo.textContent).not.toMatch(/escribiste|tuyo|agente/);
-    // Con índices hay enlace, y la leyenda lo dice. Sin ellos NO lo promete.
-    expect(tuyo.textContent).toContain("almohadilla");
-    // Qué es la desviación, y qué es «no cabe».
-    expect(screen.getByText(/no cuadra exactamente con el de su columna/)).toBeTruthy();
-    expect(screen.getByText(/no hay manera de repartir el volumen de esa columna/)).toBeTruthy();
+    // LA PUERTA: es lo único de la leyenda que cambia lo que él hace.
+    await waitFor(() => expect(screen.getByText("pincha una casilla")).toBeTruthy());
+    expect(screen.getByText("se abre para escribirla, tenga algo dentro o no.")).toBeTruthy();
+
+    // Y lo que se BORRÓ (2026-08-17, «mucha info»): explicarle los ejes de su
+    // propia doctrina, y qué significan marcas que se explican solas. Si vuelve
+    // a aparecer, esto cae.
+    expect(screen.queryByText("cada fila")).toBeNull();
+    expect(screen.queryByText("cada columna")).toBeNull();
+    expect(screen.queryByText(/todas las casillas de una fila llevan el mismo volumen/)).toBeNull();
+    expect(screen.queryByText(/ya está en tu biblioteca/)).toBeNull();
+    expect(screen.queryByText(/no cuadra exactamente con el de su columna/)).toBeNull();
+    expect(screen.queryByText(/Se admite hasta un ±3%/)).toBeNull();
+    expect(screen.queryByText(/no hay manera de repartir el volumen de esa columna/)).toBeNull();
   });
 
-  it("la leyenda de «repetición nueva» dice las repeticiones que él usa, y NO regaña", async () => {
+  it("la leyenda de «repetición nueva» dice qué es, en una línea y sin regañar", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    // La marca de la casilla va corta; la explicación entera vive en la leyenda,
+    // La marca de la casilla va corta; qué significa vive en la leyenda,
     // visible en la misma pantalla y sin pasar el ratón.
     await waitFor(() => expect(screen.getAllByText("✎ repetición nueva").length).toBeGreaterThan(0));
     const texto = screen.getByText(/no está entre las que usas en esta celda/);
-    // Enumera SU vocabulario (aquí escribe 50, 100, 200, 300 y 400).
-    expect(texto.textContent).toContain("aquí usas 50, 100, 200, 300, 400");
-    // Y deja claro que es el objetivo, no un reproche. Esto es doctrina suya
-    // explícita y ya se ha incumplido tres veces.
-    expect(texto.textContent).toContain("Es una forma NUEVA");
-    expect(texto.textContent).toContain("no es un reproche ni un error");
+    expect(texto.textContent).toBe("esa repetición no está entre las que usas en esta celda.");
+    // Sigue sin regañar: doctrina suya explícita, incumplida tres veces ya.
+    expect(texto.textContent).not.toMatch(/reproche|error|fallo/);
+    // Y el vocabulario ya no se enumera: repetía diez valores en cada casilla.
+    expect(screen.queryByText(/aquí usas 50, 100, 200/)).toBeNull();
   });
 
   it("la leyenda solo explica lo que hay: sin tope de nivel, no habla de él", async () => {
@@ -562,8 +577,8 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("cada fila")).toBeTruthy());
-    expect(screen.queryByText(/lo que toca es subir de nivel/)).toBeNull();
+    await waitFor(() => expect(screen.getByText("pincha una casilla")).toBeTruthy());
+    expect(screen.queryByText(/el nivel siguiente/)).toBeNull();
   });
 
   it("y cuando el eje SÍ se para en el techo, la leyenda lo explica", async () => {
@@ -584,7 +599,8 @@ describe("CellMatrixPanel", () => {
     render(<CellMatrixPanel workoutId={3575} />);
 
     await waitFor(() => expect(screen.getAllByText("tope del nivel").length).toBeGreaterThan(0));
-    expect(screen.getByText(/lo que toca es subir de nivel/)).toBeTruthy();
+    // Lo que él hace con eso: subir de nivel en vez de estirar la columna.
+    expect(screen.getByText("más volumen ya es el nivel siguiente.")).toBeTruthy();
   });
 
   /* ------------------------------------------------------------------------ */
@@ -678,17 +694,20 @@ describe("CellMatrixPanel", () => {
     expect(continua.querySelector('[aria-label*="sin descanso"]')).toBeNull();
   });
 
-  it("la leyenda explica el copiado y el aviso, sin pasar el ratón", async () => {
+  it("la leyenda avisa del descanso que falta, y ya no glosa los botones de copiar", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
     render(<CellMatrixPanel workoutId={1262} />);
 
-    await waitFor(() => expect(screen.getByText("TrainingPeaks · intervals.icu")).toBeTruthy());
-    expect(screen.getByText(/se copia a tu portapapeles en el formato de cada destino/)).toBeTruthy();
-    // Que copiar NO escribe ni publica se dice en pantalla, no solo en el código.
-    expect(screen.getByText(/No guarda nada en el catálogo ni publica nada/)).toBeTruthy();
-    // Y el aviso entero: qué sale y qué tiene que hacer él con ello.
-    expect(screen.getByText("⚠ sin descanso")).toBeTruthy(); // la leyenda, a pie de tabla
+    // Lo que él tiene que HACER con la casilla copiada: ponerle el descanso.
+    await waitFor(() => expect(screen.getByText("⚠ sin descanso")).toBeTruthy());
     expect(screen.getByText(/el descanso lo pones tú en el destino/)).toBeTruthy();
+
+    // La entrada que explicaba los botones de copiar se BORRÓ: los botones se
+    // llaman «TrainingPeaks» e «intervals.icu» y dicen lo que hacen.
+    expect(
+      screen.queryByText(/se copia a tu portapapeles en el formato de cada destino/),
+    ).toBeNull();
+    expect(screen.queryByText(/No guarda nada en el catálogo ni publica nada/)).toBeNull();
   });
 
   /* ------------------------------------------------------------------------ */

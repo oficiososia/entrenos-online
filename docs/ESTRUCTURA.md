@@ -109,7 +109,7 @@ multideporte (que reescribirá esa superficie).
 | `lib/ai/swim/` | ✅ existe |
 | `lib/ai/messages/` | ✅ existe (no está en el árbol de arriba) |
 | `lib/ai/planning/`, `lib/ai/library/`, `lib/ai/shared/`, `lib/ai/voice/`, `lib/ai/methodology/` | ❌ **no existen** — `lib/ai/` sigue plano |
-| `lib/ai/bike/`, `lib/ai/run/` | ❌ no existen (declarados "futuros", correcto) |
+| `lib/ai/bike/`, `lib/ai/run/` | ✅ **existen** desde el 16-17 ago (esta fila decía lo contrario y era falsa). `bike/` tiene el trío completo —`warmup-proposals` · `warmup-understanding` · `warmup-modification`— y es la plantilla por disciplina: mismo contrato que `swim/`, con la unidad cambiada a segundos. Los importan `warmup-agent-actions.ts`, `warmup-agent-panel.tsx`, `warmup-proposal-for-block.ts`, `matriz-celda.ts` y `lib/mcp/workouts.ts` |
 | `lib/knowledge/`, `lib/library/`, `lib/workouts/`, `lib/planning/`, `lib/periodization/`, `lib/orchestrator/`, `lib/methodologies/`, `lib/athletes/`, `lib/strava/`, `lib/sessions/` | ✅ existen |
 | `lib/coaching/`, `lib/mcp/`, `lib/messages/`, `lib/publish/`, `lib/search/`, `lib/strength/`, `lib/schemas/`, `lib/auth/`, `lib/chat/`, `lib/export/` | ✅ existen (no están en el árbol de arriba) |
 | `components/copilot/` | ❌ **no existe** — hoy es `components/chat/` (+ `components/library/`, `components/messages/`) |
