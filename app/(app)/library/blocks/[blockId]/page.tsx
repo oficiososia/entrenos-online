@@ -79,9 +79,7 @@ import {
 import { valorarPiezas, type PiezaCandidata } from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
-import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
 import { FamilyScalingRuleTrigger } from "@/components/library/family-scaling-rule-trigger";
-import { hasVersionLineage } from "@/lib/library/version-lineage";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
@@ -609,13 +607,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   // Entradas de linaje: alimentan el panel "Versiones" y deciden si su pestaña
   // llega a existir (en piezas de catálogo puro el panel se omite entero).
-  const lineageInputs = ladderRungs.map((r) => ({
-    id: r.id,
-    variation_index: r.variation_index,
-    parent_workout_id: r.parent_workout_id ?? null,
-    source: r.source ?? null,
-  }));
-  const showVersions = hasVersionLineage(lineageInputs);
 
   interface TagRow {
     workout_tags:
@@ -839,21 +830,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   // solo para explicar que no eran lo mismo. Cuando hace falta un ensayo para
   // distinguir dos controles, sobra uno.
 
-  // VERSIONES (linaje: origen + derivado-de). `BlockVersionsPanel` ya se omite
-  // solo en piezas de catálogo puro; aquí replicamos el gate para no dejar una
-  // pestaña vacía. `[&>section]:mb-0` neutraliza el margen que el panel traía de
-  // cuando vivía apilado, sin tocar el componente.
-  if (showVersions) {
-    panes.push({
-      value: "versiones",
-      label: "Versiones",
-      content: (
-        <div className="[&>section]:mb-0">
-          <BlockVersionsPanel rungs={lineageInputs} />
-        </div>
-      ),
-    });
-  }
+  // La pestaña «Versiones» se retiró el 2026-08-16 («las versiones yo creo que
+  // no hace falta que estén»). El linaje NO se pierde: cada peldaño sigue
+  // trayendo su origen en la propia escalera —la columna «Origen» dice si es
+  // suyo, de máquina o derivado—, que es donde se mira mientras se trabaja. Una
+  // pestaña entera para consultarlo aparte era una parada más en el camino.
 
   // ESTRUCTURA (peldaño 1, fallback para bloques sin workouts). Mismo gate que
   // antes: solo aparece cuando la escalera está vacía.
@@ -946,37 +927,10 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     ),
   });
 
-  // ETIQUETAS. Aquí vivía además el contador de «variaciones cacheadas», que
-  // se retiró el 2026-08-16: contaba filas de `workout_variations`, una tabla
-  // catalogada como HUÉRFANA en su doc de diseño («se escribe, nunca se lee»),
-  // y encima aconsejaba al entrenador regenerar esa caché. Un consejo para
-  // alimentar algo que nadie consulta.
-  panes.push({
-    value: "datos",
-    label: "Etiquetas",
-    content: (
-      <>
-        <div>
-          <PaneTitle>Etiquetas</PaneTitle>
-          {tags.length === 0 ? (
-            <p className="text-sm italic text-muted-foreground">Sin tags.</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map((t) => (
-                <span
-                  key={t.code}
-                  className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
-                  title={t.dimension}
-                >
-                  {t.label}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </>
-    ),
-  });
+  // Las ETIQUETAS ya no son una pestaña: se pintan en la cabecera, todas a la
+  // vez («las etiquetas las pondría en otra zona para que se vean todas»).
+  // Escondidas detrás de una pestaña había que ir a buscarlas para saber cómo
+  // está clasificado el bloque que tienes delante.
 
   const defaultPane = panes[0]?.value ?? "datos";
 
@@ -1098,6 +1052,24 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               </span>
             ) : null}
           </div>
+
+          {/* LAS ETIQUETAS, TODAS Y A LA VISTA. Estaban detrás de una pestaña
+              del panel lateral: para saber cómo estaba clasificado el bloque
+              que tienes delante había que ir a buscarlas. Aquí se leen de un
+              vistazo, junto a la coordenada, que es a lo que pertenecen. */}
+          {tags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {tags.map((t) => (
+                <span
+                  key={t.code}
+                  className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                  title={t.dimension}
+                >
+                  {t.label}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </header>
 
         {/* Lo que NO se pudo leer, dicho antes de que el entrenador interprete
