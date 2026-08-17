@@ -200,9 +200,20 @@ export function BlockWarmupCooldownPicker({
   scaledWarmupPreview = null,
   blockDisciplineCode = null,
 }: BlockWarmupCooldownPickerProps) {
-  // Unidad en la que se pinta el tamaño de cada opción: la misma que usa la
-  // vista previa del escalado, para no mezclar metros y minutos en un selector.
-  const warmupMeasure: "meters" | "seconds" = scaledWarmupPreview?.measure ?? "meters";
+  // Unidad en la que se pinta el tamaño de cada opción.
+  //
+  // El respaldo NO puede ser "meters": cuando no hay vista previa de escalado
+  // (que es el caso normal en bici y carrera), la rampa de 900 SEGUNDOS se
+  // pintaba como «900m» — visto en pantalla en el bloque 21. La disciplina del
+  // bloque es la fuente correcta, y solo se cae a metros cuando tampoco consta
+  // (ahí no hay nada mejor que suponer, y se supone la disciplina que sí mide
+  // en metros porque es donde el número es un volumen de verdad).
+  const measureDeLaDisciplina: "meters" | "seconds" =
+    blockDisciplineCode === "ciclismo" || blockDisciplineCode === "carrera"
+      ? "seconds"
+      : "meters";
+  const warmupMeasure: "meters" | "seconds" =
+    scaledWarmupPreview?.measure ?? measureDeLaDisciplina;
   // La pieza YA asociada nunca se esconde, aunque sea de otra disciplina: si el
   // filtro la sacara de la lista, el selector se quedaría mostrando un id sin
   // nombre y el coach no podría ni ver ni cambiar lo que hay puesto.
@@ -236,8 +247,16 @@ export function BlockWarmupCooldownPicker({
   const [cooldownId, setCooldownId] = React.useState<string | null>(initialCooldownId);
   const [saving, setSaving] = React.useState<"warmup" | "cooldown" | null>(null);
 
+  /**
+   * El cambio se pinta ANTES de que el servidor conteste (la espera con el
+   * desplegable congelado se siente rota), pero si el guardado falla hay que
+   * DESHACERLO: el toast se va en cuatro segundos y, sin revertir, el selector
+   * se queda enseñando un calentamiento que no está en la base de datos. Es la
+   * misma clase de mentira que el estado que no se refrescaba.
+   */
   async function handleWarmupChange(value: string) {
     const next = value === NONE_VALUE ? null : value;
+    const anterior = warmupId;
     setWarmupId(next);
     setSaving("warmup");
     try {
@@ -245,7 +264,16 @@ export function BlockWarmupCooldownPicker({
         blockId,
         default_warmup_session_id: next,
       });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) {
+        setWarmupId(anterior);
+        toast.error(res.error);
+      }
+    } catch (err) {
+      // Una excepción de red dejaba el cambio pintado y sin decir nada.
+      setWarmupId(anterior);
+      toast.error(
+        err instanceof Error ? err.message : "No se ha podido guardar el calentamiento.",
+      );
     } finally {
       setSaving(null);
     }
@@ -253,6 +281,7 @@ export function BlockWarmupCooldownPicker({
 
   async function handleCooldownChange(value: string) {
     const next = value === NONE_VALUE ? null : value;
+    const anterior = cooldownId;
     setCooldownId(next);
     setSaving("cooldown");
     try {
@@ -260,7 +289,15 @@ export function BlockWarmupCooldownPicker({
         blockId,
         default_cooldown_session_id: next,
       });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) {
+        setCooldownId(anterior);
+        toast.error(res.error);
+      }
+    } catch (err) {
+      setCooldownId(anterior);
+      toast.error(
+        err instanceof Error ? err.message : "No se ha podido guardar la vuelta a la calma.",
+      );
     } finally {
       setSaving(null);
     }
@@ -378,7 +415,7 @@ export function BlockWarmupCooldownPicker({
             2.000 m en cuatro series y aquí no se veía ni una. Se listan las
             series SERVIDAS (ya escaladas si el escalado tuvo efecto), en
             orden, con la de activación marcada. */}
-        <WarmupSeriesList segments={warmupSegments} measure={scaledWarmupPreview?.measure} />
+        <WarmupSeriesList segments={warmupSegments} measure={warmupMeasure} />
       </div>
 
       {/* Cooldown */}

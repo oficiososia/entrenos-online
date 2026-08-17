@@ -16,6 +16,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   Sparkles,
   Loader2,
@@ -187,6 +188,7 @@ function ProposedSessionPreview({
 }
 
 export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
+  const router = useRouter();
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [result, setResult] = React.useState<ExpertReviewResult | null>(null);
   // Hash del contenido del entreno capturado AL REVISAR. Se devuelve al aplicar
@@ -242,6 +244,10 @@ export function ExpertReviewButton({ workoutId }: { workoutId: number }) {
         setResult(null);
         setBaseHash(null);
         setPhase("idle");
+        // Sin esto el entreno se guardaba y la escalera de detrás seguía
+        // enseñando la notación VIEJA: el coach leía «guardado» sobre una
+        // pantalla que le decía lo contrario.
+        router.refresh();
       } else {
         setPhase("result");
         toast.error(res.error);

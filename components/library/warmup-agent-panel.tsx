@@ -57,6 +57,8 @@ import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import type { PropuestasParaBloque } from "@/lib/library/warmup-proposal-for-block";
 import type { PiezaDeCalentamiento } from "@/lib/ai/swim/warmup-piece-source";
 import type { ResultadoEntender } from "@/lib/ai/swim/warmup-understanding";
+import type { ResultadoEntenderBikeRun } from "@/lib/ai/bike/warmup-understanding";
+import type { ResultadoModificacionBikeRun } from "@/lib/ai/bike/warmup-modification";
 import type {
   ClaveInstruccion,
   ResultadoModificacion,
@@ -126,6 +128,251 @@ function cantidad(valor: number | null, measure: "meters" | "seconds" | null): s
     return seg === 0 ? `${min}'` : `${min}'${String(seg).padStart(2, "0")}"`;
   }
   return `${valor} m`;
+}
+
+/* ========================================================================== */
+/* Los dos motores, una sola vista                                            */
+/* ========================================================================== */
+
+/**
+ * Natación y bici/carrera tienen motores GEMELOS con la unidad cambiada
+ * (metros vs segundos) y con lo que solo existe en piscina (material, estilos,
+ * foco técnico) frente a lo que solo existe fuera (el matiz de terreno). Las
+ * actions devuelven cada una su forma —una unión discriminada, no una forma
+ * aplanada, porque aplanarlas mezclaría metros con segundos en un mismo campo—
+ * y aquí se traducen a UNA vista para no mantener dos pantallas que dirían lo
+ * mismo. Lo que no existe en una disciplina llega como `null` y no se pinta.
+ */
+interface TramoVista {
+  textoOriginal: string;
+  papel: string;
+  cantidad: number | null;
+  zona: string | null;
+  /** Material y estilos (natación) o el matiz de terreno (bici/carrera). */
+  extras: string[];
+  focoTecnico: string | null;
+}
+
+interface VistaDeLectura {
+  /** Metros o segundos. Viaja con el dato para que el render no adivine. */
+  measure: "meters" | "seconds";
+  tramos: TramoVista[];
+  lecturaGlobal: string;
+  notaDeFrontera: string | null;
+  /** Cuántas series de activación/aproximación ha leído. */
+  nActivaciones: number;
+  /** Solo natación: si la pieza es una escalera de longitud. `null` fuera. */
+  esEscaleraDeLongitud: boolean | null;
+  /** Solo natación. */
+  focoTecnicoDominante: string | null;
+  comprobaciones: ReadonlyArray<{
+    id: string;
+    estado: "ok" | "aviso" | "no_aplica";
+    titulo: string;
+    detalle: string;
+  }>;
+  avisos: string[];
+  /** Las tres medidas del contraste, en la unidad de la disciplina. */
+  contraste: {
+    delAgente: number | null;
+    declaradoPorElAgente: number | null;
+    delParser: number | null;
+    deLaRegex: number | null;
+    parserPudoLeer: boolean;
+    /** Solo bici/carrera: el parser leyó SOLO UNA PARTE y aun así dio un total. */
+    parserSoloParcial: boolean;
+  };
+  coste: { costUsd: number; registrado: boolean } | null;
+  latenciaMs: number;
+}
+
+function vistaDeLecturaNatacion(r: ResultadoEntender): VistaDeLectura {
+  return {
+    measure: "meters",
+    tramos: r.lectura.tramos.map((t) => ({
+      textoOriginal: t.textoOriginal,
+      papel: t.papel,
+      cantidad: t.metros ?? t.segundos,
+      zona: t.zona,
+      extras: [...t.material, ...t.estilos],
+      focoTecnico: t.focoTecnico,
+    })),
+    lecturaGlobal: r.lectura.lecturaGlobal,
+    notaDeFrontera: r.lectura.notaDeFrontera,
+    nActivaciones: r.lectura.nActivaciones,
+    esEscaleraDeLongitud: r.lectura.esEscaleraDeLongitud,
+    focoTecnicoDominante: r.lectura.focoTecnicoDominante,
+    comprobaciones: r.comprobaciones,
+    avisos: r.avisos,
+    contraste: {
+      delAgente: r.contraste.metrosDelAgente,
+      declaradoPorElAgente: r.contraste.metrosDeclaradosPorElAgente,
+      delParser: r.contraste.metrosDelParser,
+      deLaRegex: r.contraste.metrosDeLaRegex,
+      parserPudoLeer: r.contraste.parserPudoLeer,
+      parserSoloParcial: false,
+    },
+    coste: r.coste,
+    latenciaMs: r.latenciaMs,
+  };
+}
+
+function vistaDeLecturaBikeRun(r: ResultadoEntenderBikeRun): VistaDeLectura {
+  return {
+    measure: "seconds",
+    tramos: r.lectura.tramos.map((t) => ({
+      textoOriginal: t.textoOriginal,
+      papel: t.papel,
+      cantidad: t.segundos,
+      zona: t.zona,
+      extras: t.matizDeTerreno ? [t.matizDeTerreno] : [],
+      focoTecnico: null,
+    })),
+    lecturaGlobal: r.lectura.lecturaGlobal,
+    notaDeFrontera: r.lectura.notaDeFrontera,
+    nActivaciones: r.lectura.nAproximaciones,
+    esEscaleraDeLongitud: null,
+    focoTecnicoDominante: null,
+    comprobaciones: r.comprobaciones,
+    avisos: r.avisos,
+    contraste: {
+      delAgente: r.contraste.segundosDelAgente,
+      declaradoPorElAgente: r.contraste.segundosDeclaradosPorElAgente,
+      delParser: r.contraste.segundosDelParser,
+      deLaRegex: r.contraste.segundosDeLaRegex,
+      parserPudoLeer: r.contraste.parserPudoLeer,
+      parserSoloParcial: r.contraste.parserSoloParcial,
+    },
+    coste: r.coste,
+    latenciaMs: r.latenciaMs,
+  };
+}
+
+interface VistaDeModificacion {
+  /** Metros o segundos. Viaja con el dato para que el render no adivine. */
+  measure: "meters" | "seconds";
+  estado: "aceptada" | "aceptada_con_reparos" | "rechazada";
+  instruccion: { clave: string; etiqueta: string; argumento: string | null };
+  textoDespues: string;
+  totalAntes: number | null;
+  totalDespues: number | null;
+  banda: { min: number; max: number; objetivo: number } | null;
+  /** De dónde sale la banda. En bici/carrera dice si fue por ZONA o el respaldo. */
+  fuenteDeLaBanda: string | null;
+  objetivoConNivel: number | null;
+  durasHeredadas: string[];
+  durasIntroducidas: string[];
+  verificacion: {
+    etiqueta: string;
+    argumento: string | null;
+    cumplida: boolean | null;
+    detalle: string;
+    medidaAntes: string | null;
+    medidaDespues: string | null;
+  };
+  diff: Array<{
+    antes: string | null;
+    despues: string | null;
+    cambio: string;
+    cantidadAntes: number | null;
+    cantidadDespues: number | null;
+  }>;
+  resumenDelCambio: string;
+  loQueNoHeTocado: string;
+  motivoRechazo: string | null;
+  avisos: string[];
+  comprobaciones: ReadonlyArray<{
+    id: string;
+    estado: "ok" | "aviso" | "no_aplica";
+    titulo: string;
+    detalle: string;
+    dura: boolean;
+  }>;
+  coste: { costUsd: number; registrado: boolean } | null;
+  latenciaMs: number;
+}
+
+function vistaDeModificacionNatacion(m: ResultadoModificacion): VistaDeModificacion {
+  return {
+    measure: "meters",
+    estado: m.estado,
+    instruccion: m.instruccion,
+    textoDespues: m.textoDespues,
+    totalAntes: m.totalAntes,
+    totalDespues: m.totalDespues,
+    banda: m.banda,
+    fuenteDeLaBanda: null,
+    objetivoConNivel: m.objetivoConNivel,
+    durasHeredadas: m.durasHeredadas,
+    durasIntroducidas: m.durasIntroducidas,
+    verificacion: {
+      etiqueta: m.verificacion.etiqueta,
+      argumento: m.verificacion.argumento,
+      cumplida: m.verificacion.cumplida,
+      detalle: m.verificacion.detalle,
+      medidaAntes: m.verificacion.medidaAntes,
+      medidaDespues: m.verificacion.medidaDespues,
+    },
+    diff: m.diff.map((f) => ({
+      antes: f.antes,
+      despues: f.despues,
+      cambio: f.cambio,
+      cantidadAntes: f.metrosAntes,
+      cantidadDespues: f.metrosDespues,
+    })),
+    resumenDelCambio: m.resumenDelCambio,
+    loQueNoHeTocado: m.loQueNoHeTocado,
+    motivoRechazo: m.motivoRechazo,
+    avisos: m.avisos,
+    comprobaciones: m.comprobaciones,
+    coste: m.coste,
+    latenciaMs: m.latenciaMs,
+  };
+}
+
+function vistaDeModificacionBikeRun(m: ResultadoModificacionBikeRun): VistaDeModificacion {
+  return {
+    measure: "seconds",
+    estado: m.estado,
+    instruccion: m.instruccion,
+    textoDespues: m.textoDespues,
+    totalAntes: m.totalAntes,
+    totalDespues: m.totalDespues,
+    banda: m.banda?.banda ?? null,
+    // En bici/carrera la banda sale de la ZONA del principal (su decisión del
+    // 2026-08-16) y solo cae al ratio cuando no consta: eso se DICE.
+    fuenteDeLaBanda:
+      m.banda == null
+        ? null
+        : m.banda.fuente === "zona"
+          ? "banda por ZONA del principal"
+          : "ratio de respaldo (no consta la zona)",
+    objetivoConNivel: m.objetivoConNivel,
+    durasHeredadas: m.durasHeredadas,
+    durasIntroducidas: m.durasIntroducidas,
+    verificacion: {
+      etiqueta: m.verificacion.etiqueta,
+      argumento: m.verificacion.argumento,
+      cumplida: m.verificacion.cumplida,
+      detalle: m.verificacion.detalle,
+      medidaAntes: m.verificacion.medidaAntes,
+      medidaDespues: m.verificacion.medidaDespues,
+    },
+    diff: m.diff.map((f) => ({
+      antes: f.antes,
+      despues: f.despues,
+      cambio: f.cambio,
+      cantidadAntes: f.segundosAntes,
+      cantidadDespues: f.segundosDespues,
+    })),
+    resumenDelCambio: m.resumenDelCambio,
+    loQueNoHeTocado: m.loQueNoHeTocado,
+    motivoRechazo: m.motivoRechazo,
+    avisos: m.avisos,
+    comprobaciones: m.comprobaciones,
+    coste: m.coste,
+    latenciaMs: m.latenciaMs,
+  };
 }
 
 /** El estado de una llamada al agente. Cada fase tiene su pantalla. */
@@ -244,8 +491,12 @@ export interface WarmupAgentPanelProps {
   disciplineCode: string | null;
   /** Zona del principal (`"Z4"`). */
   mainZone: string | null;
-  /** Volumen del principal en METROS (solo natación). */
-  mainVolumeM: number | null;
+  /**
+   * Tamaño del principal EN LA MEDIDA DE SU DISCIPLINA: metros en natación,
+   * SEGUNDOS en bici y carrera. El nombre viejo (`mainVolumeM`) obligaba a que
+   * la ficha pasara `null` en bici para no mentir, y con él se perdía la banda.
+   */
+  mainAmount: number | null;
   levelN: number | null;
   /** Pieza de calentamiento asociada al bloque, si la hay. */
   warmupSessionId: string | null;
@@ -258,7 +509,7 @@ export function WarmupAgentPanel({
   blockId,
   disciplineCode,
   mainZone,
-  mainVolumeM,
+  mainAmount,
   levelN,
   warmupSessionId,
   warmupNombre,
@@ -266,6 +517,12 @@ export function WarmupAgentPanel({
 }: WarmupAgentPanelProps) {
   const esNatacion = disciplineCode === "natacion";
   const tienePieza = warmupSessionId != null;
+  // Las tres disciplinas conocidas tienen motor; cualquier otra no.
+  const disciplinaConMotor =
+    disciplineCode === "natacion" || disciplineCode === "ciclismo" || disciplineCode === "carrera"
+      ? disciplineCode
+      : null;
+  const measure: "meters" | "seconds" = esNatacion ? "meters" : "seconds";
 
   const [verbo, setVerbo] = React.useState<Verbo>(tienePieza ? "entender" : "proponer");
   const [piscina, setPiscina] = React.useState<25 | 50>(25);
@@ -336,28 +593,38 @@ export function WarmupAgentPanel({
       ) : null}
 
       {verbo === "entender" && warmupSessionId ? (
-        <VerboEntender
-          pieceId={warmupSessionId}
-          nombre={warmupNombre ?? null}
-          mainZone={mainZone}
-          mainVolumeM={mainVolumeM}
-          levelN={levelN}
-          poolLengthM={piscina}
-          esNatacion={esNatacion}
-        />
+        disciplinaConMotor ? (
+          <VerboEntender
+            pieceId={warmupSessionId}
+            nombre={warmupNombre ?? null}
+            disciplineCode={disciplinaConMotor}
+            measure={measure}
+            mainZone={mainZone}
+            mainAmount={mainAmount}
+            levelN={levelN}
+            poolLengthM={piscina}
+          />
+        ) : (
+          <SinMotor disciplineCode={disciplineCode} />
+        )
       ) : null}
 
       {verbo === "modificar" && warmupSessionId ? (
-        <VerboModificar
-          pieceId={warmupSessionId}
-          mainZone={mainZone}
-          mainVolumeM={mainVolumeM}
-          levelN={levelN}
-          poolLengthM={piscina}
-          esNatacion={esNatacion}
-          blockId={blockId}
-          readOnly={readOnly}
-        />
+        disciplinaConMotor ? (
+          <VerboModificar
+            pieceId={warmupSessionId}
+            disciplineCode={disciplinaConMotor}
+            measure={measure}
+            mainZone={mainZone}
+            mainAmount={mainAmount}
+            levelN={levelN}
+            poolLengthM={piscina}
+            blockId={blockId}
+            readOnly={readOnly}
+          />
+        ) : (
+          <SinMotor disciplineCode={disciplineCode} />
+        )
       ) : null}
     </section>
   );
@@ -713,22 +980,25 @@ function PropuestaCard({
 function VerboEntender({
   pieceId,
   nombre,
+  disciplineCode,
+  measure,
   mainZone,
-  mainVolumeM,
+  mainAmount,
   levelN,
   poolLengthM,
-  esNatacion,
 }: {
   pieceId: string;
   nombre: string | null;
+  disciplineCode: "natacion" | "ciclismo" | "carrera";
+  measure: "meters" | "seconds";
   mainZone: string | null;
-  mainVolumeM: number | null;
+  /** Metros en natación, SEGUNDOS en bici y carrera. */
+  mainAmount: number | null;
   levelN: number | null;
   poolLengthM: 25 | 50;
-  esNatacion: boolean;
 }) {
   const [estado, setEstado] = React.useState<
-    Fase<{ pieza: PiezaDeCalentamiento; lectura: ResultadoEntender }>
+    Fase<{ pieza: PiezaDeCalentamiento; lectura: VistaDeLectura }>
   >({ fase: "inicial" });
 
   const pedir = async () => {
@@ -737,15 +1007,26 @@ function VerboEntender({
     try {
       const res = await entenderCalentamientoDePieza({
         piece_id: pieceId,
+        discipline_code: disciplineCode,
         main_zone: mainZone,
-        main_volume_m: mainVolumeM,
+        main_amount: mainAmount,
         level_n: levelN,
         pool_length_m: poolLengthM,
       });
       const ms = Math.round(performance.now() - t0);
       setEstado(
         res.ok
-          ? { fase: "listo", datos: { pieza: res.pieza, lectura: res.lectura }, ms }
+          ? {
+              fase: "listo",
+              datos: {
+                pieza: res.pieza,
+                lectura:
+                  res.disciplina === "natacion"
+                    ? vistaDeLecturaNatacion(res.lectura)
+                    : vistaDeLecturaBikeRun(res.lectura),
+              },
+              ms,
+            }
           : { fase: "error", mensaje: res.error },
       );
     } catch (err) {
@@ -757,8 +1038,6 @@ function VerboEntender({
       });
     }
   };
-
-  if (!esNatacion) return <SoloNatacion verbo="Entender" />;
 
   return (
     <div className="space-y-2">
@@ -792,16 +1071,21 @@ function VerboEntender({
   );
 }
 
-function SoloNatacion({ verbo }: { verbo: string }) {
+/**
+ * Hay motor para natación, ciclismo y carrera. Cualquier otra disciplina (o un
+ * bloque cuya disciplina no se pudo leer) se dice, en vez de enseñar botones
+ * que llamarían a un motor que no existe.
+ */
+function SinMotor({ disciplineCode }: { disciplineCode: string | null }) {
   return (
     <div className="rounded-md border bg-muted/20 px-3 py-2.5">
       <p className="text-sm font-medium text-foreground">
-        «{verbo}» solo existe hoy para natación
+        No hay agente para «{disciplineCode ?? "disciplina desconocida"}»
       </p>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        El agente vive en <code className="font-mono">lib/ai/swim/</code> y la doctrina se ejecuta
-        con la disciplina «natacion» cableada. Para bici y carrera todavía no hay lector ni
-        modificador: proponer sí funciona en las tres.
+        Los motores medidos son natación (<code className="font-mono">lib/ai/swim/</code>, en
+        metros) y ciclismo/carrera (<code className="font-mono">lib/ai/bike/</code>, en segundos).
+        Fuera de esas tres no hay doctrina de calentamiento medida contra su histórico.
       </p>
     </div>
   );
@@ -812,9 +1096,11 @@ function LecturaVista({
   lectura,
 }: {
   pieza: PiezaDeCalentamiento;
-  lectura: ResultadoEntender;
+  /** Ya traducida: aquí no se sabe (ni hace falta) de qué motor viene. */
+  lectura: VistaDeLectura;
 }) {
-  const { lectura: l, comprobaciones, contraste, avisos } = lectura;
+  const { comprobaciones, contraste, avisos, measure } = lectura;
+  const l = lectura;
 
   return (
     <div className="space-y-2">
@@ -874,19 +1160,12 @@ function LecturaVista({
                   </code>
                 </td>
                 <td className="py-1 pr-2 tabular-nums text-[11px] text-muted-foreground">
-                  {t.metros != null
-                    ? `${t.metros} m`
-                    : t.segundos != null
-                      ? `${t.segundos} s`
-                      : "sin medir"}
+                  {cantidad(t.cantidad, measure)}
                 </td>
                 <td className="py-1 text-[10px] text-muted-foreground">
-                  {[
-                    t.zona,
-                    t.material.length ? t.material.join(" ") : null,
-                    t.estilos.length ? t.estilos.join(" ") : null,
-                    t.focoTecnico,
-                  ]
+                  {/* `extras` es material y estilos en natación, y el matiz de
+                      terreno («cuesta 5-7%») en bici y carrera. */}
+                  {[t.zona, t.extras.length ? t.extras.join(" ") : null, t.focoTecnico]
                     .filter(Boolean)
                     .join(" · ") || "—"}
                 </td>
@@ -899,21 +1178,22 @@ function LecturaVista({
       {/* ── EL CONTRASTE A TRES BANDAS: nadie es oráculo ──────────────────── */}
       <div className="rounded-md border bg-background p-2.5">
         <p className="text-[11px] font-medium text-muted-foreground">
-          Metros medidos por tres vías (ninguna es la verdad)
+          {measure === "meters" ? "Metros" : "Segundos"} medidos por tres vías (ninguna es la
+          verdad)
         </p>
         <ul className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
           {(
             [
-              ["agente (suma de tramos)", contraste.metrosDelAgente],
-              ["agente (total declarado)", contraste.metrosDeclaradosPorElAgente],
-              ["parser", contraste.metrosDelParser],
-              ["regex de respaldo", contraste.metrosDeLaRegex],
+              ["agente (suma de tramos)", contraste.delAgente],
+              ["agente (total declarado)", contraste.declaradoPorElAgente],
+              ["parser", contraste.delParser],
+              ["regex de respaldo", contraste.deLaRegex],
             ] as const
           ).map(([etiqueta, valor]) => (
             <li key={etiqueta} className="rounded border bg-muted/40 px-1.5 py-0.5">
               {etiqueta}{" "}
               <span className="font-medium tabular-nums text-foreground">
-                {valor == null ? "no consta" : `${valor} m`}
+                {valor == null ? "no consta" : cantidad(valor, measure)}
               </span>
             </li>
           ))}
@@ -921,6 +1201,16 @@ function LecturaVista({
         {!contraste.parserPudoLeer ? (
           <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-500">
             El parser genérico NO ha podido leer esta pieza: aquí no hay contraste posible.
+          </p>
+        ) : null}
+        {/* Peor que no leer: leer LA MITAD y dar un total igualmente. Medido en
+            bici/carrera con su « - » (`10'Z1 - 5'Z2` sale como 360 s en vez de
+            1.260). Si esto sale, el número del parser está corto y no lo dice
+            por sí mismo. */}
+        {contraste.parserSoloParcial ? (
+          <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-500">
+            El parser solo ha leído PARTE de la pieza y aun así ha dado un total: ese número se
+            deja fuera lo que no supo leer. Fíate antes de la regex o del agente.
           </p>
         ) : null}
       </div>
@@ -946,27 +1236,31 @@ function LecturaVista({
 
 function VerboModificar({
   pieceId,
+  disciplineCode,
+  measure,
   mainZone,
-  mainVolumeM,
+  mainAmount,
   levelN,
   poolLengthM,
-  esNatacion,
   blockId,
   readOnly,
 }: {
   pieceId: string;
+  disciplineCode: "natacion" | "ciclismo" | "carrera";
+  measure: "meters" | "seconds";
   mainZone: string | null;
-  mainVolumeM: number | null;
+  /** Metros en natación, SEGUNDOS en bici y carrera. */
+  mainAmount: number | null;
   levelN: number | null;
   poolLengthM: 25 | 50;
-  esNatacion: boolean;
   blockId: number;
   readOnly: boolean;
 }) {
+  const esNatacion = disciplineCode === "natacion";
   const [clave, setClave] = React.useState<ClaveInstruccion>("menos_tiempo");
   const [argumento, setArgumento] = React.useState("");
   const [estado, setEstado] = React.useState<
-    Fase<{ lectura: ResultadoEntender; modificacion: ResultadoModificacion }>
+    Fase<{ lectura: VistaDeLectura; modificacion: VistaDeModificacion }>
   >({ fase: "inicial" });
 
   const inst = INSTRUCCIONES[clave];
@@ -978,8 +1272,9 @@ function VerboModificar({
     try {
       const res = await modificarCalentamientoDePieza({
         piece_id: pieceId,
+        discipline_code: disciplineCode,
         main_zone: mainZone,
-        main_volume_m: mainVolumeM,
+        main_amount: mainAmount,
         level_n: levelN,
         pool_length_m: poolLengthM,
         instruccion: clave,
@@ -993,7 +1288,16 @@ function VerboModificar({
               // Se guarda TAMBIÉN la lectura: «modificar» son dos llamadas al
               // modelo y enseñar solo el coste de la segunda escondería la
               // mitad del gasto.
-              datos: { lectura: res.lectura, modificacion: res.modificacion },
+              datos:
+                res.disciplina === "natacion"
+                  ? {
+                      lectura: vistaDeLecturaNatacion(res.lectura),
+                      modificacion: vistaDeModificacionNatacion(res.modificacion),
+                    }
+                  : {
+                      lectura: vistaDeLecturaBikeRun(res.lectura),
+                      modificacion: vistaDeModificacionBikeRun(res.modificacion),
+                    },
               ms,
             }
           : { fase: "error", mensaje: res.error },
@@ -1007,8 +1311,6 @@ function VerboModificar({
       });
     }
   };
-
-  if (!esNatacion) return <SoloNatacion verbo="Modificar" />;
 
   return (
     <div className="space-y-2">
@@ -1134,7 +1436,8 @@ function ModificacionVista({
   blockId,
   readOnly,
 }: {
-  modificacion: ResultadoModificacion;
+  /** Ya traducida: la unidad la trae el propio dato. */
+  modificacion: VistaDeModificacion;
   blockId: number;
   readOnly: boolean;
 }) {
@@ -1278,9 +1581,9 @@ function ModificacionVista({
                   <code className="break-words font-mono text-[11px] text-muted-foreground">
                     {f.antes ?? "—"}
                   </code>
-                  {f.metrosAntes != null ? (
+                  {f.cantidadAntes != null ? (
                     <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
-                      ({f.metrosAntes} m)
+                      ({f.cantidadAntes} m)
                     </span>
                   ) : null}
                 </td>
@@ -1288,9 +1591,9 @@ function ModificacionVista({
                   <code className="break-words font-mono text-[11px] text-foreground">
                     {f.despues ?? "—"}
                   </code>
-                  {f.metrosDespues != null ? (
+                  {f.cantidadDespues != null ? (
                     <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">
-                      ({f.metrosDespues} m)
+                      ({f.cantidadDespues} m)
                     </span>
                   ) : null}
                 </td>

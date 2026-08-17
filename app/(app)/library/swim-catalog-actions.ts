@@ -228,9 +228,13 @@ export async function applySwimVariation(
   );
   if (!out.ok) return out;
 
-  // Invalida la caché del catálogo del coach (y la página del bloque editado).
+  // `"page"` alcanza SOLO `/library` exacto — nunca `/library/blocks/123`, que
+  // es justo donde el entrenador estaba mirando cuando pulsó «pulir». El
+  // comentario que había aquí afirmaba que sí la alcanzaba, y era falso: se
+  // guardaba el entreno pulido y la escalera seguía enseñando la notación
+  // vieja. `"layout"` invalida `/library` y todo lo que cuelga de ella.
   updateTag(`library:blocks:${user.id}`);
-  revalidatePath("/library", "page");
+  revalidatePath("/library", "layout");
 
   return { ok: true, data: out.data };
 }

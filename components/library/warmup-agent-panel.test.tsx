@@ -211,7 +211,7 @@ const PARAMS_MODIFICAR = {
   textoCrudo: TEXTO_CRUDO,
   lectura: LECTURA_SIN_FRONTERA.lectura,
   mainZone: "Z4",
-  mainVolumeM: 3200,
+  mainAmount: 3200,
   levelN: 5,
   poolLengthM: 25 as const,
 };
@@ -306,7 +306,7 @@ const PROPS_NATACION = {
   blockId: 42,
   disciplineCode: "natacion",
   mainZone: "Z4",
-  mainVolumeM: 3200,
+  mainAmount: 3200,
   levelN: 5,
 } as const;
 
@@ -566,6 +566,7 @@ describe("WarmupAgentPanel · entender", () => {
   it("la NOTA DE FRONTERA se ve, y bien visible", async () => {
     entenderCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_CON_FRONTERA,
     });
@@ -584,6 +585,7 @@ describe("WarmupAgentPanel · entender", () => {
   it("sin sospecha de corte el aviso NO aparece (la condición puede ser falsa)", async () => {
     entenderCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
     });
@@ -598,6 +600,7 @@ describe("WarmupAgentPanel · entender", () => {
   it("pinta los tramos VERBATIM con su papel y su material", async () => {
     entenderCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_CON_FRONTERA,
     });
@@ -615,6 +618,7 @@ describe("WarmupAgentPanel · entender", () => {
   it("enseña el contraste de metros por las TRES vías, sin elegir ganador", async () => {
     entenderCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_CON_FRONTERA,
     });
@@ -634,6 +638,7 @@ describe("WarmupAgentPanel · entender", () => {
   it("pinta las comprobaciones de la lectura", async () => {
     entenderCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_CON_FRONTERA,
     });
@@ -673,6 +678,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("el DIFF por tramos se ve: antes, después y qué pasó con cada uno", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_ACEPTADA,
@@ -696,6 +702,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("la verificación llega con sus DOS números, no con un «cumple»", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_ACEPTADA,
@@ -722,6 +729,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("separa lo que YA venía roto de lo que ha roto la modificación", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_RECHAZADA,
@@ -739,6 +747,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("una modificación RECHAZADA no se puede guardar, y lo dice el botón", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_RECHAZADA,
@@ -756,6 +765,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("una modificación con solo avisos SÍ se puede guardar", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_ACEPTADA,
@@ -795,6 +805,7 @@ describe("WarmupAgentPanel · modificar", () => {
   it("manda la instrucción y su argumento a la action, una sola vez", async () => {
     modificarCalentamientoDePieza.mockResolvedValue({
       ok: true,
+      disciplina: "natacion",
       pieza: PIEZA,
       lectura: LECTURA_SIN_FRONTERA,
       modificacion: MOD_ACEPTADA,
@@ -806,8 +817,11 @@ describe("WarmupAgentPanel · modificar", () => {
     await waitFor(() => expect(modificarCalentamientoDePieza).toHaveBeenCalledTimes(1));
     expect(modificarCalentamientoDePieza).toHaveBeenCalledWith({
       piece_id: PIEZA.id,
+      // La disciplina viaja SIEMPRE: es la que decide qué motor atiende y en
+      // qué unidad se mide `main_amount`.
+      discipline_code: "natacion",
       main_zone: "Z4",
-      main_volume_m: 3200,
+      main_amount: 3200,
       level_n: 5,
       pool_length_m: 25,
       instruccion: "sin_poyete",
@@ -825,5 +839,121 @@ describe("WarmupAgentPanel · modificar", () => {
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(screen.getByText(/timeout del modelo/)).toBeTruthy();
+  });
+});
+
+/* ========================================================================== */
+/* BICI Y CARRERA — los tres verbos, en SEGUNDOS                              */
+/* ========================================================================== */
+
+describe("WarmupAgentPanel · bici y carrera ya tienen agente", () => {
+  const PROPS_BICI = {
+    blockId: 77,
+    disciplineCode: "ciclismo",
+    mainZone: "Z4",
+    /** SEGUNDOS: un principal de 60'. */
+    mainAmount: 3600,
+    levelN: 5,
+    warmupSessionId: "22222222-2222-4222-8222-222222222222",
+    warmupNombre: "Rampa 15'",
+  } as const;
+
+  /** Lectura tal y como la devuelve `entenderCalentamientoBikeRun`. */
+  const LECTURA_BICI = {
+    disciplineCode: "ciclismo" as const,
+    lectura: {
+      tramos: [
+        {
+          textoOriginal: "10'Z1",
+          papel: "entrada" as const,
+          segundos: 600,
+          zona: "Z1",
+          matizDeTerreno: null,
+        },
+        {
+          textoOriginal: "4x1'Z5 r=1'",
+          papel: "aproximacion" as const,
+          segundos: 480,
+          zona: "Z5",
+          matizDeTerreno: "en llano",
+        },
+      ],
+      totalSegundosDeclarado: 1080,
+      nAproximaciones: 1,
+      esProgresionDeZona: true,
+      notaDeFrontera: null,
+      lecturaGlobal: "Rodaje y cuatro toques a la zona del principal.",
+    },
+    comprobaciones: [
+      {
+        id: "verbatim",
+        estado: "ok" as const,
+        titulo: "Tramos VERBATIM",
+        detalle: "Los dos tramos son suyos, letra por letra.",
+      },
+    ],
+    contraste: {
+      segundosDelAgente: 1080,
+      segundosDeclaradosPorElAgente: 1080,
+      segundosDelParser: 360,
+      segundosDeLaRegex: 1080,
+      parserPudoLeer: true,
+      // La avería silenciosa del « - » en bici/carrera.
+      parserSoloParcial: true,
+      discrepancias: [],
+    },
+    avisos: [],
+    coste: null,
+    latenciaMs: 8000,
+  };
+
+  beforeEach(() => {
+    entenderCalentamientoDePieza.mockReset();
+    modificarCalentamientoDePieza.mockReset();
+  });
+
+  it("«Entender» ya NO dice «solo natación»: lee la pieza de bici", async () => {
+    entenderCalentamientoDePieza.mockResolvedValue({
+      ok: true,
+      disciplina: "ciclismo",
+      pieza: { ...PIEZA, id: PROPS_BICI.warmupSessionId },
+      lectura: LECTURA_BICI,
+    });
+    render(<WarmupAgentPanel {...PROPS_BICI} />);
+    pulsar(/Entender esta pieza/);
+
+    await waitFor(() => expect(screen.getByText("10'Z1")).toBeTruthy());
+    // La medida es de TIEMPO: 600 s se leen como 10', nunca como «600 m».
+    expect(screen.getByText("10'")).toBeTruthy();
+    expect(screen.queryByText(/600 m/)).toBeNull();
+    // El matiz de terreno (que en natación no existe) se pinta.
+    expect(screen.getByText(/en llano/)).toBeTruthy();
+    // Y la disciplina viaja a la action.
+    expect(entenderCalentamientoDePieza.mock.calls[0]![0]).toMatchObject({
+      discipline_code: "ciclismo",
+      main_amount: 3600,
+    });
+  });
+
+  it("avisa de que el parser leyó SOLO PARTE y aun así dio un total", async () => {
+    entenderCalentamientoDePieza.mockResolvedValue({
+      ok: true,
+      disciplina: "ciclismo",
+      pieza: { ...PIEZA, id: PROPS_BICI.warmupSessionId },
+      lectura: LECTURA_BICI,
+    });
+    render(<WarmupAgentPanel {...PROPS_BICI} />);
+    pulsar(/Entender esta pieza/);
+
+    // Es peor que no leer: el número existe y está corto. Si esto no se dice,
+    // el contraste a tres bandas parece una discrepancia menor.
+    await waitFor(() => expect(screen.getByText(/solo ha leído PARTE/i)).toBeTruthy());
+  });
+
+  it("en una disciplina sin motor se dice, en vez de ofrecer botones que fallarían", async () => {
+    render(<WarmupAgentPanel {...PROPS_BICI} disciplineCode="triatlon" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Entender" }));
+    expect(screen.getByText(/No hay agente para «triatlon»/)).toBeTruthy();
+    expect(entenderCalentamientoDePieza).not.toHaveBeenCalled();
   });
 });

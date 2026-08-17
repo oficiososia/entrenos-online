@@ -36,26 +36,69 @@ import {
   cargarPiezaDeCalentamiento,
   type PiezaDeCalentamiento,
 } from "@/lib/ai/swim/warmup-piece-source";
+import {
+  entenderCalentamientoBikeRun,
+  type ResultadoEntenderBikeRun,
+} from "@/lib/ai/bike/warmup-understanding";
+import {
+  modificarCalentamientoBikeRun,
+  CLAVES_INSTRUCCION_BIKE_RUN,
+  type ClaveInstruccionBikeRun,
+  type ResultadoModificacionBikeRun,
+} from "@/lib/ai/bike/warmup-modification";
+import type { DisciplinaTiempo } from "@/lib/ai/bike/warmup-proposals";
 
+/**
+ * DOS MOTORES, UNA PUERTA. Natación mide en metros, tiene técnica, material y
+ * poyete; bici y carrera miden en segundos y no tienen nada de eso. Por eso son
+ * dos motores y no uno con banderas — y por eso el resultado es una UNIÓN
+ * DISCRIMINADA en vez de una forma común aplanada: aplanarlas obligaría a que
+ * `metros` y `segundos` compartieran campo, que es exactamente el error que
+ * produjo piezas de bici ordenadas como si fueran nados de 900 m.
+ */
 export type EntenderPiezaResult =
-  | { ok: true; pieza: PiezaDeCalentamiento; lectura: ResultadoEntender }
+  | { ok: true; disciplina: "natacion"; pieza: PiezaDeCalentamiento; lectura: ResultadoEntender }
+  | {
+      ok: true;
+      disciplina: DisciplinaTiempo;
+      pieza: PiezaDeCalentamiento;
+      lectura: ResultadoEntenderBikeRun;
+    }
   | { ok: false; error: string };
 
 export type ModificarPiezaResult =
   | {
       ok: true;
+      disciplina: "natacion";
       pieza: PiezaDeCalentamiento;
       lectura: ResultadoEntender;
       modificacion: ResultadoModificacion;
+    }
+  | {
+      ok: true;
+      disciplina: DisciplinaTiempo;
+      pieza: PiezaDeCalentamiento;
+      lectura: ResultadoEntenderBikeRun;
+      modificacion: ResultadoModificacionBikeRun;
     }
   | { ok: false; error: string };
 
 const contextoSchema = {
   piece_id: z.string().uuid(),
+  /**
+   * Disciplina del BLOQUE, no de la pieza: las rampas de bici/carrera se
+   * guardan compartidas (`discipline_id` NULL) y la misma pieza es ciclismo en
+   * un bloque de bici y carrera en uno de carrera. Sin default: elegir por él
+   * sería inventar la unidad de medida.
+   */
+  discipline_code: z.enum(["natacion", "ciclismo", "carrera"]),
   /** Zona del principal al que precede: manda sobre la activación. */
   main_zone: z.string().max(12).nullish(),
-  /** Volumen (m) del principal: sin él no hay banda de tamaño contra la que medir. */
-  main_volume_m: z.number().int().positive().max(30_000).nullish(),
+  /**
+   * Tamaño del principal EN LA MEDIDA DE SU DISCIPLINA: metros en natación,
+   * segundos en bici y carrera. Sin él no hay banda contra la que medir.
+   */
+  main_amount: z.number().int().positive().max(30_000).nullish(),
   level_n: z.number().int().min(1).max(10).nullish(),
   pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
   /** Lo que viene detrás en su sesión, si se conoce (contexto de frontera). */
@@ -65,7 +108,9 @@ const contextoSchema = {
 const entenderSchema = z.object(contextoSchema);
 const modificarSchema = z.object({
   ...contextoSchema,
-  instruccion: z.enum(CLAVES_INSTRUCCION),
+  // Las claves de las dos familias: la validación fina (que `sin_poyete` no
+  // existe en bici) la hace el despacho, que sí sabe la disciplina.
+  instruccion: z.enum([...CLAVES_INSTRUCCION, ...CLAVES_INSTRUCCION_BIKE_RUN]),
   /** El foco nuevo, o el nivel destino. Obligatorio para algunas instrucciones. */
   argumento: z.string().max(200).nullish(),
 });
@@ -91,15 +136,29 @@ export async function entenderCalentamientoDePieza(
   const { pieza, error } = await cargarPiezaDeCalentamiento(supabase, parsed.data.piece_id);
   if (!pieza) return { ok: false, error: error ?? "No se ha podido leer la pieza." };
 
+  const d = parsed.data;
   try {
+    if (d.discipline_code !== "natacion") {
+      const lectura = await entenderCalentamientoBikeRun(supabase, {
+        textoCrudo: pieza.textoCrudo,
+        disciplineCode: d.discipline_code,
+        mainZone: d.main_zone ?? null,
+        // En bici y carrera `main_amount` son SEGUNDOS: es la misma cifra en
+        // la unidad de la disciplina, no una conversión.
+        mainDurationS: d.main_amount ?? null,
+        textoPosterior: d.texto_posterior ?? null,
+      });
+      return { ok: true, disciplina: d.discipline_code, pieza, lectura };
+    }
+
     const lectura = await entenderCalentamiento(supabase, {
       textoCrudo: pieza.textoCrudo,
-      mainZone: parsed.data.main_zone ?? null,
-      textoPosterior: parsed.data.texto_posterior ?? null,
-      poolLengthM: parsed.data.pool_length_m,
-      levelN: parsed.data.level_n ?? null,
+      mainZone: d.main_zone ?? null,
+      textoPosterior: d.texto_posterior ?? null,
+      poolLengthM: d.pool_length_m,
+      levelN: d.level_n ?? null,
     });
-    return { ok: true, pieza, lectura };
+    return { ok: true, disciplina: "natacion", pieza, lectura };
   } catch (err) {
     // Un fallo del modelo es un fallo REAL y se dice como tal: devolver una
     // lectura vacía se leería como "esta pieza no tiene nada dentro".
@@ -134,6 +193,45 @@ export async function modificarCalentamientoDePieza(
   if (!pieza) return { ok: false, error: error ?? "No se ha podido leer la pieza." };
 
   try {
+    if (d.discipline_code !== "natacion") {
+      // Las instrucciones no son las mismas: `cambiar_foco_tecnico` y
+      // `sin_poyete` son de piscina. Se rechaza DICIENDO cuál falta, en vez de
+      // dejar que el motor la interprete como pueda.
+      if (!(CLAVES_INSTRUCCION_BIKE_RUN as readonly string[]).includes(d.instruccion)) {
+        return {
+          ok: false,
+          error: `La instrucción «${d.instruccion}» no existe en ${d.discipline_code}: es de natación. Aquí solo hay ${CLAVES_INSTRUCCION_BIKE_RUN.join(", ")}.`,
+        };
+      }
+      const lectura = await entenderCalentamientoBikeRun(supabase, {
+        textoCrudo: pieza.textoCrudo,
+        disciplineCode: d.discipline_code,
+        mainZone: d.main_zone ?? null,
+        mainDurationS: d.main_amount ?? null,
+        textoPosterior: d.texto_posterior ?? null,
+      });
+      const modificacion = await modificarCalentamientoBikeRun(supabase, {
+        textoCrudo: pieza.textoCrudo,
+        disciplineCode: d.discipline_code,
+        lectura: lectura.lectura,
+        instruccion: {
+          clave: d.instruccion as ClaveInstruccionBikeRun,
+          argumento: d.argumento ?? null,
+        },
+        mainZone: d.main_zone ?? null,
+        mainDurationS: d.main_amount ?? null,
+        levelN: d.level_n ?? null,
+      });
+      return { ok: true, disciplina: d.discipline_code, pieza, lectura, modificacion };
+    }
+
+    if (!(CLAVES_INSTRUCCION as readonly string[]).includes(d.instruccion)) {
+      return {
+        ok: false,
+        error: `La instrucción «${d.instruccion}» no existe en natación.`,
+      };
+    }
+
     const lectura = await entenderCalentamiento(supabase, {
       textoCrudo: pieza.textoCrudo,
       mainZone: d.main_zone ?? null,
@@ -145,14 +243,17 @@ export async function modificarCalentamientoDePieza(
     const modificacion = await modificarCalentamiento(supabase, {
       textoCrudo: pieza.textoCrudo,
       lectura: lectura.lectura,
-      instruccion: { clave: d.instruccion, argumento: d.argumento ?? null },
+      instruccion: {
+        clave: d.instruccion as (typeof CLAVES_INSTRUCCION)[number],
+        argumento: d.argumento ?? null,
+      },
       mainZone: d.main_zone ?? null,
-      mainVolumeM: d.main_volume_m ?? null,
+      mainVolumeM: d.main_amount ?? null,
       levelN: d.level_n ?? null,
       poolLengthM: d.pool_length_m,
     });
 
-    return { ok: true, pieza, lectura, modificacion };
+    return { ok: true, disciplina: "natacion", pieza, lectura, modificacion };
   } catch (err) {
     console.error("[modificarCalentamientoDePieza]", err);
     return {

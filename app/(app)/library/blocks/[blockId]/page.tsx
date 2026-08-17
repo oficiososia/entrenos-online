@@ -92,6 +92,7 @@ import {
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
+import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -185,13 +186,30 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         "disciplines(code, name)",
         "zones(code)",
         "athlete_levels(n)",
-        "objectives(name)",
+        "objectives(code, name)",
       ].join(", "),
     )
     .eq("id", blockId)
     .maybeSingle();
 
-  if (blockErr || !block) notFound();
+  // «La consulta falló» NO es «esta página no existe». Con `notFound()` para
+  // los dos casos, un timeout de RLS —la causa de fondo que sigue abierta— se
+  // le servía al entrenador como un 404: buscaría el bloque perdido en vez de
+  // reintentar. El bloque que de verdad no existe sigue siendo 404.
+  if (blockErr) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-10">
+        <CatalogReadErrorBanner
+          titulo={`No se ha podido leer el bloque #${blockId}`}
+          queFallo={[`La consulta del bloque falló: ${blockErr.message}`]}
+        />
+        <p className="text-sm text-muted-foreground">
+          El bloque puede existir perfectamente: lo que ha fallado es la lectura.
+        </p>
+      </main>
+    );
+  }
+  if (!block) notFound();
 
   // Embedded relations may come back as object or array (PostgREST one-to-one).
   type Embed<T> = T | T[] | null;
@@ -222,7 +240,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     disciplines: Embed<{ code: string; name: string }>;
     zones: Embed<{ code: string }>;
     athlete_levels: Embed<{ n: number }>;
-    objectives: Embed<{ name: string }>;
+    objectives: Embed<{ code: string; name: string }>;
   };
 
   const disc = pick(b.disciplines);
@@ -319,6 +337,29 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .select("session_id, volume_meters, duration_seconds, swim_role")
       .in("segment_kind", ["warmup", "cooldown"]),
   ]);
+
+  /**
+   * LO QUE FALLÓ, DICHO. Ninguna de estas consultas miraba su `error`, así que
+   * un fallo de lectura salía por pantalla como un hueco: «este bloque no tiene
+   * peldaños aún», «no hay calentamientos en tu catálogo», «0 variaciones». Es
+   * el patrón que este proyecto persigue (12 instancias catalogadas) y aquí
+   * había seis más. No corta la página —lo que sí se pudo leer se enseña— pero
+   * el aviso dice QUÉ parte no es de fiar.
+   */
+  const lecturasFallidas = (
+    [
+      [workoutsRes.error, "los peldaños de la escalera"],
+      [warmupRes.error, "el catálogo de calentamientos"],
+      [cooldownRes.error, "el catálogo de vueltas a la calma"],
+      [warmupPieceRes.error, "las series del calentamiento asociado"],
+      [cooldownPieceRes.error, "las series de la vuelta a la calma asociada"],
+      [candidateSegmentsRes.error, "los tamaños de las piezas candidatas (el orden del selector será por nombre)"],
+      [tagsRes.error, "las etiquetas del bloque"],
+      [variationsRes.error, "el recuento de variaciones"],
+    ] as const
+  )
+    .filter(([err]) => err != null)
+    .map(([err, que]) => `No se ha podido leer ${que}: ${err!.message}`);
 
   const variationsCount = variationsRes.count ?? 0;
 
@@ -862,7 +903,19 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     content: (
       <>
         <PaneTitle>Calentamiento y vuelta a la calma</PaneTitle>
+        {/* LA CLAVE NO ES DECORATIVA. El picker guarda la selección en estado
+            de cliente, y React CONSERVA el estado de un componente que se
+            re-renderiza: cuando el agente asocia una pieza nueva y el servidor
+            vuelve a pintar, el <Select> seguía enseñando la pieza VIEJA
+            mientras la lista de series de justo debajo (props del servidor) ya
+            enseñaba la nueva — el panel se contradecía consigo mismo. Atar la
+            clave a los ids fuerza el remontaje justo cuando cambia lo asociado.
+            Mismo problema y misma cura que en `main-block-post-create.tsx`,
+            que allí se resuelve con un contador de cliente. */}
         <BlockWarmupCooldownPicker
+          key={`${b.default_warmup_session_id ?? "sin-calentamiento"}:${
+            b.default_cooldown_session_id ?? "sin-vuelta"
+          }`}
           blockId={blockId}
           warmupOptions={warmupOptions}
           cooldownOptions={cooldownOptions}
@@ -885,10 +938,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             blockId={blockId}
             disciplineCode={disc?.code ?? null}
             mainZone={zone?.code ?? null}
-            /* En metros SOLO en natación: `mainAmount` viene en la unidad de la
-               disciplina, y pasar segundos de bici como si fueran metros daría
-               una banda sin sentido. */
-            mainVolumeM={scaling?.measure === "meters" ? mainAmount : null}
+            /* La cantidad viaja EN LA UNIDAD DE SU DISCIPLINA (metros en
+               natación, segundos en bici y carrera) y el panel la trata como
+               tal. Antes se anulaba fuera de natación para no mentir con el
+               nombre del campo, y el efecto era que bici y carrera se quedaban
+               sin banda contra la que medir el tamaño. */
+            mainAmount={mainAmount}
             levelN={level?.n ?? null}
             warmupSessionId={b.default_warmup_session_id}
             warmupNombre={
@@ -1024,10 +1079,25 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               </span>
             ) : null}
             {level?.n ? <LevelBadge n={level.n} size="md" /> : null}
+            {/* La coordenada no es solo una etiqueta: es un SITIO. La página ya
+                sabe disciplina, zona y objetivo, y la matriz de la celda vivía
+                a un enlace de distancia que no existía — había que salir a la
+                biblioteca y volver a entrar por el mapa. Misma URL que
+                `cellHref` en `catalog-map.tsx`. */}
             {objective?.name ? (
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {objective.name}
-              </span>
+              disc?.code && zone?.code && objective.code ? (
+                <Link
+                  href={`/library/celda/${disc.code}/${zone.code}/${objective.code}`}
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  title="Abrir la celda entera: los 10 niveles y la matriz de continuidad × volumen"
+                >
+                  {objective.name}
+                </Link>
+              ) : (
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {objective.name}
+                </span>
+              )
             ) : null}
 
             {duration !== "—" ? (
@@ -1050,6 +1120,17 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             ) : null}
           </div>
         </header>
+
+        {/* Lo que NO se pudo leer, dicho antes de que el entrenador interprete
+            un hueco como un vacío. Va aquí arriba a propósito: si falla la
+            consulta de los peldaños, la escalera de abajo dirá «no tiene
+            peldaños aún» y eso sería mentira. */}
+        {lecturasFallidas.length > 0 ? (
+          <CatalogReadErrorBanner
+            titulo="Parte de esta pantalla no se ha podido leer"
+            queFallo={lecturasFallidas}
+          />
+        ) : null}
 
         {/* ── BANCO DE TRABAJO: escalera (62%) + panel (38%) ─────────────── */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] lg:items-start">
