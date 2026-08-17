@@ -329,6 +329,12 @@ export async function proponerMatrizCelda(
     id: f.id,
     texto: (f.description ?? "").trim(),
     structure: f.structure,
+    // El índice ya venía en el SELECT y se tiraba. Con él, cada casilla tuya de
+    // la rejilla enlaza con SU peldaño (`#peldano-3`) en vez de enseñar el
+    // número interno del entreno. No se deduce de la posición en el array: los
+    // `variation_index` pueden tener huecos y un ancla inventada apunta al
+    // peldaño equivocado sin decirlo.
+    indice: f.variation_index,
   }));
 
   const semilla: PeldanoDeCelda = {

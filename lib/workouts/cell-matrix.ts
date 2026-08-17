@@ -58,6 +58,50 @@
 import { shapeContinuity } from "@/lib/workouts/hardness";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
+/**
+ * UNA DOSIS EN LA NOTACIÓN DEL ENTRENADOR. Metros tal cual; segundos en minutos.
+ *
+ * ── Por qué en minutos y NUNCA en horas (medido, 2026-08-17) ────────────────
+ * `lib/format.ts::formatDuration` —el formateador general de la casa— pasa a
+ * horas al llegar a 3.600 s: `1h`, `1h 6'`. Su catálogo dice que él no escribe
+ * así. Barrido sobre las descripciones de `workouts`:
+ *
+ *   notación con horas (`1h`, `1h30`)          0 entrenos
+ *   minutos de 60 para arriba                  7 entrenos: `60'`, `68'`, `76'`,
+ *                                              `80'`, `84'`, `85'`, `135'`
+ *
+ * El peldaño 10 del bloque 21 se llama literalmente `60' PZ4, subiendo puerto`.
+ * Enseñarle `1h` sería enseñarle su propio catálogo en un idioma que no usa, así
+ * que la rejilla se queda en minutos aunque pase de la hora.
+ *
+ * Vive AQUÍ y no en el panel porque los avisos que se pintan en pantalla se
+ * escriben en `matriz-celda.ts` (que no puede importar un componente cliente) y
+ * la rejilla los pinta al lado de las casillas: dos formateadores para la misma
+ * unidad en la misma tabla es la divergencia silenciosa que este módulo ya pagó
+ * con las dos tolerancias de volumen.
+ */
+export function notacionDeDosis(valor: number, unidad: "m" | "s"): string {
+  if (unidad === "m") return String(valor);
+  const v = Math.round(valor);
+  const min = Math.floor(v / 60);
+  const seg = v % 60;
+  if (min === 0) return `${seg}"`;
+  return seg === 0 ? `${min}'` : `${min}'${String(seg).padStart(2, "0")}"`;
+}
+
+/**
+ * UN VOLUMEN (el total de una columna o de una casilla), no una repetición.
+ *
+ * La única diferencia con `notacionDeDosis` es la unidad escrita. Dentro de una
+ * casilla la repetición va pegada a la zona y sin unidad —`8x200Z4`, `16x1'Z4`,
+ * como lo escribe él—, pero un total suelto («son 600 y la más próxima trae
+ * 750») necesita decir de qué habla. En tiempo no hace falta: su propia notación
+ * ya la lleva dentro y `48'` no se confunde con metros.
+ */
+export function notacionDeVolumen(valor: number, unidad: "m" | "s"): string {
+  return unidad === "m" ? `${valor} m` : notacionDeDosis(valor, "s");
+}
+
 /** Una casilla del esqueleto: la FORMA, sin el descanso (que es doctrina). */
 export interface MatrixCell {
   /** Nº de repeticiones. */
@@ -460,9 +504,9 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     // muchas formas distintas: no se recorta —recortar significaría borrar una
     // fila suya— pero se dice.
     avisos.push(
-      `${rows.length} filas, más que las ${NIVELES} de su convención: el eje va anclado en las continuidades de ` +
-        `sus propios peldaños y esta celda trae muchas formas distintas. No se recorta (recortar sería borrar una ` +
-        `fila suya), se declara.`,
+      `${rows.length} filas, más que las ${NIVELES} de tu convención: el eje va anclado en las continuidades de ` +
+        `tus propios peldaños y esta celda trae muchas formas distintas. No se recorta (recortar sería borrar una ` +
+        `fila tuya), se declara.`,
     );
   }
 
@@ -680,10 +724,13 @@ export function avisoDeEscalon(
   const ratio = stepRatioForLevel(levelN, table);
   const [lo, hi] = STEP_RATIO_EVIDENCE_RANGE;
   if (ratio >= lo - 1e-9 && ratio <= hi + 1e-9) return null;
+  // SEGUNDA PERSONA: este texto se pinta en la rejilla y quien la mira es el
+  // entrenador. Los comentarios siguen en tercera («su catálogo») porque los lee
+  // quien programa; lo que sale por pantalla le habla a él.
   return (
     `escalón de N${levelN} = +${(ratio * 100).toFixed(1)}%, fuera de la horquilla con evidencia ` +
-    `(+${lo * 100}% a +${hi * 100}%, Frandsen 2025 por SESIÓN). Su catálogo da +14,3% de mediana en este eje ` +
-    `y su calendario +20% en otro. Es su decisión: aquí solo se dice.`
+    `(+${lo * 100}% a +${hi * 100}%, Frandsen 2025 por SESIÓN). Tu catálogo da +14,3% de mediana en este eje ` +
+    `y tu calendario +20% en otro. Es tu decisión: aquí solo se dice.`
   );
 }
 

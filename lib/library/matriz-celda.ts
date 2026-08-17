@@ -71,6 +71,8 @@ import {
   VOLUME_TOLERANCE,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
+  notacionDeDosis,
+  notacionDeVolumen,
   sameContinuity,
   stepRatioForLevel,
   volumeSteps,
@@ -102,6 +104,18 @@ export interface PeldanoDeCelda {
   texto: string;
   /** `workouts.structure` tal cual viene de la base (jsonb, puede ser nulo). */
   structure: unknown;
+  /**
+   * `workouts.variation_index`, si quien construye la matriz lo sabe.
+   *
+   * No hace falta para NINGÚN cálculo: es solo el ancla `#peldano-N` que ya
+   * pinta `components/library/block-ladder-view.tsx`, y con ella la rejilla
+   * puede enlazar cada casilla suya con el peldaño de la escalera que está
+   * justo encima en la misma pantalla. Sin él la casilla se marca igual y
+   * enseña el `workouts.id`, pero no enlaza: **un índice no se deduce de la
+   * posición en el array**, porque los `variation_index` pueden tener huecos y
+   * un ancla inventada apunta al peldaño equivocado sin decirlo.
+   */
+  indice?: number | null;
 }
 
 /**
@@ -149,15 +163,35 @@ export interface ContencionDeLaCelda {
    */
   conFila: number;
   /**
-   * Cuántos tienen además CASILLA en la columna base. Subconjunto de `conFila`,
-   * y a propósito una cifra distinta: un peldaño suyo de otro volumen (sus
-   * escaleras de bici suben la dosis peldaño a peldaño) tiene fila y no tiene
-   * por qué tener casilla en ESTA columna. Confundirlos convertiría un hueco
-   * normal del eje de volumen en un fallo del eje de filas.
+   * Cuántos tienen además una casilla NO VACÍA con su forma en la columna base.
+   *
+   * OJO A LO QUE ESTA CIFRA NO MIRA: el VOLUMEN. Sale de `ubicarSemilla`, que
+   * para la semilla no necesita comprobarlo (el volumen de la columna base ES el
+   * de la semilla, por construcción), y por eso para los DEMÁS peldaños se queda
+   * corta de exigencia. Medido en el bloque 21 el 2026-08-17: dice **10 de 10**
+   * cuando solo dos de sus diez peldaños tienen de verdad la dosis de la columna
+   * base — los otros ocho miden 3.000, 3.060 o 3.600 s. Se lee como contención
+   * perfecta y no lo es.
+   *
+   * La cifra estricta —forma Y dosis, en cualquier columna— es `conCasilla`. Ésta
+   * se conserva porque hay avisos y tests colgando de ella y porque responde a
+   * otra pregunta («¿hay sitio para esta forma a la dosis de partida?»), pero no
+   * es la que hay que enseñar como «cuántos entrenos suyos están en la rejilla».
    */
   conCasillaEnBase: number;
+  /**
+   * De ésos, cuántos tienen casilla en ALGUNA columna de la rejilla — que es la
+   * pregunta que la rejilla entera pretende responder desde que es una tabla y
+   * no una lista. Es ≥ `conCasillaEnBase` y ≤ `conFila`, y las tres cifras
+   * miden cosas distintas: fila = «hay sitio para su forma»; casilla en base =
+   * «y además a la dosis de partida»; casilla = «y además a la dosis que él le
+   * puso».
+   */
+  conCasilla: number;
   /** `workouts.id` sin fila. Vacío = el eje de filas contiene toda su escalera. */
   sinFila: number[];
+  /** `workouts.id` sin NINGUNA casilla en la rejilla, con o sin fila. */
+  sinCasilla: number[];
 }
 
 export interface MedidaDeSemilla {
@@ -185,6 +219,67 @@ export interface CoordenadaCasilla {
   col: number;
 }
 
+/* -------------------------------------------------------------------------- */
+/* CADA PELDAÑO SUYO EN SU CASILLA                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un peldaño suyo YA MEDIDO: lo justo que hace falta para buscarle casilla.
+ *
+ * Se separa de `PeldanoDeCelda` a propósito: ubicar es geometría sobre dos
+ * números (volumen y continuidad) y no debe volver a parsear nada. Así
+ * `ubicarPeldanos` se puede probar sin parser, sin catálogo y sin base de datos,
+ * y la medida se hace UNA vez —`medirPeldanos`— en vez de una por consulta.
+ */
+export interface PeldanoMedido {
+  id: number;
+  /** `workouts.description`. Va aquí para poder decir CUÁL falla sin volver a leer. */
+  texto: string;
+  /** Volumen en zona, en la unidad de la celda. */
+  volumen: number;
+  /** 1 / piezas efectivas — la coordenada de FILA (`shapeContinuity`). */
+  continuidad: number;
+  /** `workouts.variation_index`, si se sabe. Solo para enlazar. */
+  indice?: number | null;
+}
+
+/**
+ * POR QUÉ un peldaño suyo se queda sin casilla. Es un código y no solo un texto
+ * porque una pantalla o un test que quiera separar los casos no debería tener
+ * que buscar una subcadena en castellano.
+ *
+ * Los cuatro son distintos y ninguno se puede leer como los otros:
+ *   · `sin_fila`       — el eje de continuidad no tiene fila para su forma.
+ *   · `fila_vacia`     — hay fila suya, pero ninguna columna produjo casilla ahí.
+ *   · `otra_forma`     — hay fila y casilla, pero la casilla NO es su forma.
+ *   · `volumen_fuera`  — hay fila y su forma, pero a ninguna dosis del eje.
+ */
+export type MotivoSinCasilla = "sin_fila" | "fila_vacia" | "otra_forma" | "volumen_fuera";
+
+export interface PeldanoEnLaMatriz extends PeldanoMedido {
+  /** Su casilla en la rejilla, 1-indexada. `null` = la rejilla no lo contiene. */
+  casilla: CoordenadaCasilla | null;
+  /** El código del fallo, o `null` cuando SÍ tiene casilla. */
+  codigo: MotivoSinCasilla | null;
+  /**
+   * El motivo en castellano y concreto, o `null` cuando tiene casilla. Un
+   * `null` mudo no vale: si la rejilla no puede representar un entreno suyo,
+   * eso es información de primera y hay que poder leerla sin depurar.
+   */
+  motivo: string | null;
+  /**
+   * OTROS peldaños suyos que reclaman ESTA MISMA casilla. Vacío es lo normal.
+   *
+   * No se arbitra: los dos son suyos y los dos encajan según la vara con la que
+   * la rejilla mide, así que elegir uno escondería el otro. Cuando pasa, lo que
+   * hay debajo casi siempre es que **la rejilla no distingue dos formas suyas**
+   * —el caso medido del bloque 21, donde `6x8'` y `4x12'` miden los dos 2.880 s
+   * y continuidad 1,000 porque su notación no anota el descanso entre
+   * repeticiones y el aplanado los funde en un solo tramo continuo.
+   */
+  disputaCon: number[];
+}
+
 export interface MatrizCeldaOk {
   medible: true;
   semilla: MedidaDeSemilla;
@@ -197,6 +292,19 @@ export interface MatrizCeldaOk {
    * sitio para él. Ver el docblock del módulo.
    */
   semillaEnLaMatriz: CoordenadaCasilla | null;
+  /**
+   * TODOS sus peldaños, cada uno con su casilla o con el motivo de no tenerla.
+   *
+   * Es lo que convierte la rejilla en una tabla de verdad: hasta el 2026-08-17
+   * la matriz solo sabía localizar UNA casilla suya (`semillaEnLaMatriz`, y
+   * además únicamente en la columna base), así que de sus diez peldaños nueve
+   * eran invisibles en su propio mapa. Su corrección, viendo la pantalla: «la
+   * escalera ya está dentro de la rejilla; la escalera es la interpretación de
+   * la nueva rejilla». Para que eso sea cierto hay que poder marcarla entera.
+   *
+   * Va en el mismo orden en que llegan los peldaños (el de `variation_index`).
+   */
+  peldanosUbicados: PeldanoEnLaMatriz[];
   /** Las distancias de repetición que él escribe en esta celda, ordenadas. */
   vocabulario: number[];
   /**
@@ -442,13 +550,44 @@ export function anclasDeContinuidad(
   disciplina: DisciplineCode,
   zona: string,
 ): Array<{ id: number; continuidad: number }> {
-  const out: Array<{ id: number; continuidad: number }> = [];
+  return medirPeldanos(peldanos, disciplina, zona).map((p) => ({
+    id: p.id,
+    continuidad: p.continuidad,
+  }));
+}
+
+/**
+ * SUS PELDAÑOS MEDIDOS: volumen y continuidad de cada uno, con la MISMA llamada.
+ *
+ * `anclasDeContinuidad` mide esto mismo y tira el volumen. Mientras la rejilla
+ * solo sabía colocar la semilla en la columna base daba igual —el volumen de la
+ * base ES el de la semilla, así que no había nada que comparar—, pero para
+ * colocar la escalera entera hace falta: **sus escaleras de bici suben la dosis
+ * peldaño a peldaño** (el bloque 21 va de 2.880 s a 3.600 s) y sin el volumen no
+ * hay forma de saber en qué COLUMNA vive cada uno.
+ *
+ * Se mide una sola vez y de una sola manera (`measureHardness`), que es la misma
+ * con la que se anclan las filas: anclar con una vara y ubicar con otra
+ * produciría filas en un número que nadie vuelve a producir.
+ */
+export function medirPeldanos(
+  peldanos: readonly PeldanoDeCelda[],
+  disciplina: DisciplineCode,
+  zona: string,
+): PeldanoMedido[] {
+  const out: PeldanoMedido[] = [];
   for (const p of peldanos) {
     const structure = estructuraDePeldano(p, disciplina);
     if (!structure) continue;
     const m = measureHardness(structure, { targetZone: zona });
     if (!m.measurable || m.shapeContinuity <= 0) continue;
-    out.push({ id: p.id, continuidad: m.shapeContinuity });
+    out.push({
+      id: p.id,
+      texto: p.texto,
+      volumen: Math.round(m.zoneSeconds),
+      continuidad: m.shapeContinuity,
+      indice: p.indice ?? null,
+    });
   }
   return out;
 }
@@ -514,9 +653,9 @@ export function granoDePieza(
     return {
       valor: poolLengthM,
       procedencia:
-        `la longitud de piscina (${poolLengthM} m), porque NINGUNA de las piezas leídas en esta celda ` +
+        `la longitud de piscina (${poolLengthM} m), porque NINGUNA de las repeticiones leídas en esta celda ` +
         `(${vocabulario.piezas.join(", ")}) es múltiplo de ella. Eso apunta a datos sucios en la celda, ` +
-        `no a una decisión suya`,
+        `no a una decisión tuya`,
     };
   }
 
@@ -527,11 +666,11 @@ export function granoDePieza(
   return {
     valor: grano,
     procedencia:
-      `medido: máximo común divisor de las ${nadables.length} pieza(s)${hayPiscina ? " NADABLES" : ""} que él ` +
-      `escribe en esta celda (${nadables.join(", ")} ${unidad})` +
+      `medido: máximo común divisor de las ${nadables.length} repetición(es)${hayPiscina ? " NADABLES" : ""} que ` +
+      `escribes en esta celda (${nadables.map((p) => notacionDeDosis(p, unidad)).join(", ")})` +
       (hayPiscina
-        ? `. NO es la longitud de piscina: ésa autorizaría piezas intermedias que él no escribe`
-        : `. En tiempo no hay cuadrícula física que respetar: el grano es solo el suyo`) +
+        ? `. NO es la longitud de piscina: ésa autorizaría distancias intermedias que tú no escribes`
+        : `. En tiempo no hay cuadrícula física que respetar: el grano es solo el tuyo`) +
       (descartadas.length > 0
         ? `. DESCARTADAS por no ser múltiplo de ${poolLengthM} m: ${descartadas.join(", ")} — sin este filtro ` +
           `el grano habría salido de ${vocabulario.piezas.reduce((a, b) => mcd(a, b))} m y la matriz habría ` +
@@ -589,12 +728,12 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     return {
       medible: false,
       motivo:
-        `No se puede medir el vocabulario de piezas de esta celda: ` +
+        `No se puede medir el vocabulario de repeticiones de esta celda: ` +
         (vocabulario.peldanosTotales === 1
           ? `su único peldaño no deja leer`
           : `ninguno de sus ${vocabulario.peldanosTotales} peldaños deja leer`) +
-        ` sus series en ${unidad === "s" ? "tiempo" : "distancia"}. La matriz necesita saber qué piezas escribe ` +
-        `él aquí —su piso y su techo— y esos números NO se inventan.`,
+        ` las series en ${unidad === "s" ? "tiempo" : "distancia"}. La rejilla necesita saber qué repeticiones ` +
+        `escribes aquí —la más corta y la más larga— y esos números NO se inventan.`,
     };
   }
 
@@ -605,9 +744,9 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     compSemilla && compSemilla.volume !== base ? compSemilla.volume : undefined;
   if (volumenSegunComposicion !== undefined) {
     avisos.push(
-      `Las dos lecturas del entreno no coinciden: la dureza mide ${base} ${unidad} en ${zona} y la composición ` +
-        `lee ${volumenSegunComposicion}. Es el límite conocido de herencia de zona de \`composition.ts\` (3,7% de ` +
-        `sus entrenos); la columna base usa la medida de dureza.`,
+      `Las dos lecturas de tu entreno no coinciden: la dureza mide ${notacionDeVolumen(base, unidad)} en ${zona} ` +
+        `y la composición lee ${notacionDeVolumen(volumenSegunComposicion, unidad)}. Es el límite conocido de herencia ` +
+        `de zona de \`composition.ts\` (3,7% de tus entrenos); la columna base usa la medida de dureza.`,
     );
   }
 
@@ -624,9 +763,9 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     if (piso !== null) {
       for (const p of partesBajoPiso(compSemilla, piso)) {
         avisos.push(
-          `Su entreno lleva r=${p.restSeconds}" en la parte ${p.parte} (${p.reps}x${p.piece}), por debajo del ` +
+          `Tu entreno lleva r=${p.restSeconds}" en la parte ${p.parte} (${p.reps}x${p.piece}), por debajo del ` +
             `piso de ${zona} (${piso}"). Información sobre el parámetro, no un error del entreno: el valor lo ` +
-            `calibra él.`,
+            `calibras tú.`,
         );
       }
       const salidas = salidasBajoPiso(compSemilla, disciplina, zona, entrada.ritmoZona?.valor ?? null);
@@ -639,7 +778,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       }
       if (salidas.sinRitmo) {
         avisos.push(
-          `Su entreno usa salidas (c/) y no hay ritmo de ${zona} para N${nivel}: el piso de descanso NO se ha ` +
+          `Tu entreno usa salidas (c/) y no hay ritmo de ${zona} para N${nivel}: el piso de descanso NO se ha ` +
             `podido comprobar sobre ellas. Sin comprobar no es «bien» — es sin comprobar.`,
         );
       }
@@ -669,26 +808,34 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   const suyaPasaElTope = topeDoctrinal !== null && suPiezaMasLarga > topeDoctrinal.cap;
   if (suyaPasaElTope) {
     avisos.push(
-      `Su tramo más largo aquí (${suPiezaMasLarga} ${unidad}) pasa del tope doctrinal de ${zona} ` +
-        `(${topeDoctrinal!.cap} ${unidad}, ${topeDoctrinal!.fuente}). Manda el suyo: el techo de la rejilla sube a ` +
-        `${maxPieceValor} para no dejar su propio entreno fuera. El tope es de lo que se genera, y una práctica ` +
-        `suya por encima es información sobre el parámetro, no un error del entreno.`,
+      `Tu repetición más larga aquí (${notacionDeDosis(suPiezaMasLarga, unidad)}) pasa del tope doctrinal de ` +
+        `${zona} (${notacionDeDosis(topeDoctrinal!.cap, unidad)}, ${topeDoctrinal!.fuente}). Manda la tuya: el ` +
+        `techo de la rejilla sube a ${notacionDeDosis(maxPieceValor, unidad)} para no dejar tu propio entreno ` +
+        `fuera. El tope es de lo que se GENERA, y una práctica tuya por encima es información sobre el parámetro, ` +
+        `no un error del entreno.`,
     );
   }
   const maxPieceProcedencia = topeDoctrinal
     ? suyaPasaElTope
-      ? `su tramo más largo en esta celda (${suPiezaMasLarga} ${unidad}), que PASA del tope doctrinal de ` +
-        `${topeDoctrinal.cap} (${topeDoctrinal.fuente}). Gana el suyo: nunca se corta su propio entreno`
+      ? `tu repetición más larga en esta celda (${notacionDeDosis(suPiezaMasLarga, unidad)}), que PASA del tope ` +
+        `doctrinal de ${notacionDeDosis(topeDoctrinal.cap, unidad)} (${topeDoctrinal.fuente}). Gana la tuya: nunca ` +
+        `se corta tu propio entreno`
       : `tope de tramo continuo de ${disciplina}/${zona} en la doctrina (${topeDoctrinal.fuente})` +
-        (enPuerto ? `, rama de PUERTO — sus peldaños llevan contexto de cuesta` : ``) +
-        `. Él escribe como mucho ${suPiezaMasLarga} ${unidad} aquí, así que la rejilla ofrece formas MÁS ` +
-        `continuas que las suyas: salen marcadas como pieza que no escribe aquí (✎), que es información de ` +
-        `novedad, no un reproche`
-    : `su tramo más largo en esta celda (${suPiezaMasLarga} ${unidad}). \`CONTINUOUS_CAP\` no tiene fila para ` +
-      `${disciplina}/${zona} en ${unidad}, y un hueco en una tabla de doctrina significa NO MEDIDO, no SIN LÍMITE`;
+        (enPuerto ? `, rama de PUERTO — tus peldaños llevan contexto de cuesta` : ``) +
+        `. Aquí escribes como mucho ${notacionDeDosis(suPiezaMasLarga, unidad)}, así que la rejilla ofrece formas ` +
+        `MÁS continuas que las tuyas: salen marcadas como repetición nueva (✎), que es información de novedad, ` +
+        `no un reproche`
+    : `tu repetición más larga en esta celda (${notacionDeDosis(suPiezaMasLarga, unidad)}). \`CONTINUOUS_CAP\` no ` +
+      `tiene fila para ${disciplina}/${zona} en ${unidad}, y un hueco en una tabla de doctrina significa NO ` +
+      `MEDIDO, no SIN LÍMITE`;
 
   /* ── EL EJE DE FILAS: anclado en sus peldaños ───────────────────────────── */
-  const anclas = anclasDeContinuidad(entrada.peldanos, disciplina, zona);
+  // Se mide UNA vez y de eso salen las dos cosas: las anclas del eje de filas y,
+  // más abajo, la ubicación de cada peldaño en su casilla. Medir dos veces con
+  // dos funciones distintas es cómo se acaba anclando filas en un número que la
+  // ubicación no vuelve a producir.
+  const medidos = medirPeldanos(entrada.peldanos, disciplina, zona);
+  const anclas = medidos.map((m) => ({ id: m.id, continuidad: m.continuidad }));
   const objetivos: ContinuityTarget[] = continuityTargetsFromAnchors(anclas.map((a) => a.continuidad));
   const nAnclas = objetivos.filter((t) => t.origen === "ancla").length;
   const nRelleno = objetivos.length - nAnclas;
@@ -699,7 +846,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     minPiece: {
       valor: minPieceValor,
       procedencia:
-        `medido: la pieza más corta que él escribe en esta celda ` +
+        `medido: la repetición más corta que escribes en esta celda ` +
         `(${vocabulario.peldanosLeidos} de ${vocabulario.peldanosTotales} peldaños leídos)`,
     },
     maxPiece: { valor: maxPieceValor, procedencia: maxPieceProcedencia },
@@ -712,17 +859,17 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       procedencia:
         `escalón de N${nivel} de la tabla por nivel` +
         (entrada.nombreTablaEscalon ? ` — ${entrada.nombreTablaEscalon}` : "") +
-        `. LA DECISIÓN SIGUE ABIERTA Y ES SUYA: la literatura por SESIÓN da +${(DEFAULT_STEP_RATIO * 100).toFixed(0)}% ` +
-        `(Frandsen 2025) y su práctica medida da +${(COACH_CALENDAR_STEP_RATIO * 100).toFixed(0)}% ` +
-        `(LADDER_DOCTRINE.volumeStepRatio, 230 escalones reales suyos, eje de CALENDARIO). Los dos números están ` +
+        `. LA DECISIÓN SIGUE ABIERTA Y ES TUYA: la literatura por SESIÓN da +${(DEFAULT_STEP_RATIO * 100).toFixed(0)}% ` +
+        `(Frandsen 2025) y tu práctica medida da +${(COACH_CALENDAR_STEP_RATIO * 100).toFixed(0)}% ` +
+        `(LADDER_DOCTRINE.volumeStepRatio, 230 escalones reales tuyos, eje de CALENDARIO). Los dos números están ` +
         `citados; ninguno se elige aquí`,
     },
     filas: {
       valor: objetivos.length,
       procedencia:
-        `${nAnclas} fila(s) ANCLADAS en las continuidades de sus propios peldaños (${anclas.length} peldaños ` +
+        `${nAnclas} fila(s) ANCLADAS en las continuidades de tus propios peldaños (${anclas.length} peldaños ` +
         `medibles de ${entrada.peldanos.length}) + ${nRelleno} de relleno de la rejilla por defecto. El ancla ` +
-        `garantiza que sus entrenos tienen casilla; el relleno propone formas nuevas, que es lo que se busca. ` +
+        `garantiza que tus entrenos tienen fila; el relleno propone formas nuevas, que es lo que se busca. ` +
         `Cuántas SOBREVIVEN lo dicta la geometría: una fila sin ni una casilla se cae`,
     },
     techoVolumen: {
@@ -737,7 +884,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   if (techoEntrada === null) {
     avisos.push(
       `El eje de volumen va SIN TECHO y nadie lo ha buscado: las columnas suben mientras el escalón lo permita. ` +
-        `Su doctrina dice que el nivel fija el volumen máximo — el techo natural es el volumen de esta misma ` +
+        `Tu método dice que el nivel fija el volumen máximo — el techo natural es el volumen de esta misma ` +
         (nivel >= NIVELES
           ? `celda en el nivel siguiente, y N${NIVELES} no tiene siguiente: aquí el techo tendría que salir de otra ` +
             `fuente y no la hay`
@@ -754,13 +901,14 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   if (vocabulario.peldanosLeidos < vocabulario.peldanosTotales) {
     avisos.push(
       `Vocabulario medido sobre ${vocabulario.peldanosLeidos} de ${vocabulario.peldanosTotales} peldaños: ` +
-        `los demás no dejan leer sus series en ${zona}. El piso y el techo de la pieza pueden quedarse cortos.`,
+        `los demás no dejan leer sus series en ${zona}. La repetición más corta y la más larga pueden quedarse ` +
+        `cortas.`,
     );
   }
   if (vocabulario.peldanosLeidos === 1) {
     avisos.push(
-      `Un solo peldaño legible: el piso (${minPieceValor}) y el techo (${maxPieceValor}) de la pieza salen de ` +
-        `ese único entreno, no del criterio de la celda.`,
+      `Un solo peldaño legible: la repetición más corta (${notacionDeDosis(minPieceValor, unidad)}) y la más larga ` +
+        `(${notacionDeDosis(maxPieceValor, unidad)}) salen de ese único entreno, no del criterio de la celda.`,
     );
   }
 
@@ -817,15 +965,15 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     const casilla = suFila?.cells[0] ?? null;
     avisos.push(
       suFila === undefined
-        ? `La rejilla NO tiene fila para la continuidad de su entreno (${medida.shapeContinuity.toFixed(3)}): ` +
-          `la matriz construida para esta celda no lo contiene.`
+        ? `La rejilla NO tiene fila para la continuidad de tu entreno (${medida.shapeContinuity.toFixed(3)}): ` +
+          `la rejilla construida para esta celda no lo contiene.`
         : casilla === null
-          ? `Su entreno cae en la fila de continuidad ≈${medida.shapeContinuity.toFixed(3)}, pero esa fila está ` +
-            `vacía en la columna base: la rejilla no puede representar su propio entreno.`
-          : `Su entreno cae en la fila ≈${medida.shapeContinuity.toFixed(3)} y ahí la columna base tiene un ` +
-            `${casilla.reps}x${casilla.piece} (continuidad ${casilla.continuity.toFixed(3)}), que NO es su forma: ` +
-            `el esqueleto solo construye casillas de N piezas iguales y la suya reparte el volumen de otra manera ` +
-            `(eso vive en \`composition.ts\`). La rejilla no lo contiene.`,
+          ? `Tu entreno cae en la fila de continuidad ≈${medida.shapeContinuity.toFixed(3)}, pero esa fila está ` +
+            `vacía en la columna base: la rejilla no puede representar tu propio entreno.`
+          : `Tu entreno cae en la fila ≈${medida.shapeContinuity.toFixed(3)} y ahí la columna base tiene un ` +
+            `${casilla.reps}x${notacionDeDosis(casilla.piece, unidad)} (continuidad ` +
+            `${casilla.continuity.toFixed(3)}), que NO es tu forma: la rejilla solo construye casillas de N ` +
+            `repeticiones iguales y la tuya reparte el volumen de otra manera. La rejilla no lo contiene.`,
     );
   }
 
@@ -839,10 +987,11 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       ),
     ].sort((a, b) => a - b);
     avisos.push(
-      `${casillasFueraDeVocabulario.length} casilla(s) usan piezas de ${piezas.join(", ")} ${unidad}, que él no ` +
-        `escribe en esta celda (aquí escribe ${vocabulario.piezas.join(", ")}). La rejilla solo conoce un mínimo, ` +
-        `un máximo y un grano, así que propone los múltiplos intermedios. Se MARCA, no se rechaza: la forma es ` +
-        `variación y se informa.`,
+      `${casillasFueraDeVocabulario.length} casilla(s) proponen repeticiones de ` +
+        `${piezas.map((p) => notacionDeDosis(p, unidad)).join(", ")}, que no escribes en esta celda (aquí ` +
+        `escribes ${vocabulario.piezas.map((p) => notacionDeDosis(p, unidad)).join(", ")}). La rejilla solo ` +
+        `conoce la más corta, la más larga y el grano, así que propone los múltiplos intermedios. Se MARCA, no ` +
+        `se rechaza: la forma es variación y se informa.`,
     );
   }
 
@@ -850,23 +999,64 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // No basta con que quepa la SEMILLA: la matriz es el mapa de la celda entera,
   // y sirve para ADAPTAR desde donde él está. Un peldaño suyo sin casilla es un
   // punto de partida que no existe en su propio mapa.
+  const peldanosUbicados = ubicarPeldanos(esqueleto, medidos, unidad);
   const tieneFila = (c: number) => esqueleto.rows.some((r) => sameContinuity(r.targetContinuity, c));
   const sinFila = anclas.filter((a) => !tieneFila(a.continuidad)).map((a) => a.id);
+  const sinCasilla = peldanosUbicados.filter((u) => u.casilla === null).map((u) => u.id);
   const contencion: ContencionDeLaCelda = {
     medibles: anclas.length,
     conFila: anclas.length - sinFila.length,
     conCasillaEnBase: anclas.filter((a) => ubicarSemilla(esqueleto, a.continuidad) !== null).length,
+    conCasilla: peldanosUbicados.length - sinCasilla.length,
     sinFila,
+    sinCasilla,
   };
   if (sinFila.length > 0) {
     // Con el eje anclado en sus peldaños, quedarse sin fila ya solo puede pasar
     // por una razón: la fila se propuso y NINGUNA columna produjo una forma que
     // cayera en ella, así que se cayó por vacía. Es geometría, no la rejilla.
     avisos.push(
-      `${sinFila.length} de sus ${anclas.length} peldaños medibles se quedan sin fila (workouts ` +
-        `${sinFila.join(", ")}): el eje la propuso —va anclado en ellos— pero ninguna columna produce N piezas ` +
-        `iguales con esa continuidad, así que la fila salió vacía y se cayó. Con grano ${quantum.valor} ` +
-        `${unidad} y piezas de ${minPieceValor} a ${maxPieceValor} no hay forma que dé ese reparto.`,
+      `${sinFila.length} de tus ${anclas.length} peldaños medibles se quedan sin fila (workouts ` +
+        `${sinFila.join(", ")}): el eje la propuso —va anclado en ellos— pero ninguna columna produce N ` +
+        `repeticiones iguales con esa continuidad, así que la fila salió vacía y se cayó. Con grano ` +
+        `${notacionDeDosis(quantum.valor, unidad)} y repeticiones de ${notacionDeDosis(minPieceValor, unidad)} a ` +
+        `${notacionDeDosis(maxPieceValor, unidad)} no hay forma que dé ese reparto.`,
+    );
+  }
+
+  // ── LOS QUE NO CABEN EN NINGUNA CASILLA, uno a uno y con su motivo ────────
+  // Va como aviso ADEMÁS de viajar en `peldanosUbicados` porque son dos lectores
+  // distintos: la rejilla los pinta al lado de la tabla y esta lista los deja
+  // legibles para quien mire los avisos. Ninguna de las dos se puede quedar en
+  // «no cabe» a secas.
+  for (const u of peldanosUbicados) {
+    if (u.motivo !== null) avisos.push(u.motivo);
+  }
+
+  // ── DOS PELDAÑOS TUYOS EN LA MISMA CASILLA: un hallazgo, no un empate ─────
+  // Medido en el bloque 21 (ciclismo·Z4·N10): sus diez peldaños son cinco formas
+  // a dos dosis, y como su notación no anota el descanso entre repeticiones el
+  // aplanado funde cada uno en un solo tramo continuo. Resultado: `6x8'` y
+  // `4x12'` miden LO MISMO (2.880 s, continuidad 1,000) y reclaman la misma
+  // casilla. No es un fallo de la rejilla: es que la rejilla no puede distinguir
+  // dos formas suyas con lo que hay escrito.
+  const disputadas = new Map<string, number[]>();
+  for (const u of peldanosUbicados) {
+    if (u.casilla === null || u.disputaCon.length === 0) continue;
+    disputadas.set(`${u.casilla.fila}:${u.casilla.col}`, [u.id, ...u.disputaCon].sort((a, b) => a - b));
+  }
+  for (const [clave, ids] of disputadas) {
+    const [f, c] = clave.split(":");
+    const textos = ids
+      .map((id) => peldanosUbicados.find((u) => u.id === id)?.texto ?? String(id))
+      .map((t) => `«${t}»`)
+      .join(" y ");
+    avisos.push(
+      `${ids.length} entrenos tuyos caen en la MISMA casilla (fila ${f}, columna ${c}): ${textos} (workouts ` +
+        `${ids.join(", ")}). No se elige uno —los dos son tuyos— pero conviene saber por qué pasa: la rejilla los ` +
+        `mide con el mismo volumen y la misma continuidad, así que para ella son el mismo entreno. Si de verdad ` +
+        `son formas distintas, lo que falta es el descanso escrito: sin él, ${ids.length} repeticiones seguidas se ` +
+        `leen como un único tramo continuo.`,
     );
   }
 
@@ -891,6 +1081,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     pasos,
     esqueleto,
     semillaEnLaMatriz,
+    peldanosUbicados,
     vocabulario: vocabulario.piezas,
     casillasFueraDeVocabulario,
     peldanosLeidos: vocabulario.peldanosLeidos,
@@ -932,6 +1123,198 @@ export function ubicarSemilla(
     return { fila: i + 1, col: 1 };
   }
   return null;
+}
+
+/** `0.0625` → `"6,3"`. En castellano la coma decimal no es opcional. */
+function porcentaje(x: number, decimales = 1): string {
+  return (x * 100).toFixed(decimales).replace(".", ",");
+}
+
+/**
+ * Distancia RELATIVA entre dos volúmenes, en la escala del mayor.
+ *
+ * El denominador es el mayor de los dos —no «el volumen de la columna»— por una
+ * razón concreta: `MatrixCell.volumeDeviation` se mide contra la columna, y si
+ * aquí se dividiera por el volumen del peldaño, una casilla que la rejilla
+ * considera dentro de la banda podría salir fuera al mirarla desde el otro lado
+ * justo en el borde. Con la escala del mayor las dos lecturas no se pueden
+ * contradecir, y es además la misma forma que usa `sameContinuity` en el otro
+ * eje: una tubería, una vara.
+ */
+function distanciaDeVolumen(a: number, b: number): number {
+  const escala = Math.max(Math.abs(a), Math.abs(b));
+  return escala === 0 ? 0 : Math.abs(a - b) / escala;
+}
+
+/**
+ * CADA PELDAÑO SUYO EN SU CASILLA — o el motivo exacto de que no la tenga.
+ *
+ * ── Qué arregla, y por qué era grave ───────────────────────────────────────
+ * `ubicarSemilla` responde a UNA pregunta («¿cabe el entreno del que nació la
+ * rejilla?») y la responde solo en la COLUMNA BASE. Con eso, de una escalera de
+ * diez peldaños la rejilla podía marcar uno. Su corrección del 2026-08-16,
+ * mirando la pantalla, es que la escalera y la rejilla no son dos cosas: «la
+ * escalera ya está dentro de la rejilla, la escalera es la interpretación de la
+ * nueva rejilla». Para que eso sea verdad hay que poder marcarla entera.
+ *
+ * Y buscar en todas las columnas no es un detalle: **sus escaleras de bici suben
+ * la dosis peldaño a peldaño.** El bloque 21 va de 2.880 s a 3.600 s, así que
+ * cinco de sus diez peldaños no viven en la columna base ni pueden vivir.
+ *
+ * ── LA CASILLA TIENE QUE SER SUYA DE VERDAD ────────────────────────────────
+ * Dos condiciones, y las dos hacen falta:
+ *   1. misma CONTINUIDAD que la casilla (no solo que la etiqueta de la fila:
+ *      una fila ≈0,042 puede acabar conteniendo un `18x100` de 0,056 si es lo
+ *      más próximo que existe a ese volumen), y
+ *   2. mismo VOLUMEN dentro de `VOLUME_TOLERANCE` — la tolerancia ÚNICA con la
+ *      que esta tubería elige columnas y pinta casillas. No se inventa otra.
+ * Señalar una casilla que solo cae cerca y decir «éste es tu entreno» es el
+ * error que el docblock de `ubicarSemilla` prohíbe, y con tres columnas en vez
+ * de una hay tres veces más ocasiones de cometerlo.
+ *
+ * ── DOS PELDAÑOS EN LA MISMA CASILLA: se declara, no se arbitra ────────────
+ * Ver `PeldanoEnLaMatriz.disputaCon`. Elegir un ganador escondería un entreno
+ * suyo detrás de otro y, sobre todo, escondería el hallazgo: cuando pasa, lo
+ * que hay debajo es que la rejilla no distingue dos formas suyas.
+ *
+ * Puro: ni base de datos, ni parser, ni reloj. La medida ya viene hecha.
+ *
+ * @param unidad     solo para escribir los motivos en su notación (`48'` / `1400`).
+ * @param tolerancia banda de volumen. Por defecto la de la tubería.
+ */
+export function ubicarPeldanos(
+  esqueleto: CellMatrixSkeleton,
+  peldanos: readonly PeldanoMedido[],
+  unidad: UnidadDePieza = "m",
+  tolerancia: number = VOLUME_TOLERANCE,
+): PeldanoEnLaMatriz[] {
+  const ubicados = peldanos.map((p) => ubicarUnPeldano(esqueleto, p, unidad, tolerancia));
+
+  // LA DISPUTA, después de ubicarlos a todos: solo se sabe quién comparte
+  // casilla cuando están todos colocados.
+  const porCasilla = new Map<string, PeldanoEnLaMatriz[]>();
+  for (const u of ubicados) {
+    if (u.casilla === null) continue;
+    const clave = `${u.casilla.fila}:${u.casilla.col}`;
+    const grupo = porCasilla.get(clave);
+    if (grupo) grupo.push(u);
+    else porCasilla.set(clave, [u]);
+  }
+  for (const grupo of porCasilla.values()) {
+    if (grupo.length < 2) continue;
+    for (const u of grupo) u.disputaCon = grupo.filter((o) => o.id !== u.id).map((o) => o.id);
+  }
+
+  return ubicados;
+}
+
+function ubicarUnPeldano(
+  esqueleto: CellMatrixSkeleton,
+  p: PeldanoMedido,
+  unidad: UnidadDePieza,
+  tolerancia: number,
+): PeldanoEnLaMatriz {
+  const suyo = `Tu «${p.texto}» (workout ${p.id})`;
+  const base: PeldanoEnLaMatriz = {
+    ...p,
+    casilla: null,
+    codigo: null,
+    motivo: null,
+    disputaCon: [],
+  };
+
+  // 1. TODAS las filas cuya continuidad case — no solo la primera. Con el eje
+  //    anclado en sus peldaños las filas dejan de estar espaciadas de forma
+  //    regular y dos pueden caer dentro de la misma banda.
+  const filas: number[] = [];
+  esqueleto.rows.forEach((r, i) => {
+    if (sameContinuity(r.targetContinuity, p.continuidad)) filas.push(i);
+  });
+
+  if (filas.length === 0) {
+    const hay = esqueleto.rows.map((r) => r.targetContinuity.toFixed(3).replace(".", ",")).join(" · ");
+    return {
+      ...base,
+      codigo: "sin_fila",
+      motivo:
+        `${suyo} reparte el volumen con una continuidad de ` +
+        `${p.continuidad.toFixed(3).replace(".", ",")} y la rejilla no tiene ninguna fila con esa forma` +
+        (hay ? `. Las filas que hay son ${hay}` : `: la rejilla se ha quedado sin filas`) +
+        `. Este entreno tuyo no está en su propio mapa.`,
+    };
+  }
+
+  // 2. TODAS las columnas, no solo la base. La mejor casilla es la de menos
+  //    diferencia de volumen; a igualdad, la columna más baja (la más cercana a
+  //    la dosis de partida).
+  let mejor: { fila: number; col: number; dist: number } | null = null;
+  let suFormaEn: { volumen: number; dist: number } | null = null;
+  let otraForma: { reps: number; piece: number; continuity: number } | null = null;
+
+  for (const i of filas) {
+    const row = esqueleto.rows[i]!;
+    row.cells.forEach((c, j) => {
+      if (c === null || c === undefined) return;
+      if (!sameContinuity(c.continuity, p.continuidad)) {
+        if (otraForma === null) otraForma = { reps: c.reps, piece: c.piece, continuity: c.continuity };
+        return;
+      }
+      const dist = distanciaDeVolumen(p.volumen, c.volume);
+      if (suFormaEn === null || dist < suFormaEn.dist) suFormaEn = { volumen: c.volume, dist };
+      if (dist > tolerancia + 1e-9) return;
+      if (mejor === null || dist < mejor.dist) mejor = { fila: i + 1, col: j + 1, dist };
+    });
+  }
+
+  if (mejor !== null) {
+    const m: { fila: number; col: number } = mejor;
+    return { ...base, casilla: { fila: m.fila, col: m.col } };
+  }
+
+  // 3. Sin casilla: se dice CUÁL de los tres estorbos ha sido, en este orden de
+  //    precisión decreciente. Un `null` mudo no vale.
+  if (suFormaEn !== null) {
+    const s: { volumen: number; dist: number } = suFormaEn;
+    const volumenes = esqueleto.volumes;
+    return {
+      ...base,
+      codigo: "volumen_fuera",
+      motivo:
+        `${suyo} tiene su forma en la rejilla pero no su dosis: son ` +
+        `${notacionDeVolumen(p.volumen, unidad)} y la casilla más próxima con esa forma trae ` +
+        `${notacionDeVolumen(s.volumen, unidad)} — un ${porcentaje(s.dist)}% de diferencia, por encima del ` +
+        `${porcentaje(tolerancia)}% que admite la rejilla. El eje de volumen va de ` +
+        `${notacionDeVolumen(volumenes[0] ?? 0, unidad)} a ` +
+        `${notacionDeVolumen(volumenes[volumenes.length - 1] ?? 0, unidad)}: para llegar a este entreno tuyo ` +
+        `haría falta otra columna.`,
+    };
+  }
+
+  if (otraForma !== null) {
+    const o: { reps: number; piece: number; continuity: number } = otraForma;
+    return {
+      ...base,
+      codigo: "otra_forma",
+      motivo:
+        `${suyo} cae en una fila de continuidad ≈${p.continuidad.toFixed(3).replace(".", ",")} y lo que hay ahí ` +
+        `es ${o.reps}x${notacionDeDosis(o.piece, unidad)} (continuidad ` +
+        `${o.continuity.toFixed(3).replace(".", ",")}), que NO es tu forma: la rejilla solo construye casillas de ` +
+        `N repeticiones iguales y tu entreno reparte el volumen de otra manera. Marcar esa casilla como tuya ` +
+        `sería señalar un entreno que no escribiste.`,
+    };
+  }
+
+  // Solo queda una posibilidad: la(s) fila(s) que le tocan están vacías en TODAS
+  // las columnas. Cualquier casilla no nula habría caído en una de las dos ramas
+  // de arriba.
+  return {
+    ...base,
+    codigo: "fila_vacia",
+    motivo:
+      `${suyo} tiene fila (continuidad ≈${p.continuidad.toFixed(3).replace(".", ",")}) pero esa fila está vacía ` +
+      `en las ${esqueleto.volumes.length} columnas: ninguna dosis del eje produce repeticiones iguales con ese ` +
+      `reparto.`,
+  };
 }
 
 /**

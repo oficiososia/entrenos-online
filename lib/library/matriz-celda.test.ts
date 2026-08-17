@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   COLUMNAS_POR_DEFECTO,
+  anclasDeContinuidad,
   casillasFueraDelVocabulario,
   celdaEnPuerto,
   construirMatrizCelda,
   estructuraDePeldano,
   granoDePieza,
+  medirPeldanos,
+  ubicarPeldanos,
   ubicarSemilla,
   unidadDeCelda,
   vocabularioDeCelda,
@@ -286,6 +289,37 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
     expect(matriz.contencion.medibles).toBe(CELDA_Z4.length);
     expect(matriz.contencion.conFila).toBe(CELDA_Z4.length);
     expect(matriz.contencion.sinFila).toEqual([]);
+  });
+
+  it("su PIRÁMIDE se localiza en la COLUMNA 3, no en la base (natación)", () => {
+    // `2x200 + 2x300 + 2x400` son 1.800 m y la columna base son 1.400: este
+    // peldaño suyo no puede vivir en la base, y con la localización vieja —que
+    // solo miraba `cells[0]`— era invisible en su propia rejilla. Cae en la
+    // columna de 1.750 m, a un 2,8% de sus 1.800 (dentro del ±3%).
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const piramide = matriz.peldanosUbicados.find((u) => u.id === 3567)!;
+    expect(piramide.volumen).toBe(1800);
+    expect(piramide.casilla).not.toBeNull();
+    expect(piramide.casilla!.col).toBe(3);
+    const c = matriz.esqueleto.rows[piramide.casilla!.fila - 1]!.cells[2]!;
+    expect(`${c.reps}x${c.piece}`).toBe("6x300");
+
+    // Su serie simple sigue en la base, y su entreno de dos tamaños no cabe en
+    // ninguna: tres peldaños, tres respuestas distintas. Si la localización se
+    // volviera permisiva, esto caería.
+    expect(matriz.peldanosUbicados.find((u) => u.id === 3575)!.casilla).toEqual({ fila: 3, col: 1 });
+    const dosTamanos = matriz.peldanosUbicados.find((u) => u.id === 3578)!;
+    expect(dosTamanos.casilla).toBeNull();
+    expect(dosTamanos.codigo).toBe("volumen_fuera");
+    expect(matriz.contencion.conCasilla).toBe(2);
+  });
+
+  it("`medirPeldanos` mide el VOLUMEN, que es lo que `anclasDeContinuidad` tira", () => {
+    // Sin el volumen no hay forma de saber en qué COLUMNA vive un peldaño, que
+    // es justo lo que hacía imposible marcar sus escaleras de dosis creciente.
+    const medidos = medirPeldanos(CELDA_Z4, "natacion", "Z4");
+    expect(medidos.map((m) => m.volumen)).toEqual([1400, 1800, 1800]);
+    expect(medidos.map((m) => m.id)).toEqual(anclasDeContinuidad(CELDA_Z4, "natacion", "Z4").map((a) => a.id));
   });
 
   it("ofrece filas MÁS continuas que su máximo, marcadas como pieza nueva", () => {
@@ -763,8 +797,8 @@ describe("casillasFueraDelVocabulario — se marca, NO se rechaza", () => {
     expect(piezasFuera.length).toBeGreaterThan(0);
     expect(piezasFuera.every((p) => !m.vocabulario.includes(p))).toBe(true);
 
-    // Se informa…
-    expect(m.avisos.some((a) => a.includes("no escribe en esta celda"))).toBe(true);
+    // Se informa… (en segunda persona: quien lee la rejilla es el entrenador)
+    expect(m.avisos.some((a) => a.includes("no escribes en esta celda"))).toBe(true);
     // …y NO se rechaza: las casillas siguen ahí, con su forma.
     for (const c of m.casillasFueraDeVocabulario) {
       expect(m.esqueleto.rows[c.fila - 1]!.cells[c.col - 1]).not.toBeNull();
@@ -797,6 +831,414 @@ describe("casillasFueraDelVocabulario — se marca, NO se rechaza", () => {
       avisos: [],
     };
     expect(casillasFueraDelVocabulario(esqueleto, [250])).toEqual([]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* DEFECTO 3 — la rejilla solo sabía localizar UN entreno suyo, y en la col. 1  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su celda REAL de ciclismo·Z4·desarrollo_activar·N10 (`workout_blocks` 21), los
+ * diez peldaños con sus `workouts.id` y sus `variation_index` de la base.
+ *
+ * Es EL caso de su corrección del 2026-08-16: «la escalera ya está dentro de la
+ * rejilla». Sus diez peldaños son cinco formas (6x / 4x / 3x / 2x / continuo) a
+ * dos dosis (2.880 s y 3.600 s) — literalmente un recorrido por la rejilla. Y es
+ * el caso que la localización vieja no podía ni empezar a marcar: la mitad de
+ * sus peldaños viven en la columna 3, no en la base.
+ */
+const CELDA_BICI_PUERTO: PeldanoDeCelda[] = [
+  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", structure: null, indice: 1 },
+  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", structure: null, indice: 2 },
+  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", structure: null, indice: 3 },
+  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", structure: null, indice: 4 },
+  { id: 1300, texto: "50’ PZ4, subiendo puerto", structure: null, indice: 5 },
+  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", structure: null, indice: 6 },
+  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", structure: null, indice: 7 },
+  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", structure: null, indice: 8 },
+  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", structure: null, indice: 9 },
+  { id: 1350, texto: "60’ PZ4, subiendo puerto", structure: null, indice: 10 },
+];
+
+describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "ciclismo",
+    zona: "Z4",
+    nivel: 10,
+    semilla: CELDA_BICI_PUERTO[0]!, // el 6x8', que es su primer peldaño
+    peldanos: CELDA_BICI_PUERTO,
+  });
+
+  /** La casilla que ocupa un peldaño, escrita como se lee. `null` si no cabe. */
+  function formaEn(id: number): string | null {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const u = matriz.peldanosUbicados.find((x) => x.id === id)!;
+    if (u.casilla === null) return null;
+    const c = matriz.esqueleto.rows[u.casilla.fila - 1]!.cells[u.casilla.col - 1]!;
+    return `${c.reps}x${c.piece}`;
+  }
+  function ubicado(id: number) {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    return matriz.peldanosUbicados.find((x) => x.id === id)!;
+  }
+
+  it("se mide entera: 10 peldaños, en SEGUNDOS y con contexto de puerto", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.peldanosUbicados).toHaveLength(10);
+    expect(matriz.semilla.unidad).toBe("s");
+    expect(matriz.semilla.volumen).toBe(2880); // 6 × 8'
+    expect(celdaEnPuerto(CELDA_BICI_PUERTO, "ciclismo")).toBe(true);
+  });
+
+  it("LOCALIZA peldaños suyos en la COLUMNA 3 — lo que antes era imposible", () => {
+    // Sus cinco peldaños de 3.600 s (`6x10'` … `60'`) no viven en la columna
+    // base y no pueden: la base es 2.880 s. Con `ubicarSemilla`, que solo mira
+    // `cells[0]`, ninguno de los cinco se podía marcar jamás.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    for (const id of [1310, 1320, 1330, 1340, 1350]) {
+      const u = ubicado(id);
+      expect(u.casilla).not.toBeNull();
+      expect(u.casilla!.col).toBeGreaterThan(1);
+      expect(u.volumen).toBe(3600);
+      // Y la casilla señalada tiene de verdad su dosis (±3%).
+      const c = matriz.esqueleto.rows[u.casilla!.fila - 1]!.cells[u.casilla!.col - 1]!;
+      expect(Math.abs(c.volume - u.volumen) / Math.max(c.volume, u.volumen)).toBeLessThanOrEqual(0.03);
+    }
+    // La columna a la que van es la de 3.540 s, no la base.
+    expect(matriz.esqueleto.volumes[ubicado(1350).casilla!.col - 1]).toBe(3540);
+  });
+
+  it("y la localización vieja (solo columna base) NO los alcanzaba", () => {
+    // La condición puede ser falsa: si `ubicarPeldanos` no aportara nada, este
+    // test pasaría en verde igualmente. Se comprueba que aporta.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const enBase = matriz.peldanosUbicados.filter((u) => u.casilla?.col === 1);
+    const fuera = matriz.peldanosUbicados.filter((u) => u.casilla !== null && u.casilla.col !== 1);
+    expect(enBase.length).toBe(2);
+    expect(fuera.length).toBe(5);
+  });
+
+  it("DOS peldaños suyos disputan la misma casilla, y se declara", () => {
+    // `6x8'` y `4x12'` son 2.880 s los dos, y como su notación no anota el
+    // descanso entre repeticiones el aplanado los funde en un único tramo
+    // continuo: los dos miden continuidad 1,000. Para la rejilla son el MISMO
+    // entreno. No se arbitra —los dos son suyos— pero se dice.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(ubicado(1262).continuidad).toBeCloseTo(1, 6);
+    expect(ubicado(1270).continuidad).toBeCloseTo(1, 6);
+    expect(ubicado(1262).casilla).toEqual(ubicado(1270).casilla);
+    expect(ubicado(1262).disputaCon).toEqual([1270]);
+    expect(ubicado(1270).disputaCon).toEqual([1262]);
+    // Los cinco de 3.600 s disputan entre ellos: cinco formas, una casilla.
+    expect(ubicado(1350).disputaCon.sort()).toEqual([1310, 1320, 1330, 1340]);
+
+    const aviso = matriz.avisos.find((a) => a.includes("MISMA casilla"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("6x8");
+    expect(aviso).toContain("descanso escrito");
+  });
+
+  it("los TRES que no caben dicen por qué, con la cifra", () => {
+    // 3.060 s (3x17'), 3.000 s (2x25') y 3.000 s (50') caen en los huecos entre
+    // columnas: a un 3,8% y un 4,0% de la casilla más próxima con su forma,
+    // justo por encima del ±3% de la tubería. Es información sobre el EJE DE
+    // VOLUMEN —sus dosis reales no caen en los escalones del +10%—, no un
+    // defecto de sus entrenos.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.sinCasilla).toEqual([1280, 1290, 1300]);
+    for (const id of [1280, 1290, 1300]) {
+      const u = ubicado(id);
+      expect(u.casilla).toBeNull();
+      expect(u.codigo).toBe("volumen_fuera");
+      expect(u.motivo).toContain("no su dosis");
+      expect(u.motivo).toContain("otra columna");
+    }
+    // Y el motivo viaja en los avisos, no solo en el objeto.
+    expect(matriz.avisos.some((a) => a.includes("workout 1280"))).toBe(true);
+  });
+
+  it("los motivos van en MINUTOS, no en segundos crudos", () => {
+    // «2880 s» no es su idioma: son 48'. La rejilla entera va en su notación.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const m = ubicado(1280).motivo!;
+    expect(m).toContain("51'"); // sus 3.060 s
+    expect(m).toContain("53'"); // la columna más próxima, 3.180 s
+    expect(m).not.toContain("3060");
+    expect(m).not.toContain("3180");
+  });
+
+  it("`conCasilla` es la cifra estricta, y NO coincide con las viejas", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.medibles).toBe(10);
+    expect(matriz.contencion.conCasilla).toBe(7);
+    // Las dos viejas dicen 10 de 10 y se leen como contención perfecta: `conFila`
+    // porque los diez colapsan en una sola fila, y `conCasillaEnBase` porque no
+    // mira el volumen. Esta divergencia está fijada a propósito — si alguna vez
+    // coinciden, es que una de las tres ha dejado de medir lo suyo.
+    expect(matriz.contencion.conFila).toBe(10);
+    expect(matriz.contencion.conCasillaEnBase).toBe(10);
+  });
+
+  it("cada peldaño conserva su índice de escalera, para poder enlazarlo", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.peldanosUbicados.map((u) => u.indice)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    // Sin `indice` no se inventa uno a partir de la posición.
+    const sinIndice = construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: { ...CELDA_BICI_PUERTO[0]!, indice: undefined },
+      peldanos: CELDA_BICI_PUERTO.map((p) => ({ ...p, indice: undefined })),
+    });
+    if (!sinIndice.medible) throw new Error("debería ser medible");
+    expect(sinIndice.peldanosUbicados.every((u) => u.indice === null)).toBe(true);
+  });
+
+  it("las casillas suyas y las generadas SIGUEN conviviendo — no se sesga nada", () => {
+    // Anclar y localizar no puede quitar formas nuevas de la rejilla: la
+    // variedad es el objetivo declarado del catálogo.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const conCasilla = new Set(
+      matriz.peldanosUbicados.filter((u) => u.casilla).map((u) => `${u.casilla!.fila}:${u.casilla!.col}`),
+    );
+    const todas = matriz.esqueleto.rows.flatMap((r, i) =>
+      r.cells.map((c, j) => (c ? `${i + 1}:${j + 1}` : null)),
+    ).filter((x) => x !== null);
+    const generadas = todas.filter((k) => !conCasilla.has(k!));
+    expect(generadas.length).toBeGreaterThan(0);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* NATACIÓN — los otros dos motivos, con su celda real de Z6                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su celda REAL de natación·Z6·N2 (`workout_blocks` 106), los diez peldaños de
+ * la base con sus ids y sus índices. Es su escalera de composiciones: nueve de
+ * los diez son 600 m y el primero 750, así que la rejilla que nace del primero
+ * no alcanza a los otros nueve — y eso hay que poder verlo.
+ */
+const CELDA_NADO_Z6: PeldanoDeCelda[] = [
+  { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", structure: null, indice: 1 },
+  { id: 56, texto: "3x100Z6 C/2’15  + 12x25Z6 C/45\"", structure: null, indice: 2 },
+  { id: 61, texto: "3x100Z6 C/2’15 r=100Z1 + 6x50Z6 C/1’30", structure: null, indice: 3 },
+  { id: 66, texto: "2x100Z6 C/2’15 + 4x50Z6 C/1’30 + 8x25 Z6 C/45\")200Z1", structure: null, indice: 4 },
+  { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", structure: null, indice: 5 },
+  { id: 76, texto: "3x(100Z6 C/2’15 + 4x25Z6 C/45\")R=100Z1", structure: null, indice: 6 },
+  { id: 81, texto: "3x(100Z6 C/2’15 + 2x50 Z6 C/1’30)R=200Z1", structure: null, indice: 7 },
+  { id: 86, texto: "3x(100Z6 C/2’15 + 4x25 C/45\") R=200Z1", structure: null, indice: 8 },
+  { id: 91, texto: "2x(2x100Z6 C/2’15 r=100Z1 + 2x50Z6 C/1’30)R=100Z1", structure: null, indice: 9 },
+  { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", structure: null, indice: 10 },
+];
+
+describe("natación·Z6·N2 (block 106) — cuando la rejilla no alcanza su escalera", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "natacion",
+    zona: "Z6",
+    nivel: 2,
+    semilla: CELDA_NADO_Z6[0]!, // su primer peldaño, que es lo que abre la pantalla
+    peldanos: CELDA_NADO_Z6,
+  });
+  function ubicado(id: number) {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    return matriz.peldanosUbicados.find((x) => x.id === id)!;
+  }
+
+  it("el peldaño del que nace la rejilla SÍ tiene casilla", () => {
+    // La condición puede ser falsa: en esta misma celda nueve de diez no la
+    // tienen. Si el primero tampoco la tuviera, no habría rejilla que mirar.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(ubicado(51).casilla).toEqual({ fila: 1, col: 1 });
+    expect(ubicado(51).codigo).toBeNull();
+    expect(ubicado(51).motivo).toBeNull();
+  });
+
+  it("y NUEVE de sus diez se quedan fuera — con el motivo de cada uno", () => {
+    // Su primer peldaño son 750 m y los otros nueve, 600 o 400: la rejilla que
+    // nace del primero no llega a ellos. Es información sobre la SEMILLA y sobre
+    // el eje de volumen, no sobre sus entrenos, y por eso tiene que verse.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.medibles).toBe(10);
+    expect(matriz.contencion.conCasilla).toBe(1);
+    expect(matriz.contencion.sinCasilla).toHaveLength(9);
+    // Ninguno se queda con un `null` mudo.
+    for (const u of matriz.peldanosUbicados) {
+      if (u.casilla !== null) continue;
+      expect(u.codigo).not.toBeNull();
+      expect(u.motivo!.length).toBeGreaterThan(40);
+      expect(u.motivo).toContain(`workout ${u.id}`);
+    }
+  });
+
+  it("SIN FILA: su `3x(2x100)` no tiene ninguna fila con esa forma", () => {
+    // Continuidad 0,167 contra filas de 0,067 / 0,083 / 0,104: la más cercana
+    // está a un 37%, muy fuera del ±15% del eje. El eje se ancló en sus
+    // peldaños, pero esa fila se cayó por quedarse vacía en las tres columnas.
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const u = ubicado(96);
+    expect(u.codigo).toBe("sin_fila");
+    expect(u.continuidad).toBeCloseTo(1 / 6, 3);
+    expect(u.motivo).toContain("no tiene ninguna fila");
+    // El motivo ENUMERA las filas que sí hay: sin eso no se sabe qué falta.
+    expect(u.motivo).toContain("0,067");
+    expect(matriz.contencion.sinFila).toContain(96);
+  });
+
+  it("VOLUMEN FUERA: su forma está, su dosis no", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const u = ubicado(56);
+    expect(u.codigo).toBe("volumen_fuera");
+    expect(u.volumen).toBe(600);
+    expect(u.motivo).toContain("750"); // la casilla más próxima con su forma
+    expect(u.motivo).toContain("20,0%");
+    expect(u.motivo).toContain("otra columna");
+  });
+
+  it("`sin_fila` y `volumen_fuera` NO se confunden: son cosas distintas", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const codigos = new Set(matriz.peldanosUbicados.map((u) => u.codigo));
+    expect(codigos).toContain("sin_fila");
+    expect(codigos).toContain("volumen_fuera");
+    expect(codigos).toContain(null); // y alguno SÍ cabe
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("ubicarPeldanos — la geometría, sin catálogo", () => {
+  const casilla = (reps: number, piece: number, volume?: number) => ({
+    reps,
+    piece,
+    volume: volume ?? reps * piece,
+    continuity: 1 / reps,
+    volumeDeviation: 0,
+  });
+
+  it("OTRA FORMA: hay fila suya y lo que hay ahí NO es su entreno", () => {
+    /**
+     * Números REALES, medidos en vivo el 2026-08-17 sobre las estructuras
+     * GUARDADAS del bloque 106 (natación·Z6·N2): la rejilla que nace de su
+     * `3x(5x50)` sale con columnas de 750/850/925 m y una fila ≈0,125 cuya única
+     * casilla es un `9x100`. Su `2x(2x(100 + 50))` (workout 71) mide 600 m y
+     * continuidad 0,139: la fila le vale (a un 11%, dentro del ±15%) pero el
+     * `9x100` no (0,111, a un 20%).
+     *
+     * Se prueba aquí y no reconstruyendo la celda entera porque el reparseo de
+     * esos textos NO da la misma medida que la estructura guardada —el propio
+     * `estructuraDePeldano` documenta por qué manda la guardada— y un fixture de
+     * diez estructuras JSON pesaría más que lo que prueba. Los tres números
+     * salen del catálogo, ninguno está elegido.
+     */
+    const esqueleto = {
+      volumes: [750, 850, 925],
+      rows: [
+        {
+          targetContinuity: 0.125,
+          cells: [null, null, { reps: 9, piece: 100, volume: 900, continuity: 1 / 9, volumeDeviation: 0.027 }],
+        },
+      ],
+      avisos: [],
+    };
+    const [u] = ubicarPeldanos(esqueleto, [
+      { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389 },
+    ]);
+    expect(u!.casilla).toBeNull();
+    expect(u!.codigo).toBe("otra_forma");
+    expect(u!.motivo).toContain("9x100");
+    expect(u!.motivo).toContain("NO es tu forma");
+    // La condición puede ser falsa: con la MISMA fila y una casilla que sí es su
+    // forma y su dosis, se localiza.
+    const conSuForma = {
+      ...esqueleto,
+      rows: [
+        {
+          targetContinuity: 0.125,
+          cells: [null, null, { reps: 7, piece: 86, volume: 602, continuity: 1 / 7, volumeDeviation: 0.01 }],
+        },
+      ],
+    };
+    expect(
+      ubicarPeldanos(conSuForma, [
+        { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389 },
+      ])[0]!.casilla,
+    ).toEqual({ fila: 1, col: 3 });
+  });
+
+  it("FILA VACÍA: hay fila para su forma y ninguna columna la llena", () => {
+    // Este caso no lo puede producir `construirMatrizCelda` —
+    // `buildCellMatrixSkeleton` tira las filas que se quedan sin ninguna
+    // casilla— pero `ubicarPeldanos` acepta cualquier esqueleto, y una rama que
+    // no se puede probar es una rama que nadie sabe si funciona.
+    const esqueleto = { volumes: [1400, 1600], rows: [{ targetContinuity: 0.25, cells: [null, null] }], avisos: [] };
+    const [u] = ubicarPeldanos(esqueleto, [
+      { id: 1, texto: "4x350Z4", volumen: 1400, continuidad: 0.25 },
+    ]);
+    expect(u!.codigo).toBe("fila_vacia");
+    expect(u!.motivo).toContain("está vacía");
+  });
+
+  it("la TOLERANCIA de volumen es la de la tubería, y muerde de verdad", () => {
+    // Su `60'` (3.600 s) contra una columna de 3.540: un 1,7%, dentro. Su
+    // `50'` (3.000 s) contra 2.880: un 4,0%, fuera. La frontera está donde dice
+    // `VOLUME_TOLERANCE` y no en un número nuevo.
+    const esqueleto = {
+      volumes: [2880, 3540],
+      rows: [{ targetContinuity: 1, cells: [casilla(1, 2880), casilla(1, 3540)] }],
+      avisos: [],
+    };
+    const [dentro, fuera] = ubicarPeldanos(
+      esqueleto,
+      [
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1 },
+        { id: 1300, texto: "50’ PZ4", volumen: 3000, continuidad: 1 },
+      ],
+      "s",
+    );
+    expect(dentro!.casilla).toEqual({ fila: 1, col: 2 });
+    expect(fuera!.casilla).toBeNull();
+    expect(fuera!.codigo).toBe("volumen_fuera");
+  });
+
+  it("sin disputa cuando cada uno va a su casilla — la condición puede ser falsa", () => {
+    const esqueleto = {
+      volumes: [2880, 3540],
+      rows: [{ targetContinuity: 1, cells: [casilla(1, 2880), casilla(1, 3540)] }],
+      avisos: [],
+    };
+    const ubicados = ubicarPeldanos(
+      esqueleto,
+      [
+        { id: 1262, texto: "6x8’ PZ4", volumen: 2880, continuidad: 1 },
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1 },
+      ],
+      "s",
+    );
+    expect(ubicados.every((u) => u.disputaCon.length === 0)).toBe(true);
+    expect(ubicados[0]!.casilla).toEqual({ fila: 1, col: 1 });
+    expect(ubicados[1]!.casilla).toEqual({ fila: 1, col: 2 });
+  });
+
+  it("elige la casilla MÁS cercana en volumen cuando hay varias válidas", () => {
+    const esqueleto = {
+      volumes: [1750, 1800],
+      rows: [{ targetContinuity: 0.25, cells: [casilla(4, 437, 1750), casilla(4, 450, 1800)] }],
+      avisos: [],
+    };
+    const [u] = ubicarPeldanos(esqueleto, [
+      { id: 3567, texto: "su pirámide", volumen: 1800, continuidad: 0.25 },
+    ]);
+    expect(u!.casilla).toEqual({ fila: 1, col: 2 });
+  });
+
+  it("una rejilla sin filas no localiza nada, y lo dice sin reventar", () => {
+    const [u] = ubicarPeldanos({ volumes: [1400], rows: [], avisos: [] }, [
+      { id: 1, texto: "7x200Z4", volumen: 1400, continuidad: 1 / 7 },
+    ]);
+    expect(u!.casilla).toBeNull();
+    expect(u!.codigo).toBe("sin_fila");
+    expect(u!.motivo).toContain("sin filas");
   });
 });
 

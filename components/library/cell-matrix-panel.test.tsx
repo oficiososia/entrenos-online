@@ -13,7 +13,7 @@
 
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
@@ -28,9 +28,14 @@ import { CellMatrixPanel } from "./cell-matrix-panel";
 /* -------------------------------------------------------------------------- */
 
 const CELDA_Z4: PeldanoDeCelda[] = [
-  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', structure: null },
-  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', structure: null },
-  { id: 3567, texto: '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"', structure: null },
+  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', structure: null, indice: 1 },
+  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', structure: null, indice: 2 },
+  {
+    id: 3567,
+    texto: '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"',
+    structure: null,
+    indice: 3,
+  },
 ];
 
 function vista(indiceSemilla: number): MatrizDeCeldaVista {
@@ -45,12 +50,12 @@ function vista(indiceSemilla: number): MatrizDeCeldaVista {
     },
     peldanos: CELDA_Z4.length,
     matriz: construirMatrizCelda({
-        disciplina: "natacion",
-        zona: "Z4",
-        nivel: 5,
-        semilla: CELDA_Z4[indiceSemilla]!,
-        peldanos: CELDA_Z4,
-      }),
+      disciplina: "natacion",
+      zona: "Z4",
+      nivel: 5,
+      semilla: CELDA_Z4[indiceSemilla]!,
+      peldanos: CELDA_Z4,
+    }),
   };
 }
 
@@ -81,6 +86,46 @@ function vistaBici(): MatrizDeCeldaVista {
       nivel: 10,
       semilla: CELDA_BICI[0]!,
       peldanos: CELDA_BICI,
+    }),
+  };
+}
+
+/**
+ * Su celda REAL de ciclismo·Z4·desarrollo_activar·N10 (`workout_blocks` 21), la
+ * de puerto: cinco formas a dos dosis. Es la celda de su corrección («la
+ * escalera ya está dentro de la rejilla»), y la que obliga a marcar casillas
+ * fuera de la columna base.
+ */
+const CELDA_PUERTO: PeldanoDeCelda[] = [
+  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", structure: null, indice: 1 },
+  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", structure: null, indice: 2 },
+  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", structure: null, indice: 3 },
+  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", structure: null, indice: 4 },
+  { id: 1300, texto: "50’ PZ4, subiendo puerto", structure: null, indice: 5 },
+  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", structure: null, indice: 6 },
+  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", structure: null, indice: 7 },
+  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", structure: null, indice: 8 },
+  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", structure: null, indice: 9 },
+  { id: 1350, texto: "60’ PZ4, subiendo puerto", structure: null, indice: 10 },
+];
+
+function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 21,
+      disciplina: "ciclismo",
+      zona: "Z4",
+      objetivo: "desarrollo_activar",
+      objetivoNombre: "Activar",
+      nivel: 10,
+    },
+    peldanos: peldanos.length,
+    matriz: construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: peldanos[0]!,
+      peldanos,
     }),
   };
 }
@@ -125,7 +170,7 @@ describe("CellMatrixPanel", () => {
 
     await waitFor(() => expect(screen.getAllByText("no cabe").length).toBeGreaterThan(0));
     const hueco = screen.getAllByText("no cabe")[0]!.closest("div");
-    expect(hueco?.getAttribute("title")).toContain("no cabe en");
+    expect(hueco?.getAttribute("title")).toContain("no hay manera de repartir");
   });
 
   it("enseña la DESVIACIÓN de volumen de cada casilla", async () => {
@@ -148,7 +193,7 @@ describe("CellMatrixPanel", () => {
         if (!c) return;
         if (c.volumeDeviation > 1e-9 && desviada === null) {
           const signo = c.volume > esqueleto.volumes[col]! ? "\\+" : "−";
-          desviada = `${signo}${(c.volumeDeviation * 100).toFixed(1).replace(".", ",")}% de ${esqueleto.volumes[col]}`;
+          desviada = `${signo}${(c.volumeDeviation * 100).toFixed(1).replace(".", ",")}% de ${esqueleto.volumes[col]} m`;
         }
         if (c.volumeDeviation <= 1e-9) hayExacta = true;
       });
@@ -179,11 +224,11 @@ describe("CellMatrixPanel", () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          new RegExp(`Su entreno es la casilla fila ${coord!.fila} · columna ${coord!.col}`),
+          new RegExp(`De aquí parte la rejilla: fila ${coord!.fila} · columna ${coord!.col}`),
         ),
       ).toBeTruthy(),
     );
-    expect(screen.getByText("es su entreno")).toBeTruthy();
+    expect(screen.getAllByText("tu entreno").length).toBeGreaterThan(0);
   });
 
   it("cuenta cuántos peldaños suyos tienen fila en el eje", async () => {
@@ -194,7 +239,7 @@ describe("CellMatrixPanel", () => {
 
     const { conFila, medibles } = v.matriz.contencion;
     await waitFor(() =>
-      expect(screen.getByText(`${conFila} de ${medibles} peldaños suyos con fila`)).toBeTruthy(),
+      expect(screen.getByText(`${conFila} de ${medibles} con fila`)).toBeTruthy(),
     );
   });
 
@@ -206,9 +251,155 @@ describe("CellMatrixPanel", () => {
     await waitFor(() => expect(screen.getByText("techo del nivel")).toBeTruthy());
     // El fixture no pasa techo: se escribe «sin medir», no se deja en blanco.
     expect(screen.getByText("sin medir")).toBeTruthy();
+    expect(screen.getByText("techo del nivel").closest("li")?.getAttribute("title")).toContain(
+      "nadie ha buscado",
+    );
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* TODA SU ESCALERA MARCADA, no solo la semilla y no solo la columna base    */
+  /* ------------------------------------------------------------------------ */
+
+  it("marca como SUYAS las casillas de otras columnas, no solo la base", async () => {
+    // Su `2x200 + 2x300 + 2x400` son 1.800 m: vive en la tercera columna. Con
+    // la marca vieja (`semillaEnLaMatriz`, columna 1) era invisible en su propia
+    // rejilla.
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    const piramide = v.matriz.peldanosUbicados.find((u) => u.id === 3567)!;
+    expect(piramide.casilla?.col).toBe(3);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    // Dos casillas suyas: el `7x200` de la base y el `6x300` de la columna 3.
+    // Se cuenta DENTRO de la tabla: la leyenda también lleva la etiqueta.
+    await waitFor(() => expect(screen.getByText("6x300Z4")).toBeTruthy());
+    const tabla = within(screen.getByRole("table"));
+    expect(tabla.getAllByText("tu entreno")).toHaveLength(2);
+    const casilla = screen.getByText("6x300Z4").closest("div")!;
+    expect(casilla.textContent).toContain("tu entreno");
+  });
+
+  it("ENLAZA cada casilla suya con su peldaño de la escalera", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    // `#peldano-N` es el ancla que ya pinta `block-ladder-view.tsx`, que en la
+    // pantalla del bloque está justo encima de esta tabla.
+    const enlace = screen.getByRole("link", { name: "#1" });
+    expect(enlace.getAttribute("href")).toBe("#peldano-1");
+    expect(enlace.getAttribute("title")).toContain("3x200Z4");
+    expect(screen.getByRole("link", { name: "#3" }).getAttribute("href")).toBe("#peldano-3");
+  });
+
+  it("sin índice NO inventa un ancla: enseña el número del entreno", async () => {
+    // Un `variation_index` deducido de la posición apuntaría al peldaño
+    // equivocado sin decirlo. Mejor sin enlace que con un enlace mentiroso.
+    const sinIndice = CELDA_Z4.map((p) => ({ ...p, indice: undefined }));
+    proponerMatrizCelda.mockResolvedValue({
+      ok: true,
+      data: {
+        ...vista(0),
+        matriz: construirMatrizCelda({
+          disciplina: "natacion",
+          zona: "Z4",
+          nivel: 5,
+          semilla: sinIndice[0]!,
+          peldanos: sinIndice,
+        }),
+      },
+    });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getAllByText("tu entreno").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("link", { name: "#1" })).toBeNull();
+    expect(screen.getByText("nº 3575")).toBeTruthy();
+    // Y la leyenda no promete un enlace que no está.
+    expect(screen.getByText(/es un entreno que escribiste de verdad/).textContent).toContain(
+      "el número del entreno",
+    );
+  });
+
+  it("los entrenos suyos que NO caben se VEN, con su motivo, fuera de los avisos", async () => {
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    expect(v.matriz.contencion.sinCasilla).toEqual([3578]);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("1 de tus 3 entrenos de esta celda no caben en ninguna casilla"),
+      ).toBeTruthy(),
+    );
+    // El motivo, entero y a la vista. Sale DOS veces a propósito: aquí, junto a
+    // la tabla, y otra en la lista de avisos plegada. Lo que se comprueba es que
+    // al menos una NO está dentro del `<details>` — si solo estuviera ahí,
+    // habría que descubrirlo abriendo un desplegable.
+    const motivos = screen.getAllByText(/tiene su forma en la rejilla pero no su dosis/);
+    expect(motivos.length).toBeGreaterThan(0);
+    expect(motivos.some((n) => n.closest("details") === null)).toBe(true);
+    expect(screen.getByText(/no es un fallo de tus entrenos/i)).toBeTruthy();
+  });
+
+  it("cuando caben TODOS no aparece ese bloque — la condición puede ser falsa", async () => {
+    // Su `16x1'` solo, que por fuerza cabe en la rejilla que nace de él.
+    const solo = [CELDA_BICI[0]!];
+    const matriz = construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: solo[0]!,
+      peldanos: solo,
+    });
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.sinCasilla).toEqual([]);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: { ...vistaBici(), matriz } });
+    render(<CellMatrixPanel workoutId={1261} />);
+
+    await waitFor(() => expect(screen.getByText("16x1'Z4")).toBeTruthy());
+    expect(screen.queryByText(/no caben en ninguna casilla/)).toBeNull();
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* SU CELDA DE PUERTO (block 21) — cinco formas a dos dosis                  */
+  /* ------------------------------------------------------------------------ */
+
+  it("block 21: marca sus DOS grupos de peldaños, en columnas distintas", async () => {
+    const v = vistaPuerto();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    // Dos casillas suyas: la de 48' (sus `6x8'` y `4x12'`) y la de 59' (los
+    // cinco de una hora). Ninguna de las dos se podía marcar antes.
+    await waitFor(() => expect(screen.getByText("2 entrenos tuyos")).toBeTruthy());
+    expect(screen.getByText("5 entrenos tuyos")).toBeTruthy();
+    // Y los tres que caen entre columnas se ven, con su cifra.
     expect(
-      screen.getByText("techo del nivel").closest("li")?.getAttribute("title"),
-    ).toContain("nadie ha buscado");
+      screen.getByText("3 de tus 10 entrenos de esta celda no caben en ninguna casilla"),
+    ).toBeTruthy();
+  });
+
+  it("block 21: TODO en minutos — ni una cifra en segundos crudos", async () => {
+    // «2880 s» no es su idioma: son 48'. Cabeceras y casillas, las dos.
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    // `48'` sale dos veces: en la cabecera de la columna y en el total de su
+    // casilla. Las dos tienen que estar en minutos, que es de lo que va esto.
+    await waitFor(() => expect(screen.getAllByText("48'").length).toBeGreaterThan(0));
+    expect(screen.getAllByText("53'").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("59'").length).toBeGreaterThan(0);
+    expect(screen.getByText("6x8'Z4")).toBeTruthy();
+    expect(screen.getByText("1x48'Z4")).toBeTruthy();
+    expect(screen.queryByText("2880 s")).toBeNull();
+    expect(screen.queryByText(/3540 s/)).toBeNull();
+    expect(screen.queryByText("6x480Z4")).toBeNull();
   });
 
   /* ------------------------------------------------------------------------ */
@@ -219,8 +410,9 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaBici() });
     render(<CellMatrixPanel workoutId={1261} />);
 
-    // Las columnas van en segundos, que es la unidad de la celda…
-    await waitFor(() => expect(screen.getAllByText("960 s").length).toBeGreaterThan(0));
+    // Las columnas también van en su notación: 960 s son 16'.
+    await waitFor(() => expect(screen.getAllByText("16'").length).toBeGreaterThan(0));
+    expect(screen.queryByText("960 s")).toBeNull();
     // …y las casillas en la notación del entrenador: `16x1'`, no `16x60`.
     expect(screen.getByText("16x1'Z4")).toBeTruthy();
     expect(screen.getByText("8x2'Z4")).toBeTruthy();
@@ -242,17 +434,90 @@ describe("CellMatrixPanel", () => {
     render(<CellMatrixPanel workoutId={3578} />);
 
     await waitFor(() =>
-      expect(screen.getByText("La rejilla no contiene su propio entreno")).toBeTruthy(),
+      expect(screen.getByText("La rejilla no contiene tu propio entreno")).toBeTruthy(),
     );
-    expect(screen.queryByText("es su entreno")).toBeNull();
   });
+
+  /* ------------------------------------------------------------------------ */
+  /* LA LEYENDA — «añade qué significa cada cosa» (él, 2026-08-17)             */
+  /* ------------------------------------------------------------------------ */
+
+  it("explica qué es cada cosa SIN pasar el ratón por encima", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("cada fila")).toBeTruthy());
+    expect(screen.getByText("cada columna")).toBeTruthy();
+    // Fila y columna, en su idioma.
+    expect(screen.getByText(/todas las casillas de una fila llevan el mismo volumen/)).toBeTruthy();
+    expect(screen.getByText(/un escalón de volumen/)).toBeTruthy();
+    // Qué es «tu entreno».
+    const tuyo = screen.getByText(/es un entreno que escribiste de verdad/);
+    expect(tuyo).toBeTruthy();
+    // Con índices hay enlace, y la leyenda lo dice. Sin ellos NO lo promete.
+    expect(tuyo.textContent).toContain("almohadilla");
+    // Qué es la desviación, y qué es «no cabe».
+    expect(screen.getByText(/no cuadra exactamente con el de su columna/)).toBeTruthy();
+    expect(screen.getByText(/no hay manera de repartir el volumen de esa columna/)).toBeTruthy();
+  });
+
+  it("la leyenda de «repetición nueva» dice las repeticiones que él usa, y NO regaña", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    // La marca de la casilla va corta; la explicación entera vive en la leyenda,
+    // visible en la misma pantalla y sin pasar el ratón.
+    await waitFor(() => expect(screen.getAllByText("✎ repetición nueva").length).toBeGreaterThan(0));
+    const texto = screen.getByText(/no está entre las que usas en esta celda/);
+    // Enumera SU vocabulario (aquí escribe 50, 100, 200, 300 y 400).
+    expect(texto.textContent).toContain("aquí usas 50, 100, 200, 300, 400");
+    // Y deja claro que es el objetivo, no un reproche. Esto es doctrina suya
+    // explícita y ya se ha incumplido tres veces.
+    expect(texto.textContent).toContain("Es una forma NUEVA");
+    expect(texto.textContent).toContain("no es un reproche ni un error");
+  });
+
+  it("la leyenda solo explica lo que hay: sin tope de nivel, no habla de él", async () => {
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    expect(v.matriz.pasos.some((p) => p.topeDeNivel)).toBe(false);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("cada fila")).toBeTruthy());
+    expect(screen.queryByText(/lo que toca es subir de nivel/)).toBeNull();
+  });
+
+  it("y cuando el eje SÍ se para en el techo, la leyenda lo explica", async () => {
+    const conTecho = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z4",
+      nivel: 5,
+      semilla: CELDA_Z4[0]!,
+      peldanos: CELDA_Z4,
+      columnas: 3,
+      // Medido: el techo del N5 es el volumen de esta misma celda en N6.
+      techoVolumen: { valor: 1700, procedencia: "test: volumen en zona de la celda en N6" },
+    });
+    if (!conTecho.medible) throw new Error("debería ser medible");
+    expect(conTecho.pasos.some((p) => p.topeDeNivel)).toBe(true);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: { ...vista(0), matriz: conTecho } });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getAllByText("tope del nivel").length).toBeGreaterThan(0));
+    expect(screen.getByText(/lo que toca es subir de nivel/)).toBeTruthy();
+  });
+
+  /* ------------------------------------------------------------------------ */
 
   it("enseña cada parámetro con su procedencia, no un número pelado", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("pieza mín.")).toBeTruthy());
-    const item = screen.getByText("pieza mín.").closest("li");
+    await waitFor(() => expect(screen.getByText("repetición mín.")).toBeTruthy());
+    const item = screen.getByText("repetición mín.").closest("li");
     expect(item?.getAttribute("title")).toContain("medido");
     expect(screen.getByText("escalón").closest("li")?.getAttribute("title")).toContain("N5");
   });
@@ -273,15 +538,15 @@ describe("CellMatrixPanel", () => {
       ok: true,
       data: {
         ...vista(0),
-        matriz: { medible: false as const, motivo: "No se puede medir el vocabulario de piezas." },
+        matriz: { medible: false as const, motivo: "No se puede medir el vocabulario." },
       },
     });
     render(<CellMatrixPanel workoutId={1} />);
 
     await waitFor(() =>
-      expect(screen.getByText("Esta celda no se puede poner en matriz todavía")).toBeTruthy(),
+      expect(screen.getByText("Esta celda no se puede poner en rejilla todavía")).toBeTruthy(),
     );
-    expect(screen.getByText(/vocabulario de piezas/)).toBeTruthy();
+    expect(screen.getByText(/vocabulario/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
