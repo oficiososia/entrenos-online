@@ -141,17 +141,16 @@ describe("CellMatrixPanel", () => {
 
     // Las tres columnas de volumen, con su incremento REAL. «1400 m» sale dos
     // veces a propósito: es el volumen de la semilla y el de la columna base.
-    // La tercera columna es 1750, NO 1800, desde que elegir y pintar usan la
-    // MISMA tolerancia (2026-08-15): con la banda de ±3% el 1750 deja de estar
-    // ciego a sus formas y gana porque 1600→1750 (+9,4%) es más fiel al +10%
-    // nominal que 1600→1800 (+12,5%).
+    // Desde que el eje se ancla en SUS dosis (2026-08-16) la tercera es 1800:
+    // no la elige el escalón, la elige que él entrena ahí.
     await waitFor(() => expect(screen.getAllByText("1400 m").length).toBe(2));
     expect(screen.getByText("1600 m")).toBeTruthy();
-    expect(screen.getByText("1750 m")).toBeTruthy();
+    expect(screen.getByText("1800 m")).toBeTruthy();
     expect(screen.getByText("base")).toBeTruthy();
-    // El eje pidió +10% y da +14,3% y +9,4%: se enseñan LOS DOS, no solo el bonito.
+    // El escalón real de cada columna se enseña aunque no cuadre con el pedido:
+    // es lo que separa «el parámetro se aplicó» de «el parámetro se cumplió».
     expect(screen.getByText(/\+14,3%.*pedía \+10,0%/)).toBeTruthy();
-    expect(screen.getByText(/\+9,4%.*pedía \+10,0%/)).toBeTruthy();
+    expect(screen.getByText(/\+12,5%.*pedía \+10,0%/)).toBeTruthy();
 
     // Las casillas, con su forma.
     expect(screen.getByText("7x200Z4")).toBeTruthy();
@@ -288,10 +287,10 @@ describe("CellMatrixPanel", () => {
     await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
     // `#peldano-N` es el ancla que ya pinta `block-ladder-view.tsx`, que en la
     // pantalla del bloque está justo encima de esta tabla.
-    const enlace = screen.getByRole("link", { name: "#1" });
+    const enlace = screen.getByRole("link", { name: "peldaño 1" });
     expect(enlace.getAttribute("href")).toBe("#peldano-1");
     expect(enlace.getAttribute("title")).toContain("3x200Z4");
-    expect(screen.getByRole("link", { name: "#3" }).getAttribute("href")).toBe("#peldano-3");
+    expect(screen.getByRole("link", { name: "peldaño 3" }).getAttribute("href")).toBe("#peldano-3");
   });
 
   it("sin índice NO inventa un ancla: enseña el número del entreno", async () => {
@@ -314,8 +313,8 @@ describe("CellMatrixPanel", () => {
     render(<CellMatrixPanel workoutId={3575} />);
 
     await waitFor(() => expect(screen.getAllByText("tu entreno").length).toBeGreaterThan(0));
-    expect(screen.queryByRole("link", { name: "#1" })).toBeNull();
-    expect(screen.getByText("nº 3575")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "peldaño 1" })).toBeNull();
+    expect(screen.getByText("entreno 3575 (sin nº de peldaño)")).toBeTruthy();
     // Y la leyenda no promete un enlace que no está.
     expect(screen.getByText(/es un entreno que escribiste de verdad/).textContent).toContain(
       "el número del entreno",
@@ -375,14 +374,14 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={1262} />);
 
-    // Dos casillas suyas: la de 48' (sus `6x8'` y `4x12'`) y la de 59' (los
-    // cinco de una hora). Ninguna de las dos se podía marcar antes.
+    // TRES casillas suyas desde que el eje se ancla en sus dosis: la de 48'
+    // (`6x8'` y `4x12'`), la de 50' (los tres que antes no cabían) y la de 60'
+    // (los cinco de una hora). Ninguna de las tres se podía marcar antes.
     await waitFor(() => expect(screen.getByText("2 entrenos tuyos")).toBeTruthy());
+    expect(screen.getByText("3 entrenos tuyos")).toBeTruthy();
     expect(screen.getByText("5 entrenos tuyos")).toBeTruthy();
-    // Y los tres que caen entre columnas se ven, con su cifra.
-    expect(
-      screen.getByText("3 de tus 10 entrenos de esta celda no caben en ninguna casilla"),
-    ).toBeTruthy();
+    // Y ya no hay ninguno fuera: el aviso de «no caben» desaparece.
+    expect(screen.queryByText(/no caben en ninguna casilla/)).toBeNull();
   });
 
   it("block 21: TODO en minutos — ni una cifra en segundos crudos", async () => {
@@ -393,8 +392,8 @@ describe("CellMatrixPanel", () => {
     // `48'` sale dos veces: en la cabecera de la columna y en el total de su
     // casilla. Las dos tienen que estar en minutos, que es de lo que va esto.
     await waitFor(() => expect(screen.getAllByText("48'").length).toBeGreaterThan(0));
-    expect(screen.getAllByText("53'").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("59'").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("50'").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("60'").length).toBeGreaterThan(0);
     expect(screen.getByText("6x8'Z4")).toBeTruthy();
     expect(screen.getByText("1x48'Z4")).toBeTruthy();
     expect(screen.queryByText("2880 s")).toBeNull();

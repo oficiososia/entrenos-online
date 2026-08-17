@@ -247,7 +247,9 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
       expect(paso.real).toBeGreaterThanOrEqual(paso.ratio * 0.5 - 1e-9);
       expect(paso.real).toBeLessThanOrEqual(paso.ratio * 1.5 + 1e-9);
     }
-    expect(matriz.esqueleto.volumes).toEqual([1400, 1600, 1750]);
+    // Desde el anclaje del eje de volumen (2026-08-16) la tercera columna la
+    // fija SU dosis, no el escalón: las columnas se colocan donde él entrena.
+    expect(matriz.esqueleto.volumes).toEqual([1400, 1600, 1800]);
   });
 
   it("declara los HUECOS en vez de rellenarlos", () => {
@@ -905,8 +907,10 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
       const c = matriz.esqueleto.rows[u.casilla!.fila - 1]!.cells[u.casilla!.col - 1]!;
       expect(Math.abs(c.volume - u.volumen) / Math.max(c.volume, u.volumen)).toBeLessThanOrEqual(0.03);
     }
-    // La columna a la que van es la de 3.540 s, no la base.
-    expect(matriz.esqueleto.volumes[ubicado(1350).casilla!.col - 1]).toBe(3540);
+    // La columna a la que van es SUYA: 3.600 s exactos, no una aproximación
+    // generada por el escalón. Antes el eje daba 3.540 y ellos entraban por el
+    // margen del ±3%; ahora la columna ES su dosis.
+    expect(matriz.esqueleto.volumes[ubicado(1350).casilla!.col - 1]).toBe(3600);
   });
 
   it("y la localización vieja (solo columna base) NO los alcanzaba", () => {
@@ -916,7 +920,9 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
     const enBase = matriz.peldanosUbicados.filter((u) => u.casilla?.col === 1);
     const fuera = matriz.peldanosUbicados.filter((u) => u.casilla !== null && u.casilla.col !== 1);
     expect(enBase.length).toBe(2);
-    expect(fuera.length).toBe(5);
+    // Con el eje anclado en sus dosis son OCHO fuera de la base: los tres de
+    // ~50' (que antes no cabían en ninguna) más los cinco de 60'.
+    expect(fuera.length).toBe(8);
   });
 
   it("DOS peldaños suyos disputan la misma casilla, y se declara", () => {
@@ -939,39 +945,45 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
     expect(aviso).toContain("descanso escrito");
   });
 
-  it("los TRES que no caben dicen por qué, con la cifra", () => {
-    // 3.060 s (3x17'), 3.000 s (2x25') y 3.000 s (50') caen en los huecos entre
-    // columnas: a un 3,8% y un 4,0% de la casilla más próxima con su forma,
-    // justo por encima del ±3% de la tubería. Es información sobre el EJE DE
-    // VOLUMEN —sus dosis reales no caen en los escalones del +10%—, no un
-    // defecto de sus entrenos.
+  it("ahora CABEN los diez: el eje se coloca donde él entrena", () => {
+    // Antes del anclaje del eje de volumen (2026-08-16), `3x17'` (51'),
+    // `2x25'` (50') y `50'` caían en los HUECOS entre columnas: a un 3,8-4,0%
+    // de la más próxima cuando la rejilla admite un 3,0%. Su corrección fue
+    // literal: «me tienes que explicar por qué no caben y HACER QUE QUEPAN».
     if (!matriz.medible) throw new Error("debería ser medible");
-    expect(matriz.contencion.sinCasilla).toEqual([1280, 1290, 1300]);
-    for (const id of [1280, 1290, 1300]) {
-      const u = ubicado(id);
-      expect(u.casilla).toBeNull();
-      expect(u.codigo).toBe("volumen_fuera");
-      expect(u.motivo).toContain("no su dosis");
-      expect(u.motivo).toContain("otra columna");
-    }
-    // Y el motivo viaja en los avisos, no solo en el objeto.
-    expect(matriz.avisos.some((a) => a.includes("workout 1280"))).toBe(true);
+    expect(matriz.contencion.sinCasilla).toEqual([]);
+    expect(matriz.contencion.conCasilla).toBe(10);
+    // Y dos de las tres columnas son SUYAS, no propuestas por el escalón.
+    const anclas = matriz.pasos.filter((p) => p.esAncla);
+    expect(anclas.length).toBe(2);
+    expect(anclas.map((p) => p.volume)).toEqual([3000, 3600]);
   });
 
-  it("los motivos van en MINUTOS, no en segundos crudos", () => {
-    // «2880 s» no es su idioma: son 48'. La rejilla entera va en su notación.
-    if (!matriz.medible) throw new Error("debería ser medible");
-    const m = ubicado(1280).motivo!;
-    expect(m).toContain("51'"); // sus 3.060 s
-    expect(m).toContain("53'"); // la columna más próxima, 3.180 s
-    expect(m).not.toContain("3060");
-    expect(m).not.toContain("3180");
+  it("el que de verdad NO cabe sigue diciendo por qué, y en MINUTOS", () => {
+    // La condición tiene que poder ser FALSA: si el motivo dejara de calcularse
+    // este test pasaría en verde sin comprobar nada. Se mete un peldaño con una
+    // dosis que ninguna columna puede alcanzar (2 h contra un eje de 48'-60') y
+    // se exige que el motivo salga, y en su notación.
+    const conIntruso = construirMatrizCelda({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      nivel: 10,
+      semilla: CELDA_BICI_PUERTO[0]!,
+      peldanos: [...CELDA_BICI_PUERTO, { id: 9999, texto: "1x120’ PZ4", structure: null, indice: 11 }],
+    });
+    if (!conIntruso.medible) throw new Error("debería ser medible");
+    const intruso = conIntruso.peldanosUbicados.find((u) => u.id === 9999)!;
+    expect(intruso.casilla).toBeNull();
+    expect(intruso.motivo).toBeTruthy();
+    // Su idioma: minutos, nunca segundos crudos.
+    expect(intruso.motivo).toContain("120'");
+    expect(intruso.motivo).not.toContain("7200");
   });
 
   it("`conCasilla` es la cifra estricta, y NO coincide con las viejas", () => {
     if (!matriz.medible) throw new Error("debería ser medible");
     expect(matriz.contencion.medibles).toBe(10);
-    expect(matriz.contencion.conCasilla).toBe(7);
+    expect(matriz.contencion.conCasilla).toBe(10);
     // Las dos viejas dicen 10 de 10 y se leen como contención perfecta: `conFila`
     // porque los diez colapsan en una sola fila, y `conCasillaEnBase` porque no
     // mira el volumen. Esta divergencia está fijada a propósito — si alguna vez

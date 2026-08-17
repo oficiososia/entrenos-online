@@ -272,6 +272,49 @@ export function continuityTargetsFromAnchors(
 }
 
 /**
+ * EL EJE DE VOLUMEN, ANCLADO EN SUS DOSIS REALES.
+ *
+ * Espejo de `continuityTargetsFromAnchors` para el otro eje, y por el mismo
+ * motivo: hasta el 2026-08-16 las FILAS se anclaban en sus entrenos y las
+ * COLUMNAS se generaban solas a golpe de `+10%`, así que la rejilla podía no
+ * tener columna para dosis que él escribe de verdad. Medido en su bloque 21:
+ * el eje daba 48'/53'/59' y tres entrenos suyos —`3x17'` (51'), `2x25'` (50') y
+ * `50'`— caían en los HUECOS entre columnas, a un 3,8-4,0% de la más próxima
+ * cuando la rejilla admite un 3,0%. No cabían por construcción.
+ *
+ * Su queja fue exactamente ésa: *«me tienes que explicar por qué no caben y
+ * HACER QUE QUEPAN»*. Explicarlo mejor no era la respuesta.
+ *
+ * ── Dos anclas que caen dentro de la misma tolerancia son UNA columna ────────
+ * Sus 50' y 51' distan un 2,0%, por debajo del ±3% con el que se pinta una
+ * casilla: dos columnas ahí serían la misma columna dos veces. Se quedan
+ * fundidas en la primera, y por eso esto NO multiplica el ancho de la rejilla.
+ *
+ * ── Lo que este anclaje NO hace ─────────────────────────────────────────────
+ * No sustituye al escalón: el relleno por `+10%` sigue existiendo para las
+ * dosis que él no ha escrito, que es de donde sale la variedad. Y no reordena
+ * nada: el eje sale ordenado de menos a más, como se recorre.
+ */
+export function volumeTargetsFromAnchors(
+  anclas: readonly number[],
+  relleno: readonly number[] = [],
+  tolerancia: number = VOLUME_TOLERANCE,
+): Array<{ volume: number; origen: "ancla" | "relleno" }> {
+  const out: Array<{ volume: number; origen: "ancla" | "relleno" }> = [];
+  // «Cabe» = no hay ya una columna a menos de la tolerancia con la que se
+  // pinta la casilla. Misma vara que el resto de la tubería, no una propia.
+  const cabe = (v: number) => !out.some((t) => Math.abs(t.volume - v) / t.volume <= tolerancia);
+
+  for (const v of [...anclas].filter((x) => x > 0).sort((a, b) => a - b)) {
+    if (cabe(v)) out.push({ volume: v, origen: "ancla" });
+  }
+  for (const v of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
+    if (cabe(v)) out.push({ volume: v, origen: "relleno" });
+  }
+  return out.sort((a, b) => a.volume - b.volume);
+}
+
+/**
  * Formas válidas para un volumen: toda partición en repeticiones iguales cuya
  * pieza sea múltiplo de `quantum`, llegue a `minPiece` y no pase de `maxReps`.
  * Devuelta de más fraccionada a más continua.
@@ -818,6 +861,12 @@ export interface StepVolume {
    */
   ratio: number;
   /**
+   * `true` si esta columna existe porque él escribe esa dosis, no porque la
+   * propusiera el escalón. Distinguirlo importa: una columna anclada en un
+   * entreno suyo no se puede mover para cuadrar la aritmética.
+   */
+  esAncla?: boolean;
+  /**
    * Lo que hay que decir de esta columna. Tres cosas distintas caben aquí: que
    * el escalón configurado se sale de la horquilla con evidencia
    * (`avisoDeEscalon`), que el volumen elegido no ha podido dar lo que se pedía
@@ -940,6 +989,14 @@ export function volumeSteps(
      * repo ya ha pagado con el piso de descanso (300/400) y la lectura de zona.
      */
     volumeTolerance?: number;
+    /**
+     * SUS DOSIS REALES en esta celda. Cuando una cae dentro de la banda del
+     * escalón, GANA como volumen de esa columna aunque otro alinee alguna fila
+     * más: una columna que contiene un entreno suyo vale más que una columna
+     * teóricamente mejor donde él no tiene nada. Es el mismo criterio que ya
+     * rige las filas (`continuityTargetsFromAnchors`), aplicado al otro eje.
+     */
+    anclas?: readonly number[];
   } = {},
 ): StepVolume[] {
   const minPiece = opts.minPiece ?? quantum;
@@ -1067,5 +1124,77 @@ export function volumeSteps(
     });
     acumulado = mejor;
   }
-  return out;
+
+  // ── SUS DOSIS MANDAN SOBRE EL EJE GENERADO ────────────────────────────────
+  //
+  // Hasta aquí el eje es el del escalón, sin mirar lo que él escribe. Anclarlo
+  // COLUMNA A COLUMNA (el primer intento, 2026-08-16) sale mal y está medido:
+  // al fijar su 51' en la segunda columna, la tercera arrancaba desde ahí y se
+  // quedaba en 56', de modo que sus cinco entrenos de 60' dejaban de caber.
+  // Se ganaban tres y se perdían cinco. El anclaje tiene que decidirse sobre el
+  // EJE ENTERO, no paso a paso.
+  //
+  // Así que las columnas se recomponen: primero SUS dosis (fundidas entre sí
+  // por la misma tolerancia con la que se pinta una casilla, porque dos dosis
+  // que distan menos que eso serían la misma columna dos veces), y después las
+  // generadas por el escalón rellenan lo que quede libre. Si sobran, se van
+  // primero las generadas: una columna donde él tiene un entreno vale más que
+  // una que solo propone el escalón.
+  const anclas = (opts.anclas ?? []).filter((v) => v > base + base * tolerance);
+  if (anclas.length === 0) return out;
+
+  const cuantizar = (v: number) => Math.round(v / quantum) * quantum;
+  const generadas = out.slice(1).map((c) => c.volume);
+  const cabenTodas = volumeTargetsFromAnchors(
+    anclas.map(cuantizar),
+    generadas,
+    tolerance,
+  ).filter((t) => (techo === null ? true : t.volume <= techo.q));
+
+  // El ancho no crece: el eje sigue teniendo las columnas que se pidieron. Lo
+  // que cambia es CUÁLES.
+  const elegidas = cabenTodas
+    .slice()
+    .sort((a, b) => (a.origen === b.origen ? a.volume - b.volume : a.origen === "ancla" ? -1 : 1))
+    .slice(0, columnas)
+    .sort((a, b) => a.volume - b.volume);
+
+  const recompuesto: StepVolume[] = [out[0]!];
+  let anterior = base;
+  for (const t of elegidas) {
+    const formas = validShapes(t.volume, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
+    const previas = validShapes(anterior, quantum, minPiece, maxReps, opts.maxPiece, tolerance).map(
+      (f) => f.continuity,
+    );
+    const real = t.volume / anterior - 1;
+    const avisos = deHorquilla ? [deHorquilla] : [];
+    if (t.origen !== "ancla" && Math.abs(real - ratio) > STEP_TOLERANCE) {
+      avisos.push(
+        `columna ${t.volume}: se pidió +${(ratio * 100).toFixed(1)}% y el eje da +${(real * 100).toFixed(1)}%. ` +
+          `Manda que el eje contenga tus dosis reales: las columnas se colocan donde tú entrenas.`,
+      );
+    }
+    recompuesto.push({
+      volume: t.volume,
+      nominal: ratio,
+      real,
+      shapes: formas.length,
+      aligned: previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length,
+      levelN: eje.levelN,
+      ratio,
+      esAncla: t.origen === "ancla",
+      avisos,
+    });
+    anterior = t.volume;
+  }
+
+  // El tope de nivel se conserva si el eje recompuesto llega hasta él.
+  const ultimaVieja = out[out.length - 1]!;
+  const ultimaNueva = recompuesto[recompuesto.length - 1]!;
+  if (ultimaVieja.topeDeNivel && ultimaNueva.volume >= ultimaVieja.volume) {
+    ultimaNueva.topeDeNivel = true;
+    ultimaNueva.avisos = [...ultimaNueva.avisos, ...ultimaVieja.avisos.filter((a) => a.includes(AVISO_TECHO_NIVEL))];
+  }
+
+  return recompuesto;
 }

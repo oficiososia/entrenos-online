@@ -489,7 +489,7 @@ function Casilla({
                 title={t.texto}
                 className="text-[10px] leading-snug text-emerald-700 underline underline-offset-2 hover:text-emerald-800 dark:text-emerald-400"
               >
-                #{t.indice}
+                peldaño {t.indice}
               </a>
             ) : (
               <span
@@ -497,7 +497,7 @@ function Casilla({
                 title={t.texto}
                 className="text-[10px] leading-snug text-muted-foreground"
               >
-                nº {t.id}
+                entreno {t.id} (sin nº de peldaño)
               </span>
             ),
           )}

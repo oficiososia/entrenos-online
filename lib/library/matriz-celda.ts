@@ -936,6 +936,14 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       // la rejilla se pintaba con ±3%: el eje se optimizaba contra una rejilla
       // que no es la que se ve. Una tubería, una tolerancia.
       volumeTolerance: VOLUME_TOLERANCE,
+      // SUS DOSIS, COMO ANCLAS DEL EJE. Las filas llevaban ancladas desde el
+      // 2026-08-16 y las columnas no, así que la rejilla podía no tener columna
+      // para una dosis que él escribe: en el bloque 21, sus 50' y 51' caían
+      // entre las columnas de 48' y 53' y tres entrenos suyos no cabían. Se
+      // pasan TODAS las que se han podido medir; `volumeSteps` solo usa la que
+      // cae dentro de la banda del escalón, así que esto no puede torcer el eje
+      // más allá de lo que el propio escalón ya permitía.
+      anclas: medidos.map((m) => m.volumen).filter((v) => v > 0),
     },
   );
 
