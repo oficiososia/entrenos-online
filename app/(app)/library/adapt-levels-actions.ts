@@ -148,7 +148,7 @@ async function loadBlockCoord(
   const { data: blockRaw } = await supabase
     .from("workout_blocks")
     .select(
-      "id, discipline_id, zone_id, objective_id, notes, disciplines(code, name), zones(code)",
+      "id, name, discipline_id, zone_id, objective_id, notes, disciplines(code, name), zones(code)",
     )
     .eq("id", blockId)
     .maybeSingle();
@@ -157,6 +157,7 @@ async function loadBlockCoord(
   // se castea la fila completa (mismo patrón que blocks/[blockId]/page.tsx).
   const block = blockRaw as unknown as {
     id: number;
+    name: string | null;
     discipline_id: number | null;
     zone_id: number | null;
     objective_id: number | null;
@@ -185,7 +186,11 @@ async function loadBlockCoord(
     discipline_code: disc?.code ?? "",
     discipline_label: disc?.name ?? disc?.code ?? "",
     zone_code: zone?.code ?? "",
-    block_name: extractDisplayName(block.notes, `Bloque #${block.id}`),
+    // Con `name`: es el mismo cómputo que la ficha y la migaja de pan. Sin
+    // él, el diálogo de adaptar a niveles llamaba al bloque por la primera
+    // línea de sus notas mientras la pantalla de detrás lo llamaba por su
+    // nombre — dos nombres para el mismo bloque en la misma pantalla.
+    block_name: extractDisplayName(block.notes, `Bloque #${block.id}`, block.name),
   };
 }
 

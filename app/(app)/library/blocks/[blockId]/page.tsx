@@ -46,7 +46,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, Ruler, Sparkles } from "lucide-react";
+import { ArrowLeft, Clock, Ruler } from "lucide-react";
 import { connection } from "next/server";
 
 import { requireUser } from "@/lib/auth";
@@ -60,6 +60,7 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { extractDisplayName } from "@/lib/library/display-name";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
@@ -77,7 +78,6 @@ import {
 } from "@/lib/library/warmup-cooldown-resolver";
 import { valorarPiezas, type PiezaCandidata } from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
-import { BlockDetailProgressionPane } from "@/components/library/block-detail-progression-pane";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import { BlockVersionsPanel } from "@/components/library/block-versions-panel";
 import { FamilyScalingRuleTrigger } from "@/components/library/family-scaling-rule-trigger";
@@ -93,6 +93,7 @@ import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
+import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
@@ -166,6 +167,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     .select(
       [
         "id",
+        "name",
         "owner_user_id",
         "discipline_id",
         "zone_id",
@@ -221,6 +223,10 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   const b = block as unknown as {
     id: number;
+    /** Nombre propio del bloque. EXISTE desde `20260619120000` y esta pantalla
+     *  no lo leía: pintaba siempre la primera línea de `notes`, así que una
+     *  nota técnica de migración salía de titular a tamaño de portada. */
+    name: string | null;
     owner_user_id: string | null;
     notes: string | null;
     structure: unknown;
@@ -248,7 +254,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const level = pick(b.athlete_levels);
   const objective = pick(b.objectives);
 
-  const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`);
+  // El NOMBRE manda; las notas son el respaldo (bloques viejos sin nombre).
+  const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`, b.name);
+  // ¿El titular sale de las notas por no haber nombre? Entonces NO es un
+  // título: es la primera línea de un texto que se escribió para otra cosa. Se
+  // recorta y se dice, en vez de dejar media pantalla de nota técnica.
+  const tituloEsRespaldo = !(b.name && b.name.trim().length > 0);
   const isCanonical = b.owner_user_id === null;
 
   // Ids del calentamiento/vuelta a la calma POR DEFECTO de este bloque (si los
@@ -259,7 +270,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   // 2. Variations count + ALL workouts (ladder) + tags + warmup/cooldown catalog. Run in parallel.
   const [
-    variationsRes,
     workoutsRes,
     tagsRes,
     warmupRes,
@@ -268,10 +278,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     cooldownPieceRes,
     candidateSegmentsRes,
   ] = await Promise.all([
-    supabase
-      .from("workout_variations")
-      .select("id", { count: "exact", head: true })
-      .eq("block_id", blockId),
     // La escalera del block = su ESPINA (variation_index 1..10). Las
     // alternativas colgadas (variation_index NULL, migración 20260804193000)
     // no son peldaños: viven en el popover de su celda en la hoja del
@@ -355,13 +361,10 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       [cooldownPieceRes.error, "las series de la vuelta a la calma asociada"],
       [candidateSegmentsRes.error, "los tamaños de las piezas candidatas (el orden del selector será por nombre)"],
       [tagsRes.error, "las etiquetas del bloque"],
-      [variationsRes.error, "el recuento de variaciones"],
     ] as const
   )
     .filter(([err]) => err != null)
     .map(([err, que]) => `No se ha podido leer ${que}: ${err!.message}`);
-
-  const variationsCount = variationsRes.count ?? 0;
 
   // §2.1 — calentamiento/vuelta a la calma por defecto, resueltos a texto
   // pegable (dual laps+description). `pieceToTrainingPeaks` trata el shape
@@ -633,8 +636,10 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     }
   }
 
-  // Coerce progression_rules → typed.
-  const rules = (b.progression_rules as ProgressionRules | null) ?? null;
+  // Se conservan SOLO estas dos de la vieja progresión: no pintan nada, se usan
+  // para saber si la regla de escalado de la familia está pendiente de revisar
+  // (`familyPendingReview`, más abajo). `progression_rules` en sí ya no se lee
+  // en esta pantalla desde la limpieza del 2026-08-16.
   const source = asProposalSource(b.progression_proposal_source);
   const acceptedAt = b.progression_rules_accepted_at;
 
@@ -826,28 +831,13 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     });
   }
 
-  // PROGRESIÓN SEMANAL DENTRO DEL NIVEL (demoted, kept working). Distinto del
-  // escalado ENTRE niveles (la pestaña "Escalado") y de la escalera de peldaños
-  // (la tabla de la izquierda), que son ejes independientes.
-  if (!isCanonical) {
-    panes.push({
-      value: "progresion",
-      label: "Progresión",
-      content: (
-        <>
-          <PaneTitle hint="Cómo crece el objetivo semana a semana quedándote en este mismo nivel (mesociclo con descarga incluida). Es distinto del escalado ENTRE niveles (N1→N10, la pestaña «Escalado») — ese paso no se edita desde aquí.">
-            Progresión semanal dentro del nivel
-          </PaneTitle>
-          <BlockDetailProgressionPane
-            blockId={blockId}
-            initialRules={rules}
-            source={source}
-            acceptedAt={acceptedAt}
-          />
-        </>
-      ),
-    });
-  }
+  // La pestaña «Progresión semanal» se retiró el 2026-08-16 en su limpieza de
+  // interfaz. No es una decisión de estilo: `docs/bloque-motor-progresion-diseno.md`
+  // ya la listaba como código muerto («progression_rules + resolveBlockFor +
+  // block-detail-progression-pane → se deprecia»), y convivía con «Escalado»
+  // diciendo dos cosas parecidas — la pantalla necesitaba dos párrafos de ayuda
+  // solo para explicar que no eran lo mismo. Cuando hace falta un ensayo para
+  // distinguir dos controles, sobra uno.
 
   // VERSIONES (linaje: origen + derivado-de). `BlockVersionsPanel` ya se omite
   // solo en piezas de catálogo puro; aquí replicamos el gate para no dejar una
@@ -956,30 +946,18 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     ),
   });
 
-  // DATOS: lo que antes eran las secciones "Variaciones cacheadas" y "Tags" —
-  // consulta pura, sin acción, así que no merecían ancho de pantalla propio.
+  // ETIQUETAS. Aquí vivía además el contador de «variaciones cacheadas», que
+  // se retiró el 2026-08-16: contaba filas de `workout_variations`, una tabla
+  // catalogada como HUÉRFANA en su doc de diseño («se escribe, nunca se lee»),
+  // y encima aconsejaba al entrenador regenerar esa caché. Un consejo para
+  // alimentar algo que nadie consulta.
   panes.push({
     value: "datos",
-    label: "Datos",
+    label: "Etiquetas",
     content: (
       <>
-        <PaneTitle>Variaciones cacheadas</PaneTitle>
-        <p className="text-sm text-foreground">
-          <span className="font-mono tabular-nums">
-            {variationsCount.toLocaleString("es-ES")}
-          </span>{" "}
-          {variationsCount === 1 ? "variación" : "variaciones"} en{" "}
-          <code className="font-mono text-xs">workout_variations</code>.
-        </p>
-        {variationsCount === 0 && rules !== null && acceptedAt !== null ? (
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Hay reglas aceptadas pero ninguna variación cacheada. Vuelve a
-            aceptarlas para regenerar la caché.
-          </p>
-        ) : null}
-
-        <div className="mt-4">
-          <PaneTitle>Tags</PaneTitle>
+        <div>
+          <PaneTitle>Etiquetas</PaneTitle>
           {tags.length === 0 ? (
             <p className="text-sm italic text-muted-foreground">Sin tags.</p>
           ) : (
@@ -1024,33 +1002,34 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         {/* ── CABECERA (a lo ancho) ──────────────────────────────────────── */}
         <header className="mb-5 flex flex-col gap-2 border-b pb-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            {/* Un titular es UNA línea. Cuando el nombre sale del respaldo (la
+                primera línea de `notes`, que puede ser un párrafo entero de
+                nota técnica), se recorta a dos líneas y el texto completo queda
+                en el `title` y, abajo, en la nota. Sin esto, una migración
+                bien documentada se comía la pantalla entera. */}
+            <h1
+              className={cn(
+                "min-w-0 text-2xl font-semibold tracking-tight text-foreground",
+                tituloEsRespaldo && "line-clamp-2 text-lg",
+              )}
+              title={tituloEsRespaldo ? displayName : undefined}
+            >
               {displayName}
             </h1>
-            {/* Acciones sobre el entreno. "Mejorar con IA" / "Pulir con experto":
-                solo natación y solo si hay un peldaño base que variar. "Adaptar a
-                todos los niveles": para cualquier entreno PROPIO del coach (no
-                canónico); dispara la propagación anclada en el nivel del autor y
-                deja revisar los 10 niveles resultantes. */}
+            {/* UN SOLO BOTÓN DE IA (su limpieza del 2026-08-16: «nada de dos
+                botones de mejorar con IA y pulir experto, ¿qué diferencia hay
+                entre esos dos?»).
+                Se queda «Pulir con experto» porque es el que CIERRA el trabajo:
+                revisa el peldaño con el rubric del juez, propone y aplica al
+                aceptar. «Mejorar con IA» solo abría el copiloto con el entreno
+                en el contexto — eso sigue existiendo desde el propio copiloto,
+                no hace falta un botón gemelo en la cabecera.
+                Los dos operaban SIEMPRE sobre el peldaño 1 sin decirlo; ahora
+                se dice en el propio botón. */}
             {(disc?.code === "natacion" && firstWorkout) || !isCanonical ? (
               <div className="flex flex-wrap items-center gap-2">
                 {disc?.code === "natacion" && firstWorkout ? (
                   <>
-                    <Button
-                      size="sm"
-                      render={
-                        <Link
-                          href={`/library/blocks/${blockId}?improve=${firstWorkout.id}`}
-                        />
-                      }
-                    >
-                      <Sparkles className="size-4" aria-hidden="true" />
-                      Mejorar con IA
-                    </Button>
-                    {/* "Pulir con experto" (docs/specs/entrenador-experto-pulido):
-                        revisión con el rubric del juez + propuesta (Modo B, no pisa
-                        nada hasta Aceptar). Mismo gate que "Mejorar con IA": solo
-                        natación y solo con un peldaño base que revisar. */}
                     <ExpertReviewButton workoutId={firstWorkout.id} />
                   </>
                 ) : null}
@@ -1145,12 +1124,51 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               warmupPiece={warmupPiece}
               cooldownPiece={cooldownPiece}
             />
+
+            {/* LA REJILLA, A LO ANCHO Y DEBAJO DE LA ESCALERA.
+                Estuvo un rato dentro de una pestaña del panel de la derecha y
+                él lo cortó en seco: «estás metiendo cosas dentro de cosas… todo
+                lo de la derecha es mucho más difícil de lo que es: una tabla
+                con filas y columnas con los entrenos y listo». Es una TABLA de
+                entrenos, igual que la escalera, así que vive donde la escalera:
+                en la columna principal, sin caja que la envuelva. */}
+            {firstWorkout ? (
+              <section className="mt-6 min-w-0">
+                <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Rejilla de la celda
+                </h2>
+                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+                  Filas = hacia el esfuerzo más continuo, con el mismo volumen. Columnas =
+                  escalones de volumen. Es la rejilla de la CELDA entera, la misma para los 10
+                  niveles.
+                </p>
+                <CellMatrixPanel workoutId={firstWorkout.id} />
+              </section>
+            ) : null}
           </section>
 
           {/* DERECHA — todo lo que se consulta, no se compara. */}
           <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100svh-var(--header-height,56px)-9rem)] lg:overflow-y-auto lg:overscroll-contain">
             <Tabs defaultValue={defaultPane} className="w-full">
-              <TabsList variant="line" className="h-auto flex-wrap">
+              {/* DOS FILAS QUE NO SE PISAN. Con seis pestañas ya no caben en
+                  una: la lista se partía y la segunda fila se montaba encima
+                  del contenido (visto en pantalla al añadir «Rejilla»). La
+                  causa es que la lista trae altura fija de UNA fila y sus
+                  triggers son `h-[calc(100%-1px)]` y `flex-1`: al envolverse,
+                  cada uno seguía midiendo la altura entera y estirándose.
+                  Se libera la altura, se fija la del trigger y se separa la
+                  segunda fila. No se usa scroll horizontal a propósito: una
+                  pestaña que hay que descubrir arrastrando es una pestaña que
+                  no existe. */}
+              <TabsList
+                variant="line"
+                /* `group-data-horizontal/tabs:h-auto` y no `h-auto` a secas: la altura
+                   fija de la lista viene de una clase con ESE mismo prefijo de
+                   variante, así que una `h-auto` sin prefijo no la sustituye —
+                   conviven y gana la del data-attribute. Ese era el motivo real
+                   de que la segunda fila siguiera montándose sobre el panel. */
+                className="group-data-horizontal/tabs:h-auto w-full flex-wrap justify-start gap-y-1.5 pb-1 [&>button]:h-7 [&>button]:flex-none"
+              >
                 {panes.map((p) => (
                   <TabsTrigger key={p.value} value={p.value} className="text-xs">
                     {p.label}
@@ -1161,7 +1179,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <TabsContent
                   key={p.value}
                   value={p.value}
-                  className="rounded-lg border bg-card/40 p-3"
+                  /* `min-w-0`: sin él, cualquier hijo con contenido ancho
+                     (el nombre largo de una pieza, una tabla) estira el panel
+                     y se sale del aside, cortando los botones de la derecha.
+                     Visto en pantalla con el calentamiento del bloque 512. */
+                  className="min-w-0 rounded-lg border bg-card/40 p-3"
                 >
                   {p.content}
                 </TabsContent>

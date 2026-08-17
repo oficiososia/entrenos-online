@@ -144,9 +144,11 @@ export function parseLibraryNav(
  * `app/(app)/library/blocks/[blockId]/layout.tsx` SIN pagar la query
  * completa de detalle (workouts + ladder + tags + calentamientos/vueltas a
  * la calma...) que hace la page. Usa el MISMO cómputo que la propia page para
- * su `<h1>` (`extractDisplayName(notes, "Bloque #<id>")`, 2 argumentos, sin
- * la columna `name` — la page tampoco la usa hoy) para que la migaja y la
- * cabecera digan siempre lo mismo.
+ * su `<h1>`, INCLUYENDO la columna `name`: hasta el 2026-08-16 ninguna de las
+ * dos la leía —existe desde `20260619120000`— y las dos pintaban la primera
+ * línea de `notes`, así que una nota técnica de migración salía de titular y
+ * de migaja de pan. Si un día divergen, vuelven a decir cosas distintas del
+ * mismo bloque.
  *
  * RLS-scoped igual que la query de detalle (owner_user_id = auth.uid() OR
  * canónico): si el bloque no existe o no es visible, devuelve `null` y el
@@ -159,7 +161,7 @@ export const fetchBlockDisplayName = cache(
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("workout_blocks")
-      .select("id, notes")
+      .select("id, name, notes")
       .eq("id", blockId)
       .maybeSingle();
     if (error) {
@@ -169,7 +171,7 @@ export const fetchBlockDisplayName = cache(
     if (!data) return null;
     return {
       id: data.id,
-      displayName: extractDisplayName(data.notes, `Bloque #${data.id}`),
+      displayName: extractDisplayName(data.notes, `Bloque #${data.id}`, data.name),
     };
   },
 );

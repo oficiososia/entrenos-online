@@ -121,17 +121,37 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
     );
   }
 
+  /**
+   * LA TABLA ES LA PANTALLA (su corrección del 2026-08-16, viéndola: «estás
+   * metiendo cosas dentro de cosas… todo lo de la derecha es mucho más difícil
+   * de lo que es: una tabla con filas y columnas con los entrenos y listo»).
+   *
+   * Antes esto era una caja con borde dentro de una pestaña dentro de un panel,
+   * y encima de la tabla iban dos bloques de contexto y una fila de parámetros
+   * — la rejilla, que es lo único que se viene a ver, quedaba la cuarta. Ahora
+   * la tabla va PRIMERA y a lo ancho, sin caja propia (quien la monta decide su
+   * marco), y todo lo demás baja detrás y se pliega.
+   */
   return (
-    <div className="space-y-3 rounded-md border bg-muted/20 p-3">
-      <Semilla matriz={matriz} nivel={coordenada.nivel} peldanos={peldanos} />
-      <Parametros matriz={matriz} />
+    <div className="space-y-3">
       <Rejilla matriz={matriz} zona={coordenada.zona} />
-      <Avisos avisos={matriz.avisos} />
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
-        Solo lectura: esta vista no escribe nada en el catálogo. Las filas van hacia el esfuerzo más
-        continuo a volumen fijo; las columnas suben la dosis. El número de filas lo dicta la
-        geometría, no la convención de 10.
-      </p>
+
+      <details className="group">
+        <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">
+          De dónde sale esta rejilla
+          {matriz.avisos.length > 0 ? ` · ${matriz.avisos.length} aviso(s)` : ""}
+        </summary>
+        <div className="mt-2 space-y-3">
+          <Semilla matriz={matriz} nivel={coordenada.nivel} peldanos={peldanos} />
+          <Parametros matriz={matriz} />
+          <Avisos avisos={matriz.avisos} />
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Solo lectura: esta vista no escribe nada en el catálogo. Las filas van hacia el esfuerzo
+            más continuo a volumen fijo; las columnas suben la dosis. El número de filas lo dicta la
+            geometría, no la convención de 10.
+          </p>
+        </div>
+      </details>
     </div>
   );
 }

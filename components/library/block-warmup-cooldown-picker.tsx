@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Flame, Loader2, Snowflake, X } from "lucide-react";
+import { Flame, Loader2, Pencil, Snowflake, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -131,6 +131,39 @@ const NONE_VALUE = "__none__";
 
 function formatScaledAmount(amount: number, measure: "meters" | "seconds"): string {
   return measure === "meters" ? formatVolume(amount) : formatDuration(amount);
+}
+
+/**
+ * EL CAMINO A EDITAR LA PIEZA (su petición del 2026-08-16: «tienen que salir
+ * editables, desde ahí poder llegar a editarlo»).
+ *
+ * El editor de series existe desde hace tiempo en `/library/piezas/[sessionId]`
+ * (`PieceSeriesEditor` + `savePieceSeries`: añadir, quitar, reordenar y
+ * renombrar), pero NINGUNA pantalla enlazaba con él: desde la ficha del bloque
+ * se veía la pieza asociada y no había forma de tocarla. Es un enlace y no un
+ * editor embebido a propósito — la pieza es COMPARTIDA por muchos bloques
+ * (`historical_uses`), y editarla desde aquí sin ver a cuántos afecta invitaría
+ * a cambiar de golpe piezas que sostienen medio catálogo. La pantalla de la
+ * pieza sí lo dice antes de guardar.
+ */
+function EditarPiezaLink({ sessionId, que }: { sessionId: string; que: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-8 shrink-0"
+      // El `aria-label` va AQUÍ y no en el <Link> de dentro: Base UI fusiona
+      // los props del botón sobre los del render, así que puesto dentro se
+      // pierde y el botón se queda sin nombre accesible.
+      aria-label={`Editar ${que}`}
+      title={`Editar ${que}: sus series, su nombre y su orden`}
+      render={
+        <Link href={`/library/piezas/${sessionId}`}>
+          <Pencil className="size-3.5" aria-hidden="true" />
+        </Link>
+      }
+    />
+  );
 }
 
 function WarmupSeriesList({
@@ -322,15 +355,17 @@ export function BlockWarmupCooldownPicker({
         ) : readOnly ? (
           <ReadOnlyField
             value={warmupOptions.find((o) => o.id === warmupId)?.name ?? null}
+            sessionId={warmupId}
+            que="el calentamiento"
           />
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Select
               value={warmupId ?? NONE_VALUE}
               onValueChange={(v) => { void handleWarmupChange(v ?? NONE_VALUE); }}
               disabled={saving !== null}
             >
-              <SelectTrigger className="flex-1">
+              <SelectTrigger className="min-w-0 flex-1 [&>span]:truncate">
                 {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
                     (la sentinela "__none__", o el uuid del bloque) en el estado
                     cerrado. Mismo gotcha que en athlete-levels-editor.tsx. */}
@@ -379,16 +414,19 @@ export function BlockWarmupCooldownPicker({
             {saving === "warmup" ? (
               <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
             ) : warmupId ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8 shrink-0"
-                onClick={() => handleWarmupChange(NONE_VALUE)}
-                aria-label="Quitar calentamiento"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </Button>
+              <>
+                <EditarPiezaLink sessionId={warmupId} que="el calentamiento" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  onClick={() => handleWarmupChange(NONE_VALUE)}
+                  aria-label="Quitar calentamiento"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </Button>
+              </>
             ) : null}
           </div>
         )}
@@ -435,15 +473,17 @@ export function BlockWarmupCooldownPicker({
         ) : readOnly ? (
           <ReadOnlyField
             value={cooldownOptions.find((o) => o.id === cooldownId)?.name ?? null}
+            sessionId={cooldownId}
+            que="la vuelta a la calma"
           />
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Select
               value={cooldownId ?? NONE_VALUE}
               onValueChange={(v) => { void handleCooldownChange(v ?? NONE_VALUE); }}
               disabled={saving !== null}
             >
-              <SelectTrigger className="flex-1">
+              <SelectTrigger className="min-w-0 flex-1 [&>span]:truncate">
                 <SelectValue placeholder="Sin vuelta a la calma">
                   {cooldownId ? (
                     (cooldownOptions.find((o) => o.id === cooldownId)?.name ?? "Sin vuelta a la calma")
@@ -484,16 +524,19 @@ export function BlockWarmupCooldownPicker({
             {saving === "cooldown" ? (
               <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
             ) : cooldownId ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8 shrink-0"
-                onClick={() => handleCooldownChange(NONE_VALUE)}
-                aria-label="Quitar vuelta a la calma"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </Button>
+              <>
+                <EditarPiezaLink sessionId={cooldownId} que="la vuelta a la calma" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  onClick={() => handleCooldownChange(NONE_VALUE)}
+                  aria-label="Quitar vuelta a la calma"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </Button>
+              </>
             ) : null}
           </div>
         )}
@@ -502,10 +545,27 @@ export function BlockWarmupCooldownPicker({
   );
 }
 
-function ReadOnlyField({ value }: { value: string | null }) {
+/**
+ * Bloque canónico: aquí no se puede CAMBIAR qué pieza va asociada. Pero la
+ * pieza en sí puede ser suya y perfectamente editable, así que el camino para
+ * abrirla sigue estando: quien decide si se toca o no es la pantalla de la
+ * pieza, que lo sabe de verdad (`owner_user_id`), no este selector.
+ */
+function ReadOnlyField({
+  value,
+  sessionId,
+  que,
+}: {
+  value: string | null;
+  sessionId?: string | null;
+  que?: string;
+}) {
   return (
-    <p className="text-sm text-foreground">
-      {value ?? <span className="italic text-muted-foreground">—</span>}
-    </p>
+    <div className="flex items-center gap-2">
+      <p className="min-w-0 flex-1 text-sm text-foreground">
+        {value ?? <span className="italic text-muted-foreground">—</span>}
+      </p>
+      {sessionId && que ? <EditarPiezaLink sessionId={sessionId} que={que} /> : null}
+    </div>
   );
 }
