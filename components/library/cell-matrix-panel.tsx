@@ -612,7 +612,6 @@ function Casilla({
   // que se pinta sea EXACTAMENTE el que se prellena en el editor y el que citan
   // los avisos. Ver `notacionDeCasilla`.
   const notacion = notacionDeCasilla(cell, zona, unidad);
-  const compuesta = esCompuesta(cell);
 
   return (
     <div
@@ -698,21 +697,21 @@ function Casilla({
           casilla no lleva descanso va DENTRO del propio control, antes de los
           botones: se avisa y se deja copiar, que la decisión es suya.
 
-          EN LAS COMPUESTAS NO SE PINTA, y eso es lo honesto:
-          `casilla-a-estructura.ts` convierte `reps × pieza` y de un
-          `4x50 + 4x25` se llevaría solo los 4x50 —200 m de los 300— sin decir
-          nada. Un botón que copia la mitad del entreno es peor que no tenerlo;
-          la leyenda lo dice una vez, debajo. */}
-      {compuesta ? null : (
-        <CopiarCasilla
-          className="mt-0.5"
-          casilla={cell}
-          zona={zona}
-          unidad={unidad}
-          disciplina={disciplina}
-          metrica={metrica}
-        />
-      )}
+          EN TODAS LAS CASILLAS, también en las de dos tamaños. Estuvo escondido
+          en ellas mientras `casilla-a-estructura.ts` solo sabía leer
+          `reps × pieza`: de un `4x50 + 4x25` copiaba 200 m de los 300, callando.
+          Ahora las convierte enteras y además SUMA lo que copia antes de darlo
+          por bueno, así que la condición para pintar el botón es la única que
+          tiene sentido — que el conversor sepa hacerlo. Si no supiera, el propio
+          `CopiarCasilla` lo dice en su sitio, con la cifra. */}
+      <CopiarCasilla
+        className="mt-0.5"
+        casilla={cell}
+        zona={zona}
+        unidad={unidad}
+        disciplina={disciplina}
+        metrica={metrica}
+      />
     </div>
   );
 }
@@ -785,13 +784,12 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
   ];
 
   if (hayCompuesta) {
-    // Una sola línea y solo cuando hay compuestas. Dice las DOS cosas que él no
-    // puede deducir mirando la casilla: por qué está ahí (la uniforme no cabía)
-    // y qué no puede hacer con ella todavía (llevársela).
+    // Una sola línea y solo cuando hay compuestas. Dice lo único que él no puede
+    // deducir mirando la casilla: por qué está ahí. Lo de «todavía no se copian»
+    // se ha ido con la causa — se copian enteras, las dos series.
     entradas.push({
       marca: <span className="font-medium text-foreground">4x50 + 4x25</span>,
-      texto:
-        "dos tamaños en la misma serie: ahí no cabía ninguna con repeticiones iguales. Todavía no se copian.",
+      texto: "dos tamaños en la misma serie: ahí no cabía ninguna con repeticiones iguales.",
     });
   }
 

@@ -11,6 +11,13 @@
  * La casilla de referencia es la de su celda de ciclismo·Z4·N10 del bloque 21
  * (`6x8' PZ4, subiendo puerto`): tiempo, potencia y sin descanso escrito, los
  * tres rasgos que hacen difícil este camino.
+ *
+ * ── LAS COMPUESTAS SON SUYAS, NO INVENTADAS ─────────────────────────────────
+ * Las casillas de dos tamaños que se prueban aquí no están escritas a ojo: se
+ * han sacado del catálogo con el motor real (`scripts/eval/_compuestas-muestras.ts`,
+ * barrido del 2026-08-18 sobre los 3.416 peldaños de la espina) y cada caso
+ * dice de qué celda y de qué entreno semilla sale. Una casilla inventada prueba
+ * la aritmética; una suya prueba que lo que él ve en pantalla se copia entero.
  */
 
 import { describe, expect, it } from "vitest";
@@ -22,12 +29,47 @@ import {
   type CasillaDeRejilla,
 } from "@/lib/library/casilla-a-estructura";
 import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
-import { isValidStructure } from "@/lib/workouts/structure";
+import { isValidStructure, type Step } from "@/lib/workouts/structure";
 import { structureToTrainingPeaksLaps } from "@/lib/workouts/trainingpeaks-format";
 
 /** Una casilla como la que produce el esqueleto: forma + volumen. */
 function casilla(reps: number, piece: number): CasillaDeRejilla {
   return { reps, piece, volume: reps * piece, volumeDeviation: 0 };
+}
+
+/**
+ * Una casilla de DOS TAMAÑOS, con el volumen calculado igual que lo calcula
+ * `mejorCompuesta`: la suma de las dos partes. Que el helper lo sume en vez de
+ * recibirlo suelto es a propósito — así ningún caso puede declarar por accidente
+ * un volumen que no es el de su forma, que es justo lo que la guarda persigue.
+ */
+function compuesta(
+  reps: number,
+  piece: number,
+  repsB: number,
+  pieceB: number,
+): CasillaDeRejilla {
+  return {
+    reps,
+    piece,
+    volume: reps * piece + repsB * pieceB,
+    volumeDeviation: 0,
+    segunda: { reps: repsB, piece: pieceB },
+  };
+}
+
+/**
+ * Lo que de verdad lleva una estructura, sumado por el test y NO por el módulo
+ * que se está probando: si el conversor y su propia guarda compartieran esta
+ * función, el test aprobaría los dos a la vez aunque los dos estuvieran mal.
+ */
+function volumenDe(steps: readonly Step[], unidad: "m" | "s"): number {
+  let total = 0;
+  for (const s of steps) {
+    if (s.type === "repeat") total += (s.reps ?? 1) * volumenDe(s.children ?? [], unidad);
+    else if (s.type === "interval") total += (unidad === "m" ? s.distance_m : s.duration_s) ?? 0;
+  }
+  return total;
 }
 
 describe("casillaAEstructura", () => {
@@ -224,6 +266,210 @@ describe("casillaAEstructura", () => {
 });
 
 /* ========================================================================== */
+/* LAS SERIES DE DOS TAMAÑOS — un tercio de lo que él escribe                 */
+/* ========================================================================== */
+
+describe("casillaAEstructura · casillas compuestas (`a×p + b×q`)", () => {
+  /* ------------------------------------------------------------------------ */
+  /* natación · Z6 · desarrollo_activar · N1 (bloque 105, semilla workout 1)   */
+  /* La semilla es su `3x(5x50Z6 C/1’30) R=100Z1`.                            */
+  /* ------------------------------------------------------------------------ */
+
+  it("`7x100 + 2x25` emite LAS DOS series, seguidas y en el orden de la casilla", () => {
+    const res = casillaAEstructura({
+      casilla: compuesta(7, 100, 2, 25),
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!res.ok) throw new Error(`debería convertir: ${res.motivo}`);
+
+    expect(res.estructura).toEqual({
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 7,
+          children: [{ type: "interval", distance_m: 100, target: { zone: "Z6" } }],
+        },
+        {
+          type: "repeat",
+          reps: 2,
+          children: [{ type: "interval", distance_m: 25, target: { zone: "Z6" } }],
+        },
+      ],
+    });
+    expect(isValidStructure(res.estructura)).toBe(true);
+  });
+
+  it("`7x100 + 2x25` lleva los 750 m ENTEROS — el defecto era llevarse 700", () => {
+    const cell = compuesta(7, 100, 2, 25);
+    expect(cell.volume).toBe(750);
+
+    const res = casillaAEstructura({ casilla: cell, zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(volumenDe(res.estructura.steps, "m")).toBe(750);
+  });
+
+  it("`7x100 + 2x25` → las dos series salen en el texto de TrainingPeaks", () => {
+    const res = casillaAEstructura({ casilla: compuesta(7, 100, 2, 25), zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(structureToTrainingPeaksLaps(res.estructura, "natacion")).toBe(
+      ["7x 100m @ Z6 (112-120% CSS)", "2x 25m @ Z6 (112-120% CSS)"].join("\n"),
+    );
+  });
+
+  it("`7x100 + 2x25` → dos bloques en intervals.icu, que es como se escriben allí", () => {
+    const res = casillaAEstructura({ casilla: compuesta(7, 100, 2, 25), zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(stepsToIcuWorkoutText({ steps: res.estructura.steps, discipline: "natacion" })).toBe(
+      ["7x", "- 100 mtr 112-120% Pace", "", "2x", "- 25 mtr 112-120% Pace"].join("\n"),
+    );
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* La SEGUNDA parte de una sola repetición — 618 casillas del catálogo       */
+  /* ------------------------------------------------------------------------ */
+
+  it("`8x100 + 1x50`: el `1x` no se envuelve en repeat, sale el cien pelado", () => {
+    const res = casillaAEstructura({ casilla: compuesta(8, 100, 1, 50), zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(res.estructura.steps).toEqual([
+      {
+        type: "repeat",
+        reps: 8,
+        children: [{ type: "interval", distance_m: 100, target: { zone: "Z6" } }],
+      },
+      { type: "interval", distance_m: 50, target: { zone: "Z6" } },
+    ]);
+    expect(volumenDe(res.estructura.steps, "m")).toBe(850);
+    expect(structureToTrainingPeaksLaps(res.estructura, "natacion")).toBe(
+      ["8x 100m @ Z6 (112-120% CSS)", "50m @ Z6 (112-120% CSS)"].join("\n"),
+    );
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* La PRIMERA parte de una sola repetición — el peor caso medido             */
+  /* natación · Z6 · desarrollo_habilidad · N1 (bloque 115, semilla workout 2) */
+  /* ------------------------------------------------------------------------ */
+
+  it("`1x150 + 6x100`: se llevaba 150 de 750 m (un quinto del entreno); ahora los 750", () => {
+    const cell = compuesta(1, 150, 6, 100);
+    expect(cell.volume).toBe(750);
+
+    const res = casillaAEstructura({ casilla: cell, zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(volumenDe(res.estructura.steps, "m")).toBe(750);
+    expect(res.estructura.steps).toEqual([
+      { type: "interval", distance_m: 150, target: { zone: "Z6" } },
+      {
+        type: "repeat",
+        reps: 6,
+        children: [{ type: "interval", distance_m: 100, target: { zone: "Z6" } }],
+      },
+    ]);
+  });
+
+  it("`3x100 + 14x25`: la segunda parte es la larga en repeticiones y también entra entera", () => {
+    const res = casillaAEstructura({ casilla: compuesta(3, 100, 14, 25), zona: "Z6", unidad: "m" });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(volumenDe(res.estructura.steps, "m")).toBe(650);
+    expect(structureToTrainingPeaksLaps(res.estructura, "natacion")).toContain("14x 25m");
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* SEGUNDOS y POTENCIA — ciclismo·Z6·mantenimiento·N1 (bloque 165, w. 649)   */
+  /* Su semilla: `2x(60"PZ6/20"; 40"PZ6/20"; 20"PZ6/20" r’=5’) en llano`.      */
+  /* ------------------------------------------------------------------------ */
+
+  it("`3x30\" + 9x20\"` en bici: duración en los dos tramos, y la potencia en los dos", () => {
+    const res = casillaAEstructura({
+      casilla: compuesta(3, 30, 9, 20),
+      zona: "Z6",
+      unidad: "s",
+      metrica: "power",
+    });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(volumenDe(res.estructura.steps, "s")).toBe(270);
+    // Las DOS partes llevan la métrica: media serie en PZ6 y media en Z6 pelada
+    // sería un entreno que él no ha escrito.
+    for (const paso of res.estructura.steps) {
+      const objetivo = paso.type === "repeat" ? paso.children?.[0]?.target : paso.target;
+      expect(objetivo).toEqual({ zone: "Z6", metric: "power" });
+    }
+    expect(res.estructura.steps.every((s) => s.duration_s === undefined || s.distance_m === undefined)).toBe(
+      true,
+    );
+  });
+
+  it("`3x30\" + 9x20\"` → TrainingPeaks e intervals.icu escriben las dos series", () => {
+    const res = casillaAEstructura({
+      casilla: compuesta(3, 30, 9, 20),
+      zona: "Z6",
+      unidad: "s",
+      metrica: "power",
+    });
+    if (!res.ok) throw new Error(res.motivo);
+
+    expect(structureToTrainingPeaksLaps(res.estructura, "ciclismo")).toBe(
+      ['3x 30" @ PZ6 (112-120% FTP)', '9x 20" @ PZ6 (112-120% FTP)'].join("\n"),
+    );
+    expect(stepsToIcuWorkoutText({ steps: res.estructura.steps, discipline: "ciclismo" })).toBe(
+      ["3x", "- 30s 112-120%", "", "9x", "- 20s 112-120%"].join("\n"),
+    );
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* LA GUARDA: nunca de menos, y nunca en silencio                           */
+  /* ------------------------------------------------------------------------ */
+
+  it("si lo copiado no suma lo que la casilla enseña, NO convierte y dice las dos cifras", () => {
+    // Esta casilla no sale del catálogo: es la avería que se quiere impedir —
+    // una casilla que dice 300 m y cuya forma solo son 200. En la base no hay
+    // ninguna así (medido: 8.491 casillas, las 8.491 coherentes), y por eso hay
+    // que construirla para poder probar que la guarda existe y salta.
+    const incoherente: CasillaDeRejilla = {
+      reps: 4,
+      piece: 50,
+      volume: 300,
+      volumeDeviation: 0,
+    };
+    const res = casillaAEstructura({ casilla: incoherente, zona: "Z7", unidad: "m" });
+
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.motivo).toContain("200 m");
+    expect(res.motivo).toContain("300 m");
+    // Y habla de la casilla que él está mirando, no de un identificador interno.
+    expect(res.motivo).toContain("4x50Z7");
+    expect(res.motivo).not.toMatch(/undefined|NaN|\bstep\b/);
+  });
+
+  it("la segunda parte rota no convierte, y el motivo dice DÓNDE está el problema", () => {
+    const res = casillaAEstructura({
+      casilla: {
+        reps: 4,
+        piece: 50,
+        volume: 200,
+        volumeDeviation: 0,
+        segunda: { reps: 0, piece: 25 },
+      },
+      zona: "Z7",
+      unidad: "m",
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.motivo).toContain("segunda serie");
+  });
+});
+
+/* ========================================================================== */
 
 describe("avisoDeCasillaSinDescanso", () => {
   it("con reps > 1 avisa con SU cifra y en SU notación (48', no 2880 s)", () => {
@@ -253,6 +499,31 @@ describe("avisoDeCasillaSinDescanso", () => {
     expect(aviso).toContain("48'");
     expect(aviso).not.toContain("2880");
     expect(aviso).not.toMatch(/\bs\b/);
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* Compuestas: los trozos se cuentan en LAS DOS partes                      */
+  /* ------------------------------------------------------------------------ */
+
+  it("una compuesta avisa con el volumen de las DOS partes (750, no 700)", () => {
+    expect(
+      avisoDeCasillaSinDescanso({ casilla: compuesta(7, 100, 2, 25), zona: "Z6", unidad: "m" }),
+    ).toBe("sin descanso: sale como 750 m seguidos en Z6");
+  });
+
+  it("`1x150 + 6x100` SÍ avisa: son siete trozos aunque su `reps` valga 1", () => {
+    // Éste es el agujero medido: 831 casillas compuestas del catálogo tenían la
+    // primera parte de una sola repetición y se quedaban sin aviso — justo las
+    // que más volumen llevan fuera de la primera serie.
+    expect(
+      avisoDeCasillaSinDescanso({ casilla: compuesta(1, 150, 6, 100), zona: "Z6", unidad: "m" }),
+    ).toBe("sin descanso: sale como 750 m seguidos en Z6");
+  });
+
+  it("`1x100 + 1x50` también avisa: dos trozos ya son un descanso sin escribir", () => {
+    expect(
+      avisoDeCasillaSinDescanso({ casilla: compuesta(1, 100, 1, 50), zona: "Z6", unidad: "m" }),
+    ).toBe("sin descanso: sale como 150 m seguidos en Z6");
   });
 });
 

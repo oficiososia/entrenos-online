@@ -708,14 +708,13 @@ describe("CellMatrixPanel", () => {
     const tabla = within(screen.getByRole("table"));
     const aTp = tabla.getAllByRole("button", { name: "TrainingPeaks" });
     const aIcu = tabla.getAllByRole("button", { name: "intervals.icu" });
-    // Uno por casilla UNIFORME, ni uno más. Los huecos no se pueden copiar, y
-    // las compuestas tampoco: `casilla-a-estructura.ts` convierte `reps × pieza`
-    // y de un `4x50 + 4x25` se llevaría solo la primera parte. Mejor sin botón
-    // que con un botón que copia medio entreno.
+    // Uno por casilla, ni uno más: los huecos no se pueden copiar. Las de dos
+    // tamaños SÍ cuentan desde que el conversor se las lleva enteras — el botón
+    // estuvo escondido en ellas justo mientras copiaban de menos.
     const v = vistaPuerto();
     if (!v.matriz.medible) throw new Error("debería ser medible");
     const casillas = v.matriz.esqueleto.rows.reduce(
-      (n, r) => n + r.cells.filter((c) => c !== null && c.segunda === undefined).length,
+      (n, r) => n + r.cells.filter((c) => c !== null).length,
       0,
     );
     expect(aTp).toHaveLength(casillas);
@@ -935,24 +934,37 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     expect(screen.getByText("6x50Z7")).toBeTruthy();
   });
 
-  it("la compuesta NO trae botones de copiar, y la leyenda dice por qué", async () => {
+  it("la compuesta SÍ trae botones de copiar, como cualquier otra casilla", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
     render(<CellMatrixPanel workoutId={55} />);
 
     const compuesta = (await screen.findByText("4x50Z7 + 4x25Z7")).closest("div")!;
-    // `casilla-a-estructura.ts` convierte `reps × pieza`: de aquí se llevaría
-    // 4x50 —200 m de los 300— sin decirlo. Mejor sin botón.
-    expect(within(compuesta).queryByRole("button", { name: "TrainingPeaks" })).toBeNull();
-    // La uniforme de la misma tabla sí lo trae: la condición puede ser falsa.
-    const uniforme = screen.getByText("6x50Z7").closest("div")!;
-    expect(within(uniforme).getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
-    // Y se explica UNA vez, debajo, no en cada casilla.
+    expect(within(compuesta).getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
+    expect(within(compuesta).getByRole("button", { name: "intervals.icu" })).toBeTruthy();
+    // La leyenda ya no dice que no se copien: se copian.
     expect(screen.getByText("4x50 + 4x25")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "dos tamaños en la misma serie: ahí no cabía ninguna con repeticiones iguales. Todavía no se copian.",
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText(/Todavía no se copian/)).toBeNull();
+  });
+
+  it("y lo que copia son LOS 300 m: las dos series, no solo la primera", async () => {
+    // El defecto que esto cierra: el botón se llevaba `4x50` —200 m de los 300—
+    // sin decir nada. Aquí se pulsa de verdad y se mira lo que cae en el
+    // portapapeles, que es lo único que el entrenador acaba pegando.
+    const copiado: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (t: string) => { copiado.push(t); return Promise.resolve(); } },
+    });
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+    render(<CellMatrixPanel workoutId={55} />);
+
+    const compuesta = (await screen.findByText("4x50Z7 + 4x25Z7")).closest("div")!;
+    fireEvent.click(within(compuesta).getByRole("button", { name: "TrainingPeaks" }));
+
+    await waitFor(() => expect(copiado).toHaveLength(1));
+    expect(copiado[0]).toContain("4x 50m");
+    expect(copiado[0]).toContain("4x 25m");
   });
 
   it("la casilla compuesta se abre para escribir con su notación completa", async () => {
