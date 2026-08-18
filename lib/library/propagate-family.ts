@@ -15,6 +15,14 @@
  * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
  *   peldaño y no se sobrescribe.
  *
+ * LA NOTACIÓN ES SUYA: esta función escala la ESTRUCTURA y NUNCA escribe encima
+ * de la `description` de un peldaño derivado. Copiar el texto del ancla al lado
+ * de una estructura ya escalada dejaba las dos copias del mismo entreno
+ * diciendo cantidades distintas (98,1 % de los peldaños, medido en seco) y
+ * destruía las notaciones que el entrenador ya tenía escritas en los niveles
+ * derivados. Ver el bloque "LA NOTACIÓN ES SUYA" en el paso 5e para las tres
+ * reglas exactas y para las cifras.
+ *
  * La regla de escalado que se ESCRIBE proviene EXCLUSIVAMENTE de la familia
  * (`family.scaling_rule`). Si la familia no tiene regla calibrada, la
  * propagación se ABORTA con `code: "no_scaling_rule"` — CERO escrituras — en
@@ -56,7 +64,7 @@ import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 import { summarizeWorkload } from "@/lib/workouts/progression"
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure"
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
-import { medirEstructura } from "@/lib/workouts/structure-loss"
+import { medirEstructura, desfaseNotacion } from "@/lib/workouts/structure-loss"
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync"
 
 type Db = SupabaseClient<Database>
@@ -204,6 +212,26 @@ export interface DefaultRuleProposalParams {
   phaseCode?: string | null
 }
 
+/**
+ * Peldaño derivado que se queda con una notación que ya NO describe su
+ * estructura — y que la propagación deja tal cual porque el texto es del
+ * entrenador y no se reescribe (ver "LA NOTACIÓN ES SUYA" en el paso 5e).
+ *
+ * Aparece cuando el peldaño derivado YA existía con texto propio y el escalado
+ * cambia la estructura de al lado. No se toca nada suyo, pero tampoco se calla:
+ * el caller lo pinta para que él decida si reescribe ese texto.
+ */
+export interface NotacionDesfasada {
+  /** Nivel derivado donde vive el peldaño. */
+  levelN: number
+  /** `workouts.variation_index` del peldaño. */
+  variationIndex: number
+  /** La notación que se CONSERVA (la suya), para que la reconozca en el aviso. */
+  texto: string
+  /** "Tu texto dice 2 h 50 min y la estructura, 1 h 25 min." */
+  resumen: string
+}
+
 export type PropagateFamilyResult =
   | {
       ok: true
@@ -216,6 +244,18 @@ export type PropagateFamilyResult =
        * algo que mirar — pero nunca a costa de perder el peldaño.
        */
       peldanosPreservados?: number
+      /**
+       * Peldaños derivados CREADOS sin notación, porque la del ancla ya no
+       * describía la estructura escalada de ese nivel y copiarla habría sido
+       * escribir una cantidad al lado de otra. El hueco es deliberado y se ve en
+       * pantalla: esa notación la escribe él.
+       */
+      peldanosSinNotacion?: number
+      /**
+       * Peldaños existentes cuya notación (suya, intacta) deja de cuadrar con la
+       * estructura recién escalada. Ver `NotacionDesfasada`. Ausente si está vacío.
+       */
+      notacionesDesfasadas?: NotacionDesfasada[]
     }
   | {
       ok: false
@@ -544,6 +584,9 @@ export async function previewPropagationDeletions(
  *    c. Para cada peldaño canónico:
  *       - Si peldano_locked → conservar.
  *       - Si no: calcular estructura escalada con resolveWithRule + upsert.
+ *         La `description` NUNCA se sobrescribe (ver "LA NOTACIÓN ES SUYA"):
+ *         al crear se copia la del ancla solo si sigue siendo cierta, y si no
+ *         el peldaño nace sin texto.
  *    d. Borrar peldaños del nivel cuyo variation_index ya no existe en la semilla.
  *    e. Actualizar targets del block-nivel.
  *    f. Set derived_from_canonical_at = now().
@@ -681,6 +724,10 @@ export async function propagateFamily(
   let levelsSkipped = 0
   /** Ver `PropagateFamilyResult.peldanosPreservados`. */
   let peldanosPreservados = 0
+  /** Ver `PropagateFamilyResult.peldanosSinNotacion`. */
+  let peldanosSinNotacion = 0
+  /** Ver `PropagateFamilyResult.notacionesDesfasadas`. */
+  const notacionesDesfasadas: NotacionDesfasada[] = []
   let canonicalLinked = false
   const now = new Date().toISOString()
 
@@ -722,9 +769,12 @@ export async function propagateFamily(
     // 5c. Leer peldaños existentes de este nivel derivado (para lock check)
     // Espejo del filtro de arriba: las colgadas del nivel derivado no son
     // peldaños — ni se pisan ni se borran por la sincronización de la espina.
+    // `description` entra en la lectura porque ahora MANDA: la notación del
+    // peldaño derivado es suya y decide si se puede escribir algo encima (nunca)
+    // y si el escalado la deja desfasada (hay que decirlo). Ver el paso 5e.
     const { data: derivedPeldanos } = await supabase
       .from("workouts")
-      .select("id, variation_index, peldano_locked, structure")
+      .select("id, variation_index, peldano_locked, structure, description")
       .eq("block_id", blockInfo.block_id)
       .not("variation_index", "is", null)
 
@@ -788,11 +838,71 @@ export async function propagateFamily(
         continue
       }
 
+      const estructuraEscrita = (resolved.structure ?? { version: 1, steps: [] }) as Json
+
+      /* ── LA NOTACIÓN ES SUYA — NUNCA SE ESCRIBE ENCIMA ──────────────────
+       *
+       * Decisión del entrenador (2026-08-18): «hay que hacer dos campos, uno
+       * para la descripción y otro para los bloques, así es compatible con TP y
+       * con intervals». O sea: `description` y `structure` no compiten por ser
+       * la verdad, conviven a propósito — la descripción es SU texto (lo que él
+       * lee, y lo que viaja como descripción a TrainingPeaks e intervals.icu) y
+       * la estructura son los pasos que van al reloj. Los dos se publican.
+       *
+       * Consecuencia directa para esta función: la propagación sabe escalar la
+       * ESTRUCTURA (para eso es la regla), pero NO puede producir una notación
+       * suya para otro nivel. Antes lo fingía: copiaba `cp.description` —el
+       * texto del ancla, sin escalar— al lado de la estructura YA escalada.
+       * Medido en seco el 2026-08-18 sobre la base real
+       * (`scripts/eval/_propagacion-mina.ts`), eso dejaba:
+       *
+       *   · 203 de 207 peldaños (98,1 %) con el texto diciendo una cantidad y la
+       *     estructura otra — hoy, solo con las 14 familias YA calibradas;
+       *   · 435 de 456 (95,4 %) en cuanto se calibren las 29 que faltan;
+       *   · y 117 notaciones SUYAS destruidas: los niveles derivados que hoy
+       *     tienen texto propio y CORRECTO (`85' continuo Z2` con 85' al lado)
+       *     pasaban a decir `170' continuo Z2` con 85' al lado. Los 117 estaban
+       *     cuadrados antes de propagar.
+       *
+       * Reescribir su notación desde la estructura queda DESCARTADO por él (y
+       * medido: el texto redibujado difiere del suyo en el 73,3 % de los
+       * peldaños y se come sus alternativas tipo `o 200Z1`). Así que las únicas
+       * salidas honestas son no escribir texto, o escribirlo marcado — y marcarlo
+       * hoy no tiene dónde: `structure_status` solo admite
+       * parsed/partial/manual/unparsed y ninguno significa "heredado del ancla,
+       * sin revisar". Se aplica la primera:
+       *
+       *   1. Un peldaño que YA existe NUNCA pierde su notación (ni la suya ni la
+       *      que hubiera). `description` sale del UPDATE.
+       *   2. Al CREAR uno, la notación del ancla solo se copia si SIGUE SIENDO
+       *      CIERTA para ese nivel (la estructura escalada mide lo mismo). Si no,
+       *      se crea sin texto: el hueco se ve en pantalla y lo escribe él.
+       *   3. Si al escalar la estructura la notación existente deja de cuadrar,
+       *      no se toca — pero tampoco se calla: sale en `notacionesDesfasadas`.
+       *
+       * `desfaseNotacion` (lib/workouts/structure-loss.ts) es SIMÉTRICO a
+       * propósito, al revés que `perdidaAlGuardar`: aquí crecer miente igual que
+       * encoger, y el freno de guardado solo mira si se encoge.
+       */
+      const anclaSigueValiendo =
+        desfaseNotacion(
+          cp.structure as unknown as WorkoutStructure | null,
+          estructuraEscrita as unknown as WorkoutStructure | null,
+        ) === null
+
       const peldanoPayload = {
         block_id: blockInfo.block_id,
         variation_index: cp.variation_index,
-        description: cp.description,
-        structure: (resolved.structure ?? { version: 1, steps: [] }) as Json,
+        // `description` es NOT NULL en la tabla: "sin notación" se escribe como
+        // cadena vacía, que es lo que la escalera pinta como hueco.
+        description: anclaSigueValiendo ? cp.description : "",
+        structure: estructuraEscrita,
+        // ABIERTO (decisión suya, y necesita migración): con la notación vacía,
+        // `parsed` no describe nada — no se ha leído ningún texto, la estructura
+        // viene de la regla de escalado. Ninguno de los cuatro valores permitidos
+        // (parsed/partial/manual/unparsed) dice "escalada por regla, sin
+        // notación". Se deja como estaba para no cambiar el vocabulario por la
+        // puerta de atrás; el arreglo es un valor nuevo o una columna propia.
         structure_status: cp.structure_status ?? "parsed",
         peldano_locked: false,
       }
@@ -814,15 +924,46 @@ export async function propagateFamily(
       // pareciendo suya (bloques 524-532, corregidos a mano el 2026-08-12 por
       // la migración 20260812120000 catorce días después de sembrarse).
       if (existing) {
+        const textoExistente = (existing.description ?? "").trim()
+
+        // La estructura que había es el respaldo de la notación que hay: si la
+        // nueva mide distinto, ese texto deja de describir este peldaño. No se
+        // toca (es suyo) pero se reporta. Comparar estructura contra estructura
+        // —y no re-leer el texto— evita las falsas alarmas de la notación que el
+        // lector no sabe leer, y da la MISMA cuenta: 19 casos hoy, 28 con las
+        // reglas que faltan (medido en `scripts/eval/_propagacion-mina.ts` por
+        // los dos caminos).
+        if (textoExistente) {
+          const desfase = desfaseNotacion(
+            existing.structure as unknown as WorkoutStructure | null,
+            estructuraEscrita as unknown as WorkoutStructure | null,
+          )
+          if (desfase) {
+            notacionesDesfasadas.push({
+              levelN: levelRow.n,
+              variationIndex: cp.variation_index as number,
+              texto: textoExistente,
+              resumen: desfase.resumen,
+            })
+          }
+        }
+
         await supabase.from("workouts").update({
-          description: peldanoPayload.description,
+          // `description` NO va aquí: la notación del peldaño derivado es suya.
+          // Solo se RELLENA si está vacía y la del ancla sigue siendo cierta —
+          // llenar un hueco no es sobrescribir. Y `structure_status` tampoco se
+          // pisa: califica a la notación que no estamos tocando (si esa fila era
+          // `manual`, seguirlo diciendo es lo correcto).
+          ...(textoExistente === "" && anclaSigueValiendo
+            ? { description: cp.description, structure_status: cp.structure_status ?? "parsed" }
+            : {}),
           structure: peldanoPayload.structure as never,
-          structure_status: peldanoPayload.structure_status,
           peldano_locked: false,
           source: "machine_generated",
           ...hardnessPatch,
         }).eq("id", existing.id)
       } else {
+        if (!anclaSigueValiendo) peldanosSinNotacion++
         await supabase.from("workouts").insert({
           ...peldanoPayload,
           structure: peldanoPayload.structure as never,
@@ -897,10 +1038,29 @@ export async function propagateFamily(
     }
   }
 
+  // CONSTANCIA, no solo aviso. `notacionesDesfasadas` viaja en el resultado para
+  // que el diálogo lo pinte, pero hoy ninguno de los tres callers
+  // (adapt-levels-actions, catalog-cell-actions, acceptFamilyScalingRule) lo
+  // lee todavía — y una contradicción que solo existe en un valor de retorno
+  // que nadie mira es una contradicción en silencio. Hasta que la superficie lo
+  // muestre, queda en el log del servidor: es el único rastro persistente que
+  // esta función puede dejar sin tocar el esquema.
+  if (notacionesDesfasadas.length > 0) {
+    console.warn(
+      `[propagateFamily] familia ${familyId}: ${notacionesDesfasadas.length} notación(es) del entrenador ` +
+        `quedan diciendo otra cantidad que su estructura recién escalada. No se ha tocado ninguna. ` +
+        notacionesDesfasadas
+          .map((n) => `N${n.levelN}/peldaño ${n.variationIndex}: ${n.resumen}`)
+          .join(" · "),
+    )
+  }
+
   return {
     ok: true,
     levelsWritten,
     levelsSkipped,
     ...(peldanosPreservados > 0 ? { peldanosPreservados } : {}),
+    ...(peldanosSinNotacion > 0 ? { peldanosSinNotacion } : {}),
+    ...(notacionesDesfasadas.length > 0 ? { notacionesDesfasadas } : {}),
   }
 }

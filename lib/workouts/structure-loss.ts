@@ -256,3 +256,112 @@ export function perdidaAlGuardar(
     despues: b,
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Desfase entre lo que dice el TEXTO y lo que dice la ESTRUCTURA              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ¿Van a quedar juntos un texto y una estructura que dicen CANTIDADES DISTINTAS?
+ *
+ * ── POR QUÉ NO BASTA `perdidaAlGuardar` ──────────────────────────────────────
+ * `perdidaAlGuardar` mide en UNA dirección (encoger) porque su pregunta es
+ * "¿guardar destruye?". Aquí la pregunta es otra: "¿estas dos copias del mismo
+ * entreno se contradicen?", y contradecirse es SIMÉTRICO — un texto que dice
+ * `170' continuo Z2` al lado de una estructura de 85' miente igual que uno que
+ * dice 85' al lado de una de 170'. Crecer también es mentir.
+ *
+ * ── DÓNDE SE USA ─────────────────────────────────────────────────────────────
+ * En la propagación de familia (`lib/library/propagate-family.ts`): antes de
+ * escribir un peldaño derivado se compara la estructura que RESPALDA el texto
+ * (la del nivel ancla, de la que ese texto es la lectura) con la estructura
+ * ESCALADA que se va a escribir al lado. Si difieren, ese texto ya no describe
+ * ese entreno y no se puede escribir como si lo hiciera.
+ *
+ * ── QUÉ SE COMPARA ───────────────────────────────────────────────────────────
+ * Las mismas dimensiones cuantitativas de `medirEstructura` — metros y segundos
+ * de esfuerzo, series y pasos. Son las que el entrenador puede juzgar de un
+ * vistazo y las únicas que la propagación puede mover (escala repeticiones,
+ * distancias o duraciones; ver `resolveWithRule`). Deliberadamente NO se compara
+ * la estructura objeto a objeto: Postgres reordena las claves de un `jsonb` al
+ * guardarlo, así que dos estructuras idénticas vuelven de la base con las claves
+ * en otro orden. Comparar medidas es inmune a eso.
+ *
+ * Devuelve `null` cuando las dos dicen lo mismo (o cuando no hay nada que
+ * comparar). Los deltas van CON SIGNO: positivo = el texto dice MÁS.
+ */
+export interface DesfaseNotacion {
+  /** Metros que dice el texto de más (negativo: de menos). */
+  metros: number
+  segundos: number
+  series: number
+  pasos: number
+  /** Frases sueltas con su número: "el texto dice 1.500 m de más". */
+  razones: string[]
+  /**
+   * La frase para el entrenador, con las dos cifras enfrentadas. Ejemplo real
+   * del catálogo: "Tu texto dice 2 h 50 min y la estructura, 1 h 25 min."
+   */
+  resumen: string
+  /** Medida de la estructura que respalda el texto. */
+  texto: MedidaEstructura
+  /** Medida de la estructura que se va a escribir al lado. */
+  estructura: MedidaEstructura
+}
+
+export function desfaseNotacion(
+  respaldoDelTexto: WorkoutStructure | null | undefined,
+  estructuraQueSeEscribe: WorkoutStructure | null | undefined,
+): DesfaseNotacion | null {
+  const t = medirEstructura(respaldoDelTexto)
+  const e = medirEstructura(estructuraQueSeEscribe)
+
+  const dMetros = Math.abs(t.metros - e.metros) > EPS ? t.metros - e.metros : 0
+  const dSegundos = Math.abs(t.segundos - e.segundos) > EPS ? t.segundos - e.segundos : 0
+  const dSeries = t.series - e.series
+  const dPasos = t.pasos - e.pasos
+
+  if (dMetros === 0 && dSegundos === 0 && dSeries === 0 && dPasos === 0) return null
+
+  const razones: string[] = []
+  const sentido = (d: number) => (d > 0 ? "de más" : "de menos")
+  if (dMetros !== 0) razones.push(`el texto dice ${fmt(Math.abs(dMetros))} m ${sentido(dMetros)}`)
+  if (dSegundos !== 0)
+    razones.push(`el texto dice ${fmtSegundos(Math.abs(dSegundos))} ${sentido(dSegundos)}`)
+  if (dSeries !== 0) {
+    const n = Math.abs(dSeries)
+    razones.push(`el texto dice ${fmt(n)} ${n === 1 ? "serie" : "series"} ${sentido(dSeries)}`)
+  }
+  if (dPasos !== 0) {
+    const n = Math.abs(dPasos)
+    razones.push(`el texto dice ${fmt(n)} ${n === 1 ? "paso" : "pasos"} ${sentido(dPasos)}`)
+  }
+
+  // El resumen enfrenta las DOS cifras en la magnitud que más dice — "dice 3.000
+  // m y la estructura 1.500 m" es accionable; "hay un desfase" no lo es.
+  const [suyo, nuestro] =
+    dMetros !== 0
+      ? [`${fmt(t.metros)} m`, `${fmt(e.metros)} m`]
+      : dSegundos !== 0
+        ? [fmtSegundos(t.segundos), fmtSegundos(e.segundos)]
+        : dSeries !== 0
+          ? [
+              `${fmt(t.series)} ${t.series === 1 ? "serie" : "series"}`,
+              `${fmt(e.series)} ${e.series === 1 ? "serie" : "series"}`,
+            ]
+          : [
+              `${fmt(t.pasos)} ${t.pasos === 1 ? "paso" : "pasos"}`,
+              `${fmt(e.pasos)} ${e.pasos === 1 ? "paso" : "pasos"}`,
+            ]
+
+  return {
+    metros: dMetros,
+    segundos: dSegundos,
+    series: dSeries,
+    pasos: dPasos,
+    razones,
+    resumen: `Tu texto dice ${suyo} y la estructura, ${nuestro}.`,
+    texto: t,
+    estructura: e,
+  }
+}

@@ -1112,3 +1112,311 @@ describe("previewPropagationDeletions — aviso de pérdida antes de propagar (P
     expect(result.deletions).toEqual([])
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* LA NOTACIÓN ES SUYA — la propagación no escribe encima de `description`     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Fake DEDICADO (mismo motivo que `buildPreviewFake`: no tocar los ~35 tests de
+ * arriba). Éste sí necesita saber QUÉ FILA se actualiza, porque lo que se está
+ * certificando es exactamente eso: que el UPDATE de un peldaño derivado no
+ * lleva `description`. El fake compartido descarta el `.eq("id", …)` del update.
+ *
+ * Convención del fixture: el block derivado del nivel N vive en el id `600 + N`
+ * (los `athlete_levels` de estos tests tienen `id === n`).
+ */
+const estructuraReps = (reps: number) => ({
+  version: 1,
+  steps: [
+    {
+      type: "repeat",
+      reps,
+      children: [
+        { type: "interval", duration_s: 300, target: { zone: "Z4" } },
+        { type: "rest", duration_s: 60 },
+      ],
+    },
+  ],
+})
+
+interface PeldanoDerivadoFixture {
+  id: number
+  variation_index: number
+  description: string
+  structure: unknown
+  peldano_locked?: boolean
+}
+
+/**
+ * Regla de prueba: en N5 la semilla sale INTACTA (10 series) y en el resto baja
+ * a 4. Así el mismo fixture cubre los dos casos que decide el código — "la
+ * notación del ancla sigue siendo cierta" y "ya no lo es" — sin depender de las
+ * tablas de `defaultScalingRule`.
+ */
+const REGLA_N5_INTACTO = {
+  weeks: 4,
+  deload_week: 4,
+  deload_pct: 0.6,
+  dimension: "reps",
+  by_level: Object.fromEntries(
+    Array.from({ length: 10 }, (_, i) => [`N${i + 1}`, { base: i + 1 === 5 ? 10 : 4, increment: 0 }]),
+  ),
+}
+
+function buildNotacionFake(opts: {
+  derivados?: Array<{ levelN: number; peldanos: PeldanoDerivadoFixture[] }>
+  scalingRule?: unknown
+} = {}) {
+  const porBlock = new Map<number, PeldanoDerivadoFixture[]>(
+    (opts.derivados ?? []).map((d) => [600 + d.levelN, d.peldanos]),
+  )
+  const inserts: Array<Record<string, unknown>> = []
+  const updates: Array<{ id: number; data: Record<string, unknown> }> = []
+
+  const resolver = (table: string, ctx: Record<string, unknown>) => {
+    if (table === "workout_families") {
+      return { data: { ...BASE_FAMILY, scaling_rule: opts.scalingRule ?? REGLA_N5_INTACTO }, error: null }
+    }
+    if (table === "zones") return { data: { code: "Z4" }, error: null }
+    if (table === "athlete_levels") return { data: LEVEL_ROWS_N1_N10, error: null }
+    if (table === "workout_blocks") {
+      if (ctx["id"] === CANONICAL_BLOCK_ID) return { data: CANONICAL_BLOCK, error: null }
+      // upsertDerivedBlock filtra por la coordenada; la regeneración de caché
+      // filtra por family_id (y ahí devolvemos null para saltarla).
+      if (ctx["discipline_id"] !== undefined) {
+        return { data: { id: 600 + (ctx["level_id"] as number), level_locked: false }, error: null }
+      }
+      return { data: null, error: null }
+    }
+    if (table === "workouts") {
+      const blockId = ctx["block_id"] as number | undefined
+      if (blockId === CANONICAL_BLOCK_ID) return { data: CANONICAL_PELDANOS, error: null }
+      return { data: porBlock.get(blockId ?? -1) ?? [], error: null }
+    }
+    return { data: null, error: null }
+  }
+
+  function selectBuilder(table: string) {
+    const ctx: Record<string, unknown> = {}
+    const b: Record<string, unknown> = {
+      eq(col: string, val: unknown) { ctx[col] = val; return b },
+      in(col: string, val: unknown) { ctx[col] = val; return b },
+      not() { return b },
+      lte() { return b },
+      is() { return b },
+      order() { return Promise.resolve(resolver(table, ctx)) },
+      single() { return Promise.resolve(resolver(table, ctx)) },
+      maybeSingle() { return Promise.resolve(resolver(table, ctx)) },
+      then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+        return Promise.resolve(resolver(table, ctx)).then(ok, ko)
+      },
+    }
+    return b
+  }
+
+  function dmlBuilder(onEqId: (id: number) => void) {
+    const b: Record<string, unknown> = {
+      eq(col: string, val: unknown) { if (col === "id") onEqId(val as number); return b },
+      is() { return b },
+      then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+        return Promise.resolve({ data: null, error: null }).then(ok, ko)
+      },
+    }
+    return b
+  }
+
+  const supabase = {
+    from(table: string) {
+      return {
+        select() { return selectBuilder(table) },
+        insert(data: Record<string, unknown>) {
+          if (table === "workouts") inserts.push(data)
+          const res = { data: { id: 9000 + inserts.length, level_locked: false }, error: null }
+          return {
+            select() { return { single: async () => res, maybeSingle: async () => res } },
+            then: undefined,
+            data: null,
+            error: null,
+          }
+        },
+        update(data: Record<string, unknown>) {
+          return dmlBuilder((id) => {
+            if (table === "workouts") updates.push({ id, data })
+          })
+        },
+        delete() { return dmlBuilder(() => {}) },
+      }
+    },
+  }
+
+  return { supabase, inserts, updates }
+}
+
+describe("propagateFamily — la notación del peldaño derivado es SUYA", () => {
+  it("peldaño NUEVO cuya estructura escalada ya no cuadra con el texto del ancla → se crea SIN notación", async () => {
+    const { supabase, inserts } = buildNotacionFake()
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+
+    // N1 baja de 10 a 4 series: `10×5' Z4` dejaría de ser cierto ahí.
+    const enN1 = inserts.filter((i) => i["block_id"] === 601)
+    expect(enN1.length).toBe(2)
+    for (const fila of enN1) expect(fila["description"]).toBe("")
+  })
+
+  it("peldaño NUEVO cuya estructura escalada mide LO MISMO → sí se copia la notación del ancla", async () => {
+    const { supabase, inserts } = buildNotacionFake()
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+
+    // N5 sale con las 10 series de la semilla: el texto del ancla sigue siendo
+    // cierto para ese nivel y copiarlo no miente.
+    const enN5 = inserts.filter((i) => i["block_id"] === 605)
+    expect(enN5.map((f) => f["description"]).sort()).toEqual(["10×5' Z4", "5×10' Z4"])
+  })
+
+  it("cuenta los peldaños creados sin notación en `peldanosSinNotacion`", async () => {
+    const { supabase } = buildNotacionFake()
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // 9 niveles derivados × 2 peldaños = 18; los 2 de N5 conservan texto.
+    expect(result.peldanosSinNotacion).toBe(16)
+  })
+
+  it("NINGÚN insert deja un texto que diga una cantidad distinta de su estructura", async () => {
+    // La regla innegociable, expresada como invariante sobre TODO lo escrito.
+    const { supabase, inserts } = buildNotacionFake()
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(inserts.length).toBe(18)
+    for (const fila of inserts) {
+      const texto = fila["description"] as string
+      if (texto === "") continue // sin texto no hay contradicción posible
+      // Si lleva el texto del ancla, la estructura tiene que medir como la del ancla.
+      const st = fila["structure"] as { steps: Array<{ reps?: number }> }
+      expect(st.steps[0]?.reps).toBe(10)
+    }
+  })
+
+  it("peldaño que YA EXISTE: el UPDATE no lleva `description` — su texto no se toca", async () => {
+    // El caso medido en la base: N1 tiene HOY `4×5' Z4` con 4 series al lado, y
+    // cuadra. La propagación antigua lo machacaba con el texto del ancla.
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 1,
+          peldanos: [
+            { id: 7001, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4) },
+            { id: 7002, variation_index: 2, description: "2×10' Z4", structure: estructuraReps(4) },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+
+    const tocados = updates.filter((u) => u.id === 7001 || u.id === 7002)
+    expect(tocados.length).toBe(2)
+    for (const u of tocados) {
+      expect(Object.keys(u.data)).not.toContain("description")
+      expect(u.data["structure"]).toBeDefined() // la estructura SÍ se escala
+    }
+  })
+
+  it("si al escalar la notación existente deja de cuadrar, no se toca pero SE DICE", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            // 9 series escritas, 9 series guardadas: hoy cuadra. Al escalar a 4
+            // deja de cuadrar — y ese texto es suyo, así que se conserva.
+            { id: 7100, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9) },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    expect(result.notacionesDesfasadas).toEqual([
+      {
+        levelN: 2,
+        variationIndex: 1,
+        texto: "9×5' Z4",
+        resumen: "Tu texto dice 45 min y la estructura, 20 min.",
+      },
+    ])
+    // Y su texto sigue intacto: no se ha escrito nada encima.
+    expect(Object.keys(updates.find((u) => u.id === 7100)!.data)).not.toContain("description")
+  })
+
+  it("si la estructura escalada NO cambia, la notación existente no se reporta como desfasada", async () => {
+    const { supabase } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 1,
+          peldanos: [
+            { id: 7200, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4) },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.notacionesDesfasadas).toBeUndefined()
+  })
+
+  it("un hueco de notación SÍ se rellena, si el texto del ancla sigue siendo cierto", async () => {
+    // Rellenar un hueco no es sobrescribir. N5 conserva las 10 series, así que
+    // el texto del ancla vale para ese nivel.
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 5,
+          peldanos: [
+            { id: 7300, variation_index: 1, description: "", structure: estructuraReps(10) },
+          ],
+        },
+      ],
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    const u = updates.find((x) => x.id === 7300)!
+    expect(u.data["description"]).toBe("10×5' Z4")
+  })
+
+  it("un hueco de notación NO se rellena con un texto que mentiría", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 1,
+          peldanos: [
+            { id: 7400, variation_index: 1, description: "", structure: estructuraReps(4) },
+          ],
+        },
+      ],
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(Object.keys(updates.find((x) => x.id === 7400)!.data)).not.toContain("description")
+  })
+
+  it("peldano_locked sigue mandando: ni se toca ni se reporta", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            { id: 7500, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9), peldano_locked: true },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(updates.find((u) => u.id === 7500)).toBeUndefined()
+    expect(result.notacionesDesfasadas).toBeUndefined()
+  })
+})

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { medirEstructura, perdidaAlGuardar } from "@/lib/workouts/structure-loss"
+import { medirEstructura, perdidaAlGuardar, desfaseNotacion } from "@/lib/workouts/structure-loss"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 const st = (...steps: WorkoutStructure["steps"]): WorkoutStructure => ({
@@ -151,5 +151,97 @@ describe("perdidaAlGuardar", () => {
     const p = perdidaAlGuardar(antes, null)
     expect(p!.segundos).toBe(900)
     expect(p!.pasos).toBe(1)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* desfaseNotacion — ¿el texto y la estructura dicen lo mismo?                 */
+/* -------------------------------------------------------------------------- */
+
+describe("desfaseNotacion", () => {
+  it("el caso real de la propagación: el texto dice 170' y la estructura 85'", () => {
+    // ciclismo Z2 · desarrollo_generico · ancla N10 → N1. La propagación
+    // escribía la notación `170' continuo Z2` del ancla al lado de la
+    // estructura ya escalada a 5.100 s.
+    const texto170 = st({ type: "interval", duration_s: 170 * 60, target: { zone: "Z2" } })
+    const estructura85 = st({ type: "interval", duration_s: 85 * 60, target: { zone: "Z2" } })
+    const d = desfaseNotacion(texto170, estructura85)
+    expect(d).not.toBeNull()
+    expect(d!.segundos).toBe(85 * 60)
+    expect(d!.resumen).toBe("Tu texto dice 2 h 50 min y la estructura, 1 h 25 min.")
+  })
+
+  it("el caso del informe: 3.000 m de texto contra 1.500 m de estructura", () => {
+    const d = desfaseNotacion(
+      st({ type: "interval", distance_m: 3000, target: { zone: "Z1" } }),
+      st({ type: "interval", distance_m: 1500, target: { zone: "Z1" } }),
+    )
+    expect(d!.metros).toBe(1500)
+    expect(d!.resumen).toBe("Tu texto dice 3.000 m y la estructura, 1.500 m.")
+  })
+
+  it("CRECER también miente: `perdidaAlGuardar` lo deja pasar y esto no", () => {
+    // Ésta es LA diferencia entre los dos frenos. El de guardado solo mira si se
+    // encoge, así que un texto de 1.500 m al lado de una estructura de 3.000 no
+    // le dispara. Aquí sí: contradecirse es simétrico.
+    const textoCorto = st({ type: "interval", distance_m: 1500, target: { zone: "Z1" } })
+    const estructuraLarga = st({ type: "interval", distance_m: 3000, target: { zone: "Z1" } })
+    expect(perdidaAlGuardar(textoCorto, estructuraLarga)).toBeNull()
+    const d = desfaseNotacion(textoCorto, estructuraLarga)
+    expect(d).not.toBeNull()
+    expect(d!.metros).toBe(-1500) // negativo: el texto dice de MENOS
+    expect(d!.razones.some((r) => r.includes("de menos"))).toBe(true)
+  })
+
+  it("una serie menos también es un desfase (mecánica (a) de su doctrina)", () => {
+    // `10x400Z4` → `9x400Z4`: la estructura pierde una serie; el texto sigue
+    // diciendo diez.
+    const serie = (reps: number) =>
+      st({
+        type: "repeat",
+        reps,
+        children: [{ type: "interval", distance_m: 400, target: { zone: "Z4" } }],
+      })
+    const d = desfaseNotacion(serie(10), serie(9))
+    expect(d!.series).toBe(1)
+    expect(d!.metros).toBe(400)
+  })
+
+  it("cuando las dos dicen lo mismo devuelve null — el texto del ancla SÍ vale", () => {
+    // Pasa de verdad: la cuantización funde niveles contiguos y el nivel
+    // derivado sale con la misma dosis que el ancla. Ahí la notación del ancla
+    // sigue siendo cierta y se puede copiar.
+    const a = st({ type: "interval", distance_m: 1500, target: { zone: "Z1" } })
+    const b = st({ type: "interval", distance_m: 1500, target: { zone: "Z1" } })
+    expect(desfaseNotacion(a, b)).toBeNull()
+  })
+
+  it("es inmune al orden de las claves (Postgres reordena el jsonb al guardar)", () => {
+    // Comparar objetos daba un 41 % de falsos positivos por esto. Se comparan
+    // MEDIDAS, así que dos estructuras iguales con las claves en otro orden no
+    // producen desfase.
+    const original = st({ type: "interval", distance_m: 400, target: { zone: "Z4" }, stroke: "crol" })
+    const reordenada = st(
+      JSON.parse(
+        JSON.stringify({ stroke: "crol", target: { zone: "Z4" }, distance_m: 400, type: "interval" }),
+      ),
+    )
+    expect(desfaseNotacion(original, reordenada)).toBeNull()
+  })
+
+  it("no confunde el ruido de coma flotante con un desfase", () => {
+    const a = st({ type: "interval", distance_m: 480.00000000000006, target: { zone: "Z2" } })
+    const b = st({ type: "interval", distance_m: 480, target: { zone: "Z2" } })
+    expect(desfaseNotacion(a, b)).toBeNull()
+  })
+
+  it("una estructura vacía al lado de un texto lleno es el desfase máximo", () => {
+    const d = desfaseNotacion(st({ type: "interval", distance_m: 2000, target: { zone: "Z1" } }), null)
+    expect(d!.metros).toBe(2000)
+    expect(d!.pasos).toBe(1)
+  })
+
+  it("dos vacíos no se contradicen", () => {
+    expect(desfaseNotacion(null, null)).toBeNull()
   })
 })
