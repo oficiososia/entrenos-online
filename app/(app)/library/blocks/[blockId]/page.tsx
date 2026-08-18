@@ -59,6 +59,7 @@ import {
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
+import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { formatDuration, formatVolume } from "@/lib/format";
 import {
   nombreParaMostrar,
@@ -1019,6 +1020,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             >
               {displayName}
             </h1>
+            {/* La migaja de arriba enseñaba «Bloque #105» aunque el titular ya
+                dijera «Natación en Z6 para activar y recuperar»: el número
+                interno volvía a colarse por la puerta de al lado. El mecanismo
+                para evitarlo ya existía (`breadcrumb-label-provider`) y no lo
+                usaba NADIE. */}
+            <SetBreadcrumbLabel label={displayName} />
             {/* UN SOLO BOTÓN DE IA (su limpieza del 2026-08-16: «nada de dos
                 botones de mejorar con IA y pulir experto, ¿qué diferencia hay
                 entre esos dos?»).

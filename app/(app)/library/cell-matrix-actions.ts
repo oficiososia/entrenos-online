@@ -79,8 +79,19 @@ export interface MatrizDeCeldaVista {
 const entradaSchema = z.object({
   /** `workouts.id` del peldaño del que se parte. */
   workout_id: z.number().int().positive(),
-  /** Columnas de volumen ADEMÁS de la base. */
-  columnas: z.number().int().min(0).max(5).optional(),
+  /**
+   * Columnas de volumen ADEMÁS de la base.
+   *
+   * El `.max(5)` que había aquí era un tope inventado, y él lo desmintió dos
+   * veces seguidas: *«puede haber más columnas, no hay mínimo»* … *«ni máximo»*.
+   * El motor nunca lo tuvo —probado: `columnas: 20` produce 21 columnas—; lo
+   * único que frena el eje es el techo del nivel, que sí es doctrina suya.
+   *
+   * El 64 de aquí NO es doctrina y no debe leerse como tal: es un seguro contra
+   * una entrada absurda desde el cliente (`columnas: 100000` construiría la
+   * rejilla entera en memoria). Si algún día pide más, se sube y ya está.
+   */
+  columnas: z.number().int().min(0).max(64).optional(),
 });
 
 export type ProponerMatrizCeldaInput = z.input<typeof entradaSchema>;
