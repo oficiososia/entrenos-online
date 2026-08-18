@@ -1,12 +1,32 @@
 /**
- * Indicador sutil del estado de parseo de la estructura de un workout.
+ * Indicador sutil del estado de las CUENTAS de un entreno — volumen, duración
+ * y zonas, que salen de haber sabido interpretar su notación.
  *
- * - `parsed`   → no muestra nada (estructura completa, sin ruido).
+ * - `parsed`   → no muestra nada (se entendió entera, sin ruido).
  * - `manual`   → no muestra nada (estructura editada a mano, igualmente válida).
- * - `partial`  → "Leído a medias" en ámbar.
- * - `unparsed` → "Sin leer" en gris-muted.
+ * - `partial`  → "Cuentas incompletas".
+ * - `unparsed` → "Sin cuentas".
  *
- * Diseño: pequeño, sin alarmar. Es solo informativo para el coach.
+ * ---------------------------------------------------------------------------
+ * POR QUÉ CAMBIÓ EL TEXTO Y EL COLOR (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * Decía «Leído a medias» sobre una pastilla ámbar. Dos problemas del
+ * entrenador, los dos justos:
+ *
+ * 1. **El texto hablaba de nosotros, no de él.** «Leído a medias» describe
+ *    nuestro parser. A él lo que le afecta es qué cifras de la pantalla se
+ *    quedan cortas — y eso es lo que dice ahora el texto.
+ * 2. **El ámbar es color de alarma y esto no es una alarma.** No hay nada roto
+ *    ni nada que él deba arreglar: su notación está entera y a la vista; lo que
+ *    falta son NUESTRAS cuentas. Va en gris, del tamaño de una nota al margen.
+ *
+ * OJO AL SITIO DONDE YA NO SE USA: la escalera de progresión
+ * (`block-ladder-view.tsx`) pintaba uno de estos POR FILA. En una escalera de
+ * diez peldaños con la misma notación eso eran diez pastillas idénticas — cero
+ * información y un muro de color. Allí el aviso se da UNA vez, al pie de la
+ * tabla. Este componente queda para los sitios donde se mira UN entreno suelto
+ * (`block-detail-structure-view.tsx`), que es donde una marca por pieza sí dice
+ * algo.
  */
 
 import * as React from "react";
@@ -17,6 +37,10 @@ interface StructureStatusBadgeProps {
   status: StructureStatus | null | undefined;
   className?: string;
 }
+
+/** Nota al margen: gris, sin relleno de color, sin forma de alarma. */
+const NOTA =
+  "inline-flex items-center text-xs font-medium leading-none text-muted-foreground";
 
 export function StructureStatusBadge({
   status,
@@ -29,14 +53,10 @@ export function StructureStatusBadge({
   if (status === "partial") {
     return (
       <span
-        className={cn(
-          "inline-flex items-center rounded-full px-1.5 py-0.5",
-          "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-          "text-xs font-medium leading-none",
-          className,
-        )}
+        className={cn(NOTA, className)}
+        title="Su notación está entera; lo que puede quedarse corto es lo que calculamos a partir de ella (volumen, duración y zonas)"
       >
-        Leído a medias
+        Cuentas incompletas
       </span>
     );
   }
@@ -44,14 +64,10 @@ export function StructureStatusBadge({
   // unparsed
   return (
     <span
-      className={cn(
-        "inline-flex items-center rounded-full px-1.5 py-0.5",
-        "bg-muted text-muted-foreground",
-        "text-xs font-medium leading-none",
-        className,
-      )}
+      className={cn(NOTA, className)}
+      title="No hemos sacado volumen, duración ni zonas de esta notación"
     >
-      Sin leer
+      Sin cuentas
     </span>
   );
 }

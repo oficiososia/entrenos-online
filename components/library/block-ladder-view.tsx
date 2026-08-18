@@ -2,52 +2,82 @@
  * BlockLadderView — Escalera de progresión de una familia de bloques.
  *
  * Es la PROTAGONISTA de la ficha del bloque, así que se pinta como una TABLA
- * DENSA (una fila ≈28px por peldaño), con el mismo idioma que la matriz del
- * catálogo (`components/library/catalog-sheet.tsx`): `table-fixed`,
+ * DENSA (una fila por peldaño), con el mismo idioma que la matriz del catálogo
+ * (`components/library/catalog-sheet.tsx`): `table-fixed`,
  * `border-separate border-spacing-0`, `text-xs` y cabecera sticky. Antes era una
  * pila de tarjetas (`<ol className="space-y-2">`) que gastaba ~90px por peldaño
  * y obligaba a hacer scroll para comparar el peldaño 1 con el 10 — justo lo
  * contrario de lo que necesita una escalera, que se lee COMPARANDO filas.
  *
- * Columnas (una fila por peldaño, ordenados por `variation_index` ASC):
- *   Nº · notación (truncada, con `title` completo) · volumen · duración ·
- *   ZONAS · continuidad · origen · acciones
+ * ---------------------------------------------------------------------------
+ * LA NOTACIÓN QUE SE PINTA ES LA SUYA (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * Hasta hoy esta columna NO enseñaba lo que el entrenador escribió: enseñaba lo
+ * que nosotros RE-DIBUJÁBAMOS desde `structure`. Y se medió lo que costaba, en
+ * los 3.416 peldaños de la biblioteca:
  *
- * Todo lo que había en las tarjetas sigue estando:
- * - Índice circular ①②③… y ancla `#peldano-N` (los enlaces "derivado de #N" y
- *   el panel de Versiones siguen saltando a la fila correcta).
- * - Estructura legible (parsed → texto compacto / fallback a `description`).
- * - Volumen/duración derivados de `summarizeWorkload`.
- * - Continuidad (fragmentado ↔ continuo) por número de intervalos efectivos.
- * - `StructureStatusBadge` cuando la estructura no está completamente parseada.
- * - Badge de origen del linaje (Coach/IA/Voz) + enlace al peldaño padre.
- * - Marca "Pico" en el último peldaño.
- * - Copiar para TrainingPeaks por peldaño — en versión icono
- *   (`LadderCopyActions`), que conserva el nombre accesible de los botones.
+ *   - 1.157 peldaños perdían su anotación entre paréntesis. En el bloque 69 él
+ *     escribió `4x50/10" + 6x200/100Z1 + 12x75/25 Z1 (95%RZ6)` y la tabla ponía
+ *     `4×(50m + r=10") + 6×(200mZ6 + r=100m) + 12×(75mZ6 + r=25m)`: el `(95%RZ6)`
+ *     — el ritmo al que quiere que se nade — desaparecía del todo.
+ *   - 276 peldaños veían cambiados sus descansos: él marca `r=100Z1` (el
+ *     descanso se nada suave) y salía `r=100m`, sin zona, mientras el trabajo
+ *     salía en `Z6`. La fila contradecía su propio texto.
  *
- * Y una columna NUEVA (2026-08-13): **Zonas**, el reparto de dosis por zona
- * dentro del peldaño (`ZoneSplitBar` → `sessionZoneSplit`). Hasta ahora el
- * reparto se calculaba y no lo veía nadie: un peldaño `2x20' Z4 + 6x15" Z7`
- * se mostraba con la sola coordenada de su celda. Con la zona titular
- * decidiéndose por dosis ponderada, la celda es un RESUMEN — y el resumen no
- * puede borrar su fuente.
+ * El re-dibujado es NUESTRA lectura, no la suya. Ahora la columna pinta
+ * `description` — su texto crudo, entero, con sus espacios (`whitespace-pre-wrap`)
+ * y sin truncar. Nuestra lectura sigue disponible, pero en el `title`: al pasar
+ * el ratón se ve qué entendimos, que es de donde salen el volumen y las zonas.
  *
- * Modelo de continuidad (heurística barata, sin red):
- *   intervals_totales (reps expandidas) >= THRESHOLD_FRAGMENTED → "fragmentado"
- *   intervals_totales <= THRESHOLD_CONTINUOUS                    → "continuo"
- *   en medio                                                     → "mixto"
+ * ---------------------------------------------------------------------------
+ * LAS CUENTAS: ENTERAS O «—» (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * `summarizeWorkload` suma lo que encuentra. Eso está bien para lo que hace,
+ * pero servido en una columna se convierte en una cifra falsa: un peldaño de
+ * 3.200 m de natación medido solo por distancia ponía **«1 min»**, porque los
+ * únicos `duration_s` del árbol eran los `r=10"` de la primera serie. Medido
+ * sobre la población: **1.149 de 3.416 peldaños (33,6%)** enseñaban una duración
+ * que solo sumaba los descansos cronometrados.
+ *
+ * Regla nueva, y es la de la casa: **un dato parcial servido como si fuera el
+ * dato es peor que un hueco**. `knownTotalDuration` / `knownTotalDistance` solo
+ * devuelven número cuando se puede saber entero; si no, la celda pone «—».
+ * Y si NINGÚN peldaño de la escalera lo sabe, la columna entera no se pinta:
+ * una columna con diez «—» es la misma ausencia de información que una columna
+ * con diez veces el mismo valor.
+ *
+ * ---------------------------------------------------------------------------
+ * COLUMNAS QUE SE FUERON (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * - **Origen.** Pintaba un badge por fila con el linaje. Como 3.064 de 3.416
+ *   peldaños (89,7%) tienen `source` NULL, eso era la palabra «Sin determinar»
+ *   en rojo repetida fila tras fila — en 302 de 337 escaleras (89,6%) en TODAS
+ *   sus filas. Decisión del entrenador: aquí no hay dueños. Lo único de esa
+ *   columna que era información de verdad — «este peldaño deriva del #N», que
+ *   solo pasa en el 9,2% — se pinta ahora en línea detrás de la notación.
+ * - **Continuidad.** Tres puntos de colores más una leyenda al pie para
+ *   descifrarlos. Es una re-derivación por máquina de algo que ahora se lee
+ *   directamente en su notación: `9x300 R=100Z1` ya dice que son nueve series.
+ *   (Honestidad sobre el recorte: la continuidad NO era constante en todas las
+ *   escaleras, solo en el 40,1%. Se va por lenguaje de máquina, no por vacía.)
+ * - **El badge de estado por fila.** Diez pastillas ámbar diciendo lo mismo no
+ *   informan de nada. Se dice UNA vez, al pie, en una línea sin color de alarma.
+ *
+ * Lo que sí se conserva:
+ * - Ancla `#peldano-N` por fila (los enlaces «derivado de #N» y el panel de
+ *   Versiones siguen saltando a la fila correcta).
+ * - Marca de «pico» en el último peldaño (tinte de fila + etiqueta en línea).
+ * - Reparto por zona dentro del peldaño (`ZoneSplitBar` → `sessionZoneSplit`).
+ * - Copiar para TrainingPeaks por peldaño (`LadderCopyActions`).
  */
 
 import * as React from "react";
 
-import { StructureStatusBadge } from "@/components/library/structure-status-badge";
 import { LadderCopyActions } from "@/components/library/ladder-copy-actions";
-import { Badge } from "@/components/ui/badge";
 import type {
   DisciplineCode,
   TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
 import {
   resolveLineages,
@@ -58,10 +88,6 @@ import {
   type WorkoutStructure,
   type Step,
 } from "@/lib/workouts/structure";
-import {
-  summarizeWorkload,
-  type WorkloadSummary,
-} from "@/lib/workouts/progression";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +98,7 @@ import { cn } from "@/lib/utils";
 export interface LadderRung {
   id: number;
   variation_index: number;
+  /** SU texto, tal como lo tecleó. Es lo que se pinta en la columna Notación. */
   description: string | null;
   structure: unknown;
   structure_status: StructureStatus | null;
@@ -97,41 +124,75 @@ interface BlockLadderViewProps {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Continuity model                                                            */
+/* Cuentas: enteras o nada                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Umbrales de continuidad basados en intervalos efectivos (expandidos). */
-const THRESHOLD_FRAGMENTED = 5; // >= 5 intervals → fragmentado
-const THRESHOLD_CONTINUOUS = 2; // <= 2 intervals → continuo
-
-type Continuity = "fragmentado" | "mixto" | "continuo";
-
 /**
- * Cuenta los intervalos efectivos (expandidos por repeticiones de sus padres
- * repeat). Solo cuenta pasos `interval`, no `rest` ni `ramp`.
+ * Recorre los pasos que el atleta HACE (todo menos los `repeat`, que son
+ * envoltorios), expandidos por las repeticiones de sus padres.
  */
-function countEffectiveIntervals(steps: Step[], multiplier = 1): number {
-  let count = 0;
+function walkPayload(
+  steps: Step[],
+  multiplier: number,
+  fn: (step: Step, multiplier: number) => void,
+): void {
   for (const step of steps) {
     if (step.type === "repeat") {
-      const reps = step.reps ?? 1;
       if (step.children) {
-        count += countEffectiveIntervals(step.children, multiplier * reps);
+        walkPayload(step.children, multiplier * (step.reps ?? 1), fn);
       }
-    } else if (step.type === "interval") {
-      count += multiplier;
+      continue;
     }
+    fn(step, multiplier);
   }
-  return count;
 }
 
-function deriveContinuity(structure: unknown): Continuity | null {
+/**
+ * Duración total del peldaño, **o `null` si no se puede saber entera**.
+ *
+ * Todo paso que no sea un `repeat` ocupa tiempo del atleta: nadar una serie,
+ * descansar, hacer una rampa. Si UNO SOLO de ellos está medido en distancia y
+ * no declara `duration_s`, no hay forma de saber cuánto dura sin un ritmo — y
+ * aquí no tenemos ritmo. La suma de los que sí lo declaran no es «la duración»:
+ * es un trozo de la duración, y servirlo como el total es el defecto que se
+ * está arreglando (3.200 m de nado saliendo como «1 min»).
+ */
+export function knownTotalDuration(structure: unknown): number | null {
   if (!isValidStructure(structure)) return null;
-  const intervals = countEffectiveIntervals(structure.steps);
-  if (intervals === 0) return null;
-  if (intervals >= THRESHOLD_FRAGMENTED) return "fragmentado";
-  if (intervals <= THRESHOLD_CONTINUOUS) return "continuo";
-  return "mixto";
+  let total = 0;
+  let hueco = false;
+  walkPayload((structure as WorkoutStructure).steps, 1, (step, multiplier) => {
+    if (step.duration_s !== undefined) total += step.duration_s * multiplier;
+    else hueco = true;
+  });
+  if (hueco || total <= 0) return null;
+  return total;
+}
+
+/**
+ * Distancia total del peldaño, **o `null` si no se puede saber entera**.
+ *
+ * Ojo a la asimetría con la duración, que no es un descuido: un descanso
+ * CRONOMETRADO (`r=10"`) aporta 0 m y eso es CIERTO — durante la pausa no se
+ * avanza. En cambio un ESFUERZO cronometrado (`5'Z1` dentro de una sesión de
+ * piscina) sí son metros que no sabemos contar, y ahí la suma se queda corta.
+ * Solo 10 de los 3.416 peldaños mezclan así, pero la regla es la misma.
+ */
+export function knownTotalDistance(structure: unknown): number | null {
+  if (!isValidStructure(structure)) return null;
+  let total = 0;
+  let esfuerzosMedidos = 0;
+  let hueco = false;
+  walkPayload((structure as WorkoutStructure).steps, 1, (step, multiplier) => {
+    if (step.distance_m !== undefined) {
+      total += step.distance_m * multiplier;
+      if (step.type === "interval") esfuerzosMedidos++;
+    } else if (step.type !== "rest") {
+      hueco = true;
+    }
+  });
+  if (esfuerzosMedidos === 0 || hueco || total <= 0) return null;
+  return total;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -200,7 +261,7 @@ function legacyMeasure(b: LegacyBlock): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Structure → texto plano (para el `title` de la celda truncada)              */
+/* Structure → texto plano (NUESTRA lectura, la del `title`)                   */
 /* -------------------------------------------------------------------------- */
 
 function renderSteps(steps: Step[]): string {
@@ -247,8 +308,10 @@ function renderStep(step: Step): string {
 }
 
 /**
- * Texto plano de la notación — es lo que va al `title` de la celda, para que la
- * fila pueda truncar sin ocultar información al coach.
+ * Texto plano de NUESTRA lectura de la estructura. Ya NO es lo que se pinta en
+ * la columna — eso es su `description`. Vive en el `title` de la celda (para
+ * que se pueda ver de dónde salen el volumen y las zonas) y sirve de red por si
+ * un peldaño llegara sin texto suyo.
  */
 export function structureToPlainText(
   structure: unknown,
@@ -267,131 +330,51 @@ export function structureToPlainText(
   return description ?? "Sin descripción";
 }
 
-/* -------------------------------------------------------------------------- */
-/* Notación en una sola línea (la celda trunca; el `title` lleva el completo)   */
-/* -------------------------------------------------------------------------- */
-
-const KNOWN_ZONES = new Set<ZoneCode>([
-  "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8",
-]);
-
-function StructureInline({
-  structure,
-  description,
-}: {
-  structure: unknown;
-  description: string | null;
-}) {
-  const legacy = asLegacyBlocks(structure);
-
-  // Forma antigua: conservamos los ZoneBadge (color = idioma de la casa).
-  if (legacy) {
-    return (
-      <>
-        {legacy.map((b, i) => (
-          <React.Fragment key={i}>
-            {i > 0 ? (
-              <span className="mx-1 select-none text-muted-foreground">+</span>
-            ) : null}
-            <span className="font-mono tabular-nums text-foreground">
-              {b.reps}&times;{legacyMeasure(b)}
-            </span>{" "}
-            {KNOWN_ZONES.has(b.zone as ZoneCode) ? (
-              <ZoneBadge code={b.zone as ZoneCode} size="sm" />
-            ) : (
-              <span className="font-mono text-xs text-muted-foreground">
-                {b.zone}
-              </span>
-            )}
-          </React.Fragment>
-        ))}
-      </>
-    );
-  }
-
-  if (isValidStructure(structure)) {
-    const text = renderSteps((structure as WorkoutStructure).steps);
-    if (text) {
-      return <span className="font-mono text-foreground/90">{text}</span>;
-    }
-  }
-
-  // Fallback: prosa cruda (nunca dejamos la celda muda).
-  return (
-    <span className="font-mono text-foreground/70">
-      {description ?? "Sin descripción"}
-    </span>
-  );
+/**
+ * Lo que se PINTA en la columna Notación: su texto, tal cual. Solo si el
+ * peldaño llegara sin texto se cae a nuestra lectura (hoy, 0 de 3.416).
+ */
+export function coachNotation(
+  description: string | null,
+  structure: unknown,
+): string {
+  const suyo = (description ?? "").trim();
+  if (suyo) return suyo;
+  return structureToPlainText(structure, description);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Continuity meter (3 puntos + etiqueta)                                      */
+/* Aviso de cuentas incompletas (UNA línea al pie, no diez pastillas)          */
 /* -------------------------------------------------------------------------- */
 
-const CONTINUITY_CONFIG: Record<
-  Continuity,
-  { label: string; filled: number; text: string; dot: string }
-> = {
-  fragmentado: {
-    label: "fragmentado",
-    filled: 1,
-    text: "text-blue-600 dark:text-blue-400",
-    dot: "bg-blue-500 dark:bg-blue-400",
-  },
-  mixto: {
-    label: "mixto",
-    filled: 2,
-    text: "text-violet-600 dark:text-violet-400",
-    dot: "bg-violet-500 dark:bg-violet-400",
-  },
-  continuo: {
-    label: "continuo",
-    filled: 3,
-    text: "text-emerald-600 dark:text-emerald-400",
-    dot: "bg-emerald-500 dark:bg-emerald-400",
-  },
-};
-
-function ContinuityDots({
-  continuity,
-  className,
-}: {
-  continuity: Continuity;
-  className?: string;
-}) {
-  const { filled, dot } = CONTINUITY_CONFIG[continuity];
-  return (
-    <span className={cn("inline-flex gap-0.5", className)} aria-hidden="true">
-      {[1, 2, 3].map((i) => (
-        <span
-          key={i}
-          className={cn(
-            "inline-block size-1.5 rounded-full",
-            dot,
-            i <= filled ? "opacity-100" : "opacity-20",
-          )}
-        />
-      ))}
-    </span>
-  );
+/** True cuando de ese peldaño no sacamos las cuentas enteras. */
+function cuentasIncompletas(status: StructureStatus | null): boolean {
+  return status != null && status !== "parsed" && status !== "manual";
 }
 
-function ContinuityMeter({ continuity }: { continuity: Continuity | null }) {
-  if (!continuity) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-  const { label, text } = CONTINUITY_CONFIG[continuity];
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 text-xs font-medium",
-        text,
-      )}
-    >
-      <ContinuityDots continuity={continuity} />
-      {label}
-    </span>
-  );
+/**
+ * Nombra SOLO las cuentas que están en pantalla. Si la escalera no pinta la
+ * columna de Volumen (todo el ciclismo, p.ej.), decir «su volumen puede
+ * quedarse corto» manda a buscar una columna que no existe.
+ *
+ * Devuelve la frase ENTERA, adjetivo incluido, porque la concordancia depende
+ * de la lista: «volumen» es masculino y arrastra el plural a «cortos», pero
+ * «su duración y sus zonas» son las dos femeninas y piden «cortas».
+ */
+export function cuentasEnJuego(
+  showVolume: boolean,
+  showDuration: boolean,
+): string {
+  const partes: string[] = [];
+  if (showVolume) partes.push("su volumen");
+  if (showDuration) partes.push("su duración");
+  partes.push("sus zonas");
+  const adjetivo = showVolume ? "cortos" : "cortas";
+  const sujeto =
+    partes.length === 1
+      ? partes[0]
+      : `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+  return `${sujeto} pueden quedarse ${adjetivo}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -443,13 +426,15 @@ function asCopyableDiscipline(v: string | undefined): DisciplineCode | null {
 }
 
 /** Celda base: densidad de la matriz del catálogo (py-1, text-xs, borde inferior). */
-const CELL = "border-b px-2 py-1 align-middle";
+const CELL = "border-b px-2 py-1 align-top";
 
 function LadderRungRow({
   rung,
   isPeak,
   disciplineCode,
   lineage,
+  showVolume,
+  showDuration,
   warmupPiece,
   cooldownPiece,
 }: {
@@ -457,24 +442,20 @@ function LadderRungRow({
   isPeak: boolean;
   disciplineCode?: string;
   lineage?: ResolvedLineage;
+  showVolume: boolean;
+  showDuration: boolean;
   warmupPiece?: TrainingPeaksDual | null;
   cooldownPiece?: TrainingPeaksDual | null;
 }) {
   const structure = rung.structure as unknown;
-  const continuity = deriveContinuity(structure);
   const copyDiscipline = asCopyableDiscipline(disciplineCode);
 
-  let summary: WorkloadSummary | null = null;
-  if (isValidStructure(structure)) {
-    summary = summarizeWorkload(structure as WorkoutStructure);
-  }
+  const totalVol = fmtVolumeOrNull(knownTotalDistance(structure));
+  const totalDur = fmtDurationOrNull(knownTotalDuration(structure));
 
-  const totalDur = summary ? fmtTotalDuration(summary.total_duration_s) : null;
-  const totalVol = summary ? fmtVolume(summary.total_distance_m) : null;
-
-  const lineageBadge = lineage?.badge ?? null;
   const parentVariationIndex = lineage?.parentVariationIndex ?? null;
-  const plain = structureToPlainText(structure, rung.description);
+  const notacion = coachNotation(rung.description, structure);
+  const nuestraLectura = structureToPlainText(structure, rung.description);
 
   return (
     <tr
@@ -489,84 +470,69 @@ function LadderRungRow({
         <RungIndex n={rung.variation_index} />
       </td>
 
-      {/* Notación — trunca, con el texto completo en `title`. La notación va
-          PRIMERA y pegada al borde: es la columna que el coach lee en vertical,
-          comparando peldaño con peldaño. El aviso de parseo va detrás. */}
-      <td className={cn(CELL, "overflow-hidden")} title={plain}>
-        <span className="flex items-center gap-1.5">
-          <span className="min-w-0 truncate whitespace-nowrap">
-            <StructureInline
-              structure={structure}
-              description={rung.description}
-            />
-          </span>
-          <StructureStatusBadge
-            status={rung.structure_status}
-            className="shrink-0"
-          />
-        </span>
+      {/* Notación — SU texto, entero, tal como lo tecleó. Envuelve en vez de
+          truncar: nada de lo suyo se esconde detrás de un `title` ni de un
+          scroll lateral. Nuestra lectura va en el `title`, etiquetada como
+          nuestra, porque es de donde salen el volumen y las zonas. */}
+      <td
+        className={cn(CELL, "font-mono leading-snug text-foreground")}
+        title={`Lo que hemos entendido: ${nuestraLectura}`}
+      >
+        <span className="whitespace-pre-wrap break-words">{notacion}</span>
+        {/* Los espacios explícitos importan: sin ellos «…r=100Z1» y «pico»
+            quedan pegados al copiar la fila o al leerla un lector de pantalla,
+            aunque en pantalla el margen los separe. */}
+        {isPeak ? (
+          <>
+            {" "}
+            <span className="whitespace-nowrap text-xs font-medium text-amber-700 dark:text-amber-500">
+              pico
+            </span>
+          </>
+        ) : null}
+        {parentVariationIndex != null ? (
+          <>
+            {" "}
+            <a
+              href={`#peldano-${parentVariationIndex}`}
+              className="whitespace-nowrap text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            >
+              sale del {parentVariationIndex}
+            </a>
+          </>
+        ) : null}
       </td>
 
       {/* Volumen */}
-      <td
-        className={cn(
-          CELL,
-          "text-right font-mono tabular-nums",
-          totalVol ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {totalVol ?? "—"}
-      </td>
+      {showVolume ? (
+        <td
+          className={cn(
+            CELL,
+            "text-right font-mono tabular-nums",
+            totalVol ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {totalVol ?? "—"}
+        </td>
+      ) : null}
 
       {/* Duración */}
-      <td
-        className={cn(
-          CELL,
-          "text-right font-mono tabular-nums",
-          totalDur ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {totalDur ?? "—"}
-      </td>
+      {showDuration ? (
+        <td
+          className={cn(
+            CELL,
+            "text-right font-mono tabular-nums",
+            totalDur ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {totalDur ?? "—"}
+        </td>
+      ) : null}
 
       {/* Zonas — el reparto de dosis DENTRO del peldaño. La celda dice UNA
           zona; esto dice de qué está hecha. Ver `ZoneSplitBar`. */}
       <td className={cn(CELL, "overflow-hidden")}>
         <ZoneSplitBar structure={structure} className="max-w-full" />
-      </td>
-
-      {/* Continuidad */}
-      <td className={cn(CELL, "whitespace-nowrap")}>
-        <ContinuityMeter continuity={continuity} />
-      </td>
-
-      {/* Origen: Pico + linaje + "de #N" */}
-      <td className={cn(CELL, "overflow-hidden")}>
-        <span className="flex items-center gap-1 whitespace-nowrap">
-          {isPeak ? (
-            <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold uppercase leading-none tracking-wide text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-              Pico
-            </span>
-          ) : null}
-          {lineageBadge ? (
-            <Badge
-              variant={lineageBadge.variant}
-              className="h-4 shrink-0 px-1.5 py-0 text-xs"
-              title={lineageBadge.title}
-            >
-              {lineageBadge.label}
-            </Badge>
-          ) : null}
-          {parentVariationIndex != null ? (
-            <a
-              href={`#peldano-${parentVariationIndex}`}
-              className="font-mono text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              title={`Deriva del peldaño ${parentVariationIndex}`}
-            >
-              de #{parentVariationIndex}
-            </a>
-          ) : null}
-        </span>
       </td>
 
       {/* Acciones */}
@@ -584,6 +550,14 @@ function LadderRungRow({
       </td>
     </tr>
   );
+}
+
+function fmtVolumeOrNull(m: number | null): string | null {
+  return m == null ? null : fmtVolume(m);
+}
+
+function fmtDurationOrNull(s: number | null): string | null {
+  return s == null ? null : fmtTotalDuration(s);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -612,7 +586,16 @@ export function BlockLadderView({
   );
   const peakIndex = sorted[sorted.length - 1].variation_index;
 
-  // Linaje por peldaño: badge de origen + variation_index del padre.
+  // Una columna de cuentas solo se pinta si ALGÚN peldaño la sabe. Si ninguno,
+  // sería una fila de diez «—»: el mismo vacío que una columna constante, y el
+  // sitio lo necesita la notación.
+  const showVolume = sorted.some((r) => knownTotalDistance(r.structure) != null);
+  const showDuration = sorted.some(
+    (r) => knownTotalDuration(r.structure) != null,
+  );
+
+  // Linaje por peldaño: solo el «sale del N». El badge de procedencia se
+  // retiró — aquí no hay dueños (decisión del entrenador).
   const lineages = resolveLineages(
     rungs.map((r) => ({
       id: r.id,
@@ -622,25 +605,31 @@ export function BlockLadderView({
     })),
   );
 
+  const aMedias = sorted.filter((r) => cuentasIncompletas(r.structure_status));
+
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-md border">
         <table
-          className="w-full min-w-[768px] table-fixed border-separate border-spacing-0 text-xs"
+          className="w-full min-w-[420px] table-fixed border-separate border-spacing-0 text-xs"
           aria-label="Escalera de progresión"
         >
-          {/* `min-w` + `overflow-x-auto` en el envoltorio: por debajo de ~768px
-              la tabla desplaza en horizontal en vez de aplastar la notación
-              (en móvil se lee desplazando, no truncando). */}
+          {/* La notación se lleva TODO el ancho sobrante y envuelve si hace
+              falta: es lo único de esta tabla que el entrenador lee de verdad,
+              y era justo lo que no cabía. El `min-w` bajó de 768px a 420px al
+              retirar las columnas de Continuidad y Origen — por debajo de eso
+              (móvil) sigue desplazando en horizontal en vez de aplastarla. */}
           <colgroup>
-            <col style={{ width: "36px" }} />
+            <col style={{ width: "32px" }} />
             <col />
-            <col style={{ width: "70px" }} />
-            <col style={{ width: "70px" }} />
-            <col style={{ width: "88px" }} />
+            {showVolume ? <col style={{ width: "64px" }} /> : null}
+            {showDuration ? <col style={{ width: "64px" }} /> : null}
+            {/* 100px y no 88px: con 88 la barra (40px) + su hueco no dejaban
+                sitio a DOS códigos, y las diez filas del bloque 165 pintaban
+                «Z2+Z6» recortado a «Z…». Un peldaño multi-zona es justo el que
+                más necesita leerse — medido en pantalla: 36px de texto. */}
             <col style={{ width: "100px" }} />
-            <col style={{ width: "112px" }} />
-            <col style={{ width: "64px" }} />
+            <col style={{ width: "52px" }} />
           </colgroup>
           <thead>
             <tr>
@@ -651,20 +640,18 @@ export function BlockLadderView({
               <th scope="col" className={cn(HEAD_CELL, "text-left")}>
                 Notación
               </th>
-              <th scope="col" className={cn(HEAD_CELL, "text-right")}>
-                Volumen
-              </th>
-              <th scope="col" className={cn(HEAD_CELL, "text-right")}>
-                Duración
-              </th>
+              {showVolume ? (
+                <th scope="col" className={cn(HEAD_CELL, "text-right")}>
+                  Volumen
+                </th>
+              ) : null}
+              {showDuration ? (
+                <th scope="col" className={cn(HEAD_CELL, "text-right")}>
+                  Duración
+                </th>
+              ) : null}
               <th scope="col" className={cn(HEAD_CELL, "text-left")}>
                 Zonas
-              </th>
-              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
-                Continuidad
-              </th>
-              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
-                Origen
               </th>
               <th scope="col" className={cn(HEAD_CELL, "text-right")}>
                 <span className="sr-only">Acciones</span>
@@ -680,6 +667,8 @@ export function BlockLadderView({
                 isPeak={rung.variation_index === peakIndex}
                 disciplineCode={disciplineCode}
                 lineage={lineages.get(rung.id)}
+                showVolume={showVolume}
+                showDuration={showDuration}
                 warmupPiece={warmupPiece}
                 cooldownPiece={cooldownPiece}
               />
@@ -688,14 +677,19 @@ export function BlockLadderView({
         </table>
       </div>
 
-      {/* Leyenda de continuidad + recuento, en una sola línea de pie. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {(["fragmentado", "mixto", "continuo"] as const).map((c) => (
-          <span key={c} className="inline-flex items-center gap-1">
-            <ContinuityDots continuity={c} />
-            {c}
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {/* El aviso, UNA vez y sin color de alarma. Antes era una pastilla
+            ámbar por fila: diez pastillas diciendo lo mismo no informan de
+            nada, y en el bloque 69 llenaban la columna entera. */}
+        {aMedias.length > 0 ? (
+          <span>
+            {aMedias.length === 1
+              ? "De un peldaño no sacamos las cuentas enteras: "
+              : `De ${aMedias.length} peldaños no sacamos las cuentas enteras: `}
+            {cuentasEnJuego(showVolume, showDuration)}. La notación que ves es
+            la tuya, tal cual.
           </span>
-        ))}
+        ) : null}
         <span className="ml-auto tabular-nums">
           {sorted.length} {sorted.length === 1 ? "peldaño" : "peldaños"}
         </span>
