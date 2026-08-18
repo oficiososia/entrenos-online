@@ -30,7 +30,7 @@ import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions
 import { AVISO_SIN_DESCANSO_ENTERO, CopiarCasilla } from "@/components/library/copiar-casilla";
 import { EditorCasilla, type CasillaParaEditar } from "@/components/library/editor-casilla";
 import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
-import type { MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
+import type { HuecoUbicado, MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
   esCompuesta,
@@ -402,6 +402,8 @@ function Rejilla({
     matriz.casillasFueraDeVocabulario.map((c) => `${c.fila}:${c.col}`),
   );
   const suyas = peldanosPorCasilla(matriz);
+  // Los huecos, por coordenada: cada casilla en blanco sabe por qué lo está.
+  const huecos = new Map(matriz.huecos.map((h) => [`${h.fila}:${h.col}`, h]));
 
   return (
     <div className="overflow-x-auto">
@@ -464,7 +466,14 @@ function Rejilla({
                 {etiquetaDeFila(row, volumenIzquierda, unidad)}
               </th>
               {row.cells.map((cell, j) => (
-                <td key={j} className="align-top">
+                /* `h-px` NO es un cuadrado de un píxel: es el truco que da al
+                   `td` una altura DEFINIDA para que el `h-full` de dentro se
+                   resuelva contra la altura de la fila. Sin él cada casilla
+                   medía lo que midiera su contenido y una fila con un `4
+                   guardados` dejaba a sus vecinas flotando a media altura —
+                   que es justo lo que hacía que esto se leyera como un informe
+                   y no como la tabla que él pidió. */
+                <td key={j} className="h-px align-top">
                   <Casilla
                     cell={cell}
                     zona={zona}
@@ -475,6 +484,7 @@ function Rejilla({
                     continuidadFila={row.targetContinuity}
                     tuyos={suyas.get(`${i + 1}:${j + 1}`) ?? []}
                     fueraDeVocabulario={fueraDeVocabulario.has(`${i + 1}:${j + 1}`)}
+                    hueco={huecos.get(`${i + 1}:${j + 1}`) ?? null}
                     onEditar={(notacion) => onEditar({ fila: i + 1, col: j + 1, notacion })}
                   />
                 </td>
@@ -565,6 +575,7 @@ function Casilla({
   continuidadFila,
   tuyos,
   fueraDeVocabulario,
+  hueco,
   onEditar,
 }: {
   cell: MatrixCell | null;
@@ -580,27 +591,54 @@ function Casilla({
   tuyos: PeldanoEnLaMatriz[];
   /** Su repetición no está entre las que él escribe en esta celda. */
   fueraDeVocabulario: boolean;
+  /** Por qué está en blanco, cuando lo está. `null` en las casillas con forma. */
+  hueco: HuecoUbicado | null;
   /** Abre esta casilla para escribirla, con la notación que ya tiene. */
   onEditar: (notacion: string) => void;
 }) {
   if (cell === null) {
-    // HUECO: en blanco y con el motivo, nunca rellenado con la casilla de al
-    // lado. Rellenar es lo que producía `2x775` cuatro veces seguidas. Pero SÍ
-    // se puede escribir: que la rejilla no sepa proponer una forma ahí no
-    // significa que él no tenga una.
+    /* ── UN HUECO ES UN HUECO, NO UN ERROR (su encargo, 2026-08-18) ─────────
+       Aquí ponía «no cabe» en cursiva: la voz del sistema declarándose incapaz.
+       Para él son otra cosa —«son huecos que le faltan al entrenador por
+       rellenar»— así que la casilla INVITA, y debajo dice en términos de
+       entreno por qué la rejilla no propuso nada: «pediría trozos de 125 m y el
+       más largo de esta celda son 100 m».
+
+       ── POR QUÉ EL MOTIVO NO VA EN ÁMBAR ────────────────────────────────────
+       Iba. Su instrucción era reservar el tono de aviso «para lo que de verdad
+       no se puede hacer», y un trozo por encima del tope de la celda parecía
+       serlo. Medido después sobre el catálogo entero
+       (`scripts/eval/_matriz-huecos-panorama.ts`, 472 celdas · 10.433 casillas):
+       de los **1.942 huecos, 1.921 chocan con un tope — el 98,9%**. Atar el
+       ámbar a eso no reserva nada: repinta casi todos los huecos del catálogo, y
+       en `ciclismo·Z8·mantenimiento·N7` son 53 frases naranjas en una sola
+       pantalla. Eso es exactamente el muro de color que él cortó.
+
+       Lo que la medición enseña es que chocar con el tope no es la excepción:
+       es la FORMA de la rejilla —sus esquinas—, porque el eje de filas va
+       anclado en las continuidades de sus peldaños y las de una columna no
+       sirven para otra. Así que el motivo se dice en el tono de la tabla, como
+       información, y el ámbar se queda sin usar aquí. */
     return (
       <button
         type="button"
         onClick={() => onEditar("")}
         className={cn(
           CASILLA_PINCHABLE,
-          "flex min-h-14 flex-col justify-center rounded-md border border-dashed px-2 py-1.5",
+          "flex h-full min-h-14 flex-col justify-center gap-0.5 rounded-md border border-dashed px-2 py-1.5",
         )}
-        title="Pincha para escribir aquí lo tuyo."
+        title={
+          hueco
+            ? `${hueco.texto}. Pincha para escribir aquí lo tuyo.`
+            : "Pincha para escribir aquí lo tuyo."
+        }
       >
-        <span className="text-xs italic leading-snug text-muted-foreground underline-offset-2 group-hover:underline">
-          no cabe
+        <span className="text-xs leading-snug text-foreground/70 underline-offset-2 group-hover:underline">
+          + escribe el tuyo
         </span>
+        {hueco ? (
+          <span className="block text-xs leading-snug text-muted-foreground">{hueco.texto}</span>
+        ) : null}
       </button>
     );
   }
@@ -623,8 +661,15 @@ function Casilla({
         // que es justo la distinción que él ha borrado.
         // `group/casilla`: los botones de copiar viven ocultos y aparecen al
         // posarse aquí. Sin el grupo no tendrían de qué colgarse.
-        "group/casilla flex min-h-14 flex-col gap-0.5 rounded-md border px-2 py-1.5",
-        guardado ? "border-foreground/30 bg-muted/50" : "bg-background",
+        "group/casilla flex h-full min-h-14 flex-col gap-0.5 rounded-md border px-2 py-1.5",
+        // TRES ESTADOS, A UN VISTAZO Y SIN LEYENDA (su encargo). El hueco ya se
+        // distingue por el trazo discontinuo; entre las otras dos, lo que separa
+        // «esto es un entreno de la celda» de «esto lo propone la rejilla» es el
+        // PESO de la casilla: la suya va sobre fondo y con borde marcado, la
+        // propuesta va en trazo tenue sobre el fondo de la página. No es un muro
+        // de color —él lo cortó— sino la misma diferencia que hay entre lo
+        // escrito y lo sugerido.
+        guardado ? "border-foreground/30 bg-muted/50" : "border-border/60 bg-background",
       )}
     >
       <button type="button" onClick={() => onEditar(notacion)} className={CASILLA_PINCHABLE}>
@@ -649,7 +694,33 @@ function Casilla({
             la columna base: de una escalera de diez, la rejilla marcaba uno. */}
         {guardado ? (
           <span className="block text-xs font-medium leading-snug text-foreground">
-            {tuyos.length === 1 ? "guardado" : `${tuyos.length} guardados`}
+            {tuyos.length === 1 ? "guardado" : `${tuyos.length} entrenos tuyos`}
+          </span>
+        ) : null}
+        {/* ── VARIOS ENTRENOS EN UNA CASILLA: SE DICE, NO SE PRESUME ──────────
+            Ponía «4 guardados», que se lee como un mérito de la rejilla. Es lo
+            contrario, y él lo vio en pantalla: «al intentar agrupar las filas se
+            unen entrenos en celdas y esto no es viable, porque si es real no
+            puede haber más de un entreno por celda».
+
+            Medido sobre el catálogo: 558 de 2.353 casillas (23,7%) llevan más de
+            un entreno suyo, y 1.435 entrenos están apilados. No es un caso raro.
+
+            La causa es del MODELO, no del pintado: los dos ejes de la rejilla son
+            volumen y tamaño de trozo, y `MatrixCell` declara que la casilla es
+            «la FORMA, sin el descanso (que es doctrina)». Una familia entera de
+            sus progresiones cambia SOLO el descanso —su carrera·Z4·N1 son diez
+            peldaños de `10x2'Z4` con la recuperación bajando de 2' a 30"—, así
+            que los diez miden lo mismo en los dos ejes y caen en la misma
+            casilla.
+
+            Aquí no se arbitra ni se esconde: se dice lo único que es cierto en
+            todos los casos —que estos dos ejes no los separan— y los peldaños
+            siguen enlazados debajo para que él vea cuáles son. Si el descanso
+            debe ser un eje es doctrina suya, y no se decide desde un componente. */}
+        {tuyos.length > 1 ? (
+          <span className="block text-xs leading-snug text-muted-foreground">
+            esta tabla no los distingue: mismo volumen y mismo trozo
           </span>
         ) : null}
         {/* VARIACIÓN, NO FALLO. Se informa y no se rechaza: es su doctrina. La
@@ -747,8 +818,12 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
   return (
     // La frase va de una pieza y no troceada por `{}`: partida en varios nodos
     // de texto, ni una búsqueda del navegador ni un test la encuentran.
+    // EL SUJETO ES LA REJILLA, no sus entrenos. «3 de tus 10 entrenos no caben»
+    // suena a que sus entrenos están mal; lo que pasa es lo contrario, y el
+    // propio docblock de arriba ya lo decía («habla de la REJILLA, no del
+    // entreno»). La frase ahora lo dice también.
     <p className="text-xs leading-snug text-muted-foreground">
-      {`${fuera.length} de tus ${total} entrenos de esta celda todavía no caben en ninguna casilla.`}
+      {`La rejilla todavía no tiene casilla para ${fuera.length} de tus ${total} entrenos de esta celda.`}
     </p>
   );
 }

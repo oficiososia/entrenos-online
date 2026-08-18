@@ -71,14 +71,18 @@ import {
   VOLUME_TOLERANCE,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
+  esTopeDeHueco,
+  motivoDeHueco,
   notacionDeCasilla,
   notacionDeDosis,
   notacionDeVolumen,
   sameContinuity,
   stepRatioForLevel,
+  textoDeHueco,
   volumeSteps,
   type CellMatrixSkeleton,
   type ContinuityTarget,
+  type MotivoDeHueco,
   type StepRatioByLevel,
   type StepVolume,
 } from "@/lib/workouts/cell-matrix";
@@ -291,6 +295,21 @@ export interface PeldanoEnLaMatriz extends PeldanoMedido {
   disputaCon: number[];
 }
 
+/**
+ * Una casilla en blanco, con su coordenada y su motivo ya redactado.
+ *
+ * El texto viaja HECHO (no solo el `MotivoDeHueco`) para que la pantalla y los
+ * avisos digan literalmente lo mismo: es la misma razón por la que
+ * `notacionDeCasilla` vive en `cell-matrix.ts` y no en el componente.
+ */
+export interface HuecoUbicado extends CoordenadaCasilla {
+  motivo: MotivoDeHueco;
+  /** El motivo en su idioma, sin punto final. Ver `textoDeHueco`. */
+  texto: string;
+  /** ¿Choca con un tope suyo? Solo entonces la casilla lo enseña. */
+  esTope: boolean;
+}
+
 export interface MatrizCeldaOk {
   medible: true;
   semilla: MedidaDeSemilla;
@@ -333,6 +352,19 @@ export interface MatrizCeldaOk {
    * ley dura— es otra cosa y va aparte.
    */
   casillasFueraDeVocabulario: CoordenadaCasilla[];
+  /**
+   * LAS CASILLAS EN BLANCO, cada una con por qué lo está.
+   *
+   * Su encargo: «son huecos que le faltan al entrenador por rellenar», no
+   * fallos. La pantalla los invita a escribir, y solo cuando el hueco choca con
+   * un tope suyo (`esTopeDeHueco`) enseña el motivo — en su idioma y con la
+   * cifra: «pediría trozos de 125 m y el más largo de esta celda son 100 m».
+   *
+   * Se calcula para TODAS las casillas nulas, tengan tope o no: la clase es lo
+   * que decide el tono, y decidirlo en la pantalla obligaría a repetir aquí los
+   * topes de la doctrina. Va indexado 1 como el resto de coordenadas.
+   */
+  huecos: HuecoUbicado[];
   /** Cuántos peldaños suyos se han podido leer para medir el vocabulario. */
   peldanosLeidos: number;
   peldanosTotales: number;
@@ -1269,6 +1301,33 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     );
   }
 
+  // ── LOS HUECOS, UNO A UNO Y CON SU MOTIVO ─────────────────────────────────
+  // Se recorre el esqueleto YA construido, así que aquí solo quedan las casillas
+  // que ni la forma uniforme ni la compuesta pudieron llenar. Los topes son los
+  // MISMOS objetos que se pasaron a `buildCellMatrixSkeleton` —no una copia ni
+  // un valor recordado—, que es lo que impide que la pantalla cite un tope
+  // distinto del que de verdad cerró la casilla.
+  const huecos: HuecoUbicado[] = [];
+  esqueleto.rows.forEach((row, i) => {
+    row.cells.forEach((cell, j) => {
+      if (cell !== null) return;
+      const motivo = motivoDeHueco({
+        volumen: esqueleto.volumes[j] ?? 0,
+        continuidadFila: row.targetContinuity,
+        minPiece: minPieceValor,
+        maxPiece: maxPieceValor,
+        maxReps: DEFAULT_MAX_REPS,
+      });
+      huecos.push({
+        fila: i + 1,
+        col: j + 1,
+        motivo,
+        texto: textoDeHueco(motivo, unidad),
+        esTope: esTopeDeHueco(motivo),
+      });
+    });
+  });
+
   const todos = [
     ...avisos,
     ...pasos.flatMap((p) => p.avisos),
@@ -1293,6 +1352,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     peldanosUbicados,
     vocabulario: vocabulario.piezas,
     casillasFueraDeVocabulario,
+    huecos,
     peldanosLeidos: vocabulario.peldanosLeidos,
     peldanosTotales: vocabulario.peldanosTotales,
     contencion,

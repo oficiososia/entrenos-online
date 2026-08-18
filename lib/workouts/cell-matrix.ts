@@ -877,6 +877,112 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
 }
 
 /* ========================================================================== */
+/* POR QUÉ UNA CASILLA SE QUEDÓ EN BLANCO — en términos de entreno            */
+/* ========================================================================== */
+
+/**
+ * Un hueco NO es un error, y la pantalla tenía que dejar de decir que lo era.
+ *
+ * Hasta hoy una casilla vacía se pintaba con las palabras «no cabe», que suenan
+ * a avería del sistema. Para él son otra cosa —«son huecos que le faltan al
+ * entrenador por rellenar»—, así que la rejilla invita a escribirlos. Pero
+ * cuando de verdad hay un motivo, ese motivo hay que saber decirlo, y decirlo en
+ * su idioma y no en el del motor: «pediría trozos de 112 m y el largo máximo de
+ * esta zona son 100», no «shape assignment failed».
+ *
+ * Las tres primeras clases son TOPES: chocan con un número que él mismo puso
+ * (su repetición más corta, el tope de tramo continuo, «<30 repeticiones»). La
+ * cuarta no es un tope de nada — es aritmética, y ahí lo honesto es no dar
+ * explicaciones que suenen a norma.
+ */
+export type ClaseDeHueco = "pieza-larga" | "pieza-corta" | "muchas-repes" | "sin-reparto";
+
+export interface MotivoDeHueco {
+  clase: ClaseDeHueco;
+  /** El trozo que esa fila pediría a esa dosis, redondeado a la unidad. */
+  pedida: number;
+  /** Cuántas repeticiones saldrían de ese reparto, redondeadas. */
+  repes: number;
+  /**
+   * El número con el que choca (`maxPiece`, `minPiece` o `maxReps`), o `null`
+   * en `sin-reparto`, donde no choca con ninguno. Nunca se rellena con un valor
+   * plausible: un `null` aquí significa que no hay tope que citar.
+   */
+  limite: number | null;
+}
+
+/** ¿El hueco choca con un tope suyo? `false` = es aritmética, no una norma. */
+export function esTopeDeHueco(motivo: MotivoDeHueco): boolean {
+  return motivo.clase !== "sin-reparto";
+}
+
+/**
+ * Por qué esta fila, a esta dosis, se quedó sin forma.
+ *
+ * La pieza que una fila pide a un volumen dado es `volumen × continuidad` —la
+ * misma cuenta que `piezaEfectiva`, y por eso no se reimplementa el criterio: se
+ * comprueban los topes EN EL MISMO ORDEN en que `validShapes` los aplica
+ * (primero el rango de la pieza, luego el número de repeticiones), de modo que
+ * el motivo que se enseña es el que de verdad cerró la puerta.
+ *
+ * Cuando no choca con ninguno, la respuesta honesta es `sin-reparto`: el volumen
+ * sencillamente no se deja partir en trozos de ese tamaño que caigan en la
+ * cuadrícula (ni con repeticiones iguales ni en dos tamaños, porque para cuando
+ * se llama a esto las compuestas ya se han intentado). No se inventa una norma
+ * que no existe para tener algo que decir.
+ */
+export function motivoDeHueco(params: {
+  /** Volumen de la columna. */
+  volumen: number;
+  /** Continuidad objetivo de la fila. */
+  continuidadFila: number;
+  minPiece: number;
+  maxPiece: number;
+  maxReps: number;
+}): MotivoDeHueco {
+  const { volumen, continuidadFila, minPiece, maxPiece, maxReps } = params;
+  const pedidaCruda = volumen * continuidadFila;
+  const pedida = Math.round(pedidaCruda);
+  // Las repeticiones salen de la CONTINUIDAD (1/reps), no de dividir por la
+  // pieza ya redondeada: redondear dos veces separa el número que se enseña del
+  // que decidió el hueco.
+  const repes = continuidadFila > 0 ? Math.round(1 / continuidadFila) : 0;
+
+  if (pedidaCruda > maxPiece + 1e-9) {
+    return { clase: "pieza-larga", pedida, repes, limite: maxPiece };
+  }
+  if (pedidaCruda < minPiece - 1e-9) {
+    return { clase: "pieza-corta", pedida, repes, limite: minPiece };
+  }
+  if (repes > maxReps) {
+    return { clase: "muchas-repes", pedida, repes, limite: maxReps };
+  }
+  return { clase: "sin-reparto", pedida, repes, limite: null };
+}
+
+/**
+ * El motivo, escrito como lo leería él. Vive aquí y no en el componente por lo
+ * mismo que `notacionDeCasilla`: la frase la citan la pantalla Y los avisos de
+ * `matriz-celda.ts`, que no puede importar un componente cliente. Dos redacciones
+ * para el mismo hecho es la divergencia silenciosa que este fichero ya pagó.
+ *
+ * Sin punto final: son coletillas de una casilla, no párrafos.
+ */
+export function textoDeHueco(motivo: MotivoDeHueco, unidad: "m" | "s"): string {
+  const trozo = notacionDeVolumen(motivo.pedida, unidad);
+  switch (motivo.clase) {
+    case "pieza-larga":
+      return `pediría trozos de ${trozo} y el más largo de esta celda son ${notacionDeVolumen(motivo.limite!, unidad)}`;
+    case "pieza-corta":
+      return `pediría trozos de ${trozo} y el más corto de esta celda son ${notacionDeVolumen(motivo.limite!, unidad)}`;
+    case "muchas-repes":
+      return `saldrían ${motivo.repes} repeticiones y el tope son ${motivo.limite}`;
+    case "sin-reparto":
+      return `en trozos de ≈${trozo} no cuadra con repeticiones iguales ni en dos tamaños`;
+  }
+}
+
+/* ========================================================================== */
 /* EL ESCALÓN DEL EJE DE VOLUMEN — UN PARÁMETRO, POR NIVEL, EN ESTE SITIO     */
 /* ========================================================================== */
 

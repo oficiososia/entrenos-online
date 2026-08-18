@@ -67,9 +67,20 @@ type Status = "loading" | "ready" | "empty" | "error" | "blocked";
 interface AdaptToLevelsDialogProps {
   /** ID del bloque desde el que se abre (su coordenada define el entreno). */
   blockId: number;
+  /**
+   * Camino de vuelta al PASO 1 — la regla de escalado de la familia. Desde que
+   * la cabecera tiene un solo control (`EscaladoDeLaFamilia`), calibrarla ya no
+   * es un botón de al lado: se llega desde aquí, que es donde la regla es el
+   * tema. `undefined` = no hay familia editable a la que volver, y entonces no
+   * se pinta nada (nunca un camino que no lleva a ningún sitio).
+   */
+  onEditarEscalado?: () => void;
 }
 
-export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
+export function AdaptToLevelsDialog({
+  blockId,
+  onEditarEscalado,
+}: AdaptToLevelsDialogProps) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [status, setStatus] = React.useState<Status>("loading");
@@ -249,20 +260,33 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
                 <span className="font-medium text-foreground">
                   No se ha tocado ningún nivel
                 </span>
-                : tus entrenos siguen exactamente como estaban. Calíbrala en{" "}
-                <span className="font-medium text-foreground">
-                  Escalado entre niveles (familia N1→N10)
-                </span>
-                , en esta misma ficha, y vuelve a adaptar.
+                : tus entrenos siguen exactamente como estaban.
               </p>
             </div>
             <DialogFooter className="border-t border-border px-6 py-4">
               <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
                 Cerrar
               </Button>
-              <Button variant="outline" size="sm" onClick={() => void load()}>
-                Volver al preview
-              </Button>
+              {/* La salida es CALIBRARLA, y se llega desde aquí. Antes esto
+                  decía «calíbrala en esta misma ficha» y había que cerrar,
+                  buscar el botón de al lado y volver. */}
+              {onEditarEscalado ? (
+                <Button
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setOpen(false);
+                    onEditarEscalado();
+                  }}
+                >
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  Calibrar el escalado
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => void load()}>
+                  Volver al preview
+                </Button>
+              )}
             </DialogFooter>
           </>
         ) : null}
@@ -326,8 +350,8 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
                       <strong className="font-semibold text-foreground">
                         cuánto cambia el entreno de un nivel al siguiente
                       </strong>
-                      , así que adaptar no escribiría nada. Calíbralo primero en{" "}
-                      «Editar escalado de la familia», en la cabecera de este entreno.
+                      , así que adaptar no escribiría nada
+                      {onEditarEscalado ? ": calíbralo aquí abajo" : ""}.
                     </>
                   ) : (
                     <>
@@ -376,6 +400,27 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
               >
                 Cerrar
               </Button>
+              {/* EL PASO 1, DESDE EL PASO 2. La regla de escalado ya no tiene
+                  botón propio en la cabecera: se llega desde aquí, tanto para
+                  calibrarla la primera vez como para retocarla después. */}
+              {onEditarEscalado ? (
+                <Button
+                  variant={data.familia_calibrada ? "ghost" : "default"}
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={adapting}
+                  onClick={() => {
+                    setOpen(false);
+                    onEditarEscalado();
+                  }}
+                >
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  {data.familia_calibrada ? "Editar el escalado" : "Calibrar el escalado"}
+                </Button>
+              ) : null}
+              {/* Sin regla calibrada este botón no escribiría nada, así que ni
+                  se pinta: el que toca es el de calibrar, justo al lado. */}
+              {!data.familia_calibrada && onEditarEscalado ? null : (
               <Button
                 size="sm"
                 onClick={handlePrimaryClick}
@@ -400,6 +445,7 @@ export function AdaptToLevelsDialog({ blockId }: AdaptToLevelsDialogProps) {
                     ? "Re-sincronizar"
                     : "Adaptar a todos los niveles"}
               </Button>
+              )}
             </DialogFooter>
           </>
         ) : null}

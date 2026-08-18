@@ -5,6 +5,9 @@ import {
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
   esCompuesta,
+  esTopeDeHueco,
+  motivoDeHueco,
+  textoDeHueco,
   mejorCompuesta,
   notacionDeCasilla,
   piezaEfectiva,
@@ -994,5 +997,98 @@ describe("piezaEfectiva y la notación de una casilla", () => {
     expect(notacionDeCasilla({ reps: 16, piece: 60 }, "PZ4", "s")).toBe("16x1'PZ4");
     expect(esCompuesta({ segunda: undefined })).toBe(false);
     expect(esCompuesta(c)).toBe(true);
+  });
+});
+
+/* ========================================================================== */
+/* POR QUÉ UNA CASILLA SE QUEDA EN BLANCO                                     */
+/* ========================================================================== */
+
+/**
+ * El caso REAL que abrió esto: su celda de natación·Z6·N? del bloque 105, donde
+ * la fila de trozos de ≈100 m se queda sin casilla a 750 y a 850 m. Los números
+ * no están elegidos: son los que la pantalla enseñaba el 2026-08-18 con dos
+ * casillas diciendo «no cabe» y sin decir por qué.
+ */
+describe("motivoDeHueco — un hueco sabe explicarse en términos de entreno", () => {
+  /** Los topes de su celda Z6 del bloque 105, medidos de sus propios peldaños. */
+  const Z6_105 = { minPiece: 25, maxPiece: 100, maxReps: DEFAULT_MAX_REPS };
+
+  it("la fila de ≈100 m a 750 m: pide trozos de 125 y el tope de la celda son 100", () => {
+    // Seis trozos de 750 m son 125 m cada uno. Su repetición más larga aquí
+    // son 100: por eso no hay casilla, y eso es lo que hay que poder decir.
+    const m = motivoDeHueco({ volumen: 750, continuidadFila: 1 / 6, ...Z6_105 });
+    expect(m.clase).toBe("pieza-larga");
+    expect(m.pedida).toBe(125);
+    expect(m.limite).toBe(100);
+    expect(esTopeDeHueco(m)).toBe(true);
+    expect(textoDeHueco(m, "m")).toBe(
+      "pediría trozos de 125 m y el más largo de esta celda son 100 m",
+    );
+  });
+
+  it("la misma fila a 850 m: la cifra CAMBIA con la columna", () => {
+    // Que las dos casillas del bloque 105 dijeran lo mismo sería la señal de
+    // que el motivo no se está calculando, sino escribiendo a mano.
+    const m = motivoDeHueco({ volumen: 850, continuidadFila: 1 / 6, ...Z6_105 });
+    expect(m.pedida).toBe(142);
+    expect(textoDeHueco(m, "m")).toContain("trozos de 142 m");
+  });
+
+  it("por debajo del piso lo dice al REVÉS, y cita el piso, no el techo", () => {
+    // Trozos de 12 m en una celda donde lo más corto que él escribe son 25.
+    const m = motivoDeHueco({ volumen: 600, continuidadFila: 1 / 50, ...Z6_105 });
+    expect(m.clase).toBe("pieza-corta");
+    expect(m.limite).toBe(25);
+    expect(textoDeHueco(m, "m")).toBe(
+      "pediría trozos de 12 m y el más corto de esta celda son 25 m",
+    );
+  });
+
+  it("el tope de repeticiones es doctrina suya, y se cita con su número", () => {
+    // 40 trozos de 25 m caben de sobra por tamaño (25 está entre 25 y 100),
+    // así que lo único que cierra la casilla es el «<30 repeticiones SIEMPRE».
+    const m = motivoDeHueco({ volumen: 1000, continuidadFila: 1 / 40, ...Z6_105 });
+    expect(m.clase).toBe("muchas-repes");
+    expect(m.repes).toBe(40);
+    expect(m.limite).toBe(DEFAULT_MAX_REPS);
+    expect(textoDeHueco(m, "m")).toBe("saldrían 40 repeticiones y el tope son 29");
+  });
+
+  it("sin tope que citar NO se inventa una norma: es aritmética y se dice como tal", () => {
+    // 7 trozos de 750 m son 107,1 m… que pasa de 100. Se busca uno que caiga
+    // DENTRO del rango y aun así no cuadre: 750 en 10 trozos de 75 sí cuadra,
+    // pero 700/9 = 77,8 no cae en múltiplos de 25.
+    const m = motivoDeHueco({ volumen: 700, continuidadFila: 1 / 9, ...Z6_105 });
+    expect(m.clase).toBe("sin-reparto");
+    // LA CLAVE: no hay límite que citar, y no se rellena con uno plausible.
+    expect(m.limite).toBeNull();
+    expect(esTopeDeHueco(m)).toBe(false);
+    expect(textoDeHueco(m, "m")).toBe(
+      "en trozos de ≈78 m no cuadra con repeticiones iguales ni en dos tamaños",
+    );
+  });
+
+  it("en TIEMPO habla en su notación, nunca en segundos crudos", () => {
+    // Su bici: 6 trozos de 3.600 s son 600 s = 10'. Un «600 s» aquí sería la
+    // misma avería que ya se arregló en las cabeceras de columna.
+    const m = motivoDeHueco({
+      volumen: 3600,
+      continuidadFila: 1 / 6,
+      minPiece: 60,
+      maxPiece: 480,
+      maxReps: DEFAULT_MAX_REPS,
+    });
+    expect(m.clase).toBe("pieza-larga");
+    expect(textoDeHueco(m, "s")).toBe("pediría trozos de 10' y el más largo de esta celda son 8'");
+  });
+
+  it("el orden de los topes es el de `validShapes`: manda el tamaño, no el recuento", () => {
+    // 40 trozos de 12,5 m violan LAS DOS cosas (pieza corta y >29 repes). Lo
+    // que se enseña es la pieza, que es lo que `validShapes` mira primero: si
+    // se enseñara el recuento, el entrenador subiría el tope de repeticiones y
+    // la casilla seguiría vacía.
+    const m = motivoDeHueco({ volumen: 500, continuidadFila: 1 / 40, ...Z6_105 });
+    expect(m.clase).toBe("pieza-corta");
   });
 });

@@ -13,8 +13,10 @@ import {
   BlockLadderView,
   coachNotation,
   cuentasEnJuego,
+  esConstante,
   knownTotalDistance,
   knownTotalDuration,
+  zonasDeTrabajo,
   type LadderRung,
 } from "./block-ladder-view";
 
@@ -317,6 +319,216 @@ describe("Nada de muros: el aviso se dice una vez y no hay dueños", () => {
       "su volumen, su duración y sus zonas pueden quedarse cortos",
     );
     expect(cuentasEnJuego(false, false)).toBe("sus zonas pueden quedarse cortas");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La escalera del bloque 3 — carrera Z3, la de su captura                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Los tres peldaños son los suyos: `22x400Z3 r=15"Z1 +200Z3`, `18x500Z3 r=15"Z1`
+ * y `9000Z3`. Los tres miden 9.000 m y los tres son Z3 — que es exactamente el
+ * defecto: la columna `Volumen` decía «9 km» diez veces y `Zonas` decía «Z3»
+ * diez veces.
+ */
+const B3_P1: LadderRung = {
+  id: 3001,
+  variation_index: 1,
+  description: '22x400Z3 r=15"Z1 +200Z3',
+  structure_status: "parsed",
+  structure: {
+    version: 1,
+    steps: [
+      {
+        reps: 22,
+        type: "repeat",
+        children: [
+          { type: "interval", target: { zone: "Z3" }, distance_m: 400 },
+          { type: "rest", target: { zone: "Z1" }, duration_s: 15 },
+        ],
+      },
+      { type: "interval", target: { zone: "Z3" }, distance_m: 200 },
+    ],
+  },
+};
+
+const B3_P2: LadderRung = {
+  id: 3002,
+  variation_index: 2,
+  description: '18x500Z3 r=15"Z1',
+  structure_status: "parsed",
+  structure: {
+    version: 1,
+    steps: [
+      {
+        reps: 18,
+        type: "repeat",
+        children: [
+          { type: "interval", target: { zone: "Z3" }, distance_m: 500 },
+          { type: "rest", target: { zone: "Z1" }, duration_s: 15 },
+        ],
+      },
+    ],
+  },
+};
+
+const B3_P10: LadderRung = {
+  id: 3010,
+  variation_index: 10,
+  description: "9000Z3",
+  structure_status: "parsed",
+  structure: {
+    version: 1,
+    steps: [{ type: "interval", target: { zone: "Z3" }, distance_m: 9000 }],
+  },
+};
+
+const BLOQUE_3 = [B3_P1, B3_P2, B3_P10];
+
+describe("Una columna que vale lo mismo en todas las filas no informa", () => {
+  it("los tres peldaños del bloque 3 miden 9.000 m y son Z3 (el defecto, medido)", () => {
+    for (const r of BLOQUE_3) {
+      expect(knownTotalDistance(r.structure)).toBe(9000);
+      expect(zonasDeTrabajo(r.structure)).toBe("Z3");
+    }
+  });
+
+  it("«9 km» diez veces se dice UNA vez arriba y la columna desaparece", () => {
+    render(<BlockLadderView rungs={BLOQUE_3} disciplineCode="carrera" />);
+    expect(screen.queryByRole("columnheader", { name: "Volumen" })).toBeNull();
+    expect(screen.getByText(/Igual en los 3 peldaños/)).toBeDefined();
+    expect(screen.getByText(/9 km/)).toBeDefined();
+  });
+
+  it("«Z3» diez veces corre la misma suerte", () => {
+    render(<BlockLadderView rungs={BLOQUE_3} disciplineCode="carrera" />);
+    expect(screen.queryByRole("columnheader", { name: "Zonas" })).toBeNull();
+    expect(screen.getByText(/9 km · Z3/)).toBeDefined();
+  });
+
+  it("la notación se queda: es lo único que distingue un peldaño de otro", () => {
+    render(<BlockLadderView rungs={BLOQUE_3} disciplineCode="carrera" />);
+    expect(screen.getByRole("columnheader", { name: "Notación" })).toBeDefined();
+    expect(screen.getByText('22x400Z3 r=15"Z1 +200Z3')).toBeDefined();
+    expect(screen.getByText("9000Z3")).toBeDefined();
+    expect(screen.getAllByText("pico")).toHaveLength(1);
+  });
+
+  it("si el volumen VARÍA, la columna se queda donde estaba", () => {
+    // Bloque 105 en vivo: sus diez peldaños son todos Z6 pero de distinto
+    // tamaño — se colapsa la zona y NO el volumen.
+    const masCorto: LadderRung = {
+      ...B3_P2,
+      id: 3003,
+      structure: {
+        version: 1,
+        steps: [
+          {
+            reps: 9,
+            type: "repeat",
+            children: [{ type: "interval", target: { zone: "Z3" }, distance_m: 500 }],
+          },
+        ],
+      },
+    };
+    const { container } = render(
+      <BlockLadderView rungs={[B3_P1, masCorto]} disciplineCode="carrera" />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Volumen" })).toBeDefined();
+    expect(screen.getByText("9 km")).toBeDefined();
+    expect(screen.getByText("4.5 km")).toBeDefined();
+    // La zona sí es constante, así que sube arriba ella sola. Se consulta el
+    // texto del contenedor porque la cifra va en su propio `<span>`.
+    expect(screen.queryByRole("columnheader", { name: "Zonas" })).toBeNull();
+    expect(container.textContent).toContain("Igual en los 2 peldaños: Z3");
+  });
+
+  it("con UN solo peldaño no se colapsa nada: no hay con qué comparar", () => {
+    // Y esto es lo que protege que un peldaño suelto siga enseñando su cifra en
+    // vez de esconderla por «constante».
+    expect(esConstante([9000])).toBe(false);
+    expect(esConstante([9000, 9000])).toBe(true);
+    expect(esConstante([9000, 4500])).toBe(false);
+
+    render(<BlockLadderView rungs={[B3_P1]} disciplineCode="carrera" />);
+    expect(screen.getByRole("columnheader", { name: "Volumen" })).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "Zonas" })).toBeDefined();
+    expect(screen.queryByText(/Igual en/)).toBeNull();
+  });
+
+  it("multi-zona NO se colapsa aunque los códigos coincidan", () => {
+    // La barra reparte proporciones que cambian aunque los códigos sean los
+    // mismos, y un peldaño multi-zona es justo el que más se lee.
+    const multi: LadderRung = {
+      id: 4001,
+      variation_index: 1,
+      description: "10x(1'Z6 r=60\"Z1 + 40\"Z7)",
+      structure_status: "parsed",
+      structure: {
+        version: 1,
+        steps: [
+          {
+            reps: 10,
+            type: "repeat",
+            children: [
+              { type: "interval", target: { zone: "Z6" }, duration_s: 60 },
+              { type: "rest", target: { zone: "Z1" }, duration_s: 60 },
+              { type: "interval", target: { zone: "Z7" }, duration_s: 40 },
+            ],
+          },
+        ],
+      },
+    };
+    expect(zonasDeTrabajo(multi.structure)).toBe("Z6+Z7");
+    render(
+      <BlockLadderView
+        rungs={[multi, { ...multi, id: 4002, variation_index: 2 }]}
+        disciplineCode="ciclismo"
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Zonas" })).toBeDefined();
+  });
+
+  it("el aviso de cuentas a medias no nombra una columna que ya no está", () => {
+    expect(cuentasEnJuego(true, true, false)).toBe(
+      "su volumen y su duración pueden quedarse cortos",
+    );
+    expect(cuentasEnJuego(false, false, false)).toBe(
+      "las cuentas de arriba pueden quedarse cortas",
+    );
+    // Y sin decir nada del tercer argumento sigue diciendo lo de siempre.
+    expect(cuentasEnJuego(true, true)).toBe(
+      "su volumen, su duración y sus zonas pueden quedarse cortos",
+    );
+  });
+});
+
+describe("Veinte iconos en una tabla que él está LEYENDO", () => {
+  const diez: LadderRung[] = Array.from({ length: 10 }, (_, i) => ({
+    ...B3_P1,
+    id: 5000 + i,
+    variation_index: i + 1,
+  }));
+
+  it("los botones de copiar existen —dos por fila— pero no se pintan solos", () => {
+    const { container } = render(<BlockLadderView rungs={diez} disciplineCode="carrera" />);
+    // Siguen ahí: nada de capacidad perdida.
+    expect(screen.getAllByRole("button", { name: /Copiar/ }).length).toBe(20);
+    // Y cada pareja vive dentro de un contenedor que solo se enciende al
+    // posarse en la fila (o al llegar con el tabulador).
+    const escondidos = container.querySelectorAll(
+      ".opacity-0.group-hover\\/fila\\:opacity-100",
+    );
+    expect(escondidos.length).toBe(10);
+    for (const caja of escondidos) {
+      expect(caja.className).toContain("focus-within:opacity-100");
+    }
+  });
+
+  it("cada fila es el grupo que los enciende", () => {
+    const { container } = render(<BlockLadderView rungs={diez} disciplineCode="carrera" />);
+    expect(container.querySelectorAll("tr.group\\/fila").length).toBe(10);
   });
 });
 

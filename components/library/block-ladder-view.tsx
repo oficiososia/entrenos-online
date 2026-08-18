@@ -47,6 +47,25 @@
  * con diez veces el mismo valor.
  *
  * ---------------------------------------------------------------------------
+ * Y LA OTRA MITAD DE ESA MISMA REGLA: LO CONSTANTE (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * Esa última frase estaba escrita y solo se aplicaba a la mitad vacía. En el
+ * bloque 3 la columna `Volumen` dice «9 km» diez veces y `Zonas` dice «Z3» diez
+ * veces: una columna que vale lo mismo en TODAS las filas no distingue una fila
+ * de otra, que es lo único que una columna hace. **Ese dato se dice UNA vez,
+ * arriba, y la columna desaparece** — el ancho se lo lleva la notación, que es
+ * lo que él lee.
+ *
+ * Se colapsa solo con DOS O MÁS peldaños: con uno «constante» no significa nada
+ * (no hay con qué comparar) y esconder su única cifra sería quitar el dato, no
+ * el ruido.
+ *
+ * `Zonas` lleva además una condición extra: solo se colapsa si además de ser
+ * igual en todas las filas es de UNA sola zona de trabajo. Un peldaño multi-zona
+ * (`Z2+Z6`) es justo el que más necesita leerse fila a fila, y la barra reparte
+ * proporciones que sí cambian aunque los códigos coincidan.
+ *
+ * ---------------------------------------------------------------------------
  * COLUMNAS QUE SE FUERON (2026-08-18)
  * ---------------------------------------------------------------------------
  * - **Origen.** Pintaba un badge por fila con el linaje. Como 3.064 de 3.416
@@ -63,6 +82,14 @@
  * - **El badge de estado por fila.** Diez pastillas ámbar diciendo lo mismo no
  *   informan de nada. Se dice UNA vez, al pie, en una línea sin color de alarma.
  *
+ * ---------------------------------------------------------------------------
+ * LOS BOTONES DE COPIAR, AL POSARSE (2026-08-18)
+ * ---------------------------------------------------------------------------
+ * Dos por fila × diez filas = **veinte botones permanentes** en una tabla que él
+ * está LEYENDO. Ahora aparecen al pasar por encima de la fila, como ya se hacía
+ * en la rejilla (`components/library/copiar-casilla.tsx`). `focus-within` no es
+ * opcional: sin él, quien navegue con el tabulador no podría alcanzarlos nunca.
+ *
  * Lo que sí se conserva:
  * - Ancla `#peldano-N` por fila (los enlaces «derivado de #N» y el panel de
  *   Versiones siguen saltando a la fila correcta).
@@ -78,7 +105,8 @@ import type {
   DisciplineCode,
   TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
-import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
+import { ZoneSplitBar, summarizeZoneSplit } from "@/components/domain/zone-split-bar";
+import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
 import {
   resolveLineages,
   type ResolvedLineage,
@@ -344,6 +372,48 @@ export function coachNotation(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Columnas constantes por construcción                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Las ZONAS DE TRABAJO que pinta la columna `Zonas`, como texto comparable
+ * (`"Z3"`, `"Z2+Z6"`, `""` si no hay ninguna). Es exactamente lo que
+ * `ZoneSplitBar` escribe al lado de la barra, así que comparar esto es comparar
+ * lo que se lee en pantalla.
+ */
+export function zonasDeTrabajo(structure: unknown): string {
+  if (!isValidStructure(structure)) return "";
+  const split = sessionZoneSplit(structure as WorkoutStructure);
+  if (split.total <= 0) return "";
+  return summarizeZoneSplit(split).workZones.join("+");
+}
+
+/**
+ * ¿Vale lo mismo en todas las filas? Con menos de dos filas la respuesta es
+ * SIEMPRE `false`: «constante» exige algo con lo que comparar, y esconder la
+ * única cifra de un peldaño suelto sería quitar el dato en vez del ruido.
+ */
+export function esConstante<T>(valores: readonly T[]): boolean {
+  return valores.length >= 2 && valores.every((v) => v === valores[0]);
+}
+
+/**
+ * Lo que se dice UNA vez arriba en lugar de repetirlo fila a fila. Devuelve los
+ * trozos ya formateados y en el orden en que iban las columnas.
+ */
+export function resumenDeLoConstante({
+  volumen,
+  duracion,
+  zonas,
+}: {
+  volumen: string | null;
+  duracion: string | null;
+  zonas: string | null;
+}): string[] {
+  return [volumen, duracion, zonas].filter((t): t is string => t != null && t !== "");
+}
+
+/* -------------------------------------------------------------------------- */
 /* Aviso de cuentas incompletas (UNA línea al pie, no diez pastillas)          */
 /* -------------------------------------------------------------------------- */
 
@@ -364,11 +434,16 @@ function cuentasIncompletas(status: StructureStatus | null): boolean {
 export function cuentasEnJuego(
   showVolume: boolean,
   showDuration: boolean,
+  /** Desde que `Zonas` también se colapsa cuando es constante, puede no estar. */
+  showZones = true,
 ): string {
   const partes: string[] = [];
   if (showVolume) partes.push("su volumen");
   if (showDuration) partes.push("su duración");
-  partes.push("sus zonas");
+  if (showZones) partes.push("sus zonas");
+  // Sin ninguna columna de cuentas en pantalla, lo que se queda corto es lo que
+  // se ha dicho arriba una sola vez: nombrarlo es lo honesto.
+  if (partes.length === 0) return "las cuentas de arriba pueden quedarse cortas";
   const adjetivo = showVolume ? "cortos" : "cortas";
   const sujeto =
     partes.length === 1
@@ -435,6 +510,7 @@ function LadderRungRow({
   lineage,
   showVolume,
   showDuration,
+  showZones,
   warmupPiece,
   cooldownPiece,
 }: {
@@ -444,6 +520,7 @@ function LadderRungRow({
   lineage?: ResolvedLineage;
   showVolume: boolean;
   showDuration: boolean;
+  showZones: boolean;
   warmupPiece?: TrainingPeaksDual | null;
   cooldownPiece?: TrainingPeaksDual | null;
 }) {
@@ -461,7 +538,9 @@ function LadderRungRow({
     <tr
       id={`peldano-${rung.variation_index}`}
       className={cn(
-        "scroll-mt-16 transition-colors hover:bg-accent/40",
+        // `group/fila` es lo que engancha los botones de copiar: sin posarse
+        // encima (o llegar con el tabulador) no se pintan.
+        "group/fila scroll-mt-16 transition-colors hover:bg-accent/40",
         isPeak && "bg-amber-50/50 dark:bg-amber-900/10",
       )}
     >
@@ -531,11 +610,14 @@ function LadderRungRow({
 
       {/* Zonas — el reparto de dosis DENTRO del peldaño. La celda dice UNA
           zona; esto dice de qué está hecha. Ver `ZoneSplitBar`. */}
-      <td className={cn(CELL, "overflow-hidden")}>
-        <ZoneSplitBar structure={structure} className="max-w-full" />
-      </td>
+      {showZones ? (
+        <td className={cn(CELL, "overflow-hidden")}>
+          <ZoneSplitBar structure={structure} className="max-w-full" />
+        </td>
+      ) : null}
 
-      {/* Acciones */}
+      {/* Acciones — al posarse en la fila, no siempre. Mismo patrón que la
+          rejilla (`copiar-casilla.tsx`), `focus-within` incluido. */}
       <td className={cn(CELL, "text-right")}>
         {copyDiscipline ? (
           <LadderCopyActions
@@ -544,7 +626,7 @@ function LadderRungRow({
             disciplineCode={copyDiscipline}
             warmup={warmupPiece}
             cooldown={cooldownPiece}
-            className="justify-end"
+            className="justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover/fila:opacity-100"
           />
         ) : null}
       </td>
@@ -589,10 +671,32 @@ export function BlockLadderView({
   // Una columna de cuentas solo se pinta si ALGÚN peldaño la sabe. Si ninguno,
   // sería una fila de diez «—»: el mismo vacío que una columna constante, y el
   // sitio lo necesita la notación.
-  const showVolume = sorted.some((r) => knownTotalDistance(r.structure) != null);
-  const showDuration = sorted.some(
-    (r) => knownTotalDuration(r.structure) != null,
-  );
+  const volumenes = sorted.map((r) => knownTotalDistance(r.structure));
+  const duraciones = sorted.map((r) => knownTotalDuration(r.structure));
+  const zonas = sorted.map((r) => zonasDeTrabajo(r.structure));
+
+  const algunVolumen = volumenes.some((v) => v != null);
+  const algunaDuracion = duraciones.some((v) => v != null);
+
+  // …y tampoco se pinta si vale LO MISMO en todas: ahí no distingue una fila de
+  // otra, que es lo único que una columna hace. El dato no se pierde — sube a la
+  // línea de arriba, dicho una vez.
+  const volumenConstante = algunVolumen && esConstante(volumenes);
+  const duracionConstante = algunaDuracion && esConstante(duraciones);
+  // Multi-zona se queda SIEMPRE: los códigos pueden coincidir y las
+  // proporciones de la barra no, y es la fila que más se lee.
+  const zonaConstante =
+    esConstante(zonas) && zonas[0] !== "" && !zonas[0].includes("+");
+
+  const showVolume = algunVolumen && !volumenConstante;
+  const showDuration = algunaDuracion && !duracionConstante;
+  const showZones = !zonaConstante;
+
+  const constantes = resumenDeLoConstante({
+    volumen: volumenConstante ? fmtVolumeOrNull(volumenes[0]) : null,
+    duracion: duracionConstante ? fmtDurationOrNull(duraciones[0]) : null,
+    zonas: zonaConstante ? zonas[0] : null,
+  });
 
   // Linaje por peldaño: solo el «sale del N». El badge de procedencia se
   // retiró — aquí no hay dueños (decisión del entrenador).
@@ -609,6 +713,17 @@ export function BlockLadderView({
 
   return (
     <div className="space-y-2">
+      {/* LO QUE VALE IGUAL EN TODAS LAS FILAS, DICHO UNA VEZ. Antes eran diez
+          «9 km» y diez «Z3» ocupando dos columnas que no distinguían nada. */}
+      {constantes.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Igual en {sorted.length === 1 ? "el peldaño" : `los ${sorted.length} peldaños`}:{" "}
+          <span className="font-mono tabular-nums text-foreground">
+            {constantes.join(" · ")}
+          </span>
+        </p>
+      ) : null}
+
       <div className="overflow-x-auto rounded-md border">
         <table
           className="w-full min-w-[420px] table-fixed border-separate border-spacing-0 text-xs"
@@ -628,7 +743,7 @@ export function BlockLadderView({
                 sitio a DOS códigos, y las diez filas del bloque 165 pintaban
                 «Z2+Z6» recortado a «Z…». Un peldaño multi-zona es justo el que
                 más necesita leerse — medido en pantalla: 36px de texto. */}
-            <col style={{ width: "100px" }} />
+            {showZones ? <col style={{ width: "100px" }} /> : null}
             <col style={{ width: "52px" }} />
           </colgroup>
           <thead>
@@ -650,9 +765,11 @@ export function BlockLadderView({
                   Duración
                 </th>
               ) : null}
-              <th scope="col" className={cn(HEAD_CELL, "text-left")}>
-                Zonas
-              </th>
+              {showZones ? (
+                <th scope="col" className={cn(HEAD_CELL, "text-left")}>
+                  Zonas
+                </th>
+              ) : null}
               <th scope="col" className={cn(HEAD_CELL, "text-right")}>
                 <span className="sr-only">Acciones</span>
                 <span aria-hidden="true">·</span>
@@ -669,6 +786,7 @@ export function BlockLadderView({
                 lineage={lineages.get(rung.id)}
                 showVolume={showVolume}
                 showDuration={showDuration}
+                showZones={showZones}
                 warmupPiece={warmupPiece}
                 cooldownPiece={cooldownPiece}
               />
@@ -686,7 +804,7 @@ export function BlockLadderView({
             {aMedias.length === 1
               ? "De un peldaño no sacamos las cuentas enteras: "
               : `De ${aMedias.length} peldaños no sacamos las cuentas enteras: `}
-            {cuentasEnJuego(showVolume, showDuration)}. La notación que ves es
+            {cuentasEnJuego(showVolume, showDuration, showZones)}. La notación que ves es
             la tuya, tal cual.
           </span>
         ) : null}

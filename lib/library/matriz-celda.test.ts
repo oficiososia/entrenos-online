@@ -1655,3 +1655,166 @@ describe("celdas que no se dejan medir", () => {
     expect(zonasAjenas(st, "Z4")).toEqual(["Z5"]);
   });
 });
+
+/* ========================================================================== */
+/* LOS HUECOS SON HUECOS, NO ERRORES (2026-08-18)                             */
+/* ========================================================================== */
+
+/**
+ * Su celda de natación·Z6 del BLOQUE 105, la que él tenía abierta cuando dijo
+ * que las casillas vacías «suenan a fallo del sistema». La rejilla deja dos
+ * huecos en la fila de trozos de ≈100 m, y hasta hoy los dos decían «no cabe»
+ * sin más. Los peldaños son los diez reales de esa celda.
+ */
+const CELDA_105_Z6: PeldanoDeCelda[] = [
+  { id: 1051, texto: "15x50Z6 C/1'30", structure: null, indice: 1 },
+  { id: 1052, texto: "12x50Z6 C/1'30 R=100Z1", structure: null, indice: 2 },
+  { id: 1053, texto: "8x75Z6 C/2'", structure: null, indice: 3 },
+  { id: 1054, texto: "12x50Z6 C/1'30", structure: null, indice: 4 },
+  { id: 1055, texto: "8x75Z6 C/2' R=100Z1", structure: null, indice: 5 },
+  { id: 1056, texto: "6x100Z6 C/2'15", structure: null, indice: 6 },
+];
+
+describe("los huecos de la rejilla saben decir por qué lo son", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "natacion",
+    zona: "Z6",
+    nivel: 2,
+    semilla: CELDA_105_Z6[0]!,
+    peldanos: CELDA_105_Z6,
+  });
+
+  function ok() {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    return matriz;
+  }
+
+  it("hay un hueco declarado por CADA casilla en blanco, ni uno más ni uno menos", () => {
+    const m = ok();
+    const enBlanco: string[] = [];
+    m.esqueleto.rows.forEach((row, i) => {
+      row.cells.forEach((c, j) => {
+        if (c === null) enBlanco.push(`${i + 1}:${j + 1}`);
+      });
+    });
+    const declarados = m.huecos.map((h) => `${h.fila}:${h.col}`);
+    expect(declarados.sort()).toEqual(enBlanco.sort());
+    // Y la coordenada apunta DE VERDAD a una casilla nula: un hueco mal
+    // indexado pintaría el motivo en la casilla de al lado, que es peor que no
+    // pintarlo.
+    for (const h of m.huecos) {
+      expect(m.esqueleto.rows[h.fila - 1]!.cells[h.col - 1]).toBeNull();
+    }
+  });
+
+  it("ninguno se queda mudo: todos traen texto, y sin punto final", () => {
+    for (const h of ok().huecos) {
+      expect(h.texto.length).toBeGreaterThan(0);
+      expect(h.texto.endsWith(".")).toBe(false);
+    }
+  });
+
+  it("el que choca con el largo máximo lo dice con las DOS cifras", () => {
+    const m = ok();
+    const conTope = m.huecos.filter((h) => h.esTope && h.motivo.clase === "pieza-larga");
+    // Esta celda tiene al menos uno: la fila más continua pide trozos por
+    // encima de lo que él escribe aquí.
+    expect(conTope.length).toBeGreaterThan(0);
+    for (const h of conTope) {
+      expect(h.motivo.limite).toBe(m.parametros.maxPiece.valor);
+      // La cifra del texto es la MISMA que la del motivo: si divergen, la
+      // pantalla estaría enseñando un número que el motor no calculó.
+      expect(h.texto).toContain(`${h.motivo.pedida} m`);
+      expect(h.texto).toContain(`${h.motivo.limite} m`);
+    }
+  });
+
+  it("un hueco SIN tope no cita ninguno — y `esTope` es quien lo separa", () => {
+    for (const h of ok().huecos) {
+      if (h.esTope) expect(h.motivo.limite).not.toBeNull();
+      else expect(h.motivo.limite).toBeNull();
+    }
+  });
+
+  it("el motivo se mide contra los topes REALES de la celda, no contra los de otra", () => {
+    const m = ok();
+    for (const h of m.huecos) {
+      if (h.motivo.clase === "pieza-larga") {
+        expect(h.motivo.pedida).toBeGreaterThan(m.parametros.maxPiece.valor);
+      }
+      if (h.motivo.clase === "pieza-corta") {
+        expect(h.motivo.pedida).toBeLessThan(m.parametros.minPiece.valor);
+      }
+    }
+  });
+});
+
+/* ========================================================================== */
+/* NI MÍNIMO NI MÁXIMO DE COLUMNAS (él, dos veces)                            */
+/* ========================================================================== */
+
+/**
+ * «puede haber más columnas, no hay mínimo» … «ni máximo». Lo dijo dos veces, y
+ * el motor tiene que poder cumplirlo: si el tope estuviera aquí, ninguna
+ * pantalla podría quitarlo.
+ *
+ * El único freno legítimo del eje es el TECHO DEL NIVEL —doctrina suya: «el
+ * nivel fija el volumen absoluto y el techo»—, que es una razón de
+ * entrenamiento y no un número redondo escrito en un validador.
+ */
+describe("el eje de volumen no tiene tope artificial de columnas", () => {
+  function conColumnas(columnas: number) {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 2,
+      semilla: CELDA_105_Z6[0]!,
+      peldanos: CELDA_105_Z6,
+      columnas,
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    return m;
+  }
+
+  it("pide 12 columnas y salen 12 (+ la base): el motor no recorta", () => {
+    // Sin techo medido no hay nada que pare el eje, así que salen todas.
+    expect(conColumnas(12).pasos).toHaveLength(13);
+    expect(conColumnas(20).pasos).toHaveLength(21);
+  });
+
+  it("y tampoco hay mínimo: pedir cero no rompe nada ni deja la rejilla muda", () => {
+    // Cero NO es «una sola columna»: el eje también BAJA a las dosis cortas que
+    // él escribe, y esa columna de la izquierda existe aunque no se pida
+    // ninguna a la derecha. Medido: 600 (suya) + 750 (la base). Escrito aquí
+    // porque suponer que la base es la primera columna es justo el error que
+    // el docblock de `ubicarSemilla` prohíbe.
+    const m = conColumnas(0);
+    expect(m.pasos).toHaveLength(2);
+    expect(m.pasos.findIndex((p) => p.esBase)).toBe(1);
+    expect(m.esqueleto.rows.length).toBeGreaterThan(0);
+  });
+
+  it("cada columna añadida sube de verdad la dosis, no repite la anterior", () => {
+    const vols = conColumnas(12).pasos.map((p) => p.volume);
+    for (let i = 1; i < vols.length; i++) {
+      expect(vols[i]!).toBeGreaterThan(vols[i - 1]!);
+    }
+  });
+
+  it("lo ÚNICO que para el eje es el techo del nivel, y lo dice", () => {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 2,
+      semilla: CELDA_105_Z6[0]!,
+      peldanos: CELDA_105_Z6,
+      columnas: 12,
+      techoVolumen: { valor: 1000, procedencia: "la misma celda en N3 (prueba)" },
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    // Se para muy por debajo de las 13, y no en silencio.
+    expect(m.pasos.length).toBeLessThan(13);
+    expect(m.pasos.at(-1)!.topeDeNivel).toBe(true);
+    expect(m.avisos.some((a) => a.includes("techo de nivel:"))).toBe(true);
+  });
+});

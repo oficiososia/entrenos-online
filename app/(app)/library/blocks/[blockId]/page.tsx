@@ -46,7 +46,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, Ruler } from "lucide-react";
+import { ArrowLeft, Clock, Ruler, Sparkles } from "lucide-react";
 import { connection } from "next/server";
 
 import { requireUser } from "@/lib/auth";
@@ -60,8 +60,11 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { extractDisplayName } from "@/lib/library/display-name";
+import {
+  nombreParaMostrar,
+  rasgoDeLaEscalera,
+  tituloDeCoordenada,
+} from "@/lib/library/nombre-de-celda";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
@@ -79,7 +82,7 @@ import {
 import { valorarPiezas, type PiezaCandidata } from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
-import { FamilyScalingRuleTrigger } from "@/components/library/family-scaling-rule-trigger";
+import { EscaladoDeLaFamilia } from "@/components/library/family-scaling-rule-trigger";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
@@ -88,7 +91,6 @@ import {
   type WarmupSeriesPreview,
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
-import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
 import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
@@ -250,12 +252,24 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const level = pick(b.athlete_levels);
   const objective = pick(b.objectives);
 
-  // El NOMBRE manda; las notas son el respaldo (bloques viejos sin nombre).
-  const displayName = extractDisplayName(b.notes, `Bloque #${b.id}`, b.name);
-  // ¿El titular sale de las notas por no haber nombre? Entonces NO es un
-  // título: es la primera línea de un texto que se escribió para otra cosa. Se
-  // recorta y se dice, en vez de dejar media pantalla de nota técnica.
-  const tituloEsRespaldo = !(b.name && b.name.trim().length > 0);
+  /* ── EL TÍTULO: LO QUE EL BLOQUE ES, NO SU NÚMERO DE FILA ─────────────────
+     `Bloque #3` era el identificador interno colado en el sitio del título, y
+     lo enseñaban 376 de los 502 bloques. El respaldo anterior era peor todavía:
+     cuando no había nombre se pintaba la primera línea de `notes`, y ahí viven
+     notas de migración —una de 1.294 caracteres— que se comían la pantalla.
+
+     Ahora: manda su nombre si es un nombre de verdad
+     (`nombreParaMostrar` descarta la coordenada disfrazada y, desde hoy,
+     también la notación cruda del peldaño). Si no lo hay, se compone una frase
+     con lo que el bloque ES. El número interno NO aparece: vive en el `title`,
+     para soporte. `displayName` se completa más abajo, en cuanto se conocen los
+     peldaños — el rasgo de la serie principal solo se dice si vale para TODA la
+     escalera. */
+  const { texto: nombreSuyo } = nombreParaMostrar(
+    b.name,
+    zone?.code ?? "",
+    objective?.code ?? "",
+  );
   const isCanonical = b.owner_user_id === null;
 
   // Ids del calentamiento/vuelta a la calma POR DEFECTO de este bloque (si los
@@ -589,6 +603,28 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     });
   })();
 
+  /**
+   * LAS SERIES DE LA VUELTA A LA CALMA, que hasta hoy no se veían en ninguna
+   * parte de esta pantalla: el panel solo pintaba su NOMBRE. Para saber qué
+   * había puesto había que abrir la pieza en otra pantalla.
+   *
+   * No llevan `descartada` ni cantidades escaladas porque la vuelta a la calma
+   * NO se escala aquí (ver la nota larga de §2.2: no hay un ratio propio
+   * calibrado y reutilizar el del calentamiento le pondría en boca un número
+   * que él no ha fijado). Se sirven tal cual están en el catálogo.
+   */
+  const cooldownSeriesPreview: WarmupSeriesPreview[] = (
+    (cooldownPieceRes.data ?? []) as Array<SegRow & { swim_role?: string | null }>
+  )
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((row) => ({
+      position: row.position,
+      text: row.custom_description,
+      amount: scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters,
+      swimRole: row.swim_role ?? null,
+    }));
+
   // Ladder rungs — all workouts ordered by variation_index.
   const ladderRungs: LadderRung[] = (workoutsRes.data ?? []).map((w) => ({
     id: w.id as number,
@@ -602,6 +638,24 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
   // First workout for the legacy "Estructura" section (fallback when no ladder).
   const firstWorkout = ladderRungs[0] ?? null;
+
+  /* El rasgo sale de la ESCALERA ENTERA. En el bloque 3 el peldaño 1 es
+     `22x400Z3 r=15"Z1 +200Z3` y el 10 es `9000Z3`: titularlo «continuo» —que es
+     lo que dice la serie principal guardada del bloque— describiría una fila y
+     lo llamaría el entreno. Si los peldaños no coinciden, no hay rasgo, y el
+     título se queda en disciplina + zona + objetivo, que sí es cierto. */
+  const rasgo = rasgoDeLaEscalera(
+    ladderRungs.length > 0 ? ladderRungs.map((r) => r.structure) : [b.structure],
+  );
+  const displayName =
+    nombreSuyo ??
+    tituloDeCoordenada({
+      disciplinaNombre: disc?.name ?? null,
+      zona: zone?.code ?? null,
+      objetivoNombre: objective?.name ?? null,
+      rasgo,
+    }) ??
+    "Entreno sin nombre";
 
   // Entradas de linaje: alimentan el panel "Versiones" y deciden si su pestaña
   // llega a existir (en piezas de catálogo puro el panel se omite entero).
@@ -878,16 +932,28 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           readOnly={false}
           scaledWarmupPreview={warmupScalePreview}
           warmupSegments={warmupSeriesPreview}
+          cooldownSegments={cooldownSeriesPreview}
           blockDisciplineCode={disc?.code ?? null}
         />
 
-        {/* EL AGENTE DE CALENTAMIENTOS, cableado a pantalla (2026-08-16).
-            `warmup-proposal-actions.ts` y `warmup-agent-actions.ts` estaban
-            probados en vivo y no tenían ni un caller de UI: proponer, entender
-            y modificar solo se podían invocar desde scripts. Va DEBAJO del
-            selector a propósito — el picker es la elección manual, y esto es lo
-            que se hace cuando no hay pieza que elegir o la que hay no sirve. */}
-        <div className="mt-4">
+        {/* EL AGENTE, DETRÁS DE UNA SOLA PUERTA (2026-08-18).
+            Estaba desplegado permanentemente: tres pestañas (Proponer ·
+            Entender · Modificar), un selector de piscina y un botón, siempre a
+            la vista. Eso son cinco controles de un banco de pruebas aparcado en
+            la pantalla de trabajo — y «entender» y «modificar» son verbos de
+            depuración, no de entrenar. No se quita nada: se cierra. Lo que él
+            usa —poner o cambiar el calentamiento y la vuelta a la calma— queda
+            arriba, y esto se abre cuando hace falta.
+
+            `<details>` y no un diálogo a propósito: el panel guarda estado de
+            cliente (propuestas, lecturas, costes) y desmontarlo al cerrar lo
+            perdería; así solo se pliega. */}
+        <details className="group mt-4">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            Pedírselo al agente
+          </summary>
+          <div className="mt-2">
           <WarmupAgentPanel
             blockId={blockId}
             disciplineCode={disc?.code ?? null}
@@ -910,7 +976,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             // dejar el botón apagado sería mentir sobre lo que se puede hacer.
             readOnly={false}
           />
-        </div>
+          </div>
+        </details>
       </>
     ),
   });
@@ -944,17 +1011,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         {/* ── CABECERA (a lo ancho) ──────────────────────────────────────── */}
         <header className="mb-5 flex flex-col gap-2 border-b pb-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            {/* Un titular es UNA línea. Cuando el nombre sale del respaldo (la
-                primera línea de `notes`, que puede ser un párrafo entero de
-                nota técnica), se recorta a dos líneas y el texto completo queda
-                en el `title` y, abajo, en la nota. Sin esto, una migración
-                bien documentada se comía la pantalla entera. */}
+            {/* El número interno NO se enseña. Sigue estando —para soporte— en
+                el `title`, que es donde vive lo que hace falta una vez al año. */}
             <h1
-              className={cn(
-                "min-w-0 text-2xl font-semibold tracking-tight text-foreground",
-                tituloEsRespaldo && "line-clamp-2 text-lg",
-              )}
-              title={tituloEsRespaldo ? displayName : undefined}
+              className="min-w-0 text-2xl font-semibold tracking-tight text-foreground"
+              title={`Bloque #${b.id}`}
             >
               {displayName}
             </h1>
@@ -975,19 +1036,26 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                     <ExpertReviewButton workoutId={firstWorkout.id} />
                   </>
                 ) : null}
-                {/* La propagación ancla en el nivel del AUTOR (Miguel: nado N8,
-                    carrera N6). Solo tiene sentido sobre entrenos propios: los
-                    canónicos (seed, solo lectura) no se adaptan desde aquí. */}
-                {!isCanonical ? <AdaptToLevelsDialog blockId={blockId} /> : null}
-                {/* El escalado, aquí: es la regla con la que los diez niveles
-                    salen del canónico, y va al lado de «adaptar a todos los
-                    niveles» porque es la misma conversación. */}
-                {family && familyIsEditable ? (
-                  <FamilyScalingRuleTrigger
-                    familyId={family.id}
-                    familyName={family.name}
-                    scalingRule={family.scaling_rule}
+                {/* UN CONTROL, NO TRES. Aquí había, en fila: «Adaptar a todos
+                    los niveles», el rótulo «Sin regla — propagación bloqueada» y
+                    «Editar escalado de la familia». Es el paso 2, el estado del
+                    paso 1 y el paso 1, en ese orden y sin decir que uno depende
+                    del otro — con el remate de ofrecer adaptar cuando ya constaba
+                    que no escribiría nada.
+
+                    `EscaladoDeLaFamilia` enseña el estado en la propia palabra
+                    del botón y ofrece la acción que toca AHORA: calibrar si falta
+                    la regla, revisarla si es una propuesta sin aceptar, adaptar
+                    cuando ya está lista. La propagación ancla en el nivel del
+                    AUTOR, así que sigue sin ofrecerse en los canónicos. */}
+                {!isCanonical ? (
+                  <EscaladoDeLaFamilia
+                    blockId={blockId}
+                    familyId={family?.id ?? null}
+                    familyName={family?.name ?? null}
+                    scalingRule={family?.scaling_rule ?? null}
                     pendingReview={familyPendingReview}
+                    familyIsEditable={familyIsEditable}
                   />
                 ) : null}
               </div>
