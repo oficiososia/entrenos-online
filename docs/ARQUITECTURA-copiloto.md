@@ -141,8 +141,8 @@ Un bloque puede tener una historia de variaciones visible.
 
 | Fichero | Rol |
 |---|---|
-| `lib/library/version-lineage.ts` | Mapea `source` (coach / llm_variation / voice) + `parent_workout_id` → badge legible + "derivado de #N". |
-| `components/library/block-versions-panel.tsx` | Pinta el linaje: cada peldaño con índice, badge de origen (Coach / IA / Voz) y "derivado de #M". |
+| `lib/library/version-lineage.ts` | Mapea `source` (coach / llm_variation / voice) + `parent_workout_id` → badge legible + "derivado de #N". **Vivo**: lo importan `block-ladder-view.tsx`, `catalog-map.ts`, `catalog-cell-core.ts` y `save-block-actions.ts`. |
+| ~~`components/library/block-versions-panel.tsx`~~ | ⚠️ **Ya no se monta.** La pestaña «Versiones» se retiró el 2026-08-16 por decisión suya («las versiones yo creo que no hace falta que estén»), razonada en `app/(app)/library/blocks/[blockId]/page.tsx:808-812`. El fichero sigue en el repo pero **cero ficheros lo importan** (comprobado 2026-08-18 buscando `BlockVersionsPanel` en todo el repo: solo aparece dentro de sí mismo). El linaje NO se perdió: se lee en la columna «Origen» de la propia escalera. |
 
 Migración: `20260627190100_workout_variation_lineage.sql` — añade `parent_workout_id` + `source`
 a la tabla de workouts. (Opcional pendiente: regen `lib/database.types.ts` para estos campos.)
@@ -290,9 +290,9 @@ Ingesta libros           lib/knowledge/{chunker,ingest,embedder}.ts
                          app/(app)/knowledge/import-book-dialog.tsx
 Voz / UI                 lib/ai/{voice,voice-workout-split}.ts
                          components/voice/workout-split-card.tsx
-                         components/library/{dictate-piece-dialog,floating-copilot,
+                         components/library/{dictate-piece-dialog,
                            library-copilot-panel,library-workspace,copy-to-trainingpeaks}.tsx
 TrainingPeaks            lib/workouts/trainingpeaks-format.ts · components/library/copy-to-trainingpeaks.tsx
-Modelo IA                lib/ai/model-config.ts (gpt-5-mini)
+Modelo IA                lib/ai/model-config.ts (chat y swim_session = gpt-5; ver §10)
 Migraciones              supabase/migrations/2026062619000* .. 2026062719020*_*.sql
 ```

@@ -56,7 +56,8 @@ fallos silenciosos que fingen éxito, y responsive de tablas/hoja en móvil.
 
 ### P2/P3 — pulido (no bloquean)
 Logout duplicado ×3 · "Sonnet 4.7" hardcodeado en leyenda · command palette 6/11 secciones ·
-código muerto (`floating-copilot.tsx`, `library-sidebar.tsx`) · window.confirm vs Dialog ·
+~~código muerto (`floating-copilot.tsx`, `library-sidebar.tsx`)~~ **hecho: borrados en `f7dc5c6`** ·
+window.confirm vs Dialog ·
 skeleton width mismatch · a11y del chart · typo "39herramientas" · starters "Miguel" ·
 densidad de /metodologias · "1500m continuo Z1" saca badge rojo (gap de parser).
 

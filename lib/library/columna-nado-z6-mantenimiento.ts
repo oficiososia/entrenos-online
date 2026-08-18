@@ -41,15 +41,15 @@ export interface NadoZ6Level {
   rungs: readonly string[];
 }
 
-/**
- * Tope de tramo continuo en nado Z6: 100 m, jamás más (doctrina §2.1, medido
- * sobre el catálogo real). Es la restricción que da forma al remate de los
- * niveles bajos: sin continuo final, porque el continuo no cabe.
+/*
+ * `NADO_Z6_MAX_BOUT_M` (§2.1) y `MAX_REPS` (§2.2) vivían TAMBIÉN aquí, con los
+ * mismos valores que en `nado-z6-ladder-law.ts` y sin un solo lector: ni este
+ * módulo, ni su test, ni `scripts/seed-columna-nado-z6-mantenimiento.ts` los
+ * importaban nunca (comprobado 2026-08-18 con una búsqueda por nombre en todo
+ * el repo). Se han quitado de aquí. La ley vive en `nado-z6-ladder-law.ts`, que
+ * es quien de verdad la aplica (`checkLadderLaw`), y una doctrina escrita dos
+ * veces diverge en cuanto él recalibre una de las dos.
  */
-export const NADO_Z6_MAX_BOUT_M = 100;
-
-/** Tope de repeticiones de la ley dura (doctrina §2.2). El máximo real en nado es 24. */
-export const MAX_REPS = 30;
 
 /**
  * Los siete niveles huérfanos. Comillas de minutos tipográficas (’) y de

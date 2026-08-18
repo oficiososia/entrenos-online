@@ -229,13 +229,31 @@ carencia). Esto se reconcilia con la consistencia semanal así:
 
 ## 6. Bici + carrera comparten — el cambio de esquema (doble beneficio)
 
-Doctrina nº3: **bici y carrera comparten un mismo calentamiento** (rampa
-progresiva común). Hoy no pueden sin duplicar:
+> ✅ **ESTO YA ESTÁ HECHO. La sección se conserva por el razonamiento, no como
+> diagnóstico.** Se eligió la opción «nullable» y se aplicó
+> (`supabase/migrations/20260808150000_discipline_nullable_shared.sql`, más el
+> backfill `20260810170000_backfill_transition_segment_discipline.sql`).
+> Comprobado el 2026-08-18 leyendo `lib/database.types.ts`:
+>
+> - `workout_sessions.discipline_id` es **`number | null`** (`:3062` Row,
+>   `:3078` Insert, `:3094` Update) — ya NO es NOT NULL.
+> - `session_segments` **sí tiene** `discipline_id`, y nullable (`:2120`,
+>   `:2133`, `:2146`, con FK en `:2159`) — el gap de los bricks está cerrado.
+> - El filtro del selector **ya se reescribió**: `lib/library/queries.ts:280`
+>   define `SHARED_MULTIDISC_CODES` y `:290` `shouldIncludeMultidisciplinePieces`,
+>   consumido en `:308`. El comentario de ese código cita este mismo documento
+>   como origen de la decisión.
+>
+> Las referencias `lib/database.types.ts:2479, 2491` y `:1757-1790` de abajo
+> apuntaban a otras tablas y ya eran erróneas cuando se escribieron.
 
-- `workout_sessions.discipline_id` es **NOT NULL** (`lib/database.types.ts:2479,
-  2491` — presente en Row e Insert sin `| null`). Un calentamiento está atado a
-  **una** disciplina. Para que bici y carrera compartan la misma pieza hay que
-  **duplicarla** (una fila por disciplina) o hacer la columna **nullable**.
+Doctrina nº3: **bici y carrera comparten un mismo calentamiento** (rampa
+progresiva común). El diagnóstico de entonces (2026-08-08), ya superado:
+
+- `workout_sessions.discipline_id` era **NOT NULL**. Un calentamiento estaba
+  atado a **una** disciplina. Para que bici y carrera compartieran la misma
+  pieza había que **duplicarla** (una fila por disciplina) o hacer la columna
+  **nullable**.
 
 ### Opción esquema: `discipline_id` nullable / flag multidisciplina
 
@@ -244,12 +262,12 @@ Hacer `workout_sessions.discipline_id` nullable (o añadir un flag/tabla
 **multidisciplina** (`null` = "aplica a bici y carrera", o el set explícito).
 
 **Doble beneficio — resuelve a la vez el gap de los bricks.** El mismo problema
-existe en `session_segments`: **no tiene columna `discipline_id`**
-(`lib/database.types.ts:1757-1790` — Row/Insert/Update no la incluyen). Hoy la
-disciplina de un segmento solo es inferible por su sesión padre, lo que rompe los
-**bricks** (una sesión con segmentos de nado + bici + carrera no puede etiquetar
-cada tramo con su disciplina). El cambio que permite "un calentamiento
-compartido" es **el mismo** que permite "un segmento sabe su disciplina":
+existía en `session_segments`, que entonces **no tenía columna `discipline_id`**
+(hoy sí: `lib/database.types.ts:2120`). La disciplina de un segmento solo era
+inferible por su sesión padre, lo que rompía los **bricks** (una sesión con
+segmentos de nado + bici + carrera no podía etiquetar cada tramo con su
+disciplina). El cambio que permite "un calentamiento compartido" es **el mismo**
+que permite "un segmento sabe su disciplina":
 
 - Camino coherente: **`session_segments.discipline_id` nullable** (hereda de la
   sesión si null; explícito para bricks) **+** `workout_sessions.discipline_id`
@@ -262,10 +280,10 @@ compartido" es **el mismo** que permite "un segmento sabe su disciplina":
 - Desbloquea los bricks (`session_segments.discipline_id`) — mismo cambio.
 - El calentamiento-ritual común se sied una vez y sirve a las dos disciplinas.
 
-**Contras (nullable/multidisciplina):**
-- El selector `getWarmupOrCooldownTemplatesRaw` filtra por `.in("discipline_id",
-  …)` (`queries.ts:278-280`) y **excluye NULL** — hay que reescribir el filtro
-  para incluir multidisciplina (`discipline_id IS NULL OR discipline_id IN (…)`).
+**Contras (nullable/multidisciplina)** — los tres se pagaron ya:
+- ~~El selector `getWarmupOrCooldownTemplatesRaw` filtra por `.in("discipline_id",
+  …)` y **excluye NULL**~~ → **reescrito**: `lib/library/queries.ts:290`
+  (`shouldIncludeMultidisciplinePieces`), aplicado en `:308`.
 - Todo consumidor que asume `discipline_id` NOT NULL (denormalización en
   `queries.ts:315-319`) necesita un fallback para null.
 - La denormalización de disciplina en la card se vuelve condicional ("Bici+Carrera").

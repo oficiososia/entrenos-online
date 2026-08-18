@@ -18,7 +18,7 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
 ## Features
 
 - **Auth** — login/registro por invitación con Supabase Auth.
-- **Biblioteca** — 2374 workouts + 15 plantillas (calentamientos / suaves), agrupados por disciplina y zona/nivel/objetivo, con cards de dos niveles y filtros.
+- **Biblioteca** — catálogo por **disciplina** (natación / bici / carrera / gimnasio) × **tipo** (bloques / calentamientos / vueltas a la calma / sesiones / transiciones), sobre la coordenada zona × objetivo × nivel. La vista por defecto de «Bloques» es el **mapa** (`vista=mapa`); la **hoja** tipo Excel de 400 casillas está en `&vista=hoja`. Rutas: `/library`, `/library/celda/[disc]/[zone]/[obj]`, `/library/piezas/[sessionId]`, `/library/blocks/[blockId]`, `/library/reparto` (colgar calentamientos a los bloques), `/library/new`. *(Las cifras «2374 workouts + 15 plantillas» que ponía aquí eran de una foto sin fecha y no se han vuelto a contar — no las uses como dato.)*
 - **Sesiones compuestas** — editor `/sessions/new` con DnD: warm-up + main + cool-down.
 - **Atletas** — perfiles con foto, niveles por disciplina (natación / ciclismo / carrera), disponibilidad y umbrales (pace, FTP, FCmax).
 - **Periodización** — timeline mesociclos/microciclos, assignments por día (workout o sesión), DnD para mover/copiar, panel lateral con biblioteca filtrada.
@@ -63,13 +63,18 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
 
 ```
 app/                  # App Router (rutas + server actions)
-  (app)/              # Rutas protegidas: dashboard, library, athletes, periodization, chat, sessions, usage, settings
-  api/                # Route handlers: /api/chat, /api/voice
+  (app)/              # Rutas protegidas: dashboard, library, athletes, periodization, chat,
+                      #   sessions, usage, settings, agentes, knowledge, mensajes,
+                      #   metodologias, perfil, dev
+  api/                # Route handlers: ai, chat, coach, export, library, mcp, search, voice
 components/           # UI: chat, library, periodization, sessions, layout, etc.
-lib/                  # Lógica server: ai/, supabase/, queries por feature, schemas
-docs/                 # Documentación de deploy y KPIs
+lib/                  # Lógica server por dominio (ver docs/ESTRUCTURA.md)
+docs/                 # Arquitectura, specs/, ui-review/, metodologias/, research/, deploy y KPIs
 tests/                # Vitest + Playwright
 ```
+
+> El canon de dónde va cada fichero está en [`docs/ESTRUCTURA.md`](./docs/ESTRUCTURA.md),
+> que incluye una tabla de **estado de adopción** (qué parte del árbol es real hoy).
 
 ## Documentación
 

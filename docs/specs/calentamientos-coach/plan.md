@@ -19,12 +19,21 @@ real del entrenador** (2 años): sus calentamientos ya incluyen la **activación
 El brief decía que los calentamientos se guardan "sin marcador warmup explícito".
 **El código lo contradice**:
 
-- `workout_sessions.piece_kind` ∈ {`'warmup'`, `'cooldown'`, `NULL`}. Las sesiones
-  normales tienen `piece_kind IS NULL`; las piezas modulares llevan el marcador.
+- `workout_sessions.piece_kind` admite **7 valores**, no 3 — el CHECK dice
+  `warmup` · `preparation` · `activation` · `main_block` · `cooldown` ·
+  `transition` · `full_session`
+  (`supabase/migrations/20260805154637_split_warmup_into_preparation_and_activation.sql:30-40`;
+  `warmup` quedó marcado ahí como «legado: calentamiento sin partir»). Las
+  sesiones normales tienen `piece_kind IS NULL`; las piezas modulares llevan el
+  marcador. *(Corregido 2026-08-18: este documento es del 2026-07-23 y decía
+  ∈ {`warmup`, `cooldown`, `NULL`}, de antes de partir el calentamiento en dos
+  actos.)*
 - Se **crea** en `app/(app)/library/new-piece-actions.ts` → `createPiece`
   (inserta `piece_kind`, un `session_segments`, y auto-etiqueta con `inferPieceTags`).
-- Se **consulta** en `app/(app)/periodization/[id]/page.tsx:153-162`
-  (`.eq("piece_kind","warmup")` → `warmupOptions`) y en la ficha de bloque.
+- Se **consulta** en `app/(app)/periodization/[id]/page.tsx:158-166` — hoy con
+  `.in("piece_kind", ["warmup", "preparation", "activation"])` → `warmupOptions`
+  (el `.eq(…, "warmup")` que decía aquí ya no existe; el `.eq` que queda es el
+  de `cooldown`, `:166`) y en la ficha de bloque.
 - Se **siembra** en `scripts/eval/seed-z4-swim-decomposed.ts`, que **descompone**
   cada sesión del coach en pieza `warmup` + main rico + pieza `cooldown`.
 
@@ -56,7 +65,7 @@ bloque". Lo que falta no es el modelo: es (a) **datos** (calentamientos sembrado
 | Auto-asignación mains | `assign-catalog-workouts.ts:assignCatalogWorkouts` | Crea assignments con `workout_id`; no toca warmup. |
 | Generador nado | `swim-generator.ts` (`include_warmup`) | Genera su calentamiento como segmento del `structure` si `include_warmup !== false`. |
 | Hook nado on-miss | `swim-generate-hook.ts:makeSwimGenerateOnMissHook` | Coordenada→`SwimGenParams`→generador (nado Z4+). |
-| Helper IA sesión | `sessions-helper.ts:createSessionFromMain` (L211) | Elige warmup de plantillas del sistema o `FALLBACK_WARMUP`; **ignora** `piece_kind` y el default de bloque. |
+| Helper IA sesión | `sessions-helper.ts:createSessionFromMain` (L324) | Elige warmup de plantillas del sistema o `FALLBACK_WARMUP`. **Sí usa `piece_kind`** — selecciona por él (`lib/ai/sessions-helper.ts:173` `.eq("piece_kind", pieceKind)`, y `:353-357` toma `preparation` + `activation` + `cooldown`); lo que sigue ignorando es **el default de bloque**. *(Corregido 2026-08-18; decía «ignora `piece_kind`».)* |
 
 > **Se da por hecho** (fix en curso): el override/default de calentamiento **por
 > fin se aplica** en render y export.
@@ -152,7 +161,8 @@ puntuar especificidad (zona +4, objetivo +2, nivel +1); desempate `priority` des
    generador conserva su warmup (comportamiento validado intacto; rama ya testeada
    en `swim-generator.test.ts:768`).
 2. **Invariante de catálogo**: los mains guardados son **solo main** (el seed ya
-   descompone; `swim-catalog-actions.ts:saveSwimSessionToCatalog` debe respetarlo).
+   descompone; `swim-catalog-actions.ts:saveSwimBlockToCatalog` debe respetarlo
+   — ese es el nombre real del export, `saveSwimSessionToCatalog` no existe).
 3. **Guarda defensiva en render**: si la asignación resuelve pieza warmup **y** la
    primera hoja del `structure` es rol warmup → suprimir la del structure, pintar
    solo la pieza. Cinturón, no mecanismo.

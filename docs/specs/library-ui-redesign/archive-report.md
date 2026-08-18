@@ -1,5 +1,28 @@
 # Archive Report: Library UI Redesign
 
+> ⚠️ **DOS DE LOS «Completed» DE ESTE INFORME SE REVIRTIERON DESPUÉS.**
+> Comprobado el 2026-08-18. Un informe de cierre en pasado es lo más fácil de
+> creer y por eso lo más caro cuando miente:
+>
+> - **REQ-LIB-001 / 002 / 003 (barra lateral)** — el «Two-Pane Explorer» con
+>   sidebar pegajosa NO es la navegación de hoy.
+>   `components/library/library-sidebar.tsx` se borró en `f7dc5c6`; hoy manda
+>   `components/library/library-topbar.tsx`, montada en
+>   `app/(app)/library/layout.tsx:19`. El juego de iconos sí sobrevivió, pero en
+>   la barra de arriba. Ironía a tener presente: el «legacy … confusing tabbed
+>   layout» que este informe dice haber jubilado (§1) **es el diseño actual**.
+> - **REQ-LIB-017 / 018 / 019 (`<details>` para agrupar variaciones)** —
+>   `components/library/workout-block-card.tsx` no existe. Con `type=block` se
+>   pinta `CatalogMap` (`app/(app)/library/page.tsx:83`).
+> - **REQ-LIB-011** — de las cuatro opciones del `+Nuevo`, tres llevan `kind`;
+>   «Sesión» va a `/sessions/new` sin él (`library-new-cta.tsx:43`).
+> - **REQ-LIB-024 / «1.104 tests»** — cifra de aquel día, no reverificada aquí.
+>
+> **Lo que sí sigue en pie** (comprobado): `createStaticClient`
+> (`lib/library/queries.ts:75`), `'use cache'` + `cacheTag` + `cacheLife`
+> (`queries.ts:513-515`, `805-807`, `1127-1132`), el borrado de
+> `NewWorkoutDialog`, y `type`/`disc` como estado de navegación.
+
 ## 1. Goal & Intent of the Change
 The primary objective of the `library-ui-redesign` change was to modernize the workout library explorer page (`/library`) in the `entrenos-online` project. The legacy implementation used a confusing tabbed layout with overlapping item creation flows, causing navigation state mismatches and visual clutter due to multiple variations of workout blocks rendering as separate, redundant cards. 
 

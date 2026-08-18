@@ -1,7 +1,25 @@
-# Rodaje Z1 con progresivos — forma de sesión confirmada, lista para sembrar
+# Rodaje Z1 con progresivos — forma de sesión confirmada, SEMBRADA
 
-**Estado**: extraída y confirmada por el coach (2026-08-05). **NO sembrada aún** —
-ver "Por qué no está sembrada".
+**Estado**: extraída y confirmada por el coach (2026-08-05) y **sembrada dos días
+después**.
+
+> ✅ **Corregido el 2026-08-18.** Esta cabecera decía «**NO sembrada aún**» y la
+> §"Por qué no está sembrada" planteaba una decisión abierta entre «familia
+> nueva» y «bloque propio». **Se eligió la familia nueva y se aplicó**:
+> `supabase/migrations/20260807062706_seed_familia_rodaje_z1_progresivos.sql`
+> («Familia nueva: rodaje Z1 con progresivos (carrera)»), que inserta en
+> `workout_families`, `workout_blocks` y `workouts` para N1–N10. Las cifras de
+> «24 sesiones / 19,7%» de aquí coinciden con la cabecera de esa migración.
+> Todo lo que este documento presente como pendiente de decidir, ya está
+> decidido.
+>
+> Dos afirmaciones sueltas que además eran falsas:
+> - «`workout_blocks` exige … × **familia**» — `family_id` es **nullable**
+>   (`lib/database.types.ts:2821`, opcional en Insert `:2849`). Las otras cuatro
+>   coordenadas sí son NOT NULL.
+> - «Las formas reales (**21 sesiones**)» no cuadra con su propia tabla, cuyas
+>   16 filas suman **20**. Sin verificar cuál de los dos números es el bueno: no
+>   se toca ninguno.
 
 ## Qué es
 

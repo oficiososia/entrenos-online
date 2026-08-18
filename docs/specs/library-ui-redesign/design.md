@@ -4,6 +4,28 @@
 ## Change Name: `library-ui-redesign`
 ## Document Version: 1.0.0
 
+> ⚠️ **DOCUMENTO HISTÓRICO — la navegación que diseña ya NO es la de la app.**
+> Comprobado fichero a fichero el 2026-08-18. Quien lo lea como descripción del
+> presente construirá lo contrario de lo que hay. Lo que ha cambiado:
+>
+> | Lo que dice este doc | Lo que hay hoy |
+> |---|---|
+> | Barra lateral `<LibrarySidebar>` (§2, §7.4, y el listado de código de `library-sidebar.tsx`) | **No existe.** `components/library/library-sidebar.tsx` se borró en `f7dc5c6`. La navegación es horizontal: `app/(app)/library/layout.tsx` monta `components/library/library-topbar.tsx` |
+> | Pestaña «Sesiones sueltas» | Se llama «Sesiones» (`library-topbar.tsx:36`) |
+> | `SidebarTipo = block \| warmup \| cooldown \| session` | Hay una quinta, `transition` (`lib/library/types.ts:148-153`) |
+> | `SidebarDisc` con 3 disciplinas | Hay 4: se añadió `gimnasio` (`lib/library/types.ts:165`) |
+> | «Sesión» va a `/library/new?kind=full_session` | Va a `/sessions/new`, sin `kind` (`components/library/library-new-cta.tsx:43`) |
+> | `WorkoutBlockCard` / `components/library/workout-block-card.tsx` (§7.5) | **No existe.** Con `type=block` se pinta `CatalogMap` (`app/(app)/library/page.tsx:83`, `:221-224`); la hoja de 400 casillas pide `&vista=hoja` |
+>
+> Y hay superficie de hoy que este doc no menciona porque es posterior:
+> `/library/celda/[disc]/[zone]/[obj]`, `/library/piezas/[sessionId]`,
+> `/library/reparto`, y `components/library/catalog-map.tsx`.
+>
+> **Sigue siendo cierto** (comprobado): el fallback `type=block&disc=natacion`
+> (`lib/library/queries.ts:72`, `:90`), `extractDisplayName`
+> (`lib/library/display-name.ts:12`), `parseLibraryNav` (`queries.ts:90`) y el
+> uso de `'use cache'` + `cacheTag` + `cacheLife`.
+
 ---
 
 ## 1. Executive Summary

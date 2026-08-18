@@ -4,6 +4,44 @@
 **Alcance:** `/library` (tabs Bloques/Calentamientos/Cooldowns/Sesiones × disciplina), Hoja del catálogo (rejilla zona×objetivo×nivel), popover de celda + notación, `+Nuevo`, `/library/new`, `/sessions/new`, copiloto anclado de biblioteca.
 **Método:** piloto real contra `localhost:3000` con `tests/.auth/coach.json`, 1 instancia headless, viewport 1440×900 + móvil 390×844, cierre limpio (no se mató el server). Todas las rutas respondieron **200**. Pantallazos en `.qa-shots/ui-02-*.png`. Handlers verificados en código (fichero:línea).
 
+> ⚠️ **AVISO (2026-08-18): esto es una FOTO del 2026-08-09, no una lista de
+> trabajo pendiente.** Cuatro de los cinco hallazgos de abajo están arreglados y
+> el alcance de la sección ha crecido. Comprobado contra el código de hoy:
+>
+> - **Hallazgo 1 (tarjetas callejón sin salida) — ARREGLADO.** Hoy las dos
+>   rejillas envuelven la tarjeta en un `<Link href={/library/piezas/…}>`:
+>   `components/library/library-templates-grid.tsx:79-80` y
+>   `library-sessions-grid.tsx:59-61`.
+> - **Hallazgo 3 (móvil roto) — ARREGLADO a propósito.** `min-w-[720px]` NO es
+>   el bug, es el arreglo (commit `6ba0ed6`, razonado en
+>   `catalog-sheet.tsx:906-912`): la tabla scrollea en horizontal. Y el pie de
+>   atajos ya es `hidden … md:flex` (`catalog-sheet.tsx:1157-1159`), o sea no
+>   sale en táctil.
+> - **Hallazgo 4 (validación débil) — ARREGLADO.** Hoy exige una medida:
+>   `new-piece-form.tsx:797-804` («Añade duración (min) o volumen a al menos una
+>   fila»). La referencia `:434` ya no cae en esa validación.
+> - **Hallazgo 5 (código muerto) — HECHO.** `floating-copilot.tsx`,
+>   `floating-copilot-position.ts` y `library-sidebar.tsx` se borraron en
+>   `f7dc5c6`, el mismo día de esta revisión. Y el copy de `/library/new` ya no
+>   promete «o sesión completa» (`app/(app)/library/new/page.tsx:100-104`).
+> - **Hallazgo 2 (hidratación)** — la causa citada se atacó en `f7dc5c6`
+>   («hidratacion SSR…»); si el `console.error` persiste no se puede saber
+>   leyendo código. **Sin verificar.**
+>
+> Además, **la §2 se equivoca de pantalla**: la tab «Bloques» ya NO abre la Hoja
+> del catálogo. Con `type=block` se pinta `CatalogMap`
+> (`app/(app)/library/page.tsx:83`, `:221-224`); la hoja de 400 casillas pide
+> `&vista=hoja`. Y el alcance de la cabecera de este documento se ha quedado
+> corto: hoy hay **5 tabs** (Bloques · Calentamientos · **Vueltas a la calma** ·
+> Sesiones · **Transiciones**, `library-topbar.tsx:32-38`) y **4 disciplinas**
+> (se añadió **Gimnasio**, `lib/library/types.ts:165`). No aparecen aquí
+> `/library/celda/…`, `/library/piezas/…` ni `/library/reparto`, que son
+> posteriores.
+>
+> Los números de línea de las tablas de inventario han derivado en casi todos
+> los ficheros (p. ej. `new-piece-form.tsx` tiene 950 líneas, no 820). Tómalos
+> como pista, no como coordenada.
+
 ---
 
 ## 0. Resumen ejecutivo (en vivo vs código)
