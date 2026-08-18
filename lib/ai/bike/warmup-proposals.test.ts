@@ -73,15 +73,18 @@ describe("su secuencia dominante sale entera y medida", () => {
   /**
    * HALLAZGO, no fallo del generador — y es decisión SUYA, no del agente.
    *
-   * Su secuencia dominante de bici son 3.480 s (58'). Para un principal de
-   * 60', `BIKE_RUN_WARMUP_SCALING` da una banda de [480, 1440] s (8'-24'),
-   * topada por `maxAbsolute: 1500`. Es decir: **el calentamiento que él escribe
-   * de verdad NO cabe en la banda que la doctrina le pone a bici y carrera**.
+   * Su secuencia dominante de bici son 3.480 s (58'). La banda que SU decisión
+   * del 2026-08-16 le pone a un principal Z5 son [600, 900] s (10'-15'). Es
+   * decir: **el calentamiento que él escribe de verdad NO cabe en la banda que
+   * la doctrina le pone a bici y carrera**.
    *
-   * No se recalibra aquí: `BIKE_RUN_WARMUP_SCALING` avisa en su propio docblock
-   * de que sale de interpolar UNA sola pieza compartida, no de medir su
-   * histórico. Este test FIJA la contradicción para que se vea, en vez de
-   * dejarla apareciendo como un aviso suelto en cada propuesta.
+   * No se recalibra aquí. Este test FIJA la contradicción para que se vea, en
+   * vez de dejarla apareciendo como un aviso suelto en cada propuesta.
+   *
+   * (Hasta el 2026-08-17 este test esperaba `[480, 1440] obj 720`, que es la
+   * banda por RATIO — la que este módulo calculaba ignorando la zona que tenía
+   * en sus propios parámetros. El hallazgo sigue en pie; lo que cambia es que
+   * ahora se mide contra la banda que él eligió.)
    */
   it("HALLAZGO: su propia secuencia dominante se sale de la banda de bici/carrera", async () => {
     const { generate } = modeloQueDevuelve([
@@ -90,7 +93,7 @@ describe("su secuencia dominante sale entera y medida", () => {
     const out = await proposeBikeRunWarmups(fakeSupabase, params({ count: 1 }), { generate });
     const c = out.proposals[0].comprobaciones.find((c) => c.id === "tamano_en_banda")!;
 
-    expect(out.banda).toEqual({ min: 480, max: 1440, objetivo: 720 });
+    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
     expect(c.estado).toBe("aviso");
     // El aviso lleva la nota de doctrina de SU decisión del 2026-08-16 (banda
     // por ZONA — la interpolación del 20% quedó como respaldo), y sigue sin
@@ -99,6 +102,61 @@ describe("su secuencia dominante sale entera y medida", () => {
     expect(c.detalle).not.toMatch(/0,86/);
     // Y no cuenta como incumplir doctrina dura: el tamaño es forma.
     expect(c.dura).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA BANDA QUE JUZGA ES LA QUE PIDE — el fallo que este fichero tenía          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * LA REGRESIÓN, con el caso trazado por la auditoría.
+ *
+ * `proposeBikeRunWarmups` calculaba su banda con
+ * `bandaDeCalentamiento(mainDurationS, BIKE_RUN_WARMUP_SCALING)` —el RATIO—
+ * ignorando `params.mainZone`, que tiene en sus propios parámetros. Mientras,
+ * `warmup-proposal-for-block` le pedía el tamaño por ZONA. Con un principal Z4
+ * de 20':
+ *
+ *   · por ratio: min = 10% de 1.200 s = 120 s → suelo 480; max = 40% = 480 s
+ *     → **[480, 480]**, una banda de un solo punto;
+ *   · por zona:  **[600, 900]**.
+ *
+ * Las dos ni se tocan, así que CUALQUIER propuesta del tamaño pedido salía
+ * marcada «fuera de banda». Si alguien vuelve a poner el ratio aquí, estos dos
+ * tests caen.
+ */
+describe("la banda del proponedor sale de la ZONA, no del ratio (2026-08-17)", () => {
+  it("principal Z4 de 20': la banda es [600, 900], no la [480, 480] del ratio", async () => {
+    const { generate } = modeloQueDevuelve([
+      { etiqueta: "x", entrada: "10'Z1", aproximacion: "4x1'Z4 r=1'", rationale: "…" },
+    ]);
+    const out = await proposeBikeRunWarmups(
+      fakeSupabase,
+      params({ mainZone: "Z4", mainDurationS: 1200, count: 1 }),
+      { generate },
+    );
+    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    // Y el objetivo que se le pide al modelo es el de ESA banda.
+    expect(out.targetDurationS).toBe(750);
+  });
+
+  it("y una pieza del tamaño pedido pasa la comprobación en vez de salir «fuera de banda»", async () => {
+    // 10' de entrada + 4x(1'+1') = 600 + 480 = 1.080 s… se pasa. Se pide una del
+    // tamaño de la banda: 10' + 2x(30"+30") = 600 + 120 = 720 s, dentro de
+    // [600, 900] y fuera de la [480, 480] del ratio.
+    const { generate } = modeloQueDevuelve([
+      { etiqueta: "x", entrada: "10'Z1", aproximacion: `2x30"Z4 r=30"`, rationale: "…" },
+    ]);
+    const out = await proposeBikeRunWarmups(
+      fakeSupabase,
+      params({ mainZone: "Z4", mainDurationS: 1200, count: 1 }),
+      { generate },
+    );
+    const p = out.proposals[0];
+    expect(p.totalDurationS).toBe(720);
+    const c = p.comprobaciones.find((c) => c.id === "tamano_en_banda")!;
+    expect(c.estado).toBe("ok");
   });
 });
 
@@ -217,7 +275,28 @@ describe("el PARSER es el juez del texto, no una regex de aquí", () => {
 });
 
 describe("el tamaño se mide contra la banda de SU doctrina", () => {
-  it("un calentamiento minúsculo para un principal largo sale avisado", async () => {
+  it("un calentamiento minúsculo antes de un principal DURO sale avisado", async () => {
+    const { generate } = modeloQueDevuelve([
+      { etiqueta: "x", entrada: "3'Z1", aproximacion: null, rationale: "…" },
+    ]);
+    const out = await proposeBikeRunWarmups(
+      fakeSupabase,
+      params({ mainZone: "Z4", mainDurationS: 7200, count: 1 }),
+      { generate },
+    );
+    const c = out.proposals[0].comprobaciones.find((c) => c.id === "tamano_en_banda")!;
+    expect(c.estado).toBe("aviso");
+    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+  });
+
+  /**
+   * Y el mismo 3' antes de un principal Z1 de dos horas NO se avisa — que es
+   * justo lo que su decisión del 2026-08-16 dice: en Z1-Z2 la pieza es OPCIONAL
+   * (el inicio progresivo de la propia sesión ya calienta) y el mínimo es 0. Con
+   * la banda por RATIO —la que había aquí— el mismo caso daba [720, 1500] y
+   * salía avisado: el tamaño del principal mandando donde manda la intensidad.
+   */
+  it("pero antes de un principal Z1 de 2 h NO: en Z1-Z2 el mínimo es 0", async () => {
     const { generate } = modeloQueDevuelve([
       { etiqueta: "x", entrada: "3'Z1", aproximacion: null, rationale: "…" },
     ]);
@@ -227,7 +306,7 @@ describe("el tamaño se mide contra la banda de SU doctrina", () => {
       { generate },
     );
     const c = out.proposals[0].comprobaciones.find((c) => c.id === "tamano_en_banda")!;
-    expect(c.estado).toBe("aviso");
-    expect(out.banda).not.toBeNull();
+    expect(out.banda).toEqual({ min: 0, max: 600, objetivo: 450 });
+    expect(c.estado).toBe("ok");
   });
 });

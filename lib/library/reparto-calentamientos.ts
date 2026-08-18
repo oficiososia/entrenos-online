@@ -31,13 +31,18 @@
  * Medido sobre las filas reales: la rotación reparte 43 piezas distintas entre
  * los 162 bloques de natación, donde antes había 4.
  *
- * ── LA BANDA POR ZONA DE BICI Y CARRERA, POR FIN EJECUTADA ──────────────────
+ * ── LA BANDA POR ZONA DE BICI Y CARRERA YA NO SE DECIDE AQUÍ ────────────────
  * `bandaPorZonaBiciCarrera` (su decisión del 2026-08-16: fuera del agua manda la
- * INTENSIDAD, no el tamaño del principal) la aplicaba `warmup-proposal-for-block.ts`
- * y NO la aplicaba `valorarPiezas`, que se quedaba con el ratio de respaldo. Dos
- * versiones de la misma regla con números distintos divergen en silencio: aquí
- * se le pasa al valorador la banda por zona metida en `bandaAbsoluta`, que es el
- * campo que ya manda sobre el ratio. Ni un motor nuevo ni una regla duplicada.
+ * INTENSIDAD, no el tamaño del principal) la aplicaba este módulo, vía
+ * `configDelBloque`… y NO la aplicaba la ficha del bloque, que pasaba la config
+ * de la disciplina cruda. Resultado medido sobre las filas reales el 2026-08-17:
+ * **35 de 502 bloques recibían un veredicto distinto según qué pantalla los
+ * mirase** — la misma pieza limpia aquí y `demasiado_pequena` allí.
+ *
+ * Ahora la regla vive en `configDelPeldano` (`warmup-doctrine.ts`) y el valorador
+ * la DEDUCE de la coordenada: no hay tercer parámetro por el que colarle otra
+ * banda. `configDelBloque` se queda como fachada para el AJUSTE
+ * (`ajustarCalentamiento`), que sí necesita la config entera.
  *
  * ── LA VUELTA A LA CALMA NO TIENE TAMAÑO MEDIDO ─────────────────────────────
  * Y no se le inventa uno. La ficha del bloque ya lo dejó escrito: los ratios
@@ -56,17 +61,19 @@ import {
 } from "@/lib/library/warmup-picker";
 import { ajustarCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import {
-  bandaPorZonaBiciCarrera,
+  configDelPeldano,
   scalingConfigForDiscipline,
+  type DisciplinaConDoctrina,
+  type TipoDePiezaDelBloque,
   type WarmupMeasureUnit,
   type WarmupScalingConfig,
 } from "@/lib/library/warmup-doctrine";
 
-/** Las dos piezas que cuelgan de un bloque. */
-export type TipoDePieza = "warmup" | "cooldown";
+/** Las dos piezas que cuelgan de un bloque. Alias del tipo de la doctrina. */
+export type TipoDePieza = TipoDePiezaDelBloque;
 
-/** Disciplinas con doctrina de calentamiento medida. */
-export type DisciplinaReparto = "natacion" | "ciclismo" | "carrera";
+/** Disciplinas con doctrina de calentamiento medida. Alias del tipo de la doctrina. */
+export type DisciplinaReparto = DisciplinaConDoctrina;
 
 /** Un bloque al que le falta pieza (o le sobra la genérica). */
 export interface BloqueDelReparto {
@@ -173,28 +180,20 @@ export interface EntradaDelReparto {
 }
 
 /**
- * Config que se le pasa al valorador para un bloque concreto.
+ * Config que le toca a un bloque concreto — la que se le pasa al AJUSTE.
  *
- * NO reimplementa ninguna banda: coge la que ya existe y la mete en el campo
- * `bandaAbsoluta`, que es el que `bandaDeCalentamiento` ya trata como
- * prioritario sobre el ratio.
+ * Ya no decide nada: delega en `configDelPeldano` (`warmup-doctrine.ts`), que es
+ * el único sitio donde está escrito qué banda manda. Esta función vivía aquí y
+ * era la ÚNICA que aplicaba la banda por zona de bici y carrera, así que el
+ * reparto juzgaba con una regla y las otras dos pantallas con otra. Se conserva
+ * el nombre porque es el vocabulario de este módulo, no la regla.
  */
 export function configDelBloque(
   disciplineCode: DisciplinaReparto,
   zona: string | null,
   kind: TipoDePieza,
 ): WarmupScalingConfig {
-  const { config } = scalingConfigForDiscipline(disciplineCode);
-  if (kind === "cooldown") {
-    // Sin banda calibrada, el eje de tamaño se APAGA (ver cabecera). Un rango
-    // de 0 a infinito no avisa de nada, que es justo lo correcto aquí: no se
-    // sabe, así que no se opina.
-    return { ...config, bandaAbsoluta: { min: 0, objetivo: 0, max: Number.MAX_SAFE_INTEGER } };
-  }
-  if (disciplineCode === "natacion") return config;
-  const z = bandaPorZonaBiciCarrera(zona);
-  if (!z) return config;
-  return { ...config, bandaAbsoluta: { min: z.min, objetivo: z.objetivo, max: z.max } };
+  return configDelPeldano({ disciplineCode, mainZone: zona, kind }).config;
 }
 
 /**
@@ -255,7 +254,6 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
 
   const preparados: Preparado[] = bloques.map((bloque) => {
     const { measure } = scalingConfigForDiscipline(bloque.disciplineCode);
-    const config = configDelBloque(bloque.disciplineCode, bloque.zona, kind);
 
     const candidatasCrudas: PiezaCandidata[] = piezas.map((p) => ({
       id: p.id,
@@ -266,15 +264,15 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
       nActivaciones: p.nActivaciones,
     }));
 
-    const valoradas = valorarPiezas(
-      candidatasCrudas,
-      {
-        disciplineCode: bloque.disciplineCode,
-        mainAmount: bloque.mainAmount,
-        mainZone: zonaQueJuzga(kind, bloque.zona),
-      },
-      config,
-    );
+    // La banda ya NO se le pasa al valorador: la deduce él de la coordenada. Así
+    // no puede haber una pantalla que se acuerde de la banda por zona y otra que
+    // no — que es exactamente lo que pasaba.
+    const valoradas = valorarPiezas(candidatasCrudas, {
+      disciplineCode: bloque.disciplineCode,
+      mainAmount: bloque.mainAmount,
+      mainZone: zonaQueJuzga(kind, bloque.zona),
+      kind,
+    });
 
     const deSuDisciplina = valoradas.filter((v) => v.excluida == null);
     const candidatas = deSuDisciplina.map((v) => aCandidata(v, v.pieza.totalAmount));

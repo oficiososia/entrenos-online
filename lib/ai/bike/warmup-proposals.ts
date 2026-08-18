@@ -52,13 +52,12 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import {
-  BIKE_RUN_WARMUP_SCALING,
   notaDeRatioEnDisputa,
   numeroDeZona,
   pideActivacion,
 } from "@/lib/library/warmup-doctrine";
-import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import {
+  bandaDelPeldano,
   comprobarCalentamiento,
   type Comprobacion,
   type SerieCalentamiento,
@@ -300,7 +299,19 @@ export async function proposeBikeRunWarmups(
   opts: BikeRunWarmupOpts = {},
 ): Promise<BikeRunWarmupResult> {
   const count = Math.max(1, Math.min(3, params.count ?? 2));
-  const banda = bandaDeCalentamiento(params.mainDurationS, BIKE_RUN_WARMUP_SCALING);
+
+  // ── LA BANDA CON LA QUE SE JUZGA ES LA MISMA CON LA QUE SE PIDE ──────────
+  // Aquí estaba el fallo: se llamaba a `bandaDeCalentamiento(mainDurationS,
+  // BIKE_RUN_WARMUP_SCALING)` —el RATIO— ignorando `params.mainZone`, que está
+  // tres líneas más arriba, mientras el llamante (`warmup-proposal-for-block`)
+  // pedía el tamaño por ZONA. Con un principal Z4 de 20' eso daba `[480, 480]`
+  // contra `[600, 900]`: bandas que ni se tocan, así que TODA propuesta salía
+  // «fuera de banda» aunque fuera exactamente la del tamaño pedido. Medido:
+  // 298 de los 340 bloques de bici/carrera con zona estaban en ese cruce.
+  const banda = bandaDelPeldano(
+    { disciplineCode: params.discipline, mainZone: params.mainZone },
+    params.mainDurationS,
+  )?.banda ?? null;
   const targetDurationS = params.targetDurationS ?? banda?.objetivo ?? null;
   const warnings: string[] = [];
 

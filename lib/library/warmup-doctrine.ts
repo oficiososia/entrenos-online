@@ -136,6 +136,20 @@ export const PREFERENCIA_MECANICA_CALENTAMIENTO = "auto" as const;
 /** Unidad de medida del calentamiento: metros (natación) o segundos (bici/carrera). */
 export type WarmupMeasureUnit = "meters" | "seconds";
 
+/**
+ * Las tres disciplinas con doctrina de calentamiento medida.
+ *
+ * Vive AQUÍ y no en cada módulo porque la unión se había escrito ya cuatro veces
+ * (`DisciplinaCalentamiento` en `warmup-checks`, `DisciplinaReparto` en
+ * `reparto-calentamientos`, el literal suelto de `scalingConfigForDiscipline`, y
+ * el de `BloqueDestino`). Cuatro nombres para el mismo conjunto es el mismo
+ * defecto que este fichero cierra, en pequeño.
+ */
+export type DisciplinaConDoctrina = "natacion" | "ciclismo" | "carrera";
+
+/** Qué pieza cuelga del bloque. La vuelta a la calma NO tiene tamaño calibrado. */
+export type TipoDePiezaDelBloque = "warmup" | "cooldown";
+
 /** Config de escalado por tamaño: ratio objetivo, banda de proporción y suelo/techo absolutos. */
 export interface WarmupScalingConfig {
   /** Ratio calentamiento:principal objetivo (0..1). */
@@ -334,9 +348,7 @@ export const ACTIVACION_REPS_POR_NIVEL: ReadonlyArray<{ hastaNivel: number; reps
  * frente al ~0,86 de sus datos», que son los números de NATACIÓN — en
  * bici/carrera el ratio es 0,20 y el 0,86 no se ha medido jamás.
  */
-export function notaDeRatioEnDisputa(
-  disciplineCode: "natacion" | "ciclismo" | "carrera",
-): string {
+export function notaDeRatioEnDisputa(disciplineCode: DisciplinaConDoctrina): string {
   if (disciplineCode === "natacion") {
     const b = SWIM_WARMUP_SCALING.bandaAbsoluta!;
     return (
@@ -354,12 +366,156 @@ export function notaDeRatioEnDisputa(
 
 /** Config de escalado + unidad de medida para una disciplina. */
 export function scalingConfigForDiscipline(
-  disciplineCode: "natacion" | "ciclismo" | "carrera",
+  disciplineCode: DisciplinaConDoctrina,
 ): { config: WarmupScalingConfig; measure: WarmupMeasureUnit } {
   if (disciplineCode === "natacion") {
     return { config: SWIM_WARMUP_SCALING, measure: "meters" };
   }
   return { config: BIKE_RUN_WARMUP_SCALING, measure: "seconds" };
+}
+
+/* ========================================================================== */
+/* QUÉ BANDA MANDA — la regla, en un solo sitio                               */
+/* ========================================================================== */
+
+/**
+ * La COORDENADA que decide qué banda manda. Nada más hace falta.
+ *
+ * `mainZone` es OBLIGATORIO —`null` significa «no consta», que es una respuesta
+ * distinta de «se me olvidó»—. Fuera del agua la zona ES el eje (su decisión del
+ * 2026-08-16), así que un tipo que dejara omitirla permitiría construir la
+ * pregunta a medias y recibir, sin un solo aviso, la banda de respaldo.
+ */
+export interface CoordenadaDelPeldano {
+  disciplineCode: DisciplinaConDoctrina;
+  /** Zona del principal (`"Z4"`). `null` = no consta. */
+  mainZone: string | null;
+  /** Default `"warmup"`. En `"cooldown"` el eje de tamaño se APAGA. */
+  kind?: TipoDePiezaDelBloque;
+}
+
+/** De dónde salió la banda. Se DICE en pantalla: un número sin procedencia miente. */
+export type FuenteDeLaBanda =
+  /** Natación: SU banda absoluta 1.300-2.100 (decisión 2026-08-16). */
+  | "banda_absoluta"
+  /** Bici/carrera: la ZONA del principal manda (decisión 2026-08-16). */
+  | "banda_por_zona"
+  /** No consta la zona del principal: queda el ratio, que es red y no regla. */
+  | "ratio_de_respaldo"
+  /** Vuelta a la calma: no hay tamaño calibrado, así que no se opina. */
+  | "sin_banda_calibrada";
+
+/**
+ * Los ratios de respaldo SIN banda.
+ *
+ * El tipo es la garantía: por aquí **no cabe** una banda. La banda no se pasa —
+ * se deduce de la coordenada—, y eso es lo que impide volver a la avería que
+ * este módulo cierra (el llamante que se acuerda de la zona al PROPONER y se
+ * olvida de ella al JUZGAR). Un `WarmupScalingConfig` entero sigue siendo
+ * asignable aquí, pero su `bandaAbsoluta` NO se lee.
+ */
+export type RatiosDeRespaldo = Omit<WarmupScalingConfig, "bandaAbsoluta">;
+
+/**
+ * LA REGLA DE TAMAÑO DEL CALENTAMIENTO, ESCRITA UNA VEZ.
+ *
+ * Devuelve la `WarmupScalingConfig` que le toca a esta coordenada, con la banda
+ * correcta ya metida en `bandaAbsoluta` —el campo que `bandaDeCalentamiento` ya
+ * trata como prioritario sobre el ratio—, y DICE de dónde salió.
+ *
+ * ── POR QUÉ EXISTE ──────────────────────────────────────────────────────────
+ * Esta misma decisión estaba escrita SEIS veces y no todas decían lo mismo:
+ * `warmup-proposal-for-block` (por zona), `configDelBloque` del reparto (por
+ * zona), `resolverBandaBikeRun` (por zona), `proposeBikeRunWarmups` (por RATIO,
+ * ignorando la zona que tenía delante), la ficha del bloque (config cruda) y un
+ * script de medición. Medido el 2026-08-17 sobre las filas reales: 35 de 502
+ * bloques recibían un veredicto distinto según qué pantalla los mirase, y en
+ * 298 de los 340 bloques de bici/carrera con zona el tamaño que se le PEDÍA al
+ * modelo caía fuera de la banda con la que se JUZGABA su respuesta — así que
+ * toda propuesta salía marcada «fuera de banda» sin que la pieza tuviera nada
+ * malo. Ejemplo trazado: principal Z4 de 20' ⇒ por ratio `[480, 480]` (la banda
+ * COLAPSA: 10% y 40% de 1.200 s caen los dos bajo el suelo de 480 s) contra
+ * `[600, 900]` por zona. No se tocan.
+ *
+ * Ningún número cambia aquí: los cuatro caminos que ya existían se escriben una
+ * sola vez y los llamantes dejan de poder elegir mal.
+ */
+export function configDelPeldano(
+  coord: CoordenadaDelPeldano,
+  /** Ratios de respaldo a medida (tests, medición). Por defecto los de la disciplina. */
+  base?: RatiosDeRespaldo,
+): {
+  config: WarmupScalingConfig;
+  measure: WarmupMeasureUnit;
+  fuente: FuenteDeLaBanda;
+  /** La banda por zona ENTERA (con `opcional`, `priming` y procedencia). `null` si no fue esa. */
+  porZona: BandaPorZona | null;
+} {
+  const deLaDisciplina = scalingConfigForDiscipline(coord.disciplineCode);
+  const measure = deLaDisciplina.measure;
+  const config: WarmupScalingConfig = base
+    ? { ...(base as WarmupScalingConfig), bandaAbsoluta: undefined }
+    : deLaDisciplina.config;
+
+  if ((coord.kind ?? "warmup") === "cooldown") {
+    // Sin banda calibrada el eje de tamaño se APAGA. Un rango de 0 a infinito no
+    // avisa de nada, que es justo lo correcto: no se sabe, así que no se opina.
+    // Reutilizar la del calentamiento marcaba 142 de 162 bloques de natación con
+    // «se queda corta» — ruido puro, y encima le pondría en la boca un número que
+    // él no ha fijado para la vuelta a la calma.
+    return {
+      config: { ...config, bandaAbsoluta: { min: 0, objetivo: 0, max: Number.MAX_SAFE_INTEGER } },
+      measure,
+      fuente: "sin_banda_calibrada",
+      porZona: null,
+    };
+  }
+
+  if (coord.disciplineCode === "natacion") {
+    // Dentro del agua manda SU banda absoluta (1.300-2.100, objetivo 1.600).
+    const bandaAbsoluta = base ? SWIM_WARMUP_SCALING.bandaAbsoluta : config.bandaAbsoluta;
+    return {
+      config: bandaAbsoluta ? { ...config, bandaAbsoluta } : config,
+      measure,
+      fuente: bandaAbsoluta ? "banda_absoluta" : "ratio_de_respaldo",
+      porZona: null,
+    };
+  }
+
+  // Fuera del agua manda la ZONA del principal: el tamaño del principal es mal
+  // predictor y la intensidad es la buena.
+  const z = bandaPorZonaBiciCarrera(coord.mainZone);
+  if (!z) {
+    return { config, measure, fuente: "ratio_de_respaldo", porZona: null };
+  }
+  return {
+    config: { ...config, bandaAbsoluta: { min: z.min, objetivo: z.objetivo, max: z.max } },
+    measure,
+    fuente: "banda_por_zona",
+    porZona: z,
+  };
+}
+
+/**
+ * El objetivo de la banda ajustado por NIVEL, acotado a la propia banda.
+ *
+ * Su corrección del 2026-08-16: el nivel multiplica TODO el volumen del
+ * calentamiento, no solo la activación. Se acota a `[min, max]` para que el
+ * factor no saque a la pieza de la banda que él eligió — la banda es suya y el
+ * nivel no la puede romper.
+ *
+ * Vive aquí porque la fórmula estaba copiada en dos sitios
+ * (`warmup-proposal-for-block` y `objetivoConNivelBikeRun` de
+ * `lib/ai/bike/warmup-modification.ts`) y un `Math.min`/`Math.max` duplicado es
+ * exactamente el tamaño de cosa que diverge sin que nadie lo note.
+ */
+export function objetivoConNivel(
+  banda: { min: number; max: number; objetivo: number } | null | undefined,
+  nivel: number | null | undefined,
+): number | null {
+  if (!banda) return null;
+  const factor = factorNivelCalentamiento(nivel);
+  return Math.round(Math.min(Math.max(banda.objetivo * factor, banda.min), banda.max));
 }
 
 /* ========================================================================== */

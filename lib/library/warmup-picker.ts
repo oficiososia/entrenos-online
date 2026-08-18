@@ -24,9 +24,14 @@
 import {
   numeroDeZona,
   pideActivacion,
-  type WarmupScalingConfig,
+  type DisciplinaConDoctrina,
+  type RatiosDeRespaldo,
+  type TipoDePiezaDelBloque,
 } from "@/lib/library/warmup-doctrine";
-import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+import {
+  ZONA_MINIMA_PARA_CONTAR_ACTIVACION_EN_EL_CATALOGO,
+  bandaDelPeldano,
+} from "@/lib/library/warmup-checks";
 
 /** Una pieza candidata, con lo mínimo para juzgar si le pega a un bloque. */
 export interface PiezaCandidata {
@@ -42,13 +47,23 @@ export interface PiezaCandidata {
   nActivaciones: number;
 }
 
-/** El bloque para el que se busca calentamiento. */
+/**
+ * El bloque para el que se busca calentamiento — la COORDENADA ENTERA.
+ *
+ * `mainZone` es OBLIGATORIO (`null` = «no consta», que no es lo mismo que
+ * olvidarlo). Era opcional, y esa opcionalidad es media avería: fuera del agua la
+ * zona ES el eje que decide la banda (su decisión del 2026-08-16), así que un
+ * llamante que la omitiera recibía la banda de respaldo por ratio sin un solo
+ * aviso — y juzgaba las piezas contra un rango que él no ha elegido.
+ */
 export interface BloqueDestino {
-  disciplineCode: "natacion" | "ciclismo" | "carrera";
+  disciplineCode: DisciplinaConDoctrina;
   /** Volumen/duración del principal de ESTE peldaño. */
   mainAmount: number | null | undefined;
-  /** Zona del principal (`"Z4"`). */
-  mainZone?: string | null;
+  /** Zona del principal (`"Z4"`). `null` = no consta. */
+  mainZone: string | null;
+  /** Qué pieza se está eligiendo. Default `"warmup"`; en `"cooldown"` no hay banda. */
+  kind?: TipoDePiezaDelBloque;
 }
 
 /** Por qué una pieza no sirve para este bloque. */
@@ -83,13 +98,36 @@ export interface PiezaValorada {
  * devuelven igualmente, marcadas, para que la UI pueda decidir si las esconde o
  * las enseña en gris. Nunca se borran en silencio: una pieza que desaparece sin
  * explicación es indistinguible de una consulta que falló.
+ *
+ * ── LA BANDA NO SE PASA: SE DEDUCE ──────────────────────────────────────────
+ * Y ese es el arreglo. Antes la banda entraba por el tercer parámetro, así que
+ * cada llamante tenía que ACORDARSE de inyectar la banda por zona de bici y
+ * carrera: el reparto se acordaba (`configDelBloque`) y la ficha del bloque no
+ * —pasaba `scalingConfigForDiscipline(...).config` crudo—, y la misma pieza
+ * salía limpia en una pantalla y `demasiado_pequena` en la otra. Medido sobre
+ * las filas reales el 2026-08-17: 35 de 502 bloques con dos veredictos.
+ *
+ * Ahora la banda la resuelve `bandaDelPeldano` a partir de la coordenada, que ya
+ * viene entera en `bloque`. No hay forma de pasarla mal porque no hay forma de
+ * pasarla: el tercer parámetro solo lleva los RATIOS de respaldo y su tipo
+ * (`RatiosDeRespaldo`) no admite banda.
  */
 export function valorarPiezas(
   piezas: readonly PiezaCandidata[],
   bloque: BloqueDestino,
-  config: WarmupScalingConfig,
+  /** Ratios de respaldo a medida (tests, medición). Por defecto los de la disciplina. */
+  ratiosDeRespaldo?: RatiosDeRespaldo,
 ): PiezaValorada[] {
-  const banda = bandaDeCalentamiento(bloque.mainAmount, config);
+  const banda =
+    bandaDelPeldano(
+      {
+        disciplineCode: bloque.disciplineCode,
+        mainZone: bloque.mainZone,
+        kind: bloque.kind,
+      },
+      bloque.mainAmount,
+      ratiosDeRespaldo,
+    )?.banda ?? null;
   const objetivo = banda?.objetivo ?? null;
   const quiereActivacion = pideActivacion(bloque.mainZone);
 
@@ -168,13 +206,18 @@ export const AVISO_ENCAJE_LABELS: Record<AvisoEncaje, string> = {
  * Zona a la que llega una pieza, leída de la zona más alta que toque su texto.
  * Se usa para decidir si una pieza SIN `swim_role` relleno tiene activación de
  * facto — 48 de las 182 series de calentamiento en BD lo tienen a NULL.
+ *
+ * El umbral (2) ya NO está escrito aquí: vive en `warmup-checks.ts`, pegado al
+ * otro umbral de activación (3, el del juez), para que la contradicción entre los
+ * dos se lea de un vistazo. **El valor no cambia** — cuál de los dos cede es
+ * decisión del entrenador, no del código.
  */
 export function tocaZonaDeActivacion(
   zonasDeLasSeries: readonly (string | null | undefined)[],
 ): boolean {
   return zonasDeLasSeries.some((z) => {
     const n = numeroDeZona(z);
-    return n !== null && n >= 2;
+    return n !== null && n >= ZONA_MINIMA_PARA_CONTAR_ACTIVACION_EN_EL_CATALOGO;
   });
 }
 

@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  ZONA_MINIMA_DE_UNA_SERIE_DE_ACTIVACION,
+  ZONA_MINIMA_PARA_CONTAR_ACTIVACION_EN_EL_CATALOGO,
+  bandaDelPeldano,
   comprobarCalentamiento,
   esSerieDeActivacion,
   metrosDelTexto,
@@ -10,7 +13,12 @@ import {
   type EntradaComprobaciones,
   type SerieCalentamiento,
 } from "@/lib/library/warmup-checks";
-import { WARMUP_VOLUME_FLOOR_M } from "@/lib/library/warmup-doctrine";
+import {
+  BIKE_RUN_WARMUP_SCALING,
+  SWIM_WARMUP_SCALING,
+  WARMUP_VOLUME_FLOOR_M,
+} from "@/lib/library/warmup-doctrine";
+import { tocaZonaDeActivacion } from "@/lib/library/warmup-picker";
 
 /* -------------------------------------------------------------------------- */
 
@@ -257,5 +265,120 @@ describe("lectura de la notación", () => {
     expect(series[2].zona).toBe("Z4");
     expect(esSerieDeActivacion(series[2])).toBe(true);
     expect(esSerieDeActivacion(series[0])).toBe(false);
+  });
+});
+
+/* ========================================================================== */
+/* LA BANDA: UNA SOLA REGLA, UN SOLO CAMINO                                   */
+/* ========================================================================== */
+
+/**
+ * `bandaDelPeldano` es la única puerta por la que se sabe qué tamaño pide un
+ * peldaño. Antes esta decisión estaba escrita SEIS veces y no todas decían lo
+ * mismo; medido sobre las filas reales el 2026-08-17, 35 de 502 bloques recibían
+ * dos veredictos distintos según qué pantalla los mirase.
+ */
+describe("bandaDelPeldano — la regla de tamaño, escrita una vez", () => {
+  it("EL CASO DE LA AUDITORÍA: principal Z4 de 20' da [600, 900], no la [480, 480] del ratio", () => {
+    const r = bandaDelPeldano({ disciplineCode: "ciclismo", mainZone: "Z4" }, 1200)!;
+    expect(r.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    expect(r.fuente).toBe("banda_por_zona");
+
+    // Y la que había: 10% y 40% de 1.200 s caen los dos bajo el suelo de 480 s,
+    // así que la banda por ratio COLAPSA en un punto. Las dos ni se tocan.
+    const min = Math.round(
+      Math.min(
+        Math.max(1200 * BIKE_RUN_WARMUP_SCALING.minRatio, BIKE_RUN_WARMUP_SCALING.minAbsolute),
+        BIKE_RUN_WARMUP_SCALING.maxAbsolute,
+      ),
+    );
+    const max = Math.round(
+      Math.min(
+        Math.max(1200 * BIKE_RUN_WARMUP_SCALING.maxRatio, BIKE_RUN_WARMUP_SCALING.minAbsolute),
+        BIKE_RUN_WARMUP_SCALING.maxAbsolute,
+      ),
+    );
+    expect([min, max]).toEqual([480, 480]);
+    expect(r.banda.min > max).toBe(true);
+  });
+
+  it("carrera Z1-Z2: la pieza es OPCIONAL, mínimo 0 (su decisión 2026-08-16)", () => {
+    const r = bandaDelPeldano({ disciplineCode: "carrera", mainZone: "Z2" }, 3600)!;
+    expect(r.banda).toEqual({ min: 0, max: 600, objetivo: 450 });
+    expect(r.porZona?.opcional).toBe(true);
+  });
+
+  it("natación: SU banda absoluta, la misma mida lo que mida el principal", () => {
+    const b = SWIM_WARMUP_SCALING.bandaAbsoluta!;
+    for (const main of [75, 1000, 3000, 6000]) {
+      const r = bandaDelPeldano({ disciplineCode: "natacion", mainZone: "Z4" }, main)!;
+      expect(r.banda).toEqual({ min: b.min, max: b.max, objetivo: b.objetivo });
+      expect(r.fuente).toBe("banda_absoluta");
+    }
+  });
+
+  it("sin zona en bici/carrera queda el RATIO, y se DICE que fue el respaldo", () => {
+    const r = bandaDelPeldano({ disciplineCode: "ciclismo", mainZone: null }, 3600)!;
+    expect(r.fuente).toBe("ratio_de_respaldo");
+    expect(r.porZona).toBeNull();
+    expect(r.banda).toEqual({ min: 480, max: 1440, objetivo: 720 });
+  });
+
+  it("la vuelta a la calma no tiene tamaño calibrado: el eje se APAGA, no se inventa", () => {
+    const r = bandaDelPeldano(
+      { disciplineCode: "natacion", mainZone: "Z4", kind: "cooldown" },
+      3000,
+    )!;
+    expect(r.fuente).toBe("sin_banda_calibrada");
+    expect(r.banda.min).toBe(0);
+    expect(r.banda.max).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  /**
+   * ASIMETRÍA VIVA, fijada aquí para que se vea — NO se resuelve sin él.
+   * `bandaDeCalentamiento` exige `mainAmount > 0` antes de mirar nada, incluso
+   * cuando la banda no se calcula a partir del principal.
+   */
+  it("sin tamaño de principal: la banda POR ZONA se sirve y la ABSOLUTA de natación no", () => {
+    // 7 bloques de carrera reales están en este caso (medido 2026-08-17).
+    const fuera = bandaDelPeldano({ disciplineCode: "carrera", mainZone: "Z4" }, null);
+    expect(fuera?.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+
+    // 26 bloques de natación reales están en este otro, y hoy ven «faltan metros».
+    const dentro = bandaDelPeldano({ disciplineCode: "natacion", mainZone: "Z4" }, null);
+    expect(dentro).toBeNull();
+  });
+});
+
+/* ========================================================================== */
+/* LOS DOS UMBRALES DE ACTIVACIÓN — juntos y SIN tocar                        */
+/* ========================================================================== */
+
+/**
+ * El mismo concepto («esta serie activa») está escrito con DOS números. Este
+ * test NO elige entre ellos: fija que ninguno de los dos llamantes cambió de
+ * conducta al mudarlos a un solo fichero. Cuál cede es decisión del entrenador.
+ */
+describe("los dos umbrales de activación siguen valiendo lo mismo (solo se mudaron)", () => {
+  it("los números no se han tocado: 3 para el juez, 2 para el catálogo", () => {
+    expect(ZONA_MINIMA_DE_UNA_SERIE_DE_ACTIVACION).toBe(3);
+    expect(ZONA_MINIMA_PARA_CONTAR_ACTIVACION_EN_EL_CATALOGO).toBe(2);
+  });
+
+  it("el JUEZ sigue leyendo Z2 como rodaje y Z3 como activación", () => {
+    expect(esSerieDeActivacion(serie({ papel: "entrada", zona: "Z2" }))).toBe(false);
+    expect(esSerieDeActivacion(serie({ papel: "entrada", zona: "Z3" }))).toBe(true);
+  });
+
+  it("y el detector del CATÁLOGO sigue contando Z2 como activación", () => {
+    expect(tocaZonaDeActivacion(["Z1"])).toBe(false);
+    expect(tocaZonaDeActivacion(["Z2"])).toBe(true);
+    expect(tocaZonaDeActivacion(["Z3"])).toBe(true);
+  });
+
+  it("y por eso una serie en Z2 recibe DOS lecturas opuestas — la contradicción, medida", () => {
+    const enZ2 = serie({ papel: "entrada", zona: "Z2", texto: "10'Z2" });
+    expect(esSerieDeActivacion(enZ2)).toBe(false); // el juez: rodaje
+    expect(tocaZonaDeActivacion(["Z2"])).toBe(true); // el catálogo: activación
   });
 });

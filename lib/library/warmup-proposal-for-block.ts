@@ -34,17 +34,20 @@ import {
   proposeBikeRunWarmups,
   type DisciplinaTiempo,
 } from "@/lib/ai/bike/warmup-proposals";
-import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import { sumarCostes, type CosteAgregado } from "@/lib/ai/usage-recorder";
 import {
   notaDeRatioEnDisputa,
-  bandaPorZonaBiciCarrera,
   factorNivelCalentamiento,
+  objetivoConNivel,
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-doctrine";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
-import type { Comprobacion, DisciplinaCalentamiento } from "@/lib/library/warmup-checks";
+import {
+  bandaDelPeldano,
+  type Comprobacion,
+  type DisciplinaCalentamiento,
+} from "@/lib/library/warmup-checks";
 
 type Db = SupabaseClient<Database>;
 
@@ -236,16 +239,18 @@ export async function proponerCalentamientosParaBloque(
   const { config, measure } = scalingConfigForDiscipline(coordenada.disciplineCode);
 
   // EL EJE POR DISCIPLINA (decisión suya, 2026-08-16). Natación: SU banda
-  // absoluta (1.300-2.100, objetivo 1.600), que `bandaDeCalentamiento` ya
-  // aplica. Bici/carrera: la ZONA del principal manda — el tamaño es mal
-  // predictor —, y el ratio queda solo de respaldo cuando la zona no consta.
-  const bandaZona =
-    coordenada.disciplineCode !== "natacion"
-      ? bandaPorZonaBiciCarrera(coordenada.mainZone)
-      : null;
-  const banda = bandaZona
-    ? { min: bandaZona.min, max: bandaZona.max, objetivo: bandaZona.objetivo }
-    : bandaDeCalentamiento(coordenada.mainAmount, config);
+  // absoluta (1.300-2.100, objetivo 1.600). Bici/carrera: la ZONA del principal
+  // manda — el tamaño es mal predictor —, y el ratio queda solo de respaldo
+  // cuando la zona no consta. La elección ya NO se hace aquí: la hace
+  // `bandaDelPeldano`, el mismo sitio al que llaman el valorador de piezas y el
+  // proponedor de bici/carrera. Cuando estaba escrita aquí, el proponedor usaba
+  // otra y el tamaño que se pedía caía fuera de la banda con la que se juzgaba.
+  const resuelta = bandaDelPeldano(
+    { disciplineCode: coordenada.disciplineCode, mainZone: coordenada.mainZone },
+    coordenada.mainAmount,
+  );
+  const banda = resuelta?.banda ?? null;
+  const bandaZona = resuelta?.porZona ?? null;
   const warnings: string[] = [];
 
   if (bandaZona?.opcional) {
@@ -281,15 +286,11 @@ export async function proponerCalentamientosParaBloque(
   }
 
   // EL NIVEL adapta TODO el volumen (su corrección, 2026-08-16: no solo la
-  // activación). El objetivo de la banda se multiplica por el factor y se acota
-  // a la propia banda: la banda es suya y el nivel no la puede romper.
+  // activación). La fórmula ya no se copia aquí: vive en `objetivoConNivel`.
   const factorNivel = factorNivelCalentamiento(coordenada.levelN);
-  const objetivoConNivel =
-    banda === null
-      ? null
-      : Math.round(Math.min(Math.max(banda.objetivo * factorNivel, banda.min), banda.max));
+  const objetivoDelNivel = objetivoConNivel(banda, coordenada.levelN);
 
-  const cantidad = params.amount ?? objetivoConNivel ?? null;
+  const cantidad = params.amount ?? objetivoDelNivel ?? null;
   if (cantidad == null) {
     return {
       ...base,
@@ -303,11 +304,15 @@ export async function proponerCalentamientosParaBloque(
     };
   }
   if (params.amount == null) {
-    const fuente = bandaZona
-      ? `la banda por ZONA del principal (${coordenada.mainZone})`
-      : config.bandaAbsoluta
-        ? `SU banda absoluta (${config.bandaAbsoluta.min}-${config.bandaAbsoluta.max}, objetivo ${config.bandaAbsoluta.objetivo})`
-        : `el ratio ${config.targetRatio} de respaldo`;
+    // La procedencia sale de la MISMA resolución que dio la banda: si se
+    // escribiera aparte podría acabar diciendo «banda por zona» junto a un
+    // número del ratio, que es la clase de aviso que miente.
+    const fuente =
+      resuelta?.fuente === "banda_por_zona"
+        ? `la banda por ZONA del principal (${coordenada.mainZone})`
+        : resuelta?.fuente === "banda_absoluta" && config.bandaAbsoluta
+          ? `SU banda absoluta (${config.bandaAbsoluta.min}-${config.bandaAbsoluta.max}, objetivo ${config.bandaAbsoluta.objetivo})`
+          : `el ratio ${config.targetRatio} de respaldo`;
     const notaNivel =
       coordenada.levelN != null && factorNivel !== 1
         ? ` Ajustado por nivel N${coordenada.levelN} (factor ${factorNivel.toFixed(2)} sobre TODO el volumen — su corrección del 2026-08-16).`

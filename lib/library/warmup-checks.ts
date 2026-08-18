@@ -43,10 +43,18 @@
 import {
   MAX_SERIES_ACTIVACION,
   WARMUP_VOLUME_FLOOR_M,
+  configDelPeldano,
   numeroDeZona,
   pideActivacion,
+  type BandaPorZona,
+  type CoordenadaDelPeldano,
+  type DisciplinaConDoctrina,
+  type FuenteDeLaBanda,
+  type RatiosDeRespaldo,
   type WarmupMeasureUnit,
+  type WarmupScalingConfig,
 } from "@/lib/library/warmup-doctrine";
+import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import { ACTIVATION_ROLE, checkSeriesOrder } from "@/lib/library/piece-series-order";
 
 /* ========================================================================== */
@@ -95,7 +103,74 @@ export function nombrePapel(
   }
 }
 
-export type DisciplinaCalentamiento = "natacion" | "ciclismo" | "carrera";
+/**
+ * Alias de la unión que vive en `warmup-doctrine.ts`. NO se reescribe aquí: eran
+ * cuatro copias del mismo conjunto de tres cadenas y una copia es una copia.
+ */
+export type DisciplinaCalentamiento = DisciplinaConDoctrina;
+
+/* ========================================================================== */
+/* LA BANDA DE TAMAÑO — una sola puerta para proponer Y para juzgar           */
+/* ========================================================================== */
+
+export interface BandaResueltaDelPeldano {
+  banda: { min: number; max: number; objetivo: number };
+  fuente: FuenteDeLaBanda;
+  /** La banda por zona entera (`opcional`, `priming`, procedencia). `null` si no fue esa. */
+  porZona: BandaPorZona | null;
+  /** La config con la banda ya dentro — la MISMA que hay que pasarle al ajuste. */
+  config: WarmupScalingConfig;
+}
+
+/**
+ * LA BANDA DE ESTE PELDAÑO. Una función, un camino, los dos usos.
+ *
+ * Quien PROPONE un calentamiento y quien lo JUZGA llaman aquí. Antes no: el
+ * proponedor de bici/carrera calculaba la banda por RATIO ignorando la zona que
+ * tenía en sus propios parámetros, y el llamante pedía el tamaño por ZONA. Con
+ * un principal Z4 de 20' eso daba `[480, 480]` contra `[600, 900]` — bandas que
+ * ni se tocan—, así que TODA propuesta salía marcada «fuera de banda» aunque
+ * fuera exactamente la que se había pedido. Medido: 298 de los 340 bloques de
+ * bici y carrera con zona estaban en ese cruce.
+ *
+ * QUÉ BANDA MANDA lo decide `configDelPeldano` (`warmup-doctrine.ts`, donde él
+ * calibra). Aquí solo se compone con `bandaDeCalentamiento`, que es quien sabe
+ * hacer las cuentas del ratio — y por eso esto no vive en la doctrina: la
+ * doctrina no puede importar al resolutor sin cerrar un ciclo, y duplicar las
+ * cinco líneas del ratio sería volver a tener dos versiones de una misma regla.
+ *
+ * ⚠️ ASIMETRÍA VIVA, MEDIDA Y **NO** RESUELTA AQUÍ — es decisión suya.
+ * `bandaDeCalentamiento` exige `mainAmount > 0` ANTES de mirar nada, incluso
+ * cuando la banda no se calcula a partir del principal. Hoy los dos caminos que
+ * existían respondían distinto a la misma pregunta, así que había que elegir uno:
+ *   · banda POR ZONA sin tamaño de principal → SE SIRVE (lo que ya hacía
+ *     `warmup-proposal-for-block`, el camino escrito con su decisión delante).
+ *     Afecta a 7 bloques de carrera, medido el 2026-08-17.
+ *   · banda ABSOLUTA de natación sin tamaño de principal → NO se sirve, se
+ *     pregunta. Son 26 bloques de natación que hoy ven «no hay de dónde
+ *     derivarlo». Con una banda ABSOLUTA ese mensaje es discutible —1.600 m es
+ *     1.600 m mida lo que mida el principal—, pero igualarlas cambia lo que ve
+ *     en pantalla y eso lo decide él, no esto.
+ */
+export function bandaDelPeldano(
+  coord: CoordenadaDelPeldano,
+  /** Volumen (m) o duración (s) del principal. Solo lo necesita el ratio de respaldo. */
+  mainAmount: number | null | undefined,
+  base?: RatiosDeRespaldo,
+): BandaResueltaDelPeldano | null {
+  const { config, fuente, porZona } = configDelPeldano(coord, base);
+  if (porZona) {
+    // No depende del tamaño del principal, así que tampoco lo exige.
+    return {
+      banda: { min: porZona.min, max: porZona.max, objetivo: porZona.objetivo },
+      fuente,
+      porZona,
+      config,
+    };
+  }
+  const banda = bandaDeCalentamiento(mainAmount, config);
+  return banda ? { banda, fuente, porZona: null, config } : null;
+}
 
 /**
  * Zona MÍNIMA que tiene que tocar una serie DENTRO del calentamiento para que
@@ -115,6 +190,31 @@ export const ZONA_MINIMA_DE_UNA_SERIE_DE_ACTIVACION = 3;
 
 /** Techo de zona de lo que NO es activación (rodaje: Z1-Z2). */
 export const ZONA_MAXIMA_DE_RODAJE = 2;
+
+/**
+ * Zona MÍNIMA que tiene que tocar el TEXTO de una pieza del catálogo para que se
+ * le cuente una activación cuando no la declara de ninguna otra forma
+ * (`contarActivaciones`, tercera señal — `warmup-picker.ts`).
+ *
+ * ⚠️ ES LA MISMA PREGUNTA QUE `ZONA_MINIMA_DE_UNA_SERIE_DE_ACTIVACION`, ESCRITA
+ * CON OTRO NÚMERO. Aquí NO se elige entre los dos: hacerlo sería recalibrar su
+ * doctrina, y eso lo decide el entrenador. Lo único que se hace es ponerlos uno
+ * al lado del otro, con sus dos procedencias, para que la contradicción se lea
+ * en vez de esconderse en dos ficheros que no se hablan:
+ *
+ *   · `ZONA_MINIMA_DE_UNA_SERIE_DE_ACTIVACION` = 3. Declara además que **Z2
+ *     es rodaje, no activación** (`ZONA_MAXIMA_DE_RODAJE` = 2). Juzga lo que
+ *     DEVUELVE EL MODELO en `comprobarCalentamiento`.
+ *   · Este = 2. Venía del detector de piezas del CATÁLOGO
+ *     (`tocaZonaDeActivacion`), donde es la red de último recurso para las 48 de
+ *     182 series con `swim_role` a NULL: allí ser generoso equivocándose deja una
+ *     pieza en la lista, y ser estricto equivocándose la borra.
+ *
+ * Con 2, una pieza cuyo texto solo toca Z2 CUENTA como que trae activación en el
+ * selector, y la misma serie es RODAJE para el juez. Cuál cede —o si ninguna,
+ * porque una es una lista de candidatas y la otra un veredicto— es SU decisión.
+ */
+export const ZONA_MINIMA_PARA_CONTAR_ACTIVACION_EN_EL_CATALOGO = 2;
 
 /* ========================================================================== */
 /* Entrada                                                                    */

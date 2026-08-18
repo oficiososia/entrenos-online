@@ -16,6 +16,7 @@ import {
   type BloqueDelReparto,
   type PiezaDelReparto,
 } from "./reparto-calentamientos";
+import { configDelPeldano } from "@/lib/library/warmup-doctrine";
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
@@ -374,5 +375,33 @@ describe("proponerReparto — el número que se enseña es el que se sirve", () 
     });
     expect(filas[0]!.propuesta?.id).toBe("sinSeries");
     expect(filas[0]!.sirve).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* configDelBloque YA NO DECIDE: delega                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `configDelBloque` era la ÚNICA función del repo que aplicaba la banda por zona
+ * de bici y carrera al valorador, así que el reparto juzgaba con una regla y la
+ * ficha del bloque con otra. Ahora la regla vive en `configDelPeldano`
+ * (`warmup-doctrine.ts`) y esto es una fachada. Este test cae si alguien vuelve
+ * a escribir aquí la decisión.
+ */
+describe("configDelBloque delega en la regla única (no la reimplementa)", () => {
+  it("coincide con configDelPeldano en las 24 combinaciones", () => {
+    const discs = ["natacion", "ciclismo", "carrera"] as const;
+    const zonas = [null, "Z1", "Z2", "Z4"];
+    const kinds = ["warmup", "cooldown"] as const;
+    for (const d of discs) {
+      for (const z of zonas) {
+        for (const k of kinds) {
+          expect(configDelBloque(d, z, k)).toEqual(
+            configDelPeldano({ disciplineCode: d, mainZone: z, kind: k }).config,
+          );
+        }
+      }
+    }
   });
 });

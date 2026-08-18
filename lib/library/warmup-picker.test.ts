@@ -256,3 +256,102 @@ describe("zonasDelTexto — la zona vive dentro de la notación, no en una colum
     expect(zonasDelTexto("")).toEqual([]);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* LA BANDA NO SE PASA: SE DEDUCE                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Piezas de bici/carrera con los tamaños que hay en BD, en SEGUNDOS. */
+const PIEZAS_BICI: PiezaCandidata[] = [
+  { id: "rampa900", name: "rampa progresiva 15'", disciplineCode: null, totalAmount: 900, nSeries: 1, nActivaciones: 1 },
+  { id: "corta540", name: "entrada 9'", disciplineCode: "ciclismo", totalAmount: 540, nSeries: 1, nActivaciones: 1 },
+  { id: "corta300", name: "entrada 5'", disciplineCode: "ciclismo", totalAmount: 300, nSeries: 1, nActivaciones: 1 },
+];
+
+/**
+ * EL FALLO DEL 2026-08-17, EN UN TEST.
+ *
+ * `valorarPiezas` recibía la banda por el tercer parámetro, así que cada
+ * pantalla tenía que ACORDARSE de inyectar la banda por zona de bici y carrera:
+ * `/library/reparto` se acordaba (`configDelBloque`) y la ficha del bloque no
+ * —pasaba `scalingConfigForDiscipline(...).config` crudo—. La misma pieza, el
+ * mismo bloque, dos veredictos. Medido sobre las filas reales: 35 de 502 bloques.
+ *
+ * Ahora la banda sale de la COORDENADA, que ya venía entera en `bloque`. No se
+ * puede pasar mal porque no se puede pasar.
+ */
+describe("valorarPiezas — la banda sale de la coordenada, no del parámetro", () => {
+  const bloqueZ4 = { disciplineCode: "ciclismo" as const, mainAmount: 1200, mainZone: "Z4" };
+
+  it("principal Z4 de 20': se juzga contra [600, 900], no contra la [480, 480] del ratio", () => {
+    const r = valorarPiezas(PIEZAS_BICI, bloqueZ4);
+    const porId = new Map(r.map((v) => [v.pieza.id, v]));
+    // Objetivo 750 (banda por zona), no 480 (ratio colapsado).
+    expect(porId.get("rampa900")!.desvio).toBe(150);
+    expect(porId.get("corta540")!.desvio).toBe(210);
+    // Solo la de 540 s y la de 300 s se quedan cortas frente al mínimo de 600.
+    expect(porId.get("rampa900")!.avisos).not.toContain("demasiado_pequena");
+    expect(porId.get("corta540")!.avisos).toContain("demasiado_pequena");
+    expect(porId.get("corta300")!.avisos).toContain("demasiado_pequena");
+  });
+
+  it("da IGUAL lo que pase el llamante por el tercer parámetro: el veredicto es el mismo", () => {
+    // (a) como llamaba la ficha del bloque: la config de la disciplina, cruda.
+    const comoLaFicha = valorarPiezas(PIEZAS_BICI, bloqueZ4, BIKE_RUN_WARMUP_SCALING);
+    // (b) como llama el reparto: sin config, la coordenada manda.
+    const comoElReparto = valorarPiezas(PIEZAS_BICI, bloqueZ4);
+    // (c) y hasta con la config de OTRA disciplina, que es el error más gordo.
+    const conLaEquivocada = valorarPiezas(PIEZAS_BICI, bloqueZ4, SWIM_WARMUP_SCALING);
+
+    const huella = (r: ReturnType<typeof valorarPiezas>) =>
+      r.map((v) => `${v.pieza.id}:${v.desvio}:${v.avisos.join("+")}`);
+    expect(huella(comoLaFicha)).toEqual(huella(comoElReparto));
+    expect(huella(conLaEquivocada)).toEqual(huella(comoElReparto));
+  });
+
+  it("Z1-Z2: el mínimo es 0 y ninguna pieza «se queda corta» (la pieza es opcional)", () => {
+    const r = valorarPiezas(PIEZAS_BICI, {
+      disciplineCode: "ciclismo",
+      mainAmount: 3600,
+      mainZone: "Z2",
+    });
+    for (const v of r) expect(v.avisos).not.toContain("demasiado_pequena");
+  });
+
+  it("en la vuelta a la calma el eje de tamaño se APAGA, no se reutiliza el del calentamiento", () => {
+    const r = valorarPiezas(
+      PIEZAS_BICI,
+      { disciplineCode: "ciclismo", mainAmount: 1200, mainZone: "Z4", kind: "cooldown" },
+    );
+    for (const v of r) expect(v.avisos).not.toContain("demasiado_pequena");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA GARANTÍA ES DE TIPO, NO DE MEMORIA                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Estos dos no comprueban conducta: comprueban que el COMPILADOR impide
+ * construir la pregunta a medias. Si alguien vuelve a abrir cualquiera de las
+ * dos puertas, `tsc` se queja de que el `@ts-expect-error` sobra y el fichero
+ * deja de compilar — que es exactamente la alarma que faltaba.
+ */
+describe("el tipo no deja llamar al valorador a medias", () => {
+  it("no se puede omitir la zona del principal", () => {
+    // @ts-expect-error — `mainZone` es obligatorio (`null` = «no consta»).
+    // Omitirla devolvía la banda por ratio sin un solo aviso.
+    expect(() => valorarPiezas([], { disciplineCode: "ciclismo", mainAmount: 1200 })).not.toThrow();
+  });
+
+  it("no se puede colar una banda por el tercer parámetro", () => {
+    expect(() =>
+      valorarPiezas([], { disciplineCode: "ciclismo", mainAmount: 1200, mainZone: "Z4" }, {
+        ...BIKE_RUN_WARMUP_SCALING,
+        // @ts-expect-error — `RatiosDeRespaldo` no admite `bandaAbsoluta`: la
+        // banda no se pasa, se deduce de la coordenada.
+        bandaAbsoluta: { min: 1, objetivo: 2, max: 3 },
+      }),
+    ).not.toThrow();
+  });
+});
