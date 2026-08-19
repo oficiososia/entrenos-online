@@ -2,8 +2,14 @@
 
 /**
  * coach-dials-panel.tsx - Fase 5: seccion de diales + objetivos activos +
- * toggle de periodizacion inversa, dentro del panel unificado del copiloto
+ * ESTADO de la periodizacion inversa, dentro del panel unificado del copiloto
  * (planning-copilot-panel.tsx).
+ *
+ * La inversa aqui solo se LEE. Su control (proponer -> ver que cambia ->
+ * confirmar) vive en la barra de la Foto (plan-tuning-toolbar.tsx), que es
+ * adonde ya apuntaban los avisos del resto de pantallas. Antes habia aqui un
+ * <Switch> que no conmutaba nada: escribia una orden en el chat y esperaba a
+ * que el coach aceptara una card en el hilo.
  *
  * Contrato Modo B (plan-implementacion.md §1.3, Fase 5 punto 5): mover un
  * dial dispara un PREVIEW (previewCoachDials, sin escribir nada); el coach
@@ -32,7 +38,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import {
@@ -130,12 +135,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   const [saving, setSaving] = React.useState(false);
   const [reverting, setReverting] = React.useState(false);
   const [inverse, setInverse] = React.useState(false);
-  // Intención pendiente del switch inversa: el valor persistido solo cambia
-  // cuando el coach confirma la card en el chat (Modo B). Mientras tanto el
-  // switch refleja lo que el coach acaba de pedir (flip optimista) para que no
-  // se sienta muerto. Se limpia cuando fetchPeriodizationInverse confirma el
-  // valor real (al aceptar la card o al recuperar foco de pestaña).
-  const [inversePending, setInversePending] = React.useState<boolean | null>(null);
   const [objectives, setObjectives] = React.useState<PeriodObjectiveListItem[]>([]);
   const [objectiveFormOpen, setObjectiveFormOpen] = React.useState(false);
   const [weekFrom, setWeekFrom] = React.useState(1);
@@ -151,15 +150,10 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   }, [periodizationId]);
 
   // Estado PERSISTIDO (periodizations.is_inverse_active, migracion Fase 6),
-  // no un useState() efimero: refleja si el coach ya acepto la propuesta de
-  // set_inverse (en esta sesion o en una anterior).
+  // no un useState() efimero: refleja si la inversa esta activa en el plan,
+  // se haya activado en esta sesion o en otra.
   const loadInverse = React.useCallback(() => {
-    void fetchPeriodizationInverse(periodizationId).then((v) => {
-      setInverse(v);
-      // El valor persistido es la fuente de verdad: al confirmarse (o al
-      // recuperar foco) la intención optimista deja de tener sentido.
-      setInversePending(null);
-    });
+    void fetchPeriodizationInverse(periodizationId).then(setInverse);
   }, [periodizationId]);
 
   React.useEffect(() => {
@@ -172,11 +166,11 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     loadInverse();
   }, [periodizationId, loadObjectives, loadInverse]);
 
-  // La card de confirmacion de set_inverse vive en el hilo del chat, fuera de
-  // este panel: no hay callback directo cuando el coach acepta. Refrescamos el
-  // flag al recuperar el foco de la pestana (patron ya usado para datos que
-  // otro componente puede mutar) para que el switch no quede desincronizado
-  // del estado persistido tras aceptar la propuesta.
+  // El control de la inversa vive en la barra de la Foto, fuera de este panel:
+  // no hay callback directo cuando el coach la activa alli. Refrescamos el flag
+  // al recuperar el foco de la pestana (patron ya usado para datos que otro
+  // componente puede mutar) para que este panel no siga diciendo que los
+  // diales estan libres cuando ya no lo estan.
   React.useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") loadInverse();
@@ -252,33 +246,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
       }
     });
   }, [periodizationId, router]);
-
-  const onToggleInverse = React.useCallback(
-    (checked: boolean) => {
-      // El flag persistido (periodizations.is_inverse_active) solo cambia
-      // cuando el coach confirma la card de set_inverse en el chat (Modo B +
-      // confirmación explícita, D-E). Pero el clic NO debe sentirse muerto:
-      // reflejamos la intención en el switch (flip optimista) y avisamos de que
-      // la confirmación viene por el copiloto. Si el coach no acepta la card, el
-      // flip se deshace al recuperar foco (loadInverse limpia inversePending).
-      setInversePending(checked);
-      toast.info(
-        checked
-          ? "Propuesta enviada al copiloto: confirma la periodización inversa en el chat para aplicarla."
-          : "Propuesta enviada al copiloto: confirma la desactivación en el chat para aplicarla.",
-      );
-      onSendToChat(
-        checked
-          ? `Usa la tool set_inverse con periodizationId="${periodizationId}" y enabled=true para activar la periodización inversa de todo el plan.`
-          : `Usa la tool set_inverse con periodizationId="${periodizationId}" y enabled=false para desactivar la periodización inversa.`,
-      );
-    },
-    [onSendToChat, periodizationId],
-  );
-
-  // El switch muestra la intención pendiente si la hay; si no, el valor
-  // persistido real.
-  const inverseSwitchValue = inversePending ?? inverse;
 
   const onGenerateObjectiveProposals = React.useCallback(() => {
     const pending = DISCIPLINE_OPTIONS.filter((opt) => texts[opt.code].trim().length > 0);
@@ -446,20 +413,32 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
         </div>
       </details>
 
-      {/* --------------------------- Periodización inversa --------------------------- */}
-      <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-2">
-        <div className="flex flex-col">
-          <span className="text-xs font-medium text-foreground">Periodización inversa</span>
-          <span className="text-xs text-muted-foreground">
-            Desactivado por defecto. Invierte el arco de intensidad entre fases (no reordena mesociclos).
-          </span>
-          {inversePending != null && inversePending !== inverse ? (
-            <span className="text-xs text-amber-600 dark:text-amber-400">
-              Pendiente de confirmar en el chat…
-            </span>
-          ) : null}
-        </div>
-        <Switch checked={inverseSwitchValue} onCheckedChange={onToggleInverse} size="sm" />
+      {/* --------------------------- Periodización inversa ---------------------------
+          ERA UN INTERRUPTOR QUE NO INTERRUMPÍA. Moverlo no cambiaba nada: sólo
+          escribía en el chat una orden («usa la tool set_inverse con
+          periodizationId=…») y se quedaba en «Pendiente de confirmar en el
+          chat…» hasta que el coach encontrara la card en el hilo y la
+          aceptara. Si no la aceptaba, el interruptor se volvía solo — y por el
+          camino le había enseñado nombres internos que no son de esta casa.
+
+          Ahora el control de verdad está en la barra de la Foto (ver
+          plan-tuning-toolbar.tsx), que es justo el sitio al que ya apuntaban
+          los avisos de las otras tres pantallas («desactívala en la Foto»).
+          Aquí queda el ESTADO, que es lo que este panel necesita saber para
+          explicar por qué los diales están bloqueados. */}
+      <div className="flex flex-col gap-0.5 rounded-md border border-border/60 p-2">
+        <span className="text-xs font-medium text-foreground">
+          Periodización inversa · {inverse ? "activa" : "desactivada"}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {inverse
+            ? "Invierte el arco de intensidad entre fases. Mientras esté activa, los diales y los modos de bloque quedan bloqueados."
+            : "Desactivada por defecto. Invierte el arco de intensidad entre fases (no reordena bloques)."}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          Se activa y se desactiva en <strong className="font-medium text-foreground">la Foto</strong>,
+          en «Ajustes del plan»: allí ves antes de confirmar qué le pasa a cada fase.
+        </span>
       </div>
 
       {/* --------------------------- Objetivos activos --------------------------- */}

@@ -8,6 +8,8 @@ import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
 import { SeasonBriefCard } from "@/components/periodization/season-brief-card";
+import { PeriodObjectivePending } from "@/components/periodization/period-objective-pending";
+import { ComposeMesocycleTrigger } from "@/components/periodization/compose-mesocycle-trigger";
 import { WeeklyPatternGrid } from "@/components/periodization/weekly-pattern-grid";
 import type { BlockDisciplineIntent } from "@/lib/periodization/discipline-intent";
 import {
@@ -93,6 +95,17 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
     notFound();
   }
 
+  /**
+   * El último bloque del plan por fecha de fin: da la fase y el modo de
+   * referencia para «componer un bloque nuevo», y su `end_date` marca dónde
+   * arrancaría el siguiente. `fetchMesocyclesForModePicker` ya los devuelve
+   * ordenados, pero no damos por hecho el orden: se calcula el máximo.
+   */
+  const ultimoBloque = mesocycles.reduce<MesocycleModeOption | null>(
+    (max, m) => (max == null || m.end_date > max.end_date ? m : max),
+    null,
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       {/* Migaja del segmento propio: el [id] intermedio ya lo resuelve
@@ -164,6 +177,13 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           atajo de entrada: contar una vez en vez de rellenar N tarjetas. Es
           la ÚNICA superficie de IA de esta pantalla (ver docblock del módulo:
           el copiloto acompañante genérico se quitó porque duplicaba esto). */}
+      {/* Propuestas de objetivo de periodo que se quedaron sin responder en el
+          chat. Van ARRIBA del todo porque es trabajo pendiente del coach, no
+          una función más: hasta hoy esas filas existían en la base
+          (status='proposed') y ninguna pantalla las miraba — la única forma de
+          aceptarlas era encontrar la card en el hilo del copiloto. */}
+      <PeriodObjectivePending periodizationId={periodization.id} />
+
       <SeasonBriefCard periodizationId={periodization.id} inverseActive={inverseActive} />
 
       {/* Patrón semanal (F1 autoría-directa-entrenador): declara CUÁNDO
@@ -200,6 +220,40 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         disciplineIntents={disciplineIntents}
         inverseActive={inverseActive}
       />
+
+      {/* Componer un bloque ENTERO desde un brief (nº de semanas + carácter +
+          distancia): el motor propone la ondulación de carga y el reparto por
+          zona de cada semana. Va DESPUÉS de la lista de bloques porque eso es
+          justo lo que hace — añade uno al final del plan. Hasta hoy este motor
+          solo se alcanzaba pidiéndoselo al copiloto. Toma como referencia el
+          ÚLTIMO bloque (su fase y su modo) y arranca el lunes siguiente al fin
+          del plan. */}
+      {ultimoBloque ? (
+        <section
+          aria-labelledby="componer-bloque"
+          className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="componer-bloque" className="text-sm font-semibold text-foreground">
+              ¿Te falta un bloque?
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Dices cuántas semanas y con qué carácter, y el motor te propone el bloque
+              entero: qué semana carga, cuál impacta y cuál descarga, y el % por zona de
+              cada una. Lo ves antes de crear nada.
+            </p>
+          </div>
+          <div>
+            <ComposeMesocycleTrigger
+              periodizationId={periodization.id}
+              phaseCode={ultimoBloque.phase_code ?? null}
+              phaseName={ultimoBloque.phase_name}
+              modoDeReferencia={ultimoBloque.coach_block_mode}
+              finDelPlan={ultimoBloque.end_date}
+            />
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -60,6 +60,7 @@ import {
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
+import { ComposeMesocycleTrigger } from "@/components/periodization/compose-mesocycle-trigger";
 
 /**
  * Etiqueta (label) + descripción corta (hint) de cada modo, para el selector
@@ -277,6 +278,29 @@ export function MesocycleModePanel({
           mesocycle={selected}
           inverseActive={inverseActive}
           onSaved={loadMesocycles}
+        />
+      ) : null}
+
+      {/* Componer un bloque ENTERO (ondulación de carga + zonas por semana)
+          desde un brief. Vive aquí, en el editor de bloques, porque es donde
+          el coach está pensando en el carácter de un bloque; hasta hoy el
+          motor solo se alcanzaba pidiéndoselo al copiloto. AÑADE un bloque al
+          final del plan — el diálogo lo dice con esas palabras. Toma la fase y
+          el modo del bloque seleccionado como punto de partida, y el arranque
+          del final del ÚLTIMO bloque del plan (no del seleccionado). */}
+      {selected ? (
+        <ComposeMesocycleTrigger
+          periodizationId={periodizationId}
+          phaseCode={selected.phase_code ?? null}
+          phaseName={selected.phase_name}
+          modoDeReferencia={selected.coach_block_mode}
+          finDelPlan={
+            mesocycles.reduce<string | null>(
+              (max, m) => (max == null || m.end_date > max ? m.end_date : max),
+              null,
+            )
+          }
+          onCompuesto={loadMesocycles}
         />
       ) : null}
     </div>

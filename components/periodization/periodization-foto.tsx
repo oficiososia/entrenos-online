@@ -43,6 +43,7 @@ import {
   type CalendarDriftSummary,
 } from "@/app/(app)/periodization/[id]/foto-actions";
 import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 
 /* -------------------------------------------------------------------------- */
@@ -1302,6 +1303,15 @@ function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
         />
         Tipo de semana punteado: lo prevé el motor, todavía sin guardar.
       </span>
+
+      {/* Los tres ajustes del plan (volumen, % por zona y periodización
+          inversa) que hasta hoy solo se podían pedir escribiéndole al
+          copiloto. Van en su propia fila, debajo de «Rellenar/Regenerar»:
+          aquello RELLENA la rejilla, esto la REFORMA. Ver el docblock de
+          plan-tuning-toolbar.tsx para por qué la inversa vive aquí. */}
+      <div className="w-full">
+        <PlanTuningToolbar periodizationId={periodizationId} />
+      </div>
 
       <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
         <AlertDialogContent>

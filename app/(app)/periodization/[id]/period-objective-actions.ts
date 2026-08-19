@@ -23,8 +23,8 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
-import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
-import { ZONE_FLOOR_PCT, isAerobicFloorZone } from "@/lib/periodization/zone-emphasis";
+import type { ZoneTargets } from "@/lib/periodization/foto-copilot-helpers";
+import { aplicarDeltaDeObjetivo } from "@/lib/periodization/objetivo-de-periodo";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -61,6 +61,149 @@ export async function fetchActivePeriodObjectives(
     .order("week_from", { ascending: true });
 
   return (data ?? []) as PeriodObjectiveListItem[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Propuestas PENDIENTES — el cable que faltaba entre la propuesta y el botón */
+/* -------------------------------------------------------------------------- */
+
+export interface PendingPeriodObjective extends PeriodObjectiveListItem {
+  /** Delta por zona ya normalizado a suma 0, tal cual se guardó al proponer. */
+  zoneWeightDelta: Record<string, number>;
+  /** % por zona de la primera semana del tramo, hoy. Vacío si no hay reparto. */
+  zoneBefore: Record<string, number>;
+  /** El mismo % después de aplicar el delta — CALCULADO CON LA FUNCIÓN QUE ESCRIBE. */
+  zoneAfter: Record<string, number>;
+  /** Semanas del tramo que existen de verdad en el plan. */
+  weeksAffected: number;
+  /** Semanas del tramo con el % editado a mano: al aceptar NO se tocan. */
+  weeksLocked: number;
+}
+
+export type PendingObjectivesResult =
+  | { ok: true; pendientes: PendingPeriodObjective[] }
+  | { ok: false; error: string };
+
+/**
+ * Lista las propuestas de objetivo que quedaron en el aire (status=proposed) y
+ * calcula, para cada una, el antes→después REAL sobre la primera semana de su
+ * tramo.
+ *
+ * POR QUÉ HACÍA FALTA: `set_period_objective` INSERTA la fila con status
+ * 'proposed' antes de enseñar la card; si el coach cerraba el chat sin
+ * responder, esa fila quedaba invisible para siempre — no había ninguna
+ * consulta en toda la app que mirara los 'proposed'. Aquí es donde vuelven a
+ * aparecer, con su preview, para aceptarlas o descartarlas fuera del chat.
+ *
+ * El preview NO reimplementa nada: usa `aplicarDeltaDeObjetivo`, la misma
+ * función que `acceptPeriodObjective` usa para escribir.
+ *
+ * Un fallo de consulta se devuelve como fallo. Una lista vacía significa "no
+ * hay propuestas pendientes", y solo eso.
+ */
+export async function fetchPendingPeriodObjectives(
+  periodizationId: string,
+): Promise<PendingObjectivesResult> {
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return { ok: false, error: "ID de plan inválido." };
+
+  const supabase = await createClient();
+
+  const { data: rows, error: rowsErr } = await supabase
+    .from("period_objectives")
+    .select(
+      "id, discipline, week_from, week_to, free_text, rationale, confidence, status, volume_delta_pct, zone_weight_delta",
+    )
+    .eq("plan_id", idCheck.data)
+    .eq("status", "proposed")
+    .order("week_from", { ascending: true });
+
+  if (rowsErr) {
+    return { ok: false, error: `No hemos podido leer las propuestas: ${rowsErr.message}` };
+  }
+  if (!rows || rows.length === 0) return { ok: true, pendientes: [] };
+
+  // Semanas del plan en el MISMO orden cronológico que usa acceptPeriodObjective
+  // para resolver el tramo: si aquí se ordenara distinto, el preview señalaría
+  // otras semanas que las que se escriben.
+  const { data: perio, error: perioErr } = await supabase
+    .from("periodizations")
+    .select("mesocycles ( id, order_index, microcycles ( id, week_start ) )")
+    .eq("id", idCheck.data)
+    .maybeSingle();
+  if (perioErr) {
+    return { ok: false, error: `No hemos podido leer el plan: ${perioErr.message}` };
+  }
+  if (!perio) return { ok: false, error: "Este plan ya no existe." };
+
+  type MesoRow = { id: string; order_index: number | null; microcycles: Array<{ id: string; week_start: string }> };
+  const sortedMicroIds = ((perio as unknown as { mesocycles: MesoRow[] }).mesocycles ?? [])
+    .slice()
+    .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+    .flatMap((m) => m.microcycles ?? [])
+    .sort((a, b) => a.week_start.localeCompare(b.week_start))
+    .map((mc) => mc.id);
+
+  const microIdsNecesarios = new Set<string>();
+  for (const r of rows) {
+    const desde = (r.week_from as number) - 1;
+    const hasta = Math.min(r.week_to as number, sortedMicroIds.length);
+    for (const id of sortedMicroIds.slice(desde, hasta)) microIdsNecesarios.add(id);
+  }
+
+  const targetsPorMicro = new Map<string, { targets: ZoneTargets; manual: boolean }>();
+  if (microIdsNecesarios.size > 0) {
+    const { data: ztRows, error: ztErr } = await supabase
+      .from("microcycle_zone_targets")
+      .select("microcycle_id, zone_code, target_pct, is_manual_override")
+      .in("microcycle_id", [...microIdsNecesarios]);
+    if (ztErr) {
+      return { ok: false, error: `No hemos podido leer el % por zona: ${ztErr.message}` };
+    }
+    for (const z of (ztRows ?? []) as Array<{
+      microcycle_id: string;
+      zone_code: string;
+      target_pct: number;
+      is_manual_override: boolean;
+    }>) {
+      const actual = targetsPorMicro.get(z.microcycle_id) ?? { targets: {}, manual: false };
+      actual.targets[z.zone_code] = Number(z.target_pct);
+      actual.manual = actual.manual || z.is_manual_override;
+      targetsPorMicro.set(z.microcycle_id, actual);
+    }
+  }
+
+  const pendientes: PendingPeriodObjective[] = rows.map((r) => {
+    const delta = (r.zone_weight_delta ?? {}) as Record<string, number>;
+    const desde = (r.week_from as number) - 1;
+    const hasta = Math.min(r.week_to as number, sortedMicroIds.length);
+    const enTramo = sortedMicroIds.slice(desde, hasta);
+
+    const primeraConReparto = enTramo.find((id) => targetsPorMicro.has(id));
+    const zoneBefore = primeraConReparto ? targetsPorMicro.get(primeraConReparto)!.targets : {};
+    const zoneAfter =
+      Object.keys(zoneBefore).length > 0 ? aplicarDeltaDeObjetivo(zoneBefore, delta) : {};
+
+    return {
+      id: r.id as string,
+      discipline: r.discipline as "swim" | "bike" | "run",
+      week_from: r.week_from as number,
+      week_to: r.week_to as number,
+      free_text: r.free_text as string,
+      rationale: (r.rationale as string | null) ?? null,
+      confidence: (r.confidence as string | null) ?? null,
+      status: "proposed",
+      volume_delta_pct: (r.volume_delta_pct as number | null) ?? null,
+      zoneWeightDelta: delta,
+      zoneBefore,
+      zoneAfter,
+      weeksAffected: enTramo.length,
+      weeksLocked: enTramo.filter((id) => targetsPorMicro.get(id)?.manual).length,
+    };
+  });
+
+  return { ok: true, pendientes };
 }
 
 /**
@@ -166,20 +309,19 @@ export async function acceptPeriodObjective(input: {
       continue; // SAVED_WEEKS: nunca pisar una edicion manual (P0.2).
     }
     const asRecord: Record<string, number> = {};
-    for (const r of rows) asRecord[r.zone_code] = r.target_pct + (delta[r.zone_code] ?? 0);
+    for (const r of rows) asRecord[r.zone_code] = r.target_pct;
     // Suelo del 2% antes de renormalizar, con la MISMA regla que applyZoneEmphasis:
     // solo protege el sustrato aerobico (Z1/Z2). Las de calidad pueden quedar en ~0.
     // Hasta hoy esta copia subia TODAS las zonas al 2% — la regla vieja, anterior a
     // P0-B — y aceptar un objetivo de periodo en una fase base (o en el pico de un
     // Ironman) devolvia Z5-Z8 al 2% cada una: intensidad que nadie prescribio, y
     // encima propagada al calendario por el `fillFotoGridCore` de mas abajo.
-    for (const z of Object.keys(asRecord)) {
-      if (isAerobicFloorZone(z) && asRecord[z]! < ZONE_FLOOR_PCT && asRecord[z]! > 0) {
-        asRecord[z] = ZONE_FLOOR_PCT;
-      }
-      if (asRecord[z]! < 0) asRecord[z] = 0;
-    }
-    const normalized = renormalizeTo100(asRecord);
+    //
+    // La cuenta vive ahora en lib/periodization/objetivo-de-periodo.ts, FUENTE
+    // UNICA compartida con la previsualizacion de las propuestas pendientes
+    // (fetchPendingPeriodObjectives): el numero que se le ENSENA al coach y el
+    // que se ESCRIBE salen de la misma funcion, asi que no pueden separarse.
+    const normalized = aplicarDeltaDeObjetivo(asRecord, delta);
     for (const [zone_code, target_pct] of Object.entries(normalized)) {
       rowsToWrite.push({ microcycle_id: microId, zone_code, target_pct, is_manual_override: false, updated_at: now });
     }
