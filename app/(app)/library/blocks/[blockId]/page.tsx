@@ -687,8 +687,42 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   const source = asProposalSource(b.progression_proposal_source);
   const acceptedAt = b.progression_rules_accepted_at;
 
-  const duration = formatDuration(b.target_duration_seconds);
-  const volume = formatVolume(b.target_volume_meters);
+  /* ── LA MEDIDA DE LA CABECERA MENTÍA (2026-08-19) ────────────────────────
+     Antes se pintaban las dos columnas guardadas a pelo, sin preguntar si tenían
+     sentido para esta disciplina ni si el número se sostenía. Resultado medido
+     sobre los 502 bloques:
+
+       · **29 bloques enseñaban una medida absurda** (≤10 m o ≤120 s) — el 21 y
+         el 22 son de ciclismo con `target_volume_meters = 1`, y la ficha
+         anunciaba «1 m» encima de una escalera de peldaños de 48 a 60 minutos.
+       · **87 bloques de bici y carrera llevan un volumen guardado EN METROS**,
+         que en esta app no es su unidad (van por tiempo), y 24 de ésos tienen
+         un valor ≤10.
+
+     Y una confusión de fondo, que es la que de verdad importa: lo guardado es el
+     volumen DE LA ZONA, no lo que dura la sesión. Por eso el bloque 300 (carrera
+     Z8) decía «1'» — es su minuto de trabajo en Z8, no el entreno. Sin decir en
+     qué zona, ese número se lee como el tamaño del entreno y no lo es.
+
+     Ahora: solo la unidad de SU disciplina, solo si el número se sostiene, y
+     diciendo de qué zona es. Un hueco es mejor que una cifra que no se sostiene
+     — el defecto que más caro ha salido en este repo. */
+  const esNado = disc?.code === "natacion";
+  const MEDIDA_MINIMA_CREIBLE_M = 50;
+  const MEDIDA_MINIMA_CREIBLE_S = 120;
+
+  const duration =
+    !esNado &&
+    b.target_duration_seconds != null &&
+    b.target_duration_seconds >= MEDIDA_MINIMA_CREIBLE_S
+      ? formatDuration(b.target_duration_seconds)
+      : "—";
+  const volume =
+    esNado &&
+    b.target_volume_meters != null &&
+    b.target_volume_meters >= MEDIDA_MINIMA_CREIBLE_M
+      ? formatVolume(b.target_volume_meters)
+      : "—";
 
   // 3. Familia (Obj4/F10): si este bloque pertenece a una familia, cargar su
   // scaling_rule + el estado "pending review" del bloque canónico (N10), para
@@ -1107,16 +1141,21 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               )
             ) : null}
 
+            {/* «38'» a secas se lee como lo que dura el entreno, y no lo es: es
+                el trabajo EN SU ZONA. Decirlo cuesta dos palabras y quita la
+                ambigüedad — sin ellas, un bloque de Z8 anunciaba «1'». */}
             {duration !== "—" ? (
               <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
                 <Clock className="size-3" aria-hidden="true" />
                 {duration}
+                {zone?.code ? <span className="font-sans"> en {zone.code}</span> : null}
               </span>
             ) : null}
             {volume !== "—" ? (
               <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
                 <Ruler className="size-3" aria-hidden="true" />
                 {volume}
+                {zone?.code ? <span className="font-sans"> en {zone.code}</span> : null}
               </span>
             ) : null}
 
