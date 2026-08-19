@@ -867,17 +867,32 @@ function ctx(over: Partial<ContextoDeVariante> = {}): ContextoDeVariante {
 const SUAVE = { texto: "800 Z1", metros: 800, papel: "entrada" as const, zona: "Z1" };
 const ACTIVA = { texto: '4x50Z4/20"', metros: 200, papel: "activacion" as const, zona: "Z4" };
 
+/**
+ * Un tramo de DESPUÉS, con su `procedeDe` puesto.
+ *
+ * Desde su corrección del 2026-08-19 esto no es decorado: sin `procedeDe` el
+ * juez no puede saber si un tramo sale de una serie suya o el agente se lo ha
+ * inventado, y la pieza entera saldría como «partes desaparecidas + material
+ * nuevo». Es exactamente lo que se quiere cazar.
+ */
+const de = (
+  origen: { texto: string; papel: "entrada" | "activacion"; zona: string },
+  texto: string,
+  metros: number,
+) => ({ texto, metros, papel: origen.papel, zona: origen.zona, procedeDe: origen.texto });
+
 describe("«construir la variante»: llegar al tamaño NO basta", () => {
   it("LARGA que crece en rodaje ⇒ cumplida", () => {
     const v = verificarInstruccion(
       "escalar_a_variante",
       "larga",
       [SUAVE, ACTIVA],
-      [{ ...SUAVE, texto: "1400 Z1", metros: 1400 }, ACTIVA],
+      [de(SUAVE, "1400 Z1", 1400), de(ACTIVA, ACTIVA.texto, 200)],
       { variante: ctx({ objetivo: 1600 }) },
     );
     expect(v.cumplida).toBe(true);
     expect(v.detalle).toMatch(/No ha crecido con el tamaño/);
+    expect(v.detalle).toMatch(/Las 2 partes de tu pieza siguen ahí/);
   });
 
   it("LARGA que llega al tamaño SUBIENDO la activación ⇒ NO cumplida", () => {
@@ -888,7 +903,7 @@ describe("«construir la variante»: llegar al tamaño NO basta", () => {
       "escalar_a_variante",
       "larga",
       [SUAVE, ACTIVA],
-      [SUAVE, { ...ACTIVA, texto: '16x50Z4/20"', metros: 800 }],
+      [de(SUAVE, SUAVE.texto, 800), de(ACTIVA, '16x50Z4/20"', 800)],
       { variante: ctx({ objetivo: 1600 }) },
     );
     expect(v.cumplida).toBe(false);
@@ -900,7 +915,7 @@ describe("«construir la variante»: llegar al tamaño NO basta", () => {
       "escalar_a_variante",
       "larga",
       [SUAVE, ACTIVA],
-      [{ ...SUAVE, texto: "600 Z1", metros: 600 }, ACTIVA],
+      [de(SUAVE, "600 Z1", 600), de(ACTIVA, ACTIVA.texto, 200)],
       { variante: ctx({ objetivo: 1600 }) },
     );
     expect(v.cumplida).toBe(false);
@@ -914,50 +929,135 @@ describe("«construir la variante»: llegar al tamaño NO basta", () => {
       "escalar_a_variante",
       "larga",
       [SUAVE, ACTIVA],
-      [SUAVE, { texto: '16x50Z4/20"', metros: 800, papel: "entrada" as const, zona: "Z1" }],
+      [
+        de(SUAVE, SUAVE.texto, 800),
+        {
+          texto: '16x50Z4/20"',
+          metros: 800,
+          papel: "entrada" as const,
+          zona: "Z1",
+          procedeDe: ACTIVA.texto,
+        },
+      ],
       { variante: ctx({ objetivo: 1600 }) },
     );
     expect(v.cumplida).toBe(false);
   });
 });
 
+/* ========================================================================== */
+/* SU CORRECCIÓN DEL 2026-08-19: ninguna parte desaparece, nada se inventa     */
+/* ========================================================================== */
+
+/**
+ * *«Tendría que tener de todo, pero menos estímulo a veces, y que las cosas se
+ * mantengan.»* La verificación comprobaba antes que la activación quedara
+ * INTACTA en metros, y eso dejaba pasar el defecto exacto que él señaló: una
+ * corta con la activación entera y sin la técnica ni el volumen APROBABA.
+ */
+describe("una variante a la que le falta una parte NO cumple, aunque llegue al tamaño", () => {
+  const TECNICA = { texto: '4x100/10". 75Z1-25DESC', metros: 400, papel: "entrada" as const, zona: "Z1" };
+
+  it("perder una serie suya la tumba, y se dice CUÁL se ha perdido", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "corta",
+      [SUAVE, TECNICA, ACTIVA],
+      // Llega al destino (600 m) y deja la activación quieta — con la regla
+      // vieja esto aprobaba. Pero la técnica ha desaparecido.
+      [de(SUAVE, "400 Z1", 400), de(ACTIVA, ACTIVA.texto, 200)],
+      { variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/Han DESAPARECIDO 1 parte\(s\)/);
+    expect(v.detalle).toMatch(/4x100/);
+    expect(v.partes?.desaparecidas).toEqual([TECNICA.texto]);
+  });
+
+  it("y encogiendo las TRES en proporción, la misma corta sí cumple", () => {
+    // Mismo destino, misma pieza de partida: lo único que cambia es que ahora
+    // encoge DENTRO de cada serie en vez de borrar una.
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "corta",
+      [SUAVE, TECNICA, ACTIVA],
+      [de(SUAVE, "400 Z1", 400), de(TECNICA, '2x100/15". 75Z1-25DESC', 200), de(ACTIVA, '2x50Z4/30"', 100)],
+      { variante: ctx({ tamano: "corta", objetivo: 700, politicaDeRecorte: "proporcional" }) },
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/Las 3 partes de tu pieza siguen ahí/);
+  });
+
+  it("un tramo que él no escribió tumba la variante aunque no falte ninguna parte", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [
+        de(SUAVE, SUAVE.texto, 800),
+        de(ACTIVA, ACTIVA.texto, 200),
+        { texto: "4x200Z1", metros: 800, papel: "entrada" as const, zona: "Z1", procedeDe: null },
+      ],
+      { variante: ctx({ objetivo: 1800 }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/INVENTADO/);
+    expect(v.partes?.inventados).toEqual(["4x200Z1"]);
+  });
+});
+
 describe("la CORTA obedece a la política, que es decisión suya y no del código", () => {
   const antes = [SUAVE, ACTIVA];
   /** Recorta 400 m del rodaje y no toca la activación. */
-  const soloRodaje = [{ ...SUAVE, texto: "400 Z1", metros: 400 }, ACTIVA];
+  const soloRodaje = [de(SUAVE, "400 Z1", 400), de(ACTIVA, ACTIVA.texto, 200)];
+  /** Encoge las dos: lo que él pidió el 2026-08-19. */
+  const todoEncoge = [de(SUAVE, "500 Z1", 500), de(ACTIVA, '2x50Z4/30"', 100)];
   /** Recorta quitando la activación entera. */
-  const sinActivacion = [{ ...SUAVE, texto: "600 Z1", metros: 600 }];
+  const sinActivacion = [de(SUAVE, "600 Z1", 600)];
 
-  it("«proporcional» (el DEFECTO conservador): la activación no se mueve", () => {
-    const bien = verificarInstruccion("escalar_a_variante", "corta", antes, soloRodaje, {
+  it("«proporcional» (SU corrección): todo encoge, la activación también, y nada se va", () => {
+    const bien = verificarInstruccion("escalar_a_variante", "corta", antes, todoEncoge, {
       variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }),
     });
     expect(bien.cumplida).toBe(true);
+    expect(bien.detalle).toMatch(/Ha encogido sin desaparecer/);
+
+    // Y borrarla sigue siendo un fallo, ahora por DOS motivos a la vez.
     const mal = verificarInstruccion("escalar_a_variante", "corta", antes, sinActivacion, {
       variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }),
     });
     expect(mal.cumplida).toBe(false);
-    expect(mal.detalle).toMatch(/el defecto conservador pedía dejarla exactamente igual/);
+    expect(mal.detalle).toMatch(/HA DESAPARECIDO, y eso es justo lo que su corrección prohíbe/);
   });
 
-  it("«quitar_activacion» (la literatura) invierte el veredicto sobre LAS MISMAS piezas", () => {
-    // El mismo par de salidas que arriba, y los dos veredictos al revés. Es la
-    // prueba de que la política manda de verdad y no es un adorno del prompt.
+  it("dejar la activación INTACTA ya no es lo que se pide: el reparto lo caza", () => {
+    // Es la regla vieja: 1.000 → 600 sacándolo todo del rodaje. La activación
+    // pasa del 20% al 33% sin que nadie la haya tocado, que es el «no es
+    // proporcional» que él señaló.
+    const v = verificarInstruccion("escalar_a_variante", "corta", antes, soloRodaje, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }),
+    });
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/El reparto se ha roto/);
+    expect(v.partes?.desproporcionadas).toContain(ACTIVA.texto);
+  });
+
+  it("«quitar_activacion» (la literatura) SIGUE permitiendo borrarla — no se ha defangado", () => {
+    // Si esta política pasara a significar «encogerla mucho», la alternativa a
+    // su regla dejaría de existir y el código habría zanjado la contradicción.
     const bien = verificarInstruccion("escalar_a_variante", "corta", antes, sinActivacion, {
       variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "quitar_activacion" }),
     });
     expect(bien.cumplida).toBe(true);
+    expect(bien.detalle).toMatch(/elegir esta política es elegir contra ella/);
     const mal = verificarInstruccion("escalar_a_variante", "corta", antes, soloRodaje, {
       variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "quitar_activacion" }),
     });
     expect(mal.cumplida).toBe(false);
   });
 
-  it("«mas_activacion» (la suya) acepta que suba y rechaza que baje", () => {
-    const masIntensa = [
-      { ...SUAVE, texto: "200 Z1", metros: 200 },
-      { ...ACTIVA, texto: '8x50Z4/20"', metros: 400 },
-    ];
+  it("«mas_activacion» (la suya anterior) acepta que suba y rechaza que baje", () => {
+    const masIntensa = [de(SUAVE, "200 Z1", 200), de(ACTIVA, '8x50Z4/20"', 400)];
     const sube = verificarInstruccion("escalar_a_variante", "corta", antes, masIntensa, {
       variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "mas_activacion" }),
     });
@@ -984,10 +1084,15 @@ describe("la MEDIA es la referencia: no tocarla es un acierto, no un empate", ()
       "escalar_a_variante",
       "media",
       [SUAVE, ACTIVA],
-      [SUAVE, { ...ACTIVA, texto: '2x50Z4/20"', metros: 100 }],
+      [de(SUAVE, SUAVE.texto, 800), de(ACTIVA, '2x50Z4/20"', 100)],
       { variante: ctx({ tamano: "media", papel: "referencia", objetivo: 900 }) },
     );
     expect(v.cumplida).toBe(false);
+    // Y se DICE que es una colisión entre dos reglas suyas, no un descuido del
+    // agente: la de la referencia y su corrección del 2026-08-19 se contradicen
+    // en cuanto la pieza está lejos del destino. Decidir cuál manda es suyo.
+    expect(v.detalle).toMatch(/choca tu regla de la MEDIA/);
+    expect(v.detalle).toMatch(/Cuál manda es decisión tuya/);
   });
 });
 
@@ -1000,7 +1105,7 @@ describe("la MEDIA es la referencia: no tocarla es un acierto, no un empate", ()
  */
 describe("una regla DURA manda sobre la política de la variante", () => {
   const sinActivacion = [SUAVE];
-  const conActivacionNueva = [{ ...SUAVE, texto: "600 Z1", metros: 600 }, ACTIVA];
+  const conActivacionNueva = [de(SUAVE, "600 Z1", 600), { ...ACTIVA, procedeDe: null }];
 
   it("añadir la activación que la zona EXIGE no rompe la política", () => {
     const v = verificarInstruccion(
@@ -1051,7 +1156,7 @@ describe("una regla DURA manda sobre la política de la variante", () => {
       "escalar_a_variante",
       "larga",
       [SUAVE, ACTIVA],
-      [SUAVE, { ...ACTIVA, texto: '16x50Z4/20"', metros: 800 }],
+      [de(SUAVE, SUAVE.texto, 800), de(ACTIVA, '16x50Z4/20"', 800)],
       { variante: ctx({ objetivo: 1600 }), activacionObligatoria: true },
     );
     expect(v.cumplida).toBe(false);
@@ -1112,13 +1217,15 @@ describe("el prompt de la variante lleva la REGLA, no solo el número", () => {
   });
 
   it("la corta lleva la política aplicada, y el texto cambia con ella", () => {
-    const conservadora = construirPromptModificar(
+    const suya = construirPromptModificar(
       params({
         instruccion: { clave: "escalar_a_variante", argumento: "corta" },
         variante: ctx({ tamano: "corta", etiqueta: "Corto", objetivo: 1120 }),
       }),
     );
-    expect(conservadora).toMatch(/QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN/);
+    expect(suya).toMatch(/TODO ENCOGE, LA ACTIVACIÓN TAMBIÉN — PERO NADA DESAPARECE/);
+    // La frase que produjo el defecto ya NO puede estar en el prompt.
+    expect(suya).not.toMatch(/QUITA DEL RODAJE Y NO TOQUES/);
 
     const literatura = construirPromptModificar(
       params({
@@ -1131,8 +1238,24 @@ describe("el prompt de la variante lleva la REGLA, no solo el número", () => {
         }),
       }),
     );
-    expect(literatura).toMatch(/QUITA LA ACTIVACIÓN PRIMERO/);
-    expect(literatura).not.toMatch(/QUITA DEL RODAJE Y NO TOQUES/);
+    expect(literatura).toMatch(/ENCOGE LA ACTIVACIÓN MÁS QUE EL RESTO/);
+    expect(literatura).not.toMatch(/TODO ENCOGE, LA ACTIVACIÓN TAMBIÉN/);
+  });
+
+  it("las tres piden que NO se quite ni se añada ninguna serie", () => {
+    // Es la regla nueva y vale para las tres, no solo para la corta: el defecto
+    // que él señaló apareció en la corta Y en la media.
+    for (const tamano of ["corta", "media", "larga"] as const) {
+      const p = construirPromptModificar(
+        params({
+          instruccion: { clave: "escalar_a_variante", argumento: tamano },
+          variante: ctx({ tamano, objetivo: 1600 }),
+        }),
+      );
+      expect(p).toMatch(/NI QUITAS NI AÑADES SERIES/);
+      expect(p).toMatch(/CERO MATERIAL NUEVO/);
+      expect(p).toMatch(/procedeDe/);
+    }
   });
 
   it("la media se presenta como REFERENCIA y pide no tocarla", () => {
@@ -1153,8 +1276,10 @@ describe("el prompt de la variante lleva la REGLA, no solo el número", () => {
         variante: ctx({ tamano: "corta", etiqueta: "Corto", objetivo: 1120 }),
       }),
     );
-    expect(p).toMatch(/`2x400` pasa a `1x400`/);
-    expect(p).toMatch(/Nunca dividas cada serie por un factor/);
+    expect(p).toMatch(/`2x400\/10"` pasa a `1x400\/15"`/);
+    expect(p).toMatch(/Nunca dividas la notación por un factor/);
+    // Y el cambio va DENTRO de la serie, no quitando la serie.
+    expect(p).toMatch(/El cambio va DENTRO de cada serie/);
   });
 
   it("el permiso de cruzar la banda viaja al prompt para que no se «corrija»", () => {

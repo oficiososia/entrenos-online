@@ -62,7 +62,10 @@ import {
 } from "@/lib/library/warmup-checks";
 import {
   briefDeVariante,
+  comprobarPartesDeLaPieza,
+  exencionesDeLaVariante,
   type ContextoDeVariante,
+  type JuicioDePartes,
 } from "@/lib/library/warmup-variants";
 import {
   PAPELES_TRAMO,
@@ -324,6 +327,12 @@ export interface TramoMedible {
   /** Papel leído. Si falta, manda la ZONA del texto — que es lo que mira la doctrina. */
   papel?: PapelTramo;
   zona?: string | null;
+  /**
+   * De qué serie SUYA sale este tramo. Solo lo traen los tramos de DESPUÉS, y es
+   * lo que permite comprobar que ninguna parte ha desaparecido y que nada se ha
+   * inventado (`comprobarPartesDeLaPieza`). `null`/ausente en los de antes.
+   */
+  procedeDe?: string | null;
 }
 
 /**
@@ -351,6 +360,26 @@ export function cantidadDeActivacion(tramos: readonly TramoMedible[]): number | 
     v += m;
   }
   return v;
+}
+
+/**
+ * QUÉ SERIES son la parte intensa — los mismos tramos que suma
+ * `cantidadDeActivacion`, pero por su texto.
+ *
+ * Hace falta para las dos exenciones declaradas del juicio de reparto
+ * (`comprobarPartesDeLaPieza`): en la LARGA la activación no puede crecer, y con
+ * la política `quitar_activacion` puede irse. Se deriva del MISMO detector para
+ * que no puedan discrepar: dos criterios de «qué es activación» conviviendo es
+ * como se cuela trabajo duro sin que nadie lo vea.
+ */
+export function textosDeActivacion(tramos: readonly TramoMedible[]): string[] {
+  return tramos
+    .filter((t) => {
+      const zona = zonaMaximaDelTexto(`${t.zona ?? ""} ${t.texto}`);
+      const papel = papelParaDoctrina(t.papel ?? "sin_declarar", zona);
+      return esSerieDeActivacion({ texto: t.texto, papel, zona, cantidad: null });
+    })
+    .map((t) => t.texto);
 }
 
 /** Palabras con contenido (≥4 letras, sin acentos) de una instrucción de foco. */
@@ -398,6 +427,13 @@ export interface VerificacionInstruccion {
   detalle: string;
   medidaAntes: string | null;
   medidaDespues: string | null;
+  /**
+   * ¿Sobrevive cada parte de su pieza y se mantiene el reparto? Solo lo trae
+   * `escalar_a_variante`; ausente en las otras cinco instrucciones. Viaja entero
+   * porque quien pinta las tres variantes tiene que poder decir CUÁL parte se
+   * perdió, no solo que algo falló.
+   */
+  partes?: JuicioDePartes | null;
 }
 
 export type EstadoModificacion = "aceptada" | "aceptada_con_reparos" | "rechazada";
@@ -775,10 +811,17 @@ export function verificarInstruccion(
     }
 
     /* ────────────────────────────────────────────────────────────────────────
-     * LA VARIANTE: dos condiciones, no una. Llegar al tamaño NO basta — lo que
+     * LA VARIANTE: TRES condiciones, no una. Llegar al tamaño NO basta — lo que
      * distingue a un agente que entiende el calentamiento de una multiplicación
-     * es DÓNDE pone (o quita) los metros. Las dos se miden por separado y las
-     * dos pueden salir en rojo sobre entradas reales.
+     * es DÓNDE pone (o quita) los metros. Las tres se miden por separado y las
+     * tres pueden salir en rojo sobre entradas reales.
+     *
+     * La TERCERA es de su corrección del 2026-08-19 y es la que manda: **que no
+     * haya desaparecido ninguna parte de su pieza y que no se haya inventado
+     * nada**. Antes de ella la verificación comprobaba que la activación
+     * quedara intacta en metros, y eso dejaba pasar exactamente el defecto que
+     * él señaló — una corta con la activación entera y sin la técnica ni el
+     * volumen aprobaba.
      * ──────────────────────────────────────────────────────────────────────── */
     case "escalar_a_variante": {
       const v = contexto.variante ?? null;
@@ -818,6 +861,33 @@ export function verificarInstruccion(
         contexto.activacionObligatoria ?? null,
       );
 
+      // ── QUE NO SE HAYA PERDIDO NADA NI INVENTADO NADA ────────────────────
+      // La regla que él dictó el 2026-08-19. Va aquí y no en un aviso porque es
+      // la condición que INVALIDA la variante: una pieza a la que le falta la
+      // técnica no es «la misma más corta», es otra pieza.
+      const partes = comprobarPartesDeLaPieza({
+        // A la unidad neutra de la doctrina, con el MISMO respaldo por regex que
+        // usa `totalMetros`: un tramo sin metros declarados no puede valer 0.
+        antes: antes.map((t) => ({
+          texto: t.texto,
+          papel: t.papel ?? null,
+          cantidad: t.metros ?? metrosDelTexto(t.texto),
+        })),
+        despues: despues.map((t) => ({
+          texto: t.texto,
+          procedeDe: t.procedeDe ?? null,
+          cantidad: t.metros ?? metrosDelTexto(t.texto),
+        })),
+        unidad: "m",
+        disciplineCode: "natacion",
+        ...exencionesDeLaVariante(
+          v,
+          textosDeActivacion(antes),
+          "natacion",
+          contexto.activacionObligatoria ?? null,
+        ),
+      });
+
       const tamano = llego
         ? `Tamaño: ${tAntes} m → ${tDespues} m, destino ${v.objetivo} m (queda a ${dDespues} m).`
         : `Tamaño: NO se ha acercado al destino ${v.objetivo} m — de ${tAntes} m (a ${dAntes} m) a ${tDespues} m (a ${dDespues} m).`;
@@ -827,14 +897,22 @@ export function verificarInstruccion(
           : `Activación: ${aAntes} m → ${aDespues} m. ${comoDebia}` +
             (v.topeDeActivacion != null ? ` Tope del peldaño: ${v.topeDeActivacion} m.` : "");
 
+      // `null` en cualquiera de las tres arrastra el veredicto a "no medible":
+      // no medible NO es aprobado, y darlo por bueno sería el defecto de esta
+      // casa (servir un dato parcial como si fuera el dato).
+      const cumplida =
+        respeta == null || partes.cumple == null ? null : llego && respeta && partes.cumple;
+
       return {
         ...base,
-        // `respeta` sale `null` cuando no se ha podido medir: entonces el
-        // veredicto entero es "no medible", no "cumplida".
-        cumplida: respeta == null ? null : llego && respeta,
-        detalle: `${tamano} ${intensa}`,
-        medidaAntes: `${tAntes} m (Δ${dAntes})${aAntes != null ? ` · activación ${aAntes} m` : ""}`,
-        medidaDespues: `${tDespues} m (Δ${dDespues})${aDespues != null ? ` · activación ${aDespues} m` : ""}`,
+        cumplida,
+        partes,
+        detalle: `${partes.detalle} ${tamano} ${intensa}`,
+        medidaAntes: `${tAntes} m (Δ${dAntes})${aAntes != null ? ` · activación ${aAntes} m` : ""} · ${antes.length} partes`,
+        medidaDespues:
+          `${tDespues} m (Δ${dDespues})${aDespues != null ? ` · activación ${aDespues} m` : ""} · ` +
+          `${partes.partes.length - partes.desaparecidas.length}/${partes.partes.length} partes vivas` +
+          `${partes.inventados.length > 0 ? ` · ${partes.inventados.length} inventado(s)` : ""}`,
       };
     }
   }
@@ -884,13 +962,22 @@ function reglaDeLaParteIntensa(
             ? "No ha crecido con el tamaño, que es la regla: los metros de más van todos suaves."
             : "HA CRECIDO con el tamaño, y no debía: la larga crece solo en rodaje suave (lo que fatiga es la intensidad, no los metros aeróbicos).",
       };
+    // ⚠️ LA COLISIÓN QUE NO SE RESUELVE AQUÍ. La regla de la MEDIA («la
+    // referencia no mueve su parte intensa», decisión suya anterior) y su
+    // corrección del 2026-08-19 («todo encoge») se contradicen en cuanto la
+    // pieza está lejos del destino: para bajar de 2.400 a 1.600 m algo tiene que
+    // ceder. Se marca en rojo Y SE DICE que es una colisión, no un descuido del
+    // agente — elegir cuál manda es suyo.
     case "media":
       return {
         respeta: despues === antes,
         comoDebia:
           despues === antes
             ? "Intacta, como corresponde a la referencia."
-            : "Ha cambiado, y la referencia no debería moverse en su parte intensa sin que nadie lo pida.",
+            : "Ha cambiado. ⚠️ Esto NO es necesariamente un fallo del agente: choca tu regla de la MEDIA " +
+              "(«la referencia no mueve su parte intensa», para poder leer la fatiga de una semana a otra) con tu " +
+              "corrección del 2026-08-19 («todo encoge, nada desaparece»). Si la pieza está lejos del destino, " +
+              "cumplir las dos a la vez es imposible. Cuál manda es decisión tuya.",
       };
     case "corta":
       switch (v.politicaDeRecorte) {
@@ -912,13 +999,26 @@ function reglaDeLaParteIntensa(
                 ? "Se ha mantenido o ha subido, que es lo que pide esta política."
                 : "Ha BAJADO, y esta política pedía mantenerla o subirla.",
           };
+        // ── SU CORRECCIÓN DEL 2026-08-19 ─────────────────────────────────
+        // Antes esto exigía `despues === antes` — la activación INTACTA, y el
+        // recorte entero salía del rodaje. Él lo rechazó de frente: «tendría
+        // que tener de todo, pero menos estímulo a veces». Así que la parte
+        // intensa AHORA puede (y suele deber) encoger; lo único prohibido es
+        // que se vaya. Que encoja *en proporción* no se juzga aquí sino en
+        // `comprobarPartesDeLaPieza`, que es quien mira el reparto entero.
         case "proporcional":
           return {
-            respeta: despues === antes,
+            respeta: antes === 0 ? despues === 0 : despues > 0 && despues <= antes,
             comoDebia:
-              despues === antes
-                ? "Intacta: el recorte ha salido todo del rodaje, que es el defecto conservador."
-                : "Se ha movido, y el defecto conservador pedía dejarla exactamente igual que en la media.",
+              antes === 0
+                ? "La pieza no traía activación, y la corta tampoco tiene que inventarla."
+                : despues === 0
+                  ? "HA DESAPARECIDO, y eso es justo lo que su corrección prohíbe: menos estímulo no es cero estímulo."
+                  : despues > antes
+                    ? "Ha CRECIDO, y en la corta todo encoge — la parte intensa también."
+                    : despues < antes
+                      ? "Ha encogido sin desaparecer, que es lo que él pidió: «menos estímulo a veces»."
+                      : "Se ha quedado igual. No es un fallo (la regla es que no desaparezca), pero si el recorte es grande el reparto lo cazará.",
           };
       }
   }
@@ -1117,6 +1217,9 @@ export async function modificarCalentamiento(
     metros: t.metros,
     papel: t.papel,
     zona: t.zona,
+    // Viaja al juez: es lo que deja comprobar que cada tramo sale de una serie
+    // SUYA y que ninguna se ha quedado por el camino.
+    procedeDe: t.procedeDe,
   }));
 
   const medidaAntes = totalMetrosConFuente(parAntes);

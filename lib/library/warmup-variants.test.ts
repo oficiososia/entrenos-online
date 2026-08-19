@@ -10,17 +10,24 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cosaDelPapel,
   CRITERIO_DE_ELECCION,
+  LAS_CUATRO_COSAS,
   POLITICA_DE_RECORTE_POR_DEFECTO,
   PREGUNTA_ABIERTA_DEL_RECORTE,
+  TOLERANCIA_DE_CUOTA_PP,
   briefDeVariante,
+  comprobarPartesDeLaPieza,
   contextoDeVariante,
   declararEleccion,
+  emparejarPartes,
+  exencionesDeLaVariante,
   briefParaElPlanificador,
   opcionesParaElPlanificador,
   variantesDeCalentamiento,
   type PoliticaDeRecorte,
 } from "@/lib/library/warmup-variants";
+import { normalizarParaComparar } from "@/lib/ai/swim/warmup-understanding";
 import {
   TAMANOS_MEDIDOS_DEL_HISTORICO,
   factorNivelCalentamiento,
@@ -333,38 +340,55 @@ describe("de dónde recorta la CORTA es decisión suya, y las tres opciones cabe
     return briefDeVariante(contextoDeVariante(corta, politica), "natacion", 1600);
   };
 
-  it("el DEFECTO es el conservador, y se puede leer cuál es", () => {
+  it("el DEFECTO es el SUYO desde su corrección, y se puede leer cuál es", () => {
     expect(POLITICA_DE_RECORTE_POR_DEFECTO).toBe("proporcional");
     expect(PREGUNTA_ABIERTA_DEL_RECORTE.porDefecto).toBe(POLITICA_DE_RECORTE_POR_DEFECTO);
-    expect(cortaDe("proporcional")).toMatch(/QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN/);
+    // 2026-08-19: antes decía «QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN».
+    expect(cortaDe("proporcional")).toMatch(/TODO ENCOGE, LA ACTIVACIÓN TAMBIÉN — PERO NADA DESAPARECE/);
+    expect(cortaDe("proporcional")).not.toMatch(/NO TOQUES LA ACTIVACIÓN/);
   });
 
   it("las tres políticas dan TRES instrucciones distintas, no un adorno", () => {
     const textos = (["proporcional", "quitar_activacion", "mas_activacion"] as const).map(cortaDe);
     expect(new Set(textos).size).toBe(3);
-    expect(textos[1]).toMatch(/QUITA LA ACTIVACIÓN PRIMERO/);
-    expect(textos[2]).toMatch(/QUITA RODAJE Y MANTÉN O SUBE LA ACTIVACIÓN/);
+    expect(textos[1]).toMatch(/ENCOGE LA ACTIVACIÓN MÁS QUE EL RESTO/);
+    expect(textos[2]).toMatch(/ENCOGE MÁS EL RODAJE QUE LA ACTIVACIÓN/);
   });
 
-  it("la pregunta abierta lleva LAS DOS procedencias, no una", () => {
+  it("la pregunta abierta lleva LAS TRES procedencias, no una", () => {
     // Su planteamiento y el de la literatura se contradicen de frente: el código
-    // guarda los dos con su origen en vez de elegir por él.
+    // guarda los tres con su origen en vez de elegir por él.
     expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.quitar_activacion).toMatch(/Tomaras & MacIntosh 2011/);
     expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.quitar_activacion).toMatch(/LITERATURA/);
-    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.mas_activacion).toMatch(/SUYA/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.proporcional).toMatch(/SUYA/);
     expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.mas_activacion).toMatch(/NO está medido/);
     // Y lo que NO está en disputa se dice aparte, para que no se mezcle.
-    expect(PREGUNTA_ABIERTA_DEL_RECORTE.loQueNoEstaEnDisputa).toMatch(/LARGA crece SOLO en rodaje/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.loQueNoEstaEnDisputa).toMatch(/NINGUNA de las tres variantes puede perder/);
+  });
+
+  it("el CAMBIO del 2026-08-19 queda escrito: qué era, qué es, y qué sigue abierto", () => {
+    // Esto revisa una decisión anterior. Si no se escribe, dentro de un mes
+    // parecerá que el código siempre pensó así.
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.fecha).toBe("2026-08-19");
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.queEra).toMatch(/activación se dejaba INTACTA/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.queEsAhora).toMatch(/NINGUNA parte desaparece/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.porQue).toMatch(/menos estímulo a veces/);
+    // Y la contradicción con la literatura sigue A LA VISTA, sin resolver.
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.loQueSigueAbierto).toMatch(/Tomaras/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.loQueSigueAbierto).toMatch(/ninguna se zanja desde el/);
   });
 });
 
 describe("SU mecánica, no un factor — y la de bici/carrera no es la de piscina", () => {
-  it("en natación la instrucción es quitar series y abrir la pausa", () => {
+  it("en natación se encoge DENTRO de cada serie, sin quitar ninguna", () => {
     const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
     const corta = v.variantes.find((x) => x.tamano === "corta")!;
     const texto = briefDeVariante(contextoDeVariante(corta), "natacion", 2400);
-    expect(texto).toMatch(/`2x400` pasa a `1x400`/);
-    expect(texto).toMatch(/Nunca dividas cada serie por un factor/);
+    expect(texto).toMatch(/`2x400\/10"` pasa a `1x400\/15"`/);
+    expect(texto).toMatch(/NI QUITAS NI AÑADES SERIES/);
+    expect(texto).toMatch(/CERO MATERIAL NUEVO/);
+    // Lo que YA NO puede decir: era la frase que produjo el defecto.
+    expect(texto).not.toMatch(/QUITA una serie entera/);
     expect(texto).toMatch(/el soltar/);
   });
 
@@ -376,9 +400,11 @@ describe("SU mecánica, no un factor — y la de bici/carrera no es la de piscin
     const larga = v.variantes.find((x) => x.tamano === "larga")!;
     const texto = briefDeVariante(contextoDeVariante(larga), "carrera", 900);
     expect(texto).toMatch(/La APROXIMACIÓN NO CRECE con el tamaño/);
-    expect(texto).toMatch(/Alarga la ENTRADA/);
+    expect(texto).toMatch(/ALARGA los tramos que ya están/);
     expect(texto).not.toMatch(/activación/i);
     expect(texto).not.toMatch(/el soltar/);
+    // Y NO se le invita a inventar técnica, que fuera del agua casi no existe.
+    expect(texto).toMatch(/casi ninguna trae técnica: NO la inventes/);
   });
 });
 
@@ -411,5 +437,350 @@ describe("el contexto que viaja al agente lleva la procedencia y el permiso", ()
     const corta = v.variantes.find((x) => x.tamano === "corta")!;
     expect(contextoDeVariante(corta).politicaDeRecorte).toBe(POLITICA_DE_RECORTE_POR_DEFECTO);
     expect(contextoDeVariante(corta, "mas_activacion").politicaDeRecorte).toBe("mas_activacion");
+  });
+});
+
+/* ========================================================================== */
+/* Su corrección del 2026-08-19: nada desaparece, nada se inventa             */
+/* ========================================================================== */
+
+/**
+ * SU ESCALERA DE LOS SÁBADOS, con las cuatro cosas que él nombró. Es la pieza
+ * exacta sobre la que señaló el defecto, así que es la que se prueba.
+ */
+const ESCALERA = [
+  { texto: '8x50/10" 1 Z1 - 1 25M25Z1', papel: "entrada", cantidad: 400 }, // rodaje + técnica
+  { texto: '4x100/10". 75Z1-25DESC', papel: "tecnica", cantidad: 400 }, // técnica
+  { texto: '4x200/15" 50Z2-150Z1', papel: "entrada", cantidad: 800 }, // volumen
+  { texto: '2x400/10" 100Z1 - 100 prog Z3', papel: "activacion", cantidad: 800 }, // activación
+] as const;
+
+/** El descendiente de una serie suya, en la forma que espera el juez. */
+const hijo = (de: (typeof ESCALERA)[number], texto: string, cantidad: number) => ({
+  texto,
+  procedeDe: de.texto,
+  cantidad,
+});
+
+describe("las CUATRO cosas sobreviven a las tres variantes (su corrección del 2026-08-19)", () => {
+  it("encoger DENTRO de cada serie deja las cuatro vivas y el reparto intacto", () => {
+    // 2.400 → 1.200 m bajando repeticiones: exactamente su mecánica.
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '4x50/15" 1 Z1 - 1 25M25Z1', 200),
+        hijo(ESCALERA[1], '2x100/15". 75Z1-25DESC', 200),
+        hijo(ESCALERA[2], '2x200/20" 50Z2-150Z1', 400),
+        hijo(ESCALERA[3], '1x400/15" 100Z1 - 100 prog Z3', 400),
+      ],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBe(true);
+    expect(juicio.desaparecidas).toEqual([]);
+    expect(juicio.inventados).toEqual([]);
+    expect(juicio.desproporcionadas).toEqual([]);
+    // Las cuotas ni se mueven: 16,7 / 16,7 / 33,3 / 33,3 en las dos.
+    expect(juicio.partes.map((p) => p.desvioPp)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("EL DEFECTO QUE ÉL SEÑALÓ: la corta que se quedó en 8x50 + 2x400 sale INVÁLIDA", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '8x50/10" 1 Z1 - 1 25M25Z1', 400),
+        hijo(ESCALERA[3], '2x400/10" 100Z1 - 100 prog Z3', 800),
+      ],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBe(false);
+    // La técnica y el volumen, por su nombre: no basta con decir «falló algo».
+    expect(juicio.desaparecidas).toEqual(['4x100/10". 75Z1-25DESC', '4x200/15" 50Z2-150Z1']);
+    expect(juicio.detalle).toMatch(/Han DESAPARECIDO 2 parte\(s\)/);
+    expect(juicio.detalle).toMatch(/INVÁLIDA/);
+  });
+
+  it("EL OTRO DEFECTO: un `4x200Z1` que él no escribió sale como INVENTADO", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '8x50/10" 1 Z1 - 1 25M25Z1', 400),
+        hijo(ESCALERA[1], '4x100/10". 75Z1-25DESC', 400),
+        hijo(ESCALERA[2], '4x200/15" 50Z2-150Z1', 800),
+        hijo(ESCALERA[3], '2x400/10" 100Z1 - 100 prog Z3', 800),
+        { texto: "4x200Z1", procedeDe: null, cantidad: 800 },
+      ],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBe(false);
+    expect(juicio.inventados).toEqual(["4x200Z1"]);
+    expect(juicio.detalle).toMatch(/INVENTADO/);
+  });
+
+  it("el reparto se juzga: dejar la activación entera mientras el resto encoge SALTA", () => {
+    // Es la política vieja llevada al extremo: 2.400 → 1.400 sacándolo todo del
+    // rodaje. La activación pasa del 33% al 57% sin que nadie la haya tocado.
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '4x50/15" 1 Z1 - 1 25M25Z1', 200),
+        hijo(ESCALERA[1], '2x100/15". 75Z1-25DESC', 200),
+        hijo(ESCALERA[2], '1x200/20" 50Z2-150Z1', 200),
+        hijo(ESCALERA[3], '2x400/10" 100Z1 - 100 prog Z3', 800),
+      ],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBe(false);
+    expect(juicio.desaparecidas).toEqual([]);
+    expect(juicio.desproporcionadas).toContain('2x400/10" 100Z1 - 100 prog Z3');
+    expect(juicio.detalle).toMatch(/El reparto se ha roto/);
+  });
+
+  it("una serie partida en dos NO es material inventado", () => {
+    // El diff de pantalla consume cada original una vez y marcaría el segundo
+    // hijo como «añadido». Aquí eso sería acusar de inventar a quien no inventó.
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '4x50/15" 1 Z1', 200),
+        hijo(ESCALERA[0], '4x50/15" 25M25Z1', 200),
+        hijo(ESCALERA[1], '4x100/10". 75Z1-25DESC', 400),
+        hijo(ESCALERA[2], '4x200/15" 50Z2-150Z1', 800),
+        hijo(ESCALERA[3], '2x400/10" 100Z1 - 100 prog Z3', 800),
+      ],
+      unidad: "m",
+    });
+    expect(juicio.inventados).toEqual([]);
+    expect(juicio.partes[0].descendientes).toBe(2);
+    expect(juicio.partes[0].cantidadDespues).toBe(400);
+    expect(juicio.cumple).toBe(true);
+  });
+
+  it("un tramo IDÉNTICO sin `procedeDe` se empareja igual (y no cuenta como nuevo)", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: ESCALERA.map((p) => ({ texto: p.texto, procedeDe: null, cantidad: p.cantidad })),
+      unidad: "m",
+    });
+    expect(juicio.inventados).toEqual([]);
+    expect(juicio.cumple).toBe(true);
+  });
+
+  it("comillas tipográficas y `×`: la clave de comparación las unifica", () => {
+    // Su texto llega del catálogo con comillas raras; si la clave no las unifica,
+    // TODAS las partes saldrían desaparecidas y todos los tramos inventados.
+    const juicio = comprobarPartesDeLaPieza({
+      antes: [{ texto: '8x50/10" Z1', papel: "entrada", cantidad: 400 }],
+      despues: [{ texto: "4×50/15″ Z1", procedeDe: "8×50/10″ Z1", cantidad: 200 }],
+      unidad: "m",
+    });
+    expect(juicio.desaparecidas).toEqual([]);
+    expect(juicio.inventados).toEqual([]);
+  });
+
+  it("su clave de comparación NO se ha separado de la que usan los dos motores", () => {
+    // La doctrina lleva una normalización LOCAL (para no arrastrar el SDK del
+    // modelo a un módulo puro). Si alguien las separa, los emparejamientos
+    // dejarían de coincidir en silencio y todo saldría «desaparecido».
+    for (const s of ['8×50/10″ Z1', "4x100/10' Z2", "20'Z1  ·  6x40\"", "1 Z1 - 1 25M25Z1"]) {
+      const porLaDoctrina = comprobarPartesDeLaPieza({
+        antes: [{ texto: s, papel: "entrada", cantidad: 100 }],
+        despues: [{ texto: normalizarParaComparar(s), procedeDe: null, cantidad: 100 }],
+        unidad: "m",
+      });
+      expect(porLaDoctrina.desaparecidas).toEqual([]);
+      expect(porLaDoctrina.inventados).toEqual([]);
+    }
+  });
+
+  it("sin medida de alguna parte el reparto NO se aprueba: sale `null`", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: [
+        { texto: "A", papel: "entrada", cantidad: null },
+        { texto: "B", papel: "activacion", cantidad: 400 },
+      ],
+      despues: [
+        { texto: "A'", procedeDe: "A", cantidad: null },
+        { texto: "B'", procedeDe: "B", cantidad: 200 },
+      ],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBeNull();
+    expect(juicio.detalle).toMatch(/no se ha podido juzgar/);
+  });
+
+  it("pero perder una parte es `false` aunque NO se hayan podido medir los metros", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: [
+        { texto: "A", papel: "entrada", cantidad: null },
+        { texto: "B", papel: "activacion", cantidad: null },
+      ],
+      despues: [{ texto: "A", procedeDe: "A", cantidad: null }],
+      unidad: "m",
+    });
+    expect(juicio.cumple).toBe(false);
+    expect(juicio.desaparecidas).toEqual(["B"]);
+  });
+});
+
+describe("las dos exenciones se declaran, y ninguna abre la puerta a perder partes", () => {
+  const ctx = (tamano: "corta" | "media" | "larga", politica: PoliticaDeRecorte) => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    return contextoDeVariante(v.variantes.find((x) => x.tamano === tamano)!, politica);
+  };
+  const INTENSA = ['2x400/10" 100Z1 - 100 prog Z3'];
+
+  it("la LARGA exime a la activación del REPARTO, pero no de existir", () => {
+    const e = exencionesDeLaVariante(ctx("larga", "proporcional"), INTENSA, "natacion", null);
+    expect(e.exentasDeCuota).toEqual(INTENSA);
+    expect(e.exentasDeSupervivencia).toEqual([]);
+    expect(e.motivoDeLaExencion).toMatch(/no crecer no es desaparecer/);
+  });
+
+  it("y con esa exención la larga que crece SOLO en rodaje sale limpia", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '12x50/10" 1 Z1 - 1 25M25Z1', 600),
+        hijo(ESCALERA[1], '6x100/10". 75Z1-25DESC', 600),
+        hijo(ESCALERA[2], '6x200/15" 50Z2-150Z1', 1200),
+        hijo(ESCALERA[3], '2x400/10" 100Z1 - 100 prog Z3', 800),
+      ],
+      unidad: "m",
+      exentasDeCuota: INTENSA,
+      motivoDeLaExencion: "la activación de la larga no puede crecer",
+    });
+    expect(juicio.cumple).toBe(true);
+    expect(juicio.detalle).toMatch(/Fuera del juicio de reparto a propósito/);
+  });
+
+  it("pero si la larga BORRA la activación, la exención no la salva", () => {
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '12x50/10" 1 Z1 - 1 25M25Z1', 600),
+        hijo(ESCALERA[1], '6x100/10". 75Z1-25DESC', 600),
+        hijo(ESCALERA[2], '6x200/15" 50Z2-150Z1', 1200),
+      ],
+      unidad: "m",
+      exentasDeCuota: INTENSA,
+    });
+    expect(juicio.cumple).toBe(false);
+    expect(juicio.desaparecidas).toEqual(INTENSA);
+  });
+
+  it("`quitar_activacion` SÍ permite que se vaya — la alternativa sigue existiendo", () => {
+    // Si se la redefiniera como «encoger mucho», la postura de la literatura
+    // dejaría de existir y el código habría zanjado la contradicción por él.
+    const e = exencionesDeLaVariante(ctx("corta", "quitar_activacion"), INTENSA, "natacion", null);
+    expect(e.exentasDeSupervivencia).toEqual(INTENSA);
+    expect(e.motivoDeLaExencion).toMatch(/esa contradicción la decide él/);
+    const juicio = comprobarPartesDeLaPieza({
+      antes: ESCALERA,
+      despues: [
+        hijo(ESCALERA[0], '4x50/15" 1 Z1 - 1 25M25Z1', 200),
+        hijo(ESCALERA[1], '2x100/15". 75Z1-25DESC', 200),
+        hijo(ESCALERA[2], '2x200/20" 50Z2-150Z1', 400),
+      ],
+      unidad: "m",
+      ...e,
+    });
+    expect(juicio.cumple).toBe(true);
+    expect(juicio.desaparecidas).toEqual([]);
+    // Y aun así se DICE que eso es lo que su regla prohíbe.
+    expect(juicio.detalle).toMatch(/elegir esta política es elegir contra ella/);
+  });
+
+  it("el defecto NO exime a nadie: con «proporcional» la activación tiene que estar", () => {
+    const e = exencionesDeLaVariante(ctx("corta", "proporcional"), INTENSA, "natacion", null);
+    expect(e.exentasDeCuota).toEqual([]);
+    expect(e.exentasDeSupervivencia).toEqual([]);
+  });
+
+  it("la regla DURA sigue por encima: añadir la activación que la zona EXIGE no es inventar", () => {
+    const e = exencionesDeLaVariante(ctx("corta", "proporcional"), [], "natacion", true);
+    expect(e.inventadoPermitido).toMatch(/la zona del principal la EXIGE/);
+    const juicio = comprobarPartesDeLaPieza({
+      antes: [{ texto: "20'Z1", papel: "entrada", cantidad: 1200 }],
+      despues: [
+        { texto: "14'Z1", procedeDe: "20'Z1", cantidad: 840 },
+        { texto: '4x20" prog', procedeDe: null, cantidad: 160 },
+      ],
+      unidad: "s",
+      ...e,
+    });
+    expect(juicio.cumple).toBe(true);
+    expect(juicio.detalle).toMatch(/está PERMITIDO/);
+  });
+
+  it("y sin esa regla dura, el MISMO tramo nuevo es material inventado", () => {
+    const e = exencionesDeLaVariante(ctx("corta", "proporcional"), [], "natacion", false);
+    expect(e.inventadoPermitido).toBeNull();
+    const juicio = comprobarPartesDeLaPieza({
+      antes: [{ texto: "20'Z1", papel: "entrada", cantidad: 1200 }],
+      despues: [
+        { texto: "14'Z1", procedeDe: "20'Z1", cantidad: 840 },
+        { texto: '4x20" prog', procedeDe: null, cantidad: 160 },
+      ],
+      unidad: "s",
+      ...e,
+    });
+    expect(juicio.cumple).toBe(false);
+    expect(juicio.inventados).toEqual(['4x20" prog']);
+  });
+});
+
+describe("las cuatro cosas: lo que la lectura sabe nombrar y lo que NO", () => {
+  it("tres de las cuatro salen del papel; el «volumen» NO se finge", () => {
+    expect(LAS_CUATRO_COSAS).toEqual(["rodaje", "tecnica", "activacion", "volumen"]);
+    expect(cosaDelPapel("entrada", "natacion")).toBe("rodaje");
+    expect(cosaDelPapel("tecnica", "natacion")).toBe("tecnica");
+    expect(cosaDelPapel("activacion", "natacion")).toBe("activacion");
+    expect(cosaDelPapel("sin_declarar", "natacion")).toBeNull();
+    // «volumen» no es el papel de nadie: su `4x200` y su `8x50` son los dos Z1-Z2
+    // y caen los dos en `entrada`. Inventar el umbral que los separa sería
+    // inventar doctrina suya.
+    for (const p of ["entrada", "tecnica", "aproximacion", "activacion", "sin_declarar"]) {
+      expect(cosaDelPapel(p, "natacion")).not.toBe("volumen");
+      expect(cosaDelPapel(p, "carrera")).not.toBe("volumen");
+    }
+  });
+
+  it("«aproximación» NO es lo mismo dentro y fuera del agua, y no se etiqueta igual", () => {
+    // Su `4x200/15" 50Z2-150Z1` es `aproximacion` en la lectura y va en Z2: la
+    // doctrina NO lo cuenta como activación, así que llamarlo así en la tabla
+    // sería ponerle al entrenador una etiqueta falsa delante.
+    expect(cosaDelPapel("aproximacion", "natacion")).toBeNull();
+    // Fuera del agua sí: es el nombre que él usa para la parte intensa.
+    expect(cosaDelPapel("aproximacion", "carrera")).toBe("activacion");
+    expect(cosaDelPapel("aproximacion", "ciclismo")).toBe("activacion");
+  });
+
+  it("la tolerancia de cuota es un PARÁMETRO declarado, no una constante escondida", () => {
+    expect(TOLERANCIA_DE_CUOTA_PP).toBe(10);
+    // Y se puede cambiar por llamada: con 0 pp, el mismo caso que aprueba falla.
+    const despues = [
+      hijo(ESCALERA[0], '4x50/15" a', 200),
+      hijo(ESCALERA[1], '2x100/15" b', 200),
+      hijo(ESCALERA[2], '2x200/20" c', 375),
+      hijo(ESCALERA[3], '1x400/15" d', 425),
+    ];
+    expect(comprobarPartesDeLaPieza({ antes: ESCALERA, despues, unidad: "m" }).cumple).toBe(true);
+    expect(
+      comprobarPartesDeLaPieza({ antes: ESCALERA, despues, unidad: "m", toleranciaPp: 0 }).cumple,
+    ).toBe(false);
+  });
+
+  it("`emparejarPartes` nombra la cosa de cada serie a partir de su papel", () => {
+    const { partes } = emparejarPartes(
+      ESCALERA,
+      [
+        hijo(ESCALERA[0], "a", 200),
+        hijo(ESCALERA[1], "b", 200),
+        hijo(ESCALERA[2], "c", 400),
+        hijo(ESCALERA[3], "d", 400),
+      ],
+      "natacion",
+    );
+    expect(partes.map((p) => p.cosa)).toEqual(["rodaje", "tecnica", "rodaje", "activacion"]);
   });
 });

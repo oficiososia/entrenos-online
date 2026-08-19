@@ -886,17 +886,29 @@ function ctxBikeRun(over: Partial<ContextoDeVariante> = {}): ContextoDeVariante 
 const RODAJE = { texto: "6'Z1", segundos: 360, papel: "entrada" as const, zona: "Z1" };
 const APROX = { texto: "4x1'Z5 r=1'", segundos: 480, papel: "aproximacion" as const, zona: "Z5" };
 
+/**
+ * Un tramo de DESPUÉS con su `procedeDe`. Desde su corrección del 2026-08-19,
+ * sin él el juez no puede distinguir un tramo que sale del suyo de uno
+ * inventado — y la pieza entera saldría como «partes perdidas + material nuevo».
+ */
+const deBR = (
+  origen: { texto: string; papel: "entrada" | "aproximacion"; zona: string },
+  texto: string,
+  segundos: number,
+) => ({ texto, segundos, papel: origen.papel, zona: origen.zona, procedeDe: origen.texto });
+
 describe("«construir la variante» en segundos: llegar al tamaño NO basta", () => {
   it("LARGA que alarga la ENTRADA ⇒ cumplida", () => {
     const v = verificarInstruccionBikeRun(
       "escalar_a_variante",
       "larga",
       [RODAJE, APROX],
-      [{ ...RODAJE, texto: "10'Z1", segundos: 600 }, APROX],
+      [deBR(RODAJE, "10'Z1", 600), deBR(APROX, APROX.texto, 480)],
       { variante: ctxBikeRun({ objetivo: 1080 }) },
     );
     expect(v.cumplida).toBe(true);
     expect(v.detalle).toMatch(/No ha crecido con el tamaño/);
+    expect(v.detalle).toMatch(/Las 2 partes de tu pieza siguen ahí/);
   });
 
   it("LARGA que llega al mismo total METIENDO más aproximación ⇒ NO cumplida", () => {
@@ -906,30 +918,66 @@ describe("«construir la variante» en segundos: llegar al tamaño NO basta", ()
       "escalar_a_variante",
       "larga",
       [RODAJE, APROX],
-      [RODAJE, { ...APROX, texto: "6x1'Z5 r=1'", segundos: 720 }],
+      [deBR(RODAJE, RODAJE.texto, 360), deBR(APROX, "6x1'Z5 r=1'", 720)],
       { variante: ctxBikeRun({ objetivo: 1080 }) },
     );
     expect(v.cumplida).toBe(false);
     expect(v.detalle).toMatch(/HA CRECIDO con el tamaño, y no debía/);
   });
 
+  it("perder el rodaje tumba la variante aunque la aproximación esté intacta", () => {
+    // Su corrección del 2026-08-19 traída a bici/carrera: con la regla vieja
+    // esto aprobaba (llega al destino y no toca la parte intensa).
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "corta",
+      [RODAJE, APROX],
+      [deBR(APROX, APROX.texto, 480)],
+      { variante: ctxBikeRun({ tamano: "corta", objetivo: 480, politicaDeRecorte: "proporcional" }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/Han DESAPARECIDO 1 parte\(s\)/);
+    expect(v.partes?.desaparecidas).toEqual([RODAJE.texto]);
+  });
+
+  it("un tramo que él no escribió tumba la variante aunque no falte ninguna parte", () => {
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "larga",
+      [RODAJE, APROX],
+      [
+        deBR(RODAJE, RODAJE.texto, 360),
+        deBR(APROX, APROX.texto, 480),
+        { texto: "10'Z2", segundos: 600, papel: "entrada" as const, zona: "Z2", procedeDe: null },
+      ],
+      { variante: ctxBikeRun({ objetivo: 1400 }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.partes?.inventados).toEqual(["10'Z2"]);
+  });
+
   it("la CORTA cambia de veredicto con la política, sobre las mismas piezas", () => {
     const antes = [RODAJE, APROX];
-    const soloEntrada = [{ ...RODAJE, texto: "2'Z1", segundos: 120 }, APROX];
-    const sinAprox = [{ ...RODAJE, texto: "10'Z1", segundos: 600 }];
+    /** Todo encoge, nada se va: lo que él pidió. */
+    const todoEncoge = [deBR(RODAJE, "3'Z1", 180), deBR(APROX, "2x1'Z5 r=1'", 240)];
+    /** Encoge SOLO el rodaje y deja la aproximación entera: la regla vieja. */
+    const soloEntrada = [deBR(RODAJE, "2'Z1", 120), deBR(APROX, APROX.texto, 480)];
+    /** Se lleva la aproximación entera por delante. */
+    const sinAprox = [deBR(RODAJE, "10'Z1", 600)];
 
-    const conservadora = ctxBikeRun({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" });
+    const suya = ctxBikeRun({ tamano: "corta", objetivo: 420, politicaDeRecorte: "proporcional" });
     expect(
-      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, soloEntrada, {
-        variante: conservadora,
+      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, todoEncoge, {
+        variante: suya,
       }).cumplida,
     ).toBe(true);
     expect(
       verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, sinAprox, {
-        variante: conservadora,
+        variante: suya,
       }).cumplida,
     ).toBe(false);
 
+    // La postura de la literatura sigue ENTERA: borrarla es lo que pide.
     const literatura = ctxBikeRun({
       tamano: "corta",
       objetivo: 600,
@@ -962,7 +1010,7 @@ describe("«construir la variante» en segundos: llegar al tamaño NO basta", ()
  */
 describe("una regla DURA manda sobre la política de la variante", () => {
   const soloRodaje = [RODAJE];
-  const conAproximacionNueva = [{ ...RODAJE, texto: "4'Z1", segundos: 240 }, APROX];
+  const conAproximacionNueva = [deBR(RODAJE, "4'Z1", 240), { ...APROX, procedeDe: null }];
 
   it("añadir la aproximación que la zona EXIGE no rompe la política", () => {
     const v = verificarInstruccionBikeRun(
@@ -1022,9 +1070,14 @@ describe("el prompt de la variante habla de APROXIMACIÓN, no de activación", (
     );
     expect(p).toMatch(/CRECE SOLO EN RODAJE SUAVE/);
     expect(p).toMatch(/La APROXIMACIÓN NO CRECE con el tamaño/);
-    expect(p).toMatch(/Alarga la ENTRADA/);
+    expect(p).toMatch(/ALARGA los tramos que ya están/);
     // Nada de piscina: ni series ni «el soltar».
     expect(p).not.toMatch(/el soltar/);
+    // Su corrección del 2026-08-19, también fuera del agua.
+    expect(p).toMatch(/NI QUITAS NI AÑADES SERIES/);
+    expect(p).toMatch(/CERO MATERIAL NUEVO/);
+    // Y fuera del agua NO se le invita a inventar técnica.
+    expect(p).toMatch(/casi ninguna trae técnica: NO la inventes/);
   });
 
   it("la procedencia PRESTADA de ciclismo viaja entera al prompt", () => {

@@ -71,7 +71,10 @@ import {
 } from "@/lib/library/warmup-checks";
 import {
   briefDeVariante,
+  comprobarPartesDeLaPieza,
+  exencionesDeLaVariante,
   type ContextoDeVariante,
+  type JuicioDePartes,
 } from "@/lib/library/warmup-variants";
 import {
   leerTramo,
@@ -288,6 +291,12 @@ export interface TramoMedibleBikeRun {
   /** Papel leído. Si falta, manda la ZONA del texto — que es lo que mira la doctrina. */
   papel?: PapelTramoBikeRun;
   zona?: string | null;
+  /**
+   * De qué tramo SUYO sale este. Solo lo traen los tramos de DESPUÉS, y es lo
+   * que permite comprobar que ninguna parte ha desaparecido y que nada se ha
+   * inventado (`comprobarPartesDeLaPieza`). `null`/ausente en los de antes.
+   */
+  procedeDe?: string | null;
 }
 
 /**
@@ -315,6 +324,23 @@ export function cantidadDeAproximacion(
     v += s;
   }
   return v;
+}
+
+/**
+ * QUÉ TRAMOS son la parte intensa — los mismos que suma `cantidadDeAproximacion`,
+ * pero por su texto. Gemelo de `textosDeActivacion` en natación y por el mismo
+ * motivo: las dos exenciones declaradas del juicio de reparto necesitan la
+ * LISTA, y derivarla del mismo detector es lo que impide que dos criterios de
+ * «qué es intenso» acaben discrepando.
+ */
+export function textosDeAproximacion(tramos: readonly TramoMedibleBikeRun[]): string[] {
+  return tramos
+    .filter((t) => {
+      const zona = zonaMaximaDelTexto(`${t.zona ?? ""} ${t.texto}`);
+      const papel = papelParaDoctrinaBikeRun(t.papel ?? "sin_declarar", t.zona ?? null, t.texto);
+      return esSerieDeActivacion({ texto: t.texto, papel, zona, cantidad: null });
+    })
+    .map((t) => t.texto);
 }
 
 /** Palabras con contenido (≥4 letras, sin acentos) de un matiz de terreno suyo. */
@@ -416,6 +442,13 @@ export interface VerificacionInstruccionBikeRun {
   detalle: string;
   medidaAntes: string | null;
   medidaDespues: string | null;
+  /**
+   * ¿Sobrevive cada parte de su pieza y se mantiene el reparto? Solo lo trae
+   * `escalar_a_variante`; ausente en las otras instrucciones. Viaja entero
+   * porque quien pinta las tres variantes tiene que poder decir CUÁL parte se
+   * perdió, no solo que algo falló.
+   */
+  partes?: JuicioDePartes | null;
 }
 
 export type EstadoModificacionBikeRun = "aceptada" | "aceptada_con_reparos" | "rechazada";
@@ -670,6 +703,12 @@ export function verificarInstruccionBikeRun(
      * `null` = no consta la zona, y entonces no se sabe.
      */
     activacionObligatoria?: boolean | null;
+    /**
+     * Bici o carrera. Solo lo mira `exencionesDeLaVariante`, para decir
+     * «aproximación» y no «activación». Por defecto `carrera`, que es la que
+     * más piezas tiene; las dos dan la misma palabra.
+     */
+    disciplineCode?: DisciplinaTiempo;
   } = {},
 ): VerificacionInstruccionBikeRun {
   const inst = INSTRUCCIONES_BIKE_RUN[clave];
@@ -814,6 +853,32 @@ export function verificarInstruccionBikeRun(
         contexto.activacionObligatoria ?? null,
       );
 
+      // ── QUE NO SE HAYA PERDIDO NADA NI INVENTADO NADA ────────────────────
+      // La regla que él dictó el 2026-08-19, y la que INVALIDA la variante: una
+      // pieza a la que le falta un tramo no es «la misma más corta», es otra.
+      const partes = comprobarPartesDeLaPieza({
+        // A la unidad neutra de la doctrina, con el MISMO respaldo por regex que
+        // usa `totalSegundos`: un tramo sin segundos declarados no puede valer 0.
+        antes: antes.map((t) => ({
+          texto: t.texto,
+          papel: t.papel ?? null,
+          cantidad: t.segundos ?? segundosDelTexto(t.texto),
+        })),
+        despues: despues.map((t) => ({
+          texto: t.texto,
+          procedeDe: t.procedeDe ?? null,
+          cantidad: t.segundos ?? segundosDelTexto(t.texto),
+        })),
+        unidad: "s",
+        disciplineCode: contexto.disciplineCode ?? "carrera",
+        ...exencionesDeLaVariante(
+          v,
+          textosDeAproximacion(antes),
+          contexto.disciplineCode ?? "carrera",
+          contexto.activacionObligatoria ?? null,
+        ),
+      });
+
       const tamano = llego
         ? `Tamaño: ${tAntes} s (${min(tAntes)}) → ${tDespues} s (${min(tDespues)}), destino ${v.objetivo} s (${min(v.objetivo)}); queda a ${dDespues} s.`
         : `Tamaño: NO se ha acercado al destino ${v.objetivo} s (${min(v.objetivo)}) — de ${tAntes} s (a ${dAntes} s) a ${tDespues} s (a ${dDespues} s).`;
@@ -825,10 +890,15 @@ export function verificarInstruccionBikeRun(
 
       return {
         ...base,
-        cumplida: respeta == null ? null : llego && respeta,
-        detalle: `${tamano} ${intensa}`,
-        medidaAntes: `${tAntes} s (Δ${dAntes})${aAntes != null ? ` · aproximación ${aAntes} s` : ""}`,
-        medidaDespues: `${tDespues} s (Δ${dDespues})${aDespues != null ? ` · aproximación ${aDespues} s` : ""}`,
+        cumplida:
+          respeta == null || partes.cumple == null ? null : llego && respeta && partes.cumple,
+        partes,
+        detalle: `${partes.detalle} ${tamano} ${intensa}`,
+        medidaAntes: `${tAntes} s (Δ${dAntes})${aAntes != null ? ` · aproximación ${aAntes} s` : ""} · ${antes.length} partes`,
+        medidaDespues:
+          `${tDespues} s (Δ${dDespues})${aDespues != null ? ` · aproximación ${aDespues} s` : ""} · ` +
+          `${partes.partes.length - partes.desaparecidas.length}/${partes.partes.length} partes vivas` +
+          `${partes.inventados.length > 0 ? ` · ${partes.inventados.length} inventado(s)` : ""}`,
       };
     }
   }
@@ -873,13 +943,19 @@ function reglaDeLaParteIntensaBikeRun(
             ? "No ha crecido con el tamaño, que es la regla: los minutos de más van todos suaves."
             : "HA CRECIDO con el tamaño, y no debía: la larga crece solo en rodaje suave (lo que fatiga es la intensidad, no los minutos aeróbicos).",
       };
+    // ⚠️ Nota gemela a la de natación: la regla de la MEDIA y su corrección del
+    // 2026-08-19 chocan en cuanto la pieza está lejos del destino. Se marca en
+    // rojo Y SE DICE que es una colisión, no un descuido del agente.
     case "media":
       return {
         respeta: despues === antes,
         comoDebia:
           despues === antes
             ? "Intacta, como corresponde a la referencia."
-            : "Ha cambiado, y la referencia no debería moverse en su parte intensa sin que nadie lo pida.",
+            : "Ha cambiado. ⚠️ Esto NO es necesariamente un fallo del agente: choca tu regla de la MEDIA " +
+              "(«la referencia no mueve su parte intensa», para poder leer la fatiga de una semana a otra) con tu " +
+              "corrección del 2026-08-19 («todo encoge, nada desaparece»). Si la pieza está lejos del destino, " +
+              "cumplir las dos a la vez es imposible. Cuál manda es decisión tuya.",
       };
     case "corta":
       switch (v.politicaDeRecorte) {
@@ -901,13 +977,25 @@ function reglaDeLaParteIntensaBikeRun(
                 ? "Se ha mantenido o ha subido, que es lo que pide esta política."
                 : "Ha BAJADO, y esta política pedía mantenerla o subirla.",
           };
+        // ── SU CORRECCIÓN DEL 2026-08-19 ─────────────────────────────────
+        // Nota gemela a la de natación. Esto exigía `despues === antes` —la
+        // aproximación INTACTA— y él lo rechazó: «tendría que tener de todo,
+        // pero menos estímulo a veces». Ahora la parte intensa puede encoger;
+        // lo único prohibido es que se vaya. Que encoja EN PROPORCIÓN lo juzga
+        // `comprobarPartesDeLaPieza`, que mira el reparto entero.
         case "proporcional":
           return {
-            respeta: despues === antes,
+            respeta: antes === 0 ? despues === 0 : despues > 0 && despues <= antes,
             comoDebia:
-              despues === antes
-                ? "Intacta: el recorte ha salido todo del rodaje, que es el defecto conservador."
-                : "Se ha movido, y el defecto conservador pedía dejarla exactamente igual que en la media.",
+              antes === 0
+                ? "La pieza no traía aproximación, y la corta tampoco tiene que inventarla."
+                : despues === 0
+                  ? "HA DESAPARECIDO, y eso es justo lo que su corrección prohíbe: menos estímulo no es cero estímulo."
+                  : despues > antes
+                    ? "Ha CRECIDO, y en la corta todo encoge — la parte intensa también."
+                    : despues < antes
+                      ? "Ha encogido sin desaparecer, que es lo que él pidió: «menos estímulo a veces»."
+                      : "Se ha quedado igual. No es un fallo (la regla es que no desaparezca), pero si el recorte es grande el reparto lo cazará.",
           };
       }
   }
@@ -1120,6 +1208,9 @@ export async function modificarCalentamientoBikeRun(
     segundos: t.segundos,
     papel: t.papel,
     zona: t.zona,
+    // Viaja al juez: es lo que deja comprobar que cada tramo sale de uno SUYO y
+    // que ninguno se ha quedado por el camino.
+    procedeDe: t.procedeDe,
   }));
 
   const medidaAntes = totalSegundosConFuente(parAntes);
@@ -1257,6 +1348,7 @@ export async function modificarCalentamientoBikeRun(
       objetivoConNivel,
       variante: params.variante ?? null,
       activacionObligatoria: pideActivacion(params.mainZone),
+      disciplineCode: params.disciplineCode,
     },
   );
 

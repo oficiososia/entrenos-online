@@ -407,14 +407,18 @@ function porQueEsteTamano(
         : "";
   switch (tamano) {
     case "corta":
-      return `${objetivo} ${unidad}${tiempo} ${respectoA}. Menos volumen del habitual: se quita bajando repeticiones o una serie entera, no encogiendo cada serie.${suPractica}`;
+      return (
+        `${objetivo} ${unidad}${tiempo} ${respectoA}. Menos volumen del habitual, y **TODO encoge —también la parte ` +
+        `intensa— pero NINGUNA parte desaparece** (su corrección del 2026-08-19). Se encoge DENTRO de cada serie: ` +
+        `bajando repeticiones y abriendo la pausa, que es su mecánica.${suPractica}`
+      );
     case "media":
       return `${objetivo} ${unidad}${tiempo} ${respectoA}. Es el tamaño por defecto: el que sale de su banda y su nivel sin tocar nada.${suPractica}`;
     case "larga":
       return (
-        `${objetivo} ${unidad}${tiempo} ${respectoA}. Más volumen del habitual: se crece AÑADIENDO series ` +
-        `(su regla literal: «un calentamiento grande se hace añadiendo series»), y los ${unidad} de más van TODOS ` +
-        `SUAVES` +
+        `${objetivo} ${unidad}${tiempo} ${respectoA}. Más volumen del habitual: se crece REPITIENDO O ALARGANDO lo ` +
+        `que él ya escribió —nunca con series nuevas (su corrección del 2026-08-19)—, y los ${unidad} de más van ` +
+        `TODOS SUAVES` +
         (tope != null ? ` — el trabajo por encima de Z2 sigue topado en ${tope} ${unidad}, igual que en la media` : "") +
         `: lo que fatiga es la intensidad, no el volumen aeróbico (Tomaras 2011).${suPractica}`
       );
@@ -697,6 +701,33 @@ export function briefParaElPlanificador(v: VariantesDelPeldano): string {
 /* ========================================================================== */
 
 /**
+ * ⚠️ LA REGLA QUE MANDA SOBRE TODO LO DE ABAJO, y que llegó DESPUÉS de la
+ * primera tanda en vivo: **las tres variantes traen de todo; lo que cambia es
+ * cuánto hay de cada cosa.**
+ *
+ * Su corrección del 2026-08-19, tras leer las doce variantes generadas: *«me
+ * gusta cómo va, pero el problema es que inventa entrenos y no es proporcional.
+ * Tendría que tener de todo, pero menos estímulo a veces, y que las cosas se
+ * mantengan: calentamiento, técnica, activación, volumen.»*
+ *
+ * Lo que hacía el código antes y él rechazó, sobre su escalera de los sábados:
+ *
+ *     PARTIDA  8x50/10" 1 Z1 - 1 25M25Z1   ← rodaje + técnica
+ *            · 4x100/10". 75Z1-25DESC      ← técnica
+ *            · 4x200/15" 50Z2-150Z1        ← volumen
+ *            · 2x400/10" 100Z1 - 100 prog Z3 ← activación
+ *
+ *     CORTO    8x50 + 2x400                ← PERDIÓ técnica y volumen
+ *     MEDIO    8x50 + 4x100 + 2x400        ← PERDIÓ el volumen
+ *
+ * El modelo a seguir ya era suyo y estaba probado en vivo: la instrucción
+ * `escalar_a_nivel` bajó `2x400` → `1x400` y abrió la pausa `/10"` → `/15"`.
+ * Encoger DENTRO de cada serie, no quitar series. Eso es lo que ejecutan ahora
+ * `briefDeVariante` (lo que se le pide al agente) y `comprobarPartesDeLaPieza`
+ * (lo que se le exige después, medido).
+ */
+
+/**
  * Su corrección de rumbo (2026-08-19), literal: *«usamos agentes que modifiquen
  * los calentamientos entendiendo el concepto del calentamiento y cómo se
  * trabaja»*.
@@ -716,63 +747,600 @@ export function briefParaElPlanificador(v: VariantesDelPeldano): string {
 /**
  * ⚠️ DECISIÓN PENDIENTE DEL ENTRENADOR — cómo recorta la variante CORTA.
  *
- * Las dos posturas existen y **el código no elige entre ellas**: el mecanismo
- * cabe para las tres y el defecto es el conservador, que se declara.
+ * Las tres posturas existen y **el código no elige entre ellas**: el mecanismo
+ * cabe para las tres y el defecto se declara.
  *
- *   · `"proporcional"` (DEFECTO) — se quita del RODAJE y la activación no se
- *     toca. Es el conservador: hace exactamente lo mismo que la media en la
- *     parte intensa, así que ni añade fatiga ni quita potenciación. Es el único
- *     de los tres que no toma partido en la disputa.
+ *   · `"proporcional"` (DEFECTO) — **TODO encoge en proporción, incluida la
+ *     parte intensa, y NADA desaparece.** Es lo que él dictó el 2026-08-19 (ver
+ *     `CAMBIO_DEL_2026_08_19`), y por fin la palabra dice lo que hace: antes
+ *     `proporcional` significaba justo lo contrario —dejar la activación
+ *     intacta y sacarlo todo del rodaje—, que no es proporcional en nada.
  *   · `"quitar_activacion"` — LA LITERATURA. Con fatiga alta la potenciación
  *     post-activación baja y el trabajo intenso solo suma cansancio; lo que
  *     fatiga es la intensidad, no los minutos suaves (Tomaras & MacIntosh 2011,
  *     doi:10.1152/japplphysiol.00253.2011: 4 sprints contra 1, par evocado 86,5%
  *     frente a 94,6%, −6,7% de potencia pico). Si la corta se pide POR fatiga,
  *     lo que sobra es justo la activación.
- *   · `"mas_activacion"` — LO QUE ÉL PLANTEÓ: menos volumen y MÁS activación.
- *     No está medido en su histórico (sus calentamientos no traen fatiga ni
- *     fase), pero tiene lectura coherente: si el día es corto, el poco tiempo
- *     que hay se gasta en lo que de verdad prepara el principal, y el rodaje
- *     largo es lo prescindible.
+ *   · `"mas_activacion"` — LO QUE ÉL PLANTEÓ ANTES: menos volumen y MÁS
+ *     activación. No está medido en su histórico (sus calentamientos no traen
+ *     fatiga ni fase), pero tiene lectura coherente: si el día es corto, el poco
+ *     tiempo que hay se gasta en lo que de verdad prepara el principal.
  *
- * Las dos últimas se contradicen de frente, y ninguna se puede zanjar desde el
- * código: una es evidencia sobre fatiga aguda y la otra es criterio suyo sobre
- * cómo repartir un tiempo escaso. Elegir por él sería fabricar doctrina.
+ * Las tres se contradicen entre sí, y ninguna se puede zanjar desde el código:
+ * una es evidencia sobre fatiga aguda y las otras son criterio suyo sobre cómo
+ * repartir un tiempo escaso. Elegir por él sería fabricar doctrina.
  */
 export type PoliticaDeRecorte = "proporcional" | "quitar_activacion" | "mas_activacion";
 
 /**
+ * ⚠️ QUÉ CAMBIÓ EL 2026-08-19, POR QUÉ, Y QUÉ SIGUE ABIERTO.
+ *
+ * Esto **revisa una decisión anterior** y queda escrito para que no parezca que
+ * el código siempre pensó así.
+ *
+ * ANTES (2026-08-19, mañana): `proporcional` era «el CONSERVADOR»: el recorte
+ * salía todo del rodaje y la activación se quedaba idéntica a la de la media.
+ * La verificación comprobaba exactamente eso — que la activación no se moviera
+ * ni un metro.
+ *
+ * QUÉ VIO ÉL al leer las doce variantes generadas, literal: *«me gusta cómo va,
+ * pero el problema es que **inventa entrenos** y **no es proporcional**. Tendría
+ * que tener **de todo**, pero **menos estímulo a veces**, y que las cosas se
+ * mantengan: **calentamiento, técnica, activación, volumen**.»*
+ *
+ * DESPUÉS: `proporcional` significa lo que dice — **todo encoge, incluida la
+ * parte intensa, y nada desaparece**. La palanca de la corta no es borrar la
+ * activación: es tener MENOS de ella (menos repeticiones, pausa más abierta,
+ * progresivo más suave).
+ *
+ * LA CONTRADICCIÓN, QUE NO SE RESUELVE AQUÍ: Tomaras & MacIntosh 2011 apunta a
+ * QUITAR la activación cuando hay fatiga (los sprints son lo que fatiga, no los
+ * minutos suaves), y él dice ENCOGERLO TODO sin quitar nada. Las dos posturas
+ * siguen enteras en `PREGUNTA_ABIERTA_DEL_RECORTE.posturas` y el defecto es el
+ * SUYO. Decidir cuál gana es suyo, no del código.
+ */
+export const CAMBIO_DEL_2026_08_19 = {
+  fecha: "2026-08-19",
+  queEra:
+    "`proporcional` = el CONSERVADOR: se quitaba del rodaje y la activación se dejaba INTACTA en metros. " +
+    "La verificación comprobaba justo eso (activación antes === activación después).",
+  queEsAhora:
+    "`proporcional` = TODO encoge en proporción, la parte intensa TAMBIÉN, y NINGUNA parte desaparece. " +
+    "La verificación comprueba ahora otras dos cosas: (a) que ninguna de sus series se haya perdido y " +
+    "(b) que el reparto entre ellas se mantenga.",
+  porQue:
+    "Su corrección tras leer las doce variantes: «tendría que tener de todo, pero menos estímulo a veces, y " +
+    "que las cosas se mantengan: calentamiento, técnica, activación, volumen». Las variantes generadas " +
+    "quitaban BLOQUES ENTEROS (la corta de su escalera perdió la técnica de `4x100` y el volumen de `4x200`) " +
+    "y una llegó a INVENTAR una serie (`4x200Z1`) que él no había escrito.",
+  loQueSigueAbierto:
+    "La contradicción con la literatura. Tomaras & MacIntosh 2011 apunta a QUITAR la activación con fatiga " +
+    "alta; él dice encogerlo TODO sin quitar nada. Las dos siguen en `posturas` y ninguna se zanja desde el " +
+    "código: una es evidencia sobre fatiga aguda y la otra es su criterio de entrenador.",
+} as const;
+
+/**
  * El defecto, y por qué. Se declara en pantalla junto a la variante corta: una
  * política elegida en silencio es indistinguible de una decisión suya.
+ *
+ * Desde el 2026-08-19 el defecto ya NO es «el que no toma partido»: es el SUYO.
+ * Ver `CAMBIO_DEL_2026_08_19`.
  */
 export const POLITICA_DE_RECORTE_POR_DEFECTO: PoliticaDeRecorte = "proporcional";
 
-/** La pregunta abierta, con SUS DOS PROCEDENCIAS, para poder enseñarla entera. */
+/** La pregunta abierta, con SUS TRES PROCEDENCIAS, para poder enseñarla entera. */
 export const PREGUNTA_ABIERTA_DEL_RECORTE = {
   pregunta:
-    "La variante CORTA, ¿de dónde quita? ¿Del rodaje suave dejando la activación intacta, quitando la " +
-    "activación entera, o al revés —menos rodaje y MÁS activación—?",
+    "La variante CORTA, ¿cómo encoge? ¿Encogiéndolo TODO en proporción sin quitar nada (lo que él dictó), " +
+    "quitando la activación entera (lo que apunta la literatura), o al revés —menos rodaje y MÁS activación—?",
   porDefecto: POLITICA_DE_RECORTE_POR_DEFECTO,
   posturas: {
     proporcional:
-      "CONSERVADOR (el defecto de hoy): se quita del rodaje y la activación se queda igual que en la media. " +
-      "No toma partido en la disputa — la parte intensa de la corta es idéntica a la de la referencia.",
+      "SUYA, y el defecto desde el 2026-08-19: TODO encoge en proporción —la parte intensa TAMBIÉN— y NINGUNA " +
+      "parte desaparece. «Tendría que tener de todo, pero menos estímulo a veces.» La activación se queda con " +
+      "menos repeticiones y más pausa, no borrada.",
     quitar_activacion:
       "LITERATURA: si la corta se pide por fatiga, lo que sobra es la activación. Lo que fatiga es la " +
       "INTENSIDAD, no los minutos aeróbicos (Tomaras & MacIntosh 2011: 4 sprints contra 1 ⇒ par evocado " +
-      "86,5% vs 94,6%, −6,7% de potencia pico), y con fatiga alta la potenciación post-activación baja.",
+      "86,5% vs 94,6%, −6,7% de potencia pico), y con fatiga alta la potenciación post-activación baja. " +
+      "⚠️ Contradice de frente al defecto de hoy, y esa contradicción NO la resuelve el código.",
     mas_activacion:
-      "SUYA: menos volumen y MÁS activación — si el día es corto, el tiempo se gasta en lo que prepara el " +
-      "principal y lo prescindible es el rodaje largo. NO está medido en su histórico (sus calentamientos " +
-      "no traen ni fase ni fatiga): es criterio suyo, y como tal se trata.",
+      "SUYA TAMBIÉN, pero ANTERIOR: menos volumen y MÁS activación — si el día es corto, el tiempo se gasta " +
+      "en lo que prepara el principal y lo prescindible es el rodaje largo. NO está medido en su histórico " +
+      "(sus calentamientos no traen ni fase ni fatiga): es criterio suyo, y como tal se trata.",
   },
-  /** Lo que NO está en disputa: la larga. Ahí las dos posturas coinciden. */
+  /** Qué cambió respecto a la versión anterior de esta misma pregunta. */
+  cambio: CAMBIO_DEL_2026_08_19,
+  /** Lo que YA NO está en disputa, después de su corrección. */
   loQueNoEstaEnDisputa:
-    "La variante LARGA crece SOLO en rodaje suave y la activación NO escala con el tamaño. Eso no es una " +
-    "postura: es lo que mide Tomaras 2011 (el daño viene de los sprints, no de los metros aeróbicos) y es " +
-    `lo que ya ejecuta \`topeDeActivacion\` (${Math.round(FRACCION_MAXIMA_DE_ACTIVACION * 100)}% del objetivo ` +
-    "POR DEFECTO del peldaño, no del tamaño de la variante).",
+    "NINGUNA de las tres variantes puede perder una parte de la pieza: si su calentamiento trae rodaje, " +
+    "técnica, activación y volumen, las tres los traen los cuatro, y lo que cambia es CUÁNTO hay de cada uno " +
+    "(su corrección del 2026-08-19). Y nada de lo que salga puede ser material que él no escribiera. " +
+    "Aparte de eso sigue en pie que la LARGA crece solo en rodaje suave y la activación no escala con el " +
+    `tamaño — lo mide Tomaras 2011 y lo ejecuta \`topeDeActivacion\` (${Math.round(FRACCION_MAXIMA_DE_ACTIVACION * 100)}% ` +
+    "del objetivo POR DEFECTO del peldaño, no del tamaño de la variante).",
 } as const;
+
+/* ========================================================================== */
+/* LAS CUATRO COSAS QUE SE MANTIENEN — y por qué se miden por SERIES           */
+/* ========================================================================== */
+
+/**
+ * Las cuatro que él nombró, literales: *«que las cosas se mantengan:
+ * calentamiento, técnica, activación, volumen»* (2026-08-19).
+ *
+ * ── ⚠️ POR QUÉ ESTO NO SE MIDE POR PAPELES, Y SÍ POR SERIES ─────────────────
+ * De las cuatro, la lectura del agente solo sabe nombrar TRES: sus papeles son
+ * `entrada` · `tecnica` · `aproximacion` · `activacion` · `sin_declarar`
+ * (`PAPELES_TRAMO`). **«Volumen» no es uno de ellos** — en su escalera de los
+ * sábados, el `4x200/15" 50Z2-150Z1` que él llama volumen y el `8x50/10"` que
+ * llama rodaje caen los DOS en `entrada`, porque los dos son Z1-Z2. Separarlos
+ * pediría un umbral de metros por repetición que nadie ha medido, y fabricar ese
+ * umbral sería fabricar doctrina suya.
+ *
+ * Así que la garantía se mide un escalón MÁS ABAJO y sale más fuerte:
+ * **ninguna de sus SERIES desaparece**. Cada una de sus series lleva dentro una
+ * o varias de las cuatro cosas; si sobreviven todas las series, sobreviven las
+ * cuatro cosas — se sepan nombrar o no. Y al revés no vale: se puede conservar
+ * «un tramo de activación» y haber borrado la mitad de la pieza.
+ */
+export const LAS_CUATRO_COSAS = ["rodaje", "tecnica", "activacion", "volumen"] as const;
+export type CosaDelCalentamiento = (typeof LAS_CUATRO_COSAS)[number];
+
+/**
+ * Qué cosa suya nombra cada papel de la lectura. `null` = la lectura no lo sabe
+ * decir, y entonces no se adivina.
+ *
+ * ⚠️ `aproximacion` NO significa lo mismo dentro y fuera del agua, y confundirlo
+ * pone etiquetas falsas delante del entrenador:
+ *   · EN NATACIÓN es la subida de trabajo previa al principal y **no cuenta como
+ *     activación para la doctrina** (`esSerieDeActivacion` pide papel
+ *     `activacion` o zona ≥ Z3). Su `4x200/15" 50Z2-150Z1` cae ahí y llamarlo
+ *     «activación» sería mentir: es Z2. Se devuelve `null` — la lectura no dice
+ *     cuál de las cuatro es.
+ *   · FUERA DEL AGUA sí: `PAPELES_TRAMO_BIKE_RUN` documenta que `aproximacion` es
+ *     el nombre que él usa para lo que `warmup-checks` llama activación, y las
+ *     dos se traducen igual.
+ *
+ * `volumen` no aparece en la tabla A PROPÓSITO: ver la nota de arriba. Que una
+ * serie salga como `rodaje` NO significa que no sea su volumen; significa que la
+ * lectura no distingue las dos.
+ */
+export function cosaDelPapel(
+  papel: string | null | undefined,
+  disciplineCode: DisciplinaCalentamiento,
+): CosaDelCalentamiento | null {
+  switch (papel) {
+    case "entrada":
+      return "rodaje";
+    case "tecnica":
+      return "tecnica";
+    case "activacion":
+      return "activacion";
+    case "aproximacion":
+      return disciplineCode === "natacion" ? null : "activacion";
+    default:
+      return null;
+  }
+}
+
+/**
+ * CUÁNTO puede moverse el peso de una parte dentro de la pieza, en PUNTOS
+ * PORCENTUALES de cuota, antes de que se considere que el reparto se ha roto.
+ *
+ * ⚠️ NO ESTÁ MEDIDO en su histórico: es una tolerancia de juicio, no doctrina
+ * suya. Él dijo *«que las cosas se mantengan»* y *«no es proporcional»*, que es
+ * una dirección, no un número. Se elige 10 pp porque con eso:
+ *   · un recorte bien hecho NO salta — en su escalera, bajar `8x50`→`4x50`,
+ *     `4x100`→`2x100`, `4x200`→`2x200` y `2x400`→`1x400` deja las cuatro cuotas
+ *     exactamente donde estaban (16,7 / 16,7 / 33,3 / 33,3 %);
+ *   · y los dos defectos que él señaló SÍ saltan — una parte borrada pierde toda
+ *     su cuota (−16,7 pp en la más pequeña de su escalera) y el `2x400` que se
+ *     quedaba solo pasaba del 33% al 67% (+33 pp).
+ *
+ * Es un PARÁMETRO, no una constante de la física: cambiarlo es una línea y la
+ * calibración es suya.
+ */
+export const TOLERANCIA_DE_CUOTA_PP = 10;
+
+/** Una serie suya y qué ha sido de ella en la variante. */
+export interface ParteDeLaPieza {
+  /** Su serie, LITERAL. */
+  texto: string;
+  /** El papel que le puso la lectura (`entrada`, `tecnica`…). `null` = no consta. */
+  papel: string | null;
+  /** Qué cosa suya nombra ese papel. `null` = la lectura no lo sabe decir. */
+  cosa: CosaDelCalentamiento | null;
+  /** Lo que medía en su pieza (m o s). `null` = no medible. */
+  cantidadAntes: number | null;
+  /** Lo que miden TODOS sus descendientes juntos. `null` = no medible; 0 = se fue. */
+  cantidadDespues: number | null;
+  /** Cuántos tramos de la variante descienden de ella. **0 = HA DESAPARECIDO.** */
+  descendientes: number;
+  /** Su peso dentro de la pieza, antes y después, en %. `null` = no medible. */
+  cuotaAntes: number | null;
+  cuotaDespues: number | null;
+  /** Cuánto se ha movido ese peso, en puntos porcentuales. `null` = no medible. */
+  desvioPp: number | null;
+}
+
+export interface JuicioDePartes {
+  /**
+   * `true` = ninguna parte se ha perdido, nada se ha inventado y el reparto se
+   * mantiene. `false` = algo de eso ha fallado. `null` = no se ha podido medir,
+   * que **no es aprobar**.
+   */
+  cumple: boolean | null;
+  partes: ParteDeLaPieza[];
+  /** Series suyas que la variante ha PERDIDO. Si hay una, la variante es inválida. */
+  desaparecidas: string[];
+  /** Tramos de la variante que no descienden de ninguna serie suya. */
+  inventados: string[];
+  /**
+   * Los inventados que NO tienen permiso declarado. Es la lista que invalida.
+   *
+   * Se separa de `inventados` porque la regla dura de activación SÍ autoriza
+   * material nuevo (si su pieza no la traía y la zona del principal la exige),
+   * y ese caso hay que enseñarlo sin tratarlo como una invención.
+   */
+  inventadosSinPermiso: string[];
+  /** Partes cuyo peso se ha movido más de `TOLERANCIA_DE_CUOTA_PP`. */
+  desproporcionadas: string[];
+  /** Lo que se le enseña al entrenador, en una frase. */
+  detalle: string;
+}
+
+/**
+ * Clave de comparación entre un tramo de la variante y una serie suya.
+ *
+ * Deliberadamente LOCAL y de seis líneas: la gemela que usan los dos motores de
+ * IA (`normalizarParaComparar`) vive en un módulo que arrastra el SDK del
+ * modelo, y este fichero es doctrina pura. Hacen lo mismo sobre lo único que
+ * importa aquí —comillas tipográficas, `×`, espacios raros— y hay un test que
+ * lo fija: si alguien las separa, salta.
+ */
+function claveDeTramo(s: string): string {
+  return s
+    .replace(/[’‘′´`]/g, "'")
+    .replace(/[”“″]/g, '"')
+    .replace(/[×✕]/g, "x")
+    .replace(/ /g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Empareja cada tramo de la variante con la serie suya de la que sale.
+ *
+ * Se emparejan por `procedeDe` primero y por TEXTO IDÉNTICO después, y **una
+ * serie puede tener varios descendientes** (partirla en dos es legítimo). Eso lo
+ * distingue del diff de pantalla, que consume cada original una sola vez: allí
+ * el segundo hijo saldría como «añadido» y aquí eso sería acusar de inventar a
+ * quien no inventó nada.
+ */
+export function emparejarPartes(
+  antes: readonly { texto: string; papel?: string | null; cantidad: number | null }[],
+  despues: readonly { texto: string; procedeDe?: string | null; cantidad: number | null }[],
+  disciplineCode: DisciplinaCalentamiento = "natacion",
+): { partes: Omit<ParteDeLaPieza, "cuotaAntes" | "cuotaDespues" | "desvioPp">[]; inventados: string[] } {
+  const claves = antes.map((a) => claveDeTramo(a.texto));
+  const acumulado: Array<{ n: number; cantidad: number | null }> = antes.map(() => ({
+    n: 0,
+    cantidad: null,
+  }));
+  const inventados: string[] = [];
+
+  for (const d of despues) {
+    let i = d.procedeDe ? claves.indexOf(claveDeTramo(d.procedeDe)) : -1;
+    if (i < 0) i = claves.indexOf(claveDeTramo(d.texto));
+    if (i < 0) {
+      inventados.push(d.texto);
+      continue;
+    }
+    acumulado[i].n += 1;
+    // `null` + número = número: un descendiente sin medir no puede anular a sus
+    // hermanos medidos, pero tampoco vale 0 si es el único (se queda en `null`).
+    if (d.cantidad != null) acumulado[i].cantidad = (acumulado[i].cantidad ?? 0) + d.cantidad;
+  }
+
+  return {
+    partes: antes.map((a, i) => {
+      const papel = a.papel ?? null;
+      return {
+        texto: a.texto,
+        papel,
+        cosa: cosaDelPapel(papel, disciplineCode),
+        cantidadAntes: a.cantidad,
+        // Sin descendientes la parte NO vale `null` (no medible): vale 0, que es
+        // el dato — ha desaparecido.
+        cantidadDespues: acumulado[i].n === 0 ? 0 : acumulado[i].cantidad,
+        descendientes: acumulado[i].n,
+      };
+    }),
+    inventados,
+  };
+}
+
+/**
+ * ¿SE MANTIENEN LAS COSAS? La comprobación que sustituye a «la activación queda
+ * intacta en metros».
+ *
+ * Tres preguntas, y las tres pueden salir en rojo sobre entradas reales:
+ *   1. **¿Ha desaparecido alguna parte suya?** Si sí, la variante es INVÁLIDA —
+ *      es el defecto exacto que él señaló: la corta de su escalera perdía la
+ *      técnica de `4x100` y el volumen de `4x200`.
+ *   2. **¿Hay material inventado?** Un tramo que no desciende de ninguna serie
+ *      suya. También lo señaló: el agente añadió un `4x200Z1` que no existía.
+ *   3. **¿Se mantiene el reparto?** El peso de cada parte dentro de la pieza,
+ *      con la tolerancia declarada arriba.
+ *
+ * ── LAS DOS EXENCIONES, Y POR QUÉ NINGUNA ES UNA PUERTA TRASERA ─────────────
+ * Las dos se DECLARAN en el detalle (una exención muda es una trampa) y las dos
+ * salen de una colisión real entre reglas suyas, no de conveniencia:
+ *
+ *   · `exentasDeCuota` — en la variante LARGA la parte intensa no puede crecer
+ *     (Tomaras 2011, y es decisión suya que esta corrección NO revisa), así que
+ *     su cuota BAJA por fuerza cuando el resto crece. Sigue sujeta a la
+ *     pregunta 1: no crecer no es desaparecer.
+ *   · `exentasDeSupervivencia` — solo la usa la política `quitar_activacion`,
+ *     que ES la postura de la literatura y por definición borra la activación.
+ *     Se deja entera a propósito: si se la redefiniera como «encoger mucho», la
+ *     alternativa a su regla dejaría de existir y el código habría zanjado por
+ *     él una contradicción que él ha pedido mantener abierta.
+ *
+ * Lo exento sale del REPARTO entero (de la base y del juicio): si una parte se
+ * congela o se va, las cuotas de las demás se mueven sin que nadie las haya
+ * tocado, y juzgarlas contra la pieza original sería medir con una regla que ha
+ * cambiado de longitud. Se juzga el reparto **entre las que sí estaban sujetas**.
+ */
+export function comprobarPartesDeLaPieza(args: {
+  antes: readonly { texto: string; papel?: string | null; cantidad: number | null }[];
+  despues: readonly { texto: string; procedeDe?: string | null; cantidad: number | null }[];
+  unidad: "m" | "s";
+  /** Para nombrar cada parte en SUS palabras (`aproximacion` no significa lo mismo dentro y fuera del agua). */
+  disciplineCode?: DisciplinaCalentamiento;
+  /** Series exentas SOLO del juicio de reparto. Siguen obligadas a sobrevivir. */
+  exentasDeCuota?: readonly string[];
+  /** Series a las que se PERMITE desaparecer. Solo `quitar_activacion`. */
+  exentasDeSupervivencia?: readonly string[];
+  /** Por qué están exentas. Se dice siempre que haya alguna. */
+  motivoDeLaExencion?: string | null;
+  /**
+   * Permiso declarado para material nuevo. Lo usa la regla dura de activación:
+   * si su pieza no traía y la zona del principal la EXIGE, añadirla repara algo
+   * que ya venía roto y no cuenta como invención.
+   */
+  inventadoPermitido?: string | null;
+  toleranciaPp?: number;
+}): JuicioDePartes {
+  const tolerancia = args.toleranciaPp ?? TOLERANCIA_DE_CUOTA_PP;
+  const u = args.unidad;
+  const { partes: crudas, inventados } = emparejarPartes(
+    args.antes,
+    args.despues,
+    args.disciplineCode ?? "natacion",
+  );
+
+  const sinCuota = new Set((args.exentasDeCuota ?? []).map(claveDeTramo));
+  const puedenIrse = new Set((args.exentasDeSupervivencia ?? []).map(claveDeTramo));
+  /** Lo que SÍ entra en el reparto: ni congelado ni con permiso para irse. */
+  const enElReparto = (t: string) => !sinCuota.has(claveDeTramo(t)) && !puedenIrse.has(claveDeTramo(t));
+
+  // Un `null` en cualquier parte anula el total: sin ella no hay cuotas que
+  // repartir, y poner 0 en su sitio daría un reparto falso con pinta de bueno.
+  const suma = (xs: readonly (number | null)[]): number | null =>
+    xs.some((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0);
+  const base = crudas.filter((p) => enElReparto(p.texto));
+  const totalAntes = suma(base.map((p) => p.cantidadAntes));
+  const totalDespues = suma(base.map((p) => p.cantidadDespues));
+
+  const desaparecidas: string[] = [];
+  const desaparecidasPermitidas: string[] = [];
+  const desproporcionadas: string[] = [];
+
+  const partes: ParteDeLaPieza[] = crudas.map((p) => {
+    if (p.descendientes === 0) {
+      if (puedenIrse.has(claveDeTramo(p.texto))) desaparecidasPermitidas.push(p.texto);
+      else desaparecidas.push(p.texto);
+    }
+    const juzgada = enElReparto(p.texto);
+    const cuotaAntes =
+      juzgada && totalAntes != null && totalAntes > 0 && p.cantidadAntes != null
+        ? (p.cantidadAntes / totalAntes) * 100
+        : null;
+    const cuotaDespues =
+      juzgada && totalDespues != null && totalDespues > 0 && p.cantidadDespues != null
+        ? (p.cantidadDespues / totalDespues) * 100
+        : null;
+    const desvioPp =
+      cuotaAntes != null && cuotaDespues != null
+        ? Math.round((cuotaDespues - cuotaAntes) * 10) / 10
+        : null;
+    if (desvioPp != null && Math.abs(desvioPp) > tolerancia && p.descendientes > 0) {
+      desproporcionadas.push(p.texto);
+    }
+    return {
+      ...p,
+      cuotaAntes: cuotaAntes != null ? Math.round(cuotaAntes * 10) / 10 : null,
+      cuotaDespues: cuotaDespues != null ? Math.round(cuotaDespues * 10) / 10 : null,
+      desvioPp,
+    };
+  });
+
+  const inventadosReales = args.inventadoPermitido ? [] : inventados;
+
+  // ── EL VEREDICTO ─────────────────────────────────────────────────────────
+  // Perder una parte o inventar material son fallos DUROS y no dependen de que
+  // se hayan podido medir los metros. El reparto sí: sin números no se juzga, y
+  // entonces el veredicto entero es `null` — no medible NO es aprobado.
+  const lista = (xs: readonly string[]) => xs.map((t) => `«${t}»`).join(", ");
+  const frases: string[] = [];
+  if (desaparecidas.length > 0) {
+    frases.push(
+      `✖ Han DESAPARECIDO ${desaparecidas.length} parte(s) de tu pieza: ${lista(desaparecidas)}. ` +
+        "La variante es INVÁLIDA: las tres tienen que traer de todo, y lo que cambia es cuánto.",
+    );
+  } else {
+    frases.push(`✔ Las ${partes.length} partes de tu pieza siguen ahí.`);
+  }
+  if (desaparecidasPermitidas.length > 0) {
+    frases.push(
+      `${lista(desaparecidasPermitidas)} ha(n) desaparecido y la política elegida lo PIDE — no es un fallo aquí, ` +
+        "pero sí es lo que su regla del 2026-08-19 prohíbe: elegir esta política es elegir contra ella.",
+    );
+  }
+  if (inventados.length > 0) {
+    frases.push(
+      args.inventadoPermitido
+        ? `${inventados.length} tramo(s) no salen de ninguna serie tuya (${lista(inventados)}), y está PERMITIDO: ${args.inventadoPermitido}`
+        : `✖ ${inventados.length} tramo(s) INVENTADO(s), que no salen de ninguna serie tuya: ${lista(inventados)}.`,
+    );
+  }
+  if (base.length === 0) {
+    frases.push("No queda ninguna parte sujeta al reparto, así que no hay reparto que juzgar.");
+  } else if (totalAntes == null || totalDespues == null) {
+    frases.push(
+      `El reparto no se ha podido juzgar: falta la medida de alguna parte (en ${u}), y sin ella no se inventa una cuota.`,
+    );
+  } else if (desproporcionadas.length > 0) {
+    frases.push(
+      `✖ El reparto se ha roto en ${desproporcionadas.length} parte(s) (más de ${tolerancia} pp de cuota): ` +
+        partes
+          .filter((p) => desproporcionadas.includes(p.texto))
+          .map((p) => `«${p.texto}» ${p.cuotaAntes}% → ${p.cuotaDespues}%`)
+          .join(" · ") +
+        ".",
+    );
+  } else {
+    frases.push(
+      `✔ El reparto se mantiene (nadie se mueve más de ${tolerancia} pp): ` +
+        partes
+          .filter((p) => p.cuotaAntes != null)
+          .map((p) => `${p.cuotaAntes}%→${p.cuotaDespues ?? "?"}%`)
+          .join(" · ") +
+        ".",
+    );
+  }
+  if ((sinCuota.size > 0 || puedenIrse.size > 0) && args.motivoDeLaExencion) {
+    frases.push(`Fuera del juicio de reparto a propósito: ${args.motivoDeLaExencion}`);
+  }
+
+  const repartoMedible = base.length === 0 || (totalAntes != null && totalDespues != null);
+  const cumple =
+    desaparecidas.length > 0 || inventadosReales.length > 0
+      ? false
+      : !repartoMedible
+        ? null
+        : desproporcionadas.length === 0;
+
+  return {
+    cumple,
+    partes,
+    desaparecidas,
+    inventados,
+    inventadosSinPermiso: inventadosReales,
+    desproporcionadas,
+    detalle: frases.join(" "),
+  };
+}
+
+/**
+ * QUÉ QUEDA FUERA DEL JUICIO DE PARTES EN CADA VARIANTE, y por qué.
+ *
+ * Escrito UNA vez para las tres disciplinas: lo único que cambia entre ellas es
+ * la palabra (activación / aproximación) y QUIÉN calcula la lista de tramos
+ * intensos, que es cosa de cada motor porque cada uno tiene su detector.
+ *
+ * Se separa de `comprobarPartesDeLaPieza` a propósito: allí vive la MEDIDA y
+ * aquí la DOCTRINA de a quién se le perdona qué. Un juez que decidiera él mismo
+ * sus propias excepciones no sería un juez.
+ */
+export function exencionesDeLaVariante(
+  v: ContextoDeVariante,
+  textosIntensos: readonly string[],
+  disciplineCode: DisciplinaCalentamiento,
+  activacionObligatoria: boolean | null,
+): {
+  exentasDeCuota: readonly string[];
+  exentasDeSupervivencia: readonly string[];
+  motivoDeLaExencion: string | null;
+  inventadoPermitido: string | null;
+} {
+  const intensoMin = disciplineCode === "natacion" ? "activación" : "aproximación";
+  const vacio = {
+    exentasDeCuota: [] as readonly string[],
+    exentasDeSupervivencia: [] as readonly string[],
+    motivoDeLaExencion: null as string | null,
+  };
+
+  // La regla dura por encima de la política: si su pieza no traía parte intensa
+  // y la zona del principal la EXIGE, añadirla no es inventar — repara algo que
+  // ya venía roto. Es el mismo orden de precedencia que ya usa
+  // `reglaDeLaParteIntensa`, cazado en vivo el 2026-08-19.
+  const inventadoPermitido =
+    activacionObligatoria === true && textosIntensos.length === 0
+      ? `tu pieza no traía ${intensoMin} y la zona del principal la EXIGE (regla innegociable): añadirla repara algo que ya venía roto, no es material inventado. Se te avisa aparte porque es carga que tu original no tenía.`
+      : null;
+
+  if (textosIntensos.length === 0) return { ...vacio, inventadoPermitido };
+
+  // EL PRINCIPIO, en una frase: **la parte que otra regla CONGELA o EXPULSA sale
+  // del reparto**. Si no, se la castigaría por obedecer — su cuota se mueve sola
+  // en cuanto el resto cambia de tamaño, sin que nadie la haya tocado. Sale del
+  // reparto, nunca de la obligación de existir (salvo `quitar_activacion`, que
+  // es la única regla que de verdad la expulsa).
+  if (v.tamano === "larga") {
+    return {
+      exentasDeCuota: textosIntensos,
+      exentasDeSupervivencia: [],
+      motivoDeLaExencion:
+        `la ${intensoMin} de la variante LARGA no puede crecer (Tomaras 2011, y es decisión suya que esta ` +
+        "corrección no revisa), así que su cuota BAJA por fuerza cuando el resto crece. Queda fuera del reparto, " +
+        "pero sigue obligada a estar: no crecer no es desaparecer.",
+      inventadoPermitido,
+    };
+  }
+
+  if (v.tamano === "media") {
+    return {
+      exentasDeCuota: textosIntensos,
+      exentasDeSupervivencia: [],
+      motivoDeLaExencion:
+        `la MEDIA es la REFERENCIA del bloque y su ${intensoMin} no se mueve (decisión suya del 2026-08-19, que ` +
+        "esta corrección no revisa: es contra ella contra la que se lee la fatiga de una semana a otra). Si el " +
+        "tamaño la obliga a moverse, su cuota cambia sola, así que se juzga el reparto de las demás entre ellas. " +
+        "Sigue obligada a estar.",
+      inventadoPermitido,
+    };
+  }
+
+  if (v.tamano === "corta" && v.politicaDeRecorte === "quitar_activacion") {
+    return {
+      exentasDeCuota: textosIntensos,
+      exentasDeSupervivencia: textosIntensos,
+      motivoDeLaExencion:
+        `la política «quitar_activacion» ES la postura de la literatura y por definición borra la ${intensoMin}. ` +
+        "Se deja entera a propósito: redefinirla como «encoger mucho» borraría la alternativa a su regla del " +
+        "2026-08-19, y esa contradicción la decide él, no el código.",
+      inventadoPermitido,
+    };
+  }
+
+  if (v.tamano === "corta" && v.politicaDeRecorte === "mas_activacion") {
+    return {
+      exentasDeCuota: textosIntensos,
+      exentasDeSupervivencia: [],
+      motivoDeLaExencion:
+        `la política «mas_activacion» pide justamente que la ${intensoMin} PESE MÁS dentro de una pieza más ` +
+        "corta, así que juzgar su cuota contra la pieza original sería castigarla por obedecer. Sigue obligada a " +
+        "estar, y el resto de partes se siguen juzgando entre ellas.",
+      inventadoPermitido,
+    };
+  }
+
+  return { ...vacio, inventadoPermitido };
+}
 
 /**
  * Lo que el agente necesita saber de una variante para poder CONSTRUIRLA.
@@ -844,12 +1412,42 @@ export function briefDeVariante(
   const primeraSerie = enAgua
     ? "Conserva SIEMPRE la primera serie (el soltar: no falta en ninguno de sus 82 calentamientos)."
     : "Conserva SIEMPRE la entrada: sus calentamientos de bici y carrera empiezan todos rodando suave.";
+
+  // ── LA REGLA QUE MANDA SOBRE LAS TRES (su corrección del 2026-08-19) ──────
+  // Va la PRIMERA en el prompt y se repite en cada tamaño a propósito: los dos
+  // defectos que él señaló —quitar bloques enteros e inventar series— son las
+  // dos formas de romperla, y las dos las cometió el agente con la versión
+  // anterior de este brief, que le decía literalmente «QUITA una serie entera».
+  const nadaDesaparece =
+    "**NI QUITAS NI AÑADES SERIES. Devuelve EXACTAMENTE las mismas que hay en su pieza, una por una y en su " +
+    "orden.** Su corrección, literal: «tendría que tener de todo, pero menos estímulo a veces, y que las cosas " +
+    "se mantengan». " +
+    (enAgua
+      ? "Si su pieza tiene rodaje, técnica, activación y volumen, la variante los tiene los CUATRO. "
+      : "Si su pieza tiene entrada y aproximación, la variante tiene las dos. Fuera del agua sus piezas son de " +
+        "1,5 tramos de media y casi ninguna trae técnica: NO la inventes. ") +
+    "Lo que cambia es CUÁNTO hay de cada parte, nunca SI está. Y si a su pieza le falta alguna, NO la añadas: " +
+    "se dice que su pieza de partida no la trae.";
+  const ceroInventado =
+    "**CERO MATERIAL NUEVO.** Cada tramo que devuelvas tiene que salir de uno suyo, y su `procedeDe` tiene que " +
+    "apuntar al texto original del que sale. Nada de series que él no escribió: si hay que crecer, se crece " +
+    "repitiendo o alargando lo que YA está escrito.";
+  const dentroDeCadaSerie = enAgua
+    ? "El cambio va DENTRO de cada serie: repeticiones y pausa. Su mecánica, medida en vivo: `2x400/10\"` pasa a " +
+      "`1x400/15\"` y `8x100/10\"` a `4x100/15\"`. Nunca dividas la notación por un factor ni la desfigures."
+    : "El cambio va DENTRO de cada tramo: duración y repeticiones. `20'Z1` pasa a `14'Z1`, `6x40\"` a `4x40\"` con " +
+      "el descanso más abierto. Nunca borres un tramo ni infles la notación: sus piezas son de 1,5 tramos de media.";
+  const enProporcion =
+    "Reparte el cambio entre TODAS las series, más o menos en proporción a lo que pesaba cada una — él dijo " +
+    "«no es proporcional» sobre lo anterior, y eso es lo que hay que arreglar. Se comprueba después: ninguna " +
+    `parte puede moverse más de ${TOLERANCIA_DE_CUOTA_PP} puntos de su cuota dentro de la pieza.`;
+
   const mecanicaCrecer = enAgua
-    ? "AÑADE series enteras de rodaje o sube repeticiones de las suaves — su regla literal es «un calentamiento grande se hace añadiendo series». Nunca alargues cada serie hasta desfigurarla."
-    : "Alarga la ENTRADA (que es el tramo largo) o añade un tramo de rodaje. Nunca infles la notación: sus piezas son 1,5 tramos de media.";
+    ? `SUBE repeticiones de las series que ya están o alarga sus distancias — \`2x400\` pasa a \`3x400\`, \`8x50\` a \`12x50\`. ${dentroDeCadaSerie}`
+    : `ALARGA los tramos que ya están o sube repeticiones — \`20'Z1\` pasa a \`28'Z1\`. ${dentroDeCadaSerie}`;
   const mecanicaEncoger = enAgua
-    ? `QUITA una serie entera o baja repeticiones y abre la pausa — así es como lo hace él: \`2x400\` pasa a \`1x400\` y \`/10"\` a \`/15"\`. Nunca dividas cada serie por un factor.`
-    : "Acorta la ENTRADA o baja repeticiones de la aproximación, abriendo el descanso. Nunca encojas la notación hasta que no se reconozca.";
+    ? `BAJA repeticiones y abre la pausa en CADA serie — \`2x400/10"\` pasa a \`1x400/15"\`, \`4x200\` a \`2x200\`. ${dentroDeCadaSerie}`
+    : `ACORTA cada tramo y baja repeticiones abriendo el descanso. ${dentroDeCadaSerie}`;
   const delta = totalActual != null ? Math.abs(ctx.objetivo - totalActual) : null;
   const desde =
     totalActual != null
@@ -866,7 +1464,9 @@ export function briefDeVariante(
     case "larga":
       return [
         `CONSTRUYE LA VARIANTE LARGA de este calentamiento. ${desde}`,
-        `**CRECE SOLO EN RODAJE SUAVE.** Todo lo que sumes va en Z1-Z2. La ${intenso} NO CRECE con el tamaño: se queda exactamente como está.`,
+        nadaDesaparece,
+        ceroInventado,
+        `**CRECE SOLO EN RODAJE SUAVE.** Todo lo que sumes va en Z1-Z2. La ${intenso} NO CRECE con el tamaño: se queda exactamente como está — pero SIGUE ESTANDO, que no crecer no es desaparecer.`,
         tope,
         `Para crecer: ${mecanicaCrecer}`,
         "Por qué: lo que fatiga es la INTENSIDAD, no los minutos aeróbicos (Tomaras & MacIntosh 2011 — la diferencia entre los dos protocolos eran 4 sprints contra 1, no los minutos de rodar suave). Un calentamiento más largo con más trabajo duro dentro es peor calentamiento, no más.",
@@ -876,12 +1476,14 @@ export function briefDeVariante(
     case "corta": {
       const politica =
         ctx.politicaDeRecorte === "quitar_activacion"
-          ? `**QUITA LA ${intenso} PRIMERO.** Esta corta se pide por fatiga: con fatiga alta la potenciación baja y el trabajo intenso solo suma cansancio. Fuera la ${intensoMin}; el rodaje que prepara se conserva.`
+          ? `**ENCOGE LA ${intenso} MÁS QUE EL RESTO.** Esta corta se pide por fatiga: con fatiga alta la potenciación baja y el trabajo intenso solo suma cansancio, así que es de donde más se quita. Aun así NO la borres — déjala en su mínima expresión (una repetición, la pausa abierta), pero que siga estando.`
           : ctx.politicaDeRecorte === "mas_activacion"
-            ? `**QUITA RODAJE Y MANTÉN O SUBE LA ${intenso}.** Con poco tiempo, lo que se conserva es lo que de verdad prepara el principal; lo prescindible es el rodaje largo. ${tope}`
-            : `**QUITA DEL RODAJE Y NO TOQUES LA ${intenso}.** Ni la quites ni la subas: la parte intensa de la corta es idéntica a la de la media. ${tope}`;
+            ? `**ENCOGE MÁS EL RODAJE QUE LA ${intenso}.** Con poco tiempo, lo que más se conserva es lo que de verdad prepara el principal. Ninguna de las dos desaparece. ${tope}`
+            : `**TODO ENCOGE, LA ${intenso} TAMBIÉN — PERO NADA DESAPARECE.** Su corrección del 2026-08-19: «menos estímulo a veces». Menos estímulo es bajar las repeticiones de lo intenso, abrir la pausa o suavizar el progresivo; NO es borrar la ${intensoMin}. ${enProporcion} ${tope}`;
       return [
         `CONSTRUYE LA VARIANTE CORTA de este calentamiento. ${desde}`,
+        nadaDesaparece,
+        ceroInventado,
         politica,
         `Para encoger: ${mecanicaEncoger}`,
         primeraSerie,
@@ -892,7 +1494,9 @@ export function briefDeVariante(
       return [
         `CONSTRUYE LA VARIANTE MEDIA — que es LA REFERENCIA de este bloque, no una más de las tres. ${desde}`,
         "TÓCALA LO MÍNIMO. Si la pieza ya está en el tamaño, devuélvela TAL CUAL, tramo a tramo, todos marcados «conservado»: no es pereza, es el punto. La referencia tiene que ser ESTABLE en el tiempo porque es contra ella contra la que se compara el pulso del calentamiento de una semana a otra; reescribirla «para mejorarla» destruye la comparación.",
-        `Si de verdad hay que moverla: ${ctx.objetivo != null && totalActual != null && ctx.objetivo < totalActual ? mecanicaEncoger : mecanicaCrecer}`,
+        nadaDesaparece,
+        ceroInventado,
+        `Si de verdad hay que moverla: ${ctx.objetivo != null && totalActual != null && ctx.objetivo < totalActual ? mecanicaEncoger : mecanicaCrecer} ${enProporcion}`,
         tope,
         primeraSerie,
       ].join(" ");

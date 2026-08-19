@@ -323,11 +323,16 @@ function varianteMarkdown(r: ResultadoVariantesConAgente, v: VarianteConstruida)
   const l: string[] = [];
   l.push(
     `### ${v.etiqueta.toUpperCase()} — ${v.papel === "referencia" ? "**LA REFERENCIA**" : "excepción (se pide con motivo)"}` +
-      `${v.estado === "rechazada" ? " · ✖ RECHAZADA por doctrina dura" : ""}`,
+      `${v.estado === "rechazada" ? " · ✖ RECHAZADA por doctrina dura" : ""}` +
+      `${v.estado === "invalida" ? " · ✖ INVÁLIDA (le falta una parte o trae material inventado)" : ""}`,
   );
   l.push("");
   if (v.motivoRechazo) {
     l.push(`> ✖ **${v.motivoRechazo}**`);
+    l.push("");
+  }
+  if (v.porQueNo) {
+    l.push(`> ✖ **${v.porQueNo}**`);
     l.push("");
   }
   l.push("```");
@@ -349,6 +354,46 @@ function varianteMarkdown(r: ResultadoVariantesConAgente, v: VarianteConstruida)
     `**¿Se ha hecho lo que se pidió?** ${v.cumplida === true ? "✔ SÍ" : v.cumplida === false ? "✖ NO" : "– no medible"} — ${esc(v.verificacion)}`,
   );
   l.push("");
+
+  // ── LAS PARTES: su corrección del 2026-08-19, con los números delante ─────
+  //
+  // Las DOS preguntas van separadas a propósito. Fundirlas daba una línea
+  // contradictoria («✖ NO — 4 de 4 partes vivas»): que sobrevivan todas y que el
+  // reparto se mantenga son cosas distintas, y solo la primera invalida.
+  if (v.partes) {
+    const p = v.partes;
+    const enteras = p.desaparecidas.length === 0 && p.inventadosSinPermiso.length === 0;
+    l.push(
+      `**¿Siguen ahí todas tus partes?** ${enteras ? "✔ SÍ" : "✖ NO"} — ` +
+        `${p.partes.length - p.desaparecidas.length} de ${p.partes.length} vivas` +
+        (p.inventadosSinPermiso.length > 0
+          ? ` · **${p.inventadosSinPermiso.length} tramo(s) INVENTADO(s)**`
+          : p.inventados.length > 0
+            ? ` · ${p.inventados.length} tramo(s) nuevo(s), pero con permiso declarado`
+            : " · nada inventado"),
+    );
+    l.push("");
+    l.push(
+      `**¿Se mantiene el reparto entre ellas?** ${
+        p.desproporcionadas.length === 0 ? "✔ SÍ" : "✖ NO"
+      } — tolerancia ±10 puntos de cuota` +
+        (p.desproporcionadas.length > 0
+          ? `; se sale ${p.desproporcionadas.map((t) => `\`${esc(t)}\``).join(", ")}`
+          : ""),
+    );
+    l.push("");
+    l.push("| Parte tuya | Qué es | Antes | Después | Cuota | ¿Sobrevive? |");
+    l.push("|---|---|---|---|---|---|");
+    for (const x of p.partes) {
+      l.push(
+        `| \`${esc(x.texto)}\` | ${x.cosa ?? "no consta"} | ${x.cantidadAntes ?? "—"} | ${x.cantidadDespues ?? "—"} | ` +
+          `${x.cuotaAntes != null ? `${x.cuotaAntes}% → ${x.cuotaDespues ?? "?"}%` : "fuera del reparto"} | ` +
+          `${x.descendientes === 0 ? "✖ **SE HA PERDIDO**" : `✔ (${x.descendientes})`} |`,
+      );
+    }
+    l.push("");
+  }
+
   l.push("**Diff por tramos** (medido comparando textos, no la etiqueta del modelo)");
   l.push("");
   l.push(`| | Antes | Después | ${u} |`);
@@ -428,12 +473,18 @@ function casoMarkdown(
 
   l.push("### Los tres destinos, y de dónde salen");
   l.push("");
-  l.push(`| Variante | Papel | Destino | Ha salido | Tramos literales | ¿Cumple? |`);
-  l.push("|---|---|---|---|---|---|");
+  l.push(`| Variante | Papel | Destino | Ha salido | Partes vivas | Tramos literales | ¿Cumple? |`);
+  l.push("|---|---|---|---|---|---|---|");
   for (const v of r.variantes) {
+    const vivas = v.partes
+      ? `${v.partes.partes.length - v.partes.desaparecidas.length}/${v.partes.partes.length}` +
+        (v.partes.inventadosSinPermiso.length > 0
+          ? ` +${v.partes.inventadosSinPermiso.length} inventado(s)`
+          : "")
+      : "—";
     l.push(
       `| ${v.etiqueta} | ${v.papel === "referencia" ? "**referencia**" : "excepción"} | ${unidadLarga(u, v.objetivo)} | ` +
-        `${unidadLarga(u, v.total)} | ${v.conservados}/${v.tramos} | ${
+        `${unidadLarga(u, v.total)} | ${vivas} | ${v.conservados}/${v.tramos} | ${
           v.cumplida === true ? "✔" : v.cumplida === false ? "✖" : "–"
         } |`,
     );
@@ -512,6 +563,8 @@ async function main() {
   let nVariantes = 0;
   let nCumplidas = 0;
   let nRechazadas = 0;
+  let nInvalidas = 0;
+  let nPartesPerdidas = 0;
   let nLlamadas = 0;
 
   for (const caso of casos) {
@@ -551,12 +604,19 @@ async function main() {
         nVariantes++;
         if (v.cumplida === true) nCumplidas++;
         if (v.estado === "rechazada") nRechazadas++;
+        if (v.estado === "invalida") nInvalidas++;
+        nPartesPerdidas += v.partes?.desaparecidas.length ?? 0;
+        const vivas = v.partes
+          ? `${v.partes.partes.length - v.partes.desaparecidas.length}/${v.partes.partes.length} partes`
+          : "partes ?";
         console.log(
           `   ${v.etiqueta.padEnd(6)} destino ${v.objetivo} → ${v.total ?? "?"} ${v.unidad} · ` +
-            `${v.conservados}/${v.tramos} literales · ` +
+            `${vivas} · ${v.conservados}/${v.tramos} literales · ` +
             `${v.cumplida === true ? "CUMPLIDA" : v.cumplida === false ? "NO cumplida" : "no medible"}` +
-            `${v.estado === "rechazada" ? " · RECHAZADA" : ""} · ${Math.round(v.latenciaMs / 1000)} s`,
+            `${v.estado === "rechazada" ? " · RECHAZADA" : ""}` +
+            `${v.estado === "invalida" ? " · INVÁLIDA" : ""} · ${Math.round(v.latenciaMs / 1000)} s`,
         );
+        if (v.porQueNo) console.log(`          ✖ ${v.porQueNo}`);
       }
       for (const a of r.avisos) console.log(`   ⚠ ${a}`);
     }
@@ -587,7 +647,22 @@ async function main() {
     "",
     "> **Modo propuesta: CERO escrituras en el catálogo.** Nada de esto está guardado; lo único escrito en BD es el registro de coste en `ai_usage`.",
     "",
-    `**${nVariantes} variantes construidas** · ${nCumplidas} con la instrucción cumplida · ${nRechazadas} rechazadas por doctrina dura`,
+    `**${nVariantes} variantes construidas** · ${nCumplidas} con la instrucción cumplida · ` +
+      `${nRechazadas} rechazadas por doctrina dura · **${nInvalidas} inválidas** · ` +
+      `**${nPartesPerdidas} partes de tus piezas perdidas**`,
+    "",
+    "## TU CORRECCIÓN, APLICADA",
+    "",
+    "> *«me gusta cómo va, pero el problema es que **inventa entrenos** y **no es proporcional**. Tendría que tener **de todo**, pero **menos estímulo a veces**, y que las cosas se mantengan: **calentamiento, técnica, activación, volumen**.»* — tú, 2026-08-19",
+    "",
+    "| Lo que hacía antes | Lo que hace ahora |",
+    "|---|---|",
+    "| La corta de tu escalera salía `8x50 + 2x400`: **perdía** la técnica de `4x100` y el volumen de `4x200` | **Ni quita ni añade series.** Las cuatro salen en las tres variantes; lo que cambia es cuánto hay de cada una |",
+    "| El agente llegó a añadir un `4x200Z1` que tú no escribiste | **Cero material nuevo.** Cada tramo tiene que proceder de uno tuyo, y se comprueba |",
+    "| La corta recortaba SOLO del rodaje y dejaba la activación intacta | **Todo encoge, la activación también** — bajando repeticiones y abriendo la pausa. Lo único prohibido es que desaparezca |",
+    "| Se verificaba que la activación quedara igual en metros | Se verifica que **ninguna parte se pierda**, que **no haya material inventado** y que **el reparto entre partes se mantenga** (±10 puntos de cuota) |",
+    "",
+    "Si una variante pierde una parte, sale marcada **INVÁLIDA** y se dice cuál se ha perdido. Y si tu pieza de partida NO trae alguna de las cuatro, se dice — no se inventa.",
     "",
     "## Qué es esto y en qué se diferencia de multiplicar",
     "",
@@ -595,24 +670,33 @@ async function main() {
     "",
     "| | La regla | De dónde sale |",
     "|---|---|---|",
-    "| **Larga** | crece SOLO en rodaje suave; la activación NO escala con el tamaño | Tomaras & MacIntosh 2011: los dos protocolos se diferenciaban en 4 sprints contra 1, no en los minutos de rodar suave (par evocado 86,5% vs 94,6%, −6,7% de potencia pico) |",
+    "| **Larga** | crece SOLO en rodaje suave; la activación NO escala con el tamaño (pero sigue estando) | Tomaras & MacIntosh 2011: los dos protocolos se diferenciaban en 4 sprints contra 1, no en los minutos de rodar suave (par evocado 86,5% vs 94,6%, −6,7% de potencia pico) |",
     "| **Media** | es LA REFERENCIA: se toca lo mínimo | tu decisión del 2026-08-19; es contra ella contra la que se compara el pulso del calentamiento de una semana a otra |",
-    "| **Corta** | **decisión tuya pendiente** — ver abajo | por defecto, la conservadora |",
-    "| Las tres | tu MECÁNICA: `2x400` pasa a `1x400` y `/10\"` a `/15\"`; crecer es AÑADIR series | tu regla literal, y lo que hizo el agente al escalar a N3 |",
+    "| **Corta** | todo encoge, la activación también, y nada desaparece | **tu corrección del 2026-08-19** |",
+    "| Las tres | tu MECÁNICA: `2x400/10\"` pasa a `1x400/15\"`, DENTRO de cada serie | tu regla literal, y lo que hizo el agente al escalar a N3 |",
     "",
-    "## ⚠️ LA DECISIÓN QUE NO HE TOMADO: de dónde recorta la CORTA",
+    "## ⚠️ LA DECISIÓN QUE NO HE TOMADO: cómo encoge la CORTA",
     "",
     `**${PREGUNTA_ABIERTA_DEL_RECORTE.pregunta}**`,
     "",
     "| Opción | Qué dice | Procedencia |",
     "|---|---|---|",
-    `| \`proporcional\`${politica === "proporcional" ? " ← **el aplicado aquí**" : ""} | quitar del rodaje, la activación intacta | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.proporcional)} |`,
+    `| \`proporcional\`${politica === "proporcional" ? " ← **el aplicado aquí**" : ""} | todo encoge, nada desaparece | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.proporcional)} |`,
     `| \`quitar_activacion\`${politica === "quitar_activacion" ? " ← **el aplicado aquí**" : ""} | fuera la activación | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.quitar_activacion)} |`,
     `| \`mas_activacion\`${politica === "mas_activacion" ? " ← **el aplicado aquí**" : ""} | menos rodaje y MÁS activación | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.mas_activacion)} |`,
     "",
+    "### Qué cambió el 2026-08-19, y qué sigue abierto",
+    "",
+    "| | |",
+    "|---|---|",
+    `| **Era** | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.queEra)} |`,
+    `| **Es** | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.queEsAhora)} |`,
+    `| **Por qué** | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.porQue)} |`,
+    `| **⚠️ Sigue abierto** | ${esc(PREGUNTA_ABIERTA_DEL_RECORTE.cambio.loQueSigueAbierto)} |`,
+    "",
     `> **Lo que NO está en disputa:** ${PREGUNTA_ABIERTA_DEL_RECORTE.loQueNoEstaEnDisputa}`,
     ">",
-    "> El defecto es el CONSERVADOR y se dice: elegirlo por ti sería fabricar doctrina tuya. Cambiarlo es una línea (`POLITICA_DE_RECORTE_POR_DEFECTO`).",
+    "> El defecto es **el tuyo** y se dice. `quitar_activacion` sigue entera —permite borrar la activación, que es lo que dice la literatura— justamente para no zanjar por ti una contradicción que es tuya. Cambiar el defecto es una línea (`POLITICA_DE_RECORTE_POR_DEFECTO`).",
     "",
     "## Los tamaños, MEDIDOS de tu histórico (no elegidos por el agente)",
     "",

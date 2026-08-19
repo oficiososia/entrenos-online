@@ -28,11 +28,24 @@
  * tamaño, con el contexto de variante correcto en cada una, y el resultado
  * puesto en una sola forma para las tres disciplinas.
  *
+ * ── SU CORRECCIÓN DEL 2026-08-19, QUE ES LA REGLA QUE MANDA AQUÍ ─────────────
+ * Tras leer las doce variantes de la primera tanda: *«me gusta cómo va, pero el
+ * problema es que **inventa entrenos** y **no es proporcional**. Tendría que
+ * tener **de todo**, pero **menos estímulo a veces**, y que las cosas se
+ * mantengan: **calentamiento, técnica, activación, volumen**.»*
+ *
+ * En consecuencia, una variante ya no vale solo por llegar al tamaño:
+ *   · si le FALTA una parte de su pieza → `estado: "invalida"`, y se dice cuál;
+ *   · si trae material que él no escribió → igual;
+ *   · si el reparto entre partes se ha deformado → igual.
+ * Lo mide `comprobarPartesDeLaPieza`, que vive del lado de la doctrina.
+ *
  * ── LO QUE **NO** DECIDE ─────────────────────────────────────────────────────
- * De dónde recorta la corta. Esa es `PREGUNTA_ABIERTA_DEL_RECORTE` y sigue
- * siendo suya: el defecto es el CONSERVADOR (`"proporcional"` — quitar del
- * rodaje sin tocar la activación) y viaja declarado en el resultado, con las dos
- * procedencias, para que se lea en pantalla en vez de esconderse.
+ * Cómo encoge la corta. Esa es `PREGUNTA_ABIERTA_DEL_RECORTE` y sigue siendo
+ * suya: el defecto es el SUYO (`"proporcional"` — todo encoge, la parte intensa
+ * también, y nada desaparece) y viaja declarado en el resultado, con las tres
+ * procedencias enfrentadas, para que se lea en pantalla en vez de esconderse.
+ * La contradicción con Tomaras 2011 sigue abierta a propósito.
  *
  * ── COSTE Y ESCRITURAS ───────────────────────────────────────────────────────
  * **CERO escrituras en el catálogo.** Lo único que se escribe es `ai_usage`, por
@@ -70,10 +83,14 @@ import {
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-doctrine";
 import {
+  cosaDelPapel,
+  LAS_CUATRO_COSAS,
   POLITICA_DE_RECORTE_POR_DEFECTO,
   PREGUNTA_ABIERTA_DEL_RECORTE,
   contextoDeVariante,
   variantesDeCalentamiento,
+  type CosaDelCalentamiento,
+  type JuicioDePartes,
   type PapelDeVariante,
   type PoliticaDeRecorte,
   type VarianteDeCalentamiento,
@@ -158,9 +175,14 @@ export interface VarianteConstruida {
   /**
    * `construida` = el agente la escribió y la doctrina dura la aceptó.
    * `rechazada`  = la escribió y rompe una regla INNEGOCIABLE (se enseña igual).
+   * `invalida`   = **le falta una parte de su pieza, o trae material inventado.**
+   *                Su corrección del 2026-08-19: una variante a la que le falta
+   *                la técnica no es «la misma más corta», es otra pieza. Se
+   *                enseña igual —con la parte perdida señalada— pero no se
+   *                puede servir como variante de ese bloque.
    * `no_construida` = no se llegó a pedir (y `porQueNo` dice por qué).
    */
-  estado: "construida" | "rechazada" | "no_construida";
+  estado: "construida" | "rechazada" | "invalida" | "no_construida";
   porQueNo: string | null;
   /** La pieza ENTERA en su notación. `null` si no se construyó. */
   texto: string | null;
@@ -175,6 +197,13 @@ export interface VarianteConstruida {
   /** ¿Se ha hecho lo pedido? Medido, no confiado. `null` = no medible. */
   cumplida: boolean | null;
   verificacion: string;
+  /**
+   * ¿Sobrevive cada parte de su pieza y se mantiene el reparto entre ellas?
+   * `null` = la instrucción no lo mide (no debería pasar aquí: esto siempre
+   * construye variantes). Es la comprobación que sustituyó a «la activación
+   * queda intacta en metros» tras su corrección del 2026-08-19.
+   */
+  partes: JuicioDePartes | null;
   /** Cuántos tramos han salido LITERALES de su pieza, sobre el total. */
   conservados: number;
   tramos: number;
@@ -337,6 +366,22 @@ export async function construirVariantesConAgente(
 
   const avisos = [...tres.avisos];
 
+  // ── QUÉ DE LAS CUATRO COSAS TRAE SU PIEZA, Y QUÉ NO SE VA A INVENTAR ─────
+  // Su punto 5: lo que la pieza de partida no trae, no lo trae ninguna de las
+  // tres variantes. Se dice ANTES de enseñarlas, no después de que él pregunte.
+  const papelesDePartida = lectura.lectura.tramos.map((t) => t.papel as string);
+  const cosas = cosasDeLaPieza(papelesDePartida, params.disciplineCode);
+  avisos.push(
+    `Tu pieza de partida tiene ${papelesDePartida.length} serie(s) y trae: ${
+      cosas.trae.length > 0 ? cosas.trae.join(", ") : "ninguna de las tres que la lectura sabe nombrar"
+    }.` +
+      (cosas.noTrae.length > 0
+        ? ` NO trae ${cosas.noTrae.join(" ni ")}, y ninguna de las tres variantes la va a inventar: lo que no está en tu pieza no sale de la nada.`
+        : "") +
+      ` Del «volumen» no se dice nada porque la lectura no lo distingue del rodaje (los dos son Z1-Z2): lo que sí` +
+      ` se garantiza —y es más fuerte— es que ninguna de tus ${papelesDePartida.length} serie(s) desaparece en ninguna variante.`,
+  );
+
   // ── ¿SE PARECE SU PIEZA A LOS TAMAÑOS DE ESTE PELDAÑO? ───────────────────
   // Si la pieza de partida ya cae fuera del rango de las tres, las «variantes»
   // van a ser un viaje largo desde otro sitio, y eso hay que decirlo antes de
@@ -353,10 +398,11 @@ export async function construirVariantesConAgente(
   }
 
   // ── ¿ES LA CORTA SIQUIERA ALCANZABLE SIN TOCAR LA PARTE INTENSA? ─────────
-  // Con las políticas que prometen NO recortar el trabajo intenso, ese trabajo
-  // es un suelo duro: si el destino de la corta no llega ni a cubrirlo, la
-  // instrucción es imposible y el agente romperá la promesa eligiendo él cuánto,
-  // en silencio.
+  // Solo lo pregunta ya `mas_activacion`, que es la ÚNICA política que sigue
+  // prometiendo no bajar el trabajo intenso. Con `proporcional` esto dejó de ser
+  // un suelo duro el 2026-08-19: su corrección dice que la parte intensa también
+  // encoge (lo único prohibido es que desaparezca), así que un destino pequeño
+  // ya no vuelve imposible la instrucción — la vuelve exigente, que es distinto.
   //
   // ⚠️ EL SUELO ES LA PARTE INTENSA SOLA, NO «lo que no se toca». La primera
   // serie también se conserva —el brief lo promete— pero conservarla NO es
@@ -371,13 +417,13 @@ export async function construirVariantesConAgente(
     parteIntensa != null &&
     parteIntensa > 0 &&
     corta.objetivo <= parteIntensa &&
-    politicaDeRecorte !== "quitar_activacion"
+    politicaDeRecorte === "mas_activacion"
   ) {
     avisos.push(
       `⚠️ La variante CORTA de este peldaño (${corta.objetivo} ${unidad}) no llega ni a cubrir la parte INTENSA sola de ` +
-        `tu pieza (${parteIntensa} ${unidad}). Con la política «${politicaDeRecorte}», que promete no tocarla, la ` +
-        `instrucción es imposible: el agente tendrá que recortarla igualmente y elegirá él cuánto. Aquí es donde la ` +
-        `decisión pendiente deja de ser teórica — si la corta se pide por fatiga, «quitar_activacion» sí llega.`,
+        `tu pieza (${parteIntensa} ${unidad}). Con la política «mas_activacion», que promete mantenerla o subirla, la ` +
+        `instrucción es imposible: el agente tendrá que bajarla igualmente y elegirá él cuánto. Aquí es donde la ` +
+        `decisión pendiente deja de ser teórica.`,
     );
   }
 
@@ -473,6 +519,45 @@ export async function construirVariantesConAgente(
 /* ========================================================================== */
 
 /**
+ * QUÉ DE LAS CUATRO COSAS SUYAS TRAE LA PIEZA DE PARTIDA — y cuáles NO.
+ *
+ * Su punto 5, literal: si una pieza no tiene alguna de las cuatro, **no se
+ * inventa la que falta**; se dice que la pieza de partida no la trae. Pasa de
+ * verdad y mucho: medido el 2026-08-19 sobre el catálogo, en carrera y ciclismo
+ * NINGUNA pieza tiene más de una serie.
+ *
+ * `volumen` no aparece nunca en `trae` ni en `noTrae` A PROPÓSITO: la lectura no
+ * lo sabe separar del rodaje (ver `LAS_CUATRO_COSAS`). Decir «no trae volumen»
+ * sobre su escalera —que sí lo trae— sería peor que callarse.
+ */
+function cosasDeLaPieza(
+  papeles: readonly string[],
+  disciplineCode: DisciplinaCalentamiento,
+): {
+  trae: CosaDelCalentamiento[];
+  noTrae: CosaDelCalentamiento[];
+  sinNombrar: CosaDelCalentamiento[];
+} {
+  const vistas = new Set<CosaDelCalentamiento>();
+  for (const p of papeles) {
+    const c = cosaDelPapel(p, disciplineCode);
+    if (c) vistas.add(c);
+  }
+  // Las que la lectura SÍ sabe nombrar. `volumen` queda fuera de las dos listas.
+  // Y fuera del agua, la TÉCNICA tampoco se nombra: son 0 tramos de técnica en
+  // 147 sesiones de bici y 1 en 228 de carrera, así que su papel ni existe en el
+  // esquema (`PAPELES_TRAMO_BIKE_RUN`) y decir «no la trae» sonaría a reproche.
+  const nombrables = LAS_CUATRO_COSAS.filter(
+    (c) => c !== "volumen" && (disciplineCode === "natacion" || c !== "tecnica"),
+  );
+  return {
+    trae: nombrables.filter((c) => vistas.has(c)),
+    noTrae: nombrables.filter((c) => !vistas.has(c)),
+    sinNombrar: disciplineCode === "natacion" ? ["volumen"] : ["volumen", "tecnica"],
+  };
+}
+
+/**
  * Cuánto de la pieza de partida es TRABAJO INTENSO (m o s).
  *
  * Es el suelo duro de cualquier recorte que prometa no tocarlo. `0` es legítimo
@@ -516,17 +601,67 @@ function contarConservados(
   return tramos.filter((t) => t.cambioMedido === "conservado").length;
 }
 
+/**
+ * EL ESTADO DE UNA VARIANTE, con su orden de precedencia.
+ *
+ * `rechazada` (doctrina INNEGOCIABLE) va primero porque es la regla más dura que
+ * hay. `invalida` va después y es su corrección del 2026-08-19: si a la variante
+ * le falta una parte de su pieza o trae material inventado, no se puede servir
+ * aunque toda la doctrina esté verde — no es la misma pieza.
+ *
+ * ⚠️ EL REPARTO **NO** INVALIDA, y la distinción es suya: él dijo «si una parte
+ * se pierde, la variante es inválida». Un reparto deformado es otra cosa —
+ * están todas las partes, pero con otro peso—, así que sale como instrucción NO
+ * cumplida y se explica, sin tirar la pieza. Fundirlas dejaría un umbral de
+ * tolerancia (`TOLERANCIA_DE_CUOTA_PP`, que NO está medido) decidiendo qué se
+ * puede servir.
+ */
+function estadoDeLaVariante(
+  estadoDelMotor: "aceptada" | "aceptada_con_reparos" | "rechazada",
+  partes: JuicioDePartes | null,
+): VarianteConstruida["estado"] {
+  if (estadoDelMotor === "rechazada") return "rechazada";
+  if (partes && (partes.desaparecidas.length > 0 || partes.inventadosSinPermiso.length > 0)) {
+    return "invalida";
+  }
+  return "construida";
+}
+
+/** Por qué esa variante NO vale, en sus términos. `null` si vale. */
+function porQueNoVale(partes: JuicioDePartes | null): string | null {
+  if (!partes) return null;
+  if (partes.desaparecidas.length > 0) {
+    return (
+      `Le FALTAN ${partes.desaparecidas.length} parte(s) de tu pieza: ${partes.desaparecidas
+        .map((t) => `«${t}»`)
+        .join(", ")}. Las tres variantes tienen que traer de todo; lo que cambia es cuánto.`
+    );
+  }
+  if (partes.inventadosSinPermiso.length > 0) {
+    return `Trae ${partes.inventadosSinPermiso.length} tramo(s) que tú no escribiste: ${partes.inventadosSinPermiso
+      .map((t) => `«${t}»`)
+      .join(", ")}.`;
+  }
+  if (partes.desproporcionadas.length > 0) {
+    return `El reparto entre partes se ha deformado en: ${partes.desproporcionadas
+      .map((t) => `«${t}»`)
+      .join(", ")}.`;
+  }
+  return null;
+}
+
 function deNatacion(
   v: VarianteDeCalentamiento,
   tope: number | null,
   m: ResultadoModificacion,
 ): VarianteConstruida {
+  const partes = m.verificacion.partes ?? null;
   return {
     tamano: v.tamano,
     etiqueta: v.etiqueta,
     papel: v.papel,
-    estado: m.estado === "rechazada" ? "rechazada" : "construida",
-    porQueNo: null,
+    estado: estadoDeLaVariante(m.estado, partes),
+    porQueNo: porQueNoVale(partes),
     texto: m.textoDespues,
     objetivo: v.objetivo,
     total: m.totalDespues,
@@ -535,6 +670,7 @@ function deNatacion(
     topeDeActivacion: tope,
     cumplida: m.verificacion.cumplida,
     verificacion: m.verificacion.detalle,
+    partes,
     conservados: contarConservados(m.tramosDespues),
     tramos: m.tramosDespues.length,
     diff: m.diff.map((f) => ({
@@ -562,12 +698,13 @@ function deBikeRun(
   tope: number | null,
   m: ResultadoModificacionBikeRun,
 ): VarianteConstruida {
+  const partes = m.verificacion.partes ?? null;
   return {
     tamano: v.tamano,
     etiqueta: v.etiqueta,
     papel: v.papel,
-    estado: m.estado === "rechazada" ? "rechazada" : "construida",
-    porQueNo: null,
+    estado: estadoDeLaVariante(m.estado, partes),
+    porQueNo: porQueNoVale(partes),
     texto: m.textoDespues,
     objetivo: v.objetivo,
     total: m.totalDespues,
@@ -576,6 +713,7 @@ function deBikeRun(
     topeDeActivacion: tope,
     cumplida: m.verificacion.cumplida,
     verificacion: m.verificacion.detalle,
+    partes,
     conservados: contarConservados(m.tramosDespues),
     tramos: m.tramosDespues.length,
     diff: m.diff.map((f) => ({
@@ -619,15 +757,21 @@ export function resumenDeLasVariantes(r: ResultadoVariantesConAgente): string {
     "",
   ];
   for (const v of r.variantes) {
+    const vivas = v.partes
+      ? `${v.partes.partes.length - v.partes.desaparecidas.length}/${v.partes.partes.length} partes vivas`
+      : "partes sin medir";
     l.push(
       `· ${v.etiqueta.toUpperCase()} [${v.papel === "referencia" ? "REFERENCIA" : "excepción, exige motivo"}] — ` +
         `destino ${v.objetivo} ${u}, salió ${v.total ?? "?"} ${u}` +
         `${v.minutos != null ? ` (≈${v.minutos}')` : ""}` +
+        ` · ${vivas}` +
         ` · ${v.conservados}/${v.tramos} tramos LITERALES` +
         ` · ${v.cumplida === true ? "instrucción CUMPLIDA" : v.cumplida === false ? "instrucción NO cumplida" : "no medible"}` +
-        `${v.estado === "rechazada" ? " · ✖ RECHAZADA por doctrina dura" : ""}`,
+        `${v.estado === "rechazada" ? " · ✖ RECHAZADA por doctrina dura" : ""}` +
+        `${v.estado === "invalida" ? " · ✖ INVÁLIDA" : ""}`,
     );
     l.push(`    ${v.texto ?? "(no construida)"}`);
+    if (v.porQueNo) l.push(`    ✖ por qué NO vale: ${v.porQueNo}`);
     if (v.resumenDelCambio) l.push(`    qué ha hecho: ${v.resumenDelCambio}`);
     l.push(`    verificación: ${v.verificacion}`);
     l.push("");

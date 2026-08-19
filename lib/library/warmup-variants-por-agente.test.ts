@@ -124,36 +124,65 @@ const SOLTAR_INTACTO = {
 };
 
 /**
- * El rodaje del medio, que es LO ÚNICO que se mueve: los dos tramos suaves de
- * en medio (`4x100` y `4x200`) se refunden en uno del tamaño que haga falta.
+ * Una de sus CUATRO series, encogida o crecida DENTRO de sí misma.
+ *
+ * Su corrección del 2026-08-19: el agente ya no puede refundir `4x100` y `4x200`
+ * en un tramo, ni quitar ninguna. Devuelve las cuatro, cada una con su
+ * `procedeDe` apuntando a la de él.
  */
-const rodaje = (metros: number) => ({
-  texto: `${metros} Z2`,
-  papel: "aproximacion" as const,
-  metros,
-  zona: "Z2",
-  procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
-  cambio: "modificado" as const,
-});
+const serie = (i: number, metros: number) => {
+  const o = LECTURA_FIEL.tramos[i];
+  return {
+    texto: metros === o.metros ? o.textoOriginal : `${o.textoOriginal} [a ${metros} m]`,
+    papel: o.papel,
+    metros,
+    zona: o.zona,
+    procedeDe: o.textoOriginal,
+    cambio: (metros === o.metros ? "conservado" : "modificado") as "conservado" | "modificado",
+  };
+};
 
 /**
- * Un agente que hace lo que se le pide: mueve SOLO el rodaje del medio y deja
- * quietos el soltar y la activación en las tres. Los prompts que recibe se
- * guardan para poder comprobar qué se le dijo.
+ * REPARTE un total entre sus cuatro series respetando el peso de cada una
+ * (400 / 400 / 800 / 800 sobre 2.400 = 1:1:2:2).
  *
- * El núcleo intocable son 1.200 m (400 de soltar + 800 de activación), así que
- * los tamaños alcanzables con esta mecánica salen de ahí: `1.200 + rodaje`.
+ * En la MEDIA y en la LARGA la parte intensa se queda CLAVADA en sus 800 m —la
+ * media es la referencia y la larga no puede crecer en intensidad (Tomaras
+ * 2011)— y el resto se reparte entre las otras tres. En la CORTA encoge TODO,
+ * que es exactamente lo que él pidió.
  */
-function agenteQueObedece(rodajePorTamano: Partial<Record<TamanoDeVariante, number>>) {
+function repartir(total: number, tamano: TamanoDeVariante): number[] {
+  if (tamano === "corta") {
+    const a = Math.round((total * 400) / 2400);
+    const b = Math.round((total * 400) / 2400);
+    const c = Math.round((total * 800) / 2400);
+    return [a, b, c, total - a - b - c];
+  }
+  const resto = total - 800;
+  const a = Math.round((resto * 400) / 1600);
+  const b = Math.round((resto * 400) / 1600);
+  return [a, b, resto - a - b, 800];
+}
+
+/**
+ * Un agente que hace lo que se le pide DESPUÉS de su corrección: devuelve LAS
+ * CUATRO series de su pieza, encogiendo o creciendo dentro de cada una, sin
+ * quitar ninguna y sin inventarse nada. Los prompts que recibe se guardan para
+ * poder comprobar qué se le dijo.
+ *
+ * El parámetro es el TOTAL al que apunta cada tamaño, no «el rodaje del medio»:
+ * con la regla nueva el agente ya no tiene un solo tramo donde meter el ajuste.
+ */
+function agenteQueObedece(totalPorTamano: Partial<Record<TamanoDeVariante, number>>) {
   const prompts: Record<string, string> = {};
   const modelo: InyeccionDeModelo = {
     lecturaSwim: async () => LECTURA_FIEL,
     modificacionSwim: (tamano) => async ({ prompt }) => {
       prompts[tamano] = prompt;
       const salida: SalidaDelModeloModificar = {
-        tramos: [SOLTAR_INTACTO, rodaje(rodajePorTamano[tamano] ?? 800), ACTIVACION_INTACTA],
-        resumenDelCambio: `He movido solo el rodaje para la variante ${tamano}.`,
-        loQueNoHeTocado: "El soltar y la activación.",
+        tramos: repartir(totalPorTamano[tamano] ?? 2400, tamano).map((m, i) => serie(i, m)),
+        resumenDelCambio: `He encogido las cuatro series para la variante ${tamano}.`,
+        loQueNoHeTocado: "Ninguna serie se ha quitado ni se ha añadido.",
       };
       return salida;
     },
@@ -162,15 +191,13 @@ function agenteQueObedece(rodajePorTamano: Partial<Record<TamanoDeVariante, numb
 }
 
 /**
- * Los tres destinos de este peldaño a N10: 1.320 / 1.760 / 2.640 m, y el rodaje
- * que hace falta para clavarlos (destino − 1.200 m de núcleo intocable).
+ * Los tres destinos de este peldaño a N10: 1.320 / 1.760 / 2.640 m.
  *
- * Se usa N10 y no N5 a propósito: **a N5 la corta de este peldaño (1.120 m) es
- * MENOR que el núcleo intocable**, así que ningún agente que respete la política
- * conservadora puede llegar. Eso no es un defecto del test, es un caso real de
- * su catálogo y tiene su propia prueba más abajo.
+ * Se usa N10 y no N5 a propósito: a N5 la corta de este peldaño son 1.120 m y
+ * los redondeos del reparto dejan de clavar el destino al metro. No es un
+ * defecto del test — el caso real está probado aparte.
  */
-const RODAJE_N10 = { corta: 120, media: 560, larga: 1440 } as const;
+const TOTALES_N10 = { corta: 1320, media: 1760, larga: 2640 } as const;
 
 /** Coordenada del mismo bloque a N10, donde los tres tamaños SÍ son alcanzables. */
 const paramsN10 = (over: Partial<ParametrosDeConstruccion> = {}) =>
@@ -180,7 +207,7 @@ const paramsN10 = (over: Partial<ParametrosDeConstruccion> = {}) =>
 
 describe("el orquestador emite `escalar_a_variante` con SU regla, una vez por tamaño", () => {
   it("una lectura + tres modificaciones, y las tres piezas salen distintas", async () => {
-    const { modelo, prompts } = agenteQueObedece({ corta: 200, media: 800, larga: 1600 });
+    const { modelo, prompts } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2400 });
     const r = await construirVariantesConAgente(fakeSupabase, params(), { modelo });
 
     expect(r.status).toBe("ok");
@@ -192,23 +219,33 @@ describe("el orquestador emite `escalar_a_variante` con SU regla, una vez por ta
   });
 
   it("a la LARGA se le dice que crece solo en rodaje; a la CORTA, la política", async () => {
-    const { modelo, prompts } = agenteQueObedece({ corta: 200, media: 800, larga: 1600 });
+    const { modelo, prompts } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2400 });
     await construirVariantesConAgente(fakeSupabase, params(), { modelo });
 
     expect(prompts.larga).toMatch(/CRECE SOLO EN RODAJE SUAVE/);
     expect(prompts.larga).toMatch(/La ACTIVACIÓN NO CRECE con el tamaño/);
-    expect(prompts.corta).toMatch(/QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN/);
+    expect(prompts.corta).toMatch(/TODO ENCOGE, LA ACTIVACIÓN TAMBIÉN — PERO NADA DESAPARECE/);
     expect(prompts.media).toMatch(/LA REFERENCIA del bloque/);
   });
 
+  it("a las TRES se les dice que no quiten ni añadan series (su corrección)", async () => {
+    const { modelo, prompts } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2400 });
+    await construirVariantesConAgente(fakeSupabase, params(), { modelo });
+    for (const tamano of ["corta", "media", "larga"]) {
+      expect(prompts[tamano]).toMatch(/NI QUITAS NI AÑADES SERIES/);
+      expect(prompts[tamano]).toMatch(/CERO MATERIAL NUEVO/);
+      expect(prompts[tamano]).not.toMatch(/QUITA una serie entera/);
+    }
+  });
+
   it("el TOPE de la parte intensa es el MISMO en las tres", async () => {
-    const { modelo } = agenteQueObedece({ corta: 200, media: 800, larga: 1600 });
+    const { modelo } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2400 });
     const r = await construirVariantesConAgente(fakeSupabase, params(), { modelo });
     expect(new Set(r.variantes.map((v) => v.topeDeActivacion)).size).toBe(1);
   });
 
   it("los papeles no son tres opciones iguales: solo la media es REFERENCIA", async () => {
-    const { modelo } = agenteQueObedece({ corta: 200, media: 800, larga: 1600 });
+    const { modelo } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2400 });
     const r = await construirVariantesConAgente(fakeSupabase, params(), { modelo });
     expect(r.variantes.find((v) => v.tamano === "media")!.papel).toBe("referencia");
     expect(r.variantes.filter((v) => v.papel === "excepcion")).toHaveLength(2);
@@ -217,7 +254,7 @@ describe("el orquestador emite `escalar_a_variante` con SU regla, una vez por ta
 
 describe("la regla se VERIFICA sobre lo que devuelve el agente, no se confía", () => {
   it("un agente que obedece sale con la instrucción CUMPLIDA en las tres", async () => {
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     expect(r.variantes.map((v) => v.objetivo)).toEqual([1320, 1760, 2640]);
     for (const v of r.variantes) {
@@ -234,15 +271,11 @@ describe("la regla se VERIFICA sobre lo que devuelve el agente, no se confía", 
       lecturaSwim: async () => LECTURA_FIEL,
       modificacionSwim: () => async () => ({
         tramos: [
-          SOLTAR_INTACTO,
-          rodaje(640),
+          serie(0, 400),
+          serie(1, 400),
+          serie(2, 240),
           // La activación pasa de 800 a 1.600 m: el total llega, la regla no.
-          {
-            ...ACTIVACION_INTACTA,
-            texto: '4x400/10" 100Z1 - 100 prog Z3',
-            metros: 1600,
-            cambio: "modificado" as const,
-          },
+          serie(3, 1600),
         ],
         resumenDelCambio: "He crecido metiendo más progresivos.",
         loQueNoHeTocado: "El soltar.",
@@ -260,21 +293,83 @@ describe("la regla se VERIFICA sobre lo que devuelve el agente, no se confía", 
     expect(larga.verificacion).toMatch(/HA CRECIDO con el tamaño, y no debía/);
   });
 
+  it("EL DEFECTO QUE ÉL SEÑALÓ: la corta que pierde dos series sale INVÁLIDA", async () => {
+    // Es LITERALMENTE lo que salió en la primera tanda sobre su escalera:
+    // `8x50 + 2x400`, sin la técnica de `4x100` ni el volumen de `4x200`.
+    const modelo: InyeccionDeModelo = {
+      lecturaSwim: async () => LECTURA_FIEL,
+      modificacionSwim: () => async () => ({
+        tramos: [SOLTAR_INTACTO, ACTIVACION_INTACTA],
+        resumenDelCambio: "He quitado las series del medio.",
+        loQueNoHeTocado: "El soltar y la activación.",
+      }),
+    };
+    const r = await construirVariantesConAgente(
+      fakeSupabase,
+      params({ tamanos: ["corta"] }),
+      { modelo },
+    );
+    const corta = r.variantes[0];
+    expect(corta.estado).toBe("invalida");
+    expect(corta.cumplida).toBe(false);
+    expect(corta.partes?.desaparecidas).toEqual([
+      '4x100/10". 75Z1-25DESC',
+      '4x200/15" 50Z2-150Z1. saltando estimulo',
+    ]);
+    expect(corta.porQueNo).toMatch(/Le FALTAN 2 parte\(s\) de tu pieza/);
+    expect(resumenDeLasVariantes(r)).toMatch(/✖ INVÁLIDA/);
+  });
+
+  it("EL OTRO DEFECTO: una serie que él no escribió también la invalida", async () => {
+    // El agente añadió un `4x200Z1` inexistente («añado 800 m de rodaje suave»).
+    const modelo: InyeccionDeModelo = {
+      lecturaSwim: async () => LECTURA_FIEL,
+      modificacionSwim: () => async () => ({
+        tramos: [
+          serie(0, 400),
+          serie(1, 400),
+          serie(2, 800),
+          serie(3, 800),
+          {
+            texto: "4x200Z1",
+            papel: "entrada" as const,
+            metros: 800,
+            zona: "Z1",
+            procedeDe: null,
+            cambio: "anadido" as const,
+          },
+        ],
+        resumenDelCambio: "Añado 800 m de rodaje suave en Z1.",
+        loQueNoHeTocado: "Todo lo demás.",
+      }),
+    };
+    const r = await construirVariantesConAgente(
+      fakeSupabase,
+      paramsN10({ tamanos: ["larga"] }),
+      { modelo },
+    );
+    expect(r.variantes[0].estado).toBe("invalida");
+    expect(r.variantes[0].partes?.inventados).toEqual(["4x200Z1"]);
+    expect(r.variantes[0].porQueNo).toMatch(/Trae 1 tramo\(s\) que tú no escribiste/);
+  });
+
   it("cuenta los tramos que salen LITERALES, que es como se mide «no reescribas»", async () => {
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     for (const v of r.variantes) {
-      // Dos de tres vuelven idénticos: el soltar y la activación. Solo se movió
-      // el rodaje del medio, que es lo que la instrucción autoriza a tocar.
-      expect(v.tramos).toBe(3);
-      expect(v.conservados).toBe(2);
+      // Las CUATRO series de su pieza vuelven en las tres variantes. Lo que
+      // cambia es cuántas salen literales: en la media y en la larga la
+      // activación no se mueve (es la regla), y en la CORTA no hay ninguna
+      // literal porque encoge TODO — que es exactamente su corrección.
+      expect(v.tramos).toBe(4);
+      expect(v.conservados).toBe(v.tamano === "corta" ? 0 : 1);
     }
   });
 });
 
 describe("la CORTA y la LARGA se salen de la banda A PROPÓSITO, no por error", () => {
   it("el cruce sale declarado y la comprobación de tamaño no lo marca en rojo", async () => {
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     const larga = r.variantes.find((v) => v.tamano === "larga")!;
     // 2.640 m está muy por encima de su banda [1.300, 2.100] — y es el punto.
@@ -287,7 +382,7 @@ describe("la CORTA y la LARGA se salen de la banda A PROPÓSITO, no por error", 
   it("pero pasarse del permiso declarado SÍ se marca: no es un cheque en blanco", async () => {
     // La declaración de la larga dice «hasta 2.640 m». Una pieza de 3.200 vuelve
     // a ser un aviso — si no, «cruzar a propósito» valdría para cualquier cosa.
-    const { modelo } = agenteQueObedece({ larga: 2000 });
+    const { modelo } = agenteQueObedece({ larga: 3200 });
     const r = await construirVariantesConAgente(
       fakeSupabase,
       paramsN10({ tamanos: ["larga"] }),
@@ -327,22 +422,35 @@ describe("una CORTA que no cabe ni con la parte intensa sola se avisa ANTES", ()
   } satisfies InyeccionDeModelo;
 
   it("con 1.600 m de activación y una corta de 1.120 m, se dice que no cabe", async () => {
+    // ⚠️ Solo lo pregunta ya `mas_activacion`: es la ÚNICA política que sigue
+    // prometiendo no bajar el trabajo intenso. Con el defecto (su corrección del
+    // 2026-08-19) la parte intensa también encoge, así que un destino pequeño
+    // dejó de volver imposible la instrucción.
+    const r = await construirVariantesConAgente(
+      fakeSupabase,
+      params({ tamanos: ["corta"], politicaDeRecorte: "mas_activacion" }),
+      { modelo: conActivacionEnorme },
+    );
+    expect(r.variantes[0].objetivo).toBe(1120);
+    expect(r.avisos.some((a) => /no llega ni a cubrir la parte INTENSA sola/.test(a))).toBe(true);
+  });
+
+  it("con el DEFECTO ya no salta: su corrección quitó ese suelo duro", async () => {
     const r = await construirVariantesConAgente(
       fakeSupabase,
       params({ tamanos: ["corta"] }),
       { modelo: conActivacionEnorme },
     );
-    expect(r.variantes[0].objetivo).toBe(1120);
-    expect(r.avisos.some((a) => /no llega ni a cubrir la parte INTENSA sola/.test(a))).toBe(true);
-    expect(r.avisos.some((a) => /«quitar_activacion» sí llega/.test(a))).toBe(true);
+    expect(r.politicaDeRecorte).toBe("proporcional");
+    expect(r.avisos.some((a) => /parte INTENSA sola/.test(a))).toBe(false);
   });
 
   it("NO salta sobre su pieza real, donde la corta sí cabe", async () => {
-    // 800 m de activación contra una corta de 1.120: cabe recortando el rodaje.
-    const { modelo } = agenteQueObedece({ corta: 120 });
+    // 800 m de activación contra una corta de 1.120: cabe encogiéndolo todo.
+    const { modelo } = agenteQueObedece({ corta: 1320 });
     const r = await construirVariantesConAgente(
       fakeSupabase,
-      params({ tamanos: ["corta"] }),
+      params({ tamanos: ["corta"], politicaDeRecorte: "mas_activacion" }),
       { modelo },
     );
     expect(r.avisos.some((a) => /parte INTENSA sola/.test(a))).toBe(false);
@@ -360,7 +468,7 @@ describe("una CORTA que no cabe ni con la parte intensa sola se avisa ANTES", ()
 
 describe("la decisión pendiente viaja con el resultado, no se esconde", () => {
   it("se dice qué política se ha aplicado y cuáles son las otras dos", async () => {
-    const { modelo } = agenteQueObedece({ corta: 200, media: 400, larga: 800 });
+    const { modelo } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2000 });
     const r = await construirVariantesConAgente(fakeSupabase, params(), { modelo });
     expect(r.politicaDeRecorte).toBe("proporcional");
     expect(r.preguntaAbierta).toBe(PREGUNTA_ABIERTA_DEL_RECORTE);
@@ -374,14 +482,14 @@ describe("la decisión pendiente viaja con el resultado, no se esconde", () => {
   });
 
   it("cambiar la política cambia lo que se le pide al agente", async () => {
-    const { modelo, prompts } = agenteQueObedece({ corta: 200, media: 400, larga: 800 });
+    const { modelo, prompts } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2000 });
     await construirVariantesConAgente(
       fakeSupabase,
       params({ tamanos: ["corta"], politicaDeRecorte: "quitar_activacion" }),
       { modelo },
     );
-    expect(prompts.corta).toMatch(/QUITA LA ACTIVACIÓN PRIMERO/);
-    expect(prompts.corta).not.toMatch(/QUITA DEL RODAJE Y NO TOQUES/);
+    expect(prompts.corta).toMatch(/ENCOGE LA ACTIVACIÓN MÁS QUE EL RESTO/);
+    expect(prompts.corta).not.toMatch(/TODO ENCOGE, LA ACTIVACIÓN TAMBIÉN/);
   });
 });
 
@@ -412,7 +520,7 @@ describe("si la pieza de partida no se parece a ningún tamaño del peldaño, se
     // Su escalera mide 2.400 m; a N1 los tres tamaños de este peldaño caen entre
     // 975 y 1.950. La pieza está por encima de todas, y eso no es un detalle:
     // lo que salga no será un retoque de la suya.
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, params({ levelN: 1 }), { modelo });
     expect(r.totalDePartida).toBe(2400);
     expect(r.avisos.some((a) => /cae POR ENCIMA de todas/.test(a))).toBe(true);
@@ -420,7 +528,7 @@ describe("si la pieza de partida no se parece a ningún tamaño del peldaño, se
 
   it("y NO salta cuando la pieza cae dentro del rango de los tres", async () => {
     // A N10 el rango es 1.320-2.640 m y la pieza mide 2.400: dentro.
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     expect(r.avisos.some((a) => /cae POR ENCIMA de todas/.test(a))).toBe(false);
   });
@@ -428,13 +536,20 @@ describe("si la pieza de partida no se parece a ningún tamaño del peldaño, se
 
 describe("tres variantes que salen con el MISMO texto se denuncian", () => {
   it("un agente que devuelve la misma pieza tres veces no cuela", async () => {
-    const { modelo } = agenteQueObedece({ corta: 800, media: 800, larga: 800 });
+    const modelo: InyeccionDeModelo = {
+      lecturaSwim: async () => LECTURA_FIEL,
+      modificacionSwim: () => async () => ({
+        tramos: [serie(0, 400), serie(1, 400), serie(2, 800), serie(3, 800)],
+        resumenDelCambio: "La devuelvo igual para las tres.",
+        loQueNoHeTocado: "Nada.",
+      }),
+    };
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     expect(r.avisos.some((a) => /solo hay 1 TEXTO\(s\) distinto/.test(a))).toBe(true);
   });
 
   it("y no se denuncia cuando de verdad son tres", async () => {
-    const { modelo } = agenteQueObedece(RODAJE_N10);
+    const { modelo } = agenteQueObedece(TOTALES_N10);
     const r = await construirVariantesConAgente(fakeSupabase, paramsN10(), { modelo });
     expect(r.avisos.some((a) => /TEXTO\(s\) distinto/.test(a))).toBe(false);
   });
@@ -511,10 +626,60 @@ describe("carrera: la misma regla, en segundos y con el vocabulario correcto", (
 
     expect(r.unidad).toBe("s");
     expect(prompts.larga).toMatch(/La APROXIMACIÓN NO CRECE con el tamaño/);
-    expect(prompts.larga).toMatch(/Alarga la ENTRADA/);
+    expect(prompts.larga).toMatch(/ALARGA los tramos que ya están/);
     expect(prompts.larga).not.toMatch(/el soltar/);
     // Y la aproximación no ha crecido: 720 s antes y después.
     expect(r.variantes[0].verificacion).toMatch(/Aproximación: 720 s → 720 s/);
+    // Los DOS tramos suyos siguen ahí: ni se ha quitado ni se ha inventado nada.
+    expect(r.variantes[0].partes?.desaparecidas).toEqual([]);
+    expect(r.variantes[0].partes?.inventados).toEqual([]);
+    expect(r.variantes[0].estado).toBe("construida");
+  });
+
+  it("y se DICE qué de las cuatro cosas NO trae su pieza, sin inventarla", async () => {
+    // Su punto 5: en carrera y ciclismo NINGUNA pieza del catálogo tiene más de
+    // una serie, así que esto no es un caso de laboratorio.
+    const modelo: InyeccionDeModelo = {
+      lecturaBikeRun: async () => ({
+        ...LECTURA_CARRERA,
+        tramos: [LECTURA_CARRERA.tramos[0]],
+        totalSegundosDeclarado: 900,
+      }),
+      modificacionBikeRun: () => async () => ({
+        tramos: [
+          {
+            texto: "20' Z1",
+            papel: "entrada" as const,
+            segundos: 1200,
+            zona: "Z1",
+            procedeDe: "15' Z1",
+            cambio: "modificado" as const,
+          },
+        ],
+        resumenDelCambio: "He alargado la entrada.",
+        loQueNoHeTocado: "Nada más: la pieza solo tiene un tramo.",
+      }),
+    };
+    const r = await construirVariantesConAgente(
+      fakeSupabase,
+      {
+        textoCrudo: "15' Z1",
+        disciplineCode: "carrera",
+        mainZone: "Z4",
+        mainAmount: 1200,
+        levelN: 5,
+        tamanos: ["larga"],
+      },
+      { modelo },
+    );
+    expect(r.avisos.some((a) => /trae: rodaje\./.test(a))).toBe(true);
+    // Fuera del agua NO se le reprocha que le falte técnica: son 0 tramos de
+    // técnica en 147 sesiones de bici y 1 en 228 de carrera.
+    expect(r.avisos.some((a) => /NO trae activacion/.test(a))).toBe(true);
+    expect(r.avisos.some((a) => /NO trae tecnica/.test(a))).toBe(false);
+    expect(r.avisos.some((a) => /ninguna de las tres variantes la va a inventar/.test(a))).toBe(true);
+    // Y del «volumen» no se dice que falte, porque la lectura no lo distingue.
+    expect(r.avisos.some((a) => /la lectura no lo distingue del rodaje/.test(a))).toBe(true);
   });
 });
 
@@ -537,7 +702,7 @@ describe("la lectura de SU pieza viaja entera, avisos incluidos", () => {
         ],
       }),
       modificacionSwim: () => async () => ({
-        tramos: [SOLTAR_INTACTO, rodaje(400), ACTIVACION_INTACTA],
+        tramos: [serie(0, 400), serie(1, 400), serie(2, 400), serie(3, 800)],
         resumenDelCambio: "x",
         loQueNoHeTocado: "y",
       }),
@@ -552,7 +717,7 @@ describe("la lectura de SU pieza viaja entera, avisos incluidos", () => {
   });
 
   it("con el modelo inyectado el coste es null — que NO es cero", async () => {
-    const { modelo } = agenteQueObedece({ corta: 200, media: 400, larga: 800 });
+    const { modelo } = agenteQueObedece({ corta: 1200, media: 1600, larga: 2000 });
     const r = await construirVariantesConAgente(fakeSupabase, params(), { modelo });
     expect(r.coste).toBeNull();
   });
