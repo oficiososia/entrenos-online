@@ -76,15 +76,19 @@ test.describe("IA + voz — UI @flow", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado (storageState)");
 
   test("@flow el FAB de voz abre el drawer de dictado", async ({ page }) => {
-    // TODO bug: el FAB de voz vive en /periodization/[id], que crashea por el
-    // bug RSC de onCollapse (server→client). Ver
-    // app/(app)/periodization/[id]/page.tsx:305 y periodization.spec.ts. La
-    // página de detalle muestra el error boundary "Algo fue mal" en vez del FAB.
-    // (Adicionalmente, TEST_IDS.periodizationId 54104a15… ya no existe en la BD;
-    // ambos problemas bloquean este test.)
+    // Bloqueado por DATOS, no por código. Los dos bugs que antes lo bloqueaban
+    // están ARREGLADOS (ver periodization.spec.ts:66-72): el `onCollapse`
+    // server→client lo inyecta ahora `PlanningPageShell` en el cliente
+    // (ed71ef6), y `countGeneratedPending` se movió a un módulo plano
+    // (6c3e2a8). Lo que queda es que `TEST_IDS.periodizationId` apunta a un
+    // plan que el coach borró y hoy no hay ninguna periodización en la BD.
+    //
+    // Antes esto era `test.skip(true, …)`: un test que no podía fallar nunca y
+    // que además culpaba a un bug ya resuelto. Ahora es una puerta de verdad —
+    // en cuanto se apunte a un plan real con E2E_PERIODIZATION_ID, se ejecuta.
     test.skip(
-      true,
-      "TODO bug: FAB de voz bloqueado por crash de /periodization/[id] (onCollapse server→client RSC)",
+      !process.env["E2E_PERIODIZATION_ID"],
+      "Requiere un plan real: exporta E2E_PERIODIZATION_ID (el id por defecto ya no existe en la BD)",
     );
     await openVoiceDrawer(page);
     // Título del drawer.

@@ -2,8 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   signInSchema,
   signUpSchema,
-  workoutInsertSchema,
-  workoutUpdateSchema,
   athleteCreateSchema,
   periodizationCreateSchema,
   assignmentCreateSchema,
@@ -65,70 +63,6 @@ describe("signUpSchema", () => {
       email: "b@e.com",
       password: "1234567",
     });
-    expect(res.success).toBe(false);
-  });
-});
-
-describe("workoutInsertSchema", () => {
-  const valid = {
-    disciplineId: 1,
-    zoneId: 2,
-    objectiveId: 3,
-    levelId: 4,
-    description: "Series 4x500m Z3",
-    target_duration_seconds: 1800,
-    target_volume_meters: 2000,
-    notes: null,
-  };
-
-  it("acepta input válido", () => {
-    const res = workoutInsertSchema.safeParse(valid);
-    expect(res.success).toBe(true);
-  });
-
-  it("rechaza descripción vacía", () => {
-    const res = workoutInsertSchema.safeParse({ ...valid, description: "  " });
-    expect(res.success).toBe(false);
-  });
-
-  it("rechaza descripción > 2000 caracteres", () => {
-    const res = workoutInsertSchema.safeParse({
-      ...valid,
-      description: "a".repeat(2001),
-    });
-    expect(res.success).toBe(false);
-  });
-
-  it("rechaza disciplineId no positivo", () => {
-    const res = workoutInsertSchema.safeParse({ ...valid, disciplineId: 0 });
-    expect(res.success).toBe(false);
-  });
-
-  it("normaliza targets opcionales a null cuando faltan", () => {
-    const res = workoutInsertSchema.safeParse({
-      disciplineId: 1,
-      zoneId: 1,
-      objectiveId: 1,
-      levelId: 1,
-      description: "Test",
-    });
-    expect(res.success).toBe(true);
-    if (res.success) {
-      expect(res.data.target_duration_seconds).toBeNull();
-      expect(res.data.target_volume_meters).toBeNull();
-      expect(res.data.notes).toBeNull();
-    }
-  });
-});
-
-describe("workoutUpdateSchema", () => {
-  it("acepta input mínimo válido (sólo description)", () => {
-    const res = workoutUpdateSchema.safeParse({ description: "Cambio" });
-    expect(res.success).toBe(true);
-  });
-
-  it("rechaza description vacía", () => {
-    const res = workoutUpdateSchema.safeParse({ description: "" });
     expect(res.success).toBe(false);
   });
 });

@@ -351,14 +351,17 @@ test.describe("Voz → guardar → mejorar → aplicar @auth-required @flow", ()
   // El botón "Mejorar con IA" solo existe en el detalle de una pieza de NATACIÓN
   // con peldaño base. No tenemos un blockId de natación confirmado en TEST_DATA
   // (TEST_IDS son de periodización/atleta), y navegar por la hoja del catálogo
-  // hasta una pieza concreta es frágil bajo el dev server. Dejamos el camino
-  // documentado y skippeado hasta tener un blockId de natación sembrado.
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip("Mejorar con IA navega a ?improve= y abre el banner del copiloto — TODO: blockId de natación", async ({
+  // hasta una pieza concreta es frágil bajo el dev server.
+  //
+  // Antes esto era un `test.skip("…", fn)` de declaración: el cuerpo no se
+  // ejecutaba NUNCA, así que la puerta condicional de abajo era código muerto y
+  // el test no podía fallar ni aunque se sembrara el dato. Ahora la puerta
+  // manda — sin `E2E_SWIM_BLOCK_ID` se omite igual que antes, y con él se corre.
+  test("Mejorar con IA navega a ?improve= y abre el banner del copiloto", async ({
     page,
   }) => {
-    // TODO: sustituir <BLOCK_ID> por una pieza de natación con peldaño base
-    // (workouts.variation_index inicial) confirmada en el entorno de prueba.
+    // Una pieza de natación con peldaño base (workouts.variation_index inicial)
+    // confirmada en el entorno de prueba.
     const blockId = process.env["E2E_SWIM_BLOCK_ID"];
     test.skip(!blockId, "Falta E2E_SWIM_BLOCK_ID (pieza de natación con base)");
 

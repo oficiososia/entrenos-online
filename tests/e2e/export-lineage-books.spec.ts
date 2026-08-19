@@ -9,9 +9,8 @@ import { test, expect, type Page } from "@playwright/test";
  *  1. "Copiar para TrainingPeaks" (components/library/copy-to-trainingpeaks.tsx)
  *     en el detalle de una pieza: botones "Copiar bloques" / "Copiar descripción"
  *     con feedback "Copiado ✓". Solo copia al portapapeles (sin red).
- *  2. Historial de versiones / linaje (components/library/block-versions-panel.tsx
- *     + badges de origen en block-ladder-view): el panel "Versiones" se OMITE en
- *     piezas de catálogo puro (comportamiento correcto), o aparece con badges.
+ *  2. Escalera de progresión (components/library/block-ladder-view.tsx): el
+ *     último peldaño se marca como "Pico".
  *  3. "Importar libro" (app/(app)/knowledge/import-book-dialog.tsx): el diálogo
  *     abre con textarea de pegar + selectores categoría/metodología/deporte.
  *     NO se dispara la ingesta real (gasta embeddings); solo apertura + validación.
@@ -233,66 +232,22 @@ test.describe("Copiar para TrainingPeaks @auth-required @flow", () => {
 });
 
 /* ========================================================================== */
-/* 2. Historial de versiones / linaje                                          */
+/* 2. Escalera de progresión                                                   */
 /* ========================================================================== */
 
-test.describe("Historial de versiones / linaje @auth-required @flow", () => {
+test.describe("Escalera de progresión @auth-required @flow", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado");
 
   test.setTimeout(120_000);
 
-  test("el panel 'Versiones' aparece con linaje, o se OMITE en piezas de catálogo puro (ambos correctos)", async ({
-    page,
-  }) => {
-    const reached = await gotoBlockDetailFromCatalog(page, "natacion");
-    test.skip(
-      !reached,
-      "TODO: no se alcanzó ningún detalle de pieza (catálogo de natación sin celdas pobladas en este entorno)",
-    );
-
-    // El panel "Versiones" (block-versions-panel) se renderiza SOLO si alguna
-    // variación tiene origen (Coach/IA/Voz) o padre. En piezas de catálogo puro
-    // se OMITE por completo → su ausencia es el comportamiento CORRECTO.
-    const versionsHeading = page.getByRole("heading", {
-      name: /^versiones$/i,
-    });
-
-    const hasPanel = (await versionsHeading.count()) > 0;
-
-    if (hasPanel) {
-      // Caso con linaje: el panel existe y muestra al menos un peldaño (#N) y,
-      // o bien un badge de origen (Coach/IA/Voz), o bien la marca "Base".
-      await expect(versionsHeading.first()).toBeVisible();
-
-      const panel = page
-        .locator("section")
-        .filter({ has: versionsHeading })
-        .first();
-
-      // Cada entrada enlaza al ancla del peldaño (#peldano-N) con el texto "#N".
-      await expect(
-        panel.getByRole("link", { name: /^#\d+$/ }).first(),
-      ).toBeVisible();
-
-      // Y aparece o un badge de origen (texto Coach/IA/Voz) o la marca "Base".
-      await expect(
-        panel
-          .getByText(/coach|ia|voz/i)
-          .or(panel.getByText(/^base$/i))
-          .first(),
-      ).toBeVisible();
-    } else {
-      // Caso de catálogo puro: el panel NO aparece. Afirmamos su ausencia para
-      // dejar constancia de que la omisión es deliberada y está cubierta.
-      await expect(versionsHeading).toHaveCount(0);
-
-      // La escalera de progresión SÍ debe estar (la pieza existe), de modo que
-      // la ausencia del panel se debe al modelo de datos, no a un fallo de carga.
-      await expect(
-        page.getByRole("heading", { name: /escalera de progresi[oó]n/i }),
-      ).toBeVisible();
-    }
-  });
+  // NOTA (2026-08-19): aquí vivía un test del panel "Versiones" que no podía
+  // fallar. La pestaña se retiró el 2026-08-16 y la columna "Origen" de la
+  // escalera el 2026-08-18, así que su rama «hay panel» era inalcanzable y la
+  // rama «no hay panel» afirmaba una ausencia perpetua más la cabecera de la
+  // escalera, que `gotoBlockDetailFromCatalog` ya afirma antes de devolver.
+  // Ambas ramas pasaban siempre. Lo que sobrevive del linaje es el «deriva del
+  // #N» en línea, presente en el 9,2% de los peldaños: afirmarlo sobre una
+  // pieza cualquiera del catálogo sería otro test que se auto-omite.
 
   test("la escalera de progresión marca el último peldaño como 'Pico'", async ({
     page,
