@@ -24,7 +24,14 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
     .eq("id", id)
     .single();
 
-  if (error || !doc) {
+  // Mismo criterio que la ficha de lectura: PGRST116 (`.single()` sin fila) es
+  // el único 404 honesto; el resto se propaga en vez de disfrazarse de «no
+  // existe».
+  if (error && error.code !== "PGRST116") {
+    console.error("[knowledge/[id]/edit] lectura del documento", error);
+    throw error;
+  }
+  if (!doc) {
     notFound();
   }
 

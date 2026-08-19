@@ -114,12 +114,6 @@ export type UnreadByAssignment = Record<string, number>;
 /* Puro                                                                        */
 /* -------------------------------------------------------------------------- */
 
-/** El rol contrario: quién es el DESTINATARIO de lo que escribe `role`. Los
- *  badges y el marcar-leído se definen siempre contra el rol contrario. */
-export function oppositeRole(role: MessageSenderRole): MessageSenderRole {
-  return role === "coach" ? "athlete" : "coach";
-}
-
 /**
  * Normaliza el cuerpo antes de enviarlo: recorta espacios (lo mismo que hace
  * `btrim` en la RPC del atleta, para que los dos caminos de escritura guarden
@@ -178,22 +172,6 @@ export function parseMessageRow(raw: unknown): CoachAthleteMessage | null {
 }
 
 /**
- * Cuántos mensajes del hilo están sin leer PARA quien mira. Solo cuentan las
- * filas de la otra parte: nadie tiene mensajes propios "sin leer".
- */
-export function countUnreadFor(
-  messages: readonly CoachAthleteMessage[],
-  viewerRole: MessageSenderRole,
-): number {
-  const from = oppositeRole(viewerRole);
-  let n = 0;
-  for (const m of messages) {
-    if (m.sender_role === from && m.read_at === null) n += 1;
-  }
-  return n;
-}
-
-/**
  * Agrupa filas NO LEÍDAS por asignación → `{ assignmentId: count }`.
  *
  * Las filas sin ancla (mensajes sueltos de F2, o mensajes cuya asignación se
@@ -209,14 +187,6 @@ export function groupUnreadByAssignment(
     out[r.assignment_id] = (out[r.assignment_id] ?? 0) + 1;
   }
   return out;
-}
-
-/** Suma de un mapa de no-leídos (los pills del ribbon cuentan ATLETAS, esto
- *  cuenta MENSAJES — se usa en el `aria-label` y en los títulos). */
-export function totalUnread(map: UnreadByAssignment): number {
-  let n = 0;
-  for (const k in map) n += map[k];
-  return n;
 }
 
 /**

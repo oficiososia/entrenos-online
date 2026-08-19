@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertTriangle, WifiOff, CalendarX, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
+import { classifyTsb } from "@/lib/periodization/coach-metrics";
 
 interface RiskRibbonProps {
   rows: AthleteRosterRow[];
@@ -18,8 +19,20 @@ interface RiskRibbonProps {
 
 export type RiskCondition = "fatigue" | "no-sync" | "missed" | "unread-messages";
 
-const FATIGUE_THRESHOLD = -25;
-const NO_SYNC_DAYS = 7;
+/**
+ * Días sin sincronizar a partir de los cuales avisamos. EXPORTADO a propósito:
+ * la tabla del roster lo tenía hardcodeado como un `7` suelto y `risk-signals.ts`
+ * mantiene un espejo documentado. Una sola fuente para lo que se pueda.
+ */
+export const NO_SYNC_DAYS = 7;
+
+/**
+ * SOLO el rótulo del badge — quién entra en el recuento lo decide `classifyTsb`,
+ * nunca este texto. Se escribe aquí porque `coach-metrics.ts` no exporta el
+ * límite; si alguna vez lo mueve, este caption es lo único que hay que tocar
+ * (antes había además DOS comparaciones `-25` que sí cambiaban el resultado).
+ */
+const FATIGUE_CAPTION = "TSB ≤ -20";
 
 const EMPTY_UNREAD: Record<string, number> = {};
 
@@ -28,8 +41,13 @@ export function RiskRibbon({
   onFilter,
   unreadByAthlete = EMPTY_UNREAD,
 }: RiskRibbonProps) {
+  // `classifyTsb` es la regla CANÓNICA de fatiga (`lib/periodization/coach-metrics.ts`,
+  // pura y con test): TSB <= -20. Este pill tenía su propio umbral `-25`, así
+  // que un atleta con TSB -22 recibía el chip rojo de fatiga en su fila —que
+  // sale de `risk-signals.ts` → `classifyTsb`— pero NO se contaba aquí, y al
+  // pulsar el pill DESAPARECÍA de la tabla. Tres umbrales para una sola idea.
   const fatigued = rows.filter(
-    (r) => r.tsbNow !== null && r.tsbNow < FATIGUE_THRESHOLD,
+    (r) => r.tsbNow !== null && classifyTsb(r.tsbNow) === "fatiga",
   ).length;
   const noSync = rows.filter(
     (r) => r.daysSinceSync !== null && r.daysSinceSync > NO_SYNC_DAYS,
@@ -60,7 +78,7 @@ export function RiskRibbon({
             ? "1 atleta con fatiga elevada"
             : `${fatigued} atletas con fatiga elevada`}{" "}
           <Badge variant="destructive" className="ml-0.5 text-[10px]">
-            TSB&lt;{FATIGUE_THRESHOLD}
+            {FATIGUE_CAPTION}
           </Badge>
         </button>
       )}

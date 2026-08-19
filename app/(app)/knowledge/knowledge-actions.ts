@@ -39,11 +39,20 @@ export async function getMethodologyOptions(): Promise<{ code: string; name: str
   // catálogo de lectura para cualquier authenticated, y sin sesión la RLS
   // devuelve 0 filas (antes, con service_role, lo servía a quien preguntara).
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("training_methodologies")
     .select("code, name")
     .eq("is_active", true)
     .order("display_order", { ascending: true });
+  // Se PROPAGA, igual que sus hermanas de este fichero. Un `[]` aquí no es
+  // cosmético: deja el selector del editor con la única opción «transversal»,
+  // y el coach que guarde en ese momento persiste `methodology_code: null`
+  // sobre un documento que SÍ tenía metodología — un fallo de lectura acabaría
+  // escribiendo un dato falso y mezclando doctrina en el RAG.
+  if (error) {
+    console.error("[getMethodologyOptions]", error);
+    throw error;
+  }
   return data ?? [];
 }
 

@@ -60,6 +60,17 @@ export interface AthleteFichaSnapshot {
   yearsExperienceByDisciplineId: Map<number, number>;
   /** `true` si `athlete_discipline_levels.years_experience` existe. */
   yearsExperienceAvailable: boolean;
+  /**
+   * `true` si ALGUNA de las tres lecturas falló por un motivo REAL (timeout
+   * 57014, conexión, RLS) — NO por «la migración aún no está aplicada», que
+   * es lo que reporta `available: false` y es fail-soft deliberado.
+   *
+   * Distinción crítica: sin esto, `available: true` + lista vacía significaba
+   * a la vez «leí bien y no tiene nada» y «no pude leer». La ficha elegía la
+   * primera lectura y anunciaba «Sin lesiones activas». El motor ya sabía
+   * distinguirlo (`loadEngineConstraints` → `'unknown'`); la pantalla no.
+   */
+  readError: boolean;
 }
 
 const INJURY_COLUMNS =
@@ -75,8 +86,8 @@ const INJURY_COLUMNS =
  */
 export async function fetchAthleteInjuries(
   athleteId: string,
-): Promise<{ available: boolean; rows: AthleteInjuryRow[] }> {
-  if (!athleteId) return { available: true, rows: [] };
+): Promise<{ available: boolean; rows: AthleteInjuryRow[]; readError: boolean }> {
+  if (!athleteId) return { available: true, rows: [], readError: false };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("athlete_injuries")
@@ -84,16 +95,24 @@ export async function fetchAthleteInjuries(
     .eq("athlete_id", athleteId);
 
   if (error) {
-    if (isFichaNotDeployedError(error)) return { available: false, rows: [] };
+    if (isFichaNotDeployedError(error)) {
+      return { available: false, rows: [], readError: false };
+    }
     console.error("[fetchAthleteInjuries]", error);
-    return { available: true, rows: [] };
+    // `readError` es a la PANTALLA lo que `'unknown'` es al MOTOR (ver el
+    // docblock de `loadEngineConstraints` más abajo). Sin esta señal, un
+    // timeout devolvía `available: true` con cero filas y la ficha anunciaba
+    // «Sin lesiones activas» — un atleta LESIONADO leído como sano por un
+    // fallo de lectura. El motor ya estaba cubierto; esta ruta, la que ve el
+    // entrenador, se había quedado fuera.
+    return { available: true, rows: [], readError: true };
   }
 
   const rows = ((data ?? []) as AthleteInjuryRow[]).map((r) => ({
     ...r,
     restrictions: Array.isArray(r.restrictions) ? r.restrictions : [],
   }));
-  return { available: true, rows: sortInjuries(rows) };
+  return { available: true, rows: sortInjuries(rows), readError: false };
 }
 
 const STATUS_ORDER: Record<string, number> = { activa: 0, recuperandose: 1, historica: 2 };
@@ -118,8 +137,8 @@ export function sortInjuries(rows: readonly AthleteInjuryRow[]): AthleteInjuryRo
  */
 export async function fetchAthleteEquipment(
   athleteId: string,
-): Promise<{ available: boolean; profile: EquipmentProfile }> {
-  if (!athleteId) return { available: true, profile: {} };
+): Promise<{ available: boolean; profile: EquipmentProfile; readError: boolean }> {
+  if (!athleteId) return { available: true, profile: {}, readError: false };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("athletes")
@@ -128,23 +147,29 @@ export async function fetchAthleteEquipment(
     .maybeSingle();
 
   if (error) {
-    if (isFichaNotDeployedError(error)) return { available: false, profile: {} };
+    if (isFichaNotDeployedError(error)) {
+      return { available: false, profile: {}, readError: false };
+    }
     console.error("[fetchAthleteEquipment]", error);
-    return { available: true, profile: {} };
+    // Un perfil vacío por fallo de lectura pinta el editor de material en
+    // blanco (sin días de piscina, sin largo) — y si el coach guarda encima,
+    // el fallo de lectura se convierte en pérdida de datos.
+    return { available: true, profile: {}, readError: true };
   }
 
   return {
     available: true,
     profile: parseEquipmentProfile((data as { equipment_profile?: unknown } | null)?.equipment_profile),
+    readError: false,
   };
 }
 
 /** `athlete_discipline_levels.years_experience` por `discipline_id`. */
 export async function fetchYearsExperience(
   athleteId: string,
-): Promise<{ available: boolean; byDisciplineId: Map<number, number> }> {
+): Promise<{ available: boolean; byDisciplineId: Map<number, number>; readError: boolean }> {
   const byDisciplineId = new Map<number, number>();
-  if (!athleteId) return { available: true, byDisciplineId };
+  if (!athleteId) return { available: true, byDisciplineId, readError: false };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("athlete_discipline_levels")
@@ -152,15 +177,17 @@ export async function fetchYearsExperience(
     .eq("athlete_id", athleteId);
 
   if (error) {
-    if (isFichaNotDeployedError(error)) return { available: false, byDisciplineId };
+    if (isFichaNotDeployedError(error)) {
+      return { available: false, byDisciplineId, readError: false };
+    }
     console.error("[fetchYearsExperience]", error);
-    return { available: true, byDisciplineId };
+    return { available: true, byDisciplineId, readError: true };
   }
 
   for (const row of (data ?? []) as Array<{ discipline_id: number; years_experience: number | null }>) {
     if (row.years_experience != null) byDisciplineId.set(row.discipline_id, row.years_experience);
   }
-  return { available: true, byDisciplineId };
+  return { available: true, byDisciplineId, readError: false };
 }
 
 /** Ficha completa para la página del atleta. Una llamada, tres consultas en paralelo. */
@@ -177,6 +204,7 @@ export async function fetchAthleteFicha(athleteId: string): Promise<AthleteFicha
     equipmentAvailable: equipment.available,
     yearsExperienceByDisciplineId: years.byDisciplineId,
     yearsExperienceAvailable: years.available,
+    readError: injuries.readError || equipment.readError || years.readError,
   };
 }
 

@@ -14,16 +14,13 @@ import {
   MESSAGE_BODY_MAX,
   authorLabel,
   buildInbox,
-  countUnreadFor,
   groupUnreadByAssignment,
   isSendableBody,
   isSenderRole,
   normalizeMessageBody,
-  oppositeRole,
   previewBody,
   sortThread,
   totalInboxUnread,
-  totalUnread,
   upsertMessage,
   type CoachAthleteMessage,
   type InboxSummaryRow,
@@ -48,40 +45,6 @@ function msg(over: Partial<CoachAthleteMessage> = {}): CoachAthleteMessage {
   };
 }
 
-describe("oppositeRole", () => {
-  it("el destinatario es siempre la otra parte", () => {
-    expect(oppositeRole("coach")).toBe("athlete");
-    expect(oppositeRole("athlete")).toBe("coach");
-  });
-});
-
-describe("countUnreadFor", () => {
-  it("cuenta SOLO las filas de la otra parte sin read_at", () => {
-    const thread = [
-      msg({ id: "a", sender_role: "athlete", read_at: null }),
-      msg({ id: "b", sender_role: "athlete", read_at: "2026-08-01T12:00:00Z" }),
-      msg({ id: "c", sender_role: "coach", read_at: null }),
-    ];
-    // El coach ve 1 sin leer (la del atleta que sigue con read_at NULL).
-    expect(countUnreadFor(thread, "coach")).toBe(1);
-    // El atleta ve 1 sin leer (la del coach).
-    expect(countUnreadFor(thread, "athlete")).toBe(1);
-  });
-
-  it("nadie tiene mensajes PROPIOS sin leer", () => {
-    const thread = [
-      msg({ id: "a", sender_role: "coach", read_at: null }),
-      msg({ id: "b", sender_role: "coach", read_at: null }),
-    ];
-    expect(countUnreadFor(thread, "coach")).toBe(0);
-    expect(countUnreadFor(thread, "athlete")).toBe(2);
-  });
-
-  it("hilo vacío = 0", () => {
-    expect(countUnreadFor([], "coach")).toBe(0);
-  });
-});
-
 describe("groupUnreadByAssignment", () => {
   it("agrupa por ancla", () => {
     const map = groupUnreadByAssignment([
@@ -90,7 +53,6 @@ describe("groupUnreadByAssignment", () => {
       { assignment_id: "a2" },
     ]);
     expect(map).toEqual({ a1: 2, a2: 1 });
-    expect(totalUnread(map)).toBe(3);
   });
 
   it("descarta los mensajes SIN ancla (sueltos de F2 o asignación borrada)", () => {
@@ -107,7 +69,6 @@ describe("groupUnreadByAssignment", () => {
 
   it("sin filas = mapa vacío", () => {
     expect(groupUnreadByAssignment([])).toEqual({});
-    expect(totalUnread({})).toBe(0);
   });
 });
 

@@ -78,7 +78,16 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
     .eq("id", id)
     .single();
 
-  if (error || !doc) {
+  // `.single()` devuelve PGRST116 cuando NO hay fila: ese —y solo ese— es el
+  // 404 honesto. Cualquier otro error (timeout 57014, conexión, RLS) se
+  // propaga a `app/(app)/error.tsx`: decirle al coach «este documento no
+  // existe» cuando lo que falló fue la lectura le hace pensar que lo ha
+  // perdido.
+  if (error && error.code !== "PGRST116") {
+    console.error("[knowledge/[id]] lectura del documento", error);
+    throw error;
+  }
+  if (!doc) {
     notFound();
   }
 

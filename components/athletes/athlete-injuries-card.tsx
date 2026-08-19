@@ -81,6 +81,13 @@ interface AthleteInjuriesCardProps {
   injuries: AthleteInjuryRow[];
   /** `false` = la tabla `athlete_injuries` todavía no existe en esta BD. */
   available: boolean;
+  /**
+   * `true` = la lectura FALLÓ de verdad (timeout, conexión, RLS). Distinto de
+   * `available: false`, que es «aún no desplegado» y es fail-soft deliberado.
+   * Con esto la tarjeta NO puede anunciar «Sin lesiones activas» sobre una
+   * lista que en realidad no se pudo leer.
+   */
+  readError?: boolean;
 }
 
 const STATUS_CLASS: Record<InjuryStatus, string> = {
@@ -111,6 +118,7 @@ export function AthleteInjuriesCard({
   athleteId,
   injuries,
   available,
+  readError = false,
 }: AthleteInjuriesCardProps) {
   const [openForm, setOpenForm] = React.useState<
     { mode: "create" } | { mode: "edit"; injury: AthleteInjuryRow } | null
@@ -128,6 +136,27 @@ export function AthleteInjuriesCard({
         <p className="max-w-md text-xs text-muted-foreground">
           Falta aplicar la migración de la ficha deportiva en esta base de datos. El
           resto de la ficha funciona con normalidad.
+        </p>
+      </div>
+    );
+  }
+
+  // ANTES que cualquier resumen: si la lectura falló, callar el número. Decir
+  // «Sin lesiones activas» aquí sería afirmar que el atleta está sano cuando
+  // lo único cierto es que no se pudo leer su ficha.
+  if (readError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center gap-2 rounded-md border border-dashed border-amber-500/40 bg-amber-500/5 py-8 text-center"
+      >
+        <TriangleAlert className="size-6 text-amber-600 dark:text-amber-400" aria-hidden />
+        <p className="text-sm font-medium text-foreground">
+          No se pudieron leer las lesiones de este atleta.
+        </p>
+        <p className="max-w-md text-xs text-muted-foreground">
+          Esto <strong>no</strong> significa que no tenga ninguna — la consulta falló.
+          Vuelve a cargar la página; si sigue igual, revísalo antes de planificarle.
         </p>
       </div>
     );

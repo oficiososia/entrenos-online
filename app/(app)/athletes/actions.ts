@@ -170,9 +170,14 @@ export async function createAthlete(
   if (initialLevels.length > 0) {
     const disciplineMap = await fetchDisciplinesByCode();
     // athlete_levels.n matches the visible level (1..10) and we map to id.
-    const { data: levelRows } = await supabase
+    const { data: levelRows, error: levelRowsErr } = await supabase
       .from("athlete_levels")
       .select("id, n");
+    // `error` NO se leía: si esta consulta fallaba, el mapa quedaba vacío, el
+    // bucle de abajo no resolvía ningún `level_id`, el insert se saltaba
+    // entero y el atleta se creaba SIN los niveles que el entrenador acababa
+    // de elegir — sin un solo rastro. Lo mismo si falla `disciplines`.
+    if (levelRowsErr) console.error("[createAthlete] athlete_levels", levelRowsErr);
     const levelByN = new Map<number, number>();
     for (const r of levelRows ?? []) {
       levelByN.set(r.n, r.id);
@@ -195,12 +200,22 @@ export async function createAthlete(
       }
     }
 
+    if (inserts.length < initialLevels.length) {
+      // El entrenador pidió N niveles y solo se han podido resolver M. Antes
+      // esto era el silencio total: se descartaba su elección sin avisar.
+      console.error(
+        `[createAthlete] niveles perdidos: pedidos ${initialLevels.length}, ` +
+          `resueltos ${inserts.length} (atleta ${created.id}). ` +
+          "Catálogo de disciplinas o de niveles ilegible.",
+      );
+    }
+
     if (inserts.length > 0) {
       const { error: lvlErr } = await supabase
         .from("athlete_discipline_levels")
         .insert(inserts);
       if (lvlErr) {
-        // Don't fail the whole creation; the athlete already exists.
+        // No se tumba la creación entera: el atleta ya existe.
         console.error("[createAthlete] levels", lvlErr);
       }
     }

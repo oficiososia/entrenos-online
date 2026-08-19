@@ -44,7 +44,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import type { RiskSignal, RiskSignalKind } from "@/lib/periodization/risk-signals";
-import type { RiskCondition } from "./risk-ribbon";
+import { classifyTsb } from "@/lib/periodization/coach-metrics";
+import { NO_SYNC_DAYS, type RiskCondition } from "./risk-ribbon";
+// `unreadLabel` ya existía para que "la tabla del roster y la tarjeta del
+// calendario digan LO MISMO" (su docstring), pero la tabla nunca lo importó y
+// llevaba dos copias inline — una de ellas sin la rama singular, que hacía
+// que el lector de pantalla dijera "1 mensajes sin leer de Ana".
+import { unreadLabel } from "@/components/messages/unread-dot";
 
 /* ------------------------------------------------------------------ types */
 
@@ -366,8 +372,13 @@ function applyFilter(
   unreadByAthlete: Record<string, number>,
 ): AthleteRosterRow[] {
   if (!condition) return rows;
-  if (condition === "fatigue") return rows.filter((r) => r.tsbNow !== null && r.tsbNow < -25);
-  if (condition === "no-sync") return rows.filter((r) => r.daysSinceSync !== null && r.daysSinceSync > 7);
+  // MISMA regla que el pill que dispara este filtro (`risk-ribbon.tsx`) y que
+  // el chip de la propia fila: `classifyTsb`. Antes eran `-25` y `7` sueltos
+  // aquí, y el filtro escondía justo a los atletas que el chip marcaba en rojo.
+  if (condition === "fatigue")
+    return rows.filter((r) => r.tsbNow !== null && classifyTsb(r.tsbNow) === "fatiga");
+  if (condition === "no-sync")
+    return rows.filter((r) => r.daysSinceSync !== null && r.daysSinceSync > NO_SYNC_DAYS);
   if (condition === "missed") return rows.filter((r) => r.missedThisWeek > 0);
   if (condition === "unread-messages")
     return rows.filter((r) => (unreadByAthlete[r.id] ?? 0) > 0);
@@ -551,7 +562,7 @@ export function AthleteRosterTable({
                   className="text-center"
                   aria-label={
                     (unreadByAthlete[row.id] ?? 0) > 0
-                      ? `${unreadByAthlete[row.id]} mensajes sin leer de ${row.name}`
+                      ? `${unreadLabel(unreadByAthlete[row.id] ?? 0)} de ${row.name}`
                       : undefined
                   }
                 >
@@ -691,9 +702,7 @@ export function AthleteRosterTable({
                   perdidas): una fila "0 sin leer" en cada card sería ruido. */}
               {(unreadByAthlete[row.id] ?? 0) > 0 && (
                 <div className="text-xs text-amber-700 dark:text-amber-400">
-                  {unreadByAthlete[row.id] === 1
-                    ? "1 mensaje sin leer"
-                    : `${unreadByAthlete[row.id]} mensajes sin leer`}
+                  {unreadLabel(unreadByAthlete[row.id] ?? 0)}
                 </div>
               )}
             </CardContent>

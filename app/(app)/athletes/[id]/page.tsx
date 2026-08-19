@@ -372,6 +372,7 @@ export default async function AthleteProfilePage({
                   athleteId={athlete.id}
                   injuries={ficha.injuries}
                   available={ficha.available}
+                  readError={ficha.readError}
                 />
               </CardContent>
             </Card>

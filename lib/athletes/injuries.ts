@@ -316,11 +316,6 @@ export function parseEquipmentProfile(raw: unknown): EquipmentProfile {
   return out;
 }
 
-/** True si el perfil no declara absolutamente nada (para pintar el estado vacío). */
-export function isEquipmentProfileEmpty(p: EquipmentProfile): boolean {
-  return Object.keys(p).length === 0;
-}
-
 /* -------------------------------------------------------------------------- */
 /* 4. Vocabulario de restricciones (§2.4)                                      */
 /* -------------------------------------------------------------------------- */

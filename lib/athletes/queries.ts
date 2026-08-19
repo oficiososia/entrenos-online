@@ -140,11 +140,12 @@ export const fetchDisciplines = cache(
       .from("disciplines")
       .select("id, code, name, order_index")
       .order("order_index", { ascending: true });
-    if (error || !data) {
-      if (error) console.error("[fetchDisciplines]", error);
-      return [];
-    }
-    return data as DisciplineLite[];
+    // `disciplines` es un catálogo de referencia: si la lectura va bien SIEMPRE
+    // trae filas. Un `[]` aquí vacía a la vez las cinco regiones de la ficha
+    // (niveles fisiológicos, editor de niveles, zonas, experiencia) y el atleta
+    // parece «sin configurar». Es una query ANCLA: el error se propaga.
+    throwOnQueryError("fetchDisciplines", error);
+    return (data ?? []) as DisciplineLite[];
   },
 );
 
@@ -159,8 +160,12 @@ export const fetchLevelIdToN = cache(
     const { data, error } = await supabase
       .from("athlete_levels")
       .select("id, n");
-    if (error || !data) return new Map();
+    // Un mapa vacío pinta «—» en el nivel de TODOS los atletas (listado y
+    // ficha): todos parecerían recién creados y sin clasificar. Y al estar
+    // memoizado con `cache()`, un solo fallo envenena el request entero.
+    throwOnQueryError("fetchLevelIdToN", error);
     const map = new Map<number, number>();
+    if (!data) return map;
     for (const r of data) {
       map.set(r.id, r.n);
     }
@@ -520,8 +525,10 @@ export async function fetchLevelThresholds(): Promise<LevelThresholdRow[]> {
     .select(
       "discipline_id, level_id, z4_pace_seconds, z6_pace_seconds, z4_cycling_decimal, z6_cycling_decimal",
     );
-  if (error || !data) return [];
-  return data as LevelThresholdRow[];
+  // Igual que `disciplines`: catálogo de referencia. Con `[]` la tabla de
+  // niveles fisiológicos pinta «—» en Z4 y Z6 como si no estuvieran definidos.
+  throwOnQueryError("fetchLevelThresholds", error);
+  return (data ?? []) as LevelThresholdRow[];
 }
 
 export function computeAgeYears(birthdate: string | null): number | null {
