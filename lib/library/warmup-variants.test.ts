@@ -11,10 +11,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   CRITERIO_DE_ELECCION,
+  POLITICA_DE_RECORTE_POR_DEFECTO,
+  PREGUNTA_ABIERTA_DEL_RECORTE,
+  briefDeVariante,
+  contextoDeVariante,
   declararEleccion,
   briefParaElPlanificador,
   opcionesParaElPlanificador,
   variantesDeCalentamiento,
+  type PoliticaDeRecorte,
 } from "@/lib/library/warmup-variants";
 import {
   TAMANOS_MEDIDOS_DEL_HISTORICO,
@@ -283,5 +288,128 @@ describe("lo que llega al que planifica lleva el criterio, no solo números", ()
     // Y el coste de rotar, para que un agente no se invente que puede alternar.
     expect(texto).toContain("DOS ROTACIONES DISTINTAS");
     expect(texto).toContain("CUÁNDO SE ELIGE");
+  });
+});
+
+/* ========================================================================== */
+/* QUÉ PARTE CRECE Y CUÁL NO — la regla que un número no sabe expresar        */
+/* ========================================================================== */
+
+describe("la larga crece SOLO en rodaje: el tope de la parte intensa no se mueve", () => {
+  it("las tres variantes comparten el MISMO tope de activación", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const topes = new Set(v.variantes.map((x) => x.topeDeActivacion));
+    // Un tope calculado sobre el tamaño de CADA variante daría tres números
+    // distintos, y la larga se llevaría más trabajo duro cuanto más creciera:
+    // exactamente lo que Tomaras 2011 desaconseja.
+    expect(topes.size).toBe(1);
+    expect(topeDeActivacion(v.objetivoDelPeldano)).toBe([...topes][0]);
+  });
+
+  it("el brief de la LARGA prohíbe crecer en activación y dice por qué", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const larga = v.variantes.find((x) => x.tamano === "larga")!;
+    const texto = briefDeVariante(contextoDeVariante(larga), "natacion", 1600);
+    expect(texto).toMatch(/CRECE SOLO EN RODAJE SUAVE/);
+    expect(texto).toMatch(/La ACTIVACIÓN NO CRECE con el tamaño/);
+    expect(texto).toMatch(/Tomaras & MacIntosh 2011/);
+    // Y el salto exacto, para que no «apunte» a ojo.
+    expect(texto).toMatch(new RegExp(`SUMAR ${larga.objetivo - 1600}`));
+  });
+
+  it("sin tamaño de partida NO se finge un salto", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const larga = v.variantes.find((x) => x.tamano === "larga")!;
+    const texto = briefDeVariante(contextoDeVariante(larga), "natacion", null);
+    expect(texto).toMatch(/no se ha podido medir, así que no se da el salto exacto/);
+    expect(texto).not.toMatch(/SUMAR/);
+  });
+});
+
+describe("de dónde recorta la CORTA es decisión suya, y las tres opciones caben", () => {
+  const cortaDe = (politica: PoliticaDeRecorte) => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const corta = v.variantes.find((x) => x.tamano === "corta")!;
+    return briefDeVariante(contextoDeVariante(corta, politica), "natacion", 1600);
+  };
+
+  it("el DEFECTO es el conservador, y se puede leer cuál es", () => {
+    expect(POLITICA_DE_RECORTE_POR_DEFECTO).toBe("proporcional");
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.porDefecto).toBe(POLITICA_DE_RECORTE_POR_DEFECTO);
+    expect(cortaDe("proporcional")).toMatch(/QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN/);
+  });
+
+  it("las tres políticas dan TRES instrucciones distintas, no un adorno", () => {
+    const textos = (["proporcional", "quitar_activacion", "mas_activacion"] as const).map(cortaDe);
+    expect(new Set(textos).size).toBe(3);
+    expect(textos[1]).toMatch(/QUITA LA ACTIVACIÓN PRIMERO/);
+    expect(textos[2]).toMatch(/QUITA RODAJE Y MANTÉN O SUBE LA ACTIVACIÓN/);
+  });
+
+  it("la pregunta abierta lleva LAS DOS procedencias, no una", () => {
+    // Su planteamiento y el de la literatura se contradicen de frente: el código
+    // guarda los dos con su origen en vez de elegir por él.
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.quitar_activacion).toMatch(/Tomaras & MacIntosh 2011/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.quitar_activacion).toMatch(/LITERATURA/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.mas_activacion).toMatch(/SUYA/);
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.posturas.mas_activacion).toMatch(/NO está medido/);
+    // Y lo que NO está en disputa se dice aparte, para que no se mezcle.
+    expect(PREGUNTA_ABIERTA_DEL_RECORTE.loQueNoEstaEnDisputa).toMatch(/LARGA crece SOLO en rodaje/);
+  });
+});
+
+describe("SU mecánica, no un factor — y la de bici/carrera no es la de piscina", () => {
+  it("en natación la instrucción es quitar series y abrir la pausa", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const corta = v.variantes.find((x) => x.tamano === "corta")!;
+    const texto = briefDeVariante(contextoDeVariante(corta), "natacion", 2400);
+    expect(texto).toMatch(/`2x400` pasa a `1x400`/);
+    expect(texto).toMatch(/Nunca dividas cada serie por un factor/);
+    expect(texto).toMatch(/el soltar/);
+  });
+
+  it("en carrera se habla de APROXIMACIÓN y de la ENTRADA, sin nada de piscina", () => {
+    const v = variantesDeCalentamiento(
+      { disciplineCode: "carrera", mainZone: "Z5" },
+      { mainAmount: 2400, levelN: 5 },
+    );
+    const larga = v.variantes.find((x) => x.tamano === "larga")!;
+    const texto = briefDeVariante(contextoDeVariante(larga), "carrera", 900);
+    expect(texto).toMatch(/La APROXIMACIÓN NO CRECE con el tamaño/);
+    expect(texto).toMatch(/Alarga la ENTRADA/);
+    expect(texto).not.toMatch(/activación/i);
+    expect(texto).not.toMatch(/el soltar/);
+  });
+});
+
+describe("la MEDIA se presenta como referencia y pide no tocarla", () => {
+  it("dice que si ya está en el tamaño se devuelve TAL CUAL, y por qué", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const media = v.variantes.find((x) => x.tamano === "media")!;
+    const texto = briefDeVariante(contextoDeVariante(media), "natacion", media.objetivo);
+    expect(texto).toMatch(/LA REFERENCIA de este bloque/);
+    expect(texto).toMatch(/TÓCALA LO MÍNIMO/);
+    expect(texto).toMatch(/dejarla en 0/);
+    // El motivo, no solo la orden: es contra ella contra la que se lee la fatiga.
+    expect(texto).toMatch(/se compara el pulso del calentamiento de una semana a otra/);
+  });
+});
+
+describe("el contexto que viaja al agente lleva la procedencia y el permiso", () => {
+  it("la larga viaja con su declaración de cruce, para que no la «corrijan»", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const larga = v.variantes.find((x) => x.tamano === "larga")!;
+    const ctx = contextoDeVariante(larga);
+    expect(ctx.bandaSuperada?.direccion).toBe("por_encima");
+    expect(ctx.procedencia).toContain("63 calentamientos");
+    expect(ctx.papel).toBe("excepcion");
+    expect(ctx.unidad).toBe("m");
+  });
+
+  it("la política por defecto entra sola si no se pasa ninguna", () => {
+    const v = variantesDeCalentamiento(NADO_Z4.coord, NADO_Z4.params);
+    const corta = v.variantes.find((x) => x.tamano === "corta")!;
+    expect(contextoDeVariante(corta).politicaDeRecorte).toBe(POLITICA_DE_RECORTE_POR_DEFECTO);
+    expect(contextoDeVariante(corta, "mas_activacion").politicaDeRecorte).toBe("mas_activacion");
   });
 });

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 
 import {
   CLAVES_INSTRUCCION_BIKE_RUN,
+  CLAVES_INSTRUCCION_DE_VARIANTE_BIKE_RUN,
+  cantidadDeAproximacion,
   construirPromptModificarBikeRun,
   diffPorTramosBikeRun,
   indiceDeContinuidadBikeRun,
@@ -16,6 +18,7 @@ import {
   type SalidaDelModeloModificarBikeRun,
 } from "@/lib/ai/bike/warmup-modification";
 import type { LecturaCalentamientoBikeRun } from "@/lib/ai/bike/warmup-understanding";
+import type { ContextoDeVariante } from "@/lib/library/warmup-variants";
 
 const fakeSupabase = {} as never;
 
@@ -844,5 +847,193 @@ describe("el prompt no impone plantilla y sí lleva la procedencia", () => {
     expect(construirPromptModificarBikeRun(params({ disciplineCode: "carrera" }))).toMatch(
       /Disciplina: CARRERA/,
     );
+  });
+});
+
+/* ========================================================================== */
+/* «Construir la variante» — la misma regla, en segundos                      */
+/* ========================================================================== */
+
+/**
+ * `escalar_a_variante` NO entra en el catálogo de botones: la emite la
+ * composición de variantes, que sabe rellenar un contexto que un desplegable no
+ * sabría (destino, tope de la parte intensa, política de recorte, permiso de
+ * banda). Que estén separadas es lo que mantiene honesta la promesa del panel.
+ */
+describe("la instrucción de variante existe y NO es un botón más", () => {
+  it("no está en el catálogo del panel y sí en el de composición", () => {
+    expect([...CLAVES_INSTRUCCION_BIKE_RUN] as string[]).not.toContain("escalar_a_variante");
+    expect([...CLAVES_INSTRUCCION_DE_VARIANTE_BIKE_RUN]).toEqual(["escalar_a_variante"]);
+  });
+});
+
+function ctxBikeRun(over: Partial<ContextoDeVariante> = {}): ContextoDeVariante {
+  return {
+    tamano: "larga",
+    etiqueta: "Largo",
+    papel: "excepcion",
+    objetivo: 1035,
+    unidad: "s",
+    topeDeActivacion: 113,
+    politicaDeRecorte: "proporcional",
+    procedencia: "PENDIENTE — ciclismo no tiene tamaños medidos: factores prestados de carrera",
+    bandaSuperada: null,
+    ...over,
+  };
+}
+
+/** Su forma dominante partida en dos: rodaje suave y aproximación en Z5. */
+const RODAJE = { texto: "6'Z1", segundos: 360, papel: "entrada" as const, zona: "Z1" };
+const APROX = { texto: "4x1'Z5 r=1'", segundos: 480, papel: "aproximacion" as const, zona: "Z5" };
+
+describe("«construir la variante» en segundos: llegar al tamaño NO basta", () => {
+  it("LARGA que alarga la ENTRADA ⇒ cumplida", () => {
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "larga",
+      [RODAJE, APROX],
+      [{ ...RODAJE, texto: "10'Z1", segundos: 600 }, APROX],
+      { variante: ctxBikeRun({ objetivo: 1080 }) },
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/No ha crecido con el tamaño/);
+  });
+
+  it("LARGA que llega al mismo total METIENDO más aproximación ⇒ NO cumplida", () => {
+    // Mismo total (1.080 s) y misma distancia al destino que arriba: lo único
+    // que cambia es DÓNDE están los 240 s nuevos.
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "larga",
+      [RODAJE, APROX],
+      [RODAJE, { ...APROX, texto: "6x1'Z5 r=1'", segundos: 720 }],
+      { variante: ctxBikeRun({ objetivo: 1080 }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/HA CRECIDO con el tamaño, y no debía/);
+  });
+
+  it("la CORTA cambia de veredicto con la política, sobre las mismas piezas", () => {
+    const antes = [RODAJE, APROX];
+    const soloEntrada = [{ ...RODAJE, texto: "2'Z1", segundos: 120 }, APROX];
+    const sinAprox = [{ ...RODAJE, texto: "10'Z1", segundos: 600 }];
+
+    const conservadora = ctxBikeRun({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" });
+    expect(
+      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, soloEntrada, {
+        variante: conservadora,
+      }).cumplida,
+    ).toBe(true);
+    expect(
+      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, sinAprox, {
+        variante: conservadora,
+      }).cumplida,
+    ).toBe(false);
+
+    const literatura = ctxBikeRun({
+      tamano: "corta",
+      objetivo: 600,
+      politicaDeRecorte: "quitar_activacion",
+    });
+    expect(
+      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, sinAprox, {
+        variante: literatura,
+      }).cumplida,
+    ).toBe(true);
+    expect(
+      verificarInstruccionBikeRun("escalar_a_variante", "corta", antes, soloEntrada, {
+        variante: literatura,
+      }).cumplida,
+    ).toBe(false);
+  });
+
+  it("sin variante no se inventa un destino", () => {
+    const v = verificarInstruccionBikeRun("escalar_a_variante", "larga", [RODAJE], [RODAJE]);
+    expect(v.cumplida).toBeNull();
+    expect(v.detalle).toMatch(/no se inventa un destino/);
+  });
+});
+
+/**
+ * HALLAZGO EN VIVO (2026-08-19), justo aquí: su `20'Z1` —el calentamiento de
+ * carrera que más repite, 19 veces— delante de un principal en Z4 NO trae
+ * aproximación, y la doctrina la exige. El agente la añadió y la política
+ * «proporcional» lo marcaba como incumplimiento: el orden estaba al revés.
+ */
+describe("una regla DURA manda sobre la política de la variante", () => {
+  const soloRodaje = [RODAJE];
+  const conAproximacionNueva = [{ ...RODAJE, texto: "4'Z1", segundos: 240 }, APROX];
+
+  it("añadir la aproximación que la zona EXIGE no rompe la política", () => {
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "corta",
+      soloRodaje,
+      conAproximacionNueva,
+      {
+        variante: ctxBikeRun({ tamano: "corta", objetivo: 720, politicaDeRecorte: "proporcional" }),
+        activacionObligatoria: true,
+      },
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/repara algo que ya venía roto/);
+  });
+
+  it("pero si la zona NO la exige, meterla sigue siendo romper la política", () => {
+    const v = verificarInstruccionBikeRun(
+      "escalar_a_variante",
+      "corta",
+      soloRodaje,
+      conAproximacionNueva,
+      {
+        variante: ctxBikeRun({ tamano: "corta", objetivo: 720, politicaDeRecorte: "proporcional" }),
+        activacionObligatoria: false,
+      },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+});
+
+describe("cantidadDeAproximacion: 0 y null NO son lo mismo", () => {
+  it("una pieza de solo rodaje mide 0", () => {
+    expect(cantidadDeAproximacion([RODAJE])).toBe(0);
+  });
+
+  it("suma solo el trabajo intenso, no la pieza entera", () => {
+    expect(cantidadDeAproximacion([RODAJE, APROX])).toBe(480);
+  });
+
+  it("trabajo intenso que no se puede medir devuelve null, no 0", () => {
+    expect(
+      cantidadDeAproximacion([
+        { texto: "unos cuantos arreones Z5", segundos: null, papel: "aproximacion", zona: "Z5" },
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("el prompt de la variante habla de APROXIMACIÓN, no de activación", () => {
+  it("la larga usa el vocabulario de bici/carrera y su mecánica", () => {
+    const p = construirPromptModificarBikeRun(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "larga" },
+        variante: ctxBikeRun(),
+      }),
+    );
+    expect(p).toMatch(/CRECE SOLO EN RODAJE SUAVE/);
+    expect(p).toMatch(/La APROXIMACIÓN NO CRECE con el tamaño/);
+    expect(p).toMatch(/Alarga la ENTRADA/);
+    // Nada de piscina: ni series ni «el soltar».
+    expect(p).not.toMatch(/el soltar/);
+  });
+
+  it("la procedencia PRESTADA de ciclismo viaja entera al prompt", () => {
+    const p = construirPromptModificarBikeRun(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "larga" },
+        variante: ctxBikeRun(),
+      }),
+    );
+    expect(p).toMatch(/PENDIENTE — ciclismo no tiene tamaños medidos/);
   });
 });

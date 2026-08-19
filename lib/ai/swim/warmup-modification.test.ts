@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  cantidadDeActivacion,
   construirPromptModificar,
   diffPorTramos,
   indiceDeContinuidad,
@@ -14,6 +15,7 @@ import {
   type SalidaDelModeloModificar,
 } from "@/lib/ai/swim/warmup-modification";
 import type { LecturaCalentamiento } from "@/lib/ai/swim/warmup-understanding";
+import type { ContextoDeVariante } from "@/lib/library/warmup-variants";
 
 const fakeSupabase = {} as never;
 
@@ -833,5 +835,384 @@ describe("el prompt no impone plantilla y sí protege su escalera", () => {
       params({ instruccion: { clave: "cambiar_foco_tecnico", argumento: "rolido" } }),
     );
     expect(p).toMatch(/CAMBIA EL FOCO TÉCNICO a: «rolido»/);
+  });
+});
+
+/* ========================================================================== */
+/* «Construir la variante» — donde se separa el agente del multiplicador      */
+/* ========================================================================== */
+
+/**
+ * Su corrección del 2026-08-19: las tres variantes las construye el agente que
+ * entiende el calentamiento, no una multiplicación. Lo que se prueba aquí es
+ * justo lo que un factor NO sabe hacer — distinguir en QUÉ PARTE de la pieza se
+ * ponen (o se quitan) los metros.
+ */
+function ctx(over: Partial<ContextoDeVariante> = {}): ContextoDeVariante {
+  return {
+    tamano: "larga",
+    etiqueta: "Largo",
+    papel: "excepcion",
+    objetivo: 2240,
+    unidad: "m",
+    topeDeActivacion: 224,
+    politicaDeRecorte: "proporcional",
+    procedencia: "sus tres tamaños medidos",
+    bandaSuperada: null,
+    ...over,
+  };
+}
+
+/** Un tramo suave y otro de activación, con metros: lo mínimo para medir la regla. */
+const SUAVE = { texto: "800 Z1", metros: 800, papel: "entrada" as const, zona: "Z1" };
+const ACTIVA = { texto: '4x50Z4/20"', metros: 200, papel: "activacion" as const, zona: "Z4" };
+
+describe("«construir la variante»: llegar al tamaño NO basta", () => {
+  it("LARGA que crece en rodaje ⇒ cumplida", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [{ ...SUAVE, texto: "1400 Z1", metros: 1400 }, ACTIVA],
+      { variante: ctx({ objetivo: 1600 }) },
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/No ha crecido con el tamaño/);
+  });
+
+  it("LARGA que llega al tamaño SUBIENDO la activación ⇒ NO cumplida", () => {
+    // Mismo total que el caso de arriba (1.600 m) y misma distancia al destino:
+    // lo único que cambia es DÓNDE están los 600 m nuevos. Un multiplicador daría
+    // los dos por buenos; esto no.
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [SUAVE, { ...ACTIVA, texto: '16x50Z4/20"', metros: 800 }],
+      { variante: ctx({ objetivo: 1600 }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/HA CRECIDO con el tamaño, y no debía/);
+  });
+
+  it("LARGA que no se acerca al destino ⇒ NO cumplida aunque la activación esté quieta", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [{ ...SUAVE, texto: "600 Z1", metros: 600 }, ACTIVA],
+      { variante: ctx({ objetivo: 1600 }) },
+    );
+    expect(v.cumplida).toBe(false);
+    expect(v.detalle).toMatch(/NO se ha acercado al destino/);
+  });
+
+  it("la ACTIVACIÓN se mide por la ZONA aunque el modelo la etiquete «entrada»", () => {
+    // La vía por la que se colaría trabajo duro sin que nadie lo viera: llamar
+    // «entrada» a un tramo en Z4. `esSerieDeActivacion` mira papel O zona.
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [SUAVE, { texto: '16x50Z4/20"', metros: 800, papel: "entrada" as const, zona: "Z1" }],
+      { variante: ctx({ objetivo: 1600 }) },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+});
+
+describe("la CORTA obedece a la política, que es decisión suya y no del código", () => {
+  const antes = [SUAVE, ACTIVA];
+  /** Recorta 400 m del rodaje y no toca la activación. */
+  const soloRodaje = [{ ...SUAVE, texto: "400 Z1", metros: 400 }, ACTIVA];
+  /** Recorta quitando la activación entera. */
+  const sinActivacion = [{ ...SUAVE, texto: "600 Z1", metros: 600 }];
+
+  it("«proporcional» (el DEFECTO conservador): la activación no se mueve", () => {
+    const bien = verificarInstruccion("escalar_a_variante", "corta", antes, soloRodaje, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }),
+    });
+    expect(bien.cumplida).toBe(true);
+    const mal = verificarInstruccion("escalar_a_variante", "corta", antes, sinActivacion, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "proporcional" }),
+    });
+    expect(mal.cumplida).toBe(false);
+    expect(mal.detalle).toMatch(/el defecto conservador pedía dejarla exactamente igual/);
+  });
+
+  it("«quitar_activacion» (la literatura) invierte el veredicto sobre LAS MISMAS piezas", () => {
+    // El mismo par de salidas que arriba, y los dos veredictos al revés. Es la
+    // prueba de que la política manda de verdad y no es un adorno del prompt.
+    const bien = verificarInstruccion("escalar_a_variante", "corta", antes, sinActivacion, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "quitar_activacion" }),
+    });
+    expect(bien.cumplida).toBe(true);
+    const mal = verificarInstruccion("escalar_a_variante", "corta", antes, soloRodaje, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "quitar_activacion" }),
+    });
+    expect(mal.cumplida).toBe(false);
+  });
+
+  it("«mas_activacion» (la suya) acepta que suba y rechaza que baje", () => {
+    const masIntensa = [
+      { ...SUAVE, texto: "200 Z1", metros: 200 },
+      { ...ACTIVA, texto: '8x50Z4/20"', metros: 400 },
+    ];
+    const sube = verificarInstruccion("escalar_a_variante", "corta", antes, masIntensa, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "mas_activacion" }),
+    });
+    expect(sube.cumplida).toBe(true);
+    const baja = verificarInstruccion("escalar_a_variante", "corta", antes, sinActivacion, {
+      variante: ctx({ tamano: "corta", objetivo: 600, politicaDeRecorte: "mas_activacion" }),
+    });
+    expect(baja.cumplida).toBe(false);
+  });
+});
+
+describe("la MEDIA es la referencia: no tocarla es un acierto, no un empate", () => {
+  it("la pieza ya está en el destino y se devuelve igual ⇒ cumplida", () => {
+    const igual = [SUAVE, ACTIVA];
+    const v = verificarInstruccion("escalar_a_variante", "media", igual, igual, {
+      variante: ctx({ tamano: "media", papel: "referencia", objetivo: 1000 }),
+    });
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/Intacta, como corresponde a la referencia/);
+  });
+
+  it("mover la parte intensa de la referencia sin que nadie lo pida ⇒ NO cumplida", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "media",
+      [SUAVE, ACTIVA],
+      [SUAVE, { ...ACTIVA, texto: '2x50Z4/20"', metros: 100 }],
+      { variante: ctx({ tamano: "media", papel: "referencia", objetivo: 900 }) },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+});
+
+/**
+ * HALLAZGO EN VIVO (2026-08-19). Con su `20'Z1` de carrera delante de un
+ * principal en Z4, el agente añadió los toques que la doctrina EXIGE — y la
+ * política «proporcional» («no toques la activación») lo marcaba como
+ * incumplimiento. El orden de precedencia estaba al revés: una regla DURA no la
+ * puede vetar una política de variante que además es decisión pendiente.
+ */
+describe("una regla DURA manda sobre la política de la variante", () => {
+  const sinActivacion = [SUAVE];
+  const conActivacionNueva = [{ ...SUAVE, texto: "600 Z1", metros: 600 }, ACTIVA];
+
+  it("añadir la activación que la zona EXIGE no rompe la política", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "corta",
+      sinActivacion,
+      conActivacionNueva,
+      {
+        variante: ctx({ tamano: "corta", objetivo: 800, politicaDeRecorte: "proporcional" }),
+        activacionObligatoria: true,
+      },
+    );
+    expect(v.cumplida).toBe(true);
+    expect(v.detalle).toMatch(/repara algo que ya venía roto/);
+  });
+
+  it("pero si la zona NO la exige, meterla sigue siendo romper la política", () => {
+    // Mismo par de piezas, misma política: lo único que cambia es si la doctrina
+    // pedía activación. Sin ese permiso, esto es carga que nadie encargó.
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "corta",
+      sinActivacion,
+      conActivacionNueva,
+      {
+        variante: ctx({ tamano: "corta", objetivo: 800, politicaDeRecorte: "proporcional" }),
+        activacionObligatoria: false,
+      },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+
+  it("y sin saber la zona tampoco se regala el permiso", () => {
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "corta",
+      sinActivacion,
+      conActivacionNueva,
+      { variante: ctx({ tamano: "corta", objetivo: 800, politicaDeRecorte: "proporcional" }) },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+
+  it("el permiso NO cubre inflar una activación que ya existía", () => {
+    // Solo vale cuando no había NADA que preservar. Con 200 m de activación
+    // delante, subirla a 800 sigue siendo romper la regla de la larga.
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [SUAVE, { ...ACTIVA, texto: '16x50Z4/20"', metros: 800 }],
+      { variante: ctx({ objetivo: 1600 }), activacionObligatoria: true },
+    );
+    expect(v.cumplida).toBe(false);
+  });
+});
+
+describe("sin contexto de variante NO se inventa un destino", () => {
+  it("sin variante el veredicto es «no medible», no «cumplida»", () => {
+    const v = verificarInstruccion("escalar_a_variante", "larga", [SUAVE], [SUAVE]);
+    expect(v.cumplida).toBeNull();
+    expect(v.detalle).toMatch(/no se inventa un destino/);
+  });
+
+  it("con activación que no se puede medir, tampoco se da por buena", () => {
+    // Hay trabajo en Z4 y no hay forma de contarlo: `null`, no `0`.
+    const sinMedir = [
+      { texto: "unas cuantas a tope Z4", metros: null, papel: "activacion" as const, zona: "Z4" },
+    ];
+    const v = verificarInstruccion(
+      "escalar_a_variante",
+      "larga",
+      [SUAVE, ACTIVA],
+      [{ ...SUAVE, texto: "1400 Z1", metros: 1400 }, ...sinMedir],
+      { variante: ctx({ objetivo: 1600 }) },
+    );
+    expect(v.cumplida).toBeNull();
+    expect(v.detalle).toMatch(/no se ha comprobado \(no se da por buena\)/);
+  });
+});
+
+describe("cantidadDeActivacion: 0 y null NO son lo mismo", () => {
+  it("una pieza sin activación mide 0, no null", () => {
+    expect(cantidadDeActivacion([SUAVE])).toBe(0);
+  });
+
+  it("una activación que no se puede medir devuelve null, no 0", () => {
+    expect(
+      cantidadDeActivacion([
+        { texto: "series a tope Z5", metros: null, papel: "activacion", zona: "Z5" },
+      ]),
+    ).toBeNull();
+  });
+
+  it("suma solo lo que activa, no la pieza entera", () => {
+    expect(cantidadDeActivacion([SUAVE, ACTIVA])).toBe(200);
+  });
+});
+
+describe("el prompt de la variante lleva la REGLA, no solo el número", () => {
+  it("la larga dice que crece solo en rodaje y que la activación no sube", () => {
+    const p = construirPromptModificar(
+      params({ instruccion: { clave: "escalar_a_variante", argumento: "larga" }, variante: ctx() }),
+    );
+    expect(p).toMatch(/CRECE SOLO EN RODAJE SUAVE/);
+    expect(p).toMatch(/La ACTIVACIÓN NO CRECE con el tamaño/);
+    expect(p).toMatch(/topado en 224 m/);
+    expect(p).toMatch(/Tomaras/);
+  });
+
+  it("la corta lleva la política aplicada, y el texto cambia con ella", () => {
+    const conservadora = construirPromptModificar(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "corta" },
+        variante: ctx({ tamano: "corta", etiqueta: "Corto", objetivo: 1120 }),
+      }),
+    );
+    expect(conservadora).toMatch(/QUITA DEL RODAJE Y NO TOQUES LA ACTIVACIÓN/);
+
+    const literatura = construirPromptModificar(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "corta" },
+        variante: ctx({
+          tamano: "corta",
+          etiqueta: "Corto",
+          objetivo: 1120,
+          politicaDeRecorte: "quitar_activacion",
+        }),
+      }),
+    );
+    expect(literatura).toMatch(/QUITA LA ACTIVACIÓN PRIMERO/);
+    expect(literatura).not.toMatch(/QUITA DEL RODAJE Y NO TOQUES/);
+  });
+
+  it("la media se presenta como REFERENCIA y pide no tocarla", () => {
+    const p = construirPromptModificar(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "media" },
+        variante: ctx({ tamano: "media", etiqueta: "Medio", papel: "referencia", objetivo: 1493 }),
+      }),
+    );
+    expect(p).toMatch(/LA REFERENCIA del bloque/);
+    expect(p).toMatch(/TÓCALA LO MÍNIMO/);
+  });
+
+  it("su MECÁNICA está escrita, no un factor", () => {
+    const p = construirPromptModificar(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "corta" },
+        variante: ctx({ tamano: "corta", etiqueta: "Corto", objetivo: 1120 }),
+      }),
+    );
+    expect(p).toMatch(/`2x400` pasa a `1x400`/);
+    expect(p).toMatch(/Nunca dividas cada serie por un factor/);
+  });
+
+  it("el permiso de cruzar la banda viaja al prompt para que no se «corrija»", () => {
+    const p = construirPromptModificar(
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "larga" },
+        variante: ctx({
+          bandaSuperada: {
+            direccion: "por_encima",
+            hasta: 2240,
+            motivo: "variante larga pedida a propósito.",
+          },
+        }),
+      }),
+    );
+    expect(p).toMatch(/SE SALE de la banda por defecto por encima y es A PROPÓSITO/);
+    expect(p).toMatch(/No lo corrijas hacia la banda/);
+  });
+});
+
+describe("construir la LARGA no marca «fuera de banda» como si fuera un error", () => {
+  it("con el permiso declarado, la comprobación de tamaño sale en verde y lo explica", async () => {
+    const { generate } = modeloQueDevuelve({
+      tramos: [
+        tramo('8x50/10" 1 Z1 - 1 25M25Z1', 400, {
+          procedeDe: '8x50/10" 1 Z1 - 1 25M25Z1',
+          cambio: "conservado",
+        }),
+        tramo("1200 Z1", 1200, { procedeDe: '4x100/10". 75Z1-25DESC', cambio: "modificado" }),
+        tramo('4x200/15" 50Z2-150Z1. saltando estimulo', 800, {
+          procedeDe: '4x200/15" 50Z2-150Z1. saltando estimulo',
+          cambio: "conservado",
+          zona: "Z2",
+        }),
+      ],
+      resumenDelCambio: "He crecido solo en rodaje suave.",
+      loQueNoHeTocado: "La activación.",
+    });
+    const out = await modificarCalentamiento(
+      fakeSupabase,
+      params({
+        instruccion: { clave: "escalar_a_variante", argumento: "larga" },
+        variante: ctx({
+          objetivo: 2400,
+          bandaSuperada: {
+            direccion: "por_encima",
+            hasta: 2400,
+            motivo: "variante larga pedida a propósito.",
+          },
+        }),
+      }),
+      { generate },
+    );
+
+    const tamano = out.comprobaciones.find((c) => c.id === "tamano_en_banda")!;
+    expect(tamano.estado).toBe("ok");
+    expect(tamano.detalle).toMatch(/A PROPÓSITO/);
+    // Y el objetivo contra el que se juzga es el de LA VARIANTE, no el del peldaño.
+    expect(out.verificacion.detalle).toMatch(/destino 2400 m/);
   });
 });

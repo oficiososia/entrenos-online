@@ -83,6 +83,7 @@ import {
   type DisciplinaCalentamiento,
 } from "@/lib/library/warmup-checks";
 import {
+  FRACCION_MAXIMA_DE_ACTIVACION,
   TAMANOS_DE_VARIANTE,
   factorNivelCalentamiento,
   factoresDeVariante,
@@ -689,4 +690,211 @@ export function briefParaElPlanificador(v: VariantesDelPeldano): string {
     ...(v.avisos.length > 0 ? ["", ...v.avisos.map((a) => `AVISO: ${a}`)] : []),
   ];
   return lineas.join("\n");
+}
+
+/* ========================================================================== */
+/* QUÉ PARTE CRECE Y CUÁL NO — la regla que un multiplicador no sabe expresar */
+/* ========================================================================== */
+
+/**
+ * Su corrección de rumbo (2026-08-19), literal: *«usamos agentes que modifiquen
+ * los calentamientos entendiendo el concepto del calentamiento y cómo se
+ * trabaja»*.
+ *
+ * Todo lo de arriba en este fichero da **un número** (1.120 / 1.493 / 2.240 m).
+ * Un número no sabe que la variante larga tiene que crecer SOLO en rodaje suave,
+ * ni que su forma de encoger es bajar `2x400` a `1x400` y abrir la pausa de
+ * `/10"` a `/15"` en vez de dividir por 0,75 y escribir «1.800 m». Eso son
+ * reglas sobre QUÉ PARTE de la pieza se toca, y las ejecuta el agente que
+ * entiende para qué sirve cada tramo (`escalar_a_variante` en
+ * `lib/ai/{swim,bike}/warmup-modification.ts`).
+ *
+ * Lo que vive AQUÍ es la regla, escrita UNA vez para las tres disciplinas. Lo
+ * que vive allí es la mecánica de la notación de cada una.
+ */
+
+/**
+ * ⚠️ DECISIÓN PENDIENTE DEL ENTRENADOR — cómo recorta la variante CORTA.
+ *
+ * Las dos posturas existen y **el código no elige entre ellas**: el mecanismo
+ * cabe para las tres y el defecto es el conservador, que se declara.
+ *
+ *   · `"proporcional"` (DEFECTO) — se quita del RODAJE y la activación no se
+ *     toca. Es el conservador: hace exactamente lo mismo que la media en la
+ *     parte intensa, así que ni añade fatiga ni quita potenciación. Es el único
+ *     de los tres que no toma partido en la disputa.
+ *   · `"quitar_activacion"` — LA LITERATURA. Con fatiga alta la potenciación
+ *     post-activación baja y el trabajo intenso solo suma cansancio; lo que
+ *     fatiga es la intensidad, no los minutos suaves (Tomaras & MacIntosh 2011,
+ *     doi:10.1152/japplphysiol.00253.2011: 4 sprints contra 1, par evocado 86,5%
+ *     frente a 94,6%, −6,7% de potencia pico). Si la corta se pide POR fatiga,
+ *     lo que sobra es justo la activación.
+ *   · `"mas_activacion"` — LO QUE ÉL PLANTEÓ: menos volumen y MÁS activación.
+ *     No está medido en su histórico (sus calentamientos no traen fatiga ni
+ *     fase), pero tiene lectura coherente: si el día es corto, el poco tiempo
+ *     que hay se gasta en lo que de verdad prepara el principal, y el rodaje
+ *     largo es lo prescindible.
+ *
+ * Las dos últimas se contradicen de frente, y ninguna se puede zanjar desde el
+ * código: una es evidencia sobre fatiga aguda y la otra es criterio suyo sobre
+ * cómo repartir un tiempo escaso. Elegir por él sería fabricar doctrina.
+ */
+export type PoliticaDeRecorte = "proporcional" | "quitar_activacion" | "mas_activacion";
+
+/**
+ * El defecto, y por qué. Se declara en pantalla junto a la variante corta: una
+ * política elegida en silencio es indistinguible de una decisión suya.
+ */
+export const POLITICA_DE_RECORTE_POR_DEFECTO: PoliticaDeRecorte = "proporcional";
+
+/** La pregunta abierta, con SUS DOS PROCEDENCIAS, para poder enseñarla entera. */
+export const PREGUNTA_ABIERTA_DEL_RECORTE = {
+  pregunta:
+    "La variante CORTA, ¿de dónde quita? ¿Del rodaje suave dejando la activación intacta, quitando la " +
+    "activación entera, o al revés —menos rodaje y MÁS activación—?",
+  porDefecto: POLITICA_DE_RECORTE_POR_DEFECTO,
+  posturas: {
+    proporcional:
+      "CONSERVADOR (el defecto de hoy): se quita del rodaje y la activación se queda igual que en la media. " +
+      "No toma partido en la disputa — la parte intensa de la corta es idéntica a la de la referencia.",
+    quitar_activacion:
+      "LITERATURA: si la corta se pide por fatiga, lo que sobra es la activación. Lo que fatiga es la " +
+      "INTENSIDAD, no los minutos aeróbicos (Tomaras & MacIntosh 2011: 4 sprints contra 1 ⇒ par evocado " +
+      "86,5% vs 94,6%, −6,7% de potencia pico), y con fatiga alta la potenciación post-activación baja.",
+    mas_activacion:
+      "SUYA: menos volumen y MÁS activación — si el día es corto, el tiempo se gasta en lo que prepara el " +
+      "principal y lo prescindible es el rodaje largo. NO está medido en su histórico (sus calentamientos " +
+      "no traen ni fase ni fatiga): es criterio suyo, y como tal se trata.",
+  },
+  /** Lo que NO está en disputa: la larga. Ahí las dos posturas coinciden. */
+  loQueNoEstaEnDisputa:
+    "La variante LARGA crece SOLO en rodaje suave y la activación NO escala con el tamaño. Eso no es una " +
+    "postura: es lo que mide Tomaras 2011 (el daño viene de los sprints, no de los metros aeróbicos) y es " +
+    `lo que ya ejecuta \`topeDeActivacion\` (${Math.round(FRACCION_MAXIMA_DE_ACTIVACION * 100)}% del objetivo ` +
+    "POR DEFECTO del peldaño, no del tamaño de la variante).",
+} as const;
+
+/**
+ * Lo que el agente necesita saber de una variante para poder CONSTRUIRLA.
+ *
+ * Es el puente entre la aritmética de este fichero y el agente que escribe la
+ * pieza: viaja entero a `ModificarParams.variante` y se pinta en el prompt. Se
+ * define aquí —y no en el módulo de IA— porque cada campo es una decisión de
+ * doctrina, y las de doctrina viven de este lado.
+ */
+export interface ContextoDeVariante {
+  tamano: TamanoDeVariante;
+  etiqueta: string;
+  /** `referencia` (la media) o `excepcion` (corta y larga). */
+  papel: PapelDeVariante;
+  /** Destino (m en natación, s fuera del agua), YA con el nivel dentro. */
+  objetivo: number;
+  unidad: "m" | "s";
+  /**
+   * Tope de trabajo por encima de Z2. **EL MISMO PARA LAS TRES**: sale del
+   * objetivo POR DEFECTO del peldaño, no del tamaño de esta variante. `null`
+   * cuando no hay peldaño del que derivarlo, y entonces no se inventa.
+   */
+  topeDeActivacion: number | null;
+  /** Qué hacer al recortar. Solo la mira la CORTA. */
+  politicaDeRecorte: PoliticaDeRecorte;
+  /** De dónde sale el destino. Un tamaño sin procedencia miente. */
+  procedencia: string;
+  /** Permiso de cruce de banda, para que el juez lo lea como decisión y no como error. */
+  bandaSuperada: DeclaracionDeBanda | null;
+}
+
+/** Empaqueta una variante ya calculada para dársela al agente. */
+export function contextoDeVariante(
+  v: VarianteDeCalentamiento,
+  politicaDeRecorte: PoliticaDeRecorte = POLITICA_DE_RECORTE_POR_DEFECTO,
+): ContextoDeVariante {
+  return {
+    tamano: v.tamano,
+    etiqueta: v.etiqueta,
+    papel: v.papel,
+    objetivo: v.objetivo,
+    unidad: v.measure === "meters" ? "m" : "s",
+    topeDeActivacion: v.topeDeActivacion,
+    politicaDeRecorte,
+    procedencia: v.procedencia,
+    bandaSuperada: v.bandaSuperada,
+  };
+}
+
+/**
+ * LA INSTRUCCIÓN DE FORMA que recibe el agente. Una sola escritura para las tres
+ * disciplinas: lo que cambia entre ellas son DOS PALABRAS (activación /
+ * aproximación) y la mecánica de la notación, no la regla.
+ *
+ * `totalActual` es el tamaño de la pieza de partida; con él la instrucción puede
+ * decir CUÁNTO hay que mover, que es lo que evita que el agente «apunte» al
+ * destino sin saber de dónde sale. `null` = no se ha podido medir, y entonces no
+ * se finge un delta.
+ */
+export function briefDeVariante(
+  ctx: ContextoDeVariante,
+  disciplineCode: DisciplinaCalentamiento,
+  totalActual: number | null,
+): string {
+  const enAgua = disciplineCode === "natacion";
+  const u = ctx.unidad;
+  const intenso = enAgua ? "ACTIVACIÓN" : "APROXIMACIÓN";
+  const intensoMin = enAgua ? "activación" : "aproximación";
+  const primeraSerie = enAgua
+    ? "Conserva SIEMPRE la primera serie (el soltar: no falta en ninguno de sus 82 calentamientos)."
+    : "Conserva SIEMPRE la entrada: sus calentamientos de bici y carrera empiezan todos rodando suave.";
+  const mecanicaCrecer = enAgua
+    ? "AÑADE series enteras de rodaje o sube repeticiones de las suaves — su regla literal es «un calentamiento grande se hace añadiendo series». Nunca alargues cada serie hasta desfigurarla."
+    : "Alarga la ENTRADA (que es el tramo largo) o añade un tramo de rodaje. Nunca infles la notación: sus piezas son 1,5 tramos de media.";
+  const mecanicaEncoger = enAgua
+    ? `QUITA una serie entera o baja repeticiones y abre la pausa — así es como lo hace él: \`2x400\` pasa a \`1x400\` y \`/10"\` a \`/15"\`. Nunca dividas cada serie por un factor.`
+    : "Acorta la ENTRADA o baja repeticiones de la aproximación, abriendo el descanso. Nunca encojas la notación hasta que no se reconozca.";
+  const delta = totalActual != null ? Math.abs(ctx.objetivo - totalActual) : null;
+  const desde =
+    totalActual != null
+      ? `La pieza mide ahora ${totalActual} ${u} y el destino es ${ctx.objetivo} ${u}: hay que ${
+          ctx.objetivo > totalActual ? "SUMAR" : ctx.objetivo < totalActual ? "QUITAR" : "dejarla en"
+        } ${delta} ${u}.`
+      : `El destino es ${ctx.objetivo} ${u} (el tamaño de partida no se ha podido medir, así que no se da el salto exacto).`;
+  const tope =
+    ctx.topeDeActivacion != null
+      ? `El trabajo por encima de Z2 está topado en ${ctx.topeDeActivacion} ${u} — el MISMO tope que la media, porque sale del objetivo por defecto del peldaño y no del tamaño de esta variante.`
+      : `No hay tope de ${intensoMin} calculado para este peldaño (no consta el objetivo por defecto): no se inventa uno.`;
+
+  switch (ctx.tamano) {
+    case "larga":
+      return [
+        `CONSTRUYE LA VARIANTE LARGA de este calentamiento. ${desde}`,
+        `**CRECE SOLO EN RODAJE SUAVE.** Todo lo que sumes va en Z1-Z2. La ${intenso} NO CRECE con el tamaño: se queda exactamente como está.`,
+        tope,
+        `Para crecer: ${mecanicaCrecer}`,
+        "Por qué: lo que fatiga es la INTENSIDAD, no los minutos aeróbicos (Tomaras & MacIntosh 2011 — la diferencia entre los dos protocolos eran 4 sprints contra 1, no los minutos de rodar suave). Un calentamiento más largo con más trabajo duro dentro es peor calentamiento, no más.",
+        primeraSerie,
+      ].join(" ");
+
+    case "corta": {
+      const politica =
+        ctx.politicaDeRecorte === "quitar_activacion"
+          ? `**QUITA LA ${intenso} PRIMERO.** Esta corta se pide por fatiga: con fatiga alta la potenciación baja y el trabajo intenso solo suma cansancio. Fuera la ${intensoMin}; el rodaje que prepara se conserva.`
+          : ctx.politicaDeRecorte === "mas_activacion"
+            ? `**QUITA RODAJE Y MANTÉN O SUBE LA ${intenso}.** Con poco tiempo, lo que se conserva es lo que de verdad prepara el principal; lo prescindible es el rodaje largo. ${tope}`
+            : `**QUITA DEL RODAJE Y NO TOQUES LA ${intenso}.** Ni la quites ni la subas: la parte intensa de la corta es idéntica a la de la media. ${tope}`;
+      return [
+        `CONSTRUYE LA VARIANTE CORTA de este calentamiento. ${desde}`,
+        politica,
+        `Para encoger: ${mecanicaEncoger}`,
+        primeraSerie,
+      ].join(" ");
+    }
+
+    case "media":
+      return [
+        `CONSTRUYE LA VARIANTE MEDIA — que es LA REFERENCIA de este bloque, no una más de las tres. ${desde}`,
+        "TÓCALA LO MÍNIMO. Si la pieza ya está en el tamaño, devuélvela TAL CUAL, tramo a tramo, todos marcados «conservado»: no es pereza, es el punto. La referencia tiene que ser ESTABLE en el tiempo porque es contra ella contra la que se compara el pulso del calentamiento de una semana a otra; reescribirla «para mejorarla» destruye la comparación.",
+        `Si de verdad hay que moverla: ${ctx.objetivo != null && totalActual != null && ctx.objetivo < totalActual ? mecanicaEncoger : mecanicaCrecer}`,
+        tope,
+        primeraSerie,
+      ].join(" ");
+  }
 }

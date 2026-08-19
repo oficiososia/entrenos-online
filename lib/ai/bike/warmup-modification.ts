@@ -58,15 +58,21 @@ import {
   factorNivelCalentamiento,
   notaDeRatioEnDisputa,
   numeroDeZona,
+  pideActivacion,
   type BandaPorZona,
 } from "@/lib/library/warmup-doctrine";
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import {
   comprobarCalentamiento,
+  esSerieDeActivacion,
   zonaMaximaDelTexto,
   type Comprobacion,
   type SerieCalentamiento,
 } from "@/lib/library/warmup-checks";
+import {
+  briefDeVariante,
+  type ContextoDeVariante,
+} from "@/lib/library/warmup-variants";
 import {
   leerTramo,
   mencionaTecnica,
@@ -96,6 +102,12 @@ type Db = SupabaseClient<Database>;
 /* Las instrucciones REALES del producto                                      */
 /* ========================================================================== */
 
+/**
+ * LAS TRES QUE EL ENTRENADOR PULSA. Es la lista que valida la action del panel
+ * (`app/(app)/library/warmup-agent-actions.ts`), así que no se amplía sin
+ * ampliar también la pantalla — lo que emite la composición de variantes vive en
+ * la lista de abajo.
+ */
 export const CLAVES_INSTRUCCION_BIKE_RUN = [
   "menos_tiempo",
   "mas_continuo",
@@ -104,8 +116,24 @@ export const CLAVES_INSTRUCCION_BIKE_RUN = [
 
 export type ClaveInstruccionBikeRun = (typeof CLAVES_INSTRUCCION_BIKE_RUN)[number];
 
+/**
+ * LO QUE EMITE LA COMPOSICIÓN DE VARIANTES, no un botón. Ver la nota gemela en
+ * `lib/ai/swim/warmup-modification.ts`: `escalar_a_variante` necesita un contexto
+ * (destino, tope de la parte intensa, política de recorte, permiso de banda) que
+ * un desplegable no sabría rellenar.
+ */
+export const CLAVES_INSTRUCCION_DE_VARIANTE_BIKE_RUN = ["escalar_a_variante"] as const;
+
+export type ClaveInstruccionDeVarianteBikeRun =
+  (typeof CLAVES_INSTRUCCION_DE_VARIANTE_BIKE_RUN)[number];
+
+/** Todo lo que el motor de bici/carrera sabe ejecutar. */
+export type ClaveInstruccionAceptadaBikeRun =
+  | ClaveInstruccionBikeRun
+  | ClaveInstruccionDeVarianteBikeRun;
+
 export interface InstruccionDeAdaptacionBikeRun {
-  clave: ClaveInstruccionBikeRun;
+  clave: ClaveInstruccionAceptadaBikeRun;
   etiqueta: string;
   /** ¿Necesita un argumento (el nivel)? */
   pideArgumento: boolean;
@@ -114,7 +142,7 @@ export interface InstruccionDeAdaptacionBikeRun {
 }
 
 export const INSTRUCCIONES_BIKE_RUN: Readonly<
-  Record<ClaveInstruccionBikeRun, InstruccionDeAdaptacionBikeRun>
+  Record<ClaveInstruccionAceptadaBikeRun, InstruccionDeAdaptacionBikeRun>
 > = {
   menos_tiempo: {
     clave: "menos_tiempo",
@@ -142,6 +170,22 @@ export const INSTRUCCIONES_BIKE_RUN: Readonly<
       `ESCALA la pieza al nivel ${arg ?? "N?"}. El nivel adapta TODO el volumen del calentamiento (su corrección del 2026-08-16), no solo la aproximación. ` +
       "Abajo (N1-N3): entrada más corta, menos repeticiones en la aproximación y descansos más largos. Arriba (N8-N10): entrada más larga y más repeticiones. " +
       "Se escala moviendo los minutos de la entrada y las repeticiones de la aproximación, no desfigurando la notación.",
+  },
+  /**
+   * CONSTRUIR UNA DE LAS TRES VARIANTES. Espejo exacto de la de natación: no es
+   * «escalar a nivel» con otro número, porque la diferencia está en QUÉ PARTE de
+   * la pieza se mueve. Aquí la parte intensa se llama APROXIMACIÓN y la mecánica
+   * es mover los minutos de la entrada, pero la regla —la larga crece solo en
+   * rodaje suave— es la misma y se escribe una sola vez (`briefDeVariante`).
+   */
+  escalar_a_variante: {
+    clave: "escalar_a_variante",
+    etiqueta: "Construir la variante",
+    pideArgumento: true,
+    brief: (arg) =>
+      `CONSTRUYE LA VARIANTE ${arg?.toUpperCase() ?? "(sin especificar)"} de este calentamiento. ` +
+      "Las reglas concretas —qué parte crece, cuál no se toca y con qué mecánica— van abajo, en la sección de la variante. " +
+      "Si esa sección no está, NO adivines el tamaño: devuelve la pieza tal cual y dilo en el resumen.",
   },
 };
 
@@ -237,6 +281,42 @@ export function zonaPicoDeTramosBikeRun(
   return max;
 }
 
+/** Un tramo tal y como lo miden las funciones de este módulo. */
+export interface TramoMedibleBikeRun {
+  texto: string;
+  segundos: number | null;
+  /** Papel leído. Si falta, manda la ZONA del texto — que es lo que mira la doctrina. */
+  papel?: PapelTramoBikeRun;
+  zona?: string | null;
+}
+
+/**
+ * SEGUNDOS DE APROXIMACIÓN de una pieza — el número que decide si la variante
+ * larga ha crecido donde debía.
+ *
+ * Espejo de `cantidadDeActivacion` en natación, y por el mismo motivo: sin este
+ * número, *«la larga crece solo en rodaje suave»* es una frase que nadie
+ * comprueba. No se fía de la etiqueta — un tramo que el modelo llame `entrada`
+ * pero cuyo texto toque Z3+ cuenta igual.
+ *
+ * `0` es legítimo (una pieza de rodaje sin aproximación); `null` significa que
+ * hay trabajo intenso y no se ha podido medir, que no es lo mismo.
+ */
+export function cantidadDeAproximacion(
+  tramos: readonly TramoMedibleBikeRun[],
+): number | null {
+  let v = 0;
+  for (const t of tramos) {
+    const zona = zonaMaximaDelTexto(`${t.zona ?? ""} ${t.texto}`);
+    const papel = papelParaDoctrinaBikeRun(t.papel ?? "sin_declarar", t.zona ?? null, t.texto);
+    if (!esSerieDeActivacion({ texto: t.texto, papel, zona, cantidad: null })) continue;
+    const s = t.segundos ?? segundosDelTexto(t.texto);
+    if (s == null) return null;
+    v += s;
+  }
+  return v;
+}
+
 /** Palabras con contenido (≥4 letras, sin acentos) de un matiz de terreno suyo. */
 function palabrasDeMatiz(s: string | null | undefined): string[] {
   return (s ?? "")
@@ -327,7 +407,7 @@ export interface FilaDiffBikeRun {
 }
 
 export interface VerificacionInstruccionBikeRun {
-  clave: ClaveInstruccionBikeRun;
+  clave: ClaveInstruccionAceptadaBikeRun;
   etiqueta: string;
   argumento: string | null;
   /** `null` = no se puede medir (y se dice por qué). */
@@ -343,7 +423,7 @@ export type EstadoModificacionBikeRun = "aceptada" | "aceptada_con_reparos" | "r
 export interface ResultadoModificacionBikeRun {
   disciplineCode: DisciplinaTiempo;
   estado: EstadoModificacionBikeRun;
-  instruccion: { clave: ClaveInstruccionBikeRun; etiqueta: string; argumento: string | null };
+  instruccion: { clave: ClaveInstruccionAceptadaBikeRun; etiqueta: string; argumento: string | null };
   textoAntes: string;
   /** La pieza ENTERA reescrita, en su notación. */
   textoDespues: string;
@@ -436,12 +516,18 @@ export interface ModificarBikeRunParams {
   disciplineCode: DisciplinaTiempo;
   /** La lectura holística de esa pieza (`entenderCalentamientoBikeRun`). */
   lectura: LecturaCalentamientoBikeRun;
-  instruccion: { clave: ClaveInstruccionBikeRun; argumento?: string | null };
+  instruccion: { clave: ClaveInstruccionAceptadaBikeRun; argumento?: string | null };
   /** Zona del principal: manda sobre la aproximación Y sobre la banda de tamaño. */
   mainZone: string | null;
   /** Duración (s) del principal — solo hace falta para la banda de RESPALDO. */
   mainDurationS?: number | null;
   levelN?: number | null;
+  /**
+   * La variante que hay que CONSTRUIR. Obligatorio de facto con
+   * `escalar_a_variante`: sin ella el agente no sabe el destino ni qué parte
+   * puede tocar, y el prompt se lo dice en vez de dejarle adivinar.
+   */
+  variante?: ContextoDeVariante | null;
 }
 
 export function construirPromptModificarBikeRun(params: ModificarBikeRunParams): string {
@@ -526,6 +612,33 @@ export function construirPromptModificarBikeRun(params: ModificarBikeRunParams):
   l.push("");
   l.push(`**${inst.etiqueta}${arg ? `: ${arg}` : ""}** — ${inst.brief(arg)}`);
   l.push("");
+
+  // LA VARIANTE, con SU regla de forma. No cabe en el `brief` (lleva destino,
+  // tope de la parte intensa, política de recorte y procedencia), y cada uno de
+  // esos campos cambia lo que el agente puede tocar.
+  if (params.variante) {
+    const v = params.variante;
+    const totalActual = totalSegundos(
+      params.lectura.tramos.map((t) => ({ texto: t.textoOriginal, segundos: t.segundos })),
+    );
+    l.push(`## La variante que hay que construir: ${v.etiqueta.toUpperCase()}`);
+    l.push("");
+    l.push(
+      `Papel: ${v.papel === "referencia" ? "**LA REFERENCIA del bloque** (la que el atleta hace casi siempre)" : "EXCEPCIÓN — se pide con motivo, no sale sola"}.`,
+    );
+    l.push("");
+    l.push(briefDeVariante(v, params.disciplineCode, totalActual));
+    l.push("");
+    l.push(`De dónde sale el destino: ${v.procedencia}`);
+    if (v.bandaSuperada) {
+      l.push("");
+      l.push(
+        `Este tamaño SE SALE de la banda por defecto ${v.bandaSuperada.direccion === "por_debajo" ? "por debajo" : "por encima"} y es A PROPÓSITO: ${v.bandaSuperada.motivo} No lo corrijas hacia la banda.`,
+      );
+    }
+    l.push("");
+  }
+
   l.push("## Tarea");
   l.push(
     "Devuelve el calentamiento ENTERO adaptado. Lo que la instrucción no obligue a tocar se conserva LITERAL.",
@@ -545,11 +658,19 @@ export function construirPromptModificarBikeRun(params: ModificarBikeRunParams):
  * que solo puede aprobar no comprueba nada.
  */
 export function verificarInstruccionBikeRun(
-  clave: ClaveInstruccionBikeRun,
+  clave: ClaveInstruccionAceptadaBikeRun,
   argumento: string | null,
-  antes: readonly { texto: string; segundos: number | null }[],
-  despues: readonly { texto: string; segundos: number | null }[],
-  contexto: { objetivoConNivel?: number | null } = {},
+  antes: readonly TramoMedibleBikeRun[],
+  despues: readonly TramoMedibleBikeRun[],
+  contexto: {
+    objetivoConNivel?: number | null;
+    variante?: ContextoDeVariante | null;
+    /**
+     * ¿La zona del principal EXIGE aproximación? (`pideActivacion(mainZone)`).
+     * `null` = no consta la zona, y entonces no se sabe.
+     */
+    activacionObligatoria?: boolean | null;
+  } = {},
 ): VerificacionInstruccionBikeRun {
   const inst = INSTRUCCIONES_BIKE_RUN[clave];
   const base = { clave, etiqueta: inst.etiqueta, argumento };
@@ -650,6 +771,145 @@ export function verificarInstruccionBikeRun(
         medidaDespues: `${tDespues} s (Δ${dDespues})`,
       };
     }
+
+    /* ────────────────────────────────────────────────────────────────────────
+     * LA VARIANTE: dos condiciones, no una. Llegar al tamaño NO basta — lo que
+     * distingue a un agente que entiende el calentamiento de una multiplicación
+     * es DÓNDE pone (o quita) los minutos.
+     * ──────────────────────────────────────────────────────────────────────── */
+    case "escalar_a_variante": {
+      const v = contexto.variante ?? null;
+      if (v == null) {
+        return {
+          ...base,
+          cumplida: null,
+          detalle:
+            "No se ha pasado la variante (destino, tope de aproximación y política de recorte): sin ella no hay contra qué medir, y no se inventa un destino.",
+          medidaAntes: tAntes != null ? `${tAntes} s` : null,
+          medidaDespues: tDespues != null ? `${tDespues} s` : null,
+        };
+      }
+      if (tAntes == null || tDespues == null) {
+        return {
+          ...base,
+          cumplida: null,
+          detalle: "No se han podido medir los segundos de una de las dos versiones.",
+          medidaAntes: tAntes != null ? `${tAntes} s` : null,
+          medidaDespues: tDespues != null ? `${tDespues} s` : null,
+        };
+      }
+
+      const dAntes = Math.abs(tAntes - v.objetivo);
+      const dDespues = Math.abs(tDespues - v.objetivo);
+      // «Ya estaba en el destino y sigue estándolo» es un ACIERTO: es lo que se
+      // le pide a la media cuando la pieza ya es la referencia.
+      const llego = dDespues < dAntes || (dAntes === 0 && dDespues === 0);
+
+      const aAntes = cantidadDeAproximacion(antes);
+      const aDespues = cantidadDeAproximacion(despues);
+      const { respeta, comoDebia } = reglaDeLaParteIntensaBikeRun(
+        v,
+        aAntes,
+        aDespues,
+        contexto.activacionObligatoria ?? null,
+      );
+
+      const tamano = llego
+        ? `Tamaño: ${tAntes} s (${min(tAntes)}) → ${tDespues} s (${min(tDespues)}), destino ${v.objetivo} s (${min(v.objetivo)}); queda a ${dDespues} s.`
+        : `Tamaño: NO se ha acercado al destino ${v.objetivo} s (${min(v.objetivo)}) — de ${tAntes} s (a ${dAntes} s) a ${tDespues} s (a ${dDespues} s).`;
+      const intensa =
+        aAntes == null || aDespues == null
+          ? "Aproximación: hay trabajo intenso que no se ha podido medir, así que la regla de la parte intensa no se ha comprobado (no se da por buena)."
+          : `Aproximación: ${aAntes} s → ${aDespues} s. ${comoDebia}` +
+            (v.topeDeActivacion != null ? ` Tope del peldaño: ${v.topeDeActivacion} s.` : "");
+
+      return {
+        ...base,
+        cumplida: respeta == null ? null : llego && respeta,
+        detalle: `${tamano} ${intensa}`,
+        medidaAntes: `${tAntes} s (Δ${dAntes})${aAntes != null ? ` · aproximación ${aAntes} s` : ""}`,
+        medidaDespues: `${tDespues} s (Δ${dDespues})${aDespues != null ? ` · aproximación ${aDespues} s` : ""}`,
+      };
+    }
+  }
+}
+
+/**
+ * LA REGLA DE LA PARTE INTENSA en bici y carrera. Misma tabla que en natación —
+ * la larga no crece en aproximación, la media no la mueve, y la corta hace lo
+ * que diga la política, que sigue siendo decisión suya
+ * (`PREGUNTA_ABIERTA_DEL_RECORTE`).
+ */
+function reglaDeLaParteIntensaBikeRun(
+  v: ContextoDeVariante,
+  antes: number | null,
+  despues: number | null,
+  activacionObligatoria: boolean | null,
+): { respeta: boolean | null; comoDebia: string } {
+  if (antes == null || despues == null) return { respeta: null, comoDebia: "" };
+
+  // ── LA REGLA DURA VA PRIMERO ─────────────────────────────────────────────
+  // Ver la nota gemela en natación: si su pieza no traía aproximación y la zona
+  // del principal la EXIGE, añadirla no rompe la política de la variante —
+  // repara algo que ya venía roto. Cazado en vivo el 2026-08-19 sobre su `20'Z1`
+  // con un principal en Z4: el agente añadió los toques que la doctrina exige y
+  // esto lo marcaba como incumplimiento, con el orden de precedencia al revés.
+  if (antes === 0 && despues > 0 && activacionObligatoria === true) {
+    return {
+      respeta: true,
+      comoDebia:
+        "Tu pieza no traía aproximación y la zona del principal la EXIGE (regla dura): que el agente la añada no " +
+        "rompe la política de la variante, repara algo que ya venía roto. Es carga que tu original no tenía, así " +
+        "que se te avisa aparte.",
+    };
+  }
+
+  switch (v.tamano) {
+    case "larga":
+      return {
+        respeta: despues <= antes,
+        comoDebia:
+          despues <= antes
+            ? "No ha crecido con el tamaño, que es la regla: los minutos de más van todos suaves."
+            : "HA CRECIDO con el tamaño, y no debía: la larga crece solo en rodaje suave (lo que fatiga es la intensidad, no los minutos aeróbicos).",
+      };
+    case "media":
+      return {
+        respeta: despues === antes,
+        comoDebia:
+          despues === antes
+            ? "Intacta, como corresponde a la referencia."
+            : "Ha cambiado, y la referencia no debería moverse en su parte intensa sin que nadie lo pida.",
+      };
+    case "corta":
+      switch (v.politicaDeRecorte) {
+        case "quitar_activacion":
+          return {
+            respeta: antes === 0 ? despues === 0 : despues < antes,
+            comoDebia:
+              antes === 0
+                ? "La pieza no traía aproximación, así que no había nada que quitar."
+                : despues < antes
+                  ? "Ha bajado, que es lo que pide esta política (con fatiga alta la potenciación baja)."
+                  : "NO ha bajado, y esta política pedía quitarla.",
+          };
+        case "mas_activacion":
+          return {
+            respeta: despues >= antes,
+            comoDebia:
+              despues >= antes
+                ? "Se ha mantenido o ha subido, que es lo que pide esta política."
+                : "Ha BAJADO, y esta política pedía mantenerla o subirla.",
+          };
+        case "proporcional":
+          return {
+            respeta: despues === antes,
+            comoDebia:
+              despues === antes
+                ? "Intacta: el recorte ha salido todo del rodaje, que es el defecto conservador."
+                : "Se ha movido, y el defecto conservador pedía dejarla exactamente igual que en la media.",
+          };
+      }
   }
 }
 
@@ -950,15 +1210,22 @@ export async function modificarCalentamientoBikeRun(
     );
   }
 
+  // Construyendo una VARIANTE, el objetivo contra el que se juzga es el de ELLA
+  // (la corta y la larga se salen de la banda a propósito) y su `bandaSuperada`
+  // viaja al juez para que el cruce salga como decisión y no como error.
+  const objetivoDelJuicio = params.variante?.objetivo ?? objetivoConNivel;
+  const bandaSuperada = params.variante?.bandaSuperada ?? null;
+
   const { comprobaciones, avisos: avisosDoctrina } = comprobarCalentamiento({
     disciplineCode: params.disciplineCode,
     measure: "seconds",
     mainZone: params.mainZone,
     series: doctrinaDespues.series,
     totalCantidad: totalDespues,
-    objetivo: objetivoConNivel,
+    objetivo: objetivoDelJuicio,
     banda: banda ? { min: banda.banda.min, max: banda.banda.max } : null,
     notaDeBanda,
+    bandaSuperada,
   });
 
   const { comprobaciones: comprobacionesAntes } = comprobarCalentamiento({
@@ -967,9 +1234,10 @@ export async function modificarCalentamientoBikeRun(
     mainZone: params.mainZone,
     series: doctrinaAntes.series,
     totalCantidad: totalAntes,
-    objetivo: objetivoConNivel,
+    objetivo: objetivoDelJuicio,
     banda: banda ? { min: banda.banda.min, max: banda.banda.max } : null,
     notaDeBanda,
+    bandaSuperada,
   });
 
   const durasRotas = comprobaciones.filter((c) => c.dura && c.estado === "aviso");
@@ -985,7 +1253,11 @@ export async function modificarCalentamientoBikeRun(
     argumento,
     parAntes,
     parDespues,
-    { objetivoConNivel },
+    {
+      objetivoConNivel,
+      variante: params.variante ?? null,
+      activacionObligatoria: pideActivacion(params.mainZone),
+    },
   );
 
   /* ── La ENTRADA, que el brief promete conservar siempre ─────────────────── */

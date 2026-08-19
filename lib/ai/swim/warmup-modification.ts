@@ -49,15 +49,21 @@ import {
   MAX_SERIES_ACTIVACION,
   factorNivelCalentamiento,
   notaDeRatioEnDisputa,
+  pideActivacion,
 } from "@/lib/library/warmup-doctrine";
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import {
   comprobarCalentamiento,
+  esSerieDeActivacion,
   zonaMaximaDelTexto,
   metrosDelTexto,
   type Comprobacion,
   type SerieCalentamiento,
 } from "@/lib/library/warmup-checks";
+import {
+  briefDeVariante,
+  type ContextoDeVariante,
+} from "@/lib/library/warmup-variants";
 import {
   PAPELES_TRAMO,
   VOCABULARIO_DEL_ENTRENADOR,
@@ -76,6 +82,13 @@ type Db = SupabaseClient<Database>;
 /* Las instrucciones REALES del producto                                      */
 /* ========================================================================== */
 
+/**
+ * LAS CINCO QUE EL ENTRENADOR PULSA. Esta lista es la del PANEL
+ * (`components/library/warmup-agent-panel.tsx`), que la tipa con
+ * `Record<ClaveInstruccion, …>` justamente para que no se desincronicen. No se
+ * amplía sin tocar el panel — y por eso lo que emite la composición de variantes
+ * vive en la lista de abajo, no aquí.
+ */
 export const CLAVES_INSTRUCCION = [
   "menos_tiempo",
   "mas_continuo",
@@ -86,8 +99,29 @@ export const CLAVES_INSTRUCCION = [
 
 export type ClaveInstruccion = (typeof CLAVES_INSTRUCCION)[number];
 
+/**
+ * LO QUE EMITE LA COMPOSICIÓN DE VARIANTES, no un botón.
+ *
+ * `escalar_a_variante` no es una sexta adaptación del panel: la dispara
+ * `construirVariantesConAgente` (`lib/library/warmup-variants-por-agente.ts`) una
+ * vez por cada tamaño, con un contexto que un botón no sabría rellenar (destino,
+ * tope de la parte intensa, política de recorte, permiso de banda). Separarla es
+ * lo que mantiene honesta la promesa del panel: sus cinco siguen siendo cinco.
+ */
+export const CLAVES_INSTRUCCION_DE_VARIANTE = ["escalar_a_variante"] as const;
+
+export type ClaveInstruccionDeVariante = (typeof CLAVES_INSTRUCCION_DE_VARIANTE)[number];
+
+/** Todo lo que el motor sabe ejecutar. */
+export type ClaveInstruccionAceptada = ClaveInstruccion | ClaveInstruccionDeVariante;
+
+export const CLAVES_INSTRUCCION_TODAS = [
+  ...CLAVES_INSTRUCCION,
+  ...CLAVES_INSTRUCCION_DE_VARIANTE,
+] as const;
+
 export interface InstruccionDeAdaptacion {
-  clave: ClaveInstruccion;
+  clave: ClaveInstruccionAceptada;
   etiqueta: string;
   /** ¿Necesita un argumento (el foco nuevo, el nivel)? */
   pideArgumento: boolean;
@@ -102,7 +136,7 @@ export interface InstruccionDeAdaptacion {
  * podría verificarse.
  */
 export const INSTRUCCIONES_DE_ADAPTACION: Readonly<
-  Record<ClaveInstruccion, InstruccionDeAdaptacion>
+  Record<ClaveInstruccionAceptada, InstruccionDeAdaptacion>
 > = {
   menos_tiempo: {
     clave: "menos_tiempo",
@@ -137,6 +171,29 @@ export const INSTRUCCIONES_DE_ADAPTACION: Readonly<
       `ESCALA la pieza al nivel ${arg ?? "N?"}. El nivel adapta TODO el volumen del calentamiento (su corrección del 2026-08-16), no solo la activación. ` +
       "Se escala añadiendo o quitando SERIES enteras y ajustando repeticiones, nunca reescribiendo cada serie hasta desfigurarla. " +
       "Abajo (N1-N3): menos repeticiones en la activación y pausas más largas. Arriba (N8-N10): más repeticiones.",
+  },
+  /**
+   * CONSTRUIR UNA DE LAS TRES VARIANTES — corta, media o larga.
+   *
+   * No es «escalar a nivel» con otro número: la diferencia es QUÉ PARTE de la
+   * pieza se mueve. Un factor sobre el total no distingue preparación de
+   * activación y haría crecer las dos por igual, que es justo lo que la
+   * evidencia desaconseja (Tomaras 2011). El detalle —qué crece, qué no se
+   * toca, y con qué mecánica— sale de `briefDeVariante`, que vive del lado de la
+   * doctrina y se escribe UNA vez para las tres disciplinas.
+   *
+   * El argumento es el tamaño, solo para la ETIQUETA. La regla viaja en
+   * `ModificarParams.variante`, que es un objeto y no se puede resumir en una
+   * cadena sin perderla.
+   */
+  escalar_a_variante: {
+    clave: "escalar_a_variante",
+    etiqueta: "Construir la variante",
+    pideArgumento: true,
+    brief: (arg) =>
+      `CONSTRUYE LA VARIANTE ${arg?.toUpperCase() ?? "(sin especificar)"} de este calentamiento. ` +
+      "Las reglas concretas —qué parte crece, cuál no se toca y con qué mecánica— van abajo, en la sección de la variante. " +
+      "Si esa sección no está, NO adivines el tamaño: devuelve la pieza tal cual y dilo en el resumen.",
   },
   sin_poyete: {
     clave: "sin_poyete",
@@ -260,6 +317,42 @@ export function zonaPicoDeTramos(
   return max;
 }
 
+/** Un tramo tal y como lo miden las funciones de este módulo. */
+export interface TramoMedible {
+  texto: string;
+  metros: number | null;
+  /** Papel leído. Si falta, manda la ZONA del texto — que es lo que mira la doctrina. */
+  papel?: PapelTramo;
+  zona?: string | null;
+}
+
+/**
+ * METROS DE ACTIVACIÓN de una pieza — el número que decide si la variante larga
+ * ha crecido donde debía.
+ *
+ * Es la medida que convierte *«la larga crece solo en rodaje suave»* de frase a
+ * comprobación. No se fía de la etiqueta: una serie que el modelo llama
+ * `entrada` pero cuyo texto toca Z3 CUENTA como activación
+ * (`esSerieDeActivacion` mira el papel **o** la zona, y basta con uno), que es
+ * exactamente la vía por la que se colaría trabajo duro sin que nadie lo viera.
+ *
+ * `0` es una respuesta legítima (una pieza sin activación); `null` significa que
+ * hay activación y NO se ha podido medir — que no es lo mismo y no se redondea
+ * a cero.
+ */
+export function cantidadDeActivacion(tramos: readonly TramoMedible[]): number | null {
+  let v = 0;
+  for (const t of tramos) {
+    const zona = zonaMaximaDelTexto(`${t.zona ?? ""} ${t.texto}`);
+    const papel = papelParaDoctrina(t.papel ?? "sin_declarar", zona);
+    if (!esSerieDeActivacion({ texto: t.texto, papel, zona, cantidad: null })) continue;
+    const m = t.metros ?? metrosDelTexto(t.texto);
+    if (m == null) return null;
+    v += m;
+  }
+  return v;
+}
+
 /** Palabras con contenido (≥4 letras, sin acentos) de una instrucción de foco. */
 export function palabrasDeFoco(s: string | null | undefined): string[] {
   return (s ?? "")
@@ -296,7 +389,7 @@ export interface FilaDiff {
 }
 
 export interface VerificacionInstruccion {
-  clave: ClaveInstruccion;
+  clave: ClaveInstruccionAceptada;
   etiqueta: string;
   argumento: string | null;
   /** `null` = no se puede medir (y se dice por qué). */
@@ -311,7 +404,7 @@ export type EstadoModificacion = "aceptada" | "aceptada_con_reparos" | "rechazad
 
 export interface ResultadoModificacion {
   estado: EstadoModificacion;
-  instruccion: { clave: ClaveInstruccion; etiqueta: string; argumento: string | null };
+  instruccion: { clave: ClaveInstruccionAceptada; etiqueta: string; argumento: string | null };
   textoAntes: string;
   /** La pieza ENTERA reescrita, en su notación. */
   textoDespues: string;
@@ -404,13 +497,19 @@ export interface ModificarParams {
   textoCrudo: string;
   /** La lectura holística de esa pieza (`entenderCalentamiento`). */
   lectura: LecturaCalentamiento;
-  instruccion: { clave: ClaveInstruccion; argumento?: string | null };
+  instruccion: { clave: ClaveInstruccionAceptada; argumento?: string | null };
   /** Zona del principal: manda sobre la activación. */
   mainZone: string | null;
   /** Volumen (m) del principal — hace falta para que haya banda. */
   mainVolumeM?: number | null;
   levelN?: number | null;
   poolLengthM?: 25 | 50;
+  /**
+   * La variante que hay que CONSTRUIR. Obligatorio de facto con
+   * `escalar_a_variante`: sin ella el agente no sabe el destino ni qué parte
+   * puede tocar, y el prompt se lo dice en vez de dejarle adivinar.
+   */
+  variante?: ContextoDeVariante | null;
 }
 
 export function construirPromptModificar(params: ModificarParams): string {
@@ -475,6 +574,33 @@ export function construirPromptModificar(params: ModificarParams): string {
   l.push("");
   l.push(`**${inst.etiqueta}${arg ? `: ${arg}` : ""}** — ${inst.brief(arg)}`);
   l.push("");
+
+  // LA VARIANTE, con SU regla de forma. Se escribe aparte del `brief` porque no
+  // cabe en una cadena: lleva destino, tope de la parte intensa, política de
+  // recorte y procedencia, y cada uno cambia lo que el agente puede tocar.
+  if (params.variante) {
+    const v = params.variante;
+    const totalActual = totalMetros(
+      params.lectura.tramos.map((t) => ({ texto: t.textoOriginal, metros: t.metros })),
+    );
+    l.push(`## La variante que hay que construir: ${v.etiqueta.toUpperCase()}`);
+    l.push("");
+    l.push(
+      `Papel: ${v.papel === "referencia" ? "**LA REFERENCIA del bloque** (la que el atleta hace casi siempre)" : "EXCEPCIÓN — se pide con motivo, no sale sola"}.`,
+    );
+    l.push("");
+    l.push(briefDeVariante(v, "natacion", totalActual));
+    l.push("");
+    l.push(`De dónde sale el destino: ${v.procedencia}`);
+    if (v.bandaSuperada) {
+      l.push("");
+      l.push(
+        `Este tamaño SE SALE de la banda por defecto ${v.bandaSuperada.direccion === "por_debajo" ? "por debajo" : "por encima"} y es A PROPÓSITO: ${v.bandaSuperada.motivo} No lo corrijas hacia la banda.`,
+      );
+    }
+    l.push("");
+  }
+
   l.push("## Tarea");
   l.push(
     "Devuelve el calentamiento ENTERO adaptado. Lo que la instrucción no obligue a tocar se conserva LITERAL.",
@@ -494,11 +620,19 @@ export function construirPromptModificar(params: ModificarParams): string {
  * comprobación que solo puede aprobar no comprueba nada.
  */
 export function verificarInstruccion(
-  clave: ClaveInstruccion,
+  clave: ClaveInstruccionAceptada,
   argumento: string | null,
-  antes: readonly { texto: string; metros: number | null }[],
-  despues: readonly { texto: string; metros: number | null }[],
-  contexto: { objetivoConNivel?: number | null } = {},
+  antes: readonly TramoMedible[],
+  despues: readonly TramoMedible[],
+  contexto: {
+    objetivoConNivel?: number | null;
+    variante?: ContextoDeVariante | null;
+    /**
+     * ¿La zona del principal EXIGE activación? (`pideActivacion(mainZone)`).
+     * `null` = no consta la zona, y entonces no se sabe.
+     */
+    activacionObligatoria?: boolean | null;
+  } = {},
 ): VerificacionInstruccion {
   const inst = INSTRUCCIONES_DE_ADAPTACION[clave];
   const base = { clave, etiqueta: inst.etiqueta, argumento };
@@ -639,6 +773,154 @@ export function verificarInstruccion(
         medidaDespues: `${tDespues} m (Δ${dDespues})`,
       };
     }
+
+    /* ────────────────────────────────────────────────────────────────────────
+     * LA VARIANTE: dos condiciones, no una. Llegar al tamaño NO basta — lo que
+     * distingue a un agente que entiende el calentamiento de una multiplicación
+     * es DÓNDE pone (o quita) los metros. Las dos se miden por separado y las
+     * dos pueden salir en rojo sobre entradas reales.
+     * ──────────────────────────────────────────────────────────────────────── */
+    case "escalar_a_variante": {
+      const v = contexto.variante ?? null;
+      if (v == null) {
+        return {
+          ...base,
+          cumplida: null,
+          detalle:
+            "No se ha pasado la variante (destino, tope de activación y política de recorte): sin ella no hay contra qué medir, y no se inventa un destino.",
+          medidaAntes: tAntes != null ? `${tAntes} m` : null,
+          medidaDespues: tDespues != null ? `${tDespues} m` : null,
+        };
+      }
+      if (tAntes == null || tDespues == null) {
+        return {
+          ...base,
+          cumplida: null,
+          detalle: "No se han podido medir los metros de una de las dos versiones.",
+          medidaAntes: tAntes != null ? `${tAntes} m` : null,
+          medidaDespues: tDespues != null ? `${tDespues} m` : null,
+        };
+      }
+
+      const dAntes = Math.abs(tAntes - v.objetivo);
+      const dDespues = Math.abs(tDespues - v.objetivo);
+      // «Ya estaba en el destino y sigue estándolo» es un ACIERTO, no un empate
+      // sospechoso: es exactamente lo que se le pide a la media cuando la pieza
+      // ya es la referencia. Sin este caso, no tocar nada saldría siempre mal.
+      const llego = dDespues < dAntes || (dAntes === 0 && dDespues === 0);
+
+      const aAntes = cantidadDeActivacion(antes);
+      const aDespues = cantidadDeActivacion(despues);
+      const { respeta, comoDebia } = reglaDeLaParteIntensa(
+        v,
+        aAntes,
+        aDespues,
+        contexto.activacionObligatoria ?? null,
+      );
+
+      const tamano = llego
+        ? `Tamaño: ${tAntes} m → ${tDespues} m, destino ${v.objetivo} m (queda a ${dDespues} m).`
+        : `Tamaño: NO se ha acercado al destino ${v.objetivo} m — de ${tAntes} m (a ${dAntes} m) a ${tDespues} m (a ${dDespues} m).`;
+      const intensa =
+        aAntes == null || aDespues == null
+          ? "Activación: hay trabajo por encima de Z2 que no se ha podido medir, así que la regla de la parte intensa no se ha comprobado (no se da por buena)."
+          : `Activación: ${aAntes} m → ${aDespues} m. ${comoDebia}` +
+            (v.topeDeActivacion != null ? ` Tope del peldaño: ${v.topeDeActivacion} m.` : "");
+
+      return {
+        ...base,
+        // `respeta` sale `null` cuando no se ha podido medir: entonces el
+        // veredicto entero es "no medible", no "cumplida".
+        cumplida: respeta == null ? null : llego && respeta,
+        detalle: `${tamano} ${intensa}`,
+        medidaAntes: `${tAntes} m (Δ${dAntes})${aAntes != null ? ` · activación ${aAntes} m` : ""}`,
+        medidaDespues: `${tDespues} m (Δ${dDespues})${aDespues != null ? ` · activación ${aDespues} m` : ""}`,
+      };
+    }
+  }
+}
+
+/**
+ * LA REGLA DE LA PARTE INTENSA, según qué variante se esté construyendo.
+ *
+ * Aquí es donde vive la diferencia entre esto y un multiplicador. La larga NO
+ * puede crecer en activación (Tomaras 2011) y la corta hace lo que diga la
+ * política —que es una decisión suya todavía abierta
+ * (`PREGUNTA_ABIERTA_DEL_RECORTE`)—, así que el veredicto cambia con ella. Si
+ * alguien cambia el defecto, este juez cambia con él y no hay que acordarse.
+ */
+function reglaDeLaParteIntensa(
+  v: ContextoDeVariante,
+  antes: number | null,
+  despues: number | null,
+  activacionObligatoria: boolean | null,
+): { respeta: boolean | null; comoDebia: string } {
+  if (antes == null || despues == null) return { respeta: null, comoDebia: "" };
+
+  // ── LA REGLA DURA VA PRIMERO ─────────────────────────────────────────────
+  // Si su pieza NO traía activación y la zona del principal la EXIGE (regla
+  // innegociable de `comprobarCalentamiento`), añadirla no rompe la política de
+  // variante: la política habla de no MOVER lo que había, y aquí no había nada.
+  // Cazado en vivo el 2026-08-19 sobre su `20'Z1` con un principal en Z4: el
+  // agente añadió los toques que la doctrina exige y esto lo marcaba como
+  // incumplimiento — un orden de precedencia al revés. La subida de intensidad
+  // se sigue avisando aparte (`zonaPicoDeTramos`), que es donde toca.
+  if (antes === 0 && despues > 0 && activacionObligatoria === true) {
+    return {
+      respeta: true,
+      comoDebia:
+        "Tu pieza no traía activación y la zona del principal la EXIGE (regla dura): que el agente la añada no " +
+        "rompe la política de la variante, repara algo que ya venía roto. Es carga que tu original no tenía, así " +
+        "que se te avisa aparte.",
+    };
+  }
+
+  switch (v.tamano) {
+    case "larga":
+      return {
+        respeta: despues <= antes,
+        comoDebia:
+          despues <= antes
+            ? "No ha crecido con el tamaño, que es la regla: los metros de más van todos suaves."
+            : "HA CRECIDO con el tamaño, y no debía: la larga crece solo en rodaje suave (lo que fatiga es la intensidad, no los metros aeróbicos).",
+      };
+    case "media":
+      return {
+        respeta: despues === antes,
+        comoDebia:
+          despues === antes
+            ? "Intacta, como corresponde a la referencia."
+            : "Ha cambiado, y la referencia no debería moverse en su parte intensa sin que nadie lo pida.",
+      };
+    case "corta":
+      switch (v.politicaDeRecorte) {
+        case "quitar_activacion":
+          return {
+            respeta: antes === 0 ? despues === 0 : despues < antes,
+            comoDebia:
+              antes === 0
+                ? "La pieza no traía activación, así que no había nada que quitar."
+                : despues < antes
+                  ? "Ha bajado, que es lo que pide esta política (con fatiga alta la potenciación baja)."
+                  : "NO ha bajado, y esta política pedía quitarla.",
+          };
+        case "mas_activacion":
+          return {
+            respeta: despues >= antes,
+            comoDebia:
+              despues >= antes
+                ? "Se ha mantenido o ha subido, que es lo que pide esta política."
+                : "Ha BAJADO, y esta política pedía mantenerla o subirla.",
+          };
+        case "proporcional":
+          return {
+            respeta: despues === antes,
+            comoDebia:
+              despues === antes
+                ? "Intacta: el recorte ha salido todo del rodaje, que es el defecto conservador."
+                : "Se ha movido, y el defecto conservador pedía dejarla exactamente igual que en la media.",
+          };
+      }
   }
 }
 
@@ -885,15 +1167,23 @@ export async function modificarCalentamiento(
       : "Sin nivel declarado no se ajusta el objetivo (factor 1): la pieza se sembró con `level_id` NULL y ponerle un nivel sería inventarlo."
   }`;
 
+  // Cuando se está construyendo una VARIANTE, el objetivo contra el que se juzga
+  // es el de ELLA (la corta y la larga se salen de la banda a propósito), y su
+  // `bandaSuperada` viaja al juez para que el cruce salga como decisión y no como
+  // error. Sin esto, las dos excepciones saldrían SIEMPRE marcadas.
+  const objetivoDelJuicio = params.variante?.objetivo ?? objetivoConNivel;
+  const bandaSuperada = params.variante?.bandaSuperada ?? null;
+
   const { comprobaciones, avisos: avisosDoctrina } = comprobarCalentamiento({
     disciplineCode: "natacion",
     measure: "meters",
     mainZone: params.mainZone,
     series: seriesParaDoctrina(parDespues),
     totalCantidad: totalDespues,
-    objetivo: objetivoConNivel,
+    objetivo: objetivoDelJuicio,
     banda: banda ? { min: banda.min, max: banda.max } : null,
     notaDeBanda,
+    bandaSuperada,
   });
 
   const { comprobaciones: comprobacionesAntes } = comprobarCalentamiento({
@@ -902,9 +1192,10 @@ export async function modificarCalentamiento(
     mainZone: params.mainZone,
     series: seriesParaDoctrina(parAntes),
     totalCantidad: totalAntes,
-    objetivo: objetivoConNivel,
+    objetivo: objetivoDelJuicio,
     banda: banda ? { min: banda.min, max: banda.max } : null,
     notaDeBanda,
+    bandaSuperada,
   });
 
   const durasRotas = comprobaciones.filter((c) => c.dura && c.estado === "aviso");
@@ -920,7 +1211,11 @@ export async function modificarCalentamiento(
     argumento,
     parAntes,
     parDespues,
-    { objetivoConNivel },
+    {
+      objetivoConNivel,
+      variante: params.variante ?? null,
+      activacionObligatoria: pideActivacion(params.mainZone),
+    },
   );
 
   /* ── Material y estilos que se han caído sin que nadie lo pidiera ───────── */
