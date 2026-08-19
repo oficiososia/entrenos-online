@@ -9,7 +9,14 @@ import type { ChatStoredMessage } from "@/components/chat/types";
  * El título completo es `"Copiloto · {periodizationId}"`, lo que garantiza una
  * conversación distinta por periodización y por usuario (RLS).
  *
- * Patrón análogo a LIBRARY_COPILOT_TITLE de lib/ai/library-conversation.ts.
+ * OJO — biblioteca YA NO hace esto. Su copiloto pasó a acotar los hilos por la
+ * columna `ai_conversations.surface` (migración 20260627120000, ver
+ * `LIBRARY_SURFACE` en `lib/ai/library-conversation.ts`), lo que le permite
+ * VARIOS hilos por superficie, cada uno auto-titulado. Aquí el título sigue
+ * siendo la clave de búsqueda —un solo hilo por periodización— aunque la fila
+ * se cree ya con `surface: "planning"`. Son dos mecanismos distintos a
+ * propósito; migrar este a `surface` cambiaría el scope (dejaría de haber UNA
+ * conversación por plan) y huerfanaría los hilos ya creados.
  */
 export const PLANNING_COPILOT_TITLE_PREFIX = "Copiloto · ";
 
@@ -23,8 +30,11 @@ export interface PlanningConversation {
  * indicada, creándola si no existe. Scope: (user_id, title) donde
  * title = "Copiloto · {periodizationId}".
  *
- * No requiere migración de esquema — reutiliza el campo `title` de
- * ai_conversations, mismo patrón que getOrCreateLibraryConversation.
+ * La BÚSQUEDA es por `title`; la fila se crea además con `surface: "planning"`
+ * para que el desglose por superficie la cuente. `getOrCreateLibraryConversation`,
+ * que es a quien citaba antes este comentario, ya no existe: biblioteca se
+ * partió en `listLibraryThreads` / `createLibraryThread` / `loadLibraryThread`
+ * al pasar a multi-hilo.
  */
 export async function getOrCreatePlanningConversation(
   periodizationId: string,

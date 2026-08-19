@@ -1,6 +1,15 @@
 /**
- * Tool name sets by agent category.
- * Single source of truth — imported by both the chat route and the /agentes page.
+ * Conjuntos de NOMBRES de tools por categoría de agente.
+ *
+ * FUENTE ÚNICA de qué puede invocar cada agente. El único importador directo es
+ * `lib/ai/agent-router.ts`, que los compone en `agentToolNames(id)`; de ahí
+ * beben los dos consumidores reales, y por eso no pueden divergir:
+ *   - `app/api/chat/route.ts` → `selectTools(agent)` filtra `chatTools` con ellos.
+ *   - `app/(app)/agentes/page.tsx` → le enseña al coach esa MISMA lista.
+ *
+ * Un nombre que se añada aquí sin tool en `chatTools` (o al revés) deja la
+ * pantalla `/agentes` mintiendo sobre lo que el agente sabe hacer: lo cubre
+ * `lib/ai/agent-router.test.ts`, que cruza los conjuntos contra `chatTools`.
  */
 
 export const PLANNING_ONLY_TOOLS = new Set([
