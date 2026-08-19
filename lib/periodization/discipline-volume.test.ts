@@ -767,15 +767,21 @@ describe("resolveLongSessionDuration — el largo escala con la distancia (it13)
       { distance: "olympic", discipline: "carrera" },
       { distance: "sprint", discipline: "carrera" },
     ] as const;
+    let evaluadas = 0;
     for (const c of cases) {
       for (const phase of phases) {
         const s = resolveLongSessionDuration(longInput({ ...c, phase }));
         if (s === 0) continue;
+        evaluadas += 1;
         const min = s / 60;
         const multiple = min <= 60 ? 5 : min <= 120 ? 10 : 15;
         expect(min % multiple, `${c.discipline} ${c.distance} ${phase} → ${min}'`).toBe(0);
       }
     }
+    // El `continue` de arriba es una rama de escape: si todas las
+    // combinaciones devolvieran 0 el test pasaría sin una sola aserción, y el
+    // "SIEMPRE" del nombre no estaría garantizado por nada.
+    expect(evaluadas).toBe(cases.length * phases.length);
   });
 
   it("NATACIÓN no se toca: conserva el minuto entero crudo de siempre (su redondeo es a piscina, en metros)", () => {

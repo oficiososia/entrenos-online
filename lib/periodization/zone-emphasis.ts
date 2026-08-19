@@ -69,6 +69,26 @@ export const ZONE_CODES: readonly ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z
 /** Suelo minimo por zona activa (P0 invariante: nunca "plan sin Z1"). */
 export const ZONE_FLOOR_PCT = 2;
 
+/**
+ * ¿Le aplica el suelo a esta zona? SOLO al sustrato aerobico (Z1/Z2).
+ *
+ * La invariante es «nunca un plan sin base aerobica», NO «siempre algo de
+ * intensidad»: las zonas de CALIDAD (Z3+) pueden quedar por debajo del suelo o
+ * en ~0, y asi una fase base — o el pico de un Ironman — no recibe VO2 ni
+ * anaerobico que nadie prescribio (P0-B).
+ *
+ * FUENTE UNICA. Es un predicado exportado y no una copia inline porque ya se
+ * desincronizo una vez: `acceptPeriodObjective` (period-objective-actions.ts)
+ * nacio el 2026-07-02 con el suelo sobre TODAS las zonas, P0-B lo corrigio aqui
+ * el 2026-07-13, y aquella copia se quedo con la regla vieja — de modo que
+ * aceptar un objetivo de periodo resucitaba el bug e inflaba Z5-Z8 al 2%.
+ * Cualquier superficie que escriba `microcycle_zone_targets` aplica el suelo
+ * con ESTE predicado.
+ */
+export function isAerobicFloorZone(zone: string): boolean {
+  return zone === "Z1" || zone === "Z2";
+}
+
 export interface ZoneTargetRow {
   zone_code: string;
   target_pct: number;
@@ -418,13 +438,8 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
       ? working.map((z) => ({ zone_code: z.zone_code, target_pct: (z.target_pct / sumBeforeFloor) * 100 }))
       : working;
 
-  // El suelo aplica SOLO al sustrato aeróbico (Z1/Z2). La invariante es "nunca
-  // un plan sin base aeróbica", NO "siempre algo de intensidad". Las zonas de
-  // CALIDAD (Z3+) pueden quedar por debajo del suelo o en ~0 — así una fase base
-  // (o un Ironman en pico) no recibe VO2/anaeróbico forzado. (P0-B: antes el
-  // suelo metía Z5-Z8 al 2% en base y en el pico de larga distancia.)
-  const isAerobicFloor = (zone: string) => zone === "Z1" || zone === "Z2";
-  const belowFloor = normalized.filter((z) => isAerobicFloor(z.zone_code) && z.target_pct < ZONE_FLOOR_PCT);
+  // El suelo aplica SOLO al sustrato aeróbico (Z1/Z2) — ver `isAerobicFloorZone`.
+  const belowFloor = normalized.filter((z) => isAerobicFloorZone(z.zone_code) && z.target_pct < ZONE_FLOOR_PCT);
   if (belowFloor.length > 0) {
     const floored = new Set(belowFloor.map((z) => z.zone_code));
     const floorTotal = floored.size * ZONE_FLOOR_PCT;

@@ -304,7 +304,7 @@ type FakeExistingAssignment = {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   generated_status?: "pending" | "accepted" | "rejected" | null;
-  /** Señal PRIMARIA de propiedad (migración 20260810110000_workout_assignments_manual_override.sql). */
+  /** Señal PRIMARIA de propiedad (migración 20260810142526_workout_assignments_manual_override.sql). */
   is_manual_override?: boolean;
   /** El fake filtra por él, igual que el `.eq("status","planned")` real. */
   status: "planned" | "completed" | "skipped";
@@ -320,7 +320,7 @@ interface FakeSupabaseOptions {
   includeZ3Gap?: boolean;
   /**
    * Obj6 completo (ampliado para is_manual_override, migración
-   * 20260810110000_workout_assignments_manual_override.sql): simula que
+   * 20260810142526_workout_assignments_manual_override.sql): simula que
    * `workout_assignments.generated_status` (Y `is_manual_override`, mismo
    * reintento combinado en el código real) NO existen todavía en BD — tanto
    * el SELECT de propiedad como el INSERT devuelven 42703 al mencionar
@@ -841,7 +841,7 @@ describe("assignCatalogWorkouts — (c) una movida de día sobrevive", () => {
   });
 
   it("YA NO es un límite conocido: mover una fila que el motor sembró SÍ la protege — moveAssignment marca is_manual_override=true", async () => {
-    // Hasta la migración 20260810110000_workout_assignments_manual_override.sql
+    // Hasta la migración 20260810142526_workout_assignments_manual_override.sql
     // este test se llamaba "LÍMITE CONOCIDO" y fijaba a propósito que una fila
     // del motor arrastrada a otro día seguía teniendo exactamente las mismas
     // columnas que una que nadie tocó (sin columna de PROCEDENCIA, drag&drop

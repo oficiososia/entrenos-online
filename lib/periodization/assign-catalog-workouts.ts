@@ -173,7 +173,7 @@ export interface AssignmentOwnershipFields {
   override_warmup_session_id?: string | null;
   override_cooldown_session_id?: string | null;
   /**
-   * Migración 20260810110000_workout_assignments_manual_override.sql. `true`
+   * Migración 20260810142526_workout_assignments_manual_override.sql. `true`
    * = autoría/aceptación directa del coach, señal PRIMARIA de
    * `isEngineSeededAssignment` (más abajo). `undefined` = columna no leída
    * (SELECT contra una BD donde la migración aún no se aplicó) — se trata
@@ -194,7 +194,7 @@ export interface AssignmentOwnershipFields {
  * añadir una señal más solo puede AUMENTAR la protección, jamás reducirla.
  *
  * ── SEÑAL PRIMARIA: `is_manual_override` ─────────────────────────────────────
- * Columna (migración 20260810110000_workout_assignments_manual_override.sql),
+ * Columna (migración 20260810142526_workout_assignments_manual_override.sql),
  * mismo patrón que sus tres hermanas de la familia "foto"
  * (`microcycle_zone_targets`, `microcycle_plan_volume`,
  * `microcycle_zone_distribution`). Cada escritor de `workout_assignments` la
@@ -1875,7 +1875,7 @@ export async function assignCatalogWorkouts(
    * detectar 42703/PGRST204 (alguna de las dos columnas aún no desplegada),
    * para que el insert quede indistinguible del comportamiento previo a
    * ambos incrementos (Obj6 completo, y la migración
-   * 20260810110000_workout_assignments_manual_override.sql). El motor
+   * 20260810142526_workout_assignments_manual_override.sql). El motor
    * SIEMPRE marca `is_manual_override: false` — es el único escritor que
    * debe seguir siendo regenerable (ver isEngineSeededAssignment).
    */

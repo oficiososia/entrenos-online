@@ -13,6 +13,7 @@ import {
   DIAL_HARD_CAP,
   COMPOSITE_SCORE_WEIGHTS,
   ZONE_FLOOR_PCT,
+  isAerobicFloorZone,
   type ZoneTargetRow,
   type DialValues,
 } from "./zone-emphasis";
@@ -182,6 +183,31 @@ describe("applyZoneEmphasis - invariantes (suma 100, floor 2%)", () => {
     // por debajo de 2% (así base/pico de larga distancia no recibe VO2 forzado).
     const quality = result.zoneTargets.filter((z) => Number(z.zone_code.replace(/\D/g, "")) >= 3);
     expect(quality.some((z) => z.target_pct < ZONE_FLOOR_PCT)).toBe(true);
+  });
+
+  /**
+   * El predicado se exporta para que NADIE vuelva a escribir su propia versión
+   * del suelo: `acceptPeriodObjective` (period-objective-actions.ts) tenía una
+   * copia inline con la regla vieja —suelo sobre TODAS las zonas— y por ella
+   * aceptar un objetivo de periodo resucitaba el bug P0-B, inflando Z5-Z8 al
+   * 2% en una fase base o en el pico de un Ironman.
+   */
+  it("`isAerobicFloorZone` es la fuente única del suelo: Z1/Z2 sí, Z3+ no", () => {
+    expect(isAerobicFloorZone("Z1")).toBe(true);
+    expect(isAerobicFloorZone("Z2")).toBe(true);
+    for (const z of ["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+      expect(isAerobicFloorZone(z), `${z} NO lleva suelo`).toBe(false);
+    }
+  });
+
+  it("el suelo de `applyZoneEmphasis` usa ese mismo predicado (nada de Z3+ subido al suelo)", () => {
+    const result = applyZoneEmphasis({ baseZoneTargets: base, phase: "peak" });
+    const alSuelo = result.zoneTargets.filter(
+      (z) => Math.abs(z.target_pct - ZONE_FLOOR_PCT) < 0.01,
+    );
+    for (const z of alSuelo) {
+      expect(isAerobicFloorZone(z.zone_code), `${z.zone_code} clavada en el suelo`).toBe(true);
+    }
   });
 
   it("build/peak suben la banda alta (Z5+Z6) respecto a base", () => {

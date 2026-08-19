@@ -340,7 +340,7 @@ describe("fetchPeriodizationById — camino feliz (Q1a/Q1b/Q1c reensamblan igual
 
 /* -------------------------------------------------------------------------- */
 /* preferences_text — columna nueva (migración                              */
-/* 20260809130000_periodization_preferences_text.sql), select defensivo     */
+/* 20260809125251_periodization_preferences_text.sql), select defensivo     */
 /* -------------------------------------------------------------------------- */
 
 describe("fetchPeriodizationById — preferences_text", () => {

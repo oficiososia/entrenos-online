@@ -7,7 +7,7 @@
  * aserciones sobre lo escrito/leído.
  *
  * Camino crítico bajo prueba: DEPLOY-GATED. Este código llega a producción
- * ANTES de aplicar supabase/migrations/20260803110000_coach_week_pattern.sql,
+ * ANTES de aplicar supabase/migrations/20260803161009_coach_week_pattern.sql,
  * así que:
  *  - fetchMyCoachWeekPattern con la tabla ausente (42P01/PGRST205) → null
  *    (la UI oculta el chip), sin lanzar;

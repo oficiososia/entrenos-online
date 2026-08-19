@@ -105,7 +105,7 @@ interface EditPeriodizationDialogProps {
     /**
      * Preferencias/restricciones que alimentan el prompt de la IA
      * (periodizations.preferences_text, migración
-     * 20260809130000_periodization_preferences_text.sql) — DISTINTO de
+     * 20260809125251_periodization_preferences_text.sql) — DISTINTO de
      * `notes`. Opcional: los llamantes que aún no seleccionen esta columna
      * (p. ej. si su SELECT no la incluye todavía) siguen siendo válidos sin
      * tocarlos — el campo simplemente sale vacío hasta que la incluyan.

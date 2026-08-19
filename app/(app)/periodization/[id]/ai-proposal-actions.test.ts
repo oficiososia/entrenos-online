@@ -82,24 +82,37 @@ const sampleProposal = {
 // Fake Supabase builder
 // ---------------------------------------------------------------------------
 
+/**
+ * El fake tiene que ser CHAINABLE y a la vez AWAITABLE, porque el código real
+ * usa las dos formas: `.select().eq().single()` (encadena y luego resuelve) y
+ * `.update().eq()` (resuelve en el propio `.eq()`). La versión anterior hacía
+ * que `.eq()` devolviese una Promise, así que `.eq().single()` reventaba — por
+ * eso ningún test llamaba a las actions de verdad y todos eran tautológicos.
+ * Ahora el eslabón es un thenable: se puede seguir encadenando o esperar.
+ */
 function makeFakeSupabase(proposal: typeof sampleProposal | null = sampleProposal) {
   const updatedRows: unknown[] = [];
 
   const makeChain = (resolveWith: unknown) => {
+    const settled = { data: null as unknown, error: null as unknown };
     const chain: Record<string, unknown> = {};
-    const methods = ["select", "eq", "update", "single", "insert"];
+    const methods = ["select", "eq", "in", "update", "insert", "order", "limit"];
     for (const m of methods) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       chain[m] = (..._args: any[]) => {
-        if (m === "single") return Promise.resolve({ data: resolveWith, error: null });
-        if (m === "update") {
-          updatedRows.push(_args[0]);
-          return chain; // allow .eq() after .update()
-        }
-        if (m === "eq") return Promise.resolve({ data: null, error: null });
+        if (m === "update") updatedRows.push(_args[0]);
         return chain;
       };
     }
+    chain.single = () => Promise.resolve({ data: resolveWith, error: null });
+    chain.maybeSingle = () => Promise.resolve({ data: resolveWith, error: null });
+    // Thenable: `await chain` resuelve como una query sin filas.
+    chain.then = (
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      onOk: (v: any) => unknown,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      onErr?: (e: any) => unknown,
+    ) => Promise.resolve({ ...settled, count: 0 }).then(onOk, onErr);
     return chain;
   };
 
@@ -133,15 +146,36 @@ describe("acceptAiProposal", () => {
   });
 
   it("calls callMicroCommit with the proposal assignments and microcycle_id", async () => {
-    // We can't use vi.doMock in the same module easily, so test the action indirectly
-    // by verifying callMicroCommit was called with correct params via direct mock setup.
-    // This test validates the business logic by mocking the supabase dependency.
     vi.mocked(callMicroCommit).mockResolvedValueOnce({ assignment_ids: ["id1"] });
 
-    // Since createClient is a server module, we test this via the module mock
-    // The key assertion: callMicroCommit must be called with correct params
-    expect(callMicroCommit).toBeDefined();
-    expect(typeof acceptAiProposal).toBe("function");
+    await acceptAiProposal(PROPOSAL_ID);
+
+    // La aserción de verdad: la action LLAMA al commit, con el microciclo del
+    // input_snapshot y las asignaciones propuestas tal cual.
+    expect(callMicroCommit).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(callMicroCommit).mock.calls[0]![1]).toMatchObject({
+      p_coach_id: "coach-123",
+      p_microcycle_id: MICRO_ID,
+      p_assignments: sampleProposal.proposed_assignments,
+    });
+  });
+
+  it("marca la propuesta como 'accepted' tras commitear", async () => {
+    vi.mocked(callMicroCommit).mockResolvedValueOnce({ assignment_ids: ["id1"] });
+    const fx = supabaseRef.client as ReturnType<typeof makeFakeSupabase>;
+
+    await acceptAiProposal(PROPOSAL_ID);
+
+    expect(fx._updatedRows).toContainEqual(
+      expect.objectContaining({ coach_decision: "accepted" }),
+    );
+  });
+
+  it("una propuesta YA decidida no se vuelve a commitear", async () => {
+    supabaseRef.client = makeFakeSupabase({ ...sampleProposal, coach_decision: "accepted" });
+
+    await expect(acceptAiProposal(PROPOSAL_ID)).rejects.toThrow(/ya fue decidida/);
+    expect(callMicroCommit).not.toHaveBeenCalled();
   });
 });
 
@@ -341,53 +375,103 @@ describe("acceptAiProposal — macro: guarda anti-borrado fail-closed", () => {
 describe("rejectAiProposal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    supabaseRef.client = makeFakeSupabase();
   });
 
-  it("is a function that accepts proposalId and optional reason", () => {
-    expect(typeof rejectAiProposal).toBe("function");
-    expect(rejectAiProposal.length).toBe(2); // proposalId + reason
+  it("escribe coach_decision='rejected' con el motivo que da el coach", async () => {
+    const fx = supabaseRef.client as ReturnType<typeof makeFakeSupabase>;
+
+    await rejectAiProposal(PROPOSAL_ID, "demasiada intensidad para esta semana");
+
+    expect(fx._updatedRows).toContainEqual(
+      expect.objectContaining({
+        coach_decision: "rejected",
+        coach_feedback: "demasiada intensidad para esta semana",
+      }),
+    );
   });
 
-  it("accepts calls with just proposalId (no reason)", async () => {
-    // Verify the function signature accepts one argument
-    // In a full integration test, this would verify the DB update
-    const fn = rejectAiProposal;
-    expect(fn).toBeTypeOf("function");
+  it("sin motivo, rechaza igual y el feedback queda null (no cadena vacía)", async () => {
+    const fx = supabaseRef.client as ReturnType<typeof makeFakeSupabase>;
+
+    await rejectAiProposal(PROPOSAL_ID);
+
+    const row = fx._updatedRows.find(
+      (r): r is Record<string, unknown> =>
+        typeof r === "object" && r !== null && "coach_decision" in r,
+    );
+    expect(row?.coach_decision).toBe("rejected");
+    expect(row?.coach_feedback).toBeNull();
   });
 });
 
 describe("editAndAcceptAiProposal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    supabaseRef.client = makeFakeSupabase();
+    vi.mocked(callMicroCommit).mockResolvedValue({ assignment_ids: ["id1", "id2"] });
   });
 
-  it("is a function that accepts proposalId and edits array", () => {
-    expect(typeof editAndAcceptAiProposal).toBe("function");
-    expect(editAndAcceptAiProposal.length).toBe(2);
-  });
+  /**
+   * Antes este test reimplementaba el merge DENTRO del propio test y se afirmaba
+   * sobre su copia: `editAndAcceptAiProposal` no se llamaba en ninguna línea, así
+   * que estaba verde aunque el merge real se borrase. Ahora se comprueba el
+   * payload que la action entrega a `callMicroCommit`.
+   */
+  it("aplica las ediciones por fecha y commitea el resultado (lo no editado va intacto)", async () => {
+    await editAndAcceptAiProposal(PROPOSAL_ID, [
+      { scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 55 },
+    ]);
 
-  it("merges edits correctly — workout_id and planned_tss overrides", () => {
-    // Test the edit merging logic via a pure function extracted view
-    const originalAssignments = [
-      { scheduled_date: "2026-06-09", workout_id: 101, planned_tss: 60 },
+    expect(callMicroCommit).toHaveBeenCalledTimes(1);
+    const payload = vi.mocked(callMicroCommit).mock.calls[0]![1] as {
+      p_microcycle_id: string;
+      p_assignments: Array<{ scheduled_date: string; workout_id: number; planned_tss: number }>;
+    };
+    expect(payload.p_microcycle_id).toBe(MICRO_ID);
+    expect(payload.p_assignments).toEqual([
+      { scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 55 },
       { scheduled_date: "2026-06-10", workout_id: 202, planned_tss: 80 },
-    ];
-    const edits = [{ scheduled_date: "2026-06-09", workout_id: 999, planned_tss: 55 }];
+    ]);
+  });
 
-    const editsByDate = new Map(edits.map((e) => [e.scheduled_date, e]));
-    const result = originalAssignments.map((a) => {
-      const edit = editsByDate.get(a.scheduled_date);
-      if (!edit) return a;
-      return {
-        scheduled_date: a.scheduled_date,
-        workout_id: edit.workout_id ?? a.workout_id,
-        planned_tss: edit.planned_tss ?? a.planned_tss,
-      };
+  it("una edición parcial solo pisa el campo que trae (workout_id sin tss)", async () => {
+    await editAndAcceptAiProposal(PROPOSAL_ID, [
+      { scheduled_date: "2026-06-10", workout_id: 777 },
+    ]);
+
+    const payload = vi.mocked(callMicroCommit).mock.calls[0]![1] as {
+      p_assignments: Array<{ scheduled_date: string; workout_id: number; planned_tss: number }>;
+    };
+    expect(payload.p_assignments[1]).toEqual({
+      scheduled_date: "2026-06-10",
+      workout_id: 777,
+      planned_tss: 80, // el tss propuesto por la IA sobrevive
+    });
+  });
+
+  it("marca la propuesta como 'accepted_with_edits', no como 'accepted'", async () => {
+    const fx = supabaseRef.client as ReturnType<typeof makeFakeSupabase>;
+
+    await editAndAcceptAiProposal(PROPOSAL_ID, [
+      { scheduled_date: "2026-06-09", workout_id: 999 },
+    ]);
+
+    expect(fx._updatedRows).toContainEqual(
+      expect.objectContaining({ coach_decision: "accepted_with_edits" }),
+    );
+  });
+
+  it("solo vale para propuestas micro: un macro se rechaza sin commitear", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      ...sampleProposal,
+      input_snapshot: {
+        ...sampleProposal.input_snapshot,
+        mode: "macro",
+      } as typeof sampleProposal.input_snapshot,
     });
 
-    expect(result[0].workout_id).toBe(999);
-    expect(result[0].planned_tss).toBe(55);
-    expect(result[1].workout_id).toBe(202); // unchanged
-    expect(result[1].planned_tss).toBe(80); // unchanged
+    await expect(editAndAcceptAiProposal(PROPOSAL_ID, [])).rejects.toThrow(/only supported for micro/);
+    expect(callMicroCommit).not.toHaveBeenCalled();
   });
 });

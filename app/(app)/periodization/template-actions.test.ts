@@ -11,7 +11,7 @@
  * son el contrato real.
  *
  * Camino crítico DEPLOY-GATED: este código llega a producción ANTES de aplicar
- * supabase/migrations/20260803120000_plan_templates.sql, así que:
+ * supabase/migrations/20260803161058_plan_templates.sql, así que:
  *  - listMyPlanTemplates / planTemplatesFeatureAvailable con la tabla ausente
  *    (42P01/PGRST205) → null/false (la UI oculta la feature), sin lanzar;
  *  - las mutaciones con la tabla ausente → {ok:false} con mensaje amigable,

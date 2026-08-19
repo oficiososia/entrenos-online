@@ -236,7 +236,7 @@ export async function createPeriodization(
     methodology_id: data.methodology_id ?? null,
   };
   // `preferences_text` (columna nueva, migración
-  // supabase/migrations/20260809130000_periodization_preferences_text.sql)
+  // supabase/migrations/20260809125251_periodization_preferences_text.sql)
   // puede no estar desplegada todavía en este entorno — DEFENSIVO: si el
   // INSERT falla por columna ausente (42703, isMissingColumnError), se
   // reintenta sin ese campo en vez de romper el alta del plan entero por una
@@ -738,7 +738,7 @@ export async function updatePeriodization(
     notes: parsed.data.notes ?? null,
     methodology_id: parsed.data.methodology_id ?? null,
   };
-  // `preferences_text` (migración 20260809130000_periodization_preferences_text.sql)
+  // `preferences_text` (migración 20260809125251_periodization_preferences_text.sql)
   // puede no estar desplegada todavía — mismo patrón defensivo que el INSERT de
   // createPeriodization: si el UPDATE falla por columna ausente, se reintenta
   // sin ese campo (el resto de la edición SÍ se guarda) en vez de bloquear

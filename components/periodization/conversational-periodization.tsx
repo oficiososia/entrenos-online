@@ -494,7 +494,7 @@ export function ConversationalPeriodizationSurface({
           end_date: d.end_date,
           // Columnas SEPARADAS (antes se concatenaban en `notes` y la
           // distinción se perdía para siempre — ver migración
-          // 20260809130000_periodization_preferences_text.sql): preferences_text
+          // 20260809125251_periodization_preferences_text.sql): preferences_text
           // es lo que gobierna al motor/IA (lib/ai/periodization-draft-prompt.ts),
           // notes es memoria libre del coach que la IA no lee.
           notes: d.notes.trim() ? d.notes.trim() : null,

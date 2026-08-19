@@ -86,7 +86,7 @@ export function isGeneratedPendingAssignment(
  * fuera de Next, desde `scripts/eval`).
  *
  * PGRST204 añadido junto con `workout_assignments.is_manual_override`
- * (supabase/migrations/20260810110000_workout_assignments_manual_override.sql):
+ * (supabase/migrations/20260810142526_workout_assignments_manual_override.sql):
  * es el código que en la práctica devuelve PostgREST justo después de aplicar
  * una migración, mientras su caché de esquema no se ha recargado todavía —
  * ver el mismo razonamiento, ya aplicado, en `isMissingManualOverrideColumn`

@@ -111,9 +111,14 @@ describe("scheduleWeek", () => {
     const sessions = [sess("carrera", "Z2"), sess("ciclismo", "Z5")];
     const { days } = scheduleWeek(sessions, { availableDays: [1] });
     const day1 = days.find((d) => d.day === 1)!;
-    if (day1.sessions.length === 2) {
-      expect(isHardZone(day1.sessions[0]!.zone)).toBe(true);
-    }
+    // Sin esta guarda el test era verde vacío: la única aserción vivía dentro
+    // de un `if (day1.sessions.length === 2)`, así que bastaba con que el
+    // scheduler dejara de apilar las dos (desbordarlas, o bajar
+    // DEFAULT_MAX_SESSIONS_PER_DAY) para que la doctrina "la dura en fresco"
+    // se quedara sin red y nadie se enterara.
+    expect(day1.sessions).toHaveLength(2);
+    expect(isHardZone(day1.sessions[0]!.zone)).toBe(true);
+    expect(isHardZone(day1.sessions[1]!.zone)).toBe(false);
   });
 
   it("caso realista: 2 Z4 + volumen aeróbico → duras separadas, resto repartido", () => {

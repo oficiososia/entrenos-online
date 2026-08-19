@@ -723,6 +723,9 @@ describe("validateEventLabeling — warnings", () => {
       priority: "C",
       distance: "ironman",
     });
+    // Si este input dejara de producir avisos, las 8 aserciones de abajo no se
+    // ejecutarían y el test quedaría verde sin comprobar la estructura.
+    expect(result.length).toBeGreaterThan(0);
     for (const w of result) {
       expect(w).toHaveProperty("severity");
       expect(["error", "warning", "info"]).toContain(w.severity);

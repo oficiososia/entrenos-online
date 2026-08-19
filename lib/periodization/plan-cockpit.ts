@@ -19,9 +19,16 @@ import { addDays, formatDate, parseDate } from "./utils";
 
 /**
  * Tolerancia de la desviación de horas antes de marcar la semana en ámbar.
- * [heuristica] ±10% es el margen con el que ya trabaja el motor al sembrar el
- * volumen (redondeos de sesión y de día); por debajo de eso la "desviación" es
- * ruido de reparto, no una decisión del plan.
+ * [heuristica] ±10%: por debajo de eso la "desviación" es ruido de reparto
+ * (redondeos de sesión y de día), no una decisión del plan.
+ *
+ * OJO, no lo confundas con el ±12% del motor: ese es el recorrido del dial
+ * `volume_vs_intensity` sobre el presupuesto de horas
+ * (seed-plan-volume-core.ts, y la misma familia en BASE/TAPER_HOURS_MULTIPLIER
+ * de block-modes.ts). Son ejes distintos — cuánto MUEVE el coach el plan frente
+ * a cuánta desviación se le SEÑALA — y por eso pueden no coincidir. Este
+ * docblock decía que el 10% "es el margen con el que ya trabaja el motor";
+ * no lo era.
  */
 export const HOURS_TOLERANCE_PCT = 10;
 

@@ -2,7 +2,7 @@
  * Tests for acceptGeneratedAssignment / rejectGeneratedAssignment (Obj6
  * completo — generated_status, docs/specs/gaps-ui-objetivos.md · F3 de
  * docs/specs/planificacion-3-capas/arquitectura.md) y moveAssignment
- * (drag&drop, migración 20260810110000_workout_assignments_manual_override.sql).
+ * (drag&drop, migración 20260810142526_workout_assignments_manual_override.sql).
  *
  * Strategy mirrors app/(app)/periodization/[id]/foto-actions.test.ts: mock
  * next/cache + inject a tiny fake supabase client (via @/lib/supabase/server)

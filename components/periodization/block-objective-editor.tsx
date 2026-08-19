@@ -282,7 +282,7 @@ export function BlockObjectiveEditor({
    *
    * - `m.coach_block_adjusted` es la mitad PERSISTIDA (columna
    *   `mesocycles.coach_block_adjusted`, supabase/migrations/
-   *   20260726090000_mesocycle_coach_block_adjusted.sql). `saveBlockIntents`
+   *   20260727123142_mesocycle_coach_block_adjusted.sql). `saveBlockIntents`
    *   la marca `true` para cada bloque que guarda, así que "Ajustado por ti"
    *   SOBREVIVE a recargar la pantalla o volver en una visita nueva — ya no
    *   hace falta distinguir "recién propuesto" de "el coach ya lo ajustó

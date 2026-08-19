@@ -287,12 +287,15 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
     await assignStrengthSessions(supabase, PERIO_ID);
 
     const allowed = new Set([1, 3, 5].flatMap((d) => [dateOf(WEEK_1, d), dateOf(WEEK_2, d)]));
+    // Sin esta guarda, "no insertar nada" satisfacia el test.
+    expect(inserted.length).toBeGreaterThan(0);
     for (const row of inserted) expect(allowed.has(row.scheduled_date)).toBe(true);
   });
 
   it("no escribe carga inventada: planned_tss y planned_duration_s van a null (v1 sin horas de gym)", async () => {
     const { supabase, inserted } = makeFakeSupabase();
     await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.length).toBeGreaterThan(0);
     for (const row of inserted) {
       expect(row.planned_tss).toBeNull();
       expect(row.planned_duration_s).toBeNull();
@@ -667,6 +670,7 @@ describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v
       list.push(i.ord);
       byAssignment.set(i.assignment_id, list);
     }
+    expect(byAssignment.size).toBeGreaterThan(0);
     for (const [assignment, ords] of byAssignment) {
       const sorted = [...ords].sort((a, b) => a - b);
       expect(sorted, `orden roto en ${assignment}`).toEqual(
@@ -724,6 +728,9 @@ describe("assignStrengthSessions — los ejercicios de cada sesión (catálogo v
     const res = await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
 
     expect(res.ok).toBe(true);
+    // La regresion mas probable de "atleta sin barra" es NO generar ninguna
+    // linea; sin esta guarda el bucle de abajo pasaba en vacio y lo tapaba.
+    expect(items.length).toBeGreaterThan(0);
     const barraIds = new Set([101, 102, 103, 104, 109, 110]); // barra / barra_fija
     for (const i of items) {
       expect(barraIds.has(i.exercise_id), `exercise_id ${i.exercise_id} usa barra`).toBe(false);

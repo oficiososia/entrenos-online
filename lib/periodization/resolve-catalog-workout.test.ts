@@ -49,6 +49,9 @@ describe("resolveCatalogWorkout", () => {
   it("es determinista para un seed dado: mismo input+seed → mismo workout", () => {
     const a = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 3);
     const b = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 3);
+    // Ancla: sin ella, dos `null` comparan `undefined === undefined` y el test
+    // certifica "determinismo" aunque el resolver no resuelva nada.
+    expect(a).not.toBeNull();
     expect(a?.workoutId).toBe(b?.workoutId);
   });
 
@@ -94,6 +97,7 @@ describe("resolveOrGenerate (generador de huecos — Capa 3)", () => {
   it("determinista: mismo input → misma adaptación", () => {
     const a = resolveOrGenerate(IDX, 1, 999, "Z4", 6, 7);
     const b = resolveOrGenerate(IDX, 1, 999, "Z4", 6, 7);
+    expect(a).not.toBeNull();
     expect(a?.block.workoutId).toBe(b?.block.workoutId);
   });
 
@@ -152,12 +156,14 @@ describe("pickRotating / resolveCatalogWorkout — exclusión (rota hasta el pri
   it("Set vacío es un NO-OP: idéntico a omitir el parámetro", () => {
     const a = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0);
     const b = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set());
+    expect(a).not.toBeNull();
     expect(a?.workoutId).toBe(b?.workoutId);
   });
 
   it("es determinista: mismo seed + misma exclusión → mismo resultado", () => {
     const a = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set([10]));
     const b = resolveCatalogWorkout(INDEX, 1, 100, 6, 999, 0, new Set([10]));
+    expect(a).not.toBeNull();
     expect(a?.workoutId).toBe(b?.workoutId);
   });
 });
@@ -215,13 +221,18 @@ describe("resolveOrGenerate — exclusión semanal end-to-end (degradación + re
   it("Set de exclusión vacío es un NO-OP: idéntico a omitir el parámetro, `repeated` ausente", () => {
     const a = resolveOrGenerate(IDX, 1, 200, "Z2", 6, 5, 0);
     const b = resolveOrGenerate(IDX, 1, 200, "Z2", 6, 5, 0, new Set());
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
     expect(a?.block.workoutId).toBe(b?.block.workoutId);
-    expect(b?.repeated).toBeFalsy();
+    // `toBeFalsy` colaba tanto `false` como `undefined`; el contrato que dice
+    // el nombre del test es AUSENTE, así que se afirma la ausencia.
+    expect(b?.repeated).toBeUndefined();
   });
 
   it("es determinista: mismo input + misma exclusión → mismo resultado", () => {
     const a = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0, new Set([600]));
     const b = resolveOrGenerate(IDX, 1, 999, "Z1", 6, 5, 0, new Set([600]));
+    expect(a).not.toBeNull();
     expect(a?.block.workoutId).toBe(b?.block.workoutId);
     expect(a?.repeated).toBe(b?.repeated);
   });
@@ -335,9 +346,11 @@ describe("resolveOrGenerateAsync (PATH B — generación on-demand tras el flag)
   it("determinista: mismo input+seed → mismo resultado (catalog y adapted)", async () => {
     const a = await resolveOrGenerateAsync(IDX, 1, 100, "Z2", 6, 5);
     const b = await resolveOrGenerateAsync(IDX, 1, 100, "Z2", 6, 5);
+    expect(a).not.toBeNull();
     expect(a?.block?.workoutId).toBe(b?.block?.workoutId);
     const c = await resolveOrGenerateAsync(IDX, 1, 999, "Z4", 6, 7);
     const d = await resolveOrGenerateAsync(IDX, 1, 999, "Z4", 6, 7);
+    expect(c).not.toBeNull();
     expect(c?.block?.workoutId).toBe(d?.block?.workoutId);
   });
 });

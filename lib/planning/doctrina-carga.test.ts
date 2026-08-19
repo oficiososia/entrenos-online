@@ -123,11 +123,16 @@ describe("tss-inverse: is_safe=false SIEMPRE viene con motivo", () => {
   ];
 
   it("no existe ninguna banda con is_safe:false y warning vacío", () => {
-    for (const c of casos) {
-      const r = computeTssInverse(c);
-      if (!r.is_safe) {
-        expect(r.warning, `rampa ${r.ramp_rate_diario} sin motivo`).toBeTruthy();
-      }
+    const inseguros = casos.map(computeTssInverse).filter((r) => !r.is_safe);
+
+    // La invariante SOLO se ejercita si algún caso sale inseguro. Sin esta
+    // guarda el test era verde vacío, y el riesgo no es teórico: el test de
+    // aquí abajo documenta que el motor YA movió el umbral hacia "todo
+    // seguro" una vez. Un ajuste más y esto dejaría de comprobar nada.
+    expect(inseguros.length).toBeGreaterThan(0);
+
+    for (const r of inseguros) {
+      expect(r.warning, `rampa ${r.ramp_rate_diario} sin motivo`).toBeTruthy();
     }
   });
 

@@ -31,9 +31,21 @@ describe("buildWeekSchedule", () => {
 
   it("Z1 no-largo → recuperación; Z2 no-largo → base aeróbica; Z4/Z5 → calidad", () => {
     const { sessions } = buildWeekSchedule({ zoneCounts: baseWeek, phase: "base", levelN: 6 });
+
+    // Los tres grupos tienen que EXISTIR: los bucles de abajo con cero
+    // iteraciones dejaban el test verde sin comprobar nada.
     const rec = sessions.filter((s) => s.zone === "Z1" && !s.isLong);
+    expect(rec.length).toBeGreaterThan(0);
     for (const s of rec) expect(s.objectiveCode).toBe("recuperacion");
+
+    // La cláusula "Z2 no-largo → base aeróbica" del nombre no se comprobaba en
+    // ninguna línea: no existía el filtro de Z2.
+    const base = sessions.filter((s) => s.zone === "Z2" && !s.isLong);
+    expect(base.length).toBeGreaterThan(0);
+    for (const s of base) expect(s.objectiveCode).toBe("base_aerobica");
+
     const q = sessions.filter((s) => s.zone === "Z4" || s.zone === "Z5");
+    expect(q.length).toBeGreaterThan(0);
     for (const s of q) expect(s.objectiveCode).toBe("desarrollo_progresion"); // fase base
   });
 

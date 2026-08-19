@@ -84,7 +84,7 @@ export interface MesocycleModeOption {
   coach_limiter_discipline: LimiterDisciplineOption | null;
   /**
    * Procedencia DURABLE (mejora 2, supabase/migrations/
-   * 20260726090000_mesocycle_coach_block_adjusted.sql): true si el coach ha
+   * 20260727123142_mesocycle_coach_block_adjusted.sql): true si el coach ha
    * guardado alguna vez un cambio en este bloque via `saveBlockIntents`.
    * Alimenta el chip "Ajustado por ti" de block-objective-editor.tsx de forma
    * que sobreviva a recargar la pantalla. Siempre un boolean concreto (nunca
@@ -121,7 +121,7 @@ export async function fetchMesocyclesForModePicker(
   // DEFENSIVO pre-deploy (mismo patrón que fetchPeriodizationById con
   // generated_status): intenta traer coach_block_objective (columna de
   // 20260720130000_mesocycle_block_objective.sql) y coach_block_adjusted
-  // (columna de 20260726090000_mesocycle_coach_block_adjusted.sql, mejora 2 —
+  // (columna de 20260727123142_mesocycle_coach_block_adjusted.sql, mejora 2 —
   // procedencia durable — DEPLOY-GATED, puede no estar aplicada todavía). Si
   // el SELECT completo falla por columna ausente (42703), se pela la MÁS
   // NUEVA primero (coach_block_adjusted puede faltar aunque
@@ -513,7 +513,7 @@ export async function saveMesocycleBlockObjective(input: {
   const supabase = await createClient();
 
   // Procedencia DURABLE (mesocycles.coach_block_adjusted, migración
-  // 20260726090000_mesocycle_coach_block_adjusted.sql): esta era la ÚNICA
+  // 20260727123142_mesocycle_coach_block_adjusted.sql): esta era la ÚNICA
   // superficie que escribía coach_block_objective SIN marcarla — el editor de
   // "Objetivos de los bloques" (saveBlockIntents, más abajo en este fichero)
   // sí lo hace, así que un objetivo guardado DESDE AQUÍ (el timeline,

@@ -13,8 +13,7 @@
  * mesociclos. Es de un solo uso: `readDraftHandoff` consume y borra.
  *
  * Vive en `components/periodization/` porque es transporte de UI entre dos
- * componentes hermanos (mismo criterio que components/library/floating-copilot-position.ts),
- * no lógica de dominio.
+ * componentes hermanos, no lógica de dominio.
  */
 
 const HANDOFF_KEY = "periodization:new:draft-handoff";

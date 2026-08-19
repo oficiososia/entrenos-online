@@ -85,7 +85,7 @@ interface Fx {
   objectiveColumnMissing: boolean;
   /**
    * Simula que `coach_block_adjusted` (procedencia DURABLE, mejora 2,
-   * 20260726090000_mesocycle_coach_block_adjusted.sql, DEPLOY-GATED) NO
+   * 20260727123142_mesocycle_coach_block_adjusted.sql, DEPLOY-GATED) NO
    * existe todavía en BD: cualquier update que la incluya devuelve 42703.
    */
   adjustedColumnMissing: boolean;

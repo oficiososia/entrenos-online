@@ -46,7 +46,6 @@ import {
   type MethodologyPhaseCode,
   type ZoneTargetRow,
   type DialValues,
-  type DialName,
 } from "@/lib/periodization/zone-emphasis";
 import {
   DEFAULT_LIMITER_K,
@@ -374,10 +373,3 @@ export async function recomputeZoneTargetsForDials(
 
   return { ok: true, diffs, microcyclesLocked, microcyclesWithObjective, inverseActive };
 }
-
-/** Nombre legible de un dial para UI/rationale. */
-export const DIAL_LABELS: Record<DialName, string> = {
-  volume_vs_intensity: "Volumen vs. intensidad",
-  progresion_base_vs_especifico: "Progresion base vs. especifico",
-  limiter_emphasis: "Enfasis en el limitador",
-};

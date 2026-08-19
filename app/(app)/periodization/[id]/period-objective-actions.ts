@@ -24,7 +24,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
-import { ZONE_FLOOR_PCT } from "@/lib/periodization/zone-emphasis";
+import { ZONE_FLOOR_PCT, isAerobicFloorZone } from "@/lib/periodization/zone-emphasis";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -167,9 +167,16 @@ export async function acceptPeriodObjective(input: {
     }
     const asRecord: Record<string, number> = {};
     for (const r of rows) asRecord[r.zone_code] = r.target_pct + (delta[r.zone_code] ?? 0);
-    // Floor de 2% (invariante compartida con applyZoneEmphasis) antes de renormalizar.
+    // Suelo del 2% antes de renormalizar, con la MISMA regla que applyZoneEmphasis:
+    // solo protege el sustrato aerobico (Z1/Z2). Las de calidad pueden quedar en ~0.
+    // Hasta hoy esta copia subia TODAS las zonas al 2% — la regla vieja, anterior a
+    // P0-B — y aceptar un objetivo de periodo en una fase base (o en el pico de un
+    // Ironman) devolvia Z5-Z8 al 2% cada una: intensidad que nadie prescribio, y
+    // encima propagada al calendario por el `fillFotoGridCore` de mas abajo.
     for (const z of Object.keys(asRecord)) {
-      if (asRecord[z]! < ZONE_FLOOR_PCT && asRecord[z]! > 0) asRecord[z] = ZONE_FLOOR_PCT;
+      if (isAerobicFloorZone(z) && asRecord[z]! < ZONE_FLOOR_PCT && asRecord[z]! > 0) {
+        asRecord[z] = ZONE_FLOOR_PCT;
+      }
       if (asRecord[z]! < 0) asRecord[z] = 0;
     }
     const normalized = renormalizeTo100(asRecord);

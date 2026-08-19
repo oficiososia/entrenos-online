@@ -5,7 +5,7 @@
  * (createFromDraft) y la distinción entre "lo que gobierna al motor/IA" y "la
  * libreta del coach" se perdía para siempre. Ahora `createPeriodization`
  * escribe cada uno en SU columna: `notes` y la nueva `periodizations.preferences_text`
- * (migración 20260809130000_periodization_preferences_text.sql).
+ * (migración 20260809125251_periodization_preferences_text.sql).
  *
  * Este test verifica la action en sí (la fuente de verdad de la escritura),
  * no el componente cliente: cubre tanto el camino feliz (columna desplegada)

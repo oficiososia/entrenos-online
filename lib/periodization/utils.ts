@@ -64,11 +64,6 @@ export function weeksBetween(start: Date, end: Date): number {
   return Math.max(1, Math.ceil(daysBetween(start, end) / 7));
 }
 
-/** Returns true iff `iso` (YYYY-MM-DD) falls within [start, end] inclusive. */
-export function isDateInRange(iso: string, start: string, end: string): boolean {
-  return iso >= start && iso <= end;
-}
-
 /*
  * ELIMINADO: `splitIntoMesocycles` (bloques rígidos de 4 semanas ciclando
  * base→base→específico→pico→descarga→transición→loop).

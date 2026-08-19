@@ -331,7 +331,7 @@ export interface PeriodizationDetail {
    * diseña el plan (`lib/ai/periodization-draft-prompt.ts`) — DISTINTO de
    * `notes` (memoria libre del coach, la IA nunca la lee). Columna
    * `periodizations.preferences_text`, migración
-   * 20260809130000_periodization_preferences_text.sql. `null` tanto si el
+   * 20260809125251_periodization_preferences_text.sql. `null` tanto si el
    * coach no ha escrito nada como si la migración aún no está aplicada en
    * este entorno (fallback defensivo en el SELECT, ver Q1a más abajo).
    */
@@ -754,7 +754,7 @@ export async function fetchPeriodizationById(
   };
 
   // Select de Q1a con `preferences_text` (periodizations.preferences_text,
-  // migración 20260809130000_periodization_preferences_text.sql) + fallback
+  // migración 20260809125251_periodization_preferences_text.sql) + fallback
   // defensivo si esa columna no existe todavía en algún entorno (42703) —
   // mismo patrón que `generated_status` en Q2 más abajo
   // (`hasGeneratedStatusColumn`): reintenta SIN la columna en vez de tirar

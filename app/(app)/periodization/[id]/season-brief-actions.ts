@@ -43,7 +43,7 @@ import {
   type SeasonBriefProposal,
 } from "@/lib/ai/season-brief";
 import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
-import { parseDate, weeksBetween } from "@/lib/periodization/utils";
+import { mesocycleWeeks } from "@/lib/periodization/mesocycle-duration";
 import {
   fetchBlockDisciplineIntents,
   fetchMesocyclesForModePicker,
@@ -153,7 +153,15 @@ export async function interpretSeasonBrief(input: {
       phaseName: m.phase_name,
       startDate: m.start_date,
       endDate: m.end_date,
-      weeks: weeksBetween(parseDate(m.start_date), parseDate(m.end_date)),
+      // `mesocycleWeeks` y NO `weeksBetween`: la duración de UN bloque tiene
+      // fuente única (mesocycle-duration.ts) y es la que ven los editores de
+      // estructura. `weeksBetween` es inclusivo y sobrecuenta en 1 los bloques
+      // con frontera compartida (nuevo.start = anterior.end), que es justo lo
+      // que crea «Añadir mesociclo» — el coach leía «4 sem» en pantalla y al
+      // LLM le llegaba «5».
+      // (`?? 1`: sin fechas parseables no hay duración; 1 es el mínimo que ya
+      // devuelve `mesocycleWeeks` para un bloque de span cero.)
+      weeks: mesocycleWeeks(m.start_date, m.end_date) ?? 1,
       currentMode: m.coach_block_mode,
       currentLimiter: m.coach_limiter_discipline,
       currentObjective: m.coach_block_objective,
