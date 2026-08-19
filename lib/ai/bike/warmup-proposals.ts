@@ -55,6 +55,7 @@ import {
   notaDeRatioEnDisputa,
   numeroDeZona,
   pideActivacion,
+  type DeclaracionDeBanda,
 } from "@/lib/library/warmup-doctrine";
 import {
   bandaDelPeldano,
@@ -141,6 +142,12 @@ export function construirPromptBikeRun(params: BikeRunWarmupParams): string {
     );
   }
 
+  // El eje de TAMAÑO, cuando la variante lo pide. Va con su propio titular para
+  // que no se lea como un matiz del objetivo: es una instrucción distinta.
+  if (params.notaDeVariante) {
+    lineas.push("", "## El tamaño de ESTA variante", params.notaDeVariante);
+  }
+
   lineas.push(
     "",
     "## La aproximación, en este caso concreto",
@@ -184,6 +191,14 @@ export interface BikeRunWarmupParams {
   count?: number;
   /** Piezas suyas del catálogo, como ancla de estilo. */
   ejemplosDelCoach?: string[];
+  /**
+   * Esta pieza es la variante CORTA o LARGA de su peldaño y se sale de la banda
+   * a propósito. Se le pasa tal cual al juez para que el aviso de tamaño salga
+   * informativo en vez de como reproche. Ver `DeclaracionDeBanda`.
+   */
+  bandaSuperada?: DeclaracionDeBanda | null;
+  /** Instrucción de TAMAÑO que trae la variante (eje distinto del de forma). */
+  notaDeVariante?: string | null;
 }
 
 export interface BikeRunWarmupProposal {
@@ -406,6 +421,7 @@ export async function proposeBikeRunWarmups(
       objetivo: targetDurationS,
       banda: banda ? { min: banda.min, max: banda.max } : null,
       notaDeBanda: notaDeRatioEnDisputa(params.discipline),
+      bandaSuperada: params.bandaSuperada ?? null,
     });
 
     proposals.push({

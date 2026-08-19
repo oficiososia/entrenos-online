@@ -233,6 +233,99 @@ describe("la forma AVISA pero no veta (su corrección explícita)", () => {
   });
 });
 
+/**
+ * LA BANDA COMO VALOR POR DEFECTO, NO COMO VERJA.
+ *
+ * Su petición del 2026-08-17: *«podemos generar varios calentamientos: más
+ * largos, más cortos, incluso más de 2.100»*. Sin esto, la variante larga de
+ * cualquier peldaño salía marcada «fuera de banda» — un reproche a una decisión.
+ *
+ * Los números son los REALES: su banda de natación es 1.300-2.100 y su tamaño
+ * largo medido, 2.400 m.
+ */
+describe("la banda se puede cruzar A PROPÓSITO, y entonces informa en vez de reprochar", () => {
+  const bandaSuya = { min: 1300, max: 2100 };
+
+  it("sin declaración, pasarse de 2.100 sigue siendo un aviso (nada cambia por defecto)", () => {
+    const r = comprobarCalentamiento(
+      entrada({ series: [serie({ cantidad: 2400 })], banda: bandaSuya }),
+    );
+    expect(veredicto(r, "tamano_en_banda").estado).toBe("aviso");
+  });
+
+  it("declarado por encima, los 2.400 m dejan de ser un error y DICEN por qué", () => {
+    const r = comprobarCalentamiento(
+      entrada({
+        series: [serie({ cantidad: 2400 })],
+        banda: bandaSuya,
+        bandaSuperada: { direccion: "por_encima", hasta: 2400, motivo: "variante larga: fase de volumen." },
+      }),
+    );
+    const c = veredicto(r, "tamano_en_banda");
+    expect(c.estado).toBe("ok");
+    // El número se sigue enseñando: él quiere ENTERARSE de que se ha salido.
+    expect(c.detalle).toContain("2400");
+    expect(c.detalle).toContain("se sale por encima");
+    expect(c.detalle).toContain("A PROPÓSITO");
+    expect(c.detalle).toContain("fase de volumen");
+  });
+
+  it("la declaración es DIRECCIONAL: un permiso para pasarse no tapa quedarse corto", () => {
+    // Es lo que deja abierta la pregunta suya sin contestarla: se puede permitir
+    // solo el techo, solo el suelo, o los dos.
+    const r = comprobarCalentamiento(
+      entrada({
+        series: [serie({ cantidad: 1200 })],
+        banda: bandaSuya,
+        bandaSuperada: { direccion: "por_encima", hasta: null, motivo: "fase de volumen." },
+      }),
+    );
+    expect(veredicto(r, "tamano_en_banda").estado).toBe("aviso");
+  });
+
+  it("«ambas» cubre las dos direcciones — el techo deja de existir si él lo decide", () => {
+    for (const cantidad of [900, 3000]) {
+      const r = comprobarCalentamiento(
+        entrada({
+          series: [serie({ cantidad })],
+          banda: bandaSuya,
+          bandaSuperada: { direccion: "ambas", hasta: null, motivo: "la banda es solo el valor por defecto." },
+        }),
+      );
+      expect(veredicto(r, "tamano_en_banda").estado).toBe("ok");
+    }
+  });
+
+  it("el permiso tiene TOPE: pasarse de lo declarado vuelve a ser aviso", () => {
+    const declarada = {
+      direccion: "por_encima" as const,
+      hasta: 2400,
+      motivo: "variante larga.",
+    };
+    const dentro = comprobarCalentamiento(
+      entrada({ series: [serie({ cantidad: 2400 })], banda: bandaSuya, bandaSuperada: declarada }),
+    );
+    const fuera = comprobarCalentamiento(
+      entrada({ series: [serie({ cantidad: 2600 })], banda: bandaSuya, bandaSuperada: declarada }),
+    );
+    expect(veredicto(dentro, "tamano_en_banda").estado).toBe("ok");
+    expect(veredicto(fuera, "tamano_en_banda").estado).toBe("aviso");
+  });
+
+  it("y una declaración NO indulta lo que sí es doctrina dura", () => {
+    // El piso de 400 m de su metodología no es la banda y no se puede declarar.
+    const r = comprobarCalentamiento(
+      entrada({
+        series: [serie({ cantidad: 300 })],
+        banda: { min: 200, max: 5000 },
+        bandaSuperada: { direccion: "ambas", hasta: null, motivo: "lo que sea." },
+      }),
+    );
+    expect(veredicto(r, "piso_natacion").estado).toBe("aviso");
+    expect(r.incumpleAlgoDuro).toBe(true);
+  });
+});
+
 describe("lectura de la notación", () => {
   it("zona máxima del texto", () => {
     expect(zonaMaximaDelTexto('8x50Z2 r=15"')).toBe("Z2");

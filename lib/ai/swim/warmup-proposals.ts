@@ -49,10 +49,12 @@ import {
 import type { Citation } from "@/lib/knowledge/citation";
 import type { SwimEquipment, WorkoutStructure } from "@/lib/workouts/structure";
 import {
+  FRACCION_MAXIMA_DE_ACTIVACION,
   SWIM_WARMUP_SCALING,
   WARMUP_VOLUME_FLOOR_M,
   notaDeRatioEnDisputa,
   pideActivacion,
+  type DeclaracionDeBanda,
 } from "@/lib/library/warmup-doctrine";
 import { bandaDeCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
 import { sumarCostes, type CosteAgregado } from "@/lib/ai/usage-recorder";
@@ -316,6 +318,21 @@ export function warmupCoherenceBrief(
   mainZone: string | null,
   levelN: number,
   mainVolumeM?: number,
+  /**
+   * Tope ABSOLUTO de metros de activación (`topeDeActivacion`). Cuando viene, el
+   * puente se acota con un NÚMERO en vez de con un porcentaje de esta pieza.
+   *
+   * ⚠️ ES LA CORRECCIÓN QUE PIDE LA LITERATURA (informe del 2026-08-19, §4).
+   * El texto decía «como mucho un 15% del metraje del calentamiento», y ese
+   * denominador hace que la ACTIVACIÓN CREZCA CON EL TAMAÑO: la variante larga
+   * de 2.400 m se llevaba hasta 360 m de trabajo intenso frente a los 240 m de
+   * la media de 1.600. Lo que fatiga es la intensidad, no el volumen aeróbico
+   * (Tomaras & MacIntosh 2011: los 4 sprints, no los minutos suaves), así que
+   * los metros de más de una variante larga tienen que ser SUAVES. Con el tope
+   * absoluto —calculado sobre el objetivo POR DEFECTO del peldaño— la activación
+   * se queda quieta y solo crece el rodaje.
+   */
+  topeActivacionM?: number | null,
 ): string {
   const parts: string[] = [];
   parts.push(
@@ -346,8 +363,12 @@ export function warmupCoherenceBrief(
       `PROHIBIDO ACTIVAR: el main va en ${mainZone} y Z1 NO LLEVA ACTIVACIÓN — no hay salto que preparar. TODO el calentamiento va en Z1 (a lo sumo algún tramo en Z2). NO emitas ningún segmento con role="preset", ni progresivos que suban de Z2, ni "toques" a zona alta.`,
     );
   } else if (isHighIntensityZone(mainZone)) {
+    const tope =
+      topeActivacionM != null && topeActivacionM > 0
+        ? `Ese puente es BREVE y tiene un TOPE FIJO: como mucho ${topeActivacionM} m de trabajo por encima de Z2, DA IGUAL lo grande que sea esta pieza. Si esta pieza es más larga de lo normal, los metros de más van TODOS en Z1-Z2: lo que fatiga es la intensidad, no el volumen suave.`
+        : `Ese puente es BREVE: como mucho un ${Math.round(FRACCION_MAXIMA_DE_ACTIVACION * 100)}% del metraje del calentamiento;`;
     parts.push(
-      `PRIMING OBLIGATORIO: el main es de alta intensidad (${mainZone}), así que el calentamiento REMATA con un puente breve hacia esa zona (p.ej. 4x25 progresivos que lleguen a ${mainZone}, o un 100 build). Emítelo como un SEGUNDO segmento con role="preset". Ese puente es BREVE: como mucho un 15% del metraje del calentamiento; TODO lo demás va en Z1-Z2. No se entra en frío a un esfuerzo de ${mainZone}.`,
+      `PRIMING OBLIGATORIO: el main es de alta intensidad (${mainZone}), así que el calentamiento REMATA con un puente breve hacia esa zona (p.ej. 4x25 progresivos que lleguen a ${mainZone}, o un 100 build). Emítelo como un SEGUNDO segmento con role="preset". ${tope} TODO lo demás va en Z1-Z2. No se entra en frío a un esfuerzo de ${mainZone}.`,
     );
   } else if (quiereActivacion === true) {
     parts.push(
@@ -433,6 +454,26 @@ export interface SwimWarmupParams {
   methodologyCode?: string;
   /** Cuántas propuestas variadas (2-3). Default 3. */
   count?: number;
+  /**
+   * Esta pieza es la variante CORTA o LARGA de su peldaño, y se sale de la banda
+   * a propósito. Se le pasa tal cual al juez para que el aviso de tamaño salga
+   * informativo («se sale de tu banda normal, y es a propósito») en vez de como
+   * un reproche. Sin esto, TODA variante larga saldría marcada «fuera de banda»
+   * — que es justo lo que él pidió que dejara de pasar («incluso más de 2.100»).
+   */
+  bandaSuperada?: DeclaracionDeBanda | null;
+  /**
+   * Instrucción de TAMAÑO para el modelo (la que trae la variante). Va aparte
+   * del brief de FORMA porque son dos ejes distintos: la forma la elige
+   * `WARMUP_VARIANT_BRIEFS` y el volumen, la variante.
+   */
+  notaDeVariante?: string | null;
+  /**
+   * Tope ABSOLUTO de metros de activación. Ver `warmupCoherenceBrief`: sin él, la
+   * activación crece con el tamaño de la pieza, que es justo lo que la evidencia
+   * desaconseja para una variante larga.
+   */
+  topeActivacionM?: number | null;
   /** Firmas de calentamientos anteriores del coach (anti-repetición). */
   avoid_signatures?: string[];
   /** Objetivo del catálogo para el RAG/estilo. Default "mantenimiento". */
@@ -538,7 +579,12 @@ export async function proposeSwimWarmups(
   const generateBlock = deps.generateBlock ?? generateSwimBlock;
   const coherence =
     kind === "warmup"
-      ? warmupCoherenceBrief(params.mainZone, levelN, mainVolumeM || undefined)
+      ? warmupCoherenceBrief(
+          params.mainZone,
+          levelN,
+          mainVolumeM || undefined,
+          params.topeActivacionM,
+        )
       : cooldownCoherenceBrief(params.mainZone);
 
   // El catálogo del entrenador manda sobre cualquier doctrina genérica: si
@@ -566,6 +612,10 @@ export async function proposeSwimWarmups(
       coherence,
       ...(estiloCoach ? [estiloCoach] : []),
       brief.brief,
+      // El eje de TAMAÑO va aparte del de FORMA: son dos cosas distintas y
+      // mezclarlas en una sola nota hace que el modelo obedezca una y olvide la
+      // otra. Solo aparece cuando la variante lo pide.
+      ...(params.notaDeVariante ? [params.notaDeVariante] : []),
       `El metraje TOTAL de esta pieza es ${metersM} m: es el que ha pedido el entrenador, respétalo (solo se admite el redondeo a la piscina de ${poolLengthM} m).`,
       "Tiene que ser DISTINTO de las otras propuestas de esta tanda: otra estructura, otro material, otros estilos.",
     ].join(" ");
@@ -665,6 +715,7 @@ export async function proposeSwimWarmups(
       objetivo: metersM,
       banda: banda ? { min: banda.min, max: banda.max } : null,
       notaDeBanda: notaDeRatioEnDisputa("natacion"),
+      bandaSuperada: params.bandaSuperada ?? null,
     });
     blockWarnings.push(...avisos);
 

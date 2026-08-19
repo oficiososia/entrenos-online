@@ -44,10 +44,12 @@ import {
   MAX_SERIES_ACTIVACION,
   WARMUP_VOLUME_FLOOR_M,
   configDelPeldano,
+  cruceDeclarado,
   numeroDeZona,
   pideActivacion,
   type BandaPorZona,
   type CoordenadaDelPeldano,
+  type DeclaracionDeBanda,
   type DisciplinaConDoctrina,
   type FuenteDeLaBanda,
   type RatiosDeRespaldo,
@@ -256,6 +258,21 @@ export interface EntradaComprobaciones {
    * es el llamante, así que la salvedad la pone él.
    */
   notaDeBanda?: string | null;
+  /**
+   * La banda se cruza A PROPÓSITO — y entonces el aviso pasa a ser informativo.
+   *
+   * Sin esto, la banda es una VERJA: todo lo que se sale se marca igual, dé
+   * igual que sea un error o una decisión. Su petición del 2026-08-17 («podemos
+   * generar varios calentamientos: más largos, más cortos, incluso más de
+   * 2.100») necesita poder decir *«sí, me salgo, y por esto»* sin que el juez lo
+   * trate como un fallo.
+   *
+   * El tipo vive en `warmup-doctrine.ts` junto a la PREGUNTA que deja abierta
+   * (¿desaparece el techo, o solo lo cruza la fase de volumen?): esa la contesta
+   * él. Aquí solo se ejecuta lo que el llamante haya declarado. Sin declaración,
+   * el comportamiento es exactamente el de antes.
+   */
+  bandaSuperada?: DeclaracionDeBanda | null;
 }
 
 /* ========================================================================== */
@@ -584,19 +601,27 @@ export function comprobarCalentamiento(
   const banda = entrada.banda ?? null;
   if (banda && total != null) {
     const dentro = total >= banda.min && total <= banda.max;
+    // LA BANDA COMO VALOR POR DEFECTO, NO COMO VERJA. Si el llamante ha
+    // declarado que se sale a propósito —y en la dirección en la que se sale—,
+    // esto INFORMA en vez de reprochar. El número se sigue enseñando: él quiere
+    // enterarse de que se ha salido, lo que no quiere es que se le llame error.
+    const cruce = cruceDeclarado(entrada.bandaSuperada, banda, total);
+    const haciaDonde = cruce.direccion === "por_debajo" ? "por debajo" : "por encima";
     comprobaciones.push({
       id: "tamano_en_banda",
-      estado: dentro ? "ok" : "aviso",
+      estado: dentro || cruce.cubierto ? "ok" : "aviso",
       dura: false,
       titulo: "Tamaño para este peldaño",
       detalle: dentro
         ? `${total} ${unidad} dentro de la banda [${banda.min}, ${banda.max}] ${unidad}${
             entrada.objetivo != null ? ` (objetivo ${entrada.objetivo} ${unidad})` : ""
           }.`
-        : `${total} ${unidad} fuera de la banda [${banda.min}, ${banda.max}] ${unidad}. ${
-            entrada.notaDeBanda ??
-            "Ojo: el ratio que define esta banda es un parámetro suyo sin calibrar, así que este aviso puede ser del ratio y no de la pieza."
-          }`,
+        : cruce.cubierto
+          ? `${total} ${unidad} se sale ${haciaDonde} de tu banda normal [${banda.min}, ${banda.max}] ${unidad}, y es A PROPÓSITO: ${entrada.bandaSuperada!.motivo}`
+          : `${total} ${unidad} fuera de la banda [${banda.min}, ${banda.max}] ${unidad}. ${
+              entrada.notaDeBanda ??
+              "Ojo: el ratio que define esta banda es un parámetro suyo sin calibrar, así que este aviso puede ser del ratio y no de la pieza."
+            }`,
     });
   } else {
     comprobaciones.push({

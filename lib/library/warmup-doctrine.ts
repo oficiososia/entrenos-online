@@ -316,11 +316,103 @@ export function bandaPorZonaBiciCarrera(mainZone: string | null | undefined): Ba
  * fracción de la capacidad de un N1 — el coste de fatiga es más alto para el
  * principiante, no menor. Lineal 0,80 (N1) → 1,10 (N10) = +37,5%, dentro del
  * rango. SUYO de recalibrar con sus datos.
+ *
+ * ── ⚠️ REVISIÓN DE LA LITERATURA (2026-08-19): LA MAGNITUD NO TIENE RESPALDO ─
+ * `scripts/eval/_literatura-calentamiento-variantes.md` §3. **El número NO se
+ * toca aquí** —es doctrina suya y la calibra él—, pero su procedencia cambia y
+ * hay que decirlo:
+ *
+ *   · La ÚNICA meta-regresión que buscó este moderador a propósito **no
+ *     encontró efecto del estado de entrenamiento** (Wilson, Nunes & Blazevich
+ *     2025; 33 estudios, n=921; p>0,05 — doi:10.1016/j.jshs.2025.101024).
+ *     Certeza baja (mide fuerza, no volumen de calentamiento de natación), pero
+ *     es lo único que hay y salió negativo. El «consenso de expertos +20-40%»
+ *     que decía la nota de arriba **no está medido en ningún sitio**.
+ *   · Seitz & Haff 2016 empuja en la otra dirección solo para la ACTIVACIÓN, no
+ *     para el volumen aeróbico — y con un detalle contraintuitivo: los fuertes
+ *     responden mejor a series ÚNICAS y los débiles a series MÚLTIPLES. Aplicado
+ *     literal, el principiante llevaría MÁS series de activación, no menos —
+ *     al revés de lo que dice `ACTIVACION_REPS_POR_NIVEL`, aquí abajo.
+ *
+ * ── ⚠️ Y EL EJE PUEDE SER EL EQUIVOCADO: MINUTOS, NO METROS ─────────────────
+ * Toda la literatura dosifica en TIEMPO (8-20' de recuperación, 10' de
+ * calentamiento, 20-30' antes de la salida); las bandas en METROS salen de
+ * nadadores rápidos. Con este factor, un N1 a 2:20/100 nadando 1.280 m tarda
+ * ~30', y un N10 a 1:15/100 nadando 1.760 m tarda ~22': el principiante calienta
+ * un **36% MÁS de tiempo** que el avanzado. O sea que el factor va en la
+ * dirección correcta y **se queda corto** — para igualar los minutos, N1 tendría
+ * que ir a ≈0,55. (Los ritmos son ilustrativos del informe, no datos suyos.)
+ *
+ * Por eso `minutosDeCalentamiento` existe: para poder ENSEÑARLE los minutos al
+ * lado de los metros y que decida con el dato delante. Convertir la banda a
+ * tiempo sería un cambio de doctrina, y no se hace desde aquí.
  */
 export function factorNivelCalentamiento(nivel: number | null | undefined): number {
   if (nivel == null || !Number.isFinite(nivel)) return 1;
   const n = Math.min(10, Math.max(1, Math.round(nivel)));
   return 0.8 + ((n - 1) / 9) * 0.3;
+}
+
+/**
+ * MINUTOS que dura un calentamiento — el eje en el que razona la literatura.
+ *
+ * Fuera del agua es exacto (la pieza YA se mide en segundos). Dentro del agua
+ * hace falta el ritmo, y sin él devuelve `null`: **no se estima**. Los ritmos
+ * del informe (1:15/100 para un N10, 2:20/100 para un N1) son ilustrativos y su
+ * propio autor lo dice — meterlos aquí como si fueran datos suyos convertiría
+ * una ilustración en una medida, que es el defecto más caro de este repo.
+ *
+ * El ritmo bueno para esto NO es el de umbral: un calentamiento va en Z1-Z2. La
+ * fuente que existe es `zonePaceSecondsPer100` (`lib/ai/swim/session-validity.ts`,
+ * de `level_thresholds.z4_pace_seconds` + la banda de `zone_definitions`), y hay
+ * que pedírsela para la zona del calentamiento, no para la del principal.
+ */
+export function minutosDeCalentamiento(
+  cantidad: number,
+  measure: WarmupMeasureUnit,
+  /** Ritmo del calentamiento en s/100 m. Solo natación; `null` = no consta. */
+  ritmoPor100S?: number | null,
+): number | null {
+  if (measure === "seconds") return Math.round(cantidad / 60);
+  if (ritmoPor100S == null || !(ritmoPor100S > 0)) return null;
+  return Math.round((cantidad / 100) * ritmoPor100S / 60);
+}
+
+/**
+ * Fracción MÁXIMA del calentamiento que puede ser activación.
+ *
+ * PROCEDENCIA: el 15% ya estaba —cableado en el texto de `warmupCoherenceBrief`
+ * (`lib/ai/swim/warmup-proposals.ts`), que decía *«como mucho un 15% del metraje
+ * del calentamiento»*—. Se saca aquí sin cambiar el número, y con una corrección
+ * en el DENOMINADOR que sí pide la literatura.
+ *
+ * ── ⚠️ EL DENOMINADOR ES LA VARIANTE **MEDIA**, NO LA PIEZA QUE SE ESCRIBE ───
+ * `_literatura-calentamiento-variantes.md` §4. Lo que fatiga NO es el volumen
+ * aeróbico: es la INTENSIDAD. El estudio limpio del campo (Tomaras & MacIntosh
+ * 2011, ciclistas de pista, fatiga contráctil medida por estimulación eléctrica:
+ * par evocado 86,5% frente a 94,6%, −6,7% de potencia pico —
+ * doi:10.1152/japplphysiol.00253.2011) comparaba dos protocolos que se
+ * diferenciaban sobre todo en **4 sprints máximos contra 1**, no en los minutos
+ * de rodar suave. Y el supuesto techo de 1.800 m en natación NO se replica en
+ * CROL —el estilo de sus triatletas—: lo encuentra Neiva 2015 (n=11) y NO lo
+ * encuentra Saini 2026 (n=40, doi:10.1519/JSC.0000000000005299).
+ *
+ * Traducido a esta app: **la variante LARGA puede pasar de 2.100 m siempre que
+ * los metros de más sean SUAVES y la activación no crezca con ellos.** Con el
+ * 15% medido contra la propia pieza, un calentamiento de 2.400 m se llevaba
+ * hasta 360 m de activación frente a los 240 m de uno de 1.600 — exactamente lo
+ * que la evidencia desaconseja. Medido contra el objetivo por defecto del
+ * peldaño, el tope se queda quieto y solo crece el rodaje.
+ */
+export const FRACCION_MAXIMA_DE_ACTIVACION = 0.15;
+
+/**
+ * Tope de activación (m o s) de un peldaño: se calcula sobre su objetivo POR
+ * DEFECTO, no sobre el tamaño de la variante que se esté escribiendo.
+ */
+export function topeDeActivacion(objetivoPorDefecto: number | null | undefined): number | null {
+  if (objetivoPorDefecto == null || !(objetivoPorDefecto > 0)) return null;
+  return Math.round(objetivoPorDefecto * FRACCION_MAXIMA_DE_ACTIVACION);
 }
 
 /**
@@ -336,6 +428,137 @@ export const ACTIVACION_REPS_POR_NIVEL: ReadonlyArray<{ hastaNivel: number; reps
   { hastaNivel: 7, reps: "2-4 repeticiones" },
   { hastaNivel: 10, reps: "4-6 repeticiones" },
 ];
+
+/* ========================================================================== */
+/* Eje VARIANTE — corta, media y larga del MISMO peldaño                      */
+/* ========================================================================== */
+
+/**
+ * Los tres tamaños de una misma coordenada. **Se diferencian en VOLUMEN** (su
+ * precisión del 2026-08-17), no en forma: la forma ya varía por otro eje
+ * (`WARMUP_VARIANT_BRIEFS`).
+ */
+export const TAMANOS_DE_VARIANTE = ["corta", "media", "larga"] as const;
+
+export type TamanoDeVariante = (typeof TAMANOS_DE_VARIANTE)[number];
+
+/** Los tres tamaños que él escribe de verdad en una disciplina, ya medidos. */
+export interface TamanosMedidos {
+  /** Cuántos calentamientos suyos entraron en la medida. */
+  n: number;
+  /** Los tres valores más repetidos (m en natación, s fuera del agua). */
+  modas: Readonly<Record<TamanoDeVariante, number>>;
+  /** Medianas de los tres tercios, como contraste de las modas. */
+  terciles: Readonly<Record<TamanoDeVariante, number>>;
+  /** Mediana global — el ancla contra la que se calculan los factores. */
+  mediana: number;
+  /** Factor de cada tamaño sobre el objetivo del peldaño. `modas[t] / mediana`. */
+  factores: Readonly<Record<TamanoDeVariante, number>>;
+  procedencia: string;
+}
+
+/**
+ * LOS TRES TAMAÑOS, MEDIDOS SOBRE SU HISTÓRICO — no elegidos por el agente.
+ *
+ * ⚠️ PARÁMETRO DE DOCTRINA: los números salen de sus dos temporadas de
+ * TrainingPeaks (`historico-tp/y2425` + `y2526`), no de una preferencia. El
+ * script que los produce es `scripts/eval/_variantes-tamanos-historico.mjs` y
+ * se puede volver a correr entero.
+ *
+ * ── LA POBLACIÓN, Y EL FILTRO QUE LA DEFINE ──────────────────────────────────
+ * Solo cuentan las sesiones con forma `completa` — las que tienen PRINCIPAL
+ * detrás. Los `ritual_activacion` (rodaje suave + progresivos, sin principal)
+ * se quedan fuera porque ahí el «calentamiento» ES la sesión entera: en carrera
+ * metían `40' suaves + 6x40" progresivos` = 2.640 s en el tercil largo, y eso no
+ * es un calentamiento de 44 minutos, es un entreno. Quitarlos baja la n de
+ * carrera de 88 a 54 y el tercil largo de 1.925 s a 1.380 s. El script hermano
+ * (`scripts/tmp-medir-eje-tamano-calentamiento.mjs`) NO los quita porque mide
+ * otra cosa (la relación con el principal); por eso sus cifras y estas difieren.
+ *
+ * ── ¿HAY TRES GRUPOS DE VERDAD? NO: HAY TRES VALORES PREFERIDOS ──────────────
+ * Se comprobó antes de fijar nada, y la respuesta honesta es que **no hay tres
+ * modas separadas**: la silueta del agrupamiento en 3 es PEOR que en 2 (natación
+ * 0,41 contra 0,55; carrera 0,37 contra 0,42, y las dos por debajo de 0,5, que
+ * es el umbral de «estructura razonable»). Su reparto de tamaños es un CONTINUO.
+ *
+ * Lo que sí hay —y es lo que se usa— es que su notación está CUANTIZADA y tres
+ * valores concretos se repiten mucho más que el resto. En natación 1.200 m
+ * (17,5%), 1.600 m (14,3%) y 2.400 m (11,1%) se llevan el 43% de todos sus
+ * calentamientos; y coinciden con las medianas de los tres tercios (1.050 /
+ * 1.700 / 2.500). Así que los tres tamaños son **sus tres valores preferidos**,
+ * no tres grupos naturales — y se dice, en vez de vender una separación que la
+ * medida no sostiene.
+ *
+ * ── CICLISMO NO ESTÁ ────────────────────────────────────────────────────────
+ * A propósito. De sus 124 sesiones de bici emitibles, **93 no llevan
+ * calentamiento** —lo que confirma la doctrina que ya está arriba: sus rodajes
+ * empiezan progresivos, sin pieza aparte— y solo 12 son medibles. Con n=12 los
+ * «tres tamaños» serían 4, 5 y 3 casos, y los cuatro cortos (70-300 s) son
+ * fragmentos de activación a los que el segmentador no les vio la entrada. No
+ * hay medida, así que no hay números: ver `factoresDeVariante`.
+ */
+export const TAMANOS_MEDIDOS_DEL_HISTORICO: Readonly<
+  Partial<Record<DisciplinaConDoctrina, TamanosMedidos>>
+> = {
+  natacion: {
+    n: 63,
+    modas: { corta: 1200, media: 1600, larga: 2400 },
+    terciles: { corta: 1050, media: 1700, larga: 2500 },
+    mediana: 1600,
+    factores: { corta: 0.75, media: 1, larga: 1.5 },
+    procedencia:
+      "63 calentamientos suyos de natación con principal detrás (2 temporadas de TrainingPeaks). " +
+      "Modas 1.200 / 1.600 / 2.400 m = 43% de todos; medianas de los tercios 1.050 / 1.700 / 2.500. " +
+      "La mediana global (1.600) coincide con el objetivo de la banda que él eligió el 2026-08-16.",
+  },
+  carrera: {
+    n: 54,
+    modas: { corta: 900, media: 1200, larga: 1380 },
+    terciles: { corta: 900, media: 1200, larga: 1380 },
+    mediana: 1200,
+    factores: { corta: 0.75, media: 1, larga: 1.15 },
+    procedencia:
+      "54 calentamientos suyos de carrera con principal detrás. Modas 900 / 1.200 / 1.380 s " +
+      "(15' / 20' / 23'), y las medianas de los tercios dan EXACTAMENTE los mismos tres números. " +
+      "Su calentamiento de carrera está muy estereotipado: 29 de 54 caen entre 20' y 25'.",
+  },
+};
+
+/**
+ * Factores de tamaño de una disciplina, y de dónde salen.
+ *
+ * Ciclismo NO tiene medida (n=12). Se sirven los de CARRERA marcados
+ * `medido: false`, y el llamante está obligado a decirlo en pantalla — es la
+ * convención de este fichero para un número provisional. Callarlo sería servir
+ * un dato prestado como si fuera suyo, que es el defecto más caro de este repo.
+ */
+export function factoresDeVariante(disciplineCode: DisciplinaConDoctrina): {
+  factores: Readonly<Record<TamanoDeVariante, number>>;
+  medido: boolean;
+  /** Mediana medida de SU práctica en esta disciplina. `null` si no se midió. */
+  medianaMedida: number | null;
+  procedencia: string;
+} {
+  const propio = TAMANOS_MEDIDOS_DEL_HISTORICO[disciplineCode];
+  if (propio) {
+    return {
+      factores: propio.factores,
+      medido: true,
+      medianaMedida: propio.mediana,
+      procedencia: propio.procedencia,
+    };
+  }
+  const prestado = TAMANOS_MEDIDOS_DEL_HISTORICO.carrera!;
+  return {
+    factores: prestado.factores,
+    medido: false,
+    medianaMedida: null,
+    procedencia:
+      `PENDIENTE — ${disciplineCode} no tiene tamaños medidos: de sus 124 sesiones de bici emitibles, 93 ` +
+      "no llevan calentamiento y solo 12 son medibles. Se usan PRESTADOS los factores de carrera " +
+      `(${prestado.factores.corta} / 1 / ${prestado.factores.larga}). Confirmarlos o cambiarlos es decisión suya.`,
+  };
+}
 
 /**
  * La salvedad que hay que decir SIEMPRE que se avise por tamaño, con los
@@ -494,6 +717,82 @@ export function configDelPeldano(
     fuente: "banda_por_zona",
     porZona: z,
   };
+}
+
+/* ========================================================================== */
+/* LA BANDA COMO VALOR POR DEFECTO, NO COMO VERJA                             */
+/* ========================================================================== */
+
+/**
+ * Declaración de que la banda se cruza **A PROPÓSITO**.
+ *
+ * ── POR QUÉ EXISTE ──────────────────────────────────────────────────────────
+ * Hasta ahora la banda era un JUICIO: todo lo que se saliera de 1.300-2.100 lo
+ * marcaba el juez como «fuera de banda», sin distinguir un error de una
+ * decisión. Y su petición del 2026-08-17 es literal: *"podemos generar varios
+ * calentamientos: más largos, más cortos, **incluso más de 2.100**. Imagínate
+ * que estamos en fase de volumen"*.
+ *
+ * Con esto, quien propone puede DECIR que se sale y por qué. El aviso no
+ * desaparece —él quiere enterarse— pero deja de ser un reproche: pasa a leerse
+ * *«esto se sale de tu banda normal, y es a propósito: …»*.
+ *
+ * Y la medida le da la razón: de sus 63 calentamientos de natación medidos,
+ * solo **15 (23,8%)** caen dentro de 1.300-2.100. 26 (41,3%) quedan por debajo y
+ * 22 (34,9%) por encima. La banda describe bien dónde está su CENTRO y mal
+ * dónde está su práctica entera.
+ *
+ * ── ⚠️ LA PREGUNTA QUE ESTO **NO** CONTESTA (es suya, sigue abierta) ─────────
+ * El mecanismo es capaz de las dos cosas y **no elige ninguna**:
+ *
+ *   (a) *el techo desaparece*  → declarar `{ direccion: "ambas", hasta: null }`
+ *       siempre, y la banda queda solo como valor por defecto.
+ *   (b) *solo la fase de volumen lo cruza* → declararlo únicamente cuando el
+ *       contexto lo justifique, con `motivo` diciendo cuál es ese contexto.
+ *
+ * Por defecto NO SE DECLARA NADA: sin declaración, el juez se comporta
+ * exactamente como antes. Quien quiera cruzar tiene que decirlo, y decir por
+ * qué. Elegir (a) o (b) aquí sería fijar doctrina suya desde el código.
+ */
+export interface DeclaracionDeBanda {
+  /** Hacia dónde se permite salirse. */
+  direccion: "por_debajo" | "por_encima" | "ambas";
+  /**
+   * Hasta dónde llega el permiso, en la unidad de la disciplina. `null` = sin
+   * tope: la banda deja de ser techo en esa dirección.
+   */
+  hasta?: number | null;
+  /**
+   * POR QUÉ se cruza. Se enseña TAL CUAL junto al aviso.
+   *
+   * Obligatorio a propósito: un permiso sin motivo es indistinguible de un
+   * error que alguien decidió callar, y este repo ya sabe lo que cuesta eso.
+   */
+  motivo: string;
+}
+
+/** ¿Cubre esta declaración un total que se ha salido de la banda? */
+export function cruceDeclarado(
+  declaracion: DeclaracionDeBanda | null | undefined,
+  banda: { min: number; max: number },
+  total: number,
+): { cubierto: boolean; direccion: "por_debajo" | "por_encima" | null } {
+  const direccion =
+    total < banda.min ? ("por_debajo" as const) : total > banda.max ? ("por_encima" as const) : null;
+  if (direccion === null) return { cubierto: false, direccion: null };
+  if (!declaracion) return { cubierto: false, direccion };
+  if (declaracion.direccion !== "ambas" && declaracion.direccion !== direccion) {
+    return { cubierto: false, direccion };
+  }
+  if (declaracion.hasta != null) {
+    // El tope se lee en la dirección del cruce: por encima es un máximo, por
+    // debajo un mínimo. Un solo `>` valdría para una dirección y mentiría en la
+    // otra.
+    const dentroDelPermiso =
+      direccion === "por_encima" ? total <= declaracion.hasta : total >= declaracion.hasta;
+    if (!dentroDelPermiso) return { cubierto: false, direccion };
+  }
+  return { cubierto: true, direccion };
 }
 
 /**

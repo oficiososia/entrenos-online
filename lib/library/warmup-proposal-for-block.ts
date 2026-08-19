@@ -40,8 +40,16 @@ import {
   factorNivelCalentamiento,
   objetivoConNivel,
   scalingConfigForDiscipline,
+  type TamanoDeVariante,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-doctrine";
+import {
+  declararEleccion,
+  opcionesParaElPlanificador,
+  variantesDeCalentamiento,
+  type OpcionParaElPlanificador,
+  type VarianteDeCalentamiento,
+} from "@/lib/library/warmup-variants";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import {
   bandaDelPeldano,
@@ -182,6 +190,15 @@ export interface PropuestasParaBloque {
   coste?: CosteAgregado | null;
   /** Milisegundos de la tanda, medidos en el servidor. */
   latenciaMs?: number;
+  /** Qué tamaño se pidió. `null` = el de por defecto del peldaño. */
+  tamano?: TamanoDeVariante | null;
+  /**
+   * LAS TRES VARIANTES de este bloque, con su criterio. Se calculan SIEMPRE
+   * (son aritmética, no cuestan una llamada) aunque solo se haya generado una:
+   * es lo que el que planifica la semana necesita para poder elegir, y hoy no
+   * recibe absolutamente nada de calentamiento — verificado sobre el motor.
+   */
+  variantes?: OpcionParaElPlanificador[];
 }
 
 export interface ProponerParams {
@@ -193,6 +210,28 @@ export interface ProponerParams {
    * peldaño — y se DECLARA en los avisos que el número lo puso el sistema.
    */
   amount?: number | null;
+  /**
+   * Cuál de las TRES variantes se quiere (`corta` · `media` · `larga`).
+   *
+   * Sin esto se comporta como siempre (el objetivo del peldaño ajustado por
+   * nivel = la variante `media`). Con esto, el tamaño sale de la variante y —lo
+   * importante— la corta y la larga viajan con su `DeclaracionDeBanda`, así que
+   * salirse de 1.300-2.100 deja de marcarse como error.
+   *
+   * `amount` MANDA sobre esto: si el entrenador escribe un número, es suyo.
+   */
+  tamano?: TamanoDeVariante | null;
+  /**
+   * POR QUÉ se pide una variante que no es la referencia. **Obligatorio con
+   * `tamano: "corta"` o `"larga"`**: sin él la llamada se rechaza.
+   *
+   * Su instrucción del 2026-08-19: la media es la referencia del bloque y las
+   * otras dos *«se piden, no salen solas»*. Si una excepción pudiera colarse en
+   * silencio, se perdería la referencia con la que el calentamiento sirve de
+   * sensor de fatiga y nadie sabría por qué. El candado vive en
+   * `declararEleccion`, no en un comentario.
+   */
+  motivoDeLaVariante?: string | null;
   poolLengthM?: 25 | 50;
   methodologyCode?: string;
 }
@@ -264,6 +303,24 @@ export async function proponerCalentamientosParaBloque(
     warnings.push(`El remate que pide esta zona: ${bandaZona.priming}.`);
   }
 
+  // LAS TRES VARIANTES: aritmética pura sobre la MISMA banda que se acaba de
+  // resolver, con el factor de nivel dentro. Se calculan siempre —no cuestan una
+  // llamada— porque son el dato que el planificador necesita y hoy no tiene.
+  const tresVariantes = variantesDeCalentamiento(
+    { disciplineCode: coordenada.disciplineCode, mainZone: coordenada.mainZone },
+    { mainAmount: coordenada.mainAmount, levelN: coordenada.levelN },
+  );
+  const variante: VarianteDeCalentamiento | null = params.tamano
+    ? (tresVariantes.variantes.find((v) => v.tamano === params.tamano) ?? null)
+    : null;
+
+  // UNA EXCEPCIÓN SIN MOTIVO NO PASA. Es el candado de su decisión del
+  // 2026-08-19: la media es la referencia del bloque y corta/larga se piden. Se
+  // comprueba ANTES de gastar una llamada al modelo.
+  const eleccion = params.tamano
+    ? declararEleccion({ tamano: params.tamano, motivo: params.motivoDeLaVariante })
+    : { eleccion: null, error: null };
+
   const base = {
     blockId: coordenada.blockId,
     disciplineCode: coordenada.disciplineCode,
@@ -272,7 +329,26 @@ export async function proponerCalentamientosParaBloque(
     mainAmount: coordenada.mainAmount,
     objetivo: banda?.objetivo ?? null,
     banda: banda ? { min: banda.min, max: banda.max } : null,
+    tamano: params.tamano ?? null,
+    variantes: opcionesParaElPlanificador(tresVariantes),
   };
+
+  if (eleccion.error) {
+    return {
+      ...base,
+      status: "faltan_metros",
+      question: eleccion.error,
+      propuestas: [],
+      warnings: [...warnings, eleccion.error],
+    };
+  }
+  if (eleccion.eleccion?.papel === "excepcion") {
+    warnings.push(
+      `Este bloque se sale de su calentamiento de REFERENCIA (el medio) a propósito: ${eleccion.eleccion.motivo}. ` +
+        "Ojo: la referencia existe para poder comparar el pulso del calentamiento de una semana a otra, así que " +
+        "una excepción es una medida que ese día no se toma.",
+    );
+  }
 
   if (coordenada.tieneCalentamiento) {
     warnings.push(
@@ -290,7 +366,10 @@ export async function proponerCalentamientosParaBloque(
   const factorNivel = factorNivelCalentamiento(coordenada.levelN);
   const objetivoDelNivel = objetivoConNivel(banda, coordenada.levelN);
 
-  const cantidad = params.amount ?? objetivoDelNivel ?? null;
+  // PRECEDENCIA, de más suya a menos: el número que él escribe > el tamaño de la
+  // variante pedida > el objetivo del peldaño. El orden importa: si la variante
+  // pisara un `amount` explícito, el sistema estaría corrigiendo al entrenador.
+  const cantidad = params.amount ?? variante?.objetivo ?? objetivoDelNivel ?? null;
   if (cantidad == null) {
     return {
       ...base,
@@ -318,9 +397,29 @@ export async function proponerCalentamientosParaBloque(
         ? ` Ajustado por nivel N${coordenada.levelN} (factor ${factorNivel.toFixed(2)} sobre TODO el volumen — su corrección del 2026-08-16).`
         : "";
     warnings.push(
-      `El tamaño (${cantidad} ${measure === "meters" ? "m" : "s"}) sale de ${fuente}.${notaNivel} ${notaDeRatioEnDisputa(coordenada.disciplineCode)}`,
+      `El tamaño (${cantidad} ${measure === "meters" ? "m" : "s"}) sale de ${
+        variante ? `la variante ${variante.etiqueta.toUpperCase()} de ${fuente}` : fuente
+      }.${notaNivel} ${notaDeRatioEnDisputa(coordenada.disciplineCode)}`,
     );
   }
+  if (variante) {
+    warnings.push(`Variante ${variante.etiqueta.toLowerCase()}: ${variante.porQue}`);
+    warnings.push(...variante.avisos);
+  }
+  warnings.push(...tresVariantes.avisos);
+
+  // La instrucción de TAMAÑO que se le pasa al modelo. Usa SU mecánica —crecer
+  // es añadir series, encoger es quitarlas o bajar repeticiones—, la misma que
+  // ya dice `escalar_a_nivel`: si aquí se escribiera otra, el calentamiento
+  // largo del proponedor y el del modificador no se parecerían.
+  const notaDeVariante = variante
+    ? `TAMAÑO DE ESTA VARIANTE (${variante.etiqueta.toUpperCase()}): ${variante.porQue} ` +
+      (variante.tamano === "larga"
+        ? "Para crecer, AÑADE series enteras o sube repeticiones — nunca alargues cada serie hasta desfigurarla."
+        : variante.tamano === "corta"
+          ? "Para encoger, QUITA una serie entera o baja repeticiones — conserva siempre la primera serie (el soltar) y la activación si la hay."
+          : "Es el tamaño por defecto de este peldaño.")
+    : null;
 
   const count = Math.max(2, Math.min(3, params.count ?? 2));
 
@@ -337,6 +436,13 @@ export async function proponerCalentamientosParaBloque(
         pool_length_m: params.poolLengthM ?? 25,
         count,
         methodologyCode: params.methodologyCode,
+        bandaSuperada: variante?.bandaSuperada ?? null,
+        notaDeVariante,
+        // EL TOPE DE ACTIVACIÓN NO CRECE CON LA VARIANTE. Sale del objetivo POR
+        // DEFECTO del peldaño, así que la larga añade rodaje suave y no trabajo
+        // duro — la corrección que pide la literatura (Tomaras 2011: lo que
+        // fatiga son los sprints, no los minutos suaves).
+        topeActivacionM: tresVariantes.variantes[0]?.topeDeActivacion ?? null,
       },
       {
         usageTool: "poblar_calentamientos",
@@ -374,6 +480,8 @@ export async function proponerCalentamientosParaBloque(
       mainDurationS: coordenada.mainAmount,
       targetDurationS: cantidad,
       count,
+      bandaSuperada: variante?.bandaSuperada ?? null,
+      notaDeVariante,
     },
     {
       usageTool: "poblar_calentamientos",
