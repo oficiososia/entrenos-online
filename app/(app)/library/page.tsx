@@ -5,12 +5,13 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import {
   parseLibraryNav,
-  getWarmupOrCooldownTemplates,
+  getPiezasDeCalentamiento,
   getUserSessions,
   getCatalogSheet,
 } from "@/lib/library/queries";
 import { getTransitionSessions } from "@/lib/library/transitions-queries";
-import { LibraryTemplatesGrid } from "@/components/library/library-templates-grid";
+import { WarmupShelvesPanel } from "@/components/library/warmup-shelves-panel";
+import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid";
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
@@ -139,7 +140,16 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       {/* Calentamientos / cooldowns / sesiones — vistas de lista */}
       {!isSheet && (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end shrink-0">
+          {/* Calentamientos y vueltas a la calma traen SU PROPIO buscador
+              dentro del panel, y no busca lo mismo: aquí se busca por nombre y
+              allí por la NOTACIÓN, la forma y el tamaño — porque en esa familia
+              95 de 112 nombres repiten el texto de su propia serie. Dos cajas de
+              búsqueda con criterios distintos en la misma pantalla serían dos
+              respuestas para la misma pregunta. */}
+          <div
+            hidden={nav.type === "warmup" || nav.type === "cooldown"}
+            className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end shrink-0"
+          >
             <form
               method="GET"
               action="/library"
@@ -244,18 +254,39 @@ async function LibraryContentPanel({
   const clearHref = `/library?type=${nav.type}&disc=${nav.disc}`;
 
   if (nav.type === "warmup" || nav.type === "cooldown") {
-    const result = await getWarmupOrCooldownTemplates(
-      { segmentKind: nav.type, disciplines: [nav.disc], q },
-      userId,
+    // EL PANEL DE LOS DOS ESTANTES sustituye a la rejilla de tarjetas. Lee las
+    // piezas CON SUS SERIES (`getPiezasDeCalentamiento`) porque la ficha enseña
+    // las series y no el nombre — la query vieja las devolvía aplanadas en una
+    // sola línea, y volver a partirla por " · " sería adivinar dónde cortaba.
+    const { piezas, fallosDeLectura } = await getPiezasDeCalentamiento(
+      { tipo: nav.type, disciplina: nav.disc },
       cookieList,
     );
+    // La banda ABSOLUTA solo existe en natación (1.300-2.100 m, su decisión del
+    // 2026-08-16). Fuera del agua la banda es POR ZONA del principal, así que no
+    // hay una sola contra la que juzgar el catálogo entero: se pasa `null` y el
+    // filtro de tamaño se apaga en vez de juzgar con un criterio inventado.
+    const doctrina =
+      nav.disc === "natacion" || nav.disc === "ciclismo" || nav.disc === "carrera"
+        ? scalingConfigForDiscipline(nav.disc)
+        : null;
+    // LA VUELTA A LA CALMA NO TIENE BANDA, Y NO SE LE PRESTA LA DEL
+    // CALENTAMIENTO. Los ratios están calibrados contra piezas de
+    // CALENTAMIENTO; juzgar una vuelta de 400 m contra 1.300-2.100 marca 142 de
+    // 162 como «se queda corta» — ruido puro, y encima le pondría en boca del
+    // coach un número que él no ha fijado. Es la misma decisión que ya tomó
+    // `lib/library/reparto-calentamientos.ts` (apagar el eje de tamaño en
+    // `cooldown`); aquí el filtro de tamaño simplemente no se ofrece.
+    const banda =
+      nav.type === "cooldown" ? null : (doctrina?.config.bandaAbsoluta ?? null);
     return (
-      <LibraryTemplatesGrid
-        kind={nav.type}
-        byDiscipline={result.byDiscipline}
-        total={result.total}
-        hasActiveFilters={hasActiveFilters}
-        clearHref={clearHref}
+      <WarmupShelvesPanel
+        tipo={nav.type}
+        disciplina={nav.disc}
+        piezas={piezas}
+        fallosDeLectura={fallosDeLectura}
+        banda={banda}
+        unidad={doctrina?.measure === "seconds" ? "s" : "m"}
       />
     );
   }

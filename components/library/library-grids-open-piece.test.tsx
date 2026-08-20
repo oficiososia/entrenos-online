@@ -7,102 +7,39 @@
  * hover para no prometer lo que no cumplían (engram
  * `ux/arreglos-superficie-muerta`).
  *
- * Este fichero fija el contrato nuevo: las cuatro abren
- * `/library/piezas/[sessionId]`. Una sola ruta, porque las cuatro son filas de
- * `workout_sessions`. Si alguien vuelve a convertir una card en un `<div>`
- * mudo, esto se cae.
+ * Este fichero fija el contrato: abren `/library/piezas/[sessionId]`. Una sola
+ * ruta, porque las cuatro son filas de `workout_sessions`. Si alguien vuelve a
+ * convertir una card en un `<div>` mudo, esto se cae.
+ *
+ * ── DÓNDE ESTÁN CALENTAMIENTOS Y VUELTAS A LA CALMA (2026-08-20) ────────────
+ * Ya no las pinta `LibraryTemplatesGrid` —retirada— sino
+ * `WarmupShelvesPanel`, que las reparte en dos estantes y enseña las series en
+ * vez del nombre. Su contrato, incluido este mismo de «la tarjeta abre la
+ * ficha», vive en `warmup-shelves-panel.test.tsx`.
+ *
+ * Y una regla de esta familia se INVIRTIÓ a propósito: aquí se probaba que una
+ * pieza de una sola serie NO dijera cuántas tiene («sería ruido»). En el panel
+ * nuevo la cuenta se ve siempre, porque «1 serie» es información — es
+ * exactamente lo que distingue un ingrediente de un calentamiento entero.
  */
 
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
-import { LibraryTemplatesGrid } from "./library-templates-grid";
 import { LibrarySessionsGrid } from "./library-sessions-grid";
 import { LibraryTransitionsGrid } from "./library-transitions-grid";
 import type {
   SessionsByDiscipline,
-  TemplatesByDiscipline,
   TransitionCardData,
 } from "@/lib/library/types";
 
 const NATACION = { code: "natacion", name: "Natación", order: 1 };
-const ID_CALENT = "dace5969-f900-4f2d-8d57-d2bbec9de048";
 const ID_SESION = "b5039cc9-09b6-41ad-a9c1-cfdd5c1a78ff";
 const ID_BRICK = "ab9edea4-8177-48fc-93fe-762398c34e65";
 
 afterEach(cleanup);
 
-function templatesBucket(): TemplatesByDiscipline[] {
-  return [
-    {
-      discipline: NATACION,
-      total: 1,
-      cards: [
-        {
-          session_id: ID_CALENT,
-          name: "Calentamiento natacion · 2000 m en 4 series · 1000 VR",
-          source: "system",
-          segment_kind: "warmup",
-          disc_code: "natacion",
-          disc_name: "Natación",
-          total_duration_estimate_s: null,
-          custom_description: "1000 VR · 3x100 pull · 8x50 /1 50tec - 50 Prog",
-          volume_meters: 2000,
-          segment_count: 4,
-        },
-      ],
-    },
-  ];
-}
-
 describe("las tarjetas abren la ficha de la pieza", () => {
-  it("Calentamientos → /library/piezas/[sessionId]", () => {
-    render(
-      <LibraryTemplatesGrid
-        kind="warmup"
-        byDiscipline={templatesBucket()}
-        total={1}
-        hasActiveFilters={false}
-        clearHref="/library"
-      />,
-    );
-    const link = screen.getByRole("link", {
-      name: /Calentamiento natacion · 2000 m/,
-    });
-    expect(link.getAttribute("href")).toBe(`/library/piezas/${ID_CALENT}`);
-  });
-
-  it("la tarjeta avisa de que hay 4 series dentro (no una sola muy larga)", () => {
-    render(
-      <LibraryTemplatesGrid
-        kind="warmup"
-        byDiscipline={templatesBucket()}
-        total={1}
-        hasActiveFilters={false}
-        clearHref="/library"
-      />,
-    );
-    // Por `title`, no por texto: el NOMBRE de la pieza también dice "4 series".
-    expect(screen.getByTitle("Series de la pieza").textContent).toContain(
-      "4 series",
-    );
-  });
-
-  it("una pieza de UNA serie no dice cuántas tiene (sería ruido)", () => {
-    const one = templatesBucket();
-    one[0]!.cards[0]!.segment_count = 1;
-    render(
-      <LibraryTemplatesGrid
-        kind="warmup"
-        byDiscipline={one}
-        total={1}
-        hasActiveFilters={false}
-        clearHref="/library"
-      />,
-    );
-    expect(screen.queryByTitle("Series de la pieza")).toBeNull();
-  });
-
   it("Sesiones → /library/piezas/[sessionId]", () => {
     const byDiscipline: SessionsByDiscipline[] = [
       {

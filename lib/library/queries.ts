@@ -18,6 +18,10 @@ import {
   parseProgressionSemantics,
   type ProgressionSemantics,
 } from "@/lib/periodization/progression-semantics";
+// Los dos estantes del panel de calentamientos. El tipo vive en el modulo PURO
+// para que el panel de cliente lo pueda importar sin arrastrar este fichero,
+// que es server-only.
+import type { PiezaDelEstante } from "@/lib/library/estantes-de-calentamiento";
 
 // Importar los tipos puros (también re-exportados a continuación para no romper
 // imports server existentes). Los componentes "use client" deben importar
@@ -294,6 +298,47 @@ export function shouldIncludeMultidisciplinePieces(
   return disciplineCodes.some((c) => SHARED_MULTIDISC_CODES.has(c));
 }
 
+/* -------------------------------------------------------------------------- */
+/* POSTGREST CORTA EN 1.000 FILAS, Y NO AVISA                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Tamaño de página. Es `db_max_rows` de PostgREST: pedir más no sirve de nada
+ * porque el corte lo hace el servidor, y `.limit(20000)` **no lo levanta** —
+ * devuelve las mil primeras como si fueran todas.
+ */
+const TAMANO_DE_PAGINA = 1000;
+
+/**
+ * Recorre una consulta entera con `.range()`.
+ *
+ * Por qué existe: las listas de la biblioteca se leían de una sola tacada. Hoy
+ * hay 233 segmentos, así que no pasa nada; a partir de mil, la pantalla
+ * empezaría a **esconder fichas en silencio** — que es exactamente el defecto
+ * que el panel de calentamientos viene a desterrar. Un catálogo que miente por
+ * abajo es peor que un catálogo pequeño.
+ *
+ * `construir(desde, hasta)` tiene que devolver la MISMA consulta con su
+ * `.range()` puesto; el orden es responsabilidad del llamante (sin `order` la
+ * paginación no es determinista y una fila puede salir dos veces o ninguna).
+ */
+async function leerTodasLasPaginas<T>(
+  construir: (
+    desde: number,
+    hasta: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ filas: T[]; error: string | null }> {
+  const filas: T[] = [];
+  for (let desde = 0; ; desde += TAMANO_DE_PAGINA) {
+    const { data, error } = await construir(desde, desde + TAMANO_DE_PAGINA - 1);
+    if (error) return { filas, error: error.message };
+    const pagina = data ?? [];
+    filas.push(...pagina);
+    if (pagina.length < TAMANO_DE_PAGINA) break;
+  }
+  return { filas, error: null };
+}
+
 export async function getWarmupOrCooldownTemplatesRaw(
   args: TemplateQueryArgs,
   cookieList?: Array<{ name: string; value: string }>
@@ -320,58 +365,77 @@ export async function getWarmupOrCooldownTemplatesRaw(
     }
   }
 
-  // 1. Trae los segmentos del kind solicitado.
-  let segQuery = supabase
-    .from("session_segments")
-    .select(
-      "session_id, position, segment_kind, custom_description, duration_seconds, volume_meters",
-    )
-    .eq("segment_kind", args.segmentKind);
-
-  // Filtro de búsqueda en custom_description del segmento.
+  // 1. Trae los segmentos del kind solicitado. PAGINADO: ver
+  //    `leerTodasLasPaginas` — sin él, a partir de mil segmentos la lista
+  //    escondería fichas sin decirlo.
   const qTrim = args.q.trim();
-  if (qTrim.length > 0) {
-    segQuery = segQuery.ilike("custom_description", `%${qTrim}%`);
-  }
-
-  const { data: segs, error: segErr } = await segQuery;
+  const { filas: segRows, error: segErr } = await leerTodasLasPaginas<{
+    session_id: string;
+    position: number;
+    segment_kind: string;
+    custom_description: string | null;
+    duration_seconds: number | null;
+    volume_meters: number | null;
+  }>((desde, hasta) => {
+    let q = supabase
+      .from("session_segments")
+      .select(
+        "session_id, position, segment_kind, custom_description, duration_seconds, volume_meters",
+      )
+      .eq("segment_kind", args.segmentKind);
+    // Filtro de búsqueda en custom_description del segmento.
+    if (qTrim.length > 0) {
+      q = q.ilike("custom_description", `%${qTrim}%`);
+    }
+    // `order` OBLIGATORIO al paginar: sin él PostgREST no garantiza el mismo
+    // orden entre páginas y una fila puede salir dos veces o ninguna.
+    return q.order("session_id").order("position").range(desde, hasta);
+  });
   if (segErr) {
     console.error("[getWarmupOrCooldownTemplates] segs error:", segErr);
     return { byDiscipline: [], total: 0 };
   }
-  const segRows = segs ?? [];
   if (segRows.length === 0) {
     return { byDiscipline: [], total: 0 };
   }
 
   const sessionIds = Array.from(new Set(segRows.map((s) => s.session_id)));
 
-  // 2. Trae las sesiones referenciadas (RLS aplica).
-  let sessQuery = supabase
-    .from("workout_sessions")
-    .select(
-      "id, name, kind, owner_user_id, discipline_id, total_duration_estimate_s",
-    )
-    .in("id", sessionIds);
-  if (disciplineIdsFilter !== null) {
-    // El `.in()` clásico EXCLUYE null. Para incluir las piezas multidisciplina
-    // (discipline_id IS NULL) además de las de la disciplina pedida, usamos un
-    // `.or()` PostgREST. Si esta disciplina no comparte (nado), filtro estricto.
-    if (includeNullDiscipline) {
-      sessQuery = sessQuery.or(
-        `discipline_id.is.null,discipline_id.in.(${disciplineIdsFilter.join(",")})`,
-      );
-    } else {
-      sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
+  // 2. Trae las sesiones referenciadas (RLS aplica). También PAGINADO: el
+  //    `.in()` acota los ids, pero el corte de 1.000 filas lo hace PostgREST
+  //    sobre el resultado, no sobre el filtro.
+  const { filas: sessionRows, error: sessErr } = await leerTodasLasPaginas<{
+    id: string;
+    name: string;
+    kind: string;
+    owner_user_id: string | null;
+    discipline_id: number | null;
+    total_duration_estimate_s: number | null;
+  }>((desde, hasta) => {
+    let q = supabase
+      .from("workout_sessions")
+      .select(
+        "id, name, kind, owner_user_id, discipline_id, total_duration_estimate_s",
+      )
+      .in("id", sessionIds);
+    if (disciplineIdsFilter !== null) {
+      // El `.in()` clásico EXCLUYE null. Para incluir las piezas multidisciplina
+      // (discipline_id IS NULL) además de las de la disciplina pedida, usamos un
+      // `.or()` PostgREST. Si esta disciplina no comparte (nado), filtro estricto.
+      if (includeNullDiscipline) {
+        q = q.or(
+          `discipline_id.is.null,discipline_id.in.(${disciplineIdsFilter.join(",")})`,
+        );
+      } else {
+        q = q.in("discipline_id", disciplineIdsFilter);
+      }
     }
-  }
-
-  const { data: sessions, error: sessErr } = await sessQuery;
+    return q.order("id").range(desde, hasta);
+  });
   if (sessErr) {
     console.error("[getWarmupOrCooldownTemplates] sessions error:", sessErr);
     return { byDiscipline: [], total: 0 };
   }
-  const sessionRows = sessions ?? [];
 
   // 3. Catálogo de disciplinas para denormalizar code/name/order.
   const { data: discAll } = await supabase
@@ -514,6 +578,198 @@ async function getWarmupOrCooldownTemplatesCached(
   cacheTag(`library:templates:${userId}`);
   cacheLife("minutes");
   return getWarmupOrCooldownTemplatesRaw(args, cookieList);
+}
+
+/* -------------------------------------------------------------------------- */
+/* EL PANEL DE CALENTAMIENTOS — la pieza entera, con sus series                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `piece_kind` que cuentan como calentamiento. Los dos actos que él escribe
+ * (`preparation`, `activation`) más el legacy `warmup`, igual que en
+ * `lib/library/reparto-queries.ts` — la misma población, para que los dos
+ * recuentos cuadren.
+ */
+const KINDS_DE_CALENTAMIENTO = ["warmup", "preparation", "activation"] as const;
+
+export interface CatalogoDeCalentamientos {
+  piezas: PiezaDelEstante[];
+  /**
+   * Lo que NO se pudo leer, con nombre y apellidos. Un fallo de consulta jamás
+   * se enseña como «no hay piezas» — es el P0 con 12 instancias catalogadas.
+   */
+  fallosDeLectura: string[];
+}
+
+/**
+ * Las piezas de calentamiento (o de vuelta a la calma) con SUS SERIES.
+ *
+ * Se separa de `getWarmupOrCooldownTemplates` a propósito y no se le añaden
+ * campos: aquella devuelve la notación de la pieza APLANADA (las series unidas
+ * por " · ") porque la tarjeta vieja pintaba una línea; el panel necesita las
+ * series **una a una, con su medida y su rol**, que es justo lo que enseña en
+ * vez del nombre. Aplanar y volver a partir por " · " sería adivinar dónde
+ * estaba el corte.
+ *
+ * TODO paginado. SOLO LECTURA.
+ */
+export async function getPiezasDeCalentamiento(
+  args: { tipo: "warmup" | "cooldown"; disciplina: string },
+  cookieList?: Array<{ name: string; value: string }>,
+): Promise<CatalogoDeCalentamientos> {
+  const supabase = cookieList ? createStaticClient(cookieList) : await createClient();
+  const fallosDeLectura: string[] = [];
+
+  const kinds: readonly string[] =
+    args.tipo === "warmup" ? KINDS_DE_CALENTAMIENTO : ["cooldown"];
+
+  /* 1. Disciplinas (catálogo pequeño, sin paginar). */
+  const { data: discAll, error: discErr } = await supabase
+    .from("disciplines")
+    .select("id, code, name, order_index");
+  if (discErr) {
+    fallosDeLectura.push(`No se han podido leer las disciplinas: ${discErr.message}`);
+  }
+  const discById = new Map(
+    (discAll ?? []).map((d) => [d.id, { code: d.code, name: d.name }]),
+  );
+  const idsDeLaDisciplina = (discAll ?? [])
+    .filter((d) => d.code === args.disciplina)
+    .map((d) => d.id);
+  const incluyeMultidisciplina = shouldIncludeMultidisciplinePieces([
+    args.disciplina,
+  ]);
+
+  /* 2. Las piezas. */
+  const { filas: sesiones, error: sesErr } = await leerTodasLasPaginas<{
+    id: string;
+    name: string;
+    piece_kind: string | null;
+    owner_user_id: string | null;
+    discipline_id: number | null;
+    total_duration_estimate_s: number | null;
+  }>((desde, hasta) => {
+    let q = supabase
+      .from("workout_sessions")
+      .select(
+        "id, name, piece_kind, owner_user_id, discipline_id, total_duration_estimate_s",
+      )
+      .in("piece_kind", kinds as string[]);
+    if (idsDeLaDisciplina.length > 0) {
+      q = incluyeMultidisciplina
+        ? q.or(
+            `discipline_id.is.null,discipline_id.in.(${idsDeLaDisciplina.join(",")})`,
+          )
+        : q.in("discipline_id", idsDeLaDisciplina);
+    }
+    return q.order("id").range(desde, hasta);
+  });
+  if (sesErr) {
+    fallosDeLectura.push(`No se han podido leer las piezas: ${sesErr}`);
+  }
+
+  /* 3. Sus series. Se piden por `session_id` y NO por `segment_kind`: las
+        piezas del histórico no siempre llevan el kind puesto, y filtrar por ahí
+        dejaría piezas sin contenido — que es una pieza escondida en silencio. */
+  const ids = sesiones.map((s) => s.id);
+  let segmentos: Array<{
+    session_id: string;
+    position: number;
+    custom_description: string | null;
+    duration_seconds: number | null;
+    volume_meters: number | null;
+    swim_role: string | null;
+  }> = [];
+  if (ids.length > 0) {
+    const { filas, error } = await leerTodasLasPaginas<(typeof segmentos)[number]>(
+      (desde, hasta) =>
+        supabase
+          .from("session_segments")
+          .select(
+            "session_id, position, custom_description, duration_seconds, volume_meters, swim_role",
+          )
+          .in("session_id", ids)
+          .order("session_id")
+          .order("position")
+          .range(desde, hasta),
+    );
+    if (error) {
+      fallosDeLectura.push(
+        `No se ha podido leer el contenido de las piezas: ${error}. Sin él no se sabe qué lleva cada una ni cuánto mide.`,
+      );
+    }
+    segmentos = filas;
+  }
+
+  /* 4. Quién las usa. Los dos punteros del bloque, en la misma pasada. */
+  const { filas: bloques, error: bloquesErr } = await leerTodasLasPaginas<{
+    default_warmup_session_id: string | null;
+    default_cooldown_session_id: string | null;
+  }>((desde, hasta) =>
+    supabase
+      .from("workout_blocks")
+      .select("id, default_warmup_session_id, default_cooldown_session_id")
+      .order("id")
+      .range(desde, hasta),
+  );
+  if (bloquesErr) {
+    fallosDeLectura.push(
+      `No se ha podido leer qué bloques usan cada pieza: ${bloquesErr}. El recuento de «sin colgar» no se puede dar.`,
+    );
+  }
+  const usosPorPieza = new Map<string, number>();
+  for (const b of bloques) {
+    const id =
+      args.tipo === "warmup"
+        ? b.default_warmup_session_id
+        : b.default_cooldown_session_id;
+    if (id) usosPorPieza.set(id, (usosPorPieza.get(id) ?? 0) + 1);
+  }
+
+  const seriesPorPieza = new Map<string, typeof segmentos>();
+  for (const s of segmentos) {
+    const lista = seriesPorPieza.get(s.session_id);
+    if (lista) lista.push(s);
+    else seriesPorPieza.set(s.session_id, [s]);
+  }
+
+  const piezas: PiezaDelEstante[] = sesiones.map((s) => {
+    const series = (seriesPorPieza.get(s.id) ?? [])
+      .slice()
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const metros = series.reduce((acc, x) => acc + (x.volume_meters ?? 0), 0);
+    const segundos = series.reduce((acc, x) => acc + (x.duration_seconds ?? 0), 0);
+    const disc = s.discipline_id == null ? null : discById.get(s.discipline_id);
+    return {
+      id: s.id,
+      nombreGuardado: s.name,
+      tipo: args.tipo,
+      discCode: disc?.code ?? "multidisciplina",
+      discNombre: disc?.name ?? "Multidisciplina",
+      pieceKind: s.piece_kind,
+      series: series.map((x) => ({
+        texto: x.custom_description ?? "",
+        metros: x.volume_meters,
+        segundos: x.duration_seconds,
+        rol: x.swim_role,
+      })),
+      metros: metros > 0 ? metros : null,
+      segundos: segundos > 0 ? segundos : null,
+      duracionEstimadaS: s.total_duration_estimate_s,
+      bloquesQueLaUsan: usosPorPieza.get(s.id) ?? 0,
+      esDelSistema: s.owner_user_id === null,
+    };
+  });
+
+  // Orden: primero las que más series tienen (los enteros arriba dentro de su
+  // estante), y a igualdad las más grandes. Nunca por nombre — no hay nombres.
+  piezas.sort(
+    (a, b) =>
+      b.series.length - a.series.length ||
+      (b.metros ?? b.segundos ?? 0) - (a.metros ?? a.segundos ?? 0),
+  );
+
+  return { piezas, fallosDeLectura };
 }
 
 
