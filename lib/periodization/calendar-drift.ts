@@ -82,6 +82,9 @@ import {
 } from "./seed-plan-volume-core";
 import type { Discipline } from "./discipline-volume";
 import { isMissingColumnError } from "./validation-queue";
+import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
+import type { EngineConstraints } from "@/lib/athletes/injuries";
+import { appendPlanWarning } from "./plan-warnings";
 
 /**
  * Margen (ms) que la foto tiene que sacarle al calendario para considerarlo
@@ -334,8 +337,14 @@ export type ResyncCalendarResult =
  *     disciplina (no la media: un N9 en nado y N3 en carrera no reciben N6).
  *   · `assignStrengthSessions` — como en `fillFotoGridCore`, después, para que
  *     la fuerza esquive los días duros que el endurance acaba de colocar.
+ *   · `constraints` — `loadEngineConstraints`, la ficha del atleta (lesiones y
+ *     material). Sin esto el resync REINTRODUCÍA disciplinas excluidas por
+ *     lesión y sesiones por encima del tope de zona: `fillFotoGridCore` sí las
+ *     pasaba y este camino no, así que "actualizar las sesiones" deshacía en
+ *     silencio el recorte que la foto había aplicado. Se pasa a las DOS
+ *     llamadas (endurance y fuerza), igual que allí.
  *
- * Ambos pasos previos son NO FATALES: si fallan, se sigue con el fallback
+ * Los pasos previos son NO FATALES: si fallan, se sigue con el fallback
  * documentado de `assignCatalogWorkouts` (duración de catálogo / nivel
  * representativo) en vez de dejar el calendario desfasado.
  */
@@ -359,29 +368,80 @@ export async function resyncCalendarWithFotoCore(
     console.error("[resyncCalendarWithFotoCore] seedPlanVolume threw", err);
   }
 
-  let levelByDiscipline: Partial<Record<Discipline, number>> = {};
+  let athleteId: string | null = null;
   try {
     const { data: perRow } = await supabase
       .from("periodizations")
       .select("athlete_id")
       .eq("id", periodizationId)
       .maybeSingle();
-    const athleteId = (perRow as { athlete_id: string } | null)?.athlete_id ?? null;
+    athleteId = (perRow as { athlete_id: string } | null)?.athlete_id ?? null;
+  } catch (err) {
+    console.error("[resyncCalendarWithFotoCore] athlete_id threw", err);
+  }
+
+  let levelByDiscipline: Partial<Record<Discipline, number>> = {};
+  try {
     if (athleteId) levelByDiscipline = await resolveDisciplineLevels(supabase, athleteId);
   } catch (err) {
     console.error("[resyncCalendarWithFotoCore] resolveDisciplineLevels threw", err);
   }
 
+  // F1 · LESIÓN: MISMO contrato que `fillFotoGridCore` (ver su paso 1d). Sin
+  // esto, el resync reintroducía disciplinas excluidas por lesión y sesiones
+  // por encima del tope de zona de la ficha: el coach pulsaba "actualizar las
+  // sesiones" sobre un plan ya recortado y el recorte desaparecía en silencio.
+  // El switch es EXHAUSTIVO a propósito (chequeo `never` en el default), por
+  // la misma razón que allí: un estado nuevo de la ficha no puede colarse como
+  // "sin restricciones" por descuido.
+  let engineConstraints: EngineConstraints | undefined;
+  if (athleteId) {
+    try {
+      const res = await loadEngineConstraints(supabase, athleteId);
+      switch (res.status) {
+        case "ok":
+          engineConstraints = res.constraints;
+          break;
+        case "not_deployed":
+          // Deliberado (fail-soft): la ficha no está desplegada en este
+          // entorno — comportamiento idéntico al de antes de que existiera.
+          break;
+        case "unknown": {
+          // Fallo REAL leyendo la ficha. Seguir con `undefined` equivale a
+          // decir "sin restricciones", que es EXACTAMENTE el bug que este
+          // bloque cierra. No se puede recortar, así que al menos se dice
+          // — ver audit/errores-tragados-como-vacio (engram).
+          const wErr = await appendPlanWarning(supabase, periodizationId, {
+            code: "restriccion_ficha_no_disponible",
+            message:
+              "No se ha podido leer la ficha del atleta (lesiones y material) al actualizar las sesiones: puede haber restricciones activas que este calendario no tiene en cuenta. Revisa la ficha del atleta a mano y vuelve a actualizar cuando quieras confirmarlo.",
+          });
+          if (wErr) console.error("[resyncCalendarWithFotoCore] restriccion_ficha_no_disponible", wErr);
+          break;
+        }
+        default: {
+          const _exhaustive: never = res;
+          throw new Error(`[resyncCalendarWithFotoCore] estado de ficha no manejado: ${JSON.stringify(_exhaustive)}`);
+        }
+      }
+    } catch (err) {
+      console.error("[resyncCalendarWithFotoCore] loadEngineConstraints threw", err);
+    }
+  }
+
   const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
     microcycleIds: drift.staleMicrocycleIds,
     levelByDiscipline,
+    constraints: engineConstraints,
   });
   if (!assigned.ok) return { ok: false, error: assigned.error };
 
   let strengthCreated = 0;
   try {
     const weekSchedules: WeekSchedule[] = assigned.weekSchedules;
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules);
+    // `engineConstraints` también aquí (como en fillFotoGridCore): es lo que
+    // hace que `sin_fuerza` se IMPONGA y no solo se avise.
+    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints);
     if (strength.ok) strengthCreated = strength.created;
     else console.error("[resyncCalendarWithFotoCore] assignStrengthSessions", strength.error);
   } catch (err) {

@@ -91,14 +91,22 @@ const DOCS: DocConfig[] = [
       'El eje NIVEL del catálogo (workout_blocks.level_id): el volumen sube al subir de nivel (corr +0,95), a diferencia del eje variación, donde se mantiene constante. Gramática de transiciones, palancas medidas y las excepciones de Z8 y ciclismo.',
     source: 'Metodología interna — Catálogo de Entrenos',
   },
-  {
-    filePath: 'docs/PLANIFICACION-referencia-entrenador.md',
-    title: 'Sistema de Planificación — Referencia del Entrenador',
-    category: 'periodizacion',
-    description:
-      'Referencia metodológica del sistema de planificación: filosofía (jerarquía temporada→bloque→semana, control del coach), tres capas macro/meso/micro, flujo de generación por fases con revisión, distribución porcentual de fases por método, reglas de taper según distancia, patrón de deload 3:1/2:1, y protocolos de recalculación ante interrupciones.',
-    source: 'Metodología interna — Documento de referencia del entrenador (junio 2026)',
-  },
+  // ── RETIRADO 2026-08-20: docs/PLANIFICACION-referencia-entrenador.md ──
+  // NO volver a sembrarlo sin arreglar antes el documento. Se ingestaba como
+  // doctrina de periodización y CONTRADECÍA al motor justo en los tres puntos
+  // que su propia descripción anunciaba:
+  //   · Reparto de fases de Friel — el doc dice 10/40/35/15; el motor usa
+  //     {base .60, build .25, peak .08, race .07} (propose-structure.ts:76).
+  //   · Taper "exactamente 2 semanas" — el motor lo decide por
+  //     prioridad × distancia × duración, no por una constante.
+  //   · Deload 3:1 / 2:1 fijo — la cadencia real la fija
+  //     loadingPatternForPhase() (mesocycle-progression.ts:56).
+  // El copiloto llevaba desde junio citando esas cifras con la autoridad de
+  // "metodología interna". La parte de filosofía del documento (jerarquía
+  // temporada→bloque→semana, control del coach) SÍ se sostiene: si se quiere
+  // recuperar, extraer esa parte a un fichero propio y sembrar ese, en vez de
+  // devolver el documento entero. Auditoría del núcleo de periodización,
+  // 2026-08-20 — ver engram periodizacion/docs-nucleo-legacy.
   // ── Conocimiento ESPECÍFICO DE METODOLOGÍA (sellado con methodology_code) ──
   {
     filePath: 'docs/metodologias/polarized_80_20.md',
