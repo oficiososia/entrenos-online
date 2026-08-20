@@ -121,3 +121,80 @@ describe("objetivoConNivel — el nivel adapta el volumen sin salirse de SU band
     expect(objetivoConNivel(null, 5)).toBeNull();
   });
 });
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* SU RECALIBRACIÓN DEL 2026-08-20 — el suelo de bici y carrera               */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * *"Creo que no debería bajar de los 10, hasta los 20 por ejemplo de un N10."*
+ *
+ * Estos tests NO comprueban una implementación: comprueban que los dos números
+ * que él dijo siguen ahí. Si alguien recalibra sin ser él, se caen.
+ */
+describe("bandaPorZonaBiciCarrera — el suelo de 10' y el techo de 20' (2026-08-20)", () => {
+  it("Z3 en adelante: banda 10-20' y suelo duro de 10'", () => {
+    for (const zona of ["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+      const z = bandaPorZonaBiciCarrera(zona)!;
+      expect([zona, z.min]).toEqual([zona, 600]); // 10'
+      expect([zona, z.max]).toEqual([zona, 1200]); // 20'
+      expect([zona, z.suelo]).toEqual([zona, 600]); // el tope DURO, también 10'
+      expect([zona, z.objetivo]).toEqual([zona, 1100]);
+    }
+  });
+
+  it("el objetivo es el que hace que N10 aterrice en SUS 20 minutos", () => {
+    const z4 = bandaPorZonaBiciCarrera("Z4")!;
+    // 1.100 × 1,10 = 1.210, acotado al techo de la banda = 1.200 s = 20'.
+    expect(objetivoConNivel(z4, 10)).toBe(1200);
+    // Y ningún nivel baja del suelo que él puso.
+    for (let n = 1; n <= 10; n += 1) {
+      expect([n, objetivoConNivel(z4, n)! >= 600]).toEqual([n, true]);
+    }
+  });
+
+  it("Z1-Z2 NO se toca: sigue con mínimo 0 y su suelo heredado de 8'", () => {
+    for (const zona of ["Z1", "Z2"]) {
+      const z = bandaPorZonaBiciCarrera(zona)!;
+      expect([zona, z.min, z.objetivo, z.max]).toEqual([zona, 0, 450, 600]);
+      // 480 NO es suyo: es lo que quedaba del suelo global. Está aquí a la vista
+      // —y no borrado— porque contradice su propio `min: 0`, y bajarlo a 0 es SU
+      // decisión. Ver `BandaPorZona.suelo`.
+      expect([zona, z.suelo]).toEqual([zona, 480]);
+      expect(z.opcional).toBe(true);
+    }
+  });
+});
+
+/**
+ * EL DEFECTO DE FONDO, fijado: el suelo era UNO SOLO para las tres zonas, así
+ * que no podía valer 10' en Z3+ y 0 en Z1-Z2 a la vez. Ahora sale de la zona.
+ */
+describe("configDelPeldano — el suelo duro sale de la ZONA, no de la disciplina", () => {
+  it("sirve el suelo de cada zona en `minAbsolute`, que es lo que ya leía todo el mundo", () => {
+    expect(
+      configDelPeldano({ disciplineCode: "carrera", mainZone: "Z4" }).config.minAbsolute,
+    ).toBe(600);
+    expect(
+      configDelPeldano({ disciplineCode: "ciclismo", mainZone: "Z3" }).config.minAbsolute,
+    ).toBe(600);
+    expect(
+      configDelPeldano({ disciplineCode: "carrera", mainZone: "Z1" }).config.minAbsolute,
+    ).toBe(480);
+  });
+
+  it("NATACIÓN no se roza: su piso sigue siendo el de su metodología (400 m)", () => {
+    for (const zona of ["Z1", "Z4", "Z8", null]) {
+      const r = configDelPeldano({ disciplineCode: "natacion", mainZone: zona });
+      expect([zona, r.config.minAbsolute]).toEqual([zona, SWIM_WARMUP_SCALING.minAbsolute]);
+      expect([zona, r.config.bandaAbsoluta]).toEqual([zona, SWIM_WARMUP_SCALING.bandaAbsoluta]);
+    }
+  });
+
+  it("sin zona queda el respaldo por ratio, y su suelo también son los 10' suyos", () => {
+    const r = configDelPeldano({ disciplineCode: "carrera", mainZone: null });
+    expect(r.fuente).toBe("ratio_de_respaldo");
+    expect(r.config.minAbsolute).toBe(600);
+    expect(BIKE_RUN_WARMUP_SCALING.minAbsolute).toBe(600);
+  });
+});

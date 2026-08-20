@@ -93,7 +93,7 @@ describe("su secuencia dominante sale entera y medida", () => {
     const out = await proposeBikeRunWarmups(fakeSupabase, params({ count: 1 }), { generate });
     const c = out.proposals[0].comprobaciones.find((c) => c.id === "tamano_en_banda")!;
 
-    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    expect(out.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 }); // recalibrado 2026-08-20
     expect(c.estado).toBe("aviso");
     // El aviso lleva la nota de doctrina de SU decisión del 2026-08-16 (banda
     // por ZONA — la interpolación del 20% quedó como respaldo), y sigue sin
@@ -127,7 +127,7 @@ describe("su secuencia dominante sale entera y medida", () => {
  * tests caen.
  */
 describe("la banda del proponedor sale de la ZONA, no del ratio (2026-08-17)", () => {
-  it("principal Z4 de 20': la banda es [600, 900], no la [480, 480] del ratio", async () => {
+  it("principal Z4 de 20': la banda es [600, 1200], no el punto en que colapsa el ratio", async () => {
     const { generate } = modeloQueDevuelve([
       { etiqueta: "x", entrada: "10'Z1", aproximacion: "4x1'Z4 r=1'", rationale: "…" },
     ]);
@@ -136,9 +136,9 @@ describe("la banda del proponedor sale de la ZONA, no del ratio (2026-08-17)", (
       params({ mainZone: "Z4", mainDurationS: 1200, count: 1 }),
       { generate },
     );
-    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    expect(out.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 }); // recalibrado 2026-08-20
     // Y el objetivo que se le pide al modelo es el de ESA banda.
-    expect(out.targetDurationS).toBe(750);
+    expect(out.targetDurationS).toBe(1100);
   });
 
   it("y una pieza del tamaño pedido pasa la comprobación en vez de salir «fuera de banda»", async () => {
@@ -286,7 +286,7 @@ describe("el tamaño se mide contra la banda de SU doctrina", () => {
     );
     const c = out.proposals[0].comprobaciones.find((c) => c.id === "tamano_en_banda")!;
     expect(c.estado).toBe("aviso");
-    expect(out.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    expect(out.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 }); // recalibrado 2026-08-20
   });
 
   /**

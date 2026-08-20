@@ -372,27 +372,29 @@ describe("lectura de la notación", () => {
  * dos veredictos distintos según qué pantalla los mirase.
  */
 describe("bandaDelPeldano — la regla de tamaño, escrita una vez", () => {
-  it("EL CASO DE LA AUDITORÍA: principal Z4 de 20' da [600, 900], no la [480, 480] del ratio", () => {
+  it("EL CASO DE LA AUDITORÍA: principal Z4 de 20' da [600, 1200], y el ratio COLAPSA en un punto", () => {
     const r = bandaDelPeldano({ disciplineCode: "ciclismo", mainZone: "Z4" }, 1200)!;
-    expect(r.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    // Recalibración suya del 2026-08-20: Z3+ pasa de 10-15' a 10-20'.
+    expect(r.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 });
     expect(r.fuente).toBe("banda_por_zona");
 
-    // Y la que había: 10% y 40% de 1.200 s caen los dos bajo el suelo de 480 s,
-    // así que la banda por ratio COLAPSA en un punto. Las dos ni se tocan.
-    const min = Math.round(
-      Math.min(
-        Math.max(1200 * BIKE_RUN_WARMUP_SCALING.minRatio, BIKE_RUN_WARMUP_SCALING.minAbsolute),
-        BIKE_RUN_WARMUP_SCALING.maxAbsolute,
-      ),
-    );
-    const max = Math.round(
-      Math.min(
-        Math.max(1200 * BIKE_RUN_WARMUP_SCALING.maxRatio, BIKE_RUN_WARMUP_SCALING.minAbsolute),
-        BIKE_RUN_WARMUP_SCALING.maxAbsolute,
-      ),
-    );
-    expect([min, max]).toEqual([480, 480]);
-    expect(r.banda.min > max).toBe(true);
+    // Y la que había: 10% y 40% de 1.200 s caen los dos bajo el suelo, así que
+    // la banda por ratio sigue COLAPSANDO en un punto — antes en 480 s, ahora en
+    // el suelo nuevo. Un rango de un solo valor no es una banda: es la avería.
+    const acotar = (x: number) =>
+      Math.round(
+        Math.min(
+          Math.max(x, BIKE_RUN_WARMUP_SCALING.minAbsolute),
+          BIKE_RUN_WARMUP_SCALING.maxAbsolute,
+        ),
+      );
+    const min = acotar(1200 * BIKE_RUN_WARMUP_SCALING.minRatio);
+    const max = acotar(1200 * BIKE_RUN_WARMUP_SCALING.maxRatio);
+    expect([min, max]).toEqual([600, 600]);
+    expect(min === max).toBe(true);
+    // Y la banda por zona sigue siendo OTRA cosa: la del ratio es un punto y
+    // ésta tiene 10 minutos de ancho.
+    expect(r.banda.max - r.banda.min).toBe(600);
   });
 
   it("carrera Z1-Z2: la pieza es OPCIONAL, mínimo 0 (su decisión 2026-08-16)", () => {
@@ -414,7 +416,9 @@ describe("bandaDelPeldano — la regla de tamaño, escrita una vez", () => {
     const r = bandaDelPeldano({ disciplineCode: "ciclismo", mainZone: null }, 3600)!;
     expect(r.fuente).toBe("ratio_de_respaldo");
     expect(r.porZona).toBeNull();
-    expect(r.banda).toEqual({ min: 480, max: 1440, objetivo: 720 });
+    // El suelo del RESPALDO también sube a 10' con su recalibración del
+    // 2026-08-20: 3.600 × 0,10 = 360 s queda por debajo y lo levanta el suelo.
+    expect(r.banda).toEqual({ min: 600, max: 1440, objetivo: 720 });
   });
 
   it("la vuelta a la calma no tiene tamaño calibrado: el eje se APAGA, no se inventa", () => {
@@ -435,7 +439,7 @@ describe("bandaDelPeldano — la regla de tamaño, escrita una vez", () => {
   it("sin tamaño de principal: la banda POR ZONA se sirve y la ABSOLUTA de natación no", () => {
     // 7 bloques de carrera reales están en este caso (medido 2026-08-17).
     const fuera = bandaDelPeldano({ disciplineCode: "carrera", mainZone: "Z4" }, null);
-    expect(fuera?.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
+    expect(fuera?.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 });
 
     // 26 bloques de natación reales están en este otro, y hoy ven «faltan metros».
     const dentro = bandaDelPeldano({ disciplineCode: "natacion", mainZone: "Z4" }, null);

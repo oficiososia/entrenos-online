@@ -784,3 +784,109 @@ describe("las cuatro cosas: lo que la lectura sabe nombrar y lo que NO", () => {
     expect(partes.map((p) => p.cosa)).toEqual(["rodaje", "tecnica", "rodaje", "activacion"]);
   });
 });
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* SU RECALIBRACIÓN DEL 2026-08-20 — «no debería bajar de los 10»             */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * EL CASO QUE ÉL CAZÓ, y el barrido que impide que vuelva.
+ *
+ * *"Esa carrera para un N1 no sé si está muy bien: si te fijas va a calentar solo
+ * ocho minutos para un entreno de 10 de dos minutos. Me parece poco
+ * calentamiento."*
+ *
+ * Los 8 minutos NO venían de donde parecía. `objetivoConNivel` ya acotaba el
+ * factor de nivel a la banda (en N1 daba 600 s = 10'); quien cruzaba el suelo era
+ * el factor de VARIANTE (600 × 0,75 = 450 s), y el suelo que lo frenaba estaba
+ * puesto en 480 s = 8'. La cadena entera está trazada en
+ * `scripts/eval/_suelo-aritmetica.ts`.
+ */
+describe("el suelo de 10' de bici y carrera (su calibración del 2026-08-20)", () => {
+  it("EL CASO SUYO: carrera Z4 N1 ya no baja de 10 minutos por ningún lado", () => {
+    const v = variantesDeCalentamiento(
+      { disciplineCode: "carrera", mainZone: "Z4" },
+      { mainAmount: 1200, levelN: 1 }, // su ejemplo: 10 × 2' de principal
+    );
+    // Antes: 480 / 600 / 690 s — la corta en los 8' de los que se quejó.
+    expect(v.variantes.map((x) => x.objetivo)).toEqual([660, 880, 1012]);
+    for (const x of v.variantes) {
+      expect([x.tamano, x.minutos! >= 10]).toEqual([x.tamano, true]);
+    }
+  });
+
+  /**
+   * EL BARRIDO. Ninguna combinación de zona × nivel × variante puede quedar por
+   * debajo de su suelo. Es la regla que faltaba: antes el suelo era uno solo
+   * para las tres zonas y no sabía dónde estaba.
+   */
+  it("NINGUNA combinación de Z3+ × N1..N10 × las tres variantes baja de 600 s", () => {
+    const flojos: string[] = [];
+    for (const disciplineCode of ["ciclismo", "carrera"] as const) {
+      for (const zona of ["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+        for (let n = 1; n <= 10; n += 1) {
+          const v = variantesDeCalentamiento(
+            { disciplineCode, mainZone: zona },
+            { mainAmount: 1200, levelN: n },
+          );
+          for (const x of v.variantes) {
+            if (x.objetivo < 600) flojos.push(`${disciplineCode} ${zona} N${n} ${x.tamano}=${x.objetivo}s`);
+          }
+        }
+      }
+    }
+    expect(flojos).toEqual([]);
+  });
+
+  it("y el extremo alto llega a SUS 20 minutos en N10", () => {
+    const v = variantesDeCalentamiento(
+      { disciplineCode: "carrera", mainZone: "Z4" },
+      { mainAmount: 1200, levelN: 10 },
+    );
+    expect(v.objetivoDelPeldano).toBe(1200); // 20' clavados
+    expect(v.variantes.find((x) => x.tamano === "media")!.minutos).toBe(20);
+  });
+
+  /**
+   * COMPROBACIÓN CRUZADA que no se buscó y sale sola: con la banda que él
+   * recalibró, las tres variantes de carrera en N10 reproducen EXACTAMENTE sus
+   * tres tamaños medidos sobre 54 calentamientos suyos de dos temporadas.
+   * Con la banda anterior salían 619 / 825 / 949 s, que no se parecían a nada.
+   */
+  it("en N10 las tres variantes son SUS tres tamaños medidos: 900 / 1.200 / 1.380 s", () => {
+    const suyos = TAMANOS_MEDIDOS_DEL_HISTORICO.carrera!;
+    const v = variantesDeCalentamiento(
+      { disciplineCode: "carrera", mainZone: "Z4" },
+      { mainAmount: 1200, levelN: 10 },
+    );
+    expect(v.variantes.map((x) => x.objetivo)).toEqual([
+      suyos.modas.corta,
+      suyos.modas.media,
+      suyos.modas.larga,
+    ]);
+  });
+
+  it("Z1-Z2 sigue EXACTAMENTE como estaba: el encargo era de Z3 en adelante", () => {
+    for (const zona of ["Z1", "Z2"]) {
+      const n1 = variantesDeCalentamiento(
+        { disciplineCode: "carrera", mainZone: zona },
+        { mainAmount: 3600, levelN: 1 },
+      );
+      const n10 = variantesDeCalentamiento(
+        { disciplineCode: "carrera", mainZone: zona },
+        { mainAmount: 3600, levelN: 10 },
+      );
+      expect([zona, n1.variantes.map((x) => x.objetivo)]).toEqual([zona, [480, 480, 480]]);
+      expect([zona, n10.variantes.map((x) => x.objetivo)]).toEqual([zona, [480, 495, 569]]);
+    }
+  });
+
+  it("NATACIÓN no se roza: su banda 1.300-2.100 y su piso de 400 m siguen igual", () => {
+    const v = variantesDeCalentamiento(
+      { disciplineCode: "natacion", mainZone: "Z4" },
+      { mainAmount: 2000, levelN: 1 },
+    );
+    expect(v.banda).toEqual({ min: 1300, objetivo: 1600, max: 2100 });
+    expect(v.variantes.map((x) => x.objetivo)).toEqual([975, 1300, 1950]);
+  });
+});

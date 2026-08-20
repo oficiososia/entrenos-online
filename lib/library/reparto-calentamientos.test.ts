@@ -160,9 +160,9 @@ describe("configDelBloque — la banda por ZONA de bici y carrera se ejecuta", (
     expect(c.bandaAbsoluta).toEqual({ min: 0, objetivo: 450, max: 600 });
   });
 
-  it("Z4 en carrera pide los 10-15' con priming", () => {
+  it("Z4 en carrera pide los 10-20' con priming (su recalibración del 2026-08-20)", () => {
     const c = configDelBloque("carrera", "Z4", "warmup");
-    expect(c.bandaAbsoluta).toEqual({ min: 600, objetivo: 750, max: 900 });
+    expect(c.bandaAbsoluta).toEqual({ min: 600, objetivo: 1100, max: 1200 });
   });
 
   it("sin zona cae al ratio de respaldo, sin banda absoluta", () => {

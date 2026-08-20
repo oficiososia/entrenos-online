@@ -220,9 +220,28 @@ export const BIKE_RUN_WARMUP_SCALING: WarmupScalingConfig = {
   targetRatio: 0.2,
   minRatio: 0.1,
   maxRatio: 0.4,
-  /** 8' — mínimo funcional (la sola activación ya ronda varios minutos). */
-  minAbsolute: 480,
-  /** 25' — tope absoluto: pasarse penaliza (Tramontin 2022: −5% con 45'). */
+  /**
+   * 10' — SUELO DURO de bici y carrera. **Recalibrado por él el 2026-08-20**
+   * (antes 8' = 480 s, «mínimo funcional: la sola activación ya ronda varios
+   * minutos» — razonamiento que se conserva y que la medida desmintió).
+   *
+   * Su calibración, literal: *"si te fijas va a calentar solo ocho minutos para
+   * un entreno de 10 de dos minutos. Me parece poco calentamiento. Creo que **no
+   * debería bajar de los 10**, hasta los 20 por ejemplo de un N10."*
+   *
+   * ⚠️ ESTE número es el suelo de la banda DE RESPALDO (por ratio), la que solo
+   * se usa cuando NO consta la zona del principal. El suelo que manda cuando sí
+   * consta vive en `BandaPorZona.suelo`, porque tiene que poder valer 0 en Z1-Z2
+   * —donde el mínimo 0 es decisión suya— y este número, al ser uno solo para las
+   * tres zonas, no podía. Ver `configDelPeldano`.
+   */
+  minAbsolute: 600,
+  /**
+   * 25' — tope absoluto: pasarse penaliza (Tramontin 2022: −5% con 45').
+   *
+   * NO se toca el 2026-08-20 y conviene saber que su práctica lo cruza: su
+   * calentamiento de carrera más largo medido son 2.040 s (34'). Es UNO de 54.
+   */
   maxAbsolute: 1500,
 };
 
@@ -232,6 +251,25 @@ export interface BandaPorZona {
   min: number;
   objetivo: number;
   max: number;
+  /**
+   * SUELO DURO de esta zona (s). Distinto de `min`: `min` es el borde de la
+   * banda —valor por defecto, se puede cruzar a propósito (`DeclaracionDeBanda`,
+   * y es lo que hace la variante CORTA)— y `suelo` es el tope duro que NINGUNA
+   * variante puede bajar.
+   *
+   * ── POR QUÉ ES POR ZONA Y NO UNO SOLO ───────────────────────────────────
+   * Hasta el 2026-08-20 el suelo era uno solo para las tres zonas
+   * (`BIKE_RUN_WARMUP_SCALING.minAbsolute` = 480 s) y eso rompía las dos puntas
+   * a la vez, medido:
+   *   · En Z4 y N1, la variante CORTA salía 600 × 0,75 = 450 s y el suelo la
+   *     subía a 480 s = **los 8 minutos de los que él se quejó**.
+   *   · En Z1-Z2, donde su banda es `[0, 450, 600]` y el mínimo 0 es DECISIÓN
+   *     SUYA («el inicio progresivo ES el calentamiento»), ese mismo suelo
+   *     aplastaba las TRES variantes a 480 s. O sea: un mínimo de 0 que en la
+   *     práctica valía 8 minutos.
+   * Un solo número no puede ser 10' en Z3+ y 0 en Z1-Z2. Por eso es por zona.
+   */
+  suelo: number;
   /**
    * true = la pieza es OPCIONAL: el inicio progresivo de la propia sesión ya
    * hace de calentamiento y la pieza existe solo para quien prefiere el ritual.
@@ -258,6 +296,91 @@ export interface BandaPorZona {
  * Coincide con su propia doctrina («la zona del principal manda») y explica su
  * catálogo: una sola pieza de calentamiento para 340 bloques no era un hueco —
  * sus rodajes suaves empiezan progresivos, sin pieza aparte.
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * ✅ RECALIBRACIÓN SUYA — 2026-08-20. Z3+ pasa de 10-15' a **10-20'**.
+ * ════════════════════════════════════════════════════════════════════════════
+ * Su calibración, literal:
+ *
+ *   *"Esa carrera para un N1 no sé si está muy bien: si te fijas va a calentar
+ *   solo ocho minutos para un entreno de 10 de dos minutos. Me parece poco
+ *   calentamiento. ¿No lo ves poco el calentamiento en estos entrenos de Z4 en
+ *   carrera? Creo que **no debería bajar de los 10, hasta los 20 por ejemplo de
+ *   un N10**. O revisar la literatura o los calentamientos, pero calentar tan
+ *   poco no es bueno."*
+ *
+ * ── QUÉ VALÍA ANTES Y QUÉ VALE AHORA ────────────────────────────────────────
+ *   Z3 y Z4+  [600, **750**, **900**]  →  [600, **1100**, **1200**]
+ *   suelo duro  480 s (uno para las tres zonas)  →  **por zona**: 600 en Z3+,
+ *               480 heredado en Z1-Z2 (ver `BandaPorZona.suelo`)
+ * El razonamiento viejo NO se borra: sigue arriba, y las citas de 10-15' siguen
+ * en la `procedencia` de cada zona. Lo que cambia es el techo, no la base.
+ *
+ * ── DE DÓNDE SALEN LOS OCHO MINUTOS (trazado, no supuesto) ──────────────────
+ * `scripts/eval/_suelo-aritmetica.ts`. La hipótesis que circulaba era «600 × 0,80
+ * = 480», o sea que el factor de nivel arrastraba la banda por debajo de su
+ * propio suelo. **NO es eso**: `objetivoConNivel` YA acota a `[min, max]` y en N1
+ * devuelve 600 s = 10'. La cadena real es:
+ *
+ *     objetivo 750 → ×0,80 (N1) = 600 → acotado a la banda = 600 (10')
+ *                  → ×0,75 (variante CORTA) = 450 (7,5')
+ *                  → subido al suelo duro de 480 = **8'**
+ *
+ * O sea: quien cruzaba el suelo era el factor de VARIANTE, y el suelo que lo
+ * paraba estaba puesto en 8'. Los dos números que él nombró —10 y 20— entran
+ * como el suelo por zona y como el `max` de la banda.
+ *
+ * ── LAS TRES FUENTES, VERIFICADAS UNA A UNA ─────────────────────────────────
+ *  1. **SU PRÁCTICA MEDIDA** (`scripts/eval/_variantes-tamanos-historico.mjs`,
+ *     recorrido entero el 2026-08-20 sobre sus dos temporadas). Carrera n=54:
+ *     mediana **1.200 s (20')**; **el más corto de dos temporadas son 600 s
+ *     (10') exactos** —ni uno por debajo—; y contra la banda vieja [600, 900]
+ *     el reparto era **0% por debajo · 24,1% dentro · 75,9% por encima**. La
+ *     banda vieja no describía su práctica: la dejaba fuera en tres de cada
+ *     cuatro casos. Con [600, 1.200] pasa a **0% por debajo · 79,6% dentro ·
+ *     20,4% por encima**.
+ *  2. **LA LITERATURA — y aquí hay que ser exacto sobre qué sostiene y qué no.**
+ *     Lo que hay verificado en el repo (`_literatura-calentamiento-variantes.md`,
+ *     48 refs con PMID) NO contiene ninguna frase de «10-20' en bici y carrera»:
+ *     ese informe es de natación, fase, fatiga, nivel y techo. Las citas de
+ *     bici/carrera de este fichero (Burnley 2005, Ingham 2013, Alves 2023,
+ *     Hajoglou 2005, Silva 2018, Tramontin 2022) **no tienen ficha verificada en
+ *     ningún documento del repo**: viven solo aquí. Lo que sí está verificado y
+ *     toca a esta decisión son dos cosas, y las dos son cautelas, no apoyos:
+ *       · Barranco-Gil 2020 (n=15, doi:10.1123/ijspp.2019-0554): antes de un
+ *         esfuerzo de 20', calentar o no calentar **no cambió el rendimiento**.
+ *       · Tomaras & MacIntosh 2011 (doi:10.1152/japplphysiol.00253.2011):
+ *         «less is more» — el calentamiento largo fatigó, **por los 4 sprints
+ *         máximos, no por los minutos suaves**.
+ *     Traducido: la evidencia verificada **no pide** subir a 20', y **tampoco lo
+ *     desaconseja** mientras los minutos de más sean SUAVES y la activación no
+ *     crezca con ellos (que es justo lo que garantiza `topeDeActivacion`, medido
+ *     sobre el objetivo por defecto y no sobre la variante). Este cambio se
+ *     sostiene en (1) y (3), no en (2).
+ *  3. **SU INSTINTO DE HOY**: suelo 10', hasta 20' en N10 — que es exactamente
+ *     el rango que su propia práctica ya escribía.
+ *
+ * ── POR QUÉ EL OBJETIVO ES 1.100 Y NO OTRO ──────────────────────────────────
+ * Los bordes son SUS dos números (600 = 10', 1.200 = 20'). El objetivo es el
+ * único grado de libertad, y se fija para que **el eje de nivel aterrice en su
+ * 20' en N10**: `objetivo × factorNivelCalentamiento(10)` = objetivo × 1,10, y
+ * 1.200 / 1,10 = 1.090,9 → **1.100**. No se puede hacer con el factor multiplicando
+ * un objetivo más bajo: para que N1 diera 600 el objetivo tendría que valer ≤750,
+ * y para que N10 diera 1.200 tendría que valer ≥1.091. Son incompatibles, así que
+ * manda el extremo que él nombró con un nivel al lado (N10 = 20').
+ *
+ * Consecuencia COMPROBABLE, que no se buscó y sale sola: con este objetivo, las
+ * tres variantes de carrera en **N10 salen 900 / 1.200 / 1.380 s**, que son
+ * EXACTAMENTE sus tres tamaños medidos (`TAMANOS_MEDIDOS_DEL_HISTORICO.carrera`).
+ * No es magia: los factores 0,75 / 1 / 1,15 se midieron contra una mediana de
+ * 1.200 s. Pero sí es una comprobación cruzada que la banda vieja no pasaba.
+ *
+ * ── LO QUE QUEDA COMO DECISIÓN SUYA ─────────────────────────────────────────
+ *   · Si prefiere que el objetivo SIN nivel valga su mediana medida (1.200 en vez
+ *     de 1.100), el precio es que N7..N10 se aplastan todos contra el techo.
+ *   · Z1-Z2 conserva su suelo heredado de 480 s, que contradice su propio
+ *     `min: 0`. Ver `BandaPorZona.suelo`.
+ *   · El techo absoluto sigue en 25' y su práctica lo cruza una vez (2.040 s).
  */
 export function bandaPorZonaBiciCarrera(mainZone: string | null | undefined): BandaPorZona | null {
   const n = zoneNumber(mainZone);
@@ -267,31 +390,45 @@ export function bandaPorZonaBiciCarrera(mainZone: string | null | undefined): Ba
       min: 0,
       objetivo: 450,
       max: 600,
+      // ⚠️ NO ES SUYO — es lo que queda del suelo global de 8' que había antes
+      // del 2026-08-20, conservado TAL CUAL para no cambiar Z1-Z2 en un encargo
+      // que era de Z3+. Contradice su propio `min: 0` («el inicio progresivo ES
+      // el calentamiento»): con este 480, las tres variantes de Z1-Z2 salen
+      // aplastadas a 8' en vez de a los 4,5'-9,5' que dan sus factores.
+      // Ponerlo a 0 —que es lo que dice su decisión del 2026-08-16— es UN
+      // NÚMERO, aquí, y es SU decisión, no una corrección automática.
+      suelo: 480,
       opcional: true,
       priming: null,
       procedencia:
         "Z1-Z2: el inicio progresivo ES el calentamiento (dos estudios nulos a 20-30' + triatlón sprint nulo); " +
-        "pieza corta de 5-10' OPCIONAL — su decisión 2026-08-16, para quien prefiere el ritual",
+        "pieza corta de 5-10' OPCIONAL — su decisión 2026-08-16, para quien prefiere el ritual. " +
+        "Suelo duro 480 s HEREDADO (no suyo): pendiente de que decida si baja a 0, como dice su min",
     };
   }
   if (n === 3) {
     return {
       min: 600,
-      objetivo: 750,
-      max: 900,
+      objetivo: 1100,
+      max: 1200,
+      suelo: 600,
       opcional: false,
       priming: "2-3 aceleraciones cortas al final",
-      procedencia: "Z3: 10-15' progresivos + aceleraciones (Hajoglou 2005; Silva 2018: 10-15')",
+      procedencia:
+        "Z3: 10-20' progresivos + aceleraciones. La banda 10-15' (Hajoglou 2005; Silva 2018) se sube a 10-20' " +
+        "con SU recalibración del 2026-08-20 y con su propia práctica de Z3 en carrera detrás " +
+        "(n=11, mediana 1.200 s = 20', rango 600-1.200 s: su Z3 mide lo mismo que su Z4)",
     };
   }
   return {
     min: 600,
-    objetivo: 750,
-    max: 900,
+    objetivo: 1100,
+    max: 1200,
+    suelo: 600,
     opcional: false,
     priming: `3-5×30-60" a ritmo objetivo o superior, terminando 5-10' antes del principal`,
     procedencia:
-      "Z4+: 10-15' progresivos + priming al ritmo (Burnley 2005, Ingham 2013, Alves 2023; efecto real 1-3%). " +
+      "Z4+: 10-20' progresivos + priming al ritmo (Burnley 2005, Ingham 2013, Alves 2023; efecto real 1-3%). " +
       `Tope absoluto ${BIKE_RUN_WARMUP_SCALING.maxAbsolute} s: pasarse penaliza (Tramontin 2022)`,
   };
 }
@@ -580,9 +717,13 @@ export function notaDeRatioEnDisputa(disciplineCode: DisciplinaConDoctrina): str
       `óptimo experimental (600-1.200); al entrenar, el calentamiento es volumen útil.`
     );
   }
+  const z4 = bandaPorZonaBiciCarrera("Z4")!;
   return (
     `Banda POR ZONA elegida por el entrenador (2026-08-16): el tamaño del principal es mal predictor — manda su ` +
-    `intensidad. Z1-Z2 pieza opcional de 5-10'; Z3+ 10-15' con priming; tope ${Math.round(BIKE_RUN_WARMUP_SCALING.maxAbsolute / 60)}'. ` +
+    `intensidad. Z1-Z2 pieza opcional de 5-10'; Z3+ ${Math.round(z4.min / 60)}-${Math.round(z4.max / 60)}' con priming ` +
+    `(recalibrado por él el 2026-08-20: «no debería bajar de los 10, hasta los 20 por ejemplo de un N10» — su carrera ` +
+    `medida, n=54, tiene mediana 20' y ni un solo calentamiento por debajo de 10'); tope ` +
+    `${Math.round(BIKE_RUN_WARMUP_SCALING.maxAbsolute / 60)}'. ` +
     `Si esta banda salió del RATIO de respaldo es porque la zona del principal no consta.`
   );
 }
@@ -712,7 +853,17 @@ export function configDelPeldano(
     return { config, measure, fuente: "ratio_de_respaldo", porZona: null };
   }
   return {
-    config: { ...config, bandaAbsoluta: { min: z.min, objetivo: z.objetivo, max: z.max } },
+    config: {
+      ...config,
+      // EL SUELO DURO SALE DE LA ZONA, no de la disciplina. Se mete en
+      // `minAbsolute` —en vez de inventar un campo nuevo— para que TODO el que
+      // ya leía `config.minAbsolute` reciba el suelo correcto sin cambiar de
+      // API. Era exactamente el punto por donde se colaban los 8 minutos:
+      // `warmup-variants.ts` subía la variante corta a un suelo de 480 s que no
+      // sabía en qué zona estaba (y que en Z1-Z2 aplastaba las tres).
+      minAbsolute: z.suelo,
+      bandaAbsoluta: { min: z.min, objetivo: z.objetivo, max: z.max },
+    },
     measure,
     fuente: "banda_por_zona",
     porZona: z,

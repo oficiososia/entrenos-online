@@ -283,12 +283,13 @@ const PIEZAS_BICI: PiezaCandidata[] = [
 describe("valorarPiezas — la banda sale de la coordenada, no del parámetro", () => {
   const bloqueZ4 = { disciplineCode: "ciclismo" as const, mainAmount: 1200, mainZone: "Z4" };
 
-  it("principal Z4 de 20': se juzga contra [600, 900], no contra la [480, 480] del ratio", () => {
+  it("principal Z4 de 20': se juzga contra [600, 1200], no contra el punto del ratio", () => {
     const r = valorarPiezas(PIEZAS_BICI, bloqueZ4);
     const porId = new Map(r.map((v) => [v.pieza.id, v]));
-    // Objetivo 750 (banda por zona), no 480 (ratio colapsado).
-    expect(porId.get("rampa900")!.desvio).toBe(150);
-    expect(porId.get("corta540")!.desvio).toBe(210);
+    // Objetivo 1.100 (banda por zona recalibrada por él el 2026-08-20), no el
+    // ratio, que sobre 1.200 s de principal colapsa en un solo valor.
+    expect(porId.get("rampa900")!.desvio).toBe(200);
+    expect(porId.get("corta540")!.desvio).toBe(560);
     // Solo la de 540 s y la de 300 s se quedan cortas frente al mínimo de 600.
     expect(porId.get("rampa900")!.avisos).not.toContain("demasiado_pequena");
     expect(porId.get("corta540")!.avisos).toContain("demasiado_pequena");

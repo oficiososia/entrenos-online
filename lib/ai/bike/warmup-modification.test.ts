@@ -282,33 +282,44 @@ describe("«más continuo»: menos repeticiones SIN perder duración", () => {
 });
 
 describe("«escalar a nivel»: acercarse al objetivo del peldaño", () => {
+  // OJO AL PUNTO DE PARTIDA: se arranca de la pieza TROCEADA (1.080 s) y no de
+  // la normal (840 s). Con la banda que él recalibró el 2026-08-20 —Z3+ de 10 a
+  // 20'— el objetivo de un N1 en Z5 son 880 s, así que una pieza de 840 s YA
+  // está prácticamente en su objetivo y no tiene hacia dónde encoger. Antes, con
+  // el objetivo en 600 s, sí. El caso que este test fija sigue siendo el mismo
+  // (moverse HACIA el objetivo del nivel cuenta como cumplido); lo que cambia es
+  // que ahora hace falta una pieza que de verdad esté por encima.
   it("a N1 la pieza encoge hacia el objetivo ⇒ cumplida", async () => {
     const { generate } = modeloQueDevuelve({
       tramos: [
-        tramo("4'Z1", 240, { procedeDe: "6'Z1", cambio: "modificado" }),
-        tramo("3x1'Z5 r=1'", 360, {
+        tramo("6'Z1", 360, { procedeDe: "6'Z1", cambio: "conservado" }),
+        tramo("6x1'30\"Z5 r=1'", 540, {
           papel: "aproximacion",
           zona: "Z5",
-          procedeDe: "4x1'Z5 r=1'",
+          procedeDe: '8x30"Z5 r=1\'',
           cambio: "modificado",
         }),
       ],
-      resumenDelCambio: "Escalada a N1: entrada más corta y un toque menos.",
-      loQueNoHeTocado: "La forma.",
+      resumenDelCambio: "Escalada a N1: dos toques menos y más largos.",
+      loQueNoHeTocado: "La entrada.",
     });
     const out = await modificarCalentamientoBikeRun(
       fakeSupabase,
-      params({ instruccion: { clave: "escalar_a_nivel", argumento: "N1" } }),
+      params({
+        lectura: LECTURA_TROCEADA,
+        instruccion: { clave: "escalar_a_nivel", argumento: "N1" },
+      }),
       { generate },
     );
 
     // El nivel del ARGUMENTO manda sobre el del atleta (que aquí es N5).
     expect(out.nivelAplicado).toBe(1);
     expect(out.banda?.fuente).toBe("zona");
-    expect(out.banda?.banda).toEqual({ min: 600, max: 900, objetivo: 750 });
-    expect(out.objetivoConNivel).toBe(600); // 750 × 0,80, clampeado al mínimo
+    // Banda recalibrada por él el 2026-08-20: Z3+ pasa de 10-15' a 10-20'.
+    expect(out.banda?.banda).toEqual({ min: 600, max: 1200, objetivo: 1100 });
+    expect(out.objetivoConNivel).toBe(880); // 1.100 × 0,80, dentro de la banda
     expect(out.verificacion.cumplida).toBe(true);
-    expect(out.verificacion.medidaDespues).toBe("600 s (Δ0)");
+    expect(out.verificacion.medidaDespues).toBe("900 s (Δ20)");
   });
 
   it("si se ALEJA del objetivo del nivel, no cumple", () => {
@@ -370,12 +381,13 @@ describe("«escalar a nivel»: acercarse al objetivo del peldaño", () => {
   });
 
   it("el nivel multiplica TODO el volumen, y no saca a la pieza de su banda", () => {
+    // Banda recalibrada por él el 2026-08-20: [600, 1.100, 1.200].
     const z5 = resolverBandaBikeRun("Z5", 3600)!;
-    expect(objetivoConNivelBikeRun(z5.banda, 1)).toBe(600); // clampeado al min
-    expect(objetivoConNivelBikeRun(z5.banda, 5)).toBe(700);
-    expect(objetivoConNivelBikeRun(z5.banda, 10)).toBe(825);
+    expect(objetivoConNivelBikeRun(z5.banda, 1)).toBe(880); // 1.100 × 0,80
+    expect(objetivoConNivelBikeRun(z5.banda, 5)).toBe(1027);
+    expect(objetivoConNivelBikeRun(z5.banda, 10)).toBe(1200); // 1.210 clampeado al max
     // Sin nivel, factor 1: no se ajusta nada.
-    expect(objetivoConNivelBikeRun(z5.banda, null)).toBe(750);
+    expect(objetivoConNivelBikeRun(z5.banda, null)).toBe(1100);
   });
 });
 
