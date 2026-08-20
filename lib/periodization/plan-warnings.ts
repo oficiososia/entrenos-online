@@ -366,6 +366,24 @@ export function generatedContentWarning(count: number): PlanWarning | null {
 }
 
 /**
+ * PATH B — aviso de SESIONES GENERADAS ON-DEMAND. HERMANO de
+ * `generatedContentWarning`, no una ampliación suya, y por eso tiene código
+ * propio: aquel avisa de contenido ADAPTADO de una zona vecina (el estímulo
+ * NO es el prescrito) y este de contenido NUEVO en la zona CORRECTA (el
+ * estímulo sí lo es, pero no lo ha escrito el coach). Conflarlos borraría
+ * justo la distinción que el coach necesita para decidir qué revisar antes.
+ * `null` si no hubo ninguna (el caso normal: el interruptor está apagado).
+ */
+export function generatedNewSessionsWarning(count: number): PlanWarning | null {
+  if (count <= 0) return null;
+  const una = count === 1;
+  return {
+    code: "sesion_generada_nueva",
+    message: `Este plan incluye ${count} ${una ? "sesión GENERADA entera" : "sesiones GENERADAS enteras"} porque tu biblioteca no tiene ningún entreno de esa disciplina en esa zona: en vez de servirte la zona vecina, se ${una ? "ha escrito la sesión" : "han escrito las sesiones"} en la zona CORRECTA. ${una ? "No está" : "No están"} en tu biblioteca y ${una ? "es provisional" : "son provisionales"}: ${una ? "la tienes" : "las tienes"} en "Por validar" con el entreno completo escrito en la propia sesión.`,
+  };
+}
+
+/**
  * Aviso de RESTRICCIÓN APLICADA AL CALENDARIO (F1 · lesión, ver injuries.ts):
  * el resultado CONCRETO de imponer las restricciones DURAS de la ficha del
  * atleta (disciplina excluida, tope de zona) al generar ESTE plan. Se

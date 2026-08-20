@@ -85,6 +85,7 @@ import { isMissingColumnError } from "./validation-queue";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 import type { EngineConstraints } from "@/lib/athletes/injuries";
 import { appendPlanWarning } from "./plan-warnings";
+import { buildPathBOption } from "./path-b-wiring";
 
 /**
  * Margen (ms) que la foto tiene que sacarle al calendario para considerarlo
@@ -429,10 +430,16 @@ export async function resyncCalendarWithFotoCore(
     }
   }
 
+  // PATH B · el MISMO cable que "Rellenar foto" (path-b-wiring.ts). Sin esto,
+  // "Actualizar sesiones" borraría las sesiones GENERADAS de la foto —son
+  // suyas, luego regenerables— y las sustituiría por degradadas en silencio.
+  // Apagado por defecto: `undefined` ⇒ comportamiento idéntico al de hoy.
+  const makeGenerateOnMiss = await buildPathBOption(supabase, periodizationId);
   const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
     microcycleIds: drift.staleMicrocycleIds,
     levelByDiscipline,
     constraints: engineConstraints,
+    ...(makeGenerateOnMiss ? { makeGenerateOnMiss } : {}),
   });
   if (!assigned.ok) return { ok: false, error: assigned.error };
 

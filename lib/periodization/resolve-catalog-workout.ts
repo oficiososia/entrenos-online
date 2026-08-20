@@ -186,6 +186,18 @@ export interface GenerateOnMissCoord {
  */
 export type GenerateOnMissHook = (coord: GenerateOnMissCoord) => Promise<GeneratedSession | null>;
 
+/**
+ * PARÁMETRO DE DOCTRINA — zona mínima para GENERAR en vez de degradar.
+ * Valor inicial 4 (Z4+: umbral y arriba). **A CALIBRAR POR EL COACH**: por
+ * debajo de Z4 el degradado a la zona vecina es contenido casi equivalente
+ * (un Z1 servido para un Z2 apenas cambia el estímulo), así que gastar una
+ * llamada de LLM ahí no compensa; de Z4 hacia arriba el vecino SÍ cambia el
+ * estímulo (un Z3 servido para un Z4 no es umbral). No es una constante
+ * elegida por nosotros: es el punto de corte que él debe mover si su lectura
+ * del catálogo dice otra cosa.
+ */
+export const DEFAULT_GENERATE_MIN_ZONE = 4;
+
 /** Opciones del resolve asíncrono. Sin `generateOnMiss` ⇒ idéntico al degradado. */
 export interface ResolveOnMissOptions {
   /** Hook de generación (EL "flag"): ausente ⇒ degrada como siempre (default OFF). */
@@ -193,8 +205,40 @@ export interface ResolveOnMissOptions {
   /**
    * Zona mínima (número) para intentar GENERAR en vez de degradar. Default 4:
    * solo Z4+ (umbral y arriba) se generan on-demand; Z1-Z3 siguen degradando.
+   * PARÁMETRO DE DOCTRINA — el valor vive en `path-b-config.ts`, a calibrar por
+   * el coach; aquí solo queda el default histórico para no cambiar el contrato.
    */
   minZone?: number;
+  /**
+   * EXCLUSIÓN SEMANAL (P0 "dos días el mismo entreno"): se pasa TAL CUAL a
+   * `resolveOrGenerate`. Ausente ⇒ comportamiento de siempre. Existe aquí
+   * porque el pipeline vivo (assign-catalog-workouts) la usa SIEMPRE y
+   * cablear el PATH B sin ella habría sido una REGRESIÓN silenciosa: dos
+   * celdas distintas podrían volver a resolver el mismo workout.
+   */
+  excludeWorkoutIds?: ReadonlySet<number>;
+  /**
+   * F1 · LESIÓN (`tope_zona`): mismo contrato que en `resolveOrGenerate`.
+   * Además veta la GENERACIÓN: si la zona pedida excede el tope, NO se genera
+   * en ella (sería colar por la puerta de atrás la zona que la ficha prohíbe);
+   * se cae al degradado, que ya respeta el tope.
+   */
+  maxZoneNumber?: number;
+}
+
+/**
+ * ¿Tiene el catálogo ALGÚN bloque para esta (disciplina, zona)? Es la
+ * condición EXACTA del "hueco de coordenada" que dispara el PATH B: cuando es
+ * false, `resolveCatalogWorkout` devuelve null hagas lo que hagas con nivel y
+ * objetivo, y degradar a la zona vecina es la única salida que había.
+ * Exportada para que el caller pueda contar huecos sin repetir el filtro.
+ */
+export function hasCatalogForCoord(
+  index: CatalogBlockRow[],
+  disciplineId: number,
+  zoneId: number,
+): boolean {
+  return index.some((r) => r.disciplineId === disciplineId && r.zoneId === zoneId);
 }
 
 /**
@@ -209,6 +253,14 @@ export interface ResolvedWorkoutAsync {
   generated: boolean;
   source: ResolveSource;
   generatedSession?: GeneratedSession;
+  /**
+   * Mismo significado que en `ResolvedWorkout.repeated`: la exclusión semanal
+   * agotó todos los tiers y se reintentó sin ella. Viaja hasta aquí porque el
+   * caller vivo (assign-catalog-workouts) lo cuenta para el aviso
+   * "entreno repetido"; sin este campo, cablear el PATH B habría apagado ese
+   * aviso en silencio.
+   */
+  repeated?: boolean;
 }
 
 /**
@@ -458,25 +510,37 @@ export function resolveOrGenerate(
  * Variante ASÍNCRONA de resolveOrGenerate con HOOK de GENERACIÓN on-demand
  * (PATH B, eje 2). Prioridad:
  *   1. Match EXACTO del catálogo (síncrono)              → source:'catalog'.
- *   2. HUECO Z4+ y hook activo → GENERA la coordenada    → source:'generated'
+ *   2. HUECO de coordenada Z4+ y hook activo → GENERA    → source:'generated'
  *      (zona CORRECTA, provisional; NO degrada).
  *   3. Resto de huecos (hook ausente, zona < minZone, o hook DECLINA con null)
  *      → DEGRADA a la zona adyacente                     → source:'adapted'.
  *
- * DISEÑO (por qué async y separada — ver el reporte del task):
+ * ── EL INTERRUPTOR, Y POR QUÉ "APAGADO" ES BIT A BIT LO DE HOY ──────────────
+ * Sin `opts.generateOnMiss` esta función NO tiene lógica propia: DELEGA entera
+ * en `resolveOrGenerate` y solo etiqueta la procedencia. No es una promesa de
+ * equivalencia que haya que verificar con tests: es la MISMA llamada. Por eso
+ * el caller vivo (assign-catalog-workouts) puede pasar por aquí siempre y el
+ * plan que sale con el interruptor apagado es, literalmente, el de siempre.
+ *
+ * DISEÑO (por qué async y separada):
  * - Generar es ASÍNCRONO (LLM) y la batería/pipeline dependen del contrato
  *   SÍNCRONO de resolveOrGenerate; por eso esto es una función SEPARADA que NO
- *   toca aquella. Sin `opts.generateOnMiss`, el resultado es EQUIVALENTE al
- *   degradado (misma decisión de zona), solo que con `source` explícito — el
- *   default es OFF, cero cambio de comportamiento en producción/batería.
+ *   toca aquella.
  * - El generador se INYECTA (`opts.generateOnMiss`). Este módulo sigue PURO: no
- *   importa LLM ni Supabase. El hook (swim-generate-hook.ts) traduce id→código y
- *   llama al generador real; en test es un mock sin LLM.
- * - MATERIALIZACIÓN: convertir la GeneratedSession en un `workouts` real (para
- *   escribir una workout_assignment con workout_id) es un PASO POSTERIOR que toca
- *   BD y queda FUERA de esta función (que solo entrega el provisional). Ese es el
- *   "paso separado de materializar generados" que plantea el task; aquí se
- *   implementa la LÓGICA + tests, no la escritura en catálogo.
+ *   importa LLM ni Supabase. El hook (generate-on-miss-hook.ts) traduce
+ *   id→código y llama al generador real; en test es un mock sin LLM.
+ * - MATERIALIZACIÓN: convertir la `GeneratedSession` en algo que el coach pueda
+ *   ver y validar toca BD y queda FUERA de esta función. Lo hace
+ *   `assign-catalog-workouts.ts` escribiendo la sesión en la propia asignación
+ *   (`workout_id: null` + nota `⚙ GENERADO: sesión nueva…` +
+ *   `generated_status:'pending'`), NUNCA en el catálogo compartido — ver el §
+ *   "PATH B" de la cabecera de aquel módulo.
+ *
+ * EL HUECO QUE DISPARA LA GENERACIÓN es el de COORDENADA
+ * (`hasCatalogForCoord` false: la disciplina no tiene NADA en esa zona), no el
+ * de "esta semana ya usé todos los candidatos": una colisión de exclusión
+ * semanal se resuelve rotando o degradando, y llamar al LLM por ella sería
+ * quemar dinero por un problema que el catálogo sí sabe resolver.
  */
 export async function resolveOrGenerateAsync(
   index: CatalogBlockRow[],
@@ -488,14 +552,51 @@ export async function resolveOrGenerateAsync(
   variationSeed = 0,
   opts: ResolveOnMissOptions = {},
 ): Promise<ResolvedWorkoutAsync | null> {
-  const exact = resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed);
+  const { generateOnMiss, excludeWorkoutIds, maxZoneNumber } = opts;
+
+  /** El camino de SIEMPRE, etiquetado. Idéntico byte a byte a `resolveOrGenerate`. */
+  const syncPath = (): ResolvedWorkoutAsync | null => {
+    const r = resolveOrGenerate(
+      index,
+      disciplineId,
+      zoneId,
+      zoneCode,
+      levelId,
+      objectiveId,
+      variationSeed,
+      excludeWorkoutIds,
+      maxZoneNumber,
+    );
+    if (!r) return null;
+    const out: ResolvedWorkoutAsync = {
+      block: r.block,
+      generated: r.generated,
+      source: r.generated ? "adapted" : "catalog",
+    };
+    if (r.repeated) out.repeated = true;
+    return out;
+  };
+
+  // INTERRUPTOR APAGADO (default): cero llamadas al LLM, cero cambio de plan.
+  if (!generateOnMiss) return syncPath();
+
+  const exceedsCap = maxZoneNumber != null && zoneNum(zoneCode) > maxZoneNumber;
+  const exact = exceedsCap
+    ? null
+    : resolveCatalogWorkout(index, disciplineId, zoneId, levelId, objectiveId, variationSeed, excludeWorkoutIds);
   if (exact) return { block: exact, generated: false, source: "catalog" };
 
-  // HUECO. Intenta GENERAR (solo Z4+ y con hook) ANTES de degradar.
-  const minZone = opts.minZone ?? 4;
+  // HUECO. Intenta GENERAR (solo hueco de coordenada, Z>=minZone, y nunca por
+  // encima del tope de zona de la ficha) ANTES de degradar.
+  const minZone = opts.minZone ?? DEFAULT_GENERATE_MIN_ZONE;
   const zn = zoneNum(zoneCode);
-  if (opts.generateOnMiss && Number.isFinite(zn) && zn >= minZone) {
-    const session = await opts.generateOnMiss({
+  if (
+    !exceedsCap &&
+    Number.isFinite(zn) &&
+    zn >= minZone &&
+    !hasCatalogForCoord(index, disciplineId, zoneId)
+  ) {
+    const session = await generateOnMiss({
       disciplineId,
       zoneId,
       zoneCode,
@@ -503,11 +604,10 @@ export async function resolveOrGenerateAsync(
       objectiveId,
       variationSeed,
     });
-    // El hook DECLINA con null (no es natación, falló el LLM, sesión vacía…):
-    // caemos al degradado — comportamiento seguro y actual.
+    // El hook DECLINA con null (disciplina sin generador, falló el LLM, sesión
+    // vacía…): caemos al degradado — comportamiento seguro y actual.
     if (session) return { block: null, generated: true, source: "generated", generatedSession: session };
   }
 
-  const adapted = degradeToNeighbor(index, disciplineId, zoneCode, levelId, objectiveId, variationSeed);
-  return adapted ? { block: adapted, generated: true, source: "adapted" } : null;
+  return syncPath();
 }

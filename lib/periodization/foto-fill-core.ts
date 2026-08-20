@@ -38,8 +38,9 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, generatedNewSessionsWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
+import { buildPathBOption } from "./path-b-wiring";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { computeRestrictionWarnings, ENGINE_ENFORCED_RESTRICTION_KINDS, type EngineConstraints } from "@/lib/athletes/injuries";
@@ -922,8 +923,18 @@ export async function fillFotoGridCore(
     const requestedSet = requested == null ? null : new Set(requested);
     const calendarMicrocycleIds =
       requestedSet == null ? microIdsToFill : microIdsToFill.filter((id) => requestedSet.has(id));
+    // PATH B · GENERACIÓN ON-DEMAND (docs: lib/periodization/path-b-config.ts).
+    // APAGADO por defecto: sin `MOTOR_PATH_B_GENERAR`, `buildPathBOption`
+    // devuelve `undefined`, `assignCatalogWorkouts` no construye ningún hook y
+    // `resolveOrGenerateAsync` delega en el `resolveOrGenerate` de siempre —
+    // el plan que sale es bit a bit el de hoy, sin una sola llamada al LLM.
+    // Encendido, las coordenadas sin NADA en el catálogo (nado Z4, bici Z3…)
+    // reciben una sesión GENERADA en la zona CORRECTA, marcada
+    // `generated_status:'pending'` para la cola "Por validar" del coach.
+    const makeGenerateOnMiss = await buildPathBOption(supabase, periodizationId);
     const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
       microcycleIds: calendarMicrocycleIds,
+      ...(makeGenerateOnMiss ? { makeGenerateOnMiss } : {}),
       // El nivel REAL de cada disciplina, ya resuelto arriba (paso 1c). Sin
       // esto, assignCatalogWorkouts volvía a leerlo y lo promediaba.
       levelByDiscipline: disciplineLevels,
@@ -946,6 +957,14 @@ export async function fillFotoGridCore(
       if (genWarn) {
         const wErr = await appendPlanWarning(supabase, periodizationId, genWarn);
         if (wErr) console.error("[fillFotoGridCore] contenido_generado", wErr);
+      }
+      // PATH B: sesiones GENERADAS enteras (zona CORRECTA), canal propio para
+      // no confundirlas con lo ADAPTADO de la zona vecina. Siempre 0 con el
+      // interruptor apagado.
+      const genNewWarn = generatedNewSessionsWarning(assigned.generatedNew);
+      if (genNewWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, genNewWarn);
+        if (wErr) console.error("[fillFotoGridCore] sesion_generada_nueva", wErr);
       }
       // Avisos del scheduler (semanas donde no cupieron todas las reglas): antes se
       // descartaban; ahora llegan al panel del coach (P2 it12). El aviso se

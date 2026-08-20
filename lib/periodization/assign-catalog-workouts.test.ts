@@ -985,6 +985,9 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       ok: true,
       created: 0,
       generated: 0,
+      // PATH B: sesiones GENERADAS on-demand. 0 aquí y en toda la batería
+      // mientras el interruptor esté apagado (no se pasa `makeGenerateOnMiss`).
+      generatedNew: 0,
       unresolved: 0,
       // F1 · LESIÓN: restrictedExcludedCount/restrictedZoneCappedCount/
       // restrictedZoneCapGapCount — campos nuevos de AssignResult, también

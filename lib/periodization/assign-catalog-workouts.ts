@@ -110,7 +110,19 @@
  */
 
 import { deriveSessionObjective } from "./session-objective";
-import { resolveOrGenerate, zoneNum, type CatalogBlockRow } from "./resolve-catalog-workout";
+import {
+  resolveOrGenerate,
+  resolveOrGenerateAsync,
+  zoneNum,
+  type CatalogBlockRow,
+  type GeneratedSession,
+  type GenerateOnMissHook,
+} from "./resolve-catalog-workout";
+import {
+  buildGeneratedSessionNote,
+  GENERATED_NEW_MARKER,
+} from "./generated-session-note";
+import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -144,6 +156,18 @@ export interface SupabaseLike {
  * y por tanto parte del criterio de propiedad de abajo.
  */
 export const GENERATED_MARKER = "⚙ GENERADO:";
+
+/**
+ * PATH B — marcador de las asignaciones cuya sesión se GENERÓ on-demand porque
+ * el catálogo no tenía NADA en esa (disciplina, zona). Vive en
+ * `generated-session-note.ts` (junto al texto que firma) y se reexporta aquí
+ * porque es parte del criterio de propiedad de `isEngineSeededAssignment`:
+ * es la ÚNICA señal que separa una fila del MOTOR sin `workout_id` de una fila
+ * del COACH sin `workout_id`. Empieza por `GENERATED_MARKER`, así que todo lo
+ * que ya reconocía lo generado (la cola "Por validar" y su fallback de texto)
+ * reconoce esto también, sin tocar nada.
+ */
+export { GENERATED_NEW_MARKER };
 
 /**
  * Marcador de texto para filas AJUSTADAS por un `tope_zona` de la ficha del
@@ -274,7 +298,14 @@ export interface AssignmentOwnershipFields {
  */
 export function isEngineSeededAssignment(a: AssignmentOwnershipFields): boolean {
   if (a.is_manual_override) return false;
-  if (a.workout_id == null) return false;
+  // PATH B: la ÚNICA fila del motor sin `workout_id`. La excepción es
+  // deliberadamente ESTRECHA —requiere la firma exacta que solo escribe este
+  // módulo Y que nadie la haya marcado como trabajo del coach— porque
+  // `workout_id == null` protege hoy la fuerza, el texto libre del coach y las
+  // propuestas aceptadas como custom, y ninguna de las tres lleva ese texto.
+  // Sin esta excepción, cada regeneración dejaría atrás la sesión generada de
+  // la pasada anterior y las iría acumulando: el motor no sabría que es suya.
+  if (a.workout_id == null && !isEngineGeneratedNewAssignment(a)) return false;
   if (a.session_id != null) return false;
   if (a.scheduled_time != null) return false;
   if (a.override_warmup_session_id != null) return false;
@@ -294,6 +325,24 @@ export function isEngineSeededAssignment(a: AssignmentOwnershipFields): boolean 
   if (a.generated_status != null && a.generated_status !== "pending") return false;
   if (a.planned_tss == null) return false;
   return true;
+}
+
+/**
+ * PATH B — ¿es esta fila SIN `workout_id` una sesión GENERADA on-demand por el
+ * motor? Su firma es el texto `GENERATED_NEW_MARKER`, que solo escribe
+ * `assignCatalogWorkouts`, MÁS la ausencia de la marca de trabajo del coach.
+ * Es la única grieta que `isEngineSeededAssignment` abre en la regla
+ * "`workout_id == null` ⇒ protegida", y se mantiene lo más estrecha posible: la
+ * fuerza, el texto libre del coach y `acceptAsCustom` también van sin
+ * `workout_id`, pero las tres marcan `is_manual_override: true` y ninguna
+ * escribe este texto.
+ */
+export function isEngineGeneratedNewAssignment(a: AssignmentOwnershipFields): boolean {
+  return (
+    a.is_manual_override !== true &&
+    typeof a.custom_description === "string" &&
+    a.custom_description.startsWith(GENERATED_NEW_MARKER)
+  );
 }
 
 export type AssignResult =
@@ -327,6 +376,16 @@ export type AssignResult =
        * no catálogo pobre).
        */
       restrictedZoneCapGapCount: number;
+      /**
+       * PATH B: sesiones GENERADAS on-demand en la zona CORRECTA (en vez de
+       * degradadas a la vecina) porque el catálogo no tenía NADA en esa
+       * (disciplina, zona). Siempre 0 con el interruptor apagado. NUNCA suma a
+       * `generated`: aquel cuenta ADAPTACIONES de zona vecina y este cuenta
+       * contenido nuevo — conflarlos volvería a mentir sobre cuál es el
+       * problema del catálogo, que es justo lo que el resto de contadores de
+       * esta lista evita.
+       */
+      generatedNew: number;
       schedWarningWeeks: number;
       /**
        * REGLAS DE SEPARACIÓN ROTAS en el reparto FINAL (el que se escribe),
@@ -1022,6 +1081,18 @@ function emptyHardnessLadder(): (AssignResult & { ok: true })["hardnessLadder"] 
   };
 }
 
+/**
+ * Diccionarios id→código que este módulo ya construye al arrancar y que el
+ * hook del PATH B necesita para traducir la coordenada del hueco a los códigos
+ * que esperan los generadores. Se le pasan a la fábrica
+ * (`AssignCatalogOptions.makeGenerateOnMiss`) para no duplicar las consultas.
+ */
+export interface CatalogLookups {
+  disciplineCodeById: ReadonlyMap<number, string>;
+  objectiveCodeById: ReadonlyMap<number, string>;
+  levelNById: ReadonlyMap<number, number>;
+}
+
 /** Opciones de ALCANCE — ver el §P0 de la cabecera del módulo. */
 export interface AssignCatalogOptions {
   /**
@@ -1069,6 +1140,39 @@ export interface AssignCatalogOptions {
    *     `assignStrengthSessions`, no el calendario de resistencia.
    */
   constraints?: EngineConstraints;
+  /**
+   * PATH B · EL INTERRUPTOR. Hook de GENERACIÓN on-demand
+   * (`resolve-catalog-workout.ts` · `GenerateOnMissHook`). **AUSENTE POR
+   * DEFECTO**, y ausente significa que este módulo llama a
+   * `resolveOrGenerateAsync` sin hook, que a su vez DELEGA en el
+   * `resolveOrGenerate` de siempre: el plan que sale es bit a bit el de hoy,
+   * sin una sola llamada al LLM. Quien lo enciende es `fillFotoGridCore`
+   * cuando `isPathBEnabled()` (path-b-config.ts) es true.
+   *
+   * Es una FÁBRICA y no un hook ya construido porque los diccionarios
+   * id→código (disciplina, objetivo, nivel) que el hook necesita para traducir
+   * la coordenada los arma ESTA función al arrancar: pedírselos al caller le
+   * obligaría a repetir tres consultas que ya se hacen aquí.
+   *
+   * Con hook, y SOLO cuando la (disciplina, zona) no tiene NINGÚN bloque en el
+   * catálogo y la zona llega al mínimo de doctrina, se genera la sesión en la
+   * zona CORRECTA en vez de degradar a la vecina. El hook NUNCA lanza: si el
+   * LLM falla, vence el timeout o la sesión sale vacía, DECLINA y se degrada
+   * como siempre.
+   */
+  makeGenerateOnMiss?: (lookups: CatalogLookups) => GenerateOnMissHook;
+  /**
+   * PATH B · zona mínima para generar (parámetro de doctrina,
+   * `PATH_B_MIN_ZONE`). Ausente = el default del resolver (Z4+).
+   */
+  generateOnMissMinZone?: number;
+  /**
+   * PATH B · presupuesto de generaciones de ESTA pasada (parámetro de
+   * doctrina, `PATH_B_MAX_GENERATED_SESSIONS`). Agotado, el resto de huecos
+   * DEGRADA como siempre — nunca se queda una sesión sin resolver por esto.
+   * Solo tiene efecto si hay hook.
+   */
+  maxGeneratedSessions?: number;
 }
 
 /**
@@ -1105,7 +1209,12 @@ export async function assignCatalogWorkouts(
   }
   const { data: objRows } = await supabase.from("objectives").select("id, code");
   const objectiveIdByCode = new Map<string, number>();
-  for (const o of (objRows ?? []) as Array<{ id: number; code: string }>) objectiveIdByCode.set(o.code, o.id);
+  /** Inverso del anterior — lo consume la fábrica del hook del PATH B. */
+  const objectiveCodeById = new Map<number, string>();
+  for (const o of (objRows ?? []) as Array<{ id: number; code: string }>) {
+    objectiveIdByCode.set(o.code, o.id);
+    objectiveCodeById.set(o.id, o.code);
+  }
 
   // Nivel representativo + DÍAS DISPONIBLES del atleta. El nivel representativo
   // gobierna lo que es de la SEMANA ENTERA (el reparto por días del scheduler);
@@ -1190,7 +1299,7 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
+    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
   }
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
@@ -1306,7 +1415,13 @@ export async function assignCatalogWorkouts(
   };
   const rows: Array<{
     microcycle_id: string;
-    workout_id: number;
+    /**
+     * PATH B: `null` en las sesiones GENERADAS on-demand — no están en el
+     * catálogo, así que no hay `workouts.id` que enlazar; la sesión entera va
+     * en `custom_description` (ver `generated-session-note.ts` para el porqué
+     * de NO sembrarla en el catálogo compartido).
+     */
+    workout_id: number | null;
     scheduled_date: string;
     status: string;
     planned_tss: number | null;
@@ -1321,7 +1436,33 @@ export async function assignCatalogWorkouts(
     isGeneratedRow: boolean;
   }> = [];
   let generated = 0;
+  /** PATH B: sesiones generadas on-demand (ver AssignResult.generatedNew). */
+  let generatedNew = 0;
   let unresolved = 0;
+  /**
+   * PATH B · PRESUPUESTO. El hook se envuelve para que no pueda dispararse más
+   * de `maxGeneratedSessions` veces en una pasada: un plan de seis meses con
+   * una zona sin catálogo pediría decenas de llamadas al LLM en serie, coste y
+   * latencia que el coach no ha aceptado. Se descuenta por INTENTO (que es lo
+   * que cuesta), no por acierto. Agotado, el envoltorio devuelve null y el
+   * resolver degrada — el camino seguro de siempre.
+   *
+   * `undefined` cuando no hay hook: el interruptor apagado ni siquiera crea el
+   * envoltorio, así que `resolveOrGenerateAsync` delega en `resolveOrGenerate`.
+   */
+  let generateBudgetLeft = options?.maxGeneratedSessions ?? PATH_B_MAX_GENERATED_SESSIONS;
+  const rawGenerateOnMiss = options?.makeGenerateOnMiss?.({
+    disciplineCodeById: discCodeById,
+    objectiveCodeById,
+    levelNById: nByLevelId,
+  });
+  const budgetedGenerateOnMiss: GenerateOnMissHook | undefined = rawGenerateOnMiss
+    ? async (coord) => {
+        if (generateBudgetLeft <= 0) return null;
+        generateBudgetLeft -= 1;
+        return rawGenerateOnMiss(coord);
+      }
+    : undefined;
   /** Ver AssignResult.restrictedExcludedCount / .restrictedZoneCappedCount / .restrictedZoneCapGapCount. */
   let restrictedExcludedCount = 0;
   let restrictedZoneCappedCount = 0;
@@ -1516,7 +1657,21 @@ export async function assignCatalogWorkouts(
     // por lo REAL, no lo prescrito. Se resuelve ANTES de repartir días para que una
     // sesión SIN resolver no "gaste" el día de otra de la misma clave (consumo lazy,
     // no eager — P2 it13; dormido hoy porque unresolved=0, pero correcto).
-    const placed: Array<{ zoneCode: string; discCode: string; deliveredZone: string; discId: number; workoutId: number; estimatedTss: number | null; generated: boolean; restrictionCapped: boolean; day: number; isLong: boolean }> = [];
+    const placed: Array<{
+      zoneCode: string;
+      discCode: string;
+      deliveredZone: string;
+      discId: number;
+      /** PATH B: `null` = sesión GENERADA, no está en el catálogo (no hay id que enlazar). */
+      workoutId: number | null;
+      estimatedTss: number | null;
+      generated: boolean;
+      restrictionCapped: boolean;
+      day: number;
+      isLong: boolean;
+      /** PATH B: la sesión generada, para escribirla en `custom_description`. */
+      generatedSession?: GeneratedSession;
+    }> = [];
     // Cuántas veces ha salido ya cada familia ESTA semana → desplazamiento de
     // variedad dentro del peldaño de la semana (ver `stepFamilyLadder`).
     const familyOccurrenceThisWeek = new Map<string, number>();
@@ -1544,7 +1699,10 @@ export async function assignCatalogWorkouts(
       const zoneCap = zoneCapByDiscipline?.get(o.discCode as RestrictionDiscipline);
       const maxZoneNumber = zoneCap != null ? zoneNum(zoneCap) : undefined;
       const capExceeded = maxZoneNumber != null && zoneNum(o.zoneCode) > maxZoneNumber;
-      const res = resolveOrGenerate(
+      // PATH B · el hook SOLO entra en las semanas del ALCANCE: las de fuera se
+      // recorren para mover el cursor de la escalera y sus filas se tiran, así
+      // que generar en ellas sería quemar llamadas de LLM para nada.
+      const res = await resolveOrGenerateAsync(
         index,
         o.c.discipline_id,
         o.c.zone_id,
@@ -1552,8 +1710,14 @@ export async function assignCatalogWorkouts(
         levelIdFor(o.discCode),
         o.objectiveId,
         o.seed,
-        usedWorkoutIdsThisWeek,
-        maxZoneNumber,
+        {
+          ...(inScopeWeek && budgetedGenerateOnMiss
+            ? { generateOnMiss: budgetedGenerateOnMiss }
+            : {}),
+          minZone: options?.generateOnMissMinZone ?? PATH_B_MIN_ZONE,
+          excludeWorkoutIds: usedWorkoutIdsThisWeek,
+          ...(maxZoneNumber != null ? { maxZoneNumber } : {}),
+        },
       );
       // Los contadores que ve el coach cuentan SOLO su alcance: recorrer las
       // semanas de fuera es un detalle interno de la escalera, no puede cambiar
@@ -1573,6 +1737,34 @@ export async function assignCatalogWorkouts(
       // en el sentido de contenido_generado (el hueco no es del catálogo,
       // es del tope de zona de la lesión) — se cuenta y marca aparte.
       const restrictionCapped = capExceeded;
+
+      // ── PATH B · SESIÓN GENERADA ON-DEMAND ──────────────────────────────
+      // No pasa por la escalera, y no es un olvido: una sesión generada no
+      // está en el catálogo, así que no tiene familia, ni peldaños hermanos,
+      // ni dureza medida contra la que escalar. Va directa al reparto de días
+      // con la zona CORRECTA (la pedida), que es exactamente lo que este
+      // camino compra: en vez de un Z3 haciendo de Z4, un Z4 de verdad.
+      if (res.source === "generated" && res.generatedSession) {
+        generatedNew += 1;
+        placed.push({
+          zoneCode: o.zoneCode,
+          discCode: o.discCode,
+          // La ENTREGADA es la PEDIDA: la carga por sesión se pondera por la
+          // zona correcta, sin el descuento que se aplicaba al degradar.
+          deliveredZone: res.generatedSession.zoneCode || o.zoneCode,
+          discId: o.c.discipline_id,
+          workoutId: null,
+          estimatedTss: res.generatedSession.estimatedTss,
+          generated: true,
+          restrictionCapped: false,
+          day: 0,
+          isLong: o.isLong,
+          generatedSession: res.generatedSession,
+        });
+        continue;
+      }
+      // Defensivo: fuera del caso 'generated', el resolver SIEMPRE trae bloque.
+      if (!res.block) continue;
 
       // ── LA ESCALERA POR DUREZA ──────────────────────────────────────────
       // `resolveOrGenerate` ya decidió la COORDENADA (y con ella la familia,
@@ -1819,11 +2011,22 @@ export async function assignCatalogWorkouts(
       // la ficha del atleta, no un hueco de catálogo, y el coach necesita
       // distinguir los dos para saber qué acción tomar (ver
       // RESTRICTION_ADAPTED_MARKER más arriba).
-      const customDescription = p.restrictionCapped
-        ? `${RESTRICTION_ADAPTED_MARKER} pedía ${p.zoneCode} y se sirvió ${p.deliveredZone} — tope de zona de la ficha del atleta, pendiente de validación del coach`
-        : p.generated
-          ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
-          : null;
+      const customDescription = p.generatedSession
+        ? // PATH B: la sesión ENTERA, en la notación del coach, dentro de la
+          // asignación. Empieza por `GENERATED_NEW_MARKER` (que a su vez
+          // empieza por `GENERATED_MARKER`), así que entra en la cola "Por
+          // validar" por el camino que ya existe y el motor la reconoce como
+          // suya en la siguiente pasada.
+          buildGeneratedSessionNote({
+            session: p.generatedSession,
+            disciplineCode: p.discCode,
+            zoneCode: p.zoneCode,
+          })
+        : p.restrictionCapped
+          ? `${RESTRICTION_ADAPTED_MARKER} pedía ${p.zoneCode} y se sirvió ${p.deliveredZone} — tope de zona de la ficha del atleta, pendiente de validación del coach`
+          : p.generated
+            ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
+            : null;
       rows.push({
         microcycle_id: microId,
         workout_id: p.workoutId,
@@ -1866,7 +2069,15 @@ export async function assignCatalogWorkouts(
   ]);
   const rowsToInsert = occupied.size === 0
     ? rows
-    : rows.filter((r) => !occupied.has(`${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`));
+    : rows.filter(
+        (r) =>
+          // PATH B: una sesión GENERADA no tiene `workout_id`, así que no puede
+          // duplicar el (fecha, workout) de nadie — y compararla por la clave
+          // vacía la haría chocar con CUALQUIER fila sin workout de ese día (la
+          // fuerza, sin ir más lejos), que es una colisión falsa. Se exime.
+          r.workout_id == null ||
+          !occupied.has(`${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`),
+      );
   const skippedOccupied = rows.length - rowsToInsert.length;
 
   /**
@@ -1918,6 +2129,7 @@ export async function assignCatalogWorkouts(
     ok: true,
     created,
     generated,
+    generatedNew,
     unresolved,
     restrictedExcludedCount,
     restrictedZoneCappedCount,
