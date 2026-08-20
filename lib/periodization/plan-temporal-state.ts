@@ -34,7 +34,7 @@
  *   - hoy >  end_date     → 'finished'.
  */
 
-import { parseDate, todayIso } from "./utils";
+import { getISOWeekStart, parseDate, todayIso } from "./utils";
 
 export type PlanTemporalStatus = "not_started" | "active" | "finished";
 
@@ -194,4 +194,113 @@ export function isWeekLived(
  */
 export function isDateLived(date: string, today: string = todayIso()): boolean {
   return parseDate(date).getTime() < parseDate(today).getTime();
+}
+
+/* -------------------------------------------------------------------------- */
+/* EJE CONTENIDO × EJE TIEMPO — los 4 estados legales y las 2 anomalías        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Distancia en SEMANAS ISO desde la semana que contiene `today` hasta la que
+ * arranca en `weekStart`. 0 = la semana en curso · −1 = la pasada · +2 = dentro
+ * de dos.
+ *
+ * Es la primitiva ÚNICA del eje de tiempo: el horizonte de materialización, el
+ * estado de una semana y lo que la UI pinta son comparaciones contra ESTE
+ * número, no reimplementaciones de la resta. `weekTemporalState` de arriba es
+ * su colapso a tres valores (`offset < 0` → vivida, `0` → en curso, `> 0` →
+ * futura), y las dos funciones coinciden por construcción porque las dos
+ * normalizan a lunes ISO.
+ */
+export function offsetSemanas(
+  weekStart: string,
+  today: string = todayIso(),
+): number {
+  const MS_PER_WEEK = 7 * 86_400_000;
+  const lunesDeHoy = getISOWeekStart(parseDate(today)).getTime();
+  // `weekStart` es lunes ISO por contrato (microcycles.week_start); se
+  // normaliza igualmente para que un dato sucio no produzca medias semanas.
+  const lunesDeLaSemana = getISOWeekStart(parseDate(weekStart)).getTime();
+  return Math.round((lunesDeLaSemana - lunesDeHoy) / MS_PER_WEEK);
+}
+
+/**
+ * Estado de una semana = eje TIEMPO (`WeekTemporalStatus`) × eje CONTENIDO
+ * (¿tiene entrenos?), colapsados. Seis casillas: **cuatro legales y dos
+ * ANOMALÍAS**.
+ *
+ * |                | sin entrenos      | con entrenos     |
+ * |----------------|-------------------|------------------|
+ * | **futura**     | `sembrada`        | `materializada`  |
+ * | **en curso**   | `hueco_en_curso` 🔴| `en_curso`       |
+ * | **vivida**     | `hueco_vivido` 🟠 | `vivida`         |
+ *
+ * POR QUÉ NOMBRAR LAS ANOMALÍAS ANTES DE CONSTRUIR: hoy son IMPOSIBLES —el
+ * motor escribe las 52 semanas el día 1—, y con el horizonte de
+ * materialización pasan a ser posibles. `hueco_en_curso` significa que el
+ * atleta no tiene qué hacer ESTA semana; `hueco_vivido`, que una semana pasó
+ * sin que nadie le pusiera entrenos (el disparador falló, y queda un hueco en
+ * el histórico del que la progresión adaptativa tira). Son la red de seguridad
+ * del horizonte: descubrirlas en producción sin nombre es lo que se evita.
+ *
+ * DERIVADO, NUNCA PERSISTIDO. Lo único que se guarda es el sello
+ * `microcycles.materialized_at` («¿cuándo pasó el motor?», un hecho inmutable).
+ * Un estado guardado sería verdad el domingo y mentira el lunes.
+ */
+export type EstadoSemana =
+  | "sembrada"
+  | "materializada"
+  | "en_curso"
+  | "vivida"
+  | "hueco_en_curso"
+  | "hueco_vivido";
+
+/** Las dos casillas que NO deberían existir. Fuente única del juicio. */
+export const ESTADOS_SEMANA_ANOMALOS: ReadonlySet<EstadoSemana> = new Set<EstadoSemana>([
+  "hueco_en_curso",
+  "hueco_vivido",
+]);
+
+/** Una semana con lo justo para juzgarla: cuándo empieza y si tiene entrenos. */
+export interface SemanaConContenido {
+  /** Lunes ISO, `YYYY-MM-DD` (mismo contrato que `microcycles.week_start`). */
+  week_start: string;
+  /**
+   * Nº de `workout_assignments` de la semana. Solo se mira si es > 0: el eje
+   * CONTENIDO es binario a propósito («¿hay algo escrito?»), no una medida.
+   */
+  entrenos: number;
+}
+
+export interface EstadoDeSemana {
+  estado: EstadoSemana;
+  /** El eje TIEMPO en crudo, por si el caller lo necesita sin colapsar. */
+  tramo: WeekTemporalStatus;
+  /** `offsetSemanas(week_start, today)`. Se devuelve para no recalcularlo fuera. */
+  offset: number;
+  /** true si `estado` es una de las dos anomalías. Azúcar para la UI y los avisos. */
+  esAnomalia: boolean;
+}
+
+/**
+ * Cruza los dos ejes y devuelve la casilla. PURA: `today` se inyecta para poder
+ * testear sin congelar el reloj.
+ *
+ * `entrenos` negativo o no finito se trata como 0 (sin entrenos): un recuento
+ * imposible no puede ascender una semana a «materializada».
+ */
+export function estadoDeSemana(
+  semana: SemanaConContenido,
+  today: string = todayIso(),
+): EstadoDeSemana {
+  const tramo = weekTemporalState(semana.week_start, today);
+  const offset = offsetSemanas(semana.week_start, today);
+  const conEntrenos = Number.isFinite(semana.entrenos) && semana.entrenos > 0;
+
+  let estado: EstadoSemana;
+  if (tramo === "futura") estado = conEntrenos ? "materializada" : "sembrada";
+  else if (tramo === "en_curso") estado = conEntrenos ? "en_curso" : "hueco_en_curso";
+  else estado = conEntrenos ? "vivida" : "hueco_vivido";
+
+  return { estado, tramo, offset, esAnomalia: ESTADOS_SEMANA_ANOMALOS.has(estado) };
 }

@@ -32,6 +32,8 @@ import {
   type LongSessionTarget,
 } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
+import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
+import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import {
   planPhaseFromTrainingPhaseCode,
@@ -196,6 +198,62 @@ async function readZoneOverrideKeys(
     keys.add(zoneCellKey(r.microcycle_id, r.zone_id, r.discipline_id));
   }
   return { status: "ok", keys };
+}
+
+/**
+ * HORIZONTE DE MATERIALIZACIÓN (R2) · qué semanas puede escribir el calendario.
+ *
+ * Devuelve `null` cuando el horizonte está APAGADO —que es el default— y ese
+ * `null` es el que hace que el comportamiento sea BIT A BIT el de hoy: no se
+ * lee nada de más (ni una consulta), no se acota nada y `calendarMicrocycleIds`
+ * sale exactamente igual que antes de existir esta función. El apagado es
+ * estructural, no una promesa.
+ *
+ * Encendido, devuelve el conjunto de ids que pueden recibir calendario:
+ * las semanas DENTRO del horizonte (la de hoy y las siguientes, según
+ * `resolverHorizonte`) MÁS las que YA tienen entrenos escritos, caigan donde
+ * caigan. Esa unión es lo que hace del horizonte un SUELO y no un techo:
+ * **nada se desmaterializa nunca**. Una semana que se queda fuera es una semana
+ * que el motor ni lee ni toca — su intención (rejilla, horas, zonas, tipo) se
+ * sigue recomputando y la Foto la sigue pintando entera.
+ *
+ * Si la lectura de qué semanas están materializadas falla, se DEVUELVE `null`
+ * (comportamiento de hoy) en vez de asumir «ninguna»: asumir vacío dejaría
+ * fuera del alcance el futuro ya escrito, que es desmaterializar de hecho.
+ */
+async function resolverHorizonteDelCalendario(
+  supabase: SupabaseLike,
+  microRows: ReadonlyArray<{ id: string; week_start: string }>,
+  microIds: readonly string[],
+): Promise<Set<string> | null> {
+  if (!isHorizonteEnabled()) return null;
+
+  // Qué semanas tienen YA calendario escrito. Cualquier asignación cuenta,
+  // sea del motor o del coach: el suelo protege el trabajo de los dos.
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select("microcycle_id")
+    .in("microcycle_id", microIds);
+  if (error) {
+    console.error("[fillFotoGridCore] horizonte: no se pudo leer qué semanas están materializadas — se rellena el plan entero como siempre:", error.message);
+    return null;
+  }
+  const materializadas = new Set(
+    ((data ?? []) as Array<{ microcycle_id: string | null }>)
+      .map((r) => r.microcycle_id)
+      .filter((id): id is string => id != null),
+  );
+
+  // Cascada doctrina → atleta → plan. Las columnas `horizonte_semanas` de
+  // `athletes` y `periodizations` todavía NO existen (el entrenador aún no ha
+  // pedido cambiarlo por atleta), así que hoy el origen es siempre "doctrina";
+  // el día que existan, esta es la única línea que cambia.
+  const horizonte = resolverHorizonte();
+  const alcance = resolverAlcanceMaterializacion(microRows, { horizonte, materializadas });
+  console.info(
+    `[fillFotoGridCore] horizonte ${horizonte.semanas} semanas (${horizonte.origen}): ${alcance.dentroDelHorizonte.length} dentro + ${alcance.yaMaterializadasFuera.length} ya materializadas fuera · ${alcance.fueraDelHorizonte.length} se quedan como intención`,
+  );
+  return new Set(alcance.microcycleIds);
 }
 
 /**
@@ -921,8 +979,17 @@ export async function fillFotoGridCore(
     // (calendarMicrocycleIds), se intersecta: nunca puede AMPLIAR el alcance.
     const requested = options?.calendarMicrocycleIds;
     const requestedSet = requested == null ? null : new Set(requested);
+    // HORIZONTE (R2): un acotado MÁS, del mismo tipo y en el mismo punto que el
+    // del caller. `null` con el interruptor apagado (el default) → esta línea no
+    // cambia nada. Los acotados se INTERSECTAN entre sí y con microIdsToFill:
+    // como el del caller, el horizonte solo puede reducir el alcance, nunca
+    // ampliarlo.
+    const horizonteSet = await resolverHorizonteDelCalendario(supabase, microRows, microIds);
+    const acotados = [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
     const calendarMicrocycleIds =
-      requestedSet == null ? microIdsToFill : microIdsToFill.filter((id) => requestedSet.has(id));
+      acotados.length === 0
+        ? microIdsToFill
+        : microIdsToFill.filter((id) => acotados.every((set) => set.has(id)));
     // PATH B · GENERACIÓN ON-DEMAND (docs: lib/periodization/path-b-config.ts).
     // APAGADO por defecto: sin `MOTOR_PATH_B_GENERAR`, `buildPathBOption`
     // devuelve `undefined`, `assignCatalogWorkouts` no construye ningún hook y

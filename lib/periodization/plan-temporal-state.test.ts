@@ -7,6 +7,8 @@ import {
   weekTemporalState,
   isWeekLived,
   isDateLived,
+  offsetSemanas,
+  estadoDeSemana,
 } from "./plan-temporal-state";
 
 const PLAN = { start_date: "2026-02-02", end_date: "2026-04-12" };
@@ -168,5 +170,103 @@ describe("isWeekLived / isDateLived — el grano grueso y el fino", () => {
     expect(isWeekLived("2026-07-06", hoy)).toBe(false);
     expect(isDateLived("2026-07-06", hoy)).toBe(true);
     expect(isDateLived("2026-07-12", hoy)).toBe(false);
+  });
+});
+
+describe("offsetSemanas — la primitiva del eje de tiempo", () => {
+  // 2026-07-09 es JUEVES; el lunes de su semana es 2026-07-06.
+  const HOY = "2026-07-09";
+
+  it("0 la semana en curso, negativo el pasado, positivo el futuro", () => {
+    expect(offsetSemanas("2026-07-06", HOY)).toBe(0);
+    expect(offsetSemanas("2026-06-29", HOY)).toBe(-1);
+    expect(offsetSemanas("2026-07-13", HOY)).toBe(1);
+    expect(offsetSemanas("2026-07-20", HOY)).toBe(2);
+  });
+
+  it("no depende de qué día de la semana sea hoy: cuenta SEMANAS, no días", () => {
+    for (const dia of ["2026-07-06", "2026-07-08", "2026-07-12"]) {
+      expect(offsetSemanas("2026-07-20", dia)).toBe(2);
+    }
+  });
+
+  it("coincide por construcción con weekTemporalState (son el mismo eje)", () => {
+    for (const semana of ["2026-06-22", "2026-06-29", "2026-07-06", "2026-07-13"]) {
+      const off = offsetSemanas(semana, HOY);
+      const tramo = weekTemporalState(semana, HOY);
+      expect(tramo).toBe(off < 0 ? "vivida" : off === 0 ? "en_curso" : "futura");
+    }
+  });
+
+  it("es estable cruzando el fin de año y el cambio de hora", () => {
+    expect(offsetSemanas("2025-12-29", "2026-01-05")).toBe(-1);
+    // Último domingo de octubre (fin del horario de verano en Europa).
+    expect(offsetSemanas("2026-11-02", "2026-10-26")).toBe(1);
+  });
+});
+
+describe("estadoDeSemana — las 6 casillas: 4 legales y 2 anomalías", () => {
+  const HOY = "2026-07-09"; // jueves de la semana del 6
+  const PASADA = "2026-06-29";
+  const EN_CURSO = "2026-07-06";
+  const FUTURA = "2026-07-20";
+
+  it("futura + sin entrenos = SEMBRADA (el estado normal del futuro, no un fallo)", () => {
+    const r = estadoDeSemana({ week_start: FUTURA, entrenos: 0 }, HOY);
+    expect(r.estado).toBe("sembrada");
+    expect(r.tramo).toBe("futura");
+    expect(r.offset).toBe(2);
+    expect(r.esAnomalia).toBe(false);
+  });
+
+  it("futura + con entrenos = MATERIALIZADA", () => {
+    const r = estadoDeSemana({ week_start: FUTURA, entrenos: 9 }, HOY);
+    expect(r.estado).toBe("materializada");
+    expect(r.esAnomalia).toBe(false);
+  });
+
+  it("en curso + con entrenos = EN_CURSO", () => {
+    const r = estadoDeSemana({ week_start: EN_CURSO, entrenos: 6 }, HOY);
+    expect(r.estado).toBe("en_curso");
+    expect(r.offset).toBe(0);
+    expect(r.esAnomalia).toBe(false);
+  });
+
+  it("pasada + con entrenos = VIVIDA", () => {
+    const r = estadoDeSemana({ week_start: PASADA, entrenos: 6 }, HOY);
+    expect(r.estado).toBe("vivida");
+    expect(r.offset).toBe(-1);
+    expect(r.esAnomalia).toBe(false);
+  });
+
+  // ── LAS DOS ANOMALÍAS ────────────────────────────────────────────────────
+  // Hoy son IMPOSIBLES (el motor escribe las 52 semanas el día 1). Con el
+  // horizonte de materialización pasan a ser posibles, y por eso tienen nombre
+  // ANTES de que ocurran.
+
+  it("ANOMALÍA · en curso + SIN entrenos = HUECO_EN_CURSO (el atleta no tiene qué hacer hoy)", () => {
+    const r = estadoDeSemana({ week_start: EN_CURSO, entrenos: 0 }, HOY);
+    expect(r.estado).toBe("hueco_en_curso");
+    expect(r.esAnomalia).toBe(true);
+  });
+
+  it("ANOMALÍA · pasada + SIN entrenos = HUECO_VIVIDO (la semana pasó y nadie le puso entrenos)", () => {
+    const r = estadoDeSemana({ week_start: PASADA, entrenos: 0 }, HOY);
+    expect(r.estado).toBe("hueco_vivido");
+    expect(r.esAnomalia).toBe(true);
+  });
+
+  it("un recuento imposible (negativo, NaN) NO asciende la semana a materializada", () => {
+    expect(estadoDeSemana({ week_start: FUTURA, entrenos: -3 }, HOY).estado).toBe("sembrada");
+    expect(estadoDeSemana({ week_start: FUTURA, entrenos: Number.NaN }, HOY).estado).toBe("sembrada");
+  });
+
+  it("el estado cambia SOLO con el calendario: la misma semana, dos lunes seguidos", () => {
+    const semana = { week_start: "2026-07-13", entrenos: 5 };
+    // Es la prueba de por qué el estado se DERIVA y no se guarda: nadie escribe
+    // nada entre estas tres líneas y aun así el estado cambia dos veces.
+    expect(estadoDeSemana(semana, "2026-07-10").estado).toBe("materializada");
+    expect(estadoDeSemana(semana, "2026-07-13").estado).toBe("en_curso");
+    expect(estadoDeSemana(semana, "2026-07-20").estado).toBe("vivida");
   });
 });

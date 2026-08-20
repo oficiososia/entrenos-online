@@ -1176,6 +1176,48 @@ export interface AssignCatalogOptions {
 }
 
 /**
+ * EL SELLO (R2) · marca `microcycles.materialized_at` en las semanas que ESTA
+ * pasada acaba de escribir.
+ *
+ * QUÉ ES Y QUÉ NO ES: es un HECHO del pasado («el motor pasó por aquí el 14 de
+ * agosto»), inmutable, no un estado. El ESTADO de la semana
+ * (sembrada/materializada/en_curso/vivida) NO se persiste nunca: se DERIVA con
+ * `estadoDeSemana` (plan-temporal-state.ts) del cruce de `week_start` contra hoy
+ * con el recuento de asignaciones. Un estado guardado sería verdad el domingo y
+ * mentira el lunes.
+ *
+ * NO PUEDE TUMBAR LA PASADA, y por eso no devuelve nada ni propaga errores: el
+ * calendario ya está escrito cuando esto corre. Un fallo aquí (la migración
+ * 20260820214439_microcycles_materialized_at.sql sin aplicar, un cliente
+ * recortado) deja el sello sin poner —una fecha de auditoría de menos—, jamás un
+ * plan a medias. Mismo criterio defensivo que el resto del módulo con
+ * `generated_status` / `is_manual_override`.
+ */
+async function sellarMicrociclosMaterializados(
+  supabase: SupabaseLike,
+  microcycleIds: readonly string[],
+): Promise<void> {
+  if (microcycleIds.length === 0) return;
+  try {
+    const tabla = supabase.from("microcycles") as { update?: unknown };
+    // Un cliente sin `.update` no es un fallo de producción (los fakes de test
+    // solo implementan lectura): no hay nada que sellar y no hay nada que
+    // avisar.
+    if (typeof tabla.update !== "function") return;
+    const { error } = await (tabla as {
+      update: (patch: Record<string, unknown>) => { in: (col: string, ids: readonly string[]) => Promise<{ error: { message: string } | null }> };
+    })
+      .update({ materialized_at: new Date().toISOString() })
+      .in("id", microcycleIds);
+    if (error) {
+      console.warn("[assignCatalogWorkouts] no se pudo sellar materialized_at:", error.message);
+    }
+  } catch (err) {
+    console.warn("[assignCatalogWorkouts] no se pudo sellar materialized_at:", err);
+  }
+}
+
+/**
  * Enlaza cada sesión de la foto con un entreno del catálogo (o generado) y crea
  * las workout_assignments. `defaultLevelN` = nivel representativo del atleta.
  */
@@ -2125,6 +2167,17 @@ export async function assignCatalogWorkouts(
     if (error) return { ok: false, error: error.message };
     created += batch.length;
   }
+
+  // 5. EL SELLO (R2). Quien materializa, sella: `microcycles.materialized_at`
+  //    guarda CUÁNDO pasó el motor por cada semana escribiendo su calendario.
+  //    Va aquí, y no en el caller, porque aquí es donde de verdad se escribe:
+  //    `fillFotoGridCore`, `calendar-drift`, los modos de bloque y el objetivo
+  //    de periodo lo heredan sin tocar nada.
+  await sellarMicrociclosMaterializados(
+    supabase,
+    [...new Set(rowsToInsert.map((r) => r.microcycle_id))],
+  );
+
   return {
     ok: true,
     created,

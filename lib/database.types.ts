@@ -1753,6 +1753,7 @@ export type Database = {
         Row: {
           id: string
           intensity_target: string | null
+          materialized_at: string | null
           mesocycle_id: string
           microcycle_type: string | null
           notes: string | null
@@ -1762,6 +1763,7 @@ export type Database = {
         Insert: {
           id?: string
           intensity_target?: string | null
+          materialized_at?: string | null
           mesocycle_id: string
           microcycle_type?: string | null
           notes?: string | null
@@ -1771,6 +1773,7 @@ export type Database = {
         Update: {
           id?: string
           intensity_target?: string | null
+          materialized_at?: string | null
           mesocycle_id?: string
           microcycle_type?: string | null
           notes?: string | null
