@@ -1,0 +1,1986 @@
+[
+ {
+  "id": 1,
+  "level_id": 1,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 2,
+  "level_id": 2,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 3,
+  "level_id": 3,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 4,
+  "level_id": 4,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 5,
+  "level_id": 5,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 6,
+  "level_id": 6,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 7,
+  "level_id": 7,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 8,
+  "level_id": 8,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 9,
+  "level_id": 9,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 10,
+  "level_id": 10,
+  "family_id": "0c5bccaf-bba6-4fe8-986b-dfe48be4ce0e",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 2
+ },
+ {
+  "id": 11,
+  "level_id": 1,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 12,
+  "level_id": 2,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 13,
+  "level_id": 3,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 14,
+  "level_id": 4,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 15,
+  "level_id": 5,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 16,
+  "level_id": 6,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 17,
+  "level_id": 7,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 18,
+  "level_id": 8,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 19,
+  "level_id": 9,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 20,
+  "level_id": 10,
+  "family_id": "5f38ca4f-76ac-4930-9a27-b5f1220b4b71",
+  "discipline_id": 3,
+  "zone_id": 9,
+  "objective_id": 1
+ },
+ {
+  "id": 21,
+  "level_id": 10,
+  "family_id": "cc2e4a9c-5c66-43af-9a01-5eac928a5dc4",
+  "discipline_id": 2,
+  "zone_id": 11,
+  "objective_id": 2
+ },
+ {
+  "id": 22,
+  "level_id": 10,
+  "family_id": "b21a9e8b-2eca-436c-9fb7-9c6c8e91ec30",
+  "discipline_id": 2,
+  "zone_id": 11,
+  "objective_id": 1
+ },
+ {
+  "id": 23,
+  "level_id": 1,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 24,
+  "level_id": 2,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 25,
+  "level_id": 3,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 26,
+  "level_id": 4,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 27,
+  "level_id": 5,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 28,
+  "level_id": 6,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 29,
+  "level_id": 7,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 30,
+  "level_id": 8,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 31,
+  "level_id": 9,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 32,
+  "level_id": 10,
+  "family_id": "0641a9fb-8caa-434e-b91f-bf353baba6a6",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 2
+ },
+ {
+  "id": 33,
+  "level_id": 1,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 34,
+  "level_id": 2,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 35,
+  "level_id": 3,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 36,
+  "level_id": 4,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 37,
+  "level_id": 5,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 38,
+  "level_id": 6,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 39,
+  "level_id": 7,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 40,
+  "level_id": 8,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 41,
+  "level_id": 9,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 42,
+  "level_id": 10,
+  "family_id": "7992c865-5bc7-43c1-9729-86a564a277bf",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 3
+ },
+ {
+  "id": 43,
+  "level_id": 1,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 44,
+  "level_id": 2,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 45,
+  "level_id": 3,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 46,
+  "level_id": 4,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 47,
+  "level_id": 5,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 48,
+  "level_id": 6,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 49,
+  "level_id": 7,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 50,
+  "level_id": 8,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 51,
+  "level_id": 9,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 52,
+  "level_id": 10,
+  "family_id": "c021dbc1-1ef2-451b-bd3c-f8f622675ab9",
+  "discipline_id": 3,
+  "zone_id": 12,
+  "objective_id": 1
+ },
+ {
+  "id": 53,
+  "level_id": 1,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 54,
+  "level_id": 2,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 55,
+  "level_id": 3,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 56,
+  "level_id": 4,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 57,
+  "level_id": 5,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 58,
+  "level_id": 6,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 59,
+  "level_id": 7,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 60,
+  "level_id": 8,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 61,
+  "level_id": 9,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 62,
+  "level_id": 10,
+  "family_id": "48deccb7-0238-4eb6-938c-31b58d361ef0",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 2
+ },
+ {
+  "id": 63,
+  "level_id": 1,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 64,
+  "level_id": 2,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 65,
+  "level_id": 3,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 66,
+  "level_id": 4,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 67,
+  "level_id": 5,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 68,
+  "level_id": 6,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 69,
+  "level_id": 7,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 70,
+  "level_id": 8,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 71,
+  "level_id": 9,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 72,
+  "level_id": 10,
+  "family_id": "af7b4568-657e-479c-88d2-e2c73fb8eacb",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 3
+ },
+ {
+  "id": 73,
+  "level_id": 1,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 74,
+  "level_id": 2,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 75,
+  "level_id": 3,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 76,
+  "level_id": 4,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 77,
+  "level_id": 5,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 78,
+  "level_id": 6,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 79,
+  "level_id": 7,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 80,
+  "level_id": 8,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 81,
+  "level_id": 9,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 82,
+  "level_id": 10,
+  "family_id": "11ef9279-aaa9-413c-a9c7-20307911feb1",
+  "discipline_id": 1,
+  "zone_id": 13,
+  "objective_id": 1
+ },
+ {
+  "id": 83,
+  "level_id": 10,
+  "family_id": "8373be97-e84a-4dd3-80da-c9b1780a33b2",
+  "discipline_id": 2,
+  "zone_id": 14,
+  "objective_id": 3
+ },
+ {
+  "id": 84,
+  "level_id": 10,
+  "family_id": "60464b9b-ef23-40b8-ba3f-3e134bbab379",
+  "discipline_id": 2,
+  "zone_id": 14,
+  "objective_id": 1
+ },
+ {
+  "id": 85,
+  "level_id": 1,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 86,
+  "level_id": 2,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 87,
+  "level_id": 3,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 88,
+  "level_id": 4,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 89,
+  "level_id": 5,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 90,
+  "level_id": 6,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 91,
+  "level_id": 7,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 92,
+  "level_id": 8,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 93,
+  "level_id": 9,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 94,
+  "level_id": 10,
+  "family_id": "772e3bf2-7803-48d6-85a8-da6b1d4609cf",
+  "discipline_id": 3,
+  "zone_id": 15,
+  "objective_id": 2
+ },
+ {
+  "id": 105,
+  "level_id": 1,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 106,
+  "level_id": 2,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 107,
+  "level_id": 3,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 108,
+  "level_id": 4,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 109,
+  "level_id": 5,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 110,
+  "level_id": 6,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 111,
+  "level_id": 7,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 112,
+  "level_id": 8,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 113,
+  "level_id": 9,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 114,
+  "level_id": 10,
+  "family_id": "63f0567e-d3a0-42d2-aa51-e71f7fe7d6e6",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 2
+ },
+ {
+  "id": 125,
+  "level_id": 1,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 126,
+  "level_id": 2,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 127,
+  "level_id": 3,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 128,
+  "level_id": 4,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 129,
+  "level_id": 5,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 130,
+  "level_id": 6,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 131,
+  "level_id": 7,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 132,
+  "level_id": 8,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 133,
+  "level_id": 9,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 134,
+  "level_id": 10,
+  "family_id": "e5054769-8cd8-4b0f-8fd1-571a385dbe9b",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 4
+ },
+ {
+  "id": 135,
+  "level_id": 1,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 136,
+  "level_id": 2,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 137,
+  "level_id": 3,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 138,
+  "level_id": 4,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 139,
+  "level_id": 5,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 140,
+  "level_id": 6,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 141,
+  "level_id": 7,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 142,
+  "level_id": 8,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 143,
+  "level_id": 9,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 144,
+  "level_id": 10,
+  "family_id": "259a146a-715d-4a2c-ac34-8ad6f9669cc4",
+  "discipline_id": 1,
+  "zone_id": 16,
+  "objective_id": 1
+ },
+ {
+  "id": 145,
+  "level_id": 1,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 146,
+  "level_id": 2,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 147,
+  "level_id": 3,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 148,
+  "level_id": 4,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 149,
+  "level_id": 5,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 150,
+  "level_id": 6,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 151,
+  "level_id": 7,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 152,
+  "level_id": 8,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 153,
+  "level_id": 9,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 154,
+  "level_id": 10,
+  "family_id": "d8e94764-5eb5-41dd-b96a-5b2d227ef824",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 2
+ },
+ {
+  "id": 155,
+  "level_id": 1,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 156,
+  "level_id": 2,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 157,
+  "level_id": 3,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 158,
+  "level_id": 4,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 159,
+  "level_id": 5,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 160,
+  "level_id": 6,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 161,
+  "level_id": 7,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 162,
+  "level_id": 8,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 163,
+  "level_id": 9,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 164,
+  "level_id": 10,
+  "family_id": "0fdde83b-354e-48b0-ae94-4d705fdb61d8",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 3
+ },
+ {
+  "id": 165,
+  "level_id": 1,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 166,
+  "level_id": 2,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 167,
+  "level_id": 3,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 168,
+  "level_id": 4,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 169,
+  "level_id": 5,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 170,
+  "level_id": 6,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 171,
+  "level_id": 7,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 172,
+  "level_id": 8,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 173,
+  "level_id": 9,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 174,
+  "level_id": 10,
+  "family_id": "d83ea70d-e4c7-41f6-8dc8-a6c3b3341153",
+  "discipline_id": 2,
+  "zone_id": 17,
+  "objective_id": 1
+ },
+ {
+  "id": 195,
+  "level_id": 1,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 196,
+  "level_id": 2,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 197,
+  "level_id": 3,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 198,
+  "level_id": 4,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 199,
+  "level_id": 5,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 200,
+  "level_id": 6,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 201,
+  "level_id": 7,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 202,
+  "level_id": 8,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 203,
+  "level_id": 9,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 204,
+  "level_id": 10,
+  "family_id": "a9b5af58-b0fa-47a7-9f4c-de5ff115e345",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 5
+ },
+ {
+  "id": 205,
+  "level_id": 1,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 206,
+  "level_id": 2,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 207,
+  "level_id": 3,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 208,
+  "level_id": 4,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 209,
+  "level_id": 5,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 210,
+  "level_id": 6,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 211,
+  "level_id": 7,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 212,
+  "level_id": 8,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 213,
+  "level_id": 9,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 214,
+  "level_id": 10,
+  "family_id": "59cb2428-ef2e-42cf-9bd0-0f843683fb8b",
+  "discipline_id": 1,
+  "zone_id": 19,
+  "objective_id": 1
+ },
+ {
+  "id": 215,
+  "level_id": 1,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 216,
+  "level_id": 2,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 217,
+  "level_id": 3,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 218,
+  "level_id": 4,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 219,
+  "level_id": 5,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 220,
+  "level_id": 6,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 221,
+  "level_id": 7,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 222,
+  "level_id": 8,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 223,
+  "level_id": 9,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 224,
+  "level_id": 10,
+  "family_id": "d00690cb-a553-4c6f-8a63-ebecf80a19d6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 5
+ },
+ {
+  "id": 225,
+  "level_id": 1,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 226,
+  "level_id": 2,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 227,
+  "level_id": 3,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 228,
+  "level_id": 4,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 229,
+  "level_id": 5,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 230,
+  "level_id": 6,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 231,
+  "level_id": 7,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 232,
+  "level_id": 8,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 233,
+  "level_id": 9,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 234,
+  "level_id": 10,
+  "family_id": "db87cc1e-4ff6-43c6-8258-2af1977f03e6",
+  "discipline_id": 2,
+  "zone_id": 20,
+  "objective_id": 1
+ },
+ {
+  "id": 235,
+  "level_id": 1,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 236,
+  "level_id": 2,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 237,
+  "level_id": 3,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 238,
+  "level_id": 4,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 239,
+  "level_id": 5,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 240,
+  "level_id": 6,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 241,
+  "level_id": 7,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 242,
+  "level_id": 8,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 243,
+  "level_id": 9,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 244,
+  "level_id": 10,
+  "family_id": "014e6ca3-616d-40c9-baa6-c7cdc9477af5",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 5
+ },
+ {
+  "id": 245,
+  "level_id": 1,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 246,
+  "level_id": 2,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 247,
+  "level_id": 3,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 248,
+  "level_id": 4,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 249,
+  "level_id": 5,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 250,
+  "level_id": 6,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 251,
+  "level_id": 7,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 252,
+  "level_id": 8,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 253,
+  "level_id": 9,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 254,
+  "level_id": 10,
+  "family_id": "51e6ed7c-7781-43ab-84c4-8a971d1c2a76",
+  "discipline_id": 3,
+  "zone_id": 21,
+  "objective_id": 1
+ },
+ {
+  "id": 255,
+  "level_id": 5,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 256,
+  "level_id": 6,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 257,
+  "level_id": 7,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 258,
+  "level_id": 8,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 259,
+  "level_id": 9,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 260,
+  "level_id": 10,
+  "family_id": "1bd2b274-1fdd-491d-9621-cab97d7f75b2",
+  "discipline_id": 1,
+  "zone_id": 22,
+  "objective_id": 5
+ },
+ {
+  "id": 267,
+  "level_id": 1,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 268,
+  "level_id": 2,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 269,
+  "level_id": 3,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 270,
+  "level_id": 4,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 271,
+  "level_id": 5,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 272,
+  "level_id": 6,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 273,
+  "level_id": 7,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 274,
+  "level_id": 8,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 275,
+  "level_id": 9,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 276,
+  "level_id": 10,
+  "family_id": "dca39f1c-0eb2-4c46-a2df-01be2577b035",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 5
+ },
+ {
+  "id": 277,
+  "level_id": 1,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 278,
+  "level_id": 2,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 279,
+  "level_id": 3,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 280,
+  "level_id": 4,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 281,
+  "level_id": 5,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 282,
+  "level_id": 6,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 283,
+  "level_id": 7,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 284,
+  "level_id": 8,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 285,
+  "level_id": 9,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 286,
+  "level_id": 10,
+  "family_id": "1a77395f-f33a-40ac-bb92-3abf17242ff8",
+  "discipline_id": 2,
+  "zone_id": 23,
+  "objective_id": 1
+ },
+ {
+  "id": 295,
+  "level_id": 3,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 296,
+  "level_id": 4,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 297,
+  "level_id": 5,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 298,
+  "level_id": 6,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 299,
+  "level_id": 7,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 300,
+  "level_id": 8,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 301,
+  "level_id": 9,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ },
+ {
+  "id": 302,
+  "level_id": 10,
+  "family_id": "1b5f1c92-3fbb-4c1c-b72b-d5a5d5132e83",
+  "discipline_id": 3,
+  "zone_id": 24,
+  "objective_id": 1
+ }
+]
