@@ -433,16 +433,21 @@ function Rejilla({
                 <span className="block font-medium tabular-nums text-foreground">
                   {volumen(paso.volume, unidad)}
                 </span>
-                {/* El escalón real, contra la columna de su izquierda. «base»
-                    va donde de verdad está la dosis de partida: desde que el eje
-                    también baja puede tener columnas a la izquierda, y la más a
-                    la izquierda no tiene nada contra lo que medirse — ahí no se
-                    pinta porcentaje en vez de un «−25%» sin pregunta detrás. */}
-                {paso.esBase ? (
-                  <span className="block">base</span>
-                ) : paso.nominal === 0 ? null : (
-                  <span className="block tabular-nums">+{pct(paso.real)}%</span>
-                )}
+                {/* LA CABECERA DICE EL VOLUMEN Y YA (2026-08-20). Debajo iban dos
+                    anotaciones —«base» en la columna de partida y «+12,5%» en las
+                    demás— y él las mandó quitar: *«quita lo de la aproximación de
+                    volumen, porque no tiene mucho sentido»*.
+
+                    Y no lo tenía: el porcentaje mide una columna CONTRA SU VECINA,
+                    que es una cuenta del motor al construir el eje, no algo que él
+                    decida. Lo que usa para elegir columna es la cifra —450 m, 500 m—
+                    y esa se queda. «base» además nombraba la dosis de partida de la
+                    rejilla, otro dato de dentro del programa.
+
+                    NO CONFUNDIR con el volumen en ámbar de una CASILLA (`825 m` bajo
+                    una columna de 750): ése no es una anotación de cabecera y sí
+                    lleva información —ese entreno no cae exactamente en la columna—,
+                    así que sigue donde estaba (ver `Casilla`). */}
                 {/* El eje se ha parado aquí porque más dosis ya es otro nivel.
                     Se dice en la columna, no solo en la lista de avisos. */}
                 {paso.topeDeNivel ? <span className="block">tope del nivel</span> : null}

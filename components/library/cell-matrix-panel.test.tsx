@@ -269,12 +269,6 @@ describe("CellMatrixPanel", () => {
     expect(cabeceras.filter((t) => t.includes("1400 m")).length).toBe(1);
     expect(cabeceras.some((t) => t.includes("1600 m"))).toBe(true);
     expect(cabeceras.some((t) => t.includes("1800 m"))).toBe(true);
-    expect(screen.getByText("base")).toBeTruthy();
-    // El escalón REAL de cada columna, que es lo que sube de verdad. Lo que se
-    // había PEDIDO ya no se pinta: era cuenta interna del motor y no cambiaba
-    // qué columna elige.
-    expect(screen.getByText("+14,3%")).toBeTruthy();
-    expect(screen.getByText("+12,5%")).toBeTruthy();
     expect(screen.queryByText(/pedía/)).toBeNull();
 
     // Las casillas, con su forma.
@@ -286,6 +280,33 @@ describe("CellMatrixPanel", () => {
     if (!v.matriz.medible) throw new Error("debería ser medible");
     const filas = screen.getAllByRole("row");
     expect(filas).toHaveLength(v.matriz.esqueleto.rows.length + 1); // + cabecera
+  });
+
+  /* ── LA CABECERA DICE EL VOLUMEN Y YA (2026-08-20) ────────────────────────
+     *«Quita lo de la aproximación de volumen, porque no tiene mucho sentido.»*
+     Debajo de cada `1400 m` iba un `+12,5%` (o un «base» en la columna de
+     partida): la cuenta del motor al construir el eje, no algo que él decida.
+     El test mira la CABECERA, no la pantalla entera, porque el `%` sigue
+     existiendo legítimamente en otro sitio —el chip «escalón» de «De dónde sale
+     esta rejilla»— y un `queryByText(/%/)` global lo confundiría con esto. */
+  it("bajo el volumen de la columna ya no hay ni porcentaje ni «base»", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    // Se salta la primera, que es la de «trozos de» y no lleva volumen.
+    const cabeceras = screen
+      .getAllByRole("columnheader")
+      .slice(1)
+      .map((th) => th.textContent ?? "");
+    expect(cabeceras.length).toBeGreaterThan(1);
+    for (const texto of cabeceras) {
+      expect(texto).not.toMatch(/%/);
+      expect(texto).not.toContain("base");
+    }
+    // Y la cifra que él SÍ usa para elegir columna sigue estando.
+    expect(cabeceras.some((t) => t.includes("1400 m"))).toBe(true);
+    expect(cabeceras.some((t) => t.includes("1600 m"))).toBe(true);
   });
 
   it("enseña los HUECOS como huecos, con su motivo", async () => {
@@ -1012,7 +1033,12 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
 });
 
 describe("CellMatrixPanel — el eje de volumen también baja", () => {
-  it("«base» va donde está la dosis de partida, aunque tenga columnas a su izquierda", async () => {
+  /* Este test comprobaba dónde caía la anotación «base». Esa anotación ya no se
+     pinta (él la mandó quitar el 2026-08-20), pero el caso que la hacía difícil
+     —el eje con columnas A LA IZQUIERDA de la dosis de partida— sigue siendo el
+     que más cabeceras raras produce, así que es el mejor sitio para comprobar
+     que ninguna de ellas se cuela: ni «base», ni un `+0,0%`, ni un negativo. */
+  it("con columnas a la izquierda de la dosis de partida, las cabeceras siguen sin anotación", async () => {
     // Su celda de natación·Z6·N2: la semilla son 750 m y nueve de sus diez
     // entrenos miden 600 o 400, así que la base acaba a la DERECHA.
     const peldanos: PeldanoDeCelda[] = [
@@ -1053,11 +1079,11 @@ describe("CellMatrixPanel — el eje de volumen también baja", () => {
       .getAllByRole("columnheader")
       .slice(1)
       .map((th) => th.textContent ?? "");
-    // «base» aparece UNA vez y no en la primera columna.
-    expect(cabeceras.filter((t) => t.includes("base"))).toHaveLength(1);
-    expect(cabeceras[0]).not.toContain("base");
-    // Y la primera columna no inventa un escalón: ni «+0,0%» ni un negativo.
-    expect(cabeceras[0]).not.toMatch(/%/);
+    // El motor SÍ sigue sabiendo cuál es la columna de partida (es suya, no de
+    // la pantalla): lo que ya no hace la pantalla es escribirlo encima.
+    expect(cabeceras.filter((t) => t.includes("base"))).toHaveLength(0);
+    // Ninguna columna inventa un escalón: ni «+0,0%» ni un negativo.
+    for (const texto of cabeceras) expect(texto).not.toMatch(/%/);
     expect(screen.queryByText(/^-\d/)).toBeNull();
   });
 });

@@ -146,11 +146,27 @@ export function AdaptToLevelsDialog({
       setFamily(res.data.family);
       setStatus("ready");
       const { levels_written, levels_skipped } = res.data.family;
-      toast.success(
-        levels_skipped > 0
-          ? `${levels_written} nivel${levels_written !== 1 ? "es" : ""} generado${levels_written !== 1 ? "s" : ""} · ${levels_skipped} fijado${levels_skipped !== 1 ? "s" : ""} respetado${levels_skipped !== 1 ? "s" : ""}`
-          : `${levels_written} nivel${levels_written !== 1 ? "es" : ""} generado${levels_written !== 1 ? "s" : ""}`,
-      );
+      /* «N fijados RESPETADOS» le atribuía una decisión que no tomó. Medido el
+         2026-08-20: los 248 bloques con candado los puso EN MASA la migración
+         `20260626000000_propagate_families_to_catalog_clean_groups.sql`, cuyo
+         `SET level_locked=true` no lleva filtro de nivel y bloquea la columna
+         entera. Ninguno lo fijó él: cero.
+
+         Y cuando salen CERO niveles escritos, eso no es un éxito con matices:
+         es que no ha pasado nada. Decirlo en verde con la palabra «respetados»
+         convertía un no-op en una felicitación. */
+      const nivel = (n: number) => `${n} nivel${n !== 1 ? "es" : ""}`;
+      if (levels_written === 0 && levels_skipped > 0) {
+        toast.warning(
+          `No se ha generado ningún nivel: ${nivel(levels_skipped)} están fijados y la bajada los salta. Quítales el candado para que sigan a este nivel.`,
+        );
+      } else {
+        toast.success(
+          levels_skipped > 0
+            ? `${nivel(levels_written)} generado${levels_written !== 1 ? "s" : ""} · ${nivel(levels_skipped)} sin tocar por estar fijados`
+            : `${nivel(levels_written)} generado${levels_written !== 1 ? "s" : ""}`,
+        );
+      }
       // Refresca la vista de detalle (la escalera / familia leen del catálogo).
       router.refresh();
     } finally {
