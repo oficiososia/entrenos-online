@@ -18,15 +18,34 @@ import {
 } from "@/lib/library/matriz-celda";
 import { continuousCapFor } from "@/lib/ai/rung-generator";
 import {
+  AVISO_SUELO_FILAS,
   AVISO_TECHO_NIVEL,
   VOLUME_TOLERANCE,
   buildCellMatrixSkeleton,
+  continuityTargetsFromAnchors,
   notacionDeCasilla,
   sameContinuity,
+  type CellMatrixSkeleton,
+  type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure } from "@/lib/workouts/structure";
+
+
+/**
+ * LOS RASGOS de una fila (o de un peldaño) escrita a mano en un test: sin
+ * descanso y uniforme, que es exactamente lo que el eje significaba antes de la
+ * revisión de doctrina del 2026-08-19. Escribirlos en cada literal sería ruido
+ * en veinte sitios y taparía lo que cada test mira de verdad.
+ */
+const rasgosDeFila = (continuidad: number, extra: Partial<RasgosDeFila> = {}): RasgosDeFila => ({
+  continuidad,
+  descansoRelativo: 0,
+  descansoCompleto: true,
+  reparto: "uniforme",
+  ...extra,
+});
 
 /* -------------------------------------------------------------------------- */
 /* Entrenos REALES del entrenador (natación · Z4)                             */
@@ -304,27 +323,36 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
     expect(matriz.contencion.sinFila).toEqual([]);
   });
 
-  it("su PIRÁMIDE se localiza en la COLUMNA 3, no en la base (natación)", () => {
+  it("su PIRÁMIDE se localiza en la COLUMNA 3 y en una casilla COMPUESTA", () => {
     // `2x200 + 2x300 + 2x400` son 1.800 m y la columna base son 1.400: este
     // peldaño suyo no puede vivir en la base, y con la localización vieja —que
-    // solo miraba `cells[0]`— era invisible en su propia rejilla. Cae en la
-    // columna de 1.750 m, a un 2,8% de sus 1.800 (dentro del ±3%).
+    // solo miraba `cells[0]`— era invisible en su propia rejilla.
+    //
+    // ── QUÉ CAMBIÓ EL 2026-08-19 ─────────────────────────────────────
+    // Aquí la casilla era `6x300`: una serie PLANA representando su pirámide,
+    // porque su trozo efectivo (322 m) se parece al de seis de 300. Es el
+    // defecto B que él señaló —«una forma compuesta no es un tamaño de trozo:
+    // es otra forma»— y afectaba a 639 de sus peldaños con casilla. Ahora la
+    // fila lleva el REPARTO como tercer rasgo y le toca una de dos tamaños.
     if (!matriz.medible) throw new Error("debería ser medible");
     const piramide = matriz.peldanosUbicados.find((u) => u.id === 3567)!;
     expect(piramide.volumen).toBe(1800);
     expect(piramide.casilla).not.toBeNull();
     expect(piramide.casilla!.col).toBe(3);
     const c = matriz.esqueleto.rows[piramide.casilla!.fila - 1]!.cells[2]!;
-    expect(`${c.reps}x${c.piece}`).toBe("6x300");
+    expect(c.segunda).toBeDefined();
+    expect(notacionDeCasilla(c, "Z4", "m")).toBe("3x400Z4 + 3x200Z4");
+    // Y la fila que la contiene está declarada COMPUESTA, no uniforme.
+    expect(matriz.esqueleto.rows[piramide.casilla!.fila - 1]!.rasgos.reparto).toBe("compuesta");
 
-    // Su serie simple sigue en la base, y su entreno de dos tamaños no cabe en
-    // ninguna: tres peldaños, tres respuestas distintas. Si la localización se
-    // volviera permisiva, esto caería.
+    // Su serie simple sigue en la base y en una casilla UNIFORME: los dos
+    // repartos conviven y cada uno va donde le toca.
     expect(matriz.peldanosUbicados.find((u) => u.id === 3575)!.casilla).toEqual({ fila: 3, col: 1 });
-    const dosTamanos = matriz.peldanosUbicados.find((u) => u.id === 3578)!;
-    expect(dosTamanos.casilla).toBeNull();
-    expect(dosTamanos.codigo).toBe("volumen_fuera");
-    expect(matriz.contencion.conCasilla).toBe(2);
+    expect(matriz.esqueleto.rows[2]!.cells[0]!.segunda).toBeUndefined();
+    // Su `9x100 + 18x50` también entra ahora —tenía `volumen_fuera` porque su
+    // fila compuesta no existía—, así que los TRES están en la rejilla.
+    expect(matriz.peldanosUbicados.find((u) => u.id === 3578)!.casilla).toEqual({ fila: 1, col: 3 });
+    expect(matriz.contencion.conCasilla).toBe(3);
   });
 
   it("`medirPeldanos` mide el VOLUMEN, que es lo que `anclasDeContinuidad` tira", () => {
@@ -354,11 +382,18 @@ describe("construirMatrizCelda — la celda de natación·Z4 con sus tres entren
 });
 
 describe("construirMatrizCelda — la comprobación que nadie hacía", () => {
-  it("dice cuándo la rejilla NO contiene el entreno del que nació", () => {
-    // `9x100 + 18x50` son 27 trozos → continuidad 0,042, muy por debajo de la
-    // fila más fraccionada de la rejilla (1/12 ≈ 0,083). Medido a mano el
-    // 2026-08-14: la matriz generada para este entreno no lo contenía. Ahora se
-    // dice en vez de pasar desapercibido.
+  it("su `9x100 + 18x50` ya SÍ está en la rejilla, y con su forma exacta", () => {
+    // ── LA HISTORIA DE ESTE TEST, que es la del eje entero ────────────────
+    // 2026-08-14: `9x100 + 18x50` son 27 trozos → continuidad 0,042, por debajo
+    //   de la fila más fraccionada de la rejilla por defecto (1/12 ≈ 0,083). La
+    //   matriz no lo contenía y este test compro baba que al menos SE DECÍA.
+    // 2026-08-16: el eje se ancló en sus peldaños y la fila 0,042 apareció…
+    //   pero se llenaba con la forma UNIFORME más cercana, no con la suya.
+    // 2026-08-19: el REPARTO entra en la fila, la fila 0,042 es COMPUESTA y
+    //   `mejorCompuesta` reconstruye su forma literal.
+    // El aviso sigue existiendo —lo ejercita `ubicarSemilla` con una rejilla
+    // escrita a mano más abajo—; lo que ya no hay es un entreno suyo fuera de
+    // su propio mapa.
     const m = construirMatrizCelda({
         disciplina: "natacion",
         zona: "Z4",
@@ -369,8 +404,11 @@ describe("construirMatrizCelda — la comprobación que nadie hacía", () => {
     expect(m.medible).toBe(true);
     if (!m.medible) return;
     expect(m.semilla.continuidad).toBeLessThan(0.05);
-    expect(m.semillaEnLaMatriz).toBeNull();
-    expect(m.avisos.some((a) => a.includes("no lo contiene"))).toBe(true);
+    expect(m.semillaEnLaMatriz).not.toBeNull();
+    const { fila, col } = m.semillaEnLaMatriz!;
+    const casilla = m.esqueleto.rows[fila - 1]!.cells[col - 1]!;
+    expect(notacionDeCasilla(casilla, "Z4", "m")).toBe("9x100Z4 + 18x50Z4");
+    expect(m.avisos.some((a) => a.includes("no lo contiene"))).toBe(false);
   });
 
   it("y cuándo SÍ lo contiene — la condición puede ser falsa", () => {
@@ -539,12 +577,20 @@ describe("carrera·Z3·N5 (block 5) — los DIEZ peldaños tienen fila", () => {
     expect(matriz.contencion.medibles).toBe(10);
     expect(matriz.contencion.conFila).toBe(10);
     expect(matriz.contencion.sinFila).toEqual([]);
-    // Y cada uno se puede UBICAR en la columna base, que es donde está su volumen.
-    for (const p of CELDA_CARRERA_Z3) {
-      const st = estructuraDePeldano(p, "carrera")!;
-      const m = measureHardness(st, { targetZone: "Z3" });
-      expect(ubicarSemilla(matriz.esqueleto, m.shapeContinuity)).not.toBeNull();
+    // Y cada uno se puede UBICAR en la columna base, que es donde está su
+    // volumen. Se le pasan los rasgos MEDIDOS —no unos escritos a mano— porque
+    // desde el 2026-08-19 la fila es densidad: pasar `reparto: "uniforme"` a un
+    // peldaño que mezcla dos tamaños sería preguntar por otro entreno.
+    for (const m of medirPeldanos(CELDA_CARRERA_Z3, "carrera", "Z3")) {
+      expect(ubicarSemilla(matriz.esqueleto, m.rasgos)).not.toBeNull();
     }
+    // SEIS de sus diez mezclan dos tamaños (`18x700 +400`, `8x1500 +1000`…):
+    // si el reparto no estuviera en el eje, este bucle pasaría con una rejilla
+    // que los representa a todos con series planas.
+    expect(
+      medirPeldanos(CELDA_CARRERA_Z3, "carrera", "Z3").filter((m) => m.rasgos.reparto === "compuesta")
+        .length,
+    ).toBe(6);
   });
 
   it("`semillaEnLaMatriz` deja de ser null para el 26x500", () => {
@@ -575,7 +621,12 @@ describe("carrera·Z3·N5 (block 5) — los DIEZ peldaños tienen fila", () => {
     for (const c of matriz.casillasFueraDeVocabulario) {
       const casilla = matriz.esqueleto.rows[c.fila - 1]!.cells[c.col - 1];
       expect(casilla).not.toBeNull();
-      expect(matriz.vocabulario).not.toContain(casilla!.piece);
+      // LAS DOS piezas, no solo la primera. Con el reparto en el eje hay
+      // casillas compuestas cuya pieza larga SÍ es suya y la corta no
+      // (`1x8000 + 1x7700`): mirar solo `piece` daba por suya una casilla que
+      // trae una distancia que él no escribe.
+      const piezas = casilla!.segunda ? [casilla!.piece, casilla!.segunda.piece] : [casilla!.piece];
+      expect(piezas.some((x) => !matriz.vocabulario.includes(x))).toBe(true);
     }
   });
 
@@ -828,7 +879,7 @@ describe("casillasFueraDelVocabulario — se marca, NO se rechaza", () => {
       volumes: [1000],
       rows: [
         {
-          targetContinuity: 0.25,
+          targetContinuity: 0.25, rasgos: rasgosDeFila(0.25),
           cells: [{ reps: 4, piece: 250, volume: 1000, continuity: 0.25, volumeDeviation: 0 }],
         },
       ],
@@ -842,7 +893,7 @@ describe("casillasFueraDelVocabulario — se marca, NO se rechaza", () => {
       volumes: [1000],
       rows: [
         {
-          targetContinuity: 0.25,
+          targetContinuity: 0.25, rasgos: rasgosDeFila(0.25),
           cells: [{ reps: 4, piece: 250, volume: 1000, continuity: 0.25, volumeDeviation: 0 }],
         },
       ],
@@ -1180,14 +1231,14 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
       volumes: [750, 850, 925],
       rows: [
         {
-          targetContinuity: 0.125,
+          targetContinuity: 0.125, rasgos: rasgosDeFila(0.125),
           cells: [null, null, { reps: 9, piece: 100, volume: 900, continuity: 1 / 9, volumeDeviation: 0.027 }],
         },
       ],
       avisos: [],
     };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389 },
+      { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, rasgos: rasgosDeFila(0.1389) },
     ]);
     expect(u!.casilla).toBeNull();
     expect(u!.codigo).toBe("otra_forma");
@@ -1199,14 +1250,14 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
       ...esqueleto,
       rows: [
         {
-          targetContinuity: 0.125,
+          targetContinuity: 0.125, rasgos: rasgosDeFila(0.125),
           cells: [null, null, { reps: 7, piece: 86, volume: 602, continuity: 1 / 7, volumeDeviation: 0.01 }],
         },
       ],
     };
     expect(
       ubicarPeldanos(conSuForma, [
-        { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389 },
+        { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, rasgos: rasgosDeFila(0.1389) },
       ])[0]!.casilla,
     ).toEqual({ fila: 1, col: 3 });
   });
@@ -1216,9 +1267,9 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     // `buildCellMatrixSkeleton` tira las filas que se quedan sin ninguna
     // casilla— pero `ubicarPeldanos` acepta cualquier esqueleto, y una rama que
     // no se puede probar es una rama que nadie sabe si funciona.
-    const esqueleto = { volumes: [1400, 1600], rows: [{ targetContinuity: 0.25, cells: [null, null] }], avisos: [] };
+    const esqueleto = { volumes: [1400, 1600], rows: [{ targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [null, null] }], avisos: [] };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 1, texto: "4x350Z4", volumen: 1400, continuidad: 0.25 },
+      { id: 1, texto: "4x350Z4", volumen: 1400, continuidad: 0.25, rasgos: rasgosDeFila(0.25) },
     ]);
     expect(u!.codigo).toBe("fila_vacia");
     expect(u!.motivo).toContain("está vacía");
@@ -1230,14 +1281,14 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     // `VOLUME_TOLERANCE` y no en un número nuevo.
     const esqueleto = {
       volumes: [2880, 3540],
-      rows: [{ targetContinuity: 1, cells: [casilla(1, 2880), casilla(1, 3540)] }],
+      rows: [{ targetContinuity: 1, rasgos: rasgosDeFila(1), cells: [casilla(1, 2880), casilla(1, 3540)] }],
       avisos: [],
     };
     const [dentro, fuera] = ubicarPeldanos(
       esqueleto,
       [
-        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1 },
-        { id: 1300, texto: "50’ PZ4", volumen: 3000, continuidad: 1 },
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, rasgos: rasgosDeFila(1) },
+        { id: 1300, texto: "50’ PZ4", volumen: 3000, continuidad: 1, rasgos: rasgosDeFila(1) },
       ],
       "s",
     );
@@ -1249,14 +1300,14 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
   it("sin disputa cuando cada uno va a su casilla — la condición puede ser falsa", () => {
     const esqueleto = {
       volumes: [2880, 3540],
-      rows: [{ targetContinuity: 1, cells: [casilla(1, 2880), casilla(1, 3540)] }],
+      rows: [{ targetContinuity: 1, rasgos: rasgosDeFila(1), cells: [casilla(1, 2880), casilla(1, 3540)] }],
       avisos: [],
     };
     const ubicados = ubicarPeldanos(
       esqueleto,
       [
-        { id: 1262, texto: "6x8’ PZ4", volumen: 2880, continuidad: 1 },
-        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1 },
+        { id: 1262, texto: "6x8’ PZ4", volumen: 2880, continuidad: 1, rasgos: rasgosDeFila(1) },
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, rasgos: rasgosDeFila(1) },
       ],
       "s",
     );
@@ -1268,18 +1319,18 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
   it("elige la casilla MÁS cercana en volumen cuando hay varias válidas", () => {
     const esqueleto = {
       volumes: [1750, 1800],
-      rows: [{ targetContinuity: 0.25, cells: [casilla(4, 437, 1750), casilla(4, 450, 1800)] }],
+      rows: [{ targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [casilla(4, 437, 1750), casilla(4, 450, 1800)] }],
       avisos: [],
     };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 3567, texto: "su pirámide", volumen: 1800, continuidad: 0.25 },
+      { id: 3567, texto: "su pirámide", volumen: 1800, continuidad: 0.25, rasgos: rasgosDeFila(0.25) },
     ]);
     expect(u!.casilla).toEqual({ fila: 1, col: 2 });
   });
 
   it("una rejilla sin filas no localiza nada, y lo dice sin reventar", () => {
     const [u] = ubicarPeldanos({ volumes: [1400], rows: [], avisos: [] }, [
-      { id: 1, texto: "7x200Z4", volumen: 1400, continuidad: 1 / 7 },
+      { id: 1, texto: "7x200Z4", volumen: 1400, continuidad: 1 / 7, rasgos: rasgosDeFila(1 / 7) },
     ]);
     expect(u!.casilla).toBeNull();
     expect(u!.codigo).toBe("sin_fila");
@@ -1291,10 +1342,10 @@ describe("ubicarSemilla", () => {
   it("null cuando la fila que le toca está vacía en la columna base", () => {
     const esqueleto = {
       volumes: [1000],
-      rows: [{ targetContinuity: 0.25, cells: [null] }],
+      rows: [{ targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [null] }],
       avisos: [],
     };
-    expect(ubicarSemilla(esqueleto, 0.25)).toBeNull();
+    expect(ubicarSemilla(esqueleto, rasgosDeFila(0.25))).toBeNull();
   });
 
   it("1-indexado, como se lee en pantalla", () => {
@@ -1302,12 +1353,12 @@ describe("ubicarSemilla", () => {
     const esqueleto = {
       volumes: [1000],
       rows: [
-        { targetContinuity: 0.125, cells: [casilla] },
-        { targetContinuity: 0.25, cells: [casilla] },
+        { targetContinuity: 0.125, rasgos: rasgosDeFila(0.125), cells: [casilla] },
+        { targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [casilla] },
       ],
       avisos: [],
     };
-    expect(ubicarSemilla(esqueleto, 0.25)).toEqual({ fila: 2, col: 1 });
+    expect(ubicarSemilla(esqueleto, rasgosDeFila(0.25))).toEqual({ fila: 2, col: 1 });
   });
 });
 
@@ -1417,7 +1468,14 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     const m = ok();
     // Su `2x(1x75; 4x25)` de 350 m marca esa fila; a la dosis de partida (300 m)
     // la rejilla no tenía NADA, y ahora tiene una serie de dos tamaños suya.
-    const fila = m.esqueleto.rows.find((r) => sameContinuity(r.targetContinuity, 0.1327))!;
+    // LA FILA SUYA, no la primera que caiga en la banda. Desde el 2026-08-19
+    // hay varias filas dentro de ±15% que se distinguen por reparto o por
+    // descanso, así que `find(sameContinuity)` ya no identifica una fila: la de
+    // este peldaño es COMPUESTA (`2x(1x75; 4x25)`), y la uniforme de al lado
+    // (≈0,125) trae otra cosa.
+    const fila = m.esqueleto.rows.find(
+      (r) => sameContinuity(r.targetContinuity, 0.1327) && r.rasgos.reparto === "compuesta",
+    )!;
     expect(fila).toBeDefined();
     const casilla = fila.cells[0]!;
     expect(casilla).not.toBeNull();
@@ -1455,7 +1513,7 @@ describe("casillasFueraDelVocabulario mira las DOS piezas", () => {
   };
   const esqueleto = {
     volumes: [400],
-    rows: [{ targetContinuity: 0.25, cells: [compuesta] }],
+    rows: [{ targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [compuesta] }],
     avisos: [],
   };
 
@@ -1816,5 +1874,163 @@ describe("el eje de volumen no tiene tope artificial de columnas", () => {
     expect(m.pasos.length).toBeLessThan(13);
     expect(m.pasos.at(-1)!.topeDeNivel).toBe(true);
     expect(m.avisos.some((a) => a.includes("techo de nivel:"))).toBe(true);
+  });
+});
+
+
+/* -------------------------------------------------------------------------- */
+/* LA FILA ES DENSIDAD — su escalera de descanso (revisión del 2026-08-19)      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * SU CELDA REAL de carrera·Z4·desarrollo_activar·N1 (`workout_blocks` 4), y el
+ * caso canónico de la revisión de doctrina del 2026-08-19.
+ *
+ * Los diez peldaños son EL MISMO trabajo —`10x2'Z4`, 1.200 s en zona, diez
+ * trozos— y lo único que cambia es el descanso, de `r=2'` a `r=30"` en pasos de
+ * 10". Con la fila como «tamaño de trozo» los diez caían en UNA casilla, y
+ * `scripts/eval/_colisiones-casilla.ts` los encontraba apilados en diez celdas
+ * distintas del catálogo (N1 a N8 de esta misma familia).
+ *
+ * Su corrección: «sigo sin entender por qué me salen dos peldaños en la misma
+ * celda; con la semántica de ahora eso no tiene sentido» — y la regla que lo
+ * arregla: «Es la opción 1 pero en la columna, o sea hacia abajo, porque es más
+ * concentrado manteniendo volumen».
+ */
+const ESCALERA_DESCANSO: PeldanoDeCelda[] = [
+  `10x2’Z4 r=2’Z1`,
+  `10x2’Z4 r=1’50"Z1`,
+  `10x2’Z4 r=1’40"Z1`,
+  `10x2’Z4 r=1’30"Z1`,
+  `10x2’Z4 r=1’20"Z1`,
+  `10x2’Z4 r=1’10"Z1`,
+  `10x2’Z4 r=1’ Z1`,
+  `10x2’Z4 r=50"Z1`,
+  `10x2’Z4 r=40"Z1`,
+  `10x2’Z4 r=30"Z1`,
+].map((texto, i) => ({ id: 100 + i, texto, structure: null, indice: i + 1 }));
+
+describe("carrera·Z4·activar·N1 — diez descansos, diez filas", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "carrera",
+    zona: "Z4",
+    nivel: 1,
+    semilla: ESCALERA_DESCANSO[0]!,
+    peldanos: ESCALERA_DESCANSO,
+  });
+
+  it("los diez miden LO MISMO salvo el descanso: 1.200 s en diez trozos", () => {
+    const medidos = medirPeldanos(ESCALERA_DESCANSO, "carrera", "Z4");
+    expect(medidos).toHaveLength(10);
+    expect(new Set(medidos.map((m) => m.volumen))).toEqual(new Set([1200]));
+    expect(new Set(medidos.map((m) => m.continuidad.toFixed(6)))).toEqual(
+      new Set([(0.1).toFixed(6)]),
+    );
+    // Y sus descansos relativos son exactamente lo que él escribe: `r=2'` sobre
+    // piezas de 2' es 1,00; `r=30"` es 0,25.
+    expect(medidos[0]!.rasgos.descansoRelativo).toBeCloseTo(1, 6);
+    expect(medidos[9]!.rasgos.descansoRelativo).toBeCloseTo(0.25, 6);
+  });
+
+  it("CADA UNO tiene su propia casilla: cero apilamientos donde había diez", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.contencion.conCasilla).toBe(10);
+    const casillas = matriz.peldanosUbicados.map((u) => `${u.casilla?.fila}:${u.casilla?.col}`);
+    expect(new Set(casillas).size).toBe(10);
+    // La disputa es la métrica del defecto: antes eran diez en una.
+    expect(matriz.peldanosUbicados.every((u) => u.disputaCon.length === 0)).toBe(true);
+  });
+
+  it("y la rejilla escribe el descanso que él escribe, no uno inventado", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const suyas = matriz.peldanosUbicados.map(
+      (u) => matriz.esqueleto.rows[u.casilla!.fila - 1]!.cells[u.casilla!.col - 1]!.descanso,
+    );
+    expect(suyas).toEqual([120, 110, 100, 90, 80, 70, 60, 50, 40, 30]);
+  });
+
+  it("las filas bajan hacia lo más concentrado, que es lo que él pidió", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const suyas = matriz.peldanosUbicados.map((u) => u.casilla!.fila);
+    // El de MÁS descanso está más arriba que el de menos: bajar por la columna
+    // es concentrar. Si el orden se invirtiera, esto caería.
+    expect(suyas[0]!).toBeLessThan(suyas[9]!);
+  });
+
+  it("el eje llega a las 10 que él pide sin rellenar nada: son todas suyas", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    expect(matriz.esqueleto.rows.length).toBeGreaterThanOrEqual(10);
+    expect(matriz.avisos.some((a) => a.startsWith(AVISO_SUELO_FILAS))).toBe(false);
+    // Diez de sus filas están ancladas en peldaños suyos, no en la convención.
+    const ancladas = matriz.esqueleto.rows.filter((r) =>
+      matriz.peldanosUbicados.some((u) => u.casilla?.fila === matriz.esqueleto.rows.indexOf(r) + 1),
+    );
+    expect(ancladas).toHaveLength(10);
+  });
+
+  it("con la vara vieja —solo el tamaño de trozo— los diez serían UNA fila", () => {
+    // El guardarraíl del defecto. `continuityTargetsFromAnchors` es la función
+    // de antes del 2026-08-19 y sigue exportada: con las mismas diez
+    // continuidades devuelve una sola fila.
+    const medidos = medirPeldanos(ESCALERA_DESCANSO, "carrera", "Z4");
+    expect(continuityTargetsFromAnchors(medidos.map((m) => m.continuidad), [])).toHaveLength(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL REPARTO: una casilla plana no puede representar una serie compuesta       */
+/* -------------------------------------------------------------------------- */
+
+describe("ubicarPeldanos — el reparto se compara CASILLA a casilla", () => {
+  /** Una fila con una casilla UNIFORME de continuidad 0,1 (10 trozos de 120). */
+  const conUniforme: CellMatrixSkeleton = {
+    volumes: [1200],
+    rows: [
+      {
+        targetContinuity: 0.1,
+        rasgos: rasgosDeFila(0.1),
+        cells: [{ reps: 10, piece: 120, volume: 1200, continuity: 0.1, volumeDeviation: 0 }],
+      },
+    ],
+    avisos: [],
+  };
+
+  it("un entreno COMPUESTO no se da por representado por una serie plana", () => {
+    // Su `1x300 + 6x150` mide 1.200 s con un trozo efectivo de 131 s
+    // (continuidad 0,109): cae en la banda del `10x120`, y hasta el 2026-08-19
+    // la rejilla lo señalaba como suyo. Un pico de 300 enseñado como diez de 120.
+    const [u] = ubicarPeldanos(conUniforme, [
+      {
+        id: 1,
+        texto: "1x300 + 6x150",
+        volumen: 1200,
+        continuidad: 0.109,
+        rasgos: rasgosDeFila(0.109, { reparto: "compuesta" }),
+      },
+    ]);
+    expect(u!.casilla).toBeNull();
+    expect(u!.codigo).toBe("otra_forma");
+    expect(u!.motivo).toContain("DOS tamaños");
+  });
+
+  it("y la condición puede ser falsa: uno uniforme en esa misma casilla SÍ entra", () => {
+    const [u] = ubicarPeldanos(conUniforme, [
+      { id: 2, texto: "10x2'", volumen: 1200, continuidad: 0.109, rasgos: rasgosDeFila(0.109) },
+    ]);
+    expect(u!.casilla).toEqual({ fila: 1, col: 1 });
+  });
+
+  it("el DESCANSO también separa: la misma forma con otro descanso no es su casilla", () => {
+    const [u] = ubicarPeldanos(conUniforme, [
+      {
+        id: 3,
+        texto: `10x2' r=2'`,
+        volumen: 1200,
+        continuidad: 0.1,
+        rasgos: rasgosDeFila(0.1, { descansoRelativo: 1 }),
+      },
+    ]);
+    expect(u!.casilla).toBeNull();
+    expect(u!.codigo).toBe("sin_fila");
   });
 });

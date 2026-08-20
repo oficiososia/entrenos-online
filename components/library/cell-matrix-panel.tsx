@@ -3,8 +3,33 @@
 /**
  * LA MATRIZ DE UNA CELDA, EN PANTALLA. Se mira Y SE ESCRIBE.
  *
- * Filas hacia el esfuerzo más CONTINUO a volumen fijo; columnas subiendo la
- * DOSIS. Cada casilla —llena o hueca— abre `EditorCasilla`, que guarda con
+ * Filas hacia el esfuerzo más CONCENTRADO a volumen fijo; columnas subiendo la
+ * DOSIS. Bajar por una columna es el mismo volumen más apretado, y eso se
+ * consigue de DOS maneras: trozos más largos o menos descanso (su corrección
+ * del 2026-08-19, «es la opción 1 pero en la columna, o sea hacia abajo, porque
+ * es más concentrado manteniendo volumen»).
+ *
+ * ── LA FILA NO SE ROTULA (él, 2026-08-20) ──────────────────────────────────
+ * *«Quitar la columna de "trozos de", no me sirve y queda falta.»*
+ *
+ * La rejilla tuvo una columna a la izquierda que ponía nombre a cada fila. Al
+ * principio contaba trozos («12 trozos») y él la cortó —*«no quiero que ponga el
+ * número de trozos: ¿cómo lo va a medir en series mixtas de más de una cosa?»*—;
+ * pasó entonces a decir el TAMAÑO del trozo (`≈41 m`) y ha cortado también eso.
+ * Dos intentos, dos rechazos: **una fila no se identifica con una cifra**.
+ *
+ * Lo que la identifica es lo que hay dentro, escrito como lo escribe él. Por eso
+ * el descanso baja a la CASILLA (ver `descansoDeCasilla`): ahí es donde de
+ * verdad distingue, y ahí es exacto —el descanso relativo se conserva a lo largo
+ * de la fila, pero el absoluto sube con el trozo, así que un rótulo de fila solo
+ * podía decir el de la primera columna—.
+ *
+ * Medido sobre el catálogo entero antes de quitarla (472 celdas · 3.884 filas):
+ * sin descanso en la casilla hay **1.840 pares de filas que se pintan idénticas**;
+ * con el descanso dentro quedan **5**, en 5 celdas. La columna no era lo que
+ * sostenía la lectura: el descanso sí.
+ *
+ * Cada casilla —llena o hueca— abre `EditorCasilla`, que guarda con
  * `upsertCatalogCell`: la MISMA acción que usa la hoja, para que no haya una
  * segunda ruta de escritura. El panel no guarda por su cuenta ni premarca.
  *
@@ -27,7 +52,7 @@ import { AlertTriangle, Loader2, Target } from "lucide-react";
 
 import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
-import { AVISO_SIN_DESCANSO_ENTERO, CopiarCasilla } from "@/components/library/copiar-casilla";
+import { CopiarCasilla } from "@/components/library/copiar-casilla";
 import { EditorCasilla, type CasillaParaEditar } from "@/components/library/editor-casilla";
 import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
 import type { HuecoUbicado, MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
@@ -39,6 +64,7 @@ import {
   notacionDeVolumen,
   piezaEfectiva,
   type MatrixCell,
+  type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
 import { cn } from "@/lib/utils";
 
@@ -193,6 +219,8 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
       />
 
       <FueraDeLaRejilla matriz={matriz} />
+
+      <DescansoSinContar matriz={matriz} zona={coordenada.zona} />
 
       <Leyenda matriz={matriz} />
 
@@ -391,13 +419,6 @@ function Rejilla({
 }) {
   const { esqueleto, pasos } = matriz;
   const unidad = matriz.semilla.unidad;
-  /**
-   * La dosis de la PRIMERA columna. Es la vara con la que se nombra el eje de
-   * filas: la de la izquierda, que es la que queda pegada a la etiqueta. No es
-   * necesariamente la columna base — desde que el eje también baja, la dosis de
-   * partida puede tener columnas a su izquierda.
-   */
-  const volumenIzquierda = esqueleto.volumes[0] ?? matriz.semilla.volumen;
   const fueraDeVocabulario = new Set(
     matriz.casillasFueraDeVocabulario.map((c) => `${c.fila}:${c.col}`),
   );
@@ -409,19 +430,14 @@ function Rejilla({
     <div className="overflow-x-auto">
       <table className="w-full min-w-[34rem] border-separate border-spacing-1 text-sm">
         <caption className="sr-only">
-          Rejilla de la celda: las filas parten el volumen, las columnas lo suben.
+          Rejilla de la celda: cada columna es una dosis y hacia abajo el mismo volumen va más
+          concentrado. Cada casilla lleva su serie y su descanso.
         </caption>
         <thead>
           <tr>
-            {/* EL EJE DE FILAS, NOMBRADO ARRIBA Y UNA SOLA VEZ. Con la cabecera
-                puesta, cada fila solo tiene que decir su tamaño (`≈50 m`) y no
-                hace falta explicar nada dentro de la casilla. */}
-            <th
-              scope="col"
-              className="w-20 text-left align-bottom text-xs font-normal text-muted-foreground"
-            >
-              trozos de
-            </th>
+            {/* SIN COLUMNA DE ETIQUETAS (él, 2026-08-20): «quitar la columna de
+                "trozos de", no me sirve y queda falta». Ver el docblock del
+                módulo — la fila la identifica lo que tiene dentro, no un rótulo. */}
             {pasos.map((paso, j) => (
               <th
                 key={j}
@@ -458,18 +474,6 @@ function Rejilla({
         <tbody>
           {esqueleto.rows.map((row, i) => (
             <tr key={i}>
-              {/* EL TAMAÑO DEL TROZO, NO CUÁNTOS. Ver `etiquetaDeFila`. */}
-              <th
-                scope="row"
-                className="text-left align-top text-xs font-medium tabular-nums text-muted-foreground"
-                title={
-                  `Tamaño de trozo en la primera columna (${volumen(volumenIzquierda, unidad)}); ` +
-                  `hacia la derecha sube con la dosis. Continuidad de la fila: ` +
-                  `≈${row.targetContinuity.toFixed(2).replace(".", ",")}`
-                }
-              >
-                {etiquetaDeFila(row, volumenIzquierda, unidad)}
-              </th>
               {row.cells.map((cell, j) => (
                 /* `h-px` NO es un cuadrado de un píxel: es el truco que da al
                    `td` una altura DEFINIDA para que el `h-full` de dentro se
@@ -487,6 +491,7 @@ function Rejilla({
                     metrica={metrica}
                     volumenColumna={esqueleto.volumes[j] ?? 0}
                     continuidadFila={row.targetContinuity}
+                    descansoCompleto={row.rasgos.descansoCompleto}
                     tuyos={suyas.get(`${i + 1}:${j + 1}`) ?? []}
                     fueraDeVocabulario={fueraDeVocabulario.has(`${i + 1}:${j + 1}`)}
                     hueco={huecos.get(`${i + 1}:${j + 1}`) ?? null}
@@ -503,59 +508,55 @@ function Rejilla({
 }
 
 /**
- * Cómo se llama una fila: por el TAMAÑO de sus trozos (`≈50 m`, `≈1'30"`), o
- * `seguido` cuando no parte nada.
+ * EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN: `"r=30\""`, `"r≥33 m"` — o `null`
+ * cuando la rejilla no tiene nada que escribir ahí.
  *
- * ── Por qué ya no cuenta trozos (su corrección del 2026-08-18) ──────────────
- * «no quiero que ponga el número de trozos: ¿cómo lo va a medir en series mixtas
- * de más de una cosa?». Tenía dos razones, y la segunda ni siquiera hacía falta
- * que hubiera compuestas:
+ * ── SE PINTA PORQUE ÉL LO PIDIÓ (2026-08-20) ────────────────────────────────
+ * *«En estas celdas no se ve el descanso. Esto es súper importante, ponerlo.
+ * Revisa por qué no está, como sí está en la escalera.»*
  *
- *   1. En una serie mixta el recuento no significa nada. `5x50 + 2x25` son siete
- *      trozos literales y 6,55 EFECTIVOS, y la fila donde cae es la de 6,55.
- *   2. **El recuento tampoco era constante a lo largo de la fila**, que era
- *      justo lo que la etiqueta prometía («las repeticiones se mantienen»).
- *      Medido en su Z7·N2: la fila ≈0,083 son `12x25 · 14x25 · 15x25 · 16x25 ·
- *      18x25` y la etiqueta decía «12 trozos» — falsa en cuatro de cinco
- *      columnas. Lo que se conserva ahí es la PIEZA: 25 m en las cinco.
+ * Y tenía razón en la comparación: la escalera de arriba pinta su texto crudo
+ * (`22x400Z3 r=15"Z1`) y la rejilla escribía `22x400Z3` a secas.
  *
- * ── De dónde sale el número, y por qué de ahí ───────────────────────────────
- * De la casilla de la PRIMERA COLUMNA, que es la que el entrenador tiene justo
- * al lado al leer la etiqueta: `piezaEfectiva` = volumen × continuidad. Con
- * `6x50` da 50 clavados; con `4x50 + 4x25`, 41,7.
+ * ── QUÉ DECISIÓN REVOCA, Y POR QUÉ ERA RAZONABLE ────────────────────────────
+ * El razonamiento viejo se conserva porque explica de dónde venía y sigue
+ * describiendo bien el mundo en el que se tomó: `MatrixCell` era «la FORMA, sin
+ * el descanso (que es doctrina)» —el esqueleto no tenía el dato— y de ahí salió
+ * la frase que aún vive en `copiar-casilla.tsx`: *«la rejilla no escribe la
+ * recuperación: el descanso lo pones tú en el destino»*. No era pereza: es que
+ * el número NO EXISTÍA en la casilla.
  *
- * Medirlas TODAS en la misma columna es lo que hace que el eje no se pueda
- * repetir ni desordenar: dentro de una columna el volumen es fijo, así que la
- * pieza efectiva es proporcional a la continuidad de cada casilla, y las
- * continuidades de dos filas distintas nunca coinciden (si coincidieran serían
- * la misma casilla). Tomarlo de «la primera casilla no nula» de cada fila
- * mezclaba columnas y podía sacar dos filas con la misma etiqueta o al revés.
+ * Existe desde el 2026-08-19: la fila pasó a ser densidad y `MatrixCell` ganó el
+ * campo `descanso`, que sale de `RasgosDeFila.descansoRelativo × piezaEfectiva`.
+ * Con el dato en la mano, callarlo pasa a ser una omisión, y él la ha cortado.
  *
- * Cuando esa columna está vacía en esa fila se usa el NOMINAL de la fila
- * (`continuidad objetivo × volumen de la primera columna`), que es la misma
- * magnitud sin realizar. Mejor eso que dejar la fila sin nombre.
+ * ── EL NÚMERO ES DE LA CASILLA, NO DE LA FILA ───────────────────────────────
+ * Y por eso vive aquí. Lo que se conserva a lo largo de una fila es el descanso
+ * RELATIVO —eso es lo que la hace una fila—; el ABSOLUTO sube con el trozo, así
+ * que en la fila de su bici·Z4·N10 son `r=1'`, `r=1'` y `r=2'` según la columna.
+ * Un rótulo de fila solo podía decir el de la primera y mentir en las demás.
  *
- * Redondeado a la unidad entera, NO al grano de la piscina: con un grano de 25 m
- * dos filas contiguas de su Z7·N2 (≈42 m y ≈50 m) colapsarían las dos en «50 m»
- * y el eje enseñaría la misma etiqueta dos veces. Un `≈42 m` dice algo
- * verdadero —esta fila es más fina que la de los 50 limpios—; un «50 m»
- * repetido, no.
+ * ── LO QUE NO SE SABE, SE DICE; NO SE ESTIMA ────────────────────────────────
+ * `descansoCompleto: false` significa que parte de la recuperación NO se ha
+ * podido contar: la salida `c/` de natación es un tiempo de CICLO y el descanso
+ * que esconde solo se despeja con el ritmo de la zona, que la rejilla no tiene.
+ * Lo contado nunca sobra —`hardness.ts` lo dice literal, «deja la recuperación
+ * infravalorada»—, así que es un SUELO y se escribe como tal (`r≥`), nunca con
+ * un `r=` que lo haría pasar por el dato entero. Y donde no hay ni suelo no se
+ * escribe un cero: se calla la casilla y se dice UNA vez debajo de la tabla
+ * (ver `DescansoSinContar`). Medido: sin esa contención serían **4.103 casillas
+ * repitiendo «sin medir»** contra 2.520 filas que sí tienen algo que decir —el
+ * muro que él ya cortó dos veces.
  */
-export function etiquetaDeFila(
-  row: {
-    targetContinuity: number;
-    cells: ReadonlyArray<Pick<MatrixCell, "volume" | "continuity"> | null>;
-  },
-  volumenIzquierda: number,
+export function descansoDeCasilla(
+  cell: Pick<MatrixCell, "descanso">,
+  /** ¿El descanso de la fila de esta casilla está contado entero? */
+  descansoCompleto: boolean,
   unidad: "m" | "s",
-): string {
-  const primera = row.cells[0];
-  const trozo = primera ? piezaEfectiva(primera) : row.targetContinuity * volumenIzquierda;
-  if (!(trozo > 0)) return "—";
-  // El volumen entero de una tirada. «≈300 m» ahí repetiría la cabecera de la
-  // columna y perdería lo único que importa de esa fila.
-  if (trozo >= volumenIzquierda - 1e-9) return "seguido";
-  return `≈${notacionDeVolumen(Math.round(trozo), unidad)}`;
+): string | null {
+  const d = cell.descanso ?? 0;
+  if (!(d > 0)) return null;
+  return `${descansoCompleto ? "r=" : "r≥"}${notacionDeVolumen(d, unidad)}`;
 }
 
 /**
@@ -578,6 +579,7 @@ function Casilla({
   metrica,
   volumenColumna,
   continuidadFila,
+  descansoCompleto,
   tuyos,
   fueraDeVocabulario,
   hueco,
@@ -592,6 +594,8 @@ function Casilla({
   metrica?: MetricaDeZona;
   volumenColumna: number;
   continuidadFila: number;
+  /** ¿El descanso de la fila de esta casilla está contado entero? Ver `descansoDeCasilla`. */
+  descansoCompleto: boolean;
   /** Entrenos de esta celda que ya ocupan esta casilla. Vacío = solo propuesta. */
   tuyos: PeldanoEnLaMatriz[];
   /** Su repetición no está entre las que él escribe en esta celda. */
@@ -648,13 +652,44 @@ function Casilla({
     );
   }
 
-  const desvio = cell.volumeDeviation;
-  const exacto = desvio <= 1e-9;
   const guardado = tuyos.length > 0;
+  /* ── LA CASILLA SUYA SE ESCRIBE CON SUS PALABRAS (él, 2026-08-20) ─────────
+     Hasta hoy la rejilla reescribía todos sus entrenos en la notación del motor.
+     Medido sobre la base ese día: de sus ~3.000 peldaños con casilla, la rejilla
+     no pintaba NI UNO con su texto — su `22x400Z3 r=15"Z1 +200Z3` salía como
+     `22x400Z3 + 1x200Z3`, y su `6x8' PZ4, subiendo puerto` como `6x8'Z4`. Su
+     texto solo asomaba en el `title` de un enlace, al posar el ratón.
+
+     Y ahí se perdía justo lo que él acababa de reclamar: **su notación ya lleva
+     la recuperación dentro**. Enseñarla no es una preferencia estética: es la
+     vía natural de que el descanso se vea, sin un campo aparte que reconstruya
+     lo que él ya escribió.
+
+     TRES CASOS Y NO SE MEZCLAN:
+       · casilla con UN peldaño suyo → su texto, tal cual, entero;
+       · casilla con VARIOS           → los textos, uno por línea (quedan 245 así)
+         — y la frase de debajo deja de decir «esta tabla no los distingue»,
+         porque con sus textos delante SÍ se distinguen: lo que no los separa es
+         la REJILLA;
+       · casilla PROPUESTA            → nuestra reconstrucción, y se ve que lo es:
+         va en trazo tenue, sin fondo y sin la palabra «guardado». */
+  const suyas = tuyos.map((t) => t.texto.trim()).filter((t) => t.length > 0);
+  const escribeLoSuyo = suyas.length > 0 && suyas.length === tuyos.length;
+  /* EL VOLUMEN TAMBIÉN ES SUYO cuando el texto lo es. Medido: **38 peldaños del
+     catálogo miden distinto que la forma que la rejilla propone en su casilla**
+     (su `3x(150Z6 r=100Z1 + 3x75Z6 C/1'30)R=200Z1` son 1.125 m y la propuesta
+     1.100). Pintar su texto con el volumen de la propuesta sería servir otra vez
+     un dato que no es el del entreno que se está enseñando. Los apilados con
+     volúmenes distintos son 5 casillas en todo el catálogo, y ahí se dicen los
+     dos: no se elige uno. */
+  const volumenes = escribeLoSuyo ? [...new Set(tuyos.map((t) => t.volumen))] : [cell.volume];
+  const exacto = volumenes.every((v) => Math.abs(v - volumenColumna) <= 1e-9);
   // `4x50Z7` o `4x50Z7 + 4x25Z7`. La escribe `cell-matrix.ts` para que el texto
   // que se pinta sea EXACTAMENTE el que se prellena en el editor y el que citan
   // los avisos. Ver `notacionDeCasilla`.
   const notacion = notacionDeCasilla(cell, zona, unidad);
+  // `r=15"` / `r≥33 m`, o nada. Ver `descansoDeCasilla`.
+  const descanso = descansoDeCasilla(cell, descansoCompleto, unidad);
 
   return (
     <div
@@ -677,15 +712,62 @@ function Casilla({
         guardado ? "border-foreground/30 bg-muted/50" : "border-border/60 bg-background",
       )}
     >
-      <button type="button" onClick={() => onEditar(notacion)} className={CASILLA_PINCHABLE}>
-        {/* Su notación: `8x200Z4` en metros, `16x1'PZ4` en tiempo. Ver `dosis`. */}
-        <code className="block font-mono text-xs font-medium leading-snug text-foreground underline-offset-2 group-hover:underline">
-          {notacion}
-        </code>
-        {/* EL VOLUMEN DE LA CASILLA, a secas. La aritmética que llevaba detrás
-            (`+1,7% de 1380 m`) justificaba la banda de ±3% del motor y no
-            cambiaba nada de lo que él hace; que no cuadre al milímetro se dice
-            con el color, sin gastar una línea. */}
+      {/* SE ABRE CON LO QUE SE VE. Si la casilla enseña su entreno, pinchar tiene
+          que traer SU texto y no nuestra reconstrucción: abrir su
+          `22x400Z3 r=15"Z1 +200Z3` y encontrarse un `22x400Z3 + 1x200Z3` sería
+          ofrecerle cambiar su entreno por el nuestro sin decirlo. Con VARIOS
+          dentro no hay un «lo que se ve» único —son N textos y un solo editor—,
+          así que ahí se mantiene la propuesta, que es lo que significa escribir
+          algo nuevo en esa casilla. */}
+      <button
+        type="button"
+        onClick={() => onEditar(suyas.length === 1 ? suyas[0]! : notacion)}
+        className={CASILLA_PINCHABLE}
+      >
+        {/* LO QUE ESCRIBIÓ ÉL, o —si la casilla es una propuesta— la notación del
+            motor con su descanso. Ver el bloque de arriba y `descansoDeCasilla`.
+
+            EL DESCANSO DE LA PROPUESTA VA FUERA DEL `<code>` a propósito, no por
+            estética. Ese `<code>` es EXACTAMENTE el texto que se prellena en el
+            editor y el que citan los avisos de `matriz-celda.ts` (lo escribe
+            `notacionDeCasilla`, una sola vez para los tres). Meterle dentro el
+            descanso obligaría a que las tres cosas cambiaran a la vez o a tener
+            dos redacciones de la misma notación, que es la divergencia
+            silenciosa que este módulo ya pagó con las dos tolerancias de
+            volumen. Se lee como una línea; se escribe desde una sola fuente. */}
+        {escribeLoSuyo ? (
+          suyas.map((texto, k) => (
+            <code
+              key={k}
+              className="block break-words font-mono text-xs font-medium leading-snug text-foreground underline-offset-2 group-hover:underline"
+            >
+              {texto}
+            </code>
+          ))
+        ) : (
+          <span className="block leading-snug">
+            <code className="font-mono text-xs font-medium text-foreground underline-offset-2 group-hover:underline">
+              {notacion}
+            </code>
+            {descanso ? (
+              /* EL ESPACIO ES UN CARÁCTER DE VERDAD, no un `margin`. Con un
+                 margen la línea se ve igual pero el texto seleccionado sale
+                 `10x2'Z4r=2'` —y eso es lo que copia el navegador y lo que lee un
+                 lector de pantalla—. Con el espacio escrito, lo que se ve, lo que
+                 se copia y lo que se dice en voz alta son la misma frase. */
+              <>
+                {" "}
+                <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                  {descanso}
+                </span>
+              </>
+            ) : null}
+          </span>
+        )}
+        {/* EL VOLUMEN, a secas. La aritmética que llevaba detrás (`+1,7% de
+            1380 m`) justificaba la banda de ±3% del motor y no cambiaba nada de
+            lo que él hace; que no cuadre al milímetro se dice con el color, sin
+            gastar una línea. Es el de SU entreno cuando la casilla es suya. */}
         <span
           className={cn(
             "block text-xs leading-snug tabular-nums",
@@ -693,7 +775,7 @@ function Casilla({
           )}
           title={exacto ? undefined : `La columna pide ${volumen(volumenColumna, unidad)}.`}
         >
-          {volumen(cell.volume, unidad)}
+          {volumenes.map((v) => volumen(v, unidad)).join(" · ")}
         </span>
         {/* YA ESTÁ GUARDADO. Hasta hoy solo la semilla podía decirlo, y solo en
             la columna base: de una escalera de diez, la rejilla marcaba uno. */}
@@ -708,30 +790,40 @@ function Casilla({
             unen entrenos en celdas y esto no es viable, porque si es real no
             puede haber más de un entreno por celda».
 
-            Medido sobre el catálogo: 558 de 2.353 casillas (23,7%) llevan más de
-            un entreno suyo, y 1.435 entrenos están apilados. No es un caso raro.
+            La causa era del MODELO y ya se ha atacado: el 2026-08-19 el descanso
+            entró en el eje de filas y el apilamiento cayó de 558 casillas (23,7%)
+            a 245 (8,2%), y los entrenos apilados de 1.435 a 526 — medido sobre
+            las 472 celdas del catálogo. Su carrera·Z4·N1, que era UNA casilla
+            con diez entrenos dentro, hoy son once filas con su descanso cada una.
 
-            La causa es del MODELO, no del pintado: los dos ejes de la rejilla son
-            volumen y tamaño de trozo, y `MatrixCell` declara que la casilla es
-            «la FORMA, sin el descanso (que es doctrina)». Una familia entera de
-            sus progresiones cambia SOLO el descanso —su carrera·Z4·N1 son diez
-            peldaños de `10x2'Z4` con la recuperación bajando de 2' a 30"—, así
-            que los diez miden lo mismo en los dos ejes y caen en la misma
-            casilla.
+            LO QUE QUEDA es otra cosa y por eso la frase cambia. Las 245 que
+            siguen apiladas lo están porque los TRES rasgos coinciden: mismo
+            volumen, mismo trozo y el mismo descanso — y ahí «el mismo» incluye
+            «ninguno escrito», que es el caso mayoritario. Su celda de puerto
+            (ciclismo·Z4·activar·N10) tiene cinco peldaños —`6x10'`, `4x15'`,
+            `3x20'`, `2x30'`, `60'`— sin una sola recuperación escrita: sin
+            descanso, diez repeticiones seguidas se miden como un único tramo
+            continuo y los cinco caen en la casilla de 60' seguidos.
 
-            Aquí no se arbitra ni se esconde: se dice lo único que es cierto en
-            todos los casos —que estos dos ejes no los separan— y los peldaños
-            siguen enlazados debajo para que él vea cuáles son. Si el descanso
-            debe ser un eje es doctrina suya, y no se decide desde un componente. */}
+            Aquí no se arbitra ni se esconde: se dice lo único cierto en todos los
+            casos —que los tres ejes no los separan— y los peldaños siguen
+            enlazados debajo para que él vea cuáles son. */}
         {tuyos.length > 1 ? (
           <span className="block text-xs leading-snug text-muted-foreground">
-            esta tabla no los distingue: mismo volumen y mismo trozo
+            la rejilla no los separa: mismo volumen, mismo trozo y el mismo descanso
           </span>
         ) : null}
         {/* VARIACIÓN, NO FALLO. Se informa y no se rechaza: es su doctrina. La
             marca va sola — enumerar aquí su vocabulario repetía diez valores en
-            cada casilla y tapaba la rejilla. */}
-        {fueraDeVocabulario ? (
+            cada casilla y tapaba la rejilla.
+
+            Y SOLO EN LAS PROPUESTAS. La marca habla de la repetición que
+            PROPONDRÍA la rejilla; si la casilla enseña su entreno, esa forma no
+            está en pantalla y la marca acusaría a su texto de algo que no dice.
+            Se veía en su celda de puerto: la casilla de `6x8' PZ4, subiendo
+            puerto` salía con «✎ repetición nueva» porque el `1x48'` que la
+            rejilla habría propuesto ahí no está en su vocabulario. */}
+        {fueraDeVocabulario && !escribeLoSuyo ? (
           <span className="block text-xs leading-snug text-muted-foreground">
             ✎ repetición nueva
           </span>
@@ -833,6 +925,44 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
   );
 }
 
+/**
+ * EL DESCANSO QUE NO SE PUEDE CONTAR, DICHO UNA VEZ Y DEBAJO DE LA TABLA.
+ *
+ * `descansoCompleto: false` significa que parte de la recuperación está escrita
+ * en una unidad que no es la del trabajo —la salida `c/` de natación, que es un
+ * tiempo de CICLO; o un `r'=3'` dentro de un entreno en metros— y sin el ritmo
+ * de la zona no se puede sumar. La regla de la casa es que eso SE DICE: sin
+ * comprobar no es «bien», es sin comprobar.
+ *
+ * ── Por qué aquí y no en cada casilla ───────────────────────────────────────
+ * Medido sobre el catálogo (472 celdas · 3.884 filas): **4.103 casillas** dirían
+ * «sin medir» si se escribiera casilla a casilla, contra 2.520 filas que sí
+ * tienen un descanso que enseñar. Sería el muro que él ya cortó dos veces —los
+ * avisos naranjas y la leyenda de colores—, y además diciendo lo mismo en todas:
+ * la cuenta se rompe por CÓMO está escrita la celda entera, no por una casilla.
+ * Así que va una línea, en el tono de la tabla, y las casillas se quedan con lo
+ * que sí saben.
+ */
+function DescansoSinContar({ matriz, zona }: { matriz: MatrizCeldaOk; zona: string }) {
+  const hay = matriz.esqueleto.rows.some((r) => !r.rasgos.descansoCompleto);
+  if (!hay) return null;
+  const unidad = matriz.semilla.unidad;
+  const otraUnidad = unidad === "m" ? "en tiempo (la salida «c/»)" : "en metros";
+  const estaUnidad = unidad === "m" ? "metros" : "tiempo";
+  // El «r≥» solo se nombra si de verdad hay alguno pintado: explicar una marca
+  // que no está en pantalla es justificar el sistema, no ayudar a leerlo.
+  const haySuelo = matriz.esqueleto.rows.some(
+    (r) => !r.rasgos.descansoCompleto && r.cells.some((c) => c !== null && (c.descanso ?? 0) > 0),
+  );
+  return (
+    <p className="text-xs leading-snug text-muted-foreground">
+      {`Aquí el descanso no se puede contar entero: parte está escrita ${otraUnidad} y sin el ritmo de ${zona} no se pasa a ${estaUnidad}.` +
+        (haySuelo ? " Lo que pone «r≥» es un mínimo." : "") +
+        " Donde no pone descanso es que no hay nada contado: la rejilla no lo estima."}
+    </p>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* La leyenda — qué significa cada cosa                                        */
 /* -------------------------------------------------------------------------- */
@@ -846,9 +976,6 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
 function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
   const hayTope = matriz.pasos.some((p) => p.topeDeNivel);
   const hayNueva = matriz.casillasFueraDeVocabulario.length > 0;
-  const haySinDescanso = matriz.esqueleto.rows.some((r) =>
-    r.cells.some((c) => c !== null && c.reps > 1),
-  );
   const hayCompuesta = matriz.esqueleto.rows.some((r) =>
     r.cells.some((c) => c !== null && esCompuesta(c)),
   );
@@ -887,14 +1014,19 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
     });
   }
 
-  if (haySinDescanso) {
-    entradas.push({
-      marca: (
-        <span className="font-medium text-amber-700 dark:text-amber-500">⚠ sin descanso</span>
-      ),
-      texto: AVISO_SIN_DESCANSO_ENTERO,
-    });
-  }
+  /* ── AQUÍ IBA «⚠ sin descanso», Y SE VA CON LA DECISIÓN QUE LO SOSTENÍA ────
+     La entrada glosaba `AVISO_SIN_DESCANSO_ENTERO`: «la rejilla no escribe la
+     recuperación: el descanso lo pones tú en el destino». Eso era verdad
+     mientras la casilla no tuviera el dato, y él lo ha revocado el 2026-08-20:
+     *«en estas celdas no se ve el descanso; esto es súper importante, ponerlo»*.
+     Desde hoy la casilla SÍ lo escribe (ver `descansoDeCasilla`), así que
+     repetir aquí la frase contraria sería contradecir en la leyenda lo que la
+     tabla enseña dos centímetros más arriba.
+
+     El ⚠ sigue saliendo dentro de `CopiarCasilla`, con su propio `title`, y ahí
+     sigue siendo cierto: lo que se COPIA no lleva la recuperación, porque
+     `lib/library/casilla-a-estructura.ts` todavía no lee `MatrixCell.descanso`.
+     Ese es el arreglo de fondo y vive fuera de este fichero. */
 
   return (
     <dl className="grid gap-x-3 gap-y-1 text-xs leading-snug text-muted-foreground sm:grid-cols-[auto_1fr]">

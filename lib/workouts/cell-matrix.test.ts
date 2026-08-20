@@ -31,6 +31,16 @@ import {
   STEP_BAND,
   VOLUME_TOLERANCE,
   sameContinuity,
+  AVISO_SUELO_FILAS,
+  DESCANSO_MATCH,
+  FILAS_MINIMAS,
+  densidadDeFila,
+  descansoRelativoDeMedida,
+  filasDesdeAnclas,
+  mismaBandaDeFila,
+  mismaFila,
+  repartoDeTramos,
+  type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
@@ -1090,5 +1100,301 @@ describe("motivoDeHueco — un hueco sabe explicarse en términos de entreno", (
     // la casilla seguiría vacía.
     const m = motivoDeHueco({ volumen: 500, continuidadFila: 1 / 40, ...Z6_105 });
     expect(m.clase).toBe("pieza-corta");
+  });
+});
+
+
+/* ========================================================================== */
+/* LA FILA COMO DENSIDAD — revisión de doctrina del 2026-08-19                */
+/* ========================================================================== */
+
+/** Rasgos a mano, para no repetir el objeto entero en cada caso. */
+const rasgos = (
+  continuidad: number,
+  descansoRelativo = 0,
+  reparto: "uniforme" | "compuesta" = "uniforme",
+): RasgosDeFila => ({ continuidad, descansoRelativo, descansoCompleto: true, reparto });
+
+describe("descansoRelativoDeMedida — recuperación partida por trabajo", () => {
+  it("su `10x2'Z4 r=2'` vale 1,00 exacto: el descanso es del tamaño de la pieza", () => {
+    // 10 repeticiones de 120 s = 1.200 s de trabajo; el parser emite un `rest`
+    // por repetición, así que la recuperación son 10x120 = 1.200 s.
+    expect(
+      descansoRelativoDeMedida({ recuperacion: 1200, volumen: 1200, continuidad: 0.1 }),
+    ).toBeCloseTo(1, 10);
+  });
+
+  it("y su `10x2'Z4 r=30\"` vale 0,25 — la cuarta parte, como está escrito", () => {
+    expect(
+      descansoRelativoDeMedida({ recuperacion: 300, volumen: 1200, continuidad: 0.1 }),
+    ).toBeCloseTo(0.25, 10);
+  });
+
+  it("dividir entre `trozos − 1` daba 1,111 donde él escribe 1,00 (el defecto que tuvo)", () => {
+    // Guardarraíl del error real: con nueve huecos en vez de diez repeticiones
+    // la casilla enseñaba `r=133\"` para un `r=2'`. Si alguien vuelve a esa
+    // cuenta, este número deja de ser 1.
+    const conHuecos = 1200 / (10 - 1) / 120;
+    expect(conHuecos).toBeCloseTo(1.111, 3);
+    expect(descansoRelativoDeMedida({ recuperacion: 1200, volumen: 1200, continuidad: 0.1 })).not.toBeCloseTo(
+      conHuecos,
+      3,
+    );
+  });
+
+  it("un tramo ÚNICO no tiene descanso ENTRE repeticiones: 0, no lo que haya escrito", () => {
+    expect(descansoRelativoDeMedida({ recuperacion: 600, volumen: 1200, continuidad: 1 })).toBe(0);
+  });
+
+  it("sin trabajo no hay cociente que devolver", () => {
+    expect(descansoRelativoDeMedida({ recuperacion: 300, volumen: 0, continuidad: 0.1 })).toBe(0);
+    expect(descansoRelativoDeMedida({ recuperacion: 300, volumen: 1200, continuidad: 0 })).toBe(0);
+  });
+});
+
+describe("repartoDeTramos", () => {
+  it("trozos iguales = uniforme; en cuanto hay dos tamaños, compuesta", () => {
+    expect(repartoDeTramos([50, 50, 50])).toBe("uniforme");
+    expect(repartoDeTramos([100, 25, 25, 25, 25, 25, 25])).toBe("compuesta");
+  });
+
+  it("un solo trozo es uniforme, y ninguno también", () => {
+    expect(repartoDeTramos([1200])).toBe("uniforme");
+    expect(repartoDeTramos([])).toBe("uniforme");
+  });
+});
+
+describe("densidadDeFila — las DOS expresiones suben la concentración", () => {
+  it("trozos más largos con el mismo descanso = más concentrado", () => {
+    expect(densidadDeFila(rasgos(0.2, 0.5))).toBeGreaterThan(densidadDeFila(rasgos(0.1, 0.5)));
+  });
+
+  it("menos descanso con la misma forma = más concentrado", () => {
+    expect(densidadDeFila(rasgos(0.1, 0.25))).toBeGreaterThan(densidadDeFila(rasgos(0.1, 1)));
+  });
+
+  it("un tramo continuo sin descanso es la concentración máxima: 1", () => {
+    expect(densidadDeFila(rasgos(1, 0))).toBe(1);
+  });
+
+  it("es exactamente continuidad × densidad, la misma que mide `measureHardness`", () => {
+    // densidad = V/(V+R) = 1/(1+R/V), y `descansoRelativo` ES R/V.
+    const V = 1200;
+    const R = 600;
+    const densidad = V / (V + R);
+    expect(densidadDeFila(rasgos(0.1, R / V))).toBeCloseTo(0.1 * densidad, 12);
+  });
+
+  it("un descanso negativo no puede inflar la concentración por encima de la forma", () => {
+    expect(densidadDeFila(rasgos(0.1, -5))).toBe(0.1);
+  });
+});
+
+describe("mismaFila — tres rasgos, tres varas", () => {
+  it("su escalón de descanso (0,083) separa dos filas; la mitad de él, no", () => {
+    // El salto con el que él escribe sus escaleras: 10\" sobre piezas de 2'.
+    expect(mismaFila(rasgos(0.1, 1.0), rasgos(0.1, 1.0 - 0.0833))).toBe(false);
+    // Y la condición puede ser falsa: por debajo del umbral son la misma fila.
+    expect(mismaFila(rasgos(0.1, 1.0), rasgos(0.1, 1.0 - 0.04))).toBe(true);
+  });
+
+  it("el umbral del descanso es ABSOLUTO: la vara del ±15% relativo no vale aquí", () => {
+    // 1,00 y 0,92 distan un 8,3% relativo — dentro del ±15% de la continuidad —
+    // y sin embargo son dos peldaños distintos de su escalera.
+    expect(sameContinuity(1.0, 1.0 - 0.0833)).toBe(true);
+    expect(mismaFila(rasgos(0.1, 1.0), rasgos(0.1, 1.0 - 0.0833))).toBe(false);
+  });
+
+  it("el REPARTO separa aunque la forma y el descanso coincidan", () => {
+    expect(mismaFila(rasgos(0.11, 0), rasgos(0.11, 0, "compuesta"))).toBe(false);
+    // `mismaBandaDeFila` es la misma comparación SIN el reparto: la fila dice
+    // qué se busca primero, la casilla dice lo que es.
+    expect(mismaBandaDeFila(rasgos(0.11, 0), rasgos(0.11, 0, "compuesta"))).toBe(true);
+  });
+
+  it("con los tres rasgos iguales, son la misma fila", () => {
+    expect(mismaFila(rasgos(0.1, 0.5), rasgos(0.105, 0.52))).toBe(true);
+  });
+
+  it("DESCANSO_MATCH queda por debajo del salto con el que él escribe", () => {
+    expect(DESCANSO_MATCH).toBe(0.05);
+    expect(DESCANSO_MATCH).toBeLessThan(0.0833);
+  });
+});
+
+describe("filasDesdeAnclas — sus peldaños son las filas", () => {
+  /** Su escalera de carrera·Z4·activar·N1: diez `10x2'Z4`, de r=2' a r=30\". */
+  const ESCALERA = Array.from({ length: 10 }, (_, i) => rasgos(0.1, 1 - i * 0.0833));
+
+  it("diez `10x2'` con diez descansos son DIEZ filas, no una", () => {
+    const filas = filasDesdeAnclas(ESCALERA, []);
+    expect(filas).toHaveLength(10);
+    expect(filas.every((f) => f.origen === "ancla")).toBe(true);
+  });
+
+  it("con la vara vieja —solo la continuidad— serían UNA: el guardarraíl", () => {
+    expect(continuityTargetsFromAnchors(ESCALERA.map((r) => r.continuidad), [])).toHaveLength(1);
+  });
+
+  it("se ordenan de menos a más concentrado, que es como se baja por la columna", () => {
+    const filas = filasDesdeAnclas(ESCALERA, []);
+    const orden = filas.map((f) => densidadDeFila(f.rasgos));
+    expect([...orden].sort((a, b) => a - b)).toEqual(orden);
+    // El primero es el de MÁS descanso y el último el de menos.
+    expect(filas[0]!.rasgos.descansoRelativo).toBeCloseTo(1, 6);
+    expect(filas[9]!.rasgos.descansoRelativo).toBeCloseTo(1 - 9 * 0.0833, 6);
+  });
+
+  it("una compuesta suya tiene fila PROPIA aunque su trozo efectivo coincida", () => {
+    const filas = filasDesdeAnclas([rasgos(0.1, 0), rasgos(0.11, 0, "compuesta")], []);
+    expect(filas).toHaveLength(2);
+    expect(filas.map((f) => f.rasgos.reparto).sort()).toEqual(["compuesta", "uniforme"]);
+  });
+
+  it("el relleno hereda el descanso que él escribe aquí, no un cero inventado", () => {
+    const filas = filasDesdeAnclas([rasgos(0.1, 0.8), rasgos(0.1, 0.6), rasgos(0.1, 0.4)]);
+    const relleno = filas.filter((f) => f.origen === "relleno");
+    expect(relleno.length).toBeGreaterThan(0);
+    // La MEDIANA de sus tres: 0,6.
+    expect(relleno.every((f) => Math.abs(f.rasgos.descansoRelativo - 0.6) < 1e-9)).toBe(true);
+    // Y siempre uniforme: una compuesta de relleno sería inventarse que él
+    // mezcla dos tamaños a esa continuidad.
+    expect(relleno.every((f) => f.rasgos.reparto === "uniforme")).toBe(true);
+  });
+
+  it("si el descanso de un ancla está incompleto, el del relleno tampoco se declara completo", () => {
+    const filas = filasDesdeAnclas([
+      { continuidad: 0.1, descansoRelativo: 0, descansoCompleto: false, reparto: "uniforme" },
+    ]);
+    expect(filas.filter((f) => f.origen === "relleno").every((f) => !f.rasgos.descansoCompleto)).toBe(
+      true,
+    );
+  });
+
+  it("sin anclas es la rejilla por defecto, entera y sin descanso", () => {
+    const filas = filasDesdeAnclas([]);
+    expect(filas).toHaveLength(DEFAULT_CONTINUITY_TARGETS.length);
+    expect(filas.every((f) => f.origen === "relleno" && f.rasgos.descansoRelativo === 0)).toBe(true);
+  });
+});
+
+describe("buildCellMatrixSkeleton con los tres rasgos", () => {
+  /** Tres filas con la MISMA forma y tres descansos: su escalera. */
+  const TRES_DESCANSOS: RasgosDeFila[] = [rasgos(0.1, 1), rasgos(0.1, 0.5), rasgos(0.1, 0.25)];
+
+  it("las filas que solo cambian el descanso llevan la MISMA forma", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      filas: TRES_DESCANSOS,
+    });
+    expect(sk.rows).toHaveLength(3);
+    for (const row of sk.rows) {
+      expect(`${row.cells[0]!.reps}x${row.cells[0]!.piece}`).toBe("10x120");
+    }
+    // Sin esta agrupación, `assignShapesToTargets` daría el `10x120` a la
+    // primera fila y declararía vacías las otras dos.
+    expect(sk.rows.every((r) => r.cells[0] !== null)).toBe(true);
+  });
+
+  it("y cada una lleva SU descanso: descansoRelativo × pieza efectiva", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      filas: TRES_DESCANSOS,
+    });
+    expect(sk.rows.map((r) => r.cells[0]!.descanso)).toEqual([120, 60, 30]);
+  });
+
+  it("una fila sin descanso no inventa uno: la casilla se queda sin el campo", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      filas: [rasgos(0.1, 0)],
+    });
+    expect(sk.rows[0]!.cells[0]!.descanso).toBeUndefined();
+  });
+
+  it("cada fila declara sus rasgos, y `targetContinuity` es el mismo número", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      filas: TRES_DESCANSOS,
+    });
+    for (const row of sk.rows) {
+      expect(row.rasgos.continuidad).toBe(row.targetContinuity);
+    }
+  });
+
+  it("una fila COMPUESTA se llena con una serie de dos tamaños, no con una plana", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1000],
+      quantum: 25,
+      minPiece: 25,
+      maxPiece: 200,
+      compuestas: true,
+      vocabulario: [25, 50, 100],
+      filas: [rasgos(0.11, 0, "compuesta")],
+    });
+    expect(sk.rows).toHaveLength(1);
+    expect(esCompuesta(sk.rows[0]!.cells[0]!)).toBe(true);
+  });
+
+  it("sin `filas`, el eje viejo sigue funcionando igual: uniforme y sin descanso", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      continuityTargets: [0.1, 0.2],
+    });
+    expect(sk.rows.every((r) => r.rasgos.reparto === "uniforme")).toBe(true);
+    expect(sk.rows.every((r) => r.rasgos.descansoRelativo === 0)).toBe(true);
+    expect(sk.rows.every((r) => r.cells.every((c) => c === null || c.descanso === undefined))).toBe(
+      true,
+    );
+  });
+});
+
+describe("el suelo de 10 filas (2026-08-19)", () => {
+  it("son las mismas 10 de su convención de niveles, no una constante aparte", () => {
+    expect(FILAS_MINIMAS).toBe(NIVELES);
+    expect(FILAS_MINIMAS).toBe(10);
+  });
+
+  it("cuando la celda no llega, se dice cuántas faltan — no se rellena", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 600,
+      filas: [rasgos(0.1, 1), rasgos(0.2, 1)],
+    });
+    expect(sk.rows.length).toBeLessThan(FILAS_MINIMAS);
+    const aviso = sk.avisos.find((a) => a.startsWith(AVISO_SUELO_FILAS));
+    expect(aviso).toBeDefined();
+    expect(aviso!).toContain(`faltan ${FILAS_MINIMAS - sk.rows.length}`);
+    // Y NO se han fabricado filas para llegar: hay exactamente las que caben.
+    expect(sk.rows).toHaveLength(2);
+  });
+
+  it("y no salta cuando la celda llega al suelo — la condición puede ser falsa", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [1200],
+      quantum: 60,
+      minPiece: 60,
+      maxPiece: 1200,
+      filas: Array.from({ length: 10 }, (_, i) => rasgos(0.1, 1 - i * 0.0833)),
+    });
+    expect(sk.rows).toHaveLength(10);
+    expect(sk.avisos.some((a) => a.startsWith(AVISO_SUELO_FILAS))).toBe(false);
   });
 });

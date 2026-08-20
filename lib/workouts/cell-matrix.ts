@@ -53,6 +53,80 @@
  * lo serán — esto es por convención que lo hizo el entrenador" (él). Aquí no se
  * pide un número: se enumeran las formas que de verdad caben y salen las que
  * salgan. Pedir un número fijo es lo que hizo al modelo duplicar un peldaño.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * REVISIÓN DE DOCTRINA — 2026-08-19: LA FILA YA NO ES UN TAMAÑO DE TROZO
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * Lo de arriba se conserva porque explica de dónde viene el diseño y sigue
+ * siendo verdad de la parte que sigue en pie. Lo que cambia es esto:
+ *
+ * ── QUÉ DECÍA ANTES (2026-08-14) ────────────────────────────────────────────
+ *   1. «10 filas pero pueden ser menos, habitualmente lo serán»: las 10 eran un
+ *      TECHO aspiracional y la geometría dictaba cuántas salían de verdad.
+ *   2. La coordenada de fila era el TAMAÑO DE TROZO (`shapeContinuity`): qué
+ *      fracción del volumen va de una tirada. El descanso quedaba fuera del eje
+ *      a propósito («la forma es aritmética; el descanso es doctrina»).
+ *
+ * ── QUÉ DICE AHORA (él, 2026-08-19) ─────────────────────────────────────────
+ *   1. «esto tendría que tener 10 filas para todos los volúmenes, MÍNIMO,
+ *      porque no aparecen» — mirando natación·Z7·mantenimiento·N10, que enseña
+ *      seis. Las 10 pasan de techo a SUELO.
+ *   2. «sigo sin entender por qué me salen dos peldaños en la misma celda; con
+ *      la semántica de ahora eso no tiene sentido», y la corrección que lo
+ *      arregla: **«Es la opción 1 pero en la columna, o sea hacia abajo, porque
+ *      es más concentrado manteniendo volumen.»**
+ *
+ * Esa segunda frase es la que mueve el eje. Las columnas siguen siendo el
+ * VOLUMEN; la fila deja de ser «tamaño de trozo» y pasa a ser **DENSIDAD**, de
+ * la que el tamaño de trozo y el descanso son dos expresiones. Bajar por una
+ * columna = mismo volumen, más concentrado — sea por trozos más largos o por
+ * menos descanso. Ver `RasgosDeFila` y `densidadDeFila`.
+ *
+ * ── POR QUÉ (medido, no elegido) ────────────────────────────────────────────
+ * Su escalera de carrera·Z4·desarrollo_activar·N1 son **diez peldaños que son
+ * todos `10x2'Z4` y solo cambian el descanso**, de `r=2'` a `r=30"` en pasos de
+ * 10". Con la fila como tamaño de trozo los diez son la MISMA casilla —
+ * literalmente, y en diez celdas del catálogo a la vez (N1 a N8 de esa misma
+ * familia). Con la fila como densidad son diez filas de la misma columna.
+ *
+ * Barrido del catálogo entero antes de tocar nada (`scripts/eval/
+ * _filas-descanso-medir.ts`, 3.390 peldaños suyos medidos):
+ *
+ *   montones de 2+ entrenos en la misma casilla        607
+ *   · los deshace el DESCANSO en el eje                425  (70,0%)
+ *   · los deshace además separar la COMPUESTA           79 más
+ *   filas que salen de sus peldaños, vara vieja      1.673
+ *   filas que salen de sus peldaños, vara nueva      2.714  (+62%)
+ *
+ * Y el resultado sobre la rejilla entera, con el motor ya cambiado (los tres
+ * barridos, `_colisiones-casilla.ts` · `_filas-panorama.ts` ·
+ * `_no-caben-panorama.ts`, sobre las 472 celdas-nivel del catálogo):
+ *
+ *                                     antes         después
+ *   casillas con 2+ entrenos suyos    558 (23,7%)   245 (8,2%)
+ *   entrenos suyos apilados         1.435           526
+ *   filas del catálogo               2.311         3.884
+ *   filas por celda (media)              4,90          8,23
+ *   celdas con 10 filas o más         23 (4,9%)    225 (47,7%)
+ *   entrenos suyos DENTRO             95,4%         96,4%
+ *
+ * ── Y EL SEGUNDO DEFECTO: promediar una compuesta la disfraza de uniforme ───
+ * «Una forma compuesta no es un tamaño de trozo: es otra forma» (él, el mismo
+ * día). `2x(1x100 c/4';6x25/5")` tiene un trozo EFECTIVO de 55 m y por eso
+ * aterrizaba junto a `10x50` — un pico de 100 con veinticinco cortos detrás
+ * enseñado como una serie plana. Medido: **639 de sus 3.230 peldaños con
+ * casilla (19,8%) son compuestos y estaban representados por una casilla
+ * uniforme.** El promedio los aplanaba. Desde hoy el REPARTO (uniforme /
+ * compuesta) es el tercer rasgo de la fila y una casilla uniforme no puede
+ * representar un entreno compuesto ni al revés.
+ *
+ * ── LO QUE NO CAMBIA ────────────────────────────────────────────────────────
+ * El razonamiento viejo sigue mandando en su terreno: la forma sigue siendo
+ * aritmética y no se le pide a un modelo; el eje sigue anclado en sus peldaños;
+ * una fila sin ni una casilla se sigue cayendo; y **10 sigue sin ser un número
+ * que se rellene**. Si una celda no llega a diez filas honestas, se llega hasta
+ * donde se pueda y se dice cuántas faltan y por qué (ver `AVISO_SUELO_FILAS`).
  */
 
 import { shapeContinuity } from "@/lib/workouts/hardness";
@@ -149,6 +223,23 @@ export interface MatrixCell {
    * que quedaron en `null`.
    */
   segunda?: { reps: number; piece: number };
+  /**
+   * EL DESCANSO ENTRE REPETICIONES, en la unidad de la celda (metros o
+   * segundos). Ausente = esta fila no lleva descanso en el eje.
+   *
+   * Existe desde la revisión del 2026-08-19 (ver el docblock del módulo): la
+   * fila pasó a ser DENSIDAD y el descanso es la mitad de esa coordenada, así
+   * que una casilla sin descanso ya no dice toda la forma. Sale de
+   * `RasgosDeFila.descansoRelativo × piece` — no se inventa por casilla: **toda
+   * la fila lleva el mismo descanso relativo**, que es lo que la convierte en
+   * una fila y no en una lista de casillas sueltas.
+   *
+   * Es OPCIONAL a propósito. Los consumidores de aguas abajo
+   * (`lib/library/casilla-a-estructura.ts`, `lib/ai/cell-matrix-generator.ts`)
+   * trabajan con `reps × piece` y siguen funcionando sin leerlo; el día que lo
+   * lean, escribirán el descanso que la fila pide en vez de dejarlo a doctrina.
+   */
+  descanso?: number;
 }
 
 /** ¿Esta casilla es una serie de dos tamaños de pieza? */
@@ -196,6 +287,195 @@ export function piezaEfectiva(cell: Pick<MatrixCell, "volume" | "continuity">): 
   return cell.volume * cell.continuity;
 }
 
+/* ========================================================================== */
+/* LA FILA COMO DENSIDAD — los tres rasgos (revisión de doctrina 2026-08-19)  */
+/* ========================================================================== */
+
+/** ¿Los trozos son todos iguales, o la serie mezcla dos tamaños? */
+export type RepartoDeFila = "uniforme" | "compuesta";
+
+/**
+ * LOS TRES RASGOS QUE IDENTIFICAN UNA FILA. Ver la revisión de doctrina del
+ * 2026-08-19 en el docblock del módulo.
+ *
+ * Hasta esa fecha la fila era UN número (`shapeContinuity`). Desde ella es
+ * DENSIDAD, y la densidad no cabe en la continuidad sola: dos entrenos con la
+ * misma forma y distinto descanso son distinta densidad, y una serie compuesta
+ * no es un tamaño de trozo por mucho que su media lo parezca.
+ *
+ * Los tres se comparan con su PROPIA vara, y eso no es un descuido: son tres
+ * magnitudes de naturaleza distinta y una sola tolerancia las trataría mal.
+ * Ver `mismaFila`.
+ */
+export interface RasgosDeFila {
+  /**
+   * Qué fracción del volumen va de una tirada: `shapeContinuity`. Con N piezas
+   * iguales vale 1/N. Sigue siendo el rasgo principal y se compara con
+   * `CONTINUITY_MATCH_RATIO` (±15% RELATIVO), como siempre.
+   */
+  continuidad: number;
+  /**
+   * DESCANSO POR REPETICIÓN DIVIDIDO POR EL TAMAÑO DE LA PIEZA. Sin unidad, que
+   * es lo que permite compararlo entre natación (metros) y carrera (segundos):
+   * `r=2'` sobre piezas de `2'` vale 1,00 igual que `r=100Z1` sobre `100`.
+   *
+   * 0 = no hay descanso CONTADO. No significa «sin descanso»: significa que lo
+   * que hay escrito no se ha podido sumar en la unidad del trabajo. Por eso
+   * viaja al lado `descansoCompleto`.
+   */
+  descansoRelativo: number;
+  /**
+   * `false` cuando parte del descanso NO se ha podido contar — el caso masivo
+   * es la salida `c/…` de natación, que es un tiempo de CICLO y esconde un
+   * descanso que solo se despeja con el ritmo de la zona.
+   *
+   * No se estima: `descansoRelativo` sigue siendo lo que sí está medido (los
+   * `200Z1` escritos en metros, los `r=` en la unidad del trabajo) y esta
+   * bandera dice que la cuenta está incompleta. Que `2x(5x50 c/1')r';200Z1`
+   * traiga 200 m contables y `10x50 c/1'` no traiga ninguno es un hecho medido
+   * aunque el descanso de la salida siga sin conocerse: la DIFERENCIA entre los
+   * dos es legible aunque el valor absoluto no lo sea.
+   */
+  descansoCompleto: boolean;
+  /** Trozos iguales, o serie de dos tamaños. Ver el defecto B del 2026-08-19. */
+  reparto: RepartoDeFila;
+}
+
+/**
+ * CUÁNDO DOS DESCANSOS RELATIVOS SON EL MISMO. **Absoluto, no relativo**, y la
+ * diferencia importa.
+ *
+ * La vara de la continuidad (`CONTINUITY_MATCH_RATIO`, ±15% relativo) no sirve
+ * aquí y está medido: su escalera de carrera·Z4·activar·N1 baja el descanso de
+ * `2'` a `30"` en pasos de 10", y de `2'` a `1'50"` hay un 8,3% — por debajo del
+ * 15%. Con la vara relativa sus diez peldaños colapsarían en tres filas.
+ *
+ * ── DE DÓNDE SALE EL 0,05 (medido, `scripts/eval/_filas-descanso-medir.ts`) ──
+ *   · el salto con el que ÉL escribe sus escaleras de descanso: 0,083 exacto
+ *     (10" sobre piezas de 2') — el umbral tiene que quedar por debajo o
+ *     fundiría dos peldaños que él separó a propósito;
+ *   · percentil 10 de los 640 saltos observados entre peldaños que hoy
+ *     comparten casilla: 0,056; el más pequeño de todos, 0,033;
+ *   · y NO está en un filo: de 0,03 a 0,083 el barrido deshace los mismos
+ *     425 montones de 607. Mover este número no cambia el resultado.
+ *
+ * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él, aquí solo se aplica y se
+ * dice de dónde sale.
+ */
+export const DESCANSO_MATCH = 0.05;
+
+/**
+ * LA COORDENADA DE ORDEN DE UNA FILA: cuánto de concentrado es ese trabajo.
+ *
+ * `continuidad / (1 + descansoRelativo)` ∈ (0,1]. Sube al alargar los trozos y
+ * sube al recortar el descanso — las dos expresiones que él nombró. Con un solo
+ * tramo continuo y sin descanso vale 1, que es la concentración máxima.
+ *
+ * Es exactamente `continuidad × densidad` cuando las piezas son iguales
+ * (densidad = trabajo/(trabajo+descanso) = np/(np+(n−1)r)), pero se escribe así
+ * para que no dependa del número de repeticiones: la fila tiene que significar
+ * lo mismo en todas las columnas, y el número de repeticiones cambia de una
+ * columna a otra mientras el descanso RELATIVO se mantiene.
+ *
+ * Solo ORDENA. Quién comparte fila lo decide `mismaFila`, que compara los tres
+ * rasgos por separado — dos formas muy distintas pueden dar el mismo producto y
+ * fundirlas sería el promedio que la revisión del 2026-08-19 vino a quitar.
+ */
+export function densidadDeFila(r: Pick<RasgosDeFila, "continuidad" | "descansoRelativo">): number {
+  const d = Math.max(0, r.descansoRelativo);
+  return r.continuidad / (1 + d);
+}
+
+/**
+ * ¿SON LA MISMA FILA? Los tres rasgos, cada uno con su vara.
+ *
+ * Y las tres tienen que cumplirse: basta que una falle para que sean dos filas.
+ * Es lo contrario de lo que hacía el promedio —una sola cifra que fundía tres
+ * cosas— y es lo que separa `10x50` de `1x100 + 6x25` y `10x2' r=2'` de
+ * `10x2' r=30"`.
+ */
+export function mismaFila(a: RasgosDeFila, b: RasgosDeFila, ratio = CONTINUITY_MATCH_RATIO): boolean {
+  if (a.reparto !== b.reparto) return false;
+  return mismaBandaDeFila(a, b, ratio);
+}
+
+/**
+ * ¿ESTÁ ESTE ENTRENO EN LA BANDA DE ESTA FILA? Los dos rasgos CONTINUOS —forma y
+ * descanso— sin mirar el reparto.
+ *
+ * Existe porque el reparto es un rasgo de la CASILLA, no de la banda. Una fila
+ * etiquetada «uniforme» puede acabar conteniendo una serie de dos tamaños donde
+ * ninguna serie de repeticiones iguales cuadra ese volumen (ver
+ * `buildCellMatrixSkeleton`), y esa casilla SÍ puede ser el entreno de alguien.
+ *
+ * Medido: filtrando las filas por reparto, su `3x(1x75 c/5';1x50 c/2')` de
+ * natación·Z7·N2 se quedaba sin casilla teniendo delante un `3x75Z7 + 3x50Z7` —
+ * su forma EXACTA, en la columna de su dosis— porque esa casilla vivía en una
+ * fila cuya etiqueta decía «uniforme». La fila dice qué se busca primero; la
+ * casilla dice lo que es.
+ */
+export function mismaBandaDeFila(
+  a: RasgosDeFila,
+  b: RasgosDeFila,
+  ratio = CONTINUITY_MATCH_RATIO,
+): boolean {
+  if (!sameContinuity(a.continuidad, b.continuidad, ratio)) return false;
+  return Math.abs(a.descansoRelativo - b.descansoRelativo) < DESCANSO_MATCH;
+}
+
+/**
+ * EL REPARTO DE UNOS TRAMOS: uniforme si todos miden lo mismo.
+ *
+ * Se compara con el máximo y no con una tolerancia relativa porque los tramos
+ * salen de una cuadrícula (múltiplos del grano): o son iguales o no lo son, y
+ * no hay ruido de medida del que protegerse.
+ */
+export function repartoDeTramos(tramos: readonly number[]): RepartoDeFila {
+  if (tramos.length < 2) return "uniforme";
+  const primero = tramos[0]!;
+  return tramos.every((t) => Math.abs(t - primero) < 1e-9) ? "uniforme" : "compuesta";
+}
+
+/**
+ * EL DESCANSO RELATIVO de una medida ya hecha: **recuperación partida por
+ * trabajo**. Sin unidad, y por eso comparable entre natación (metros) y carrera
+ * (segundos).
+ *
+ * ── Por qué R/W y no «descanso por repetición partido por la pieza» ─────────
+ * Son el MISMO número, y el primero no necesita contar repeticiones:
+ *
+ *     descanso por repetición = R / piezas
+ *     tamaño de la pieza      = V × continuidad = V / piezas
+ *     cociente                = R / V
+ *
+ * El primer intento dividía entre `piezas − 1` (los huecos ENTRE repeticiones)
+ * y salía torcido: su `10x2'Z4 r=2'` daba 1,111 en vez de 1,000, y la casilla
+ * enseñaba `r=133"` donde él escribe `r=2'`. El parser emite un `rest` por cada
+ * repetición —diez, no nueve—, así que los huecos no son `piezas − 1`. Con R/V
+ * no hay nada que contar y la cuenta cuadra con su notación.
+ *
+ * Y hace exacta la identidad que sostiene el eje:
+ * `densidadDeFila = continuidad / (1 + R/V) = continuidad × densidad`, donde
+ * `densidad` es la misma que mide `measureHardness` (V / (V+R)).
+ */
+export function descansoRelativoDeMedida(params: {
+  /** Recuperación contada en la unidad del trabajo. */
+  recuperacion: number;
+  /** Trabajo en zona, en la misma unidad. */
+  volumen: number;
+  /**
+   * `shapeContinuity` de esos tramos. Solo para descartar el tramo ÚNICO: sin
+   * repeticiones no hay descanso entre repeticiones que declarar, y lo que haya
+   * escrito ahí es otra cosa (una vuelta a la calma, no la densidad de la serie).
+   */
+  continuidad: number;
+}): number {
+  const { recuperacion, volumen, continuidad } = params;
+  if (!(volumen > 0) || !(continuidad > 0)) return 0;
+  if (1 / continuidad <= 1 + 1e-9) return 0;
+  return Math.max(0, recuperacion / volumen);
+}
+
 /**
  * LA NOTACIÓN DEL ENTRENADOR para una casilla: `8x200Z4`, `4x50Z7 + 4x25Z7`.
  *
@@ -227,6 +507,12 @@ export interface MatrixRow {
   targetContinuity: number;
   /** Una casilla por escalón de volumen. `null` = esa forma no cabe ahí. */
   cells: Array<MatrixCell | null>;
+  /**
+   * LOS TRES RASGOS de esta fila (2026-08-19). `targetContinuity` se conserva y
+   * es exactamente `rasgos.continuidad`: no son dos números que puedan
+   * divergir, es el mismo escrito dos veces para no romper a quien ya lo lee.
+   */
+  rasgos: RasgosDeFila;
 }
 
 export interface CellMatrixSkeleton {
@@ -282,6 +568,28 @@ export interface BuildMatrixParams {
    * y el default solo sirve de RELLENO. Ver `continuityTargetsFromAnchors`.
    */
   continuityTargets?: number[];
+  /**
+   * EL EJE DE FILAS CON LOS TRES RASGOS (2026-08-19). **Manda sobre
+   * `continuityTargets`**, que se conserva para quien solo sepa de tamaños de
+   * trozo (los arneses de eval y los tests viejos).
+   *
+   * La diferencia no es cosmética y hay que saberla:
+   *
+   *   · con `continuityTargets` el eje NO distingue reparto, así que la serie
+   *     compuesta sigue rellenando los huecos de cualquier fila — el
+   *     comportamiento que subió la cobertura del 69% al 95,4% y que hay que
+   *     conservar para quien no ha migrado;
+   *   · con `filas` cada reparto tiene SUS filas: una casilla uniforme no
+   *     representa un entreno compuesto ni al revés. Es el defecto B que él
+   *     señaló el 2026-08-19, y afectaba a 639 de sus 3.230 peldaños con
+   *     casilla.
+   *
+   * Además, varias filas pueden compartir continuidad y diferenciarse solo en
+   * el descanso: entonces TODAS reciben la misma forma con distinto
+   * `MatrixCell.descanso`, que es literalmente su escalera de
+   * carrera·Z4·activar (diez `10x2'Z4` de `r=2'` a `r=30"`).
+   */
+  filas?: readonly RasgosDeFila[];
   /**
    * RELLENAR LOS HUECOS CON SERIES DE DOS TAMAÑOS (`5x50 + 2x25`). Ver
    * `MatrixCell.segunda` y `mejorCompuesta`.
@@ -385,6 +693,73 @@ export function continuityTargetsFromAnchors(
     if (cabe(c)) out.push({ continuity: c, origen: "relleno" });
   }
   return out.sort((a, b) => a.continuity - b.continuity);
+}
+
+/** Una fila del eje, ya con sus tres rasgos y con de dónde sale. */
+export interface FilaObjetivo {
+  rasgos: RasgosDeFila;
+  /** `ancla` = sale de un peldaño suyo. `relleno` = de la rejilla por defecto. */
+  origen: "ancla" | "relleno";
+}
+
+/**
+ * EL EJE DE FILAS CON LOS TRES RASGOS — el sucesor de
+ * `continuityTargetsFromAnchors` desde la revisión del 2026-08-19.
+ *
+ * Las dos reglas de siempre siguen siendo las mismas, y por eso el cuerpo se
+ * parece tanto:
+ *
+ *   1. **Todo peldaño suyo es una fila.** Lo que cambia es el criterio de
+ *      «ya está»: antes era la continuidad sola y ahora es `mismaFila` — los
+ *      tres rasgos. Dos peldaños con la misma forma y distinto descanso dejan
+ *      de fundirse, que es exactamente lo que él pidió que dejara de pasar.
+ *   2. **El relleno entra donde no molesta.** Igual que antes.
+ *
+ * ── EL RELLENO TAMBIÉN TRAE DESCANSO, Y SALE DE ÉL ──────────────────────────
+ * Una fila de relleno sin descanso sería una fila «sin descanso», que no es lo
+ * mismo que «el descanso no se ha decidido» y además la colocaría en el extremo
+ * más concentrado del eje sin motivo. Así que el relleno hereda el descanso
+ * relativo que él escribe en esta celda (`descansoDeRelleno`, la MEDIANA de sus
+ * anclas). Sin anclas con descanso, 0 — y entonces el eje es el de siempre.
+ *
+ * ── EL RELLENO ES UNIFORME ──────────────────────────────────────────────────
+ * `DEFAULT_CONTINUITY_TARGETS` propone tamaños de trozo, no repartos. Una fila
+ * COMPUESTA de relleno sería inventarse que él mezcla dos tamaños a esa
+ * continuidad; las compuestas entran solo cuando un peldaño suyo lo es.
+ */
+export function filasDesdeAnclas(
+  anclas: readonly RasgosDeFila[],
+  relleno: readonly number[] = DEFAULT_CONTINUITY_TARGETS,
+  ratio = CONTINUITY_MATCH_RATIO,
+): FilaObjetivo[] {
+  const out: FilaObjetivo[] = [];
+  const cabe = (r: RasgosDeFila) => !out.some((t) => mismaFila(t.rasgos, r, ratio));
+
+  const suyas = [...anclas]
+    .filter((a) => a.continuidad > 0)
+    .sort((a, b) => densidadDeFila(a) - densidadDeFila(b));
+  for (const r of suyas) {
+    if (cabe(r)) out.push({ rasgos: r, origen: "ancla" });
+  }
+
+  const conDescanso = suyas.map((a) => a.descansoRelativo).sort((a, b) => a - b);
+  const descansoDeRelleno =
+    conDescanso.length === 0 ? 0 : conDescanso[Math.floor(conDescanso.length / 2)]!;
+  // Si el descanso de alguna ancla no está completo, el del relleno tampoco
+  // puede declararse completo: sale de ellas.
+  const completoDeRelleno = suyas.length === 0 || suyas.every((a) => a.descansoCompleto);
+
+  for (const c of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
+    const r: RasgosDeFila = {
+      continuidad: c,
+      descansoRelativo: descansoDeRelleno,
+      descansoCompleto: completoDeRelleno,
+      reparto: "uniforme",
+    };
+    if (cabe(r)) out.push({ rasgos: r, origen: "relleno" });
+  }
+
+  return out.sort((a, b) => densidadDeFila(a.rasgos) - densidadDeFila(b.rasgos));
 }
 
 /**
@@ -746,15 +1121,35 @@ function assignShapesToTargets(
   return { byTarget, descartadas };
 }
 
+
 /**
- * Construye el esqueleto. Cada fila es una continuidad objetivo; cada columna,
- * un escalón de volumen. Una fila SOLO entra si aporta una forma nueva en algún
- * volumen: así el número de filas lo dicta la geometría y nunca aparecen dos
- * filas idénticas para llegar a un número.
+ * Los rasgos de una fila cuando el llamante solo sabe de tamaños de trozo. Sin
+ * descanso y uniforme: es exactamente lo que el eje significaba antes del
+ * 2026-08-19, escrito una sola vez para que las dos rutas no diverjan.
+ */
+function rasgosSoloContinuidad(continuidad: number): RasgosDeFila {
+  return { continuidad, descansoRelativo: 0, descansoCompleto: true, reparto: "uniforme" };
+}
+
+/**
+ * Construye el esqueleto. Cada fila es una DENSIDAD objetivo (ver
+ * `RasgosDeFila`); cada columna, un escalón de volumen. Una fila SOLO entra si
+ * aporta una casilla en algún volumen: así el número de filas lo dicta la
+ * geometría y nunca aparecen dos filas idénticas para llegar a un número.
+ *
+ * ── LAS FILAS QUE COMPARTEN FORMA Y SOLO CAMBIAN EL DESCANSO ────────────────
+ * Se agrupan por continuidad ANTES de repartir las formas, y la forma que gana
+ * el grupo se copia en todas sus filas con el descanso de cada una. Sin esa
+ * agrupación, `assignShapesToTargets` daría el `10x2'` a la primera de las diez
+ * filas de su escalera de descanso y declararía las otras nueve vacías: nueve
+ * peldaños suyos fuera de su propio mapa por un detalle de implementación.
  */
 export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSkeleton {
   const maxReps = params.maxReps ?? DEFAULT_MAX_REPS;
-  const targets = params.continuityTargets ?? DEFAULT_CONTINUITY_TARGETS;
+  const conRasgos = params.filas !== undefined;
+  const filas: RasgosDeFila[] = [
+    ...(params.filas ?? (params.continuityTargets ?? DEFAULT_CONTINUITY_TARGETS).map(rasgosSoloContinuidad)),
+  ].sort((a, b) => densidadDeFila(a) - densidadDeFila(b));
   const avisos: string[] = [];
 
   const shapesPerVolume = params.volumes.map((v) =>
@@ -777,8 +1172,25 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     }
   });
 
-  const ordenados = [...targets].sort((a, b) => a - b);
-  const asignaciones = shapesPerVolume.map((shapes) => assignShapesToTargets(shapes, ordenados));
+  // ── LOS GRUPOS DE FORMA ───────────────────────────────────────────────────
+  // Un grupo = las filas que comparten reparto Y continuidad (±15%), o sea las
+  // que llevan LA MISMA forma y solo cambian el descanso. La forma se reparte
+  // por grupos y luego se copia a cada fila con SU descanso.
+  const grupos: Array<{ reparto: RepartoDeFila; continuidad: number; filas: number[] }> = [];
+  filas.forEach((f, i) => {
+    const suyo = grupos.find(
+      (g) => g.reparto === f.reparto && sameContinuity(g.continuidad, f.continuidad),
+    );
+    if (suyo) suyo.filas.push(i);
+    else grupos.push({ reparto: f.reparto, continuidad: f.continuidad, filas: [i] });
+  });
+
+  const gruposUniformes = grupos.filter((g) => g.reparto === "uniforme");
+  const gruposCompuestos = grupos.filter((g) => g.reparto === "compuesta");
+  const contsUniformes = gruposUniformes.map((g) => g.continuidad);
+  const contsCompuestos = gruposCompuestos.map((g) => g.continuidad);
+
+  const asignaciones = shapesPerVolume.map((shapes) => assignShapesToTargets(shapes, contsUniformes));
 
   asignaciones.forEach((a, col) => {
     for (const d of a.descartadas) {
@@ -789,43 +1201,82 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     }
   });
 
+  /** La casilla con el descanso que pide SU fila. `piezaEfectiva` porque en una
+   * compuesta el tamaño que coloca la casilla es el efectivo, no el primero. */
+  const conDescanso = (cell: MatrixCell, fila: RasgosDeFila): MatrixCell => {
+    if (!(fila.descansoRelativo > 0)) return cell;
+    const descanso = Math.round(fila.descansoRelativo * piezaEfectiva(cell));
+    return descanso > 0 ? { ...cell, descanso } : cell;
+  };
+
   // La rejilla ENTERA, fila × columna, antes de decidir qué filas sobreviven:
   // el relleno compuesto puede dar casillas a una fila que las uniformes dejaban
   // vacía, y descartarla antes de mirarlo la borraría sin haberlo intentado.
-  const celdas: Array<Array<MatrixCell | null>> = ordenados.map((_, i) =>
-    asignaciones.map((a) => a.byTarget.get(i) ?? null),
-  );
+  const celdas: Array<Array<MatrixCell | null>> = filas.map(() => params.volumes.map(() => null));
+  gruposUniformes.forEach((g, gi) => {
+    asignaciones.forEach((a, col) => {
+      const forma = a.byTarget.get(gi);
+      if (!forma) return;
+      for (const i of g.filas) celdas[i]![col] = conDescanso(forma, filas[i]!);
+    });
+  });
 
-  // ── EL RELLENO COMPUESTO, SOLO DONDE LA UNIFORME NO LLEGÓ ─────────────────
-  // La uniforme SIEMPRE gana: aquí ya solo quedan casillas en `null`.
+  // ── LAS SERIES DE DOS TAMAÑOS ─────────────────────────────────────────────
+  // DOS TRABAJOS DISTINTOS, y confundirlos costaría una de las dos cosas:
+  //
+  //   1. **Las filas COMPUESTAS son suyas y se llenan primero.** Una fila
+  //      compuesta existe porque un peldaño suyo mezcla dos tamaños, y ahí una
+  //      serie uniforme no vale: es el defecto B del 2026-08-19 («una forma
+  //      compuesta no es un tamaño de trozo: es otra forma»), que afectaba a
+  //      639 de sus 3.230 peldaños con casilla.
+  //   2. **En las filas uniformes sigue siendo RELLENO**, como desde el
+  //      2026-08-18: donde ninguna serie de repeticiones iguales cuadra ese
+  //      volumen, entra una de dos tamaños. Prohibirlo aquí «por coherencia»
+  //      dejaba 16 huecos donde había 7 en su celda de Z7·N2 y no arreglaba
+  //      nada: quien impide que una casilla compuesta represente un entreno
+  //      uniforme es `ubicarUnPeldano`, que compara los rasgos CASILLA a
+  //      CASILLA. La fila dice qué se busca primero; la casilla dice lo que es.
   let compuestas = 0;
   if (params.compuestas) {
-    ordenados.forEach((_target, i) => {
-      params.volumes.forEach((v, j) => {
-        if (celdas[i]![j] !== null) return;
-        const comp = mejorCompuesta(v, i, ordenados, {
-          quantum: params.quantum,
-          minPiece: params.minPiece,
-          maxPiece: params.maxPiece ?? v,
-          maxReps,
-          tolerance: params.volumeTolerance ?? 0,
-          vocabulario: params.vocabulario,
+    const opciones = (v: number) => ({
+      quantum: params.quantum,
+      minPiece: params.minPiece,
+      maxPiece: params.maxPiece ?? v,
+      maxReps,
+      tolerance: params.volumeTolerance ?? 0,
+      vocabulario: params.vocabulario,
+    });
+    if (conRasgos) {
+      gruposCompuestos.forEach((g, gi) => {
+        params.volumes.forEach((v, col) => {
+          const comp = mejorCompuesta(v, gi, contsCompuestos, opciones(v));
+          if (comp === null) return;
+          for (const i of g.filas) celdas[i]![col] = conDescanso(comp, filas[i]!);
+          compuestas += 1;
         });
+      });
+    }
+    gruposUniformes.forEach((g, gi) => {
+      params.volumes.forEach((v, col) => {
+        if (g.filas.every((i) => celdas[i]![col] !== null)) return;
+        const comp = mejorCompuesta(v, gi, contsUniformes, opciones(v));
         if (comp === null) return;
-        celdas[i]![j] = comp;
+        for (const i of g.filas) {
+          if (celdas[i]![col] === null) celdas[i]![col] = conDescanso(comp, filas[i]!);
+        }
         compuestas += 1;
       });
     });
   }
 
   const rows: MatrixRow[] = [];
-  ordenados.forEach((target, i) => {
+  filas.forEach((rasgos, i) => {
     const cells = celdas[i]!;
     // Fila vacía: ninguna columna tiene una forma que pertenezca a esta
     // continuidad. Se omite en vez de rellenarla con la de al lado — rellenar
     // es lo que producía `2x775` cuatro veces seguidas.
     if (cells.every((c) => c === null)) return;
-    rows.push({ targetContinuity: target, cells });
+    rows.push({ targetContinuity: rasgos.continuidad, cells, rasgos });
   });
 
   if (compuestas > 0) {
@@ -855,10 +1306,30 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     );
   }
 
-  if (rows.length < targets.length) {
+  if (rows.length < filas.length) {
     avisos.push(
-      `${rows.length} filas de ${targets.length} continuidades pedidas: el resto no aporta una forma distinta. ` +
-        `El número de filas lo dicta la geometría, no la convención de 10.`,
+      `${rows.length} filas de ${filas.length} pedidas: el resto no llega a tener ni una casilla. ` +
+        `Cuántas SOBREVIVEN lo dicta la geometría; cuántas se PIDEN sale de tus peldaños.`,
+    );
+  }
+  // ── EL SUELO DE 10, Y CUÁNTAS FALTAN (2026-08-19) ─────────────────────────
+  // Antes las 10 eran un techo del que se bajaba sin más («habitualmente serán
+  // menos»). Ahora son el mínimo que él pide, así que quedarse corto deja de
+  // ser normal y pasa a ser algo que hay que declarar CON el motivo. Lo que no
+  // se hace es rellenar hasta diez: siete filas honestas antes que diez con
+  // tres inventadas.
+  if (rows.length < FILAS_MINIMAS) {
+    const faltan = FILAS_MINIMAS - rows.length;
+    const vacias = filas.length - rows.length;
+    avisos.push(
+      `${AVISO_SUELO_FILAS} esta celda da ${rows.length} fila(s) y tu mínimo son ${FILAS_MINIMAS}: faltan ` +
+        `${faltan}. El eje pidió ${filas.length}` +
+        (vacias > 0
+          ? ` y ${vacias} se quedaron sin ninguna casilla (con repeticiones de ${params.minPiece} a ` +
+            `${params.maxPiece ?? "el volumen"} en múltiplos de ${params.quantum} no hay forma que dé ese reparto)`
+          : ``) +
+        `. No se rellenan: una fila que no se puede nadar no es una fila. Para tener más, esta celda necesita ` +
+        `más formas TUYAS — otro tamaño de repetición, otra escalera de descanso o una serie de dos tamaños.`,
     );
   }
   if (rows.length > NIVELES) {
@@ -1001,6 +1472,26 @@ export type StepRatioByLevel = readonly [
 
 /** Niveles de la escalera. Convención suya, y lo que hay en la base. */
 export const NIVELES = 10;
+
+/**
+ * EL SUELO DE FILAS. Su instrucción del 2026-08-19: «esto tendría que tener 10
+ * filas para todos los volúmenes, MÍNIMO».
+ *
+ * Son las mismas 10 de su convención de niveles (`NIVELES`) y por eso no hay
+ * dos constantes: lo que cambió ese día no es el número, es de qué lado está —
+ * era un techo del que se bajaba «habitualmente» y ahora es un suelo.
+ *
+ * **No se rellena hasta él.** Si la celda no da para diez filas honestas, salen
+ * las que salgan y se dice cuántas faltan y por qué (`AVISO_SUELO_FILAS`).
+ */
+export const FILAS_MINIMAS = NIVELES;
+
+/**
+ * Prefijo del aviso de que la celda no llega al suelo. Tiene código propio, como
+ * `AVISO_TECHO_NIVEL`, para que una pantalla o un test puedan encontrarlo sin
+ * buscar una subcadena en castellano.
+ */
+export const AVISO_SUELO_FILAS = "suelo de filas:";
 
 /** Una misma tasa para los diez niveles. */
 export function uniformStepRatios(ratio: number): StepRatioByLevel {

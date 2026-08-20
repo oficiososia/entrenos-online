@@ -66,23 +66,30 @@ import {
   COACH_CALENDAR_STEP_RATIO,
   DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
+  DESCANSO_MATCH,
+  FILAS_MINIMAS,
   NIVELES,
   STEP_RATIO_BY_LEVEL,
   VOLUME_TOLERANCE,
   buildCellMatrixSkeleton,
-  continuityTargetsFromAnchors,
+  descansoRelativoDeMedida,
+  esCompuesta,
   esTopeDeHueco,
+  filasDesdeAnclas,
+  mismaBandaDeFila,
+  mismaFila,
   motivoDeHueco,
   notacionDeCasilla,
   notacionDeDosis,
   notacionDeVolumen,
-  sameContinuity,
   stepRatioForLevel,
   textoDeHueco,
   volumeSteps,
   type CellMatrixSkeleton,
-  type ContinuityTarget,
+  type FilaObjetivo,
+  type MatrixCell,
   type MotivoDeHueco,
+  type RasgosDeFila,
   type StepRatioByLevel,
   type StepVolume,
 } from "@/lib/workouts/cell-matrix";
@@ -246,6 +253,17 @@ export interface PeldanoMedido {
   continuidad: number;
   /** `workouts.variation_index`, si se sabe. Solo para enlazar. */
   indice?: number | null;
+  /**
+   * LOS TRES RASGOS DE SU FILA (2026-08-19). `continuidad` se conserva y es
+   * exactamente `rasgos.continuidad`: el mismo número escrito dos veces para no
+   * romper a quien ya lo lee, no dos medidas que puedan divergir.
+   *
+   * Desde la revisión de doctrina de esa fecha la fila es DENSIDAD, no tamaño
+   * de trozo, y con la continuidad sola no se puede decidir en qué fila cae un
+   * peldaño: sus diez `10x2'Z4` de carrera·Z4·activar tienen la MISMA
+   * continuidad y son diez filas distintas.
+   */
+  rasgos: RasgosDeFila;
 }
 
 /**
@@ -710,6 +728,23 @@ export function medirPeldanos(
       volumen: Math.round(m.zoneSeconds),
       continuidad: m.shapeContinuity,
       indice: p.indice ?? null,
+      rasgos: {
+        continuidad: m.shapeContinuity,
+        // El descanso que SÍ se ha podido contar. `measureHardness` solo suma
+        // los tramos que están en la unidad del trabajo y marca los demás
+        // (`crossUnit`), así que este número no estima nada — y por eso viaja
+        // `descansoCompleto` al lado, que es lo que dice si falta algo.
+        descansoRelativo: descansoRelativoDeMedida({
+          recuperacion: m.recoverySeconds,
+          volumen: m.zoneSeconds,
+          continuidad: m.shapeContinuity,
+        }),
+        descansoCompleto: m.densityReliable,
+        // Con trozos IGUALES `effectivePieces` vale `pieces` exacto; en cuanto
+        // hay dos tamaños, baja. No hace falta volver a mirar los tramos.
+        reparto:
+          m.effectivePieces > 0 && m.pieces / m.effectivePieces <= 1 + 1e-6 ? "uniforme" : "compuesta",
+      },
     });
   }
   return out;
@@ -988,9 +1023,17 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // ubicación no vuelve a producir.
   const medidos = medirPeldanos(entrada.peldanos, disciplina, zona);
   const anclas = medidos.map((m) => ({ id: m.id, continuidad: m.continuidad }));
-  const objetivos: ContinuityTarget[] = continuityTargetsFromAnchors(anclas.map((a) => a.continuidad));
+  // LOS TRES RASGOS, no solo la continuidad (revisión de doctrina 2026-08-19).
+  // Con la continuidad sola sus diez `10x2'Z4 r=2'…30"` de carrera·Z4·activar
+  // eran UNA fila y una sola casilla con diez entrenos dentro.
+  const objetivos: FilaObjetivo[] = filasDesdeAnclas(medidos.map((m) => m.rasgos));
   const nAnclas = objetivos.filter((t) => t.origen === "ancla").length;
   const nRelleno = objetivos.length - nAnclas;
+  // ¿SE PUEDE LEER EL DESCANSO EN ESTA CELDA? Se dice, no se estima: la salida
+  // `c/…` de natación es un tiempo de CICLO y el descanso que esconde solo se
+  // despeja con el ritmo de la zona, que el catálogo no fija.
+  const sinDescansoCompleto = medidos.filter((m) => !m.rasgos.descansoCompleto).length;
+  const conDescansoEscrito = medidos.filter((m) => m.rasgos.descansoRelativo > 0).length;
 
   const techoEntrada = entrada.techoVolumen ?? null;
   const parametros: ParametrosDeMatriz = {
@@ -1019,10 +1062,20 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     filas: {
       valor: objetivos.length,
       procedencia:
-        `${nAnclas} fila(s) ANCLADAS en las continuidades de tus propios peldaños (${anclas.length} peldaños ` +
-        `medibles de ${entrada.peldanos.length}) + ${nRelleno} de relleno de la rejilla por defecto. El ancla ` +
-        `garantiza que tus entrenos tienen fila; el relleno propone formas nuevas, que es lo que se busca. ` +
-        `Cuántas SOBREVIVEN lo dicta la geometría: una fila sin ni una casilla se cae`,
+        `${nAnclas} fila(s) ANCLADAS en tus propios peldaños (${anclas.length} peldaños medibles de ` +
+        `${entrada.peldanos.length}) + ${nRelleno} de relleno de la rejilla por defecto. Desde el 2026-08-19 la ` +
+        `fila es DENSIDAD y no tamaño de trozo: la identifican TRES rasgos —el tamaño de trozo (±15%), el ` +
+        `descanso relativo a la pieza (±${DESCANSO_MATCH}) y el reparto (uniforme o de dos tamaños)—, así que dos ` +
+        `entrenos con la misma forma y distinto descanso son dos filas. ` +
+        (conDescansoEscrito === 0
+          ? `Aquí NINGUNO de tus peldaños trae descanso contable, así que el eje solo lo mueve el tamaño de trozo`
+          : `${conDescansoEscrito} de tus ${medidos.length} peldaños traen descanso contable`) +
+        (sinDescansoCompleto > 0
+          ? `; en ${sinDescansoCompleto} el descanso está INCOMPLETO (la salida \`c/…\` es tiempo de ciclo y sin el ` +
+            `ritmo de ${zona} no se despeja): se usa lo que sí está escrito y no se estima el resto`
+          : ``) +
+        `. Tu mínimo son ${FILAS_MINIMAS}, pero cuántas SOBREVIVEN lo dicta la geometría: una fila sin ni una ` +
+        `casilla se cae y no se rellena`,
     },
     techoVolumen: {
       valor: techoEntrada?.valor ?? null,
@@ -1105,10 +1158,13 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     minPiece: minPieceValor,
     maxPiece: maxPieceValor,
     maxReps: DEFAULT_MAX_REPS,
-    // EL EJE ANCLADO EN SUS PELDAÑOS. Pasar `DEFAULT_CONTINUITY_TARGETS` (el
-    // default de esta función) es lo que dejaba fuera cuatro de sus diez
-    // peldaños en carrera·Z3·N5, la semilla incluida.
-    continuityTargets: objetivos.map((t) => t.continuity),
+    // EL EJE ANCLADO EN SUS PELDAÑOS, CON LOS TRES RASGOS. Pasar
+    // `DEFAULT_CONTINUITY_TARGETS` (el default de esta función) es lo que dejaba
+    // fuera cuatro de sus diez peldaños en carrera·Z3·N5, la semilla incluida; y
+    // pasar solo continuidades (`continuityTargets`) es lo que metía sus diez
+    // `10x2'Z4` de carrera·Z4·activar en una sola casilla y enseñaba
+    // `2x(1x100 c/4';6x25/5")` como si fuera `10x50`.
+    filas: objetivos.map((t) => t.rasgos),
     // ±3% EXPLÍCITO. Con divisibilidad exacta (el default) la rejilla se
     // convierte en la lista de divisores del número de metros y a 1800/2000/2250
     // se queda en 1 fila de 5; con la banda salen 5 de 5. Es la misma tolerancia
@@ -1132,11 +1188,25 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // volumen también baja a sus dosis más cortas, así que la base puede tener
   // columnas a su izquierda. Ver `ubicarSemilla`.
   const colBase = Math.max(0, pasos.findIndex((p) => p.esBase));
-  const semillaEnLaMatriz = ubicarSemilla(esqueleto, medida.shapeContinuity, colBase);
+  // LOS RASGOS DE LA SEMILLA, con la MISMA regla que `medirPeldanos`. Si el
+  // peldño de partida está entre los medidos se reutiliza el suyo tal cual —
+  // dos cálculos del mismo número es como divergen dos partes de la pantalla.
+  const rasgosSemilla: RasgosDeFila = medidos.find((m) => m.id === semilla.id)?.rasgos ?? {
+    continuidad: medida.shapeContinuity,
+    descansoRelativo: descansoRelativoDeMedida({
+      recuperacion: medida.recoverySeconds,
+      volumen: medida.zoneSeconds,
+      continuidad: medida.shapeContinuity,
+    }),
+    descansoCompleto: medida.densityReliable,
+    reparto:
+      medida.effectivePieces > 0 && medida.pieces / medida.effectivePieces <= 1 + 1e-6
+        ? "uniforme"
+        : "compuesta",
+  };
+  const semillaEnLaMatriz = ubicarSemilla(esqueleto, rasgosSemilla, colBase);
   if (semillaEnLaMatriz === null) {
-    const suFila = esqueleto.rows.find((r) =>
-      sameContinuity(r.targetContinuity, medida.shapeContinuity),
-    );
+    const suFila = esqueleto.rows.find((r) => mismaBandaDeFila(r.rasgos, rasgosSemilla));
     const casilla = suFila?.cells[colBase] ?? null;
     avisos.push(
       suFila === undefined
@@ -1199,6 +1269,15 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
         // `casilla: null` ninguna aritmética de la rejilla lo llega a mirar.
         volumen: 0,
         continuidad: 0,
+        // Los rasgos tampoco se inventan: sin medida no hay ni forma, ni
+        // descanso, ni reparto que declarar. `descansoCompleto: false` es lo
+        // honesto — no se ha podido leer nada.
+        rasgos: {
+          continuidad: 0,
+          descansoRelativo: 0,
+          descansoCompleto: false,
+          reparto: "uniforme" as const,
+        },
         indice: p.indice ?? null,
         casilla: null,
         codigo: "sin_medida" as const,
@@ -1213,13 +1292,13 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     });
 
   const peldanosUbicados = [...ubicarPeldanos(esqueleto, medidos, unidad), ...sinMedida];
-  const tieneFila = (c: number) => esqueleto.rows.some((r) => sameContinuity(r.targetContinuity, c));
-  const sinFila = anclas.filter((a) => !tieneFila(a.continuidad)).map((a) => a.id);
+  const tieneFila = (r: RasgosDeFila) => esqueleto.rows.some((f) => mismaBandaDeFila(f.rasgos, r));
+  const sinFila = medidos.filter((m) => !tieneFila(m.rasgos)).map((m) => m.id);
   const sinCasilla = peldanosUbicados.filter((u) => u.casilla === null).map((u) => u.id);
   const contencion: ContencionDeLaCelda = {
     medibles: anclas.length,
     conFila: anclas.length - sinFila.length,
-    conCasillaEnBase: anclas.filter((a) => ubicarSemilla(esqueleto, a.continuidad, colBase) !== null)
+    conCasillaEnBase: medidos.filter((m) => ubicarSemilla(esqueleto, m.rasgos, colBase) !== null)
       .length,
     conCasilla: peldanosUbicados.length - sinCasilla.length,
     sinFila,
@@ -1379,9 +1458,32 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
  *      diferencia entre «hay una fila para él» —que es lo que mide
  *      `ContencionDeLaCelda.conFila`— y «esta casilla ES la suya».
  */
+/**
+ * LOS RASGOS DE UNA CASILLA: los de su forma más el descanso de SU fila.
+ *
+ * El descanso no se relee de la casilla: viene de la fila, que es quien lo
+ * decide (`MatrixCell.descanso` sale de `RasgosDeFila.descansoRelativo × pieza`).
+ * Derivarlo de vuelta dividiendo introduciría un redondeo que la comparación no
+ * necesita y que haría que una casilla no se pareciera a su propia fila.
+ */
+function rasgosDeCasilla(row: { rasgos: RasgosDeFila }, cell: MatrixCell): RasgosDeFila {
+  return {
+    continuidad: cell.continuity,
+    descansoRelativo: row.rasgos.descansoRelativo,
+    descansoCompleto: row.rasgos.descansoCompleto,
+    reparto: esCompuesta(cell) ? "compuesta" : "uniforme",
+  };
+}
+
 export function ubicarSemilla(
   esqueleto: CellMatrixSkeleton,
-  continuidadSemilla: number,
+  /**
+   * LOS TRES RASGOS de la semilla, no solo su continuidad (2026-08-19). Con la
+   * continuidad sola esta función daba por colocado un `10x2' r=30"` en la
+   * casilla de un `10x2' r=2'`: la misma forma con la mitad de descanso, que es
+   * otro entreno.
+   */
+  rasgosSemilla: RasgosDeFila,
   /**
    * En qué columna está la dosis de la semilla, 0-indexado. **Dejó de ser
    * siempre la primera el 2026-08-18**: desde que el eje de volumen también baja
@@ -1395,10 +1497,10 @@ export function ubicarSemilla(
 ): CoordenadaCasilla | null {
   for (let i = 0; i < esqueleto.rows.length; i++) {
     const row = esqueleto.rows[i]!;
-    if (!sameContinuity(row.targetContinuity, continuidadSemilla)) continue;
+    if (!mismaBandaDeFila(row.rasgos, rasgosSemilla)) continue;
     const casilla = row.cells[colBase];
     if (casilla === null || casilla === undefined) continue;
-    if (!sameContinuity(casilla.continuity, continuidadSemilla)) continue;
+    if (!mismaFila(rasgosDeCasilla(row, casilla), rasgosSemilla)) continue;
     return { fila: i + 1, col: colBase + 1 };
   }
   return null;
@@ -1507,7 +1609,7 @@ function ubicarUnPeldano(
   //    regular y dos pueden caer dentro de la misma banda.
   const filas: number[] = [];
   esqueleto.rows.forEach((r, i) => {
-    if (sameContinuity(r.targetContinuity, p.continuidad)) filas.push(i);
+    if (mismaBandaDeFila(r.rasgos, p.rasgos)) filas.push(i);
   });
 
   if (filas.length === 0) {
@@ -1517,7 +1619,12 @@ function ubicarUnPeldano(
       codigo: "sin_fila",
       motivo:
         `${suyo} reparte el volumen con una continuidad de ` +
-        `${p.continuidad.toFixed(3).replace(".", ",")} y la rejilla no tiene ninguna fila con esa forma` +
+        `${p.continuidad.toFixed(3).replace(".", ",")}` +
+        (p.rasgos.descansoRelativo > 0
+          ? ` y un descanso de ${porcentaje(p.rasgos.descansoRelativo)}% de la pieza`
+          : ``) +
+        ` (${p.rasgos.reparto === "compuesta" ? "serie de dos tamaños" : "repeticiones iguales"}), y la ` +
+        `rejilla no tiene ninguna fila con esos rasgos` +
         (hay ? `. Las filas que hay son ${hay}` : `: la rejilla se ha quedado sin filas`) +
         `. Este entreno tuyo no está en su propio mapa.`,
     };
@@ -1528,16 +1635,23 @@ function ubicarUnPeldano(
   //    la dosis de partida).
   let mejor: { fila: number; col: number; dist: number } | null = null;
   let suFormaEn: { volumen: number; dist: number } | null = null;
-  let otraForma: { notacion: string; continuity: number } | null = null;
+  let otraForma: { notacion: string; continuity: number; reparto: string } | null = null;
 
   for (const i of filas) {
     const row = esqueleto.rows[i]!;
     row.cells.forEach((c, j) => {
       if (c === null || c === undefined) return;
-      if (!sameContinuity(c.continuity, p.continuidad)) {
+      // LOS TRES RASGOS, no solo la continuidad (2026-08-19). El que más
+      // rechaza aquí es el REPARTO: una casilla `10x50` no puede representar su
+      // `2x(1x100 c/4';6x25/5")` por mucho que el trozo efectivo se parezca.
+      if (!mismaFila(rasgosDeCasilla(row, c), p.rasgos)) {
         if (otraForma === null) {
           // Sin zona: este texto va en una lista de avisos, no en una casilla.
-          otraForma = { notacion: notacionDeCasilla(c, "", unidad), continuity: c.continuity };
+          otraForma = {
+            notacion: notacionDeCasilla(c, "", unidad),
+            continuity: c.continuity,
+            reparto: esCompuesta(c) ? "compuesta" : "uniforme",
+          };
         }
         return;
       }
@@ -1573,15 +1687,22 @@ function ubicarUnPeldano(
   }
 
   if (otraForma !== null) {
-    const o: { notacion: string; continuity: number } = otraForma;
+    const o: { notacion: string; continuity: number; reparto: string } = otraForma;
+    const distintoReparto = o.reparto !== p.rasgos.reparto;
     return {
       ...base,
       codigo: "otra_forma",
       motivo:
         `${suyo} cae en una fila de continuidad ≈${p.continuidad.toFixed(3).replace(".", ",")} y lo que hay ahí ` +
-        `es ${o.notacion} (continuidad ${o.continuity.toFixed(3).replace(".", ",")}), que NO es tu forma: la ` +
-        `rejilla reparte ese volumen de otra manera y no da con el tuyo. Marcar esa casilla como tuya sería ` +
-        `señalar un entreno que no escribiste.`,
+        `es ${o.notacion} (continuidad ${o.continuity.toFixed(3).replace(".", ",")}), que NO es tu forma: ` +
+        (distintoReparto
+          ? p.rasgos.reparto === "compuesta"
+            ? `tu entreno mezcla DOS tamaños de repetición y esa casilla los tiene todos iguales. Aterrizaban ` +
+              `juntos porque su trozo EFECTIVO se parece, y ese promedio es justo lo que dejó de valer el ` +
+              `2026-08-19: una forma compuesta no es un tamaño de trozo, es otra forma`
+            : `tu entreno lleva todas las repeticiones iguales y esa casilla mezcla dos tamaños`
+          : `la rejilla reparte ese volumen de otra manera y no da con el tuyo`) +
+        `. Marcar esa casilla como tuya sería señalar un entreno que no escribiste.`,
     };
   }
 

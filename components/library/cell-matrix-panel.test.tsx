@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
+import { notacionDeCasilla } from "@/lib/workouts/cell-matrix";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
 import type { AdaptPreviewData } from "@/app/(app)/library/adapt-levels-actions";
 import type { ImpactoDeEscribirCelda } from "@/app/(app)/library/cell-edit-impact-actions";
@@ -201,6 +202,54 @@ function vistaZ7(): MatrizDeCeldaVista {
 }
 
 /**
+ * Su celda REAL de natación·Z7·desarrollo_generico·N3 (`workout_blocks` 197),
+ * la hermana de arriba de la anterior. Es LA celda donde un entreno suyo se
+ * queda fuera de la rejilla: su «2x(1x75 c/4’;4x25/5")» son 350 m y la casilla
+ * más próxima con esa forma trae 375 — un 6,7%, por encima del 3% que admite la
+ * rejilla.
+ *
+ * Está aquí porque la celda que hacía este papel (`CELDA_Z4`) dejó de hacerlo:
+ * con el descanso en el eje de filas sus tres peldaños CABEN los tres, y con
+ * ellos el test pasaba en verde sin poder fallar. Comprobado contra la base el
+ * 2026-08-20 barriendo el catálogo entero: 58 celdas siguen dejando fuera a
+ * alguien y ésta es la más parecida a la que había.
+ */
+const CELDA_Z7_N3: PeldanoDeCelda[] = [
+  { id: 105, texto: "2x(4x50 c/1’30) R’;3’ o 200Z1", structure: null, indice: 1 },
+  { id: 110, texto: "8x50 c/1’30", structure: null, indice: 2 },
+  { id: 115, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
+  { id: 120, texto: "2x(1x75 c/4’;2x50 c/1’30)R’:3’ o 200Z1", structure: null, indice: 4 },
+  { id: 125, texto: "2x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 5 },
+  { id: 130, texto: '2x(1x75 c/4’; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
+  { id: 135, texto: '2x(1x75 c/4’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
+  { id: 140, texto: "3x(1x75 c/4’;1x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 8 },
+  { id: 145, texto: "3x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 9 },
+  { id: 150, texto: "6x75 Z7 c/4’", structure: null, indice: 10 },
+];
+
+/** `semilla` para poder sembrar con el peldaño que la rejilla NO contiene. */
+function vistaZ7N3(indiceSemilla = 0): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 197,
+      disciplina: "natacion",
+      zona: "Z7",
+      objetivo: "desarrollo_generico",
+      objetivoNombre: "Genérico",
+      nivel: 3,
+    },
+    peldanos: CELDA_Z7_N3.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z7",
+      nivel: 3,
+      semilla: CELDA_Z7_N3[indiceSemilla]!,
+      peldanos: CELDA_Z7_N3,
+    }),
+  };
+}
+
+/**
  * Los 10 niveles con el ancla en N5 (el nivel de la celda de nado del fixture),
  * ninguno fijado y nada que se pierda. Es el caso normal; cada prueba que
  * quiera otra cosa lo dice explícitamente.
@@ -271,8 +320,10 @@ describe("CellMatrixPanel", () => {
     expect(cabeceras.some((t) => t.includes("1800 m"))).toBe(true);
     expect(screen.queryByText(/pedía/)).toBeNull();
 
-    // Las casillas, con su forma.
-    expect(screen.getByText("7x200Z4")).toBeTruthy();
+    // Las casillas, con su forma. Y las DOS clases a la vez: la que lleva su
+    // entreno dentro se escribe con SUS palabras y la que solo propone la
+    // rejilla, con la notación del motor (2026-08-20).
+    expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy();
     expect(screen.getByText("14x100Z4")).toBeTruthy();
 
     // La tabla tiene tantas filas de datos como filas trae el esqueleto.
@@ -293,12 +344,13 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
-    // Se salta la primera, que es la de «trozos de» y no lleva volumen.
-    const cabeceras = screen
-      .getAllByRole("columnheader")
-      .slice(1)
-      .map((th) => th.textContent ?? "");
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // YA NO HAY UNA PRIMERA QUE SALTARSE. La columna de rótulos («trozos de»)
+    // se fue el 2026-08-20 —*«no me sirve y queda falta»*— y con ella el único
+    // encabezado de columna que no era un volumen.
+    expect(screen.queryByText("trozos de")).toBeNull();
+    expect(screen.queryAllByRole("rowheader")).toHaveLength(0);
+    const cabeceras = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
     expect(cabeceras.length).toBeGreaterThan(1);
     for (const texto of cabeceras) {
       expect(texto).not.toMatch(/%/);
@@ -332,6 +384,12 @@ describe("CellMatrixPanel", () => {
     // La casilla desviada se DERIVA del fixture (que sale del motor real) en
     // vez de cablearse a mano: al unificar la tolerancia, una casilla cableada
     // a mano se volvió EXACTA y el test rompía por decir la verdad.
+    //
+    // Y la notación se pide a `notacionDeCasilla`, que es la que pinta el panel,
+    // en vez de escribir `reps x piece` aquí. Con el descanso en el eje esta
+    // celda gana casillas COMPUESTAS y el atajo mentía: la primera casilla
+    // exacta es `2x100Z4 + 24x50Z4` y el atajo buscaba en pantalla un `2x100Z4`
+    // que no existe. Dos redacciones de la misma notación, otra vez.
     if (!v.matriz.medible) throw new Error("la matriz del fixture debería ser medible");
     const { esqueleto } = v.matriz;
     let notacionDesviada: string | null = null;
@@ -340,7 +398,7 @@ describe("CellMatrixPanel", () => {
     esqueleto.rows.forEach((row) => {
       row.cells.forEach((c, col) => {
         if (!c) return;
-        const n = `${c.reps}x${c.piece}Z4`;
+        const n = notacionDeCasilla(c, "Z4", "m");
         if (c.volumeDeviation > 1e-9 && notacionDesviada === null) {
           notacionDesviada = n;
           volumenPedido = esqueleto.volumes[col]!;
@@ -432,15 +490,29 @@ describe("CellMatrixPanel", () => {
     const piramide = v.matriz.peldanosUbicados.find((u) => u.id === 3567)!;
     expect(piramide.casilla?.col).toBe(3);
 
+    // Lo que se busca en pantalla es SU TEXTO, que es lo que la casilla pinta
+    // desde el 2026-08-20. Antes se buscaba `6x300Z4` —la reconstrucción del
+    // motor—, y esa cadena ya no está en ninguna parte: la casilla que contiene
+    // un entreno suyo lo escribe con sus palabras.
+    const notacion = piramide.texto;
+
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    // Dos casillas suyas: el `7x200` de la base y el `6x300` de la columna 3.
-    // Se cuenta DENTRO de la tabla: la leyenda también lleva la etiqueta.
-    await waitFor(() => expect(screen.getByText("6x300Z4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(notacion)).toBeTruthy());
+    // Tantas casillas marcadas como casillas DISTINTAS ocupan sus peldaños. Se
+    // cuenta DENTRO de la tabla: la leyenda también lleva la etiqueta.
+    const suyas = new Set(
+      v.matriz.peldanosUbicados
+        .filter((u) => u.casilla !== null)
+        .map((u) => `${u.casilla!.fila}:${u.casilla!.col}`),
+    );
+    // Y su pirámide de tres tamaños se lee entera, con sus descansos dentro.
+    expect(notacion).toContain('r=25"');
+    expect(suyas.size).toBeGreaterThan(1);
     const tabla = within(screen.getByRole("table"));
-    expect(tabla.getAllByText("guardado")).toHaveLength(2);
-    const casilla = screen.getByText("6x300Z4").closest("div")!;
+    expect(tabla.getAllByText(/^(guardado|\d+ entrenos tuyos)$/)).toHaveLength(suyas.size);
+    const casilla = screen.getByText(notacion).closest("div")!;
     expect(casilla.textContent).toContain("guardado");
   });
 
@@ -448,7 +520,9 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
     // `#peldano-N` es el ancla que ya pinta `block-ladder-view.tsx`, que en la
     // pantalla del bloque está justo encima de esta tabla.
     const enlace = screen.getByRole("link", { name: "peldaño 1" });
@@ -486,15 +560,20 @@ describe("CellMatrixPanel", () => {
     // había un bloque ámbar con un párrafo por entreno —su texto, su porcentaje
     // de diferencia y qué columna haría falta—. Se queda el hecho, en una frase
     // del mismo tono que la tabla, y el detalle baja al `<details>`.
-    const v = vista(0);
+    //
+    // La celda es otra desde el 2026-08-20 (ver `CELDA_Z7_N3`): con el descanso
+    // en el eje, los tres peldaños de `CELDA_Z4` caben y este test no podía
+    // fallar. El COMPORTAMIENTO que prueba no ha cambiado — 58 celdas del
+    // catálogo siguen dejando a alguien fuera.
+    const v = vistaZ7N3();
     if (!v.matriz.medible) throw new Error("debería ser medible");
-    expect(v.matriz.contencion.sinCasilla).toEqual([3578]);
+    expect(v.matriz.contencion.sinCasilla).toEqual([135]);
 
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
-    render(<CellMatrixPanel workoutId={3575} />);
+    render(<CellMatrixPanel workoutId={105} />);
 
     const linea = await screen.findByText(
-      "La rejilla todavía no tiene casilla para 1 de tus 3 entrenos de esta celda.",
+      "La rejilla todavía no tiene casilla para 1 de tus 10 entrenos de esta celda.",
     );
     expect(linea).toBeTruthy();
     // Ni ámbar ni naranja en esa línea ni en lo que la envuelve.
@@ -522,7 +601,9 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: { ...vistaBici(), matriz } });
     render(<CellMatrixPanel workoutId={1261} />);
 
-    await waitFor(() => expect(screen.getByText("16x1'Z4")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText("16x1' PZ4 en llano. R':1'PZ1")).toBeTruthy(),
+    );
     expect(screen.queryByText(/no tiene casilla para/)).toBeNull();
   });
 
@@ -543,8 +624,13 @@ describe("CellMatrixPanel", () => {
     expect(screen.getByText("3 entrenos tuyos")).toBeTruthy();
     expect(screen.getByText("5 entrenos tuyos")).toBeTruthy();
     // Y las tres DICEN que la rejilla no los separa. «2 guardados» se leía como
-    // un mérito; son diez peldaños suyos que estos dos ejes no distinguen.
-    expect(screen.getAllByText("esta tabla no los distingue: mismo volumen y mismo trozo")).toHaveLength(3);
+    // un mérito; son diez peldaños suyos que estos ejes no distinguen. El
+    // descanso entró en el eje el 2026-08-19 y a ESTA celda no la desapila: sus
+    // diez peldaños de puerto no llevan ni una recuperación escrita, así que los
+    // tres rasgos coinciden y la frase lo dice entero.
+    expect(
+      screen.getAllByText("la rejilla no los separa: mismo volumen, mismo trozo y el mismo descanso"),
+    ).toHaveLength(3);
     // Y ya no hay ninguno fuera: el aviso de «no caben» desaparece.
     expect(screen.queryByText(/no tiene casilla para/)).toBeNull();
   });
@@ -560,7 +646,9 @@ describe("CellMatrixPanel", () => {
     expect(screen.getAllByText("50'").length).toBeGreaterThan(0);
     expect(screen.getAllByText("60'").length).toBeGreaterThan(0);
     expect(screen.getByText("6x8'Z4")).toBeTruthy();
-    expect(screen.getByText("1x48'Z4")).toBeTruthy();
+    // `1x48'Z4` ya no está: esa casilla la ocupan DOS entrenos suyos y desde el
+    // 2026-08-20 se escribe con sus palabras. La propuesta de al lado sigue.
+    expect(screen.getByText("2x24'Z4")).toBeTruthy();
     expect(screen.queryByText("2880 s")).toBeNull();
     expect(screen.queryByText(/3540 s/)).toBeNull();
     expect(screen.queryByText("6x480Z4")).toBeNull();
@@ -577,10 +665,14 @@ describe("CellMatrixPanel", () => {
     // Las columnas también van en su notación: 960 s son 16'.
     await waitFor(() => expect(screen.getAllByText("16'").length).toBeGreaterThan(0));
     expect(screen.queryByText("960 s")).toBeNull();
-    // …y las casillas en la notación del entrenador: `16x1'`, no `16x60`.
-    expect(screen.getByText("16x1'Z4")).toBeTruthy();
+    // …y las casillas en la notación del entrenador. La suya con sus palabras
+    // —que ya traen la recuperación— y la propuesta con la del motor: `18x1'`,
+    // nunca `18x60`.
+    expect(within(screen.getByRole("table")).getByText("16x1' PZ4 en llano. R':1'PZ1")).toBeTruthy();
+    expect(screen.getByText("18x1'Z4")).toBeTruthy();
     expect(screen.getByText("8x2'Z4")).toBeTruthy();
     expect(screen.queryByText("16x60Z4")).toBeNull();
+    expect(screen.queryByText("18x60Z4")).toBeNull();
   });
 
   it("una celda de bici NO enseña nada del piso de descanso de natación", async () => {
@@ -589,13 +681,22 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={1261} />);
 
-    await waitFor(() => expect(screen.getByText("16x1'Z4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("8x2'Z4")).toBeTruthy());
     for (const a of v.matriz.avisos) expect(a).not.toContain("piso");
   });
 
   it("y avisa cuando NO lo contiene — la condición puede ser falsa", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(1) });
-    render(<CellMatrixPanel workoutId={3578} />);
+    // Sembrando con el peldaño #7, que es justo el que la rejilla de esta celda
+    // no puede representar. Antes se sembraba con el 3578 de `CELDA_Z4`, que
+    // desde que el descanso separa filas SÍ tiene casilla: la rama negativa se
+    // había quedado sin caso y el test no podía fallar.
+    const v = vistaZ7N3(6);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    expect(v.matriz.semilla.workoutId).toBe(135);
+    expect(v.matriz.semillaEnLaMatriz).toBeNull();
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={135} />);
 
     await waitFor(() =>
       expect(screen.getByText("La rejilla no contiene tu propio entreno")).toBeTruthy(),
@@ -718,7 +819,9 @@ describe("CellMatrixPanel", () => {
   it("no escribe: el panel solo llama a la acción de LECTURA, una vez", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
     expect(proponerMatrizCelda).toHaveBeenCalledTimes(1);
     expect(proponerMatrizCelda).toHaveBeenCalledWith({ workout_id: 3575 });
   });
@@ -763,21 +866,27 @@ describe("CellMatrixPanel", () => {
       casilla.querySelector('[aria-label*="sin descanso"]')?.getAttribute("aria-label"),
     ).toContain("sale como 48' seguidos en Z4");
 
-    // Y la de una sola repetición NO lo dice: ahí no falta ningún descanso.
-    const continua = screen.getByText("1x48'Z4").closest("div")!;
+    // Y la de una sola repetición NO lo dice: ahí no falta ningún descanso. Esa
+    // casilla la ocupan cinco entrenos suyos, así que se busca por SU texto —la
+    // forma que se copiaría sigue siendo un `1x60'`, y por eso no hay aviso.
+    const continua = screen.getByText("60’ PZ4, subiendo puerto").closest("div")!;
     expect(continua.querySelector('[aria-label*="sin descanso"]')).toBeNull();
   });
 
-  it("la leyenda avisa del descanso que falta, y ya no glosa los botones de copiar", async () => {
+  it("la leyenda ya no dice que la rejilla no escriba la recuperación", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
     render(<CellMatrixPanel workoutId={1262} />);
 
-    // Lo que él tiene que HACER con la casilla copiada: ponerle el descanso.
-    await waitFor(() => expect(screen.getByText("⚠ sin descanso")).toBeTruthy());
-    expect(screen.getByText(/el descanso lo pones tú en el destino/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("6x8'Z4")).toBeTruthy());
+    // REVOCADO POR ÉL (2026-08-20): *«en estas celdas no se ve el descanso; esto
+    // es súper importante, ponerlo»*. La leyenda glosaba lo contrario —«la
+    // rejilla no escribe la recuperación: el descanso lo pones tú en el
+    // destino»— y eso ya no puede convivir con una tabla que sí lo escribe.
+    expect(screen.queryByText(/el descanso lo pones tú en el destino/)).toBeNull();
+    expect(screen.queryByText("⚠ sin descanso")).toBeNull();
 
-    // La entrada que explicaba los botones de copiar se BORRÓ: los botones se
-    // llaman «TrainingPeaks» e «intervals.icu» y dicen lo que hacen.
+    // La entrada que explicaba los botones de copiar se BORRÓ antes: los botones
+    // se llaman «TrainingPeaks» e «intervals.icu» y dicen lo que hacen.
     expect(
       screen.queryByText(/se copia a tu portapapeles en el formato de cada destino/),
     ).toBeNull();
@@ -792,11 +901,16 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
 
     const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
-    expect(campo.value).toBe("7x200Z4");
+    // SE ABRE CON LO QUE SE VE. La casilla enseña su entreno, así que el editor
+    // trae SU texto; traer la reconstrucción del motor sería ofrecerle cambiar su
+    // entreno por el nuestro sin decirlo.
+    expect(campo.value).toBe('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"');
     // Y se dice DÓNDE se está escribiendo, que es la celda entera y no la casilla.
     expect(screen.getByText(/Lo que guardes aquí es el entreno de esta celda en N5/)).toBeTruthy();
   });
@@ -805,8 +919,10 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
     await screen.findByLabelText("Entreno de esta celda");
 
     expect(upsertCatalogCell).not.toHaveBeenCalled();
@@ -817,8 +933,10 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
     const campo = await screen.findByLabelText("Entreno de esta celda");
 
     // Su notación se entiende…
@@ -841,8 +959,10 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
 
     expect(await screen.findByText(/Baja a los otros 9 niveles/)).toBeTruthy();
     expect(
@@ -854,8 +974,10 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
     await screen.findByLabelText("Entreno de esta celda");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
@@ -866,7 +988,7 @@ describe("CellMatrixPanel", () => {
       zone_code: "Z4",
       objective_code: "desarrollo_habilidad",
       level_n: 5,
-      text: "7x200Z4",
+      text: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"',
       confirmar_perdida: false,
     });
     // REFRESCAR DE VERDAD: la tabla (la pinta el cliente) y la escalera de
@@ -902,8 +1024,10 @@ describe("CellMatrixPanel", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("7x200Z4")).toBeTruthy());
-    fireEvent.click(screen.getByText("7x200Z4"));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
+    );
+    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
 
     expect(
       await screen.findByText(/todavía no está dicho cuánto cambia este entreno de un nivel/),
@@ -921,33 +1045,49 @@ describe("CellMatrixPanel", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
-  it("el eje de filas dice el TAMAÑO del trozo, y ya no cuenta trozos", async () => {
+  it("el eje de filas NO se rotula: ni recuentos, ni tamaños, ni decimales", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
     render(<CellMatrixPanel workoutId={55} />);
 
-    // La cabecera nombra el eje una sola vez; cada fila solo pone su tamaño.
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    // Dos rótulos probados y dos rechazados por él. Primero contaban trozos
+    // («12 trozos», falso además en cuatro de las cinco columnas de esa fila);
+    // luego decían el tamaño (`≈42 m`); el 2026-08-20 se fue la columna entera:
+    // *«quitar la columna de "trozos de", no me sirve y queda falta»*.
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    expect(screen.queryByText("trozos de")).toBeNull();
+    expect(screen.queryAllByRole("rowheader")).toHaveLength(0);
+    // Dentro de la TABLA: el resumen de la semilla («De dónde sale esta
+    // rejilla») sí habla en tamaños, y habla de SU entreno, no de una fila.
     const tabla = within(screen.getByRole("table"));
     for (const etiqueta of ["≈25 m", "≈42 m", "≈50 m", "≈63 m", "≈75 m", "≈100 m"]) {
-      expect(tabla.getByText(etiqueta)).toBeTruthy();
+      expect(tabla.queryByText(etiqueta)).toBeNull();
     }
-    // Ni un recuento en el eje: era «12 trozos», y encima falso en cuatro de las
-    // cinco columnas de esa fila (`12x25 · 14x25 · 15x25 · 16x25 · 18x25`).
     expect(screen.queryByText(/^\d+ trozos$/)).toBeNull();
-    // Ni el decimal pelado que había antes de eso.
     expect(screen.queryByText(/^≈0,\d+$/)).toBeNull();
+    // Y las cabeceras que quedan son TODAS volúmenes: ninguna nombra un eje.
+    for (const th of screen.getAllByRole("columnheader")) {
+      expect(th.textContent ?? "").toMatch(/\d/);
+    }
   });
 
-  it("las etiquetas del eje no se repiten y suben de arriba abajo", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
+  it("las filas se distinguen por lo que tienen dentro, no por un rótulo", async () => {
+    // Sin columna de etiquetas, lo que separa una fila de otra es la serie que
+    // propone en cada columna. Se comprueba sobre la celda entera: dos filas que
+    // se pintaran idénticas serían justo el defecto que él señaló.
+    const v = vistaZ7();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={55} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
-    const filas = screen
-      .getAllByRole("rowheader")
-      .map((th) => Number(th.textContent!.replace(/[^\d]/g, "")));
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const cuerpo = screen.getByRole("table").querySelector("tbody")!;
+    const filas = Array.from(cuerpo.querySelectorAll("tr")).map((tr) =>
+      Array.from(tr.querySelectorAll("td"))
+        .map((td) => td.querySelector("code")?.textContent ?? "·")
+        .join(" | "),
+    );
+    expect(filas.length).toBe(v.matriz.esqueleto.rows.length);
     expect(new Set(filas).size).toBe(filas.length);
-    expect(filas).toEqual([...filas].sort((a, b) => a - b));
   });
 
   it("una casilla compuesta se pinta ENTERA, con la zona en las dos partes", async () => {
@@ -958,7 +1098,7 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     // no sabía construir con repeticiones iguales.
     await waitFor(() => expect(screen.getByText("4x50Z7 + 4x25Z7")).toBeTruthy());
     // Y la uniforme de al lado sigue igual: la compuesta no sustituye a nadie.
-    expect(screen.getByText("6x50Z7")).toBeTruthy();
+    expect(screen.getByText("7x50Z7")).toBeTruthy();
   });
 
   it("la compuesta SÍ trae botones de copiar, como cualquier otra casilla", async () => {
@@ -1011,7 +1151,7 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={55} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     expect(screen.queryByText(/no tiene casilla para/)).toBeNull();
   });
 
@@ -1019,7 +1159,7 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ7() });
     render(<CellMatrixPanel workoutId={55} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     // Su `2x(3x50 c/2')` son 300 m en trozos de 50: ni «6 trozos» ni «0,167».
     // La misma vara que el eje de la tabla, para que su entreno y la fila donde
     // cae se lean en la misma unidad — por eso el `≈50 m` sale dos veces.
@@ -1074,7 +1214,7 @@ describe("CellMatrixPanel — el eje de volumen también baja", () => {
     });
     render(<CellMatrixPanel workoutId={51} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const cabeceras = screen
       .getAllByRole("columnheader")
       .slice(1)
@@ -1112,7 +1252,7 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     expect(screen.getAllByText("+ escribe el tuyo")).toHaveLength(v.matriz.huecos.length);
     expect(screen.queryByText("no cabe")).toBeNull();
   });
@@ -1123,7 +1263,7 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
 
     for (const h of v.matriz.huecos) {
       const nodo = screen.getAllByText(h.texto)[0]!;
@@ -1143,7 +1283,7 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={3575} />);
 
-    await waitFor(() => expect(screen.getByText("trozos de")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const titulos = screen
       .getAllByText("+ escribe el tuyo")
       .map((n) => n.closest("button")!.getAttribute("title") ?? "");
@@ -1164,55 +1304,488 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
   });
 });
 
+
+/* -------------------------------------------------------------------------- */
+/* EL EJE DICE EL DESCANSO (2026-08-20)                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su celda REAL de carrera·Z4·desarrollo_activar·N1 (`workout_blocks` 23): la
+ * escalera entera es `10x2'Z4` y lo único que cambia es la recuperación, de 2' a
+ * 30" en pasos de 10".
+ *
+ * Es la celda que obligó a mover el eje. Con la fila como «tamaño de trozo» los
+ * diez peldaños eran UNA casilla; desde que la fila es densidad son once filas
+ * de la misma columna —y las once enseñan `10x2'Z4`—, así que si la pantalla no
+ * pinta el descanso el entrenador ve once filas idénticas.
+ */
+const CELDA_CARRERA_SOLO_DESCANSO: PeldanoDeCelda[] = [
+  { id: 1360, texto: "10x2’Z4 r=2’Z1", structure: null, indice: 1 },
+  { id: 1369, texto: '10x2’Z4 r=1’50"Z1', structure: null, indice: 2 },
+  { id: 1378, texto: '10x2’Z4 r=1’40"Z1', structure: null, indice: 3 },
+  { id: 1387, texto: '10x2’Z4 r=1’30"Z1', structure: null, indice: 4 },
+  { id: 1396, texto: '10x2’Z4 r=1’20"Z1', structure: null, indice: 5 },
+  { id: 1405, texto: '10x2’Z4 r=1’10"Z1', structure: null, indice: 6 },
+  { id: 1414, texto: "10x2’Z4 r=1’ Z1", structure: null, indice: 7 },
+  { id: 1423, texto: '10x2’Z4 r=50"Z1', structure: null, indice: 8 },
+  { id: 1432, texto: '10x2’Z4 r=40"Z1', structure: null, indice: 9 },
+  { id: 1443, texto: '10x2’Z4 r=30"Z1', structure: null, indice: 10 },
+];
+
+function vistaSoloDescanso(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 23,
+      disciplina: "carrera",
+      zona: "Z4",
+      objetivo: "desarrollo_activar",
+      objetivoNombre: "Activar",
+      nivel: 1,
+    },
+    peldanos: CELDA_CARRERA_SOLO_DESCANSO.length,
+    matriz: construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z4",
+      nivel: 1,
+      semilla: CELDA_CARRERA_SOLO_DESCANSO[0]!,
+      peldanos: CELDA_CARRERA_SOLO_DESCANSO,
+    }),
+  };
+}
+
+/**
+ * Su celda REAL de natación·Z7·mantenimiento·N10 (`workout_blocks` 214). Está
+ * aquí por una razón que ninguna otra celda del fixture cubre: **mezcla filas
+ * con descanso contable y filas sin nada contado**, y en las dos la cuenta está
+ * INCOMPLETA porque la salida `c/` esconde un descanso que solo se despeja con
+ * el ritmo de la zona.
+ *
+ * Sus `2x(5x50 c/1’)r’;200Z1` y `10x50 c/1’` tienen el mismo volumen y el mismo
+ * trozo, y hasta la misma casilla propuesta (`5x50Z7 + 6x25Z7`). Lo único que
+ * los separa son los 200 m de Z1 que uno lleva escritos y el otro no.
+ */
+const CELDA_NADO_Z7_MANT_N10: PeldanoDeCelda[] = [
+  { id: 571, texto: "2x(5x50 c/1’)r’;200Z1", structure: null, indice: 1 },
+  { id: 580, texto: "10x50 c/1’", structure: null, indice: 2 },
+  { id: 589, texto: '2x(3x75 Z7 r’:1’30") R’:3’ o 200Z1', structure: null, indice: 3 },
+  { id: 598, texto: "2x(1x100 c/4’;3x50 c/1’)R’:3’ o 200Z1", structure: null, indice: 4 },
+  { id: 606, texto: "2x(1x100 c/4’;2x75 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
+  { id: 614, texto: "2x(1x100 c/4’;1x75 c/2’;1x50 c/1’)R’:3’ o 200Z1", structure: null, indice: 6 },
+  { id: 622, texto: '2x(1x100 c/4’;6x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
+  { id: 630, texto: "2x100 c/4’;6x50 c/1’", structure: null, indice: 8 },
+  { id: 638, texto: "2x100 c/4’;4x75 c/2’", structure: null, indice: 9 },
+  { id: 646, texto: "4x100z7 c/4’", structure: null, indice: 10 },
+];
+
+function vistaNadoMantenimiento(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 214,
+      disciplina: "natacion",
+      zona: "Z7",
+      objetivo: "mantenimiento",
+      objetivoNombre: "Mantenimiento",
+      nivel: 10,
+    },
+    peldanos: CELDA_NADO_Z7_MANT_N10.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z7",
+      nivel: 10,
+      semilla: CELDA_NADO_Z7_MANT_N10[0]!,
+      peldanos: CELDA_NADO_Z7_MANT_N10,
+    }),
+  };
+}
+
+/**
+ * LO QUE SE LEE EN CADA CASILLA, fila a fila: la serie y, pegado a ella, su
+ * descanso. Es exactamente la primera línea de la casilla — la que él mira.
+ */
+function casillasDeLaTabla(): string[][] {
+  const cuerpo = screen.getByRole("table").querySelector("tbody")!;
+  return Array.from(cuerpo.querySelectorAll("tr")).map((tr) =>
+    Array.from(tr.querySelectorAll("td")).map((td) => {
+      const codes = Array.from(td.querySelectorAll("code"));
+      if (codes.length === 0) return "·";
+      // Una casilla PROPUESTA envuelve su `<code>` en un `<span>` que además
+      // lleva el descanso al lado; una casilla SUYA cuelga un `<code>` por
+      // entreno directamente del botón. Se lee lo que se ve en las dos.
+      return codes
+        .map((c) => {
+          const padre = c.parentElement;
+          const nodo = padre && padre.tagName === "SPAN" ? padre : c;
+          return (nodo.textContent ?? "").trim();
+        })
+        .join("\n");
+    }),
+  );
+}
+
+/** Todas las casillas de una columna, de arriba abajo. */
+function columna(j: number): string[] {
+  return casillasDeLaTabla()
+    .map((f) => f[j] ?? "·")
+    .filter((t) => t !== "·");
+}
+
+describe("CellMatrixPanel — la casilla habla EN SU IDIOMA", () => {
+  it("una casilla con UN entreno suyo enseña SU texto, no nuestra reconstrucción", async () => {
+    // Medido el 2026-08-20 sobre la base: de sus ~3.000 peldaños con casilla, la
+    // rejilla no pintaba NI UNO con su notación. Su texto solo asomaba en el
+    // `title` de un enlace, al posar el ratón.
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    const suyo = v.matriz.peldanosUbicados.find((u) => u.id === 3575)!;
+    expect(suyo.casilla).not.toBeNull();
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const tabla = within(screen.getByRole("table"));
+    // Su texto, entero y con sus descansos dentro.
+    expect(tabla.getByText(suyo.texto)).toBeTruthy();
+    expect(suyo.texto).toContain('r=15"');
+    // Y la reconstrucción que la rejilla haría de esa casilla NO está: era
+    // `7x200Z4`, sin recuperación ninguna.
+    const { fila, col } = suyo.casilla!;
+    const propuesta = v.matriz.esqueleto.rows[fila - 1]!.cells[col - 1]!;
+    expect(notacionDeCasilla(propuesta, "Z4", "m")).toBe("7x200Z4");
+    expect(screen.queryByText("7x200Z4")).toBeNull();
+  });
+
+  it("una casilla con VARIOS los enseña TODOS, uno por línea", async () => {
+    // Quedan 245 casillas así en el catálogo. Antes se resolvían con un recuento
+    // («5 entrenos tuyos») y los textos escondidos en el `title` de los enlaces.
+    const v = vistaPuerto();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    await waitFor(() => expect(screen.getByText("5 entrenos tuyos")).toBeTruthy());
+    const apilada = screen.getByText("5 entrenos tuyos").closest("div")!;
+    for (const texto of [
+      "6x10\u2019 PZ4, subiendo puerto",
+      "4x15\u2019 PZ4, subiendo puerto",
+      "3x20\u2019 PZ4, subiendo puerto",
+      "2x30\u2019 PZ4, subiendo puerto",
+      "60\u2019 PZ4, subiendo puerto",
+    ]) {
+      expect(within(apilada).getByText(texto)).toBeTruthy();
+    }
+    // Y la frase deja de decir que la TABLA no los distingue —con sus textos
+    // delante se distinguen— para decir lo único que sigue siendo cierto: que la
+    // REJILLA les da la misma casilla.
+    expect(
+      within(apilada).getByText(
+        "la rejilla no los separa: mismo volumen, mismo trozo y el mismo descanso",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/esta tabla no los distingue/)).toBeNull();
+  });
+
+  it("una casilla PROPUESTA se ve que lo es: nuestra notación y sin «guardado»", async () => {
+    const v = vistaPuerto();
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    // `3x16'Z4` no lo ha escrito él: lo propone la rejilla, y se nota en las dos
+    // cosas que separan lo escrito de lo sugerido — la notación es la del motor
+    // y la casilla no dice «guardado».
+    await waitFor(() => expect(screen.getByText("3x16'Z4")).toBeTruthy());
+    const propuesta = screen.getByText("3x16'Z4").closest("div")!;
+    expect(propuesta.textContent).not.toContain("guardado");
+    expect(propuesta.textContent).not.toContain("entrenos tuyos");
+    expect(propuesta.className).toContain("bg-background");
+    // Y la casilla suya de al lado sí lo dice.
+    const suya = within(screen.getByRole("table"))
+      .getByText("6x8’ PZ4, subiendo puerto")
+      .closest("div")!;
+    expect(suya.textContent).toContain("entrenos tuyos");
+    expect(suya.className).toContain("bg-muted/50");
+  });
+
+  it("el VOLUMEN que se enseña es el de SU entreno, no el de la propuesta", async () => {
+    // Medido: 38 peldaños del catálogo miden distinto que la forma que la
+    // rejilla propone en su casilla. Pintar su texto con el volumen de la
+    // propuesta sería servir un dato que no es el del entreno que se enseña.
+    const v = vistaPuerto();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    const suyo = v.matriz.peldanosUbicados.find((u) => u.id === 1280)!;
+    const { fila, col } = suyo.casilla!;
+    const propuesta = v.matriz.esqueleto.rows[fila - 1]!.cells[col - 1]!;
+    // Su `3x17'` son 3.060 s y la forma propuesta ahí son 3.000: no es el mismo
+    // número, y ésta es la casilla donde se ve.
+    expect(suyo.volumen).not.toBe(propuesta.volume);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    await waitFor(() => expect(screen.getByText("3 entrenos tuyos")).toBeTruthy());
+    const casilla = screen.getByText("3 entrenos tuyos").closest("div")!;
+    expect(casilla.textContent).toContain("51'");
+    expect(within(casilla).queryByText("50'")).toBeNull();
+  });
+
+  it("la marca «✎ repetición nueva» no acusa a un texto suyo", async () => {
+    // La marca habla de la repetición que PROPONDRÍA la rejilla. En la casilla de
+    // su `6x8' PZ4, subiendo puerto` esa forma sería un `1x48'`, que no está en su
+    // vocabulario — pero el `1x48'` no está en pantalla y su texto no dice eso.
+    const v = vistaPuerto();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    const suyo = v.matriz.peldanosUbicados.find((u) => u.id === 1262)!;
+    const { fila, col } = suyo.casilla!;
+    expect(
+      v.matriz.casillasFueraDeVocabulario.some((c) => c.fila === fila && c.col === col),
+    ).toBe(true);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1262} />);
+
+    await waitFor(() => expect(screen.getByText("2 entrenos tuyos")).toBeTruthy());
+    const casilla = screen.getByText("2 entrenos tuyos").closest("div")!;
+    expect(casilla.textContent).not.toContain("repetición nueva");
+    // Y en una PROPUESTA la marca sigue saliendo: la condición puede ser falsa.
+    expect(screen.getByText("3x16'Z4").closest("div")!.textContent).toContain(
+      "✎ repetición nueva",
+    );
+  });
+});
+
+describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
+  it("once filas que solo cambian el descanso se leen distintas, una por una", async () => {
+    // EL CASO QUE MOVIÓ EL EJE. Las once filas de esta celda proponen `10x2'Z4`
+    // en la misma columna y lo único que cambia es la recuperación. Sin el
+    // descanso escrito, el entrenador ve diez casillas idénticas una debajo de
+    // otra y no hay manera de saber por qué hay diez.
+    const v = vistaSoloDescanso();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1360} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const primera = columna(0);
+    // Su escalera entera, TAL COMO LA ESCRIBIÓ ÉL: de 2' a 30". No es la
+    // notación del motor con un descanso pegado detrás — es su texto, que ya
+    // trae la recuperación dentro.
+    const escalera = [
+      "10x2\u2019Z4 r=2\u2019Z1",
+      '10x2\u2019Z4 r=1\u201950"Z1',
+      '10x2\u2019Z4 r=1\u201940"Z1',
+      '10x2\u2019Z4 r=1\u201930"Z1',
+      '10x2\u2019Z4 r=1\u201920"Z1',
+      '10x2\u2019Z4 r=1\u201910"Z1',
+      "10x2\u2019Z4 r=1\u2019 Z1",
+      '10x2\u2019Z4 r=50"Z1',
+      '10x2\u2019Z4 r=40"Z1',
+      '10x2\u2019Z4 r=30"Z1',
+    ];
+    for (const casilla of escalera) expect(primera.filter((c) => c === casilla)).toHaveLength(1);
+    // Y NINGUNA casilla de esa columna se repite. Ésta es la prueba de verdad:
+    // reescritas por el motor, diez de las once decían exactamente `10x2'Z4`.
+    expect(new Set(primera).size).toBe(primera.length);
+    expect(primera.filter((c) => c.startsWith("10x2\u2019Z4")).length).toBeGreaterThan(1);
+    // Y la reconstrucción del motor NO aparece donde hay entreno suyo.
+    expect(screen.queryByText("10x2'Z4")).toBeNull();
+  });
+
+  it("dos casillas con la MISMA serie se distinguen por su recuperación", async () => {
+    // natación·Z6·activar·N10, filas 1 y 4: las dos proponen `3x100Z6 + 24x50Z6`
+    // en la columna de 1500 m. Idénticas salvo el descanso.
+    const v = vistaApilada();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={568} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // La misma serie, dos veces, en la misma columna: la rejilla propone
+    // `5x100Z6 + 23x50Z6` en las filas 1 y 4 de la columna de 1.675 m.
+    expect(screen.getAllByText("5x100Z6 + 23x50Z6").length).toBeGreaterThan(1);
+    const segunda = columna(1);
+    expect(segunda).toContain("5x100Z6 + 23x50Z6 r≥130 m");
+    expect(segunda).toContain("5x100Z6 + 23x50Z6 r≥26 m");
+    expect(new Set(segunda).size).toBe(segunda.length);
+  });
+
+  it("lo contado va como SUELO, y lo que no se sabe se dice debajo de la tabla", async () => {
+    // La regla de la casa: un dato parcial no se sirve como si fuera el dato.
+    // La salida `c/` esconde descanso, así que lo contado es un mínimo (`r≥`) y
+    // nunca un `r=`.
+    const v = vistaNadoMantenimiento();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={571} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const primera = columna(0);
+    // Sus `2x(5x50 c/1’)r’;200Z1` y `10x50 c/1’` caen en dos filas que la rejilla
+    // resuelve con la MISMA serie. Una trae 200 m de Z1 escritos; la otra, nada.
+    expect(primera.filter((c) => c.startsWith("5x50Z7 + 6x25Z7"))).toEqual([
+      "5x50Z7 + 6x25Z7 r≥33 m",
+      "5x50Z7 + 6x25Z7",
+    ]);
+    // Ni un `r=` en toda la tabla: aquí no hay un solo descanso medido entero, y
+    // un `r=33 m` haría pasar por dato lo que es un suelo.
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toContain("r=");
+
+    // Y lo que no se sabe se dice, una vez y debajo: ni se estima, ni se calla.
+    expect(
+      screen.getByText(/el descanso no se puede contar entero/),
+    ).toBeTruthy();
+    expect(screen.getByText(/no lo estima/)).toBeTruthy();
+  });
+
+  it("cuando el descanso SÍ se sabe, va con `r=` y no hay línea de disculpa", async () => {
+    // La condición puede ser falsa: su celda de bici lleva la recuperación
+    // escrita en la unidad del trabajo (`R':1'PZ1`), así que se cuenta entera.
+    const v = vistaBici();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={1261} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // La casilla suya trae SU texto, que ya lleva la recuperación escrita; la
+    // propuesta de al lado, la del motor con `r=`.
+    expect(columna(0)).toContain("16x1' PZ4 en llano. R':1'PZ1");
+    expect(columna(1)).toContain("18x1'Z4 r=1'");
+    expect(columna(0)).toContain("8x2'Z4 r=2'");
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toContain("r≥");
+    expect(screen.queryByText(/el descanso no se puede contar entero/)).toBeNull();
+  });
+
+  it("EL DESCANSO SUBE CON EL TROZO: cada columna lleva el suyo, no el de al lado", async () => {
+    // Lo que se conserva a lo largo de una fila es el descanso RELATIVO; el
+    // absoluto crece con la dosis. Por eso el número vive en la casilla y no en
+    // un rótulo de fila, que solo podía decir el de la primera columna.
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // La misma fila a dos dosis: al alargarse la repetición de 200 a 250 m, el
+    // descanso sube con ella. Un rótulo de fila habría dicho una sola cifra.
+    const fila = casillasDeLaTabla()[2]!;
+    expect(fila[1]).toBe("8x200Z4 r≥14 m");
+    expect(fila[2]).toBe("7x250Z4 r≥18 m");
+  });
+
+  it("en una celda MUDA la casilla se calla y la línea de debajo lo explica", async () => {
+    // Su Z7·N3 no deja contar NI UN descanso. Escribirlo casilla a casilla serían
+    // 4.103 casillas en el catálogo diciendo lo mismo —el muro que él ya cortó
+    // dos veces—, así que las casillas callan y debajo se dice una vez.
+    const v = vistaZ7N3();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    expect(v.matriz.esqueleto.rows.every((r) => r.rasgos.descansoRelativo === 0)).toBe(true);
+
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={105} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≥]/);
+    // Sin ningún `r≥` en pantalla, la línea tampoco lo nombra.
+    const linea = screen.getByText(/el descanso no se puede contar entero/);
+    expect(linea.textContent).not.toContain("r≥");
+    expect(linea.textContent).toContain("no lo estima");
+  });
+
+  it("el descanso va FUERA del `<code>`: lo que se prellena en el editor no cambia", async () => {
+    // Ese `<code>` es exactamente lo que escribe `notacionDeCasilla` y lo que se
+    // prellena al abrir la casilla. Si el descanso entrara dentro, la pantalla y
+    // el editor tendrían dos redacciones de la misma notación.
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaSoloDescanso() });
+    render(<CellMatrixPanel workoutId={1360} />);
+
+    await waitFor(() => expect(screen.getAllByText("11x2'Z4").length).toBeGreaterThan(0));
+    for (const code of screen.getAllByText("11x2'Z4")) {
+      expect(code.tagName).toBe("CODE");
+      expect(code.textContent).toBe("11x2'Z4");
+    }
+    fireEvent.click(screen.getAllByText("11x2'Z4")[0]!);
+    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
+    expect(campo.value).toBe("11x2'Z4");
+  });
+});
+
 /* -------------------------------------------------------------------------- */
 /* VARIOS ENTRENOS EN UNA CASILLA: SE DICE (2026-08-18)                       */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Su celda REAL de carrera·Z4·desarrollo_activar·N1: la escalera entera es
- * `10x2'Z4` y lo único que cambia es la recuperación, de 2' a 30". El trabajo
- * no se mueve —ni el volumen ni el tamaño de trozo— así que los DIEZ peldaños
- * caen en la misma casilla.
+ * Su celda REAL de natación·Z6·desarrollo_activar·N10 (`workout_blocks` 114):
+ * **cinco entrenos suyos, distintos y escritos uno a uno, en la misma casilla**.
  *
- * Es el caso que él vio en pantalla («si es real no puede haber más de un
- * entreno por celda en la matriz») y el que enseña por qué: los dos ejes de la
- * rejilla no incluyen el descanso, y esta progresión suya es SOLO descanso.
+ * ── Por qué ESTA celda y no la de antes (2026-08-20) ────────────────────────
+ * Este bloque usaba carrera·Z4·activar·N1, los diez `10x2'Z4` con la
+ * recuperación bajando de 2' a 30". Ese apilamiento YA NO EXISTE: es
+ * precisamente el que el eje de descanso deshizo el 2026-08-19, y hoy son once
+ * filas. Sostener el bloque sobre él era probar algo que la pantalla ya no hace.
+ *
+ * Pero el comportamiento SIGUE IMPORTANDO. Barrido del catálogo entero contra la
+ * base el 2026-08-20 (`scripts/eval/_colisiones-casilla.ts`, 472 celdas):
+ * **245 casillas de 2.983 (8,2%) siguen llevando más de un entreno suyo y 526
+ * entrenos siguen apilados** — venían de 558 y 1.435. Ésta es la peor de
+ * natación: cinco compuestas suyas que la rejilla mide igual.
+ *
+ *   #2  3x(2x100Z6 C/1’45 + 4x50z6 C/1’ + 4x25Z6 C/30")R=200Z1
+ *   #4  2x(3x100Z6 C/1’45 + 4x50Z6 C/1’ + 10x25Z6 C/30")300Z1
+ *   #5  3x(2x(1x100Z6 C/1’45 + 3x50Z6 C/1’))200Z1
+ *   #6  3x(3x100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1
+ *   #7  3x(2x100Z6 C/1’45 + 6x50 Z6 C/1’)R=200Z1
+ *
+ * Son cinco entrenos DISTINTOS: lo que cambia es el orden de los tramos y la
+ * recuperación de dentro, y ni el volumen, ni el trozo efectivo, ni el descanso
+ * que se puede contar los separan.
  */
-const CELDA_CARRERA_SOLO_DESCANSO: PeldanoDeCelda[] = [
-  { id: 9001, texto: "10x2’Z4 r=2’Z1", structure: null, indice: 1 },
-  { id: 9002, texto: "10x2’Z4 r=1’50\"Z1", structure: null, indice: 2 },
-  { id: 9003, texto: "10x2’Z4 r=1’40\"Z1", structure: null, indice: 3 },
-  { id: 9004, texto: "10x2’Z4 r=1’30\"Z1", structure: null, indice: 4 },
-  { id: 9005, texto: "10x2’Z4 r=1’20\"Z1", structure: null, indice: 5 },
-  { id: 9006, texto: "10x2’Z4 r=1’10\"Z1", structure: null, indice: 6 },
-  { id: 9007, texto: "10x2’Z4 r=1’Z1", structure: null, indice: 7 },
-  { id: 9008, texto: "10x2’Z4 r=50\"Z1", structure: null, indice: 8 },
-  { id: 9009, texto: "10x2’Z4 r=40\"Z1", structure: null, indice: 9 },
-  { id: 9010, texto: "10x2’Z4 r=30\"Z1", structure: null, indice: 10 },
+const CELDA_NADO_APILADA: PeldanoDeCelda[] = [
+  { id: 568, texto: "3x(10x50Z6 C/1’) R=200Z1", structure: null, indice: 1 },
+  {
+    id: 577,
+    texto: '3x(2x100Z6 C/1’45 + 4x50z6 C/1’ + 4x25Z6 C/30")R=200Z1',
+    structure: null,
+    indice: 2,
+  },
+  {
+    id: 586,
+    texto: '5x100Z6 C/1’45 r=200Z1 + 10x50Z6 C/1’ r=200Z1 + 20x25Z6 C/30"',
+    structure: null,
+    indice: 3,
+  },
+  {
+    id: 595,
+    texto: '2x(3x100Z6 C/1’45 + 4x50Z6 C/1’ + 10x25Z6 C/30")300Z1',
+    structure: null,
+    indice: 4,
+  },
+  { id: 603, texto: "3x(2x(1x100Z6 C/1’45 + 3x50Z6 C/1’))200Z1", structure: null, indice: 5 },
+  { id: 611, texto: '3x(3x100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1', structure: null, indice: 6 },
+  { id: 619, texto: "3x(2x100Z6 C/1’45 + 6x50 Z6 C/1’)R=200Z1", structure: null, indice: 7 },
+  { id: 627, texto: '3x(4x100Z6 C/1’45" + 4x25 C/30") R=200Z1', structure: null, indice: 8 },
+  { id: 635, texto: '2x(5x100z6 C/1’45" r=100Z1 + 5x50Z6 C/1’)R=200Z1', structure: null, indice: 9 },
+  { id: 643, texto: "3x(5x100Z6 C/1’45)R=200Z1", structure: null, indice: 10 },
 ];
 
-describe("CellMatrixPanel — cuando la rejilla apila entrenos suyos, lo dice", () => {
-  function vistaSoloDescanso(): MatrizDeCeldaVista {
-    return {
-      coordenada: {
-        blockId: 900,
-        disciplina: "carrera",
-        zona: "Z4",
-        objetivo: "desarrollo_activar",
-        objetivoNombre: "Activar",
-        nivel: 1,
-      },
-      peldanos: CELDA_CARRERA_SOLO_DESCANSO.length,
-      matriz: construirMatrizCelda({
-        disciplina: "carrera",
-        zona: "Z4",
-        nivel: 1,
-        semilla: CELDA_CARRERA_SOLO_DESCANSO[0]!,
-        peldanos: CELDA_CARRERA_SOLO_DESCANSO,
-      }),
-    };
-  }
+function vistaApilada(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 114,
+      disciplina: "natacion",
+      zona: "Z6",
+      objetivo: "desarrollo_activar",
+      objetivoNombre: "Activar",
+      nivel: 10,
+    },
+    peldanos: CELDA_NADO_APILADA.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 10,
+      semilla: CELDA_NADO_APILADA[0]!,
+      peldanos: CELDA_NADO_APILADA,
+    }),
+  };
+}
 
+describe("CellMatrixPanel — cuando la rejilla apila entrenos suyos, lo dice", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     medirImpactoDeEscribirCelda.mockResolvedValue({
@@ -1222,46 +1795,59 @@ describe("CellMatrixPanel — cuando la rejilla apila entrenos suyos, lo dice", 
     getAdaptPreview.mockResolvedValue({ ok: false, error: "sin niveles" });
   });
 
-  it("los diez caen en UNA casilla, y ni uno se pierde por el camino", () => {
-    const v = vistaSoloDescanso();
+  it("cinco caen en UNA casilla, y ni uno se pierde por el camino", () => {
+    const v = vistaApilada();
     if (!v.matriz.medible) throw new Error("debería ser medible");
+    // Los diez están declarados: nueve con casilla y el que no cabe con su
+    // motivo. Ni uno desaparece de la lista.
+    expect(v.matriz.peldanosUbicados).toHaveLength(10);
     const conCasilla = v.matriz.peldanosUbicados.filter((u) => u.casilla !== null);
-    // Todos ubicados…
-    expect(conCasilla).toHaveLength(10);
-    // …y en la MISMA. Ésta es la contradicción, medida y no supuesta.
-    const casillas = new Set(conCasilla.map((u) => `${u.casilla!.fila}:${u.casilla!.col}`));
-    expect(casillas.size).toBe(1);
+    expect(conCasilla).toHaveLength(9);
+    const cuantosPorCasilla = new Map<string, number>();
+    for (const u of conCasilla) {
+      const clave = `${u.casilla!.fila}:${u.casilla!.col}`;
+      cuantosPorCasilla.set(clave, (cuantosPorCasilla.get(clave) ?? 0) + 1);
+    }
+    // Ésta es la contradicción, medida y no supuesta: cinco entrenos suyos y una
+    // sola casilla para los cinco.
+    expect(Math.max(...cuantosPorCasilla.values())).toBe(5);
   });
 
   it("la pantalla no lo vende como un mérito: dice que no los distingue", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaSoloDescanso() });
-    render(<CellMatrixPanel workoutId={9001} />);
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaApilada() });
+    render(<CellMatrixPanel workoutId={568} />);
 
-    await waitFor(() => expect(screen.getByText("10 entrenos tuyos")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("5 entrenos tuyos")).toBeTruthy());
     expect(
-      screen.getByText("esta tabla no los distingue: mismo volumen y mismo trozo"),
+      screen.getByText(
+        "la rejilla no los separa: mismo volumen, mismo trozo y el mismo descanso",
+      ),
     ).toBeTruthy();
-    // «10 guardados» ya no existe: era la lectura que él corrigió.
-    expect(screen.queryByText("10 guardados")).toBeNull();
+    // «5 guardados» ya no existe: era la lectura que él corrigió.
+    expect(screen.queryByText("5 guardados")).toBeNull();
   });
 
-  it("y los diez siguen enlazados: no se esconde ninguno detrás del recuento", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaSoloDescanso() });
-    render(<CellMatrixPanel workoutId={9001} />);
+  it("y los cinco siguen enlazados: no se esconde ninguno detrás del recuento", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaApilada() });
+    render(<CellMatrixPanel workoutId={568} />);
 
-    await waitFor(() => expect(screen.getByText("10 entrenos tuyos")).toBeTruthy());
-    for (let i = 1; i <= 10; i++) {
-      expect(screen.getByText(`peldaño ${i}`)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("5 entrenos tuyos")).toBeTruthy());
+    // Los cinco de la casilla apilada, uno a uno y DENTRO de esa casilla.
+    const apilados = screen.getByText("5 entrenos tuyos").closest("div")!;
+    for (const i of [2, 4, 5, 6, 7]) {
+      expect(within(apilados).getByText(`peldaño ${i}`)).toBeTruthy();
     }
+    // Y los otros cuatro que sí tienen casilla propia siguen en la tabla.
+    for (const i of [3, 8, 9, 10]) expect(screen.getByText(`peldaño ${i}`)).toBeTruthy();
   });
 
   it("el motor ya lo cuenta en sus avisos, y sigue contándolo", () => {
-    const v = vistaSoloDescanso();
+    const v = vistaApilada();
     if (!v.matriz.medible) throw new Error("debería ser medible");
     expect(v.matriz.avisos.some((a) => a.includes("caen en la MISMA casilla"))).toBe(true);
-    // Y cada peldaño sabe con quién comparte, que es lo que permitirá pintarlo
-    // distinto el día que él decida si el descanso es un eje.
-    const uno = v.matriz.peldanosUbicados.find((u) => u.id === 9001)!;
-    expect(uno.disputaCon.length).toBe(9);
+    // Y cada peldaño sabe con quién comparte, que es lo que permite enlazarlos
+    // todos desde la casilla en vez de esconderlos detrás del recuento.
+    const uno = v.matriz.peldanosUbicados.find((u) => u.id === 577)!;
+    expect(uno.disputaCon.length).toBe(4);
   });
 });
