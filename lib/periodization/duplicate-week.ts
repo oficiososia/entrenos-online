@@ -22,7 +22,19 @@ import { addDays, formatDate, parseDate } from "./utils";
  * semana origen aterrizan las DOS en ese mismo día de la semana destino).
  */
 
-/** Campos de una asignación origen que SÍ definen el entreno y por tanto se copian. */
+/**
+ * Campos de una asignación origen que SÍ definen el entreno y por tanto se copian.
+ *
+ * `planned_duration_s` y `planned_tss` SON parte del entreno, no de su
+ * ejecución, y por eso viajan: son la CARGA POR SESIÓN que el motor calculó
+ * para esa fila (ver `assign-catalog-workouts.ts`, donde se escriben junto a
+ * la asignación). Sin ellas la semana pegada nacía sin carga y perdía además
+ * la duración escalada de la sesión larga (`resolveLongDurationOverride`) —
+ * y como duplicar marca `is_manual_override: true`, "Regenerar" ya no podía
+ * recalcularla: la copia quedaba MÁS POBRE que el original y sin nadie que
+ * la rescatara. No confundir con `actual_tss`, que sí es ejecución y no se
+ * copia jamás.
+ */
 export interface CopyableAssignmentFields {
   scheduled_date: string;
   scheduled_time: string | null;
@@ -31,6 +43,8 @@ export interface CopyableAssignmentFields {
   custom_description: string | null;
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
+  planned_duration_s: number | null;
+  planned_tss: number | null;
 }
 
 /**
@@ -51,6 +65,8 @@ export interface DuplicatedAssignmentRow {
   status: "planned";
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
+  planned_duration_s: number | null;
+  planned_tss: number | null;
 }
 
 /**
@@ -106,17 +122,39 @@ export function buildDuplicatedAssignmentRows(args: {
   targetWeekStart: string;
   targetMicrocycleId: string;
   assignments: readonly CopyableAssignmentFields[];
+  /**
+   * Guarda del PASADO. Si viene, las filas que aterricen ANTES de esta fecha
+   * se descartan: pegar en la semana en curso no puede crear entrenos en días
+   * que el atleta ya vivió (serían plan retroactivo, y además ensucian el
+   * histórico del que depende la progresión adaptativa). `undefined` = sin
+   * guarda, el comportamiento de siempre para semanas enteramente futuras.
+   */
+  minDate?: string;
 }): DuplicatedAssignmentRow[] {
-  const { sourceWeekStart, targetWeekStart, targetMicrocycleId, assignments } = args;
-  return assignments.map((a) => ({
-    microcycle_id: targetMicrocycleId,
-    scheduled_date: mapDateToTargetWeek(sourceWeekStart, targetWeekStart, a.scheduled_date),
-    scheduled_time: a.scheduled_time,
-    workout_id: a.workout_id,
-    session_id: a.session_id,
-    custom_description: a.custom_description,
-    status: "planned",
-    override_warmup_session_id: a.override_warmup_session_id,
-    override_cooldown_session_id: a.override_cooldown_session_id,
-  }));
+  const {
+    sourceWeekStart,
+    targetWeekStart,
+    targetMicrocycleId,
+    assignments,
+    minDate,
+  } = args;
+  return assignments
+    .map((a) => ({
+      microcycle_id: targetMicrocycleId,
+      scheduled_date: mapDateToTargetWeek(
+        sourceWeekStart,
+        targetWeekStart,
+        a.scheduled_date,
+      ),
+      scheduled_time: a.scheduled_time,
+      workout_id: a.workout_id,
+      session_id: a.session_id,
+      custom_description: a.custom_description,
+      status: "planned" as const,
+      override_warmup_session_id: a.override_warmup_session_id,
+      override_cooldown_session_id: a.override_cooldown_session_id,
+      planned_duration_s: a.planned_duration_s,
+      planned_tss: a.planned_tss,
+    }))
+    .filter((r) => minDate == null || r.scheduled_date >= minDate);
 }

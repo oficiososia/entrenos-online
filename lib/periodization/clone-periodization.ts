@@ -328,7 +328,8 @@ export function buildClonedMicrocycleRows(args: {
  * `strength_session_items.assignment_id` (FK dura a `workout_assignments.id`)
  * en las filas clonadas.
  */
-export interface SourceAssignmentRow extends CopyableAssignmentFields {
+export interface SourceAssignmentRow
+  extends Omit<CopyableAssignmentFields, "planned_duration_s" | "planned_tss"> {
   id: string;
   microcycle_id: string;
 }
@@ -403,8 +404,21 @@ export function assignmentNaturalKey(row: {
  * historial de ejecución — pero SIEMPRE como `status: 'planned'`, sin
  * `athlete_feedback`/`athlete_rpe`/`athlete_feeling`/`actual_tss`/
  * `completed_at` (no forman parte de `CopyableAssignmentFields`, así que ni
- * siquiera se aceptan como input) ni `planned_duration_s`/`planned_tss`
- * (tampoco copiados por `duplicate-week.ts`; se recalculan aguas abajo).
+ * siquiera se aceptan como input) ni `planned_duration_s`/`planned_tss`.
+ *
+ * OJO — AQUÍ CLONAR Y DUPLICAR SE SEPARAN (2026-08-20). `duplicate-week.ts` SÍ
+ * copia ya la carga por sesión: duplicar es repetir la misma semana DENTRO del
+ * mismo plan y del mismo atleta, así que la carga calculada sigue siendo
+ * válida y no copiarla dejaba la semana pegada sin carga y sin la duración
+ * escalada de la larga. Clonar es otra cosa: el destino puede ser otro atleta
+ * con otro nivel y otras horas, así que la carga de origen NO es válida y se
+ * recalcula aguas abajo (ver `clone-level-adaptation.ts`). Por eso
+ * `SourceAssignmentRow` hace `Omit` de esos dos campos en vez de heredarlos:
+ * no es un olvido, es que aquí no deben viajar.
+ *
+ * PENDIENTE DE VERIFICAR: que ese «se recalcula aguas abajo» ocurre de verdad
+ * en el clonado, dado que las filas nacen con `is_manual_override: true` y esa
+ * marca es justo lo que impide a «Regenerar» recalcularlas.
  * SIEMPRE `is_manual_override: true` (igual que `generated_status: null`,
  * nunca copiado del origen): clonar un plan es autoría del coach, y esa
  * marca es lo que evita que "Rellenar foto"/"Regenerar" en el plan DESTINO

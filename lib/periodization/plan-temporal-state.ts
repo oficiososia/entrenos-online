@@ -60,7 +60,9 @@ export interface PlanTemporalState {
 /** Diferencia en días naturales entre dos fechas `YYYY-MM-DD` (b - a). */
 function diffDays(a: string, b: string): number {
   const MS_PER_DAY = 86_400_000;
-  return Math.round((parseDate(b).getTime() - parseDate(a).getTime()) / MS_PER_DAY);
+  return Math.round(
+    (parseDate(b).getTime() - parseDate(a).getTime()) / MS_PER_DAY,
+  );
 }
 
 /**
@@ -126,4 +128,70 @@ export function pickLastMicrocycle<T extends WeekLike>(weeks: T[]): T | null {
   return weeks.reduce((latest, w) =>
     w.week_start > latest.week_start ? w : latest,
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Estado temporal de UNA SEMANA (no del plan)                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Estado de un microciclo respecto a HOY. Es el eje TIEMPO de la rejilla de
+ * estados del núcleo (ver docs/NUCLEO-PERIODIZACION.md § el eje del tiempo):
+ * cruzado con el eje CONTENIDO (¿tiene entrenos?) da los cuatro estados
+ * legales de una semana y las dos anomalías.
+ *
+ * POR QUÉ ESTO NO ES LO MISMO QUE `status`, y por qué hacía falta: la pregunta
+ * «¿lo hizo el atleta?» (`workout_assignments.status`) y la pregunta «¿pasó la
+ * semana?» (`microcycles.week_start`) NO son la misma pregunta, y confundirlas
+ * es un fallo real que ya existía: el atleta que desaparece dos semanas deja
+ * sus sesiones en `planned`, así que cualquier borrado filtrado sólo por
+ * `.eq("status","planned")` se lleva por delante semanas ya vividas — justo el
+ * histórico que la progresión adaptativa necesita.
+ */
+export type WeekTemporalStatus = "futura" | "en_curso" | "vivida";
+
+/**
+ * Estado temporal de la semana que arranca en `weekStart` (lunes ISO, mismo
+ * contrato que `microcycles.week_start`).
+ *
+ * Bordes, coherentes con `planTemporalState` de este mismo módulo:
+ *   - hoy dentro de los 7 días de la semana → 'en_curso' (incluidos el lunes
+ *     y el domingo: el último día AÚN es semana en curso).
+ *   - la semana entera por delante         → 'futura'.
+ *   - la semana entera por detrás          → 'vivida'.
+ *
+ * `today` se inyecta para poder testear sin congelar el reloj; por defecto,
+ * `todayIso()`.
+ */
+export function weekTemporalState(
+  weekStart: string,
+  today: string = todayIso(),
+): WeekTemporalStatus {
+  const startMs = parseDate(weekStart).getTime();
+  const endMs = startMs + 6 * 86_400_000; // domingo, inclusive
+  const todayMs = parseDate(today).getTime();
+  if (todayMs < startMs) return "futura";
+  if (todayMs > endMs) return "vivida";
+  return "en_curso";
+}
+
+/**
+ * ¿Esta semana ya pasó ENTERA? Atajo de `weekTemporalState(...) === "vivida"`,
+ * pensado para las guardas de escritura: nada del motor ni de una acción del
+ * coach debe reescribir una semana vivida — es historia, no plan.
+ */
+export function isWeekLived(
+  weekStart: string,
+  today: string = todayIso(),
+): boolean {
+  return weekTemporalState(weekStart, today) === "vivida";
+}
+
+/**
+ * ¿Este día concreto ya pasó? Grano fino para la semana 'en_curso', donde
+ * parte de los días son historia y parte siguen siendo plan: HOY todavía es
+ * plan (el entreno de hoy aún se puede mover), ayer ya no.
+ */
+export function isDateLived(date: string, today: string = todayIso()): boolean {
+  return parseDate(date).getTime() < parseDate(today).getTime();
 }

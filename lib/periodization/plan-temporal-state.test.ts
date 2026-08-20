@@ -4,6 +4,9 @@ import {
   planTemporalState,
   pickFirstMicrocycle,
   pickLastMicrocycle,
+  weekTemporalState,
+  isWeekLived,
+  isDateLived,
 } from "./plan-temporal-state";
 
 const PLAN = { start_date: "2026-02-02", end_date: "2026-04-12" };
@@ -96,5 +99,74 @@ describe("pickFirstMicrocycle / pickLastMicrocycle", () => {
     const single = [{ id: "solo", week_start: "2026-05-01" }];
     expect(pickFirstMicrocycle(single)?.id).toBe("solo");
     expect(pickLastMicrocycle(single)?.id).toBe("solo");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Estado temporal de UNA SEMANA — la guarda del pasado                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * POR QUÉ EXISTE: el núcleo confundía dos preguntas distintas.
+ * `workout_assignments.status` responde «¿lo hizo el atleta?»; `week_start`
+ * responde «¿pasó la semana?». El atleta que desaparece dos semanas deja sus
+ * sesiones en `planned`, así que cualquier borrado filtrado sólo por
+ * `.eq("status","planned")` se llevaba por delante semanas ya vividas — justo
+ * el histórico del que depende la progresión adaptativa. Estos tests fijan el
+ * eje TIEMPO por separado del eje CONTENIDO.
+ *
+ * Semana de referencia: 2026-07-06 es lunes (verificado contra el calendario,
+ * mismo criterio que duplicate-week.test.ts); su domingo es 2026-07-12.
+ */
+describe("weekTemporalState — ¿pasó la semana?", () => {
+  const lunes = "2026-07-06";
+
+  it("la semana entera por delante es 'futura'", () => {
+    expect(weekTemporalState(lunes, "2026-07-05")).toBe("futura");
+    expect(weekTemporalState(lunes, "2026-06-01")).toBe("futura");
+  });
+
+  it("el LUNES mismo ya es 'en_curso' (borde inclusive, como planTemporalState)", () => {
+    expect(weekTemporalState(lunes, "2026-07-06")).toBe("en_curso");
+  });
+
+  it("el DOMINGO todavía es 'en_curso' — el último día aún es semana viva", () => {
+    expect(weekTemporalState(lunes, "2026-07-12")).toBe("en_curso");
+  });
+
+  it("cualquier día de en medio es 'en_curso'", () => {
+    expect(weekTemporalState(lunes, "2026-07-09")).toBe("en_curso");
+  });
+
+  it("el lunes SIGUIENTE ya la deja 'vivida'", () => {
+    expect(weekTemporalState(lunes, "2026-07-13")).toBe("vivida");
+  });
+
+  it("es estable cruzando el fin de año", () => {
+    // 2025-12-29 es lunes; su domingo es 2026-01-04.
+    expect(weekTemporalState("2025-12-29", "2026-01-04")).toBe("en_curso");
+    expect(weekTemporalState("2025-12-29", "2026-01-05")).toBe("vivida");
+  });
+});
+
+describe("isWeekLived / isDateLived — el grano grueso y el fino", () => {
+  it("isWeekLived sólo es cierto cuando la semana pasó ENTERA", () => {
+    expect(isWeekLived("2026-07-06", "2026-07-12")).toBe(false); // domingo
+    expect(isWeekLived("2026-07-06", "2026-07-13")).toBe(true);
+  });
+
+  it("isDateLived: HOY todavía es plan, ayer ya no", () => {
+    // El entreno de hoy aún se puede mover; el de ayer es historia.
+    expect(isDateLived("2026-07-09", "2026-07-09")).toBe(false);
+    expect(isDateLived("2026-07-08", "2026-07-09")).toBe(true);
+    expect(isDateLived("2026-07-10", "2026-07-09")).toBe(false);
+  });
+
+  it("dentro de una semana EN CURSO conviven días vividos y días de plan", () => {
+    // Jueves de la semana del 6: lunes-miércoles son historia, jueves-domingo plan.
+    const hoy = "2026-07-09";
+    expect(isWeekLived("2026-07-06", hoy)).toBe(false);
+    expect(isDateLived("2026-07-06", hoy)).toBe(true);
+    expect(isDateLived("2026-07-12", hoy)).toBe(false);
   });
 });

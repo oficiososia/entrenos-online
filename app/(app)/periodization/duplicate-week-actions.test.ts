@@ -14,7 +14,7 @@
  * 2026-07-13 are both Mondays.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const PERIODIZATION_A = "33333333-3333-4333-8333-333333333333";
 const PERIODIZATION_B = "99999999-9999-4999-8999-999999999999";
@@ -46,10 +46,17 @@ interface PgErrorLike {
 }
 
 interface Fx {
-  microcycles: Map<string, { week_start: string; periodization_id: string | null }>;
+  microcycles: Map<
+    string,
+    { week_start: string; periodization_id: string | null }
+  >;
   sourceAssignments: AssignmentSeed[];
   insertedRows: Array<Record<string, unknown>>;
-  deleteOps: Array<{ microcycle_id: unknown; status: unknown }>;
+  deleteOps: Array<{
+    microcycle_id: unknown;
+    status: unknown;
+    minDate: unknown;
+  }>;
   /** Error devuelto por CADA llamada sucesiva a `.insert()` (índice 0 = primer intento, 1 = reintento…); ausente/null = éxito. */
   insertErrors: Array<PgErrorLike | null>;
   deleteError: PgErrorLike | null;
@@ -60,8 +67,14 @@ interface Fx {
 function makeFixture(): Fx {
   return {
     microcycles: new Map([
-      [SOURCE_MC, { week_start: "2026-07-06", periodization_id: PERIODIZATION_A }],
-      [TARGET_MC, { week_start: "2026-07-13", periodization_id: PERIODIZATION_A }],
+      [
+        SOURCE_MC,
+        { week_start: "2026-07-06", periodization_id: PERIODIZATION_A },
+      ],
+      [
+        TARGET_MC,
+        { week_start: "2026-07-13", periodization_id: PERIODIZATION_A },
+      ],
     ]),
     sourceAssignments: [
       {
@@ -97,7 +110,11 @@ let insertCallCount = 0;
 
 function makeSupabase(fixture: Fx) {
   function builder(table: string) {
-    const filters: Array<{ col: string; op: "eq" | "in"; val: unknown }> = [];
+    const filters: Array<{
+      col: string;
+      op: "eq" | "in" | "gte";
+      val: unknown;
+    }> = [];
     let pendingInsert: Array<Record<string, unknown>> | null = null;
     let isDelete = false;
 
@@ -106,12 +123,17 @@ function makeSupabase(fixture: Fx) {
         return [...fixture.microcycles.entries()].map(([id, m]) => ({
           id,
           week_start: m.week_start,
-          mesocycles: m.periodization_id ? { periodization_id: m.periodization_id } : null,
+          mesocycles: m.periodization_id
+            ? { periodization_id: m.periodization_id }
+            : null,
         }));
       }
       if (table === "workout_assignments") {
         // Solo se hace SELECT sobre workout_assignments para la semana ORIGEN.
-        return fixture.sourceAssignments.map((a) => ({ ...a, microcycle_id: SOURCE_MC }));
+        return fixture.sourceAssignments.map((a) => ({
+          ...a,
+          microcycle_id: SOURCE_MC,
+        }));
       }
       return [];
     }
@@ -122,7 +144,9 @@ function makeSupabase(fixture: Fx) {
         out =
           f.op === "in"
             ? out.filter((r) => (f.val as unknown[]).includes(r[f.col]))
-            : out.filter((r) => r[f.col] === f.val);
+            : f.op === "gte"
+              ? out.filter((r) => String(r[f.col]) >= String(f.val))
+              : out.filter((r) => r[f.col] === f.val);
       }
       return out;
     }
@@ -135,11 +159,15 @@ function makeSupabase(fixture: Fx) {
         return { data: err ? null : [], error: err };
       }
       if (isDelete) {
-        if (fixture.deleteError) return { data: null, error: fixture.deleteError };
-        const eqFilters = Object.fromEntries(filters.map((f) => [f.col, f.val]));
+        if (fixture.deleteError)
+          return { data: null, error: fixture.deleteError };
+        const eqFilters = Object.fromEntries(
+          filters.map((f) => [f.col, f.val]),
+        );
         fixture.deleteOps.push({
           microcycle_id: eqFilters.microcycle_id,
           status: eqFilters.status,
+          minDate: eqFilters.scheduled_date,
         });
         return { data: null, error: null };
       }
@@ -160,6 +188,15 @@ function makeSupabase(fixture: Fx) {
       },
       eq(col: string, val: unknown) {
         filters.push({ col, op: "eq", val });
+        return api;
+      },
+      /**
+       * La guarda del pasado del borrado de `replace` (`.gte("scheduled_date",
+       * hoy)`): en la semana en curso los días ya vividos NO se borran aunque
+       * sigan en `planned`. Se registra como filtro para poder asertarlo.
+       */
+      gte(col: string, val: unknown) {
+        filters.push({ col, op: "gte", val });
         return api;
       },
       in(col: string, vals: unknown[]) {
@@ -200,10 +237,25 @@ import { duplicateMicrocycleAssignments } from "./actions";
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * RELOJ CONGELADO (2026-08-20). Desde que existe la guarda del pasado
+ * (`isWeekLived`, plan-temporal-state.ts), duplicar sobre una semana ya vivida
+ * se rechaza — así que estos tests, con sus fechas fijas de julio de 2026,
+ * empezaron a fallar solos según pasaba el tiempo real. Congelar el reloj en
+ * un lunes ANTERIOR a las dos semanas del fixture es lo que los vuelve
+ * deterministas: sin esto el resultado depende del día en que se ejecuten.
+ * 2026-07-01 es miércoles, anterior al 2026-07-06 de la semana origen.
+ */
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-07-01T09:00:00"));
   fx = makeFixture();
   insertCallCount = 0;
   revalidatePathMock.mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("duplicateMicrocycleAssignments", () => {
@@ -246,9 +298,15 @@ describe("duplicateMicrocycleAssignments", () => {
   });
 
   it("replace=true deletes the target's PLANNED assignments before inserting", async () => {
-    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC, { replace: true });
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC, {
+      replace: true,
+    });
     expect(r.ok).toBe(true);
-    expect(fx.deleteOps).toEqual([{ microcycle_id: TARGET_MC, status: "planned" }]);
+    // `minDate` es la guarda del pasado: con el reloj congelado en 2026-07-01
+    // no recorta nada (la semana destino es entera futura), pero viaja siempre.
+    expect(fx.deleteOps).toEqual([
+      { microcycle_id: TARGET_MC, status: "planned", minDate: "2026-07-01" },
+    ]);
     expect(fx.insertedRows).toHaveLength(2);
   });
 
@@ -266,7 +324,10 @@ describe("duplicateMicrocycleAssignments", () => {
   });
 
   it("ownership KO: source and target belong to different periodizations", async () => {
-    fx.microcycles.set(TARGET_MC, { week_start: "2026-07-13", periodization_id: PERIODIZATION_B });
+    fx.microcycles.set(TARGET_MC, {
+      week_start: "2026-07-13",
+      periodization_id: PERIODIZATION_B,
+    });
     const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
     expect(r.ok).toBe(false);
     if (r.ok) return;
@@ -285,7 +346,13 @@ describe("duplicateMicrocycleAssignments", () => {
   });
 
   it("DEFENSIVO: generated_status column missing (42703) — retries the insert without it and still succeeds", async () => {
-    fx.insertErrors = [{ code: "42703", message: 'column "generated_status" of relation "workout_assignments" does not exist' }];
+    fx.insertErrors = [
+      {
+        code: "42703",
+        message:
+          'column "generated_status" of relation "workout_assignments" does not exist',
+      },
+    ];
     const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -296,7 +363,12 @@ describe("duplicateMicrocycleAssignments", () => {
   });
 
   it("DEFENSIVO: also detects the missing column via the message text (no code)", async () => {
-    fx.insertErrors = [{ code: "XX000", message: "column workout_assignments.generated_status does not exist" }];
+    fx.insertErrors = [
+      {
+        code: "XX000",
+        message: "column workout_assignments.generated_status does not exist",
+      },
+    ];
     const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -335,5 +407,56 @@ describe("duplicateMicrocycleAssignments", () => {
     fx.assignmentsFetchError = { message: "timeout" };
     const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
     expect(r.ok).toBe(false);
+  });
+});
+
+/**
+ * GUARDA DEL PASADO en la action (2026-08-20). Una semana ya vivida es
+ * historia, no plan. Antes de esto, `replace` borraba filtrando SÓLO por
+ * `.eq("status","planned")` — que responde «¿lo hizo el atleta?», no «¿pasó la
+ * semana?» — así que duplicar con reemplazo sobre una semana que el atleta ya
+ * había vivido (y cuyas sesiones seguían en `planned` porque no las registró)
+ * se la llevaba por delante. Ver `isWeekLived` en plan-temporal-state.ts.
+ */
+describe("duplicateMicrocycleAssignments — guarda del pasado", () => {
+  it("RECHAZA duplicar sobre una semana que ya pasó entera", async () => {
+    // El reloj está congelado en 2026-07-01; muevo el destino al pasado.
+    fx.microcycles.set(TARGET_MC, {
+      week_start: "2026-06-01",
+      periodization_id: PERIODIZATION_A,
+    });
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("ya pasó");
+    // Y no ha escrito NADA: ni inserta ni borra.
+    expect(fx.insertedRows).toHaveLength(0);
+    expect(fx.deleteOps).toHaveLength(0);
+  });
+
+  it("el borrado de replace NO toca los días ya vividos de la semana en curso", async () => {
+    vi.setSystemTime(new Date("2026-07-15T09:00:00")); // miércoles de la semana destino
+    await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC, {
+      replace: true,
+    });
+    expect(fx.deleteOps).toHaveLength(1);
+    // Las dos preguntas, no una: `status` Y la fecha.
+    expect(fx.deleteOps[0]).toEqual({
+      microcycle_id: TARGET_MC,
+      status: "planned",
+      minDate: "2026-07-15",
+    });
+  });
+
+  it("en la semana EN CURSO sólo se pegan los días que aún no han pasado", async () => {
+    vi.setSystemTime(new Date("2026-07-15T09:00:00")); // miércoles
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // El martes (2026-07-14) ya pasó y se descarta; el sábado (2026-07-18) entra.
+    expect(fx.insertedRows.map((row) => row.scheduled_date)).toEqual([
+      "2026-07-18",
+    ]);
+    expect(r.data?.copied).toBe(1);
   });
 });

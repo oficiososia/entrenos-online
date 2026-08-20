@@ -55,23 +55,37 @@ describe("mapDateToTargetWeek", () => {
   it("maps Monday→Monday and preserves the day-of-week for the rest of the week", () => {
     const sourceWeek = "2026-07-06"; // lunes
     const targetWeek = "2026-07-13"; // lunes siguiente
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-06")).toBe("2026-07-13"); // lunes
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-07")).toBe("2026-07-14"); // martes
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-11")).toBe("2026-07-18"); // sábado
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-12")).toBe("2026-07-19"); // domingo
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-06")).toBe(
+      "2026-07-13",
+    ); // lunes
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-07")).toBe(
+      "2026-07-14",
+    ); // martes
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-11")).toBe(
+      "2026-07-18",
+    ); // sábado
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-12")).toBe(
+      "2026-07-19",
+    ); // domingo
   });
 
   it("maps correctly across a distant target week (many weeks later, e.g. repeating a base week)", () => {
     const sourceWeek = "2026-07-06";
     const targetWeek = "2026-09-14"; // muchas semanas después, mismo día lunes
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-09")).toBe("2026-09-17"); // jueves
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-07-09")).toBe(
+      "2026-09-17",
+    ); // jueves
   });
 
   it("handles a target week that crosses a year boundary without an off-by-one", () => {
     const sourceWeek = "2025-12-29"; // lunes, última semana de 2025
     const targetWeek = "2026-01-05"; // lunes, primera semana completa de 2026
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2025-12-29")).toBe("2026-01-05"); // lunes
-    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-01-04")).toBe("2026-01-11"); // domingo
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2025-12-29")).toBe(
+      "2026-01-05",
+    ); // lunes
+    expect(mapDateToTargetWeek(sourceWeek, targetWeek, "2026-01-04")).toBe(
+      "2026-01-11",
+    ); // domingo
   });
 
   it("is independent per assignment — each keeps its OWN day-of-week regardless of the others", () => {
@@ -100,6 +114,8 @@ describe("buildDuplicatedAssignmentRows", () => {
         custom_description: null,
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
+        planned_duration_s: null,
+        planned_tss: null,
       },
       {
         scheduled_date: "2026-07-11", // sábado
@@ -109,6 +125,8 @@ describe("buildDuplicatedAssignmentRows", () => {
         custom_description: "Rodaje largo",
         override_warmup_session_id: "warmup-1",
         override_cooldown_session_id: "cooldown-1",
+        planned_duration_s: null,
+        planned_tss: null,
       },
     ];
 
@@ -130,6 +148,8 @@ describe("buildDuplicatedAssignmentRows", () => {
         status: "planned",
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
+        planned_duration_s: null,
+        planned_tss: null,
       },
       {
         microcycle_id: targetMicrocycleId,
@@ -141,6 +161,8 @@ describe("buildDuplicatedAssignmentRows", () => {
         status: "planned",
         override_warmup_session_id: "warmup-1",
         override_cooldown_session_id: "cooldown-1",
+        planned_duration_s: null,
+        planned_tss: null,
       },
     ]);
   });
@@ -159,17 +181,23 @@ describe("buildDuplicatedAssignmentRows", () => {
           custom_description: null,
           override_warmup_session_id: null,
           override_cooldown_session_id: null,
+          planned_duration_s: null,
+          planned_tss: null,
         },
       ],
     });
     expect(rows[0].status).toBe("planned");
     // No `athlete_feedback`/completion field leaks through — the interface simply has none.
+    // `planned_*` SÍ viajan (son prescripción, no ejecución); `actual_tss` y
+    // `completed_at` no aparecen aquí y no deben aparecer nunca.
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
         "custom_description",
         "microcycle_id",
         "override_cooldown_session_id",
         "override_warmup_session_id",
+        "planned_duration_s",
+        "planned_tss",
         "scheduled_date",
         "scheduled_time",
         "session_id",
@@ -204,6 +232,8 @@ describe("buildDuplicatedAssignmentRows", () => {
           custom_description: null,
           override_warmup_session_id: null,
           override_cooldown_session_id: null,
+          planned_duration_s: null,
+          planned_tss: null,
         },
         {
           scheduled_date: "2026-07-07",
@@ -213,10 +243,121 @@ describe("buildDuplicatedAssignmentRows", () => {
           custom_description: null,
           override_warmup_session_id: null,
           override_cooldown_session_id: null,
+          planned_duration_s: null,
+          planned_tss: null,
         },
       ],
     });
-    expect(rows.map((r) => r.scheduled_date)).toEqual(["2026-07-14", "2026-07-14"]);
+    expect(rows.map((r) => r.scheduled_date)).toEqual([
+      "2026-07-14",
+      "2026-07-14",
+    ]);
     expect(rows.map((r) => r.workout_id)).toEqual([1, 2]);
+  });
+});
+
+/**
+ * GUARDA DEL PASADO (2026-08-20). Duplicar sobre la semana EN CURSO no puede
+ * crear entrenos en días que el atleta ya vivió: serían plan retroactivo, y
+ * además ensucian el histórico del que depende la progresión adaptativa.
+ * La otra mitad de la guarda —rechazar una semana destino ENTERAMENTE vivida y
+ * no borrar el pasado al reemplazar— vive en la server action, porque necesita
+ * la BD (ver `isWeekLived` en plan-temporal-state.ts).
+ */
+describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => {
+  const sourceWeek = "2026-07-06";
+  const targetWeek = "2026-07-13";
+  const targetMicrocycleId = "target-mc-1";
+
+  /** Lunes, miércoles y sábado de la semana origen. */
+  const tresDias: CopyableAssignmentFields[] = [
+    {
+      scheduled_date: "2026-07-06", // lunes  → destino 2026-07-13
+      scheduled_time: null,
+      workout_id: 1,
+      session_id: null,
+      custom_description: null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      planned_duration_s: 3600,
+      planned_tss: 55,
+    },
+    {
+      scheduled_date: "2026-07-08", // miércoles → destino 2026-07-15
+      scheduled_time: null,
+      workout_id: 2,
+      session_id: null,
+      custom_description: null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      planned_duration_s: 5400,
+      planned_tss: 80,
+    },
+    {
+      scheduled_date: "2026-07-11", // sábado → destino 2026-07-18
+      scheduled_time: null,
+      workout_id: 3,
+      session_id: null,
+      custom_description: null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      planned_duration_s: 9000,
+      planned_tss: 130,
+    },
+  ];
+
+  it("sin minDate copia la semana entera (el caso de una semana futura)", () => {
+    const rows = buildDuplicatedAssignmentRows({
+      sourceWeekStart: sourceWeek,
+      targetWeekStart: targetWeek,
+      targetMicrocycleId,
+      assignments: tresDias,
+    });
+    expect(rows.map((r) => r.scheduled_date)).toEqual([
+      "2026-07-13",
+      "2026-07-15",
+      "2026-07-18",
+    ]);
+  });
+
+  it("con minDate a mitad de semana descarta SOLO los días ya vividos", () => {
+    // Hoy es el miércoles de la semana destino: el lunes ya pasó.
+    const rows = buildDuplicatedAssignmentRows({
+      sourceWeekStart: sourceWeek,
+      targetWeekStart: targetWeek,
+      targetMicrocycleId,
+      assignments: tresDias,
+      minDate: "2026-07-15",
+    });
+    expect(rows.map((r) => r.scheduled_date)).toEqual([
+      "2026-07-15",
+      "2026-07-18",
+    ]);
+  });
+
+  it("HOY todavía es plan: el día exacto de minDate SÍ se copia", () => {
+    const rows = buildDuplicatedAssignmentRows({
+      sourceWeekStart: sourceWeek,
+      targetWeekStart: targetWeek,
+      targetMicrocycleId,
+      assignments: tresDias,
+      minDate: "2026-07-18",
+    });
+    expect(rows.map((r) => r.scheduled_date)).toEqual(["2026-07-18"]);
+  });
+
+  it("la carga por sesión viaja con la copia — sin ella la semana pegada nacía vacía", () => {
+    const rows = buildDuplicatedAssignmentRows({
+      sourceWeekStart: sourceWeek,
+      targetWeekStart: targetWeek,
+      targetMicrocycleId,
+      assignments: tresDias,
+    });
+    // La larga del sábado es el caso que más dolía: su duración escalada
+    // (resolveLongDurationOverride) se perdía y "Regenerar" no podía
+    // recalcularla porque duplicar marca is_manual_override.
+    expect(rows[2].planned_duration_s).toBe(9000);
+    expect(rows[2].planned_tss).toBe(130);
+    expect(rows.map((r) => r.planned_tss)).toEqual([55, 80, 130]);
   });
 });

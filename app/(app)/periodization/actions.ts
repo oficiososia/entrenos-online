@@ -20,10 +20,21 @@ import {
   formatDate,
   getISOWeekStart,
   parseDate,
+  todayIso,
 } from "@/lib/periodization/utils";
-import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
-import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
-import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
+import { isWeekLived } from "@/lib/periodization/plan-temporal-state";
+import {
+  seedMicrocycleZoneTargets,
+  type ZoneEmphasisContext,
+} from "@/lib/methodologies/seed-zone-targets";
+import {
+  distanceToBand,
+  type DistanceBand,
+} from "@/lib/periodization/zone-emphasis";
+import {
+  describeTargetEventAmbiguity,
+  selectPlanTargetEvent,
+} from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import {
   computeGapNormalizado,
@@ -37,7 +48,10 @@ import {
   resolveModality,
 } from "@/lib/periodization/seed-plan-volume-core";
 import { proposeBlockObjectives } from "@/lib/periodization/propose-block-objectives";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import {
+  isMissingColumnError,
+  isMissingRelationError,
+} from "@/lib/periodization/validation-queue";
 import {
   disciplinesForModality,
   seedDayPreferencesFromCoachPattern,
@@ -129,7 +143,6 @@ interface CreatePayload {
   event_sport?: string | null;
   event_distance?: string | null;
 }
-
 
 /**
  * MEDICIÓN TEMPORAL (TAREA 1 — paralelización de createPeriodization, ver
@@ -246,7 +259,10 @@ export async function createPeriodization(
   const insertPromise = (async () => {
     let { data: created, error: insertErr } = await supabase
       .from("periodizations")
-      .insert({ ...periodizationRow, preferences_text: data.preferences_text ?? null })
+      .insert({
+        ...periodizationRow,
+        preferences_text: data.preferences_text ?? null,
+      })
       .select("id")
       .single();
     if (insertErr && isMissingColumnError(insertErr)) {
@@ -307,7 +323,10 @@ export async function createPeriodization(
         return {
           kind: "draft",
           band: distanceToBand(draftDistance),
-          modality: resolveModality(draftSport, (draftDistance ?? "custom") as EventDistance),
+          modality: resolveModality(
+            draftSport,
+            (draftDistance ?? "custom") as EventDistance,
+          ),
         };
       }
       // Sin borrador (ni distancia ni deporte): camino FALLBACK — consulta
@@ -321,31 +340,45 @@ export async function createPeriodization(
         .from("athlete_goal_events")
         .select("distance, periodization_id, sport, event_date, created_at")
         .eq("athlete_id", data.athlete_id);
-      return { kind: "fallback", evs: (evRows ?? []) as Array<{
-        distance: string | null;
-        periodization_id: string | null;
-        sport: string | null;
-        event_date: string | null;
-        created_at?: string | null;
-      }> };
+      return {
+        kind: "fallback",
+        evs: (evRows ?? []) as Array<{
+          distance: string | null;
+          periodization_id: string | null;
+          sport: string | null;
+          event_date: string | null;
+          created_at?: string | null;
+        }>,
+      };
     } catch (err) {
-      console.error("[createPeriodization] resolve distance context (non-fatal)", err);
+      console.error(
+        "[createPeriodization] resolve distance context (non-fatal)",
+        err,
+      );
       return { kind: "fallback", evs: [] };
     }
   })();
 
-  const declaredLimiterPromise = resolveDeclaredLimiter(supabase, data.athlete_id).catch(
-    (err: unknown) => {
-      console.error("[createPeriodization] resolveDeclaredLimiter (non-fatal)", err);
-      return "none" as const;
-    },
-  );
-  const disciplineLevelsPromise = resolveDisciplineLevels(supabase, data.athlete_id).catch(
-    (err: unknown) => {
-      console.error("[createPeriodization] resolveDisciplineLevels (non-fatal)", err);
-      return {} as Partial<Record<Discipline, number>>;
-    },
-  );
+  const declaredLimiterPromise = resolveDeclaredLimiter(
+    supabase,
+    data.athlete_id,
+  ).catch((err: unknown) => {
+    console.error(
+      "[createPeriodization] resolveDeclaredLimiter (non-fatal)",
+      err,
+    );
+    return "none" as const;
+  });
+  const disciplineLevelsPromise = resolveDisciplineLevels(
+    supabase,
+    data.athlete_id,
+  ).catch((err: unknown) => {
+    console.error(
+      "[createPeriodization] resolveDisciplineLevels (non-fatal)",
+      err,
+    );
+    return {} as Partial<Record<Discipline, number>>;
+  });
   const includesGymPromise = (async (): Promise<boolean> => {
     try {
       const { data: athRow } = await supabase
@@ -353,7 +386,10 @@ export async function createPeriodization(
         .select("includes_gym")
         .eq("id", data.athlete_id)
         .maybeSingle();
-      return (athRow as { includes_gym: boolean | null } | null)?.includes_gym ?? false;
+      return (
+        (athRow as { includes_gym: boolean | null } | null)?.includes_gym ??
+        false
+      );
     } catch (err) {
       console.error("[createPeriodization] includes_gym (non-fatal)", err);
       return false;
@@ -375,7 +411,9 @@ export async function createPeriodization(
     disciplineLevelsPromise,
     includesGymPromise,
   ]);
-  timings.mark("parallel: phases + insert periodization + context (distance/limiter/levels/gym)");
+  timings.mark(
+    "parallel: phases + insert periodization + context (distance/limiter/levels/gym)",
+  );
 
   if (phasesErr || !phases) {
     return { ok: false, error: "No se pudo cargar el catálogo de fases." };
@@ -402,9 +440,17 @@ export async function createPeriodization(
     planModality = distanceCtx.modality;
   } else {
     const evs = distanceCtx.evs;
-    const linked = selectPlanTargetEvent(evs, created.id, data.start_date, data.end_date);
+    const linked = selectPlanTargetEvent(
+      evs,
+      created.id,
+      data.start_date,
+      data.end_date,
+    );
     planDistanceBand = distanceToBand(linked?.distance ?? null);
-    planModality = resolveModality(linked?.sport, (linked?.distance ?? "custom") as EventDistance);
+    planModality = resolveModality(
+      linked?.sport,
+      (linked?.distance ?? "custom") as EventDistance,
+    );
     // TRAZADO (no silencioso): varios eventos de este atleta comparten la
     // MISMA event_date que el elegido pero con DISTINTA distance — ambigüedad
     // real (ver resolve-target-event.ts). selectPlanTargetEvent ya desempató
@@ -465,7 +511,9 @@ export async function createPeriodization(
     };
   });
 
-  const validRows = mesoRows.filter((r): r is NonNullable<typeof r> => r !== null);
+  const validRows = mesoRows.filter(
+    (r): r is NonNullable<typeof r> => r !== null,
+  );
   if (validRows.length === 0) {
     return { ok: false, error: "Fases no válidas en los mesociclos." };
   }
@@ -507,8 +555,14 @@ export async function createPeriodization(
   for (const m of insertedMesos) {
     const phaseCode = mesoPhaseCodeByIdx[m.order_index] ?? "base";
     mesoIdToPhaseCode.set(m.id, phaseCode);
-    mesoIdToBlockMode.set(m.id, (m.coach_block_mode ?? null) as BlockMode | null);
-    const weeks = enumerateWeekStarts(parseDate(m.start_date), parseDate(m.end_date));
+    mesoIdToBlockMode.set(
+      m.id,
+      (m.coach_block_mode ?? null) as BlockMode | null,
+    );
+    const weeks = enumerateWeekStarts(
+      parseDate(m.start_date),
+      parseDate(m.end_date),
+    );
     for (const w of weeks) {
       microRows.push({
         mesocycle_id: m.id,
@@ -553,7 +607,10 @@ export async function createPeriodization(
     if (microErr) return { ok: false, error: microErr };
     return {
       ok: true,
-      microIds: (insertedMicros ?? []) as Array<{ id: string; mesocycle_id: string }>,
+      microIds: (insertedMicros ?? []) as Array<{
+        id: string;
+        mesocycle_id: string;
+      }>,
     };
   })();
 
@@ -596,7 +653,10 @@ export async function createPeriodization(
       // resultado) en vez de tragarse el fallo. Tabla sin desplegar todavía
       // (42P01, isMissingRelationError) NO es un aviso: es el fallback
       // defensivo pre-deploy, esperado y silencioso.
-      console.error("[createPeriodization] propose discipline intents (non-fatal)", intentErr);
+      console.error(
+        "[createPeriodization] propose discipline intents (non-fatal)",
+        intentErr,
+      );
       return "El plan se creó, pero no pudimos proponer los objetivos por bloque. Revísalos y complétalos a mano.";
     }
     return undefined;
@@ -620,7 +680,10 @@ export async function createPeriodization(
         planDisciplines: disciplinesForModality(planModality),
       });
     } catch (err) {
-      console.warn("[createPeriodization] seed semana tipo del coach (non-fatal)", err);
+      console.warn(
+        "[createPeriodization] seed semana tipo del coach (non-fatal)",
+        err,
+      );
     }
   })();
 
@@ -670,7 +733,10 @@ export async function createPeriodization(
     // a defaults): sin él, seedMicrocycleZoneTargets ignoraría el modo de
     // bloque propuesto y sembraría el % crudo. Con él, los modos que el
     // copiloto acaba de proponer moldean el reparto de zona desde el minuto 0.
-    const { gapNormalizado } = computeGapNormalizado(declaredLimiter, disciplineLevels);
+    const { gapNormalizado } = computeGapNormalizado(
+      declaredLimiter,
+      disciplineLevels,
+    );
     const emphasisContext: ZoneEmphasisContext = {
       distanceBand: planDistanceBand,
       limiterDiscipline: declaredLimiter,
@@ -686,7 +752,10 @@ export async function createPeriodization(
       mesoIdToBlockMode,
     );
     if (seed.error) {
-      console.error("[createPeriodization] seedMicrocycleZoneTargets", seed.error);
+      console.error(
+        "[createPeriodization] seedMicrocycleZoneTargets",
+        seed.error,
+      );
       // Non-fatal — don't roll back; the periodization is still usable.
     }
   }
@@ -696,7 +765,11 @@ export async function createPeriodization(
   revalidatePath(`/athletes/${data.athlete_id}`, "page");
   timings.mark("revalidatePath x2");
   timings.report(__t0);
-  return { ok: true, data: { id: created.id }, ...(intentWarning ? { warning: intentWarning } : {}) };
+  return {
+    ok: true,
+    data: { id: created.id },
+    ...(intentWarning ? { warning: intentWarning } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -745,7 +818,10 @@ export async function updatePeriodization(
   // "Guardar" entero por un campo opcional nuevo.
   let { data, error } = await supabase
     .from("periodizations")
-    .update({ ...baseUpdateRow, preferences_text: parsed.data.preferences_text ?? null })
+    .update({
+      ...baseUpdateRow,
+      preferences_text: parsed.data.preferences_text ?? null,
+    })
     .eq("id", id)
     .select("id");
   if (error && isMissingColumnError(error)) {
@@ -780,9 +856,7 @@ export async function updatePeriodization(
 // deletePeriodization
 // ---------------------------------------------------------------------------
 
-export async function deletePeriodization(
-  id: string,
-): Promise<ActionResult> {
+export async function deletePeriodization(id: string): Promise<ActionResult> {
   // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership).
   const user = await getCurrentUser();
   if (!user) {
@@ -985,15 +1059,18 @@ export async function assignWorkout(payload: {
     return { ok: false, error: "No hemos podido asignar el entrenamiento." };
   }
 
-  const meso = micro.mesocycles as unknown as
-    | { periodization_id: string }
-    | null;
+  const meso = micro.mesocycles as unknown as {
+    periodization_id: string;
+  } | null;
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
     revalidatePath(`/periodization/${periodizationId}`, "page");
   }
-  return { ok: true, data: { id: created.id, periodization_id: periodizationId } };
+  return {
+    ok: true,
+    data: { id: created.id, periodization_id: periodizationId },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1043,9 +1120,9 @@ export async function assignSession(payload: {
     return { ok: false, error: "No hemos podido asignar la sesión." };
   }
 
-  const meso = micro.mesocycles as unknown as
-    | { periodization_id: string }
-    | null;
+  const meso = micro.mesocycles as unknown as {
+    periodization_id: string;
+  } | null;
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
@@ -1087,17 +1164,21 @@ export async function updateAssignment(
     updates.scheduled_time = parsed.data.scheduled_time ?? null;
   }
   if (parsed.data.override_warmup_session_id !== undefined) {
-    updates.override_warmup_session_id = parsed.data.override_warmup_session_id ?? null;
+    updates.override_warmup_session_id =
+      parsed.data.override_warmup_session_id ?? null;
   }
   if (parsed.data.override_cooldown_session_id !== undefined) {
-    updates.override_cooldown_session_id = parsed.data.override_cooldown_session_id ?? null;
+    updates.override_cooldown_session_id =
+      parsed.data.override_cooldown_session_id ?? null;
   }
 
   const { data: updated, error } = await supabase
     .from("workout_assignments")
     .update(updates)
     .eq("id", id)
-    .select("microcycle_id, microcycles ( mesocycle_id, mesocycles ( periodization_id ) )")
+    .select(
+      "microcycle_id, microcycles ( mesocycle_id, mesocycles ( periodization_id ) )",
+    )
     .single();
 
   if (error || !updated) {
@@ -1143,9 +1224,9 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
     return { ok: false, error: "No hemos podido eliminar la asignación." };
   }
 
-  const nested = existing as unknown as
-    | { microcycles: { mesocycles: { periodization_id: string } | null } | null }
-    | null;
+  const nested = existing as unknown as {
+    microcycles: { mesocycles: { periodization_id: string } | null } | null;
+  } | null;
   const pid = nested?.microcycles?.mesocycles?.periodization_id;
   if (pid) revalidatePath(`/periodization/${pid}`, "page");
 
@@ -1225,7 +1306,9 @@ async function setGeneratedStatus(
 }
 
 /** El coach valida el contenido ADAPTADO tal cual está — lo saca de la cola de "Por validar" sin borrarlo. */
-export async function acceptGeneratedAssignment(id: string): Promise<ActionResult> {
+export async function acceptGeneratedAssignment(
+  id: string,
+): Promise<ActionResult> {
   return setGeneratedStatus(id, "accepted");
 }
 
@@ -1235,7 +1318,9 @@ export async function acceptGeneratedAssignment(id: string): Promise<ActionResul
  * UI todavía (ver el informe de la tarea Obj6 completo) — el flujo real de
  * "descartar" sigue siendo deleteAssignment.
  */
-export async function rejectGeneratedAssignment(id: string): Promise<ActionResult> {
+export async function rejectGeneratedAssignment(
+  id: string,
+): Promise<ActionResult> {
   return setGeneratedStatus(id, "rejected");
 }
 
@@ -1290,9 +1375,7 @@ export async function moveAssignment(
     // newWeekIso. Walk via mesocycles → periodization_id filter.
     const { data: candidates, error: candErr } = await supabase
       .from("microcycles")
-      .select(
-        "id, week_start, mesocycles!inner ( periodization_id )",
-      )
+      .select("id, week_start, mesocycles!inner ( periodization_id )")
       .eq("week_start", newWeekIso)
       .eq("mesocycles.periodization_id", periodizationId)
       .limit(1);
@@ -1333,7 +1416,8 @@ export async function moveAssignment(
     return { ok: false, error: "No hemos podido mover la asignación." };
   }
 
-  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page");
+  if (periodizationId)
+    revalidatePath(`/periodization/${periodizationId}`, "page");
   return { ok: true };
 }
 
@@ -1412,7 +1496,10 @@ export async function duplicateMicrocycleAssignments(
     .in("id", [sourceMicrocycleId, targetMicrocycleId]);
 
   if (microErr) {
-    console.error("[duplicateMicrocycleAssignments] fetch microcycles", microErr);
+    console.error(
+      "[duplicateMicrocycleAssignments] fetch microcycles",
+      microErr,
+    );
     return { ok: false, error: "No hemos podido leer las semanas." };
   }
 
@@ -1438,15 +1525,41 @@ export async function duplicateMicrocycleAssignments(
   }
   const periodizationId = sourcePeriodizationId;
 
+  /**
+   * GUARDA DEL PASADO. Una semana ya vivida es historia, no plan: ni el motor
+   * ni una acción del coach la reescriben. Antes esto no se comprobaba en
+   * ningún sitio, y el borrado de `replace` filtraba sólo por
+   * `.eq("status","planned")` — que responde «¿lo hizo el atleta?», no «¿pasó
+   * la semana?». El atleta que desaparece dos semanas deja sus sesiones en
+   * `planned`, así que duplicar con reemplazo encima podía vaciar semanas ya
+   * vividas. Ver `weekTemporalState` (plan-temporal-state.ts).
+   */
+  if (isWeekLived(target.week_start)) {
+    return {
+      ok: false,
+      error:
+        "Esa semana ya pasó: no se puede sobrescribir lo que el atleta ya ha vivido. Duplica sobre una semana en curso o futura.",
+    };
+  }
+  /**
+   * En la semana EN CURSO parte de los días ya son historia y parte siguen
+   * siendo plan. `todayIso()` es el suelo: hoy todavía se puede tocar, ayer no.
+   * En una semana futura no recorta nada.
+   */
+  const minDate = todayIso();
+
   const { data: sourceAssignments, error: fetchErr } = await supabase
     .from("workout_assignments")
     .select(
-      "scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id",
+      "scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_tss",
     )
     .eq("microcycle_id", sourceMicrocycleId);
 
   if (fetchErr) {
-    console.error("[duplicateMicrocycleAssignments] fetch source assignments", fetchErr);
+    console.error(
+      "[duplicateMicrocycleAssignments] fetch source assignments",
+      fetchErr,
+    );
     return {
       ok: false,
       error: "No hemos podido leer los entrenos de la semana origen.",
@@ -1458,6 +1571,7 @@ export async function duplicateMicrocycleAssignments(
     targetWeekStart: target.week_start,
     targetMicrocycleId,
     assignments: (sourceAssignments ?? []) as CopyableAssignmentFields[],
+    minDate,
   });
 
   if (opts?.replace) {
@@ -1465,12 +1579,18 @@ export async function duplicateMicrocycleAssignments(
       .from("workout_assignments")
       .delete()
       .eq("microcycle_id", targetMicrocycleId)
-      .eq("status", "planned");
+      .eq("status", "planned")
+      // La otra mitad de la guarda: en la semana en curso, los días ya
+      // vividos NO se borran aunque sigan marcados `planned` (el atleta pudo
+      // entrenar sin registrarlo). `status` y `scheduled_date` responden
+      // preguntas distintas y hacen falta las dos.
+      .gte("scheduled_date", minDate);
     if (delErr) {
       console.error("[duplicateMicrocycleAssignments] delete target", delErr);
       return {
         ok: false,
-        error: "No hemos podido reemplazar los entrenos existentes del destino.",
+        error:
+          "No hemos podido reemplazar los entrenos existentes del destino.",
       };
     }
   }
@@ -1488,8 +1608,13 @@ export async function duplicateMicrocycleAssignments(
    * autoría propia del coach, nunca algo que "Rellenar foto"/"Regenerar"
    * pueda borrar y recrear.
    */
-  function toInsertRow(row: DuplicatedAssignmentRow, includeNewColumns: boolean) {
-    return includeNewColumns ? { ...row, generated_status: null, is_manual_override: true } : row;
+  function toInsertRow(
+    row: DuplicatedAssignmentRow,
+    includeNewColumns: boolean,
+  ) {
+    return includeNewColumns
+      ? { ...row, generated_status: null, is_manual_override: true }
+      : row;
   }
 
   const firstAttempt = await supabase
