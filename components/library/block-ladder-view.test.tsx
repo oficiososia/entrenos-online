@@ -1,13 +1,22 @@
 /**
- * La ESCALERA DE PROGRESIÓN, con peldaños REALES de su biblioteca.
+ * TUS PELDAÑOS, con peldaños REALES de su biblioteca.
  *
  * Los cuatro `structure` de aquí abajo están copiados tal cual de la base
  * (`scripts/eval/_escalera-fixtures.ts` los vuelca). No son inventados: cada uno
  * representa una de las formas que se midieron sobre los 3.416 peldaños.
+ *
+ * OJO AL NOMBRE. Esta tabla era «la escalera de progresión» y dejó de serlo el
+ * 2026-08-20: la escalera se fue («la escalera ya está dentro de la rejilla») y
+ * lo que queda es el REGISTRO de su texto. Los `describe` de abajo siguen
+ * hablando de columnas y de peldaños porque eso no cambió; lo que cambió es de
+ * quién es la pantalla, y los dos últimos bloques son los que lo vigilan.
  */
 
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+
+import { measureHardness } from "@/lib/workouts/hardness";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 import {
   BlockLadderView,
@@ -16,7 +25,9 @@ import {
   esConstante,
   knownTotalDistance,
   knownTotalDuration,
+  puedeHeredarLaZonaDeLaCelda,
   zonasDeTrabajo,
+  zonasEscritasEnConflicto,
   type LadderRung,
 } from "./block-ladder-view";
 
@@ -557,5 +568,287 @@ describe("Lo que NO se toca", () => {
   it("una escalera vacía lo dice y no pinta tabla", () => {
     render(<BlockLadderView rungs={[]} disciplineCode="natacion" />);
     expect(screen.getByText("Este bloque no tiene peldaños aún.")).toBeDefined();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL CENSO DE LO QUE SOLO VIVE AQUÍ (2026-08-20)                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Antes de sacar la escalera de la ficha se censó qué se alcanzaba SOLO desde
+ * ella. Salieron tres cosas, y las tres se quedaron aquí. Estos tests son ese
+ * censo escrito: si alguna se cae, la ficha del bloque pierde una capacidad que
+ * la rejilla NO tiene.
+ */
+describe("Lo que solo vive aquí, y por eso no se fue con la escalera", () => {
+  const DIEZ: LadderRung[] = Array.from({ length: 10 }, (_, i) => ({
+    ...B3_P1,
+    id: 6000 + i,
+    variation_index: i + 1,
+    description: `${i + 1}x400Z3 r=15"Z1 +200Z3`,
+  }));
+
+  it("la tabla ya no se llama «escalera de progresión»: se llama «Tus peldaños»", () => {
+    // El nombre accesible es el contrato con el e2e
+    // (`tests/e2e/export-lineage-books.spec.ts`) y con quien navega a ciegas.
+    // Que la escalera se fuera y la tabla siguiera anunciándose como escalera
+    // sería decir en voz alta lo contrario de lo que la pantalla hace.
+    render(<BlockLadderView rungs={DIEZ} disciplineCode="carrera" />);
+    expect(screen.getByRole("table", { name: "Tus peldaños" })).toBeDefined();
+    expect(screen.queryByRole("table", { name: /escalera de progresi[oó]n/i })).toBeNull();
+  });
+
+  it("los DIEZ peldaños enseñan SU texto, no nuestro re-dibujado", () => {
+    // 1.157 de 3.416 peldaños perdían su anotación entre paréntesis cuando el
+    // texto se re-dibujaba desde `structure`. La rejilla re-dibuja: aquí no.
+    render(<BlockLadderView rungs={DIEZ} disciplineCode="carrera" />);
+    for (const r of DIEZ) {
+      expect(screen.getByText(r.description!)).toBeDefined();
+    }
+  });
+
+  it("cada peldaño trae su ancla `#peldano-N`, que es a donde apunta la rejilla", () => {
+    // Cada casilla guardada de la rejilla pinta un enlace «peldaño N» a
+    // `#peldano-N`. Medido en vivo: 10 de 10 en el bloque 3 y 10 de 10 en el
+    // 105. Sin estas anclas esos enlaces quedan muertos, como ya lo están en la
+    // pantalla de la celda, donde este componente no se monta.
+    const { container } = render(<BlockLadderView rungs={DIEZ} disciplineCode="carrera" />);
+    for (const r of DIEZ) {
+      expect(container.querySelector(`#peldano-${r.variation_index}`)).not.toBeNull();
+    }
+  });
+
+  it("copiar UN peldaño al reloj sigue siendo posible peldaño a peldaño", () => {
+    // La rejilla también copia, pero copia la CASILLA: el esqueleto sin
+    // descanso escrito y sin calentamiento ni vuelta a la calma. Copiar el
+    // peldaño entero —con su calentamiento y su suelto, que es lo que él
+    // pidió— no existe en ningún otro sitio de la ficha.
+    const { container } = render(<BlockLadderView rungs={DIEZ} disciplineCode="carrera" />);
+    const filas = container.querySelectorAll('tr[id^="peldano-"]');
+    expect(filas.length).toBe(10);
+    for (const fila of filas) {
+      const botones = fila.querySelectorAll("button");
+      expect(botones.length).toBe(2);
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA ZONA QUE SE PINTA ES LA MEDIDA, NO LA ESCRITA (2026-08-20)               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Bloque 214, peldaño 2 — EL CASO QUE ÉL SEÑALÓ CON UNA CAPTURA. `10x50 c/1'`
+ * en una celda de natación Z7: ni un solo paso escribe la zona, porque ya está
+ * dicha en la celda. La columna ponía «—» y la barra salía gris en OCHO de sus
+ * diez peldaños.
+ */
+const B214_MUDO: LadderRung = {
+  id: 580,
+  variation_index: 2,
+  description: "10x50 c/1’",
+  structure_status: "parsed",
+  structure: {
+    version: 1,
+    steps: [
+      {
+        reps: 10,
+        type: "repeat",
+        children: [{ type: "interval", distance_m: 50 }],
+      },
+    ],
+  },
+};
+
+/** Bloque 214, peldaño 10 — el que SÍ la escribe: `4x100z7 c/4'`. */
+const B214_ESCRITO: LadderRung = {
+  id: 646,
+  variation_index: 10,
+  description: "4x100z7 c/4’",
+  structure_status: "parsed",
+  structure: {
+    version: 1,
+    steps: [
+      {
+        reps: 4,
+        type: "repeat",
+        children: [{ type: "interval", target: { zone: "Z7" }, distance_m: 100 }],
+      },
+    ],
+  },
+};
+
+describe("La zona: heredada de la celda cuando él no la repite", () => {
+  it("un peldaño MUDO en una celda Z7 mide Z7 — el «—» del bloque 214 desaparece", () => {
+    // Sin saber de qué celda es no se puede inventar ninguna: ahí el hueco es
+    // correcto, porque medir un peldaño suelto no tiene de dónde heredar.
+    expect(zonasDeTrabajo(B214_MUDO.structure)).toBe("");
+    // Con su celda delante, mide lo que mide el motor.
+    expect(zonasDeTrabajo(B214_MUDO.structure, "Z7")).toBe("Z7");
+  });
+
+  it("el que SÍ la escribe mide igual con celda y sin ella", () => {
+    expect(zonasDeTrabajo(B214_ESCRITO.structure)).toBe("Z7");
+    expect(zonasDeTrabajo(B214_ESCRITO.structure, "Z7")).toBe("Z7");
+  });
+
+  it("cuando su texto CONTRADICE la celda no se hereda nada (bloques 69-72)", () => {
+    // `(95%RZ6)` — sus series van en Z6 dentro de una celda de Z5. Heredar Z5
+    // sería pintar como suyo algo que él no escribió y que además es falso.
+    expect(
+      puedeHeredarLaZonaDeLaCelda(
+        (NADO_POR_DISTANCIA.structure as WorkoutStructure).steps,
+        "Z5",
+      ),
+    ).toBe(false);
+    expect(zonasDeTrabajo(NADO_POR_DISTANCIA.structure, "Z5")).toBe("Z6");
+    expect(zonasEscritasEnConflicto(NADO_POR_DISTANCIA.structure, "Z5")).toEqual(["Z6"]);
+  });
+
+  it("«no lo dice» y «dice otra cosa» dejan de salir igual", () => {
+    // Los dos casos daban un hueco. Ahora el mudo resuelve y el conflicto se
+    // nombra: son preguntas distintas y se responden distinto.
+    expect(zonasEscritasEnConflicto(B214_MUDO.structure, "Z7")).toEqual([]);
+    expect(zonasEscritasEnConflicto(NADO_POR_DISTANCIA.structure, "Z5")).toEqual(["Z6"]);
+  });
+
+  it("un descanso NO vota ni bloquea la herencia: un descanso es descanso", () => {
+    // Regla dura del motor. Es el peldaño 1 del bloque 214: trabajo mudo y una
+    // recuperación en Z1 dentro de una celda de Z7.
+    const conDescansoZ1: LadderRung = {
+      ...B214_MUDO,
+      id: 571,
+      variation_index: 1,
+      structure: {
+        version: 1,
+        steps: [
+          {
+            reps: 2,
+            type: "repeat",
+            children: [
+              { reps: 5, type: "repeat", children: [{ type: "interval", distance_m: 50 }] },
+              { type: "rest", target: { zone: "Z1" }, distance_m: 200 },
+            ],
+          },
+        ],
+      },
+    };
+    expect(zonasDeTrabajo(conDescansoZ1.structure, "Z7")).toBe("Z7");
+  });
+
+  /**
+   * EL AMARRE CONTRA EL MOTOR. `canInheritZone` no se exporta, así que el guard
+   * está copiado en el componente; esto lo contrasta contra `measureHardness`,
+   * que es la superficie pública del mismo motor. Si alguien cambia la regla en
+   * `lib/` y no aquí, este test cae.
+   */
+  it("el guard mide lo mismo que el motor (contraste con measureHardness)", () => {
+    const mudo = B214_MUDO.structure as WorkoutStructure;
+    // Con celda, el motor cuenta los 500 m mudos como trabajo en Z7.
+    expect(measureHardness(mudo, { cellZone: "Z7" }).zoneSeconds).toBe(500);
+    expect(puedeHeredarLaZonaDeLaCelda(mudo.steps, "Z7")).toBe(true);
+
+    // Contaminado con un paso en OTRA zona: el motor deja de contar el mudo.
+    const contaminado: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 100 },
+        { type: "interval", target: { zone: "Z6" }, distance_m: 100 },
+      ],
+    };
+    expect(measureHardness(contaminado, { targetZone: "Z7", cellZone: "Z7" }).zoneSeconds).toBe(
+      0,
+    );
+    expect(puedeHeredarLaZonaDeLaCelda(contaminado.steps, "Z7")).toBe(false);
+  });
+});
+
+describe("Lo que ve en pantalla el bloque 214 y el bloque 69", () => {
+  const DIEZ_MUDOS: LadderRung[] = Array.from({ length: 10 }, (_, i) => ({
+    ...B214_MUDO,
+    id: 7000 + i,
+    variation_index: i + 1,
+    description: `${i + 2}x50 c/1’`,
+  }));
+
+  it("214: ni un «—», y la zona se dice UNA vez en vez de diez", () => {
+    const { container } = render(
+      <BlockLadderView rungs={DIEZ_MUDOS} disciplineCode="natacion" zoneCode="Z7" />,
+    );
+    // Tras heredar, los diez valen Z7: la columna entera se colapsa sola por la
+    // regla que ya existía, y con ella se van los diez guiones.
+    expect(screen.queryByRole("columnheader", { name: "Zonas" })).toBeNull();
+    expect(container.textContent).toContain("Igual en los 10 peldaños");
+    expect(container.textContent).toContain("Z7");
+  });
+
+  it("214 sin zona de celda seguiría enseñando los diez huecos (el defecto)", () => {
+    // Es la prueba de que el arreglo depende de que la ficha PASE la zona: sin
+    // ella el componente no puede saberla y vuelve el defecto.
+    const { container } = render(
+      <BlockLadderView rungs={DIEZ_MUDOS} disciplineCode="natacion" />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Zonas" })).toBeDefined();
+    expect(container.textContent).toContain("—");
+  });
+
+  it("69: el conflicto se nombra al pie, con su zona y la de la celda", () => {
+    const diezEnConflicto: LadderRung[] = Array.from({ length: 10 }, (_, i) => ({
+      ...NADO_POR_DISTANCIA,
+      id: 8000 + i,
+      variation_index: i + 1,
+    }));
+    render(<BlockLadderView rungs={diezEnConflicto} disciplineCode="natacion" zoneCode="Z5" />);
+    expect(
+      screen.getByText(
+        /En 10 peldaños la zona que escribiste \(Z6\) no es la de esta celda \(Z5\)/,
+      ),
+    ).toBeDefined();
+  });
+
+  it("sin conflicto no se dice nada: no hay aviso que sobre", () => {
+    render(<BlockLadderView rungs={DIEZ_MUDOS} disciplineCode="natacion" zoneCode="Z7" />);
+    expect(screen.queryByText(/no es la de esta celda/)).toBeNull();
+  });
+
+  it("con la columna en pantalla, la fila heredada trae barra y no guion", () => {
+    // Dos peldaños con zonas distintas: la columna no se colapsa y se ve la
+    // barra de cada uno. El mudo hereda Z7 y se pinta como Z7, no en gris.
+    const { container } = render(
+      <BlockLadderView
+        rungs={[B214_MUDO, { ...NADO_POR_DISTANCIA, id: 9001, variation_index: 3 }]}
+        disciplineCode="natacion"
+        zoneCode="Z7"
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Zonas" })).toBeDefined();
+    const fila = container.querySelector("#peldano-2")!;
+    expect(fila.querySelector('[role="img"]')).not.toBeNull();
+    expect(fila.textContent).toContain("Z7");
+  });
+
+  it("el `title` dice de quién es la zona: la heredada no se atribuye a él", () => {
+    render(
+      <BlockLadderView
+        rungs={[B214_MUDO, { ...NADO_POR_DISTANCIA, id: 9002, variation_index: 3 }]}
+        disciplineCode="natacion"
+        zoneCode="Z7"
+      />,
+    );
+    expect(screen.getByTitle(/^Z7 la pone la celda: no la escribiste/)).toBeDefined();
+  });
+});
+
+describe("Concordancia del aviso de cuentas a medias", () => {
+  it("con UN solo sujeto va en singular (el bloque 69 decía «su volumen pueden»)", () => {
+    // Desde que la columna de zonas también se colapsa, este caso es real: el
+    // bloque 69 enseña Volumen y nada más.
+    expect(cuentasEnJuego(true, false, false)).toBe("su volumen puede quedarse corto");
+    expect(cuentasEnJuego(false, true, false)).toBe("su duración puede quedarse corta");
+  });
+
+  it("«sus zonas» ya es plural aunque vaya solo", () => {
+    expect(cuentasEnJuego(false, false, true)).toBe("sus zonas pueden quedarse cortas");
   });
 });

@@ -11,17 +11,25 @@
  *   ┌──────────────────────────────────────────────────────────────┐
  *   │ Cabecera a lo ancho: nombre · badges de coordenada · acciones │
  *   ├───────────────────────────────┬──────────────────────────────┤
- *   │ ESCALERA DE PELDAÑOS (~62%)   │ Tabs pegajosos (~38%)        │
- *   │ tabla densa, 1 fila/peldaño   │ Escalado · Progresión ·      │
- *   │ (protagonista)                │ Versiones · Estructura ·     │
- *   │                               │ Calent./Vuelta · Datos       │
+ *   │ REJILLA DE LA CELDA (~62%)    │ Panel pegajoso (~38%)        │
+ *   │ (protagonista, lo primero)    │ Calentamiento y vuelta a la  │
+ *   │ ───────────────────────────   │ calma — y, sin peldaños, la  │
+ *   │ TUS PELDAÑOS                  │ estructura suelta            │
+ *   │ su texto, tal cual            │                              │
  *   └───────────────────────────────┴──────────────────────────────┘
  *
- * Antes eran 7 `<section className="mb-8">` apiladas: 224px solo de huecos y la
- * escalera —lo único que el coach compara fila a fila— empujada fuera de la
- * pantalla. Ahora la escalera manda y todo lo demás (que se consulta, no se
- * compara) vive en un panel lateral por pestañas. Cada pestaña ENVUELVE el
- * componente que ya existía; ninguna lógica interna cambió.
+ * Antes eran 7 `<section className="mb-8">` apiladas: 224px solo de huecos y lo
+ * que el coach compara fila a fila empujado fuera de la pantalla. Todo lo que
+ * se consulta (en vez de compararse) vive en el panel lateral; cada panel
+ * ENVUELVE el componente que ya existía, ninguna lógica interna cambió.
+ *
+ * QUIÉN MANDA EN LA COLUMNA PRINCIPAL (2026-08-20). Mandaba la ESCALERA DE
+ * PROGRESIÓN y ahora manda la REJILLA, por encargo suyo: «la escalera de
+ * progresión va fuera» y «subimos arriba la rejilla de la celda» — porque «la
+ * escalera es la interpretación de la nueva rejilla». Debajo de la rejilla
+ * quedan SUS PELDAÑOS, que no son la escalera: son su texto tal como lo tecleó,
+ * que la rejilla no enseña (escribe la casilla en nuestro idioma y lo suyo solo
+ * lo pone en un `title`). Ver el comentario del propio `<div>` del banco.
  *
  * SCROLL: el layout de la biblioteca (`app/(app)/library/layout.tsx` →
  * `LibraryWorkspace`) fija la altura y recorta (`overflow-hidden`), así que cada
@@ -1196,29 +1204,26 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           />
         ) : null}
 
-        {/* ── BANCO DE TRABAJO: escalera (62%) + panel (38%) ─────────────── */}
+        {/* ── BANCO DE TRABAJO: rejilla (62%) + panel (38%) ──────────────── */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] lg:items-start">
-          {/* IZQUIERDA — la escalera manda. */}
-          <section className="min-w-0">
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Escalera de progresión
-            </h2>
-            <BlockLadderView
-              rungs={ladderRungs}
-              disciplineCode={disc?.code}
-              warmupPiece={warmupPiece}
-              cooldownPiece={cooldownPiece}
-            />
+          {/* IZQUIERDA — LA REJILLA MANDA, Y ES LO PRIMERO.
+              Encima de ella estaba la ESCALERA DE PROGRESIÓN, y se ha ido por
+              donde él la mandó: «la escalera es la interpretación de la nueva
+              rejilla… si pones la escalera y la rejilla, la escalera ya está
+              dentro de la rejilla». La misma razón por la que la lista de los
+              diez niveles salió de la pantalla de la celda.
 
-            {/* LA REJILLA, A LO ANCHO Y DEBAJO DE LA ESCALERA.
-                Estuvo un rato dentro de una pestaña del panel de la derecha y
-                él lo cortó en seco: «estás metiendo cosas dentro de cosas… todo
-                lo de la derecha es mucho más difícil de lo que es: una tabla
-                con filas y columnas con los entrenos y listo». Es una TABLA de
-                entrenos, igual que la escalera, así que vive donde la escalera:
-                en la columna principal, sin caja que la envuelva. */}
+              Lo que NO se va con ella, porque nunca estuvo en la rejilla, es SU
+              TEXTO: la rejilla escribe cada casilla en NUESTRO idioma
+              (`22x400Z3 + 1x200Z3`) y lo suyo —`22x400Z3 r=15"Z1 +200Z3`— solo
+              asoma al posar el ratón sobre un enlace. Por eso sus peldaños
+              siguen debajo, ya no como escalera sino como lo que son: lo que él
+              escribió, tal cual, con sus botones de copiar y con las anclas
+              `#peldano-N` a las que la rejilla enlaza. Se lee de arriba abajo:
+              primero dónde cae cada cosa, después qué dice cada una. */}
+          <section className="min-w-0">
             {firstWorkout ? (
-              <section className="mt-6 min-w-0">
+              <section className="min-w-0">
                 {/* Sin párrafo de ejes: las cabeceras de la tabla ya dicen en
                     cuántos trozos parte cada fila y cuánto volumen lleva cada
                     columna. Explicárselo además al que escribió la doctrina era
@@ -1229,6 +1234,20 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <CellMatrixPanel workoutId={firstWorkout.id} />
               </section>
             ) : null}
+
+            {/* TUS PELDAÑOS — el registro de lo que escribió, no la escalera. */}
+            <section className={firstWorkout ? "mt-6 min-w-0" : "min-w-0"}>
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Tus peldaños
+              </h2>
+              <BlockLadderView
+                rungs={ladderRungs}
+                disciplineCode={disc?.code}
+                zoneCode={zone?.code}
+                warmupPiece={warmupPiece}
+                cooldownPiece={cooldownPiece}
+              />
+            </section>
           </section>
 
           {/* DERECHA — todo lo que se consulta, no se compara. */}

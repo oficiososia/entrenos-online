@@ -97,10 +97,12 @@ async function gotoBlockDetailFromCatalog(
   await detailLink.click();
 
   // El detalle es server component; esperamos a su cabecera (h1 con el nombre)
-  // o a la sección "Escalera de progresión", ambas siempre presentes.
+  // o a la sección de peldaños, ambas siempre presentes. (La sección se llamaba
+  // "Escalera de progresión" hasta el 2026-08-20; hoy la escalera está fuera y
+  // sus peldaños viven bajo "Tus peldaños", debajo de la rejilla.)
   await expect(
     page
-      .getByRole("heading", { name: /escalera de progresi[oó]n/i })
+      .getByRole("heading", { name: /tus pelda[nñ]os/i })
       .or(page.getByRole("heading", { level: 1 }).first()),
   ).toBeVisible({ timeout: 30_000 });
 
@@ -262,11 +264,11 @@ test.describe("Escalera de progresión @auth-required @flow", () => {
       "TODO: no se alcanzó ningún detalle de pieza (catálogo de natación sin celdas pobladas en este entorno)",
     );
 
-    // La escalera es una TABLA densa (una fila por peldaño). Aceptamos también
-    // `list` para no romper si se revierte al layout de tarjetas (`<ol>`).
+    // "Tus peldaños" es una TABLA densa (una fila por peldaño). Aceptamos
+    // también `list` para no romper si se revierte al layout de tarjetas.
     const ladder = page
-      .getByRole("table", { name: /escalera de progresi[oó]n/i })
-      .or(page.getByRole("list", { name: /escalera de progresi[oó]n/i }));
+      .getByRole("table", { name: /tus pelda[nñ]os/i })
+      .or(page.getByRole("list", { name: /tus pelda[nñ]os/i }));
 
     // Si el bloque no tiene peldaños, la escalera muestra un empty-state; en ese
     // caso no hay "Pico" que afirmar → se omite.
