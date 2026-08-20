@@ -33,6 +33,7 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
+import { instruccionDeSeries } from "@/lib/ai/swim/warmup-series";
 import {
   WARMUP_VOLUME_FLOOR_M,
   WARMUP_VOLUME_SHARE_CEILING,
@@ -1408,7 +1409,7 @@ REGLAS:
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
 - Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás — ${COOLDOWN_RATIONALE_HONEST}. NUNCA la vendas en el rationale/note como si "previniera lesiones" o "evitara agujetas"/DOMS (esa evidencia es muy baja-baja, Van Hooren & Peake 2018): la razón real es aclarar lactato, no "recuperación".
-- CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es un BLOQUE CON VARIAS SERIES dentro, no una pieza plana (su histórico real: mediana 2 series antes del main, 35% con 3+, hasta 9 — docs/metodologias/estructura-sesion-validez.md §1.1bis): PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
+- CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es un BLOQUE CON VARIAS SERIES dentro, no una pieza plana (su histórico real, recompuesto serie a serie sobre 74 calentamientos de dos temporadas: mediana 2-3 series, media 2,6, el 93% con 2 o más y el 50% con 3 o más, máximo 5 — lib/ai/swim/warmup-series.ts): PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
   · SOLTAR: nado continuo fácil Z1-Z2 para entrar en calor y sentir el agua (puedes mezclar estilos: crol/espalda). Ej.: "300Z1" o "200Z1 + 100Z2".
   · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos". ${TRIATHLETE_TECHNICAL_EMPHASIS}
   · ACTIVACIÓN ASCENDENTE: builds/progresivos o descendentes que suben por zonas INTERMEDIAS (hasta Z3, acercándose a la zona del main) para preparar el cuerpo SIN fatigarlo. Exprésalo con zonas ascendentes entre sub-series ("4x50Z2 r=10\" + 4x50Z3 r=10\"") o dentro de la repe ("4x(25Z2+25Z3) r=10\""); la intención ("progresivos", "build", "descendentes") va en "note", NUNCA dentro de "text". Es una progresión AUTORREGULADA hacia el ritmo de entrenamiento del atleta, no un estímulo dosificado con destino fijo: no la trates como si fuera parte de la serie principal.
@@ -2091,11 +2092,25 @@ function withoutAlternativeMentions<T extends SingleSeriesSegment>(seg: T): T {
  *       descartan TODOS los "main"): faltaba justo el caso del bloque que SÍ
  *       es main.
  *
- * FUERA DE ALCANCE a propósito: las SESIONES completas
- * (`assembleSwimStructure`), donde varios segmentos son la forma normal
- * (calentamiento + técnica + main + vuelta a la calma) y el volumen ya se
- * encaja en el rango del nivel con `enforceVolumeRange`. Esta regla es del
- * contrato de BLOQUE ("1-2 segmentos, UNA pieza reutilizable").
+ * FUERA DE ALCANCE a propósito, DOS casos — y por la MISMA razón: varios
+ * segmentos son ahí la forma normal, no una dosis doble.
+ *
+ *  (a) Las SESIONES completas (`assembleSwimStructure`): calentamiento +
+ *      técnica + main + vuelta a la calma, con el volumen ya encajado en el
+ *      rango del nivel por `enforceVolumeRange`.
+ *  (b) Los BLOQUES DE CALENTAMIENTO. Un calentamiento suyo son varias SERIES
+ *      ENCADENADAS —se hacen TODAS, y el volumen es su suma—, que NO es lo
+ *      mismo que dos alternativas apiladas. Medido en su histórico: el 93% de
+ *      sus calentamientos llevan 2 o más series, mediana 2-3 (procedencia
+ *      completa en `lib/ai/swim/warmup-series.ts`). Encadenar es su forma
+ *      normal; apilar la misma serie en dos versiones es el bug.
+ *
+ * OJO: (b) exime del CONTRATO DE FORMA ("una pieza = una serie"), NO de R1.
+ * Las alternativas apiladas siguen prohibidas también en un calentamiento, y
+ * R1 sigue corriendo para todos los papeles: si el LLM emite dos series con
+ * "elige una de las dos", una se descarta aunque el bloque sea un
+ * calentamiento. Lo que cambia con (b) es lo que se le PIDE al modelo
+ * (`buildSwimBlockPrompt`), no lo que esta guarda impone.
  *
  * PURA e IDEMPOTENTE: una segunda pasada sobre su propia salida es un no-op
  * (por eso puede aplicarse en el generador y otra vez en el ensamblador).
@@ -2181,11 +2196,14 @@ const SWIM_BLOCK_SYSTEM = `Eres un entrenador de natación experto. Generas UN S
 
 REGLA CLAVE DE ALCANCE:
 - Genera SOLO el bloque del rol pedido, autocontenido y reutilizable. NADA de añadir calentamiento + main + cooldown: eso es una sesión, no un bloque.
-- Puedes emitir 1-2 segmentos SOLO si el propio rol lo implica de forma natural (p.ej. un calentamiento = nado suave + un drill corto). Nunca un main acompañado de cooldown salvo que el rol sea "main".
+- CUÁNTAS SERIES depende del PAPEL, y son dos casos DISTINTOS:
+  · CALENTAMIENTO ("warmup"): es un BLOQUE COMPLETO con VARIAS SERIES ENCADENADAS (soltar → técnica/material → progresivos), emitidas como segmentos separados. Un calentamiento de UNA sola serie plana NO es lo que escribe este entrenador: el 93% de los suyos llevan 2 o más, y su típico son 2-3. La tarea te dirá cuántas.
+  · CUALQUIER OTRO PAPEL (main, pull, kick, drill, preset, cooldown): es UNA pieza, UNA serie. Como mucho 2 segmentos, y solo si el propio rol lo implica.
+- Nunca un main acompañado de cooldown salvo que el rol sea "main".
 - Si el rol NO es "main", NO emitas ningún segmento con role "main".
 
-UNA SOLA SERIE POR PIEZA (regla DURA, el sistema la impone):
-- Los segmentos que emitas se EJECUTAN TODOS, uno detrás de otro: son trabajo SUMADO, no un menú. Todo lo que emitas cuenta en el volumen, en la carga (ECO/TSS) y en lo que hará el atleta.
+NUNCA DOS VERSIONES DE LA MISMA SERIE (regla DURA, el sistema la impone, para TODOS los papeles — también el calentamiento):
+- Los segmentos que emitas se EJECUTAN TODOS, uno detrás de otro: son trabajo SUMADO, no un menú. Todo lo que emitas cuenta en el volumen, en la carga (ECO/TSS) y en lo que hará el atleta. Por eso ENCADENAR series distintas está bien (se hacen todas, y el volumen es su suma) y APILAR la misma serie dos veces no.
 - PROHIBIDO apilar DOS versiones del mismo trabajo (con material / sin material, corta / larga, "opción A" / "opción B") y dejar la elección en la nota: escribir "elige UNA de las dos variantes" NO evita que el motor las sume — es DOSIS DOBLE. El sistema descarta la sobrante automáticamente, así que la pierdes.
 - Si quieres ofrecer una alternativa: elige TÚ una para la pieza (por defecto, la que NO dependa de material extra: es la reutilizable por cualquier atleta) y menciona la otra en UNA frase del "rationale". El coach puede pedir esa otra versión después como pieza aparte.
 
@@ -2261,8 +2279,19 @@ export function buildSwimBlockPrompt(
 
   prompt += buildReferenceSection(ragResults);
 
+  // La FORMA depende del PAPEL. Un calentamiento suyo son varias series
+  // ENCADENADAS (medido: 93% llevan 2+, mediana 2-3 — ver `warmup-series.ts`);
+  // el resto de papeles siguen siendo UNA pieza. Antes esta línea pedía
+  // "1-2 segmentos … UNA sola serie" para todos por igual, y ese contrato es
+  // el que dejaba los calentamientos planos ("no es nada complejo", él).
+  // La prohibición de APILAR ALTERNATIVAS se mantiene en los dos casos.
+  const forma =
+    p.role === "warmup"
+      ? instruccionDeSeries(volumeTarget)
+      : `Emítelo como 1-2 segmentos. UNA sola serie: no apiles dos versiones alternativas del mismo trabajo (se SUMARÍAN); si tienes una alternativa, dila en una frase del rationale.`;
+
   prompt += `\n\n## Tarea
-Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}) como 1-2 segmentos, autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". UNA sola serie: no apiles dos versiones alternativas del mismo trabajo (se SUMARÍAN); si tienes una alternativa, dila en una frase del rationale. ${
+Genera SOLO el bloque "${p.role}" (${blockRoleLabel(p.role)}), autocontenido y reutilizable, con stroke/mode/equipment estructurados y notación numérica limpia en "text". ${forma} ${
     p.role === "main"
       ? `Zona principal ${p.zone_code} (fija).`
       : easy

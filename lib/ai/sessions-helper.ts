@@ -108,8 +108,18 @@ async function disciplineIdFromCode(code: string): Promise<number | null> {
   return data?.id ?? null;
 }
 
+/**
+ * `piece_kind` de sus calentamientos COMPUESTOS: la pieza entera tal y como la
+ * escribió, con sus N series encadenadas (preparación y, la mitad de las veces,
+ * también la activación dentro). Se distingue de `preparation`, que es una
+ * pieza PLANA de una sola serie.
+ */
+const PIEZA_COMPUESTA = "warmup";
+
 interface TemplatePick {
   session_id: string;
+  /** Qué cubo ganó. `PIEZA_COMPUESTA` = su calentamiento entero, no un trozo. */
+  piece_kind: string | null;
   /**
    * TODAS las series de la pieza, en orden de `position`. Una pieza de
    * calentamiento del entrenador puede tener VARIAS (su calentamiento del
@@ -147,6 +157,9 @@ function sizeBandForSession(targetSeconds: number): "corto" | "medio" | "largo" 
  *    sostienen: escala con la duración de la sesión, no con la zona ni con el
  *    nivel (escalar por nivel además del tamaño es contar dos veces la misma
  *    variable, y produce al principiante con más calentamiento que serie).
+ *    Pesca en DOS cubos: las piezas planas `preparation` y sus calentamientos
+ *    COMPUESTOS (`PIEZA_COMPUESTA`), y prefiere los compuestos. Ver el
+ *    comentario de la consulta y `lib/ai/swim/warmup-series.ts`.
  *  - `activation` — por FRECUENCIA HISTÓRICA. No tiene eje: la misma
  *    activación precede a Z5 y a Z8 sin variar. Lo que la cambia es la
  *    plantilla vigente 3-4 semanas, que todavía no modelamos; mientras tanto,
@@ -164,13 +177,26 @@ async function pickTemplateForSegment(
   const supabase = await createClient();
 
   // 1) Piezas del catálogo (owner null) de esa disciplina y ese rol.
+  //
+  // LA PREPARACIÓN PESCA EN DOS CUBOS (arreglado: sus mejores calentamientos
+  // no llegaban al motor). Filtrar por `piece_kind = 'preparation'` a secas
+  // dejaba FUERA del sorteo las 51 piezas marcadas `warmup` — que son sus
+  // calentamientos del histórico recompuestos ENTEROS, con mediana 3 series y
+  // 1.600 m. El efecto medido era demoledor: de las 34 piezas de borde de
+  // natación que este sorteo podía ver, **las 34 eran de UNA sola serie**
+  // (19 preparación + 7 activación + 8 vuelta a la calma, el 100% de cada
+  // grupo), mientras las 51 buenas no entraban nunca. De ahí su "no es nada
+  // complejo".
+  const cubos = pieceKind === "preparation" ? [pieceKind, PIEZA_COMPUESTA] : [pieceKind];
   const { data: tplSessions } = await supabase
     .from("workout_sessions")
-    .select("id, total_duration_estimate_s, size_band, historical_uses, level_min, level_max")
+    .select(
+      "id, piece_kind, total_duration_estimate_s, size_band, historical_uses, level_min, level_max",
+    )
     .eq("kind", "template")
     .is("owner_user_id", null)
     .eq("discipline_id", disciplineId)
-    .eq("piece_kind", pieceKind);
+    .in("piece_kind", cubos);
 
   const sessions = tplSessions ?? [];
   if (sessions.length === 0) return null;
@@ -190,7 +216,8 @@ async function pickTemplateForSegment(
   const base = porNivel.length > 0 ? porNivel : sessions;
 
   // La preparación se filtra además por banda de tamaño; misma regla de no
-  // vaciar el conjunto.
+  // vaciar el conjunto. Sus 51 piezas compuestas TIENEN `size_band` las 51, así
+  // que este filtro las discrimina igual que a las planas.
   const banda = sizeBandForSession(targetSeconds);
   const candidatas =
     pieceKind === "preparation"
@@ -214,9 +241,11 @@ async function pickTemplateForSegment(
   // Join: map session_id -> total estimate
   const totalById = new Map<string, number | null>();
   const usosById = new Map<string, number>();
+  const kindById = new Map<string, string | null>();
   for (const s of candidatas) {
     totalById.set(s.id, s.total_duration_estimate_s);
     usosById.set(s.id, s.historical_uses ?? 0);
+    kindById.set(s.id, s.piece_kind ?? null);
   }
 
   // LA UNIDAD DE ELECCIÓN ES LA PIEZA, NO EL SEGMENTO (arreglado 2026-08-12).
@@ -236,6 +265,18 @@ async function pickTemplateForSegment(
   type Scored = {
     pick: TemplatePick;
     score: number;
+    /**
+     * Desempate. Hace falta porque en NATACIÓN el `score` de la preparación es
+     * un EMPATE UNIVERSAL: ninguna pieza de borde de nado tiene duración
+     * escrita (0 de 85 la tienen, verificado), así que `reference` es 0 para
+     * todas y `|0 - target|` sale idéntico. Sin desempate ganaba la primera que
+     * devolviese el Map, o sea el azar.
+     *
+     * Ordena: (1) su pieza COMPUESTA antes que la plana — es su calentamiento
+     * entero tal y como lo escribió, no un trozo; (2) a igualdad, la que más
+     * repitió. Los dos criterios son "lo que más se parece a lo que él hace".
+     */
+    desempate: number;
   };
   const scored: Scored[] = [];
   for (const [sessionId, list] of byPiece) {
@@ -250,9 +291,11 @@ async function pickTemplateForSegment(
       pieceKind === "activation"
         ? -(usosById.get(sessionId) ?? 0)
         : Math.abs(reference - targetSeconds);
+    const kind = kindById.get(sessionId) ?? null;
     scored.push({
       pick: {
         session_id: sessionId,
+        piece_kind: kind,
         segments: sorted.map((seg) => ({
           custom_description: seg.custom_description,
           duration_seconds: seg.duration_seconds,
@@ -261,9 +304,11 @@ async function pickTemplateForSegment(
         })),
       },
       score,
+      desempate:
+        (kind === PIEZA_COMPUESTA ? 0 : 1) * 1_000_000 - (usosById.get(sessionId) ?? 0),
     });
   }
-  scored.sort((a, b) => a.score - b.score);
+  scored.sort((a, b) => a.score - b.score || a.desempate - b.desempate);
   return scored[0]?.pick ?? null;
 }
 
@@ -350,11 +395,21 @@ export async function createSessionFromMain(
   // criterios distintos — preparación (soltar, escala con el tamaño) y
   // activación (los toques que preparan el trabajo). Su histórico las escribe
   // separadas y por eso el catálogo las guarda separadas.
-  const [preparationPick, activationPick, cooldownPick] = await Promise.all([
+  const [preparationPick, activationCandidata, cooldownPick] = await Promise.all([
     pickTemplateForSegment(disciplineId, "preparation", targetSecondsForTemplate, levelN),
     pickTemplateForSegment(disciplineId, "activation", targetSecondsForTemplate, levelN),
     pickTemplateForSegment(disciplineId, "cooldown", targetSecondsForTemplate, levelN),
   ]);
+
+  // SI LA PREPARACIÓN YA ES SU CALENTAMIENTO ENTERO, NO SE LE PEGA OTRA
+  // ACTIVACIÓN ENCIMA. Sus piezas compuestas traen la activación DENTRO en el
+  // 50% de los casos (medido: la última serie de 37 de sus 74 calentamientos
+  // es PROG/salidas/Z5+), y en el otro 50% él decidió no ponerla. Añadirle una
+  // por fuera sería inventar una decisión suya y, cuando ya la trae, DUPLICAR
+  // el trabajo de activación — el mismo error de dosis doble que persigue
+  // `enforceSingleSeriesPerBlock`, cometido desde el otro lado.
+  const activationPick =
+    preparationPick?.piece_kind === PIEZA_COMPUESTA ? null : activationCandidata;
 
   // 1) Insertar la sesión
   const fallbackName =
