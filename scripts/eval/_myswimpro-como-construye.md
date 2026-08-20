@@ -167,3 +167,42 @@ cinco niveles en 2026 · número total de ejercicios y de entrenos («cientos»)
 campos del generador web (detrás del login) · esquema de su servidor MCP
 (requiere OAuth) · si la composición, y no solo los intervalos, varía por nivel
 fuera de los Test Sets.
+
+---
+
+## Apéndice: su onboarding real, capturado fotograma a fotograma (build de oct-2025)
+
+**24 pasos.** Y el dato que más importa: **no hay ninguna pantalla que pregunte
+el nivel.** El nivel se DEDUCE — la pantalla de carga dice literalmente
+«Applying Swim Level».
+
+Lo que sí pregunta, en orden aproximado:
+
+- **Objetivos, ORDENADOS por arrastre** (no solo elegidos): mejorar resistencia,
+  perder peso, carrera en aguas abiertas, entrenar todos los estilos, nadar más
+  rápido, mejorar técnica, forma física de por vida.
+- Largo de la piscina · edad · peso actual · peso objetivo.
+- **Qué estilos puedes nadar al menos 100 yardas.**
+- **Tu ritmo de 100 en cada estilo** — *«tus tiempos se usan para personalizar el
+  tiempo de nado y de descanso de cada serie de cada entreno»*.
+- ¿Entrenas para una competición? · duración del plan (deslizador, 2-12 semanas)
+  · qué días nadas.
+- **«¿Algo más que debamos saber?» — texto libre.**
+- **En vez de pedir el nivel, una afirmación con la que identificarse**: *«me
+  siento seguro en el agua y sé seguir un entreno estructurado por intervalos»*
+  → sí / no.
+- Material (incluye paracaídas) · **lesiones o limitaciones físicas**: hombro,
+  rodilla, espalda, cuello, otra, ninguna.
+
+Tres ideas de ahí que no tenemos y son baratas: **ordenar los objetivos por
+prioridad**, **una caja de texto libre de «algo más que deba saber»**, y
+**deducir el nivel de una afirmación** en vez de pedirle al usuario que se
+autoclasifique en una escala.
+
+Y el punto arquitectónico, otra vez confirmado: **el nivel mueve los intervalos,
+no la distancia.** El mismo entreno de 3.000 yardas tarda **74 minutos** para un
+nadador rápido y **101** para uno lento. Mismo metraje, distinto descanso.
+
+*(Fuente: captura pública de 202 pantallas del build de octubre de 2025. Corrige
+una descripción de terceros muy repetida que hablaba de «elegir tu nivel» y de un
+«deslizador de distancia»: el único deslizador es el de semanas del plan.)*
