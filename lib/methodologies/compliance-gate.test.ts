@@ -12,8 +12,6 @@ import { resolveComplianceGate } from "./compliance-gate";
 const BASE = {
   hasMethodology: true,
   hasMicrocycles: true,
-  hasPendingMacroProposal: false,
-  hasPendingMesoProposal: false,
 };
 
 describe("resolveComplianceGate", () => {
@@ -39,61 +37,40 @@ describe("resolveComplianceGate", () => {
     const result = resolveComplianceGate({
       hasMethodology: false,
       hasMicrocycles: false,
-      hasPendingMacroProposal: false,
-      hasPendingMesoProposal: false,
     });
     expect(result.emptyReason).toBe("no_methodology");
   });
 
-  it("bloquea con no_microcycles cuando hay metodología pero cero microciclos y no hay propuestas pendientes", () => {
+  it("bloquea con no_microcycles cuando hay metodología pero cero microciclos", () => {
     const result = resolveComplianceGate({
       ...BASE,
       hasMicrocycles: false,
     });
     expect(result.showPanels).toBe(false);
     expect(result.emptyReason).toBe("no_microcycles");
-    expect(result.message).toMatch(/wizard Plan IA/);
   });
 
-  it("señala la propuesta de macrociclo pendiente como la acción que desbloquea", () => {
+  // Retirada del wizard D4.3: el mensaje ya no puede mandar al coach a una
+  // pantalla que no existe. Tiene que apuntar al camino vivo (Objetivos de los
+  // bloques + Rellenar foto) o al alta manual.
+  it("el mensaje de no_microcycles apunta al camino vivo, no al wizard retirado", () => {
     const result = resolveComplianceGate({
       ...BASE,
       hasMicrocycles: false,
-      hasPendingMacroProposal: true,
     });
-    expect(result.emptyReason).toBe("pending_macro_proposal");
-    expect(result.message).toMatch(/macrociclo pendiente/i);
+    expect(result.message).toMatch(/Objetivos de los bloques/);
+    expect(result.message).toMatch(/Rellenar foto/);
+    expect(result.message).not.toMatch(/wizard/i);
+    expect(result.message).not.toMatch(/Plan IA/i);
   });
 
-  it("señala la propuesta de mesociclo pendiente cuando no hay una de macro pendiente", () => {
-    const result = resolveComplianceGate({
-      ...BASE,
-      hasMicrocycles: false,
-      hasPendingMesoProposal: true,
-    });
-    expect(result.emptyReason).toBe("pending_meso_proposal");
-    expect(result.message).toMatch(/mesociclo pendiente/i);
-  });
-
-  it("prioriza la propuesta de macro sobre la de meso si ambas están pendientes", () => {
-    const result = resolveComplianceGate({
-      ...BASE,
-      hasMicrocycles: false,
-      hasPendingMacroProposal: true,
-      hasPendingMesoProposal: true,
-    });
-    expect(result.emptyReason).toBe("pending_macro_proposal");
-  });
-
-  it("no bloquea por propuestas pendientes si ya hay microciclos reales", () => {
-    // Puede haber una propuesta "meso" pendiente para la SIGUIENTE fase
-    // mientras la fase actual ya tiene semanas generadas — no debe bloquear.
-    const result = resolveComplianceGate({
-      ...BASE,
-      hasMicrocycles: true,
-      hasPendingMesoProposal: true,
-    });
-    expect(result.showPanels).toBe(true);
-    expect(result.emptyReason).toBeNull();
+  it("ningún mensaje del gate menciona ya el wizard Plan IA — fases", () => {
+    const reasons = [
+      resolveComplianceGate({ hasMethodology: false, hasMicrocycles: false }),
+      resolveComplianceGate({ hasMethodology: true, hasMicrocycles: false }),
+    ];
+    for (const r of reasons) {
+      expect(r.message).not.toMatch(/Plan IA/i);
+    }
   });
 });

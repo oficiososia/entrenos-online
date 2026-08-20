@@ -11,7 +11,6 @@ import {
   fetchCoachAthletes,
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
-  fetchAiPlanProposalsByPeriodization,
   fetchTrainingPhases,
   fetchUserSessions,
   getCurrentPhase,
@@ -67,7 +66,6 @@ import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
 import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
-import { AiPhaseWizard } from "@/components/periodization/ai-phase-wizard";
 import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
 import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
@@ -131,7 +129,6 @@ export default async function PeriodizationDetailPage({
     methodologies,
     pendingProposals,
     foto,
-    aiPlanProposals,
     warmupSessionsRes,
     cooldownSessionsRes,
     athleteGoalEvents,
@@ -151,7 +148,6 @@ export default async function PeriodizationDetailPage({
     fetchMethodologies(),
     fetchPendingProposalsByPeriodization(periodization.id),
     fetchPeriodizationFoto(periodization.id),
-    fetchAiPlanProposalsByPeriodization(periodization.id),
     // Mismo desajuste que en /library/blocks/[blockId]: tras el split de
     // 20260805190000 las piezas del histórico se guardan como `preparation` /
     // `activation`, y pedir solo `warmup` dejaba fuera las 46 sembradas.
@@ -386,19 +382,6 @@ export default async function PeriodizationDetailPage({
     }
   }
 
-  // Estructura REAL del plan, para que el wizard de fases IA no sea ciego a lo
-  // que no venga de `ai_plan_proposals`. El flujo conversacional de creación
-  // (copiloto) materializa mesociclos/microciclos/sesiones sin escribir nunca
-  // en esa tabla, así que sin estos conteos un plan de 38 semanas con sesiones
-  // aprobadas se pintaba como "Disponible" + "Generar", igual que uno vacío.
-  // No hace falta query nueva: `fetchPeriodizationById` ya trae todo el árbol.
-  const existingMesocycleCount = periodization.mesocycles.length;
-  const existingMicrocycleCount = allMicrocycles.length;
-  const existingAssignmentCount = allMicrocycles.reduce(
-    (total, mc) => total + mc.assignments.length,
-    0,
-  );
-
   // Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de planificacion-3-capas:
   // conteo de entrenos GENERADOS (adaptados de zona adyacente) pendientes de
   // validar, para el badge de la pestaña "Por validar".
@@ -410,18 +393,11 @@ export default async function PeriodizationDetailPage({
   // lib/methodologies/compliance-gate.ts para el porqué (el gate viejo,
   // `mesocycles.length > 0 && methodology_id`, bloqueaba con un mensaje
   // genérico incluso cuando el plan ya tenía metodología + mesociclos
-  // reales, y no distinguía "falta metodología" de "el macro/meso del
-  // wizard está pendiente de aceptar"). Reusa `allMicrocycles` (ya
-  // calculado arriba para `activeMicrocycle`).
+  // reales). Reusa `allMicrocycles` (ya calculado arriba para
+  // `activeMicrocycle`).
   const complianceGate = resolveComplianceGate({
     hasMethodology: !!periodization.methodology_id,
     hasMicrocycles: allMicrocycles.length > 0,
-    hasPendingMacroProposal: aiPlanProposals.some(
-      (p) => p.mode === "macro" && p.coach_decision === "pending",
-    ),
-    hasPendingMesoProposal: aiPlanProposals.some(
-      (p) => p.mode === "meso" && p.coach_decision === "pending",
-    ),
   });
 
   // CABINA DE MANDO del Resumen (lib/periodization/plan-cockpit.ts). Los cuatro
@@ -701,23 +677,6 @@ export default async function PeriodizationDetailPage({
         }
         calendario={
           <>
-            {/* Wizard de fases IA (macro, meso, micro) — siempre visible */}
-            <section
-              aria-labelledby="ai-phase-wizard-heading"
-              className="rounded-md border border-border bg-card p-4"
-            >
-              <AiPhaseWizard
-                periodizationId={periodization.id}
-                athleteId={periodization.athlete.id}
-                mesocycleId={currentMeso?.id ?? null}
-                microcycleId={currentMicrocycle?.id ?? null}
-                proposals={aiPlanProposals}
-                existingMesocycleCount={existingMesocycleCount}
-                existingMicrocycleCount={existingMicrocycleCount}
-                existingAssignmentCount={existingAssignmentCount}
-              />
-            </section>
-
             {periodization.mesocycles.length === 0 ? (
               <Card>
                 <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
@@ -729,8 +688,12 @@ export default async function PeriodizationDetailPage({
                       <span className="font-medium text-foreground">
                         Opción 1:
                       </span>{" "}
-                      Usa <span className="font-medium">Plan IA — fases</span>,
-                      arriba, para generar el plan.
+                      Abre{" "}
+                      <span className="font-medium">
+                        Objetivos de los bloques
+                      </span>{" "}
+                      (arriba) y luego{" "}
+                      <span className="font-medium">Rellenar foto</span>.
                     </p>
                     <p>
                       <span className="font-medium text-foreground">

@@ -139,7 +139,6 @@ function baseResponses(extra: Record<string, unknown> = {}) {
     workout_assignments: { data: [{ id: "as-1" }, { id: "as-2" }], error: null },
     plan_warnings: { data: [{ code: "horas_asumidas", message: "Horas asumidas" }], error: null },
     ai_workout_proposals: { data: [{ id: "p1" }], error: null },
-    ai_plan_proposals: { data: [], error: null },
     ...extra,
   };
 }
@@ -248,5 +247,8 @@ describe("getPlanState", () => {
     const eqs = callsOf("ai_workout_proposals").filter((c) => c.method === "eq");
     expect(eqs).toContainEqual({ method: "eq", args: ["user_id", COACH] });
     expect(eqs).toContainEqual({ method: "eq", args: ["status", "pending"] });
+
+    // Retirada del wizard D4.3: `ai_plan_proposals` ya no se lee aquí.
+    expect(callsOf("ai_plan_proposals")).toHaveLength(0);
   });
 });

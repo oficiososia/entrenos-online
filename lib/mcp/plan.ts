@@ -78,7 +78,11 @@ export interface PlanState {
   avisos_plan: Array<{ codigo: string; mensaje: string }> | null;
   pendientes: {
     propuestas_entreno: number;
-    propuestas_plan: number;
+    /**
+     * Retirada del wizard D4.3 (2026-08-20): `propuestas_plan` contaba filas de
+     * `ai_plan_proposals`, que se ha quedado sin escritores. El campo se retira
+     * en vez de servir un 0 fijo que parecería información.
+     */
     asignaciones_generadas: number;
   };
   notas: string[];
@@ -318,7 +322,7 @@ export async function getPlanState(
   }
 
   /* --- Pendientes por validar ------------------------------------------- */
-  const [propEntreno, propPlan, generadas] = await Promise.all([
+  const [propEntreno, generadas] = await Promise.all([
     microIds.length === 0
       ? Promise.resolve({ data: [], error: null })
       : supabase
@@ -327,11 +331,6 @@ export async function getPlanState(
           .eq("user_id", coachId)
           .eq("status", "pending")
           .in("microcycle_id", microIds),
-    supabase
-      .from("ai_plan_proposals")
-      .select("id")
-      .eq("periodization_id", plan.id)
-      .eq("coach_decision", "pending"),
     microIds.length === 0
       ? Promise.resolve({ data: [], error: null })
       : supabase
@@ -362,7 +361,6 @@ export async function getPlanState(
     avisos_plan,
     pendientes: {
       propuestas_entreno: (propEntreno.data ?? []).length,
-      propuestas_plan: (propPlan.data ?? []).length,
       asignaciones_generadas: (generadas.data ?? []).length,
     },
     notas,

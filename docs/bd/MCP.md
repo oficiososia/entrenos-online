@@ -151,7 +151,7 @@ hace `get_plan_state` con `avisos_plan` si falta `plan_warnings`.
     "eco_planificado": 672, "reparto_zonas_pct": { "Z2": 80, "Z4": 20 }, "asignaciones": 2
   },
   "avisos_plan": [{ "codigo": "horas_asumidas", "mensaje": "…" }],
-  "pendientes": { "propuestas_entreno": 1, "propuestas_plan": 0, "asignaciones_generadas": 0 }
+  "pendientes": { "propuestas_entreno": 1, "asignaciones_generadas": 0 }
 }
 ```
 
