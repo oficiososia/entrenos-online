@@ -105,24 +105,52 @@ adorno.
 ## Lo que el código NO soporta de su modelo
 
 **Él dice que puede haber más de un bloque para un objetivo y una zona.**
-La base lo permite —ninguna migración pone un `unique` que lo impida, y
-`workout_families` abarca los niveles—, pero **la pantalla no**:
+Hoy **no se puede**, y no porque la pantalla lo esconda: porque **la base lo
+rechaza**. Medido el 2026-08-21 sobre los 502 `workout_blocks` (service role,
+paginado, contrastado con `count: exact`): **502 bloques → 502 coordenadas
+distintas, un 1:1 perfecto**, cero choques y cero entrenos invisibles. De las 55
+coordenadas ocupadas, 43 tienen una familia y 12 ninguna; **ninguna tiene dos**.
 
-```js
-// components/library/cell-levels-screen.tsx:99-103
-const m = new Map<number, CatalogSheetRow>();
-for (const row of rows) m.set(row.level_n, row);
-```
+Hay **dos muros**:
 
-`Map.set` machaca. **Dos bloques en la misma coordenada y el mismo nivel → la
-pantalla enseña uno solo, en silencio**, y cuál sobreviva depende del orden en
-que lleguen las filas. Lo mismo con `semillaDeLaMatriz`, que coge
-`peldanos[0]`.
+- **`workout_families`** — `20260621120000_familia_propagacion_niveles_f1.sql:31`:
+  `unique (discipline_id, zone_id, objective_id, owner_user_id)`, con el
+  comentario literal *«Una familia por coordenada (disciplina × zona ×
+  objetivo) y owner»*. **Su modelo está prohibido en SQL, y el comentario lo
+  dice en voz alta.**
+- **`workout_blocks`** — unique sobre `(discipline_id, zone_id, objective_id,
+  level_id)`, **vivo en la base pero AUSENTE del repo**: no existe ningún
+  `create table workout_blocks` en `supabase/migrations/`, la tabla es anterior
+  al directorio.
 
-Es el defecto de la casa: **un dato parcial servido como si fuera el dato.**
+> [!WARNING]
+> **Buscar un `unique` en `supabase/migrations/` y no encontrarlo NO prueba que
+> no exista.** Aquí pasó: un grep sobre el repo dio vacío y se concluyó que nada
+> lo impedía. Falso. La prueba de que existe es indirecta y dura: los cuatro
+> upserts de `lib/library/catalog-cell-core.ts` pasan
+> `onConflict: "discipline_id,zone_id,objective_id,level_id"`, y **Postgres
+> levanta 42P10 al PLANEAR** si no hay índice único que case — esas migraciones
+> habrían abortado, y sus filas sembradas están las 4 de 4.
 
-Y el propio docblock de la página lo dice sin darse cuenta: *«los 10 niveles de
-**una** coordenada»* — una escalera por coordenada, no varias.
+**El `Map.set` de `cell-levels-screen.tsx:99-103` es inalcanzable**, no un
+defecto vivo: la base rechaza la segunda fila antes de que exista. Y
+`semillaDeLaMatriz = peldanos[0]` **no pierde nada** — los 337 bloques con más
+de un peldaño los listan todos; el `[0]` solo siembra la matriz, es diseño.
+
+### Si algún día se quiere permitir lo que él pide
+
+Hay que tocar **tres sitios a la vez** o el estropicio es inmediato:
+
+1. el `Map.set` de `cell-levels-screen.tsx:99-103`,
+2. los cuatro `onConflict` de `catalog-cell-core.ts` (harían falta otro
+   conflict target),
+3. el `unique` de `workout_families`.
+
+Y hay una **mina colateral ya armada**: `getCatalogSheetRaw`
+(`lib/library/queries.ts:1241`) **no pagina**. Hoy la disciplina mayor es
+carrera con 226 bloques y no duele; con varios bloques por coordenada cruzaría
+las 1.000 filas y **la hoja se serviría recortada en silencio** — exactamente el
+fallo que ya dio una cifra falsa esta semana.
 
 ## NO VERIFICADO
 
@@ -130,9 +158,12 @@ Y el propio docblock de la página lo dice sin darse cuenta: *«los 10 niveles d
   mía**, no algo que él haya confirmado con esa palabra. Encaja (la familia
   abarca los diez niveles y puede haber varias por coordenada), pero **si
   alguien se lo puede preguntar, que lo pregunte** antes de apoyarse en ello.
-- **Si el defecto de arriba está vivo o latente** — es decir, si hoy tiene ya
-  dos bloques en alguna coordenada y por tanto entrenos suyos invisibles — está
-  medido aparte. Mira la fecha del informe antes de fiarte.
+- **El nombre del `unique` de `workout_blocks`, y si incluye `owner_user_id`.**
+  No se pudo leer `pg_constraint`: PostgREST no expone `pg_catalog`. Está
+  probado por sus consecuencias, no leído del catálogo. **Importa**: si el dueño
+  NO está dentro, un bloque global y uno suyo jamás pueden convivir en una
+  coordenada. Compruébalo con `\d public.workout_blocks` en consola SQL antes de
+  tocar nada.
 - **Qué palabra usa él para las series enganchadas dentro de una celda** (lo que
   separa con `+` y una `R=` en medio). Aquí se han descrito sin nombrarlas a
   propósito, porque «bloque» ya está cogido.
