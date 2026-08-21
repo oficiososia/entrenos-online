@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { basicAuthHeader, publishWeekToIcu } from "@/lib/publish/icu-client";
+import { publishWeekToIcu } from "@/lib/publish/icu-client";
+import { basicAuthHeader } from "@/lib/intervals/auth";
 import type { IcuEvent } from "@/lib/publish/icu-payload";
 
 const EVENT: IcuEvent = {
@@ -47,6 +48,24 @@ describe("publishWeekToIcu", () => {
     expect(init.method).toBe("POST");
     expect(init.headers.Authorization).toBe(basicAuthHeader("clave"));
     expect(JSON.parse(init.body)).toEqual([EVENT]);
+  });
+
+  it("con el token del atleta publica en su nombre, no con la clave del coach", async () => {
+    // Es la diferencia entre el modo viejo (la clave del entrenador, que exige
+    // que el atleta le haya aceptado como coach ALLÍ) y el nativo por OAuth.
+    const fetchImpl = vi.fn().mockResolvedValue(response(200));
+
+    const result = await publishWeekToIcu({
+      athleteId: "i664334",
+      events: [EVENT],
+      apiKey: "clave-del-coach",
+      credential: { kind: "athlete-token", accessToken: "tok-del-atleta" },
+      fetchImpl,
+    });
+
+    expect(result).toEqual({ ok: true, published: 1 });
+    const [, init] = fetchImpl.mock.calls[0];
+    expect(init.headers.Authorization).toBe("Bearer tok-del-atleta");
   });
 
   it("sin eventos no gasta una petición", async () => {

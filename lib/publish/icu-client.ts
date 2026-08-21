@@ -3,21 +3,27 @@ import "server-only";
 /**
  * Cliente HTTP de intervals.icu — publicar una semana en el calendario.
  *
- * Autenticación: HTTP Basic con usuario literal `API_KEY` y contraseña = la
- * clave del entrenador (`/settings` → Developer Settings). Es su esquema, no
- * una convención nuestra: el propio OpenAPI lo declara así.
+ * Se publica con UNA de dos credenciales, y quien decide cuál es
+ * `lib/intervals/credentials.ts`:
  *
- * La clave vive en el ENTORNO (`INTERVALS_ICU_API_KEY`), nunca en la BD ni en
- * el cliente. La app es de un solo entrenador, así que una variable de entorno
- * es el sitio correcto: el día que haya varios, esto pasa a una columna suya y
- * cambia solo `resolveApiKey`.
+ *  - **El token del atleta** (OAuth), si nos lo ha dado desde SU app. Es la vía
+ *    nativa y la preferida.
+ *  - **La clave del entrenador** (`INTERVALS_ICU_API_KEY`, del entorno), que es
+ *    el respaldo y lo que funciona hoy. Escribe en el calendario de cualquier
+ *    atleta que le haya aceptado como coach en intervals.icu — de ahí que el
+ *    `athleteId` sea un parámetro y no siempre `0`.
  *
- * Con la clave del ENTRENADOR se puede escribir en el calendario de cualquier
- * atleta que le haya aceptado como coach en intervals.icu — de ahí que el
- * `athleteId` sea un parámetro y no siempre `0`.
+ * La forma de la cabecera vive en `lib/intervals/auth.ts` (Basic con el usuario
+ * literal `API_KEY` para la clave del entrenador, Bearer para el token). Es su
+ * esquema, no una convención nuestra: lo declara su propio OpenAPI.
+ *
+ * Ninguna credencial se guarda aquí: la clave está en el entorno y el token en
+ * `intervals_icu_connections`, que no se lee sin pasar por sus RPCs.
  */
 
 import { bulkEventsPath, type IcuEvent } from "@/lib/publish/icu-payload";
+import { authHeaderFor, type IcuCredential } from "@/lib/intervals/auth";
+
 
 const ICU_BASE_URL = "https://intervals.icu";
 
@@ -30,11 +36,6 @@ export type IcuPublishResult =
 function resolveApiKey(explicit?: string): string | null {
   const key = explicit ?? process.env.INTERVALS_ICU_API_KEY;
   return key && key.trim() ? key.trim() : null;
-}
-
-/** Cabecera `Authorization` de HTTP Basic para su esquema `API_KEY:<clave>`. */
-export function basicAuthHeader(apiKey: string): string {
-  return `Basic ${btoa(`API_KEY:${apiKey}`)}`;
 }
 
 /**
@@ -52,6 +53,13 @@ export async function publishWeekToIcu(input: {
   athleteId: string | number;
   events: ReadonlyArray<IcuEvent>;
   apiKey?: string;
+  /**
+   * Credencial explícita. Cuando el atleta ha conectado su cuenta por OAuth
+   * viene su token; si no, se cae a la clave del entrenador del entorno. Se
+   * añadió sin tocar `apiKey` a propósito: el camino viejo sigue funcionando
+   * igual, y quien no pase nada sigue publicando con la clave de siempre.
+   */
+  credential?: IcuCredential;
   /** Inyectable para tests; por defecto el `fetch` global. */
   fetchImpl?: typeof fetch;
 }): Promise<IcuPublishResult> {
@@ -60,14 +68,18 @@ export async function publishWeekToIcu(input: {
   // Nada que publicar: no gastamos una petición ni damos un falso positivo.
   if (events.length === 0) return { ok: true, published: 0 };
 
-  const apiKey = resolveApiKey(input.apiKey);
-  if (!apiKey) {
-    return {
-      ok: false,
-      reason: "no-api-key",
-      message:
-        "Falta INTERVALS_ICU_API_KEY. Se genera en intervals.icu → Settings → Developer Settings.",
-    };
+  let credential = input.credential ?? null;
+  if (!credential) {
+    const apiKey = resolveApiKey(input.apiKey);
+    if (!apiKey) {
+      return {
+        ok: false,
+        reason: "no-api-key",
+        message:
+          "Falta INTERVALS_ICU_API_KEY. Se genera en intervals.icu → Settings → Developer Settings.",
+      };
+    }
+    credential = { kind: "coach-key", apiKey };
   }
 
   // La llamada de RED va DENTRO del try/catch: un timeout, un DNS caído o una
@@ -81,7 +93,7 @@ export async function publishWeekToIcu(input: {
     response = await fetchImpl(`${ICU_BASE_URL}${bulkEventsPath(athleteId)}`, {
       method: "POST",
       headers: {
-        Authorization: basicAuthHeader(apiKey),
+        Authorization: authHeaderFor(credential),
         "Content-Type": "application/json",
         Accept: "application/json",
       },

@@ -19,15 +19,27 @@ import { AccountCard } from "@/components/settings/account-card";
 import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
+import { IntegracionesCard } from "@/components/intervals/integraciones-card";
+import { altaOauthHecha, icuRedirectUri, appBaseUrl } from "@/lib/intervals/oauth";
+import { coachApiKey } from "@/lib/intervals/credentials";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
 
 export const metadata = {
   title: "Ajustes",
 };
 
-export default async function SettingsPage() {
+const VALID_TABS = ["profile", "preferences", "account", "integraciones"];
+
+interface SettingsPageProps {
+  /** `?tab=…` — lo usa la vuelta del OAuth para caer en Integraciones. */
+  searchParams: Promise<{ tab?: string }>;
+}
+
+export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const user = await requireUser();
   const profile = await getCurrentProfile();
+  const { tab } = await searchParams;
+  const defaultTab = tab && VALID_TABS.includes(tab) ? tab : "profile";
 
   const initialDisplayName =
     profile?.display_name?.trim() ||
@@ -50,10 +62,11 @@ export default async function SettingsPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="profile">
+      <Tabs defaultValue={defaultTab}>
         <TabsList>
           <TabsTrigger value="profile">Perfil</TabsTrigger>
           <TabsTrigger value="preferences">Apariencia</TabsTrigger>
+          <TabsTrigger value="integraciones">Integraciones</TabsTrigger>
           <TabsTrigger value="account">Cuenta</TabsTrigger>
         </TabsList>
 
@@ -96,6 +109,29 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <VoiceProviderCard initialValue={voiceProvider} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="integraciones" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>intervals.icu</CardTitle>
+              <CardDescription>
+                El puente hasta el reloj del atleta: por aquí sale el plan hacia
+                Garmin Connect, COROS, Wahoo, Suunto o Hammerhead, y por aquí
+                vuelve lo que entrena. Es la única vía abierta hoy — el programa
+                de desarrolladores de Garmin lleva cerrado desde marzo de 2026.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <IntegracionesCard
+                coachKeyConfigurada={coachApiKey() !== null}
+                oauthConfigurado={altaOauthHecha()}
+                redirectUri={icuRedirectUri()}
+                appUrl={appBaseUrl()}
+                icuCoachId={null}
+              />
             </CardContent>
           </Card>
         </TabsContent>

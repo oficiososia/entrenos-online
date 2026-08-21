@@ -1253,6 +1253,44 @@ export type Database = {
         }
         Relationships: []
       }
+      intervals_icu_connections: {
+        Row: {
+          access_token: string | null
+          athlete_id: string
+          connected_at: string
+          platforms: Json | null
+          platforms_checked_at: string | null
+          scope: string
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          athlete_id: string
+          connected_at?: string
+          platforms?: Json | null
+          platforms_checked_at?: string | null
+          scope?: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          athlete_id?: string
+          connected_at?: string
+          platforms?: Json | null
+          platforms_checked_at?: string | null
+          scope?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intervals_icu_connections_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: true
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       knowledge_chunks: {
         Row: {
           chunk_index: number
@@ -3689,6 +3727,41 @@ export type Database = {
         Args: { p_tags: string[] }
         Returns: {
           block_id: number
+        }[]
+      }
+      icu_can_manage_athlete: {
+        Args: { p_athlete_id: string }
+        Returns: boolean
+      }
+      icu_disconnect: {
+        Args: { p_athlete_id: string }
+        Returns: undefined
+      }
+      icu_get_token: {
+        Args: { p_athlete_id: string }
+        Returns: string
+      }
+      icu_save_connection: {
+        Args: {
+          p_access_token: string
+          p_athlete_id: string
+          p_icu_athlete_id: string
+          p_scope: string
+        }
+        Returns: undefined
+      }
+      icu_save_platforms: {
+        Args: { p_athlete_id: string; p_platforms: Json }
+        Returns: undefined
+      }
+      icu_status: {
+        Args: { p_athlete_id: string }
+        Returns: {
+          connected_at: string
+          has_token: boolean
+          platforms: Json
+          platforms_checked_at: string
+          scope: string
         }[]
       }
       match_knowledge_chunks: {

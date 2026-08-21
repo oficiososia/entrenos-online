@@ -42,6 +42,10 @@ import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
+import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
+import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
+import { altaOauthHecha } from "@/lib/intervals/oauth";
+import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import {
   computeAgeYears,
@@ -87,6 +91,7 @@ export default async function AthleteProfilePage({
     fieldOriginsResult,
     pendingProposals,
     ficha,
+    icuLink,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -123,6 +128,10 @@ export default async function AthleteProfilePage({
     // aplicada, `available: false` y las cards pintan una pista — la ficha del
     // atleta nunca se cae por un dato accesorio.
     fetchAthleteFicha(id),
+    // Estado del enlace con intervals.icu: se lee de NUESTRA base de datos (la
+    // última foto guardada), nunca de su API. Pintar la ficha no puede depender
+    // de que un servicio de terceros conteste, ni gastar su cuota diaria.
+    fetchIcuLinkStatus(id),
   ]);
 
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
@@ -351,6 +360,34 @@ export default async function AthleteProfilePage({
                   athleteId={athlete.id}
                   disciplines={disciplines}
                   initialLevels={athlete.levels}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Conexiones — la otra mitad de "Al reloj": publicar en
+                intervals.icu solo sirve si el atleta tiene allí enlazado su
+                Garmin, COROS o Wahoo. Aquí se ve si esa cadena está entera. */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Conexiones · intervals.icu</CardTitle>
+                <CardDescription>
+                  intervals.icu es el puente hasta su reloj: el plan que publicas
+                  llega a su calendario y de ahí baja a Garmin Connect, COROS,
+                  Wahoo, Suunto o Hammerhead — pero solo si él los tiene
+                  enlazados allí. Y por el mismo puente vuelve lo que entrena.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ConexionesIcuCard
+                  athleteId={athlete.id}
+                  icuAthleteId={icuLink.icuAthleteId}
+                  hasToken={icuLink.hasToken}
+                  conectadas={icuLink.estado?.conectadas ?? null}
+                  llegaAlDispositivo={icuLink.estado?.llegaAlDispositivo ?? false}
+                  frase={icuLink.estado ? frasePorCadena(icuLink.estado) : null}
+                  platformsCheckedAt={icuLink.platformsCheckedAt}
+                  oauthDisponible={altaOauthHecha()}
+                  readError={icuLink.readError}
                 />
               </CardContent>
             </Card>

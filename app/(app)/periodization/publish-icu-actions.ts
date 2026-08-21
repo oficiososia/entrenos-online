@@ -15,10 +15,12 @@
  */
 
 import { getCurrentUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import { weekToIcuEvents } from "@/lib/publish/icu-payload";
 import { publishWeekToIcu } from "@/lib/publish/icu-client";
+import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
+import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
+import { avisoDeCadena } from "@/lib/intervals/platforms";
 
 /** Lo que la UI necesita para decirle al entrenador qué ha pasado. */
 export interface PublishWeekResult {
@@ -69,16 +71,13 @@ export async function publishWeekToIntervalsIcu(
   const microcycle = meso?.microcycles.find((mc) => mc.id === microcycleId);
   if (!meso || !microcycle) return { ok: false, message: "Semana no encontrada." };
 
-  // El id del atleta en intervals.icu no viene en el detalle del plan: es un
-  // dato de su ficha y solo lo necesitamos aquí.
-  const supabase = await createClient();
-  const { data: athlete } = await supabase
-    .from("athletes")
-    .select("intervals_icu_athlete_id")
-    .eq("id", periodization.athlete.id)
-    .maybeSingle();
+  // El enlace con intervals.icu no viene en el detalle del plan: el id vive en
+  // su ficha y la foto de sus plataformas en `intervals_icu_connections`. Se
+  // leen los dos de una vez porque los dos hacen falta aquí — el id para
+  // publicar, las plataformas para saber si esto va a llegar a algún reloj.
+  const icuLink = await fetchIcuLinkStatus(periodization.athlete.id);
 
-  const icuAthleteId = athlete?.intervals_icu_athlete_id?.trim();
+  const icuAthleteId = icuLink.icuAthleteId;
   if (!icuAthleteId) {
     return {
       ok: false,
@@ -92,16 +91,26 @@ export async function publishWeekToIntervalsIcu(
     return { ok: false, message: "Esta semana no tiene nada que publicar." };
   }
 
-  const result = await publishWeekToIcu({ athleteId: icuAthleteId, events });
+  // El token del atleta manda sobre la clave del entrenador cuando lo hay.
+  const { credential } = await resolveIcuCredential(periodization.athlete.id);
+  if (!credential) return { ok: false, message: SIN_CREDENCIAL_MENSAJE };
+
+  const result = await publishWeekToIcu({ athleteId: icuAthleteId, events, credential });
 
   if (result.ok) {
+    const publicadas =
+      result.published === 1
+        ? "1 sesión publicada en intervals.icu."
+        : `${result.published} sesiones publicadas en intervals.icu.`;
+
+    // El aviso que faltaba: publicar SIEMPRE funcionaba, y el entrenador se
+    // quedaba con la impresión de que el entreno estaba en el reloj del atleta.
+    // Si su intervals.icu no tiene ninguna plataforma que reciba planificados,
+    // esto se queda en un calendario que quizá no mira nadie.
     return {
       ok: true,
       published: result.published,
-      message:
-        result.published === 1
-          ? "1 sesión publicada en intervals.icu."
-          : `${result.published} sesiones publicadas en intervals.icu.`,
+      message: `${publicadas}${avisoDeCadena(icuLink.estado)}`,
     };
   }
 
