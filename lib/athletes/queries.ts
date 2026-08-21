@@ -1,9 +1,8 @@
 import "server-only";
 
-import type { PostgrestError } from "@supabase/supabase-js";
-
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { getAthletePhotoUrl } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
@@ -23,15 +22,12 @@ import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
  * devolvía `{rows: [], totalActive: 0, ...}` ante un error, indistinguible de
  * "no tienes atletas" para un coach que sí los tiene. Ver
  * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ *
+ * La función vive ahora en `lib/athletes/query-errors.ts`, compartida con
+ * `lib/athletes/roster-queries.ts` (que tenía una copia literal). Allí está
+ * documentado por qué un error podía llegar con el mensaje VACÍO y qué dice
+ * el mensaje en ese caso.
  */
-function throwOnQueryError(
-  context: string,
-  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
-): void {
-  if (!error) return;
-  console.error(`[${context}]`, error);
-  throw new Error(`[${context}]: ${error.message} (código ${error.code ?? "?"})`);
-}
 
 export interface AthleteRow {
   id: string;
@@ -136,7 +132,7 @@ export interface AthletesListResult {
 export const fetchDisciplines = cache(
   async function fetchDisciplines(): Promise<DisciplineLite[]> {
     const supabase = await createClient();
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("disciplines")
       .select("id, code, name, order_index")
       .order("order_index", { ascending: true });
@@ -144,7 +140,10 @@ export const fetchDisciplines = cache(
     // trae filas. Un `[]` aquí vacía a la vez las cinco regiones de la ficha
     // (niveles fisiológicos, editor de niveles, zonas, experiencia) y el atleta
     // parece «sin configurar». Es una query ANCLA: el error se propaga.
-    throwOnQueryError("fetchDisciplines", error);
+    throwOnQueryError("fetchDisciplines", error, {
+      tabla: "disciplines",
+      status,
+    });
     return (data ?? []) as DisciplineLite[];
   },
 );
@@ -157,13 +156,16 @@ export const fetchDisciplines = cache(
 export const fetchLevelIdToN = cache(
   async function fetchLevelIdToN(): Promise<Map<number, number>> {
     const supabase = await createClient();
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("athlete_levels")
       .select("id, n");
     // Un mapa vacío pinta «—» en el nivel de TODOS los atletas (listado y
     // ficha): todos parecerían recién creados y sin clasificar. Y al estar
     // memoizado con `cache()`, un solo fallo envenena el request entero.
-    throwOnQueryError("fetchLevelIdToN", error);
+    throwOnQueryError("fetchLevelIdToN", error, {
+      tabla: "athlete_levels",
+      status,
+    });
     const map = new Map<number, number>();
     if (!data) return map;
     for (const r of data) {
@@ -244,14 +246,17 @@ async function countAthletes(
   if (opts.testOnly) query = query.eq("is_test", true);
   else if (opts.hideTest) query = query.eq("is_test", false);
 
-  let { count, error } = await query;
+  let { count, error, status } = await query;
 
   if (error && isMissingColumnError(error)) {
     if (opts.testOnly) return 0;
-    ({ count, error } = await base());
+    ({ count, error, status } = await base());
   }
 
-  throwOnQueryError("fetchAthletesList count", error);
+  throwOnQueryError("fetchAthletesList count", error, {
+    tabla: "athletes",
+    status,
+  });
   return count ?? 0;
 }
 
@@ -277,20 +282,20 @@ export async function fetchAthletesList(
     fetchDisciplinesById(),
   ]);
 
-  let { data: rows, error } = primary;
+  let { data: rows, error, status } = primary;
 
   if (error && isMissingColumnError(error)) {
     console.warn(
       "[fetchAthletesList] columna athletes.is_test no existe todavía (migración sin aplicar) — sirviendo el listado sin filtrar",
     );
-    ({ data: rows, error } = await buildAthletesListQuery(
+    ({ data: rows, error, status } = await buildAthletesListQuery(
       supabase,
       filters,
       false,
     ));
   }
 
-  throwOnQueryError("fetchAthletesList", error);
+  throwOnQueryError("fetchAthletesList", error, { tabla: "athletes", status });
   const safeRows = rows ?? [];
 
   const list: AthleteRow[] = await Promise.all(
@@ -445,7 +450,7 @@ export async function fetchAthleteById(
   id: string,
 ): Promise<AthleteDetail | null> {
   const supabase = await createClient();
-  const [{ data, error }, levelMap, disciplineMap] = await Promise.all([
+  const [{ data, error, status }, levelMap, disciplineMap] = await Promise.all([
     supabase
       .from("athletes")
       .select(
@@ -470,7 +475,7 @@ export async function fetchAthleteById(
     fetchDisciplinesById(),
   ]);
 
-  throwOnQueryError("fetchAthleteById", error);
+  throwOnQueryError("fetchAthleteById", error, { tabla: "athletes", status });
   if (!data) return null;
 
   const row = data as RawAthleteWithLevels;
@@ -520,14 +525,17 @@ export async function fetchAthleteById(
 
 export async function fetchLevelThresholds(): Promise<LevelThresholdRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("level_thresholds")
     .select(
       "discipline_id, level_id, z4_pace_seconds, z6_pace_seconds, z4_cycling_decimal, z6_cycling_decimal",
     );
   // Igual que `disciplines`: catálogo de referencia. Con `[]` la tabla de
   // niveles fisiológicos pinta «—» en Z4 y Z6 como si no estuvieran definidos.
-  throwOnQueryError("fetchLevelThresholds", error);
+  throwOnQueryError("fetchLevelThresholds", error, {
+    tabla: "level_thresholds",
+    status,
+  });
   return (data ?? []) as LevelThresholdRow[];
 }
 

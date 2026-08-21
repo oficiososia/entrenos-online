@@ -321,7 +321,7 @@ describe("selectPeldano — deload volume tier", () => {
   // through to the LOWEST variation_index in the whole pool (via the
   // volume-tie variation_index tiebreak in the sort) instead of stepping down
   // ONE rung — "se desploma al 1 en vez de bajar UNO". These tests pin the fix:
-  // same spirit as stepFamilyLadder's deload branch (Motor A) — exactly one
+  // same spirit as stepLadderByIndex's deload branch (Motor A) — exactly one
   // rung below previousVariationIndex, clamped at the floor (1).
 
   it("5d. empate total de volumen: baja EXACTAMENTE un peldaño (5→4), no se desploma al mínimo", () => {

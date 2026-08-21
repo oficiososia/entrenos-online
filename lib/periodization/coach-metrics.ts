@@ -231,9 +231,6 @@ export function computeRampSeries(
  * calendario ejecutado, no en la foto agregada).
  */
 export const LONG_SESSION_SHARE_DEFAULT = 0.30;
-/** Rango citado por la evidencia (25-35%); se expone para que el caller pueda
- * mostrar un rango en vez de un numero falsamente preciso si lo prefiere. */
-export const LONG_SESSION_SHARE_RANGE = { min: 0.25, max: 0.35 } as const;
 
 /**
  * Estima la duracion (horas) de la sesion mas larga de la semana para una

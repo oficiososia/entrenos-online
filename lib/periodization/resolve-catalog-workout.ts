@@ -59,7 +59,7 @@ export interface CatalogBlockRow {
    * `workouts.variation_index` — el PELDAÑO de este entreno dentro de la
    * escalera de su familia (1..10). OPCIONAL porque este módulo no lo necesita
    * para resolver una coordenada: lo consume la ESCALERA de
-   * `assign-catalog-workouts.ts` (`stepFamilyLadder`), que progresa un peldaño
+   * `select-rung-by-hardness.ts` (`stepLadderByIndex`), que progresa un peldaño
    * por semana. Ausente ⇒ ese entreno no puede participar en una escalera y
    * cae a la rotación de siempre.
    */

@@ -5,7 +5,7 @@
  * EL FALLO QUE ESTO CIERRA
  * ─────────────────────────────────────────────────────────────────────────────
  * Hasta aquí la escalera semanal avanzaba UN ÍNDICE (`stepLadderByIndex`, abajo,
- * que es el `stepFamilyLadder` de siempre): +1 en semana de carga, −1 en
+ * el paso de siempre): +1 en semana de carga, −1 en
  * descarga, tope arriba. Ese paso ignora lo que el peldaño CUESTA, y el catálogo
  * real demuestra que el índice y la dureza no tienen nada que ver. Dos celdas
  * medidas del plan real (block 8 y block 30, `workouts.hardness`):
@@ -107,7 +107,7 @@ export interface RungLike {
   hardness?: number | null;
 }
 
-/** Resultado del paso por ÍNDICE (el contrato histórico de `stepFamilyLadder`). */
+/** Resultado del paso por ÍNDICE (el contrato histórico de la escalera). */
 export interface LadderRungStep<T> {
   /** Peldaño ENTREGADO (base + desplazamiento por repetición). */
   rung: T;
@@ -317,10 +317,10 @@ function sortedRungs<T extends RungLike>(rungs: readonly T[]): T[] {
 
 /**
  * UN PASO DE ESCALERA POR ÍNDICE (R1/R3/R5). Puro y determinista. Es el
- * algoritmo histórico de `stepFamilyLadder` (assign-catalog-workouts.ts), movido
+ * algoritmo histórico de la escalera (vivía en assign-catalog-workouts.ts), movido
  * aquí para que exista UNA sola copia: el modo por dureza lo usa como red de
- * seguridad cuando la celda no está medida, y aquella función lo re-exporta con
- * su firma de siempre.
+ * seguridad cuando la celda no está medida, y el bucle de asignación lo llama
+ * directamente.
  *
  *   · `previousVariationIndex == null` → el peldaño MÁS BAJO (la escalera de un
  *     plan nuevo empieza abajo: la mediana del histórico es 21 días / 3-5

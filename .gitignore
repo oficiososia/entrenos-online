@@ -73,3 +73,8 @@ audit_queries.mjs
 
 # Eval reports (artefactos generados)
 scripts/eval/_*.json
+
+# Salidas de ejecución de las baterías de eval. Son ARTEFACTOS: se regeneran
+# corriendo la batería, y commitearlos llenaba el repo de informes de un motor
+# que ya ni existe (16 ficheros eval-d4.3-* del wizard retirado en ce08a82).
+reports/

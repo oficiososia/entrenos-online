@@ -9,9 +9,9 @@ import {
   isEngineSeededAssignment,
   mesocycleWeekPositions,
   resolveLongDurationOverride,
-  stepFamilyLadder,
   type SupabaseLike,
 } from "./assign-catalog-workouts";
+import { stepLadderByIndex } from "./select-rung-by-hardness";
 import { resolveLongSessionDuration } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
@@ -1161,37 +1161,37 @@ describe("collectFamilyRungs — la escalera es la familia A MI NIVEL", () => {
   });
 });
 
-describe("stepFamilyLadder — un peldaño por semana, y abajo en la descarga", () => {
+describe("stepLadderByIndex — un peldaño por semana, y abajo en la descarga", () => {
   it("primera vez en el plan → el peldaño MÁS BAJO (la escalera empieza abajo)", () => {
-    expect(stepFamilyLadder(LADDER, null, false)?.rung.variationIndex).toBe(1);
+    expect(stepLadderByIndex(LADDER, null, false)?.rung.variationIndex).toBe(1);
   });
 
   it("semana de carga → el peldaño inmediatamente POR ENCIMA (R1/R3)", () => {
-    expect(stepFamilyLadder(LADDER, 2, false)?.rung.variationIndex).toBe(3);
+    expect(stepLadderByIndex(LADDER, 2, false)?.rung.variationIndex).toBe(3);
   });
 
   it("semana de descarga → el peldaño inmediatamente POR DEBAJO (R5)", () => {
-    expect(stepFamilyLadder(LADDER, 3, true)?.rung.variationIndex).toBe(2);
+    expect(stepLadderByIndex(LADDER, 3, true)?.rung.variationIndex).toBe(2);
   });
 
   it("ELIGE POR variation_index, NO por workoutId [SABOTAJE: los ids van invertidos]", () => {
     // vi=3 ⇒ workoutId 908. Si el paso ordenara por id, el 3.er peldaño sería el
     // 902 (vi=9) — que es exactamente lo que hacía pickRotating.
-    expect(stepFamilyLadder(LADDER, 2, false)?.rung.workoutId).toBe(908);
+    expect(stepLadderByIndex(LADDER, 2, false)?.rung.workoutId).toBe(908);
   });
 
   it("en el tope se QUEDA en el tope (no reinicia solo: bajar lo manda la descarga)", () => {
-    expect(stepFamilyLadder(LADDER, 5, false)?.rung.variationIndex).toBe(5);
-    expect(stepFamilyLadder(LADDER, 99, false)?.rung.variationIndex).toBe(5);
+    expect(stepLadderByIndex(LADDER, 5, false)?.rung.variationIndex).toBe(5);
+    expect(stepLadderByIndex(LADDER, 99, false)?.rung.variationIndex).toBe(5);
   });
 
   it("en el suelo no baja de ahí", () => {
-    expect(stepFamilyLadder(LADDER, 1, true)?.rung.variationIndex).toBe(1);
+    expect(stepLadderByIndex(LADDER, 1, true)?.rung.variationIndex).toBe(1);
   });
 
   it("`occurrence` da VARIEDAD dentro de la semana sin mover el peldaño de la semana", () => {
-    const first = stepFamilyLadder(LADDER, 2, false, 0)!;
-    const second = stepFamilyLadder(LADDER, 2, false, 1)!;
+    const first = stepLadderByIndex(LADDER, 2, false, 0)!;
+    const second = stepLadderByIndex(LADDER, 2, false, 1)!;
     expect(first.rung.variationIndex).toBe(3);
     expect(second.rung.variationIndex).toBe(4); // no es un clon del primero…
     // …pero la semana avanza UN solo escalón (R1): las dos declaran la misma base.
@@ -1200,16 +1200,16 @@ describe("stepFamilyLadder — un peldaño por semana, y abajo en la descarga", 
   });
 
   it("un `occurrence` que se sale de la escalera se queda en el tope, no rompe", () => {
-    expect(stepFamilyLadder(LADDER, 2, false, 99)?.rung.variationIndex).toBe(5);
+    expect(stepLadderByIndex(LADDER, 2, false, 99)?.rung.variationIndex).toBe(5);
   });
 
   it("sin peldaños → null (el caller conserva lo que eligió la rotación)", () => {
-    expect(stepFamilyLadder([], 1, false)).toBeNull();
-    expect(stepFamilyLadder([rung(1, { variationIndex: null })], 1, false)).toBeNull();
+    expect(stepLadderByIndex([], 1, false)).toBeNull();
+    expect(stepLadderByIndex([rung(1, { variationIndex: null })], 1, false)).toBeNull();
   });
 
   it("es determinista", () => {
-    expect(stepFamilyLadder(LADDER, 2, false)).toEqual(stepFamilyLadder(LADDER, 2, false));
+    expect(stepLadderByIndex(LADDER, 2, false)).toEqual(stepLadderByIndex(LADDER, 2, false));
   });
 });
 

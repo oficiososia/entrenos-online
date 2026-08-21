@@ -70,8 +70,8 @@
  * de dureza y del 7 al 8 hay +0,32, y el motor los trataba igual — por eso este
  * mismo plan real se pasaba 38 semanas entre los peldaños 1 y 4 (recorrido
  * entregado 0,064 de los 0,958 que la celda ofrece). El paso por índice sigue
- * existiendo (`stepFamilyLadder` → `stepLadderByIndex`) como red de seguridad
- * para las celdas sin dureza medible o planas. El razonamiento completo de por
+ * existiendo (`stepLadderByIndex`, select-rung-by-hardness.ts) como red de
+ * seguridad para las celdas sin dureza medible o planas. El razonamiento completo de por
  * qué nada de esto pasa por `selectPeldano` sigue abajo, intacto.
  *
  * El cursor de la escalera es de la PASADA, no de la BD. `athlete_family_
@@ -721,18 +721,6 @@ export function isDeloadWeekType(microcycleType: string | null | undefined): boo
   return isDeloadMicrocycleType(microcycleType);
 }
 
-/** Resultado de un paso de escalera: qué entreno se entrega y dónde queda la familia. */
-export interface LadderStep {
-  /** Peldaño ENTREGADO para esta ocurrencia (base + desplazamiento por repetición). */
-  rung: CatalogBlockRow;
-  /**
-   * Peldaño de la SEMANA (la base, sin desplazamiento). Es el que avanza el
-   * cursor de la familia: R1 dice UN peldaño por semana, así que dos sesiones
-   * de la misma familia en la misma semana NO cuentan como dos escalones.
-   */
-  weekVariationIndex: number;
-}
-
 /**
  * Todos los peldaños de LA MISMA escalera que `block`: misma familia Y mismo
  * nivel (que en BD es exactamente su bloque — ver el 1:1 de arriba). El filtro
@@ -748,48 +736,6 @@ export function collectFamilyRungs(
   return index.filter(
     (r) => r.familyId === block.familyId && r.levelId === block.levelId && r.variationIndex != null,
   );
-}
-
-/**
- * UN PASO DE ESCALERA POR ÍNDICE (R1/R3/R5). Puro y determinista.
- *
- *   · `previousVariationIndex == null` (la familia estrena en este plan)
- *       → peldaño MÁS BAJO disponible. Un plan nuevo es un mesociclo nuevo y la
- *         escalera empieza abajo (la mediana del histórico es 21 días / 3-5
- *         peldaños: la escalera ES el mesociclo).
- *   · semana de carga  → el peldaño inmediatamente POR ENCIMA del anterior.
- *         Si ya estaba en el tope, se QUEDA en el tope (no reinicia solo: la
- *         bajada la manda la descarga, que es lo que hace el entrenador).
- *   · semana de descarga → el peldaño inmediatamente POR DEBAJO del anterior.
- *         Si ya estaba abajo del todo, se queda abajo.
- *
- * `occurrence` es el desplazamiento por REPETICIÓN dentro de la misma semana
- * (0 = primera vez que esa familia sale esa semana). Conserva lo que la
- * rotación sí aportaba —VARIEDAD, P1 it05 "el mismo rodaje ×36"—: dos sesiones
- * de la misma familia la misma semana no son clones, salen en peldaños
- * contiguos. NO mueve el cursor: `weekVariationIndex` es siempre el de la base.
- *
- * null si no hay ningún peldaño utilizable (→ el caller se queda con lo que
- * eligió la rotación).
- *
- * ── DÓNDE VIVE HOY, Y QUÉ LO SUSTITUYE ──────────────────────────────────────
- * El algoritmo se movió a `stepLadderByIndex` (select-rung-by-hardness.ts) para
- * que exista UNA sola copia: el selector por DUREZA lo usa como red de seguridad
- * cuando la celda no está medida. Esta función se conserva con su firma exacta
- * (la usan sus tests y cualquier caller externo) y delega.
- *
- * En el bucle de asignación YA NO se llama directamente: manda
- * `selectRungByHardness`, que elige por OBJETIVO DE DUREZA y solo cae aquí
- * cuando la celda tiene menos de 3 peldaños medidos o es plana. Ver el § "LA
- * ESCALERA POR DUREZA" más abajo.
- */
-export function stepFamilyLadder(
-  rungs: readonly CatalogBlockRow[],
-  previousVariationIndex: number | null,
-  deload: boolean,
-  occurrence = 0,
-): LadderStep | null {
-  return stepLadderByIndex(rungs, previousVariationIndex, deload, occurrence);
 }
 
 /**
@@ -1715,7 +1661,7 @@ export async function assignCatalogWorkouts(
       generatedSession?: GeneratedSession;
     }> = [];
     // Cuántas veces ha salido ya cada familia ESTA semana → desplazamiento de
-    // variedad dentro del peldaño de la semana (ver `stepFamilyLadder`).
+    // variedad dentro del peldaño de la semana (ver `stepLadderByIndex`).
     const familyOccurrenceThisWeek = new Map<string, number>();
     // Peldaño (y objetivo de dureza) que la semana fija para cada familia. Se
     // aplica al cursor UNA sola vez por semana (R1: un peldaño por semana), al

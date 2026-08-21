@@ -286,8 +286,8 @@ export const SEPARACION_MINIMA_H = 3;
  */
 export const SEPARACION_PREFERIDA_H = 6;
 
-/**
- * Orden DENTRO del día cuando fuerza y resistencia lo comparten: **la
+/*
+ * ORDEN DENTRO DEL DÍA cuando fuerza y resistencia lo comparten: **la
  * resistencia primero**, por ser la sesión prioritaria del triatleta (dictado
  * del entrenador 2026-08-16).
  *
@@ -297,11 +297,12 @@ export const SEPARACION_PREFERIDA_H = 6;
  * con ≥3-6 h de por medio, que es el caso que este reparto crea. Dos reglas
  * distintas para dos situaciones distintas.
  *
- * El modelo de datos NO tiene hora del día (`workout_assignments.scheduled_date`
- * es una fecha), así que esto **no se puede imponer en el calendario**: viaja al
- * coach en el texto del aviso `gym_comparte_dia`, que es donde sí es accionable.
+ * NO es una constante porque el modelo de datos NO tiene hora del día
+ * (`workout_assignments.scheduled_date` es una fecha), así que esto no se puede
+ * imponer en el calendario. Viaja al coach en el TEXTO del aviso
+ * `gym_comparte_dia` (`gymSharedDayWarning`, plan-warnings.ts), que es donde sí
+ * es accionable — ahí es donde vive la regla, no aquí.
  */
-export const RESISTENCIA_PRIMERO_AL_COMPARTIR = true;
 
 /* -------------------------------------------------------------------------- */
 /* 5. RECORTE DE HORAS — lo que evita que la sesión se alargue                */

@@ -228,7 +228,7 @@ function pickDeload(
   // scores as "equally close to target" — and falling through used to resolve
   // to the LOWEST variation_index in the whole pool (via the tiebreak in the
   // sort that built `sorted`) instead of stepping down ONE rung. Mirror
-  // stepFamilyLadder's deload rule instead (same file): go exactly one rung
+  // stepLadderByIndex's deload rule instead: go exactly one rung
   // below previousVariationIndex, clamped at the floor (1).
   if (!hasVolumeSignal(sorted, criteria)) {
     return pickDeloadStepDown(sorted, criteria.previousVariationIndex)
@@ -284,8 +284,8 @@ function hasVolumeSignal(sorted: PeldanoCandidate[], criteria: SelectionCriteria
 
 /**
  * Deload step-down for the degenerate case where volume can't discriminate
- * between rungs (see pickDeload). Same spirit as stepFamilyLadder's deload
- * branch (lib/periodization/assign-catalog-workouts.ts): go exactly one rung
+ * between rungs (see pickDeload). Same spirit as stepLadderByIndex's deload
+ * branch (lib/periodization/select-rung-by-hardness.ts): go exactly one rung
  * below previousVariationIndex, clamped at the floor (1) — never collapse to
  * the bottom of the whole family. No previous rung (family debuts on a
  * deload week) → start at the bottom, same as a normal first assignment.

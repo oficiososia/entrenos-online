@@ -68,3 +68,30 @@ Lo que lo sustituye: `nueva/page.tsx` → `createPeriodization` → `/objetivos`
 
 Cerrada y sin referencias. Lo que pedía (deprecar `lib/ai/system-prompt.ts`) ya
 ocurrió: ese fichero ya no existe.
+
+## `investigacion-junio-2026/` — archivado el 2026-08-21
+
+Los ocho informes que vivían SUELTOS EN LA RAÍZ del repo, más cuatro de
+`reports/`. Unas 4.700 líneas de investigación bibliográfica de junio de 2026.
+
+Comparten las tres señales de los otros archivados:
+
+- **Un único commit** cada uno, casi todos del 21 de junio — la misma tanda que
+  los cinco documentos de `docs/`.
+- **Cero referencias** desde el código, la documentación o el README.
+- **El mismo error de fondo**: `grep -c Z8` devuelve **0** en los tres
+  principales, mientras `Z5` aparece 9, 11 y 26 veces. Razonan en un sistema de
+  cinco zonas; el real tiene ocho desde el 2026-05-28.
+
+Lo que los sustituye: [`../NUCLEO-PERIODIZACION.md`](../NUCLEO-PERIODIZACION.md)
+para el modelo, y `docs/metodologias/` para la doctrina por escuela — que sí se
+mantiene y sí se siembra en el RAG.
+
+Se conservan porque la investigación bibliográfica de detrás puede valer; lo que
+no vale son sus conclusiones sobre cómo funciona el sistema.
+
+## `reports/` — sacado del control de versiones
+
+Contenía 16 informes `eval-d4.3-*`: la salida de las ejecuciones de la batería del
+wizard D4.3, el motor retirado en `ce08a82`. Son ARTEFACTOS de ejecución, no
+documentación: se regeneran corriendo la batería. Ahora está en `.gitignore`.

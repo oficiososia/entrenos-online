@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { computePMC } from "@/lib/strava/metrics";
 import {
@@ -506,15 +507,12 @@ const ROSTER_SELECT_BASE =
  * excepción POR SECCIÓN (Suspense independiente para saludo/roster/
  * biblioteca) para no tirar toda la página por un widget. Ver
  * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
+ *
+ * La función vive en `lib/athletes/query-errors.ts` — era una COPIA literal de
+ * la de `lib/athletes/queries.ts`, y las dos escupían `[…]:  (código ?)`
+ * cuando PostgREST no devolvía cuerpo. El porqué de ese vacío, y qué dice
+ * ahora el mensaje, están documentados allí.
  */
-function throwOnQueryError(
-  context: string,
-  error: Pick<PostgrestError, "code" | "message"> | null | undefined,
-): void {
-  if (!error) return;
-  console.error(`[${context}]`, error);
-  throw new Error(`[${context}]: ${error.message} (código ${error.code ?? "?"})`);
-}
 
 /**
  * One query: active athletes for a coach, honoring the `is_test` visibility
@@ -542,13 +540,13 @@ async function fetchAthletesRaw(
     query = query.eq("is_test", false);
   }
 
-  let { data, error } = await query;
+  let { data, error, status } = await query;
 
   if (error && isMissingColumnError(error)) {
     console.warn(
       "[fetchAthletesRaw] columna athletes.is_test no existe todavía (migración sin aplicar) — sirviendo roster sin filtrar",
     );
-    ({ data, error } = await supabase
+    ({ data, error, status } = await supabase
       .from("athletes")
       .select(ROSTER_SELECT_BASE)
       .eq("coach_id", coachId)
@@ -557,7 +555,7 @@ async function fetchAthletesRaw(
       .limit(ROSTER_CAP));
   }
 
-  throwOnQueryError("fetchAthletesRaw", error);
+  throwOnQueryError("fetchAthletesRaw", error, { tabla: "athletes", status });
   return (data ?? []) as RawAthleteBase[];
 }
 
@@ -581,17 +579,17 @@ export async function countCoachAthletes(
     .eq("is_active", true);
   if (!includeTest) query = query.eq("is_test", false);
 
-  let { count, error } = await query;
+  let { count, error, status } = await query;
 
   if (error && isMissingColumnError(error)) {
-    ({ count, error } = await supabase
+    ({ count, error, status } = await supabase
       .from("athletes")
       .select("id", { count: "exact", head: true })
       .eq("coach_id", coachId)
       .eq("is_active", true));
   }
 
-  throwOnQueryError("countCoachAthletes", error);
+  throwOnQueryError("countCoachAthletes", error, { tabla: "athletes", status });
   return count ?? 0;
 }
 
@@ -608,7 +606,7 @@ export async function countTestAthletes(
   supabase: SC,
   coachId: string,
 ): Promise<number> {
-  const { count, error } = await supabase
+  const { count, error, status } = await supabase
     .from("athletes")
     .select("id", { count: "exact", head: true })
     .eq("coach_id", coachId)
@@ -616,7 +614,7 @@ export async function countTestAthletes(
     .eq("is_test", true);
 
   if (error && isMissingColumnError(error)) return 0;
-  throwOnQueryError("countTestAthletes", error);
+  throwOnQueryError("countTestAthletes", error, { tabla: "athletes", status });
   return count ?? 0;
 }
 
@@ -673,7 +671,7 @@ export async function countCoachPeriodizations(
   const countAll = () =>
     supabase.from("periodizations").select("id", { count: "exact", head: true });
 
-  let { count, error } = includeTest
+  let { count, error, status } = includeTest
     ? await countAll()
     : await supabase
         .from("periodizations")
@@ -681,10 +679,13 @@ export async function countCoachPeriodizations(
         .eq("athletes.is_test", false);
 
   if (error && isMissingColumnError(error)) {
-    ({ count, error } = await countAll());
+    ({ count, error, status } = await countAll());
   }
 
-  throwOnQueryError("countCoachPeriodizations", error);
+  throwOnQueryError("countCoachPeriodizations", error, {
+    tabla: "periodizations",
+    status,
+  });
   return count ?? 0;
 }
 
