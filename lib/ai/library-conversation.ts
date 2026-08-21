@@ -14,14 +14,6 @@ import type { Json } from "@/lib/database.types";
  */
 export const LIBRARY_SURFACE = "library";
 
-/**
- * Etiqueta de un hilo de biblioteca sin título todavía (se muestra hasta que
- * /api/chat lo auto-titula con el primer mensaje del coach). Los hilos se crean
- * con `title = null` —igual que el chat general— para que el auto-titulado del
- * route dispare; esta constante es solo para la UI.
- */
-export const LIBRARY_DEFAULT_TITLE = "Nueva conversación";
-
 /** Resumen de un hilo para el selector (sin cargar sus mensajes). */
 export interface LibraryThreadSummary {
   id: string;

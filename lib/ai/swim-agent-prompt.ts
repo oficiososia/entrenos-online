@@ -154,5 +154,3 @@ pinta aparte; esto es ADICIONAL.)
 export function buildSwimAgentPrompt(): string {
   return SWIM_AGENT_PROMPT;
 }
-
-export const SWIM_AGENT_SYSTEM_PROMPT = SWIM_AGENT_PROMPT;

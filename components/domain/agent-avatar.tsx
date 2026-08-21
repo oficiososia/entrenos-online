@@ -25,16 +25,6 @@ export const AGENT_ICONS: Record<AgentIconKey, LucideIcon> = {
 /** Reserva para los agentes que no declaran icono (uno nuevo, uno retirado). */
 export const AGENT_ICON_FALLBACK: LucideIcon = Bot;
 
-/**
- * Icono de un agente. Se resuelve con una EXPRESIÓN, no llamando a una
- * función: `react-hooks/static-components` no puede demostrar que una llamada
- * devuelva siempre el mismo componente y lo trata como "componente creado en
- * el render" (error de lint). Mismo patrón que `discipline-badge.tsx`.
- */
-export function pickAgentIcon(identity: AgentIdentity): LucideIcon {
-  return identity.icon ? AGENT_ICONS[identity.icon] : AGENT_ICON_FALLBACK;
-}
-
 type AvatarSize = "sm" | "md" | "lg";
 
 const SIZE_CLASSES: Record<AvatarSize, { box: string; icon: string; text: string }> = {
