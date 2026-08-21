@@ -1,5 +1,19 @@
 # Spec técnica — Familia de entrenos: propagación viva en niveles × peldaños
 
+> ## ⚠️ AVISO 2026-08-21 — dice «PROPUESTA» y está IMPLEMENTADO, con una deuda
+>
+> Comprobado: `workout_families.scaling_rule`, `propagateFamily`,
+> `resolveOrCreateFamily`, `setCatalogLadder`, `createPiece` y los cierres
+> `level_locked` / `peldano_locked` existen y funcionan.
+>
+> **La deuda que la spec da por hecha y no se hizo:** `resolveBlockFor`
+> (`lib/library/block-resolver.ts`) sigue leyendo la regla de
+> `workout_blocks.progression_rules`, no de la familia. Existe `resolveWithRule`, que
+> recibe la regla por parámetro, pero `resolveBlockFor` no se migró — y
+> `progression_rules` se sigue escribiendo desde cinco sitios de `app/(app)/library/`.
+> Es decir: el «modelo único, sin legacy» del §3.2 todavía tiene legacy.
+
+
 ## Domain: `library/catalog`
 ## Change Name: `familia-propagacion-niveles`
 ## Document Version: 1.1.0

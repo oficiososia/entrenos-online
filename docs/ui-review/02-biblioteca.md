@@ -8,10 +8,13 @@
 > trabajo pendiente.** Cuatro de los cinco hallazgos de abajo están arreglados y
 > el alcance de la sección ha crecido. Comprobado contra el código de hoy:
 >
-> - **Hallazgo 1 (tarjetas callejón sin salida) — ARREGLADO.** Hoy las dos
->   rejillas envuelven la tarjeta en un `<Link href={/library/piezas/…}>`:
->   `components/library/library-templates-grid.tsx:79-80` y
->   `library-sessions-grid.tsx:59-61`.
+> - **Hallazgo 1 (tarjetas callejón sin salida) — ARREGLADO.** Hoy la tarjeta va
+>   envuelta en un `<Link href={/library/piezas/…}>`:
+>   `components/library/library-sessions-grid.tsx`.
+>   *(Corrección 2026-08-21: este aviso citaba también
+>   `library-templates-grid.tsx`, que ya no existe — se borró en el commit
+>   `3ce3149`. Calentamientos y vueltas a la calma los pinta ahora
+>   `components/library/warmup-shelves-panel.tsx`.)*
 > - **Hallazgo 3 (móvil roto) — ARREGLADO a propósito.** `min-w-[720px]` NO es
 >   el bug, es el arreglo (commit `6ba0ed6`, razonado en
 >   `catalog-sheet.tsx:906-912`): la tabla scrollea en horizontal. Y el pie de

@@ -1,5 +1,21 @@
 # Diseño — Progresión en el motor (modelo "escalera + dos perillas")
 
+> ## ⚠️ AVISO 2026-08-21 — §1-§7 vigentes; §8, §9 y §10 caducados
+>
+> - **§8** da `generateAllVariations` por escritura a eliminar: se sigue llamando desde
+>   dos sitios de producción (`app/(app)/chat/proposals-actions.ts` y
+>   `app/(app)/library/blocks/[blockId]/actions.ts`).
+> - **§9** dice que faltan los Z1-Z2 del catálogo. Ya no faltan. Lo que queda es otra
+>   cosa: los huecos que la siembra dejó en Z4 con pinta de entreno, documentados en
+>   `lib/library/hueco-sin-rellenar.ts`.
+> - **§10** marca P2 y P3 como pendientes. Están hechas: el filtro por nivel del atleta
+>   vive en `lib/orchestrator/micro-pipeline.ts`, y `selectPeldano` está cableado en
+>   `lib/planning/workout-selector.ts`.
+>
+> El resto sigue en pie, incluida la investigación del §7 — que es la parte cara de
+> reproducir y el motivo de conservar el documento entero.
+
+
 > Documento de diseño para validar antes de implementar. Define cómo el motor
 > coloca y progresa los entrenos del catálogo en el calendario, qué datos usa de
 > cada bloque, y qué código sobra.

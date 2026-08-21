@@ -1,5 +1,21 @@
 # Convención de Nomenclatura del Catálogo — Entrenos Online
 
+> **ARCHIVADO el 2026-08-21 — no lo uses como referencia.**
+>
+> Su hecho fundacional es falso hoy. El §1 dice que «el nombre del bloque **NO** es una
+> columna propia, es el primer renglón de `notes`»: la columna `workout_blocks.name`
+> **existe** (`lib/database.types.ts`) y `lib/library/display-name.ts` la prefiere
+> cuando está.
+>
+> Además, el inventario del §2.1 está hecho sobre los bloques 307-358, que se borraron
+> en `20260620140000_delete_non_excel_blocks.sql`; sus cifras («360 bloques / 2.432
+> workouts») quedaron atrás; y el plan del §7 nunca se ejecutó — `normalizeBlockName`
+> no existe en el repo.
+>
+> El censo vivo del dominio está en
+> [`../biblioteca/INVENTARIO.md`](../biblioteca/INVENTARIO.md).
+
+
 **Fecha de auditoría:** 2026-06-12  
 **Bloques auditados:** 360 (119 natación · 98 ciclismo · 143 carrera)  
 **Workouts derivados:** 2.432 (variaciones de nivel × semana)

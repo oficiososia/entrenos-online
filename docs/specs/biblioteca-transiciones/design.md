@@ -1,5 +1,20 @@
 # Transiciones en la biblioteca — diseño
 
+> ## ⚠️ AVISO 2026-08-21 — el §5 nació falso, y el backfill sigue sin aplicar
+>
+> El §5 dice que el constructor «hoy solo ofrece `segment_kind` warmup/main/cooldown».
+> Era falso ya al escribirse: dos meses antes, `components/sessions/session-segment-row.tsx`
+> ya listaba los cinco (warmup · main · transition · cooldown · free). No envejeció mal
+> — se escribió sin abrir el fichero que citaba.
+>
+> Lo construido sí existe (`lib/library/transitions-queries.ts`,
+> `components/library/library-transitions-grid.tsx`, la pestaña de `library-topbar.tsx`).
+> Pero el backfill `20260810170000_backfill_transition_segment_discipline.sql` **sigue
+> escrito y sin aplicar**, así que la decisión #2 continúa abierta.
+>
+> Nota menor: la cabecera habla de cuatro pestañas; hoy son cinco.
+
+
 > Estado: **propuesto + MVP construido** (2026-08-10). Rama `fix/errores-tragados-y-migajas`.
 > Encargo: crear la sección que falta en `/library` (hoy Bloques · Calentamientos ·
 > Cooldowns · Sesiones). Time-boxed por indicación del coach: diseño por delante de

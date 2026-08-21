@@ -53,7 +53,8 @@ lib/
 
 components/
   copilot/             chat-thread · chat-message · swim-session-card · citations
-  library/             catalog-sheet · block-* · dictate-piece · copy-to-trainingpeaks · version-panel
+  library/             catalog-sheet · block-* · dictate-piece · copy-to-trainingpeaks
+                       (censo completo y al día: docs/biblioteca/INVENTARIO.md)
   voice/  periodization/  athletes/  sessions/  strava/  settings/  dashboard/
   ui/                  primitivos (wrappers de Base UI)
   layout/              sidebar · header · page-header

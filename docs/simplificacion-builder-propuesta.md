@@ -1,5 +1,25 @@
 # Simplificación del constructor de sesiones — Propuesta de diseño
 
+> ## ⚠️ AVISO 2026-08-21 — su «§9 Convenciones verificadas» ya no lo está
+>
+> Ese apartado se titula *«verificados contra el código actual (no inferidos)»*, y por
+> eso es el que más papeletas tiene de que alguien lo copie sin comprobar. Tres de esos
+> hechos son falsos hoy:
+>
+> | Lo que dice el §9 | Lo que hay |
+> |---|---|
+> | «`workout_blocks` **NO** tiene columna `name`; el nombre vive en `notes`» | `name` existe en `lib/database.types.ts`, y `save-block-actions.ts` la escribe |
+> | «El `microcycle_id` se introduce como texto UUID libre en un `<Input>`» | Es un `<Select>` de semanas; `session-builder.tsx` dice que «el coach nunca lo ve» |
+> | §8 decisión C: «`variation_index` se deja como está (siempre `1`)» | Es el índice de peldaño de la escalera, y lo lee el motor en varios sitios |
+>
+> Sigue siendo cierto lo demás que comprobamos: `structure` duplicado en
+> `workout_blocks` y `workouts`, la cascada de duración de tres niveles, y el editor
+> de texto libre del segmento.
+>
+> Para saber qué hay hoy en el dominio, el censo generado:
+> [`biblioteca/INVENTARIO.md`](./biblioteca/INVENTARIO.md).
+
+
 > Documento para decisión del entrenador. Describe el problema real en el código,
 > qué hacen las herramientas líderes y cómo lo simplificamos en tres fases de
 > riesgo creciente. Las **decisiones abiertas** están marcadas para que tú elijas.

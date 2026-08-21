@@ -1,5 +1,18 @@
 # Revisión — bloques NO procedentes del Excel (ids 307-365)
 
+> **ARCHIVADO el 2026-08-21 — no lo uses como referencia.**
+>
+> Este formulario pedía una decisión sobre 58 bloques (ids 307-365), y la decisión se
+> tomó **al revés de lo que aquí se recomienda**: la migración
+> `supabase/migrations/20260620140000_delete_non_excel_blocks.sql` borró los 51
+> mono-disciplina para dejar el catálogo 100 % Excel del entrenador. Los 7 bricks
+> (359-365) sí se remodelaron como sesiones
+> (`20260617160000_remodel_bricks_to_sessions.sql`).
+>
+> La tabla de 58 filas de abajo describe, por tanto, filas de la base de datos que ya
+> no existen. Se conserva por el razonamiento, no por el estado.
+
+
 > 58 bloques con formato verboso (frase larga) que **no salen de tu matriz Excel**
 > — parecen añadidos por IA / en lote. Todos tienen `structure_status = parsed`
 > y metadatos completos (disciplina/zona/objetivo/nivel/duración), así que la IA

@@ -1,0 +1,78 @@
+{
+  "_lee_esto_primero": [
+    "Lo ÚNICO escrito a mano del inventario de biblioteca. El censo (quién llama a qué)",
+    "lo cuenta la máquina leyendo el código; la decisión de si un export sin llamante es",
+    "DOCTRINA PENDIENTE o BASURA no la puede tomar un script, y por eso vive aquí.",
+    "",
+    "Regla de oro: «sin llamante» no es «sobra». `tocaZonaDeActivacion` estuvo meses sin",
+    "que ninguna pantalla la llamara, era doctrina correcta del entrenador, y hoy está en",
+    "producción. Lo que nadie ha mirado se queda SIN entrada aquí y sale en el inventario",
+    "como «sin clasificar» — visible. No se rellena con una suposición para que la tabla",
+    "quede bonita: una clase inventada es peor que un hueco, porque luego nadie sabe cuál",
+    "dudar.",
+    "",
+    "Clave: 'ruta/del/modulo.ts#nombreDelExport'.",
+    "Clases:",
+    "  doctrina — implementa método del entrenador. TRABAJO PENDIENTE, no basura.",
+    "  basura   — no implementa nada vivo. Candidato a borrar (con su prueba).",
+    "  entrada  — sin llamante a propósito: es una superficie pública declarada.",
+    "'porque' tiene que decir la PRUEBA, no la impresión. 'fecha' es cuándo se miró."
+  ],
+  "veredictos": {
+    "lib/library/warmup-doctrine.ts#FRECUENCIA_ACTIVACION_POR_ZONA": {
+      "clase": "doctrina",
+      "porque": "Medido sobre su histórico real el 2026-08-12: con qué frecuencia sus calentamientos llevan activación según la zona del principal. Nadie lo lee todavía — el motor decide la activación por otro camino. Es doctrina medida esperando enchufe, no código sobrante",
+      "fecha": "2026-08-21"
+    },
+    "lib/library/warmup-doctrine.ts#ACTIVACION_REPS_POR_NIVEL": {
+      "clase": "doctrina",
+      "porque": "Consenso de expertos sobre series de activación por nivel (N1-N3 pocas repeticiones y pausas más largas). Es la mitad por nivel de la misma regla que FRECUENCIA_ACTIVACION_POR_ZONA: las dos entran o no entran juntas",
+      "fecha": "2026-08-21"
+    },
+    "lib/library/hueco-sin-rellenar.ts#ETIQUETA_HUECO": {
+      "clase": "doctrina",
+      "porque": "El texto que se le enseña al entrenador en lugar del falso entreno. Todo el módulo está sin enchufar: `esHuecoSinRellenar` detecta las 14 filas Z4 que la siembra dejó con pinta de entreno, y ninguna pantalla lo llama todavía — la celda sigue contando esos huecos como cobertura",
+      "fecha": "2026-08-21"
+    },
+    "lib/library/hueco-sin-rellenar.ts#EXPLICACION_HUECO": {
+      "clase": "doctrina",
+      "porque": "La otra mitad del mismo aviso al entrenador. Mismo estado que ETIQUETA_HUECO",
+      "fecha": "2026-08-21"
+    },
+    "lib/workouts/warmup-ramp.ts#isHighIntensityZone": {
+      "clase": "basura",
+      "porque": "Reexport de `@/lib/zones`. Su propio docblock dice que se reexporta «porque este módulo y sus consumidores la usan en cada paso», y eso es falso hoy: ni warmup-ramp.ts la usa dentro, ni nadie la importa desde aquí. Quien la usa de verdad (lib/ai/swim/expert-checks.ts, main-patterns.ts) la coge de `@/lib/zones`. Borrar el reexport no toca la fuente única",
+      "fecha": "2026-08-21"
+    },
+    "lib/library/queries.ts#LADDER_DISCS": {
+      "clase": "basura",
+      "porque": "Barril muerto: queries.ts lo importa de lib/library/types.ts (:34) solo para reexportarlo (:73), y nadie lo importa desde queries.ts. La cadena entera está muerta — types.ts#LADDER_DISCS tampoco tiene otro consumidor. Borrar el reexport es seguro; la constante de types.ts hay que mirarla aparte",
+      "fecha": "2026-08-21"
+    },
+    "lib/library/queries.ts#OBJECTIVE_LABELS": {
+      "clase": "basura",
+      "porque": "Barril redundante: la constante viva está en lib/library/types.ts y de ahí la importa components/layout/breadcrumbs.tsx. El reexport desde queries.ts no lo usa nadie",
+      "fecha": "2026-08-21"
+    },
+    "components/library/family-scaling-rule-trigger.tsx#FamilyScalingRuleTrigger": {
+      "clase": "basura",
+      "porque": "Su propio docblock lo declara: «El disparador suelto de antes, por si algún otro sitio lo monta. La ficha del bloque ya NO lo usa». Nadie lo monta — la ficha usa `EscaladoDeLaFamilia`, del mismo fichero. Es un «por si acaso» que ya se puede cerrar",
+      "fecha": "2026-08-21"
+    }
+  },
+  "_sin_clasificar_a_proposito": [
+    "Estos cuatro los vio el inventario y NO se clasifican, porque decidirlo exige a alguien",
+    "que conozca la intención, no solo el código. Salen en el documento como «sin clasificar»:",
+    "",
+    "  lib/library/catalog-scaffold.ts#OBJECTIVE_PARENT_LABEL — etiquetas de objetivo padre,",
+    "      sin docblock. Puede ser vocabulario de pantalla pendiente de usar, o un resto.",
+    "  lib/library/queries.ts#getWarmupOrCooldownTemplates — consulta completa con logs",
+    "      propios; convive con getWarmupOrCooldownTemplatesRaw, que sí tiene test. Hay que",
+    "      mirar cuál de las dos es la buena antes de tocar nada.",
+    "  lib/workouts/rescale-notation.ts#medirMetros — mide el volumen de un texto. El módulo",
+    "      entero parece una caja de herramientas de reescalado a medio enchufar.",
+    "  lib/workouts/structure.ts#structureStatusSchema — esquema zod suelto entre otros siete",
+    "      que sí se componen. Sospecha de sobra, pero tocar el esquema de estructura sin",
+    "      estar seguro no compensa."
+  ]
+}

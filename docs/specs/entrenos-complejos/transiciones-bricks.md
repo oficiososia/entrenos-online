@@ -1,5 +1,21 @@
 # Transiciones (bricks) en el modelo
 
+> ## ⚠️ AVISO 2026-08-21 — su §1.1 describe un esquema que ya no es
+>
+> Dice que «`session_segments` **NO** tiene columna `discipline_id`». La tiene: la añadió
+> `20260808150000_discipline_nullable_shared.sql`, migración del **mismo día** que este
+> documento. Y `sessionSegmentInputSchema` (`lib/schemas/sessions.ts`) sí admite
+> disciplina por segmento.
+>
+> **No se archiva** porque el código de producción lo cita como fuente del reparto de
+> carga de un brick: `lib/workouts/brick-split.ts`, `lib/periodization/fetch-foto-core.ts`
+> y `lib/coaching/analysis-queries.ts` apuntan a su §3.2, que sigue siendo la referencia
+> buena. El que no lo es, es el §1.
+>
+> Sigue cierto que los bricks sembrados usan `custom_description` sin `workout_id`, y
+> que sus segmentos tienen `discipline_id` a NULL hasta que se aplique el backfill.
+
+
 > **Estado**: diseño / planteamiento. No implementa nada.
 > **Objetivo**: representar entrenamientos de **transición** (bricks) — una sesión
 > con **dos disciplinas encadenadas** (típico bici→carrera; también nado→bici o

@@ -1,5 +1,16 @@
 # Copiloto de biblioteca — Progresión de entrenos
 
+> ## ⚠️ AVISO 2026-08-21 — la «Capa 1 ✅ HECHO» está escrita y sin enchufar
+>
+> `lib/library/build-progression.ts` existe con sus dos funciones y sus tests, tal y como
+> dice. Pero **nadie la llama**: fuera de su propio test, `buildWorkoutProgression` no
+> aparece en ningún sitio del repo. Sale en el censo del dominio, en «construido y sin
+> enchufar»: [`../../biblioteca/INVENTARIO.md`](../../biblioteca/INVENTARIO.md).
+>
+> O se cablea, o se borra el módulo. Mientras tanto, «HECHO» aquí quiere decir
+> «escrito», no «funcionando».
+
+
 > Estado: abierto (2026-07). Primera de las capacidades del copiloto de
 > biblioteca que faltaban (junto a "novedad" y generadores multideporte).
 > Responde a la petición del coach: *"que el sistema pueda proponerle una

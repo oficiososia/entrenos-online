@@ -5,6 +5,11 @@
 > Estado a 2026-06-27 (tras la sesión maratón de rediseño del copiloto).
 
 Documentos relacionados (no duplicar, referenciar):
+- **`docs/biblioteca/` — empieza por aquí si vienes a tocar biblioteca.**
+  [`INVENTARIO.md`](./biblioteca/INVENTARIO.md) es el censo **generado** del dominio
+  (qué módulos hay, quién llama a qué, qué no llama nadie) y
+  [`README.md`](./biblioteca/README.md) el porqué de las decisiones, con el estado de
+  fiabilidad del resto de documentos de esta lista.
 - `docs/biblioteca-entrenamientos-propuesta.md` — visión de producto del catálogo de bloques.
 - `docs/biblioteca-ux-rediseno.md`, `docs/specs/library-ui-redesign/` — UI de la Hoja del catálogo.
 - `docs/specs/copiloto-biblioteca/plan.md` — plan por fases del copiloto (histórico).
@@ -142,7 +147,7 @@ Un bloque puede tener una historia de variaciones visible.
 | Fichero | Rol |
 |---|---|
 | `lib/library/version-lineage.ts` | Mapea `source` (coach / llm_variation / voice) + `parent_workout_id` → badge legible + "derivado de #N". **Vivo**: lo importan `block-ladder-view.tsx`, `catalog-map.ts`, `catalog-cell-core.ts` y `save-block-actions.ts`. |
-| ~~`components/library/block-versions-panel.tsx`~~ | ⚠️ **Ya no se monta.** La pestaña «Versiones» se retiró el 2026-08-16 por decisión suya («las versiones yo creo que no hace falta que estén»), razonada en `app/(app)/library/blocks/[blockId]/page.tsx:808-812`. El fichero sigue en el repo pero **cero ficheros lo importan** (comprobado 2026-08-18 buscando `BlockVersionsPanel` en todo el repo: solo aparece dentro de sí mismo). El linaje NO se perdió: se lee en la columna «Origen» de la propia escalera. |
+| ~~`components/library/block-versions-panel.tsx`~~ | ⚠️ **Borrado.** La pestaña «Versiones» se retiró el 2026-08-16 por decisión suya («las versiones yo creo que no hace falta que estén»). El 2026-08-18 esta fila decía que «el fichero sigue en el repo» sin llamantes; ya no: se borró en el commit `abad4d0` («tres piezas sin llamante…»), y `BlockVersionsPanel` no aparece en ningún sitio del repo (recomprobado 2026-08-21). El linaje NO se perdió: se lee en la columna «Origen» de la propia escalera. |
 
 Migración: `20260627190100_workout_variation_lineage.sql` — añade `parent_workout_id` + `source`
 a la tabla de workouts. (Opcional pendiente: regen `lib/database.types.ts` para estos campos.)

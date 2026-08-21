@@ -1,5 +1,17 @@
 # Biblioteca de entrenamientos — Propuesta de rediseño
 
+> ## ⚠️ AVISO 2026-08-21 — la visión se cumplió; el §1 describe una app de junio
+>
+> Los seis problemas del §1 fueron el motivo de escribir esto, y tres ya no existen: la
+> sesión no tiene tres huecos fijos (`session_segments` es una lista ordenada con cinco
+> tipos — calentamiento · principal · transición · vuelta a la calma · libre), el
+> microciclo no se pega a mano (hay una cascada atleta → periodización → semana → fecha)
+> y los bloques sí se reutilizan entre sesiones (`session_segments.workout_id`).
+>
+> Se conserva porque es la **visión de producto** del catálogo, no el estado. Para el
+> estado: [`biblioteca/INVENTARIO.md`](./biblioteca/INVENTARIO.md).
+
+
 > Documento para decisión del entrenador. Explica cómo queremos que funcione la
 > biblioteca y deja marcadas las **decisiones abiertas** donde tú eliges la
 > opción que veas mejor. No hay nada implementado todavía: esto es el plan.

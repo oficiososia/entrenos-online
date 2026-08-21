@@ -1,5 +1,24 @@
 # Rediseño de la UX de la biblioteca — modelo de 3 ejes
 
+> ## ⚠️ AVISO 2026-08-21 — la dirección se construyó; el «qué se elimina» no
+>
+> Comprobado contra el código: la matriz de cobertura (UX-2) existe
+> (`components/library/catalog-map.tsx`), y la pantalla de familia con su escalera
+> (UX-3) también (`/library/celda/[disc]/[zone]/[obj]`, `cell-levels-screen.tsx`,
+> `block-ladder-view.tsx`).
+>
+> **El §5 no ocurrió.** Da por huérfanos y a eliminar `ProgressionEditor`,
+> `/api/ai/propose-progression`, `resolveBlockFor` y la caché `workout_variations`:
+> los cuatro siguen vivos y llamados desde producción. Y `progression_rules` se sigue
+> escribiendo desde la UI, al contrario de lo que dice.
+>
+> Dos cosas que el §4 no recoge: hay una quinta pestaña (transiciones) y una cuarta
+> disciplina (gimnasio).
+>
+> El §4 —el vocabulario **familia · peldaño · sesión · plantilla**— sí sigue siendo la
+> nomenclatura buena, y es la razón de conservar este documento.
+
+
 > Propuesta de rediseño completo de la biblioteca, alineada con el modelo de datos
 > ya entendido (nivel / variación-escalera / volumen). Documento para validar antes
 > de implementar pantallas.
