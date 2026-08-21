@@ -23,8 +23,12 @@ export interface IntegracionesCardProps {
   oauthConfigurado: boolean;
   /** La redirect URI que hay que declarar en el alta. */
   redirectUri: string;
-  /** URL pública de la app, para el correo. */
+  /** URL pública de la app del atleta: es la que ve intervals.icu. */
   appUrl: string;
+  /** Logo cuadrado ≥128 px, requisito suyo. */
+  logoUrl: string;
+  /** Política de privacidad, el otro requisito. */
+  politicaUrl: string;
   /** Id del entrenador en intervals.icu, si lo sabemos (lo piden en el alta). */
   icuCoachId: string | null;
 }
@@ -53,24 +57,29 @@ export function IntegracionesCard({
   oauthConfigurado,
   redirectUri,
   appUrl,
+  logoUrl,
+  politicaUrl,
   icuCoachId,
 }: IntegracionesCardProps) {
+  // En INGLÉS a propósito: es la lengua del foro y de su documentación, y el
+  // alta la lee una persona. Y con los seis datos ya rellenos — un correo al
+  // que hay que añadirle cosas es un correo que se queda sin enviar.
   const cuerpo = [
-    "Hola David,",
+    "Hi David,",
     "",
-    "Me gustaría dar de alta una aplicación OAuth en intervals.icu.",
+    "I'd like to register an OAuth application on intervals.icu.",
     "",
     "App name: Entrenos Online",
-    "Description: plataforma de entrenamiento para entrenadores de triatlón: el entrenador planifica ahí la temporada y publica cada semana en el calendario de intervals.icu de su atleta, que la recibe en su reloj. También lee las actividades del atleta para seguir su carga.",
+    "Description: a training platform for triathlon coaches. The coach plans the season in our app and publishes each week to the athlete's intervals.icu calendar, so it reaches their watch. We also read the athlete's activities to follow their training load.",
     `Website URL: ${appUrl}`,
-    "Logo image URL (square, at least 128x128): ",
-    "Privacy policy URL: ",
+    `Logo image URL (square, 512x512): ${logoUrl}`,
+    `Privacy policy URL: ${politicaUrl}`,
     `Redirect URIs: ${redirectUri}`,
-    "Intervals.icu ID: " + (icuCoachId ?? "(el tuyo, de /settings)"),
+    `Intervals.icu ID: ${icuCoachId ?? "(mine, from /settings)"}`,
     "",
-    "Scopes que necesito: CALENDAR:WRITE, ACTIVITY:READ, SETTINGS:READ.",
+    "Scopes needed: CALENDAR:WRITE, ACTIVITY:READ, SETTINGS:READ.",
     "",
-    "Gracias,",
+    "Thanks!",
   ].join("\n");
 
   const mailto = `mailto:${EMAIL_ALTA}?subject=${encodeURIComponent(
@@ -105,9 +114,8 @@ export function IntegracionesCard({
         <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-3">
           <p className="text-xs leading-snug text-muted-foreground">
             intervals.icu no tiene formulario de alta: se pide por correo a su autor
-            con seis datos. El botón te abre ese correo ya escrito — te falta poner
-            la URL de un logo cuadrado (mínimo 128×128) y la de una política de
-            privacidad, que son requisito suyo. Cuando te contesten con el{" "}
+            con seis datos. El botón te abre ese correo <strong>ya completo</strong> —
+            web, logo, política de privacidad, redirect y tu id. Cuando te contesten con el{" "}
             <span className="font-mono text-foreground">client_id</span> y el{" "}
             <span className="font-mono text-foreground">client_secret</span>, van al
             entorno como{" "}

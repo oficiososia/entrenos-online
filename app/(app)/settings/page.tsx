@@ -20,7 +20,14 @@ import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
 import { IntegracionesCard } from "@/components/intervals/integraciones-card";
-import { altaOauthHecha, icuRedirectUri, appBaseUrl } from "@/lib/intervals/oauth";
+import {
+  altaOauthHecha,
+  athleteAppUrl,
+  ICU_COACH_ID,
+  icuRedirectUri,
+  logoUrl,
+  politicaPrivacidadUrl,
+} from "@/lib/intervals/oauth";
 import { coachApiKey } from "@/lib/intervals/credentials";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
 
@@ -129,8 +136,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 coachKeyConfigurada={coachApiKey() !== null}
                 oauthConfigurado={altaOauthHecha()}
                 redirectUri={icuRedirectUri()}
-                appUrl={appBaseUrl()}
-                icuCoachId={null}
+                // La web que ve intervals.icu es la del ATLETA, que es la que
+                // está desplegada y la que va a abrir su equipo.
+                appUrl={athleteAppUrl()}
+                logoUrl={logoUrl()}
+                politicaUrl={politicaPrivacidadUrl()}
+                icuCoachId={ICU_COACH_ID}
               />
             </CardContent>
           </Card>

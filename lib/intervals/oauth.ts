@@ -45,20 +45,45 @@ export function appBaseUrl(): string {
 }
 
 /**
- * URL pública de la app del ATLETA, que es donde aterriza el permiso. Se
- * configura aparte porque son dos despliegues distintos; sin configurar apunta
- * al puerto en el que corre en local (ver `.claude/launch.json`).
+ * URL pública de la app del ATLETA, que es donde aterriza el permiso.
+ *
+ * Se configura aparte porque son dos despliegues distintos. El valor por
+ * defecto es el de PRODUCCIÓN y no `localhost`: lo que sale de aquí acaba en
+ * el correo del alta y en la redirect URI que intervals.icu va a guardar, y un
+ * localhost ahí es un dato que no le sirve a nadie de fuera.
  */
 export function athleteAppUrl(): string {
   return (
     process.env.NEXT_PUBLIC_ATHLETE_APP_URL?.replace(/\/$/, "") ||
-    "http://localhost:3001"
+    "https://entrenos-atleta.vercel.app"
   );
 }
 
 /** La redirect URI que hay que declarar en el alta. */
 export function icuRedirectUri(): string {
   return `${athleteAppUrl()}${ICU_CALLBACK_PATH}`;
+}
+
+/**
+ * Id del entrenador en intervals.icu, que el alta pide.
+ *
+ * Va como constante y no como consulta porque sacarlo de su API costaría una
+ * llamada de red en cada pintado de la pantalla de ajustes para un dato que no
+ * cambia. La app es de un solo entrenador (mismo razonamiento que la clave en
+ * el entorno, ver `lib/publish/icu-client.ts`); el día que haya varios, esto
+ * pasa a una columna suya. Verificado el 21-ago-2026 contra
+ * `GET /athlete/0/profile` con su clave.
+ */
+export const ICU_COACH_ID = "i664334";
+
+/** El logo cuadrado que piden (≥128 px). Lo sirve la app del atleta. */
+export function logoUrl(): string {
+  return `${athleteAppUrl()}/icon-512.png`;
+}
+
+/** La política de privacidad, que también es requisito del alta. */
+export function politicaPrivacidadUrl(): string {
+  return `${athleteAppUrl()}/privacidad`;
 }
 
 /**
