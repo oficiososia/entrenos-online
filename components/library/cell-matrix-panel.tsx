@@ -53,8 +53,18 @@ import { AlertTriangle, Loader2, Target } from "lucide-react";
 import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
 import { CopiarCasilla } from "@/components/library/copiar-casilla";
+import {
+  CrecerRejillaDialog,
+  type PeticionDeCrecimiento,
+} from "@/components/library/crecer-rejilla-dialog";
 import { EditorCasilla, type CasillaParaEditar } from "@/components/library/editor-casilla";
 import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
+import {
+  casillasDeFila,
+  dosisDeColumnaNueva,
+  plazasLibres,
+  PROCEDENCIA_TOPE_ESPINA,
+} from "@/lib/library/crecer-rejilla";
 import type { HuecoUbicado, MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
@@ -134,6 +144,8 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
   const [recarga, setRecarga] = React.useState(0);
   /** La casilla abierta para escribir. `null` = no hay ninguna. */
   const [editando, setEditando] = React.useState<CasillaParaEditar | null>(null);
+  /** El crecimiento que se está mirando (columna nueva o fila). `null` = ninguno. */
+  const [creciendo, setCreciendo] = React.useState<PeticionDeCrecimiento | null>(null);
 
   React.useEffect(() => {
     let vivo = true;
@@ -215,8 +227,15 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
         zona={coordenada.zona}
         disciplina={coordenada.disciplina}
         metrica={metrica}
+        peldanos={peldanos}
         onEditar={setEditando}
+        onCrecer={setCreciendo}
       />
+
+      {/* PEGADO A LA TABLA, y por eso va antes que «lo que no cabe»: es lo que
+          explica los botones que acaban de verse (o su ausencia). El orden del
+          resto —lo que no cabe → leyenda → contexto plegado— no se toca. */}
+      <PorQueNoCrece matriz={matriz} zona={coordenada.zona} peldanos={peldanos} />
 
       <FueraDeLaRejilla matriz={matriz} />
 
@@ -257,9 +276,104 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
           }}
         />
       ) : null}
+
+      {/* CRECER LA REJILLA. La clave lleva la petición por el mismo motivo que
+          la del editor lleva la casilla: React conserva el estado de un
+          componente que se re-renderiza, y sin ella el cartel de la fila 3
+          seguiría enseñando el plan de la fila 1. */}
+      {creciendo ? (
+        <CrecerRejillaDialog
+          key={
+            creciendo.modo === "fila"
+              ? `fila:${creciendo.fila}:${recarga}`
+              : `col:${creciendo.sentido}:${recarga}`
+          }
+          workoutId={workoutId}
+          peticion={creciendo}
+          onCerrar={() => setCreciendo(null)}
+          onEscrito={() => {
+            setRecarga((n) => n + 1);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Por qué la rejilla NO puede crecer por ahí                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * CUANDO NO HAY BOTÓN, LA RAZÓN. Una línea, en el tono de la tabla.
+ *
+ * ── Por qué no un botón desactivado ─────────────────────────────────────────
+ * Porque un botón que se sabe que no puede funcionar sigue siendo un botón: se
+ * pulsa, no pasa nada y hay que adivinar por qué. Aquí el control desaparece y
+ * su motivo se escribe, que es lo que él puede leer y contradecir.
+ *
+ * ── Y el tope de la celda se dice SIEMPRE que estorbe ───────────────────────
+ * Medido sobre el catálogo entero el 2026-08-21 (3.419 entrenos, 475 bloques,
+ * paginando porque PostgREST corta en 1.000 sin avisar): **305 de los 475
+ * bloques (64,2%) ya tienen sus diez peldaños**, incluidas sus dos celdas de
+ * referencia —los diez `10x2'Z4` de carrera·Z4·N1 (bloque 23) y
+ * natación·Z7·N10 (bloque 214)—. En el 64% del catálogo la rejilla no puede
+ * crecer HOY, y no por la doctrina de la rejilla sino por un candado de la base
+ * de datos que se escribió cuando una celda era una escalera de diez peldaños y
+ * no una matriz. Callarlo dejaría la pantalla pareciendo rota; decirlo lo pone
+ * donde tiene que estar, que es en su mesa.
+ */
+function PorQueNoCrece({
+  matriz,
+  zona,
+  peldanos,
+}: {
+  matriz: MatrizCeldaOk;
+  zona: string;
+  peldanos: number;
+}) {
+  const libres = plazasLibres(peldanos);
+  if (libres === 0) {
+    return (
+      <p className="text-xs leading-snug text-muted-foreground">
+        {`Esta celda ya tiene sus ${peldanos} peldaños, así que la rejilla no puede crecer: ${PROCEDENCIA_TOPE_ESPINA}.`}
+      </p>
+    );
+  }
+
+  const arriba = dosisDeColumnaNueva(matriz, "arriba");
+  const abajo = dosisDeColumnaNueva(matriz, "abajo");
+  // CADA FRASE SE SOSTIENE SOLA. Ponía «Por debajo tampoco», y al pintarse sin
+  // la de arriba delante —el caso normal: hacia arriba casi siempre cabe— se
+  // leía un «tampoco» sin nada a lo que referirse.
+  const motivos = [
+    !arriba.cabe ? `Por encima no cabe otra columna: ${arriba.motivo}.` : null,
+    !abajo.cabe ? `Por debajo no cabe otra columna: ${abajo.motivo}.` : null,
+  ].filter((x): x is string => x !== null);
+  // Ninguna fila con casillas que escribir: se dice UNA vez, no fila a fila.
+  const filasQuePueden = matriz.esqueleto.rows.filter(
+    (_r, i) => casillasDeFila(matriz, zona, i + 1).casillas.length > 0,
+  ).length;
+  if (motivos.length === 0 && filasQuePueden > 0) return null;
+
+  return (
+    <div className="space-y-0.5">
+      {motivos.map((m) => (
+        <p key={m} className="text-xs leading-snug text-muted-foreground">
+          {m}
+        </p>
+      ))}
+      {filasQuePueden === 0 ? (
+        <p className="text-xs leading-snug text-muted-foreground">
+          Ninguna fila tiene casillas que progresar: o ya tienes un entreno en cada una, o la
+          rejilla no propone forma donde están vacías.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 
 /* -------------------------------------------------------------------------- */
 /* De qué entreno se ha partido, y si cabe en su propia matriz                 */
@@ -406,7 +520,9 @@ function Rejilla({
   zona,
   disciplina,
   metrica,
+  peldanos,
   onEditar,
+  onCrecer,
 }: {
   matriz: MatrizCeldaOk;
   zona: string;
@@ -414,8 +530,12 @@ function Rejilla({
   disciplina: DisciplineCode;
   /** La métrica observada en la semilla (`PZ4` vs `Z4`). Puede no haberla. */
   metrica?: MetricaDeZona;
+  /** Peldaños que tiene hoy la celda: es lo que decide si cabe alguno más. */
+  peldanos: number;
   /** Ha pinchado una casilla para escribirla. */
   onEditar: (casilla: CasillaParaEditar) => void;
+  /** Ha pedido crecer: otra columna, o progresar una fila. */
+  onCrecer: (peticion: PeticionDeCrecimiento) => void;
 }) {
   const { esqueleto, pasos } = matriz;
   const unidad = matriz.semilla.unidad;
@@ -425,6 +545,22 @@ function Rejilla({
   const suyas = peldanosPorCasilla(matriz);
   // Los huecos, por coordenada: cada casilla en blanco sabe por qué lo está.
   const huecos = new Map(matriz.huecos.map((h) => [`${h.fila}:${h.col}`, h]));
+
+  /* ── DÓNDE CRECE LA REJILLA, DECIDIDO AQUÍ MISMO ─────────────────────────
+     Las tres cuentas son PURAS y salen de la matriz que ya está en pantalla
+     (`lib/library/crecer-rejilla.ts`), así que la tabla sabe al instante si
+     tiene algo que ofrecer — sin una consulta más y sin pintar un botón para
+     descubrir después que no funciona. El servidor las vuelve a hacer antes de
+     escribir: el cliente propone, nunca decide. */
+  const libres = plazasLibres(peldanos);
+  const arriba = libres > 0 ? dosisDeColumnaNueva(matriz, "arriba") : null;
+  const abajo = libres > 0 ? dosisDeColumnaNueva(matriz, "abajo") : null;
+  /** Cuántas casillas escribiría cada fila. 0 = esa fila no tiene por dónde crecer. */
+  const porFila = esqueleto.rows.map((_r, i) =>
+    libres > 0 ? casillasDeFila(matriz, zona, i + 1).casillas.length : 0,
+  );
+  const hayColumnaIzquierda = abajo?.cabe === true;
+  const hayColumnaDerecha = arriba?.cabe === true || porFila.some((n) => n > 0);
 
   return (
     <div className="overflow-x-auto">
@@ -437,7 +573,22 @@ function Rejilla({
           <tr>
             {/* SIN COLUMNA DE ETIQUETAS (él, 2026-08-20): «quitar la columna de
                 "trozos de", no me sirve y queda falta». Ver el docblock del
-                módulo — la fila la identifica lo que tiene dentro, no un rótulo. */}
+                módulo — la fila la identifica lo que tiene dentro, no un rótulo.
+
+                LO QUE SÍ HAY EN LOS EXTREMOS es por dónde crece el eje, y solo
+                cuando de verdad se puede crecer por ahí: la dosis de abajo va a
+                la IZQUIERDA y la de arriba a la DERECHA, que es exactamente
+                donde aparecería la columna. Un botón «otra columna» suelto en un
+                pie no dice hacia dónde. */}
+            {hayColumnaIzquierda && abajo?.cabe ? (
+              <th scope="col" data-crecer="columna" className="w-px align-bottom">
+                <BotonDeColumna
+                  sentido="abajo"
+                  volumen={volumen(abajo.volume, unidad)}
+                  onClick={() => onCrecer({ modo: "columna", sentido: "abajo" })}
+                />
+              </th>
+            ) : null}
             {pasos.map((paso, j) => (
               <th
                 key={j}
@@ -469,11 +620,23 @@ function Rejilla({
                 {paso.topeDeNivel ? <span className="block">tope del nivel</span> : null}
               </th>
             ))}
+            {hayColumnaDerecha ? (
+              <th scope="col" data-crecer="columna" className="w-px align-bottom">
+                {arriba?.cabe ? (
+                  <BotonDeColumna
+                    sentido="arriba"
+                    volumen={volumen(arriba.volume, unidad)}
+                    onClick={() => onCrecer({ modo: "columna", sentido: "arriba" })}
+                  />
+                ) : null}
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
           {esqueleto.rows.map((row, i) => (
             <tr key={i}>
+              {hayColumnaIzquierda ? <td data-crecer="columna" className="w-px" /> : null}
               {row.cells.map((cell, j) => (
                 /* `h-px` NO es un cuadrado de un píxel: es el truco que da al
                    `td` una altura DEFINIDA para que el `h-full` de dentro se
@@ -499,11 +662,80 @@ function Rejilla({
                   />
                 </td>
               ))}
+              {hayColumnaDerecha ? (
+                <td data-crecer="fila" className="w-px align-middle">
+                  {/* PROGRESAR ESTA FILA — su idea de progresión: la misma forma
+                      a dosis crecientes. Va al FINAL DE SU FILA porque una fila
+                      no se identifica con una cifra (él, dos veces): puesto en
+                      un pie habría que llamarla «fila 3», que es justo el rótulo
+                      que cortó. Aquí no hace falta nombrarla: es ésta.
+
+                      Y solo donde hay algo que escribir. La cuenta es la misma
+                      que hará el servidor (`casillasDeFila`), no una parecida. */}
+                  {porFila[i]! > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => onCrecer({ modo: "fila", fila: i + 1 })}
+                      title={`Escribir las ${porFila[i]} casillas vacías de esta fila a lo largo del eje de volumen.`}
+                      className="group/prog cursor-pointer whitespace-nowrap rounded-sm px-1 text-left text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                    >
+                      {/* LA CIFRA VA DEBAJO Y CON SU SUSTANTIVO. Suelta al lado
+                          («progresar 3») se lee como si progresara HASTA 3.
+                          Dice cuántas casillas de esta fila están vacías y con
+                          forma, que es lo único que se va a escribir. */}
+                      <span className="block underline-offset-2 group-hover/prog:underline">
+                        progresar
+                      </span>
+                      <span className="block tabular-nums">
+                        {porFila[i] === 1 ? "1 casilla" : `${porFila[i]} casillas`}
+                      </span>
+                    </button>
+                  ) : null}
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * EL BOTÓN DE UNA COLUMNA NUEVA. Enseña LA DOSIS, no un `+` mudo.
+ *
+ * Es lo que lo convierte en la cabecera de la columna que va a aparecer: al
+ * lado de «225 m» pone «+ 250 m», y con eso ya se sabe qué se está pidiendo
+ * antes de abrir nada. La cifra sale de `dosisVecina`, la misma aritmética con
+ * la que el eje coloca las demás columnas — no una estimación para el rótulo.
+ */
+function BotonDeColumna({
+  sentido,
+  volumen: texto,
+  onClick,
+}: {
+  sentido: "arriba" | "abajo";
+  volumen: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={
+        sentido === "arriba"
+          ? `Otra columna por encima, a ${texto}. Se propone y decides tú.`
+          : `Otra columna por debajo, a ${texto}. Se propone y decides tú.`
+      }
+      className={cn(
+        "cursor-pointer whitespace-nowrap rounded-md border border-dashed px-1.5 py-1",
+        "text-xs font-medium leading-snug text-foreground/70 underline-offset-2",
+        "hover:bg-accent hover:text-foreground hover:underline",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+      )}
+    >
+      <span className="block tabular-nums">{sentido === "arriba" ? `+ ${texto}` : `${texto} +`}</span>
+    </button>
   );
 }
 

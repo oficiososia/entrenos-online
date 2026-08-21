@@ -1805,6 +1805,17 @@ export interface StepVolume {
    * subcadena en castellano.
    */
   topeDeNivel?: boolean;
+  /**
+   * `true` cuando esta columna la ha PEDIDO él ahora mismo — la dosis que
+   * propone `dosisVecina` para la columna que está a punto de escribir, metida
+   * en la rejilla para poder verla antes de decidir (`EntradaMatrizCelda.
+   * dosisExtra`).
+   *
+   * No es lo mismo que `esAncla` y confundirlas mentiría en las dos
+   * direcciones: un ancla es una dosis que él YA entrena y que el eje no puede
+   * mover; ésta todavía no existe en ninguna parte y desaparece si cancela.
+   */
+  esNueva?: boolean;
 }
 
 /**
@@ -1895,6 +1906,51 @@ export interface VolumeAxisSpec {
  * obligatorio, el ratio sale de `stepRatioForLevel` y viaja en cada columna
  * (`StepVolume.ratio`) para que se pueda comprobar desde fuera.
  */
+/**
+ * EL VOLUMEN DE UNA COLUMNA, ELEGIDO DENTRO DE SU BANDA. Extraído del bucle de
+ * `volumeSteps` (2026-08-20) para que la columna que se AÑADE a mano use
+ * exactamente la misma aritmética que las que genera el eje: dos búsquedas del
+ * mismo número es como divergen dos partes de la misma tubería, y este fichero
+ * ya lo pagó con las dos tolerancias de volumen.
+ *
+ * ALINEACIÓN, no cantidad: gana el volumen que conserva más filas de la columna
+ * de al lado, y solo se desempata por cercanía al ideal. Puntuar por "cuántas
+ * formas admite" produjo 1050 m —5 formas, pero casi ninguna compartida con
+ * 1000— y la matriz salió agujereada. Lo que se recorre en el eje de volumen es
+ * una FILA: la que no sobrevive es un camino cortado.
+ *
+ * `alineadas: -1` significa que la banda estaba vacía (`lo > hi`): no se ha
+ * mirado ni un volumen. NO es lo mismo que «ninguno alineaba» (`0`), y quien la
+ * llama tiene que poder distinguirlo — devolver 0 en los dos casos convertiría
+ * «no cabe nada ahí» en «cabe algo pero mal», que es la clase de dato parcial
+ * servido como dato que aquí está prohibida.
+ */
+function elegirVolumenAlineado(
+  lo: number,
+  hi: number,
+  ideal: number,
+  quantum: number,
+  previas: readonly number[],
+  formasDe: (v: number) => ReadonlyArray<{ continuity: number }>,
+): { volume: number; alineadas: number; formas: number } {
+  let mejor = Math.round(ideal / quantum) * quantum;
+  let mejorAlineadas = -1;
+  let mejorFormas = 0;
+  for (let v = lo; v <= hi; v += quantum) {
+    const formas = formasDe(v);
+    const alineadas = previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length;
+    if (
+      alineadas > mejorAlineadas ||
+      (alineadas === mejorAlineadas && Math.abs(v - ideal) < Math.abs(mejor - ideal))
+    ) {
+      mejor = v;
+      mejorAlineadas = alineadas;
+      mejorFormas = formas.length;
+    }
+  }
+  return { volume: mejor, alineadas: mejorAlineadas, formas: mejorFormas };
+}
+
 export function volumeSteps(
   base: number,
   eje: VolumeAxisSpec,
@@ -1921,6 +1977,12 @@ export function volumeSteps(
      * rige las filas (`continuityTargetsFromAnchors`), aplicado al otro eje.
      */
     anclas?: readonly number[];
+    /**
+     * La unidad de la celda, SOLO para redactar los avisos en su notación. Sin
+     * ella una celda de bici dice «el eje se detiene en 8100» donde él lee
+     * «2h15». No entra en ninguna cuenta.
+     */
+    unidad?: "m" | "s";
   } = {},
 ): StepVolume[] {
   const minPiece = opts.minPiece ?? quantum;
@@ -2000,29 +2062,50 @@ export function volumeSteps(
       (s) => s.continuity,
     );
 
-    let mejor = Math.round(ideal / quantum) * quantum;
-    let mejorAlineadas = -1;
-    let mejorFormas = 0;
-    for (let v = lo; v <= hi; v += quantum) {
-      const formas = validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
-      // ALINEACIÓN, no cantidad. El eje de volumen sirve para recorrer una
-      // FILA: si la columna nueva no comparte continuidades con la anterior,
-      // las filas se parten y el eje deja de poder recorrerse. Puntuar por
-      // "cuántas formas admite" produjo 1050 m —5 formas, pero casi ninguna
-      // compartida con 1000— y la matriz salió agujereada.
-      // CUÁNTAS FILAS DE LA COLUMNA ANTERIOR SOBREVIVEN. Contar al revés
-      // —formas nuevas que casan— premia a los volúmenes con muchas formas
-      // aunque pierdan filas por el camino, y lo que se recorre en el eje de
-      // volumen es una FILA: la que no sobrevive es un camino cortado.
-      const alineadas = previas.filter((p) => formas.some((f) => sameContinuity(f.continuity, p))).length;
-      if (
-        alineadas > mejorAlineadas ||
-        (alineadas === mejorAlineadas && Math.abs(v - ideal) < Math.abs(mejor - ideal))
-      ) {
-        mejor = v;
-        mejorAlineadas = alineadas;
-        mejorFormas = formas.length;
-      }
+    const elegida = elegirVolumenAlineado(lo, hi, ideal, quantum, previas, (v) =>
+      validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance),
+    );
+    const mejor = elegida.volume;
+    const mejorAlineadas = elegida.alineadas;
+    const mejorFormas = elegida.formas;
+
+    // ── UNA COLUMNA QUE NO AVANZA NO ES UNA COLUMNA ─────────────────────────
+    // Cuando la banda del escalón sale vacía (`lo > hi`), `elegirVolumenAlineado`
+    // devuelve el ideal cuantizado — que puede caer EN la columna anterior. Y
+    // aquí se empujaba igual: el eje pintaba la misma dosis dos y tres veces.
+    //
+    // Medido sobre el catálogo entero el 2026-08-21 (472 celdas medibles): **13
+    // celdas (2,8%) con al menos dos columnas idénticas, 26 columnas repetidas
+    // en total** — su natación·Z6·mantenimiento·N1 salía «75 m · 75 m · 75 m» y
+    // su ciclismo·Z2·N-alto «8100 s · 8100 s · 8100 s». El propio eje lo estaba
+    // diciendo en un aviso («se pidió +10,0% y el eje da +0,0%») y la rejilla las
+    // pintaba igual, con sus casillas repetidas dentro.
+    //
+    // No es cosmético: la rejilla es de donde se COPIA y ahora también de donde
+    // se ESCRIBE, y dos columnas iguales ofrecen escribir dos veces el mismo
+    // entreno. Así que el eje se para, como se para en el techo, y dice por qué
+    // en la última columna que sí existe.
+    //
+    // La causa es el GRANO, no el escalón: en múltiplos de 25 m, un +10% sobre
+    // 75 m pide 82,5 m y el múltiplo más cercano vuelve a ser 75. No se arregla
+    // bajando la exigencia del escalón —eso es doctrina suya— sino diciendo que
+    // a esa dosis y con ese grano no hay columna siguiente.
+    //
+    // LO QUE ESTA CONDICIÓN NO HACE: cortar cuando la banda sale vacía pero el
+    // múltiplo más cercano SÍ avanza. Ahí la columna es buena —solo tiene un
+    // escalón distinto del pedido, y de eso ya avisa `STEP_TOLERANCE` dos
+    // líneas más abajo—. Probado en vivo: cortar también ese caso le quitaba a
+    // su natación·Z8·N5 la columna de 175 m, que no repetía nada.
+    if (mejor - acumulado <= acumulado * tolerance) {
+      const ultima = out[out.length - 1]!;
+      const escrito = (v: number) => notacionDeVolumen(v, opts.unidad ?? "m");
+      ultima.avisos = [
+        ...ultima.avisos,
+        `El eje de volumen se detiene en ${escrito(ultima.volume)}: el escalón de +${(step * 100).toFixed(1)}% ` +
+          `pediría ${escrito(Math.round(ideal))} y en múltiplos de ${escrito(quantum)} no hay ninguna dosis que ` +
+          `se distinga de ésta. Otra columna sería ${escrito(ultima.volume)} otra vez.`,
+      ];
+      break;
     }
 
     const real = mejor / acumulado - 1;
@@ -2206,4 +2289,249 @@ export function volumeSteps(
   }
 
   return recompuesto;
+}
+
+/* ========================================================================== */
+/* UNA COLUMNA MÁS — el eje crece a mano, arriba o abajo                      */
+/* ========================================================================== */
+
+/** Hacia dónde crece el eje de volumen. */
+export type SentidoDeDosis = "arriba" | "abajo";
+
+/** La dosis que tendría la columna nueva, con lo que hay que saber de ella. */
+export interface DosisVecina {
+  cabe: true;
+  /** El volumen elegido, en la unidad de la celda. */
+  volume: number;
+  /** El escalón del nivel, en tanto por uno. Siempre positivo. */
+  ratio: number;
+  /** El escalón CONSEGUIDO, con signo: negativo cuando la dosis baja. */
+  real: number;
+  /** Cuántas formas admite ese volumen. */
+  shapes: number;
+  /** Cuántas filas de la columna vecina sobreviven en la nueva. */
+  aligned: number;
+  /** Lo que hay que decir de esta columna. Puede ir vacío. */
+  avisos: string[];
+}
+
+/**
+ * POR QUÉ NO CABE una columna más. Es un código y no solo una frase porque la
+ * pantalla decide con él si pinta un botón o una explicación, y buscar una
+ * subcadena en castellano para eso es exactamente lo que este repositorio no
+ * hace.
+ *
+ *   · `techo_de_nivel`      — subir más ya es el nivel de arriba. Es doctrina
+ *                             suya y viaja con su procedencia.
+ *   · `suelo_de_repeticion` — la dosis quedaría por debajo de la repetición más
+ *                             corta de esta celda: no hay entreno que escribir
+ *                             ahí, ni uno.
+ *   · `grano_de_la_celda`   — el escalón del nivel pide una dosis que NO CAE en
+ *                             la cuadrícula de la celda: entre lo que ya hay y
+ *                             lo que pediría el escalón no existe ningún
+ *                             múltiplo del grano. No es que no haya forma —es
+ *                             que no hay número—, y confundirlo con `sin_forma`
+ *                             hacía que el mensaje culpara a las repeticiones
+ *                             de un problema del múltiplo. Medido: su
+ *                             natación·Z8·N5 decía «la dosis de abajo caería en
+ *                             136 m y tu repetición más corta son 25 m» — con
+ *                             136 muy por encima de 25.
+ *   · `sin_forma`           — hay dosis posibles en la banda, pero ninguna se
+ *                             deja trocear con las repeticiones de esta celda.
+ *                             La columna saldría entera en blanco.
+ */
+export type MotivoSinDosis =
+  | "techo_de_nivel"
+  | "suelo_de_repeticion"
+  | "grano_de_la_celda"
+  | "sin_forma";
+
+export interface DosisQueNoCabe {
+  cabe: false;
+  codigo: MotivoSinDosis;
+  /** En su idioma, con la cifra, y sin punto final. */
+  motivo: string;
+}
+
+export interface DosisVecinaSpec {
+  /** Nivel de la celda: es quien elige el escalón. */
+  levelN: number;
+  sentido: SentidoDeDosis;
+  /** Calibración alternativa del escalón. Ver `VolumeAxisSpec.table`. */
+  table?: StepRatioByLevel;
+  /**
+   * TECHO del nivel. Solo acota hacia ARRIBA — por debajo no hay nada que
+   * acotar, que es lo mismo que ya dice `volumeSteps` al recomponer el eje.
+   */
+  ceiling?: VolumeCeiling | null;
+}
+
+/**
+ * LA DOSIS DE LA COLUMNA SIGUIENTE, arriba o abajo — o por qué no la hay.
+ *
+ * ── Por qué existe (su encargo, 2026-08-20) ────────────────────────────────
+ * *«Ver dónde está el botón de generar una nueva columna o progresar esta
+ * fila.»* El eje que construye `volumeSteps` sale entero de una vez y solo
+ * crece hacia arriba: «generar hacia abajo sería proponer descargas que nadie
+ * ha pedido». Eso sigue siendo verdad para lo que se genera SOLO; pero cuando
+ * él PIDE otra columna, pedirla es exactamente la petición que faltaba, y
+ * entonces las dos direcciones valen — el eje ya baja a sus dosis cortas
+ * (2026-08-18), lo que no sabía era proponer una.
+ *
+ * ── La misma aritmética, no otra ───────────────────────────────────────────
+ * La banda (`STEP_BAND`), la cuantización y el criterio de elección son los de
+ * `volumeSteps`, compartidos en `elegirVolumenAlineado`. Hacia abajo la banda
+ * se refleja: bajar un escalón `r` es DIVIDIR por `1+r`, no restar el mismo
+ * número de metros — «quien hace 10x100 sube uno, quien hace 20 tiene que subir
+ * 2» vale igual en las dos direcciones.
+ *
+ * ── Y NUNCA UNA COLUMNA IMPOSIBLE ──────────────────────────────────────────
+ * Los tres noes se devuelven con su código y su frase (ver `MotivoSinDosis`).
+ * Una columna que saldría entera en blanco no es una columna: son once casillas
+ * diciendo «no cabe», que es el muro que él ya cortó dos veces.
+ */
+export function dosisVecina(
+  desde: number,
+  eje: DosisVecinaSpec,
+  quantum: number,
+  opts: {
+    minPiece?: number;
+    maxPiece?: number;
+    maxReps?: number;
+    volumeTolerance?: number;
+    /** La unidad de la celda, solo para redactar los motivos en su notación. */
+    unidad?: "m" | "s";
+  } = {},
+): DosisVecina | DosisQueNoCabe {
+  const minPiece = opts.minPiece ?? quantum;
+  const maxReps = opts.maxReps ?? DEFAULT_MAX_REPS;
+  const tolerance = opts.volumeTolerance ?? 0;
+  const unidad = opts.unidad ?? "m";
+  const formasDe = (v: number) => validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
+
+  const ratio = stepRatioForLevel(eje.levelN, eje.table);
+  const deHorquilla = avisoDeEscalon(eje.levelN, eje.table);
+  const avisos = deHorquilla ? [deHorquilla] : [];
+
+  let lo: number;
+  let hi: number;
+  let ideal: number;
+
+  if (eje.sentido === "arriba") {
+    ideal = desde * (1 + ratio);
+    lo = Math.ceil((desde * (1 + ratio * STEP_BAND[0])) / quantum) * quantum;
+    hi = Math.floor((desde * (1 + ratio * STEP_BAND[1])) / quantum) * quantum;
+
+    // EL TECHO DEL NIVEL, con las MISMAS tres ramas que `volumeSteps`: ya
+    // estamos en él, ni el escalón más corto cabe, o cae dentro de la banda y
+    // se recorta la búsqueda.
+    const techo =
+      eje.ceiling && typeof eje.ceiling.valor === "number" && eje.ceiling.valor > 0
+        ? { q: Math.floor(eje.ceiling.valor / quantum) * quantum, valor: eje.ceiling.valor, procedencia: eje.ceiling.procedencia }
+        : null;
+    if (techo !== null) {
+      if (desde >= techo.q) {
+        return {
+          cabe: false,
+          codigo: "techo_de_nivel",
+          motivo:
+            `el techo de N${eje.levelN} es ${notacionDeVolumen(techo.valor, unidad)} y esta celda ya está ahí ` +
+            `(${techo.procedencia}). Lo que toca no es estirar la columna: es SUBIR DE NIVEL`,
+        };
+      }
+      if (lo > techo.q) {
+        return {
+          cabe: false,
+          codigo: "techo_de_nivel",
+          motivo:
+            `el escalón más corto que se distingue del anterior llevaría a ` +
+            `${notacionDeVolumen(lo, unidad)} y el techo de N${eje.levelN} está en ` +
+            `${notacionDeVolumen(techo.valor, unidad)} (${techo.procedencia}). Lo que toca no es estirar la ` +
+            `columna: es SUBIR DE NIVEL`,
+        };
+      }
+      hi = Math.min(hi, techo.q);
+    }
+  } else {
+    // ── HACIA ABAJO ────────────────────────────────────────────────────────
+    // Bajar un escalón `r` es DIVIDIR por `1+r`. La banda se refleja: `hi` es
+    // el escalón más CORTO (el que menos baja) y `lo` el más largo.
+    ideal = desde / (1 + ratio);
+    hi = Math.floor(desde / (1 + ratio * STEP_BAND[0]) / quantum) * quantum;
+    lo = Math.ceil(desde / (1 + ratio * STEP_BAND[1]) / quantum) * quantum;
+    // EL SUELO: la repetición más corta de esta celda. Por debajo de ella no
+    // hay serie que escribir —ni `1x`—, así que la columna no existiría.
+    // Aquí NO acota el techo del nivel: por debajo no hay nada que acotar.
+    //
+    // SE MIRA CONTRA `hi`, que es la dosis MÁS LARGA de la banda: si ni ésa
+    // llega a una repetición, ninguna llega. Compararlo después de recortar la
+    // banda mezclaba este «no» con el del grano y el mensaje acusaba a la
+    // repetición de un problema del múltiplo.
+    const suelo = Math.ceil(minPiece / quantum) * quantum;
+    if (hi < suelo || hi <= 0) {
+      return {
+        cabe: false,
+        codigo: "suelo_de_repeticion",
+        motivo:
+          `la dosis de abajo caería en ${notacionDeVolumen(Math.max(0, Math.round(ideal)), unidad)} y la ` +
+          `repetición más corta que escribes en esta celda es ${notacionDeDosis(minPiece, unidad)}: por debajo ` +
+          `de una repetición no hay serie que escribir`,
+      };
+    }
+    lo = Math.max(lo, suelo);
+  }
+
+  // ── LA DOSIS NO CAE EN LA CUADRÍCULA ──────────────────────────────────────
+  // La banda del escalón existe, pero no contiene ningún múltiplo del grano: no
+  // hay NÚMERO que poner en esa columna. Es el mismo muro con el que se para el
+  // eje generado (ver `volumeSteps`), y aquí se dice con el grano delante en vez
+  // de culpar a las repeticiones.
+  if (lo > hi) {
+    return {
+      cabe: false,
+      codigo: "grano_de_la_celda",
+      motivo:
+        `el escalón de N${eje.levelN} pediría ${notacionDeVolumen(Math.max(0, Math.round(ideal)), unidad)} y en ` +
+        `múltiplos de ${notacionDeVolumen(quantum, unidad)} no hay ninguna dosis que se distinga de ` +
+        `${notacionDeVolumen(desde, unidad)} sin salirse del escalón`,
+    };
+  }
+
+  // Las continuidades de la columna de la que se parte: es contra ellas contra
+  // las que hay que alinearse, igual que en `volumeSteps`.
+  const previas = formasDe(desde).map((s) => s.continuity);
+  const elegida = elegirVolumenAlineado(lo, hi, ideal, quantum, previas, formasDe);
+
+  if (elegida.alineadas < 0 || elegida.formas === 0) {
+    return {
+      cabe: false,
+      codigo: "sin_forma",
+      motivo:
+        `entre ${notacionDeVolumen(lo, unidad)} y ${notacionDeVolumen(hi, unidad)} no hay ninguna dosis que se ` +
+        `deje repartir con repeticiones de ${notacionDeDosis(minPiece, unidad)} en adelante: la columna saldría ` +
+        `entera en blanco`,
+    };
+  }
+
+  const real = elegida.volume / desde - 1;
+  // EJECUTA `STEP_TOLERANCE`, igual que el eje: el volumen que mejor alinea las
+  // filas puede no ser el que pedía el escalón, y eso se dice.
+  const pedido = eje.sentido === "arriba" ? ratio : -(1 - 1 / (1 + ratio));
+  if (Math.abs(real - pedido) > STEP_TOLERANCE) {
+    avisos.push(
+      `${notacionDeVolumen(elegida.volume, unidad)}: se pidió ${(pedido * 100).toFixed(1)}% y sale ` +
+        `${(real * 100).toFixed(1)}%. Manda la alineación de filas: la dosis que conserva más filas de la ` +
+        `columna de al lado no es la que pedía el escalón.`,
+    );
+  }
+
+  return {
+    cabe: true,
+    volume: elegida.volume,
+    ratio,
+    real,
+    shapes: elegida.formas,
+    aligned: Math.max(0, elegida.alineadas),
+    avisos,
+  };
 }

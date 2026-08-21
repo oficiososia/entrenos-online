@@ -17,6 +17,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
 import { notacionDeCasilla } from "@/lib/workouts/cell-matrix";
+import { casillasDeFila, dosisDeColumnaNueva } from "@/lib/library/crecer-rejilla";
+import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";
 import type { MatrizDeCeldaVista } from "@/app/(app)/library/cell-matrix-actions";
 import type { AdaptPreviewData } from "@/app/(app)/library/adapt-levels-actions";
 import type { ImpactoDeEscribirCelda } from "@/app/(app)/library/cell-edit-impact-actions";
@@ -39,6 +41,19 @@ const adaptToAllLevels = vi.fn();
 vi.mock("@/app/(app)/library/adapt-levels-actions", () => ({
   getAdaptPreview: (...args: unknown[]) => getAdaptPreview(...args),
   adaptToAllLevels: (...args: unknown[]) => adaptToAllLevels(...args),
+}));
+
+/* CRECER LA REJILLA. Las tres son server actions; se mockean para poder mirar
+   QUÉ botón se pinta y CON QUÉ se llama — que es lo que no se ve en un test de
+   servidor. Lo que decide si el botón existe (`dosisDeColumnaNueva`,
+   `casillasDeFila`, `plazasLibres`) es PURO y corre de verdad. */
+const planDeCrecimiento = vi.fn();
+const proponerCrecimiento = vi.fn();
+const escribirCrecimiento = vi.fn();
+vi.mock("@/app/(app)/library/cell-matrix-write-actions", () => ({
+  planDeCrecimiento: (...args: unknown[]) => planDeCrecimiento(...args),
+  proponerCrecimiento: (...args: unknown[]) => proponerCrecimiento(...args),
+  escribirCrecimiento: (...args: unknown[]) => escribirCrecimiento(...args),
 }));
 
 const medirImpactoDeEscribirCelda = vi.fn();
@@ -97,6 +112,42 @@ const CELDA_BICI: PeldanoDeCelda[] = [
   { id: 1261, texto: "16x1' PZ4 en llano. R':1'PZ1", structure: null },
   { id: 1349, texto: "15x2' PZ4 en llano. R':2'PZ1", structure: null },
 ];
+
+/**
+ * Su celda REAL de natación·Z4·desarrollo_progresion·N3 (`workout_blocks` 606).
+ * UN solo peldaño, UNA columna y seis filas: la fila donde cae su entreno no
+ * puede crecer y las otras cinco sí. Es la celda que hace falta para que la
+ * comprobación de «botón sí / botón no» tenga las dos ramas.
+ */
+const CELDA_PROGRESION: PeldanoDeCelda[] = [
+  { id: 3562, texto: '2x100Z4 r=15" · R=100Z1 · 2x200Z4 r=20" · R=100Z1 · 300Z4', structure: null },
+];
+
+function vistaProgresion(): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 606,
+      disciplina: "natacion",
+      zona: "Z4",
+      objetivo: "desarrollo_progresion",
+      objetivoNombre: "Progresión",
+      nivel: 3,
+    },
+    peldanos: CELDA_PROGRESION.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z4",
+      nivel: 3,
+      semilla: CELDA_PROGRESION[0]!,
+      peldanos: CELDA_PROGRESION,
+      // SU TECHO REAL: el N4 de esta misma celda. Sin él la rejilla sale con
+      // tres columnas y todas las filas pueden crecer — y entonces la rama del
+      // «botón que NO se pinta» no se ejercita. `proponerMatrizCelda` lo mide
+      // de la base; aquí se escribe porque el test no tiene base.
+      techoVolumen: { valor: 900, procedencia: "el N4 de esta misma celda" },
+    }),
+  };
+}
 
 function vistaBici(): MatrizDeCeldaVista {
   return {
@@ -1405,7 +1456,10 @@ function vistaNadoMantenimiento(): MatrizDeCeldaVista {
 function casillasDeLaTabla(): string[][] {
   const cuerpo = screen.getByRole("table").querySelector("tbody")!;
   return Array.from(cuerpo.querySelectorAll("tr")).map((tr) =>
-    Array.from(tr.querySelectorAll("td")).map((td) => {
+    // Las celdas de CONTROL (`data-crecer`) no son casillas de la rejilla: son
+    // los botones de crecerla, que viven en los extremos de la tabla. Se saltan
+    // aquí para que los índices de columna sigan siendo los de la rejilla.
+    Array.from(tr.querySelectorAll("td:not([data-crecer])")).map((td) => {
       const codes = Array.from(td.querySelectorAll("code"));
       if (codes.length === 0) return "·";
       // Una casilla PROPUESTA envuelve su `<code>` en un `<span>` que además
@@ -1849,5 +1903,125 @@ describe("CellMatrixPanel — cuando la rejilla apila entrenos suyos, lo dice", 
     // todos desde la casilla en vez de esconderlos detrás del recuento.
     const uno = v.matriz.peldanosUbicados.find((u) => u.id === 577)!;
     expect(uno.disputaCon.length).toBe(4);
+  });
+});
+
+
+/* ========================================================================== */
+/* CRECER LA REJILLA — dónde está el botón, y cuándo NO está                  */
+/* ========================================================================== */
+
+describe("CellMatrixPanel — los botones de crecer la rejilla", () => {
+  beforeEach(() => {
+    planDeCrecimiento.mockReset();
+    proponerCrecimiento.mockReset();
+    escribirCrecimiento.mockReset();
+    // Cargando para siempre: al test le basta con que se haya LLAMADO y con qué.
+    planDeCrecimiento.mockImplementation(() => new Promise(() => {}));
+  });
+
+  it("el botón de otra columna va en la CABECERA y enseña la dosis, no un «+» mudo", async () => {
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+    await screen.findByRole("table");
+
+    const cabecera = screen.getByRole("table").querySelector("thead")!;
+    const botones = Array.from(cabecera.querySelectorAll("button"));
+    expect(botones.length).toBeGreaterThan(0);
+    // La dosis que enseña es la MISMA que calcula el motor del eje, no un
+    // rótulo aproximado.
+    const arriba = dosisDeColumnaNueva(v.matriz, "arriba");
+    if (!arriba.cabe) throw new Error("esta celda debería poder crecer hacia arriba");
+    expect(botones.map((b) => b.textContent).join(" ")).toContain(String(arriba.volume));
+  });
+
+  it("pinchar la columna abre el cartel y PIDE EL PLAN — que no escribe nada", async () => {
+    const v = vista(0);
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+    await screen.findByRole("table");
+
+    const boton = screen.getByRole("table").querySelector("thead button")!;
+    fireEvent.click(boton);
+
+    await waitFor(() => expect(planDeCrecimiento).toHaveBeenCalled());
+    expect(planDeCrecimiento.mock.calls[0]![0]).toMatchObject({
+      workout_id: 3575,
+      modo: "columna",
+    });
+    // Y NI EL GENERADOR NI LA ESCRITURA se han tocado por abrir.
+    expect(proponerCrecimiento).not.toHaveBeenCalled();
+    expect(escribirCrecimiento).not.toHaveBeenCalled();
+  });
+
+  it("cada fila que puede crecer lleva su «progresar» AL FINAL DE SU FILA, con cuántas casillas", async () => {
+    // Su celda REAL de natación·Z4·desarrollo_progresion·N3 (`workout_blocks`
+    // 606): una sola columna, seis filas, y la fila 2 ocupada por su propio
+    // entreno. Es decir: hay filas que PUEDEN crecer y una que NO — sin las dos
+    // ramas en la misma pantalla, la comprobación no puede fallar.
+    const v = vistaProgresion();
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3562} />);
+    await screen.findByRole("table");
+
+    const filas = Array.from(screen.getByRole("table").querySelectorAll("tbody tr"));
+    const conBoton: number[] = [];
+    const puedenCrecer: number[] = [];
+    filas.forEach((tr, i) => {
+      const boton = tr.querySelector('td[data-crecer="fila"] button');
+      if (boton) conBoton.push(i + 1);
+      const cuantas = casillasDeFila(v.matriz as MatrizCeldaOk, "Z4", i + 1).casillas.length;
+      if (cuantas > 0) {
+        puedenCrecer.push(i + 1);
+        expect(boton?.textContent).toContain(String(cuantas));
+      }
+    });
+    // Ni una fila sin botón que pudiera crecer, ni un botón donde no hay nada
+    // que escribir. Y las DOS ramas ocurren en esta celda.
+    expect(conBoton).toEqual(puedenCrecer);
+    expect(conBoton.length).toBeGreaterThan(0);
+    expect(conBoton.length).toBeLessThan(filas.length);
+  });
+
+  it("pinchar «progresar» manda LA FILA que se ha pinchado, no otra", async () => {
+    const v = vista(0);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+    await screen.findByRole("table");
+
+    const filas = Array.from(screen.getByRole("table").querySelectorAll("tbody tr"));
+    // La ÚLTIMA que tiene botón, no la primera: con la primera, un componente
+    // que mandara siempre «fila 1» pasaría la prueba.
+    const indice = filas.reduce(
+      (ultima, tr, i) => (tr.querySelector('td[data-crecer="fila"] button') ? i : ultima),
+      -1,
+    );
+    expect(indice).toBeGreaterThan(0);
+    fireEvent.click(filas[indice]!.querySelector('td[data-crecer="fila"] button')!);
+
+    await waitFor(() => expect(planDeCrecimiento).toHaveBeenCalled());
+    expect(planDeCrecimiento.mock.calls[0]![0]).toMatchObject({
+      modo: "fila",
+      fila: indice + 1,
+    });
+  });
+
+  it("UNA CELDA LLENA no pinta ni un botón, y dice por qué con la procedencia delante", async () => {
+    // Medido el 2026-08-21: 305 de los 475 bloques del catálogo (64,2%) ya
+    // tienen sus diez peldaños — entre ellos sus dos celdas de referencia. Ahí
+    // la rejilla NO puede crecer, y callarlo dejaría la pantalla como rota.
+    const v = { ...vista(0), peldanos: 10 };
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={3575} />);
+    await screen.findByRole("table");
+
+    expect(screen.getByRole("table").querySelectorAll("[data-crecer]")).toHaveLength(0);
+    expect(screen.getByText(/ya tiene sus 10 peldaños/)).toBeTruthy();
+    expect(screen.getByText(/workouts_variation_index_check/)).toBeTruthy();
+    expect(planDeCrecimiento).not.toHaveBeenCalled();
   });
 });

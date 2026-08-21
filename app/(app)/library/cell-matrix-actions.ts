@@ -92,6 +92,18 @@ const entradaSchema = z.object({
    * rejilla entera en memoria). Si algún día pide más, se sube y ya está.
    */
   columnas: z.number().int().min(0).max(64).optional(),
+  /**
+   * DOSIS QUE ÉL ACABA DE PEDIR, además de las del eje.
+   *
+   * Es lo que deja VER una columna nueva antes de escribirla: la rejilla se
+   * recalcula entera con esa dosis dentro y devuelve sus casillas como las de
+   * cualquier otra columna. Sigue sin escribir nada — mirar una columna que
+   * todavía no existe no la crea.
+   *
+   * El tope de 4 no es doctrina: es el mismo seguro que el de `columnas`. Hoy
+   * la pantalla manda una.
+   */
+  dosis_extra: z.array(z.number().positive()).max(4).optional(),
 });
 
 export type ProponerMatrizCeldaInput = z.input<typeof entradaSchema>;
@@ -296,7 +308,7 @@ export async function proponerMatrizCelda(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
-  const { workout_id, columnas } = parsed.data;
+  const { workout_id, columnas, dosis_extra } = parsed.data;
 
   const supabase = await createClient();
 
@@ -404,6 +416,7 @@ export async function proponerMatrizCelda(
     columnas: columnas ?? COLUMNAS_POR_DEFECTO,
     ritmoZona,
     techoVolumen,
+    dosisExtra: dosis_extra,
   });
 
   return {

@@ -448,6 +448,25 @@ export interface EntradaMatrizCelda {
    *   · `{ valor: N, procedencia }` → hay techo y las columnas se paran ahí.
    */
   techoVolumen?: ValorConProcedencia<number | null> | null;
+  /**
+   * DOSIS QUE ÉL ACABA DE PEDIR, además de las que da el eje.
+   *
+   * Es la mitad de «generar una columna nueva» (su encargo del 2026-08-20): el
+   * número lo elige `dosisVecina` con la misma banda que el eje, y se mete AQUÍ
+   * para que las casillas de esa columna las calcule la MISMA tubería que
+   * pinta el resto de la rejilla —filas ancladas en sus peldaños, relleno
+   * compuesto, vocabulario, huecos con motivo—. Calcularlas aparte sería un
+   * segundo motor de rejilla, que es exactamente el fallo que este fichero
+   * existe para no repetir.
+   *
+   * No son anclas y no se pintan como tales: un ancla es una dosis que él ya
+   * entrena; ésta no existe todavía en ninguna parte. Ver `StepVolume.esNueva`.
+   *
+   * El techo del nivel NO se aplica sobre ellas por el mismo motivo por el que
+   * no se aplica sobre sus anclas: quien decide es él, y `dosisVecina` ya se
+   * ha negado antes a proponer una dosis por encima del techo.
+   */
+  dosisExtra?: readonly number[];
 }
 
 /**
@@ -1149,8 +1168,37 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       // cae dentro de la banda del escalón, así que esto no puede torcer el eje
       // más allá de lo que el propio escalón ya permitía.
       anclas: medidos.map((m) => m.volumen).filter((v) => v > 0),
+      // Para que los avisos del eje se escriban en su notación (`2h15`, no
+      // `8100`). No entra en ninguna cuenta.
+      unidad,
     },
   );
+
+  // ── LA COLUMNA QUE ÉL ACABA DE PEDIR ──────────────────────────────────────
+  // Se inserta en el eje ya construido, en su sitio por volumen, y desde aquí
+  // recorre la misma tubería que las demás: el esqueleto no sabe —ni tiene por
+  // qué— cuál se generó y cuál se pidió. Ver `EntradaMatrizCelda.dosisExtra`.
+  //
+  // Las que caigan a menos de la tolerancia de una columna que YA existe se
+  // descartan: serían esa misma columna dos veces, que es el mismo criterio con
+  // el que `volumeSteps` funde sus anclas con la base.
+  for (const dosis of entrada.dosisExtra ?? []) {
+    const v = Math.round(dosis / quantum.valor) * quantum.valor;
+    if (!(v > 0)) continue;
+    if (pasos.some((p) => Math.abs(p.volume - v) / p.volume <= VOLUME_TOLERANCE)) continue;
+    const donde = pasos.findIndex((p) => p.volume > v);
+    const anterior = donde === -1 ? pasos[pasos.length - 1] : pasos[donde - 1];
+    pasos.splice(donde === -1 ? pasos.length : donde, 0, {
+      volume: v,
+      nominal: 0,
+      real: anterior ? v / anterior.volume - 1 : 0,
+      shapes: 0,
+      levelN: nivel,
+      ratio: stepRatioForLevel(nivel, entrada.tablaEscalon ?? STEP_RATIO_BY_LEVEL),
+      esNueva: true,
+      avisos: [],
+    });
+  }
 
   const esqueleto = buildCellMatrixSkeleton({
     volumes: pasos.map((p) => p.volume),

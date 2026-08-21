@@ -13,6 +13,7 @@ import {
   piezaEfectiva,
   validShapes,
   volumeSteps,
+  dosisVecina,
   type CellMatrixSkeleton,
   stepRatioForLevel,
   avisoDeEscalon,
@@ -1396,5 +1397,99 @@ describe("el suelo de 10 filas (2026-08-19)", () => {
     });
     expect(sk.rows).toHaveLength(10);
     expect(sk.avisos.some((a) => a.startsWith(AVISO_SUELO_FILAS))).toBe(false);
+  });
+});
+
+/* ========================================================================== */
+/* UNA COLUMNA MÁS — el eje crece a mano                                      */
+/* ========================================================================== */
+
+describe("dosisVecina — la dosis de la columna que él pide", () => {
+  /** natación típica: grano 50 m, repeticiones de 50 a 800. */
+  const NADO = { minPiece: 50, maxPiece: 800, maxReps: DEFAULT_MAX_REPS, volumeTolerance: VOLUME_TOLERANCE, unidad: "m" as const };
+
+  it("hacia ARRIBA sube, y el escalón conseguido es positivo", () => {
+    const d = dosisVecina(1800, { levelN: 5, sentido: "arriba" }, 50, NADO);
+    if (!d.cabe) throw new Error(`debería caber: ${d.motivo}`);
+    expect(d.volume).toBeGreaterThan(1800);
+    expect(d.real).toBeGreaterThan(0);
+    expect(d.volume % 50).toBe(0);
+  });
+
+  it("hacia ABAJO se DIVIDE por el escalón, no se resta el mismo número de metros", () => {
+    // «Quien hace 10x100 sube uno; quien hace 20 tiene que subir 2» vale igual
+    // en las dos direcciones. Bajar un 10% desde 1800 son 1636, no 1800−180.
+    const d = dosisVecina(1800, { levelN: 5, sentido: "abajo" }, 50, NADO);
+    if (!d.cabe) throw new Error(`debería caber: ${d.motivo}`);
+    expect(d.volume).toBeLessThan(1800);
+    expect(d.real).toBeLessThan(0);
+    // LA DEFINICIÓN de bajar un escalón `r`: `desde / volumen - 1` cae en la
+    // banda del escalón. Restando `desde * r` la banda sería otra —más ancha
+    // por abajo— y esta comprobación se caería, que es exactamente lo que tiene
+    // que pasar: el escalón es proporcional, no una resta de metros.
+    const escalonConseguido = 1800 / d.volume - 1;
+    const r = stepRatioForLevel(5);
+    expect(escalonConseguido).toBeGreaterThanOrEqual(r * STEP_BAND[0] - 1e-9);
+    expect(escalonConseguido).toBeLessThanOrEqual(r * STEP_BAND[1] + 1e-9);
+  });
+
+  it("EL TECHO solo acota hacia arriba, y viaja con su procedencia", () => {
+    const techo = { valor: 1800, procedencia: "el N6 de esta misma celda" };
+    const arriba = dosisVecina(1800, { levelN: 5, sentido: "arriba", ceiling: techo }, 50, NADO);
+    expect(arriba.cabe).toBe(false);
+    if (!arriba.cabe) {
+      expect(arriba.codigo).toBe("techo_de_nivel");
+      expect(arriba.motivo).toContain("el N6 de esta misma celda");
+    }
+    // Y la condición puede ser falsa: por debajo el mismo techo no estorba.
+    expect(dosisVecina(1800, { levelN: 5, sentido: "abajo", ceiling: techo }, 50, NADO).cabe).toBe(true);
+  });
+
+  it("EL SUELO DE REPETICIÓN: por debajo de una repetición no hay serie que escribir", () => {
+    // Una celda que él escribe de una tirada (`1x500`): su repetición más
+    // corta son los 500 m enteros, así que la dosis de abajo —450 m— no llega
+    // ni a una sola repetición y esa columna no existe.
+    const d = dosisVecina(500, { levelN: 5, sentido: "abajo" }, 50, { ...NADO, minPiece: 500 });
+    expect(d.cabe).toBe(false);
+    if (d.cabe) return;
+    expect(d.codigo).toBe("suelo_de_repeticion");
+    expect(d.motivo).toContain("repetición más corta");
+  });
+
+  it("EL GRANO: cuando el escalón no cae en ningún múltiplo, se culpa al múltiplo", () => {
+    // 75 m con grano de 25 y escalón del 10%: pediría 82,5 m y el múltiplo más
+    // cercano vuelve a ser 75. Su natación·Z6·mantenimiento·N1, literal.
+    const d = dosisVecina(75, { levelN: 1, sentido: "arriba" }, 25, { ...NADO, minPiece: 25, maxPiece: 100 });
+    expect(d.cabe).toBe(false);
+    if (d.cabe) return;
+    expect(d.codigo).toBe("grano_de_la_celda");
+    expect(d.motivo).toContain("múltiplos de 25 m");
+  });
+});
+
+describe("volumeSteps — el eje NO repite una columna", () => {
+  it("se para y lo dice cuando el grano no da para otra dosis", () => {
+    // Medido sobre el catálogo el 2026-08-21: **13 celdas (2,8%) pintaban al
+    // menos dos columnas idénticas** —«75 m · 75 m · 75 m»— porque con la banda
+    // del escalón vacía el eje caía en el ideal cuantizado, que es la columna
+    // anterior. Y la rejilla ofrecía escribir el mismo entreno dos veces.
+    const pasos = volumeSteps(75, { levelN: 1, columns: 2 }, 25, {
+      minPiece: 25,
+      maxPiece: 100,
+      volumeTolerance: VOLUME_TOLERANCE,
+    });
+    expect(pasos).toHaveLength(1);
+    expect(new Set(pasos.map((p) => p.volume)).size).toBe(pasos.length);
+    expect(pasos[0]!.avisos.join(" ")).toContain("otra vez");
+  });
+
+  it("y NO se para cuando sí hay dosis siguiente — la condición puede ser falsa", () => {
+    const pasos = volumeSteps(1400, { levelN: 5, columns: 2 }, 50, {
+      minPiece: 50,
+      maxPiece: 800,
+      volumeTolerance: VOLUME_TOLERANCE,
+    });
+    expect(pasos.length).toBe(3);
+    expect(new Set(pasos.map((p) => p.volume)).size).toBe(3);
   });
 });
