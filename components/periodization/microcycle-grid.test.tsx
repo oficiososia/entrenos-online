@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+
+/**
+ * Tests de la CAPA DE ESTADO DE SEMANA sobre `MicrocycleGrid` (Paso 4 de R2):
+ * que la interfaz del entrenador distinga una semana PREVISTA de una
+ * materializada, que las dos anomalías se vean como problemas, y —lo que más
+ * importa para no romper nada— que con el interruptor
+ * `MOTOR_HORIZONTE_MATERIALIZACION` APAGADO la semana se pinte como hoy.
+ *
+ * El interruptor se lee en la PÁGINA (Server Component), no aquí: a este
+ * componente el estado le llega por props, y "apagado" es exactamente
+ * `horizonte === undefined`. Por eso el caso "como hoy" se prueba omitiendo las
+ * props nuevas, que es literalmente lo que hace la página con el flag apagado y
+ * lo que hacía cualquier llamante antes de esta pieza.
+ *
+ * Se mockean las hojas del calendario (día, botones de generar/duplicar/
+ * publicar/exportar) porque ninguna participa en lo que se prueba y todas
+ * arrastran dnd-kit, portales y server actions.
+ */
+
+import * as React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+
+vi.mock("@/app/(app)/periodization/actions", () => ({
+  updateMicrocycleTargetTss: vi.fn(),
+}));
+
+vi.mock("./day-cell", () => ({
+  DayCell: ({ date }: { date: string }) => (
+    <div data-testid="day-cell" data-date={date} />
+  ),
+}));
+
+vi.mock("./generate-week-button", () => ({
+  GenerateWeekButton: () => <button type="button">Generar semana</button>,
+  FULL_WEEK_THRESHOLD: 6,
+}));
+
+vi.mock("./duplicate-week-dialog", () => ({
+  DuplicateWeekDialog: () => <button type="button">Duplicar</button>,
+}));
+
+vi.mock("@/components/publish/publish-week-button", () => ({
+  PublishWeekButton: () => <button type="button">Publicar</button>,
+}));
+
+vi.mock("@/components/export/export-buttons", () => ({
+  CsvExportButton: () => <button type="button">CSV</button>,
+  ZwoExportButton: () => <button type="button">ZWO</button>,
+}));
+
+import { MicrocycleGrid } from "./microcycle-grid";
+import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
+import { estadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import type { MicrocycleRow } from "@/lib/periodization/queries";
+import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
+import { PALABRA_SEMANA_PREVISTA } from "@/lib/periodization/vocabulario-semanas";
+
+/** Hoy congelado: martes. La semana en curso arranca el lunes 2026-09-07. */
+const HOY = "2026-09-08";
+const SEMANA_EN_CURSO = "2026-09-07";
+const SEMANA_PASADA = "2026-08-31";
+const SEMANA_FUTURA_LEJOS = "2026-10-05"; // offset +4
+
+const HORIZONTE: Horizonte = { semanas: 2, origen: "doctrina" };
+
+function microciclo(over: Partial<MicrocycleRow> = {}): MicrocycleRow {
+  return {
+    id: "mc-1",
+    week_start: SEMANA_FUTURA_LEJOS,
+    intensity_target: null,
+    notes: null,
+    target_tss: null,
+    microcycle_type: null,
+    assignments: [],
+    ...over,
+  } as MicrocycleRow;
+}
+
+const RESUMEN: ResumenSemanaPrevista = {
+  microcycleId: "mc-1",
+  weekStart: SEMANA_FUTURA_LEJOS,
+  tipo: "CARGA",
+  tipoDerivado: false,
+  segundosTotales: 5400 + 7200,
+  volumen: [
+    { code: "natacion", label: "Natación", segundos: 5400, sesiones: 3 },
+    { code: "ciclismo", label: "Ciclismo", segundos: 7200, sesiones: 2 },
+  ],
+  zonas: [
+    { code: "Z2", pct: 75 },
+    { code: "Z4", pct: 15 },
+  ],
+  tieneContenido: true,
+};
+
+const baseProps = {
+  mesoStart: "2026-08-01",
+  mesoEnd: "2026-12-31",
+  periodizationId: "perio-1",
+  methodologyId: "met-1",
+  allMicrocycles: [],
+  athleteLevels: {},
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("Interruptor APAGADO ⇒ la semana se pinta como hoy", () => {
+  it("sin horizonte no aparece ni la palabra «Prevista» ni ninguna anomalía", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_FUTURA_LEJOS })}
+      />,
+    );
+    expect(screen.queryByText(PALABRA_SEMANA_PREVISTA)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Ver los días de la semana/)).toBeNull();
+    // Los siete días siguen ahí, desplegados, como siempre.
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+
+  it("una semana EN CURSO sin entrenos tampoco alarma con el interruptor apagado", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_EN_CURSO })}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+
+  it("pasarle el estado SIN horizonte no pinta nada: el horizonte manda", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_FUTURA_LEJOS })}
+        estado={estadoDeSemana({ week_start: SEMANA_FUTURA_LEJOS, entrenos: 0 }, HOY)}
+        resumenPrevisto={RESUMEN}
+      />,
+    );
+    expect(screen.queryByText(PALABRA_SEMANA_PREVISTA)).toBeNull();
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("Semana PREVISTA — creíble, no rota", () => {
+  function pintar(resumen: ResumenSemanaPrevista | null = RESUMEN) {
+    return render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_FUTURA_LEJOS })}
+        horizonte={HORIZONTE}
+        estado={estadoDeSemana({ week_start: SEMANA_FUTURA_LEJOS, entrenos: 0 }, HOY)}
+        resumenPrevisto={resumen}
+      />,
+    );
+  }
+
+  it("se llama «Prevista» y no dice «vacío» en ninguna parte", () => {
+    const { container } = pintar();
+    expect(screen.getAllByText(PALABRA_SEMANA_PREVISTA).length).toBeGreaterThan(0);
+    expect(container.textContent ?? "").not.toMatch(/vac[íi]/i);
+    expect(container.textContent ?? "").not.toMatch(/error/i);
+  });
+
+  it("enseña lo que SÍ tiene: tipo, horas totales, volumen por disciplina y zonas", () => {
+    const { container } = pintar();
+    const texto = container.textContent ?? "";
+    expect(texto).toContain("CARGA");
+    expect(texto).toContain("3:30"); // 5400 + 7200 s
+    expect(texto).toContain("Natación");
+    expect(texto).toContain("1:30");
+    expect(texto).toContain("Ciclismo");
+    expect(texto).toContain("2:00");
+    expect(texto).toContain("3 sesiones");
+    expect(texto).toContain("Z2");
+    expect(texto).toContain("75%");
+  });
+
+  it("dice con calma cuándo se le pondrán los entrenos", () => {
+    const { container } = pintar();
+    const texto = container.textContent ?? "";
+    expect(texto).toContain("cuando la semana entra en el horizonte");
+    // offset +4, horizonte 2 ⇒ le toca dentro de 3 semanas.
+    expect(texto).toContain("Le toca dentro de 3 semanas");
+  });
+
+  it("NO se pinta como aviso: el distintivo lleva tono «previsto», no grave", () => {
+    const { container } = pintar();
+    const badge = container.querySelector('[data-estado="sembrada"][data-tono]');
+    expect(badge?.getAttribute("data-tono")).toBe("previsto");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("los siete días quedan plegados, pero SIGUEN accesibles", () => {
+    pintar();
+    expect(screen.getByText("Ver los días de la semana")).toBeTruthy();
+    // Plegados ≠ desmontados: el coach puede poner algo a mano por delante
+    // del horizonte (el horizonte es un suelo, no un techo).
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+
+  it("sin nada que enseñar NO promete contenido: los días se quedan desplegados", () => {
+    pintar({ ...RESUMEN, tieneContenido: false, volumen: [], zonas: [], tipo: null });
+    expect(screen.queryByText("Ver los días de la semana")).toBeNull();
+    // La palabra sigue estando (el distintivo de la cabecera), pero sin panel.
+    expect(screen.getAllByText(PALABRA_SEMANA_PREVISTA).length).toBe(1);
+  });
+
+  it("sin resumen (la Foto no está hecha) tampoco se pliega nada", () => {
+    pintar(null);
+    expect(screen.queryByText("Ver los días de la semana")).toBeNull();
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("Las dos ANOMALÍAS se ven como problemas", () => {
+  it("hueco_en_curso: lo más grave — el atleta no sabe qué hacer HOY", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_EN_CURSO })}
+        horizonte={HORIZONTE}
+        estado={estadoDeSemana({ week_start: SEMANA_EN_CURSO, entrenos: 0 }, HOY)}
+      />,
+    );
+    const aviso = screen.getByRole("status");
+    expect(aviso.getAttribute("data-estado")).toBe("hueco_en_curso");
+    expect(aviso.textContent ?? "").toMatch(/no sabe qué hacer hoy/i);
+    expect(aviso.className).toContain("red");
+    // No se pliega nada: hay que poder actuar sobre los días ahora mismo.
+    expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
+  });
+
+  it("hueco_vivido: aviso, y habla del hueco en el histórico", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_PASADA })}
+        horizonte={HORIZONTE}
+        estado={estadoDeSemana({ week_start: SEMANA_PASADA, entrenos: 0 }, HOY)}
+      />,
+    );
+    const aviso = screen.getByRole("status");
+    expect(aviso.getAttribute("data-estado")).toBe("hueco_vivido");
+    expect(aviso.textContent ?? "").toMatch(/hueco en el histórico/i);
+    expect(aviso.className).toContain("amber");
+  });
+
+  it("una semana en curso CON entrenos no es anomalía", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_EN_CURSO })}
+        horizonte={HORIZONTE}
+        estado={estadoDeSemana({ week_start: SEMANA_EN_CURSO, entrenos: 5 }, HOY)}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("En curso")).toBeTruthy();
+  });
+
+  it("una semana futura CON entrenos se marca como materializada, no como prevista", () => {
+    render(
+      <MicrocycleGrid
+        {...baseProps}
+        microcycle={microciclo({ week_start: SEMANA_FUTURA_LEJOS })}
+        horizonte={HORIZONTE}
+        estado={estadoDeSemana({ week_start: SEMANA_FUTURA_LEJOS, entrenos: 4 }, HOY)}
+        resumenPrevisto={RESUMEN}
+      />,
+    );
+    expect(screen.queryByText(PALABRA_SEMANA_PREVISTA)).toBeNull();
+    expect(screen.getByText("Con entrenos")).toBeTruthy();
+    expect(screen.queryByText("Ver los días de la semana")).toBeNull();
+  });
+});
