@@ -204,10 +204,22 @@ export function mesocycleWeekPlan(
       slots[n - 1] = { type: "IMPACTO", is_deload: false, intensity_multiplier: last.is_deload ? 1.15 : Math.max(1.15, last.intensity_multiplier) };
     } else if (!slots[n - 1]!.is_deload) {
       // Cierra SIEMPRE en descarga: si el tileado no dejó REC al final, la
-      // forzamos y subimos la penúltima a IMPACTO.
+      // forzamos y subimos la penúltima a IMPACTO — con carga de IMPACTO de
+      // VERDAD (B8, H3 del diff de baterías): antes el relabel heredaba el
+      // multiplicador y el is_deload de la semana que pisaba, y cuando esa
+      // semana era la REC interna del tileado (n ≡ 1 mod ciclo: base de 6 con
+      // 4+1, build de 9, peak de 7…) la "sobrecarga" salía con 0.5 de carga y
+      // excluida de la media de trabajo — una IMPACTO con MENOS horas que la
+      // REC de cierre (im-justo: 5,5 h < 6,1 h). Tipo y rampa se sincronizan
+      // aquí: mismo suelo 1.15 que la rama endsInImpact, y doctrina Cejuela —
+      // la penúltima es la de mayor carga del bloque.
       slots[n - 1] = { type: "REC", is_deload: true, intensity_multiplier: 0.55 };
       const pen = slots[n - 2]!;
-      if (pen.type !== "IMPACTO") slots[n - 2] = { ...pen, type: "IMPACTO" };
+      slots[n - 2] = {
+        type: "IMPACTO",
+        is_deload: false,
+        intensity_multiplier: pen.is_deload ? 1.15 : Math.max(1.15, pen.intensity_multiplier),
+      };
     }
   }
 

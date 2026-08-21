@@ -96,6 +96,73 @@ describe("mesocycleWeekPlan", () => {
   });
 });
 
+describe("mesocycleWeekPlan - B8: tipo y horas sincronizados en bloques largos (H3 diff-baterias)", () => {
+  it("base de 6 (im-justo): ninguna IMPACTO queda por debajo de la REC de cierre", () => {
+    // Caso MEDIDO (docs/specs/nucleo-rediseno/diff-baterias.md, H3 / escenario 2
+    // «IM ventana justa»): base(6) → C C C I I REC con la 2ª IMPACTO en 5,5 h,
+    // POR DEBAJO de la REC de cierre (6,1 h). Con 11 h × 0.85 de fase = 9,35
+    // h/sem: 9,35 × 0.588 = 5,5 y 9,35 × 0.647 = 6,05. La penúltima heredaba el
+    // multiplicador (0.5) y el is_deload de la REC interna del tileado 4+1:
+    // una semana de SOBRECARGA con horas de descarga es un sinsentido.
+    const plan = mesocycleWeekPlan(6, "base");
+    // La forma del bloque no cambia: el arreglo sincroniza HORAS, no tipos.
+    expect(plan.map((w) => w.type)).toEqual([
+      "CARGA",
+      "CARGA",
+      "CARGA",
+      "IMPACTO",
+      "IMPACTO",
+      "REC",
+    ]);
+    const rec = plan[5]!;
+    for (const impacto of plan.filter((w) => w.type === "IMPACTO")) {
+      expect(impacto.hoursFactor).toBeGreaterThan(rec.hoursFactor);
+    }
+    // Cejuela: la penúltima es la de mayor carga del bloque.
+    const maxFactor = Math.max(...plan.map((w) => w.hoursFactor));
+    expect(plan[4]!.hoursFactor).toBe(maxFactor);
+    // B5 se conserva: media de las semanas de trabajo = 1.0 (presupuesto).
+    expect(workingMean(plan)).toBeCloseTo(1.0, 2);
+  });
+
+  it("en todos los tamaños reales de la v2 (1-12) × fases de carga: IMPACTO nunca por debajo de una REC y escalera C→I no-decreciente", () => {
+    // Tamaños que la v2 genera de verdad (diff-baterias: bloques de 1 a 10) más
+    // margen a 12 — cubre los otros n≡1 (mod ciclo) con el mismo defecto
+    // latente: build/maintenance(9), peak(7 y 10), base(11).
+    const phases = ["base", "build", "peak", "maintenance"] as const;
+    for (const phase of phases) {
+      for (let n = 1; n <= 12; n++) {
+        for (const endsInImpact of [false, true]) {
+          const plan = mesocycleWeekPlan(n, phase, { endsInImpact });
+          const label = `${phase} n=${n} endsInImpact=${endsInImpact}`;
+          const recMax = Math.max(
+            ...plan.filter((w) => w.type === "REC").map((w) => w.hoursFactor),
+            0,
+          );
+          // (1) Una semana de sobrecarga nunca por debajo de una descarga del
+          // mismo bloque (invariante B8 en términos de entrenador).
+          for (const w of plan) {
+            if (w.type === "IMPACTO") {
+              expect(w.hoursFactor, label).toBeGreaterThan(recMax);
+            }
+          }
+          // (2) Escalera de carga no-decreciente: dentro de cada tramo de
+          // semanas de trabajo consecutivas (entre RECs), las horas no bajan.
+          for (let i = 1; i < plan.length; i++) {
+            const prev = plan[i - 1]!;
+            const cur = plan[i]!;
+            if (prev.type !== "REC" && cur.type !== "REC") {
+              expect(cur.hoursFactor, `${label} semana ${i + 1}`).toBeGreaterThanOrEqual(
+                prev.hoursFactor,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("resolveWeekPlansByMicrocycle - sobrecarga progresiva entre mesos (macro)", () => {
   /** Construye mesos + micros (W semanas c/u) con week_start ordenables. */
   function build(defs: Array<{ id: string; phase: PlanPhase; weeks: number }>) {
