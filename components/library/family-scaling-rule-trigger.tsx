@@ -35,7 +35,7 @@
  */
 
 import * as React from "react";
-import { Pencil, Sparkles, SlidersHorizontal } from "lucide-react";
+import { Sparkles, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -227,46 +227,6 @@ export function EscaladoDeLaFamilia({
         {esRevisar ? "Revisar el escalado" : "Calibrar el escalado"}
       </Button>
       {hoja}
-    </>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Compatibilidad                                                              */
-/* -------------------------------------------------------------------------- */
-
-export interface FamilyScalingRuleTriggerProps {
-  familyId: string;
-  familyName: string | null;
-  scalingRule: ProgressionRules | null;
-  pendingReview: boolean;
-}
-
-/**
- * El disparador suelto de antes, por si algún otro sitio lo monta. La ficha del
- * bloque ya NO lo usa: usa `EscaladoDeLaFamilia`, que funde los tres controles.
- */
-export function FamilyScalingRuleTrigger({
-  familyId,
-  familyName,
-  scalingRule,
-  pendingReview,
-}: FamilyScalingRuleTriggerProps) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Pencil className="size-4" aria-hidden="true" />
-        Editar escalado de la familia
-      </Button>
-      <FamilyScalingRuleSheet
-        familyId={familyId}
-        familyName={familyName}
-        scalingRule={scalingRule}
-        pendingReview={pendingReview}
-        open={open}
-        onOpenChange={setOpen}
-      />
     </>
   );
 }

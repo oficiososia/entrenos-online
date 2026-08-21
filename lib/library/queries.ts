@@ -30,8 +30,6 @@ import type { PiezaDelEstante } from "@/lib/library/estantes-de-calentamiento";
 import {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
-  OBJECTIVE_LABELS,
-  LADDER_DISCS,
   type DisciplineCode,
   type ZoneCode,
   type LibraryCatalog,
@@ -69,8 +67,6 @@ export type {
 export {
   VALID_ZONE_CODES,
   OBJECTIVE_CODES,
-  OBJECTIVE_LABELS,
-  LADDER_DISCS,
 };
 
 export const DEFAULT_TIPO: SidebarTipo = "block";

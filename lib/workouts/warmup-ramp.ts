@@ -35,7 +35,7 @@
 
 import type { Step, Target, WorkoutStructure } from "./structure";
 import type { EffectiveSegmentLike } from "./effective-segments";
-import { zoneNumber, isHighIntensityZone } from "@/lib/zones";
+import { zoneNumber } from "@/lib/zones";
 
 /* -------------------------------------------------------------------------- */
 /* Marcador de origen                                                          */
@@ -99,7 +99,7 @@ const COOLDOWN = "cooldown";
  * única); aquí solo se reexporta porque este módulo y sus consumidores
  * (`warmup-doctrine.ts` la sirve como `numeroDeZona`) la usan en cada paso.
  */
-export { zoneNumber, isHighIntensityZone };
+export { zoneNumber };
 
 /* -------------------------------------------------------------------------- */
 /* Lectura de la estructura de un segmento                                     */
