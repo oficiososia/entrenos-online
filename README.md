@@ -69,7 +69,7 @@ app/                  # App Router (rutas + server actions)
   api/                # Route handlers: ai, chat, coach, export, library, mcp, search, voice
 components/           # UI: chat, library, periodization, sessions, layout, etc.
 lib/                  # Lógica server por dominio (ver docs/ESTRUCTURA.md)
-docs/                 # Arquitectura, specs/, ui-review/, metodologias/, research/, deploy y KPIs
+docs/                 # Documentación — empieza por docs/README.md
 tests/                # Vitest + Playwright
 ```
 
@@ -78,11 +78,24 @@ tests/                # Vitest + Playwright
 
 ## Documentación
 
-- [`AGENTS.md`](./AGENTS.md) — reglas para agentes IA que trabajan en este repo.
-- [`docs/DEPLOY.md`](./docs/DEPLOY.md) — guía de despliegue a Vercel.
-- [`docs/SESSIONS_KPIS.md`](./docs/SESSIONS_KPIS.md) — KPIs y métricas de la feature de sesiones.
-- [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) — plan de implementación por fases.
-- [`CHANGELOG.md`](./CHANGELOG.md) — historial de hitos.
+**Empieza por [`docs/README.md`](./docs/README.md)** — el índice de toda la
+documentación, por dónde entrar y qué está archivado.
+
+Los cuatro que más se consultan:
+
+- [`docs/NUCLEO-PERIODIZACION.md`](./docs/NUCLEO-PERIODIZACION.md) — la referencia del núcleo: vocabulario, invariantes y la cascada que va del atleta al entreno colocado en un día.
+- [`docs/ESTRUCTURA.md`](./docs/ESTRUCTURA.md) — dónde va cada fichero, y qué parte del árbol es real hoy.
+- [`AGENTS.md`](./AGENTS.md) — reglas para agentes de IA que trabajan en este repo.
+- [`docs/DEPLOY.md`](./docs/DEPLOY.md) — despliegue a Vercel.
+
+Y dos que conviene leer sabiendo lo que son:
+
+- [`docs/SESSIONS_KPIS.md`](./docs/SESSIONS_KPIS.md) — KPIs de la feature de sesiones (mayo 2026, sin tocar desde entonces).
+- [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) — plan por fases de mayo 2026. **Histórico**: describe un plan ya ejecutado, no el estado actual.
+
+[`CHANGELOG.md`](./CHANGELOG.md) se abandonó en mayo de 2026 y no refleja lo que
+ha pasado desde entonces. El historial real está en `git log`, donde los mensajes
+de commit explican el porqué de cada cambio.
 
 ## Licencia
 
