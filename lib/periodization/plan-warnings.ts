@@ -12,6 +12,7 @@
  */
 
 import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
+import { formatShortDate } from "./utils";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
@@ -29,7 +30,7 @@ export interface PlanWarning {
    * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
    * brecha_nivel | bloque_sin_escalera | capa3_fallida |
-   * dia_no_disponible_clonado.
+   * dia_no_disponible_clonado | semanas_materializadas.
    *
    * REPARTO DEL GIMNASIO (doctrina del entrenador 2026-08-16, uno por cada
    * escalón del orden de cesión — ver `reparto-gimnasio.ts`):
@@ -362,6 +363,39 @@ export function generatedContentWarning(count: number): PlanWarning | null {
   return {
     code: "contenido_generado",
     message: `Este plan incluye ${count} ${count === 1 ? "sesión" : "sesiones"} con contenido GENERADO: adaptado de una zona adyacente de tu biblioteca porque no había un entreno dedicado para esa coordenada (disciplina × zona). ${count === 1 ? "Es provisional" : "Son provisionales"} — revísal${count === 1 ? "a" : "as"} y valídal${count === 1 ? "a" : "as"} para incorporarl${count === 1 ? "a" : "as"} a tu biblioteca.`,
+  };
+}
+
+/**
+ * HORIZONTE (R2 · paso 3) — EL RASTRO de la MATERIALIZACIÓN AUTOMÁTICA.
+ *
+ * Con el horizonte encendido, abrir el plan puede ESCRIBIR entrenos que el
+ * coach no ha pedido en ese gesto (`materializacion-automatica.ts`). Eso es
+ * exactamente lo que el núcleo evita en todo lo demás («propone, no pisa»), y
+ * lo único que lo hace admisible es que se DIGA: automático sin rastro es una
+ * sorpresa; automático con rastro es un ayudante.
+ *
+ * Por eso el mensaje nombra las FECHAS —no "se materializaron 2 semanas"— y
+ * dice que no se ha tocado nada de lo que ya había: las dos cosas que el coach
+ * necesita para no tener que ir a comprobarlo.
+ *
+ * `null` si no se materializó ninguna semana (el caso normal, y el único con el
+ * interruptor apagado). Puro y determinista: las fechas se formatean con el
+ * mismo `formatShortDate` que el resto de la pantalla.
+ */
+export function semanasMaterializadasWarning(
+  weekStarts: readonly string[],
+): PlanWarning | null {
+  if (weekStarts.length === 0) return null;
+  const fechas = [...weekStarts].sort().map((w) => formatShortDate(w));
+  const una = fechas.length === 1;
+  return {
+    code: "semanas_materializadas",
+    message:
+      `Se han puesto los entrenos de la ${una ? "semana" : "semanas"} del ` +
+      `${fechas.join(", ")} al abrir el plan: ${una ? "entró" : "entraron"} en el ` +
+      `horizonte de materialización. Solo se ha escrito donde no había nada — ` +
+      `lo que ya estaba puesto, editado o validado sigue intacto.`,
   };
 }
 

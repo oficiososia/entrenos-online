@@ -47,6 +47,7 @@ import {
   type ResumenSemanaPrevista,
 } from "@/lib/periodization/resumen-semana-prevista";
 import { HorizonteNota } from "@/components/periodization/estado-semana";
+import { MaterializacionAlAbrir } from "@/components/periodization/materializacion-al-abrir";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
@@ -644,6 +645,19 @@ export default async function PeriodizationDetailPage({
           Bajo la cabecera sticky se ven desde cualquiera; la pestaña Foto
           conserva el contador (`avisosCount`), no el bloque. */}
       <PlanWarnings warnings={planWarnings} />
+
+      {/* MATERIALIZACIÓN AL ABRIR (R2 · paso 3). Solo con el horizonte
+          ENCENDIDO: apagado, el motor ya escribe el plan entero el día 1 y no
+          hay nada que materializar al abrir.
+
+          Va JUNTO a los avisos, y no dentro de una pestaña, por el mismo motivo
+          que ellos: lo que la app ha hecho SOLA tiene que verse desde donde
+          estés. El disparo real ocurre en el cliente, DESPUÉS del render — ver
+          el porqué en el propio componente y en
+          lib/periodization/materializacion-automatica.ts. */}
+      {horizonteActivo ? (
+        <MaterializacionAlAbrir periodizationId={periodization.id} />
+      ) : null}
 
       {/* Paso "Objetivos de los bloques" (G7 Fase 1, docs/specs/intencion-mesociclo/plan.md):
           entrada PERMANENTE para planes ya creados (el flujo de creación ya

@@ -50,6 +50,11 @@ const WARNING_TITLES: Record<string, string> = {
   restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
   dia_no_disponible_clonado: "Día no disponible tras clonar",
   dias_disponibles_cambiados: "Días disponibles cambiados",
+  // HORIZONTE (R2 · paso 3): la única entrada de esta lista que NO avisa de una
+  // degradación, sino de algo que la app HIZO sola al abrir el plan
+  // (lib/periodization/materializacion-automatica.ts). Está aquí, y no en un
+  // sitio propio, porque este es el bloque que el coach ya lee.
+  semanas_materializadas: "Entrenos puestos automáticamente",
   // REPARTO DEL GIMNASIO — uno por cada escalón del orden de cesión
   // (doctrina del entrenador 2026-08-16, lib/periodization/reparto-gimnasio.ts).
   // El título dice QUÉ cedió; el mensaje, cuánto y por qué.

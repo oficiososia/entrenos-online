@@ -359,6 +359,44 @@ export async function resyncCalendarWithFotoCore(
   if (drift.staleMicrocycleIds.length === 0) {
     return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0 };
   }
+  return derivarCalendarioDeSemanas(
+    supabase,
+    periodizationId,
+    coachId,
+    drift.staleMicrocycleIds,
+  );
+}
+
+/**
+ * EL CUERPO del resync, con el ALCANCE inyectado en vez de detectado.
+ *
+ * Se extrajo de `resyncCalendarWithFotoCore` (que ahora es esta función más la
+ * detección de desfase) para que un SEGUNDO llamador pueda reusar exactamente
+ * el mismo cableado del motor —volumen, niveles, ficha del atleta, PATH B y
+ * fuerza— sobre otras semanas: la MATERIALIZACIÓN AL ABRIR del horizonte
+ * (`materializacion-automatica.ts`), que necesita escribir el calendario de las
+ * semanas que entran en el horizonte SIN recalcular la foto.
+ *
+ * Duplicar estas ~90 líneas era la alternativa, y el precedente dice que sale
+ * caro: la ficha del atleta (`constraints`) estuvo meses sin llegar por este
+ * camino justo porque el cableado vivía dos veces (ver
+ * `calendar-drift-ficha.test.ts`). Con una sola copia, lo que se arregle aquí
+ * lo heredan los dos.
+ *
+ * `microcycleIds` NUNCA viene del cliente: los dos llamadores lo calculan en el
+ * servidor (desfase detectado / horizonte resuelto contra la fecha de hoy).
+ */
+export async function derivarCalendarioDeSemanas(
+  /** `rpc` incluido: `seedPlanVolumeCore` escribe por el RPC privilegiado. */
+  supabase: SeedSupabaseLike,
+  periodizationId: string,
+  coachId: string,
+  /** Las semanas a re-derivar. Vacío = no se toca nada. */
+  microcycleIds: readonly string[],
+): Promise<ResyncCalendarResult> {
+  if (microcycleIds.length === 0) {
+    return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0 };
+  }
 
   let longSessionTargets: LongSessionTarget[] = [];
   try {
@@ -436,7 +474,7 @@ export async function resyncCalendarWithFotoCore(
   // Apagado por defecto: `undefined` ⇒ comportamiento idéntico al de hoy.
   const makeGenerateOnMiss = await buildPathBOption(supabase, periodizationId);
   const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
-    microcycleIds: drift.staleMicrocycleIds,
+    microcycleIds,
     levelByDiscipline,
     constraints: engineConstraints,
     ...(makeGenerateOnMiss ? { makeGenerateOnMiss } : {}),
@@ -457,7 +495,7 @@ export async function resyncCalendarWithFotoCore(
 
   return {
     ok: true,
-    weeks: drift.staleMicrocycleIds.length,
+    weeks: microcycleIds.length,
     created: assigned.created,
     generated: assigned.generated,
     preserved: assigned.preserved,
