@@ -15,6 +15,7 @@ const TAB_VALUES = [
   "resumen",
   "foto",
   "calendario",
+  "progresiones",
   "porValidar",
   "cumplimiento",
 ] as const;
@@ -71,6 +72,15 @@ interface PeriodizationDetailTabsProps {
   /** Wizard de fases IA + (si hay mesos) sugerencias, propuestas, timeline y totales. */
   calendario: React.ReactNode;
   /**
+   * LA PROGRESIÓN a lo largo del plan (`TrayectoriaDelPlanView`): la escalera
+   * de cada celda con el peldaño que le toca cada semana. Pestaña propia y no
+   * un bloque dentro de Calendario porque no se mira mientras se coloca un día:
+   * se mira para juzgar el plan entero.
+   */
+  progresiones: React.ReactNode;
+  /** Nº de celdas de Z3+ con UN solo peldaño, para el badge de la pestaña. */
+  progresionesAvisoCount?: number;
+  /**
    * Cola de validación del coach (Obj6, docs/specs/gaps-ui-objetivos.md · F3
    * de docs/specs/planificacion-3-capas/arquitectura.md): entrenos GENERADOS
    * (adaptados de una zona adyacente) pendientes de aceptar/editar/descartar.
@@ -95,6 +105,8 @@ export function PeriodizationDetailTabs({
   foto,
   avisosCount,
   calendario,
+  progresiones,
+  progresionesAvisoCount,
   porValidar,
   porValidarCount,
   cumplimiento,
@@ -150,6 +162,10 @@ export function PeriodizationDetailTabs({
           <TabCountBadge count={avisosCount} tone="warn" />
         </TabsTrigger>
         <TabsTrigger value="calendario">Calendario</TabsTrigger>
+        <TabsTrigger value="progresiones" className="gap-1.5">
+          Progresiones
+          <TabCountBadge count={progresionesAvisoCount} tone="warn" />
+        </TabsTrigger>
         <TabsTrigger value="porValidar" className="gap-1.5">
           Por validar
           <TabCountBadge count={porValidarCount} />
@@ -172,6 +188,10 @@ export function PeriodizationDetailTabs({
 
       <TabsContent value="calendario" className="flex flex-col gap-6 pt-2">
         {calendario}
+      </TabsContent>
+
+      <TabsContent value="progresiones" className="flex flex-col gap-6 pt-2">
+        {progresiones}
       </TabsContent>
 
       <TabsContent value="porValidar" className="flex flex-col gap-6 pt-2">

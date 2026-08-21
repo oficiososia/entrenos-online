@@ -87,6 +87,12 @@ import { PlanningPageShell } from "@/components/periodization/planning-page-shel
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 import { countGeneratedPending } from "@/lib/periodization/validation-queue";
+import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-del-plan";
+import { fetchEscalerasDeCeldas } from "@/lib/periodization/fetch-escaleras";
+import {
+  celdasDelPlan,
+  construirTrayectoriaDelPlan,
+} from "@/lib/periodization/trayectoria-escalera";
 
 interface DetailPageProps {
   params: Promise<{ id: string }>;
@@ -153,6 +159,7 @@ export default async function PeriodizationDetailPage({
     trainingPhases,
     planTemplatesAvailable,
     unreadByAssignment,
+    escaleras,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -199,7 +206,26 @@ export default async function PeriodizationDetailPage({
     // docs/specs/comunicacion-coach-atleta/spec.md). Con la migración sin
     // aplicar devuelve `{}` y el calendario se pinta igual que siempre.
     fetchUnreadMapForPlan(supabase, periodization.athlete.id),
+    // LAS ESCALERAS de todas las celdas que el plan referencia: UNA lectura por
+    // plan (troceada en lotes paralelos por el tope de 1.000 filas de
+    // PostgREST), nunca una por sesión. Alimenta las dos vistas de progresión:
+    // el peldaño de cada entreno en el sheet y la trayectoria de la pestaña.
+    fetchEscalerasDeCeldas(celdasDelPlan(periodization.mesocycles)),
   ]);
+
+  // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
+  // toca cada semana. Puro sobre lo que ya está cargado (mesociclos +
+  // escaleras), sin una sola consulta extra.
+  const trayectoria = construirTrayectoriaDelPlan({
+    mesocycles: periodization.mesocycles,
+    escaleras,
+  });
+  // Badge de la pestaña: SOLO las celdas de Z3+ con un único peldaño. Las de
+  // Z1/Z2 no cuentan — no llevan escalera por diseño (doctrina-escalera.md
+  // §2.9) y meterlas aquí convertiría el badge en ruido permanente.
+  const progresionesAvisoCount =
+    trayectoria.celdas.filter((c) => c.estado === "plana_por_carencia").length +
+    trayectoria.sinCelda.length;
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
   const planWarnings = ((planWarningsRes.data ?? []) as Array<{ code: string; message: string }>);
@@ -833,6 +859,7 @@ export default async function PeriodizationDetailPage({
                   horizonte={horizonte}
                   estadosPorMicrociclo={estadosPorMicrociclo}
                   previstosPorMicrociclo={previstosPorMicrociclo}
+                  escaleras={escaleras}
                 />
 
                 {/* Totales del plan */}
@@ -851,6 +878,8 @@ export default async function PeriodizationDetailPage({
             )}
           </>
         }
+        progresiones={<TrayectoriaDelPlanView trayectoria={trayectoria} />}
+        progresionesAvisoCount={progresionesAvisoCount}
         porValidar={
           <ValidationQueuePanel
             mesocycles={periodization.mesocycles}

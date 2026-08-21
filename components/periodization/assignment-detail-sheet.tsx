@@ -79,6 +79,12 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
+import { EscaleraDeLaCelda } from "@/components/periodization/escalera-de-celda";
+import {
+  situarEnLaEscalera,
+  type EscaleraDeCelda,
+  type EscalerasPorCelda,
+} from "@/lib/periodization/trayectoria-escalera";
 import {
   formatAthleteFeeling,
   formatAthleteRpe,
@@ -133,6 +139,16 @@ interface AssignmentDetailSheetProps {
   athleteLevels?: Record<string, number>;
   warmupOptions?: WarmupCooldownOption[];
   cooldownOptions?: WarmupCooldownOption[];
+  /**
+   * Escaleras de las celdas que el plan referencia (`block_id -> peldaños`),
+   * resueltas UNA vez por plan en el Server Component
+   * (`lib/periodization/fetch-escaleras.ts`) y repartidas por props: sin esto
+   * cada apertura del sheet habría necesitado su propia consulta.
+   *
+   * Opcional y aditivo: sin ellas (llamantes que no las traen) el sheet se
+   * pinta exactamente como antes, sin la sección de escalera.
+   */
+  escaleras?: EscalerasPorCelda;
 }
 
 function isDisciplineCode(s: string | undefined): s is DisciplineCode {
@@ -300,6 +316,7 @@ export function AssignmentDetailSheet({
   athleteLevels = {},
   warmupOptions = [],
   cooldownOptions = [],
+  escaleras,
 }: AssignmentDetailSheetProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -462,7 +479,11 @@ export function AssignmentDetailSheet({
                   {hasSession
                     ? assignment.session!.name
                     : assignment.workout
-                      ? `Entrenamiento #${assignment.workout.id} · variación ${assignment.workout.variation_index}`
+                      ? // El "· variación N" que iba aquí se RETIRA: decía el
+                        // índice crudo, sin decir de cuántos ni con qué dureza.
+                        // Esa información, completa, la da ahora la sección
+                        // "Escalera de la celda" del cuerpo del sheet.
+                        `Entrenamiento #${assignment.workout.id}`
                       : isStrength
                         ? "Fuerza"
                         : "Entrenamiento libre"}
@@ -494,6 +515,12 @@ export function AssignmentDetailSheet({
                         ? (athleteLevels[block.disc_code] ?? block.level_n)
                         : 1
                     }
+                    escalera={
+                      block && escaleras
+                        ? (escaleras.get(block.id) ?? null)
+                        : null
+                    }
+                    workoutId={assignment.workout?.id ?? null}
                   />
                 )}
 
@@ -1053,12 +1080,32 @@ function WorkoutBody({
   block,
   weekInMeso,
   athleteLevelN,
+  escalera = null,
+  workoutId = null,
 }: {
   desc: string;
   block: BlockInfo | null;
   weekInMeso: number;
   athleteLevelN: number;
+  /** Escalera de la celda de este entreno (ver `fetch-escaleras.ts`). */
+  escalera?: EscaleraDeCelda | null;
+  /** El workout servido — el que se destaca dentro de la escalera. */
+  workoutId?: number | null;
 }) {
+  // DÓNDE ESTÁ este entreno en la escalera de su celda. `null` cuando el
+  // llamante no trajo las escaleras (prop opcional): la sección no se monta y
+  // el sheet queda como estaba.
+  const posicion = React.useMemo(
+    () =>
+      block
+        ? situarEnLaEscalera({
+            escalera,
+            zona: block.zone_code ?? null,
+            workoutId,
+          })
+        : null,
+    [block, escalera, workoutId],
+  );
   // Resolve progression if block has rules
   const resolved = React.useMemo(() => {
     if (!block?.progression_rules) return null;
@@ -1143,6 +1190,16 @@ function WorkoutBody({
               </div>
             </div>
           </section>
+
+          {/* LA ESCALERA. Va justo debajo del bloque porque es la MISMA celda
+              mirada desde dentro: arriba la coordenada y su dosis objetivo,
+              aquí el peldaño que toca y sus hermanos. */}
+          {posicion ? (
+            <>
+              <Separator />
+              <EscaleraDeLaCelda posicion={posicion} />
+            </>
+          ) : null}
         </>
       ) : null}
     </>

@@ -45,6 +45,7 @@ import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mes
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
 import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
+import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import { TimelineProvider } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
@@ -163,6 +164,13 @@ interface PeriodizationTimelineProps {
   estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
   /** Lo que cada semana SÍ tiene (volumen/zonas/tipo), sacado de la Foto, por `microcycle_id`. */
   previstosPorMicrociclo?: Record<string, ResumenSemanaPrevista>;
+  /**
+   * Escaleras de las celdas del plan (`block_id -> peldaños`), leídas UNA vez
+   * en el Server Component (`lib/periodization/fetch-escaleras.ts`). Solo se
+   * reparten: quien las usa es el `AssignmentDetailSheet`, para situar el
+   * entreno abierto en su escalera. Opcional y aditivo.
+   */
+  escaleras?: EscalerasPorCelda;
 }
 
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
@@ -186,6 +194,7 @@ export function PeriodizationTimeline({
   horizonte,
   estadosPorMicrociclo = EMPTY_ESTADOS,
   previstosPorMicrociclo = EMPTY_PREVISTOS,
+  escaleras,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -604,6 +613,7 @@ export function PeriodizationTimeline({
         athleteLevels={athleteLevels}
         warmupOptions={warmupOptions}
         cooldownOptions={cooldownOptions}
+        escaleras={escaleras}
       />
 
       {/*
