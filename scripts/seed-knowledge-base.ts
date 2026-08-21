@@ -6,10 +6,12 @@
  * sport/methodology-specific documents.
  *
  * Usage:
- *   npx tsx scripts/seed-knowledge-base.ts
+ *   npx tsx scripts/seed-knowledge-base.ts             # siembra TODO (re-embebe la base entera)
+ *   npx tsx scripts/seed-knowledge-base.ts --only <t>  # solo los docs cuyo título contiene <t>
  *
  * To add a new document: add an entry to DOCS below.
- * To re-seed a specific document: run the script (idempotent).
+ * To re-seed a specific document: use --only (idempotent; evita re-embeber
+ * el resto de la base, que cuesta dinero sin motivo).
  */
 
 import * as dotenv from 'dotenv'
@@ -90,6 +92,18 @@ const DOCS: DocConfig[] = [
     description:
       'El eje NIVEL del catálogo (workout_blocks.level_id): el volumen sube al subir de nivel (corr +0,95), a diferencia del eje variación, donde se mantiene constante. Gramática de transiciones, palancas medidas y las excepciones de Z8 y ciclismo.',
     source: 'Metodología interna — Catálogo de Entrenos',
+  },
+  {
+    // Tercero de la familia de progresiones: los dos hermanos dicen CÓMO se
+    // mueve cada eje; éste dice QUÉ tipos de sesión tienen escalera y cuáles
+    // no, con la evidencia graduada (FUERTE/MODERADA/AUSENTE) y cada cifra
+    // citada. Respaldo completo en docs/investigacion/progresion-evidencia.md.
+    filePath: 'scripts/docs/progresion-que-progresa-y-que-no.md',
+    title: 'Qué Progresa y Qué No — Evidencia de Progresiones por Zona',
+    category: 'material_tecnico',
+    description:
+      'Qué tipos de sesión tienen escalera que subir y cuáles no, con evidencia graduada cruzada con la doctrina medida del coach: Z1/Z2 progresa solo por volumen (un peldaño por diseño), Z4 tiene máximo interior (recortar es legítimo), Z7-Z8 sin dosis-respuesta demostrada, el freno del 82% apoyado, el +10% por sesión como tasa suya (no garantía), y los seis huecos donde manda su criterio.',
+    source: 'Investigación 2026-08 + doctrina medida del coach',
   },
   // ── RETIRADO 2026-08-20: docs/PLANIFICACION-referencia-entrenador.md ──
   // NO volver a sembrarlo sin arreglar antes el documento. Se ingestaba como
@@ -257,11 +271,28 @@ async function main() {
     return
   }
 
+  // --only <título o fragmento>: siembra solo los docs cuyo título lo contiene
+  // (case-insensitive). Sin él se re-embebe la base ENTERA — que cuesta dinero.
+  const onlyIdx = process.argv.indexOf('--only')
+  const only = onlyIdx !== -1 ? process.argv[onlyIdx + 1] : null
+  if (onlyIdx !== -1 && !only) {
+    console.error('--only requiere un título (o fragmento de título) a continuación')
+    process.exit(1)
+  }
+  const docsToSeed = only
+    ? DOCS.filter(d => d.title.toLowerCase().includes(only.toLowerCase()))
+    : DOCS
+  if (only && docsToSeed.length === 0) {
+    console.error(`--only "${only}" no casa con ningún título. Títulos disponibles:`)
+    for (const d of DOCS) console.error(`  - ${d.title}`)
+    process.exit(1)
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = createClient(supabaseUrl, serviceKey) as any
 
-  console.log(`Seeding ${DOCS.length} document(s)...`)
-  for (const doc of DOCS) {
+  console.log(`Seeding ${docsToSeed.length} document(s)${only ? ` (--only "${only}")` : ''}...`)
+  for (const doc of docsToSeed) {
     console.log(`\n[${doc.title}]`)
     await seedDoc(supabase, doc)
   }
