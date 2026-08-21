@@ -63,6 +63,24 @@ export type PeticionDeCrecimiento =
   | { modo: "columna"; sentido: "arriba" | "abajo" }
   | { modo: "fila"; fila: number };
 
+/**
+ * LO QUE DE VERDAD SE MANDA AL SERVIDOR: lo que se pulsó en la rejilla, más la
+ * dosis que puede haber escrito él aquí dentro.
+ *
+ * ── Por qué es un tipo APARTE y no una variante más de `PeticionDeCrecimiento`
+ * Porque `PeticionDeCrecimiento` es el contrato con la REJILLA, y la rejilla no
+ * sabe —ni tiene por qué— que existe una caja de dosis: los botones que pinta
+ * son «otra columna arriba», «otra abajo» y «progresar esta fila». Meter la
+ * variante en el tipo compartido obliga a la rejilla a estrechar un caso que
+ * nunca va a construir. La dosis a mano NACE aquí y muere aquí.
+ *
+ * *«Y si yo luego entreno y le digo "oye, pues hazme una columna más", que la
+ * haga.»* (él, 2026-08-21)
+ */
+type PeticionQueSeManda =
+  | PeticionDeCrecimiento
+  | { modo: "columna_a_mano"; volumenes: number[] };
+
 interface Props {
   /** El peldaño del que nace la rejilla. Es la coordenada de la celda. */
   workoutId: number;
@@ -100,12 +118,31 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
   /** Las casillas marcadas para escribir. Se llena cuando llega la propuesta. */
   const [marcadas, setMarcadas] = React.useState<Set<string>>(new Set());
   const [escribiendo, setEscribiendo] = React.useState(false);
+  /**
+   * LAS DOSIS QUE HA ESCRITO ÉL, ya en números. `null` = no ha escrito ninguna
+   * y manda el sentido con el que se abrió el cartel.
+   */
+  const [aMano, setAMano] = React.useState<number[] | null>(null);
+
+  /**
+   * LA PETICIÓN QUE DE VERDAD SE MANDA. Si él ha escrito una dosis, esa manda
+   * sobre el sentido con el que se pulsó — es más concreta.
+   */
+  const peticionEfectiva: PeticionQueSeManda =
+    aMano !== null && aMano.length > 0 ? { modo: "columna_a_mano", volumenes: aMano } : peticion;
 
   /**
    * QUÉ CRECIMIENTO ES, en una cadena estable. `peticion` es un objeto nuevo en
-   * cada render del padre; lo que identifica esta petición son sus campos.
+   * cada render del padre; lo que identifica esta petición son sus campos. Las
+   * dosis escritas a mano entran en la identidad: cambiarlas es pedir OTRO
+   * crecimiento, y el plan tiene que volver a calcularse.
    */
-  const quePide = peticion.modo === "fila" ? `fila:${peticion.fila}` : `col:${peticion.sentido}`;
+  const quePide =
+    peticionEfectiva.modo === "fila"
+      ? `fila:${peticionEfectiva.fila}`
+      : peticionEfectiva.modo === "columna_a_mano"
+        ? `mano:${peticionEfectiva.volumenes.join(",")}`
+        : `col:${peticionEfectiva.sentido}`;
 
   React.useEffect(() => {
     let vivo = true;
@@ -113,7 +150,7 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
     // componente se monta de nuevo por cada petición (quien lo pinta le pone
     // una `key` con el crecimiento). Un `setState` síncrono dentro del efecto
     // dispara renders en cascada — es la misma cura que ya lleva el panel.
-    planDeCrecimiento({ workout_id: workoutId, ...peticion })
+    planDeCrecimiento({ workout_id: workoutId, ...peticionEfectiva })
       .then((res) => {
         if (!vivo) return;
         setPlan(res.ok ? { fase: "listo", plan: res.data } : { fase: "fallo", mensaje: res.error });
@@ -141,7 +178,7 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
     try {
       const res = await proponerCrecimiento({
         workout_id: workoutId,
-        ...peticion,
+        ...peticionEfectiva,
         solo: [...delPlan].map((k) => {
           const [fila, col] = k.split(":");
           return { fila: Number(fila), col: Number(col) };
@@ -175,7 +212,7 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
     try {
       const res = await escribirCrecimiento({
         workout_id: workoutId,
-        ...peticion,
+        ...peticionEfectiva,
         casillas: aEscribir.map((c) => ({ fila: c.fila, col: c.col, texto: c.texto })),
       });
       if (!res.ok) {
@@ -225,6 +262,22 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
 
         {plan.fase === "fallo" ? <Aviso mensaje={plan.mensaje} /> : null}
 
+        {/* LA CAJA DE DOSIS. Solo en el eje de volumen: en el modo fila no se
+            estrena dosis, y ofrecerla ahí sería un mando que no hace nada. */}
+        {peticion.modo !== "fila" && propuesta.fase !== "listo" ? (
+          <CajaDeDosis
+            unidad={plan.fase === "listo" ? plan.plan.unidad : "m"}
+            aMano={aMano}
+            onPedir={(volumenes) => {
+              setAMano(volumenes === null || volumenes.length === 0 ? null : volumenes);
+              // La propuesta anterior era de OTRA dosis: dejarla en pantalla
+              // sería enseñar casillas de una columna que ya no se está pidiendo.
+              setPropuesta({ fase: "sin_pedir" });
+              setMarcadas(new Set());
+            }}
+          />
+        ) : null}
+
         {plan.fase === "listo" && propuesta.fase !== "listo" ? (
           <ElPlan
             plan={plan.plan}
@@ -243,7 +296,7 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
         {propuesta.fase === "generando" ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            El generador está escribiendo el recupero de cada casilla…
+            El generador está componiendo cada casilla con tus piezas y tus salidas…
           </p>
         ) : null}
 
@@ -290,6 +343,93 @@ function Aviso({ mensaje }: { mensaje: string }) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* LA CAJA DE DOSIS — «hazme una columna más», y la dosis la pones tú          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * DONDE ÉL ESCRIBE LA DOSIS.
+ *
+ * Hasta hoy la dosis de una columna nueva la elegía siempre el motor y él solo
+ * podía pulsar una flecha arriba o abajo. El parámetro que lo permite
+ * (`dosisExtra`) existía desde el principio y admite cuatro dosis; **lo que no
+ * existía era la manera de escribirlo**.
+ *
+ * No valida nada por su cuenta: convierte el texto en números y los manda. Quién
+ * dice si una dosis vale es el servidor, contra la rejilla (`dosisAMano`), y
+ * contesta con el motivo. Validar aquí sería tener dos criterios para la misma
+ * regla, que es como el cartel y la escritura acaban discrepando sin que se vea.
+ */
+function CajaDeDosis({
+  unidad,
+  aMano,
+  onPedir,
+}: {
+  unidad: "m" | "s";
+  aMano: number[] | null;
+  onPedir: (volumenes: number[] | null) => void;
+}) {
+  const [texto, setTexto] = React.useState("");
+
+  const numeros = texto
+    .split(/[\s,;+]+/)
+    .map((t) => Number(t.replace(",", ".")))
+    .filter((n) => Number.isFinite(n) && n > 0);
+
+  return (
+    <div className="space-y-1.5 rounded-md border border-border/60 bg-muted/30 px-3 py-2.5">
+      <label htmlFor="dosis-a-mano" className="block text-xs font-medium text-foreground">
+        ¿Qué dosis quieres? {unidad === "m" ? "En metros" : "En segundos"}, o déjalo en blanco y la
+        pone el motor.
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id="dosis-a-mano"
+          type="text"
+          inputMode="numeric"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && numeros.length > 0) {
+              e.preventDefault();
+              onPedir(numeros);
+            }
+          }}
+          placeholder={unidad === "m" ? "1200" : "2400"}
+          className="h-8 w-40 rounded-md border border-input bg-background px-2 font-mono text-sm tabular-nums"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          disabled={numeros.length === 0}
+          onClick={() => onPedir(numeros)}
+        >
+          Pedir esta dosis
+        </Button>
+        {aMano !== null ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setTexto("");
+              onPedir(null);
+            }}
+          >
+            Volver a la del motor
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-xs leading-snug text-muted-foreground">
+        {aMano !== null
+          ? `Estás pidiendo ${aMano.map((v) => notacionDeVolumen(v, unidad)).join(" · ")}.`
+          : "Puedes escribir hasta cuatro, separadas por espacios."}
+      </p>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* 1. EL PLAN — antes de gastar un token                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -318,7 +458,8 @@ function ElPlan({
           <p className="leading-snug text-foreground">
             Se le van a pedir al generador{" "}
             <span className="font-medium tabular-nums">{n}</span>{" "}
-            {n === 1 ? "casilla" : "casillas"}. Él pone el recupero; la forma va dada y se verifica.
+            {n === 1 ? "casilla" : "casillas"}. La forma la compone él con tus piezas y tus salidas de
+            esta celda; el volumen y la fila se verifican y no se negocian.
           </p>
           {/* NO CABEN TODAS. Se dice con las dos cifras y elige él: la
               alternativa era ofrecer las tres y que el botón fallara después. */}

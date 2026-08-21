@@ -26,10 +26,18 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { modelFor } from "@/lib/ai/model-config";
+import { MODEL_KEY_FOR_TASK, modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { Database } from "@/lib/database.types";
+import {
+  anclasParaElPrompt,
+  leerForma,
+  veredictoDeFamilia,
+  type AnclasDeCelda,
+  type FormaLeida,
+  type VeredictoDeFamilia,
+} from "@/lib/library/anclas-de-celda";
 import {
   CONTINUITY_MATCH_RATIO,
   sameContinuity,
@@ -733,22 +741,42 @@ function continuidadPropuesta(req: CompositionCellRequest): number | null {
 /* ========================================================================== */
 
 /**
- * Firma de FORMA de un texto: `volumen|reps x pieza + …` en la zona.
+ * Firma de FORMA de un texto: `volumen|reps x pieza + …|bloques|recuperaciones`
+ * en la zona.
  *
  * Es la forma, **no el texto**, y a propósito. Dos casillas con la misma forma
  * y distinto recupero (`14x100 r=25"` y `14x100 r=15"`) son la avería que este
  * módulo lleva documentada desde su primera línea: mover el descanso para
- * fabricar una fila que no existe. Comparar textos crudos no la vería.
+ * fabricar una fila que no existe. Comparar textos crudos no la vería — y por
+ * eso **el TAMAÑO del descanso no entra en la firma, ni la salida**.
+ *
+ * ── LO QUE SÍ ENTRA, Y POR QUÉ SE AÑADIÓ (medido 2026-08-21) ────────────────
+ * La primera versión solo tenía `volumen|partes`, y `readComposition` APLANA el
+ * multiplicador del `repeat`: de `3x(6x50Z6 C/1’) R=200Z1` devuelve `18x50`,
+ * exactamente igual que de un `18x50Z6 C/1'` seguido. Con esa firma las dos son
+ * la misma casilla — y no lo son: la suya lleva 600 m de Z1 nadados en medio y
+ * la otra no para ni una vez. Cazado en vivo generando esta celda: el
+ * verificador rechazaba `18x50Z6 C/1'` por «repetir» el peldaño #3 del
+ * entrenador, que es un entreno distinto.
+ *
+ * Así que la firma lleva también **cuántos bloques encadena** y **cuántas
+ * recuperaciones nadadas tiene** — la ESTRUCTURA, que es forma. Lo que se sigue
+ * dejando fuera es cuánto dura cada descanso, que es el dial prohibido.
  *
  * `null` = no se pudo leer; esas casillas ya llevan su propia violación y se
  * quedan fuera de la comparación en vez de contarse como iguales entre sí.
  */
-function firmaDeForma(text: string, discipline: DisciplineCode, zone: string): string | null {
+export function firmaDeForma(text: string, discipline: DisciplineCode, zone: string): string | null {
   const parsed = parseWorkoutDescription(text, discipline);
   if (parsed.status !== "parsed" || !parsed.structure || !isValidStructure(parsed.structure)) return null;
   const comp = readComposition(parsed.structure as WorkoutStructure, zone);
   if (!comp) return null;
-  return `${comp.volume}|${comp.parts.map((p) => `${p.reps}x${p.piece}`).join("+")}`;
+  const forma = leerForma(text, discipline, zone);
+  const estructura =
+    forma === null
+      ? ""
+      : `|b${forma.bloques}|r${forma.recuperacionesEnDistancia.length + forma.recuperacionesEnTiempo.length}`;
+  return `${comp.volume}|${comp.parts.map((p) => `${p.reps}x${p.piece}`).join("+")}${estructura}`;
 }
 
 export interface CasillasGemelas {
@@ -839,6 +867,364 @@ export function verifyCompositionMatrix(
   }));
   marcarCasillasRepetidas(out, params.discipline_code, params.zone_code);
   return out;
+}
+
+/* ========================================================================== */
+/* LA FORMA SUELTA, ANCLADA EN SUS PELDAÑOS                                   */
+/* ========================================================================== */
+
+/**
+ * ── POR QUÉ EXISTE ESTE CAMINO ─────────────────────────────────────────────
+ * *«Hay que hacer un generador bueno que haga cosas claras que no se tengan que
+ * borrar… Los entrenos no son correctos, no siguen la estructura que tienen los
+ * otros peldaños. Si te fijas, todo son series de 25 en lo generado por IA.»*
+ * (él, 2026-08-21)
+ *
+ * Los dos caminos de arriba tienen la forma ATADA: `generateCellMatrix` se la
+ * da hecha («NO CAMBIES LA FORMA») y `generateCompositionRecoveries` la propone
+ * con dos partes como mucho. La forma se la pone `validShapes`, que enumera
+ * `repeticiones × trozo` — y por eso salen los `24x25`.
+ *
+ * Medido sobre sus peldaños de natación Z6 contra las 21.419 casillas de la
+ * rejilla (`scripts/eval/_calidad-casillas.md`):
+ *
+ * |                        | sus peldaños        | las casillas |
+ * |------------------------|---------------------|--------------|
+ * | bloques encadenados    | **1,38** de media   | siempre 1    |
+ * | piezas distintas       | **1,88** (68,8% >1) | 1,43, tope 2 |
+ * | salidas distintas      | **1,16**            | **0**        |
+ *
+ * Aquí la forma se SUELTA. Pero «libre» no es «inventado»: el ancla son SUS
+ * PELDAÑOS DE ESA MISMA CELDA (`lib/library/anclas-de-celda.ts`), no reglas
+ * escritas por nadie. Y hay un ancla dura, contada: **dentro de una celda la
+ * misma pieza lleva la misma salida el 81,3% de las veces**, con una cuota
+ * media del 96,1% para la dominante. Eso es una TABLA, no un juicio del modelo.
+ *
+ * Lo innegociable no se mueve ni un milímetro: el VOLUMEN sigue siendo la
+ * columna, el REPARTO sigue siendo la fila, y el piso de descanso y la ley dura
+ * siguen rechazando. Lo que cambia es que dentro de esas coordenadas el modelo
+ * puede componer como compone él.
+ */
+const LIBRE_SYSTEM = `Eres el entrenador. Escribes UNA CASILLA de una celda del catálogo: un entreno de la zona que se te diga, con un volumen exacto y un reparto exacto.
+
+# LO INNEGOCIABLE (se verifica sobre tu texto y si falla, la casilla se tira)
+- **El VOLUMEN en la zona**, exacto. Es lo que define la COLUMNA. Multiplica y comprueba: repeticiones × metros de cada parte, sumadas, tienen que dar el número que se te pide. Ni uno más ni uno menos.
+- **El REPARTO**, que define la FILA: en cuántos trozos EFECTIVOS queda repartido el volumen. Se calcula como la suma de los cuadrados de todas las repeticiones dividida entre el cuadrado del volumen. Con N repeticiones iguales sale 1/N (\`10x100\` sobre 1000 m → 0,100); con una sola pieza continua sale 1. Se te da con cada casilla y admite un ±15%. **Dos formas con el mismo volumen y el mismo trozo más largo pueden ser de filas distintas**: \`3x100 + 12x25\` reparte 600 m en 9,6 trozos (0,104) y \`6x100\` en 6 (0,167).
+- **La ZONA** que se te indica.
+- **El PISO DE DESCANSO** real de la zona, cuando se te dé. Por debajo la serie no se sostiene EN la zona: no es más dura, es inejecutable.
+- **Menos de 30 repeticiones** sumando todas las partes. Es un techo, no un objetivo: 9 repeticiones está perfecto y 30 no.
+- **El tramo continuo más largo** que se te indique.
+
+# LA FORMA ES TUYA — ésta es la diferencia con lo de antes
+Puedes y DEBES componer como compones tú:
+- **encadenar bloques** con su recuperación en medio: \`6x50Z6 C/1' R=150Z1 + 12x25Z6 C/30"\`;
+- **repetir un bloque entero**: \`3x(100Z6 C/1'45 + 2x50Z6 C/1' + 4x25Z6 C/30")R=200Z1\`;
+- **mezclar tamaños de pieza dentro de un bloque**, normalmente de más larga a más corta.
+
+Se te da una forma PROPUESTA por la aritmética. **Es una propuesta, no una orden**: si ves una composición mejor con el mismo volumen y el mismo reparto, escríbela. La variedad es el objetivo, no un efecto colateral. Si te apartas de la propuesta, dilo en el rationale.
+
+Lo que NO vale es salirse de la familia: cambiar el carácter del entreno, meter distancias que él no escribe en esta celda, o deshacer la progresión (las filas van hacia el esfuerzo más continuo, las columnas suben el volumen).
+
+# NINGUNA CASILLA SE REPITE
+Dos casillas con la misma forma y el mismo volumen son la MISMA casilla, y entonces la celda tiene menos peldaños de los que dice. Tampoco puede salir igual que un peldaño que él ya tiene escrito: ésos se te listan. Si dos casillas te salen iguales, la de la fila más continua lleva la pieza más larga.
+
+# NOTACIÓN (exacta)
+- Cada serie: \`6x50Z6 C/1'\` — repeticiones, "x", metros, zona PEGADA, y el descanso.
+- Prefijo \`Nx\` SIEMPRE, también con una repetición: \`1x100Z6\`, nunca \`100Z6\` suelto al principio del texto.
+- \`'\` son minutos y \`"\` segundos. \`C/1'45\` es una SALIDA (el ciclo: nado + descanso), \`r=15"\` es un recupero, \`R=200Z1\` es una recuperación nadada entre bloques.
+- Bloques encadenados: se separan con \` + \`. Un bloque repetido: \`3x( … )R=200Z1\`.
+- Zona pegada a la distancia: \`10x100Z3\`, no \`10x100 Z3\`.
+
+Devuelve UNA entrada por casilla pedida, con su fila y su columna tal como se te dan, más un rationale en español de 2-3 frases sobre qué criterio has seguido.`;
+
+const LibreOutputSchema = z.object({
+  celdas: z.array(
+    z.object({
+      fila: z.number().int().min(1),
+      columna: z.number().int().min(1),
+      texto: z.string().min(1).max(400),
+    }),
+  ),
+  rationale: z.string().max(800),
+});
+
+/** Una casilla que se le pide al modelo con la forma SUELTA. */
+export interface CasillaLibreRequest {
+  row: number;
+  col: number;
+  /** Volumen exacto de su COLUMNA, en la unidad de la celda. Innegociable. */
+  volume: number;
+  /** Reparto ETIQUETA de su FILA. Innegociable con ±15%. */
+  targetContinuity: number;
+  /**
+   * La forma que propone la aritmética. **Propuesta, no orden**: viaja para que
+   * el modelo tenga un punto de partida y para que las DESVIACIONES se puedan
+   * nombrar («ha cambiado 24x25 por 3x100+12x25»). Nunca se exige.
+   */
+  parts: Array<{ reps: number; piece: number }>;
+}
+
+export interface CasillaLibreResult extends CasillaLibreRequest {
+  text: string;
+  /** Lo innegociable que ha fallado. Con una sola de éstas, la casilla no se escribe. */
+  violaciones: string[];
+  /** La forma difiere de la propuesta. NO rechaza: es la variedad que él pide. */
+  desviaciones: string[];
+  /** Información sobre un PARÁMETRO (hoy, el piso de descanso desmentido). */
+  avisos: string[];
+  /** En qué se aparta de lo que él escribe en esta celda. Se marca, no se veta. */
+  familia: VeredictoDeFamilia | null;
+  forma: FormaLeida | null;
+  continuidadMedida: number | null;
+}
+
+export interface GeneracionLibre {
+  cells: CasillaLibreResult[];
+  rationale: string;
+  faltantes: number;
+  /** Tokens y coste de la llamada, para poder decir el precio de verdad. */
+  uso: { entrada: number; salida: number; modelo: string };
+}
+
+/**
+ * LAS CASILLAS QUE REPITEN UN PELDAÑO QUE ÉL YA TIENE.
+ *
+ * `casillasRepetidas` compara lo generado consigo mismo y ahí se queda: una
+ * casilla nueva idéntica a un peldaño suyo pasaba limpia y se escribía como
+ * peldaño 11 de la misma celda. Es un duplicado igual que los otros, solo que
+ * contra el catálogo en vez de contra la tanda.
+ *
+ * Pura y separada a propósito: en el camino de escritura es una VIOLACIÓN
+ * (escribir dos veces lo mismo alarga la espina sin añadir peldaño), pero en un
+ * arnés de medición es justo lo contrario —el modelo ha clavado uno suyo—, y
+ * quien decide qué significa es quien llama.
+ */
+export function casillasQueRepitenLasSuyas(
+  cells: ReadonlyArray<{ row: number; col: number; text: string }>,
+  suyas: readonly string[],
+  discipline: DisciplineCode,
+  zone: string,
+): Array<{ row: number; col: number; firma: string; suyo: string }> {
+  const deElla = new Map<string, string>();
+  for (const texto of suyas) {
+    const firma = firmaDeForma(texto, discipline, zone);
+    if (firma !== null && !deElla.has(firma)) deElla.set(firma, texto.trim());
+  }
+  const out: Array<{ row: number; col: number; firma: string; suyo: string }> = [];
+  for (const c of cells) {
+    const firma = firmaDeForma(c.text, discipline, zone);
+    if (firma === null) continue;
+    const suyo = deElla.get(firma);
+    if (suyo !== undefined) out.push({ row: c.row, col: c.col, firma, suyo });
+  }
+  return out;
+}
+
+export interface ParametrosLibres {
+  discipline_code: DisciplineCode;
+  zone_code: string;
+  objective_code: string;
+  level_n: number;
+  /** Las anclas de la celda, sacadas de SUS peldaños. Ver `anclasDeCelda`. */
+  anclas: AnclasDeCelda;
+  cells: CasillaLibreRequest[];
+  /**
+   * Ritmo de la zona (s/100 m). Sin él, las SALIDAS quedan con el piso SIN
+   * comprobar y se dice en un aviso — nunca se aprueban por defecto.
+   */
+  ritmoZonaSegPor100?: number | null;
+  /** Tramo continuo más largo de la celda, si se conoce. */
+  maxPiece?: number | null;
+  /**
+   * CUÁNTOS BLOQUES QUIERE ÉL EN ESTA CELDA. Decisión suya, por celda
+   * (2026-08-21: *«cuántos bloques lleva una casilla lo elige él»*). `null` o
+   * ausente = no lo ha fijado, y entonces el modelo compone guiado por la media
+   * CONTADA de sus peldaños, que viaja en las anclas. Nunca se inventa un
+   * número por defecto.
+   */
+  bloquesPorCasilla?: number | null;
+  methodologyCode?: string;
+}
+
+function promptLibre(p: ParametrosLibres): string {
+  const u = p.anclas.unidad;
+  const unidad = u === "m" ? "m" : "s";
+  const listado = p.cells
+    .map(
+      (c) =>
+        `- fila ${c.row}, columna ${c.col}: **volumen ${c.volume} ${unidad} exactos**, ` +
+        `reparto ${c.targetContinuity.toFixed(4)} (±15%). ` +
+        `Forma propuesta por la aritmética (puedes cambiarla): ${c.parts.map((x) => `${x.reps}x${x.piece}`).join(" + ")}`,
+    )
+    .join("\n");
+
+  const anclas = anclasParaElPrompt(p.anclas, p.zone_code);
+
+  let prompt = `## La celda
+- Disciplina: ${p.discipline_code} · Zona: ${p.zone_code} · Objetivo: ${p.objective_code} · Nivel: N${p.level_n}
+${lineaDelPiso(p.discipline_code, p.zone_code, p.anclas.formas.map((f) => f.texto))}`;
+
+  if (typeof p.maxPiece === "number" && p.maxPiece > 0) {
+    prompt += `- Tramo continuo más largo de esta celda: ${p.maxPiece} ${unidad}. Ni una pieza por encima.\n`;
+  }
+  if (typeof p.bloquesPorCasilla === "number" && p.bloquesPorCasilla > 0) {
+    prompt +=
+      `- **Bloques por casilla: ${p.bloquesPorCasilla}.** Lo ha fijado él para esta celda; no es una sugerencia.\n`;
+  }
+
+  if (anclas.length > 0) {
+    prompt += `\n${anclas}\n`;
+  } else {
+    // Sin anclas no se finge que las hay. Decirle al modelo «escribe como él»
+    // sin enseñarle nada suyo es pedirle que se lo invente y llamarlo suyo.
+    prompt += `\n## Sin peldaños suyos legibles en esta celda
+No hay ni un peldaño suyo que se pueda leer aquí, así que **no hay tabla de salidas ni vocabulario de piezas de esta celda**. Escribe la forma más sobria que cumpla el volumen y el reparto, y dilo en el rationale: esta casilla no está anclada en nada suyo.\n`;
+  }
+
+  if (p.anclas.formas.length > 0) {
+    prompt += `\n## Peldaños que él YA tiene en esta celda — ninguna casilla puede salir igual\n${p.anclas.formas
+      .map((f) => `- \`${f.texto}\``)
+      .join("\n")}\n`;
+  }
+
+  prompt += `\n## Las casillas que hay que escribir\n${listado}\n\n## Tarea
+Escribe cada casilla entera, con su descanso dentro. Devuelve fila y columna tal como se te dan. Antes de responder, **multiplica y comprueba el volumen de cada una**.`;
+  return prompt;
+}
+
+/**
+ * Verifica una casilla de forma SUELTA.
+ *
+ * Reutiliza `verifyCompositionText` a propósito y no una comprobación paralela:
+ * lo innegociable es lo mismo aquí que en el camino de composiciones —volumen,
+ * fila, piso, ley dura, notación— y tener dos versiones de esa lista es como
+ * acaban divergiendo. Lo único que se añade encima es el veredicto de FAMILIA,
+ * que no rechaza.
+ */
+export function verificarCasillaLibre(
+  text: string,
+  req: CasillaLibreRequest,
+  params: Pick<ParametrosLibres, "discipline_code" | "zone_code" | "anclas" | "ritmoZonaSegPor100">,
+): Omit<CasillaLibreResult, keyof CasillaLibreRequest | "text"> {
+  const base = verifyCompositionText(text, req, {
+    discipline_code: params.discipline_code,
+    zone_code: params.zone_code,
+    semilla: params.anclas.formas[0]?.texto,
+    ritmoZonaSegPor100: params.ritmoZonaSegPor100,
+  });
+  const forma = leerForma(text, params.discipline_code, params.zone_code, params.ritmoZonaSegPor100);
+  return {
+    violaciones: base.violaciones,
+    desviaciones: base.desviaciones,
+    avisos: base.avisos,
+    continuidadMedida: base.continuidadMedida,
+    forma,
+    familia: forma ? veredictoDeFamilia(forma, params.anclas) : null,
+  };
+}
+
+/**
+ * Verifica la tanda ENTERA: cada casilla contra su fila y su columna, las
+ * casillas entre sí, y todas contra los peldaños que él ya tiene.
+ *
+ * Pura: se puede correr sobre textos ya escritos, sin modelo y sin base. Es lo
+ * que permite medir una tanda dos veces con dos modelos distintos y comparar
+ * sin volver a pagar.
+ */
+export function verificarTandaLibre(
+  escritas: ReadonlyArray<CasillaLibreRequest & { text: string }>,
+  params: ParametrosLibres,
+): CasillaLibreResult[] {
+  const out: CasillaLibreResult[] = escritas.map((c) => ({
+    ...c,
+    ...verificarCasillaLibre(c.text, c, params),
+  }));
+  const paraMarcar = out.map((c) => ({
+    row: c.row,
+    col: c.col,
+    text: c.text,
+    violaciones: c.violaciones,
+  }));
+  marcarCasillasRepetidas(paraMarcar, params.discipline_code, params.zone_code);
+  // Y contra las suyas: una casilla nueva idéntica a un peldaño que ya tiene no
+  // añade un peldaño, solo alarga la espina.
+  for (const rep of casillasQueRepitenLasSuyas(
+    paraMarcar,
+    params.anclas.formas.map((f) => f.texto),
+    params.discipline_code,
+    params.zone_code,
+  )) {
+    const destino = out.find((c) => c.row === rep.row && c.col === rep.col);
+    destino?.violaciones.push(`repite un peldaño que ya tienes: «${rep.suyo}»`);
+  }
+  return out;
+}
+
+/**
+ * PIDE LAS CASILLAS CON LA FORMA SUELTA.
+ *
+ * `opts.modelId` salta el registro central de modelo (`modelFor`). Ojo con eso:
+ * `computeCost` devuelve 0 si el modelo no está en la tabla de precios, así que
+ * un modelo fuera de tabla registraría el gasto a CERO sin avisar. Ya ha pasado
+ * dos veces en esta casa. Por eso `uso` devuelve el modelo con el que se llamó:
+ * quien mida el coste puede comprobar que es uno de los tarifados.
+ */
+export async function generateCellMatrixLibre(
+  supabase: Db,
+  params: ParametrosLibres,
+  opts: {
+    timeoutMs?: number;
+    modelId?: string;
+    usageUserId?: string | null;
+    usageMetadata?: Record<string, unknown> | null;
+  } = {},
+): Promise<GeneracionLibre> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 300_000);
+  const modelo = opts.modelId ? `openai/${opts.modelId}` : MODEL_KEY_FOR_TASK.workout_ladder;
+  try {
+    const { object, usage } = await generateObject({
+      model: opts.modelId ? openai(opts.modelId) : modelFor("workout_ladder"),
+      schema: LibreOutputSchema,
+      system: LIBRE_SYSTEM,
+      prompt: promptLibre(params),
+      abortSignal: controller.signal,
+    });
+
+    await recordAiUsage({
+      task: "workout_ladder",
+      usage,
+      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      supabase,
+      userId: opts.usageUserId ?? undefined,
+      metadata: opts.usageMetadata ?? undefined,
+    });
+
+    const porClave = new Map(object.celdas.map((c) => [`${c.fila}:${c.columna}`, c.texto.trim()]));
+    const escritas: Array<CasillaLibreRequest & { text: string }> = [];
+    let faltantes = 0;
+    for (const req of params.cells) {
+      const text = porClave.get(`${req.row}:${req.col}`);
+      if (!text) {
+        faltantes++;
+        continue;
+      }
+      escritas.push({ ...req, text });
+    }
+
+    return {
+      cells: verificarTandaLibre(escritas, params),
+      rationale: object.rationale,
+      faltantes,
+      uso: {
+        entrada: usage.inputTokens ?? 0,
+        salida: usage.outputTokens ?? 0,
+        modelo,
+      },
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function generateCellMatrix(

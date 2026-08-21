@@ -21,38 +21,45 @@
  *   3. `escribirCrecimiento` — escribe los textos que él acaba de ver, después
  *      de volver a verificarlos aquí: el cliente propone, nunca decide.
  *
- * ── QUÉ MOTOR, Y POR QUÉ NO UNO NUEVO ──────────────────────────────────────
- * `lib/ai/cell-matrix-generator.ts`, que estaba escrito, medido y con test
- * desde el 2026-08-14 **sin un solo llamante fuera de `scripts/eval/`**. Es
- * exactamente el caso de «motor construido y sin enchufar» que este proyecto
- * repite, y este fichero es el enchufe:
- *   · `generateCellMatrix` escribe el RECUPERO de las casillas uniformes (la
- *     forma va dada y él no puede cambiarla);
- *   · `generateCompositionRecoveries` hace lo propio con las de dos tamaños;
- *   · `verifyCell` / `verifyCompositionMatrix` comprueban cada casilla contra
- *     su columna (volumen), su fila (continuidad), el piso de descanso de la
- *     zona y la notación — y `marcarCasillasRepetidas`, que dos casillas no
- *     salgan iguales.
+ * ── QUÉ MOTOR, Y POR QUÉ SE LE SOLTÓ LA FORMA (2026-08-21) ─────────────────
+ * `lib/ai/cell-matrix-generator.ts`. Hasta hoy este fichero llamaba a sus DOS
+ * caminos viejos y los dos tenían la forma ATADA: `generateCellMatrix` se la
+ * daba hecha («NO CAMBIES LA FORMA») y `generateCompositionRecoveries` solo
+ * sabía de dos partes. La forma la ponía `validShapes` enumerando
+ * `repeticiones × trozo`, y de ahí salían los `24x25` que él señaló:
+ *
+ *   *«Los entrenos no son correctos… no siguen la estructura que tienen los
+ *   otros peldaños. Si te fijas, todo son series de 25 en lo generado por IA.»*
+ *
+ * Ahora hay UNA sola llamada, `generateCellMatrixLibre`, con la forma suelta y
+ * ANCLADA en sus propios peldaños de esa celda (`lib/library/anclas-de-celda.ts`):
+ * su vocabulario de piezas, su tabla pieza→salida y sus formas de ejemplo. Lo
+ * innegociable no se ha movido: el VOLUMEN sigue siendo la columna, el REPARTO
+ * la fila, y el piso de descanso, la ley dura y los duplicados siguen
+ * rechazando — `verificarCasillaLibre` y `casillasQueRepitenLasSuyas`.
  * Lo que no pase la verificación NO se escribe, y se dice cuál y por qué.
  */
 
 import { z } from "zod";
 
 import {
-  generateCellMatrix,
-  generateCompositionRecoveries,
+  casillasQueRepitenLasSuyas,
+  generateCellMatrixLibre,
   marcarCasillasRepetidas,
-  verifyCell,
-  verifyCompositionText,
-  type CompositionCellRequest,
+  verificarCasillaLibre,
+  type CasillaLibreRequest,
+  type CasillaLibreResult,
 } from "@/lib/ai/cell-matrix-generator";
+import { anclasDeCelda } from "@/lib/library/anclas-de-celda";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   PROCEDENCIA_TOPE_ESPINA,
   TOPE_ESPINA,
+  MAX_DOSIS_A_MANO,
   casillasDeColumna,
   casillasDeFila,
+  dosisAMano,
   dosisDeColumnaNueva,
   plazasLibres,
   type CasillaParaEscribir,
@@ -60,14 +67,7 @@ import {
 } from "@/lib/library/crecer-rejilla";
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
 import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";
-import {
-  esCompuesta,
-  notacionDeVolumen,
-  type CellMatrixSkeleton,
-  type DosisVecina,
-  type MatrixCell,
-  type MatrixRow,
-} from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen, type MatrixCell } from "@/lib/workouts/cell-matrix";
 import { proponerMatrizCelda, type CoordenadaDeCelda } from "@/app/(app)/library/cell-matrix-actions";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -81,6 +81,26 @@ const modoSchema = z.discriminatedUnion("modo", [
     modo: z.literal("columna"),
     /** Hacia dónde crece el eje. */
     sentido: z.enum(["arriba", "abajo"]),
+  }),
+  z.object({
+    /**
+     * LA DOSIS LA ESCRIBE ÉL.
+     *
+     * *«Y si yo luego entreno y le digo "oye, pues hazme una columna más", que
+     * la haga.»* (él, 2026-08-21)
+     *
+     * Hasta hoy la dosis de una columna nueva la elegía siempre el motor
+     * (`dosisDeColumnaNueva` → `dosisVecina`, con el escalón del nivel) y él
+     * solo podía pulsar una flecha arriba o abajo. `dosisExtra` —el parámetro
+     * que lo permite— existe en `construirMatrizCelda` desde el principio y
+     * admite cuatro, pero **la pantalla nunca lo rellenaba**. Faltaba la caja
+     * de texto, no el motor.
+     */
+    modo: z.literal("columna_a_mano"),
+    volumenes: z
+      .array(z.number().finite().positive())
+      .min(1, "Escribe al menos una dosis")
+      .max(MAX_DOSIS_A_MANO),
   }),
   z.object({
     modo: z.literal("fila"),
@@ -235,9 +255,11 @@ type Peticion = z.output<typeof modoSchema>;
  * petición sin que nadie lo decida.
  */
 function soloElModo(datos: z.output<typeof proponerSchema>): Peticion {
-  return datos.modo === "fila"
-    ? { modo: "fila", fila: datos.fila }
-    : { modo: "columna", sentido: datos.sentido };
+  if (datos.modo === "fila") return { modo: "fila", fila: datos.fila };
+  if (datos.modo === "columna_a_mano") {
+    return { modo: "columna_a_mano", volumenes: datos.volumenes };
+  }
+  return { modo: "columna", sentido: datos.sentido };
 }
 
 interface Contexto {
@@ -247,8 +269,12 @@ interface Contexto {
   casillas: CasillaParaEscribir[];
   fuera: CasillaQueNoEntra[];
   titulo: string;
-  /** Solo en el modo columna: la dosis que se ha metido en el eje. */
-  dosis: DosisVecina | null;
+  /**
+   * Lo que hay que decir de las dosis nuevas: el escalón que no salió como lo
+   * pedía el nivel, o la dosis que él escribió y no se puede usar. Vacío en el
+   * modo fila, que no estrena dosis.
+   */
+  avisosDeLaDosis: string[];
 }
 
 /**
@@ -308,40 +334,86 @@ async function resolverCrecimiento(
         casillas,
         fuera,
         titulo: `Progresar la fila ${peticion.fila} a lo largo del eje de volumen`,
-        dosis: null,
+        avisosDeLaDosis: [],
       },
     };
   }
 
   // ── COLUMNA ───────────────────────────────────────────────────────────────
-  // La dosis se vuelve a derivar AQUÍ con `dosisDeColumnaNueva`, aunque el
-  // cliente ya la calculó para pintar el botón: el cliente propone, el servidor
-  // decide. Si el techo del nivel cambió entre medias, aquí se entera.
-  const dosis = dosisDeColumnaNueva(primera.data.matriz, peticion.sentido);
-  if (!dosis.cabe) {
-    return { ok: false, error: `No cabe otra columna: ${dosis.motivo}.` };
+  // Dos maneras de llegar a la dosis nueva y UN solo camino después: o la elige
+  // el motor por el sentido en que se pulsó, o la escribe él. Lo que va detrás
+  // —rehacer la rejilla con la dosis dentro y recoger sus casillas— es idéntico,
+  // y tenerlo escrito dos veces es como acaban divergiendo el botón y la caja.
+  const unidad = primera.data.matriz.semilla.unidad;
+  const avisosDeLaDosis: string[] = [];
+  let volumenes: number[];
+  let titulo: string;
+
+  if (peticion.modo === "columna_a_mano") {
+    // LO QUE ÉL ESCRIBE SE VALIDA CONTRA LA REJILLA, no se cree. Es la misma
+    // regla que impide que una pantalla pida escribir donde la rejilla no
+    // propone: el cliente propone, el servidor decide.
+    const { aceptadas, rechazadas } = dosisAMano(primera.data.matriz, peticion.volumenes);
+    for (const r of rechazadas) {
+      avisosDeLaDosis.push(`${notacionDeVolumen(r.volumen, unidad)}: ${r.motivo}`);
+    }
+    if (aceptadas.length === 0) {
+      return {
+        ok: false,
+        error:
+          rechazadas.length > 0
+            ? `No se puede pedir esa dosis. ${notacionDeVolumen(rechazadas[0]!.volumen, unidad)}: ${rechazadas[0]!.motivo}.`
+            : "No has escrito ninguna dosis.",
+      };
+    }
+    volumenes = aceptadas;
+    titulo =
+      aceptadas.length === 1
+        ? `La dosis que has pedido: ${notacionDeVolumen(aceptadas[0]!, unidad)}`
+        : `Las ${aceptadas.length} dosis que has pedido: ${aceptadas.map((v) => notacionDeVolumen(v, unidad)).join(" · ")}`;
+  } else {
+    // La dosis se vuelve a derivar AQUÍ con `dosisDeColumnaNueva`, aunque el
+    // cliente ya la calculó para pintar el botón: el cliente propone, el
+    // servidor decide. Si el techo del nivel cambió entre medias, aquí se
+    // entera.
+    const dosis = dosisDeColumnaNueva(primera.data.matriz, peticion.sentido);
+    if (!dosis.cabe) {
+      return { ok: false, error: `No cabe otra columna: ${dosis.motivo}.` };
+    }
+    volumenes = [dosis.volume];
+    avisosDeLaDosis.push(...dosis.avisos);
+    titulo =
+      `Otra dosis ${peticion.sentido === "arriba" ? "por encima" : "por debajo"}: ` +
+      notacionDeVolumen(dosis.volume, unidad);
   }
 
-  const segunda = await proponerMatrizCelda({ workout_id, dosis_extra: [dosis.volume] });
+  const segunda = await proponerMatrizCelda({ workout_id, dosis_extra: volumenes });
   if (!segunda.ok) return { ok: false, error: segunda.error };
   if (!segunda.data.matriz.medible) {
     return { ok: false, error: segunda.data.matriz.motivo };
   }
   const matriz = segunda.data.matriz;
-  const col = matriz.esqueleto.volumes.findIndex((v) => v === dosis.volume) + 1;
-  if (col === 0) {
-    // La dosis se pidió y la rejilla no la tiene: eso NO se sirve como «no hay
-    // casillas». Es un desacuerdo entre dos partes de la misma tubería y hay
-    // que verlo.
-    return {
-      ok: false,
-      error:
-        `La dosis de ${notacionDeVolumen(dosis.volume, matriz.semilla.unidad)} no ha entrado en la rejilla: ` +
-        `queda a menos de la tolerancia de una columna que ya existe.`,
-    };
+
+  const casillas: CasillaParaEscribir[] = [];
+  const fuera: CasillaQueNoEntra[] = [];
+  for (const volumen of volumenes) {
+    const col = matriz.esqueleto.volumes.findIndex((v) => v === volumen) + 1;
+    if (col === 0) {
+      // La dosis se pidió y la rejilla no la tiene: eso NO se sirve como «no hay
+      // casillas». Es un desacuerdo entre dos partes de la misma tubería y hay
+      // que verlo.
+      return {
+        ok: false,
+        error:
+          `La dosis de ${notacionDeVolumen(volumen, matriz.semilla.unidad)} no ha entrado en la rejilla: ` +
+          `queda a menos de la tolerancia de una columna que ya existe.`,
+      };
+    }
+    const trozo = casillasDeColumna(matriz, zona, col);
+    casillas.push(...trozo.casillas);
+    fuera.push(...trozo.fuera);
   }
 
-  const { casillas, fuera } = casillasDeColumna(matriz, zona, col);
   return {
     ok: true,
     data: {
@@ -350,22 +422,23 @@ async function resolverCrecimiento(
       peldanosActuales: segunda.data.peldanos,
       casillas,
       fuera,
-      titulo:
-        `Otra dosis ${peticion.sentido === "arriba" ? "por encima" : "por debajo"}: ` +
-        notacionDeVolumen(dosis.volume, matriz.semilla.unidad),
-      dosis,
+      titulo,
+      avisosDeLaDosis,
     },
   };
 }
 
 /**
- * LAS PARTES de una casilla, en el vocabulario del motor de composiciones.
+ * LAS PARTES que PROPONE la aritmética para una casilla.
  *
- * Una sola función para pedir y para verificar: si el `parts` con el que se
- * pide difiere del `parts` con el que se comprueba, la comprobación deja de
- * hablar de lo que se pidió — y eso no se ve en ninguna pantalla.
+ * Viajan al modelo como propuesta —no como orden, que es justo lo que se ha
+ * soltado— y vuelven a usarse al verificar para poder nombrar la desviación
+ * («ha cambiado 24x25 por 3x100+12x25»). Una sola función para pedir y para
+ * comprobar: si el `parts` con el que se pide difiere del `parts` con el que se
+ * comprueba, la comprobación deja de hablar de lo que se pidió — y eso no se ve
+ * en ninguna pantalla.
  */
-function partesDeLaForma(forma: MatrixCell): CompositionCellRequest["parts"] {
+function partesDeLaForma(forma: MatrixCell): CasillaLibreRequest["parts"] {
   const primera = { reps: forma.reps, piece: forma.piece };
   return forma.segunda
     ? [primera, { reps: forma.segunda.reps, piece: forma.segunda.piece }]
@@ -392,7 +465,7 @@ function partesDeLaForma(forma: MatrixCell): CompositionCellRequest["parts"] {
  * misma petición es como una comprobación acaba hablando de algo distinto de lo
  * que se pidió, sin que se vea en ninguna pantalla.
  */
-function peticionDeCompuesta(c: CasillaParaEscribir): CompositionCellRequest {
+function peticionLibre(c: CasillaParaEscribir): CasillaLibreRequest {
   return {
     row: c.fila,
     col: c.col,
@@ -403,39 +476,31 @@ function peticionDeCompuesta(c: CasillaParaEscribir): CompositionCellRequest {
 }
 
 /**
- * El ESQUELETO recortado que se le pasa al motor: solo las casillas de este
- * crecimiento.
+ * EN QUÉ SE APARTA DE LO QUE ÉL ESCRIBE, en frases para el cartel.
  *
- * `generateCellMatrix` recorre `skeleton.rows[i].cells[j]` y se salta los
- * nulos, así que un esqueleto con las filas y las columnas justas es una
- * petición mínima y no una matriz entera. Las coordenadas que devuelve son las
- * de ESTE esqueleto (1..filas, 1..columnas), y `mapa` las traduce a las de la
- * rejilla de verdad.
+ * No rechaza nada — doctrina suya: *«pueden ser diferentes a lo que el
+ * entrenador prescribe siempre… no hay que ser tan estrictos»*. Pero tampoco se
+ * calla: si una casilla usa una pieza que él no escribe en esa celda (el
+ * `12x75` que pegó) o le cambia la salida a los 50, eso se ve antes de decidir,
+ * no después de escribirlo.
  */
-function esqueletoRecortado(casillas: readonly CasillaParaEscribir[]): {
-  skeleton: CellMatrixSkeleton;
-  mapa: Map<string, CasillaParaEscribir>;
-} {
-  const volumes = [...new Set(casillas.map((c) => c.volumen))].sort((a, b) => a - b);
-  const filas = [...new Set(casillas.map((c) => c.fila))].sort((a, b) => a - b);
-  const mapa = new Map<string, CasillaParaEscribir>();
-
-  const rows: MatrixRow[] = filas.map((f, i) => {
-    const deLaFila = casillas.filter((c) => c.fila === f);
-    const cells: Array<MatrixCell | null> = volumes.map((v, j) => {
-      const casilla = deLaFila.find((c) => c.volumen === v);
-      if (!casilla) return null;
-      mapa.set(`${i + 1}:${j + 1}`, casilla);
-      return casilla.forma;
-    });
-    return {
-      targetContinuity: deLaFila[0]!.rasgos.continuidad,
-      rasgos: deLaFila[0]!.rasgos,
-      cells,
-    };
-  });
-
-  return { skeleton: { volumes, rows, avisos: [] }, mapa };
+function frasesDeFamilia(celda: CasillaLibreResult): string[] {
+  const f = celda.familia;
+  if (!f) return [];
+  const out: string[] = [];
+  if (f.piezasFuera.length > 0) {
+    out.push(
+      `usa ${f.piezasFuera.join(" y ")} y en esta celda tú no escribes esa pieza — es variación, no error`,
+    );
+  }
+  for (const s of f.salidasFuera) {
+    out.push(
+      `sale de ${s.escrita}" en las piezas de ${s.pieza} y tú escribes ${s.suya}" ` +
+        `(${Math.round(s.cuota * 100)}% de las veces en esta celda)`,
+    );
+  }
+  out.push(...f.descansoFueraDeSitio);
+  return out;
 }
 
 /* ========================================================================== */
@@ -466,7 +531,7 @@ export async function planDeCrecimiento(
 
   const ctx = await resolverCrecimiento(workout_id, peticion);
   if (!ctx.ok) return ctx;
-  const { coordenada, matriz, casillas, fuera, peldanosActuales, titulo, dosis } = ctx.data;
+  const { coordenada, matriz, casillas, fuera, peldanosActuales, titulo, avisosDeLaDosis } = ctx.data;
 
   // El tope de la espina ya lo ha filtrado `resolverCrecimiento`: aquí solo se
   // dice cuántos sitios quedan, que es lo que el cartel tiene que enseñar.
@@ -488,7 +553,7 @@ export async function planDeCrecimiento(
       peldanosActuales,
       plazasLibres: libres,
       procedenciaDelTope: PROCEDENCIA_TOPE_ESPINA,
-      avisosDeLaDosis: dosis?.avisos ?? [],
+      avisosDeLaDosis,
     },
   };
 }
@@ -551,89 +616,62 @@ export async function proponerCrecimiento(
   }
 
   const supabase = await createClient();
-  // Sus textos de ESTA celda: el motor imita su criterio de recupero con ellos,
-  // y el piso de descanso los usa para saber a quién señalar cuando el piso se
-  // incumple (`pisoDesmentidoPorElEntrenador`).
-  const referencias = matriz.peldanosUbicados
-    .map((p) => p.texto.trim())
-    .filter((t) => t.length > 0)
-    .slice(0, 12);
-
-  const uniformes = casillas.filter((c) => !esCompuesta(c.forma));
-  const compuestas = casillas.filter((c) => esCompuesta(c.forma));
   const propuestas: CasillaPropuesta[] = [];
   const rationales: string[] = [];
   let faltantes = 0;
 
-  try {
-    if (uniformes.length > 0) {
-      const { skeleton, mapa } = esqueletoRecortado(uniformes);
-      const salida = await generateCellMatrix(
-        supabase,
-        {
-          discipline_code: coordenada.disciplina,
-          zone_code: coordenada.zona,
-          objective_code: coordenada.objetivo,
-          level_n: coordenada.nivel,
-          skeleton,
-          referencias,
-        },
-        { usageUserId: user.id, usageMetadata: { origen: "crecer_rejilla", block: coordenada.blockId } },
-      );
-      faltantes += salida.faltantes.length;
-      if (salida.rationale) rationales.push(salida.rationale);
-      for (const celda of salida.cells) {
-        const destino = mapa.get(`${celda.row}:${celda.col}`);
-        if (!destino) continue;
-        propuestas.push({
-          fila: destino.fila,
-          col: destino.col,
-          volumen: destino.volumen,
-          forma: destino.notacion,
-          texto: celda.text,
-          violaciones: celda.violaciones,
-          avisos: celda.avisos,
-        });
-      }
-    }
+  // ── LAS ANCLAS DE LA CELDA ────────────────────────────────────────────────
+  // Sacadas de SUS peldaños y de nada más: el vocabulario de piezas, la tabla
+  // pieza→salida (81,3% de sus celdas usan una sola salida por pieza, con una
+  // cuota media del 96,1%), los `R=` que escribe entre bloques y sus propias
+  // formas como ejemplo. Es lo que sustituye a la forma atada: el modelo compone
+  // libre, pero anclado en lo suyo. Ver `lib/library/anclas-de-celda.ts`.
+  const anclas = anclasDeCelda(
+    matriz.peldanosUbicados.map((p) => ({ texto: p.texto })),
+    coordenada.disciplina,
+    coordenada.zona,
+  );
 
-    if (compuestas.length > 0) {
-      // LAS DE DOS TAMAÑOS TIENEN SU PROPIO MOTOR. `generateCellMatrix` le
-      // describe al modelo «N repeticiones de X» y de una casilla `5x50 + 2x25`
-      // solo le contaría la primera mitad: la casilla saldría con la mitad del
-      // volumen y `verifyCell` la rechazaría entera. Ese camino ya existe hecho
-      // (`generateCompositionRecoveries`) y sabe pedir el recupero de CADA
-      // parte.
-      const peticionComp: CompositionCellRequest[] = compuestas.map((c) => peticionDeCompuesta(c));
-      const salida = await generateCompositionRecoveries(
-        supabase,
-        {
-          discipline_code: coordenada.disciplina,
-          zone_code: coordenada.zona,
-          objective_code: coordenada.objetivo,
-          level_n: coordenada.nivel,
-          semilla: matriz.semilla.texto,
-          cells: peticionComp,
-        },
-        { usageUserId: user.id, usageMetadata: { origen: "crecer_rejilla", block: coordenada.blockId } },
-      );
-      faltantes += salida.faltantes;
-      if (salida.rationale) rationales.push(salida.rationale);
-      for (const celda of salida.cells) {
-        const destino = compuestas.find((c) => c.fila === celda.row && c.col === celda.col);
-        propuestas.push({
-          fila: celda.row,
-          col: celda.col,
-          volumen: celda.volume,
-          forma: destino?.notacion ?? "",
-          texto: celda.text,
-          violaciones: celda.violaciones,
-          // Las DESVIACIONES de forma no rechazan (doctrina suya: la variedad se
-          // informa, no se veta), así que viajan con los avisos y no con las
-          // violaciones.
-          avisos: [...celda.avisos, ...celda.desviaciones],
-        });
-      }
+  try {
+    // UNA SOLA LLAMADA para toda la tanda, uniformes y compuestas juntas. Antes
+    // eran dos motores —uno con la forma prohibida y otro que solo sabía dos
+    // partes— y por eso salían las casillas de una sola pieza que él señaló.
+    const salida = await generateCellMatrixLibre(
+      supabase,
+      {
+        discipline_code: coordenada.disciplina,
+        zone_code: coordenada.zona,
+        objective_code: coordenada.objetivo,
+        level_n: coordenada.nivel,
+        anclas,
+        cells: casillas.map((c) => peticionLibre(c)),
+        maxPiece: matriz.parametros.maxPiece.valor,
+        // EL RITMO NO LLEGA HASTA AQUÍ, y se dice en vez de fingirlo. Quien lo
+        // deriva es `ritmoDeZonaParaCelda`, privada de `cell-matrix-actions.ts`,
+        // y `proponerMatrizCelda` no lo devuelve. Sin él, el piso de descanso
+        // deja las SALIDAS sin comprobar — y `comprobarPiso` lo dice en un aviso,
+        // que no es lo mismo que aprobarlas. Copiar aquí la derivación sería la
+        // segunda definición de una regla, que es la avería más cara de esta casa.
+        ritmoZonaSegPor100: null,
+      },
+      { usageUserId: user.id, usageMetadata: { origen: "crecer_rejilla", block: coordenada.blockId } },
+    );
+    faltantes += salida.faltantes;
+    if (salida.rationale) rationales.push(salida.rationale);
+    for (const celda of salida.cells) {
+      const destino = casillas.find((c) => c.fila === celda.row && c.col === celda.col);
+      propuestas.push({
+        fila: celda.row,
+        col: celda.col,
+        volumen: celda.volume,
+        forma: destino?.notacion ?? "",
+        texto: celda.text,
+        violaciones: celda.violaciones,
+        // Las DESVIACIONES de forma no rechazan (doctrina suya: la variedad se
+        // informa, no se veta), y lo que se aparta de su familia tampoco: se
+        // marca para que lo juzgue él leyendo. Todo eso viaja con los avisos.
+        avisos: [...celda.avisos, ...celda.desviaciones, ...frasesDeFamilia(celda)],
+      });
     }
   } catch (err) {
     console.error("[proponerCrecimiento] el motor ha fallado:", err);
@@ -693,16 +731,19 @@ export async function escribirCrecimiento(
   // comprueba contra la forma y la fila que la rejilla dice AHORA — la misma
   // función que usó el motor, no una comprobación paralela más floja.
   //
-  // Y CADA UNA CON LA SUYA. Una casilla de dos tamaños la escribió
-  // `generateCompositionRecoveries`, cuyo contrato permite APARTARSE de la forma
-  // propuesta mientras el volumen y la fila se respeten («la variedad es el
-  // objetivo», doctrina suya): eso viaja en `desviaciones` y no rechaza.
-  // Verificarla con `verifyCell` —que exige la forma exacta— tiraría en el
-  // último paso casillas que el motor dio por buenas y que él acaba de aprobar
-  // en pantalla, sin que nada en el cartel lo hubiera anunciado.
+  // Y CON LA MISMA VARA CON LA QUE SE GENERÓ. El motor escribe con la forma
+  // SUELTA —su contrato permite apartarse de la forma propuesta mientras el
+  // volumen y la fila se respeten («la variedad es el objetivo», doctrina
+  // suya)—, así que verificar aquí con `verifyCell`, que exige la forma exacta,
+  // tiraría en el último paso justo las casillas compuestas que él acaba de
+  // aprobar en pantalla, sin que nada en el cartel lo hubiera anunciado.
   const buenas: Array<{ texto: string; fila: number; col: number }> = [];
   const rechazadas: CrecimientoEscrito["rechazadas"] = [];
-  const referencias = matriz.peldanosUbicados.map((p) => p.texto);
+  const anclas = anclasDeCelda(
+    matriz.peldanosUbicados.map((p) => ({ texto: p.texto })),
+    coordenada.disciplina,
+    coordenada.zona,
+  );
   const aceptadas: Array<{ row: number; col: number; text: string; violaciones: string[] }> = [];
 
   for (const r of recibidas) {
@@ -718,20 +759,12 @@ export async function escribirCrecimiento(
       });
       continue;
     }
-    const violaciones = esCompuesta(destino.forma)
-      ? verifyCompositionText(r.texto, peticionDeCompuesta(destino), {
-          discipline_code: coordenada.disciplina,
-          zone_code: coordenada.zona,
-          semilla: matriz.semilla.texto,
-        }).violaciones
-      : verifyCell(
-          r.texto,
-          destino.forma,
-          coordenada.disciplina,
-          coordenada.zona,
-          destino.rasgos.continuidad,
-          referencias,
-        ).violaciones;
+    const { violaciones } = verificarCasillaLibre(r.texto, peticionLibre(destino), {
+      discipline_code: coordenada.disciplina,
+      zone_code: coordenada.zona,
+      anclas,
+      ritmoZonaSegPor100: null,
+    });
     if (violaciones.length > 0) {
       rechazadas.push({ fila: r.fila, col: r.col, texto: r.texto, violaciones });
       continue;
@@ -746,6 +779,19 @@ export async function escribirCrecimiento(
   // Escribir dos peldaños idénticos es alargar la escalera sin añadir un
   // peldaño: se rechazan los dos, que cuál sobra lo decide él.
   marcarCasillasRepetidas(aceptadas, coordenada.disciplina, coordenada.zona);
+  // Y CONTRA LAS SUYAS. Una casilla nueva idéntica en forma a un peldaño que ya
+  // tiene no añade un peldaño: alarga la espina —que está capada a diez— con lo
+  // mismo que ya estaba. Es el mismo duplicado, solo que contra el catálogo en
+  // vez de contra la tanda, y hasta hoy no lo miraba nadie.
+  for (const rep of casillasQueRepitenLasSuyas(
+    aceptadas,
+    anclas.formas.map((f) => f.texto),
+    coordenada.disciplina,
+    coordenada.zona,
+  )) {
+    const destino = aceptadas.find((a) => a.row === rep.row && a.col === rep.col);
+    destino?.violaciones.push(`repite un peldaño que ya tienes: «${rep.suyo}»`);
+  }
   for (const a of aceptadas) {
     if (a.violaciones.length > 0) {
       rechazadas.push({ fila: a.row, col: a.col, texto: a.text, violaciones: a.violaciones });

@@ -138,6 +138,119 @@ export function dosisDeColumnaNueva(
 }
 
 /* ========================================================================== */
+/* LA DOSIS QUE PIDE ÉL A MANO                                                */
+/* ========================================================================== */
+
+/**
+ * CUÁNTAS DOSIS PUEDE PEDIR DE GOLPE. Cuatro, y no es un número elegido aquí:
+ * es lo que ya admite `dosisExtra` en `construirMatrizCelda`
+ * (`lib/library/matriz-celda.ts`), expuesto en la server action como
+ * `dosis_extra`. El motor lo aceptaba desde el principio; **lo que faltaba era
+ * la manera de escribirlo** — la pantalla nunca lo rellenaba y él solo podía
+ * pulsar una flecha arriba/abajo.
+ */
+export const MAX_DOSIS_A_MANO = 4;
+
+/** Una dosis pedida a mano que NO se puede usar, con por qué. */
+export interface DosisAManoRechazada {
+  volumen: number;
+  /** En su idioma y sin punto final. */
+  motivo: string;
+}
+
+export interface DosisAMano {
+  /** Las que entran, ordenadas y sin repetidas. */
+  aceptadas: number[];
+  rechazadas: DosisAManoRechazada[];
+}
+
+/**
+ * QUÉ DOSIS DE LAS QUE HA ESCRITO SE PUEDEN PEDIR, y cuáles no.
+ *
+ * Se comprueba contra la rejilla que ya está en pantalla, no contra el aire:
+ *   · una dosis que YA es una columna no crea columna nueva — la rejilla la
+ *     absorbe y el crecimiento se quedaría sin casillas, que es exactamente el
+ *     «0 casillas» sin motivo que aquí está prohibido servir;
+ *   · una dosis por encima del techo del nivel no es de esta celda;
+ *   · el grano de la celda (la piscina, en natación) manda: pedir 913 m donde
+ *     el grano son 25 es pedir algo que no se puede nadar.
+ *
+ * Las dos listas viajan juntas por la misma razón de siempre: decir «se piden
+ * 2 de 3» sin decir qué pasó con la tercera es un dato parcial.
+ *
+ * PURA: la puede llamar el cartel para avisar mientras él escribe, y la vuelve
+ * a llamar la server action antes de tocar nada — el cliente propone, nunca
+ * decide.
+ */
+export function dosisAMano(matriz: MatrizCeldaOk, volumenes: readonly number[]): DosisAMano {
+  const unidad = matriz.semilla.unidad;
+  const grano = matriz.parametros.quantum.valor;
+  const techo = matriz.parametros.techoVolumen.valor;
+  const yaEstan = matriz.esqueleto.volumes;
+
+  const aceptadas: number[] = [];
+  const rechazadas: DosisAManoRechazada[] = [];
+  const vistas = new Set<number>();
+
+  for (const bruto of volumenes) {
+    const volumen = Math.round(bruto);
+    if (!Number.isFinite(volumen) || volumen <= 0) {
+      rechazadas.push({ volumen: bruto, motivo: `no es una dosis` });
+      continue;
+    }
+    if (vistas.has(volumen)) {
+      rechazadas.push({ volumen, motivo: `la has pedido dos veces` });
+      continue;
+    }
+    vistas.add(volumen);
+
+    // La MISMA banda con la que se pinta la rejilla: una dosis elegida con
+    // igualdad exacta y absorbida después por la tolerancia sería una columna
+    // que se pide y no aparece.
+    const choca = yaEstan.find((v) => Math.abs(v - volumen) <= v * VOLUME_TOLERANCE);
+    if (choca !== undefined) {
+      rechazadas.push({
+        volumen,
+        motivo:
+          `queda a menos de un ${Math.round(VOLUME_TOLERANCE * 100)}% de la columna de ` +
+          `${notacionDeVolumen(choca, unidad)} que ya tienes: no sería una columna nueva`,
+      });
+      continue;
+    }
+    if (grano > 0 && volumen % grano !== 0) {
+      rechazadas.push({
+        volumen,
+        motivo:
+          `no es múltiplo de ${notacionDeVolumen(grano, unidad)}, que es el grano de esta celda ` +
+          `(${matriz.parametros.quantum.procedencia})`,
+      });
+      continue;
+    }
+    if (techo !== null && volumen > techo) {
+      rechazadas.push({
+        volumen,
+        motivo:
+          `pasa del techo de este nivel, ${notacionDeVolumen(techo, unidad)} ` +
+          `(${matriz.parametros.techoVolumen.procedencia})`,
+      });
+      continue;
+    }
+    aceptadas.push(volumen);
+  }
+
+  if (aceptadas.length > MAX_DOSIS_A_MANO) {
+    for (const sobra of aceptadas.splice(MAX_DOSIS_A_MANO)) {
+      rechazadas.push({
+        volumen: sobra,
+        motivo: `de momento se pueden pedir ${MAX_DOSIS_A_MANO} dosis de una vez`,
+      });
+    }
+  }
+  aceptadas.sort((a, b) => a - b);
+  return { aceptadas, rechazadas };
+}
+
+/* ========================================================================== */
 /* Las casillas de un crecimiento                                             */
 /* ========================================================================== */
 

@@ -34,7 +34,7 @@ export type AiTask =
   | "workout_modify"
   /** Generar una variación de un workout (escalado por nivel, columna). */
   | "workout_variation"
-  /** Generar la escalera de peldaños de una celda (más exigente → modelo grande). */
+  /** Componer las casillas de una celda del catálogo: forma libre anclada en sus peldaños. */
   | "workout_ladder"
   /** Generar una sesión COMPLETA y variada de natación (estilo OpenSwim). */
   | "swim_session"
@@ -117,9 +117,40 @@ const TASK_MODEL_SPEC = {
   // principal). Latencia comparable (~60-70 s). Vale el coste extra por calidad.
   swim_session: { provider: "openai", modelId: "gpt-5" },
 
+  // ─── gpt-5.6-terra: componer casillas del catálogo ─────────────────
+  // *«Pero es IA y tiene que ser un buen modelo.»* (él, 2026-08-21), sobre el
+  // generador de casillas. Estaba en `gpt-5-mini` —con su propio comentario
+  // diciendo «más exigente → modelo grande», que era falso— y con la forma
+  // ATADA por el prompt. Soltada la forma, se midieron los tres candidatos
+  // sobre la misma columna de su natación·Z6·mantenimiento·N10, en holdout
+  // (las anclas salen de sus peldaños 1-5 y se generan las 9 casillas):
+  //
+  // | modelo        | sin violación | de su familia | piezas | bloques | $/columna |
+  // |---------------|--------------:|--------------:|-------:|--------:|----------:|
+  // | gpt-5-mini    |          100% |          100% |   2,00 |    1,44 |    $0,023 |
+  // | gpt-5         |          100% |          100% |   2,00 |    1,78 |    $0,137 |
+  // | gpt-5.6-terra |      **100%** |      **100%** | **2,22** | **2,33** | **$0,047** |
+  //
+  // (Él escribe 2,00 piezas y 1,60 bloques en esa celda; la rejilla escribía
+  // 1,56 y 1,00. El generador ATADO que había: 22% sin violación, 1,00 piezas,
+  // 100% de casillas planas.)
+  //
+  // Terra gana en riqueza y empata en lo innegociable por **un tercio** del
+  // precio de gpt-5 —gasta ~3.500 tokens de salida contra 13.400—, y ya era el
+  // modelo de 26 de los 28 eventos de esta tarea registrados en `ai_usage`. El
+  // arnés que lo mide es `scripts/eval/_liston-generador.ts` y se puede volver
+  // a correr con `--modelo`.
+  //
+  // Lo que NO cierra esta medida: es UNA columna de UNA celda, una tirada por
+  // modelo. Y ojo con leer el 2,33 de bloques como «terra se pasa»: los cinco
+  // peldaños que vio de ancla encadenan 2,20 de media, así que copió lo que le
+  // enseñaron. Sobre la celda ENTERA él escribe 1,60 — cuántos bloques lleva
+  // cada casilla lo elige el entrenador por celda
+  // (`ParametrosLibres.bloquesPorCasilla`), y ése es el mando para ajustarlo.
+  workout_ladder: { provider: "openai", modelId: "gpt-5.6-terra" },
+
   // ─── gpt-5-mini: structured output con constraints ─────────────────
   methodology_suggestion: { provider: "openai", modelId: "gpt-5-mini" },
-  workout_ladder: { provider: "openai", modelId: "gpt-5-mini" },
   mesocycle_refinement: { provider: "openai", modelId: "gpt-5-mini" },
   week_generation: { provider: "openai", modelId: "gpt-5-mini" },
   workout_modify: { provider: "openai", modelId: "gpt-5-mini" },
