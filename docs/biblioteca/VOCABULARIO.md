@@ -137,6 +137,16 @@ defecto vivo: la base rechaza la segunda fila antes de que exista. Y
 `semillaDeLaMatriz = peldanos[0]` **no pierde nada** — los 337 bloques con más
 de un peldaño los listan todos; el `[0]` solo siembra la matriz, es diseño.
 
+> [!NOTE]
+> **DECISIÓN SUYA, 2026-08-21: se deja así.** Se le enseñó la divergencia entre
+> su modelo (varios bloques por zona y objetivo) y la app (exactamente uno,
+> puesto a propósito en SQL) y decidió **no abrirlo de momento**: hoy no tiene
+> ningún caso real esperando.
+>
+> **Esto NO es un bug. No lo «arregles».** Es una divergencia conocida entre
+> cómo piensa él y cómo está construida la app, y se abrirá el día que él tenga
+> dos bloques de verdad que meter.
+
 ### Si algún día se quiere permitir lo que él pide
 
 Hay que tocar **tres sitios a la vez** o el estropicio es inmediato:
