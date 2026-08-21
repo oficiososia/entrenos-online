@@ -1,0 +1,6237 @@
+{
+  "generatedAt": "2026-08-21T18:21:49.936Z",
+  "iter": "01",
+  "oldIter": "v1diff",
+  "start": "2026-02-02",
+  "flags": {
+    "MOTOR_HORIZONTE_MATERIALIZACION": null,
+    "MOTOR_PATH_B_GENERAR": null
+  },
+  "v2Runs": [
+    {
+      "key": "im-ancla",
+      "label": "IM ancla",
+      "status": "ok",
+      "athleteId": "87acba03-279e-4ca2-87d0-f399bad5d68f",
+      "periodizationId": "c51954c8-8e56-4f57-a061-ad88536668f3",
+      "foto": {
+        "created": 236,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 224
+      },
+      "determinismOk": false,
+      "metrics": {
+        "planId": "c51954c8-8e56-4f57-a061-ad88536668f3",
+        "athleteId": "87acba03-279e-4ca2-87d0-f399bad5d68f",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 10,
+              "start": "2026-02-02",
+              "end": "2026-04-12",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 8,
+              "start": "2026-04-13",
+              "end": "2026-06-07",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 4,
+              "start": "2026-06-08",
+              "end": "2026-07-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-07-06",
+              "end": "2026-07-19",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(10)>especifico(8)>pico(4)>descarga(2)",
+          "totalWeeks": 24,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 13,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCCIRCCCIRCCIRCCIRCCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            11.2,
+            13.6,
+            13.6,
+            16,
+            8,
+            11.2,
+            13.6,
+            13.6,
+            16,
+            8,
+            13.2,
+            16,
+            18.8,
+            9.4,
+            13.2,
+            16,
+            18.8,
+            9.4,
+            11.8,
+            13.5,
+            15.3,
+            17,
+            8,
+            4.8
+          ],
+          "avgWorkingHours": 14.6,
+          "maxWeekHours": 18.8,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 9.8,
+          "sessionsByDiscipline": {
+            "ciclismo": 84,
+            "carrera": 78,
+            "natacion": 74
+          },
+          "hoursByDiscipline": {
+            "ciclismo": 184.31,
+            "carrera": 89.55,
+            "natacion": 36.16
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 23.3,
+              "Z2": 63.6,
+              "Z3": 6.3,
+              "Z4": 3.9,
+              "Z5": 1.1,
+              "Z6": 1.1,
+              "Z7": 0.6
+            },
+            "especifico": {
+              "Z1": 16.6,
+              "Z2": 46.1,
+              "Z3": 19.5,
+              "Z4": 14.6,
+              "Z5": 3.3
+            },
+            "pico": {
+              "Z1": 13.7,
+              "Z2": 40.4,
+              "Z3": 27.3,
+              "Z4": 18.6
+            },
+            "descarga": {
+              "Z1": 12.4,
+              "Z2": 39.7,
+              "Z3": 28.5,
+              "Z4": 19.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 236,
+          "generated": 0,
+          "distinctWorkouts": 51,
+          "prescribedSessions": 236
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": 0
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 12,
+          "weeks": 24,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "im-justo",
+      "label": "IM ventana justa",
+      "status": "ok",
+      "athleteId": "b78a1681-8a43-4bf0-8ce3-ad5ac8b61295",
+      "periodizationId": "7ebff677-89d2-42fb-9833-763b5e726163",
+      "foto": {
+        "created": 146,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 141
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "7ebff677-89d2-42fb-9833-763b5e726163",
+        "athleteId": "b78a1681-8a43-4bf0-8ce3-ad5ac8b61295",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 6,
+              "start": "2026-02-02",
+              "end": "2026-03-15",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 5,
+              "start": "2026-03-16",
+              "end": "2026-04-19",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-04-20",
+              "end": "2026-05-10",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-05-11",
+              "end": "2026-05-24",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(6)>especifico(5)>pico(3)>descarga(2)",
+          "totalWeeks": 16,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 8,
+            "IMPACTO": 4,
+            "REC": 2,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCCIIRCCCIRCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            7.7,
+            9.4,
+            9.4,
+            11,
+            5.5,
+            6.1,
+            8.1,
+            9.3,
+            10.5,
+            11.7,
+            6.1,
+            8.1,
+            9.9,
+            11.7,
+            5,
+            3
+          ],
+          "avgWorkingHours": 9.3,
+          "maxWeekHours": 11.7,
+          "budgetRatio": 0.85,
+          "sessionsPerWeekAvg": 9.1,
+          "sessionsByDiscipline": {
+            "natacion": 43,
+            "ciclismo": 51,
+            "carrera": 52
+          },
+          "hoursByDiscipline": {
+            "natacion": 15.32,
+            "ciclismo": 78.75,
+            "carrera": 38.16
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 23.3,
+              "Z2": 63.6,
+              "Z3": 6.3,
+              "Z4": 3.9,
+              "Z5": 1.1,
+              "Z6": 1.1,
+              "Z7": 0.6
+            },
+            "especifico": {
+              "Z1": 16.6,
+              "Z2": 46.1,
+              "Z3": 19.5,
+              "Z4": 14.6,
+              "Z5": 3.3
+            },
+            "pico": {
+              "Z1": 13.7,
+              "Z2": 40.4,
+              "Z3": 27.3,
+              "Z4": 18.6
+            },
+            "descarga": {
+              "Z1": 12.4,
+              "Z2": 39.7,
+              "Z3": 28.5,
+              "Z4": 19.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 146,
+          "generated": 0,
+          "distinctWorkouts": 40,
+          "prescribedSessions": 146
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido",
+          "frecuencia_recortada",
+          "ventana_insuficiente",
+          "volumen_fuera_de_banda",
+          "volumen_recortado"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 1,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 8,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.85,
+          "distinctWeeklyHours": 12,
+          "weeks": 16,
+          "pass": false
+        }
+      }
+    },
+    {
+      "key": "half-limitador",
+      "label": "70.3 limitador natación",
+      "status": "ok",
+      "athleteId": "5aa24ac0-e1bb-423b-aadc-7971aaadc7eb",
+      "periodizationId": "1776c50b-068a-41c9-9d03-fc670b68d925",
+      "foto": {
+        "created": 204,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 192
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "1776c50b-068a-41c9-9d03-fc670b68d925",
+        "athleteId": "5aa24ac0-e1bb-423b-aadc-7971aaadc7eb",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 8,
+              "start": "2026-02-02",
+              "end": "2026-03-29",
+              "mode": "base",
+              "limiter": "natacion"
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 7,
+              "start": "2026-03-30",
+              "end": "2026-05-17",
+              "mode": "calidad",
+              "limiter": "natacion"
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-05-18",
+              "end": "2026-06-07",
+              "mode": "calidad",
+              "limiter": "natacion"
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-06-08",
+              "end": "2026-06-21",
+              "mode": "afinamiento",
+              "limiter": "natacion"
+            }
+          ],
+          "phaseSeq": "base(8)>especifico(7)>pico(3)>descarga(2)",
+          "totalWeeks": 20,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 9,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCCIRCIRCCIRCIRCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            9.4,
+            11.4,
+            11.4,
+            13.4,
+            6.7,
+            9.4,
+            11.4,
+            7.4,
+            11.1,
+            13.5,
+            15.9,
+            7.9,
+            11.1,
+            13.5,
+            8.7,
+            9.6,
+            11.7,
+            13.8,
+            6.5,
+            3.9
+          ],
+          "avgWorkingHours": 11.9,
+          "maxWeekHours": 15.9,
+          "budgetRatio": 0.92,
+          "sessionsPerWeekAvg": 10.2,
+          "sessionsByDiscipline": {
+            "natacion": 79,
+            "ciclismo": 61,
+            "carrera": 64
+          },
+          "hoursByDiscipline": {
+            "natacion": 34.4,
+            "ciclismo": 113.59,
+            "carrera": 59.52
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 21.8,
+              "Z2": 66.4,
+              "Z3": 5.7,
+              "Z4": 3.6,
+              "Z5": 1,
+              "Z6": 1,
+              "Z7": 0.5
+            },
+            "especifico": {
+              "Z1": 15.5,
+              "Z2": 49.1,
+              "Z3": 18.5,
+              "Z4": 13.8,
+              "Z5": 3.1
+            },
+            "pico": {
+              "Z1": 12.9,
+              "Z2": 43.3,
+              "Z3": 26.1,
+              "Z4": 17.8
+            },
+            "descarga": {
+              "Z1": 11.6,
+              "Z2": 42.6,
+              "Z3": 27.2,
+              "Z4": 18.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            "natacion",
+            "natacion",
+            "natacion",
+            "natacion"
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 204,
+          "generated": 0,
+          "distinctWorkouts": 46,
+          "prescribedSessions": 204
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.92,
+          "distinctWeeklyHours": 15,
+          "weeks": 20,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "oly-diales",
+      "label": "Olímpico diales a intensidad",
+      "status": "ok",
+      "athleteId": "2a0b1743-c880-4b1c-b4d8-fdca4672e737",
+      "periodizationId": "78b05b4d-3b7f-4f38-8f83-67a1987a381e",
+      "foto": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 99
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "78b05b4d-3b7f-4f38-8f83-67a1987a381e",
+        "athleteId": "2a0b1743-c880-4b1c-b4d8-fdca4672e737",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-09",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-04-06",
+              "end": "2026-04-19",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRCCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6.4,
+            7.3,
+            8.3,
+            9.2,
+            4.3,
+            7.5,
+            9.2,
+            10.8,
+            5,
+            6.8,
+            9.7,
+            3.2
+          ],
+          "avgWorkingHours": 8.3,
+          "maxWeekHours": 10.8,
+          "budgetRatio": 0.83,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 20.03,
+            "ciclismo": 42.31,
+            "carrera": 25.31
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 27.2,
+              "Z2": 60.7,
+              "Z3": 6.3,
+              "Z4": 4.7,
+              "Z5": 0.6,
+              "Z6": 0.6
+            },
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 2
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 45,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 1,
+          "budgetRatio": 0.84,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": false
+        }
+      }
+    },
+    {
+      "key": "oly-modo-calidad",
+      "label": "Olímpico · modo CALIDAD",
+      "status": "ok",
+      "athleteId": "fae1ad52-69d2-4fb8-a880-39df5cd9846f",
+      "periodizationId": "c2144bc4-07c7-4c51-854d-31d45b4ecee0",
+      "foto": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 99
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "c2144bc4-07c7-4c51-854d-31d45b4ecee0",
+        "athleteId": "fae1ad52-69d2-4fb8-a880-39df5cd9846f",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-09",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-04-06",
+              "end": "2026-04-19",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": "calidad",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRCCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            7,
+            8,
+            9,
+            10,
+            4.7,
+            8.2,
+            10,
+            11.8,
+            5.5,
+            7.4,
+            10.6,
+            3.5
+          ],
+          "avgWorkingHours": 9.1,
+          "maxWeekHours": 11.8,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 21.85,
+            "ciclismo": 46.19,
+            "carrera": 27.63
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 26.4,
+              "Z2": 58.8,
+              "Z3": 7.3,
+              "Z4": 5.5,
+              "Z5": 1,
+              "Z6": 1
+            },
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "calidad",
+            "calidad",
+            "calidad",
+            "calidad"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 45,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "sprint-novato",
+      "label": "Sprint principiante 4 días",
+      "status": "ok",
+      "athleteId": "664c59c4-b9ca-49d0-8f2c-d97152147ab0",
+      "periodizationId": "0346b518-5d54-4fe8-872b-a47dc4c441f3",
+      "foto": {
+        "created": 52,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 52
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "0346b518-5d54-4fe8-872b-a47dc4c441f3",
+        "athleteId": "664c59c4-b9ca-49d0-8f2c-d97152147ab0",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 3,
+              "start": "2026-03-02",
+              "end": "2026-03-22",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-03-23",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-06",
+              "end": "2026-04-12",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(3)>pico(2)>descarga(1)",
+          "totalWeeks": 10,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 4,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            5.6,
+            6.8,
+            8,
+            3.7,
+            6.6,
+            9.4,
+            4.4,
+            5.9,
+            8.5,
+            2.2
+          ],
+          "avgWorkingHours": 7.3,
+          "maxWeekHours": 9.4,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 5.2,
+          "sessionsByDiscipline": {
+            "natacion": 17,
+            "ciclismo": 17,
+            "carrera": 18
+          },
+          "hoursByDiscipline": {
+            "natacion": 13.91,
+            "ciclismo": 28.92,
+            "carrera": 18.35
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 27.2,
+              "Z2": 60.7,
+              "Z3": 6.3,
+              "Z4": 4.7,
+              "Z5": 0.6,
+              "Z6": 0.6
+            },
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 52,
+          "generated": 0,
+          "distinctWorkouts": 21,
+          "prescribedSessions": 52
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido",
+          "frecuencia_recortada",
+          "volumen_recortado"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 6,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 10,
+          "weeks": 10,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "maraton",
+      "label": "Maratón (run) · tier B",
+      "status": "ok",
+      "athleteId": "6e20186f-c8ff-4d5d-81dc-1b073af4bb9a",
+      "periodizationId": "2b68f59e-0363-4752-a0ff-74fd171f366a",
+      "foto": {
+        "created": 83,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 58
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "2b68f59e-0363-4752-a0ff-74fd171f366a",
+        "athleteId": "6e20186f-c8ff-4d5d-81dc-1b073af4bb9a",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 7,
+              "start": "2026-02-02",
+              "end": "2026-03-22",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 6,
+              "start": "2026-03-23",
+              "end": "2026-05-03",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-05-04",
+              "end": "2026-05-17",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-05-18",
+              "end": "2026-05-24",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(7)>especifico(6)>pico(2)>descarga(1)",
+          "totalWeeks": 16,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRIRCCIRIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6.5,
+            7.9,
+            7.9,
+            9.3,
+            4.7,
+            6.5,
+            5.1,
+            7.8,
+            9.4,
+            11.1,
+            5.5,
+            7.8,
+            6.1,
+            6.6,
+            9.6,
+            3.2
+          ],
+          "avgWorkingHours": 8.2,
+          "maxWeekHours": 11.1,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 5.2,
+          "sessionsByDiscipline": {
+            "carrera": 83
+          },
+          "hoursByDiscipline": {
+            "carrera": 115.04
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 23.3,
+              "Z2": 63.6,
+              "Z3": 6.3,
+              "Z4": 3.9,
+              "Z5": 1.1,
+              "Z6": 1.1,
+              "Z7": 0.6
+            },
+            "especifico": {
+              "Z1": 16.6,
+              "Z2": 46.1,
+              "Z3": 19.5,
+              "Z4": 14.6,
+              "Z5": 3.3
+            },
+            "pico": {
+              "Z1": 13.7,
+              "Z2": 40.4,
+              "Z3": 27.3,
+              "Z4": 18.6
+            },
+            "descarga": {
+              "Z1": 12.4,
+              "Z2": 39.7,
+              "Z3": 28.5,
+              "Z4": 19.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 4,
+          "dayPreferences": 3,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 83,
+          "generated": 0,
+          "distinctWorkouts": 24,
+          "prescribedSessions": 83
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 2,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 13,
+          "weeks": 16,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "diez-k",
+      "label": "10k (run) · tier C",
+      "status": "ok",
+      "athleteId": "84ecd3ab-81ef-4d00-a9e7-22f4cbcde9ec",
+      "periodizationId": "b6659369-1e03-44ce-9fda-84614e8e2383",
+      "foto": {
+        "created": 42,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 33
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "b6659369-1e03-44ce-9fda-84614e8e2383",
+        "athleteId": "84ecd3ab-81ef-4d00-a9e7-22f4cbcde9ec",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 3,
+              "start": "2026-03-02",
+              "end": "2026-03-22",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-03-23",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-06",
+              "end": "2026-04-12",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(3)>pico(2)>descarga(1)",
+          "totalWeeks": 10,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 0,
+          "microTypeCounts": {
+            "CARGA": 4,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            4.2,
+            5.1,
+            6,
+            2.8,
+            4.9,
+            7.1,
+            3.3,
+            4.4,
+            6.4,
+            2.1
+          ],
+          "avgWorkingHours": 5.4,
+          "maxWeekHours": 7.1,
+          "budgetRatio": 0.9,
+          "sessionsPerWeekAvg": 4.2,
+          "sessionsByDiscipline": {
+            "carrera": 42
+          },
+          "hoursByDiscipline": {
+            "carrera": 46.31
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            },
+            "base": {
+              "Z1": 27.2,
+              "Z2": 60.7,
+              "Z3": 6.3,
+              "Z4": 4.7,
+              "Z5": 0.6,
+              "Z6": 0.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 4,
+          "dayPreferences": 3,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 42,
+          "generated": 0,
+          "distinctWorkouts": 17,
+          "prescribedSessions": 42
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 2,
+          "missingExpectedWarnings": 1,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 10,
+          "weeks": 10,
+          "pass": false
+        }
+      }
+    },
+    {
+      "key": "bici-fondo",
+      "label": "Fondo bici (custom)",
+      "status": "ok",
+      "athleteId": "911ab61b-163e-400d-a13b-ba1f274ef51e",
+      "periodizationId": "1995c4cc-6da2-40a9-9f68-94bfe050713c",
+      "foto": {
+        "created": 67,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 56
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "1995c4cc-6da2-40a9-9f68-94bfe050713c",
+        "athleteId": "911ab61b-163e-400d-a13b-ba1f274ef51e",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 7,
+              "start": "2026-02-02",
+              "end": "2026-03-22",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 6,
+              "start": "2026-03-23",
+              "end": "2026-05-03",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-05-04",
+              "end": "2026-05-17",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-05-18",
+              "end": "2026-05-24",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(7)>especifico(6)>pico(2)>descarga(1)",
+          "totalWeeks": 16,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRIRCCIRIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            8.7,
+            10.6,
+            10.6,
+            12.4,
+            6.2,
+            8.7,
+            6.8,
+            10.3,
+            12.6,
+            14.8,
+            7.4,
+            10.3,
+            8.1,
+            8.9,
+            12.7,
+            4.2
+          ],
+          "avgWorkingHours": 11,
+          "maxWeekHours": 14.8,
+          "budgetRatio": 0.92,
+          "sessionsPerWeekAvg": 4.2,
+          "sessionsByDiscipline": {
+            "ciclismo": 67
+          },
+          "hoursByDiscipline": {
+            "ciclismo": 153.38
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 18.6,
+              "Z2": 72.5,
+              "Z3": 5.5,
+              "Z4": 2.3,
+              "Z5": 0.6,
+              "Z6": 0.6
+            },
+            "especifico": {
+              "Z1": 14.5,
+              "Z2": 65.6,
+              "Z3": 4.2,
+              "Z4": 5.2,
+              "Z5": 5.3,
+              "Z6": 3.9,
+              "Z7": 1.3
+            },
+            "pico": {
+              "Z1": 14.1,
+              "Z2": 59.3,
+              "Z3": 6.4,
+              "Z4": 8.5,
+              "Z5": 5.8,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 14,
+              "Z2": 58.7,
+              "Z3": 6.2,
+              "Z4": 8.3,
+              "Z5": 6.5,
+              "Z6": 4.8,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 4,
+          "dayPreferences": 3,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 67,
+          "generated": 0,
+          "distinctWorkouts": 17,
+          "prescribedSessions": 67
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 2,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 13,
+          "weeks": 16,
+          "pass": false
+        }
+      }
+    },
+    {
+      "key": "duatlon",
+      "label": "Duatlón sprint",
+      "status": "ok",
+      "athleteId": "bec7c6c5-a93e-44c7-8b03-02ef3fdcd192",
+      "periodizationId": "88ea330d-1aa0-41c6-94ad-0e7df2708774",
+      "foto": {
+        "created": 90,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 80
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "88ea330d-1aa0-41c6-94ad-0e7df2708774",
+        "athleteId": "bec7c6c5-a93e-44c7-8b03-02ef3fdcd192",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-09",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-04-06",
+              "end": "2026-04-19",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRCCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6.3,
+            7.2,
+            8.1,
+            9,
+            4.2,
+            7.4,
+            9,
+            10.6,
+            5,
+            6.6,
+            9.6,
+            3.2
+          ],
+          "avgWorkingHours": 8.2,
+          "maxWeekHours": 10.6,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 7.5,
+          "sessionsByDiscipline": {
+            "ciclismo": 51,
+            "carrera": 39
+          },
+          "hoursByDiscipline": {
+            "ciclismo": 47.35,
+            "carrera": 38.75
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "base": {
+              "Z1": 27.2,
+              "Z2": 60.7,
+              "Z3": 6.3,
+              "Z4": 4.7,
+              "Z5": 0.6,
+              "Z6": 0.6
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 8,
+          "dayPreferences": 6,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 90,
+          "generated": 0,
+          "distinctWorkouts": 35,
+          "prescribedSessions": 90
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "edge-im-8s",
+      "label": "EDGE IM a 8 semanas",
+      "status": "ok",
+      "athleteId": "fb8fd9c9-ebc8-4e98-8c18-680473622407",
+      "periodizationId": "a35bb3cd-d03e-4d8f-bf25-6b062f34b4e6",
+      "foto": {
+        "created": 70,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 66
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "a35bb3cd-d03e-4d8f-bf25-6b062f34b4e6",
+        "athleteId": "fb8fd9c9-ebc8-4e98-8c18-680473622407",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 3,
+              "start": "2026-02-02",
+              "end": "2026-02-22",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 2,
+              "start": "2026-02-23",
+              "end": "2026-03-08",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 1,
+              "start": "2026-03-09",
+              "end": "2026-03-15",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-03-16",
+              "end": "2026-03-29",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(3)>especifico(2)>pico(1)>descarga(2)",
+          "totalWeeks": 8,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 1,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CIRIRIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            8.4,
+            12,
+            5.6,
+            12,
+            6.6,
+            10.8,
+            6,
+            3.6
+          ],
+          "avgWorkingHours": 10.8,
+          "maxWeekHours": 12,
+          "budgetRatio": 0.9,
+          "sessionsPerWeekAvg": 8.8,
+          "sessionsByDiscipline": {
+            "natacion": 22,
+            "ciclismo": 25,
+            "carrera": 23
+          },
+          "hoursByDiscipline": {
+            "natacion": 7.66,
+            "ciclismo": 38.45,
+            "carrera": 18.91
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 23.3,
+              "Z2": 63.6,
+              "Z3": 6.3,
+              "Z4": 3.9,
+              "Z5": 1.1,
+              "Z6": 1.1,
+              "Z7": 0.6
+            },
+            "especifico": {
+              "Z1": 16.6,
+              "Z2": 46.1,
+              "Z3": 19.5,
+              "Z4": 14.6,
+              "Z5": 3.3
+            },
+            "pico": {
+              "Z1": 13.7,
+              "Z2": 40.4,
+              "Z3": 27.3,
+              "Z4": 18.6
+            },
+            "descarga": {
+              "Z1": 12.4,
+              "Z2": 39.7,
+              "Z3": 28.5,
+              "Z4": 19.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 70,
+          "generated": 0,
+          "distinctWorkouts": 27,
+          "prescribedSessions": 70
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido",
+          "ventana_insuficiente",
+          "volumen_fuera_de_banda"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 6,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.9,
+          "distinctWeeklyHours": 7,
+          "weeks": 8,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "edge-sin-datos",
+      "label": "EDGE atleta sin datos",
+      "status": "ok",
+      "athleteId": "feb12934-759b-4b72-bf97-10eb77b31ef5",
+      "periodizationId": "f86d51e9-dfcd-4fe0-a537-92239cb78e23",
+      "foto": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 99
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "f86d51e9-dfcd-4fe0-a537-92239cb78e23",
+        "athleteId": "feb12934-759b-4b72-bf97-10eb77b31ef5",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-09",
+              "end": "2026-04-05",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 2,
+              "start": "2026-04-06",
+              "end": "2026-04-19",
+              "mode": "calidad",
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": "afinamiento",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRCCIRCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            4.9,
+            5.6,
+            6.3,
+            7,
+            3.3,
+            5.7,
+            7,
+            8.3,
+            3.9,
+            5.2,
+            7.4,
+            2.5
+          ],
+          "avgWorkingHours": 6.4,
+          "maxWeekHours": 8.3,
+          "budgetRatio": null,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 15.31,
+            "ciclismo": 32.36,
+            "carrera": 19.34
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            },
+            "base": {
+              "Z1": 27.2,
+              "Z2": 60.7,
+              "Z3": 6.3,
+              "Z4": 4.7,
+              "Z5": 0.6,
+              "Z6": 0.6
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 12,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "calidad",
+            "calidad",
+            "afinamiento"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 44,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "calendario_ajustado",
+          "ctl_desconocido",
+          "dias_asumidos",
+          "horas_asumidas",
+          "nivel_asumido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 7,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": null,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      }
+    },
+    {
+      "key": "edge-mantenimiento",
+      "label": "EDGE mantenimiento sin evento",
+      "status": "ok",
+      "athleteId": "2922316f-ea65-4d13-b80c-669e30a7c353",
+      "periodizationId": "8a36927d-755a-4f19-95ba-45e133690fff",
+      "foto": {
+        "created": 75,
+        "generated": 0,
+        "unresolved": 0,
+        "cells": 75
+      },
+      "determinismOk": null,
+      "metrics": {
+        "planId": "8a36927d-755a-4f19-95ba-45e133690fff",
+        "athleteId": "2922316f-ea65-4d13-b80c-669e30a7c353",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": "base",
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-03-30",
+              "end": "2026-04-26",
+              "mode": "base",
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "mantenimiento(4)>mantenimiento(4)>mantenimiento(4)",
+          "totalWeeks": 12,
+          "taperWeeks": 0,
+          "expectedTaperWeeks": null,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 3
+          },
+          "microTypeSeq": "CCIRCCIRCCIR"
+        },
+        "volumen": {
+          "weeklyHours": [
+            3.9,
+            4.8,
+            5.7,
+            2.6,
+            3.9,
+            4.8,
+            5.7,
+            2.6,
+            3.9,
+            4.8,
+            5.7,
+            2.6
+          ],
+          "avgWorkingHours": 4.8,
+          "maxWeekHours": 5.7,
+          "budgetRatio": 0.6,
+          "sessionsPerWeekAvg": 6.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 21,
+            "carrera": 21
+          },
+          "hoursByDiscipline": {
+            "natacion": 12.78,
+            "ciclismo": 21.48,
+            "carrera": 16.86
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "mantenimiento": {
+              "Z1": 18.6,
+              "Z2": 72.5,
+              "Z3": 5.5,
+              "Z4": 2.3,
+              "Z5": 0.6,
+              "Z6": 0.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 9,
+          "dayPreferences": 7,
+          "blockModes": [
+            "base",
+            "base",
+            "base"
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 75,
+          "generated": 0,
+          "distinctWorkouts": 11,
+          "prescribedSessions": 75
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido",
+          "sin_evento"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.6,
+          "distinctWeeklyHours": 4,
+          "weeks": 12,
+          "pass": true
+        }
+      }
+    }
+  ],
+  "oldSides": [
+    {
+      "key": "im-ancla",
+      "status": "ok",
+      "periodizationId": "8369f798-4abc-4c26-bbd2-87e86524664f",
+      "athleteId": "41c5798a-31b7-45ac-840d-851180b16989",
+      "metrics": {
+        "planId": "8369f798-4abc-4c26-bbd2-87e86524664f",
+        "athleteId": "41c5798a-31b7-45ac-840d-851180b16989",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-03-09",
+              "end": "2026-04-12",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-04-13",
+              "end": "2026-05-10",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-05-11",
+              "end": "2026-06-07",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 4,
+              "phase": "pico",
+              "weeks": 4,
+              "start": "2026-06-08",
+              "end": "2026-07-05",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 5,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-07-06",
+              "end": "2026-07-19",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>base(5)>especifico(4)>especifico(4)>pico(4)>descarga(2)",
+          "totalWeeks": 24,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 13,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCCIRCCCIRCCIRCCIRCCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            10.6,
+            12.1,
+            13.7,
+            15.2,
+            7.1,
+            11.7,
+            13.4,
+            15.1,
+            16.8,
+            7.9,
+            12.5,
+            15.2,
+            17.9,
+            8.4,
+            13.8,
+            16.8,
+            19,
+            9.3,
+            11.8,
+            13.5,
+            15.3,
+            17,
+            8,
+            4.8
+          ],
+          "avgWorkingHours": 14.5,
+          "maxWeekHours": 19,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 9.8,
+          "sessionsByDiscipline": {
+            "natacion": 74,
+            "ciclismo": 84,
+            "carrera": 78
+          },
+          "hoursByDiscipline": {
+            "natacion": 35.8,
+            "ciclismo": 182.46,
+            "carrera": 88.68
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 22.6,
+              "Z2": 61.5,
+              "Z3": 7.3,
+              "Z4": 4.5,
+              "Z5": 1.6,
+              "Z6": 1.6,
+              "Z7": 0.8
+            },
+            "especifico": {
+              "Z1": 17.6,
+              "Z2": 48.8,
+              "Z3": 17.2,
+              "Z4": 12.9,
+              "Z5": 3.5
+            },
+            "pico": {
+              "Z1": 14.9,
+              "Z2": 43.7,
+              "Z3": 24.6,
+              "Z4": 16.8
+            },
+            "descarga": {
+              "Z1": 13.5,
+              "Z2": 43.2,
+              "Z3": 25.8,
+              "Z4": 17.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 236,
+          "generated": 0,
+          "distinctWorkouts": 49,
+          "prescribedSessions": 236
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": 0
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 22,
+          "weeks": 24,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 236,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": true
+    },
+    {
+      "key": "im-justo",
+      "status": "ok",
+      "periodizationId": "806c48d2-fbd3-4217-9f63-799d324d593a",
+      "athleteId": "cca240bc-c515-45c1-8912-6c929e15f7df",
+      "metrics": {
+        "planId": "806c48d2-fbd3-4217-9f63-799d324d593a",
+        "athleteId": "cca240bc-c515-45c1-8912-6c929e15f7df",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "especifico",
+              "weeks": 3,
+              "start": "2026-03-30",
+              "end": "2026-04-19",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-04-20",
+              "end": "2026-05-10",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 4,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-05-11",
+              "end": "2026-05-24",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>base(4)>especifico(3)>pico(3)>descarga(2)",
+          "totalWeeks": 16,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 7,
+            "IMPACTO": 4,
+            "REC": 3,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCIRCCIRCIRCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            7.3,
+            8.9,
+            10.5,
+            4.9,
+            8.1,
+            9.8,
+            11.6,
+            5.4,
+            8.1,
+            11.7,
+            6.1,
+            8.1,
+            9.9,
+            11.7,
+            5,
+            3
+          ],
+          "avgWorkingHours": 9.6,
+          "maxWeekHours": 11.7,
+          "budgetRatio": 0.87,
+          "sessionsPerWeekAvg": 8.9,
+          "sessionsByDiscipline": {
+            "natacion": 42,
+            "ciclismo": 52,
+            "carrera": 49
+          },
+          "hoursByDiscipline": {
+            "natacion": 15.41,
+            "ciclismo": 76.61,
+            "carrera": 37.86
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 22.6,
+              "Z2": 61.5,
+              "Z3": 7.3,
+              "Z4": 4.6,
+              "Z5": 1.6,
+              "Z6": 1.6,
+              "Z7": 0.8
+            },
+            "especifico": {
+              "Z1": 17.6,
+              "Z2": 48.8,
+              "Z3": 17.2,
+              "Z4": 12.9,
+              "Z5": 3.5
+            },
+            "pico": {
+              "Z1": 14.9,
+              "Z2": 43.7,
+              "Z3": 24.6,
+              "Z4": 16.8
+            },
+            "descarga": {
+              "Z1": 13.5,
+              "Z2": 43.2,
+              "Z3": 25.8,
+              "Z4": 17.6
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 143,
+          "generated": 0,
+          "distinctWorkouts": 37,
+          "prescribedSessions": 143
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido",
+          "frecuencia_recortada",
+          "ventana_insuficiente",
+          "volumen_fuera_de_banda",
+          "volumen_recortado"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 7,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.87,
+          "distinctWeeklyHours": 13,
+          "weeks": 16,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 143,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "half-limitador",
+      "status": "ok",
+      "periodizationId": "3c049480-3b0d-4dd7-b3f0-3ba6aaf5b611",
+      "athleteId": "b65e3304-4a95-4652-ba69-0b9687499f67",
+      "metrics": {
+        "planId": "3c049480-3b0d-4dd7-b3f0-3ba6aaf5b611",
+        "athleteId": "b65e3304-4a95-4652-ba69-0b9687499f67",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-30",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "especifico",
+              "weeks": 3,
+              "start": "2026-04-27",
+              "end": "2026-05-17",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 4,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-05-18",
+              "end": "2026-06-07",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 5,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-06-08",
+              "end": "2026-06-21",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>base(4)>especifico(4)>especifico(3)>pico(3)>descarga(2)",
+          "totalWeeks": 20,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 9,
+            "IMPACTO": 5,
+            "REC": 4,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CCIRCCIRCCIRCIRCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            8.6,
+            10.5,
+            12.4,
+            5.8,
+            9.5,
+            11.6,
+            13.7,
+            6.4,
+            10.1,
+            12.4,
+            14.6,
+            6.8,
+            11.2,
+            16.1,
+            7.5,
+            9.6,
+            11.7,
+            13.8,
+            6.5,
+            3.9
+          ],
+          "avgWorkingHours": 11.8,
+          "maxWeekHours": 16.1,
+          "budgetRatio": 0.91,
+          "sessionsPerWeekAvg": 10.2,
+          "sessionsByDiscipline": {
+            "natacion": 79,
+            "ciclismo": 61,
+            "carrera": 64
+          },
+          "hoursByDiscipline": {
+            "natacion": 33.56,
+            "ciclismo": 110.9,
+            "carrera": 58.14
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 16.4,
+              "Z2": 52.1,
+              "Z3": 16.2,
+              "Z4": 12.1,
+              "Z5": 3.3
+            },
+            "descarga": {
+              "Z1": 12.6,
+              "Z2": 46.3,
+              "Z3": 24.4,
+              "Z4": 16.7
+            },
+            "pico": {
+              "Z1": 13.9,
+              "Z2": 46.9,
+              "Z3": 23.3,
+              "Z4": 15.9
+            },
+            "base": {
+              "Z1": 20.8,
+              "Z2": 64.7,
+              "Z3": 6.6,
+              "Z4": 4.1,
+              "Z5": 1.5,
+              "Z6": 1.5,
+              "Z7": 0.7
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 204,
+          "generated": 0,
+          "distinctWorkouts": 43,
+          "prescribedSessions": 204
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 19,
+          "weeks": 20,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 204,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "oly-diales",
+      "status": "ok",
+      "periodizationId": "41d9484b-7486-4ce7-8848-5718485bd1b9",
+      "athleteId": "5dcdc067-dd9b-4bcc-b0a6-e507d0a1ac8b",
+      "metrics": {
+        "planId": "41d9484b-7486-4ce7-8848-5718485bd1b9",
+        "athleteId": "5dcdc067-dd9b-4bcc-b0a6-e507d0a1ac8b",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-03-30",
+              "end": "2026-04-19",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6.4,
+            7.8,
+            9.2,
+            4.3,
+            7.5,
+            9.2,
+            10.8,
+            5,
+            6.8,
+            8.3,
+            9.7,
+            3.2
+          ],
+          "avgWorkingHours": 8.4,
+          "maxWeekHours": 10.8,
+          "budgetRatio": 0.84,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 19.74,
+            "ciclismo": 43.1,
+            "carrera": 25.28
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 24.9,
+              "Z2": 55.5,
+              "Z3": 9.6,
+              "Z4": 7.2,
+              "Z5": 1.4,
+              "Z6": 1.4
+            },
+            "pico": {
+              "Z1": 19.4,
+              "Z2": 44.6,
+              "Z3": 9.3,
+              "Z4": 13.2,
+              "Z5": 5.8,
+              "Z6": 5.8,
+              "Z7": 1.9
+            },
+            "especifico": {
+              "Z1": 21.1,
+              "Z2": 48.4,
+              "Z3": 9.3,
+              "Z4": 10.6,
+              "Z5": 5.3,
+              "Z6": 3.6,
+              "Z7": 1.8
+            },
+            "descarga": {
+              "Z1": 18.9,
+              "Z2": 42.7,
+              "Z3": 8.9,
+              "Z4": 12.7,
+              "Z5": 6.3,
+              "Z6": 8.4,
+              "Z7": 2.1
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 2
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 49,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido",
+          "dial_fuera_doctrina"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 4,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.84,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "oly-modo-calidad",
+      "status": "ok",
+      "periodizationId": "616d8ce3-2e88-4f48-b290-93bb4634034f",
+      "athleteId": "8bf9d9ab-3960-4fb7-b07f-9f460239f702",
+      "metrics": {
+        "planId": "616d8ce3-2e88-4f48-b290-93bb4634034f",
+        "athleteId": "8bf9d9ab-3960-4fb7-b07f-9f460239f702",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-03-30",
+              "end": "2026-04-19",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            7,
+            8.5,
+            10,
+            4.7,
+            8.2,
+            10,
+            11.8,
+            5.5,
+            7.4,
+            9,
+            10.6,
+            3.5
+          ],
+          "avgWorkingHours": 9.2,
+          "maxWeekHours": 11.8,
+          "budgetRatio": 0.92,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 21.53,
+            "ciclismo": 47.05,
+            "carrera": 27.6
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 26.4,
+              "Z2": 58.8,
+              "Z3": 7.3,
+              "Z4": 5.5,
+              "Z5": 1,
+              "Z6": 1
+            },
+            "pico": {
+              "Z1": 21.7,
+              "Z2": 50,
+              "Z3": 7.5,
+              "Z4": 10.7,
+              "Z5": 4.4,
+              "Z6": 4.4,
+              "Z7": 1.5
+            },
+            "descarga": {
+              "Z1": 21.3,
+              "Z2": 48.3,
+              "Z3": 7.2,
+              "Z4": 10.3,
+              "Z5": 4.8,
+              "Z6": 6.4,
+              "Z7": 1.6
+            },
+            "especifico": {
+              "Z1": 23.2,
+              "Z2": 53.2,
+              "Z3": 7.3,
+              "Z4": 8.4,
+              "Z5": 4,
+              "Z6": 2.6,
+              "Z7": 1.3
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 49,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.92,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "sprint-novato",
+      "status": "ok",
+      "periodizationId": "854dc4fb-5683-4647-9195-256622e25dea",
+      "athleteId": "3a596946-a16d-4118-a91e-60a505dd7c4e",
+      "metrics": {
+        "planId": "854dc4fb-5683-4647-9195-256622e25dea",
+        "athleteId": "3a596946-a16d-4118-a91e-60a505dd7c4e",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 5,
+              "start": "2026-02-02",
+              "end": "2026-03-08",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "pico",
+              "weeks": 4,
+              "start": "2026-03-09",
+              "end": "2026-04-05",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-06",
+              "end": "2026-04-12",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(5)>pico(4)>descarga(1)",
+          "totalWeeks": 10,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 2,
+            "REC": 1,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCCIRCCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            5.6,
+            6.4,
+            7.2,
+            8,
+            3.7,
+            5.9,
+            6.8,
+            7.6,
+            8.5,
+            2.2
+          ],
+          "avgWorkingHours": 7,
+          "maxWeekHours": 8.5,
+          "budgetRatio": 0.88,
+          "sessionsPerWeekAvg": 5.5,
+          "sessionsByDiscipline": {
+            "natacion": 18,
+            "ciclismo": 18,
+            "carrera": 19
+          },
+          "hoursByDiscipline": {
+            "natacion": 14,
+            "ciclismo": 29.39,
+            "carrera": 18.59
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "base": {
+              "Z1": 26.5,
+              "Z2": 59,
+              "Z3": 7.4,
+              "Z4": 5.5,
+              "Z5": 0.8,
+              "Z6": 0.8
+            },
+            "pico": {
+              "Z1": 22.1,
+              "Z2": 50.9,
+              "Z3": 7.6,
+              "Z4": 10.8,
+              "Z5": 3.7,
+              "Z6": 3.7,
+              "Z7": 1.2
+            },
+            "descarga": {
+              "Z1": 21.8,
+              "Z2": 49.3,
+              "Z3": 7.4,
+              "Z4": 10.5,
+              "Z5": 4.1,
+              "Z6": 5.5,
+              "Z7": 1.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 55,
+          "generated": 0,
+          "distinctWorkouts": 22,
+          "prescribedSessions": 55
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido",
+          "frecuencia_recortada",
+          "volumen_recortado"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 5,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.88,
+          "distinctWeeklyHours": 10,
+          "weeks": 10,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 55,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "maraton",
+      "status": "ok",
+      "periodizationId": "ae4d6d9a-1fec-40ac-b6ac-30721c2c848b",
+      "athleteId": "e4fda423-5946-4504-a1f5-8f42659cdf63",
+      "metrics": {
+        "planId": "ae4d6d9a-1fec-40ac-b6ac-30721c2c848b",
+        "athleteId": "e4fda423-5946-4504-a1f5-8f42659cdf63",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-30",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-04-27",
+              "end": "2026-05-17",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 4,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-05-18",
+              "end": "2026-05-24",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>base(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 16,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 8,
+            "IMPACTO": 4,
+            "REC": 3,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6,
+            7.3,
+            8.6,
+            4,
+            6.6,
+            8,
+            9.5,
+            4.4,
+            7.4,
+            9,
+            10.6,
+            5,
+            6.6,
+            8.1,
+            9.6,
+            3.2
+          ],
+          "avgWorkingHours": 8.1,
+          "maxWeekHours": 10.6,
+          "budgetRatio": 0.9,
+          "sessionsPerWeekAvg": 5.2,
+          "sessionsByDiscipline": {
+            "carrera": 83
+          },
+          "hoursByDiscipline": {
+            "carrera": 113.73
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 17.6,
+              "Z2": 48.8,
+              "Z3": 17.2,
+              "Z4": 12.9,
+              "Z5": 3.5
+            },
+            "descarga": {
+              "Z1": 13.5,
+              "Z2": 43.2,
+              "Z3": 25.8,
+              "Z4": 17.6
+            },
+            "pico": {
+              "Z1": 14.9,
+              "Z2": 43.7,
+              "Z3": 24.6,
+              "Z4": 16.8
+            },
+            "base": {
+              "Z1": 22.6,
+              "Z2": 61.5,
+              "Z3": 7.3,
+              "Z4": 4.6,
+              "Z5": 1.6,
+              "Z6": 1.6,
+              "Z7": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 83,
+          "generated": 0,
+          "distinctWorkouts": 26,
+          "prescribedSessions": 83
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 2,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.9,
+          "distinctWeeklyHours": 15,
+          "weeks": 16,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 83,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "diez-k",
+      "status": "ok",
+      "periodizationId": "52e4c471-15c8-4fa9-a1d7-f02ce1b0c95e",
+      "athleteId": "4f14a2eb-2356-4ce6-9dd5-2a4553e4ec0c",
+      "metrics": {
+        "planId": "52e4c471-15c8-4fa9-a1d7-f02ce1b0c95e",
+        "athleteId": "4f14a2eb-2356-4ce6-9dd5-2a4553e4ec0c",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 3,
+              "start": "2026-03-02",
+              "end": "2026-03-22",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-03-23",
+              "end": "2026-04-12",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(3)>pico(3)",
+          "totalWeeks": 10,
+          "taperWeeks": 0,
+          "expectedTaperWeeks": 0,
+          "microTypeCounts": {
+            "CARGA": 4,
+            "IMPACTO": 3,
+            "REC": 3
+          },
+          "microTypeSeq": "CCIRCIRCIR"
+        },
+        "volumen": {
+          "weeklyHours": [
+            4.2,
+            5.1,
+            6,
+            2.8,
+            4.9,
+            7.1,
+            3.3,
+            4.4,
+            6.4,
+            3
+          ],
+          "avgWorkingHours": 5.4,
+          "maxWeekHours": 7.1,
+          "budgetRatio": 0.9,
+          "sessionsPerWeekAvg": 4.3,
+          "sessionsByDiscipline": {
+            "carrera": 43
+          },
+          "hoursByDiscipline": {
+            "carrera": 47.18
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "pico": {
+              "Z1": 22.1,
+              "Z2": 50.9,
+              "Z3": 7.6,
+              "Z4": 10.8,
+              "Z5": 3.7,
+              "Z6": 3.7,
+              "Z7": 1.2
+            },
+            "especifico": {
+              "Z1": 23.5,
+              "Z2": 53.9,
+              "Z3": 7.4,
+              "Z4": 8.5,
+              "Z5": 3.3,
+              "Z6": 2.2,
+              "Z7": 1.1
+            },
+            "base": {
+              "Z1": 26.5,
+              "Z2": 59,
+              "Z3": 7.4,
+              "Z4": 5.5,
+              "Z5": 0.8,
+              "Z6": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 43,
+          "generated": 0,
+          "distinctWorkouts": 16,
+          "prescribedSessions": 43
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido",
+          "sin_taper_train_through"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.91,
+          "distinctWeeklyHours": 10,
+          "weeks": 10,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 43,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "bici-fondo",
+      "status": "ok",
+      "periodizationId": "e9f34673-e6ad-4c6a-aa80-8f08f298aa83",
+      "athleteId": "2705f52a-0668-40e3-94e0-ab8455bb27cb",
+      "metrics": {
+        "planId": "e9f34673-e6ad-4c6a-aa80-8f08f298aa83",
+        "athleteId": "2705f52a-0668-40e3-94e0-ab8455bb27cb",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-30",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-04-27",
+              "end": "2026-05-17",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 4,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-05-18",
+              "end": "2026-05-24",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 16,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 8,
+            "IMPACTO": 4,
+            "REC": 3,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            8.4,
+            10.2,
+            12,
+            5.6,
+            9.4,
+            11.4,
+            13.5,
+            6.3,
+            10.3,
+            12.6,
+            14.9,
+            6.9,
+            8.9,
+            10.8,
+            12.7,
+            4.2
+          ],
+          "avgWorkingHours": 11.3,
+          "maxWeekHours": 14.9,
+          "budgetRatio": 0.94,
+          "sessionsPerWeekAvg": 4.4,
+          "sessionsByDiscipline": {
+            "ciclismo": 71
+          },
+          "hoursByDiscipline": {
+            "ciclismo": 158.03
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "pico": {
+              "Z1": 14.4,
+              "Z2": 60.5,
+              "Z3": 6.5,
+              "Z4": 8.7,
+              "Z5": 5,
+              "Z6": 3.7,
+              "Z7": 1.2
+            },
+            "especifico": {
+              "Z1": 14.7,
+              "Z2": 66.8,
+              "Z3": 4.3,
+              "Z4": 5.3,
+              "Z5": 4.5,
+              "Z6": 3.3,
+              "Z7": 1.1
+            },
+            "descarga": {
+              "Z1": 14.3,
+              "Z2": 59.9,
+              "Z3": 6.3,
+              "Z4": 8.5,
+              "Z5": 5.5,
+              "Z6": 4.1,
+              "Z7": 1.4
+            },
+            "base": {
+              "Z1": 18.2,
+              "Z2": 71,
+              "Z3": 6.4,
+              "Z4": 2.8,
+              "Z5": 0.8,
+              "Z6": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 71,
+          "generated": 0,
+          "distinctWorkouts": 21,
+          "prescribedSessions": 71
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 1,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.94,
+          "distinctWeeklyHours": 16,
+          "weeks": 16,
+          "pass": false
+        }
+      },
+      "fotoFromJson": {
+        "created": 71,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "duatlon",
+      "status": "ok",
+      "periodizationId": "3c1c589a-6a77-4b90-bbe3-f88cf0b7e4f4",
+      "athleteId": "0cf9ddf2-3c2c-41fc-b685-908906bf5d72",
+      "metrics": {
+        "planId": "3c1c589a-6a77-4b90-bbe3-f88cf0b7e4f4",
+        "athleteId": "0cf9ddf2-3c2c-41fc-b685-908906bf5d72",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-03-30",
+              "end": "2026-04-19",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            6.3,
+            7.7,
+            9,
+            4.2,
+            7.4,
+            9,
+            10.6,
+            5,
+            6.6,
+            8.1,
+            9.6,
+            3.2
+          ],
+          "avgWorkingHours": 8.3,
+          "maxWeekHours": 10.6,
+          "budgetRatio": 0.92,
+          "sessionsPerWeekAvg": 7.7,
+          "sessionsByDiscipline": {
+            "ciclismo": 52,
+            "carrera": 40
+          },
+          "hoursByDiscipline": {
+            "ciclismo": 47.6,
+            "carrera": 38.95
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "pico": {
+              "Z1": 22.1,
+              "Z2": 50.9,
+              "Z3": 7.6,
+              "Z4": 10.8,
+              "Z5": 3.7,
+              "Z6": 3.7,
+              "Z7": 1.2
+            },
+            "descarga": {
+              "Z1": 21.8,
+              "Z2": 49.3,
+              "Z3": 7.4,
+              "Z4": 10.5,
+              "Z5": 4.1,
+              "Z6": 5.5,
+              "Z7": 1.4
+            },
+            "especifico": {
+              "Z1": 23.5,
+              "Z2": 53.9,
+              "Z3": 7.4,
+              "Z4": 8.5,
+              "Z5": 3.3,
+              "Z6": 2.2,
+              "Z7": 1.1
+            },
+            "base": {
+              "Z1": 26.5,
+              "Z2": 59,
+              "Z3": 7.4,
+              "Z4": 5.5,
+              "Z5": 0.8,
+              "Z6": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 92,
+          "generated": 0,
+          "distinctWorkouts": 39,
+          "prescribedSessions": 92
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.92,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 92,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "edge-im-8s",
+      "status": "ok",
+      "periodizationId": "1d0ae075-52f2-4682-920d-549e5f8a2fae",
+      "athleteId": "17d34ad8-2dc0-4e85-ad32-86441376e7e5",
+      "metrics": {
+        "planId": "1d0ae075-52f2-4682-920d-549e5f8a2fae",
+        "athleteId": "17d34ad8-2dc0-4e85-ad32-86441376e7e5",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 3,
+              "start": "2026-02-02",
+              "end": "2026-02-22",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-02-23",
+              "end": "2026-03-15",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "descarga",
+              "weeks": 2,
+              "start": "2026-03-16",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(3)>pico(3)>descarga(2)",
+          "totalWeeks": 8,
+          "taperWeeks": 2,
+          "expectedTaperWeeks": 2,
+          "microTypeCounts": {
+            "CARGA": 3,
+            "IMPACTO": 2,
+            "REC": 1,
+            "AJUSTE": 2
+          },
+          "microTypeSeq": "CIRCCIAA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            8.4,
+            12,
+            5.6,
+            8.9,
+            10.8,
+            12.7,
+            6,
+            3.6
+          ],
+          "avgWorkingHours": 10.6,
+          "maxWeekHours": 12.7,
+          "budgetRatio": 0.88,
+          "sessionsPerWeekAvg": 8.6,
+          "sessionsByDiscipline": {
+            "natacion": 21,
+            "ciclismo": 24,
+            "carrera": 24
+          },
+          "hoursByDiscipline": {
+            "natacion": 7.77,
+            "ciclismo": 40.49,
+            "carrera": 19.75
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "descarga": {
+              "Z1": 13.5,
+              "Z2": 43.2,
+              "Z3": 25.8,
+              "Z4": 17.6
+            },
+            "pico": {
+              "Z1": 14.9,
+              "Z2": 43.7,
+              "Z3": 24.6,
+              "Z4": 16.8
+            },
+            "base": {
+              "Z1": 22.6,
+              "Z2": 61.5,
+              "Z3": 7.3,
+              "Z4": 4.6,
+              "Z5": 1.6,
+              "Z6": 1.6,
+              "Z7": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 69,
+          "generated": 0,
+          "distinctWorkouts": 29,
+          "prescribedSessions": 69
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido",
+          "ventana_insuficiente",
+          "volumen_fuera_de_banda"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 5,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.88,
+          "distinctWeeklyHours": 8,
+          "weeks": 8,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 69,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "edge-sin-datos",
+      "status": "ok",
+      "periodizationId": "3e546406-33e4-45fe-85f9-345e180db9ac",
+      "athleteId": "afc98284-0d0e-430e-87cf-682ce39278ba",
+      "metrics": {
+        "planId": "3e546406-33e4-45fe-85f9-345e180db9ac",
+        "athleteId": "afc98284-0d0e-430e-87cf-682ce39278ba",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "base",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "especifico",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "pico",
+              "weeks": 3,
+              "start": "2026-03-30",
+              "end": "2026-04-19",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 3,
+              "phase": "descarga",
+              "weeks": 1,
+              "start": "2026-04-20",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "totalWeeks": 12,
+          "taperWeeks": 1,
+          "expectedTaperWeeks": 1,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 2,
+            "AJUSTE": 1
+          },
+          "microTypeSeq": "CCIRCCIRCCIA"
+        },
+        "volumen": {
+          "weeklyHours": [
+            4.9,
+            6,
+            7,
+            3.3,
+            5.7,
+            7,
+            8.3,
+            3.9,
+            5.2,
+            6.3,
+            7.4,
+            2.5
+          ],
+          "avgWorkingHours": 6.4,
+          "maxWeekHours": 8.3,
+          "budgetRatio": null,
+          "sessionsPerWeekAvg": 8.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 33,
+            "carrera": 33
+          },
+          "hoursByDiscipline": {
+            "natacion": 15.08,
+            "ciclismo": 32.96,
+            "carrera": 19.32
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "especifico": {
+              "Z1": 23.5,
+              "Z2": 53.9,
+              "Z3": 7.4,
+              "Z4": 8.5,
+              "Z5": 3.3,
+              "Z6": 2.2,
+              "Z7": 1.1
+            },
+            "pico": {
+              "Z1": 22.1,
+              "Z2": 50.9,
+              "Z3": 7.6,
+              "Z4": 10.8,
+              "Z5": 3.7,
+              "Z6": 3.7,
+              "Z7": 1.2
+            },
+            "base": {
+              "Z1": 26.5,
+              "Z2": 59,
+              "Z3": 7.4,
+              "Z4": 5.5,
+              "Z5": 0.8,
+              "Z6": 0.8
+            },
+            "descarga": {
+              "Z1": 21.8,
+              "Z2": 49.3,
+              "Z3": 7.4,
+              "Z4": 10.5,
+              "Z5": 4.1,
+              "Z6": 5.5,
+              "Z7": 1.4
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 99,
+          "generated": 0,
+          "distinctWorkouts": 48,
+          "prescribedSessions": 99
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "brecha_nivel",
+          "ctl_desconocido",
+          "dias_asumidos",
+          "horas_asumidas",
+          "nivel_asumido"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 2,
+          "planWarnings": 6,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": null,
+          "distinctWeeklyHours": 11,
+          "weeks": 12,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 99,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    },
+    {
+      "key": "edge-mantenimiento",
+      "status": "ok",
+      "periodizationId": "803f1dae-ed00-435b-8770-dad2944fdb70",
+      "athleteId": "d23ff056-f084-46cb-b622-2d56f1a267d0",
+      "metrics": {
+        "planId": "803f1dae-ed00-435b-8770-dad2944fdb70",
+        "athleteId": "d23ff056-f084-46cb-b622-2d56f1a267d0",
+        "estructura": {
+          "mesos": [
+            {
+              "order": 0,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-02-02",
+              "end": "2026-03-01",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 1,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-03-02",
+              "end": "2026-03-29",
+              "mode": null,
+              "limiter": null
+            },
+            {
+              "order": 2,
+              "phase": "mantenimiento",
+              "weeks": 4,
+              "start": "2026-03-30",
+              "end": "2026-04-26",
+              "mode": null,
+              "limiter": null
+            }
+          ],
+          "phaseSeq": "mantenimiento(4)>mantenimiento(4)>mantenimiento(4)",
+          "totalWeeks": 12,
+          "taperWeeks": 0,
+          "expectedTaperWeeks": null,
+          "microTypeCounts": {
+            "CARGA": 6,
+            "IMPACTO": 3,
+            "REC": 3
+          },
+          "microTypeSeq": "CCIRCCIRCCIR"
+        },
+        "volumen": {
+          "weeklyHours": [
+            3.9,
+            4.8,
+            5.7,
+            2.6,
+            3.9,
+            4.8,
+            5.7,
+            2.6,
+            3.9,
+            4.8,
+            5.7,
+            2.6
+          ],
+          "avgWorkingHours": 4.8,
+          "maxWeekHours": 5.7,
+          "budgetRatio": 0.6,
+          "sessionsPerWeekAvg": 6.3,
+          "sessionsByDiscipline": {
+            "natacion": 33,
+            "ciclismo": 21,
+            "carrera": 21
+          },
+          "hoursByDiscipline": {
+            "natacion": 12.78,
+            "ciclismo": 21.48,
+            "carrera": 16.86
+          }
+        },
+        "zonas": {
+          "pctByPhase": {
+            "mantenimiento": {
+              "Z1": 18.2,
+              "Z2": 71,
+              "Z3": 6.4,
+              "Z4": 2.8,
+              "Z5": 0.8,
+              "Z6": 0.8
+            }
+          },
+          "sumTo100Violations": 0
+        },
+        "objetivos": {
+          "disciplineIntentRows": 0,
+          "dayPreferences": 0,
+          "blockModes": [
+            null,
+            null,
+            null
+          ],
+          "blockLimiters": [
+            null,
+            null,
+            null
+          ],
+          "dialOverrides": 0
+        },
+        "asignaciones": {
+          "total": 75,
+          "generated": 0,
+          "distinctWorkouts": 11,
+          "prescribedSessions": 75
+        },
+        "avisos": [
+          "bloque_sin_escalera",
+          "ctl_desconocido",
+          "sin_evento"
+        ],
+        "invariantes": {
+          "mesoGapDays": 0,
+          "mesoOverlapDays": 0,
+          "orderIndexBroken": false,
+          "weeksSumMismatch": 0,
+          "maxHoursExceededWeeks": null
+        },
+        "gates": {
+          "deloadFails": 0,
+          "doublePeakMesos": 0,
+          "interMesoNoProgress": 0,
+          "highZoneLongPeakWeeks": 0,
+          "recWeeksWithHit": 0,
+          "z5TimeCeilingWeeks": 0,
+          "schedWarnings": 0,
+          "schedHardStackDays": 0,
+          "schedHardTooClose": 0,
+          "schedLongsSameDay": 0,
+          "schedUnplaced": 0,
+          "realCalSingleDayWeeks": 0,
+          "realCalAvailViolations": 0,
+          "realCalMaxPerDay": 1,
+          "planWarnings": 3,
+          "missingExpectedWarnings": 0,
+          "budgetRatio": 0.6,
+          "distinctWeeklyHours": 4,
+          "weeks": 12,
+          "pass": true
+        }
+      },
+      "fotoFromJson": {
+        "created": 75,
+        "generated": 0,
+        "unresolved": 0
+      },
+      "determinismFromJson": null
+    }
+  ],
+  "diff": [
+    {
+      "key": "im-ancla",
+      "label": "IM ancla",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "8369f798-4abc-4c26-bbd2-87e86524664f",
+      "v2PlanId": "c51954c8-8e56-4f57-a061-ad88536668f3",
+      "differingRows": 4,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(5)>base(5)>especifico(4)>especifico(4)>pico(4)>descarga(2)",
+          "nuevo": "base(10)>especifico(8)>pico(4)>descarga(2)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "2 (esperado 2)",
+          "nuevo": "2 (esperado 2)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "24",
+          "nuevo": "24",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:2 CARGA:13 IMPACTO:5 REC:4",
+          "nuevo": "AJUSTE:2 CARGA:13 IMPACTO:5 REC:4",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "14.5 / 19 / 0.91",
+          "nuevo": "14.6 / 18.8 / 0.91",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:78 ciclismo:84 natacion:74",
+          "nuevo": "carrera:78 ciclismo:84 natacion:74",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 3.5 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · 0",
+          "nuevo": "0/0 · 0 · 0 · 0",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "im-justo",
+      "label": "IM ventana justa",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "806c48d2-fbd3-4217-9f63-799d324d593a",
+      "v2PlanId": "7ebff677-89d2-42fb-9833-763b5e726163",
+      "differingRows": 7,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>base(4)>especifico(3)>pico(3)>descarga(2)",
+          "nuevo": "base(6)>especifico(5)>pico(3)>descarga(2)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "2 (esperado 2)",
+          "nuevo": "2 (esperado 2)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "16",
+          "nuevo": "16",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:2 CARGA:7 IMPACTO:4 REC:3",
+          "nuevo": "AJUSTE:2 CARGA:8 IMPACTO:4 REC:2",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "9.6 / 11.7 / 0.87",
+          "nuevo": "9.3 / 11.7 / 0.85",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:49 ciclismo:52 natacion:42",
+          "nuevo": "carrera:52 ciclismo:51 natacion:43",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 3.5 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido, frecuencia_recortada, ventana_insuficiente, volumen_fuera_de_banda, volumen_recortado",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido, frecuencia_recortada, ventana_insuficiente, volumen_fuera_de_banda, volumen_recortado",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "FAIL [deload=1]",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "half-limitador",
+      "label": "70.3 limitador natación",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "3c049480-3b0d-4dd7-b3f0-3ba6aaf5b611",
+      "v2PlanId": "1776c50b-068a-41c9-9d03-fc670b68d925",
+      "differingRows": 4,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>base(4)>especifico(4)>especifico(3)>pico(3)>descarga(2)",
+          "nuevo": "base(8)>especifico(7)>pico(3)>descarga(2)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "2 (esperado 2)",
+          "nuevo": "2 (esperado 2)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "20",
+          "nuevo": "20",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:2 CARGA:9 IMPACTO:5 REC:4",
+          "nuevo": "AJUSTE:2 CARGA:9 IMPACTO:5 REC:4",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "11.8 / 16.1 / 0.91",
+          "nuevo": "11.9 / 15.9 / 0.92",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:64 ciclismo:61 natacion:79",
+          "nuevo": "carrera:64 ciclismo:61 natacion:79",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 3.7 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "oly-diales",
+      "label": "Olímpico diales a intensidad",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "41d9484b-7486-4ce7-8848-5718485bd1b9",
+      "v2PlanId": "78b05b4d-3b7f-4f38-8f83-67a1987a381e",
+      "differingRows": 4,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "12",
+          "nuevo": "12",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "8.4 / 10.8 / 0.84",
+          "nuevo": "8.3 / 10.8 / 0.83",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:33 ciclismo:33 natacion:33",
+          "nuevo": "carrera:33 ciclismo:33 natacion:33",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 5.6 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido, dial_fuera_doctrina",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [dial_fuera_doctrina] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "FAIL [avisosFaltantes=1]",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "oly-modo-calidad",
+      "label": "Olímpico · modo CALIDAD",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "616d8ce3-2e88-4f48-b290-93bb4634034f",
+      "v2PlanId": "c2144bc4-07c7-4c51-854d-31d45b4ecee0",
+      "differingRows": 2,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "12",
+          "nuevo": "12",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "9.2 / 11.8 / 0.92",
+          "nuevo": "9.1 / 11.8 / 0.91",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:33 ciclismo:33 natacion:33",
+          "nuevo": "carrera:33 ciclismo:33 natacion:33",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 0 pt en -/-",
+          "veredicto": "idéntico",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·",
+          "nuevo": "calidad>calidad>calidad>calidad",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "sprint-novato",
+      "label": "Sprint principiante 4 días",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "854dc4fb-5683-4647-9195-256622e25dea",
+      "v2PlanId": "0346b518-5d54-4fe8-872b-a47dc4c441f3",
+      "differingRows": 6,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(5)>pico(4)>descarga(1)",
+          "nuevo": "base(4)>especifico(3)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "10",
+          "nuevo": "10",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:6 IMPACTO:2 REC:1",
+          "nuevo": "AJUSTE:1 CARGA:4 IMPACTO:3 REC:2",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "7 / 8.5 / 0.88",
+          "nuevo": "7.3 / 9.4 / 0.91",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:19 ciclismo:18 natacion:18",
+          "nuevo": "carrera:18 ciclismo:17 natacion:17",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 53.2 pt en especifico/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido, frecuencia_recortada, volumen_recortado",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido, frecuencia_recortada, volumen_recortado",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "maraton",
+      "label": "Maratón (run) · tier B",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "ae4d6d9a-1fec-40ac-b6ac-30721c2c848b",
+      "v2PlanId": "2b68f59e-0363-4752-a0ff-74fd171f366a",
+      "differingRows": 4,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>base(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(7)>especifico(6)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "16",
+          "nuevo": "16",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:8 IMPACTO:4 REC:3",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:5 REC:4",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "8.1 / 10.6 / 0.9",
+          "nuevo": "8.2 / 11.1 / 0.91",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:83",
+          "nuevo": "carrera:83",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 3.5 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, ctl_desconocido",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "4",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "3",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "diez-k",
+      "label": "10k (run) · tier C",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "52e4c471-15c8-4fa9-a1d7-f02ce1b0c95e",
+      "v2PlanId": "b6659369-1e03-44ce-9fda-84614e8e2383",
+      "differingRows": 7,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(3)>pico(3)",
+          "nuevo": "base(4)>especifico(3)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "0 (esperado 0)",
+          "nuevo": "1 (esperado 0)",
+          "veredicto": "difiere",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "10",
+          "nuevo": "10",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "CARGA:4 IMPACTO:3 REC:3",
+          "nuevo": "AJUSTE:1 CARGA:4 IMPACTO:3 REC:2",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "5.4 / 7.1 / 0.9",
+          "nuevo": "5.4 / 7.1 / 0.9",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:43",
+          "nuevo": "carrera:42",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 48.3 pt en descarga/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, ctl_desconocido, sin_taper_train_through",
+          "nuevo": "bloque_sin_escalera, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [sin_taper_train_through] · solo-v2: [-]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "FAIL [avisosFaltantes=1]",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "4",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "3",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "bici-fondo",
+      "label": "Fondo bici (custom)",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "e9f34673-e6ad-4c6a-aa80-8f08f298aa83",
+      "v2PlanId": "1995c4cc-6da2-40a9-9f68-94bfe050713c",
+      "differingRows": 6,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(7)>especifico(6)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "16",
+          "nuevo": "16",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:8 IMPACTO:4 REC:3",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:5 REC:4",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "11.3 / 14.9 / 0.94",
+          "nuevo": "11 / 14.8 / 0.92",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "ciclismo:71",
+          "nuevo": "ciclismo:67",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 1.5 pt en base/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "gates",
+          "viejo": "FAIL [recConHIT=1]",
+          "nuevo": "FAIL [recConHIT=2]",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "4",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "3",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "duatlon",
+      "label": "Duatlón sprint",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "3c1c589a-6a77-4b90-bbe3-f88cf0b7e4f4",
+      "v2PlanId": "88ea330d-1aa0-41c6-94ad-0e7df2708774",
+      "differingRows": 5,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "12",
+          "nuevo": "12",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "8.3 / 10.6 / 0.92",
+          "nuevo": "8.2 / 10.6 / 0.91",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:40 ciclismo:52",
+          "nuevo": "carrera:39 ciclismo:51",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 1.7 pt en base/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "8",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "6",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "edge-im-8s",
+      "label": "EDGE IM a 8 semanas",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "1d0ae075-52f2-4682-920d-549e5f8a2fae",
+      "v2PlanId": "a35bb3cd-d03e-4d8f-bf25-6b062f34b4e6",
+      "differingRows": 6,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(3)>pico(3)>descarga(2)",
+          "nuevo": "base(3)>especifico(2)>pico(1)>descarga(2)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "2 (esperado 2)",
+          "nuevo": "2 (esperado 2)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "8",
+          "nuevo": "8",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:2 CARGA:3 IMPACTO:2 REC:1",
+          "nuevo": "AJUSTE:2 CARGA:1 IMPACTO:3 REC:2",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "10.6 / 12.7 / 0.88",
+          "nuevo": "10.8 / 12 / 0.9",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:24 ciclismo:24 natacion:21",
+          "nuevo": "carrera:23 ciclismo:25 natacion:22",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 46.1 pt en especifico/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido, ventana_insuficiente, volumen_fuera_de_banda",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido, ventana_insuficiente, volumen_fuera_de_banda",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "edge-sin-datos",
+      "label": "EDGE atleta sin datos",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "3e546406-33e4-45fe-85f9-345e180db9ac",
+      "v2PlanId": "f86d51e9-dfcd-4fe0-a537-92239cb78e23",
+      "differingRows": 3,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "base(4)>especifico(4)>pico(3)>descarga(1)",
+          "nuevo": "base(5)>especifico(4)>pico(2)>descarga(1)",
+          "veredicto": "difiere"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "1 (esperado 1)",
+          "nuevo": "1 (esperado 1)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "12",
+          "nuevo": "12",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "nuevo": "AJUSTE:1 CARGA:6 IMPACTO:3 REC:2",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "6.4 / 8.3 / n/a",
+          "nuevo": "6.4 / 8.3 / n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:33 ciclismo:33 natacion:33",
+          "nuevo": "carrera:33 ciclismo:33 natacion:33",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 1.7 pt en base/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, brecha_nivel, ctl_desconocido, dias_asumidos, horas_asumidas, nivel_asumido",
+          "nuevo": "bloque_sin_escalera, brecha_nivel, calendario_ajustado, ctl_desconocido, dias_asumidos, horas_asumidas, nivel_asumido",
+          "veredicto": "difiere",
+          "nota": "solo-viejo: [-] · solo-v2: [calendario_ajustado]"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·>·",
+          "nuevo": "base>calidad>calidad>afinamiento",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "12",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    },
+    {
+      "key": "edge-mantenimiento",
+      "label": "EDGE mantenimiento sin evento",
+      "v2Status": "ok",
+      "oldStatus": "ok",
+      "oldPlanId": "803f1dae-ed00-435b-8770-dad2944fdb70",
+      "v2PlanId": "8a36927d-755a-4f19-95ba-45e133690fff",
+      "differingRows": 1,
+      "rows": [
+        {
+          "campo": "estructura (fases×semanas)",
+          "viejo": "mantenimiento(4)>mantenimiento(4)>mantenimiento(4)",
+          "nuevo": "mantenimiento(4)>mantenimiento(4)>mantenimiento(4)",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "taper (semanas reales vs doctrina por distancia)",
+          "viejo": "0 (esperado n/a)",
+          "nuevo": "0 (esperado n/a)",
+          "veredicto": "idéntico",
+          "nota": "esperado = taperWeeksForEvent(distancia, prioridad) — la vieja tapera por tier"
+        },
+        {
+          "campo": "semanas totales",
+          "viejo": "12",
+          "nuevo": "12",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "tipos de semana",
+          "viejo": "CARGA:6 IMPACTO:3 REC:3",
+          "nuevo": "CARGA:6 IMPACTO:3 REC:3",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "horas (media trabajo / máx / ratio presupuesto)",
+          "viejo": "4.8 / 5.7 / 0.6",
+          "nuevo": "4.8 / 5.7 / 0.6",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "sesiones por disciplina (total plan)",
+          "viejo": "carrera:21 ciclismo:21 natacion:33",
+          "nuevo": "carrera:21 ciclismo:21 natacion:33",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "%zona por fase (mayor delta)",
+          "viejo": "(base de comparación)",
+          "nuevo": "Δmáx 1.5 pt en mantenimiento/Z2",
+          "veredicto": "difiere",
+          "nota": "idéntico si ningún % de zona se mueve más de 1 punto"
+        },
+        {
+          "campo": "avisos (plan_warnings)",
+          "viejo": "bloque_sin_escalera, ctl_desconocido, sin_evento",
+          "nuevo": "bloque_sin_escalera, ctl_desconocido, sin_evento",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "gates",
+          "viejo": "PASS",
+          "nuevo": "PASS",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "invariantes §2 (A3 huecos/solapes · A4 desvío semanas · C1 suma%≠100 · B2 techo horas)",
+          "viejo": "0/0 · 0 · 0 · n/a",
+          "nuevo": "0/0 · 0 · 0 · n/a",
+          "veredicto": "idéntico"
+        },
+        {
+          "campo": "modo de bloque propuesto (proposeBlockObjectives)",
+          "viejo": "·>·>·",
+          "nuevo": "base>base>base",
+          "veredicto": "solo-v2",
+          "nota": "la vieja inyectaba el modo a mano desde el escenario; la v2 mide la propuesta real"
+        },
+        {
+          "campo": "intención por disciplina (mesocycle_discipline_intent)",
+          "viejo": "0",
+          "nuevo": "9",
+          "veredicto": "solo-v2",
+          "nota": "0 en la vieja por construcción: la RPC no la escribe"
+        },
+        {
+          "campo": "pins de día (periodization_day_preferences)",
+          "viejo": "0",
+          "nuevo": "7",
+          "veredicto": "solo-v2",
+          "nota": "seedDayPreferencesFromCoachPattern solo corre en createPeriodization"
+        }
+      ]
+    }
+  ]
+}
