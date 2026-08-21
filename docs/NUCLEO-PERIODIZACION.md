@@ -73,18 +73,19 @@ implementada**. Los cinco tienen un único commit en toda su vida (el de alta,
 (`load_methodology`, `generate_workouts_for_phase`,
 `materialize_periodization_into_macros`: **0 ficheros** en todo el repo).
 
-| Documento | Qué lo sustituye |
+| Documento (ya en `docs/_archivo/`) | Qué lo sustituye |
 |---|---|
-| `docs/MINIMAL_PERIODIZATION_SCHEMA.md` | §1 de este documento |
-| `docs/README-coaching-engine-schema.md` | §1 y §3 |
-| `docs/coaching-engine-parameter-schema.yaml` | §1.6 y §2 |
-| `docs/periodization-codification-guide.md` | §3 |
-| `docs/periodization-comparison-table.md` | §1.2 (conservar solo su bibliografía, L336-344) |
+| `MINIMAL_PERIODIZATION_SCHEMA.md` | §1 de este documento |
+| `README-coaching-engine-schema.md` | §1 y §3 |
+| `coaching-engine-parameter-schema.yaml` | §1.6 y §2 |
+| `periodization-codification-guide.md` | §3 |
+| `periodization-comparison-table.md` | §1.2 (conservar solo su bibliografía, L336-344) |
 
-Antes de archivarlos hay que **cortar el puntero de
-`docs/bd/DATABASE_SCHEMA.md:3-5`**, que hoy los avala como documentación
-complementaria viva. Sin ese corte, el archivado no sirve: cualquier agente que
-lea el esquema de BD sigue llegando a ellos.
+> **HECHO el 2026-08-21.** Los cinco están en
+> [`_archivo/`](_archivo/README.md), y ANTES se cortó el puntero de
+> `docs/bd/DATABASE_SCHEMA.md`, que los avalaba como documentación complementaria
+> viva. Ese orden importaba: sin cortar el puntero, el archivado no sirve de nada
+> — cualquier agente que leyera el esquema de BD seguiría llegando a ellos.
 
 > **Ya hecho**: `docs/PLANIFICACION-referencia-entrenador.md` se retiró del RAG
 > el 2026-08-20 (`scripts/seed-knowledge-base.ts:94`), con el motivo escrito en
@@ -209,7 +210,7 @@ un mesociclo. Valores: `4+1 | 3+1 | 2+1 | 1+1 | custom`.
 `20260803093000_comment_on_core_tables.sql:141-142`).
 
 **Con qué se confunde — y esto es una colisión real, no un matiz.**
-`docs/MINIMAL_PERIODIZATION_SCHEMA.md:97-113` declara un
+`docs/_archivo/MINIMAL_PERIODIZATION_SCHEMA.md:97-113` declara un
 `training_methodologies.loading_pattern` con valores
 `polarized|threshold|pyramidal|block|linear`. **Esa columna no existe.** Un
 agente que lea el doc y consulte `mesocycles.loading_pattern` obtiene `"3+1"` y

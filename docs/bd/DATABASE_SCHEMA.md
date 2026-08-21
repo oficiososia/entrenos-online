@@ -1,12 +1,22 @@
 # Esquema de la BD por dominios
 
-> Para agentes MCP/LLM y devs. Complementa (no duplica) `docs/README-coaching-engine-schema.md`
-> (parámetros de metodologías) y `docs/MINIMAL_PERIODIZATION_SCHEMA.md` (diseño del fingerprint
-> de metodologías). Columnas JSONB opacas → ver [`JSONB_SCHEMAS.md`](JSONB_SCHEMAS.md).
+> Para agentes MCP/LLM y devs. El vocabulario, los invariantes y la cascada de
+> decisiones del núcleo están en [`../NUCLEO-PERIODIZACION.md`](../NUCLEO-PERIODIZACION.md).
+> Columnas JSONB opacas → ver [`JSONB_SCHEMAS.md`](JSONB_SCHEMAS.md).
 > Funciones SQL → ver [`RPC_REFERENCE.md`](RPC_REFERENCE.md).
 >
-> Verificado el 2026-08-02 contra: `supabase/migrations/` (101 ficheros), `lib/database.types.ts`,
-> el código de `lib/` y los metadatos del esquema remoto (`information_schema`, sin leer datos).
+> Verificado el 2026-08-02 contra: `supabase/migrations/` (149 ficheros a 2026-08-21),
+> `lib/database.types.ts`, el código de `lib/` y los metadatos del esquema remoto
+> (`information_schema`, sin leer datos).
+>
+> **2026-08-21** — esta cabecera avalaba `README-coaching-engine-schema.md` y
+> `MINIMAL_PERIODIZATION_SCHEMA.md` como documentación complementaria. Los dos están
+> ARCHIVADOS en `docs/_archivo/` tras la auditoría del núcleo: se sostenía el 10 % y el
+> 20 % de lo que decían. Sus dos errores más caros eran que trabajaban en Z1–Z5 (el
+> sistema tiene Z1–Z8 desde el 2026-05-28) y que declaraban `loading_pattern` como un
+> enum de metodología, cuando en realidad vive en `mesocycles`/`template_blocks` y vale
+> `4+1|3+1|2+1|1+1|custom` — un agente que leyera aquel documento interpretaba `"3+1"`
+> como «piramidal».
 
 ## 0. Fuentes de verdad y divergencias detectadas (LEER PRIMERO)
 
