@@ -30,6 +30,7 @@ import { SCAFFOLD_ZONE_CODES, SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib
 import type { CellConfidence, GridCell, GridProposal } from "@/lib/workouts/grid-autofill";
 import { MEASURED_ACCURACY } from "@/lib/workouts/grid-autofill";
 import type { ImportedWorkout, TPImportResult } from "@/lib/workouts/import-trainingpeaks";
+import { ETIQUETA_ROL } from "@/lib/workouts/segmentar-sesion";
 import {
   readTrainingPeaksPaste,
   previewImportedGrid,
@@ -111,7 +112,10 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
     // tres peldaños seguidos aciertan el 4%, repartidos el 32%.
     const spread = spreadLevels(ws.length);
     setPlacements(
-      ws.map((w, i) => ({ workout: w, level: spread[i], variation: 1, include: w.status !== "unparsed" })),
+      // Entra ENCENDIDA siempre, incluso si no se entiende. Antes entraba apagada
+      // cuando el lector fallaba, y con ella se escondían sus avisos: justo en el
+      // caso peor la pantalla no contaba nada. Quitarla es decisión suya, no nuestra.
+      ws.map((w, i) => ({ workout: w, level: spread[i], variation: 1, include: true })),
     );
     const z = ws.find((w) => w.zone)?.zone;
     if (z && (SCAFFOLD_ZONE_CODES as readonly string[]).includes(z)) setZone(z);
@@ -294,96 +298,152 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
               <li
                 key={i}
                 className={cn(
-                  "flex flex-wrap items-center gap-3 rounded-md border px-3 py-2",
+                  "flex flex-col gap-2 rounded-md border px-3 py-2.5",
                   p.include ? "border-border" : "border-dashed border-border opacity-55",
                 )}
               >
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={p.include}
-                  aria-label={`Incluir el entreno ${i + 1}`}
-                  onClick={() =>
-                    setPlacements((prev) =>
-                      prev.map((x, j) => (j === i ? { ...x, include: !x.include } : x)),
-                    )
-                  }
-                  className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
-                    p.include ? "border-accent bg-accent text-accent-foreground" : "border-border",
-                  )}
-                >
-                  {p.include && <Check aria-hidden="true" className="size-3.5" />}
-                </button>
-
-                <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
-                  {p.workout.notation}
-                </code>
-
-                <StatusChip status={p.workout.status} />
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Nivel</span>
-                  <Select
-                    value={String(p.level)}
-                    onValueChange={(v) =>
+                {/* ── cabecera: incluir + dónde va la serie principal ────── */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={p.include}
+                    aria-label={`Incluir el entreno ${i + 1}`}
+                    onClick={() =>
                       setPlacements((prev) =>
-                        prev.map((x, j) => (j === i ? { ...x, level: Number(v) } : x)),
+                        prev.map((x, j) => (j === i ? { ...x, include: !x.include } : x)),
                       )
                     }
+                    className={cn(
+                      "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+                      p.include ? "border-accent bg-accent text-accent-foreground" : "border-border",
+                    )}
                   >
-                    <SelectTrigger className="h-8 w-20" aria-label={`Nivel del entreno ${i + 1}`}>
-                      <SelectValue>N{p.level}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SCAFFOLD_LEVELS.map((l) => (
-                        <SelectItem key={l} value={String(l)}>
-                          N{l}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    {p.include && <Check aria-hidden="true" className="size-3.5" />}
+                  </button>
+
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    {p.workout.lines.length === 1 ? "1 parte" : `${p.workout.lines.length} partes`}
+                    {p.workout.title ? ` · ${p.workout.title}` : ""}
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Nivel</span>
+                    <Select
+                      value={String(p.level)}
+                      onValueChange={(v) =>
+                        setPlacements((prev) =>
+                          prev.map((x, j) => (j === i ? { ...x, level: Number(v) } : x)),
+                        )
+                      }
+                    >
+                      <SelectTrigger className="h-8 w-20" aria-label={`Nivel del entreno ${i + 1}`}>
+                        <SelectValue>N{p.level}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SCAFFOLD_LEVELS.map((l) => (
+                          <SelectItem key={l} value={String(l)}>
+                            N{l}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Peldaño</span>
+                    <Select
+                      value={String(p.variation)}
+                      onValueChange={(v) =>
+                        setPlacements((prev) =>
+                          prev.map((x, j) => (j === i ? { ...x, variation: Number(v) } : x)),
+                        )
+                      }
+                    >
+                      <SelectTrigger className="h-8 w-20" aria-label={`Peldaño del entreno ${i + 1}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
+                          <SelectItem key={v} value={String(v)}>
+                            {v}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Peldaño</span>
-                  <Select
-                    value={String(p.variation)}
-                    onValueChange={(v) =>
-                      setPlacements((prev) =>
-                        prev.map((x, j) => (j === i ? { ...x, variation: Number(v) } : x)),
-                      )
-                    }
-                  >
-                    <SelectTrigger className="h-8 w-20" aria-label={`Peldaño del entreno ${i + 1}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
-                        <SelectItem key={v} value={String(v)}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {/*
+                  TODAS las partes, una fila cada una. El recuento es el recibo:
+                  si pegó tres y ve tres, sabe que no se ha perdido nada aunque
+                  no se entienda ninguna. Antes se pintaba SOLO la principal y
+                  las otras se quedaban invisibles dentro del objeto.
+                */}
+                <ul className="flex flex-col gap-1 pl-8">
+                  {p.workout.lines.map((l, k) => (
+                    <li key={k} className="flex flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            "shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+                            l.isMain
+                              ? "bg-accent text-accent-foreground"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {l.role ? ETIQUETA_ROL[l.role] : "Sin papel"}
+                        </span>
+                        <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
+                          {l.notation || l.raw}
+                        </code>
+                        <StatusChip status={l.parse.status} />
+                        {l.isMain && (
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            va a la casilla
+                          </span>
+                        )}
+                      </div>
+                      {/*
+                        Una línea que no se entiende dice DÓNDE se atascó. El
+                        lector ya lo calculaba (`unparsedRemainder`) y no se
+                        pintaba en ninguna parte.
+                      */}
+                      {l.parse.status !== "parsed" && l.stuckOn && (
+                        <p className="text-[11px] text-muted-foreground">
+                          se atascó en{" "}
+                          <span className="font-mono text-destructive">«{l.stuckOn}»</span>
+                          {l.parse.status === "unparsed"
+                            ? " · se guarda tu texto igual, pero no se puede medir"
+                            : " · queda fuera de la medida"}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                {/*
+                  Los avisos cuelgan de la FILA, no de si está marcada. Antes
+                  colgaban de las filas encendidas y una fila ilegible entraba
+                  apagada: el aviso que explicaba el problema se calculaba y se
+                  escondía justo en el caso en que hacía falta.
+                */}
+                {p.workout.warnings.length > 0 && (
+                  <ul className="flex flex-col gap-1 pl-8">
+                    {p.workout.warnings.map((w, k) => (
+                      <li
+                        key={k}
+                        className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-500"
+                      >
+                        <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                        {w}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
-
-          {placements.some((p) => p.workout.warnings.length > 0 && p.include) && (
-            <ul className="flex flex-col gap-1">
-              {placements
-                .filter((p) => p.include)
-                .flatMap((p) => p.workout.warnings)
-                .map((w, i) => (
-                  <li key={i} className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-500">
-                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                    {w}
-                  </li>
-                ))}
-            </ul>
-          )}
 
           <div>
             <Button type="button" onClick={onBuild} disabled={building || !zone || !objective}>

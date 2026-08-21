@@ -31,6 +31,18 @@
 
 import { parseWorkoutDescription, normalizeNotation, type DisciplineCode, type ParseResult } from "@/lib/workouts/parser";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
+import {
+  classifyUnits,
+  splitIslands,
+  norm as normSesion,
+  ETIQUETA_ROL,
+  type FormaSesion,
+  type RolSegmento,
+} from "@/lib/workouts/segmentar-sesion";
+// La MISMA gramática de etiqueta que el lector de natación. Tener dos era el
+// fallo: aquél la quitaba antes de parsear y éste no, así que una serie
+// perfectamente legible salía "no se entiende" solo por llevar "Principal:".
+import { ROLE_LABEL_PREFIX } from "@/lib/ai/swim/paste-parse";
 
 /* ========================================================================== */
 /* Privacidad: la lista blanca de columnas                                     */
@@ -66,15 +78,28 @@ export function sportToDiscipline(workoutType: string): DisciplineCode | null {
 /* ========================================================================== */
 
 export interface ImportedLine {
-  /** La línea tal cual venía. */
+  /** La línea tal cual venía, CON su etiqueta de rol si la traía. */
   raw: string;
-  /** La misma línea con la notación normalizada (comillas, `×`, la errata `R';3'`). */
+  /**
+   * El cuerpo SIN la etiqueta de rol, normalizado (comillas, `×`, la errata
+   * `R';3'`). Es lo que se le da al lector Y lo que se guarda como su texto:
+   * la etiqueta no es notación, es el papel, y el papel viaja en `role`.
+   */
   notation: string;
+  /** La etiqueta que él escribió, si escribió alguna ("Calentamiento", "Main set"). */
+  roleLabel: string | null;
+  /** El papel de esta parte dentro de la sesión. */
+  role: RolSegmento | null;
   parse: ParseResult;
-  /** Volumen en zona de esta línea, si es medible. Decide cuál es la serie principal. */
+  /** Volumen en zona de esta línea, si es medible. */
   workAmount: number | null;
-  /** `true` si es la línea que se propone como contenido del peldaño. */
+  /** `true` si es la parte que se propone como contenido del peldaño. */
   isMain: boolean;
+  /**
+   * Dónde se atascó el lector, si se atascó. Se PINTA: una línea que no se
+   * entiende tiene que decir por qué, no solo que no.
+   */
+  stuckOn: string | null;
 }
 
 export interface ImportedWorkout {
@@ -84,10 +109,23 @@ export interface ImportedWorkout {
   discipline: DisciplineCode | null;
   /** Zona dominante de la serie principal. */
   zone: string | null;
+  /**
+   * TODAS las partes, en orden. **Ninguna se descarta nunca.** El recuento es
+   * el recibo: si pegó tres partes y ve tres filas, sabe que no se ha perdido
+   * nada aunque no se entienda ninguna.
+   */
   lines: ImportedLine[];
-  /** El texto que se propondrá como peldaño: la línea principal. */
+  /** El texto que se propondrá como peldaño: la parte principal. */
   notation: string;
   status: "parsed" | "partial" | "unparsed";
+  /**
+   * El pegado de ESTE entreno, entero y sin tocar. Procedencia: en cuanto se
+   * trocea, la sesión tal y como él la escribió deja de existir en ningún
+   * sitio. Con esto se puede volver.
+   */
+  rawPaste: string;
+  /** La forma que le vio el segmentador (completa, ritual, aeróbico, texto libre). */
+  forma: FormaSesion;
   warnings: string[];
 }
 
@@ -151,12 +189,24 @@ function looksLikeTpCsv(text: string): boolean {
 /* Troceado de una descripción en líneas y elección de la serie principal      */
 /* ========================================================================== */
 
-/**
- * Pistas de que una línea NO es la serie principal, sino accesorio. Vale para
- * las tres disciplinas (el léxico es español/inglés genérico, no de natación).
+/*
+ * ⚠ AQUÍ HABÍA UN LÉXICO DE PALABRAS (`ACCESSORY_HINTS`) — no lo devuelvas.
+ *
+ * Buscaba "calentamiento", "vuelta a la calma", "warm up", "soltar"… para
+ * decidir qué parte era accesoria. Medido contra el corpus real del entrenador
+ * —604 descripciones de dos años— encontraba alguna de esas palabras en
+ * 16 (2,6 %), y su recall sobre los papeles reales era del 2,2 % en
+ * calentamientos y del 0,0 % en vueltas a la calma.
+ *
+ * El motivo es sencillo y no se arregla añadiendo palabras: **él no las
+ * escribe**. Marca el papel por POSICIÓN y por su notación (`500 vr`, `200sv`,
+ * `100ps`). Etiquetas de rol explícitas hay 3 en dos años.
+ *
+ * Lo sustituye `classifyUnits` de `lib/workouts/segmentar-sesion.ts`, que
+ * clasifica por posición anclando a los bordes y está calibrado contra ese
+ * mismo corpus. Si alguna vez hace falta una pista léxica, va como pista
+ * SECUNDARIA sobre esa base, nunca como el mecanismo.
  */
-const ACCESSORY_HINTS =
-  /\b(calentamiento|calentar|calienta|warm[\s-]?up|\bwu\b|\bcal\b|vuelta\s+a\s+la\s+calma|enfriamiento|cool[\s-]?down|\bcd\b|soltar|aflojar|t[eé]cnica|drills?|educativos?|estiramientos?)\b/i;
 
 function splitDescriptionLines(description: string): string[] {
   return description
@@ -165,8 +215,43 @@ function splitDescriptionLines(description: string): string[] {
     .filter((l) => l.length > 0);
 }
 
+/**
+ * La etiqueta que él escribe delante de una parte → el papel que significa.
+ *
+ * Esto NO es el detector de papeles: es el atajo para cuando él lo dice
+ * explícitamente, que en su corpus pasa en 3 descripciones de 604 (0,4 %). El
+ * detector de verdad es `classifyUnits`, que va por posición. Lo explícito
+ * manda sobre lo deducido — misma doctrina que en el resto del sistema.
+ */
+const ROLE_FROM_LABEL: ReadonlyArray<readonly [RolSegmento, RegExp]> = [
+  ["cooldown", /^(vuelta\s+a\s+la\s+calma|enfriamiento|cool[\s-]?down|\bcd\b|soltar|aflojar)/i],
+  ["preparation", /^(calentamiento|calentar|calienta|warm[\s-]?up|\bwu\b|\bcal\b)/i],
+  ["activation", /^(activaci[oó]n|pre[\s-]?serie|pre[\s-]?set|priming|aproximaci[oó]n)/i],
+  ["main", /^(serie\s+principal|serie\s+central|principal|main\s*set|\bmain\b|cuerpo\s+principal)/i],
+];
+
+/** Separa una parte en (etiqueta de rol que él escribió, cuerpo sin ella). */
+function splitRoleLabel(raw: string): { roleLabel: string | null; body: string } {
+  const m = ROLE_LABEL_PREFIX.exec(raw);
+  if (!m) return { roleLabel: null, body: raw };
+  const label = m[0].replace(/[:\s]+$/, "").trim();
+  // Una etiqueta vacía o que no significa ningún papel no es una etiqueta: es
+  // texto suyo que casualmente lleva dos puntos. No se le quita nada.
+  if (!label) return { roleLabel: null, body: raw };
+  const conocida = ROLE_FROM_LABEL.some(([, re]) => re.test(label));
+  if (!conocida) return { roleLabel: null, body: raw };
+  return { roleLabel: label, body: raw.slice(m[0].length) };
+}
+
+function roleOfLabel(label: string | null): RolSegmento | null {
+  if (!label) return null;
+  for (const [role, re] of ROLE_FROM_LABEL) if (re.test(label)) return role;
+  return null;
+}
+
 function measureLine(raw: string, discipline: DisciplineCode | null): ImportedLine {
-  const notation = normalizeNotation(raw).trim();
+  const { roleLabel, body } = splitRoleLabel(raw.trim());
+  const notation = normalizeNotation(body).trim();
   const disc = discipline ?? "natacion";
   let parse: ParseResult;
   try {
@@ -183,31 +268,47 @@ function measureLine(raw: string, discipline: DisciplineCode | null): ImportedLi
       workAmount = null;
     }
   }
-  return { raw, notation, parse, workAmount, isMain: false };
+  /*
+   * DÓNDE se atascó el lector, para poder pintarlo.
+   *
+   * Con una cautela: en un parseo A MEDIAS el lector devuelve a veces la línea
+   * ENTERA como resto, aunque haya medido casi todo (`400 libre suave + 4x50
+   * tecnica r=15"` mide 600 m en 2 pasos y aun así se declara resto completo).
+   * Enseñar «se atascó en <toda la línea>» junto a un chip que dice «a medias»
+   * es contarle algo que no es verdad. En ese caso no se señala nada: el chip
+   * y el volumen medido ya dicen lo que hay.
+   *
+   * Cuando NO entendió nada, en cambio, la línea entera SÍ es la respuesta
+   * honesta y se dice.
+   */
+  const resto = parse.unparsedRemainder?.trim() ?? "";
+  const restoEsTodaLaLinea = resto !== "" && resto === notation.trim();
+  const stuckOn =
+    parse.status === "unparsed"
+      ? resto || notation || raw.trim() || null
+      : restoEsTodaLaLinea
+        ? null
+        : resto || null;
+  return { raw, notation, roleLabel, role: roleOfLabel(roleLabel), parse, workAmount, isMain: false, stuckOn };
 }
 
 /**
- * Elige qué línea es la SERIE PRINCIPAL — la que va al peldaño de la cuadrícula.
+ * Trocea una descripción en las PARTES que se van a enseñar, una fila cada una.
  *
- * Criterio: la de más volumen en zona entre las que no llevan léxico de
- * accesorio. El calentamiento y la vuelta a la calma no son el contenido de la
- * celda: viven aparte (`default_warmup_session_id` / `default_cooldown_session_id`).
+ * Dos caminos, y el criterio entre ellos es de quién es el corte:
+ *
+ *  - **Él ya cortó**: si el pegado trae varias líneas, sus líneas SON las
+ *    partes. No se re-trocean: un salto de línea suyo es una decisión, no un
+ *    accidente.
+ *  - **Nadie cortó**: si viene todo en una línea —que es lo que hace el export
+ *    de TrainingPeaks SIEMPRE (0 de 703 descripciones traen un salto real)— se
+ *    trocea en islas con el segmentador calibrado contra su corpus.
  */
-function pickMain(lines: ImportedLine[]): number {
-  const candidates = lines
-    .map((l, i) => ({ i, l }))
-    .filter(({ l }) => !ACCESSORY_HINTS.test(l.raw) && l.parse.status !== "unparsed");
-  const pool = candidates.length > 0 ? candidates : lines.map((l, i) => ({ i, l }));
-  let best = pool[0]?.i ?? 0;
-  let bestWork = -1;
-  for (const { i, l } of pool) {
-    const w = l.workAmount ?? -1;
-    if (w > bestWork) {
-      bestWork = w;
-      best = i;
-    }
-  }
-  return best;
+function splitParts(description: string): string[] {
+  const lines = splitDescriptionLines(description);
+  if (lines.length > 1) return lines;
+  const islas = splitIslands(normSesion(description));
+  return islas.length > 0 ? islas.map((i) => i.text) : lines;
 }
 
 /** Zona dominante de una estructura: la que más volumen acumula. */
@@ -251,13 +352,52 @@ function buildWorkout(input: {
   discipline: DisciplineCode | null;
   description: string;
 }): ImportedWorkout | { skip: string } {
-  const rawLines = splitDescriptionLines(input.description);
-  if (rawLines.length === 0) return { skip: "sin contenido" };
-  const lines = rawLines.map((l) => measureLine(l, input.discipline));
-  const mainIdx = pickMain(lines);
+  const rawParts = splitParts(input.description);
+  if (rawParts.length === 0) return { skip: "sin contenido" };
+  const lines = rawParts.map((l) => measureLine(l, input.discipline));
+  const disc = input.discipline ?? "natacion";
+
+  /* ── Papeles: lo explícito manda; el resto, por posición ───────────────── */
+  const deducidos = classifyUnits(
+    lines.map((l) => ({ start: 0, end: 0, text: l.notation })),
+    disc,
+  );
+  for (const [i, l] of lines.entries()) {
+    // `l.role` solo está puesto si ÉL escribió la etiqueta. Si no, se deduce.
+    if (l.role === null) l.role = deducidos.roles[i];
+  }
+
+  /* ── La principal: entre las marcadas «main», la de más trabajo ─────────── */
+  const candidatas = lines
+    .map((l, i) => ({ i, l }))
+    .filter(({ l }) => l.role === "main" && l.parse.status !== "unparsed");
+  let mainIdx: number;
+  if (candidatas.length > 0) {
+    mainIdx = candidatas.reduce((a, b) => ((b.l.workAmount ?? -1) > (a.l.workAmount ?? -1) ? b : a)).i;
+  } else {
+    // Ninguna parte legible con papel de principal. Se coge la de más trabajo
+    // que NO sea accesoria; y si tampoco hay, la de más trabajo a secas.
+    // Lo que ya NO se hace es caer en la primera fila: eso era el fallo que
+    // proponía el calentamiento como peldaño.
+    const noAccesorias = lines
+      .map((l, i) => ({ i, l }))
+      .filter(({ l }) => l.role !== "preparation" && l.role !== "cooldown");
+    const pool = noAccesorias.length > 0 ? noAccesorias : lines.map((l, i) => ({ i, l }));
+    mainIdx = pool.reduce((a, b) => ((b.l.workAmount ?? -1) > (a.l.workAmount ?? -1) ? b : a)).i;
+  }
   lines[mainIdx].isMain = true;
   const main = lines[mainIdx];
 
+  /**
+   * AVISOS: cuelgan del ENTRENO, no de si una fila está marcada.
+   *
+   * Antes había un aviso que decía «de N líneas se propone como peldaño la 1;
+   * el calentamiento y la vuelta a la calma van aparte» — se calculaba y la
+   * pantalla lo escondía, porque los avisos solo se pintaban para las filas
+   * encendidas y una fila ilegible entraba apagada. Justo en el caso peor no
+   * se contaba nada. Ese aviso ya no hace falta: las partes se PINTAN, todas,
+   * con su papel al lado.
+   */
   const warnings: string[] = [];
   if (main.parse.status === "unparsed")
     warnings.push("la notación no se pudo leer: se importa el texto, pero no se puede medir ni progresar");
@@ -267,10 +407,29 @@ function buildWorkout(input: {
     warnings.push(
       `la forma se aplanó (${main.parse.flattened.map((f) => f.kind).join(", ")}): lo que se mide no es exactamente lo que él escribió`,
     );
-  if (lines.length > 1)
+
+  const accesorias = lines.filter((l) => l.role === "preparation" || l.role === "cooldown");
+  if (accesorias.length > 0)
     warnings.push(
-      `de ${lines.length} líneas se propone como peldaño la ${mainIdx + 1}; el calentamiento y la vuelta a la calma van aparte en el modelo`,
+      `${accesorias.length === 1 ? "Hay 1 parte" : `Hay ${accesorias.length} partes`} que no van a la casilla (${accesorias
+        .map((l) => (l.role ? ETIQUETA_ROL[l.role].toLowerCase() : "?"))
+        .join(", ")}): se guardan como piezas propias enganchadas a este bloque.`,
     );
+
+  const sinLeer = lines.filter((l) => l.parse.status === "unparsed");
+  if (sinLeer.length > 0)
+    warnings.push(
+      `${sinLeer.length === 1 ? "1 parte no se entiende" : `${sinLeer.length} partes no se entienden`}: se guarda tu texto igual, pero no se puede medir ni progresar hasta que se entienda.`,
+    );
+
+  const hayMainReal = lines.some((l) => l.role === "main" && l.parse.status !== "unparsed");
+  const forma: FormaSesion = /\d/.test(input.description)
+    ? hayMainReal
+      ? "completa"
+      : deducidos.nAct > 0
+        ? "ritual_activacion"
+        : "aerobico_o_tecnico"
+    : "texto_libre";
 
   return {
     title: input.title,
@@ -280,8 +439,68 @@ function buildWorkout(input: {
     lines,
     notation: main.notation,
     status: main.parse.status,
+    rawPaste: input.description,
+    forma,
     warnings,
   };
+}
+
+/* ========================================================================== */
+/* Las piezas que NO van a la casilla                                          */
+/* ========================================================================== */
+
+/**
+ * Una parte del pegado que no es la serie principal: el calentamiento, la
+ * activación o la vuelta a la calma.
+ *
+ * Se guarda como PIEZA propia, enganchada al bloque
+ * (`workout_blocks.default_warmup_session_id` / `default_cooldown_session_id`),
+ * porque la casilla de la cuadrícula lleva SOLO el bloque principal — doctrina
+ * suya, escrita en `lib/ai/library-agent-prompt.ts`: «Cada peldaño incluye solo
+ * el bloque principal. Nunca calentamiento ni vuelta a la calma.»
+ */
+export interface PiezaAccesoria {
+  role: Exclude<RolSegmento, "main">;
+  /** Cómo se llama en pantalla. Nunca el código. */
+  roleLabel: string;
+  /** SU TEXTO, y nada más. Ver abajo por qué no lleva estructura. */
+  text: string;
+}
+
+/**
+ * Las partes accesorias de un entreno importado, listas para guardar.
+ *
+ * ## ⚠ POR QUÉ ESTO NO LLEVA ESTRUCTURA — no lo "arregles"
+ *
+ * Sería lo natural: la parte se ha leído, tenemos su `parse.structure`, y con
+ * estructura el calentamiento se mediría y llegaría al reloj como pasos en vez
+ * de como comentario. **No se hace, y es deliberado.**
+ *
+ * El escalado de un calentamiento a otro nivel
+ * (`app/(app)/library/blocks/[blockId]/page.tsx`) **abandona la sesión entera**
+ * si alguno de sus segmentos apunta a un entreno con estructura: solo sabe
+ * reescribir texto. O sea que hoy ese escalado funciona *precisamente porque*
+ * los calentamientos no tienen estructura — 232 de 233 segmentos no la tienen.
+ * En cuanto se la demos, se rompe.
+ *
+ * Es una elección con coste en las dos direcciones y **la tomó el entrenador**:
+ * de momento, texto. El precio conocido y aceptado es que estas piezas siguen
+ * sin sumar en el reparto de horas.
+ *
+ * Para revertirlo hace falta, ANTES, que el escalado por nivel sepa reescribir
+ * una estructura. Mientras eso no exista, dar estructura aquí no mejora nada:
+ * cambia un problema visible (no se mide) por uno silencioso (el escalado se
+ * rinde y nadie se entera).
+ */
+export function piezasAccesorias(w: ImportedWorkout): PiezaAccesoria[] {
+  const out: PiezaAccesoria[] = [];
+  for (const l of w.lines) {
+    if (l.isMain || l.role === null || l.role === "main") continue;
+    const text = (l.notation || l.raw).trim();
+    if (!text) continue;
+    out.push({ role: l.role, roleLabel: ETIQUETA_ROL[l.role], text });
+  }
+  return out;
 }
 
 /* ========================================================================== */
@@ -352,22 +571,47 @@ export function parseTrainingPeaksPaste(
    * entreno de tres partes. No se adivina — se decide con una señal real:
    *
    *   · línea en blanco de por medio  → párrafos distintos = entrenos distintos
-   *   · alguna línea es accesoria     → es UN entreno con calentamiento/vuelta
+   *   · las líneas FORMAN una sesión  → es UN entreno con sus partes
    *   · ninguna de las dos            → cada línea es un entreno, que es la
    *     convención que ya usa la pantalla de creación (`MainBlockEditor`)
+   *
+   * «Forman una sesión» ya NO se decide con un léxico de palabras. Aquello
+   * buscaba "calentamiento" / "vuelta a la calma" en el texto, y medido contra
+   * su corpus real eso caza el 2,2 % de sus calentamientos y el 0,0 % de sus
+   * vueltas a la calma: él marca el papel por POSICIÓN, no por la palabra.
+   * Ahora se pregunta al segmentador —el mismo que está calibrado contra sus
+   * dos años— si entre esas líneas hay una serie principal Y algo alrededor
+   * que la envuelve. Si lo hay, es una sesión; si todas son series sueltas,
+   * son entrenos distintos.
    *
    * Y sea cual sea la lectura, se DICE en `notes`, para que él la corrija sin
    * tener que deducirla.                                                     */
   const hasBlankLine = /\n\s*\n/.test(text);
   const rawLines = text.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
-  const hasAccessory = rawLines.some((l) => ACCESSORY_HINTS.test(l));
+
+  /** ¿Estas líneas son las PARTES de una sesión, o entrenos distintos? */
+  function pareceUnaSesion(lineas: string[]): boolean {
+    if (lineas.length < 2) return false;
+    const cuerpos = lineas.map((l) => splitRoleLabel(l));
+    // Si él etiquetó alguna parte, ya lo ha dicho: es una sesión.
+    if (cuerpos.some((c) => roleOfLabel(c.roleLabel) !== null)) return true;
+    const r = classifyUnits(
+      cuerpos.map((c) => ({ start: 0, end: 0, text: normSesion(c.body) })),
+      opts.discipline ?? "natacion",
+    );
+    const hayMain = r.roles.includes("main");
+    const hayEnvoltura = r.roles.some(
+      (x) => x === "preparation" || x === "cooldown" || x === "activation",
+    );
+    return hayMain && hayEnvoltura;
+  }
 
   let paragraphs: string[];
   let mode: "parrafos" | "una-sesion" | "una-por-linea";
   if (hasBlankLine) {
     paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     mode = "parrafos";
-  } else if (hasAccessory && rawLines.length > 1) {
+  } else if (pareceUnaSesion(rawLines)) {
     paragraphs = [rawLines.join("\n")];
     mode = "una-sesion";
   } else {
@@ -388,7 +632,7 @@ export function parseTrainingPeaksPaste(
     );
   if (mode === "una-sesion")
     notes.push(
-      `Se ha leído como UN entreno de ${rawLines.length} partes, porque alguna línea es calentamiento o vuelta a la calma. Si son entrenos distintos, sepáralos con una línea en blanco.`,
+      `Se ha leído como UN entreno de ${rawLines.length} partes, porque hay una serie principal con calentamiento o vuelta a la calma alrededor. Si son entrenos distintos, sepáralos con una línea en blanco.`,
     );
   return { source: "texto", workouts, skipped, notes };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseTrainingPeaksPaste,
+  piezasAccesorias,
   sportToDiscipline,
   TP_ALLOWED_COLUMNS,
 } from "@/lib/workouts/import-trainingpeaks";
@@ -121,5 +122,174 @@ describe("parseTrainingPeaksPaste — CSV de «Export Data»", () => {
   it("lee las comillas escapadas de RFC 4180 sin romper su notación", () => {
     const r = parseTrainingPeaksPaste(csv);
     expect(r.workouts[0].notation).toContain(`C/45"`);
+  });
+});
+
+/* ========================================================================== */
+/* LA SESIÓN COMPLETA — el defecto que se arregló                             */
+/* ========================================================================== */
+
+describe("una sesión completa produce TODAS sus partes", () => {
+  /**
+   * EL CASO DEL INFORME. Antes: una sola fila, la del calentamiento, marcada
+   * "no se entiende", y el principal y la vuelta a la calma desaparecidos sin
+   * aviso. La culpa era la etiqueta de rol: `Principal: 3x(...)` no se parseaba
+   * y `3x(...)` sí.
+   */
+  const CON_ETIQUETAS = [
+    `Calentamiento: 400 libre suave + 4x50 tecnica r=15"`,
+    `Principal: 3x(100Z6 r=100Z1 + 6x25 Z6 C/45")R=200Z1`,
+    `Vuelta a la calma: 200 suave`,
+  ].join("\n");
+
+  it("lee las tres partes y NO tira ninguna", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    expect(r.workouts).toHaveLength(1);
+    expect(r.workouts[0].lines).toHaveLength(3);
+  });
+
+  it("la etiqueta de rol ya no impide leer la serie", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    const w = r.workouts[0];
+    expect(w.status).toBe("parsed");
+    expect(w.zone).toBe("Z6");
+    expect(w.notation).toContain("3x(100Z6");
+    // Y la etiqueta NO se queda pegada a su notación: es el papel, no el texto.
+    expect(w.notation).not.toContain("Principal:");
+  });
+
+  it("el peldaño es la SERIE, no el calentamiento", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    const w = r.workouts[0];
+    const main = w.lines.find((l) => l.isMain);
+    expect(main?.role).toBe("main");
+    expect(main?.notation).toContain("3x(100Z6");
+    expect(w.lines.filter((l) => l.isMain)).toHaveLength(1);
+  });
+
+  it("cada parte sabe qué papel tiene", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    expect(r.workouts[0].lines.map((l) => l.role)).toEqual([
+      "preparation",
+      "main",
+      "cooldown",
+    ]);
+  });
+
+  it("dice que hay partes que no van a la casilla, en vez de tragárselas", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    expect(r.workouts[0].warnings.join(" ")).toContain("no van a la casilla");
+  });
+
+  it("guarda el pegado entero como procedencia", () => {
+    const r = parseTrainingPeaksPaste(CON_ETIQUETAS, { discipline: "natacion" });
+    expect(r.workouts[0].rawPaste).toContain("Vuelta a la calma");
+  });
+});
+
+describe("el caso de VERDAD: su notación, SIN etiquetas", () => {
+  /**
+   * Esto es lo que él escribe de verdad: una línea plana, sin una sola palabra
+   * de rol. El léxico viejo (`ACCESSORY_HINTS`) cazaba el 2,2 % de sus
+   * calentamientos y el 0,0 % de sus vueltas a la calma. El segmentador por
+   * islas los saca por posición.
+   */
+  const SIN_ETIQUETAS = `3X 200/20"1Z1 4x50/10"Z2 3x 6x50/10" Z6 100Z1`;
+
+  it("saca las tres partes de una línea plana sin etiquetas", () => {
+    const r = parseTrainingPeaksPaste(SIN_ETIQUETAS, { discipline: "natacion" });
+    expect(r.workouts).toHaveLength(1);
+    const roles = r.workouts[0].lines.map((l) => l.role);
+    expect(roles).toContain("preparation");
+    expect(roles).toContain("main");
+    expect(roles).toContain("cooldown");
+  });
+
+  it("el peldaño es la serie de Z6, no el calentamiento ni el soltar", () => {
+    const r = parseTrainingPeaksPaste(SIN_ETIQUETAS, { discipline: "natacion" });
+    const main = r.workouts[0].lines.find((l) => l.isMain);
+    expect(main?.notation).toContain("Z6");
+    expect(r.workouts[0].zone).toBe("Z6");
+  });
+
+  it("carrera: 15'Z1 5x3'Z5 8'Z1 también se abre en tres", () => {
+    const r = parseTrainingPeaksPaste("15'Z1 5x3'Z5 8'Z1", { discipline: "carrera" });
+    expect(r.workouts[0].lines.map((l) => l.role)).toEqual([
+      "preparation",
+      "main",
+      "cooldown",
+    ]);
+  });
+});
+
+describe("varias líneas: ¿tres entrenos o un entreno de tres partes?", () => {
+  it("series sueltas siguen siendo entrenos distintos", () => {
+    const r = parseTrainingPeaksPaste([`6x50 c/2'`, `8x50 c/1'30`, `12x50 c/1'15`].join("\n"), {
+      discipline: "natacion",
+    });
+    expect(r.workouts).toHaveLength(3);
+  });
+
+  it("una serie envuelta en calentamiento y calma es UN entreno", () => {
+    const r = parseTrainingPeaksPaste(
+      [`400 Z1`, `3x(100Z6 r=100Z1 + 6x25 Z6 C/45")R=200Z1`, `200 Z1`].join("\n"),
+      { discipline: "natacion" },
+    );
+    expect(r.workouts).toHaveLength(1);
+    expect(r.workouts[0].lines).toHaveLength(3);
+  });
+});
+
+describe("lo que no se entiende NUNCA se tira en silencio", () => {
+  it("la parte ilegible sigue teniendo su fila y conserva su texto", () => {
+    const r = parseTrainingPeaksPaste(
+      [`400 Z1`, `Variado: nadar un rato y apretar`, `200 Z1`].join("\n"),
+      { discipline: "natacion" },
+    );
+    const todas = r.workouts.flatMap((w) => w.lines);
+    const ilegible = todas.find((l) => l.parse.status === "unparsed");
+    expect(ilegible).toBeDefined();
+    expect(ilegible!.raw).toContain("nadar un rato");
+  });
+
+  it("dice DÓNDE se atascó, no solo que no lo entiende", () => {
+    const r = parseTrainingPeaksPaste("nadar un rato suave y luego apretar", {
+      discipline: "natacion",
+    });
+    const l = r.workouts[0].lines.find((x) => x.parse.status === "unparsed");
+    expect(l?.stuckOn).toBeTruthy();
+    expect(l?.stuckOn).toContain("nadar");
+  });
+});
+
+describe("las piezas que no van a la casilla", () => {
+  const r = parseTrainingPeaksPaste(
+    [`400 Z1`, `3x(100Z6 r=100Z1 + 6x25 Z6 C/45")R=200Z1`, `200 Z1`].join("\n"),
+    { discipline: "natacion" },
+  );
+
+  it("saca el calentamiento y la vuelta a la calma como piezas propias", () => {
+    const piezas = piezasAccesorias(r.workouts[0]);
+    expect(piezas.map((p) => p.role)).toEqual(["preparation", "cooldown"]);
+  });
+
+  it("van con SU TEXTO y nada más — sin estructura, por decisión suya", () => {
+    const piezas = piezasAccesorias(r.workouts[0]);
+    for (const p of piezas) {
+      expect(p.text.length).toBeGreaterThan(0);
+      // El contrato es texto: si algún día aparece aquí una estructura, es que
+      // alguien ha revertido la decisión sin leer por qué se tomó.
+      expect(Object.keys(p).sort()).toEqual(["role", "roleLabel", "text"]);
+    }
+  });
+
+  it("el papel se dice en su idioma, nunca el código crudo", () => {
+    for (const p of piezasAccesorias(r.workouts[0])) {
+      expect(p.roleLabel).not.toMatch(/_|warmup|cooldown|main/);
+    }
+  });
+
+  it("la serie principal NO es una pieza accesoria", () => {
+    expect(piezasAccesorias(r.workouts[0]).map((p) => p.text).join(" ")).not.toContain("3x(100Z6");
   });
 });

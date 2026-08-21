@@ -94,10 +94,27 @@ interface TabMeta {
   description: string;
 }
 
-// Orden: el bloque principal PRIMERO — es el sujeto de la pantalla; el
-// calentamiento y la vuelta a la calma son piezas propias que cuelgan de él
-// (se cablean EN el propio flujo del bloque, no aquí antes ni después).
+// Orden: PEGAR PRIMERO.
+//
+// Antes esta pantalla preguntaba «¿qué tipo de pieza estás escribiendo?» y
+// dejaba «Importar de TrainingPeaks» como una cuarta opción, al final. Eran dos
+// preguntas distintas metidas en la misma fila: las tres primeras contestan QUÉ
+// pieza es, y la cuarta contestaba DE DÓNDE viene — y te obligaba a clasificar
+// la pieza ANTES de pegar, cuando es el propio pegado el que declara sus
+// partes.
+//
+// Ahora pegar es el camino normal y va primero: acepta por definición una
+// descripción de TrainingPeaks, la abre en sus partes y de ahí salen las dos
+// cosas que hacen falta —la descripción tal cual la escribió él, y la
+// estructura por bloques—. Las otras tres fichas siguen ahí para escribir una
+// pieza suelta, que es el atajo corto y se conserva a propósito.
 const TAB_META: Record<PieceTab, TabMeta> = {
+  import_tp: {
+    label: "Pegar un entreno",
+    icon: Download,
+    description:
+      "Pega lo que traigas —tu notación, una descripción de TrainingPeaks o un CSV de «Export Data»—. Se abre en sus partes: calentamiento, serie principal y vuelta a la calma, cada una con su papel. Nada se guarda hasta que lo apruebas.",
+  },
   main_block: {
     label: "Bloque principal",
     icon: Target,
@@ -115,12 +132,6 @@ const TAB_META: Record<PieceTab, TabMeta> = {
     icon: Snowflake,
     description:
       "Pieza de recuperación reutilizable, para elegir desde cualquier bloque principal.",
-  },
-  import_tp: {
-    label: "Importar de TrainingPeaks",
-    icon: Download,
-    description:
-      "Pega entrenos de TrainingPeaks, elige en qué cuadrícula van y el motor propone el resto de peldaños. Nada se guarda hasta que apruebas casilla a casilla.",
   },
 };
 
@@ -141,7 +152,7 @@ export function NewPieceForm({
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<PieceTab>(
-    initialTab ?? "main_block",
+    initialTab ?? "import_tp",
   );
   const [disciplineCode, setDisciplineCode] = React.useState<string>("");
   const [name, setName] = React.useState("");
@@ -171,7 +182,7 @@ export function NewPieceForm({
       {/* Tab bar */}
       <div
         role="tablist"
-        aria-label="Tipo de pieza"
+        aria-label="Cómo quieres meter el entreno"
         className="grid grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {(Object.entries(TAB_META) as [PieceTab, TabMeta][]).map(

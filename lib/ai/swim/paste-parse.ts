@@ -191,8 +191,14 @@ const BULLET_PREFIX = /^\s*(?:[-*•·–—]|\d+[.)]|[a-z][.)])\s+/i;
  * Etiqueta de rol al inicio de la línea ("Calentamiento:", "Main set:"). Sin
  * dígitos a propósito: un send-off escrito con dos puntos ("8x100 c/1:40") no
  * puede confundirse con una etiqueta y perder medio set.
+ *
+ * EXPORTADA porque el importador de TrainingPeaks la necesita igual, y tener
+ * dos gramáticas de etiqueta era justamente el fallo: aquel lector no quitaba
+ * la etiqueta antes de parsear y una serie perfectamente legible
+ * (`Principal: 3x(100Z6 …)`) salía como "no se entiende". Si cambia el límite
+ * de 40 caracteres, cambia para los dos lectores a la vez.
  */
-const ROLE_LABEL_PREFIX = /^[^:\d]{0,40}:\s*/;
+export const ROLE_LABEL_PREFIX = /^[^:\d]{0,40}:\s*/;
 
 /* ========================================================================== */
 /* Extracción de metadatos y limpieza de notación                              */
