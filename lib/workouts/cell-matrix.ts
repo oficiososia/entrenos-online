@@ -325,7 +325,7 @@ export interface RasgosDeFila {
    */
   descansoRelativo: number;
   /**
-   * `false` cuando parte del descanso NO se ha podido contar — el caso masivo
+   * `false` cuando parte del descanso NO se ha podido contar — el caso clásico
    * es la salida `c/…` de natación, que es un tiempo de CICLO y esconde un
    * descanso que solo se despeja con el ritmo de la zona.
    *
@@ -335,8 +335,32 @@ export interface RasgosDeFila {
    * traiga 200 m contables y `10x50 c/1'` no traiga ninguno es un hecho medido
    * aunque el descanso de la salida siga sin conocerse: la DIFERENCIA entre los
    * dos es legible aunque el valor absoluto no lo sea.
+   *
+   * DESDE EL 2026-08-21 ya no es el caso masivo en natación: cuando la celda
+   * trae el ritmo de su zona (`EntradaMatrizCelda.ritmoZona`), la salida SÍ se
+   * despeja y esto pasa a `true`. Lo que entonces hay que decir no es que falte
+   * la cuenta, sino DE DÓNDE sale — ver `descansoDerivado`.
    */
   descansoCompleto: boolean;
+  /**
+   * `true` cuando la cuenta solo se cierra con el RITMO DEL NIVEL — no con lo
+   * que él escribió.
+   *
+   * Es la diferencia entre leer y deducir, y por eso viaja aparte de
+   * `descansoCompleto`. Un `10x2'Z4 r=2'` de carrera trae su descanso escrito en
+   * la unidad del trabajo: completo y NO derivado. Un `6x25 c/1'` de natación no
+   * trae ninguno —la salida es tiempo de ciclo— y su descanso se despeja con el
+   * ritmo medio de la zona para ese nivel: completo y DERIVADO.
+   *
+   * Los dos son la cuenta entera; solo uno es SUYO. La pantalla los separa
+   * (`r=` contra `r≈`) porque hacer pasar un ritmo doctrinal por una medida del
+   * atleta es el defecto que esta casa ya ha pagado más de una vez: el número no
+   * es del atleta, es del NIVEL, y el nivel es una convención del catálogo.
+   *
+   * Ausente = no hizo falta ritmo para cerrarla, que es el caso de bici y
+   * carrera enteras y de la natación que él escribe con `r=` en metros.
+   */
+  descansoDerivado?: boolean;
   /** Trozos iguales, o serie de dos tamaños. Ver el defecto B del 2026-08-19. */
   reparto: RepartoDeFila;
 }
@@ -748,12 +772,18 @@ export function filasDesdeAnclas(
   // Si el descanso de alguna ancla no está completo, el del relleno tampoco
   // puede declararse completo: sale de ellas.
   const completoDeRelleno = suyas.length === 0 || suyas.every((a) => a.descansoCompleto);
+  // Y por el mismo motivo hereda la PROCEDENCIA: si el descanso de la mediana
+  // se dedujo del ritmo del nivel, el del relleno también es deducido. Basta
+  // con que UNA ancla lo sea — el relleno no puede presumir de una lectura que
+  // sus anclas no tienen.
+  const derivadoDeRelleno = suyas.some((a) => a.descansoDerivado === true);
 
   for (const c of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
     const r: RasgosDeFila = {
       continuidad: c,
       descansoRelativo: descansoDeRelleno,
       descansoCompleto: completoDeRelleno,
+      descansoDerivado: derivadoDeRelleno,
       reparto: "uniforme",
     };
     if (cabe(r)) out.push({ rasgos: r, origen: "relleno" });

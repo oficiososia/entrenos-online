@@ -2034,3 +2034,168 @@ describe("ubicarPeldanos — el reparto se compara CASILLA a casilla", () => {
     expect(u!.codigo).toBe("sin_fila");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* EL RITMO DE LA ZONA: la salida `c/` deja de esconder el descanso            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * SU CELDA DE NATACIÓN·Z8·N5 (bloque 261), literal.
+ *
+ * Los tres peldaños llevan SOLO salida (`c/…`), que es tiempo de CICLO: no hay
+ * ni un `r=` que sumar. Sin el ritmo de la zona la recuperación medida es 0 y
+ * las casillas propuestas salían sin descanso ninguno — su queja.
+ */
+const CELDA_Z8_N5: PeldanoDeCelda[] = [
+  `6x25 c/1’`,
+  `3x50 c/2 Z8`,
+  `3x75 c/3 Z8`,
+].map((texto, i) => ({ id: 900 + i, texto, structure: null, indice: i + 1 }));
+
+/** Ritmo medio de Z8 para N5, derivado en vivo contra la base: 64,87 s/100 m. */
+const RITMO_Z8_N5 = 64.87268518518519;
+
+describe("natacion·Z8·N5 — el ritmo del nivel destapa el descanso de la salida", () => {
+  it("SIN ritmo no hay nada que contar: recuperación 0 y descanso incompleto", () => {
+    const medidos = medirPeldanos(CELDA_Z8_N5, "natacion", "Z8");
+    expect(medidos).toHaveLength(3);
+    // El defecto, medido: ni un descanso contado en toda la celda.
+    expect(medidos.every((m) => m.rasgos.descansoRelativo === 0)).toBe(true);
+    expect(medidos.every((m) => m.rasgos.descansoCompleto === false)).toBe(true);
+    expect(medidos.every((m) => m.rasgos.descansoDerivado === false)).toBe(true);
+  });
+
+  it("CON ritmo los tres dan el MISMO descanso relativo: 2,70 de la pieza", () => {
+    const medidos = medirPeldanos(CELDA_Z8_N5, "natacion", "Z8", RITMO_Z8_N5);
+    expect(medidos).toHaveLength(3);
+    // `6x25 c/1'`, `3x50 c/2'` y `3x75 c/3'` son la misma salida relativa, así
+    // que su descanso relativo tiene que coincidir. Si la conversión estuviera
+    // mal escalada, los tres divergirían.
+    for (const m of medidos) expect(m.rasgos.descansoRelativo).toBeCloseTo(2.7, 2);
+    expect(medidos.every((m) => m.rasgos.descansoCompleto === true)).toBe(true);
+    expect(medidos.every((m) => m.rasgos.descansoDerivado === true)).toBe(true);
+  });
+
+  it("el ritmo NO toca ni el volumen ni la forma: solo el descanso", () => {
+    // Es lo que permite encender esto sin reordenar ninguna escalera. Si el
+    // ritmo moviera la continuidad, las filas cambiarían de sitio.
+    const sin = medirPeldanos(CELDA_Z8_N5, "natacion", "Z8");
+    const con = medirPeldanos(CELDA_Z8_N5, "natacion", "Z8", RITMO_Z8_N5);
+    expect(con.map((m) => m.volumen)).toEqual(sin.map((m) => m.volumen));
+    expect(con.map((m) => m.continuidad)).toEqual(sin.map((m) => m.continuidad));
+    expect(con.map((m) => m.rasgos.reparto)).toEqual(sin.map((m) => m.rasgos.reparto));
+  });
+
+  it("la rejilla entera pasa de 0 casillas con descanso a todas sus filas con él", () => {
+    const sinRitmo = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z8",
+      nivel: 5,
+      semilla: CELDA_Z8_N5[0]!,
+      peldanos: CELDA_Z8_N5,
+    });
+    const conRitmo = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z8",
+      nivel: 5,
+      semilla: CELDA_Z8_N5[0]!,
+      peldanos: CELDA_Z8_N5,
+      ritmoZona: { valor: RITMO_Z8_N5, procedencia: "medido en vivo" },
+    });
+    if (!sinRitmo.medible || !conRitmo.medible) throw new Error("debería ser medible");
+
+    const filasConDescanso = (m: typeof sinRitmo) =>
+      m.medible
+        ? m.esqueleto.rows.filter((f) => f.cells.some((c) => c !== null && (c.descanso ?? 0) > 0)).length
+        : -1;
+
+    // ANTES: ni una fila con descanso. DESPUÉS: todas.
+    expect(filasConDescanso(sinRitmo)).toBe(0);
+    expect(filasConDescanso(conRitmo)).toBe(conRitmo.esqueleto.rows.length);
+    expect(conRitmo.esqueleto.rows.every((f) => f.rasgos.descansoCompleto)).toBe(true);
+    expect(conRitmo.esqueleto.rows.every((f) => f.rasgos.descansoDerivado === true)).toBe(true);
+  });
+
+  it("y lo dice en la procedencia: DEDUCIDO del ritmo del NIVEL, no leído", () => {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z8",
+      nivel: 5,
+      semilla: CELDA_Z8_N5[0]!,
+      peldanos: CELDA_Z8_N5,
+      ritmoZona: { valor: RITMO_Z8_N5, procedencia: "medido en vivo" },
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    const p = m.parametros.filas.procedencia;
+    expect(p).toContain("DEDUCIDO");
+    // El número que se ha usado, dicho: sin él no se puede auditar.
+    expect(p).toContain("64.9 s/100 m");
+    // Y de quién es ese ritmo. Venderlo como del atleta es el defecto de la casa.
+    expect(p).toContain("ritmo DEL NIVEL");
+  });
+});
+
+describe("el ritmo de nado NO se cruza a bici ni a carrera", () => {
+  /** Una celda de carrera escrita en METROS, que es donde la conversión picaría. */
+  const CARRERA_EN_METROS: PeldanoDeCelda[] = [
+    `10x400Z4 r=1’30"`,
+    `8x500Z4 r=1’30"`,
+  ].map((texto, i) => ({ id: 950 + i, texto, structure: null, indice: i + 1 }));
+
+  /** El umbral de carrera·Z4·N1, leído en vivo. Va por KILÓMETRO, no por 100 m. */
+  const UMBRAL_CARRERA = 362.9179331306991;
+
+  it("aunque le pasen un ritmo, carrera se mide EXACTAMENTE igual que sin él", () => {
+    // Colar ese número como ritmo de nado convertiría los descansos de una
+    // celda de carrera en metros disparatados, y lo haría EN SILENCIO: la
+    // casilla enseñaría un `r≈` con pinta de dato.
+    const sin = medirPeldanos(CARRERA_EN_METROS, "carrera", "Z4");
+    const con = medirPeldanos(CARRERA_EN_METROS, "carrera", "Z4", UMBRAL_CARRERA);
+    expect(con.map((m) => m.rasgos.descansoRelativo)).toEqual(
+      sin.map((m) => m.rasgos.descansoRelativo),
+    );
+    expect(con.map((m) => m.rasgos.descansoCompleto)).toEqual(
+      sin.map((m) => m.rasgos.descansoCompleto),
+    );
+    expect(con.every((m) => m.rasgos.descansoDerivado === false)).toBe(true);
+  });
+
+  it("y el candado está en la rejilla entera, no solo en `medirPeldanos`", () => {
+    const con = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z4",
+      nivel: 1,
+      semilla: CARRERA_EN_METROS[0]!,
+      peldanos: CARRERA_EN_METROS,
+      ritmoZona: { valor: UMBRAL_CARRERA, procedencia: "el de carrera, que va por km" },
+    });
+    if (!con.medible) throw new Error("debería ser medible");
+    expect(con.esqueleto.rows.every((f) => f.rasgos.descansoDerivado !== true)).toBe(true);
+  });
+});
+
+describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
+  it("una salida que no deja descanso positivo sigue incompleta", () => {
+    // `c/1'30"` para 100 m a 95 s/100 m deja −5 s: imposible. Ahí no se puede
+    // medir y hay que decirlo — un `r=` sería peor que el hueco.
+    const imposible: PeldanoDeCelda[] = [
+      { id: 970, texto: `10x100Z3 c/1’30"`, structure: null, indice: 1 },
+    ];
+    const medidos = medirPeldanos(imposible, "natacion", "Z3", 95);
+    expect(medidos).toHaveLength(1);
+    expect(medidos[0]!.rasgos.descansoCompleto).toBe(false);
+    expect(medidos[0]!.rasgos.descansoDerivado).toBe(false);
+  });
+
+  it("lo que él SÍ escribe en metros no se marca como deducido", () => {
+    // `r=100Z1` está en la unidad del trabajo: la cuenta ya cerraba sin ritmo,
+    // así que el ritmo no ha deducido nada y el número sigue siendo suyo.
+    const suyo: PeldanoDeCelda[] = [
+      { id: 980, texto: `6x100Z4 r=100Z1`, structure: null, indice: 1 },
+    ];
+    const medidos = medirPeldanos(suyo, "natacion", "Z4", 95);
+    expect(medidos[0]!.rasgos.descansoCompleto).toBe(true);
+    expect(medidos[0]!.rasgos.descansoDerivado).toBe(false);
+    expect(medidos[0]!.rasgos.descansoRelativo).toBeGreaterThan(0);
+  });
+});

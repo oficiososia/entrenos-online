@@ -709,8 +709,9 @@ export function anclasDeContinuidad(
   peldanos: readonly PeldanoDeCelda[],
   disciplina: DisciplineCode,
   zona: string,
+  ritmoZona?: number | null,
 ): Array<{ id: number; continuidad: number }> {
-  return medirPeldanos(peldanos, disciplina, zona).map((p) => ({
+  return medirPeldanos(peldanos, disciplina, zona, ritmoZona).map((p) => ({
     id: p.id,
     continuidad: p.continuidad,
   }));
@@ -729,18 +730,73 @@ export function anclasDeContinuidad(
  * Se mide una sola vez y de una sola manera (`measureHardness`), que es la misma
  * con la que se anclan las filas: anclar con una vara y ubicar con otra
  * produciría filas en un número que nadie vuelve a producir.
+ *
+ * ── EL RITMO DE LA ZONA, QUE ES LO QUE DESTAPA EL DESCANSO (2026-08-21) ──────
+ * `measureHardness` sabe despejar el descanso que esconde una salida `c/…`
+ * desde que existe `swimPaceSecondsPer100`, y `cell-matrix-actions.ts` ya
+ * derivaba el ritmo del nivel para el piso de descanso. Pero el ritmo se
+ * quedaba en el piso y NO bajaba hasta aquí: la rejilla medía sus peldaños de
+ * nado como si el dato no existiera, `recoverySeconds` salía 0, el descanso
+ * relativo salía 0 y las casillas propuestas se pintaban sin descanso ninguno.
+ * Medido sobre natación·Z8·N5 (bloque 261): sus tres peldaños —`6x25 c/1'`,
+ * `3x50 c/2 Z8`, `3x75 c/3 Z8`— daban recuperación 0 y las seis filas de la
+ * rejilla salían mudas, teniendo el ritmo de Z8/N5 (64,9 s/100 m) al alcance.
+ *
+ * Con él, los tres dan R/V = 2,700 —los tres el mismo, que es justo lo que se
+ * espera de tres peldaños con la misma salida relativa— y la rejilla tiene por
+ * fin un descanso que enseñar.
+ *
+ * Lo que NO cambia al pasarlo, y por eso esto no reordena ninguna escalera:
+ * `zoneSeconds`, `shapeContinuity`, `pieces` y `effectivePieces` son idénticos
+ * con ritmo y sin él (el descanso nunca fue trabajo, y cortaba la racha igual
+ * cuando no se podía sumar). Solo cambian `recoverySeconds` y
+ * `densityReliable` — que son exactamente los dos que faltaban. `hardness` no
+ * se lee aquí, así que el aviso de `swimPaceSecondsPer100` sobre medir el
+ * catálogo con dos varas distintas no aplica a este camino.
  */
 export function medirPeldanos(
   peldanos: readonly PeldanoDeCelda[],
   disciplina: DisciplineCode,
   zona: string,
+  /**
+   * Ritmo medio de la zona para el NIVEL de la celda, en **segundos por 100 m**.
+   * Solo natación (ver `ritmoDeZonaParaCelda`). `null`/ausente = se mide como
+   * siempre.
+   */
+  ritmoZona?: number | null,
 ): PeldanoMedido[] {
+  // EL CANDADO DE DISCIPLINA, aquí y no solo en quien llama. `z4_pace_seconds`
+  // NO está en la misma unidad en las tres disciplinas: en natación son
+  // segundos por 100 m y en carrera por KILÓMETRO (medido: carrera·Z4·N1 da
+  // 362,9, que como s/100 m sería una hora por kilómetro). Colar ese número
+  // como ritmo de nado convertiría los descansos de una celda de carrera en
+  // metros disparatados, y lo haría EN SILENCIO — la casilla enseñaría un
+  // `r≈` con pinta de dato.
+  //
+  // `ritmoDeZonaParaCelda` ya devuelve `null` fuera del agua, así que hoy no
+  // llega. Pero eso es una promesa del llamante, y esta función es exportada:
+  // el candado vive donde se usa el número. Es exactamente el agujero en el que
+  // cayó el arnés con el que se midió esto.
+  const ritmo =
+    disciplina === "natacion" && typeof ritmoZona === "number" && ritmoZona > 0
+      ? ritmoZona
+      : undefined;
   const out: PeldanoMedido[] = [];
   for (const p of peldanos) {
     const structure = estructuraDePeldano(p, disciplina, zona);
     if (!structure) continue;
-    const m = measureHardness(structure, { targetZone: zona });
+    const m = measureHardness(structure, { targetZone: zona, swimPaceSecondsPer100: ritmo });
     if (!m.measurable || m.shapeContinuity <= 0) continue;
+    // ¿HIZO FALTA EL RITMO para cerrar la cuenta? Es la única forma exacta de
+    // saberlo: medir también sin él y comparar. Solo se paga cuando hay ritmo
+    // —es decir, en natación— y es una medida más sobre una estructura ya
+    // parseada, no una consulta. Sin esta comparación habría que elegir entre
+    // llamar «suyo» a un número deducido o «deducido» a uno que él escribió,
+    // y las dos mentiras se ven en pantalla.
+    const derivado =
+      ritmo !== undefined && m.densityReliable
+        ? !measureHardness(structure, { targetZone: zona }).densityReliable
+        : false;
     out.push({
       id: p.id,
       texto: p.texto,
@@ -751,14 +807,16 @@ export function medirPeldanos(
         continuidad: m.shapeContinuity,
         // El descanso que SÍ se ha podido contar. `measureHardness` solo suma
         // los tramos que están en la unidad del trabajo y marca los demás
-        // (`crossUnit`), así que este número no estima nada — y por eso viaja
-        // `descansoCompleto` al lado, que es lo que dice si falta algo.
+        // (`crossUnit`) — salvo que se le dé el ritmo, con el que los pasa a la
+        // unidad del trabajo. Este número sigue sin ESTIMAR nada: o está escrito
+        // o se despeja del ritmo, y `descansoDerivado` dice cuál de las dos.
         descansoRelativo: descansoRelativoDeMedida({
           recuperacion: m.recoverySeconds,
           volumen: m.zoneSeconds,
           continuidad: m.shapeContinuity,
         }),
         descansoCompleto: m.densityReliable,
+        descansoDerivado: derivado,
         // Con trozos IGUALES `effectivePieces` vale `pieces` exacto; en cuanto
         // hay dos tamaños, baja. No hace falta volver a mirar los tramos.
         reparto:
@@ -872,6 +930,15 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     return { medible: false, motivo: `Nivel ${nivel} fuera de N1..N10.` };
   }
 
+  // EL RITMO DE LA ZONA, en una variable y usado en TODAS las medidas de esta
+  // celda. Medir unos peldaños con ritmo y otros sin él sería anclar las filas
+  // con una vara y ubicar los entrenos con otra — el error que este módulo lleva
+  // avisado de punta a punta.
+  //
+  // Solo natación, y el porqué está en `medirPeldanos`: `z4_pace_seconds` no
+  // está en la misma unidad en las tres disciplinas.
+  const ritmo = disciplina === "natacion" ? (entrada.ritmoZona?.valor ?? null) : null;
+
   // POR DÓNDE SALIR, si es que hay por dónde. La pantalla parte del entreno que
   // él PULSA, así que «esta celda no se puede medir» casi nunca es verdad: lo
   // normal es que no se pueda medir DESDE ÉSE. Medido el 2026-08-18, sus cinco
@@ -881,6 +948,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     entrada.peldanos.filter((p) => p.id !== semilla.id),
     disciplina,
     zona,
+    ritmo,
   ).length;
   const porDondeSalir =
     otrosMedibles > 0
@@ -895,7 +963,10 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     };
   }
 
-  const medida = measureHardness(structureSemilla, { targetZone: zona });
+  const medida = measureHardness(structureSemilla, {
+    targetZone: zona,
+    swimPaceSecondsPer100: ritmo ?? undefined,
+  });
   if (!medida.measurable || medida.zoneSeconds <= 0 || medida.unit === null) {
     // POR QUÉ no se deja medir, dicho como se lo diría un entrenador a otro. El
     // caso real y masivo es la familia `(95%RZ6)` de natación·Z5 (bloques 69 a
@@ -1040,7 +1111,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // más abajo, la ubicación de cada peldaño en su casilla. Medir dos veces con
   // dos funciones distintas es cómo se acaba anclando filas en un número que la
   // ubicación no vuelve a producir.
-  const medidos = medirPeldanos(entrada.peldanos, disciplina, zona);
+  const medidos = medirPeldanos(entrada.peldanos, disciplina, zona, ritmo);
   const anclas = medidos.map((m) => ({ id: m.id, continuidad: m.continuidad }));
   // LOS TRES RASGOS, no solo la continuidad (revisión de doctrina 2026-08-19).
   // Con la continuidad sola sus diez `10x2'Z4 r=2'…30"` de carrera·Z4·activar
@@ -1048,11 +1119,14 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   const objetivos: FilaObjetivo[] = filasDesdeAnclas(medidos.map((m) => m.rasgos));
   const nAnclas = objetivos.filter((t) => t.origen === "ancla").length;
   const nRelleno = objetivos.length - nAnclas;
-  // ¿SE PUEDE LEER EL DESCANSO EN ESTA CELDA? Se dice, no se estima: la salida
-  // `c/…` de natación es un tiempo de CICLO y el descanso que esconde solo se
-  // despeja con el ritmo de la zona, que el catálogo no fija.
+  // ¿SE PUEDE LEER EL DESCANSO EN ESTA CELDA, Y DE DÓNDE SALE? Se dice, no se
+  // estima. La salida `c/…` de natación es un tiempo de CICLO: el descanso que
+  // esconde solo se despeja con el ritmo de la zona. Cuando la celda lo trae, se
+  // despeja — y entonces lo que hay que decir es que el número es DEDUCIDO del
+  // ritmo del nivel, no leído de su notación.
   const sinDescansoCompleto = medidos.filter((m) => !m.rasgos.descansoCompleto).length;
   const conDescansoEscrito = medidos.filter((m) => m.rasgos.descansoRelativo > 0).length;
+  const conDescansoDerivado = medidos.filter((m) => m.rasgos.descansoDerivado === true).length;
 
   const techoEntrada = entrada.techoVolumen ?? null;
   const parametros: ParametrosDeMatriz = {
@@ -1089,6 +1163,12 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
         (conDescansoEscrito === 0
           ? `Aquí NINGUNO de tus peldaños trae descanso contable, así que el eje solo lo mueve el tamaño de trozo`
           : `${conDescansoEscrito} de tus ${medidos.length} peldaños traen descanso contable`) +
+        (conDescansoDerivado > 0
+          ? `; en ${conDescansoDerivado} el descanso NO está escrito y se ha DEDUCIDO del ritmo medio de ${zona} ` +
+            `para N${nivel} (${ritmo === null ? "sin ritmo" : `${ritmo.toFixed(1)} s/100 m`}, de tu umbral del ` +
+            `nivel por la banda de la zona): la salida \`c/…\` es tiempo de ciclo y el descanso es lo que sobra ` +
+            `tras nadar la repetición. Es el ritmo DEL NIVEL, no el de un atleta`
+          : ``) +
         (sinDescansoCompleto > 0
           ? `; en ${sinDescansoCompleto} el descanso está INCOMPLETO (la salida \`c/…\` es tiempo de ciclo y sin el ` +
             `ritmo de ${zona} no se despeja): se usa lo que sí está escrito y no se estima el resto`
@@ -1247,6 +1327,12 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       continuidad: medida.shapeContinuity,
     }),
     descansoCompleto: medida.densityReliable,
+    // `medida` ya va con el ritmo de la celda (ver arriba), así que aquí la
+    // pregunta es la misma que en `medirPeldanos`: ¿lo necesitó para cerrarse?
+    descansoDerivado:
+      ritmo !== null && medida.densityReliable
+        ? !measureHardness(structureSemilla, { targetZone: zona }).densityReliable
+        : false,
     reparto:
       medida.effectivePieces > 0 && medida.pieces / medida.effectivePieces <= 1 + 1e-6
         ? "uniforme"
@@ -1519,6 +1605,7 @@ function rasgosDeCasilla(row: { rasgos: RasgosDeFila }, cell: MatrixCell): Rasgo
     continuidad: cell.continuity,
     descansoRelativo: row.rasgos.descansoRelativo,
     descansoCompleto: row.rasgos.descansoCompleto,
+    descansoDerivado: row.rasgos.descansoDerivado,
     reparto: esCompuesta(cell) ? "compuesta" : "uniforme",
   };
 }

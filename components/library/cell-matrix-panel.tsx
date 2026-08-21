@@ -239,7 +239,7 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
 
       <FueraDeLaRejilla matriz={matriz} />
 
-      <DescansoSinContar matriz={matriz} zona={coordenada.zona} />
+      <DescansoSinContar matriz={matriz} zona={coordenada.zona} nivel={coordenada.nivel} />
 
       <Leyenda matriz={matriz} />
 
@@ -655,6 +655,7 @@ function Rejilla({
                     volumenColumna={esqueleto.volumes[j] ?? 0}
                     continuidadFila={row.targetContinuity}
                     descansoCompleto={row.rasgos.descansoCompleto}
+                    descansoDerivado={row.rasgos.descansoDerivado === true}
                     tuyos={suyas.get(`${i + 1}:${j + 1}`) ?? []}
                     fueraDeVocabulario={fueraDeVocabulario.has(`${i + 1}:${j + 1}`)}
                     hueco={huecos.get(`${i + 1}:${j + 1}`) ?? null}
@@ -771,24 +772,39 @@ function BotonDeColumna({
  * ── LO QUE NO SE SABE, SE DICE; NO SE ESTIMA ────────────────────────────────
  * `descansoCompleto: false` significa que parte de la recuperación NO se ha
  * podido contar: la salida `c/` de natación es un tiempo de CICLO y el descanso
- * que esconde solo se despeja con el ritmo de la zona, que la rejilla no tiene.
- * Lo contado nunca sobra —`hardness.ts` lo dice literal, «deja la recuperación
- * infravalorada»—, así que es un SUELO y se escribe como tal (`r≥`), nunca con
- * un `r=` que lo haría pasar por el dato entero. Y donde no hay ni suelo no se
- * escribe un cero: se calla la casilla y se dice UNA vez debajo de la tabla
- * (ver `DescansoSinContar`). Medido: sin esa contención serían **4.103 casillas
- * repitiendo «sin medir»** contra 2.520 filas que sí tienen algo que decir —el
- * muro que él ya cortó dos veces.
+ * que esconde solo se despeja con el ritmo de la zona. Lo contado nunca sobra
+ * —`hardness.ts` lo dice literal, «deja la recuperación infravalorada»—, así que
+ * es un SUELO y se escribe como tal (`r≥`), nunca con un `r=` que lo haría pasar
+ * por el dato entero. Y donde no hay ni suelo no se escribe un cero: se calla la
+ * casilla y se dice UNA vez debajo de la tabla (ver `DescansoSinContar`).
+ * Medido: sin esa contención serían **4.103 casillas repitiendo «sin medir»**
+ * contra 2.520 filas que sí tienen algo que decir — el muro que él ya cortó dos
+ * veces.
+ *
+ * ── Y LO QUE SE DEDUCE TAMPOCO SE VENDE COMO SUYO (2026-08-21) ──────────────
+ * Desde que la rejilla recibe el ritmo del nivel, el descanso de una salida SÍ
+ * se despeja y la cuenta se cierra: ya no es un suelo. Pero **no lo escribió
+ * él**, sale del ritmo medio de la zona para ese nivel — una convención del
+ * catálogo, no una medida del atleta. Escribirlo `r=` lo haría pasar por su
+ * notación, que es el defecto de la casa: se escribe `r≈`.
+ *
+ * Tres marcas, tres cosas distintas, ninguna ambigua:
+ *   · `r=`  lo escribió él, en la unidad del trabajo. Es el dato.
+ *   · `r≈`  la cuenta está entera, pero se dedujo del ritmo del NIVEL.
+ *   · `r≥`  falta parte de la cuenta: lo que se ve es un mínimo.
  */
 export function descansoDeCasilla(
   cell: Pick<MatrixCell, "descanso">,
   /** ¿El descanso de la fila de esta casilla está contado entero? */
   descansoCompleto: boolean,
   unidad: "m" | "s",
+  /** ¿Esa cuenta se cerró con el ritmo del nivel en vez de con su notación? */
+  descansoDerivado = false,
 ): string | null {
   const d = cell.descanso ?? 0;
   if (!(d > 0)) return null;
-  return `${descansoCompleto ? "r=" : "r≥"}${notacionDeVolumen(d, unidad)}`;
+  const marca = !descansoCompleto ? "r≥" : descansoDerivado ? "r≈" : "r=";
+  return `${marca}${notacionDeVolumen(d, unidad)}`;
 }
 
 /**
@@ -812,6 +828,7 @@ function Casilla({
   volumenColumna,
   continuidadFila,
   descansoCompleto,
+  descansoDerivado,
   tuyos,
   fueraDeVocabulario,
   hueco,
@@ -828,6 +845,8 @@ function Casilla({
   continuidadFila: number;
   /** ¿El descanso de la fila de esta casilla está contado entero? Ver `descansoDeCasilla`. */
   descansoCompleto: boolean;
+  /** ¿Esa cuenta salió del ritmo del nivel y no de su notación? Ver `descansoDeCasilla`. */
+  descansoDerivado: boolean;
   /** Entrenos de esta celda que ya ocupan esta casilla. Vacío = solo propuesta. */
   tuyos: PeldanoEnLaMatriz[];
   /** Su repetición no está entre las que él escribe en esta celda. */
@@ -920,8 +939,9 @@ function Casilla({
   // que se pinta sea EXACTAMENTE el que se prellena en el editor y el que citan
   // los avisos. Ver `notacionDeCasilla`.
   const notacion = notacionDeCasilla(cell, zona, unidad);
-  // `r=15"` / `r≥33 m`, o nada. Ver `descansoDeCasilla`.
-  const descanso = descansoDeCasilla(cell, descansoCompleto, unidad);
+  // `r=15"` (suyo) / `r≈67 m` (deducido del ritmo del nivel) / `r≥33 m` (suelo),
+  // o nada. Ver `descansoDeCasilla`.
+  const descanso = descansoDeCasilla(cell, descansoCompleto, unidad, descansoDerivado);
 
   return (
     <div
@@ -1158,13 +1178,21 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
 }
 
 /**
- * EL DESCANSO QUE NO SE PUEDE CONTAR, DICHO UNA VEZ Y DEBAJO DE LA TABLA.
+ * DE DÓNDE SALE EL DESCANSO DE ESTA CELDA, DICHO UNA VEZ Y DEBAJO DE LA TABLA.
  *
- * `descansoCompleto: false` significa que parte de la recuperación está escrita
- * en una unidad que no es la del trabajo —la salida `c/` de natación, que es un
- * tiempo de CICLO; o un `r'=3'` dentro de un entreno en metros— y sin el ritmo
- * de la zona no se puede sumar. La regla de la casa es que eso SE DICE: sin
- * comprobar no es «bien», es sin comprobar.
+ * Dos cosas distintas, y las dos se dicen aquí porque las dos son sobre la celda
+ * entera y no sobre una casilla:
+ *
+ *   · **Deducido** (`descansoDerivado`, marca `r≈`). Él no lo escribió: la
+ *     salida `c/` es un tiempo de CICLO y el descanso es lo que sobra tras nadar
+ *     la repetición. Se despeja con el ritmo medio de la zona para el NIVEL de
+ *     la celda. La cuenta está entera, pero el número no es suyo ni de su
+ *     atleta: es del nivel, que es una convención del catálogo. Decir de dónde
+ *     sale no es adorno — hacerlo pasar por su notación es el defecto que esta
+ *     casa ya ha pagado.
+ *   · **Incompleto** (`descansoCompleto: false`, marca `r≥`). Parte de la
+ *     recuperación está en una unidad que no es la del trabajo y no hay ritmo
+ *     con el que pasarla. Sin comprobar no es «bien», es sin comprobar.
  *
  * ── Por qué aquí y no en cada casilla ───────────────────────────────────────
  * Medido sobre el catálogo (472 celdas · 3.884 filas): **4.103 casillas** dirían
@@ -1175,22 +1203,47 @@ function FueraDeLaRejilla({ matriz }: { matriz: MatrizCeldaOk }) {
  * Así que va una línea, en el tono de la tabla, y las casillas se quedan con lo
  * que sí saben.
  */
-function DescansoSinContar({ matriz, zona }: { matriz: MatrizCeldaOk; zona: string }) {
-  const hay = matriz.esqueleto.rows.some((r) => !r.rasgos.descansoCompleto);
-  if (!hay) return null;
+function DescansoSinContar({
+  matriz,
+  zona,
+  nivel,
+}: {
+  matriz: MatrizCeldaOk;
+  zona: string;
+  nivel: number;
+}) {
+  const filas = matriz.esqueleto.rows;
+  // Una marca solo se explica si de verdad está pintada en la tabla: explicar
+  // una que no se ve es justificar el sistema, no ayudar a leerlo.
+  const conDescanso = (r: (typeof filas)[number]) =>
+    r.cells.some((c) => c !== null && (c.descanso ?? 0) > 0);
+  const hayDeducido = filas.some((r) => r.rasgos.descansoDerivado === true && conDescanso(r));
+  const hayIncompleto = filas.some((r) => !r.rasgos.descansoCompleto);
+  const haySuelo = filas.some((r) => !r.rasgos.descansoCompleto && conDescanso(r));
+  if (!hayDeducido && !hayIncompleto) return null;
+
   const unidad = matriz.semilla.unidad;
   const otraUnidad = unidad === "m" ? "en tiempo (la salida «c/»)" : "en metros";
   const estaUnidad = unidad === "m" ? "metros" : "tiempo";
-  // El «r≥» solo se nombra si de verdad hay alguno pintado: explicar una marca
-  // que no está en pantalla es justificar el sistema, no ayudar a leerlo.
-  const haySuelo = matriz.esqueleto.rows.some(
-    (r) => !r.rasgos.descansoCompleto && r.cells.some((c) => c !== null && (c.descanso ?? 0) > 0),
-  );
+
   return (
     <p className="text-xs leading-snug text-muted-foreground">
-      {`Aquí el descanso no se puede contar entero: parte está escrita ${otraUnidad} y sin el ritmo de ${zona} no se pasa a ${estaUnidad}.` +
-        (haySuelo ? " Lo que pone «r≥» es un mínimo." : "") +
-        " Donde no pone descanso es que no hay nada contado: la rejilla no lo estima."}
+      {(hayDeducido
+        ? `Lo que pone «r≈» no lo escribiste tú: la salida «c/» es el tiempo de ciclo, y el descanso es lo que ` +
+          `sobra tras nadar la repetición al ritmo medio de ${zona} para N${nivel}. Es el ritmo del NIVEL, no el ` +
+          `de tu atleta.`
+        : ``) +
+        (hayDeducido && hayIncompleto ? " " : "") +
+        // Cuando NO hay nada deducido, esta frase sale palabra por palabra como
+        // estaba: es una línea que él ya ha leído en pantalla y no hay motivo
+        // para reescribírsela. Lo único que cambia es la entradilla, para que
+        // encadene con la de arriba cuando las dos aparecen.
+        (hayIncompleto
+          ? `${hayDeducido ? "Y además, " : "Aquí "}el descanso no se puede contar entero: parte está escrita ` +
+            `${otraUnidad} y sin el ritmo de ${zona} no se pasa a ${estaUnidad}.` +
+            (haySuelo ? " Lo que pone «r≥» es un mínimo." : "") +
+            " Donde no pone descanso es que no hay nada contado: la rejilla no lo estima."
+          : ``)}
     </p>
   );
 }

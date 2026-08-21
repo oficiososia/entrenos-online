@@ -67,7 +67,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: nav.refresh }) 
 const avisos = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast: avisos }));
 
-import { CellMatrixPanel } from "./cell-matrix-panel";
+import { CellMatrixPanel, descansoDeCasilla } from "./cell-matrix-panel";
 
 /* -------------------------------------------------------------------------- */
 
@@ -2023,5 +2023,125 @@ describe("CellMatrixPanel — los botones de crecer la rejilla", () => {
     expect(screen.getByText(/ya tiene sus 10 peldaños/)).toBeTruthy();
     expect(screen.getByText(/workouts_variation_index_check/)).toBeTruthy();
     expect(planDeCrecimiento).not.toHaveBeenCalled();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL DESCANSO DEDUCIDO DEL RITMO DEL NIVEL: `r≈`, y de dónde sale             */
+/* -------------------------------------------------------------------------- */
+
+/** Su celda de natación·Z8·N5 (bloque 261): tres peldaños, solo salidas `c/`. */
+const CELDA_Z8_N5_PANEL: PeldanoDeCelda[] = [
+  { id: 900, texto: "6x25 c/1’", structure: null, indice: 1 },
+  { id: 901, texto: "3x50 c/2 Z8", structure: null, indice: 2 },
+  { id: 902, texto: "3x75 c/3 Z8", structure: null, indice: 3 },
+];
+
+/** Ritmo medio de Z8 para N5, derivado en vivo contra la base. */
+const RITMO_Z8_N5_PANEL = 64.87268518518519;
+
+function vistaZ8N5(conRitmo: boolean): MatrizDeCeldaVista {
+  return {
+    coordenada: {
+      blockId: 261,
+      disciplina: "natacion",
+      zona: "Z8",
+      objetivo: "mantenimiento",
+      objetivoNombre: "Mantenimiento",
+      nivel: 5,
+    },
+    peldanos: CELDA_Z8_N5_PANEL.length,
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z8",
+      nivel: 5,
+      semilla: CELDA_Z8_N5_PANEL[0]!,
+      peldanos: CELDA_Z8_N5_PANEL,
+      ritmoZona: conRitmo
+        ? { valor: RITMO_Z8_N5_PANEL, procedencia: "umbral del nivel por la banda de la zona" }
+        : null,
+    }),
+  };
+}
+
+describe("descansoDeCasilla — tres marcas, tres cosas distintas", () => {
+  const cell = { descanso: 67 };
+
+  it("`r=` es lo que escribió él: cuenta entera y leída de su notación", () => {
+    expect(descansoDeCasilla(cell, true, "m", false)).toBe("r=67 m");
+  });
+
+  it("`r≈` es cuenta entera pero DEDUCIDA del ritmo del nivel", () => {
+    expect(descansoDeCasilla(cell, true, "m", true)).toBe("r≈67 m");
+  });
+
+  it("`r≥` sigue siendo un SUELO cuando falta parte de la cuenta", () => {
+    // Y el suelo GANA a lo deducido: si falta cuenta, lo que se ve es un mínimo
+    // por mucho que el ritmo haya despejado una parte.
+    expect(descansoDeCasilla(cell, false, "m", false)).toBe("r≥67 m");
+    expect(descansoDeCasilla(cell, false, "m", true)).toBe("r≥67 m");
+  });
+
+  it("sin nada contado no se escribe un cero: se calla", () => {
+    expect(descansoDeCasilla({ descanso: 0 }, true, "m", true)).toBeNull();
+    expect(descansoDeCasilla({}, true, "m", true)).toBeNull();
+  });
+});
+
+describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su descanso", () => {
+  it("SIN ritmo las casillas propuestas salen MUDAS: el defecto que él vio", async () => {
+    const v = vistaZ8N5(false);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={900} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // Ni una marca de descanso en toda la rejilla.
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≈≥]/);
+    expect(screen.getByText(/el descanso no se puede contar entero/)).toBeTruthy();
+  });
+
+  it("CON ritmo cada casilla propuesta lleva su descanso, marcado `r≈`", async () => {
+    const v = vistaZ8N5(true);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={900} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // Las casillas que él pidió ver, con la notación exacta de la pantalla.
+    expect(columna(0)).toContain("1x50Z8 + 4x25Z8 r≈90 m");
+    expect(columna(1)).toContain("7x25Z8 r≈67 m");
+    expect(columna(2)).toContain("2x50Z8 + 5x25Z8 r≈97 m");
+
+    // TODA casilla propuesta trae descanso: no queda ni una muda.
+    const propuestas = casillasDeLaTabla()
+      .flat()
+      .filter((c) => c !== "·" && /^\d+x/.test(c) && !c.includes("c/"));
+    expect(propuestas.length).toBeGreaterThan(0);
+    for (const c of propuestas) expect(c).toMatch(/r≈/);
+
+    // Y ninguna se disfraza de dato suyo ni de suelo.
+    for (const fila of casillasDeLaTabla()) {
+      for (const c of fila) {
+        expect(c).not.toMatch(/r=/);
+        expect(c).not.toMatch(/r≥/);
+      }
+    }
+  });
+
+  it("y debajo dice DE QUIÉN es ese ritmo: del nivel, no del atleta", async () => {
+    const v = vistaZ8N5(true);
+    if (!v.matriz.medible) throw new Error("debería ser medible");
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
+    render(<CellMatrixPanel workoutId={900} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const linea = screen.getByText(/no lo escribiste tú/);
+    expect(linea.textContent).toContain("r≈");
+    expect(linea.textContent).toContain("ritmo del NIVEL, no el de tu atleta");
+    expect(linea.textContent).toContain("Z8");
+    expect(linea.textContent).toContain("N5");
+    // Y ya no se disculpa por lo que sí ha podido contar.
+    expect(screen.queryByText(/el descanso no se puede contar entero/)).toBeNull();
   });
 });
