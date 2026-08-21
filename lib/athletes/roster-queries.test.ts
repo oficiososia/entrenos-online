@@ -29,6 +29,12 @@ type FakeResult = {
   data?: unknown[] | null;
   error?: { code?: string; message?: string } | null;
   count?: number | null;
+  /**
+   * `status` HTTP de PostgREST. Importa porque cuando la consulta es de solo
+   * recuento (`head: true`) y falla, el cuerpo viene VACÍO y el status es el
+   * único dato que queda — ver `lib/athletes/query-errors.ts`.
+   */
+  status?: number;
 };
 
 /** Filtros `.eq(col, value)` observados, para poder afirmar que se aplican. */
@@ -195,6 +201,49 @@ describe("countTestAthletes", () => {
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(countTestAthletes(supabase, "coach-1")).rejects.toThrow(/57014/);
+    errorSpy.mockRestore();
+  });
+
+  /**
+   * REGRESIÓN del defecto reproducido en vivo. El servidor escupía:
+   *
+   *     [countTestAthletes] { message: '' }
+   *     [RosterSection] Error: [countTestAthletes]:  (código ?)
+   *
+   * Sin mensaje, sin código, sin tabla y sin estado — y la consulta era
+   * CORRECTA (con permisos plenos devuelve 13 filas). El cuerpo llegaba vacío
+   * porque `countTestAthletes` pide solo el recuento (`head: true`) y
+   * PostgREST no manda cuerpo en esas: comprobado contra el PostgREST real,
+   * un JWT rechazado da `{ status: 401, error: { message: "" } }`.
+   *
+   * OJO con la lectura fácil: "sin sesión" NO produce esto. Un cliente con la
+   * anon key y sin sesión pasa por la RLS y recibe `{ count: 0, error: null }`
+   * —la RLS FILTRA, no rechaza—. Para un 401 hace falta un token PRESENTE y
+   * rechazado (caducado o inválido).
+   */
+  it("401 con cuerpo vacío: el mensaje dice la tabla, el estado y que la sesión fue rechazada — ya no «(código ?)»", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ count: null, error: { message: "" }, status: 401 }],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // `.then(onOk, onErr)` y no `.catch`: countTestAthletes devuelve
+    // Promise<number>, así que un catch daría `number | Error` y TS no deja
+    // leer `.message`. Si NO lanza, `null` hace fallar el toBeInstanceOf.
+    const err = await countTestAthletes(supabase, "coach-1").then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+
+    expect(err).toBeInstanceOf(Error);
+    if (err == null) throw new Error("countTestAthletes debía lanzar y no lanzó");
+    expect(err.message).toContain("countTestAthletes");
+    expect(err.message).toContain("athletes"); // contra qué tabla iba
+    expect(err.message).toContain("401"); // qué respondió el servidor
+    expect(err.message).toMatch(/RECHAZÓ la sesión/); // de quién es la culpa
+    // El mensaje mudo de antes no puede volver.
+    expect(err.message).not.toMatch(/\(código \?\)/);
+
     errorSpy.mockRestore();
   });
 });
