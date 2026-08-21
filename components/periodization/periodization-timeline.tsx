@@ -48,6 +48,9 @@ import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import { TimelineProvider } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
+import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
 import {
   isAssignmentDragData,
   resolveAssignmentMove,
@@ -148,7 +151,23 @@ interface PeriodizationTimelineProps {
    * se pinta exactamente igual que antes de la feature.
    */
   unreadByAssignment?: Record<string, number>;
+  /**
+   * EL HORIZONTE DE MATERIALIZACIÓN con su origen, resuelto en la página. Solo
+   * llega cuando `MOTOR_HORIZONTE_MATERIALIZACION` está ENCENDIDO; con él
+   * apagado (y en cualquier llamante antiguo) es `undefined` y todo el
+   * calendario se pinta exactamente como hoy. Ver el jsdoc de la prop homónima
+   * en `microcycle-grid.tsx`.
+   */
+  horizonte?: Horizonte | null;
+  /** `estadoDeSemana(...)` por `microcycle_id`. Se deriva siempre; solo se pinta con horizonte. */
+  estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
+  /** Lo que cada semana SÍ tiene (volumen/zonas/tipo), sacado de la Foto, por `microcycle_id`. */
+  previstosPorMicrociclo?: Record<string, ResumenSemanaPrevista>;
 }
+
+/** Defaults estables: un literal en la firma rompería memoizaciones por render. */
+const EMPTY_ESTADOS: Record<string, EstadoDeSemana> = {};
+const EMPTY_PREVISTOS: Record<string, ResumenSemanaPrevista> = {};
 
 export function PeriodizationTimeline({
   periodizationId,
@@ -164,6 +183,9 @@ export function PeriodizationTimeline({
   cooldownOptions = [],
   trainingPhases = [],
   unreadByAssignment = EMPTY_UNREAD,
+  horizonte,
+  estadosPorMicrociclo = EMPTY_ESTADOS,
+  previstosPorMicrociclo = EMPTY_PREVISTOS,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -499,6 +521,9 @@ export function PeriodizationTimeline({
                       methodologyId={methodologyId}
                       allMicrocycles={allMicrocyclesFlat}
                       athleteLevels={athleteLevels}
+                      horizonte={horizonte}
+                      estado={estadosPorMicrociclo[mc.id] ?? null}
+                      resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
                     />
                   ))}
                 </div>

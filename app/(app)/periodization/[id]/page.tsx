@@ -32,7 +32,21 @@ import {
   todayIso,
   weeksBetween,
 } from "@/lib/periodization/utils";
-import { planTemporalState } from "@/lib/periodization/plan-temporal-state";
+import {
+  estadoDeSemana,
+  planTemporalState,
+  type EstadoDeSemana,
+  type EstadoSemana,
+} from "@/lib/periodization/plan-temporal-state";
+import {
+  isHorizonteEnabled,
+  resolverHorizonte,
+} from "@/lib/periodization/doctrina-horizonte";
+import {
+  resumenesPrevistosPorMicrociclo,
+  type ResumenSemanaPrevista,
+} from "@/lib/periodization/resumen-semana-prevista";
+import { HorizonteNota } from "@/components/periodization/estado-semana";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
@@ -400,6 +414,59 @@ export default async function PeriodizationDetailPage({
     hasMicrocycles: allMicrocycles.length > 0,
   });
 
+  /* ---------------------------------------------------------------------- */
+  /* EL EJE DE TIEMPO (R2) — estado de cada semana y horizonte                */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * El ESTADO de cada semana se DERIVA siempre (es barato: `assignments` ya
+   * está en memoria y `estadoDeSemana` es pura), esté el horizonte encendido o
+   * no. Lo que depende del interruptor es solo si se PINTA.
+   *
+   * Por qué se deriva igualmente con el interruptor apagado: así el día que se
+   * encienda no hay un camino de código nuevo sin estrenar, y el coste es una
+   * comparación de fechas por semana.
+   */
+  const estadosPorMicrociclo: Record<string, EstadoDeSemana> = {};
+  for (const m of periodization.mesocycles) {
+    for (const mc of m.microcycles) {
+      estadosPorMicrociclo[mc.id] = estadoDeSemana(
+        { week_start: mc.week_start, entrenos: mc.assignments.length },
+        today,
+      );
+    }
+  }
+
+  /**
+   * EL INTERRUPTOR. Apagado (por defecto) el motor materializa el plan entero,
+   * así que NO hay semanas previstas de las que hablar: no se pasa horizonte a
+   * ningún componente y el calendario y la Foto se pintan exactamente como hoy.
+   *
+   * `resolverHorizonte()` sin argumentos = doctrina. Las columnas
+   * `horizonte_semanas` de `athletes`/`periodizations` todavía no existen en la
+   * BD (ver `doctrina-horizonte.ts`); en cuanto existan, este es el único sitio
+   * que hay que cambiar para que el origen pase a decir "este atleta"/"este
+   * plan" en toda la pantalla.
+   */
+  const horizonteActivo = isHorizonteEnabled();
+  const horizonte = horizonteActivo ? resolverHorizonte() : null;
+
+  /**
+   * Lo que una semana PREVISTA sí tiene (volumen por disciplina, reparto de
+   * zonas, tipo), sacado de la Foto — que ya está cargada arriba, así que esto
+   * no añade ni una query. Sin foto, el mapa queda vacío y el panel de semana
+   * prevista no se monta (no se promete contenido que no se puede enseñar).
+   */
+  const previstosPorMicrociclo: Record<string, ResumenSemanaPrevista> =
+    horizonteActivo && foto
+      ? resumenesPrevistosPorMicrociclo(foto.weeks, foto.disciplines)
+      : {};
+
+  /** Los estados en el orden del plan, para el recuento de la línea de horizonte. */
+  const estadosDelPlan: EstadoSemana[] = periodization.mesocycles.flatMap((m) =>
+    m.microcycles.map((mc) => estadosPorMicrociclo[mc.id].estado),
+  );
+
   // CABINA DE MANDO del Resumen (lib/periodization/plan-cockpit.ts). Los cuatro
   // KPIs anteriores (semana N/M, días restantes, % completado, fase actual) eran
   // cifras de vanidad: ninguna cambiaba lo que el coach hacía después. Estas se
@@ -650,7 +717,14 @@ export default async function PeriodizationDetailPage({
               </h2>
               {/* Los avisos ya NO se pintan aquí: viven a nivel de página
                   (bajo la cabecera sticky), visibles desde cualquier pestaña. */}
-              <PeriodizationFotoView data={foto} />
+              {horizonte ? (
+                <HorizonteNota horizonte={horizonte} estados={estadosDelPlan} />
+              ) : null}
+              <PeriodizationFotoView
+                data={foto}
+                horizonte={horizonte}
+                estadosPorMicrociclo={estadosPorMicrociclo}
+              />
               <section
                 aria-labelledby="cal-dia-heading"
                 className="mt-4 flex flex-col gap-2"
@@ -708,6 +782,17 @@ export default async function PeriodizationDetailPage({
               </Card>
             ) : (
               <>
+                {/* De dónde sale el número de semanas de antelación, y cómo
+                    queda repartido el plan. Solo con el horizonte ENCENDIDO:
+                    apagado, el motor materializa el plan entero y no hay nada
+                    que explicar. */}
+                {horizonte ? (
+                  <HorizonteNota
+                    horizonte={horizonte}
+                    estados={estadosDelPlan}
+                  />
+                ) : null}
+
                 {/* Sugerencias de entrenamiento (subidas sobre el timeline) */}
                 <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
@@ -731,6 +816,9 @@ export default async function PeriodizationDetailPage({
                   cooldownOptions={cooldownOptions}
                   trainingPhases={trainingPhases}
                   unreadByAssignment={unreadByAssignment}
+                  horizonte={horizonte}
+                  estadosPorMicrociclo={estadosPorMicrociclo}
+                  previstosPorMicrociclo={previstosPorMicrociclo}
                 />
 
                 {/* Totales del plan */}

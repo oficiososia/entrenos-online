@@ -23,6 +23,14 @@ import {
   type DuplicateWeekTargetOption,
 } from "./duplicate-week-dialog";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
+import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
+import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
+import {
+  EstadoSemanaBadge,
+  SemanaAnomaliaAviso,
+  SemanaPrevistaPanel,
+} from "./estado-semana";
 
 interface MicrocycleGridProps {
   microcycle: MicrocycleRow;
@@ -51,6 +59,22 @@ interface MicrocycleGridProps {
    * necesario aquí porque el quick-add vive anclado a la celda del día).
    */
   athleteLevels: Record<string, number>;
+  /**
+   * EL HORIZONTE DE MATERIALIZACIÓN, resuelto por la página con su origen.
+   *
+   * **Es el interruptor de toda la capa de estado de semana**: cuando llega
+   * `undefined`/`null` —que es lo que pasa con `MOTOR_HORIZONTE_MATERIALIZACION`
+   * apagado, y también en cualquier llamante antiguo— este componente pinta
+   * EXACTAMENTE lo que pintaba antes de esta pieza: cabecera, siete días, y
+   * ni una palabra de semanas previstas. Sin horizonte el motor materializa el
+   * plan entero, así que hablar de "Prevista" sería describir un mundo que no
+   * existe.
+   */
+  horizonte?: Horizonte | null;
+  /** `estadoDeSemana(...)` de ESTA semana. Se deriva siempre; solo se PINTA si hay horizonte. */
+  estado?: EstadoDeSemana | null;
+  /** Lo que la semana sí tiene (volumen, zonas, tipo) cuando aún no tiene entrenos. */
+  resumenPrevisto?: ResumenSemanaPrevista | null;
 }
 
 export function MicrocycleGrid({
@@ -61,6 +85,9 @@ export function MicrocycleGrid({
   methodologyId,
   allMicrocycles,
   athleteLevels,
+  horizonte,
+  estado,
+  resumenPrevisto,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
@@ -86,12 +113,55 @@ export function MicrocycleGrid({
   // deshonesto reclamar novedad — solo cuenta feedback presente.
   const feedbackCount = microcycle.assignments.filter(hasAthleteFeedback).length;
 
+  /**
+   * La capa de estado solo existe con el horizonte encendido — ver el jsdoc de
+   * la prop `horizonte`. Con él apagado todo lo de abajo es `false`/`null` y el
+   * render vuelve, línea por línea, al de hoy.
+   */
+  const muestraEstado = horizonte != null && estado != null;
+  const esPrevista = muestraEstado && estado.estado === "sembrada";
+  const anomalia =
+    muestraEstado && estado.esAnomalia
+      ? (estado.estado as "hueco_en_curso" | "hueco_vivido")
+      : null;
+  /**
+   * La semana Prevista cambia lo que se pinta EN LUGAR de los siete días: el
+   * resumen de lo que sí tiene. Los días siguen ahí, plegados, porque el coach
+   * puede querer poner algo a mano por delante del horizonte (el horizonte es
+   * un suelo, no un techo) — y una semana futura sin resumen que enseñar no
+   * gana nada plegándose, así que se queda como estaba.
+   */
+  const plegarDias = esPrevista && resumenPrevisto != null && resumenPrevisto.tieneContenido;
+
+  const rejillaDeDias = (
+    // En móvil no caben 7 columnas legibles: scroll horizontal manteniendo
+    // la semana intacta (lun→dom). `min-w-[560px]` da a cada día ~80px, y a
+    // partir de `sm` la rejilla vuelve a repartirse a lo ancho sin scroll.
+    // El `-mx`/`px` sangra el scroll hasta el borde para que no se corte.
+    <div className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:overflow-x-visible sm:px-0">
+      <div className="grid min-w-[560px] grid-cols-7 gap-1 sm:min-w-0">
+        {days.map((day) => (
+          <DayCell
+            key={day.iso}
+            microcycleId={microcycle.id}
+            date={day.iso}
+            assignments={day.assignments}
+            withinPeriodization={day.within}
+            periodizationId={periodizationId}
+            athleteLevels={athleteLevels}
+          />
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div className="group flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
           Sem {formatShortDate(microcycle.week_start)}
         </span>
+        {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
         {microcycle.intensity_target ? (
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider">
             {microcycle.intensity_target}
@@ -154,25 +224,32 @@ export function MicrocycleGrid({
           </>
         ) : null}
       </div>
-      {/* En móvil no caben 7 columnas legibles: scroll horizontal manteniendo
-          la semana intacta (lun→dom). `min-w-[560px]` da a cada día ~80px, y a
-          partir de `sm` la rejilla vuelve a repartirse a lo ancho sin scroll.
-          El `-mx`/`px` sangra el scroll hasta el borde para que no se corte. */}
-      <div className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:overflow-x-visible sm:px-0">
-        <div className="grid min-w-[560px] grid-cols-7 gap-1 sm:min-w-0">
-          {days.map((day) => (
-            <DayCell
-              key={day.iso}
-              microcycleId={microcycle.id}
-              date={day.iso}
-              assignments={day.assignments}
-              withinPeriodization={day.within}
-              periodizationId={periodizationId}
-              athleteLevels={athleteLevels}
-            />
-          ))}
-        </div>
-      </div>
+
+      {/* Las dos anomalías van ARRIBA de los días: son un problema, y el coach
+          tiene que leerlo antes de mirar las casillas que lo causan. */}
+      {anomalia ? <SemanaAnomaliaAviso estado={anomalia} /> : null}
+
+      {plegarDias && resumenPrevisto ? (
+        <>
+          <SemanaPrevistaPanel
+            resumen={resumenPrevisto}
+            offset={estado.offset}
+            horizonte={horizonte}
+          />
+          {/* Mismo recurso que la banda de avisos del plan (plan-warnings.tsx):
+              un <details> nativo, sin estado de cliente. Cerrado, la semana
+              Prevista se lee como lo que es; abierto, el coach sigue pudiendo
+              poner un entreno a mano por delante del horizonte. */}
+          <details className="group/dias">
+            <summary className="w-fit cursor-pointer list-none text-xs text-muted-foreground underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden">
+              Ver los días de la semana
+            </summary>
+            <div className="mt-1">{rejillaDeDias}</div>
+          </details>
+        </>
+      ) : (
+        rejillaDeDias
+      )}
     </div>
   );
 }

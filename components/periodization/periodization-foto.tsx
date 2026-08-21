@@ -7,6 +7,10 @@ import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
+import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import { EstadoSemanaBadge } from "./estado-semana";
+import { describirHorizonte } from "@/lib/periodization/vocabulario-semanas";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   ZONE_ROW_TINT,
@@ -1459,11 +1463,22 @@ export interface PeriodizationFotoViewProps {
    * a través de PeriodizationDetailTabs.
    */
   onActiveMicrocycleChange?: (microcycleId: string) => void;
+  /**
+   * EL HORIZONTE DE MATERIALIZACIÓN con su origen. Solo llega cuando
+   * `MOTOR_HORIZONTE_MATERIALIZACION` esta ENCENDIDO: con el apagado (y en
+   * cualquier llamante antiguo) es `undefined`, la fila "Estado" no se monta y
+   * la Foto es exactamente la de hoy.
+   */
+  horizonte?: Horizonte | null;
+  /** `estadoDeSemana(...)` por `microcycle_id`, derivado en la pagina. */
+  estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
 }
 
 export function PeriodizationFotoView({
   data,
   onActiveMicrocycleChange,
+  horizonte,
+  estadosPorMicrociclo,
 }: PeriodizationFotoViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -1571,6 +1586,8 @@ export function PeriodizationFotoView({
         isPending={isPending}
         startAction={startAction}
         onActiveMicrocycleChange={handleActiveMicrocycleChange}
+        horizonte={horizonte}
+        estadosPorMicrociclo={estadosPorMicrociclo}
       />
     </section>
   );
@@ -1610,11 +1627,15 @@ function FotoTable({
   isPending,
   startAction,
   onActiveMicrocycleChange,
+  horizonte,
+  estadosPorMicrociclo,
 }: {
   data: PeriodizationFoto;
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
   onActiveMicrocycleChange?: (microcycleId: string) => void;
+  horizonte?: Horizonte | null;
+  estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
 }) {
   const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
   // Toggle sesión↔tiempo de las filas de zona (§DISEÑO EXACTO punto 3).
@@ -1796,6 +1817,41 @@ function FotoTable({
               </td>
             ))}
           </tr>
+
+          {/* ESTADO DE LA SEMANA (R2) — solo con el horizonte ENCENDIDO.
+              Va aqui, justo bajo el objetivo del bloque y sobre la rejilla
+              numerica: la primera pregunta ante una columna sin entrenos es
+              "esto esta previsto o esto esta roto", y la respuesta tiene que
+              leerse antes que los numeros que la explican. Sin horizonte la
+              fila no existe y la tabla es la de hoy, fila por fila. */}
+          {horizonte && estadosPorMicrociclo ? (
+            <tr className={ZEBRA_ROW_CLS}>
+              <td className={ROW_LABEL_CLS} title={describirHorizonte(horizonte)}>
+                Estado
+              </td>
+              {weeks.map((w, idx) => {
+                const e = estadosPorMicrociclo[w.microcycle_id];
+                return (
+                  <td
+                    key={w.microcycle_id}
+                    className={cn(
+                      CELL_CLS,
+                      "text-center",
+                      isBlockStart(idx) && BLOCK_START_CLS,
+                    )}
+                  >
+                    {e ? (
+                      <span className="flex justify-center">
+                        <EstadoSemanaBadge estado={e.estado} className="px-1.5" />
+                      </span>
+                    ) : (
+                      <span className={EMPTY_CELL_CLS}>·</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ) : null}
 
           {/* Periodo */}
           <tr className={ZEBRA_ROW_CLS}>
