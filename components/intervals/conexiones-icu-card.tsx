@@ -14,13 +14,15 @@
  */
 
 import * as React from "react";
-import { ExternalLink, Link2Off, RefreshCw, Watch } from "lucide-react";
+import { ExternalLink, Link2Off, RefreshCw, Search, Watch } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  buscarAtletaEnIcu,
   desconectarIcu,
+  enlazarCuentaIcu,
   refrescarConexionesIcu,
 } from "@/app/(app)/athletes/[id]/conexiones-actions";
 import {
@@ -86,6 +88,42 @@ export function ConexionesIcuCard({
     });
   }
 
+  /**
+   * Cuentas de intervals.icu del entrenador entre las que elegir, cuando el
+   * emparejado por email no ha dado. Vacío = todavía no se ha buscado, o el
+   * enlace ya está hecho.
+   */
+  const [candidatos, setCandidatos] = React.useState<
+    Array<{ id: string; name: string | null; email: string | null }>
+  >([]);
+
+  function buscarCuenta() {
+    startTransition(async () => {
+      const result = await buscarAtletaEnIcu(athleteId);
+      if (result.ok) {
+        setCandidatos([]);
+        toast.success(result.message);
+        return;
+      }
+      // El aviso NO es un error a secas: si su lista tiene gente, la respuesta
+      // es elegir, y para eso hay que enseñarla.
+      setCandidatos(result.candidatos ?? []);
+      toast.error(result.message);
+    });
+  }
+
+  function enlazarCon(icuId: string) {
+    startTransition(async () => {
+      const result = await enlazarCuentaIcu(athleteId, icuId);
+      if (result.ok) {
+        setCandidatos([]);
+        toast.success(result.message);
+      } else {
+        toast.error(result.message);
+      }
+    });
+  }
+
   function quitarPermiso() {
     startTransition(async () => {
       const result = await desconectarIcu(athleteId);
@@ -122,7 +160,8 @@ export function ConexionesIcuCard({
           </>
         ) : (
           <span className="text-xs text-muted-foreground">
-            Sin enlazar. Escribe su id en la ficha, o conecta su cuenta.
+            Sin enlazar. Búscalo en tu lista de intervals.icu — si ya te ha
+            aceptado allí como entrenador, aparece solo.
           </span>
         )}
       </div>
@@ -204,8 +243,47 @@ export function ConexionesIcuCard({
         </div>
       ) : null}
 
+      {/* 4-bis. Elegir de la lista, cuando el email no ha emparejado */}
+      {candidatos.length > 0 && !icuAthleteId ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
+          <p className="text-xs leading-snug text-muted-foreground">
+            Estos son tus atletas en intervals.icu. Elige cuál es{" "}
+            <span className="text-foreground">este</span> y queda enlazado — no
+            hace falta que te pase ningún id.
+          </p>
+          <ul className="flex flex-col gap-1">
+            {candidatos.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => enlazarCon(c.id)}
+                  disabled={pending}
+                >
+                  {c.name ?? c.id}
+                </Button>
+                <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
+                {c.email ? (
+                  <span className="text-xs text-muted-foreground">· {c.email}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {/* 5. Acciones */}
       <div className="flex flex-wrap items-center gap-2">
+        {/* Enlazar sin pedirle el id: su lista de atletas de intervals.icu ya
+            trae el email, así que la app lo encuentra sola. Solo se ofrece
+            cuando falta el enlace — con id ya puesto no hay nada que buscar. */}
+        {!icuAthleteId ? (
+          <Button variant="default" size="sm" onClick={buscarCuenta} disabled={pending}>
+            <Search aria-hidden="true" />
+            {pending ? "Buscando…" : "Buscar su cuenta"}
+          </Button>
+        ) : null}
+
         <Button
           variant="outline"
           size="sm"
@@ -244,7 +322,7 @@ export function ConexionesIcuCard({
         <p className="text-xs leading-snug text-muted-foreground">
           {oauthDisponible
             ? "El atleta conecta su cuenta desde SU app (Ajustes → Entrenos en tu reloj). Aquí solo se ve el resultado: es su permiso, no el tuyo."
-            : "Mientras la app no esté dada de alta en intervals.icu, el atleta no puede darte permiso: hace falta su id a mano y que te acepte como entrenador allí. El alta se pide desde Ajustes → Integraciones."}
+            : "Mientras la app no esté dada de alta en intervals.icu, el atleta no puede darte permiso desde la suya. Sigue haciendo falta que te acepte como entrenador allí — cuando lo haga, aparece en tu lista y se enlaza con un clic. El alta se pide desde Ajustes → Integraciones."}
         </p>
       ) : null}
     </div>
