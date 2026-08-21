@@ -6,6 +6,10 @@ import {
   continuityTargetsFromAnchors,
   esCompuesta,
   esTopeDeHueco,
+  firmaVisibleDeCasilla,
+  GRANO_DE_SALIDA_S,
+  notacionDeDescanso,
+  salidasDeCasilla,
   motivoDeHueco,
   textoDeHueco,
   mejorCompuesta,
@@ -1491,5 +1495,108 @@ describe("volumeSteps — el eje NO repite una columna", () => {
     });
     expect(pasos.length).toBe(3);
     expect(new Set(pasos.map((p) => p.volume)).size).toBe(3);
+  });
+});
+
+
+/* ========================================================================== */
+/* LA SALIDA: el descanso de natación escrito como él lo escribe               */
+/* ========================================================================== */
+
+describe("salidasDeCasilla — el ciclo, una por parte", () => {
+  /** Ritmo medio de Z6 para N10, medido contra la base: 56,1 s/100 m. */
+  const RITMO = 56.101190476190474;
+  const fila = (descansoRelativo: number, extra: Partial<RasgosDeFila> = {}): RasgosDeFila => ({
+    continuidad: 0.05,
+    descansoRelativo,
+    descansoCompleto: true,
+    descansoDerivado: true,
+    descansoComo: "salida",
+    reparto: "uniforme",
+    ...extra,
+  });
+
+  it("su `6x50Z6 C/1’` sale de vuelta como `C/1'`", () => {
+    // 50 m nadados a 56,1 s/100 son 28,1 s; con un descanso relativo de 1,05 el
+    // ciclo son 57,5 s, que en su rejilla de 5" es 1’. Es lo que él escribe.
+    const salidas = salidasDeCasilla({ piece: 50 }, fila(1.05), RITMO);
+    expect(salidas).toEqual([60]);
+  });
+
+  it("una compuesta trae DOS salidas, una por pieza, y no una media", () => {
+    // `6x50 + 12x25` tiene una pieza efectiva de 41,7 m, y él no nada 41,7 m:
+    // nada 50 a `C/1’` y 25 a `C/30"`. Son dos ciclos y se dicen los dos.
+    const salidas = salidasDeCasilla({ piece: 50, segunda: { reps: 12, piece: 25 } }, fila(1.05), RITMO);
+    expect(salidas).toEqual([60, 30]);
+  });
+
+  it("sin ritmo no se inventa ninguna", () => {
+    expect(salidasDeCasilla({ piece: 50 }, fila(1.05), null)).toBeNull();
+    expect(salidasDeCasilla({ piece: 50 }, fila(1.05), 0)).toBeNull();
+  });
+
+  it("si el descanso NO es una salida suya, no se escribe como si lo fuera", () => {
+    // Su `r=100Z1` va en la unidad del trabajo: reescribirlo como ciclo cambiaría
+    // su notación por otra. Y con la cuenta incompleta lo que hay es un suelo.
+    expect(salidasDeCasilla({ piece: 50 }, fila(1.05, { descansoComo: "trabajo" }), RITMO)).toBeNull();
+    expect(salidasDeCasilla({ piece: 50 }, fila(1.05, { descansoComo: "tiempo" }), RITMO)).toBeNull();
+    expect(salidasDeCasilla({ piece: 50 }, fila(1.05, { descansoCompleto: false }), RITMO)).toBeNull();
+  });
+
+  it("la rejilla de 5\" es la suya, medida: 820 salidas y las 820 lo son", () => {
+    expect(GRANO_DE_SALIDA_S).toBe(5);
+    // 28,6 s redondea a 30" y no a 29": el número correcto en la notación que no
+    // es la suya sigue sin ser lo que él escribe.
+    expect(salidasDeCasilla({ piece: 25 }, fila(1.05), RITMO)).toEqual([30]);
+  });
+});
+
+describe("notacionDeDescanso — cuatro marcas, cuatro cosas distintas", () => {
+  const base: RasgosDeFila = {
+    continuidad: 0.05,
+    descansoRelativo: 1,
+    descansoCompleto: true,
+    reparto: "uniforme",
+  };
+
+  it("la salida manda, y dos partes con el mismo ciclo no se dicen dos veces", () => {
+    expect(notacionDeDescanso({ descanso: 52, salidas: [60] }, base, "m")).toBe(`C/≈1'`);
+    expect(notacionDeDescanso({ descanso: 42, salidas: [60, 30] }, base, "m")).toBe(`C/≈1' + C/≈30"`);
+    expect(notacionDeDescanso({ descanso: 42, salidas: [30, 30] }, base, "m")).toBe(`C/≈30"`);
+  });
+
+  it("lo que él escribió en TIEMPO vuelve en tiempo, aunque el trabajo vaya en metros", () => {
+    expect(
+      notacionDeDescanso({ descanso: 14, descansoSegundos: 15 }, { ...base, descansoDerivado: true }, "m"),
+    ).toBe(`r≈15"`);
+  });
+
+  it("y las tres marcas de siempre siguen intactas", () => {
+    expect(notacionDeDescanso({ descanso: 67 }, base, "m")).toBe("r=67 m");
+    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoDerivado: true }, "m")).toBe("r≈67 m");
+    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoCompleto: false }, "m")).toBe("r≥67 m");
+    expect(notacionDeDescanso({}, base, "m")).toBeNull();
+  });
+});
+
+describe("firmaVisibleDeCasilla — la vara es lo que se VE", () => {
+  const fila = (extra: Partial<RasgosDeFila> = {}): RasgosDeFila => ({
+    continuidad: 0.1,
+    descansoRelativo: 1,
+    descansoCompleto: true,
+    reparto: "uniforme",
+    ...extra,
+  });
+
+  it("misma forma y distinto descanso son DOS casillas: su escalera se conserva", () => {
+    const a = firmaVisibleDeCasilla({ reps: 10, piece: 120, descanso: 120 }, fila(), "Z4", "s");
+    const b = firmaVisibleDeCasilla({ reps: 10, piece: 120, descanso: 30 }, fila(), "Z4", "s");
+    expect(a).not.toBe(b);
+  });
+
+  it("dos casillas que se pintan igual tienen la MISMA firma, vengan de donde vengan", () => {
+    const a = firmaVisibleDeCasilla({ reps: 18, piece: 50, descanso: 57, salidas: [60] }, fila(), "Z6", "m");
+    const b = firmaVisibleDeCasilla({ reps: 18, piece: 50, descanso: 53, salidas: [60] }, fila(), "Z6", "m");
+    expect(a).toBe(b);
   });
 });

@@ -240,6 +240,35 @@ export interface MatrixCell {
    * lean, escribirán el descanso que la fila pide en vez de dejarlo a doctrina.
    */
   descanso?: number;
+  /**
+   * LA SALIDA —el tiempo de CICLO— de cada parte de la casilla, en segundos.
+   * Un valor si la serie es uniforme; dos si es compuesta, en el mismo orden en
+   * que se escriben (`reps × piece` primero, `segunda` después).
+   *
+   * Ausente = esta casilla no escribe salida y su descanso se dice en la unidad
+   * del trabajo, como siempre. Ver `salidasDeCasilla` para las tres condiciones
+   * que hacen falta.
+   *
+   * ── POR QUÉ EXISTE (medido, 2026-08-21) ────────────────────────────────────
+   * La rejilla escribía el descanso de natación en METROS en 4.636 de sus 4.681
+   * casillas, y él lo escribe en TIEMPO: contado sobre su catálogo, la SALIDA
+   * dentro de la serie va en tiempo en el 100% de sus 820 salidas de nado, y en
+   * su corpus crudo de TrainingPeaks el 96,8% de la natación. La cuenta ya
+   * viajaba entera por la tubería (el ritmo de la zona destapa el descanso que
+   * esconde una `c/…`); lo único que faltaba era volver a escribirla como él la
+   * escribe en vez de darle la vuelta a metros.
+   */
+  salidas?: readonly number[];
+  /**
+   * EL DESCANSO POR REPETICIÓN EN SEGUNDOS, para las filas que él escribe en
+   * TIEMPO sin que sea un ciclo (`8x200Z4 r=15"`, con el trabajo en metros).
+   *
+   * Ausente = esta casilla no escribe el descanso en tiempo. Es hermano de
+   * `salidas` y responde a lo mismo: la unidad la elige ÉL al escribir, no la
+   * elige la celda. Convertir su `r=15"` a `r≈14 m` es el mismo defecto que
+   * convertir su `c/1’` a `r≈45 m`, solo que con otra cara.
+   */
+  descansoSegundos?: number;
 }
 
 /** ¿Esta casilla es una serie de dos tamaños de pieza? */
@@ -361,6 +390,26 @@ export interface RasgosDeFila {
    * carrera enteras y de la natación que él escribe con `r=` en metros.
    */
   descansoDerivado?: boolean;
+  /**
+   * CÓMO LO ESCRIBIÓ ÉL — la notación, no el número (2026-08-21).
+   *
+   * `descansoDerivado` dice si la cuenta necesitó el ritmo; esto dice **de qué
+   * clase de descanso salió**, que es otra pregunta y decide con qué palabras se
+   * vuelve a escribir. Las dos hacen falta y ninguna implica la otra: en
+   * natación el ritmo cierra la cuenta igual venga de una salida `c/1’` que de
+   * un `r=15"`, y sin embargo esas dos cosas no se escriben igual.
+   *
+   *   · `"salida"`  él escribió un CICLO (`c/1’`): la casilla escribe `C/≈1'`.
+   *   · `"tiempo"`  escribió la recuperación en TIEMPO pero no como ciclo
+   *                 (`r=15"` dentro de una serie en metros): se escribe en
+   *                 tiempo, `r≈15"`.
+   *   · `"trabajo"` en la unidad del trabajo, que es lo de siempre: `r=100 m`
+   *                 en natación, `r=2'` en carrera y bici.
+   *
+   * Ausente = `"trabajo"`. No entra en `mismaFila`: es cómo se escribe una fila,
+   * no dónde cae — dos filas no se separan por su ortografía.
+   */
+  descansoComo?: "salida" | "tiempo" | "trabajo";
   /** Trozos iguales, o serie de dos tamaños. Ver el defecto B del 2026-08-19. */
   reparto: RepartoDeFila;
 }
@@ -525,6 +574,160 @@ export function notacionDeCasilla(
   return cell.segunda ? `${primera} + ${parte(cell.segunda.reps, cell.segunda.piece)}` : primera;
 }
 
+/* ========================================================================== */
+/* LA SALIDA: EL DESCANSO DE NATACIÓN, ESCRITO COMO ÉL LO ESCRIBE            */
+/* ========================================================================== */
+
+/**
+ * LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos.
+ *
+ * ── De dónde sale (medido, `scripts/eval/_calidad-salida-por-pieza.ts` y el
+ * barrido de salidas del 2026-08-21 sobre las 768 sesiones de nado del
+ * catálogo) ────────────────────────────────────────────────────────────────
+ *   · las **820** salidas `c/…` que él escribe en natación son múltiplo de 5",
+ *     las 820, el **100%**;
+ *   · de 15" lo son el 91,8% y de 30" el 64,8%, así que 5 es su GRANO real y
+ *     no un redondeo elegido aquí: subirlo a 15 borraría sus `c/1'50"` y sus
+ *     `c/110"`, que existen (32 veces).
+ *
+ * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica y se
+ * dice de dónde sale. Sin redondear ninguno, la rejilla escribiría `C/29"`
+ * donde él escribe `C/30"` — el número correcto en una notación que no es la
+ * suya.
+ */
+export const GRANO_DE_SALIDA_S = 5;
+
+/**
+ * LA SALIDA DE CADA PARTE DE UNA CASILLA, en segundos — o `null` cuando esta
+ * casilla no tiene por qué escribir una.
+ *
+ * La salida es el CICLO: se nada la pieza y se espera hasta el siguiente
+ * arranque. O sea `(pieza + descanso) × ritmo / 100`, con el descanso relativo
+ * de la fila —que es lo que se conserva a lo largo de ella— aplicado a la pieza
+ * de CADA parte. En una compuesta salen dos, y son dos de verdad: su
+ * `6x50Z6 C/1’ + 12x25Z6 C/30"` lleva dos salidas distintas porque las piezas
+ * son distintas, y una sola sobre la «pieza efectiva» (41,7 m) sería un número
+ * que él no escribe en ninguna de las dos partes.
+ *
+ * ── LAS TRES CONDICIONES, y ninguna es opcional ────────────────────────────
+ *   1. **Ritmo de la zona conocido.** Sin él no hay forma de pasar de metros a
+ *      segundos, y estimarlo sería inventar el dato.
+ *   2. **La fila escribe una SALIDA** (`descansoComo === "salida"`), o sea que
+ *      él puso un `c/…`. No basta con que la cuenta se cerrara con el ritmo: un
+ *      `r=15"` dentro de una serie en metros también la cierra y NO es un
+ *      ciclo — ése se escribe `r≈15"`. Y cuando la recuperación va en la unidad
+ *      del trabajo (`r=100Z1`), su notación para esa fila es `r=100`. Medido:
+ *      dentro de la serie, en natación, el 51,4% va en tiempo y el resto en
+ *      distancia; las tres formas son suyas y ninguna se traduce a otra.
+ *   3. **La cuenta está completa** (`descansoCompleto`). Con parte de la
+ *      recuperación sin contar, lo que hay es un SUELO: se sigue diciendo `r≥`
+ *      en la unidad del trabajo y no un ciclo con pinta de exacto.
+ *
+ * Puro: ni base de datos, ni reloj, ni disciplina. La disciplina la impone
+ * quien pasa el ritmo (solo natación lo tiene, ver `medirPeldanos`).
+ */
+export function salidasDeCasilla(
+  cell: Pick<MatrixCell, "piece" | "segunda">,
+  rasgos: Pick<RasgosDeFila, "descansoRelativo" | "descansoCompleto" | "descansoComo">,
+  /** Ritmo medio de la zona para el nivel, en segundos por 100 m. */
+  ritmoSegundosPor100: number | null | undefined,
+  grano: number = GRANO_DE_SALIDA_S,
+): number[] | null {
+  if (!(typeof ritmoSegundosPor100 === "number" && ritmoSegundosPor100 > 0)) return null;
+  if (rasgos.descansoComo !== "salida" || !rasgos.descansoCompleto) return null;
+  if (!(rasgos.descansoRelativo > 0)) return null;
+
+  const ciclo = (pieza: number): number => {
+    const segundos = (pieza * (1 + rasgos.descansoRelativo) * ritmoSegundosPor100) / 100;
+    const redondeado = grano > 0 ? Math.round(segundos / grano) * grano : Math.round(segundos);
+    return Math.max(grano > 0 ? grano : 1, redondeado);
+  };
+
+  const piezas = [cell.piece, ...(cell.segunda ? [cell.segunda.piece] : [])].filter((p) => p > 0);
+  if (piezas.length === 0) return null;
+  return piezas.map(ciclo);
+}
+
+/**
+ * EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN — `"C/≈30\""`, `"r=30\""`,
+ * `"r≥33 m"`— o `null` cuando la rejilla no tiene nada que escribir ahí.
+ *
+ * Vive aquí, junto a `notacionDeCasilla` y `notacionDeDosis`, y no en el panel:
+ * la MISMA frase la pinta la rejilla y la usa `lib/library/matriz-celda.ts` para
+ * decidir si dos casillas de una columna se ven iguales (`firmaVisibleDeCasilla`),
+ * y `matriz-celda.ts` no puede importar un componente cliente. Dos redacciones
+ * de la misma notación en la misma tabla es la divergencia silenciosa que este
+ * módulo ya pagó con las dos tolerancias de volumen.
+ *
+ * ── CUATRO MARCAS, CUATRO COSAS DISTINTAS, NINGUNA AMBIGUA ─────────────────
+ *   · `C/30"`  la salida, en TIEMPO y dentro de la serie: su gramática de
+ *              natación. El `≈` que la acompaña dice que la cuenta se cerró con
+ *              el ritmo del NIVEL —una convención del catálogo— y no con un
+ *              número que él escribiera: `C/≈30"`.
+ *   · `r=`     lo escribió él, en la unidad del trabajo. Es el dato.
+ *   · `r≈`     la cuenta está entera, pero se dedujo del ritmo del NIVEL.
+ *   · `r≥`     falta parte de la cuenta: lo que se ve es un mínimo.
+ *
+ * La `C/` en mayúscula porque es la que él usa más: contadas sobre el texto de
+ * sus 768 sesiones de nado, `C/` 458 contra `c/` 362.
+ *
+ * LO QUE NO ENTRA AQUÍ: la `R=…Z1` entre bloques. Va aparte del volumen a
+ * efectos de descanso (decisión suya, 2026-08-21) y una casilla de la rejilla es
+ * UNA serie, no una secuencia de bloques — no tiene dónde ponerla. Ver
+ * `recuperacionEntreBloques` en `lib/library/matriz-celda.ts`.
+ */
+export function notacionDeDescanso(
+  cell: Pick<MatrixCell, "descanso" | "salidas" | "descansoSegundos">,
+  rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
+  unidad: "m" | "s",
+): string | null {
+  // La salida manda cuando la hay: es la notación con la que él lo escribe.
+  // Dos partes, dos salidas — y si el ciclo sale igual en las dos, una sola:
+  // repetir `C/≈30" + C/≈30"` sería decir dos veces el mismo número.
+  const salidas = cell.salidas ?? [];
+  if (salidas.length > 0) {
+    const distintas = [...new Set(salidas)];
+    const lista = distintas.length === 1 ? [distintas[0]!] : salidas;
+    return lista.map((s) => `C/≈${notacionDeDosis(s, "s")}`).join(" + ");
+  }
+  const marca = !rasgos.descansoCompleto ? "r≥" : rasgos.descansoDerivado ? "r≈" : "r=";
+  // La recuperación que él escribió en TIEMPO vuelve en tiempo, aunque el
+  // trabajo vaya en metros. Sin rejilla de 5": su `18x50Z4 r=8"` existe y
+  // redondearlo a 10" sería inventarle un descanso que no puso.
+  const t = cell.descansoSegundos ?? 0;
+  if (t > 0) return `${marca}${notacionDeDosis(Math.round(t), "s")}`;
+  const d = cell.descanso ?? 0;
+  if (!(d > 0)) return null;
+  return `${marca}${notacionDeVolumen(d, unidad)}`;
+}
+
+/**
+ * LO QUE LA CASILLA ENSEÑA, en una cadena: su forma y su descanso.
+ *
+ * Es la vara con la que se decide que dos casillas de una misma columna son LA
+ * MISMA —no la forma sola—, y la diferencia importa en los dos sentidos:
+ *
+ *   · dos casillas con la misma forma y DISTINTO descanso son dos peldaños
+ *     suyos, no una repetición: sus diez `10x2'Z4` de carrera·Z4·activar van de
+ *     `r=2'` a `r=30"` y son diez filas a propósito (la fila es DENSIDAD, y eso
+ *     es doctrina suya que no se relitiga aquí);
+ *   · dos casillas que se PINTAN igual son una repetición aunque nazcan de
+ *     filas distintas, y ahí da igual de dónde vengan: lo que él ve es la misma
+ *     casilla dos veces.
+ *
+ * Se construye con las mismas dos funciones que pinta la pantalla
+ * (`notacionDeCasilla` + `notacionDeDescanso`) precisamente para que «se ve
+ * igual» signifique literalmente eso y no una aproximación paralela.
+ */
+export function firmaVisibleDeCasilla(
+  cell: Pick<MatrixCell, "reps" | "piece" | "segunda" | "descanso" | "salidas" | "descansoSegundos">,
+  rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
+  zona: string,
+  unidad: "m" | "s",
+): string {
+  return `${notacionDeCasilla(cell, zona, unidad)} ${notacionDeDescanso(cell, rasgos, unidad) ?? ""}`;
+}
+
 /** Una fila de la matriz: la misma forma a distintas dosis. */
 export interface MatrixRow {
   /** Continuidad nominal de la fila (la que se pidió). */
@@ -633,6 +836,13 @@ export interface BuildMatrixParams {
    * fuera de vocabulario aguas arriba, no se filtran aquí.
    */
   vocabulario?: readonly number[];
+  /**
+   * RITMO MEDIO DE LA ZONA para el nivel de la celda, en segundos por 100 m.
+   * Solo natación: sin él las casillas escriben el descanso en la unidad del
+   * trabajo, como siempre. Con él escriben la SALIDA, que es como él lo escribe.
+   * Ver `MatrixCell.salidas` y `salidasDeCasilla`.
+   */
+  ritmoSegundosPor100?: number | null;
 }
 
 export const DEFAULT_MAX_REPS = 29;
@@ -766,9 +976,9 @@ export function filasDesdeAnclas(
     if (cabe(r)) out.push({ rasgos: r, origen: "ancla" });
   }
 
-  const conDescanso = suyas.map((a) => a.descansoRelativo).sort((a, b) => a - b);
-  const descansoDeRelleno =
-    conDescanso.length === 0 ? 0 : conDescanso[Math.floor(conDescanso.length / 2)]!;
+  const porDescanso = [...suyas].sort((a, b) => a.descansoRelativo - b.descansoRelativo);
+  const mediana = porDescanso.length === 0 ? null : porDescanso[Math.floor(porDescanso.length / 2)]!;
+  const descansoDeRelleno = mediana?.descansoRelativo ?? 0;
   // Si el descanso de alguna ancla no está completo, el del relleno tampoco
   // puede declararse completo: sale de ellas.
   const completoDeRelleno = suyas.length === 0 || suyas.every((a) => a.descansoCompleto);
@@ -778,12 +988,20 @@ export function filasDesdeAnclas(
   // sus anclas no tienen.
   const derivadoDeRelleno = suyas.some((a) => a.descansoDerivado === true);
 
+  // Y CON QUE PALABRAS SE ESCRIBE: las del ancla de la que copia el descanso.
+  // No un `some(...)` como en `descansoDerivado` --que es una propiedad de la
+  // cuenta y basta con que una la tenga-- sino la del ancla concreta cuyo numero
+  // hereda: escribir `C/...` copiando el descanso de un peldano que el escribio
+  // con `r=` seria ponerle una notacion que no es la de ese numero.
+  const comoDeRelleno = mediana?.descansoComo ?? "trabajo";
+
   for (const c of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
     const r: RasgosDeFila = {
       continuidad: c,
       descansoRelativo: descansoDeRelleno,
       descansoCompleto: completoDeRelleno,
       descansoDerivado: derivadoDeRelleno,
+      descansoComo: comoDeRelleno,
       reparto: "uniforme",
     };
     if (cabe(r)) out.push({ rasgos: r, origen: "relleno" });
@@ -1232,11 +1450,36 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   });
 
   /** La casilla con el descanso que pide SU fila. `piezaEfectiva` porque en una
-   * compuesta el tamaño que coloca la casilla es el efectivo, no el primero. */
+   * compuesta el tamaño que coloca la casilla es el efectivo, no el primero.
+   *
+   * Y con la SALIDA cuando la celda la escribe (natación con ritmo, ver
+   * `salidasDeCasilla`). Ahí sí van las piezas de VERDAD, una por parte: la
+   * pieza efectiva coloca la casilla en su fila, pero no es un trozo que él
+   * nade — `6x50 + 12x25` tiene dos salidas y ninguna de las dos es la de un
+   * trozo de 41,7 m. */
   const conDescanso = (cell: MatrixCell, fila: RasgosDeFila): MatrixCell => {
     if (!(fila.descansoRelativo > 0)) return cell;
+    const extra: Partial<MatrixCell> = {};
     const descanso = Math.round(fila.descansoRelativo * piezaEfectiva(cell));
-    return descanso > 0 ? { ...cell, descanso } : cell;
+    if (descanso > 0) extra.descanso = descanso;
+    const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100);
+    if (salidas) extra.salidas = salidas;
+    // Y el otro caso: la recuperación que él escribió en tiempo dentro de un
+    // entreno en metros. Se devuelve a segundos con el MISMO ritmo con el que
+    // se contó — es deshacer la conversión, no una segunda medida.
+    const ritmo = params.ritmoSegundosPor100;
+    if (
+      !salidas &&
+      fila.descansoComo === "tiempo" &&
+      fila.descansoCompleto &&
+      typeof ritmo === "number" &&
+      ritmo > 0 &&
+      descanso > 0
+    ) {
+      const segundos = Math.round((fila.descansoRelativo * piezaEfectiva(cell) * ritmo) / 100);
+      if (segundos > 0) extra.descansoSegundos = segundos;
+    }
+    return Object.keys(extra).length > 0 ? { ...cell, ...extra } : cell;
   };
 
   // La rejilla ENTERA, fila × columna, antes de decidir qué filas sobreviven:
@@ -1395,8 +1638,17 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
  * (su repetición más corta, el tope de tramo continuo, «<30 repeticiones»). La
  * cuarta no es un tope de nada — es aritmética, y ahí lo honesto es no dar
  * explicaciones que suenen a norma.
+ *
+ * La quinta —`repetida`— no habla de la forma sino de la COLUMNA: la casilla
+ * existía y se ha retirado porque ya está en otra fila, pintada igual. Ver
+ * `firmaVisibleDeCasilla`.
  */
-export type ClaseDeHueco = "pieza-larga" | "pieza-corta" | "muchas-repes" | "sin-reparto";
+export type ClaseDeHueco =
+  | "pieza-larga"
+  | "pieza-corta"
+  | "muchas-repes"
+  | "sin-reparto"
+  | "repetida";
 
 export interface MotivoDeHueco {
   clase: ClaseDeHueco;
@@ -1410,11 +1662,17 @@ export interface MotivoDeHueco {
    * plausible: un `null` aquí significa que no hay tope que citar.
    */
   limite: number | null;
+  /**
+   * SOLO en `repetida`: la fila (1-indexada) que se queda con esa casilla, y lo
+   * que la casilla escribe allí. Se dice cuál y qué, porque «aquí no hay nada»
+   * sin decir dónde SÍ lo hay obliga a buscarlo a ojo por la columna.
+   */
+  mismaQue?: { fila: number; notacion: string };
 }
 
 /** ¿El hueco choca con un tope suyo? `false` = es aritmética, no una norma. */
 export function esTopeDeHueco(motivo: MotivoDeHueco): boolean {
-  return motivo.clase !== "sin-reparto";
+  return motivo.clase !== "sin-reparto" && motivo.clase !== "repetida";
 }
 
 /**
@@ -1480,6 +1738,10 @@ export function textoDeHueco(motivo: MotivoDeHueco, unidad: "m" | "s"): string {
       return `saldrían ${motivo.repes} repeticiones y el tope son ${motivo.limite}`;
     case "sin-reparto":
       return `en trozos de ≈${trozo} no cuadra con repeticiones iguales ni en dos tamaños`;
+    case "repetida":
+      return motivo.mismaQue
+        ? `esta fila daba «${motivo.mismaQue.notacion}», que ya está en la fila ${motivo.mismaQue.fila}`
+        : `esta fila daba una serie que ya está en otra fila de esta columna`;
   }
 }
 

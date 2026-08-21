@@ -75,6 +75,7 @@ import {
   descansoRelativoDeMedida,
   esCompuesta,
   esTopeDeHueco,
+  firmaVisibleDeCasilla,
   filasDesdeAnclas,
   mismaBandaDeFila,
   mismaFila,
@@ -102,7 +103,7 @@ import { readComposition, type UnidadDePieza } from "@/lib/workouts/composition"
 import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
-import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+import { isValidStructure, type Step, type WorkoutStructure } from "@/lib/workouts/structure";
 
 /* ========================================================================== */
 /* Entradas y salidas                                                         */
@@ -717,6 +718,165 @@ export function anclasDeContinuidad(
   }));
 }
 
+/** Cuantas piezas de trabajo produce esta lista, con los `repeat` expandidos. */
+function piezasDeTrabajo(lista: readonly Step[]): number {
+  let n = 0;
+  for (const s of lista) {
+    const veces = s.type === "repeat" ? Math.max(1, s.reps ?? 1) : 1;
+    if (s.children && s.children.length > 0) {
+      n += veces * piezasDeTrabajo(s.children);
+      continue;
+    }
+    if (s.type === "rest") continue;
+    if ((s.duration_s ?? 0) + (s.distance_m ?? 0) > 0) n += veces;
+  }
+  return n;
+}
+
+/**
+ * CADA `rest` DEL ENTRENO, con cuantas veces ocurre y de que clase es. Una sola
+ * pasada, y de ella salen las dos preguntas que hace la rejilla: cuanto hay que
+ * quitar (`recuperacionEntreBloques`) y en que notacion se devuelve lo que queda
+ * (`descansoComoLoEscribe`). Dos recorridos separados podrian discrepar sobre
+ * que es un descanso de bloque, y entonces la resta dejaria un residuo que nadie
+ * sabria leer.
+ */
+function* descansosDe(
+  lista: readonly Step[],
+  veces = 1,
+): Generator<{ paso: Step; veces: number; entreBloques: boolean }> {
+  // Las piezas del GRUPO deciden si un descanso de este nivel es por repeticion
+  // o entre bloques. Ver el docblock de `recuperacionEntreBloques`.
+  const entreBloques = piezasDeTrabajo(lista) > 1;
+  for (const s of lista) {
+    if (s.children && s.children.length > 0) {
+      yield* descansosDe(s.children, veces * (s.type === "repeat" ? Math.max(1, s.reps ?? 1) : 1));
+      continue;
+    }
+    if (s.type !== "rest") continue;
+    yield { paso: s, veces, entreBloques };
+  }
+}
+
+/**
+ * LA RECUPERACIÓN ENTRE BLOQUES de un entreno, en la unidad de la celda. Pura.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * DOS DESCANSOS DE PERIODICIDAD DISTINTA, Y SUMARLOS ERA EL FALLO DE FONDO
+ * ══════════════════════════════════════════════════════════════════════════
+ * Su gramática de natación tiene dos descansos y cada uno en su sitio (decisión
+ * suya, 2026-08-21; medido sobre sus 388 peldaños de nado en Z6, sin una sola
+ * excepción):
+ *
+ *   · **dentro de la serie** manda el CICLO y lo escribe en TIEMPO: `C/30"`,
+ *     `C/1’`, `C/1’45`. Va UNA VEZ POR REPETICIÓN.
+ *   · **entre bloques** pone una recuperación nadada, y ésa va en METROS:
+ *     `R=200Z1`. Va UNA VEZ POR BLOQUE.
+ *
+ * `measureHardness` suma las dos en `recoverySeconds` —y hace bien, porque para
+ * la DUREZA las dos son recuperación—, pero `descansoRelativo` es la coordenada
+ * de una FILA y significa «descanso por repetición partido por la pieza». Meter
+ * ahí la `R=` y repartirla entre todas las repeticiones infla el número y la
+ * casilla escribe un descanso que él no pone en ninguna parte.
+ *
+ * El caso, con su propio peldaño (natación·Z6·mantenimiento·N10, ritmo 56,1
+ * s/100 m), `3x(6x50Z6 C/1’) R=200Z1`:
+ *
+ *   recuperación total medida .... 1.625 m  (1.025 de la salida + 600 de las
+ *                                            tres `R=200Z1`)
+ *   con todo junto ............... r≈45 m sobre una pieza de 25 → `C/39"`
+ *   quitando la `R=` ............. 28 m → **`C/30"`**, que es literalmente lo
+ *                                  que él escribe en esa celda.
+ *
+ * ── CÓMO SE DISTINGUE UNA DE OTRA (y por qué no vale «es un `rest`») ───────
+ * Un `rest` no es de bloque por ser un `rest`: el `r=2'` de sus `10x2'Z4 r=2'`
+ * de carrera va DENTRO de la serie y es exactamente el descanso que la fila
+ * tiene que llevar. Lo que los separa es **cuántas piezas de trabajo tiene al
+ * lado**: un descanso que convive con UNA pieza en su grupo se repite con ella
+ * (es por repetición); uno que convive con VARIAS separa bloques.
+ *
+ *   `10x2'Z4 r=2'`              → repeat(10)[ pieza, rest ]      → 1 pieza → serie
+ *   `3x(6x50Z6 C/1’) R=200Z1`   → repeat(3)[ repeat(6)[…], rest ] → 6 piezas → bloque
+ *   `6x50 R=150 + 12x25 R=100`  → raíz[ repeat(6), rest, repeat(12), rest, …]
+ *                                                                → bloque las dos
+ *
+ * Comprobado peldaño a peldaño contra `scripts/eval/_calidad-probe-caso.ts` en
+ * los diez de la celda del caso: los diez cuadran.
+ *
+ * ── LAS UNIDADES SE TRATAN COMO LAS TRATA `measureHardness` ───────────────
+ * Y no «parecido»: idéntico, porque este número se RESTA del suyo. Un descanso
+ * en la otra unidad solo cuenta cuando el entreno va en metros y hay ritmo con
+ * el que convertirlo (`segundos × 100 / ritmo`); sin ritmo, allí sumó 0 y aquí
+ * también. Si divergieran, la resta dejaría un residuo que nadie sabría leer.
+ */
+export function recuperacionEntreBloques(
+  steps: readonly Step[],
+  opts: {
+    /** Unidad dominante del entreno, la que devuelve `measureHardness`. */
+    unidad: "m" | "s" | null;
+    /** Ritmo de la zona en s/100 m. Sin el, lo escrito en la otra unidad no suma. */
+    ritmoSegundosPor100?: number | null;
+  },
+): number {
+  const { unidad } = opts;
+  if (unidad === null) return 0;
+  const ritmo =
+    typeof opts.ritmoSegundosPor100 === "number" && opts.ritmoSegundosPor100 > 0
+      ? opts.ritmoSegundosPor100
+      : null;
+
+  let total = 0;
+  for (const { paso, veces, entreBloques } of descansosDe(steps)) {
+    if (!entreBloques) continue; // va dentro de la serie: es de la fila
+    const propia = unidad === "s" ? (paso.duration_s ?? 0) : (paso.distance_m ?? 0);
+    if (propia > 0) {
+      total += propia * veces;
+      continue;
+    }
+    // Solo el sentido que sabe convertir `hardness.ts`: tiempo -> metros con el
+    // ritmo. Al reves no hay conversion alli, asi que aqui tampoco.
+    const otra = unidad === "s" ? (paso.distance_m ?? 0) : (paso.duration_s ?? 0);
+    if (unidad === "m" && otra > 0 && ritmo !== null) total += ((otra * 100) / ritmo) * veces;
+  }
+  return total;
+}
+
+/** Lleva este entreno alguna SALIDA (`c/...`) escrita? */
+function haySalida(lista: readonly Step[]): boolean {
+  for (const s of lista) {
+    if (typeof s.send_off_s === "number" && s.send_off_s > 0) return true;
+    if (s.children && s.children.length > 0 && haySalida(s.children)) return true;
+  }
+  return false;
+}
+
+/**
+ * CON QUE NOTACION ESCRIBE EL EL DESCANSO DE ESTE ENTRENO. Ver
+ * `RasgosDeFila.descansoComo`: decide las palabras, no el numero.
+ *
+ * El orden importa y no es arbitrario. La SALIDA manda porque gobierna la serie
+ * entera --es lo que ocurre una vez por repeticion--; un `r=` en tiempo solo se
+ * declara cuando no hay ciclo que lo explique. Y los descansos ENTRE BLOQUES no
+ * votan: ya se han sacado de la cuenta, asi que no pueden decidir como se
+ * escribe lo que queda.
+ */
+function descansoComoLoEscribe(
+  steps: readonly Step[],
+  unidad: "m" | "s" | null,
+  ritmo: number | null,
+): "salida" | "tiempo" | "trabajo" {
+  // Fuera del agua la unidad del trabajo YA son segundos y no hay nada que
+  // traducir: su `r=2'` se escribe `r=2'`. Y sin ritmo no hay conversion posible.
+  if (unidad !== "m" || ritmo === null) return "trabajo";
+  if (haySalida(steps)) return "salida";
+  for (const { paso, entreBloques } of descansosDe(steps)) {
+    if (entreBloques) continue;
+    if ((paso.distance_m ?? 0) > 0) continue;
+    if ((paso.duration_s ?? 0) > 0) return "tiempo";
+  }
+  return "trabajo";
+}
+
 /**
  * SUS PELDAÑOS MEDIDOS: volumen y continuidad de cada uno, con la MISMA llamada.
  *
@@ -797,6 +957,14 @@ export function medirPeldanos(
       ritmo !== undefined && m.densityReliable
         ? !measureHardness(structure, { targetZone: zona }).densityReliable
         : false;
+    // LA `R=` ENTRE BLOQUES, FUERA. Va aparte del volumen a efectos de descanso
+    // (decisión suya, 2026-08-21): la coordenada de la fila es el descanso POR
+    // REPETICIÓN, y repartir entre las repeticiones una recuperación que va una
+    // vez por bloque infla el número. Ver `recuperacionEntreBloques`.
+    const entreBloques = recuperacionEntreBloques(structure.steps, {
+      unidad: m.unit,
+      ritmoSegundosPor100: ritmo,
+    });
     out.push({
       id: p.id,
       texto: p.texto,
@@ -811,12 +979,14 @@ export function medirPeldanos(
         // unidad del trabajo. Este número sigue sin ESTIMAR nada: o está escrito
         // o se despeja del ritmo, y `descansoDerivado` dice cuál de las dos.
         descansoRelativo: descansoRelativoDeMedida({
-          recuperacion: m.recoverySeconds,
+          recuperacion: Math.max(0, m.recoverySeconds - entreBloques),
           volumen: m.zoneSeconds,
           continuidad: m.shapeContinuity,
         }),
         descansoCompleto: m.densityReliable,
         descansoDerivado: derivado,
+        // CON QUE PALABRAS se vuelve a escribir. Ver `descansoComoLoEscribe`.
+        descansoComo: descansoComoLoEscribe(structure.steps, m.unit, ritmo ?? null),
         // Con trozos IGUALES `effectivePieces` vale `pieces` exacto; en cuanto
         // hay dos tamaños, baja. No hace falta volver a mirar los tramos.
         reparto:
@@ -1310,6 +1480,11 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     // Su vocabulario decide qué compuesta se propone: con las dos piezas
     // inventadas no se propone ninguna. Ver `OpcionesDeCompuesta.vocabulario`.
     vocabulario: vocabulario.piezas,
+    // EL RITMO, para que la casilla escriba la SALIDA (`C/≈30"`) en vez de darle
+    // la vuelta a metros. Es el MISMO `ritmo` con el que se han medido las filas
+    // —una sola vara para toda la celda—, y fuera del agua es `null`, así que
+    // bici y carrera siguen escribiendo el descanso en segundos como siempre.
+    ritmoSegundosPor100: ritmo,
   });
 
   // DÓNDE está la dosis de la semilla. Ya no es «la primera columna»: el eje de
@@ -1321,8 +1496,18 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // dos cálculos del mismo número es como divergen dos partes de la pantalla.
   const rasgosSemilla: RasgosDeFila = medidos.find((m) => m.id === semilla.id)?.rasgos ?? {
     continuidad: medida.shapeContinuity,
+    // Con la MISMA resta que `medirPeldanos`: la `R=` entre bloques va aparte.
+    // Medir la semilla con una vara y sus hermanos con otra es exactamente el
+    // error que este módulo lleva avisado de punta a punta.
     descansoRelativo: descansoRelativoDeMedida({
-      recuperacion: medida.recoverySeconds,
+      recuperacion: Math.max(
+        0,
+        medida.recoverySeconds -
+          recuperacionEntreBloques(structureSemilla.steps, {
+            unidad: medida.unit,
+            ritmoSegundosPor100: ritmo,
+          }),
+      ),
       volumen: medida.zoneSeconds,
       continuidad: medida.shapeContinuity,
     }),
@@ -1333,6 +1518,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       ritmo !== null && medida.densityReliable
         ? !measureHardness(structureSemilla, { targetZone: zona }).densityReliable
         : false,
+    descansoComo: descansoComoLoEscribe(structureSemilla.steps, medida.unit, ritmo),
     reparto:
       medida.effectivePieces > 0 && medida.pieces / medida.effectivePieces <= 1 + 1e-6
         ? "uniforme"
@@ -1426,6 +1612,20 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     });
 
   const peldanosUbicados = [...ubicarPeldanos(esqueleto, medidos, unidad), ...sinMedida];
+
+  // ── UNA CASILLA NO SE OFRECE DOS VECES (su encargo, 2026-08-21) ───────────
+  // Se hace DESPUÉS de ubicar sus peldaños y no antes, y ése es el orden que
+  // importa: lo que se retira es una PROPUESTA repetida, nunca una casilla en la
+  // que ya vive un entreno suyo. Ver `colapsarCasillasRepetidas`.
+  const repetidas = colapsarCasillasRepetidas(esqueleto, peldanosUbicados, zona, unidad);
+  if (repetidas.size > 0) {
+    avisos.push(
+      `${repetidas.size} casilla(s) propuestas se retiran por repetidas: se pintaban EXACTAMENTE igual que otra ` +
+        `de su misma columna —misma serie y mismo descanso—, así que la rejilla ofrecía el mismo peldaño dos ` +
+        `veces. Se queda la fila cuya forma es la más parecida a la casilla, y la otra se declara en blanco con ` +
+        `el sitio donde está: no se rellena con una variante inventada, y ninguna casilla tuya se toca.`,
+    );
+  }
   const tieneFila = (r: RasgosDeFila) => esqueleto.rows.some((f) => mismaBandaDeFila(f.rasgos, r));
   const sinFila = medidos.filter((m) => !tieneFila(m.rasgos)).map((m) => m.id);
   const sinCasilla = peldanosUbicados.filter((u) => u.casilla === null).map((u) => u.id);
@@ -1524,13 +1724,20 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   esqueleto.rows.forEach((row, i) => {
     row.cells.forEach((cell, j) => {
       if (cell !== null) return;
-      const motivo = motivoDeHueco({
-        volumen: esqueleto.volumes[j] ?? 0,
-        continuidadFila: row.targetContinuity,
-        minPiece: minPieceValor,
-        maxPiece: maxPieceValor,
-        maxReps: DEFAULT_MAX_REPS,
-      });
+      // Una casilla retirada por repetida NO es un hueco de geometría: la forma
+      // cabía. Decir «no cuadra con repeticiones iguales» ahí sería mentir sobre
+      // el motivo, que es justo lo que el resto de este bloque existe para
+      // evitar. Ver `colapsarCasillasRepetidas`.
+      const mismaQue = repetidas.get(`${i + 1}:${j + 1}`);
+      const motivo: MotivoDeHueco = mismaQue
+        ? { clase: "repetida", pedida: 0, repes: 0, limite: null, mismaQue }
+        : motivoDeHueco({
+            volumen: esqueleto.volumes[j] ?? 0,
+            continuidadFila: row.targetContinuity,
+            minPiece: minPieceValor,
+            maxPiece: maxPieceValor,
+            maxReps: DEFAULT_MAX_REPS,
+          });
       huecos.push({
         fila: i + 1,
         col: j + 1,
@@ -1600,6 +1807,99 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
  * Derivarlo de vuelta dividiendo introduciría un redondeo que la comparación no
  * necesita y que haría que una casilla no se pareciera a su propia fila.
  */
+/**
+ * RETIRA LAS CASILLAS QUE SE PINTAN DOS VECES en una misma columna. Devuelve,
+ * por coordenada retirada (`"fila:col"`, 1-indexada), dónde está la que se
+ * queda.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * POR QUÉ HACÍA FALTA, Y POR QUÉ NO SE ARREGLA CAMBIANDO EL EJE
+ * ══════════════════════════════════════════════════════════════════════════
+ * Medido el 2026-08-21 sobre las 472 celdas: de las 21.419 casillas de la
+ * rejilla, **11.160 (52,1%) eran un duplicado de otra de su misma columna**, y
+ * el 62,8% de las columnas tenía al menos una. En su celda del caso se ve a
+ * simple vista: tres filas dando `6x50Z6 + 12x25Z6`, dos dando `9x50Z6 + 6x25Z6`.
+ *
+ * El 65,6% de esos pares nace de que la fila es DENSIDAD —dos filas con la misma
+ * continuidad que solo se diferencian en el descanso—. **La fila sigue siendo
+ * densidad: es doctrina suya y aquí no se relitiga.** Lo que se corrige es otra
+ * cosa, y más pequeña: que la rejilla OFREZCA dos veces la misma casilla.
+ *
+ * ── LA VARA ES LO QUE SE VE, no la forma ──────────────────────────────────
+ * Y esa distinción es la que salva su escalera de descanso. Sus diez `10x2'Z4`
+ * de carrera·Z4·activar tienen la MISMA forma y van de `r=2'` a `r=30"`: son
+ * diez peldaños suyos, no una repetición, y con una firma de forma sola nueve
+ * de ellos desaparecerían. Con `firmaVisibleDeCasilla` —forma MÁS descanso— se
+ * conservan enteros, y en cambio sí caen las dos filas de natación que escriben
+ * las dos `18x50Z6 C/≈1'` porque su descanso relativo, ya limpio de la `R=` de
+ * bloque, da el mismo ciclo.
+ *
+ * ── TRES REGLAS, Y LA PRIMERA ES INNEGOCIABLE ─────────────────────────────
+ *   1. **Una casilla con un entreno suyo dentro NO se toca.** Nunca. Si dos
+ *      suyos se pintan igual, se quedan los dos: eso es un hallazgo sobre la
+ *      rejilla (no sabe distinguirlos) y ya se dice en su propio aviso, no algo
+ *      que se resuelva borrando uno.
+ *   2. Se queda la fila cuya continuidad está más cerca de la de la casilla —la
+ *      que de verdad le corresponde—; a igualdad, la de más arriba.
+ *   3. La retirada se declara EN BLANCO con el sitio donde está la que se queda.
+ *      No se rellena con otra forma: rellenar es lo que producía `2x775` cuatro
+ *      veces seguidas (ver el docblock de `buildCellMatrixSkeleton`).
+ */
+function colapsarCasillasRepetidas(
+  esqueleto: CellMatrixSkeleton,
+  peldanosUbicados: readonly PeldanoEnLaMatriz[],
+  zona: string,
+  unidad: "m" | "s",
+): Map<string, { fila: number; notacion: string }> {
+  const retiradas = new Map<string, { fila: number; notacion: string }>();
+  const suyas = new Set(
+    peldanosUbicados
+      .filter((u) => u.casilla !== null)
+      .map((u) => `${u.casilla!.fila}:${u.casilla!.col}`),
+  );
+
+  esqueleto.volumes.forEach((_, col) => {
+    const porFirma = new Map<string, number[]>();
+    esqueleto.rows.forEach((row, i) => {
+      const cell = row.cells[col];
+      if (!cell) return;
+      const firma = firmaVisibleDeCasilla(cell, row.rasgos, zona, unidad);
+      const grupo = porFirma.get(firma);
+      if (grupo) grupo.push(i);
+      else porFirma.set(firma, [i]);
+    });
+
+    for (const [firma, filas] of porFirma) {
+      if (filas.length < 2) continue;
+      const conEntrenoSuyo = filas.filter((i) => suyas.has(`${i + 1}:${col + 1}`));
+      // Quién se queda. Con un entreno suyo dentro, ninguna de esas se retira.
+      const seQuedan =
+        conEntrenoSuyo.length > 0
+          ? conEntrenoSuyo
+          : [
+              filas.reduce((mejor, i) => {
+                const d = (k: number) => {
+                  const cell = esqueleto.rows[k]!.cells[col]!;
+                  return Math.abs(esqueleto.rows[k]!.rasgos.continuidad - cell.continuity);
+                };
+                return d(i) < d(mejor) ? i : mejor;
+              }, filas[0]!),
+            ];
+      const referencia = seQuedan[0]!;
+      for (const i of filas) {
+        if (seQuedan.includes(i)) continue;
+        esqueleto.rows[i]!.cells[col] = null;
+        retiradas.set(`${i + 1}:${col + 1}`, {
+          fila: referencia + 1,
+          notacion: firma.trim(),
+        });
+      }
+    }
+  });
+
+  return retiradas;
+}
+
 function rasgosDeCasilla(row: { rasgos: RasgosDeFila }, cell: MatrixCell): RasgosDeFila {
   return {
     continuidad: cell.continuity,

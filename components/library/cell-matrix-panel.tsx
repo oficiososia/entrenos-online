@@ -70,6 +70,7 @@ import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
   esCompuesta,
   notacionDeCasilla,
+  notacionDeDescanso,
   notacionDeDosis,
   notacionDeVolumen,
   piezaEfectiva,
@@ -792,19 +793,29 @@ function BotonDeColumna({
  *   · `r=`  lo escribió él, en la unidad del trabajo. Es el dato.
  *   · `r≈`  la cuenta está entera, pero se dedujo del ritmo del NIVEL.
  *   · `r≥`  falta parte de la cuenta: lo que se ve es un mínimo.
+ *
+ * ── Y EN NATACIÓN, LA SALIDA (2026-08-21) ──────────────────────────────────
+ * Las tres marcas siguen intactas, pero en natación la que se escribe casi
+ * siempre es una cuarta cosa: la SALIDA, `C/≈30"`. No es una preferencia
+ * estética — es que dar la vuelta a metros un ciclo que él escribe en tiempo
+ * era servir su propio descanso en una notación que él reserva para otra cosa
+ * (la `R=…Z1` ENTRE bloques). Medido: 4.636 de las 4.681 casillas de nado lo
+ * escribían en metros. El porqué, la cuenta y las tres condiciones están en
+ * `salidasDeCasilla` y `notacionDeDescanso` (`lib/workouts/cell-matrix.ts`).
+ *
+ * Esta función se queda como puerta: la frase la redacta el motor, porque la
+ * MISMA la usa `matriz-celda.ts` para saber si dos casillas de una columna se
+ * ven iguales. Una redacción, un sitio.
  */
 export function descansoDeCasilla(
-  cell: Pick<MatrixCell, "descanso">,
+  cell: Pick<MatrixCell, "descanso" | "salidas">,
   /** ¿El descanso de la fila de esta casilla está contado entero? */
   descansoCompleto: boolean,
   unidad: "m" | "s",
   /** ¿Esa cuenta se cerró con el ritmo del nivel en vez de con su notación? */
   descansoDerivado = false,
 ): string | null {
-  const d = cell.descanso ?? 0;
-  if (!(d > 0)) return null;
-  const marca = !descansoCompleto ? "r≥" : descansoDerivado ? "r≈" : "r=";
-  return `${marca}${notacionDeVolumen(d, unidad)}`;
+  return notacionDeDescanso(cell, { descansoCompleto, descansoDerivado }, unidad);
 }
 
 /**
@@ -1216,11 +1227,20 @@ function DescansoSinContar({
   // Una marca solo se explica si de verdad está pintada en la tabla: explicar
   // una que no se ve es justificar el sistema, no ayudar a leerlo.
   const conDescanso = (r: (typeof filas)[number]) =>
-    r.cells.some((c) => c !== null && (c.descanso ?? 0) > 0);
+    r.cells.some(
+      (c) =>
+        c !== null &&
+        ((c.descanso ?? 0) > 0 || (c.salidas?.length ?? 0) > 0 || (c.descansoSegundos ?? 0) > 0),
+    );
   const hayDeducido = filas.some((r) => r.rasgos.descansoDerivado === true && conDescanso(r));
   const hayIncompleto = filas.some((r) => !r.rasgos.descansoCompleto);
   const haySuelo = filas.some((r) => !r.rasgos.descansoCompleto && conDescanso(r));
   if (!hayDeducido && !hayIncompleto) return null;
+  // QUÉ MARCA SE EXPLICA: la que de verdad se ve. En natación la casilla escribe
+  // la SALIDA (`C/≈1'`) y no un `r≈`, y explicar una marca que no está pintada
+  // es justificar el sistema en vez de ayudar a leerlo.
+  const haySalidas = filas.some((r) => r.cells.some((c) => (c?.salidas?.length ?? 0) > 0));
+  const marcaDeducida = haySalidas ? "C/≈" : "r≈";
 
   const unidad = matriz.semilla.unidad;
   const otraUnidad = unidad === "m" ? "en tiempo (la salida «c/»)" : "en metros";
@@ -1229,9 +1249,9 @@ function DescansoSinContar({
   return (
     <p className="text-xs leading-snug text-muted-foreground">
       {(hayDeducido
-        ? `Lo que pone «r≈» no lo escribiste tú: la salida «c/» es el tiempo de ciclo, y el descanso es lo que ` +
-          `sobra tras nadar la repetición al ritmo medio de ${zona} para N${nivel}. Es el ritmo del NIVEL, no el ` +
-          `de tu atleta.`
+        ? `Lo que pone «${marcaDeducida}» no lo escribiste tú: la salida «c/» es el tiempo de ciclo, y el ` +
+          `descanso es lo que sobra tras nadar la repetición al ritmo medio de ${zona} para N${nivel}. Es el ` +
+          `ritmo del NIVEL, no el de tu atleta.`
         : ``) +
         (hayDeducido && hayIncompleto ? " " : "") +
         // Cuando NO hay nada deducido, esta frase sale palabra por palabra como

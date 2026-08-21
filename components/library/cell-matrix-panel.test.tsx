@@ -82,6 +82,29 @@ const CELDA_Z4: PeldanoDeCelda[] = [
   },
 ];
 
+/**
+ * Ritmo medio de Z4 para N5 en natación, derivado en vivo contra la base
+ * (umbral 95 s/100 m por la banda 0,94–1,05 de Z4). Con él, su `r=15"` deja de
+ * ser incontable —y la casilla lo devuelve en TIEMPO, que es como lo escribió.
+ */
+const RITMO_Z4_N5 = 95.77001013171225;
+
+function vistaZ4ConRitmo(): MatrizDeCeldaVista {
+  const base = vista(0);
+  return {
+    ...base,
+    ritmoZona: { valor: RITMO_Z4_N5, procedencia: "umbral del nivel por la banda de la zona" },
+    matriz: construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z4",
+      nivel: 5,
+      semilla: CELDA_Z4[0]!,
+      peldanos: CELDA_Z4,
+      ritmoZona: { valor: RITMO_Z4_N5, procedencia: "umbral del nivel por la banda de la zona" },
+    }),
+  };
+}
+
 function vista(indiceSemilla: number): MatrizDeCeldaVista {
   return {
     coordenada: {
@@ -93,6 +116,7 @@ function vista(indiceSemilla: number): MatrizDeCeldaVista {
       nivel: 5,
     },
     peldanos: CELDA_Z4.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z4",
@@ -134,6 +158,7 @@ function vistaProgresion(): MatrizDeCeldaVista {
       nivel: 3,
     },
     peldanos: CELDA_PROGRESION.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z4",
@@ -160,6 +185,7 @@ function vistaBici(): MatrizDeCeldaVista {
       nivel: 10,
     },
     peldanos: CELDA_BICI.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "ciclismo",
       zona: "Z4",
@@ -200,6 +226,7 @@ function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVi
       nivel: 10,
     },
     peldanos: peldanos.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "ciclismo",
       zona: "Z4",
@@ -242,6 +269,7 @@ function vistaZ7(): MatrizDeCeldaVista {
       nivel: 2,
     },
     peldanos: CELDA_Z7.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z7",
@@ -290,6 +318,7 @@ function vistaZ7N3(indiceSemilla = 0): MatrizDeCeldaVista {
       nivel: 3,
     },
     peldanos: CELDA_Z7_N3.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z7",
@@ -590,6 +619,7 @@ describe("CellMatrixPanel", () => {
       ok: true,
       data: {
         ...vista(0),
+        ritmoZona: null,
         matriz: construirMatrizCelda({
           disciplina: "natacion",
           zona: "Z4",
@@ -855,6 +885,7 @@ describe("CellMatrixPanel", () => {
       ok: true,
       data: {
         ...vista(0),
+        ritmoZona: null,
         matriz: { medible: false as const, motivo: "No se puede medir el vocabulario." },
       },
     });
@@ -1260,6 +1291,7 @@ describe("CellMatrixPanel — el eje de volumen también baja", () => {
           nivel: 2,
         },
         peldanos: peldanos.length,
+        ritmoZona: null,
         matriz,
       } satisfies MatrizDeCeldaVista,
     });
@@ -1394,6 +1426,7 @@ function vistaSoloDescanso(): MatrizDeCeldaVista {
       nivel: 1,
     },
     peldanos: CELDA_CARRERA_SOLO_DESCANSO.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "carrera",
       zona: "Z4",
@@ -1439,6 +1472,7 @@ function vistaNadoMantenimiento(): MatrizDeCeldaVista {
       nivel: 10,
     },
     peldanos: CELDA_NADO_Z7_MANT_N10.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z7",
@@ -1657,15 +1691,26 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     // `5x100Z6 + 23x50Z6` en las filas 1 y 4 de la columna de 1.675 m.
     expect(screen.getAllByText("5x100Z6 + 23x50Z6").length).toBeGreaterThan(1);
     const segunda = columna(1);
+    // Una lleva descanso contado y la otra no, y ESO es lo que las separa. El
+    // número cambió el 2026-08-21 al sacar la `R=` de bloque de la cuenta: de
+    // sus dos peldños, el que reparte `r=200Z1` DENTRO de cada repetición sigue
+    // trayendo descanso, y el que la pone entre bloques ya no aporta ninguno a
+    // la coordenada de la fila. Ver `recuperacionEntreBloques`.
     expect(segunda).toContain("5x100Z6 + 23x50Z6 r≥130 m");
-    expect(segunda).toContain("5x100Z6 + 23x50Z6 r≥26 m");
+    expect(segunda).toContain("5x100Z6 + 23x50Z6");
     expect(new Set(segunda).size).toBe(segunda.length);
   });
 
-  it("lo contado va como SUELO, y lo que no se sabe se dice debajo de la tabla", async () => {
+  it("sin ritmo la celda se calla, y lo que no se sabe se dice debajo de la tabla", async () => {
     // La regla de la casa: un dato parcial no se sirve como si fuera el dato.
-    // La salida `c/` esconde descanso, así que lo contado es un mínimo (`r≥`) y
-    // nunca un `r=`.
+    // La salida `c/` esconde descanso y sin ritmo no se despeja.
+    //
+    // ── QUÉ CAMBIÓ EL 2026-08-21 ───────────────────────────────────────
+    // Antes esta celda escribía `r≥33 m`, y ese 33 no era un suelo de NADA que
+    // él escriba por repetición: salía de los `200Z1` que van ENTRE bloques,
+    // repartidos entre las once repeticiones. Sacada la `R=` de la coordenada de
+    // la fila, aquí no queda descanso contable y la casilla se calla — que es lo
+    // honesto. Ver `recuperacionEntreBloques`.
     const v = vistaNadoMantenimiento();
     if (!v.matriz.medible) throw new Error("debería ser medible");
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
@@ -1674,14 +1719,15 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const primera = columna(0);
     // Sus `2x(5x50 c/1’)r’;200Z1` y `10x50 c/1’` caen en dos filas que la rejilla
-    // resuelve con la MISMA serie. Una trae 200 m de Z1 escritos; la otra, nada.
+    // resuelve con la MISMA serie, y sin ritmo ninguna de las dos tiene descanso
+    // que enseñar: sus únicos números escritos son la salida (que necesita el
+    // ritmo) y la recuperación ENTRE bloques (que no es de esta coordenada).
     expect(primera.filter((c) => c.startsWith("5x50Z7 + 6x25Z7"))).toEqual([
-      "5x50Z7 + 6x25Z7 r≥33 m",
       "5x50Z7 + 6x25Z7",
     ]);
-    // Ni un `r=` en toda la tabla: aquí no hay un solo descanso medido entero, y
-    // un `r=33 m` haría pasar por dato lo que es un suelo.
-    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toContain("r=");
+    // Ni una marca de descanso en toda la tabla: aquí no hay nada contado, y un
+    // número cualquiera haría pasar por dato lo que no se sabe.
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≈≥]/);
 
     // Y lo que no se sabe se dice, una vez y debajo: ni se estima, ni se calla.
     expect(
@@ -1718,9 +1764,36 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     // La misma fila a dos dosis: al alargarse la repetición de 200 a 250 m, el
     // descanso sube con ella. Un rótulo de fila habría dicho una sola cifra.
+    //
+    // Esta celda va SIN ritmo, así que desde el 2026-08-21 no enseña ninguna: su
+    // `3x200Z4 r=15" R=100Z1 4x200Z4 r=15"` tiene el descanso de la serie en
+    // TIEMPO —que sin ritmo no se pasa a metros— y los 100 m escritos van ENTRE
+    // bloques, que ya no cuentan como descanso de la fila. Lo que se enseñaba
+    // antes (`r≥14 m`) era justamente esos 100 m repartidos entre 8 repeticiones.
     const fila = casillasDeLaTabla()[2]!;
-    expect(fila[1]).toBe("8x200Z4 r≥14 m");
-    expect(fila[2]).toBe("7x250Z4 r≥18 m");
+    expect(fila[1]).toBe("8x200Z4");
+    expect(fila[2]).toBe("7x250Z4");
+  });
+
+  it("CON el ritmo, ese mismo `r=15\"` vuelve en TIEMPO y no en metros", async () => {
+    // El otro lado de la misma regla: la unidad la elige ÉL al escribir. Con el
+    // ritmo de la zona, su `r=15"` sí se puede contar —y se devuelve en segundos,
+    // no convertido a metros, que era el defecto gemelo del de la salida.
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaZ4ConRitmo() });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    // Solo las PROPUESTAS: las casillas suyas pintan su texto crudo, que ya trae
+    // su `r=15"` dentro y no lo escribe la rejilla.
+    const propuestas = casillasDeLaTabla()
+      .flat()
+      .filter((c) => /^\d+x/.test(c) && !c.includes("R=") && !c.includes('r=15"'));
+    const conDescanso = propuestas.filter((c) => /r[=≈≥]/.test(c));
+    expect(conDescanso.length).toBeGreaterThan(0);
+    // En segundos y con la marca de deducido: la cuenta se cerró con el ritmo.
+    for (const c of conDescanso) expect(c).toMatch(/r≈\d+("|'|’)/);
+    // Y ni una propuesta devuelve ese descanso convertido a metros.
+    for (const c of propuestas) expect(c).not.toMatch(/r[=≈≥]\d+ m/);
   });
 
   it("en una celda MUDA la casilla se calla y la línea de debajo lo explica", async () => {
@@ -1829,6 +1902,7 @@ function vistaApilada(): MatrizDeCeldaVista {
       nivel: 10,
     },
     peldanos: CELDA_NADO_APILADA.length,
+    ritmoZona: null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z6",
@@ -2051,6 +2125,9 @@ function vistaZ8N5(conRitmo: boolean): MatrizDeCeldaVista {
       nivel: 5,
     },
     peldanos: CELDA_Z8_N5_PANEL.length,
+    ritmoZona: conRitmo
+      ? { valor: RITMO_Z8_N5_PANEL, procedencia: "umbral del nivel por la banda de la zona" }
+      : null,
     matriz: construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z8",
@@ -2101,30 +2178,43 @@ describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su 
     expect(screen.getByText(/el descanso no se puede contar entero/)).toBeTruthy();
   });
 
-  it("CON ritmo cada casilla propuesta lleva su descanso, marcado `r≈`", async () => {
+  it("CON ritmo cada casilla propuesta escribe su SALIDA, marcada `C/≈`", async () => {
     const v = vistaZ8N5(true);
     if (!v.matriz.medible) throw new Error("debería ser medible");
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
     render(<CellMatrixPanel workoutId={900} />);
 
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
-    // Las casillas que él pidió ver, con la notación exacta de la pantalla.
-    expect(columna(0)).toContain("1x50Z8 + 4x25Z8 r≈90 m");
-    expect(columna(1)).toContain("7x25Z8 r≈67 m");
-    expect(columna(2)).toContain("2x50Z8 + 5x25Z8 r≈97 m");
+    // ── LA PRUEBA DE QUE LA NOTACIÓN ES LA SUYA (2026-08-21) ────────────────
+    // Sus tres peldños de esta celda son `6x25 c/1’`, `3x50 c/2 Z8` y
+    // `3x75 c/3 Z8`. La rejilla escribía `r≈67 m`, `r≈90 m` y `r≈97 m` —el
+    // número bueno en una notación que él reserva para la `R=` entre bloques—.
+    // Ahora reconstruye SU salida, ciclo a ciclo.
+    expect(columna(0)).toContain("1x50Z8 + 4x25Z8 C/≈2' + C/≈1'");
+    expect(columna(1)).toContain("7x25Z8 C/≈1'");
+    expect(columna(2)).toContain("2x50Z8 + 5x25Z8 C/≈2' + C/≈1'");
+    // Y los ciclos que reconstruye son los que ÉL escribe en esta celda: `c/1’`
+    // para los 25, `c/2` para los 50 y `c/3` para los 75. No es una casualidad
+    // de redondeo: el descanso relativo de la fila sale de esos mismos peldños.
+    expect(columna(0)).toContain("2x75Z8 C/≈3'");
+    // Sus tres textos siguen pintados tal cual donde él tiene entreno: la
+    // reconstrucción no los tapa, los acompaña.
+    expect(columna(0)).toContain("6x25 c/1’");
 
     // TODA casilla propuesta trae descanso: no queda ni una muda.
     const propuestas = casillasDeLaTabla()
       .flat()
       .filter((c) => c !== "·" && /^\d+x/.test(c) && !c.includes("c/"));
     expect(propuestas.length).toBeGreaterThan(0);
-    for (const c of propuestas) expect(c).toMatch(/r≈/);
+    for (const c of propuestas) expect(c).toMatch(/C\/≈/);
 
-    // Y ninguna se disfraza de dato suyo ni de suelo.
+    // Ni un metro de descanso, ni una marca que la haga pasar por suya o por
+    // suelo: en el agua la salida va en tiempo, y el `≈` dice que sale del ritmo.
     for (const fila of casillasDeLaTabla()) {
       for (const c of fila) {
         expect(c).not.toMatch(/r=/);
         expect(c).not.toMatch(/r≥/);
+        expect(c).not.toMatch(/r≈\d+ m/);
       }
     }
   });
@@ -2137,7 +2227,8 @@ describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su 
 
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const linea = screen.getByText(/no lo escribiste tú/);
-    expect(linea.textContent).toContain("r≈");
+    // Nombra la marca que de verdad se ve: en el agua es la salida, `C/≈`.
+    expect(linea.textContent).toContain("C/≈");
     expect(linea.textContent).toContain("ritmo del NIVEL, no el de tu atleta");
     expect(linea.textContent).toContain("Z8");
     expect(linea.textContent).toContain("N5");

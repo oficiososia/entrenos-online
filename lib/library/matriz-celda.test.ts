@@ -9,6 +9,7 @@ import {
   estructuraDePeldano,
   granoDePieza,
   medirPeldanos,
+  recuperacionEntreBloques,
   ubicarPeldanos,
   ubicarSemilla,
   unidadDeCelda,
@@ -24,6 +25,7 @@ import {
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
   notacionDeCasilla,
+  notacionDeDescanso,
   sameContinuity,
   type CellMatrixSkeleton,
   type RasgosDeFila,
@@ -1498,7 +1500,26 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     const m = ok();
     const huecos = m.avisos.filter((a) => a.startsWith("hueco:"));
     expect(huecos).toHaveLength(1);
-    expect(huecos[0]!).toContain(`${huecosDe(m.esqueleto.rows)} casilla(s)`);
+    // Las casillas RETIRADAS por repetidas no son huecos de geometría —su forma
+    // sí cabía— y por eso tienen su propio aviso. Contarlas aquí haría que esta
+    // frase dijera «no cuadra con repeticiones iguales» de casillas que cuadran.
+    const repetidas = m.huecos.filter((h) => h.motivo.clase === "repetida").length;
+    expect(huecos[0]!).toContain(`${huecosDe(m.esqueleto.rows) - repetidas} casilla(s)`);
+  });
+
+  it("una casilla retirada por repetida lo dice, y dice dónde está la que se queda", () => {
+    const m = ok();
+    const repetidas = m.huecos.filter((h) => h.motivo.clase === "repetida");
+    expect(repetidas.length).toBeGreaterThan(0);
+    for (const h of repetidas) {
+      // No es un tope suyo: la forma cabía. Y se dice qué había y dónde está.
+      expect(h.esTope).toBe(false);
+      expect(h.motivo.mismaQue).toBeDefined();
+      expect(h.texto).toContain(`ya está en la fila ${h.motivo.mismaQue!.fila}`);
+      const guardiana = m.esqueleto.rows[h.motivo.mismaQue!.fila - 1]!.cells[h.col - 1];
+      expect(guardiana).not.toBeNull();
+    }
+    expect(m.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(true);
   });
 });
 
@@ -2197,5 +2218,168 @@ describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
     expect(medidos[0]!.rasgos.descansoCompleto).toBe(true);
     expect(medidos[0]!.rasgos.descansoDerivado).toBe(false);
     expect(medidos[0]!.rasgos.descansoRelativo).toBeGreaterThan(0);
+  });
+});
+
+
+/* ========================================================================== */
+/* LA ARITMÉTICA DEL DESCANSO — su celda de natación·Z6·mantenimiento·N10      */
+/* ========================================================================== */
+
+/**
+ * SU CELDA REAL, los diez peldaños tal y como están en el catálogo
+ * (`workout_blocks` 144, natación·Z6·mantenimiento·N10, workouts 567…642). Es la
+ * celda que él pegó el 2026-08-21 diciendo que las casillas no eran las suyas, y
+ * la que midió `scripts/eval/_calidad-probe-caso.ts`.
+ *
+ * Su gramática es nítida y los diez la cumplen sin una excepción:
+ *   · DENTRO de la serie manda el CICLO y va en TIEMPO — `C/30"`, `C/1’`, `C/1’45`;
+ *   · ENTRE bloques pone una recuperación nadada, y ésa va en METROS — `R=200Z1`.
+ */
+const CELDA_CASO_Z6_N10: PeldanoDeCelda[] = [
+  { id: 567, texto: `6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’`, structure: null, indice: 1 },
+  { id: 576, texto: `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, structure: null, indice: 2 },
+  { id: 585, texto: `3x(6x50Z6 C/1’) R=200Z1`, structure: null, indice: 3 },
+  { id: 594, texto: `3x100z6 C/1’45 R=200Z1 + 6x50Z6 C/1’ R=150Z1 + 12X25Z6 C/30"`, structure: null, indice: 4 },
+  { id: 602, texto: `6x50Z6 C/1’R=200Z1 + 3x100Z6 C/1’45 R=200Z1 + 6x50Z6 C/1’`, structure: null, indice: 5 },
+  { id: 610, texto: `3x(100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1`, structure: null, indice: 6 },
+  { id: 618, texto: `3x(100Z6 C/1’45 + 2x50Z6 C/1’ + 4x25Z6 C/30")R=200Z1`, structure: null, indice: 7 },
+  { id: 626, texto: `3x(100Z6 C/1’45 + 4x50Z6 C/1’)R=200Z1`, structure: null, indice: 8 },
+  { id: 634, texto: `3x(2x100Z6 C/1’45 + 2x50Z6 C/1’)R=300Z1`, structure: null, indice: 9 },
+  { id: 642, texto: `3x(3x100Z6 C/1’45)R=300Z1`, structure: null, indice: 10 },
+];
+
+/** Ritmo medio de Z6 para N10, derivado en vivo contra la base (umbral 65 s/100 m, banda 1,12–1,20). */
+const RITMO_Z6_N10 = 56.101190476190474;
+
+/** La estructura de un peldaño suyo, ya parseada, para poder medirla a mano. */
+function pasosDe(texto: string, zona = "Z6") {
+  const st = estructuraDePeldano({ id: 1, texto, structure: null }, "natacion", zona);
+  if (!st) throw new Error(`no se deja parsear: ${texto}`);
+  return st.steps;
+}
+
+describe("recuperacionEntreBloques — la `R=` va aparte, y la de la serie NO se toca", () => {
+  it("su `3x(6x50Z6 C/1’) R=200Z1` son 600 m entre bloques, no 200", () => {
+    // Los `repeat` se EXPANDEN: en `3x(… R=200Z1)` la recuperación ocurre tres
+    // veces. Contarla una sola fue un error de lente medido y documentado.
+    expect(
+      recuperacionEntreBloques(pasosDe(`3x(6x50Z6 C/1’) R=200Z1`), {
+        unidad: "m",
+        ritmoSegundosPor100: RITMO_Z6_N10,
+      }),
+    ).toBe(600);
+  });
+
+  it("las dos `R=` de su `6x50 R=150 + 12x25 R=100 + 6x50Z5` suman 250 m", () => {
+    expect(
+      recuperacionEntreBloques(pasosDe(`6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’`), {
+        unidad: "m",
+        ritmoSegundosPor100: RITMO_Z6_N10,
+      }),
+    ).toBe(250);
+  });
+
+  it("el `r=2'` de sus `10x2’Z4` de carrera NO es de bloque: va dentro de la serie", () => {
+    // La prueba que protege su escalera de descanso entera. Si esto contara como
+    // recuperación de bloque, los diez peldaños de carrera·Z4·activar perderían
+    // su descanso de golpe y la fila —que es DENSIDAD— se quedaría sin la mitad.
+    expect(
+      recuperacionEntreBloques(pasosDe(`10x2’Z4 r=2’`, "Z4"), { unidad: "s" }),
+    ).toBe(0);
+  });
+
+  it("un `r=` por repetición y una `R=` de bloque en el mismo entreno se separan", () => {
+    // `2x(3x100Z8 r=2') R=5'Z1`: seis descansos de serie (que se quedan) y dos
+    // de bloque (que salen). Es la forma compuesta que él escribe todos los días.
+    expect(
+      recuperacionEntreBloques(pasosDe(`2x(3x100Z8 r=2’)R=5’Z1`, "Z8"), { unidad: "s" }),
+    ).toBe(600);
+  });
+});
+
+describe("el descanso de la fila, con su celda del caso", () => {
+  const medidos = () => medirPeldanos(CELDA_CASO_Z6_N10, "natacion", "Z6", RITMO_Z6_N10);
+
+  it("su `3x(6x50Z6 C/1’)R=200Z1` da el descanso de la SALIDA, no la suma", () => {
+    // El caso exacto que él pegó. La recuperación total que mide el motor son
+    // 1.625 m: 1.025 de la salida `C/1’` + 600 de las tres `R=200Z1`. Con todo
+    // junto salía 1,806 —y la casilla escribía `r≈45 m`, o sea `C/39"`—. Solo con
+    // la salida salen 1.025/900 = 1,139, que sobre una pieza de 25 son 28 m: la
+    // salida `C/30"` que él escribe literalmente en esta celda.
+    const suyo = medidos().find((m) => m.id === 585)!;
+    expect(suyo.volumen).toBe(900);
+    expect(suyo.rasgos.descansoRelativo).toBeCloseTo(1025 / 900, 3);
+    expect(suyo.rasgos.descansoCompleto).toBe(true);
+    expect(suyo.rasgos.descansoDerivado).toBe(true);
+    expect(suyo.rasgos.descansoComo).toBe("salida");
+  });
+
+  it("los diez pierden EXACTAMENTE su `R=` y ni un metro más", () => {
+    // Peldaño a peldaño contra la medida cruda: lo que se resta es lo que
+    // `recuperacionEntreBloques` dice, y nada más. Sin esta comprobación la
+    // resta podría estar comiéndose descanso de la serie sin que se notara.
+    for (const p of CELDA_CASO_Z6_N10) {
+      const st = estructuraDePeldano(p, "natacion", "Z6")!;
+      const cruda = measureHardness(st, {
+        targetZone: "Z6",
+        swimPaceSecondsPer100: RITMO_Z6_N10,
+      });
+      const bloque = recuperacionEntreBloques(st.steps, {
+        unidad: cruda.unit,
+        ritmoSegundosPor100: RITMO_Z6_N10,
+      });
+      const medido = medidos().find((m) => m.id === p.id)!;
+      expect(medido.rasgos.descansoRelativo).toBeCloseTo(
+        (cruda.recoverySeconds - bloque) / cruda.zoneSeconds,
+        6,
+      );
+      // Y todos pierden algo: los diez llevan `R=`.
+      expect(bloque).toBeGreaterThan(0);
+    }
+  });
+
+  it("la casilla de ese peldaño escribe SU salida: `18x50Z6 C/≈1'`", () => {
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 10,
+      semilla: CELDA_CASO_Z6_N10[0]!,
+      peldanos: CELDA_CASO_Z6_N10,
+      ritmoZona: { valor: RITMO_Z6_N10, procedencia: "umbral del nivel por la banda de la zona" },
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    const textos: string[] = [];
+    for (const row of m.esqueleto.rows) {
+      for (const c of row.cells) {
+        if (!c) continue;
+        textos.push(`${notacionDeCasilla(c, "Z6", "m")} ${notacionDeDescanso(c, row.rasgos, "m") ?? ""}`.trim());
+      }
+    }
+    // Su `3x(6x50Z6 C/1’)R=200Z1` son 18x50 a ciclo de 1’. La rejilla lo escribe
+    // igual — antes decía `24x25Z6 r≈45 m`.
+    expect(textos).toContain(`18x50Z6 C/≈1'`);
+    // Y su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, con SUS DOS salidas.
+    expect(textos).toContain(`12x50Z6 + 12x25Z6 C/≈1' + C/≈30"`);
+    // Ni una casilla de esta celda escribe el descanso en metros.
+    for (const t of textos) expect(t).not.toMatch(/r[=≈≥]\d+ m/);
+  });
+
+  it("en carrera no cambia nada: el descanso sigue en la unidad del trabajo", () => {
+    // El candado de disciplina. Su `10x2’Z4 r=2’` mide 1,000 de descanso
+    // relativo y la casilla lo escribe `r=2'` — sin ritmo, sin salida y sin `≈`.
+    const escalera: PeldanoDeCelda[] = [
+      { id: 1, texto: `10x2’Z4 r=2’`, structure: null, indice: 1 },
+      { id: 2, texto: `10x2’Z4 r=30"`, structure: null, indice: 2 },
+    ];
+    const medidosCarrera = medirPeldanos(escalera, "carrera", "Z4", null);
+    expect(medidosCarrera[0]!.rasgos.descansoRelativo).toBeCloseTo(1, 6);
+    expect(medidosCarrera[0]!.rasgos.descansoComo).toBe("trabajo");
+    expect(medidosCarrera[1]!.rasgos.descansoRelativo).toBeCloseTo(0.25, 6);
+    // Dos filas distintas: la escalera de descanso sigue entera.
+    expect(medidosCarrera[0]!.rasgos.descansoRelativo).not.toBeCloseTo(
+      medidosCarrera[1]!.rasgos.descansoRelativo,
+      2,
+    );
   });
 });

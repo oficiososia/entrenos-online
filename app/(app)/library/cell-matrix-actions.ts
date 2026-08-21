@@ -20,9 +20,9 @@
 
 import { z } from "zod";
 
-import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { ritmoDeZonaParaCelda } from "@/lib/library/ritmo-de-celda";
 import {
   metricaDeLaEstructura,
   type MetricaDeZona,
@@ -74,6 +74,18 @@ export interface MatrizDeCeldaVista {
    * no se pone ninguna.
    */
   metrica?: MetricaDeZona;
+  /**
+   * EL RITMO DE LA ZONA para el nivel de esta celda, s/100 m, con de dónde sale
+   * — o `null` cuando no lo hay (fuera del agua, o sin umbral de nivel).
+   *
+   * Viaja en el resultado porque la rejilla lo NECESITA para dos cosas que se
+   * ven: el piso de descanso y la SALIDA que escribe cada casilla (`C/≈30"`).
+   * El otro camino de la rejilla —el que escribe— lo pasaba en `null` y sus
+   * salidas viajaban con el piso sin comprobar; ahora los dos lo sacan del
+   * mismo sitio (`lib/library/ritmo-de-celda.ts`) y quien mire este resultado
+   * puede decir con qué número se midió, sin volver a derivarlo.
+   */
+  ritmoZona: ValorConProcedencia<number> | null;
 }
 
 const entradaSchema = z.object({
@@ -133,68 +145,6 @@ interface FilaSemilla {
     objectives: Embed<{ code: string; name: string }>;
     athlete_levels: Embed<{ n: number }>;
   }>;
-}
-
-/**
- * Ritmo de la zona (s/100 m) para el nivel de la celda, o `null` con el motivo
- * en el log. Solo natación: el piso de descanso es de natación, y sin piso el
- * ritmo no comprueba nada.
- *
- * Es la pieza que convierte una SALIDA (`c/2'` = tiempo de ciclo) en descanso
- * real comparable con el piso. Se deriva con la misma cadena que ya usó el
- * arreglo de la familia Z3: umbral del nivel (`level_thresholds`) + banda de la
- * zona (`zone_definitions`) → `zonePaceSecondsPer100` (punto medio de la banda).
- * Si cualquiera de las dos consultas falla o falta el dato, se devuelve `null`
- * — y `construirMatrizCelda` avisa de que las salidas quedan SIN comprobar, que
- * no es lo mismo que aprobadas.
- */
-async function ritmoDeZonaParaCelda(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  bloque: { discipline_id: number; level_id: number },
-  disciplina: DisciplineCode,
-  zona: string,
-  nivel: number,
-): Promise<{ valor: number; procedencia: string } | null> {
-  if (disciplina !== "natacion") return null;
-
-  const [umbral, banda] = await Promise.all([
-    supabase
-      .from("level_thresholds")
-      .select("z4_pace_seconds")
-      .eq("discipline_id", bloque.discipline_id)
-      .eq("level_id", bloque.level_id)
-      .maybeSingle(),
-    supabase
-      .from("zone_definitions")
-      .select("pct_low, pct_high")
-      .eq("discipline_id", bloque.discipline_id)
-      .eq("zone_code", zona)
-      .maybeSingle(),
-  ]);
-
-  if (umbral.error) {
-    console.error("[proponerMatrizCelda] fallo leyendo level_thresholds:", umbral.error);
-    return null;
-  }
-  if (banda.error) {
-    console.error("[proponerMatrizCelda] fallo leyendo zone_definitions:", banda.error);
-    return null;
-  }
-
-  const valor = zonePaceSecondsPer100({
-    thresholdPaceSeconds: umbral.data?.z4_pace_seconds ?? null,
-    pctLow: banda.data?.pct_low ?? null,
-    pctHigh: banda.data?.pct_high ?? null,
-  });
-  if (valor === null) return null;
-
-  return {
-    valor,
-    procedencia:
-      `ritmo medio de ${zona} para N${nivel}: umbral del nivel (level_thresholds.z4_pace_seconds = ` +
-      `${umbral.data?.z4_pace_seconds}s/100m) por la banda de la zona (zone_definitions ${banda.data?.pct_low}–` +
-      `${banda.data?.pct_high}), punto medio — la misma cadena que reconstruyó la familia Z3`,
-  };
 }
 
 function esDisciplina(code: string | null | undefined): DisciplineCode | null {
@@ -432,6 +382,7 @@ export async function proponerMatrizCelda(
       },
       peldanos: peldanos.length,
       matriz,
+      ritmoZona,
       // La estructura de la semilla ya se ha leído arriba para construir la
       // matriz: la métrica sale de ahí sin una consulta más. Ver el campo.
       metrica: metricaDeLaEstructura(fila.structure),
