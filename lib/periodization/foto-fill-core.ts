@@ -321,6 +321,25 @@ export async function fillFotoGridCore(
   if (microRows.length === 0) {
     return { ok: false, error: "La periodización no tiene microciclos todavía." };
   }
+  // ORDEN CRONOLÓGICO ESTABLE — H4 del diff de baterías (docs/specs/
+  // nucleo-rediseno/diff-baterias.md): el SELECT de arriba no lleva ORDER BY y
+  // Postgres NO garantiza el orden del scan; los UPDATE que esta misma función
+  // hace sobre `microcycles` (tipado del paso 3a, target_tss del 3c) recolocan
+  // tuplas, así que la pasada siguiente puede leer las semanas en OTRO orden
+  // (verificado en vivo: el plan im-ancla de la batería v2 devolvía 6 filas
+  // recolocadas al frente). Como `computeZoneDistribution` usa la POSICIÓN de
+  // la semana en el array (`weekIndex`) como semilla de sus rotaciones — la del
+  // duelo Z1↔Z2 por la plaza aeróbica única la decide la PARIDAD — un cambio de
+  // orden entre pasadas hacía que «Regenerar» intercambiara sesiones entre Z1 y
+  // Z2 (invariante D4 violada). Ordenar aquí hace que `weekIndex` sea el índice
+  // CRONOLÓGICO global (lo que la rotación siempre quiso decir, y lo mismo que
+  // `assignCatalogWorkouts` ya hacía con su `weekIndexByMicro`). Para un plan
+  // recién creado la inserción ya es cronológica: la primera pasada no cambia
+  // (contrato congelado de foto-fill-regression.test.ts). Pin:
+  // foto-fill-idempotencia.test.ts.
+  microRows.sort(
+    (a, b) => a.week_start.localeCompare(b.week_start) || a.id.localeCompare(b.id),
+  );
   const microIds = microRows.map((m) => m.id);
 
   // 1b. Resolve the athlete's sport code from the goal event linked to this periodization.
