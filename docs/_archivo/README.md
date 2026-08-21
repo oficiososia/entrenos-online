@@ -95,3 +95,24 @@ no vale son sus conclusiones sobre cómo funciona el sistema.
 Contenía 16 informes `eval-d4.3-*`: la salida de las ejecuciones de la batería del
 wizard D4.3, el motor retirado en `ce08a82`. Son ARTEFACTOS de ejecución, no
 documentación: se regeneran corriendo la batería. Ahora está en `.gitignore`.
+
+## Archivados el 2026-08-21 — auditoría del dominio de biblioteca
+
+Dos documentos cuyo **hecho fundacional** ya no es cierto. No es que envejecieran
+en los bordes: lo que sostiene el resto del texto es falso, así que leerlos por
+encima desinforma más de lo que informa.
+
+| Documento | Por qué se retira |
+|---|---|
+| `biblioteca-bloques-no-excel-revision.md` | Es un formulario de decisión ya consumido, y la decisión se tomó **al revés** de lo que recomienda: `20260620140000_delete_non_excel_blocks.sql` borró los bloques 307-358 en vez de conservarlos. Su tabla de 58 filas describe filas de la base que ya no existen |
+| `convencion-nomenclatura-entrenos.md` | Su §1 afirma que el bloque no tiene columna de nombre. La tiene (`workout_blocks.name`), y `lib/library/display-name.ts` la prefiere. Además inventaría bloques borrados y su plan del §7 nunca se ejecutó |
+
+El censo vivo del dominio, generado desde el código y re-ejecutable, está en
+[`../biblioteca/INVENTARIO.md`](../biblioteca/INVENTARIO.md). El porqué de las
+decisiones, en [`../biblioteca/README.md`](../biblioteca/README.md).
+
+## `CHANGELOG.md` — archivado el 2026-08-21
+
+Un único commit en toda su vida (`e714965`) y congelado en el 2026-05-27: nunca
+registró nada de lo que vino después. El historial real está en `git log`, donde
+los mensajes de commit explican el porqué de cada cambio.

@@ -30,5 +30,14 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    // Sondas de trabajo del entrenador (scratch, casi siempre sin trackear).
+    // Exclusión DELIBERADA del typecheck: son experimentos en vuelo — medidas,
+    // barridos, verificaciones puntuales — no código de la app, y su rojo no
+    // debe tumbar el `tsc --noEmit` del repo. No se borran ni se "arreglan".
+    "scripts/eval/_*",
+    "scripts/tmp-*",
+    "tests/e2e/tmp-*"
+  ]
 }

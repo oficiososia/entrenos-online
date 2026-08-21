@@ -36,7 +36,13 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
    cp .env.example .env.local
    ```
 
-   Variables clave: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`.
+   Variables necesarias para arrancar la app: `NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `OPENAI_API_KEY` (chat, voz y generadores).
+
+   `SUPABASE_SERVICE_ROLE_KEY` va aparte: la usan **solo los scripts locales**
+   (seeds/evals), **jamás la app**. Está prohibida en runtime por el test guardián
+   [`lib/supabase/no-service-role-in-runtime.test.ts`](./lib/supabase/no-service-role-in-runtime.test.ts)
+   — se retiró del runtime en `56b327a` y en Vercel no está configurada a propósito.
 
 3. Instalar dependencias:
 
@@ -93,9 +99,9 @@ Y dos que conviene leer sabiendo lo que son:
 - [`docs/SESSIONS_KPIS.md`](./docs/SESSIONS_KPIS.md) — KPIs de la feature de sesiones (mayo 2026, sin tocar desde entonces).
 - [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) — plan por fases de mayo 2026. **Histórico**: describe un plan ya ejecutado, no el estado actual.
 
-[`CHANGELOG.md`](./CHANGELOG.md) se abandonó en mayo de 2026 y no refleja lo que
-ha pasado desde entonces. El historial real está en `git log`, donde los mensajes
-de commit explican el porqué de cada cambio.
+El `CHANGELOG.md` se abandonó en mayo de 2026 y está archivado en
+[`docs/_archivo/CHANGELOG.md`](./docs/_archivo/CHANGELOG.md). El historial real
+está en `git log`, donde los mensajes de commit explican el porqué de cada cambio.
 
 ## Licencia
 

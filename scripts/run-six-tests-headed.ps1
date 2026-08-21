@@ -1,16 +1,17 @@
 # =============================================================================
-# run-six-tests-headed.ps1
+# scripts/run-six-tests-headed.ps1
 # Ejecuta los 6 tests E2E de la guía en modo headed (Chrome visible).
 # =============================================================================
-# Uso: abrir PowerShell en el directorio del proyecto y ejecutar:
-#   .\run-six-tests-headed.ps1
+# Uso: abrir PowerShell en la raíz del proyecto y ejecutar:
+#   .\scripts\run-six-tests-headed.ps1
 #
 # O para incluir las llamadas reales a la IA:
-#   $env:RUN_AI_TESTS="true"; .\run-six-tests-headed.ps1
+#   $env:RUN_AI_TESTS="true"; .\scripts\run-six-tests-headed.ps1
 # =============================================================================
 
 $ErrorActionPreference = "Continue"
-$ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+# El script vive en scripts/; la raíz del repo es su directorio padre.
+$ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $ProjectRoot
 
 Write-Host ""

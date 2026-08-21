@@ -1,10 +1,11 @@
 @echo off
 REM ============================================================
-REM run-six-tests-headed.bat
+REM scripts/run-six-tests-headed.bat
 REM Ejecuta los 6 tests E2E en modo headed (Chrome visible).
 REM Haz doble-click o ejecuta desde una terminal CMD/PowerShell.
+REM Vive en scripts/; trabaja siempre desde la raiz del repo.
 REM ============================================================
-cd /d "%~dp0"
+cd /d "%~dp0.."
 echo.
 echo ========================================
 echo   6 Tests Guia - Playwright HEADED
