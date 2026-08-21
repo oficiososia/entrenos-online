@@ -1,9 +1,12 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  formatDate,
   hasAthleteFeedback,
   formatAthleteRpe,
   formatAthleteFeeling,
+  parseDate,
+  shiftIso,
   type AthleteFeedbackFields,
 } from "./utils";
 
@@ -115,5 +118,57 @@ describe("formatAthleteFeeling", () => {
       emoji: "•",
       label: "bogus_value",
     });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Fechas ISO (cirugía de duplicación 2026-08-21)                             */
+/* -------------------------------------------------------------------------- */
+
+describe("parseDate (estricto: mata el 'NaN-NaN-NaN' silencioso)", () => {
+  it("parsea una fecha bien formada a mediodía UTC y hace round-trip con formatDate", () => {
+    const d = parseDate("2026-01-05");
+    expect(d.getUTCHours()).toBe(12);
+    expect(formatDate(d)).toBe("2026-01-05");
+  });
+
+  it("tolera componentes sin cero a la izquierda (todo lo que HOY parseaba válido sigue entrando)", () => {
+    expect(formatDate(parseDate("2026-1-5"))).toBe("2026-01-05");
+  });
+
+  it("tolera un sufijo de hora (T o espacio) ignorándolo, como siempre hizo el parseInt", () => {
+    expect(formatDate(parseDate("2026-01-05T10:30:00Z"))).toBe("2026-01-05");
+    expect(formatDate(parseDate("2026-01-05 10:30"))).toBe("2026-01-05");
+  });
+
+  it("preserva la normalización de desbordes de calendario (2026-02-31 → 3 de marzo)", () => {
+    expect(formatDate(parseDate("2026-02-31"))).toBe("2026-03-03");
+  });
+
+  it("PIN del cambio de convenio: una cadena malformada LANZA en vez de producir Invalid Date en silencio", () => {
+    // Antes de la cirugía: parseDate("no-es-fecha") → Invalid Date →
+    // formatDate → "NaN-NaN-NaN" persistido en el plan sin que nadie lo viera
+    // (el error real que el coach quiere fuera). Ahora es un throw con la
+    // cadena ofensora en el mensaje.
+    for (const mala of ["", "no-es-fecha", "2026-01", "2026/01/05", "05-01-2026", "2026-01-05-extra"]) {
+      expect(() => parseDate(mala), `parseDate(${JSON.stringify(mala)})`).toThrowError(/fecha ISO inválida/);
+    }
+  });
+});
+
+describe("shiftIso (EL desplazamiento ISO del dominio; nació en mesocycle-structure.ts)", () => {
+  it("suma y resta días a nivel cadena", () => {
+    expect(shiftIso("2026-01-05", 6)).toBe("2026-01-11");
+    expect(shiftIso("2026-01-05", -7)).toBe("2025-12-29");
+    expect(shiftIso("2026-01-05", 0)).toBe("2026-01-05");
+  });
+
+  it("cruza meses y años igual que hacían las 3 copias privadas con fechas bien formadas", () => {
+    expect(shiftIso("2026-02-28", 1)).toBe("2026-03-01"); // 2026 no es bisiesto
+    expect(shiftIso("2026-12-29", 7)).toBe("2027-01-05");
+  });
+
+  it("hereda el convenio estricto: fecha malformada → throw, nunca 'NaN-NaN-NaN' propagado", () => {
+    expect(() => shiftIso("Invalid Date", 1)).toThrowError(/fecha ISO inválida/);
   });
 });

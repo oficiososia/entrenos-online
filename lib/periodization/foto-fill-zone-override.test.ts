@@ -24,6 +24,7 @@ import {
   isMissingManualOverrideColumn,
   type SupabaseLike,
 } from "./foto-fill-core";
+import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 
 /* -------------------------------------------------------------------------- */
 /* Fake Supabase respaldado por tablas en memoria                             */
@@ -43,126 +44,31 @@ interface FakeOptions {
   overrideReadError?: FakeError;
 }
 
+/**
+ * Adaptador del builder COMPARTIDO (test-helpers/fake-supabase.ts, cirugía de
+ * duplicación 2026-08-21) con los matices EXACTOS de la copia que vivía aquí:
+ * superficie sin `gte`; el upsert honra la clave lógica real de
+ * `microcycle_zone_distribution` y su `default false` de `is_manual_override`
+ * (lo que el motor inserta NUNCA lleva marca); y `overrideReadError` falla
+ * SOLO la lectura de overrides (select filtrando por `is_manual_override`),
+ * dejando intacto el resto de operaciones sobre la misma tabla.
+ */
 function makeFakeSupabase(tables: FakeTables, options: FakeOptions = {}) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    const filters: Array<(r: FakeRow) => boolean> = [];
-    const filterCols: string[] = [];
-    let action: "select" | "update" | "delete" | "write" = "select";
-    let patch: FakeRow = {};
-    let payload: FakeRow[] = [];
-
-    const run = (): { data: FakeRow[] | null; error: FakeError | null } => {
-      if (
-        action === "select" &&
-        table === "microcycle_zone_distribution" &&
-        filterCols.includes("is_manual_override") &&
-        options.overrideReadError
-      ) {
-        return { data: null, error: options.overrideReadError };
-      }
-      const src = tables[table] ?? (tables[table] = []);
-      const matched = src.filter((r) => filters.every((f) => f(r)));
-      if (action === "update") {
-        for (const r of matched) Object.assign(r, patch);
-        return { data: null, error: null };
-      }
-      if (action === "delete") {
-        tables[table] = src.filter((r) => !matched.includes(r));
-        return { data: null, error: null };
-      }
-      if (action === "write") {
-        // Emula la BD real: `is_manual_override boolean not null default false`
-        // (lo que el motor inserta NUNCA lleva marca) + el UPSERT por la clave
-        // lógica (microcycle_id, zone_id, discipline_id).
-        const next = [...src];
-        for (const p of payload) {
-          const row =
-            table === "microcycle_zone_distribution"
-              ? { is_manual_override: false, ...p }
-              : p;
-          const i = next.findIndex(
-            (r) =>
-              r.microcycle_id === row.microcycle_id &&
-              r.zone_id === row.zone_id &&
-              r.discipline_id === row.discipline_id,
-          );
-          if (table === "microcycle_zone_distribution" && i >= 0) next[i] = { ...next[i], ...row };
-          else next.push(row);
-        }
-        tables[table] = next;
-        return { data: null, error: null };
-      }
-      return { data: matched, error: null };
-    };
-
-    const asRows = (p: unknown): FakeRow[] => (Array.isArray(p) ? (p as FakeRow[]) : [p as FakeRow]);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      range: () => chain,
-      eq: (col: string, val: unknown) => {
-        filterCols.push(col);
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filterCols.push(col);
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filterCols.push(col);
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      neq: (col: string, val: unknown) => {
-        filterCols.push(col);
-        filters.push((r) => r[col] !== val);
-        return chain;
-      },
-      not: (col: string, op: string, val: unknown) => {
-        filterCols.push(col);
-        if (op === "is") filters.push((r) => (r[col] ?? null) !== val);
-        return chain;
-      },
-      update: (p: FakeRow) => {
-        action = "update";
-        patch = p;
-        return chain;
-      },
-      delete: () => {
-        action = "delete";
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      single: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
-  };
-
-  return { from, rpc: async () => ({ data: null, error: null }) } as unknown as SupabaseLike;
+  return makeFakeSupabaseCompartido(tables, {
+    withoutMethods: ["gte"],
+    errorFor: ({ table, action, filterCols }) =>
+      action === "select" &&
+      table === "microcycle_zone_distribution" &&
+      filterCols.includes("is_manual_override")
+        ? options.overrideReadError
+        : null,
+    upsertKeys: {
+      microcycle_zone_distribution: ["microcycle_id", "zone_id", "discipline_id"],
+    },
+    rowDefaults: {
+      microcycle_zone_distribution: { is_manual_override: false },
+    },
+  }).client as unknown as SupabaseLike;
 }
 
 /* -------------------------------------------------------------------------- */

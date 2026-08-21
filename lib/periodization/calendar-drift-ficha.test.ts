@@ -37,6 +37,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { resyncCalendarWithFotoCore } from "./calendar-drift";
+import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions } from "./assign-strength-sessions";
 
@@ -74,80 +75,24 @@ type Tables = Record<string, Row[]>;
 const T0 = Date.parse("2026-07-27T14:35:53.000Z");
 const at = (offsetMs: number): string => new Date(T0 + offsetMs).toISOString();
 
-/** Fake fluent de siempre (mismo patrón que foto-fill-ficha-warnings.test.ts). */
+/**
+ * Fake fluent de siempre — desde la cirugía de duplicación 2026-08-21, un
+ * adaptador del builder COMPARTIDO (test-helpers/fake-supabase.ts) con la
+ * firma y la superficie EXACTAS de la copia que vivía aquí (misma variante que
+ * foto-fill-ficha-warnings.test.ts): sin update/neq/not/gte/range/single —
+ * ver § "la trampa" en el helper.
+ */
 function makeFakeSupabase(
   tables: Tables,
   missing: ReadonlySet<string> = new Set(),
   customErrors: Readonly<Record<string, { code: string; message: string }>> = {},
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    const filters: Array<(r: Row) => boolean> = [];
-    let action: "select" | "delete" | "write" = "select";
-    let payload: Row[] = [];
-
-    const run = (): { data: Row[] | null; error: unknown } => {
-      if (missing.has(table)) {
-        return { data: null, error: { code: "42P01", message: `relation "${table}" does not exist` } };
-      }
-      if (customErrors[table]) return { data: null, error: customErrors[table] };
-      const src = tables[table] ?? (tables[table] = []);
-      const matched = src.filter((r) => filters.every((f) => f(r)));
-      if (action === "delete") {
-        tables[table] = src.filter((r) => !matched.includes(r));
-        return { data: null, error: null };
-      }
-      if (action === "write") {
-        tables[table] = [...src, ...payload];
-        return { data: null, error: null };
-      }
-      return { data: matched, error: null };
-    };
-
-    const asRows = (p: unknown): Row[] => (Array.isArray(p) ? (p as Row[]) : [p as Row]);
-
+  return makeFakeSupabaseCompartido(tables, {
+    missingTables: missing,
+    tableErrors: customErrors,
+    withoutMethods: ["update", "neq", "not", "gte", "range", "single"],
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      delete: () => {
-        action = "delete";
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { from, rpc: async () => ({ data: null, error: null }) } as any;
+  }).client as any;
 }
 
 function injuryRow(over: Row = {}): Row {

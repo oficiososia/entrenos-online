@@ -123,6 +123,8 @@ import {
   GENERATED_NEW_MARKER,
 } from "./generated-session-note";
 import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
+import { ZONE_IF } from "./target-tss";
+import { shiftIso } from "./utils";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -486,10 +488,28 @@ export type AssignResult =
     }
   | { ok: false; error: string };
 
-/** IF representativo por zona (Coggan) para ponderar la carga por sesión. */
-const ZONE_IF: Record<string, number> = {
-  Z1: 0.55, Z2: 0.7, Z3: 0.8, Z4: 0.88, Z5: 0.95, Z6: 1.05, Z7: 1.15, Z8: 1.25,
-};
+/**
+ * IF representativo para PONDERAR el peso de una sesión en el reparto del TSS
+ * semanal (`sessWeight`). La tabla es la FUENTE ÚNICA `ZONE_IF` de
+ * target-tss.ts (Coggan); aquí solo vive la política de fallback de ESTE
+ * consumidor, que se preserva tal cual era:
+ *
+ *  · `zoneCode === null` → Z2 (0.7): una celda sin zona se trata como
+ *    endurance, el centro de gravedad del catálogo.
+ *  · zona desconocida → 0.7 EN SILENCIO (el mismo número, pero por el `?? 0.7`
+ *    final). Deliberado en cuanto a que la sesión debe pesar ALGO — si pesara
+ *    0 desaparecería del reparto de TSS —, PERO ojo: si mañana entra una zona
+ *    nueva al catálogo sin añadirla a ZONE_IF, sus sesiones pesarán como Z2
+ *    sin que nadie lo vea. Su hermana `computeZoneWeightedTss` (target-tss.ts)
+ *    eligió lo contrario: excluir la zona ilegible y renormalizar. Las dos
+ *    políticas están pinneadas por test; si quieres cambiar esta, cambia el
+ *    test a la vez.
+ *
+ * Exportada solo para poder pinnearla por test (assign-catalog-workouts.test.ts).
+ */
+export function zoneIfForSessionWeight(zoneCode: string | null): number {
+  return ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
+}
 
 /** Ajustes del reparto de días. Ausentes = los mismos que usa `scheduleWeek`. */
 export interface AssignDaysOptions {
@@ -1398,7 +1418,7 @@ export async function assignCatalogWorkouts(
     const k = `${microId}|${discId}`;
     const nS = sessByMicroDisc.get(k) ?? sessionsByMicro.get(microId) ?? 1;
     const hPerSess = nS > 0 ? (durHByMicroDisc.get(k) ?? 0) / nS : 0;
-    const iff = ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
+    const iff = zoneIfForSessionWeight(zoneCode);
     return Math.max(0.01, hPerSess * iff * iff);
   };
   const rows: Array<{
@@ -1474,10 +1494,6 @@ export async function assignCatalogWorkouts(
    */
   const levelGapByKey = new Map<string, LevelGapCoord>();
   const weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }> = [];
-  const addDays = (iso: string, n: number): string => {
-    const [y, m, d] = iso.split("-").map(Number);
-    return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
-  };
 
   /**
    * CURSOR DE LA ESCALERA: familia → dónde se quedó la última semana que la usó.
@@ -2018,7 +2034,7 @@ export async function assignCatalogWorkouts(
       rows.push({
         microcycle_id: microId,
         workout_id: p.workoutId,
-        scheduled_date: addDays(micro.week_start, p.day - 1),
+        scheduled_date: shiftIso(micro.week_start, p.day - 1),
         status: "planned",
         planned_tss: perSessionTss,
         planned_duration_s: plannedDurationS,

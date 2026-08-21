@@ -24,8 +24,28 @@ export const PHASE_CODES: ReadonlyArray<PhaseCode> = [
   "transicion",
 ];
 
-/** Parse a `YYYY-MM-DD` string into a UTC-noon Date. */
+/**
+ * Parse a `YYYY-MM-DD` string into a UTC-noon Date.
+ *
+ * ESTRICTO desde la cirugía de duplicación 2026-08-21: una cadena que no
+ * empiece por `YYYY-MM-DD` LANZA en vez de producir un `Invalid Date` que
+ * `formatDate` convertía en "NaN-NaN-NaN" y acababa PERSISTIDO en el plan sin
+ * que nadie lo viera — el error real que motivó unificar los 3 `addDays`
+ * privados del dominio sobre este parser. Todo lo que HOY parsea a una fecha
+ * válida sigue entrando igual:
+ *
+ *  · componentes sin cero a la izquierda ("2026-1-5");
+ *  · un sufijo de hora ("2026-01-05T10:00:00Z" o "2026-01-05 10:00") — se
+ *    ignora, como siempre hizo el parseInt;
+ *  · desbordes de calendario ("2026-02-31" → 3 de marzo): `Date.UTC` los
+ *    normaliza en silencio, comportamiento preservado a propósito (las fechas
+ *    reales vienen de columnas `date` de Postgres o de inputs validados por
+ *    zod y no pueden desbordar).
+ */
 export function parseDate(value: string): Date {
+  if (!/^\d{4}-\d{1,2}-\d{1,2}([T ].*)?$/.test(value)) {
+    throw new Error(`parseDate: fecha ISO inválida: ${JSON.stringify(value)} (se espera "YYYY-MM-DD")`);
+  }
   const [y, m, d] = value.split("-").map((n) => Number.parseInt(n, 10));
   return new Date(Date.UTC(y, m - 1, d, 12));
 }
@@ -43,6 +63,20 @@ export function addDays(date: Date, n: number): Date {
   const next = new Date(date.getTime());
   next.setUTCDate(next.getUTCDate() + n);
   return next;
+}
+
+/**
+ * Desplaza una fecha ISO `YYYY-MM-DD` n días (n puede ser negativo) y devuelve
+ * otra ISO. EL helper de desplazamiento a nivel cadena del dominio: vivía en
+ * mesocycle-structure.ts (que lo reexporta por compatibilidad) y sustituye a
+ * las 3 copias privadas de `addDays(iso, n)` que había en build-default-macro,
+ * assign-strength-sessions y assign-catalog-workouts — cada una parseando por
+ * su cuenta con `split("-")` y sin ninguna atada a las demás. Hereda de
+ * `parseDate` el convenio estricto: fecha malformada → throw, nunca
+ * "NaN-NaN-NaN" propagado al plan.
+ */
+export function shiftIso(iso: string, days: number): string {
+  return formatDate(addDays(parseDate(iso), days));
 }
 
 /** Returns the Monday of the ISO week that contains `date`. */

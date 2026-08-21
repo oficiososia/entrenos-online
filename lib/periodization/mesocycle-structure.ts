@@ -66,7 +66,15 @@
 
 import { z } from "zod";
 
-import { addDays, daysBetween, formatDate, parseDate } from "./utils";
+import { daysBetween, parseDate, shiftIso } from "./utils";
+
+/**
+ * `shiftIso` nació aquí y ahora vive en utils.ts como EL helper de
+ * desplazamiento ISO del dominio (cirugía de duplicación 2026-08-21). Se
+ * reexporta para no tocar a sus importadores históricos
+ * (mesocycle-structure-actions.ts, plan-templates.ts y tests).
+ */
+export { shiftIso };
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                      */
@@ -126,11 +134,6 @@ const FAILURE_MESSAGES: Record<StructureFailureReason, string> = {
 
 function failure(reason: StructureFailureReason): StructureFailure {
   return { ok: false, reason, message: FAILURE_MESSAGES[reason] };
-}
-
-/** Desplaza una fecha ISO `YYYY-MM-DD` n días (n puede ser negativo). */
-export function shiftIso(iso: string, days: number): string {
-  return formatDate(addDays(parseDate(iso), days));
 }
 
 /** Duración inclusiva en días de la ventana de un meso. */

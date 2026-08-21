@@ -20,73 +20,22 @@ import { describe, it, expect } from "vitest";
 
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 
+import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
+
 type Row = Record<string, unknown>;
-type Tables = Record<string, Row[]>;
+type Tables = FakeTables;
 
+/**
+ * Adaptador del builder COMPARTIDO (test-helpers/fake-supabase.ts, cirugía de
+ * duplicación 2026-08-21) con la superficie EXACTA de la copia que vivía aquí:
+ * sin update/neq/not/gte/range/single — hay pasos del motor que degradan por
+ * try/catch cuando el fake no los sirve, y este test depende de esa
+ * degradación tal cual era (ver § "la trampa" en el helper).
+ */
 function makeFakeSupabase(tables: Tables) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    const filters: Array<(r: Row) => boolean> = [];
-    let action: "select" | "delete" | "write" = "select";
-    let payload: Row[] = [];
-
-    const run = (): { data: Row[] | null; error: null } => {
-      const src = tables[table] ?? (tables[table] = []);
-      const matched = src.filter((r) => filters.every((f) => f(r)));
-      if (action === "delete") {
-        tables[table] = src.filter((r) => !matched.includes(r));
-        return { data: null, error: null };
-      }
-      if (action === "write") {
-        tables[table] = [...src, ...payload];
-        return { data: null, error: null };
-      }
-      return { data: matched, error: null };
-    };
-
-    const asRows = (p: unknown): Row[] => (Array.isArray(p) ? (p as Row[]) : [p as Row]);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      delete: () => {
-        action = "delete";
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
-  };
-  return { from, rpc: async () => ({ data: null, error: null }) } as unknown as SupabaseLike;
+  return makeFakeSupabaseCompartido(tables, {
+    withoutMethods: ["update", "neq", "not", "gte", "range", "single"],
+  }).client as unknown as SupabaseLike;
 }
 
 const DISCIPLINES = [

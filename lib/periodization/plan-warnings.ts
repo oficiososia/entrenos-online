@@ -11,8 +11,17 @@
  * foto recalcula los avisos); la página de periodización los muestra.
  */
 
-import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
-import { formatShortDate } from "./utils";
+/**
+ * Nº de zona de un código "Z3" → 3; NaN si no aplica (toda comparación con NaN
+ * es false, que es lo que quieren los filtros de "propaga vs genera"). Era una
+ * copia privada IDÉNTICA a `zoneNum` de resolve-catalog-workout.ts
+ * (`zoneNumber(code) ?? NaN` sobre @/lib/zones, incluida la historia del
+ * `replace(/\D/g,"")` que concatenaba dígitos y le daba 35 a "Z3-Z5");
+ * unificada en la cirugía de duplicación 2026-08-21 — el porqué del `?? NaN`
+ * vive en el docblock de `zoneNum`.
+ */
+import { zoneNum as zoneNumber } from "./resolve-catalog-workout";
+import { formatShortDate, isoDayOfWeek, parseDate } from "./utils";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
@@ -816,18 +825,6 @@ export interface LevelGapCoord {
   hasFamily: boolean;
 }
 
-/**
- * Nº de zona de un código "Z3" → 3; NaN si no aplica (toda comparación con NaN
- * es false, que es lo que quieren los dos filtros de abajo). Lee el código con
- * `zoneCodeNumber` de `@/lib/zones` (fuente única): antes hacía
- * `replace(/\D/g, "")`, que CONCATENA los dígitos y le daba 35 a un rango
- * "Z3-Z5" — con eso `35 >= MEASURED_TIER_MIN_ZONE` era siempre cierto y todo
- * rango caía en "propaga" sin mirar su zona real.
- */
-function zoneNumber(zoneCode: string): number {
-  return zoneCodeNumber(zoneCode) ?? NaN;
-}
-
 /** Etiqueta de coach para una disciplina; el código crudo si no se conoce. */
 function disciplineLabel(code: string): string {
   const meta = (INTENT_DISCIPLINE_META as Record<string, { label: string } | undefined>)[code];
@@ -1129,11 +1126,17 @@ export async function appendPlanWarning(
 /* DÍAS DISPONIBLES CAMBIADOS — recálculo del aviso para un atleta             */
 /* -------------------------------------------------------------------------- */
 
-/** ISO date → 1 (lunes) .. 7 (domingo), en UTC y sin dependencias. */
+/**
+ * ISO date → 1 (lunes) .. 7 (domingo). Delgado sobre los helpers canónicos de
+ * utils.ts (cirugía de duplicación 2026-08-21): la copia local parseaba con
+ * `split("-")` y ante una fecha ilegible devolvía NaN en silencio — con lo que
+ * `!allowed.includes(NaN)` la contaba como "fuera de los días permitidos" y el
+ * aviso salía inflado sin que nadie lo viera. Ahora `parseDate` lanza; para
+ * toda fecha bien formada (lo único que puede venir de `scheduled_date`,
+ * columna `date`) el resultado es idéntico.
+ */
 function isoDayOfWeekFromDate(iso: string): number {
-  const [y, m, d] = iso.split("-").map(Number);
-  const wd = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).getUTCDay();
-  return wd === 0 ? 7 : wd;
+  return isoDayOfWeek(parseDate(iso));
 }
 
 /**

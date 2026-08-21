@@ -39,6 +39,7 @@ import {
   type FotoFillWeekInput,
 } from "./foto-fill";
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
+import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 import { isEngineSeededAssignment } from "./assign-catalog-workouts";
 
 // ---------------------------------------------------------------------------
@@ -335,107 +336,27 @@ describe("REGRESIÓN Fase 2c — sin intención declarada, celdas idénticas", (
 // pasa coachId—, TSS, avisos, catálogo, fuerza) están envueltos en try/catch en
 // el propio motor, así que degradan solos sin ensuciar la aserción.
 
+
 type FakeRow = Record<string, unknown>;
 type FakeTables = Record<string, FakeRow[]>;
 type FakeError = { code: string; message: string };
 
+/**
+ * Adaptador del builder COMPARTIDO (test-helpers/fake-supabase.ts, cirugía de
+ * duplicación 2026-08-21) con la superficie EXACTA de la copia que vivía aquí
+ * (todo menos `gte`) y su misma forma de retorno: `{ supabase, upserted }`,
+ * donde `upserted` son las filas escritas en `microcycle_zone_distribution`
+ * (referencia VIVA — el motor empuja durante la pasada, leer tras el await).
+ */
 function makeFakeSupabase(tables: FakeTables, errors: Record<string, FakeError> = {}) {
-  const upserted: FakeRow[] = [];
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    const filters: Array<(r: FakeRow) => boolean> = [];
-    let action: "select" | "update" | "delete" | "write" = "select";
-    let patch: FakeRow = {};
-    let payload: FakeRow[] = [];
-
-    const run = (): { data: FakeRow[] | null; error: FakeError | null } => {
-      const err = errors[table];
-      if (err) return { data: null, error: err };
-      const src = tables[table] ?? (tables[table] = []);
-      const matched = src.filter((r) => filters.every((f) => f(r)));
-      if (action === "update") {
-        for (const r of matched) Object.assign(r, patch);
-        return { data: null, error: null };
-      }
-      if (action === "delete") {
-        tables[table] = src.filter((r) => !matched.includes(r));
-        return { data: null, error: null };
-      }
-      if (action === "write") {
-        if (table === "microcycle_zone_distribution") upserted.push(...payload);
-        tables[table] = [...src, ...payload];
-        return { data: null, error: null };
-      }
-      return { data: matched, error: null };
-    };
-
-    const asRows = (p: unknown): FakeRow[] => (Array.isArray(p) ? (p as FakeRow[]) : [p as FakeRow]);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      // Paginación del catálogo (loadCatalogIndex). Pass-through: el fake
-      // sirve todas las filas de golpe y el motor corta al ver < 1000.
-      range: () => chain,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      neq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] !== val);
-        return chain;
-      },
-      // Solo el caso que usa el motor: `.not(col, "is", null)` → col NO nula.
-      not: (col: string, op: string, val: unknown) => {
-        if (op === "is" && val === null) filters.push((r) => (r[col] ?? null) !== null);
-        return chain;
-      },
-      update: (p: FakeRow) => {
-        action = "update";
-        patch = p;
-        return chain;
-      },
-      delete: () => {
-        action = "delete";
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      single: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
+  const { client, writes } = makeFakeSupabaseCompartido(tables, {
+    tableErrors: errors,
+    withoutMethods: ["gte"],
+  });
+  return {
+    supabase: client as unknown as SupabaseLike,
+    upserted: (writes["microcycle_zone_distribution"] ??= []),
   };
-
-  const supabase = { from, rpc: async () => ({ data: null, error: null }) } as unknown as SupabaseLike;
-  return { supabase, upserted };
 }
 
 const CORE_ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6"] as const;

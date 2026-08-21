@@ -24,6 +24,7 @@ import {
 import { HORIZONTE_ENV_FLAG, resolverHorizonte } from "./doctrina-horizonte";
 import { semanasMaterializadasWarning } from "./plan-warnings";
 import { derivarCalendarioDeSemanas } from "./calendar-drift";
+import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 
 /**
  * El MOTOR se mockea: lo que se prueba aquí es QUÉ semanas se le mandan y bajo
@@ -77,94 +78,30 @@ interface FakeOpts {
 }
 
 /**
- * Fake fluente respaldado por tablas en memoria. La pieza importante es que el
- * UPDATE evalúa sus filtros ANTES de aplicar el patch y devuelve las filas
- * afectadas — que es justo la semántica de `UPDATE … WHERE … RETURNING` de la
- * que depende el testigo.
+ * Fake fluente respaldado por tablas en memoria — desde la cirugía de
+ * duplicación 2026-08-21, adaptador del builder COMPARTIDO
+ * (test-helpers/fake-supabase.ts) con los matices EXACTOS de la copia que
+ * vivía aquí:
+ *  · UPDATE con semántica `UPDATE … WHERE … RETURNING` (updateReturning):
+ *    evalúa filtros ANTES de aplicar el patch y devuelve las filas afectadas —
+ *    justo de lo que depende el testigo (y `beforeUpdate` re-lee la tabla
+ *    después del gancho, para que `antesDeUpdate` pueda simular la carrera).
+ *  · upsert honrando el unique (periodization_id, code) de plan_warnings.
+ *  · superficie mínima: solo select/eq/in/is/update/insert/upsert/
+ *    maybeSingle/then, como la copia original (ver § "la trampa" en el helper).
  */
 function makeFakeSupabase(tables: Tables, opts: FakeOpts = {}) {
-  const llamadas: string[] = [];
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    llamadas.push(table);
-    const filters: Array<(r: Row) => boolean> = [];
-    let action: "select" | "update" | "write" = "select";
-    let patch: Row = {};
-    let payload: Row[] = [];
-
-    const run = (): { data: Row[] | null; error: { message: string } | null } => {
-      const src = tables[table] ?? (tables[table] = []);
-      if (action === "select" && opts.selectFalla?.has(table)) {
-        return { data: null, error: { message: `fallo simulado en ${table}` } };
-      }
-      if (action === "update") {
-        opts.antesDeUpdate?.(table);
-        const vivas = tables[table] ?? [];
-        const matched = vivas.filter((r) => filters.every((f) => f(r)));
-        for (const r of matched) Object.assign(r, patch);
-        return { data: matched.map((r) => ({ ...r })), error: null };
-      }
-      if (action === "write") {
-        // upsert honrando el unique (periodization_id, code) de plan_warnings.
-        const next = [...src];
-        for (const row of payload) {
-          const i = next.findIndex(
-            (r) => r.periodization_id === row.periodization_id && r.code === row.code,
-          );
-          if (i >= 0) next[i] = { ...next[i], ...row };
-          else next.push(row);
-        }
-        tables[table] = next;
-        return { data: null, error: null };
-      }
-      return { data: src.filter((r) => filters.every((f) => f(r))), error: null };
-    };
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      update: (p: Row) => {
-        action = "update";
-        patch = p;
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = Array.isArray(p) ? (p as Row[]) : [p as Row];
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = Array.isArray(p) ? (p as Row[]) : [p as Row];
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
-  };
-
-  return {
-    client: { from, rpc: async () => ({ data: null, error: null }) },
-    llamadas,
-  };
+  const { client, calls } = makeFakeSupabaseCompartido(tables, {
+    updateReturning: true,
+    beforeUpdate: opts.antesDeUpdate,
+    errorFor: ({ table, action }) =>
+      action === "select" && opts.selectFalla?.has(table)
+        ? { message: `fallo simulado en ${table}` }
+        : null,
+    upsertKeys: { plan_warnings: ["periodization_id", "code"] },
+    withoutMethods: ["order", "limit", "range", "gte", "neq", "not", "delete", "single"],
+  });
+  return { client, llamadas: calls };
 }
 
 function makeTables(over?: {

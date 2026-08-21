@@ -64,8 +64,22 @@ export function computeTargetTss(
  * Z4≈0.95 pero como el tiempo declarado en Z4 incluye recuperaciones entre
  * series se modera a 0.88; Z6+ >1.0 solo en fracciones cortas. Sirven para
  * ESTIMAR (≈) el TSS semanal desde el mix de zonas — no para prescribir.
+ *
+ * FUENTE ÚNICA (cirugía de duplicación 2026-08-21): esta tabla vivía copiada
+ * también en assign-catalog-workouts.ts y nada ataba las dos — los valores ya
+ * eran idénticos pero los FALLBACKS ante zona desconocida habían divergido.
+ * Ahora hay UNA tabla con DOS políticas de fallback, cada una donde su
+ * consumidor y con su porqué:
+ *
+ *  · `computeZoneWeightedTss` (aquí abajo): zona desconocida → se EXCLUYE del
+ *    mix y el % se renormaliza sobre las zonas conocidas. Es una estimación
+ *    semanal: inventarle un IF a una zona ilegible sesgaría el total.
+ *  · `zoneIfForSessionWeight` (assign-catalog-workouts.ts): zona desconocida
+ *    → 0.7 (el IF de Z2). Es un PESO relativo para repartir el TSS de la
+ *    semana entre sesiones: la sesión tiene que pesar ALGO o desaparecería
+ *    del reparto. Ver su docblock para la pega que arrastra.
  */
-const ZONE_IF: Record<string, number> = {
+export const ZONE_IF: Record<string, number> = {
   Z1: 0.55,
   Z2: 0.7,
   Z3: 0.8,

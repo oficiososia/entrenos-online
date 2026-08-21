@@ -48,6 +48,25 @@ describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
     expect(computeZoneWeightedTss(10, [])).toBeNull();
     expect(computeZoneWeightedTss(10, [{ zone_code: "Z9", target_pct: 100 }])).toBeNull();
   });
+
+  it("PIN del fallback: la zona desconocida se EXCLUYE y el % se renormaliza (no se le inventa un IF)", () => {
+    // Política de ESTE consumidor de ZONE_IF (ver docblock de la tabla): con
+    // Z4 al 50% + una zona ilegible al 50%, el mix efectivo es 100% Z4 — el
+    // resultado debe ser idéntico al de un mix 100% Z4. Si alguien sustituyera
+    // la exclusión por el 0.7 silencioso de su hermana zoneIfForSessionWeight
+    // (assign-catalog-workouts.ts), aquí saldría 632 y no 774: este test
+    // muerde. Se usa Z4 (IF 0.88 ≠ 0.7) a propósito — con Z2 el mutante daría
+    // el mismo número y el pin sería decorativo.
+    const conDesconocida = computeZoneWeightedTss(10, [
+      { zone_code: "Z4", target_pct: 50 },
+      { zone_code: "ZX", target_pct: 50 },
+    ]);
+    const soloZ4 = computeZoneWeightedTss(10, [{ zone_code: "Z4", target_pct: 100 }]);
+    expect(conDesconocida).not.toBeNull();
+    expect(conDesconocida).toBe(soloZ4);
+    // 10h · 0.88² · 100 = 774 (redondeado).
+    expect(soloZ4).toBe(774);
+  });
 });
 
 describe("computeTargetTss", () => {

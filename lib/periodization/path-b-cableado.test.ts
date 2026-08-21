@@ -29,6 +29,7 @@ import type { DisciplineSessionGenerator } from "./generate-on-miss-hook";
 import { isPathBEnabled, PATH_B_ENV_FLAG } from "./path-b-config";
 import { resolveOrGenerateAsync, type CatalogBlockRow } from "./resolve-catalog-workout";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import { makeCannedChain, makeFilteredChain } from "./test-helpers/fake-supabase";
 
 /* -------------------------------------------------------------------------- */
 /* Fixture                                                                     */
@@ -74,44 +75,14 @@ interface FakeRow {
   is_manual_override?: boolean;
 }
 
-function makeChain(result: unknown) {
-  const chain: Record<string, unknown> = {};
-  const pass = () => chain;
-  for (const m of ["select", "eq", "neq", "not", "in", "order", "range", "limit"]) chain[m] = pass;
-  chain.single = () => Promise.resolve(result);
-  chain.maybeSingle = () => Promise.resolve(result);
-  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-    Promise.resolve(result).then(resolve, reject);
-  return chain;
-}
-
-function makeFilteredChain<T extends Record<string, unknown>>(rows: readonly T[]) {
-  let current = [...rows];
-  const chain: Record<string, unknown> = {};
-  for (const m of ["select", "order", "range", "limit"]) chain[m] = () => chain;
-  chain.eq = (column: string, value: unknown) => {
-    current = current.filter((r) => r[column] === value);
-    return chain;
-  };
-  chain.in = (column: string, values: readonly unknown[]) => {
-    const allowed = new Set(values);
-    current = current.filter((r) => allowed.has(r[column]));
-    return chain;
-  };
-  chain.neq = (column: string, value: unknown) => {
-    current = current.filter((r) => r[column] !== value);
-    return chain;
-  };
-  chain.not = (column: string, op: string, value: unknown) => {
-    if (op === "is" && value === null) current = current.filter((r) => r[column] != null);
-    return chain;
-  };
-  chain.single = () => Promise.resolve({ data: current[0] ?? null, error: null });
-  chain.maybeSingle = () => Promise.resolve({ data: current[0] ?? null, error: null });
-  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-    Promise.resolve({ data: current, error: null }).then(resolve, reject);
-  return chain;
-}
+/**
+ * Chains del fake por switch(tabla) — desde la cirugía de duplicación
+ * 2026-08-21 viven en test-helpers/fake-supabase.ts (eran copias idénticas de
+ * este fichero y assign-catalog-workouts.test.ts). `makeChain` recibe la lista
+ * EXACTA de métodos pass-through que tenía la copia local.
+ */
+const makeChain = (result: unknown) =>
+  makeCannedChain(result, ["select", "eq", "neq", "not", "in", "order", "range", "limit"]);
 
 /** Zona del hueco: Z5 por defecto (>= mínimo de doctrina), Z3 para probar el gate. */
 function makeFakeSupabase(opts: { holeZoneId?: number; holeZoneCode?: string } = {}): {

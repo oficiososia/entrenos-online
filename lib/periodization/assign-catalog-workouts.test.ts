@@ -9,6 +9,7 @@ import {
   isEngineSeededAssignment,
   mesocycleWeekPositions,
   resolveLongDurationOverride,
+  zoneIfForSessionWeight,
   type SupabaseLike,
 } from "./assign-catalog-workouts";
 import { stepLadderByIndex } from "./select-rung-by-hardness";
@@ -16,6 +17,30 @@ import { resolveLongSessionDuration } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { parseRestrictions, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { makeCannedChain, makeFilteredChain } from "./test-helpers/fake-supabase";
+
+describe("zoneIfForSessionWeight (PIN del fallback de ZONE_IF de ESTE consumidor)", () => {
+  it("una zona conocida usa su IF de la tabla única (target-tss.ts)", () => {
+    expect(zoneIfForSessionWeight("Z4")).toBe(0.88);
+    expect(zoneIfForSessionWeight("Z1")).toBe(0.55);
+  });
+
+  it("celda sin zona (null) → Z2 (0.7), el endurance por defecto", () => {
+    expect(zoneIfForSessionWeight(null)).toBe(0.7);
+  });
+
+  it("zona desconocida → 0.7 EN SILENCIO — preservado tal cual, con su pega documentada", () => {
+    // La política divergente de su hermana computeZoneWeightedTss (que EXCLUYE
+    // la zona y renormaliza) está pinneada en target-tss.test.ts. Aquí se fija
+    // la de este consumidor: la sesión pesa como Z2 aunque la zona sea
+    // ilegible, porque pesar 0 la sacaría del reparto del TSS. La pega (una
+    // zona nueva del catálogo entraría pesando 0.7 sin aviso) está en el
+    // docblock de zoneIfForSessionWeight; si se decide cerrarla, cambiar este
+    // test a la vez.
+    expect(zoneIfForSessionWeight("Z9")).toBe(0.7);
+    expect(zoneIfForSessionWeight("umbral")).toBe(0.7);
+  });
+});
 
 describe("assignDays (reparto de días del scheduler — donde vivía el P0 it11)", () => {
   const schedule = [
@@ -214,55 +239,15 @@ interface FakeAssignmentRow {
   is_manual_override?: boolean;
 }
 
-/** Chain fluent mínima: cualquier método pass-through devuelve la misma chain;
- * al hacer `await` (o `.single()`/`.maybeSingle()`) resuelve SIEMPRE al mismo
- * `result` — válido aquí porque cada tabla de este fake devuelve un único
- * dataset fijo sin importar qué métodos se encadenaron antes. */
-function makeChain(result: unknown) {
-  const chain: Record<string, unknown> = {};
-  const pass = () => chain;
-  for (const m of ["select", "eq", "neq", "not", "in", "order", "range", "limit"]) chain[m] = pass;
-  chain.single = () => Promise.resolve(result);
-  chain.maybeSingle = () => Promise.resolve(result);
-  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-    Promise.resolve(result).then(resolve, reject);
-  return chain;
-}
-
 /**
- * Chain que SÍ honra `.in()`/`.eq()`. Hace falta para el P0: el motor acota su
- * lectura y su borrado por `microcycle_id`, así que un fake que ignore el
- * filtro haría pasar un test de ALCANCE que en producción no se cumple.
+ * Chains del fake por switch(tabla) — desde la cirugía de duplicación
+ * 2026-08-21 viven en test-helpers/fake-supabase.ts (eran copias idénticas de
+ * este fichero y path-b-cableado.test.ts). `makeChain` recibe la lista EXACTA
+ * de métodos pass-through que tenía la copia local: uno fuera de la lista
+ * sigue reventando con TypeError, igual que antes.
  */
-function makeFilteredChain<T extends Record<string, unknown>>(rows: readonly T[]) {
-  let current = [...rows];
-  const chain: Record<string, unknown> = {};
-  for (const m of ["select", "order", "range", "limit"]) chain[m] = () => chain;
-  chain.eq = (column: string, value: unknown) => {
-    current = current.filter((r) => r[column] === value);
-    return chain;
-  };
-  chain.in = (column: string, values: readonly unknown[]) => {
-    const allowed = new Set(values);
-    current = current.filter((r) => allowed.has(r[column]));
-    return chain;
-  };
-  chain.neq = (column: string, value: unknown) => {
-    current = current.filter((r) => r[column] !== value);
-    return chain;
-  };
-  // Solo el caso que usa el motor: `.not(col, "is", null)` → col NO nula.
-  chain.not = (column: string, op: string, value: unknown) => {
-    if (op === "is" && value === null) current = current.filter((r) => r[column] != null);
-    return chain;
-  };
-  const resolved = () => Promise.resolve({ data: current, error: null });
-  chain.single = () => Promise.resolve({ data: current[0] ?? null, error: null });
-  chain.maybeSingle = () => Promise.resolve({ data: current[0] ?? null, error: null });
-  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-    resolved().then(resolve, reject);
-  return chain;
-}
+const makeChain = (result: unknown) =>
+  makeCannedChain(result, ["select", "eq", "neq", "not", "in", "order", "range", "limit"]);
 
 const PERIO_ID = "10000000-0000-4000-8000-000000000001";
 const ATHLETE_ID = "20000000-0000-4000-8000-000000000001";

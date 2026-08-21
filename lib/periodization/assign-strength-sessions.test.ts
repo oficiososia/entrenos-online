@@ -6,6 +6,7 @@ import {
   type WeekSchedule,
 } from "./assign-strength-sessions";
 import { strengthDoseForStep } from "./strength-volume";
+import { makeCannedChain } from "./test-helpers/fake-supabase";
 
 // ---------------------------------------------------------------------------
 // Fake Supabase mínimo (mismo patrón que assign-catalog-workouts.test.ts): DOS
@@ -34,19 +35,13 @@ interface FakeExistingRow {
   status: string;
 }
 
-/** Chain fluent mínima: los métodos pass-through devuelven la misma chain y el
- *  `await` resuelve siempre al mismo `result` (cada tabla del fake sirve un
- *  único dataset fijo). */
-function makeChain(result: unknown): Record<string, unknown> {
-  const chain: Record<string, unknown> = {};
-  const pass = () => chain;
-  for (const m of ["select", "eq", "in", "order", "range", "limit", "is"]) chain[m] = pass;
-  chain.single = () => Promise.resolve(result);
-  chain.maybeSingle = () => Promise.resolve(result);
-  chain.then = (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-    Promise.resolve(result).then(resolve, reject);
-  return chain;
-}
+/**
+ * Chain fluent mínima — desde la cirugía de duplicación 2026-08-21 vive en
+ * test-helpers/fake-supabase.ts; aquí solo queda la lista EXACTA de métodos
+ * pass-through que tenía la copia local (con `is`, sin `neq`/`not`).
+ */
+const makeChain = (result: unknown) =>
+  makeCannedChain(result, ["select", "eq", "in", "order", "range", "limit", "is"]);
 
 const PERIO_ID = "10000000-0000-4000-8000-000000000001";
 const ATHLETE_ID = "20000000-0000-4000-8000-000000000001";

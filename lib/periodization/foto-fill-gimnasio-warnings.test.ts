@@ -23,104 +23,22 @@ import { describe, it, expect } from "vitest";
 
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 
+import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
+
 type Row = Record<string, unknown>;
-type Tables = Record<string, Row[]>;
+type Tables = FakeTables;
 
+/**
+ * Adaptador del builder COMPARTIDO (test-helpers/fake-supabase.ts, cirugía de
+ * duplicación 2026-08-21). Esta copia era la de superficie COMPLETA (update,
+ * neq, not, gte, range, single incluidos) — sin `withoutMethods`.
+ */
 function makeFakeSupabase(tables: Tables) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const from = (table: string): any => {
-    const filters: Array<(r: Row) => boolean> = [];
-    let action: "select" | "delete" | "write" | "update" = "select";
-    let payload: Row[] = [];
-    let patch: Row = {};
-
-    const run = (): { data: Row[] | null; error: null } => {
-      const src = tables[table] ?? (tables[table] = []);
-      const matched = src.filter((r) => filters.every((f) => f(r)));
-      if (action === "delete") {
-        tables[table] = src.filter((r) => !matched.includes(r));
-        return { data: null, error: null };
-      }
-      if (action === "write") {
-        tables[table] = [...src, ...payload];
-        return { data: null, error: null };
-      }
-      if (action === "update") {
-        for (const r of matched) Object.assign(r, patch);
-        return { data: null, error: null };
-      }
-      return { data: matched, error: null };
-    };
-
-    const asRows = (p: unknown): Row[] => (Array.isArray(p) ? (p as Row[]) : [p as Row]);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chain: any = {
-      select: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] === val);
-        return chain;
-      },
-      neq: (col: string, val: unknown) => {
-        filters.push((r) => r[col] !== val);
-        return chain;
-      },
-      in: (col: string, vals: unknown[]) => {
-        filters.push((r) => vals.includes(r[col]));
-        return chain;
-      },
-      is: (col: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) === val);
-        return chain;
-      },
-      // `.not("col", "is", true)` — el filtro que usa fillFotoGridCore para no
-      // borrar las celdas marcadas a mano por el coach.
-      not: (col: string, _op: string, val: unknown) => {
-        filters.push((r) => (r[col] ?? null) !== val);
-        return chain;
-      },
-      gte: () => chain,
-      range: () => chain,
-      delete: () => {
-        action = "delete";
-        return chain;
-      },
-      update: (p: Row) => {
-        action = "update";
-        patch = p;
-        return chain;
-      },
-      insert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      upsert: (p: unknown) => {
-        action = "write";
-        payload = asRows(p);
-        return chain;
-      },
-      maybeSingle: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      single: async () => {
-        const r = run();
-        return { data: r.data?.[0] ?? null, error: r.error };
-      },
-      then: (onOk: (v: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-        Promise.resolve(run()).then(onOk, onErr),
-    };
-    return chain;
-  };
-  return {
-    from,
+  return makeFakeSupabaseCompartido(tables, {
     // El seed de horas escribe por el RPC privilegiado; aquí solo hace falta
     // que no falle (lo que se audita es el AVISO, no la fila sembrada).
     rpc: async () => ({ data: 1, error: null }),
-  } as unknown as SupabaseLike;
+  }).client as unknown as SupabaseLike;
 }
 
 const DISCIPLINES = [

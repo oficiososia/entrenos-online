@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 import { seedPlanVolumeCore, type SupabaseLike } from "@/lib/periodization/seed-plan-volume-core";
+import { makeCannedChain } from "./test-helpers/fake-supabase";
 
 /**
  * Tests de integración (con Supabase falso, sin red) para los dos arreglos de
@@ -22,17 +23,14 @@ import { seedPlanVolumeCore, type SupabaseLike } from "@/lib/periodization/seed-
 
 type TableResponse = { data: unknown; error: unknown };
 
-function makeChain(response: TableResponse) {
-  const self: Record<string, unknown> = {
-    select: () => self,
-    eq: () => self,
-    in: () => self,
-    maybeSingle: () => self,
-    then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-      Promise.resolve(response).then(resolve, reject),
-  };
-  return self;
-}
+/**
+ * Desde la cirugía de duplicación 2026-08-21, el chain vive en
+ * test-helpers/fake-supabase.ts; aquí solo queda la lista de métodos
+ * pass-through de la copia local. (El `maybeSingle` compartido resuelve la
+ * respuesta directamente en vez de devolver la chain thenable — mismo valor
+ * observable al hacer `await`.)
+ */
+const makeChain = (response: TableResponse) => makeCannedChain(response, ["select", "eq", "in"]);
 
 function makeFakeSupabase(opts: {
   tables: Record<string, TableResponse>;

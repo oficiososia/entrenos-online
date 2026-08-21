@@ -41,6 +41,7 @@ import {
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
+import { shiftIso } from "./utils";
 import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
   countPlacementBreaches,
@@ -99,11 +100,6 @@ export type StrengthAssignResult =
     }
   | { ok: false; error: string };
 
-/** ISO date + n dias (UTC, sin dependencias — mismo helper que su hermana). */
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000).toISOString().slice(0, 10);
-}
 
 /**
  * Crea las `workout_assignments` de FUERZA de una periodizacion a partir de las
@@ -408,7 +404,7 @@ export async function assignStrengthSessions(
     }
     let sessionIdx = 0;
     for (const day of days) {
-      const scheduledDate = addDays(micro.week_start, day - 1);
+      const scheduledDate = shiftIso(micro.week_start, day - 1);
       const key = `${micro.id}|${scheduledDate}`;
       if (alreadyPlaced.has(key)) {
         skipped += 1;

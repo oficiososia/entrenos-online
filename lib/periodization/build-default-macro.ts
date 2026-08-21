@@ -23,6 +23,7 @@
 
 import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 
+import { daysBetween, parseDate, shiftIso } from "./utils";
 import { distanceToBand } from "./zone-emphasis";
 
 export type EventTier = "A" | "B" | "C";
@@ -44,20 +45,15 @@ export interface MacroMesoSpec {
   loading_pattern: string | null;
 }
 
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d!) + n * 86400000);
-  return dt.toISOString().slice(0, 10);
-}
-
-function utcMs(iso: string): number {
-  const [y, m, d] = iso.split("-").map(Number);
-  return Date.UTC(y!, m! - 1, d!);
-}
-
-/** Días entre dos ISO, ambos incluidos. */
+/**
+ * Días entre dos ISO, ambos incluidos. Delgado sobre los helpers canónicos de
+ * utils.ts (cirugía de duplicación 2026-08-21): este fichero llevaba su propio
+ * `addDays`/`utcMs` con `split("-")` que ante una fecha malformada producía
+ * NaN o un RangeError críptico; ahora `parseDate` valida y lanza con mensaje.
+ * Para toda fecha bien formada el resultado es idéntico al de siempre.
+ */
 function daysInclusive(startIso: string, endIso: string): number {
-  return Math.round((utcMs(endIso) - utcMs(startIso)) / 86400000) + 1;
+  return daysBetween(parseDate(startIso), parseDate(endIso));
 }
 
 /**
@@ -131,8 +127,8 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
     const loading_pattern = peakEndsInImpact ? null : chunk >= 2 ? `${chunk - 1}+1` : null;
     specs.push({
       phase_id,
-      start_date: addDays(input.startMonday, cursor * 7),
-      end_date: addDays(input.startMonday, (cursor + chunk) * 7 - 1),
+      start_date: shiftIso(input.startMonday, cursor * 7),
+      end_date: shiftIso(input.startMonday, (cursor + chunk) * 7 - 1),
       order_index: specs.length,
       loading_pattern,
     });
@@ -142,8 +138,8 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
   if (taper > 0) {
     specs.push({
       phase_id: PHASE_ID.taper,
-      start_date: addDays(input.startMonday, cursor * 7),
-      end_date: addDays(input.startMonday, (cursor + taper) * 7 - 1),
+      start_date: shiftIso(input.startMonday, cursor * 7),
+      end_date: shiftIso(input.startMonday, (cursor + taper) * 7 - 1),
       order_index: specs.length,
       loading_pattern: null,
     });
@@ -243,12 +239,12 @@ export function buildPostEventTail(
   planEndIso: string,
 ): AnchoredMacroBlock[] {
   if (anchorIso >= planEndIso) return [];
-  const tailStart = addDays(anchorIso, 1);
+  const tailStart = shiftIso(anchorIso, 1);
   const tailDays = daysInclusive(tailStart, planEndIso);
   const transitionEnd =
     tailDays <= MAX_TRANSITION_WEEKS * 7
       ? planEndIso
-      : addDays(tailStart, MAX_TRANSITION_WEEKS * 7 - 1);
+      : shiftIso(tailStart, MAX_TRANSITION_WEEKS * 7 - 1);
 
   const blocks: AnchoredMacroBlock[] = [
     {
@@ -261,7 +257,7 @@ export function buildPostEventTail(
   if (transitionEnd < planEndIso) {
     blocks.push({
       phase_code: "base",
-      start_date: addDays(transitionEnd, 1),
+      start_date: shiftIso(transitionEnd, 1),
       end_date: planEndIso,
       notes: "Vuelta a base tras la transición",
     });
@@ -302,7 +298,7 @@ export function buildAnchoredDefaultMacro(
 
   // Rejilla semanal alineada hacia atrás desde el ancla.
   const weeks = Math.max(1, Math.floor(daysInclusive(start_date, anchor) / 7));
-  const gridStart = addDays(anchor, -(weeks * 7 - 1));
+  const gridStart = shiftIso(anchor, -(weeks * 7 - 1));
 
   const specs = buildDefaultMacro({
     startMonday: gridStart,
