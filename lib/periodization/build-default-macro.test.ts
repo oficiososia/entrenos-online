@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 
-import { distributeMesocycles } from "@/lib/orchestrator/macro-pipeline";
 import {
   taperWeeksForEvent,
   type EventDistance,
@@ -108,6 +107,97 @@ describe("buildDefaultMacro", () => {
     const a = buildDefaultMacro({ startMonday: "2026-02-02", weeks: 16, distance: "70.3" });
     const b = buildDefaultMacro({ startMonday: "2026-02-02", weeks: 16, distance: "70.3" });
     expect(a).toEqual(b);
+  });
+});
+
+describe("buildDefaultMacro — ciclo de recuperación del atleta (troceado compatible)", () => {
+  it("con recoveryCycleWeeks null/ausente ⇒ IDÉNTICO al troceado de hoy, bit a bit", () => {
+    for (const [weeks, distance, tier] of [
+      [24, "ironman", "A"],
+      [16, "70.3", "A"],
+      [10, "sprint", "A"],
+      [12, "olympic", "C"],
+      [39, "ironman", "A"],
+    ] as const) {
+      const sinCampo = buildDefaultMacro({ startMonday: "2026-02-02", weeks, distance, tier });
+      const conNull = buildDefaultMacro({
+        startMonday: "2026-02-02", weeks, distance, tier, recoveryCycleWeeks: null,
+      });
+      expect(conNull, `${distance} ${weeks}s`).toEqual(sinCampo);
+    }
+  });
+
+  it("N=2 (ciclo 3): el troceado pasa a bloques de ~3 semanas, donde el ciclo cabe entero", () => {
+    // IM 17 semanas tier A → taper 2 → 15 de carga. Hoy: 4 mesos [4,4,4,3].
+    // Con descarga cada 2: 5 mesos de 3 — cada bloque es un ciclo 2+1 EXACTO.
+    const specs = buildDefaultMacro({
+      startMonday: "2026-02-02", weeks: 17, distance: "ironman", recoveryCycleWeeks: 2,
+    });
+    const carga = specs.filter((s) => s.phase_id !== 4);
+    expect(carga.map((s) => weeksOf(s))).toEqual([3, 3, 3, 3, 3]);
+    expect(specs.reduce((a, s) => a + weeksOf(s), 0)).toBe(17);
+  });
+
+  it("N=3 (ciclo 4): idéntico al troceado de hoy — el 4 de siempre YA es su ciclo", () => {
+    const conCiclo = buildDefaultMacro({
+      startMonday: "2026-02-02", weeks: 24, distance: "ironman", recoveryCycleWeeks: 3,
+    });
+    const sinCiclo = buildDefaultMacro({ startMonday: "2026-02-02", weeks: 24, distance: "ironman" });
+    expect(conCiclo.map((s) => weeksOf(s))).toEqual(sinCiclo.map((s) => weeksOf(s)));
+  });
+
+  it("N=5 (ciclo 6): bloques de 6 — un ciclo completo por bloque", () => {
+    // IM 26 semanas tier A → taper 2 → 24 de carga → 4 mesos de 6.
+    const specs = buildDefaultMacro({
+      startMonday: "2026-02-02", weeks: 26, distance: "ironman", recoveryCycleWeeks: 5,
+    });
+    const carga = specs.filter((s) => s.phase_id !== 4);
+    expect(carga.map((s) => weeksOf(s))).toEqual([6, 6, 6, 6]);
+  });
+
+  it("la etiqueta loading_pattern sigue siendo honesta Y dentro del vocabulario con ciclo", () => {
+    // N=2, 16 semanas tier C (sin taper) → [4,3,3,3,3]: el 4 es ciclo mixto
+    // (2+1 estirado) → "custom"; los 3 son ciclos 2+1 exactos → "2+1".
+    const specs = buildDefaultMacro({
+      startMonday: "2026-02-02", weeks: 16, distance: "sprint", tier: "C", recoveryCycleWeeks: 2,
+    });
+    expect(specs.map((s) => s.loading_pattern)).toEqual(["custom", "2+1", "2+1", "2+1", "2+1"]);
+    const VOCAB = ["4+1", "3+1", "2+1", "1+1", "custom"];
+    // Y en general: con ciclo, ninguna etiqueta se sale del dominio del CHECK
+    // de template_blocks (guardar-como-plantilla copia esta columna tal cual).
+    for (const ciclo of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      for (const weeks of [10, 17, 24, 39]) {
+        const s2 = buildDefaultMacro({
+          startMonday: "2026-02-02", weeks, distance: "ironman", recoveryCycleWeeks: ciclo,
+        });
+        for (const s of s2) {
+          if (s.loading_pattern != null) {
+            expect(VOCAB, `ciclo=${ciclo} ${weeks}s`).toContain(s.loading_pattern);
+          }
+        }
+      }
+    }
+  });
+
+  it("buildAnchoredDefaultMacro propaga el ciclo (y con null es el de siempre)", () => {
+    const base = {
+      start_date: PLAN_START,
+      end_date: PLAN_END,
+      event_date: PLAN_END,
+      distance: "ironman",
+      tier: "A" as const,
+    };
+    expect(buildAnchoredDefaultMacro({ ...base, recovery_cycle_weeks: null })).toEqual(
+      buildAnchoredDefaultMacro(base),
+    );
+    const conCiclo = buildAnchoredDefaultMacro({ ...base, recovery_cycle_weeks: 2 });
+    // Troceado distinto (bloques ~3 en vez de ~4-8) pero mismas invariantes.
+    expect(conCiclo.mesocycles.map((m) => weeksOf(m))).not.toEqual(
+      buildAnchoredDefaultMacro(base).mesocycles.map((m) => weeksOf(m)),
+    );
+    assertContiguous(conCiclo.mesocycles, PLAN_START, PLAN_END);
+    expect(conCiclo.mesocycles.filter((m) => m.phase_code === "pico")).toHaveLength(1);
+    expect(conCiclo.mesocycles[conCiclo.mesocycles.length - 1]!.phase_code).toBe("descarga");
   });
 });
 
@@ -333,24 +423,18 @@ describe("buildAnchoredDefaultMacro — tier, distancia y bordes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// CONVERGENCIA — los dos caminos de alta dan el MISMO taper
+// FUENTE ÚNICA del taper — el formulario materializa lo que dicta
+// `taperWeeksForEvent` (lib/planning/event-windows)
 //
-// Regresión de la auditoría: el mismo atleta con el mismo evento recibía un
-// taper distinto según por dónde entrase.
-//   - formulario de nueva periodización → buildAnchoredDefaultMacro/taperWeeksFor
-//     → Ironman A en 39 semanas = 3 semanas de descarga
-//   - wizard «Plan IA — fases»          → distributeMesocycles, que hacía
-//     ceil(taper_days / 7) → 2 semanas (y dejaba TAPER_INTENSITY[3] muerto)
-// Ahora los dos preguntan a `taperWeeksForEvent` (lib/planning/event-windows).
+// Historia: este bloque nació como test de CONVERGENCIA entre los dos caminos
+// de alta (formulario vs wizard «Plan IA — fases», cuyo `distributeMesocycles`
+// hacía ceil(taper_days/7) → 2 semanas donde el formulario daba 3). El wizard
+// y su motor (lib/orchestrator/macro-pipeline.ts) se retiraron en la
+// demolición D4 (2026-08-21); queda la mitad viva: verificar que el macro
+// anclado convierte la dosis de la fuente única en un mesociclo real.
 // ---------------------------------------------------------------------------
 
-describe("CONVERGENCIA del taper — formulario vs wizard «Plan IA — fases»", () => {
-  function makePhaseMap(): Map<string, number> {
-    return new Map([
-      ["base", 1], ["build", 2], ["peak", 3], ["race", 4], ["transition", 5],
-    ]);
-  }
-
+describe("FUENTE ÚNICA del taper — el formulario materializa taperWeeksForEvent", () => {
   /** Semanas de descarga que genera el FORMULARIO de nueva periodización. */
   function taperFormulario(
     startIso: string,
@@ -369,74 +453,19 @@ describe("CONVERGENCIA del taper — formulario vs wizard «Plan IA — fases»"
     return taper ? weeksOf(taper) : 0;
   }
 
-  /**
-   * Semanas de descarga que genera el WIZARD «Plan IA — fases».
-   *
-   * Se cuentan los `taper_week_overrides` y no `duration_weeks` porque el
-   * wizard tiene dos ramas: con ≥2 semanas inyecta un mesociclo de taper
-   * propio, y con 1 semana re-etiqueta el bloque "race" final (cuya duración
-   * la marcan los RATIOS de la metodología, no el taper). Los overrides son la
-   * DOSIS real de afinamiento en las dos ramas.
-   */
-  function taperWizard(
-    startIso: string,
-    eventIso: string,
-    weeks: number,
-    distance: EventDistance,
-    priority: "A" | "B" | "C",
-  ): number {
-    const plans = distributeMesocycles(
-      weeks,
-      startIso,
-      priority === "A",
-      makePhaseMap(),
-      [{ event_date: eventIso, priority, distance }],
-      30,
-    );
-    return plans.reduce(
-      (n, p) => n + Object.keys(p.taper_week_overrides ?? {}).length,
-      0,
-    );
-  }
-
-  it("Ironman A, ventana 39 semanas: AMBOS caminos dan 3 semanas (antes 3 vs 2)", () => {
+  it("Ironman A, ventana 39 semanas: 3 semanas de descarga (ventana ≥28s)", () => {
     const start = "2026-09-01";
     const event = "2027-05-30"; // 39 semanas exactas
     expect(taperFormulario(start, event, "ironman", "A")).toBe(3);
-    expect(taperWizard(start, event, 39, "ironman", "A")).toBe(3);
   });
 
-  it("Ironman A, ventana 24 semanas (<28): AMBOS dan 2 semanas", () => {
+  it("Ironman A, ventana 24 semanas (<28): 2 semanas", () => {
     const start = "2026-01-05";
     const event = "2026-06-21"; // 24 semanas
     expect(taperFormulario(start, event, "ironman", "A")).toBe(2);
-    expect(taperWizard(start, event, 24, "ironman", "A")).toBe(2);
   });
 
-  it("el wizard alcanza la rampa de 3 semanas (TAPER_INTENSITY[3] ya no es código muerto)", () => {
-    const plans = distributeMesocycles(
-      39,
-      "2026-09-01",
-      true,
-      makePhaseMap(),
-      [{ event_date: "2027-05-30", priority: "A" as const, distance: "ironman" as const }],
-      30,
-    );
-    const taper = plans.find((p) => p.phase_label === "taper")!;
-    expect(taper.duration_weeks).toBe(3);
-    // Rampa descendente de 3 escalones, todos en la banda 0.40-0.60 (Bosquet).
-    const mult = Object.values(taper.taper_week_overrides ?? {});
-    expect(mult).toHaveLength(3);
-    for (let i = 1; i < mult.length; i++) {
-      expect(mult[i]!).toBeLessThan(mult[i - 1]!);
-    }
-    for (const m of mult) {
-      expect(m).toBeGreaterThanOrEqual(0.4);
-      expect(m).toBeLessThanOrEqual(0.6);
-    }
-  });
-
-  it("coinciden en toda la matriz prioridad × distancia × ventana", () => {
+  it("materializa la dosis de la fuente única en toda la matriz distancia × ventana", () => {
     const distancias: EventDistance[] = [
       "ironman", "ultra", "marathon", "70.3", "half_marathon",
       "olympic", "sprint", "10k", "5k", "custom",
@@ -445,29 +474,22 @@ describe("CONVERGENCIA del taper — formulario vs wizard «Plan IA — fases»"
       const start = "2026-01-05";
       const event = addWeeks(start, weeks);
       for (const distance of distancias) {
-        // El formulario y `taperWeeksForEvent` son el mismo cálculo por
-        // construcción; lo que se verifica es que el WIZARD llega al mismo
-        // número que el formulario materializa como mesociclo.
+        // El formulario y `taperWeeksForEvent` comparten el cálculo; lo que se
+        // verifica es que la dosis acaba materializada como mesociclo real.
         const esperado = taperWeeksForEvent({ priority: "A", distance, plan_weeks: weeks });
         expect(
           taperFormulario(start, event, distance, "A"),
           `formulario ${distance} ${weeks}s`,
         ).toBe(esperado);
-        expect(
-          taperWizard(start, event, weeks, distance, "A"),
-          `wizard ${distance} ${weeks}s`,
-        ).toBe(esperado);
       }
     }
   });
 
-  it("tier B y C convergen igual (1 semana / train-through)", () => {
+  it("tier B y C: 1 semana / train-through, alineados con la fuente única", () => {
     const start = "2026-01-05";
     const event = addWeeks(start, 32);
     expect(taperFormulario(start, event, "ironman", "B")).toBe(1);
     expect(taperFormulario(start, event, "ironman", "C")).toBe(0);
-    // El wizard solo abre meso de taper propio con ≥2 semanas; B (1 sem) y C
-    // (0) no lo hacen, por eso se comprueba contra la fuente única.
     expect(taperWeeksForEvent({ priority: "B", distance: "ironman", plan_weeks: 32 })).toBe(1);
     expect(taperWeeksForEvent({ priority: "C", distance: "ironman", plan_weeks: 32 })).toBe(0);
   });

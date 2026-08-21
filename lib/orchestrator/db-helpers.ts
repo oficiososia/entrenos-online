@@ -1,6 +1,17 @@
 /**
- * db-helpers.ts — Typed wrappers over supabase.rpc() for the three
- * orchestrator stored procedures (Task F, D4.3).
+ * db-helpers.ts — Typed wrappers over supabase.rpc() for the orchestrate_*
+ * stored procedures (Task F, D4.3).
+ *
+ * DEMOLICIÓN D4 (2026-08-21): el wizard «Plan IA — fases» y sus pipelines se
+ * retiraron. De este fichero cayó `callMacroCommit` (deprecated; su último
+ * llamante era `scripts/eval/check-ids.ts`, retirado con la batería vieja).
+ * Sobreviven:
+ *   - `callMesoCommit` + `OrchestrateError` — camino VIVO del mesociclo
+ *     compuesto (`lib/periodization/materialize-composed-mesocycle.ts`).
+ *   - `callMacroMaterialize` y `callMicroCommit` — su único llamante es
+ *     `scripts/eval/integration.ts` (arnés de integración, fuera del alcance
+ *     de la demolición). Si ese arnés se retira o se re-apunta, estos dos
+ *     wrappers pierden su último llamante.
  *
  * Error mapping:
  *   P0001 → OrchestrateError(403, "Forbidden")
@@ -77,28 +88,6 @@ function mapRpcError(error: { code?: string; message?: string }): OrchestrateErr
 // Parameter types
 // ---------------------------------------------------------------------------
 
-export interface MacroMesocycleInput {
-  phase_id: number
-  start_date: string // YYYY-MM-DD
-  end_date: string // YYYY-MM-DD
-  order_index: number
-  loading_pattern?: string | null
-}
-
-export interface MacroCommitParams {
-  p_coach_id: string
-  p_athlete_id: string
-  p_name: string
-  p_start_date: string // YYYY-MM-DD
-  p_end_date: string // YYYY-MM-DD
-  p_mesocycles: MacroMesocycleInput[]
-}
-
-export interface MacroCommitResult {
-  periodization_id: string
-  mesocycle_ids: string[]
-}
-
 export interface MesoMicrocycleInput {
   week_start: string // YYYY-MM-DD
   microcycle_type: string // CARGA | IMPACTO | REC
@@ -158,34 +147,6 @@ export async function callMacroMaterialize(
 
   const result = data as { mesocycle_ids: string[] }
   return {
-    mesocycle_ids: result.mesocycle_ids ?? [],
-  }
-}
-
-// ---------------------------------------------------------------------------
-// callMacroCommit (deprecated — kept for eval scripts; not used by pipeline)
-// ---------------------------------------------------------------------------
-
-export async function callMacroCommit(
-  supabase: SupabaseClient,
-  params: MacroCommitParams,
-): Promise<MacroCommitResult> {
-  const { data, error } = await supabase.rpc("orchestrate_macro_commit", {
-    p_coach_id: params.p_coach_id,
-    p_athlete_id: params.p_athlete_id,
-    p_name: params.p_name,
-    p_start_date: params.p_start_date,
-    p_end_date: params.p_end_date,
-    // Pass as native array so supabase-js serializes it as jsonb, not as a text string.
-    // JSON.stringify() would produce a text "'[...]'" which PG cannot array-iterate.
-    p_mesocycles: params.p_mesocycles,
-  })
-
-  if (error) throw mapRpcError(error)
-
-  const result = data as { periodization_id: string; mesocycle_ids: string[] }
-  return {
-    periodization_id: result.periodization_id,
     mesocycle_ids: result.mesocycle_ids ?? [],
   }
 }
