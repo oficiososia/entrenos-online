@@ -86,6 +86,7 @@ function propuesta(overrides: Partial<CrecimientoPropuesto> = {}): CrecimientoPr
       },
     ],
     fuera: [],
+    avisos: [],
     peldanosActuales: 9,
     plazasLibres: 1,
     procedenciaDelTope: "la espina de una celda son 10 peldaños",

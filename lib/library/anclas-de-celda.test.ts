@@ -31,13 +31,17 @@ import {
   anclasDeCelda,
   anclasParaElPrompt,
   anclasVacias,
+  frasesDelReparto,
   leerForma,
+  repartoDeSeries,
+  seriesPedidasPorCasilla,
   notacionDeTiempo,
   salidaSuyaDePieza,
   veredictoDeFamilia,
   type AnclasDeCelda,
   type FormaLeida,
   type PeldanoSuyo,
+  MIN_PELDANOS_PARA_REPARTO,
 } from "@/lib/library/anclas-de-celda";
 
 /* -------------------------------------------------------------------------- */
@@ -369,5 +373,98 @@ describe("anclasParaElPrompt — hechos contados, no órdenes inventadas", () =>
   it("no se cuela un `undefined` ni un `NaN` en lo que ve el modelo", () => {
     const texto = anclasParaElPrompt(anclasN10(), "Z6");
     expect(texto).not.toMatch(/undefined|NaN|\[object Object\]/);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL REPARTO DE SERIES ENGANCHADAS                                            */
+/*                                                                             */
+/* Orden suya, 2026-08-21: «las que mete el en esa misma rejilla… y es un      */
+/* REPARTO, no una media: si copias 1,6 a todas las celdas no sale ninguna de  */
+/* tres, y el las escribe el 14% de las veces».                                */
+/* -------------------------------------------------------------------------- */
+
+describe("repartoDeSeries — el reparto sale de sus peldaños, nunca de un numero inventado", () => {
+  const formasN10 = () => anclasN10().formas;
+
+  it("cuenta el reparto de ESTA celda cuando tiene peldanos de sobra", () => {
+    const r = repartoDeSeries(formasN10());
+    expect(r.de).toBe("celda");
+    expect(r.muestras).toBe(10);
+    // Sus diez: siete de una sola serie enganchada y tres de tres.
+    expect(r.fracciones.get(1)).toBeCloseTo(0.7, 5);
+    expect(r.fracciones.get(3)).toBeCloseTo(0.3, 5);
+    expect(r.procedencia).toContain("esta celda");
+  });
+
+  it("SIN peldanos suficientes NO se inventa: tira de la zona y lo DICE", () => {
+    const pocos = formasN10().slice(0, MIN_PELDANOS_PARA_REPARTO - 1);
+    const r = repartoDeSeries(pocos, formasN10());
+    expect(r.de).toBe("zona");
+    expect(r.muestras).toBe(10);
+    expect(r.procedencia).toContain("ZONA");
+    // Y dice cuantos tenia la celda, para que se pueda contradecir.
+    expect(r.procedencia).toContain(String(MIN_PELDANOS_PARA_REPARTO - 1));
+  });
+
+  it("sin celda y sin zona no hay reparto, y eso tambien se dice", () => {
+    const r = repartoDeSeries([], []);
+    expect(r.de).toBe("ninguno");
+    expect(r.fracciones.size).toBe(0);
+    expect(r.procedencia).toContain("no hay peldaños suficientes");
+  });
+
+  it("el de la zona NO se promedia con el de la celda: manda uno u otro", () => {
+    // Una celda con 5 peldanos de UNA sola serie, y una zona toda de tres.
+    const unaSerie = formasN10().filter((f) => f.bloques === 1).slice(0, 5);
+    const zonaDeTres = formasN10().filter((f) => f.bloques === 3);
+    const r = repartoDeSeries(unaSerie, [...zonaDeTres, ...zonaDeTres]);
+    expect(r.de).toBe("celda");
+    // Si se hubieran mezclado, aqui habria algo de 3.
+    expect(r.fracciones.get(1)).toBe(1);
+    expect(r.fracciones.get(3)).toBeUndefined();
+  });
+});
+
+describe("seriesPedidasPorCasilla — el reparto se GARANTIZA, no se sugiere", () => {
+  it("reparte las 9 casillas con su proporcion, y la cola de tres NO se pierde", () => {
+    const r = repartoDeSeries(anclasN10().formas);
+    const pedidas = seriesPedidasPorCasilla(r, 9);
+    // 70% de 9 = 6,3 → 6; 30% de 9 = 2,7 → 3. Suman 9.
+    expect(pedidas.get(1)).toBe(6);
+    expect(pedidas.get(3)).toBe(3);
+    expect([...pedidas.values()].reduce((a, b) => a + b, 0)).toBe(9);
+  });
+
+  it("LA MEDIA BORRARIA LA COLA — que es justo lo que el prohibio", () => {
+    const formas = anclasN10().formas;
+    const media = formas.reduce((a, f) => a + f.bloques, 0) / formas.length;
+    // Su media es 1,6: redondeada daria 2 series a TODAS las casillas...
+    expect(Math.round(media)).toBe(2);
+    // ...y ninguna de tres. El reparto SI las conserva.
+    const pedidas = seriesPedidasPorCasilla(repartoDeSeries(formas), 9);
+    expect(pedidas.get(3)).toBeGreaterThan(0);
+    expect(pedidas.get(2) ?? 0).toBe(0);
+  });
+
+  it("siempre reparte EXACTAMENTE las casillas que hay, sin perder ni inventar", () => {
+    const r = repartoDeSeries(anclasN10().formas);
+    for (const n of [1, 2, 3, 5, 7, 9, 10]) {
+      const suma = [...seriesPedidasPorCasilla(r, n).values()].reduce((a, b) => a + b, 0);
+      expect(suma).toBe(n);
+    }
+  });
+
+  it("sin reparto no se pide nada, en vez de pedir uno por defecto", () => {
+    expect(seriesPedidasPorCasilla(repartoDeSeries([], []), 9).size).toBe(0);
+    expect(frasesDelReparto(repartoDeSeries([], []), 9)).toBe("");
+  });
+
+  it("la frase para el modelo dice la CUENTA y de donde sale", () => {
+    const texto = frasesDelReparto(repartoDeSeries(anclasN10().formas), 9);
+    expect(texto).toContain("De las 9 casillas");
+    expect(texto).toContain("series enganchadas");
+    expect(texto).toContain("esta celda");
+    expect(texto).not.toMatch(/undefined|NaN/);
   });
 });

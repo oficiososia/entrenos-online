@@ -44,13 +44,24 @@ import { z } from "zod";
 
 import {
   casillasQueRepitenLasSuyas,
+  firmaDeForma,
   generateCellMatrixLibre,
   marcarCasillasRepetidas,
   verificarCasillaLibre,
   type CasillaLibreRequest,
   type CasillaLibreResult,
 } from "@/lib/ai/cell-matrix-generator";
-import { anclasDeCelda } from "@/lib/library/anclas-de-celda";
+import {
+  MIN_PELDANOS_PARA_REPARTO,
+  anclasDeCelda,
+  repartoDeSeries,
+} from "@/lib/library/anclas-de-celda";
+import { leerPeldanosDeLaZona } from "@/lib/library/peldanos-de-la-zona";
+import {
+  VETOS_SIN_APLICAR,
+  vetarForma,
+  vetosDeLaCelda,
+} from "@/lib/library/vetos-de-forma";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -196,6 +207,15 @@ export interface CrecimientoPropuesto {
   procedenciaDelTope: string;
   /** Lo que el motor no supo escribir: se dice, no se calla. */
   faltantes: number;
+  /**
+   * Lo que hay que decir de CÓMO se ha pedido esta tanda: de dónde sale el
+   * reparto de series enganchadas cuando no sale de esta celda, y si los vetos
+   * no se han podido leer. Vacío = todo salió de aquí y sin incidencias.
+   *
+   * Va separado de `fuera` a propósito: aquello dice qué casillas no entran,
+   * esto dice con qué se ha pedido lo que sí entra.
+   */
+  avisos: string[];
   /** Una o dos frases del motor sobre el criterio de recupero. */
   rationale: string;
 }
@@ -275,6 +295,13 @@ interface Contexto {
    * modo fila, que no estrena dosis.
    */
   avisosDeLaDosis: string[];
+  /**
+   * EL RITMO DE LA ZONA (s/100 m), tal como lo devuelve `proponerMatrizCelda`.
+   * Sin el, el piso de descanso deja las SALIDAS sin comprobar. Ya no se pasa
+   * `null`: los dos caminos de la rejilla lo sacan del mismo sitio
+   * (`lib/library/ritmo-de-celda.ts`).
+   */
+  ritmoZona: number | null;
 }
 
 /**
@@ -335,6 +362,7 @@ async function resolverCrecimiento(
         fuera,
         titulo: `Progresar la fila ${peticion.fila} a lo largo del eje de volumen`,
         avisosDeLaDosis: [],
+        ritmoZona: primera.data.ritmoZona?.valor ?? null,
       },
     };
   }
@@ -424,6 +452,7 @@ async function resolverCrecimiento(
       fuera,
       titulo,
       avisosDeLaDosis,
+      ritmoZona: segunda.data.ritmoZona?.valor ?? null,
     },
   };
 }
@@ -575,7 +604,7 @@ export async function proponerCrecimiento(
 
   const ctx = await resolverCrecimiento(workout_id, peticion);
   if (!ctx.ok) return ctx;
-  const { coordenada, matriz, fuera, peldanosActuales, titulo } = ctx.data;
+  const { coordenada, matriz, fuera, peldanosActuales, titulo, ritmoZona } = ctx.data;
 
   // LA ELECCIÓN SE INTERSECA, no se cree. Lo que la rejilla propone lo decide
   // la base; `solo` únicamente puede QUITAR de esa lista.
@@ -599,6 +628,7 @@ export async function proponerCrecimiento(
         plazasLibres: libres,
         procedenciaDelTope: PROCEDENCIA_TOPE_ESPINA,
         faltantes: 0,
+        avisos: [],
         rationale: "",
       },
     };
@@ -630,7 +660,42 @@ export async function proponerCrecimiento(
     matriz.peldanosUbicados.map((p) => ({ texto: p.texto })),
     coordenada.disciplina,
     coordenada.zona,
+    ritmoZona,
   );
+
+  // ── CUÁNTAS SERIES ENGANCHADAS LLEVA CADA CASILLA ─────────────────────────
+  // Su reparto, no una media. Si esta celda no tiene peldaños suficientes para
+  // medirlo (`MIN_PELDANOS_PARA_REPARTO`), se usa el de la ZONA y se dice — la
+  // orden fue *«dilo y usa el de la zona; no te inventes un número»*. La zona
+  // solo se lee cuando hace falta: en una celda con sus diez peldaños esta
+  // consulta no llega a salir.
+  const avisosDelReparto: string[] = [];
+  let deLaZona: Awaited<ReturnType<typeof leerPeldanosDeLaZona>> | null = null;
+  if (anclas.formas.length < MIN_PELDANOS_PARA_REPARTO) {
+    deLaZona = await leerPeldanosDeLaZona(
+      supabase,
+      coordenada.disciplina,
+      coordenada.zona,
+      coordenada.blockId,
+    );
+    // «La consulta falló» NO se sirve como «no hay peldaños en la zona».
+    if (deLaZona.error) avisosDelReparto.push(deLaZona.error);
+  }
+  const anclasDeLaZona =
+    deLaZona && deLaZona.peldanos.length > 0
+      ? anclasDeCelda(deLaZona.peldanos, coordenada.disciplina, coordenada.zona, ritmoZona)
+      : null;
+  const reparto = repartoDeSeries(anclas.formas, anclasDeLaZona?.formas ?? []);
+  if (reparto.de !== "celda") avisosDelReparto.push(reparto.procedencia);
+
+  // ── LAS FORMAS QUE ÉL RECHAZÓ ─────────────────────────────────────────────
+  // El veto es de la FORMA en toda la coordenada y sobrevive a cerrar la
+  // pantalla (decisión suya). Si la migración no está aplicada todavía, se dice:
+  // callarlo sería enseñar «no has rechazado nada» cuando la verdad es que no se
+  // ha podido preguntar.
+  const vetos = await vetosDeLaCelda(supabase, coordenada.blockId);
+  if (vetos.error) avisosDelReparto.push(vetos.error);
+  else if (vetos.sinTabla) avisosDelReparto.push(VETOS_SIN_APLICAR);
 
   try {
     // UNA SOLA LLAMADA para toda la tanda, uniformes y compuestas juntas. Antes
@@ -646,13 +711,14 @@ export async function proponerCrecimiento(
         anclas,
         cells: casillas.map((c) => peticionLibre(c)),
         maxPiece: matriz.parametros.maxPiece.valor,
-        // EL RITMO NO LLEGA HASTA AQUÍ, y se dice en vez de fingirlo. Quien lo
-        // deriva es `ritmoDeZonaParaCelda`, privada de `cell-matrix-actions.ts`,
-        // y `proponerMatrizCelda` no lo devuelve. Sin él, el piso de descanso
-        // deja las SALIDAS sin comprobar — y `comprobarPiso` lo dice en un aviso,
-        // que no es lo mismo que aprobarlas. Copiar aquí la derivación sería la
-        // segunda definición de una regla, que es la avería más cara de esta casa.
-        ritmoZonaSegPor100: null,
+        reparto,
+        vetadas: vetos.vetos,
+        // EL RITMO YA LLEGA. Lo devuelve `proponerMatrizCelda` desde que
+        // `ritmoDeZonaParaCelda` se mudó a `lib/library/ritmo-de-celda.ts`: los
+        // dos caminos de la rejilla —el que ve y el que escribe— lo sacan del
+        // mismo sitio. Antes iba en `null` y las salidas `c/…` viajaban con el
+        // piso de descanso SIN comprobar.
+        ritmoZonaSegPor100: ritmoZona,
       },
       { usageUserId: user.id, usageMetadata: { origen: "crecer_rejilla", block: coordenada.blockId } },
     );
@@ -692,6 +758,7 @@ export async function proponerCrecimiento(
       plazasLibres: libres,
       procedenciaDelTope: PROCEDENCIA_TOPE_ESPINA,
       faltantes,
+      avisos: avisosDelReparto,
       rationale: rationales.join(" "),
     },
   };
@@ -713,7 +780,7 @@ export async function escribirCrecimiento(
 
   const ctx = await resolverCrecimiento(workout_id, peticion as Peticion);
   if (!ctx.ok) return ctx;
-  const { coordenada, matriz, casillas, peldanosActuales } = ctx.data;
+  const { coordenada, matriz, casillas, peldanosActuales, ritmoZona } = ctx.data;
 
   const libres = plazasLibres(peldanosActuales);
   if (recibidas.length > libres) {
@@ -743,6 +810,7 @@ export async function escribirCrecimiento(
     matriz.peldanosUbicados.map((p) => ({ texto: p.texto })),
     coordenada.disciplina,
     coordenada.zona,
+    ritmoZona,
   );
   const aceptadas: Array<{ row: number; col: number; text: string; violaciones: string[] }> = [];
 
@@ -763,7 +831,7 @@ export async function escribirCrecimiento(
       discipline_code: coordenada.disciplina,
       zone_code: coordenada.zona,
       anclas,
-      ritmoZonaSegPor100: null,
+      ritmoZonaSegPor100: ritmoZona,
     });
     if (violaciones.length > 0) {
       rechazadas.push({ fila: r.fila, col: r.col, texto: r.texto, violaciones });
@@ -827,5 +895,80 @@ export async function escribirCrecimiento(
   return {
     ok: true,
     data: { escritas: salida.escritos.length, peldanos: salida.escritos, rechazadas },
+  };
+}
+
+/* ========================================================================== */
+/* 4. RECHAZAR UNA FORMA — para que no vuelva a proponerse en esta celda      */
+/* ========================================================================== */
+
+const rechazarSchema = z.object({
+  workout_id: z.number().int().positive(),
+  /** El texto que tiene delante. De aquí sale la firma; no se recibe la firma. */
+  texto: z.string().trim().min(1).max(400),
+});
+
+export type RechazarFormaInput = z.input<typeof rechazarSchema>;
+
+export interface FormaRechazada {
+  /** La firma con la que queda vetada. Se devuelve para poder deshacerlo. */
+  firma: string;
+  /** En su idioma: qué acaba de pasar y hasta dónde llega. */
+  alcance: string;
+}
+
+/**
+ * RECHAZAR UNA FORMA. Decisión suya, 2026-08-21: el veto es de esa FORMA **en
+ * toda la celda**, no de la casilla concreta — *«si rechaza `24x25`, no se la
+ * vuelves a proponer en ninguna columna de esa coordenada»* — y **sobrevive a
+ * cerrar la pantalla**.
+ *
+ * ── QUÉ ESCRIBE Y QUÉ NO ───────────────────────────────────────────────────
+ * Escribe UNA fila en `rejected_cell_shapes`. **No toca el catálogo**: ni
+ * `workouts`, ni `workout_blocks`, ni ningún peldaño suyo. Rechazar una
+ * propuesta no borra nada, porque la propuesta todavía no estaba escrita.
+ * Se deshace quitando esa fila (`quitarVeto`).
+ *
+ * La FIRMA se deriva aquí del texto, no se recibe: si el cliente pudiera mandar
+ * la clave, podría vetar una forma que no está mirando.
+ */
+export async function rechazarForma(
+  input: RechazarFormaInput,
+): Promise<ActionResult<FormaRechazada>> {
+  const user = await requireUser();
+  const parsed = rechazarSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { workout_id, texto } = parsed.data;
+
+  // La coordenada se resuelve contra la base, como en todo este fichero: una
+  // pantalla no dice en qué celda está.
+  const vista = await proponerMatrizCelda({ workout_id });
+  if (!vista.ok) return { ok: false, error: vista.error };
+  const { coordenada } = vista.data;
+
+  const firma = firmaDeForma(texto, coordenada.disciplina, coordenada.zona);
+  if (firma === null) {
+    return {
+      ok: false,
+      error:
+        "No se puede rechazar esa forma porque no se lee como un entreno: sin poder medirla, el veto no " +
+        "sabría a qué se aplica.",
+    };
+  }
+
+  const supabase = await createClient();
+  const salida = await vetarForma(supabase, coordenada.blockId, firma, texto, user.id);
+  if (!salida.ok) return { ok: false, error: salida.error };
+
+  return {
+    ok: true,
+    data: {
+      firma,
+      alcance:
+        `Esa forma no vuelve a proponerse en ninguna columna de esta celda. ` +
+        `No se ha borrado nada: la casilla no estaba escrita.`,
+    },
   };
 }

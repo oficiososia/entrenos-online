@@ -49,6 +49,7 @@ import {
   escribirCrecimiento,
   planDeCrecimiento,
   proponerCrecimiento,
+  rechazarForma,
   type CrecimientoPropuesto,
   type PlanDeCrecimiento,
 } from "@/app/(app)/library/cell-matrix-write-actions";
@@ -118,6 +119,8 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
   /** Las casillas marcadas para escribir. Se llena cuando llega la propuesta. */
   const [marcadas, setMarcadas] = React.useState<Set<string>>(new Set());
   const [escribiendo, setEscribiendo] = React.useState(false);
+  /** El texto que se esta rechazando ahora mismo. `null` = ninguno. */
+  const [rechazando, setRechazando] = React.useState<string | null>(null);
   /**
    * LAS DOSIS QUE HA ESCRITO ÉL, ya en números. `null` = no ha escrito ninguna
    * y manda el sentido con el que se abrió el cartel.
@@ -199,6 +202,42 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
     } catch (err: unknown) {
       console.error("[CrecerRejillaDialog] fallo generando:", err);
       setPropuesta({ fase: "fallo", mensaje: "El generador no ha respondido. Inténtalo otra vez." });
+    }
+  }
+
+  /**
+   * RECHAZAR UNA FORMA. Se quita de la lista al instante para que no se pueda
+   * escribir por error, y el aviso dice hasta donde llega el veto: toda la
+   * celda, no esta casilla.
+   */
+  async function rechazar(texto: string) {
+    setRechazando(texto);
+    try {
+      const res = await rechazarForma({ workout_id: workoutId, texto });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      if (propuesta.fase === "listo") {
+        const quedan = propuesta.propuesta.casillas.filter((c) => c.texto !== texto);
+        setPropuesta({
+          fase: "listo",
+          propuesta: { ...propuesta.propuesta, casillas: quedan },
+        });
+        setMarcadas((antes) => {
+          const ahora = new Set(antes);
+          for (const c of propuesta.propuesta.casillas) {
+            if (c.texto === texto) ahora.delete(clave(c));
+          }
+          return ahora;
+        });
+      }
+      toast.success(res.data.alcance);
+    } catch (err: unknown) {
+      console.error("[CrecerRejillaDialog] fallo rechazando la forma:", err);
+      toast.error("No se ha podido guardar el rechazo.");
+    } finally {
+      setRechazando(null);
     }
   }
 
@@ -305,6 +344,8 @@ export function CrecerRejillaDialog({ workoutId, peticion, onCerrar, onEscrito }
         {propuesta.fase === "listo" && plan.fase === "listo" ? (
           <LaPropuesta
             propuesta={propuesta.propuesta}
+            rechazando={rechazando}
+            onRechazar={(texto) => void rechazar(texto)}
             marcadas={marcadas}
             onMarcar={(k, v) =>
               setMarcadas((antes) => {
@@ -556,10 +597,16 @@ function LaPropuesta({
   propuesta,
   marcadas,
   onMarcar,
+  onRechazar,
+  rechazando,
 }: {
   propuesta: CrecimientoPropuesto;
   marcadas: Set<string>;
   onMarcar: (clave: string, valor: boolean) => void;
+  /** Ha pulsado «no me la propongas más» en una casilla. */
+  onRechazar: (texto: string) => void;
+  /** La casilla que se está rechazando ahora mismo, para no pulsar dos veces. */
+  rechazando: string | null;
 }) {
   const u = propuesta.unidad;
   const buenas = propuesta.casillas.filter((c) => c.violaciones.length === 0);
@@ -567,6 +614,19 @@ function LaPropuesta({
 
   return (
     <div className="space-y-3 text-sm">
+      {/* CON QUÉ SE HA PEDIDO ESTA TANDA. Hoy: de dónde sale el reparto de
+          series enganchadas cuando no sale de esta celda, y si los vetos no se
+          han podido leer. Va ARRIBA porque cambia cómo se lee lo de abajo. */}
+      {propuesta.avisos.length > 0 ? (
+        <ul className="space-y-1 rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+          {propuesta.avisos.map((a) => (
+            <li key={a} className="text-xs leading-snug text-muted-foreground">
+              {a}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <ul className="space-y-1.5">
         {buenas.map((c) => {
           const k = clave(c);
@@ -595,6 +655,19 @@ function LaPropuesta({
                     {a}
                   </span>
                 ))}
+                {/* RECHAZAR LA FORMA. Desmarcar la casilla la deja fuera de ESTA
+                    tanda y se olvida al cerrar; esto la veta en toda la celda y
+                    se queda. Son dos cosas distintas y por eso son dos mandos
+                    distintos. El botón dice lo que hace y hasta dónde llega. */}
+                <button
+                  type="button"
+                  onClick={() => onRechazar(c.texto)}
+                  disabled={rechazando !== null}
+                  title="No vuelve a proponerse en ninguna columna de esta celda. No borra nada: esta casilla todavía no está escrita."
+                  className="mt-0.5 cursor-pointer rounded-sm text-xs leading-snug text-muted-foreground underline underline-offset-2 hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {rechazando === c.texto ? "Rechazando…" : "Esta forma no me la propongas más"}
+                </button>
               </span>
             </li>
           );

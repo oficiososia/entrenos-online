@@ -32,12 +32,15 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import type { Database } from "@/lib/database.types";
 import {
   anclasParaElPrompt,
+  frasesDelReparto,
   leerForma,
   veredictoDeFamilia,
   type AnclasDeCelda,
   type FormaLeida,
+  type RepartoDeSeries,
   type VeredictoDeFamilia,
 } from "@/lib/library/anclas-de-celda";
+import type { VetoDeForma } from "@/lib/library/vetos-de-forma";
 import {
   CONTINUITY_MATCH_RATIO,
   sameContinuity,
@@ -1036,13 +1039,36 @@ export interface ParametrosLibres {
   /** Tramo continuo más largo de la celda, si se conoce. */
   maxPiece?: number | null;
   /**
-   * CUÁNTOS BLOQUES QUIERE ÉL EN ESTA CELDA. Decisión suya, por celda
-   * (2026-08-21: *«cuántos bloques lleva una casilla lo elige él»*). `null` o
-   * ausente = no lo ha fijado, y entonces el modelo compone guiado por la media
-   * CONTADA de sus peldaños, que viaja en las anclas. Nunca se inventa un
-   * número por defecto.
+   * CUÁNTAS SERIES ENGANCHADAS LLEVA CADA CASILLA — su reparto, no un número.
+   *
+   * Decisión suya, 2026-08-21: *«las que mete él en esa misma rejilla… Y es un
+   * reparto, no una media: si copias 1,6 a todas las celdas no sale ninguna de
+   * tres, y él las escribe el 14% de las veces.»*
+   *
+   * La primera versión de este mando era un entero (`bloquesPorCasilla`) y
+   * estaba sin poner; el generador salía con **2,33 series de media contra su
+   * 1,60** — pasándose de rico, no quedándose corto. Ahora se alimenta de sus
+   * propios peldaños igual que la tabla pieza→salida, y el reparto se REPARTE
+   * entre las casillas de la tanda (`frasesDelReparto`) en vez de enseñarse
+   * como una estadística.
+   *
+   * Ausente = no se pide ninguna cantidad en concreto, y se dice en el prompt.
+   * Nunca se inventa un número por defecto.
    */
-  bloquesPorCasilla?: number | null;
+  reparto?: RepartoDeSeries | null;
+  /**
+   * LAS FORMAS QUE ÉL YA HA RECHAZADO en esta coordenada.
+   *
+   * Decisión suya, 2026-08-21: *«el veto es de esa FORMA en toda la celda… si
+   * rechaza `24x25`, no se la vuelves a proponer en ninguna columna de esa
+   * coordenada. Es lo que evita que borre lo mismo dos veces.»*
+   *
+   * Van por DOS caminos y hacen falta los dos: se le dicen al modelo para que
+   * no las escriba, y se COMPRUEBAN después sobre lo que devuelva. Solo lo
+   * primero sería confiar; solo lo segundo, gastar tokens en casillas que ya se
+   * sabe que se van a tirar.
+   */
+  vetadas?: readonly VetoDeForma[];
   methodologyCode?: string;
 }
 
@@ -1067,9 +1093,16 @@ ${lineaDelPiso(p.discipline_code, p.zone_code, p.anclas.formas.map((f) => f.text
   if (typeof p.maxPiece === "number" && p.maxPiece > 0) {
     prompt += `- Tramo continuo más largo de esta celda: ${p.maxPiece} ${unidad}. Ni una pieza por encima.\n`;
   }
-  if (typeof p.bloquesPorCasilla === "number" && p.bloquesPorCasilla > 0) {
-    prompt +=
-      `- **Bloques por casilla: ${p.bloquesPorCasilla}.** Lo ha fijado él para esta celda; no es una sugerencia.\n`;
+  // EL REPARTO DE SERIES ENGANCHADAS. Va como CUENTA repartida entre las
+  // casillas de esta tanda, no como porcentaje: una tanda escribe la columna
+  // entera de una vez, así que el reparto se puede garantizar en vez de
+  // esperarlo. Enseñarle «el 14% llevan tres» a un modelo que escribe 9 casillas
+  // es pedirle que redondee, y redondear una cola del 14% la borra.
+  const reparto = p.reparto ? frasesDelReparto(p.reparto, p.cells.length) : "";
+  if (reparto.length > 0) {
+    prompt += `- **Series enganchadas.** ${reparto}\n`;
+  } else if (p.reparto && p.reparto.de === "ninguno") {
+    prompt += `- Series enganchadas: ${p.reparto.procedencia}.\n`;
   }
 
   if (anclas.length > 0) {
@@ -1085,6 +1118,19 @@ No hay ni un peldaño suyo que se pueda leer aquí, así que **no hay tabla de s
     prompt += `\n## Peldaños que él YA tiene en esta celda — ninguna casilla puede salir igual\n${p.anclas.formas
       .map((f) => `- \`${f.texto}\``)
       .join("\n")}\n`;
+  }
+
+  // LAS FORMAS RECHAZADAS. Se le enseña el TEXTO que él tenía delante, no la
+  // firma: la firma es una clave interna que no ha escrito nadie, y pedirle al
+  // modelo que evite `900|18x50|b1|r0` es pedirle que adivine.
+  const vetadas = p.vetadas ?? [];
+  if (vetadas.length > 0) {
+    prompt +=
+      `\n## Formas que él ha RECHAZADO en esta celda — no las vuelvas a proponer\n` +
+      `Las tiró a mano. No valen en ninguna columna de esta celda, ni con otro descanso ni con otro volumen ` +
+      `repartido igual.\n` +
+      vetadas.map((v) => `- ${v.texto ? `\`${v.texto}\`` : `forma \`${v.firma}\``}`).join("\n") +
+      `\n`;
   }
 
   prompt += `\n## Las casillas que hay que escribir\n${listado}\n\n## Tarea
@@ -1156,6 +1202,20 @@ export function verificarTandaLibre(
   )) {
     const destino = out.find((c) => c.row === rep.row && c.col === rep.col);
     destino?.violaciones.push(`repite un peldaño que ya tienes: «${rep.suyo}»`);
+  }
+  // Y LO QUE ÉL RECHAZÓ NO VUELVE. Se comprueba aquí y no solo en el prompt:
+  // decirle al modelo «no propongas esto» y no mirar si obedeció es la misma
+  // avería que tenía el piso de descanso — se pedía en el prompt y después no
+  // lo comprobaba nadie.
+  for (const c of out) {
+    const firma = firmaDeForma(c.text, params.discipline_code, params.zone_code);
+    if (firma === null) continue;
+    const veto = (params.vetadas ?? []).find((v) => v.firma === firma);
+    if (veto) {
+      c.violaciones.push(
+        `esta forma la rechazaste${veto.texto ? ` cuando salió como «${veto.texto}»` : ""}: no vuelve a proponerse en esta celda`,
+      );
+    }
   }
   return out;
 }

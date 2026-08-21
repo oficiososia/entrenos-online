@@ -393,6 +393,167 @@ export function anclasDeCelda(
   };
 }
 
+/* ========================================================================== */
+/* EL REPARTO DE SERIES ENGANCHADAS                                           */
+/* ========================================================================== */
+
+/**
+ * SU VOCABULARIO, QUE NO ES EL DEL CÓDIGO. Lo que él llama **serie enganchada**
+ * es lo que aquí se llama `bloques`: un grupo de trabajo separado del siguiente
+ * por una recuperación (`… R=200Z1 + …`). Y ojo con las otras dos, que están
+ * cruzadas: su **celda** es la CASILLA de la rejilla, y su **bloque** es la
+ * FAMILIA (`workout_blocks`). En pantalla se escriben sus palabras; en el
+ * código, las del código, y cada sitio dice a cuál se refiere.
+ */
+
+/**
+ * CUÁNTOS PELDAÑOS HACEN FALTA para medirle el reparto a una celda.
+ *
+ * Cinco, y el número tiene un porqué que se puede discutir: con menos, la cola
+ * de la distribución no se ve. Él escribe tres series enganchadas el **14%** de
+ * las veces en Z6; con 4 peldaños la resolución mínima es del 25%, así que un
+ * 14% real sale como 0% o como 25%, nunca como lo que es. Con 5 la resolución
+ * es del 20% — sigue siendo gruesa, y por eso el reparto dice SIEMPRE de cuántos
+ * peldaños sale.
+ *
+ * Por debajo de este número NO se inventa nada: se usa el reparto de la ZONA y
+ * se dice que viene de ahí (`RepartoDeSeries.de`).
+ */
+export const MIN_PELDANOS_PARA_REPARTO = 5;
+
+export interface RepartoDeSeries {
+  /** Fracción de peldaños por número de series enganchadas: `1 → 0,76`, `3 → 0,14`. */
+  fracciones: Map<number, number>;
+  /** Sobre cuántos peldaños se ha contado. */
+  muestras: number;
+  /** De dónde sale: de esta celda, o de la zona porque la celda no daba. */
+  de: "celda" | "zona" | "ninguno";
+  /** En su idioma, para el prompt y para pantalla. */
+  procedencia: string;
+}
+
+/** Cuenta el reparto de series enganchadas de un conjunto de formas ya leídas. */
+function contarReparto(formas: readonly FormaLeida[]): Map<number, number> {
+  const veces = new Map<number, number>();
+  for (const f of formas) veces.set(f.bloques, (veces.get(f.bloques) ?? 0) + 1);
+  const total = formas.length;
+  const out = new Map<number, number>();
+  for (const [n, v] of [...veces.entries()].sort((a, b) => a[0] - b[0])) {
+    out.set(n, v / total);
+  }
+  return out;
+}
+
+function fraseDeReparto(fracciones: Map<number, number>): string {
+  return [...fracciones.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, f]) => `${n} ${n === 1 ? "serie" : "series"} el ${Math.round(f * 100)}%`)
+    .join(", ");
+}
+
+/**
+ * EL REPARTO DE SERIES ENGANCHADAS de una celda — o el de su zona si la celda
+ * no tiene peldaños suficientes.
+ *
+ * ── Por qué un REPARTO y no una media (orden suya, 2026-08-21) ─────────────
+ * *«Es un reparto, no una media: si copias 1,6 a todas las celdas no sale
+ * ninguna de tres, y él las escribe el 14% de las veces.»* Una media de 1,6
+ * redondea a 2 en todas las casillas y borra a la vez las de una sola serie
+ * (el 76%) y las de tres (el 14%). El reparto conserva las dos colas.
+ *
+ * `deLaZona` es el respaldo y NO se mezcla con el de la celda: o manda uno o
+ * manda el otro, y se dice cuál. Promediar los dos daría un número que no
+ * escribe nadie.
+ */
+export function repartoDeSeries(
+  deLaCelda: readonly FormaLeida[],
+  deLaZona: readonly FormaLeida[] = [],
+): RepartoDeSeries {
+  if (deLaCelda.length >= MIN_PELDANOS_PARA_REPARTO) {
+    const fracciones = contarReparto(deLaCelda);
+    return {
+      fracciones,
+      muestras: deLaCelda.length,
+      de: "celda",
+      procedencia: `contado en tus ${deLaCelda.length} peldaños de esta celda: ${fraseDeReparto(fracciones)}`,
+    };
+  }
+  if (deLaZona.length >= MIN_PELDANOS_PARA_REPARTO) {
+    const fracciones = contarReparto(deLaZona);
+    return {
+      fracciones,
+      muestras: deLaZona.length,
+      de: "zona",
+      procedencia:
+        `esta celda solo tiene ${deLaCelda.length} peldaño${deLaCelda.length === 1 ? "" : "s"} y hacen falta ` +
+        `${MIN_PELDANOS_PARA_REPARTO} para medirle el reparto, así que va el de la ZONA ` +
+        `(${deLaZona.length} peldaños): ${fraseDeReparto(fracciones)}`,
+    };
+  }
+  return {
+    fracciones: new Map(),
+    muestras: deLaCelda.length + deLaZona.length,
+    de: "ninguno",
+    procedencia:
+      `no hay peldaños suficientes ni en esta celda (${deLaCelda.length}) ni en la zona (${deLaZona.length}) ` +
+      `para medir cuántas series enganchas: no se pide ninguna en concreto`,
+  };
+}
+
+/**
+ * CUÁNTAS CASILLAS DE ESTA TANDA LLEVAN 1, 2 Y 3 SERIES, repartidas con su
+ * proporción.
+ *
+ * Se calcula aquí y se le DA al modelo, en vez de enseñarle la distribución y
+ * confiar: una tanda escribe la columna entera de una vez, así que el reparto se
+ * puede garantizar en vez de esperarlo. Cuál de las casillas se lleva cada
+ * número lo elige él, que es quien ve las formas.
+ *
+ * Reparto por RESTOS MAYORES: primero los enteros, y los sitios que sobran a las
+ * fracciones con mayor resto. Con 9 casillas y su 76/9/14 salen 7 de una serie,
+ * 1 de dos y 1 de tres — que es lo que él escribe.
+ */
+export function seriesPedidasPorCasilla(
+  reparto: RepartoDeSeries,
+  casillas: number,
+): Map<number, number> {
+  const out = new Map<number, number>();
+  if (casillas <= 0 || reparto.fracciones.size === 0) return out;
+
+  const crudos = [...reparto.fracciones.entries()].map(([n, f]) => ({ n, exacto: f * casillas }));
+  let repartidas = 0;
+  for (const c of crudos) {
+    const entero = Math.floor(c.exacto);
+    if (entero > 0) out.set(c.n, entero);
+    repartidas += entero;
+  }
+  const restos = crudos
+    .map((c) => ({ n: c.n, resto: c.exacto - Math.floor(c.exacto) }))
+    .sort((a, b) => b.resto - a.resto || a.n - b.n);
+  let i = 0;
+  while (repartidas < casillas && restos.length > 0) {
+    const r = restos[i % restos.length]!;
+    out.set(r.n, (out.get(r.n) ?? 0) + 1);
+    repartidas++;
+    i++;
+  }
+  return out;
+}
+
+/** La orden de reparto, escrita como la leería él. Vacía si no hay reparto. */
+export function frasesDelReparto(reparto: RepartoDeSeries, casillas: number): string {
+  const pedidas = seriesPedidasPorCasilla(reparto, casillas);
+  if (pedidas.size === 0) return "";
+  const trozos = [...pedidas.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, cuantas]) => `**${cuantas}** con ${n} ${n === 1 ? "serie enganchada" : "series enganchadas"}`);
+  return (
+    `De las ${casillas} casillas: ${trozos.join(", ")}. ` +
+    `Tú eliges cuáles, pero el reparto se cumple — no es una sugerencia. ` +
+    `(${reparto.procedencia}.)`
+  );
+}
+
 /** La salida que él escribe para esa pieza en esta celda. `null` = no la escribe. */
 export function salidaSuyaDePieza(anclas: AnclasDeCelda, pieza: number): SalidaDePieza | null {
   return anclas.salidaPorPieza.find((s) => s.pieza === pieza) ?? null;
