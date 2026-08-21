@@ -40,3 +40,31 @@ de un día que nunca se mantuvo, mientras el motor se reescribía entero.
 `PLANIFICACION-referencia-entrenador.md` se archiva aparte por un motivo peor: se
 ingestaba en el RAG como doctrina y el copiloto citaba sus cifras falsas. Sus 24
 fragmentos se borraron de la base de conocimiento el 2026-08-20.
+
+## Specs archivadas el 2026-08-21
+
+### `specs/D4.3/` — el orquestador macro/meso/micro
+
+La primera generación del motor de planificación (10-jun-2026). **No se archivó
+antes a propósito**: durante la auditoría se descubrió que su `AiPhaseWizard`
+seguía montado y vivo en la pantalla del plan, así que esta carpeta era la única
+documentación de código que se ejecutaba. Archivar por fecha, sin comprobar
+alcanzabilidad, habría dejado ciego un motor en producción.
+
+El wizard se retiró en `ce08a82` (UI, endpoint y action) y sus RPC perdieron el
+permiso de ejecución en `20260820203000`. Verificado el 2026-08-21: de
+`AiPhaseWizard`, `ai-proposal-actions` y `/api/ai/orchestrate` no queda ni una
+referencia viva en código — solo comentarios que cuentan la historia.
+
+Por qué se retiró: aceptar un macro **borraba todos los mesociclos** y arrastraba
+por CASCADE la Foto, los objetivos de bloque y la intención por disciplina. Y
+resembraba los %zona sin filtrar por `distance_band`, así que un Ironman recibía
+Z5=3 % y Z6=2 % cuando la doctrina dice cero en ambas.
+
+Lo que lo sustituye: `nueva/page.tsx` → `createPeriodization` → `/objetivos` →
+`fillFotoGridCore` → `assignCatalogWorkouts`. Sin LLM salvo el refinado opcional.
+
+### `specs/cierre-evals-seed/`
+
+Cerrada y sin referencias. Lo que pedía (deprecar `lib/ai/system-prompt.ts`) ya
+ocurrió: ese fichero ya no existe.
