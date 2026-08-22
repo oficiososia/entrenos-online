@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+  <style>
+    :root {
+      --bg: oklch(1 0 0);
+      --fg: oklch(0.145 0 0);
+      --muted: oklch(0.52 0 0);
+      --border: oklch(0.922 0 0);
+      --card: oklch(1 0 0);
+      --primary: oklch(0.53 0.15 286);
+      --accent: oklch(0.945 0.014 286);
+      --secondary: oklch(0.97 0 0);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: oklch(0.145 0 0 / 6%);
+      color: var(--fg);
+      font-family: Geist, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { color: oklch(0.44 0.15 286); text-decoration: underline; }
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+  </style>
+</helmet>
+
+<div style="width: 620px; padding: 40px 30px">
+  <div style="background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px oklch(0.145 0 0 / 10%), 0 16px 40px -12px oklch(0.145 0 0 / 22%); overflow: hidden">
+
+    <div style="padding: 20px 24px 0 24px">
+      <div style="display: flex; align-items: flex-start; gap: 12px">
+        <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: var(--accent); display: flex; align-items: center; justify-content: center; color: var(--primary)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        </div>
+        <div style="min-width: 0">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Esto va a gastar dinero</h2>
+          <p style="margin: 3px 0 0 0; font-size: 13px; color: var(--muted)">
+            El listón del generador es la única comprobación que llama al modelo. Nunca corre sola, y no se lanza sin que veas antes lo que cuesta.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- La cifra, antes de gastarla -->
+    <div style="margin: 18px 24px; padding: 16px 18px; border-radius: 10px; background: var(--secondary)">
+      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px">
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted)">Te va a costar</div>
+          <div class="mono" style="font-size: 30px; font-weight: 600; letter-spacing: -0.02em; margin-top: 2px">$0,045</div>
+        </div>
+        <div style="text-align: right; font-size: 12px; color: var(--muted); line-height: 1.6">
+          <div>una llamada = una columna entera</div>
+          <div>modelo <span class="mono" style="color: var(--fg)">gpt-5</span> · tarda ~2 min</div>
+        </div>
+      </div>
+      <div style="height: 1px; background: var(--border); margin: 14px 0"></div>
+      <div style="font-size: 12px; color: var(--muted)">
+        Es una <strong style="color: var(--fg); font-weight: 600">estimación</strong> a los precios de hoy. Cuando termine se guarda el coste <strong style="color: var(--fg); font-weight: 600">real</strong> de la llamada, no éste — y queda en Consumo IA como cualquier otra.
+      </div>
+    </div>
+
+    <div style="padding: 0 24px 4px 24px">
+      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px">Qué vas a medir</div>
+      <p style="margin: 0; font-size: 13px; color: var(--muted)">
+        Cuántas de las celdas que escribe el modelo pasan la <strong style="color: var(--fg); font-weight: 600">puerta innegociable</strong> — volumen, reparto, piso de descanso, menos de 30 repeticiones, notación, y no repetirse. Es decir: las que no tendrías que borrar.
+      </p>
+      <div style="display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--muted)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>
+        <span>No escribe nada en el catálogo. Sólo lee y compara.</span>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px; padding: 16px 24px; margin-top: 16px; border-top: 1px solid var(--border); background: oklch(0.97 0 0 / 50%)">
+      <span class="mono" style="font-size: 11px; color: var(--muted)">última vez: nunca</span>
+      <div style="margin-left: auto; display: flex; gap: 8px">
+        <button style="height: 34px; padding: 0 14px; border: 1px solid var(--border); background: var(--card); color: var(--fg); border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer">No gastar</button>
+        <button style="height: 34px; padding: 0 16px; border: 0; background: var(--primary); color: oklch(0.985 0 0); border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer">Sí, gastar $0,045</button>
+      </div>
+    </div>
+  </div>
+
+  <p style="margin: 14px 4px 0 4px; font-size: 12px; color: var(--muted); text-align: center">
+    Las otras cuatro comprobaciones —13 medidas— no cuestan dinero y no pasan por aquí.<br>Ningún botón de esta pantalla lanza las tres clases a la vez.
+  </p>
+</div>
+</x-dc>
+<script data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

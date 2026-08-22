@@ -1,0 +1,55 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "Salud · el día normal"
+    },
+    {
+      "file": "Alarma.dc.html",
+      "x": 1560,
+      "y": 0,
+      "w": 1160,
+      "h": 1180,
+      "title": "Salud · algo ha empeorado"
+    },
+    {
+      "file": "Coste.dc.html",
+      "x": 2840,
+      "y": 0,
+      "w": 620,
+      "h": 620,
+      "title": "Antes de gastar"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "regla-color",
+      "x": 0,
+      "y": -190,
+      "w": 520,
+      "text": "LA REGLA DE COLOR\n\nRojo = algo se ha roto.\nVioleta = alguien lo ha arreglado.\nGris = quieto.\n\nEl resto de la pantalla es gris a propósito: si hay color, hay que mirar. Nada de verde — el verde ya significa «carrera» en esta app."
+    },
+    {
+      "id": "poblacion-y-fecha",
+      "x": 1560,
+      "y": -190,
+      "w": 560,
+      "text": "CADA NÚMERO LLEVA SU POBLACIÓN Y SU FECHA\n\nNunca «184». Siempre «184 de 2.744 celdas de natación pintadas, medido hoy 06:15 sobre 4bb2700».\n\nY «no se pudo medir» tiene su propia fila rayada, sin cifra: en blanco, nunca en cero."
+    },
+    {
+      "id": "coste-antes",
+      "x": 2840,
+      "y": -190,
+      "w": 520,
+      "text": "EL DINERO SE DICE ANTES\n\nLa clase que llama al modelo tiene su propio botón, su propio precio y su propia confirmación.\n\nNingún botón de la pantalla dispara las tres clases a la vez."
+    }
+  ],
+  "launch": {
+    "view": "focused",
+    "file": "Main.dc.html"
+  }
+}

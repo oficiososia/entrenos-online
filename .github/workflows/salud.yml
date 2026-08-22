@@ -1,0 +1,148 @@
+# DÓNDE CORREN SOLAS LAS COMPROBACIONES.
+#
+# ── La decisión, y qué se pierde con las otras ────────────────────────────────
+# Había tres caminos y cada uno tenía su pega:
+#
+#   · CI al empujar        — él no mira los diffs, así que el informe moriría ahí.
+#   · Tarea programada     — «hay que tener dónde».
+#   · Al abrir la pantalla — lento y repetido.
+#
+# Se elige LA TAREA PROGRAMADA, y el «dónde» es este fichero: el repo ya vive en
+# GitHub y GitHub ya trae un reloj gratis. No hace falta cuenta nueva, ni
+# servidor, ni plan de pago, ni una tabla en la base.
+#
+# La pega de la tarea programada desaparece; la del CI al empujar NO se hereda,
+# porque este workflow **no es el informe**: el informe es la pantalla. Aquí solo
+# se mide y se commitea el resultado a `docs/salud/`; ese commit despliega, y él
+# lee los números en la interfaz, que es donde los lee.
+#
+# Lo que se pierde por no elegir los otros dos:
+#   · Descartando CI-al-empujar como ÚNICO disparo se pierde cazar al momento el
+#     commit que rompe algo. Por eso el disparo de empuje SÍ está aquí, pero solo
+#     con las comprobaciones de clase `codigo` (gratis, 15 s): son las únicas
+#     cuya causa es un commit. Las de `lectura` miden DATOS, y un empuje no
+#     cambia 3.419 entrenos.
+#   · Descartando Vercel Cron se pierde correr con el mismo entorno que
+#     producción. A cambio se evita lo que costaba: una tabla nueva (migración
+#     sin aplicar → el motor muerto hasta que él la aplicara) y perder el
+#     histórico versionado que aquí sale gratis.
+#   · Descartando «al abrir la pantalla» se pierde tener el número recién hecho.
+#     La pasada entera tarda ~30 s medidos, que no es una carga de página; y
+#     como igualmente hace falta guardar la línea base, medir al abrir no
+#     quitaría el almacén: solo añadiría la espera.
+#
+# ── Está INERTE hasta que él quiera ──────────────────────────────────────────
+# El trabajo que lee la base se salta solo si no existen los secretos, así que
+# este fichero no puede fallar en rojo ni mandar correos sin que nadie lo haya
+# configurado. Para encenderlo hacen falta dos secretos del repo:
+#   · NEXT_PUBLIC_SUPABASE_URL
+#   · SUPABASE_SERVICE_ROLE_KEY   ← es la clave de servicio. Ver la pregunta
+#     abierta en `scripts/eval/_diseno-salud.md`: guardarla en GitHub tiene un
+#     coste de seguridad que él tiene que aceptar antes.
+#
+# NINGÚN trabajo de aquí llama al modelo. La clase `modelo` cuesta dinero y no
+# corre sola nunca: se lanza a mano con `npm run salud -- --solo … --gastar`.
+
+name: salud
+
+on:
+  schedule:
+    # 06:15 UTC cada día. Antes de que él se ponga.
+    - cron: "15 6 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: salud
+  cancel-in-progress: false
+
+jobs:
+  # Clase `codigo`: gratis y en segundos. Corre siempre, también al empujar,
+  # porque su causa SÍ es un commit. No necesita ningún secreto.
+  codigo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # `--sin-guardar` a propósito: un empuje no debe reescribir el histórico,
+      # que es la línea base de la pasada diaria. Aquí solo se falla o no.
+      - name: comprobar que nada ha empeorado
+        run: npm run salud:codigo:check
+
+  # Clase `lectura`: mide DATOS, no código. Diaria, y se salta sola si el repo
+  # no tiene credenciales — que es lo honesto: sin ellas no se puede medir.
+  lectura:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # El contexto `secrets` NO se puede usar en el `if` de un job, solo dentro
+      # de los pasos. Por eso la pregunta «¿hay credenciales?» se hace aquí.
+      - name: ¿hay credenciales para leer la base?
+        id: cred
+        env:
+          CLAVE: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+        run: |
+          if [ -n "$CLAVE" ] && [ -n "$URL" ]; then
+            echo "hay=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::sin secretos configurados: las comprobaciones que leen la base no corren. No es que estén bien — es que no se han medido."
+          fi
+
+      - name: medir y guardar la pasada
+        id: pasada
+        if: steps.cred.outputs.hay == 'si'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        # Sin `dotenvx`: en el runner no hay `.env.local`, las variables vienen
+        # de los secretos. `continue-on-error` porque el commit del resultado
+        # tiene que ocurrir AUNQUE algo haya empeorado: si no, la única pasada
+        # que importa sería justo la que no se guarda.
+        continue-on-error: true
+        run: |
+          npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/salud.ts \
+            --check --donde programada
+
+      - name: guardar el resultado en el repo
+        if: steps.cred.outputs.hay == 'si'
+        run: |
+          # Solo los DOS ficheros de resultados. Nada de `git add docs/salud`:
+          # ahí dentro vive también `lienzo/`, las fuentes del diseño de la
+          # pantalla, y la tarea programada no tiene por qué tocarlas.
+          RESULTADOS="docs/salud/pasadas.json docs/salud/SALUD.md"
+          # `git status --porcelain` y no `git diff`: `pasadas.json` puede ser un
+          # fichero nuevo, y `git diff` no ve lo que no está seguido.
+          if [ -z "$(git status --porcelain -- $RESULTADOS)" ]; then
+            echo "los números no se han movido: no se commitea nada"
+            exit 0
+          fi
+          git config user.name "salud"
+          git config user.email "salud@users.noreply.github.com"
+          git add $RESULTADOS
+          git commit -m "chore(salud): pasada del $(date -u +%F)"
+          git push
+
+      # El fallo se marca DESPUÉS de commitear, no antes: guardar el número malo
+      # es justo lo que hace que la próxima pasada pueda compararlo.
+      - name: dar la cara si algo ha empeorado
+        if: steps.pasada.outcome == 'failure'
+        run: |
+          echo "::error::algo ha empeorado o no se ha podido medir. Mira docs/salud/SALUD.md"
+          exit 1
