@@ -82,36 +82,41 @@ function forma(texto: string): FormaLeida {
 }
 
 /* ========================================================================== */
-/* LOS BLOQUES: un bloque nuevo exige una recuperación en medio               */
+/* LAS SERIES ENGANCHADAS: cada grupo cuenta, haya recuperación o no          */
+/*                                                                            */
+/* LA REGLA ES SUYA. Se le preguntó con la notación delante —`1x100 + 16x50`, */
+/* dos trozos pegados sin recuperación en medio— y contestó «son dos series». */
+/* Este bloque de tests existe para que no se vuelva a «corregir»: se corrigió */
+/* una vez, con el argumento de que dos grupos pegados son uno, y eso movía su */
+/* reparto de Z6 de 76/9/14 a un 91/3/6 que no es el suyo.                     */
 /* ========================================================================== */
 
-describe("leerForma · bloques encadenados — sin recuperación en medio no hay bloque nuevo", () => {
-  it("`3x(100 + 2x50 + 4x25)R=200Z1` es UN bloque de TRES piezas, no tres bloques", () => {
+describe("leerForma · series enganchadas — cada grupo cuenta, con recuperación o sin ella", () => {
+  it("`3x(100 + 2x50 + 4x25)R=200Z1` es UNA serie de TRES piezas, no tres series", () => {
     // Es el peldaño 7 suyo. `readComposition` aplana el `3x` y devuelve tres
-    // partes: contarlas como bloques sería confundir PIEZA con BLOQUE.
+    // partes: contarlas como series sería confundir PIEZA con SERIE.
     const f = forma('3x(100Z6 C/1’45 + 2x50Z6 C/1’ + 4x25Z6 C/30")R=200Z1');
     expect(f.bloques).toBe(1);
     expect(f.piezas).toEqual([100, 50, 25]);
   });
 
-  it("tres series cosidas con `R=` en medio SÍ son TRES bloques", () => {
-    // Su peldaño 1: cada `R=…Z1` separa de verdad, y en ese eje él escribe 1,38
-    // de media donde la rejilla escribe siempre 1.
+  it("tres series cosidas con `R=` en medio son TRES", () => {
+    // Su peldaño 1.
     const f = forma('6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’');
     expect(f.bloques).toBe(3);
   });
 
-  it("DOS GRUPOS PEGADOS son UN bloque — el error que motivó el arreglo", () => {
+  it("DOS GRUPOS PEGADOS son DOS series — regla suya, no del código", () => {
     // `1x100 + 16x50` es lo que pinta la rejilla para una casilla compuesta: dos
-    // grupos SIN nada en medio. Contándolos como dos, la aritmética salía con
-    // 1,64 bloques de media y parecía tan compuesta como él; con la regla buena
-    // sale 1,00, que es lo que de verdad escribe la rejilla.
+    // grupos SIN nada en medio. Aquí se contaron como UNO durante un rato porque
+    // «parecían» uno solo; preguntado con esta misma notación, él dijo que son
+    // DOS. Qué cuenta como una serie en su notación lo decide él.
     const f = forma("1x100Z6 + 16x50Z6");
-    expect(f.bloques).toBe(1);
+    expect(f.bloques).toBe(2);
     expect(f.piezas).toEqual([100, 50]);
   });
 
-  it("una casilla plana de la rejilla es un bloque de una pieza", () => {
+  it("una casilla plana de la rejilla es una serie de una pieza", () => {
     expect(forma("18x50Z6").bloques).toBe(1);
     expect(forma("18x50Z6").piezas).toEqual([50]);
   });

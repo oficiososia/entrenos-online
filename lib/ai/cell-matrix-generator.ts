@@ -1101,6 +1101,16 @@ ${lineaDelPiso(p.discipline_code, p.zone_code, p.anclas.formas.map((f) => f.text
   const reparto = p.reparto ? frasesDelReparto(p.reparto, p.cells.length) : "";
   if (reparto.length > 0) {
     prompt += `- **Series enganchadas.** ${reparto}\n`;
+    // QUE CUENTE COMO CUENTA ÉL: cada grupo de trabajo de primer nivel es UNA
+    // serie, haya recuperación en medio o no. Sin esta línea el modelo cuenta
+    // `1x100 + 16x50` como una sola —es lo que parece— y entonces el reparto que
+    // se le pide deja de significar lo que él entiende por él. Es doctrina suya,
+    // preguntada con la notación delante: «son dos series».
+    prompt +=
+      `  Una SERIE ENGANCHADA es cada grupo de trabajo, **lo separe o no una recuperación**: ` +
+      `\`1x100Z6 C/1'45 + 16x50Z6 C/1'\` son DOS series; ` +
+      `\`6x50Z6 C/1' R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z6 C/1'\` son TRES; ` +
+      `y \`3x(100Z6 C/1'45 + 2x50Z6 C/1' + 4x25Z6 C/30")R=200Z1\` es UNA, con tres piezas dentro.\n`;
   } else if (p.reparto && p.reparto.de === "ninguno") {
     prompt += `- Series enganchadas: ${p.reparto.procedencia}.\n`;
   }

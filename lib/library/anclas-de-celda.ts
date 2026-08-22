@@ -94,16 +94,20 @@ export interface FormaLeida {
   continuidad: number;
   unidad: "m" | "s";
   /**
-   * BLOQUES ENCADENADOS: grupos de trabajo de primer nivel.
+   * SERIES ENGANCHADAS: grupos de trabajo de primer nivel. **Cada trozo cuenta
+   * aparte, haya recuperación en medio o no** — regla suya, preguntada con la
+   * notación delante.
    *
-   * `3x(100 + 2x50 + 4x25)R=200Z1` es **UN** bloque (un `repeat` con tres
-   * piezas dentro), y `6x50 R=150 + 12x25 R=100 + 6x50` son **TRES**. La
-   * distinción no es cosmética: es el eje en el que él escribe 1,38 de media
-   * (76% uno, 9% dos, 14% tres) y la rejilla escribe siempre 1.
+   *   `1x100 + 16x50` .......................... DOS
+   *   `6x50 R=150 + 12x25 R=100 + 6x50` ........ TRES
+   *   `3x(100 + 2x50 + 4x25)R=200Z1` ........... UNA (un `repeat`, tres piezas)
+   *
+   * Es el eje en el que él escribe **1,38 de media en Z6** (76% una, 9% dos,
+   * 14% tres) y la rejilla escribía siempre 1.
    *
    * NO se deriva de `readComposition`, que aplana el multiplicador del
    * `repeat`: de `3x(100 + 2x50 + 4x25)` devuelve tres partes, y son tres
-   * PIEZAS dentro de un solo bloque.
+   * PIEZAS dentro de una sola serie.
    */
   bloques: number;
   /** Los tamaños de pieza en zona, distintos, en orden de aparición. */
@@ -151,23 +155,27 @@ export function leerForma(
   const comp = readComposition(st, zone, unidad);
   if (!comp) return null;
 
-  // Los BLOQUES son los grupos de trabajo de primer nivel SEPARADOS POR UNA
-  // RECUPERACIÓN. Un `repeat` cuenta uno aunque lleve tres piezas dentro
-  // (`3x(100 + 2x50 + 4x25)R=200Z1` es UN bloque de tres piezas), y tres series
-  // cosidas con `R=` en medio cuentan tres.
+  // LAS SERIES ENGANCHADAS son los grupos de trabajo de primer nivel: todo lo
+  // que no es un `rest` en `steps`. **Cada trozo cuenta aparte, haya
+  // recuperación en medio o no.**
   //
-  // La separación tiene que EXIGIR el descanso, y ahí estaba el error que este
-  // contador tuvo en su primera versión: `1x100Z6 + 16x50Z6` —lo que pinta la
-  // rejilla para una casilla compuesta— son dos grupos pegados SIN nada en
-  // medio, o sea un bloque de dos piezas, no dos bloques. Contándolos como dos,
-  // la aritmética salía con 1,64 bloques de media y parecía tan compuesta como
-  // él; con la regla buena sale 1,00, que es lo que de verdad escribe.
-  let bloques = 1;
-  for (let i = 1; i < st.steps.length; i++) {
-    const previo = st.steps[i - 1]!;
-    const actual = st.steps[i]!;
-    if (previo.type === "rest" && actual.type !== "rest") bloques++;
-  }
+  //   `1x100Z6 + 16x50Z6`                        → DOS series
+  //   `6x50 R=150 + 12x25 R=100 + 6x50`          → TRES
+  //   `3x(100 + 2x50 + 4x25)R=200Z1`             → UNA (un `repeat`, tres piezas)
+  //
+  // ── LA REGLA ES SUYA, Y AQUÍ SE INTENTÓ CAMBIAR ────────────────────────────
+  // Esta versión exigió durante un rato que hubiera una recuperación en medio
+  // para contar dos, con el argumento de que `1x100 + 16x50` son «dos grupos
+  // pegados, o sea uno». Preguntado con esa notación exacta, él contestó **«son
+  // dos series»**. Y la lección importa más que el número: **qué cuenta como una
+  // serie en su notación es doctrina suya, no criterio de quien programa.**
+  // Cambiarla porque parece tener más sentido le recalibra la doctrina por la
+  // espalda — y de paso movía su reparto de Z6 de 76/9/14 a un 91/3/6 que no es
+  // el suyo.
+  //
+  // Lo que sí distingue `18x50` de `3x(6x50)R=200Z1` —que con esta regla son los
+  // dos UNA serie— es el número de recuperaciones, y eso vive en `firmaDeForma`.
+  const bloques = st.steps.filter((s) => s.type !== "rest").length;
 
   const zonaAlta = zone.toUpperCase();
   const paresPiezaSalida: Array<{ pieza: number; salida: number }> = [];
@@ -399,11 +407,12 @@ export function anclasDeCelda(
 
 /**
  * SU VOCABULARIO, QUE NO ES EL DEL CÓDIGO. Lo que él llama **serie enganchada**
- * es lo que aquí se llama `bloques`: un grupo de trabajo separado del siguiente
- * por una recuperación (`… R=200Z1 + …`). Y ojo con las otras dos, que están
- * cruzadas: su **celda** es la CASILLA de la rejilla, y su **bloque** es la
- * FAMILIA (`workout_blocks`). En pantalla se escriben sus palabras; en el
- * código, las del código, y cada sitio dice a cuál se refiere.
+ * es lo que aquí se llama `bloques`: cada grupo de trabajo de primer nivel,
+ * **cuente o no con una recuperación en medio** (`1x100 + 16x50` son DOS).
+ * Y ojo con las otras dos, que están cruzadas: su **celda** es la CASILLA de la
+ * rejilla, y su **bloque** es la FAMILIA (`workout_blocks`). En pantalla se
+ * escriben sus palabras; en el código, las del código, y cada sitio dice a cuál
+ * se refiere.
  */
 
 /**
