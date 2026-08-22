@@ -11,6 +11,7 @@ import {
   TOPE_CRECIMIENTO_SESION,
   ZONA_MAX_COMPARTIBLE_CON_FUERZA,
   crecimientoDuracionMedia,
+  diasEfectivosDeEntreno,
   esZonaCompartibleConFuerza,
   factorRecorteHoras,
   minimoDeGymPorSemana,
@@ -286,5 +287,46 @@ describe("días de descanso — Ristolainen 2014 (menos de 2 ⇒ riesgo ×5,2)",
     expect(respetaDiasDeDescanso(5)).toBe(true);
     expect(respetaDiasDeDescanso(6)).toBe(false);
     expect(respetaDiasDeDescanso(7)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// J3 · «EL PLAN NO RESPIRA» — diasEfectivosDeEntreno: el techo por fin cableado
+// ---------------------------------------------------------------------------
+
+describe("diasEfectivosDeEntreno — los días declarados son un techo ofrecido, no una cuota", () => {
+  it("7 y 6 declarados se capan al techo de doctrina, y el recorte queda MARCADO", () => {
+    expect(diasEfectivosDeEntreno(7)).toEqual({ dias: 5, recortadoPorDoctrina: true });
+    expect(diasEfectivosDeEntreno(6)).toEqual({ dias: 5, recortadoPorDoctrina: true });
+  });
+
+  it("con ≤ techo declarados no recorta nada (la condición del aviso PUEDE ser falsa)", () => {
+    expect(diasEfectivosDeEntreno(5)).toEqual({ dias: 5, recortadoPorDoctrina: false });
+    expect(diasEfectivosDeEntreno(4)).toEqual({ dias: 4, recortadoPorDoctrina: false });
+    expect(diasEfectivosDeEntreno(1)).toEqual({ dias: 1, recortadoPorDoctrina: false });
+  });
+
+  it("el resultado SIEMPRE respeta los días de descanso de la doctrina", () => {
+    for (let declarados = 0; declarados <= 7; declarados++) {
+      const { dias } = diasEfectivosDeEntreno(declarados);
+      expect(dias).toBeLessThanOrEqual(MAX_DIAS_ENTRENO_SEMANA);
+      expect(respetaDiasDeDescanso(dias)).toBe(true);
+    }
+  });
+
+  it("admite un techo override (el dial futuro del coach) y descarta basura", () => {
+    expect(diasEfectivosDeEntreno(7, 4)).toEqual({ dias: 4, recortadoPorDoctrina: true });
+    expect(diasEfectivosDeEntreno(3, 4)).toEqual({ dias: 3, recortadoPorDoctrina: false });
+    // Basura de override (0, negativo, decimal, NaN) cae al techo de doctrina.
+    expect(diasEfectivosDeEntreno(7, 0).dias).toBe(MAX_DIAS_ENTRENO_SEMANA);
+    expect(diasEfectivosDeEntreno(7, -2).dias).toBe(MAX_DIAS_ENTRENO_SEMANA);
+    expect(diasEfectivosDeEntreno(7, 2.5).dias).toBe(MAX_DIAS_ENTRENO_SEMANA);
+    expect(diasEfectivosDeEntreno(7, Number.NaN).dias).toBe(MAX_DIAS_ENTRENO_SEMANA);
+  });
+
+  it("sanea los declarados igual que repartirSemana: NaN→7 (y se capa), fuera de rango se acota", () => {
+    expect(diasEfectivosDeEntreno(Number.NaN)).toEqual({ dias: 5, recortadoPorDoctrina: true });
+    expect(diasEfectivosDeEntreno(12)).toEqual({ dias: 5, recortadoPorDoctrina: true });
+    expect(diasEfectivosDeEntreno(-3)).toEqual({ dias: 0, recortadoPorDoctrina: false });
   });
 });

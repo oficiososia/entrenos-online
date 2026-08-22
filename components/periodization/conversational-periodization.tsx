@@ -258,6 +258,8 @@ function buildMesocycles(args: {
   event_distance: string | null;
   /** Prioridad del evento objetivo del borrador (A/B/C) — decide semanas de taper. */
   event_tier: GoalPriority;
+  /** Ciclo de recuperación del atleta (perfil) — troceado compatible con N+1. */
+  recovery_cycle_weeks: number | null;
 }): MesoDraft[] {
   return buildMesocycleStructure({
     start_date: args.start_date,
@@ -268,6 +270,7 @@ function buildMesocycles(args: {
     trainingPhases: args.trainingPhases,
     event_distance: args.event_distance,
     event_tier: args.event_tier,
+    recovery_cycle_weeks: args.recovery_cycle_weeks,
   });
 }
 
@@ -428,13 +431,18 @@ export function ConversationalPeriodizationSurface({
           trainingPhases,
           event_distance: d.distance || null,
           event_tier: d.priority,
+          // Ciclo de recuperación del perfil (cargado async): mientras no haya
+          // llegado (`undefined` = cargando) se comporta como hoy; al llegar,
+          // este callback cambia de identidad y la estructura sugerida se
+          // recalcula con él (la useMemo de abajo depende de computeMesosFor).
+          recovery_cycle_weeks: athleteProfile?.recovery_cycle_weeks ?? null,
         });
       } catch (err) {
         console.error("[ConversationalPeriodization] buildMesocycles", err);
         return [];
       }
     },
-    [methodologies, trainingPhases],
+    [methodologies, trainingPhases, athleteProfile?.recovery_cycle_weeks],
   );
 
   /* ---- crear la periodización ---- */

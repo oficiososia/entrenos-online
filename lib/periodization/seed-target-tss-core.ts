@@ -22,6 +22,7 @@
  */
 
 import { computeTargetTss, computeZoneWeightedTss, tssGuidancePhaseCandidates } from "./target-tss";
+import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { modulateZoneTargetsByType } from "./foto-fill";
@@ -104,12 +105,14 @@ export async function seedTargetTssCore(
   // (posición en el mesociclo), no un factor plano por tipo — así "TSS PLANEADO"
   // deja de ser idéntico en todas las semanas de carga. Fuente única:
   // mesocycle-progression.ts (misma que seed-plan-volume-core.ts).
+  const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
   const weekPlans = resolveWeekPlansByMicrocycle(
     mesoRows.map((m) => ({
       id: m.id,
       phase: planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id)),
     })),
     microRows,
+    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
   );
 
   // ESCALA POR ATLETA (vía principal, P1 it01): horas reales sembradas de la

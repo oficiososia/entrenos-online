@@ -32,7 +32,12 @@ import {
   type Discipline,
   type Modality,
 } from "./discipline-volume";
-import { minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
+import { diasEfectivosDeEntreno, minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
+import {
+  appendPlanWarning,
+  trainingDaysCappedWarning,
+  DIAS_ENTRENO_RECORTADOS_CODE,
+} from "./plan-warnings";
 import {
   acumularCesiones,
   cesionesGimnasioVacias,
@@ -42,6 +47,7 @@ import {
   type CesionesGimnasio,
 } from "./reparto-gimnasio";
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
+import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { selectPlanTargetEvent } from "./resolve-target-event";
 import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
@@ -390,6 +396,13 @@ export async function seedPlanVolumeCore(
   // El conteo de sesiones se capará a esto (capSessionsByDays) para que la
   // foto nunca prescriba más de lo colocable en el calendario (P1 it01).
   const availableDaysCount = Array.isArray(athRow?.available_days) ? athRow.available_days.length : 7;
+  // J3 · EL PLAN RESPIRA: los días disponibles son un TECHO que el atleta
+  // ofrece, no una cuota a agotar. El seed dimensiona TODA la semana sobre
+  // min(disponibles, techo de doctrina) — ≥2 días de descanso, Ristolainen
+  // 2014 — y cuando eso recorta (7→5, 6→5) lo AVISA más abajo, nunca en
+  // silencio. La regla vivía escrita en doctrina-gimnasio.ts sin un solo
+  // caller (cuarta aparición del patrón «motor que nadie llama»).
+  const diasEfectivos = diasEfectivosDeEntreno(availableDaysCount);
 
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
@@ -426,15 +439,46 @@ export async function seedPlanVolumeCore(
   if (microRows.length === 0) return { ok: false, error: "La periodización no tiene microciclos." };
   const microIds = microRows.map((m) => m.id);
 
+  // AVISO del recorte de días (J3) — al canal de siempre, UNA vez por plan.
+  // Se emite desde aquí (y no desde fillFotoGridCore) para que TODOS los
+  // caminos que siembran volumen lo lleven: macro accept, "Rellenar foto",
+  // clonado, plantillas y drift. `appendPlanWarning` es un upsert por
+  // (periodization_id, code), así que re-sembrar no duplica; y cuando el
+  // recorte desaparece (el atleta pasa a declarar ≤ techo) el aviso se RETIRA
+  // — mismo patrón que `syncDayAvailabilityWarning`. No-fatal por contrato:
+  // un fallo del aviso jamás bloquea la siembra (hay fakes/harnesses sin
+  // `.upsert`/`.delete`, y el aviso es el rastro, no el dato).
+  try {
+    const avisoDias = trainingDaysCappedWarning({
+      diasDisponibles: availableDaysCount,
+      diasUsados: diasEfectivos.dias,
+      declarados: Array.isArray(athRow?.available_days),
+    });
+    if (avisoDias) {
+      const wErr = await appendPlanWarning(supabase, periodizationId, avisoDias);
+      if (wErr) console.error("[seedPlanVolumeCore] plan_warnings", wErr);
+    } else {
+      await supabase
+        .from("plan_warnings")
+        .delete()
+        .eq("periodization_id", periodizationId)
+        .eq("code", DIAS_ENTRENO_RECORTADOS_CODE);
+    }
+  } catch (err) {
+    console.error("[seedPlanVolumeCore] aviso dias_entreno_recortados", err);
+  }
+
   // RAMPA PROGRESIVA intra-mesociclo: factor de HORAS por semana según su
   // posición en el bloque (0.82 → 1.0 → 1.18(pico) → 0.59(REC)), re-anclado a
   // media(no-deload)=1.0 para preservar el presupuesto. Reemplaza el factor
   // plano por tipo que hacía que todas las semanas de carga salieran idénticas.
   // Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano [evidencia]
   // Hellard 2017; deload 41-60% [evidencia] Bosquet/Mujika).
+  const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
   const weekPlans = resolveWeekPlansByMicrocycle(
     mesoRows.map((m) => ({ id: m.id, phase: phaseByMeso.get(m.id) ?? "base" })),
     microRows,
+    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
   );
 
   // 4. Resolve per microcycle (phase × type factor) → desired rows.
@@ -559,15 +603,24 @@ export async function seedPlanVolumeCore(
       sesionesResistencia: scaledByDisc,
       gymPedido,
       gymMinimo,
-      diasDisponibles: availableDaysCount,
+      // J3: los días EFECTIVOS (min(declarados, techo de doctrina)), no los
+      // declarados a secas — repartirSemana capa igual por dentro (defensa en
+      // profundidad), pero pasar los efectivos mantiene coherentes esta capa
+      // y la estimación de suaves de abajo.
+      diasDisponibles: diasEfectivos.dias,
       maxPorDia: maxPerDay,
       // Cota inferior de sesiones SUAVES (Z1/Z2), las únicas con las que la
       // fuerza puede compartir día sin comprometerlas (Doma & Deakin 2014).
       // Se deriva del techo de duras por agenda que ya usa el reparto de zonas
-      // (`topeSesionesDurasPorAgenda`, fuente única con foto-fill.ts).
+      // (`topeSesionesDurasPorAgenda`, fuente única con foto-fill.ts) — sobre
+      // los días EFECTIVOS. PENDIENTE (carril J1, en obra): la LISTA de días
+      // que reparte el scheduler (`buildWeekSchedule`/`scheduleWeek` y la
+      // colocación de fuerza) aún recibe los días declarados crudos; hasta que
+      // ese carril cablee el mismo techo, el CONTEO ya no desborda 5×2 pero la
+      // colocación puede esparcirlo en más días.
       sesionesCompartibles: sesionesSuavesEstimadas(
         totalResistenciaPedida,
-        topeSesionesDurasPorAgenda(availableDaysCount, longDisciplines.length),
+        topeSesionesDurasPorAgenda(diasEfectivos.dias, longDisciplines.length),
       ),
     });
     acumularCesiones(cesionesGimnasio, reparto.cesiones);

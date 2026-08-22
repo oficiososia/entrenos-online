@@ -675,21 +675,37 @@ limitador solo mueve **frecuencia**. Eso era verdad en junio.
 | `equipment_profile` (días de piscina) | **Sí** | `assign-strength-sessions.ts:223,239` |
 | `current_ctl` | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts:343,353` |
 | `birthdate` (edad) | **Solo** camino LLM | `macro-pipeline.ts:1486` |
-| **`recovery_cycle_weeks`** | **NO** — y se pinta en la cabecera del plan | `periodization-foto.tsx:293-299` |
+| **`recovery_cycle_weeks`** | **Sí** desde 2026-08-21 — cadencia de descargas Y troceado | `ciclo-de-recuperacion.ts` → `mesocycle-progression.ts` + `build-default-macro.ts` |
 | **`current_fitness_level`** | **NO** — y se pinta | `:291` |
 | **`athletes.modality`** | **NO** en el determinista; **sí** en el LLM | `tools.ts:1502` |
 | **`athlete_physiology` entera** | **NO** — cero lectores en `lib/periodization/` | — |
 
-Las cuatro filas en negrita son **la parte que miente**: la pantalla certifica un
-dato que no mueve ni un minuto. §5 y §3.10 tratan cada una.
+Las tres filas en negrita que dicen NO son **la parte que miente**: la pantalla
+certifica un dato que no mueve ni un minuto. §5 y §3.10 tratan cada una.
+(`recovery_cycle_weeks` estuvo en esta lista hasta el 2026-08-21 — ya no.)
 
 ### Ciclo de recuperación (`athletes.recovery_cycle_weeks`)
 
 **Qué es.** Cada cuántas semanas descarga este atleta. Validado 2-8, editable
 por coach y atleta, pintado en la cabecera del plan, leído por el copiloto de
-chat (`lib/ai/tools.ts:370`) y por el MCP — **y jamás por el motor**.
+chat (`lib/ai/tools.ts:370`), por el MCP — **y por el motor, desde 2026-08-21**.
 
-**El significado está sin zanjar, y es bloqueante.** Ver §5, A1.
+**Semántica (decisión del entrenador, 2026-08-21, cerró A1):** **N = semanas de
+CARGA antes de la descarga** — «3» es el patrón `3+1` (ciclo de 4 semanas), el
+mismo vocabulario que `loading_pattern`.
+
+**Cómo entra.** Cascada **plan → atleta → doctrina por fase**
+(`lib/periodization/ciclo-de-recuperacion.ts`, calcada de `resolverHorizonte`):
+`periodizations.recovery_cycle_weeks_override` (con escritor desde 2026-08-21:
+`upsertRecoveryCycleOverride`, `foto-actions.ts`) gana al campo del atleta, y
+sin ninguno el motor hace lo de siempre (la fase decide, null = HOY bit a bit).
+Muerde en las DOS mitades: la ondulación (`mesocycleWeekPlan`, opción
+`cicloSemanasDeCarga` — la regla de resolución cuando el bloque no es múltiplo
+del ciclo está en el docblock de `cicloBlockSlots`: cede el CICLO, nunca el
+bloque ni su REC de cierre) y el troceado (`idealBlockWeeks` en
+`build-default-macro.ts` + `nudgeWeeksTowardCycle` en `propose-structure.ts`).
+La cabecera del plan pinta ahora el valor RESUELTO con su origen
+(`CicloRecuperacionField`).
 
 ### Modalidad — **dos vocabularios incompatibles**
 
@@ -922,7 +938,7 @@ Las cinco reglas de separación viven **en un solo sitio**,
 | **G2** | El default se aplica **al USAR, nunca al leer**; el origen del dato viaja con él | 🔴 **violado** en `lib/athletes/queries.ts:317,499` (`availableDaysOrAssumed` al leer ⇒ la ficha **no puede** pintar «sin declarar»). ✅ **respetado** en `lib/periodization/queries.ts:1242`. Hay precedente correcto en casa |
 | **G3** | Un aviso dice **el valor que el motor usó** | 🔴 **violado**: `plan-warnings.ts:298` dice «N5»; el motor de calendario usa 6 |
 | **G4** | Un aviso persistido es **recomputable** desde la BD | 🔴 **violado**: `calendario_ajustado` se calcula solo dentro de la generación (`foto-fill-core.ts:1050-1056`). Un plan generado limpio y destrozado a mano después muestra **cero avisos** |
-| **G5** | Un campo que la pantalla enseña, el motor lo usa | 🔴 **violado** por `recovery_cycle_weeks`, `min_weekly_hours` y `current_fitness_level` — los tres pintados en la cabecera del plan |
+| **G5** | Un campo que la pantalla enseña, el motor lo usa | 🔴 **violado** por `min_weekly_hours` y `current_fitness_level` — pintados en la cabecera del plan. (`recovery_cycle_weeks` salió de esta lista el 2026-08-21: cableado, y la cabecera pinta el valor resuelto con su origen) |
 | **G6** | Ninguna pantalla certifica un dato calculado que caduque solo | ⚠️ es la razón por la que el estado temporal de una semana debe **derivarse** y solo persistirse un **sello** (`materialized_at`) |
 
 ### 2.H · Las nueve que nadie comprueba, juntas
@@ -1020,12 +1036,15 @@ que es la única capa capaz de detectarlo.**
 | **Doctrina** | `RATIOS[metodología]` (`propose-structure.ts:72`) reparte `base/build/peak` sobre lo que deja el taper. Ejemplo: friel `{0,60 / 0,25 / 0,08}`, threshold `{0,30 / 0,45 / 0,17}` |
 | **Dónde** | `buildMesocycleStructure` (`propose-structure.ts:668`) → `proposeMesocycleStructure` (`:390`); sin metodología, `buildAnchoredDefaultMacro` (`build-default-macro.ts:287`) |
 | **Queda libre** | **Mucho.** El coach puede refinar la estructura con IA (`POST /api/ai/refine-mesocycles`, el **único** punto donde entra un LLM en el alta), insertar/borrar/reordenar mesociclos, o cambiar sus fechas |
-| **Dato del atleta** | Ninguno. **Este escalón no sabe nada de la persona salvo su evento** |
+| **Dato del atleta** | `recovery_cycle_weeks` (desde 2026-08-21, ver el aviso de abajo). Fuera de eso, **este escalón no sabe nada de la persona salvo su evento** |
 
-> **Aquí falta `recovery_cycle_weeks`.** El troceado (`nMesos = clamp(round(loadWeeks/4), 2, 5)`,
-> `build-default-macro.ts:106`) parte el plan en bloques de ~4 semanas **antes**
-> de que exista ningún patrón. Un coach que descarga cada 3 necesita que **el
-> trozo** sea 3, no que la REC se mueva dentro de un 4. Ver §5, A1.
+> **`recovery_cycle_weeks` entra aquí desde 2026-08-21.** El troceado partía el
+> plan en bloques de ~4 semanas antes de que existiera ningún patrón; ahora, con
+> ciclo del atleta, el divisor es el múltiplo de N+1 más cercano a 4
+> (`idealBlockWeeks`, `build-default-macro.ts`) y el reparto por RATIOS se
+> empuja ±1 hacia múltiplos del ciclo (`nudgeWeeksTowardCycle`,
+> `propose-structure.ts`): un coach que descarga cada 3 recibe trozos donde el
+> 3+1 cabe entero. Sin ciclo declarado, el troceado de siempre, bit a bit.
 
 ### E4 · Carácter del bloque → **qué quiere el coach de cada mesociclo**
 
@@ -1048,12 +1067,12 @@ que es la única capa capaz de detectarlo.**
 
 | | |
 |---|---|
-| **Entra** | Nº de semanas del mesociclo, fase, si le sigue un taper |
+| **Entra** | Nº de semanas del mesociclo, fase, si le sigue un taper, y el **ciclo de recuperación del atleta** (cascada plan→atleta, 2026-08-21) |
 | **Decide** | `microcycle_type` de cada semana + su `hoursFactor` |
 | **Doctrina** | Mesos ≤5 semanas (**el caso real**): rampa **0,82 → 1,18** → un solo IMPACTO (el penúltimo) → REC de cierre. *«El penúltimo microciclo es el de mayor carga y el bloque cierra con descarga»* (Cejuela). Mesos ≥6: tileado por patrón. Taper: descenso lineal 1,0 → 0,6 |
 | **Dónde** | `mesocycleWeekPlan` (`mesocycle-progression.ts:177`), consumido por `foto-fill-core.ts` (tipo) y por los sembradores (factor) — **los dos derivan de aquí, por eso nunca se desincronizan** |
 | **Queda libre** | El coach puede pisar el tipo de cualquier semana |
-| **Dato del atleta** | 🔴 **Ninguno.** Aquí es donde `recovery_cycle_weeks` debería morder y no muerde |
+| **Dato del atleta** | `recovery_cycle_weeks` (cascada plan→atleta, `ciclo-de-recuperacion.ts`): con N, ciclos de N cargas + REC en TODAS las fases de carga; sin él, la fase decide (HOY bit a bit). **Muerde desde 2026-08-21** — este escalón decía «Ninguno» |
 
 ### E6 · Horas → **el presupuesto, repartido**
 
@@ -1128,7 +1147,7 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 | `athlete_injuries.restrictions` | **E6, E9** | Excluye disciplinas, topa zonas, fija días | Sin restricción; avisa `restriccion_adaptada` |
 | `current_ctl` | **E3** (cap de rampa), display | Techo de progresión | Avisa `ctl_desconocido` |
 | `birthdate` | solo camino LLM | Prompt | — |
-| **`recovery_cycle_weeks`** | 🔴 **debería ser E3 y E5** | Nada | — |
+| **`recovery_cycle_weeks`** | ✅ **E3 y E5** desde 2026-08-21 | Troceado compatible + cadencia de descargas | Cabecera con origen (`CicloRecuperacionField`) |
 | **`current_fitness_level`** | 🔴 **ninguno** | Nada | — |
 | **`athletes.modality`** | 🔴 **ninguno** en el determinista | Nada | — |
 | **`athlete_physiology`** (FTP, FCmáx, CSS…) | 🔴 **ninguno** — y es correcto | Nada | Pertenece a **prescripción**, no a periodización (§4.7) |
@@ -1139,9 +1158,11 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 Tres cosas, en este orden de gravedad:
 
 1. **La pantalla certifica lo que el motor ignora.** El coach rellena una ficha
-   rica, ve «Ciclo recu: 3 sem · Rango 8-12 h · Nivel fuerte» en la cabecera del
-   plan y concluye —razonablemente— que el plan los usa. Los tres no mueven
-   nada. **No es un dato que falta: es una pantalla que miente.**
+   rica, ve «Rango 8-12 h · Nivel fuerte» en la cabecera del plan y concluye
+   —razonablemente— que el plan los usa. Ninguno de los dos mueve nada. **No es
+   un dato que falta: es una pantalla que miente.** (El tercero de esta lista,
+   «Ciclo recu», dejó de mentir el 2026-08-21: se cableó y pinta el valor
+   resuelto con su origen.)
 2. **Los dos motores individualizan distinto.** `min_weekly_hours` y
    `athletes.modality` **sí están cableados**, pero solo en el camino LLM. Eso es
    peor que un campo muerto, porque el mismo atleta recibe dos criterios según
@@ -1405,26 +1426,31 @@ frecuente, y necesita una guarda que falle en voz alta.
 > Cada una lleva las opciones y una recomendación. La recomendación es
 > **PROPUESTA**, no doctrina. Las tres primeras son bloqueantes: sin respuesta se
 > cablea mal, y recablear después cambia la forma de todos los planes.
+> (A1 quedó **respondida y cableada** el 2026-08-21 — ver su apartado.)
 
-### A1 · 🔴 BLOQUEANTE — ¿Qué significa «ciclo de recuperación 3»?
+### A1 · ✅ RESUELTO Y CABLEADO (2026-08-21) — «ciclo de recuperación 3» = 3+1
 
-**El problema.** `athletes.recovery_cycle_weeks` admite 2-8, se pinta en la
-cabecera del plan y **el motor no lo lee jamás**. Para cablearlo hay que saber
-qué cuenta ese número.
+**La decisión del entrenador:** la opción **(a)** — N = semanas de CARGA antes
+de la descarga; «3» es el patrón `3+1` (bloque de 4). Coherente con
+`loading_pattern`.
 
-| Opción | Lectura | Implicación |
-|---|---|---|
-| **(a)** | **Tres semanas de carga + una de descarga** → bloque de 4, patrón `3+1` | El vocabulario del código (`3+1`, `mesocycle-progression.ts:56-72`) implica esto |
-| **(b)** | **Bloques de tres semanas, la última suave** → patrón `2+1` | El rango 2-8 del campo admite las dos |
+**Y se cableó en las DOS mitades**, exactamente como advertía este apartado:
+- **Ondulación** — `mesocycleWeekPlan`/`resolveWeekPlansByMicrocycle` aceptan
+  `cicloSemanasDeCarga` (cascada plan→atleta,
+  `lib/periodization/ciclo-de-recuperacion.ts`), y los SEIS consumidores lo
+  pasan (foto-fill, seed de horas, seed de TSS, foto, asignación de catálogo,
+  panel de sugerencias). Regla de resolución cuando el bloque no es múltiplo:
+  **cede el ciclo, nunca el bloque ni su REC de cierre** (docblock de
+  `cicloBlockSlots`; estiramiento máximo configurable,
+  `CICLO_ESTIRAMIENTO_MAX`).
+- **Troceado** — `idealBlockWeeks` (`build-default-macro.ts`) y
+  `nudgeWeeksTowardCycle` (`propose-structure.ts`) empujan los bloques hacia
+  múltiplos de N+1, desde los dos diálogos de alta.
 
-**Recomendación: (a)**, por coherencia con `loading_pattern`.
-
-**Y ojo dónde muerde**, porque no es donde parece: meterlo en `mesocycleWeekPlan`
-es la mitad fácil. La otra mitad es **el troceado** (`build-default-macro.ts:106`
-parte el plan en bloques de ~4 semanas **antes** de que el patrón exista). Un
-coach que descarga cada 3 necesita que **el trozo** sea 3, no que la REC se mueva
-dentro de un 4. Si solo se cablea una de las dos mitades, el cableado vuelve a
-ser cosmético.
+Con el campo a null, TODO es idéntico a antes bit a bit (demostrado por test y
+por mutación). El override por plan (`recovery_cycle_weeks_override`) estrenó
+escritor (`upsertRecoveryCycleOverride`) y migración de regularización
+(`20260821192307`).
 
 ### A2 · 🔴 BLOQUEANTE — El horizonte: ¿cuántas semanas de entrenos por delante?
 

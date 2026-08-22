@@ -7,6 +7,10 @@
  */
 
 import { addDays, parseDate, formatDate } from "./utils";
+import {
+  resolverCicloDeRecuperacion,
+  type CicloDeRecuperacion,
+} from "./ciclo-de-recuperacion";
 import { modulateZoneTargetsByType } from "./foto-fill";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
@@ -37,6 +41,14 @@ export type PeriodizationFoto = {
     methodology_name: string | null;
     periodization_mode: string | null;
     recovery_cycle_weeks_override: number | null;
+    /**
+     * Ciclo de recuperación RESUELTO (cascada plan→atleta) — el valor que el
+     * motor USA de verdad para la cadencia de descargas. `null` = doctrina por
+     * fase (base→4+1, build→3+1, peak→2+1). Opcional para no romper fixtures
+     * que construyen el payload a mano (mismo criterio que
+     * `coach_block_objective`).
+     */
+    ciclo_de_recuperacion?: CicloDeRecuperacion | null;
     athlete: {
       id: string;
       first_name: string;
@@ -761,6 +773,15 @@ export async function fetchPeriodizationFotoWithClient(
   // así que tipo y volumen no pueden divergir. El valor persistido SIEMPRE
   // manda (incluidas las ediciones del coach); la derivación solo rellena los
   // huecos y se marca como derivada para no fingir que está guardada.
+  // El ciclo de recuperación RESUELTO (cascada plan→atleta; null = doctrina por
+  // fase). Alimenta la derivación de tipos de aquí abajo — la MISMA cadencia
+  // que sembró horas/TSS — y viaja en el payload para que la cabecera pinte el
+  // valor QUE EL MOTOR USA con su origen, no un campo que nadie miraba.
+  const cicloDeRecuperacion = resolverCicloDeRecuperacion(
+    { recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override },
+    { recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks },
+  );
+
   const derivedTypeByMicro = new Map<string, string>();
   try {
     const microsNeedingType = raw.mesocycles.flatMap((meso) =>
@@ -777,6 +798,7 @@ export async function fetchPeriodizationFotoWithClient(
           phase: planPhaseFromTrainingPhaseCode(phaseById.get(meso.phase_id)?.code),
         })),
         microsNeedingType,
+        { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
       );
       for (const [microId, plan] of plans) derivedTypeByMicro.set(microId, plan.type);
     }
@@ -1131,6 +1153,7 @@ export async function fetchPeriodizationFotoWithClient(
       methodology_name: methodologyName,
       periodization_mode: raw.periodization_mode,
       recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override,
+      ciclo_de_recuperacion: cicloDeRecuperacion,
       athlete: {
         id: raw.athletes.id,
         first_name: raw.athletes.first_name,

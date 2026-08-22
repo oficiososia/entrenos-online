@@ -23,6 +23,7 @@
 
 import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 
+import { esCicloUsable } from "./ciclo-de-recuperacion";
 import { daysBetween, parseDate, shiftIso } from "./utils";
 import { distanceToBand } from "./zone-emphasis";
 
@@ -84,6 +85,54 @@ export interface BuildDefaultMacroInput {
   distance?: string | null;
   /** Prioridad del evento (default A). */
   tier?: EventTier;
+  /**
+   * Ciclo de recuperación del atleta (N semanas de CARGA por descarga; cascada
+   * plan→atleta resuelta por `ciclo-de-recuperacion.ts`). Con él, el TROCEADO
+   * tiende a bloques donde los ciclos N+1 caben ENTEROS (ver
+   * `idealBlockWeeks`). `null`/ausente = troceado de hoy (~4 sem/bloque), bit
+   * a bit.
+   */
+  recoveryCycleWeeks?: number | null;
+}
+
+/**
+ * Tamaño IDEAL de bloque para el troceado del macro. Sin ciclo del atleta: 4
+ * (la doctrina de siempre, ≈4 semanas por bloque). Con ciclo N: el múltiplo de
+ * (N+1) más cercano a 4 — así cada bloque contiene ciclos COMPLETOS y la
+ * descarga cae donde el atleta la necesita, no donde el redondeo la deja
+ * (advertencia de la ontología: el ciclo muerde en el TROCEADO, no solo en la
+ * ondulación). Ejemplos: N=3 → 4 (idéntico a hoy); N=2 → 3; N=1 → 4 (dos
+ * ciclos 1+1... por bloque); N≥4 → N+1 (un ciclo por bloque, bloques de 5-9).
+ *
+ * La regla de resolución aguas abajo no cambia: si el reparto real deja un
+ * bloque no múltiplo (el clamp 2-5 de nMesos manda — un plan siempre tiene
+ * base y pico), cede el CICLO dentro del bloque (`cicloBlockSlots`), nunca el
+ * troceado entero.
+ */
+function idealBlockWeeks(recoveryCycleWeeks: number | null | undefined): number {
+  if (!esCicloUsable(recoveryCycleWeeks)) return 4;
+  const cycleLen = recoveryCycleWeeks + 1;
+  if (cycleLen >= 4) return cycleLen;
+  return cycleLen * Math.max(1, Math.round(4 / cycleLen));
+}
+
+/**
+ * Etiqueta HONESTA de `loading_pattern` para un bloque troceado CON ciclo del
+ * atleta (el camino sin ciclo conserva su etiqueta de siempre). Solo emite
+ * valores del vocabulario (`4+1|3+1|2+1|1+1|custom|null`):
+ *   - bloque de un solo ciclo (chunk ≤ N+1) → "(chunk−1)+1" si cabe en el
+ *     vocabulario;
+ *   - bloque de ciclos exactos (chunk % (N+1) = 0) → "N+1" si N ≤ 4;
+ *   - resto (ciclos mixtos por estiramiento/cierre corto, o N > 4) → "custom".
+ */
+function cicloLoadingPatternLabel(chunk: number, cargas: number): string | null {
+  const cycleLen = cargas + 1;
+  if (chunk <= cycleLen) {
+    const loads = chunk - 1;
+    return loads >= 1 && loads <= 4 ? `${loads}+1` : loads < 1 ? null : "custom";
+  }
+  if (chunk % cycleLen === 0) return cargas <= 4 ? `${cargas}+1` : "custom";
+  return "custom";
 }
 
 /**
@@ -91,6 +140,15 @@ export interface BuildDefaultMacroInput {
  * de CARGA en 2-5 mesos (≈4 semanas por bloque; primero=base, último=pico,
  * intermedios=específico) y añade el meso de DESCARGA (taper) al final según
  * el tier. Fechas contiguas semana a semana. Determinista.
+ *
+ * DEMOLICIÓN D4 (2026-08-21): la retirada de la batería vieja se llevó a
+ * `scripts/eval/build-plans.ts`, que era el único llamante EXTERNO de esta
+ * función — y, con él, el último llamante de la RPC destructiva
+ * `orchestrate_macro_materialize` en la batería (queda un solo llamante en el
+ * repo: `scripts/eval/integration.ts`, fuera del alcance de esa demolición).
+ * La función NO se retiró porque no está huérfana: es el motor interno de
+ * `buildAnchoredDefaultMacro` (más abajo), que es la Capa 1 REAL viva vía
+ * `lib/methodologies/propose-structure.ts`.
  */
 export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[] {
   const weeks = Math.max(0, Math.floor(input.weeks));
@@ -99,7 +157,11 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
   const taper = taperWeeksFor(tier, input.distance ?? null, weeks);
   const loadWeeks = weeks - taper;
 
-  const nMesos = Math.min(5, Math.max(2, Math.round(loadWeeks / 4)));
+  // Con ciclo del atleta, el divisor deja de ser el 4 fijo: es el tamaño de
+  // bloque compatible con su ciclo (ver idealBlockWeeks). Sin ciclo: 4, hoy.
+  const ciclo = esCicloUsable(input.recoveryCycleWeeks) ? input.recoveryCycleWeeks : null;
+  const idealBlock = idealBlockWeeks(ciclo);
+  const nMesos = Math.min(5, Math.max(2, Math.round(loadWeeks / idealBlock)));
   const base = Math.floor(loadWeeks / nMesos);
   let remainder = loadWeeks - base * nMesos;
 
@@ -124,7 +186,13 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
     // es una rampa hacia el pico. loading_pattern = null (honesto; el CHECK solo
     // admite 4+1/3+1/2+1/1+1/custom/null). (P2 it03, regresión menor G1.)
     const peakEndsInImpact = isPeak && taper > 0;
-    const loading_pattern = peakEndsInImpact ? null : chunk >= 2 ? `${chunk - 1}+1` : null;
+    const loading_pattern = peakEndsInImpact
+      ? null
+      : ciclo != null
+        ? cicloLoadingPatternLabel(chunk, ciclo)
+        : chunk >= 2
+          ? `${chunk - 1}+1`
+          : null;
     specs.push({
       phase_id,
       start_date: shiftIso(input.startMonday, cursor * 7),
@@ -219,6 +287,9 @@ export interface BuildAnchoredMacroInput {
   distance?: string | null;
   /** Prioridad del evento (default A). */
   tier?: EventTier;
+  /** Ciclo de recuperación del atleta (N cargas por descarga) — ver
+   *  `BuildDefaultMacroInput.recoveryCycleWeeks`. null/ausente = hoy. */
+  recovery_cycle_weeks?: number | null;
 }
 
 export interface AnchoredMacroResult {
@@ -305,6 +376,7 @@ export function buildAnchoredDefaultMacro(
     weeks,
     distance: input.distance ?? null,
     tier: input.tier ?? "A",
+    recoveryCycleWeeks: input.recovery_cycle_weeks ?? null,
   });
 
   const mesocycles: AnchoredMacroBlock[] = specs.map((s, i) => {

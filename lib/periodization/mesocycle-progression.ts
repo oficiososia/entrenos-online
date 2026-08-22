@@ -31,6 +31,7 @@ import {
   type LoadingPattern,
   type MicrocycleType,
 } from "../planning/peak-weeks";
+import { esCicloUsable } from "./ciclo-de-recuperacion";
 import type { PlanPhase } from "./discipline-volume";
 
 export interface WeekPlan {
@@ -155,20 +156,109 @@ function singlePeakBlockSlots(n: number, endsInImpact = false): BlockSlot[] {
 }
 
 /**
+ * PARÁMETRO DE DOCTRINA · cuántas semanas puede ESTIRARSE la última racha de
+ * carga de un bloque cuando el ciclo del atleta no cabe exacto (resto de 1
+ * semana al trocear el bloque en ciclos de N+1). Con 1: «3+1 en un bloque de
+ * 9 → 3+1 y luego 4+1» (una carga extra, una sola vez, al final). Con 0, ese
+ * resto se convertiría en una REC suelta pegada a la anterior — dos descargas
+ * casi seguidas, que es tirar una semana del bloque. **El valor lo calibra el
+ * entrenador**; 1 es la propuesta inicial (criterio: mejor una semana más de
+ * carga puntual que una descarga que nadie pidió).
+ */
+export const CICLO_ESTIRAMIENTO_MAX = 1;
+
+/**
+ * Un ciclo del patrón del atleta: (size−1) cargas + 1 REC. Multiplicadores =
+ * generalización EXACTA de `CYCLE_TEMPLATES` (peak-weeks.ts) a cualquier nº de
+ * cargas: 1ª carga 0.7, intermedias 0.85, última carga = IMPACTO 1.0, REC 0.5.
+ * (Para size=2 sale [IMPACTO, REC] = el patrón 1+1 literal.) size=1 —solo
+ * alcanzable si `CICLO_ESTIRAMIENTO_MAX` se calibrara a 0— emite una REC
+ * suelta: nunca sobrecarga de más.
+ */
+function cicloCycleSlots(size: number): BlockSlot[] {
+  const loads = size - 1;
+  const out: BlockSlot[] = [];
+  for (let j = 0; j < loads; j++) {
+    const isLast = j === loads - 1;
+    const mult = isLast ? 1.0 : j === 0 ? 0.7 : 0.85;
+    out.push({ type: isLast ? "IMPACTO" : "CARGA", is_deload: false, intensity_multiplier: mult });
+  }
+  out.push({ type: "REC", is_deload: true, intensity_multiplier: 0.5 });
+  return out;
+}
+
+/**
+ * Ondulación de un bloque cuando el ATLETA tiene ciclo de recuperación propio
+ * (`athletes.recovery_cycle_weeks` / override del plan): N cargas + 1 descarga.
+ *
+ * REGLA DE RESOLUCIÓN cuando el bloque no es múltiplo del ciclo — **cede el
+ * CICLO, nunca el tamaño del bloque ni su descarga de cierre**:
+ *   - bloque ≤ N+1 semanas → UN ciclo comprimido: la rampa de pico único de
+ *     siempre ((n−1) cargas + REC; con n = N+1 el ciclo sale exacto);
+ *   - resto de 1 semana tras los ciclos completos → la última racha de carga
+ *     se ESTIRA en +1 (≤ `CICLO_ESTIRAMIENTO_MAX`, ver arriba);
+ *   - resto ≥2 → ciclo CORTO de cierre ((r−1) cargas + REC).
+ * Consecuencias que el coach puede auditar: nunca hay más de
+ * N+CICLO_ESTIRAMIENTO_MAX cargas seguidas, las descargas caen a la cadencia
+ * pedida desde el PRINCIPIO del bloque (el ciclo que cede es el último), y el
+ * bloque siempre cierra en REC — salvo `endsInImpact` (meso pegado al taper),
+ * donde la REC final se convierte en IMPACTO y el taper absorbe la
+ * recuperación, exactamente igual que en el tileado por fase de siempre.
+ */
+function cicloBlockSlots(n: number, cargas: number, endsInImpact: boolean): BlockSlot[] {
+  const cycleLen = cargas + 1;
+  if (n <= cycleLen) return singlePeakBlockSlots(n, endsInImpact);
+
+  const full = Math.floor(n / cycleLen);
+  const resto = n - full * cycleLen;
+  const sizes = Array.from({ length: full }, () => cycleLen);
+  if (resto > 0 && resto <= CICLO_ESTIRAMIENTO_MAX) {
+    sizes[sizes.length - 1]! += resto; // estira la última racha de carga
+  } else if (resto > 0) {
+    sizes.push(resto); // ciclo corto de cierre
+  }
+
+  const slots = sizes.flatMap((s) => cicloCycleSlots(s));
+  if (endsInImpact) {
+    // Pegado a un taper: la REC de cierre (por construcción la última) pasa a
+    // IMPACTO — mismo criterio y mismo 1.15 que el tileado por fase de abajo.
+    const last = slots[slots.length - 1]!;
+    slots[slots.length - 1] = {
+      type: "IMPACTO",
+      is_deload: false,
+      intensity_multiplier: last.is_deload ? 1.15 : Math.max(1.15, last.intensity_multiplier),
+    };
+  }
+  return slots;
+}
+
+/**
  * Plan semana-a-semana de un mesociclo: tipo + factor de horas re-anclado.
  *
  * Bloques de carga (base/build/peak/maintenance):
- *   - mesos cortos (≤5 semanas, el caso real) → PICO ÚNICO (`singlePeakBlockSlots`):
- *     rampa → un IMPACTO → REC. Sin mesetas de doble pico.
- *   - mesos largos (≥6) → tileado de `peak-weeks.ts` con descargas internas,
- *     forzando SIEMPRE una REC de cierre.
- * En ambos se re-ancla el `intensity_multiplier` a media(no-deload)=1.0 para
+ *   - con `cicloSemanasDeCarga` (el ciclo de recuperación del ATLETA, resuelto
+ *     por `ciclo-de-recuperacion.ts`) → ciclos de N cargas + 1 REC
+ *     (`cicloBlockSlots`, regla de resolución en su docblock). La FASE deja de
+ *     decidir la cadencia: la decide el atleta.
+ *   - sin él (null/undefined — el caso de HOY, bit a bit):
+ *       · mesos cortos (≤5 semanas, el caso real) → PICO ÚNICO
+ *         (`singlePeakBlockSlots`): rampa → un IMPACTO → REC. Sin mesetas de
+ *         doble pico.
+ *       · mesos largos (≥6) → tileado de `peak-weeks.ts` con descargas
+ *         internas, forzando SIEMPRE una REC de cierre.
+ * En todos se re-ancla el `intensity_multiplier` a media(no-deload)=1.0 para
  * preservar el presupuesto de horas del atleta.
- * Taper y transición usan shapes propios (descendente / plano bajo).
+ * Taper y transición usan shapes propios (descendente / plano bajo) y NO
+ * llevan patrón de carga: el ciclo del atleta no les aplica.
  *
  * El TIPADO (foto-fill-core) y el factor de horas/TSS (seed-*) derivan AMBOS de
  * aquí → tipo y volumen SIEMPRE sincronizados: la REC descarga de verdad.
  * (Opus P1: deload roto + tipos desincronizados en mesos cortos.)
+ *
+ * NOTA de alcance: `composeMesocycle` (propuestas Modo-B del copiloto) sigue
+ * llamando sin ciclo — es una PROPUESTA que el coach revisa y edita antes de
+ * materializar, no el motor escribiendo el plan; si algún día su brief lleva
+ * atleta, este parámetro ya está esperándole.
  *
  * @param numWeeks Nº de microciclos del mesociclo (ordenados por fecha).
  * @param phase    Fase del plan (PlanPhase).
@@ -177,16 +267,19 @@ function singlePeakBlockSlots(n: number, endsInImpact = false): BlockSlot[] {
 export function mesocycleWeekPlan(
   numWeeks: number,
   phase: PlanPhase,
-  opts?: { endsInImpact?: boolean },
+  opts?: { endsInImpact?: boolean; cicloSemanasDeCarga?: number | null },
 ): WeekPlan[] {
   const n = Math.max(0, Math.floor(numWeeks));
   if (n === 0) return [];
   if (phase === "taper") return taperWeekPlan(n);
   if (phase === "transition") return transitionWeekPlan(n);
   const endsInImpact = opts?.endsInImpact ?? false;
+  const ciclo = opts?.cicloSemanasDeCarga;
 
   let slots: BlockSlot[];
-  if (n <= 5) {
+  if (esCicloUsable(ciclo)) {
+    slots = cicloBlockSlots(n, ciclo, endsInImpact);
+  } else if (n <= 5) {
     slots = singlePeakBlockSlots(n, endsInImpact);
   } else {
     const pattern = loadingPatternForPhase(phase);
@@ -298,10 +391,19 @@ function mesoAccumulationByMeso(
  * `mesocycleWeekPlan(nSemanas, fase)`, y encima compone la SOBRECARGA
  * PROGRESIVA entre mesos de la misma fase (`mesoAccumulationByMeso`). Micros sin
  * mesociclo conocido se omiten.
+ *
+ * `opts.cicloSemanasDeCarga` — el ciclo de recuperación del atleta (resuelto
+ * con `ciclo-de-recuperacion.ts`; null = doctrina por fase, HOY bit a bit) —
+ * se aplica a TODOS los mesos de carga del plan por igual: los SEIS llamantes
+ * (foto-fill-core, seed-plan-volume-core, seed-target-tss-core,
+ * fetch-foto-core, assign-catalog-workouts, analysis-queries) deben pasarlo,
+ * o las capas divergen delante del coach — el pecado que esta fuente única
+ * existe para impedir.
  */
 export function resolveWeekPlansByMicrocycle(
   mesos: Array<{ id: string; phase: PlanPhase }>,
   micros: Array<{ id: string; mesocycle_id: string; week_start: string | null }>,
+  opts?: { cicloSemanasDeCarga?: number | null },
 ): Map<string, WeekPlan> {
   const phaseByMeso = new Map(mesos.map((m) => [m.id, m.phase] as const));
   const byMeso = new Map<string, Array<{ id: string; week_start: string | null }>>();
@@ -343,7 +445,10 @@ export function resolveWeekPlansByMicrocycle(
     const sorted = [...list].sort((a, b) =>
       (a.week_start ?? "").localeCompare(b.week_start ?? ""),
     );
-    const plan = mesocycleWeekPlan(sorted.length, phase, { endsInImpact: endsInImpactMesos.has(mesoId) });
+    const plan = mesocycleWeekPlan(sorted.length, phase, {
+      endsInImpact: endsInImpactMesos.has(mesoId),
+      cicloSemanasDeCarga: opts?.cicloSemanasDeCarga ?? null,
+    });
     const accum = accumByMeso.get(mesoId) ?? 1.0;
     sorted.forEach((mc, i) => {
       const wp = plan[i];

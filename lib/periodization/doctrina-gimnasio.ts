@@ -386,21 +386,25 @@ export function crecimientoDuracionMedia(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Días de ENTRENO máximos por semana que el motor puede usar para resolver un
- * desbordamiento. **PROHIBIDO resolverlo añadiendo un 6º día.**
+ * PARÁMETRO DE DOCTRINA · días de ENTRENO máximos por semana. **Valor inicial
+ * 5 — a calibrar solo por el coach.** Prohíbe DOS cosas, en dos direcciones:
+ *
+ *   1. Resolver un desbordamiento añadiendo un 6º día que el atleta no tiene
+ *      (el prohibido de siempre del reparto del gimnasio).
+ *   2. Leer «días disponibles» como «días que hay que llenar» (J3, veredicto
+ *      del juez entrenador 2026-08-21: 7,0 días de 7 ocupados en cinco planes,
+ *      también en las semanas REC). Los días DISPONIBLES del atleta son un
+ *      TECHO que él ofrece, no una cuota a agotar: el motor planifica sobre
+ *      `min(declarados, este techo)` — ver `diasEfectivosDeEntreno` — y cuando
+ *      recorta lo AVISA (`dias_entreno_recortados`), nunca en silencio.
  *
  * `[evidencia]` **Ristolainen 2014**: menos de 2 días de descanso a la semana
  * multiplica por **5,2** el riesgo de lesión (IC 95% 1,89-14,06).
- *
- * ⚠️ Esto NO recorta los días que el atleta declaró: si su ficha dice 6, el
- * motor planifica sobre 6 (es su vida, no una decisión del motor). Lo que
- * prohíbe es que el REPARTO invente un día que el atleta no tiene para hacer
- * caber la semana — ver `diasNecesarios` en `reparto-gimnasio.ts`, que es el
- * invariante que los tests fijan.
  */
 export const MAX_DIAS_ENTRENO_SEMANA = 5;
 
-/** Días de descanso mínimos por semana. Mismo origen: Ristolainen 2014. */
+/** Días de descanso mínimos por semana. Mismo origen: Ristolainen 2014.
+ * **A calibrar solo por el coach** (con `MAX_DIAS_ENTRENO_SEMANA`: 7−5=2). */
 export const MIN_DIAS_DESCANSO_SEMANA = 2;
 
 /**
@@ -409,6 +413,49 @@ export const MIN_DIAS_DESCANSO_SEMANA = 2;
  */
 export function respetaDiasDeDescanso(diasDeEntreno: number): boolean {
   return 7 - diasDeEntreno >= MIN_DIAS_DESCANSO_SEMANA;
+}
+
+/** Resultado de aplicar el techo de doctrina a los días declarados. */
+export interface DiasEfectivos {
+  /** Días de entreno que el plan USA: `min(declarados, techo)`. */
+  dias: number;
+  /** true ⇔ el techo de doctrina recortó lo declarado (7→5, 6→5). */
+  recortadoPorDoctrina: boolean;
+}
+
+/**
+ * Días de entreno EFECTIVOS de la semana: los declarados por el atleta, capados
+ * al techo de doctrina. Es el cableado del hallazgo J3 («el plan no respira»):
+ * esta regla existía escrita aquí arriba y no la llamaba nadie — cuarta
+ * aparición del patrón «motor que nadie llama» en este proyecto.
+ *
+ * `techo` admite override (mismo patrón que `resolverHorizonte`,
+ * doctrina-horizonte.ts: el parámetro existe para el día en que el coach quiera
+ * calibrarlo por atleta o por plan; hoy ningún caller lo pasa y manda la
+ * doctrina). Un override basura (0, negativo, decimal, NaN) cae al default.
+ *
+ * PREGUNTA ABIERTA AL COACH (J3, semanas REC): el juez señala que también las
+ * semanas de descarga salían 7/7. Este techo general ya las arregla (≥2 días
+ * libres también en REC), pero ¿la semana REC merece un techo MENOR aún
+ * (p. ej. 4 días)? No se inventa aquí: se deja el techo único hasta que él
+ * lo dicte.
+ *
+ * Puro y determinista. Declarados fuera de [0,7] se sanean igual que en
+ * `repartirSemana`.
+ */
+export function diasEfectivosDeEntreno(
+  diasDeclarados: number,
+  techo: number = MAX_DIAS_ENTRENO_SEMANA,
+): DiasEfectivos {
+  const declarados = Number.isFinite(diasDeclarados)
+    ? Math.max(0, Math.min(7, Math.floor(diasDeclarados)))
+    : 7;
+  const techoUsable =
+    Number.isFinite(techo) && Number.isInteger(techo) && techo >= 1
+      ? techo
+      : MAX_DIAS_ENTRENO_SEMANA;
+  const dias = Math.min(declarados, techoUsable);
+  return { dias, recortadoPorDoctrina: dias < declarados };
 }
 
 /* -------------------------------------------------------------------------- */

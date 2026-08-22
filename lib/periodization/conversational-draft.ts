@@ -93,6 +93,9 @@ export interface AthleteProfileLite {
   available_days: number[] | null;
   constraints_notes: string | null;
   current_fitness_level: string | null;
+  /** Ciclo de recuperación (N semanas de carga por descarga) — empuja el
+   *  troceado de mesociclos hacia bloques compatibles (propose-structure). */
+  recovery_cycle_weeks: number | null;
 }
 
 /** Entrada del extractor. transcript === "" => modo apertura (saludo, sin patch). */

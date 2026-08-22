@@ -45,6 +45,12 @@ export interface PlanWarning {
    * escalón del orden de cesión — ver `reparto-gimnasio.ts`):
    * gym_comparte_dia | gym_recortado | volumen_recortado | frecuencia_recortada.
    *
+   * DÍAS DE ENTRENO (J3 «el plan no respira», veredicto 2026-08-21):
+   * dias_entreno_recortados — el atleta ofrece más días que el techo de
+   * doctrina (`MAX_DIAS_ENTRENO_SEMANA`) y el plan usa solo el techo. Lo emite
+   * `seedPlanVolumeCore` por `appendPlanWarning` (una vez por plan) — ver
+   * `trainingDaysCappedWarning`.
+   *
    * Los de la FICHA DEPORTIVA (lesiones y material del atleta) los computa
    * `computeRestrictionWarnings` en `lib/athletes/injuries.ts` y los inyecta
    * `fillFotoGridCore` por este mismo canal: restriccion_lesion |
@@ -670,6 +676,53 @@ export function frequencyTrimmedWarning(counts: {
   return {
     code: "frecuencia_recortada",
     message: `ÚLTIMO recurso agotado: en ${counts.semanas} ${w ? "semanas" : "semana"} ${s ? "se han quitado" : "se ha quitado"} ${counts.sesionesPerdidas} ${s ? "sesiones" : "sesión"} de resistencia porque no cabían en los días disponibles del atleta ni compartiendo día con la fuerza, ni recortando el gimnasio, ni recortando horas. El motor NO resuelve esto añadiendo un día de entreno (menos de 2 días de descanso a la semana multiplica por 5,2 el riesgo de lesión, Ristolainen 2014) ni alargando las sesiones que quedan. Lo que sí puedes hacer tú: ampliar los días disponibles del atleta en su ficha si de verdad los tiene, o bajar el objetivo de horas semanales para que el plan sea coherente con su semana real.`,
+  };
+}
+
+/**
+ * Código del aviso de DÍAS DE ENTRENO RECORTADOS POR DOCTRINA. Exportado para
+ * que `seedPlanVolumeCore` pueda además RETIRARLO cuando el recorte desaparece
+ * (el atleta pasa a declarar ≤ techo) — mismo patrón de limpieza que
+ * `syncDayAvailabilityWarning` con `dias_disponibles_cambiados`.
+ */
+export const DIAS_ENTRENO_RECORTADOS_CODE = "dias_entreno_recortados";
+
+/**
+ * Aviso de DÍAS DE ENTRENO RECORTADOS (J3 · «el plan no respira»): el atleta
+ * tiene más días disponibles que el techo de doctrina y el plan usa SOLO el
+ * techo, dejando el resto como descanso.
+ *
+ * El hallazgo que cierra: el motor leía «días disponibles» como «días que hay
+ * que llenar» — 7,0 días de 7 ocupados en cinco planes, también en semanas
+ * REC, cero días libres en 24 semanas de Ironman. La regla (≥2 días de
+ * descanso, ≤5 de entreno; Ristolainen 2014) existía escrita en
+ * `doctrina-gimnasio.ts` y nadie la llamaba. Ahora que se llama, el recorte
+ * NUNCA es mudo: este aviso dice cuántos días se usan y por qué.
+ *
+ * `declarados` distingue la ficha real («declaró 7») de la suposición del
+ * motor (`available_days` null → asume 7 y ya avisa `dias_asumidos`): el
+ * mensaje no puede atribuirle al atleta una declaración que no hizo.
+ *
+ * Puro y determinista; `null` cuando no hubo recorte (atleta con ≤ techo días
+ * — la condición PUEDE ser falsa, como todo aviso de este canal).
+ */
+export function trainingDaysCappedWarning(input: {
+  /** Días disponibles con los que trabajó el seed (declarados o asumidos). */
+  diasDisponibles: number;
+  /** Días de entreno que el plan usa de verdad (el techo de doctrina). */
+  diasUsados: number;
+  /** ¿Los días salen de la ficha del atleta (true) o los asumió el motor? */
+  declarados: boolean;
+}): PlanWarning | null {
+  if (!Number.isFinite(input.diasDisponibles) || !Number.isFinite(input.diasUsados)) return null;
+  if (input.diasUsados >= input.diasDisponibles) return null;
+  const libres = 7 - input.diasUsados;
+  const origen = input.declarados
+    ? `El atleta declara ${input.diasDisponibles} días disponibles`
+    : `El atleta no tiene días declarados y el motor asume ${input.diasDisponibles}`;
+  return {
+    code: DIAS_ENTRENO_RECORTADOS_CODE,
+    message: `${origen}, pero cada semana del plan se dimensiona para un máximo de ${input.diasUsados} días de entreno, con ${libres} pensados para descanso completo — también en las semanas de descarga. «Disponible» es un techo que el atleta ofrece, no una cuota que llenar: con menos de 2 días de descanso semanales el riesgo de lesión se multiplica por 5,2 (Ristolainen 2014). No hay nada que arreglar; si quieres que este atleta entrene más días por semana, ese techo es un parámetro de doctrina (MAX_DIAS_ENTRENO_SEMANA) que se calibra contigo, no plan a plan.`,
   };
 }
 

@@ -12,6 +12,7 @@ import {
   type EventTier,
   type MacroPhaseCode,
 } from "@/lib/periodization/build-default-macro";
+import { esCicloUsable } from "@/lib/periodization/ciclo-de-recuperacion";
 import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 import { parseDate, formatDate, addDays, weeksBetween } from "@/lib/periodization/utils";
 
@@ -43,6 +44,14 @@ export interface ProposeInput {
   event_distance?: string | null;
   /** Prioridad del evento (A/B/C, default "A") — ver `resolveRaceWeeks`. */
   event_tier?: EventTier;
+  /**
+   * Ciclo de recuperación del atleta (N semanas de CARGA por descarga; cascada
+   * plan→atleta de `lib/periodization/ciclo-de-recuperacion.ts`). Con él, el
+   * reparto de fases se EMPUJA ±1 semana hacia múltiplos del ciclo N+1
+   * (`nudgeWeeksTowardCycle`): con 3+1, un base de 8 mejor que uno de 7.
+   * null/ausente = reparto de hoy, bit a bit.
+   */
+  recovery_cycle_weeks?: number | null;
 }
 
 type MetaPhase = "base" | "build" | "peak" | "race";
@@ -358,6 +367,49 @@ function resolveRaceWeeks(input: {
 // Core: distribute weeks by ratios into phases
 // ---------------------------------------------------------------------------
 
+/**
+ * Empuja el reparto de fases hacia bloques COMPATIBLES con el ciclo de
+ * recuperación del atleta (N cargas + 1 descarga ⇒ ciclos de N+1 semanas).
+ *
+ * Regla, deliberadamente tímida (±1 semana como máximo por fase): si a `base`
+ * o `build` les falta UNA semana para completar un ciclo, se la damos; si les
+ * sobra UNA sobre ciclos completos, se la quitamos. El ajuste lo absorbe
+ * `peak` — el mismo papel de "resto" que ya tiene en `distributeWeeks` — y
+ * NUNCA baja de 1 semana ni el total cambia. `race` no se toca: su tamaño lo
+ * manda la distancia (`resolveRaceWeeks`), no el ciclo.
+ *
+ * Por qué solo ±1: el reparto por RATIOS es doctrina de la metodología; el
+ * ciclo solo debe REDONDEAR hacia lo compatible («con 3+1, un base de 8 mejor
+ * que 7»), no rediseñar las proporciones. Lo que siga sin cuadrar lo resuelve
+ * la ondulación dentro del bloque (`cicloBlockSlots`, donde cede el ciclo).
+ * Sin ciclo usable devuelve el reparto INTACTO (comportamiento de hoy).
+ */
+function nudgeWeeksTowardCycle(
+  dist: { base: number; build: number; peak: number; race: number },
+  totalW: number,
+  recoveryCycleWeeks: number | null | undefined,
+): { base: number; build: number; peak: number; race: number } {
+  if (!esCicloUsable(recoveryCycleWeeks)) return dist;
+  const cycleLen = recoveryCycleWeeks + 1;
+  if (cycleLen < 2) return dist;
+
+  const next = { ...dist };
+  for (const phase of ["base", "build"] as const) {
+    const w = next[phase];
+    const mod = w % cycleLen;
+    let candidate = w;
+    if (mod === cycleLen - 1) candidate = w + 1; // a UNA de completar el ciclo
+    else if (mod === 1 && w > cycleLen) candidate = w - 1; // UNA suelta sobre ciclos completos
+    if (candidate === w || candidate < 1) continue;
+    const peakAfter = totalW - (phase === "base" ? candidate : next.base) -
+      (phase === "build" ? candidate : next.build) - next.race;
+    if (peakAfter < 1) continue; // el pico nunca desaparece
+    next[phase] = candidate;
+    next.peak = peakAfter;
+  }
+  return next;
+}
+
 function distributeWeeks(
   totalW: number,
   ratios: MethodologyRatios,
@@ -398,6 +450,7 @@ export function proposeMesocycleStructure(
     available_phases,
     event_distance,
     event_tier,
+    recovery_cycle_weeks,
   } = input;
 
   // Compute effective start (next Monday)
@@ -470,7 +523,13 @@ export function proposeMesocycleStructure(
         event_distance,
         event_tier,
       });
-      const dist = distributeWeeks(totalW, ratios, raceWeeks);
+      // Con ciclo de recuperación del atleta: empuja base/build ±1 hacia
+      // múltiplos del ciclo (el pico absorbe). Sin él, reparto intacto.
+      const dist = nudgeWeeksTowardCycle(
+        distributeWeeks(totalW, ratios, raceWeeks),
+        totalW,
+        recovery_cycle_weeks,
+      );
       rawBlocks = [
         { meta: "base", weeks: dist.base },
         { meta: "build", weeks: dist.build },
@@ -612,6 +671,13 @@ export interface BuildMesocycleStructureInput {
   event_distance?: string | null;
   /** Prioridad del evento (A/B/C) — decide cuántas semanas de taper. */
   event_tier?: EventTier;
+  /**
+   * Ciclo de recuperación del ATLETA del plan (`athletes.recovery_cycle_weeks`,
+   * N cargas por descarga). Empuja el troceado hacia bloques compatibles con
+   * el ciclo — en los DOS generadores (metodología y macro por defecto).
+   * null/ausente = troceado de hoy, bit a bit.
+   */
+  recovery_cycle_weeks?: number | null;
 }
 
 /** Meta-fase equivalente de cada código canónico (para catálogos de fases raros). */
@@ -677,6 +743,7 @@ export function buildMesocycleStructure(
     trainingPhases,
     event_distance,
     event_tier,
+    recovery_cycle_weeks,
   } = input;
 
   const selectedMethodology = methodology_id
@@ -696,6 +763,7 @@ export function buildMesocycleStructure(
       // en propose-structure.ts para el porqué de la prioridad.
       event_distance: event_distance ?? null,
       event_tier: event_tier ?? "A",
+      recovery_cycle_weeks: recovery_cycle_weeks ?? null,
     });
     if (proposed.length > 0) {
       // `notes: ""` A PROPÓSITO (fusión "Objetivo del bloque"): antes se
@@ -752,6 +820,7 @@ export function buildMesocycleStructure(
     event_date,
     distance: input.event_distance ?? null,
     tier: input.event_tier ?? "A",
+    recovery_cycle_weeks: recovery_cycle_weeks ?? null,
   });
   return mesocycles.map((m) => ({
     phase_code: resolvePhaseCode(m.phase_code, trainingPhases),

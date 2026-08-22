@@ -47,6 +47,7 @@ import {
   type CalendarDriftSummary,
 } from "@/app/(app)/periodization/[id]/foto-actions";
 import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 
@@ -293,13 +294,15 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
           }
         />
         <ContextField label="Nivel" value={a.current_fitness_level ?? "—"} />
-        <ContextField
-          label="Ciclo recu"
-          value={
-            (a.recovery_cycle_weeks ?? p.recovery_cycle_weeks_override) != null
-              ? `${a.recovery_cycle_weeks ?? p.recovery_cycle_weeks_override} sem`
-              : "—"
-          }
+        {/* Ciclo de recuperación: el valor RESUELTO que usa el motor (cascada
+            plan→atleta→doctrina) con su origen — y el editor del override por
+            plan. Antes pintaba atleta ?? override (precedencia al revés) y el
+            motor no lo miraba. */}
+        <CicloRecuperacionField
+          periodizationId={p.id}
+          ciclo={p.ciclo_de_recuperacion ?? null}
+          overrideValue={p.recovery_cycle_weeks_override}
+          athleteValue={a.recovery_cycle_weeks}
         />
         <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
         <ContextField label="Modo" value={p.periodization_mode ?? "—"} />

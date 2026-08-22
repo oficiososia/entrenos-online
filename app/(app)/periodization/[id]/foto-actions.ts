@@ -155,6 +155,52 @@ export async function upsertMicrocycleType(input: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* upsertRecoveryCycleOverride                                                */
+/* -------------------------------------------------------------------------- */
+
+/** Mismo rango que la ficha del atleta (`lib/athletes/field-actions.ts`): 2-8. */
+const recoveryCycleOverrideSchema = z.number().int().min(2).max(8).nullable();
+
+/**
+ * Escribe `periodizations.recovery_cycle_weeks_override` — el nivel PLAN de la
+ * cascada del ciclo de recuperación (plan → atleta → doctrina por fase, ver
+ * `lib/periodization/ciclo-de-recuperacion.ts`). `null` = heredar del atleta.
+ *
+ * El campo se pintaba y se leía pero NO tenía escritor ni migración (hallazgo
+ * C-5 del diseño D3); este action + la migración de regularización lo
+ * convierten en un override real. Escribirlo NO regenera nada: la cadencia
+ * nueva se aplica en el siguiente «Regenerar foto» — decisión deliberada,
+ * un plan no se reescribe solo (R-6 del diseño D3).
+ */
+export async function upsertRecoveryCycleOverride(input: {
+  periodizationId: string;
+  value: number | null;
+}): Promise<FotoActionResult> {
+  await requireUser();
+  const supabase = await createClient();
+
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  const valueCheck = recoveryCycleOverrideSchema.safeParse(input.value);
+  if (!valueCheck.success) {
+    return { ok: false, error: "El ciclo del plan debe ser un entero de 2 a 8 (o heredar)." };
+  }
+
+  const { error } = await supabase
+    .from("periodizations")
+    .update({ recovery_cycle_weeks_override: valueCheck.data })
+    .eq("id", input.periodizationId);
+
+  if (error) {
+    console.error("[upsertRecoveryCycleOverride]", error);
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
 /* upsertPlanVolume                                                           */
 /* -------------------------------------------------------------------------- */
 

@@ -435,3 +435,78 @@ describe("acumularCesiones — el agregado de todo el plan", () => {
     expect(hayCesiones(cesionesGimnasioVacias())).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// J3 · «EL PLAN NO RESPIRA» — el techo de doctrina por fin CABLEADO al reparto
+// ---------------------------------------------------------------------------
+
+describe("J3 · el plan respira: los días declarados son un TECHO ofrecido, no una cuota", () => {
+  it("7 días declarados y semana cargada → el reparto planifica sobre 5 (capacidad 10), nunca sobre 7", () => {
+    // Pre-fix esto salía diasNecesarios=7: capacidad 7×2=14 tragaba las 14
+    // sesiones + compartía el gym, y el plan ocupaba la semana entera.
+    const r = repartirSemana(
+      entrada({
+        sesionesResistencia: { natacion: 5, ciclismo: 5, carrera: 4 },
+        diasDisponibles: 7,
+        gymPedido: 3,
+      }),
+    );
+    expect(r.diasNecesarios).toBeLessThanOrEqual(MAX_DIAS_ENTRENO_SEMANA);
+    expect(respetaDiasDeDescanso(r.diasNecesarios)).toBe(true);
+    // La capacidad real es 5×2=10: la resistencia que sobrevive + el gym que
+    // ocupa hueco caben ahí, no en los 14 huecos de la semana entera.
+    expect(total(r.sesionesResistencia) + r.gymQueOcupaHueco).toBeLessThanOrEqual(10);
+  });
+
+  it("6 días declarados → mismo techo de 5", () => {
+    const r = repartirSemana(
+      entrada({
+        sesionesResistencia: { natacion: 4, ciclismo: 4, carrera: 4 },
+        diasDisponibles: 6,
+      }),
+    );
+    expect(r.diasNecesarios).toBeLessThanOrEqual(MAX_DIAS_ENTRENO_SEMANA);
+    expect(respetaDiasDeDescanso(r.diasNecesarios)).toBe(true);
+  });
+
+  it("4 días declarados → SIN CAMBIO: ya respiraba y el techo no toca nada", () => {
+    const r = repartirSemana(
+      entrada({
+        sesionesResistencia: { natacion: 2, ciclismo: 2, carrera: 2 },
+        diasDisponibles: 4,
+        gymPedido: 2,
+      }),
+    );
+    // 6 resistencia + 2 gym = capacidad exacta 4×2=8: nada cede, nada avisa.
+    expect(r.cesiones).toEqual([]);
+    expect(total(r.sesionesResistencia)).toBe(6);
+    expect(r.gym).toBe(2);
+    expect(r.diasNecesarios).toBe(4);
+  });
+
+  it("BARRIDO sin excepciones: con 6 Y 7 declarados el invariante también se cumple (antes se saltaba)", () => {
+    // El barrido histórico hacía `if (c.dias > MAX) continue` — «es su vida, no
+    // del motor». J3 lo desmiente: disponible ≠ cuota. Ahora la propiedad vale
+    // para TODOS los días declarados.
+    const PERFILES: Sesiones[] = [
+      { natacion: 0, ciclismo: 0, carrera: 3 },
+      { natacion: 3, ciclismo: 3, carrera: 3 },
+      { natacion: 4, ciclismo: 3, carrera: 3 },
+      { natacion: 5, ciclismo: 5, carrera: 5 },
+    ];
+    for (const dias of [6, 7]) {
+      for (const perfil of PERFILES) {
+        for (const maxPorDia of [1, 2]) {
+          const r = repartirSemana(
+            entrada({ sesionesResistencia: perfil, diasDisponibles: dias, maxPorDia }),
+          );
+          expect(
+            r.diasNecesarios,
+            `dias=${dias} maxPorDia=${maxPorDia} perfil=${JSON.stringify(perfil)}`,
+          ).toBeLessThanOrEqual(MAX_DIAS_ENTRENO_SEMANA);
+          expect(respetaDiasDeDescanso(r.diasNecesarios)).toBe(true);
+        }
+      }
+    }
+  });
+});

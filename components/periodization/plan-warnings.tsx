@@ -62,6 +62,10 @@ const WARNING_TITLES: Record<string, string> = {
   gym_recortado: "Gimnasio recortado",
   volumen_recortado: "Horas de resistencia recortadas",
   frecuencia_recortada: "Frecuencia de resistencia recortada",
+  // J3 · «el plan no respira»: la doctrina impone ≥2 días de descanso por
+  // semana aunque el atleta ofrezca los 7 (seedPlanVolumeCore →
+  // trainingDaysCappedWarning, lib/periodization/plan-warnings.ts).
+  dias_entreno_recortados: "Días de entreno recortados",
 };
 
 /** A partir de cuántos avisos el bloque arranca plegado. */

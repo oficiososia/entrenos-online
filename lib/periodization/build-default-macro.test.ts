@@ -180,10 +180,15 @@ describe("buildDefaultMacro — ciclo de recuperación del atleta (troceado comp
   });
 
   it("buildAnchoredDefaultMacro propaga el ciclo (y con null es el de siempre)", () => {
+    // Ventana de 17 semanas: con el ciclo a 2 el troceado cambia de [4,4,4,3]
+    // a [3,3,3,3,3]. (En planes muy largos el clamp de 5 mesos puede igualar
+    // ambos troceados — ahí decide la ondulación dentro del bloque.)
+    const START = "2026-09-01";
+    const END = addWeeks(START, 17);
     const base = {
-      start_date: PLAN_START,
-      end_date: PLAN_END,
-      event_date: PLAN_END,
+      start_date: START,
+      end_date: END,
+      event_date: END,
       distance: "ironman",
       tier: "A" as const,
     };
@@ -191,11 +196,10 @@ describe("buildDefaultMacro — ciclo de recuperación del atleta (troceado comp
       buildAnchoredDefaultMacro(base),
     );
     const conCiclo = buildAnchoredDefaultMacro({ ...base, recovery_cycle_weeks: 2 });
-    // Troceado distinto (bloques ~3 en vez de ~4-8) pero mismas invariantes.
     expect(conCiclo.mesocycles.map((m) => weeksOf(m))).not.toEqual(
       buildAnchoredDefaultMacro(base).mesocycles.map((m) => weeksOf(m)),
     );
-    assertContiguous(conCiclo.mesocycles, PLAN_START, PLAN_END);
+    assertContiguous(conCiclo.mesocycles, START, END);
     expect(conCiclo.mesocycles.filter((m) => m.phase_code === "pico")).toHaveLength(1);
     expect(conCiclo.mesocycles[conCiclo.mesocycles.length - 1]!.phase_code).toBe("descarga");
   });

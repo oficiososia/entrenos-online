@@ -669,3 +669,125 @@ describe("buildMesocycleStructure — el taper con metodología ahora respeta la
     expect(taperSpanDays(draft)).toBe(21);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Ciclo de recuperación del atleta — el troceado tiende a bloques compatibles
+// ---------------------------------------------------------------------------
+
+describe("proposeMesocycleStructure — recovery_cycle_weeks (troceado compatible con el ciclo)", () => {
+  const weeksByMeta = (r: ReturnType<typeof proposeMesocycleStructure>) =>
+    Object.fromEntries(r.map((m) => [m.meta_phase, m.weeks]));
+
+  it("con recovery_cycle_weeks null/ausente ⇒ reparto IDÉNTICO, bit a bit", () => {
+    for (const code of ["pyramidal", "polarized_80_20", "friel", "block_issurin"] as const) {
+      for (const weeks of [10, 17, 21, 30]) {
+        const sinCampo = proposeMesocycleStructure(makeInput({ methodology_code: code, weeks }));
+        const conNull = proposeMesocycleStructure({
+          ...makeInput({ methodology_code: code, weeks }),
+          recovery_cycle_weeks: null,
+        });
+        expect(conNull, `${code} ${weeks}s`).toEqual(sinCampo);
+      }
+    }
+  });
+
+  it("con 3+1, un base de 8 mejor que 7 (el ejemplo del coach): +1 al base, lo absorbe el pico", () => {
+    // Piramidal, 17 semanas sin evento: hoy base=7, build=6, peak=3, race=1.
+    const hoy = proposeMesocycleStructure(makeInput({ methodology_code: "pyramidal", weeks: 17 }));
+    expect(weeksByMeta(hoy)).toEqual({ base: 7, build: 6, peak: 3, race: 1 });
+
+    const conCiclo = proposeMesocycleStructure({
+      ...makeInput({ methodology_code: "pyramidal", weeks: 17 }),
+      recovery_cycle_weeks: 3,
+    });
+    // base 7 → 8 (dos ciclos 3+1 exactos); el pico cede la semana; total intacto.
+    expect(weeksByMeta(conCiclo)).toEqual({ base: 8, build: 6, peak: 2, race: 1 });
+    expect(totalProposedWeeks(conCiclo)).toBe(17);
+  });
+
+  it("una semana SOBRE ciclos completos también se recorta (9 → 8 con 3+1)", () => {
+    // Piramidal, 21 semanas: hoy base=9, build=7, peak=3, race=2.
+    const hoy = proposeMesocycleStructure(makeInput({ methodology_code: "pyramidal", weeks: 21 }));
+    expect(weeksByMeta(hoy)).toEqual({ base: 9, build: 7, peak: 3, race: 2 });
+
+    const conCiclo = proposeMesocycleStructure({
+      ...makeInput({ methodology_code: "pyramidal", weeks: 21 }),
+      recovery_cycle_weeks: 3,
+    });
+    // base 9→8 (una suelta menos) y build 7→8 (completa el segundo ciclo).
+    expect(weeksByMeta(conCiclo)).toEqual({ base: 8, build: 8, peak: 3, race: 2 });
+    expect(totalProposedWeeks(conCiclo)).toBe(21);
+  });
+
+  it("el empuje nunca vacía una fase ni cambia el total (barrido ciclos × ventanas)", () => {
+    for (const ciclo of [1, 2, 3, 4, 6, 8]) {
+      for (const weeks of [8, 12, 17, 21, 30, 39]) {
+        const r = proposeMesocycleStructure({
+          ...makeInput({ methodology_code: "pyramidal", weeks }),
+          recovery_cycle_weeks: ciclo,
+        });
+        expect(totalProposedWeeks(r), `ciclo=${ciclo} ${weeks}s`).toBe(weeks);
+        for (const m of r) {
+          expect(m.weeks, `ciclo=${ciclo} ${weeks}s ${m.meta_phase}`).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it("el taper NO se toca: su tamaño lo sigue mandando la distancia, no el ciclo", () => {
+    const base = makeInput({
+      methodology_code: "pyramidal",
+      weeks: 24,
+      event_date: "2026-06-14",
+    });
+    const sin = proposeMesocycleStructure({ ...base, event_distance: "ironman", event_tier: "A" });
+    const con = proposeMesocycleStructure({
+      ...base,
+      event_distance: "ironman",
+      event_tier: "A",
+      recovery_cycle_weeks: 2,
+    });
+    const raceSin = sin.find((m) => m.meta_phase === "race")!;
+    const raceCon = con.find((m) => m.meta_phase === "race")!;
+    expect(raceCon.weeks).toBe(raceSin.weeks);
+  });
+});
+
+describe("buildMesocycleStructure — propaga recovery_cycle_weeks a los DOS generadores", () => {
+  const weeksOfDraft = (d: { start_date: string; end_date: string }) =>
+    Math.round((Date.parse(d.end_date) - Date.parse(d.start_date) + 86400000) / (7 * 86400000));
+
+  it("camino CON metodología: el base pasa de 7 a 8 con ciclo 3", () => {
+    const args = {
+      start_date: "2026-01-05",
+      end_date: "2026-05-03", // 17 semanas exactas desde el lunes 05/01
+      event_date: null,
+      methodology_id: "m1",
+      methodologies: [{ id: "m1", code: "pyramidal" as const }],
+      trainingPhases: STANDARD_PHASES,
+    };
+    const sin = buildMesocycleStructure(args);
+    const con = buildMesocycleStructure({ ...args, recovery_cycle_weeks: 3 });
+    expect(weeksOfDraft(sin[0]!)).toBe(7);
+    expect(weeksOfDraft(con[0]!)).toBe(8);
+    // Y con null, idéntico al de siempre.
+    expect(buildMesocycleStructure({ ...args, recovery_cycle_weeks: null })).toEqual(sin);
+  });
+
+  it("camino SIN metodología (macro por defecto): el troceado también responde al ciclo", () => {
+    const args = {
+      start_date: "2026-01-05",
+      end_date: "2026-05-03", // 17 semanas
+      event_date: "2026-05-03",
+      methodology_id: null,
+      methodologies: [],
+      trainingPhases: STANDARD_PHASES,
+      event_distance: "ironman",
+      event_tier: "A" as const,
+    };
+    const sin = buildMesocycleStructure(args);
+    const con = buildMesocycleStructure({ ...args, recovery_cycle_weeks: 2 });
+    expect(con.map(weeksOfDraft)).not.toEqual(sin.map(weeksOfDraft));
+    expect(buildMesocycleStructure({ ...args, recovery_cycle_weeks: null })).toEqual(sin);
+  });
+});

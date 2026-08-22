@@ -6,6 +6,7 @@ import {
   type MicrocycleRow,
   type PeriodizationDetail,
 } from "@/lib/periodization/queries";
+import { fetchCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
@@ -326,9 +327,15 @@ export interface MicrocycleTypeInput {
  * Nunca lanza: si la derivación falla se cae al valor persistido (o a `null`,
  * que las reglas tratan como "tipo desconocido" y resuelven por volumen/fase).
  * Exportada para el test colocado.
+ *
+ * `cicloSemanasDeCarga`: el ciclo de recuperación del atleta (cascada
+ * plan→atleta, `ciclo-de-recuperacion.ts`; null = doctrina por fase). Sin él,
+ * el panel derivaría con la cadencia de fase mientras el motor siembra con la
+ * del atleta — y volvería el falso «Sin semana de descarga en N semanas».
  */
 export function resolveMicrocycleTypes(
   mesos: MicrocycleTypeInput[],
+  cicloSemanasDeCarga: number | null = null,
 ): Map<string, string | null> {
   const out = new Map<string, string | null>();
   for (const meso of mesos) {
@@ -351,6 +358,7 @@ export function resolveMicrocycleTypes(
         phase: planPhaseFromTrainingPhaseCode(meso.phaseCode),
       })),
       micros,
+      { cicloSemanasDeCarga },
     );
     for (const [microId, plan] of plans) {
       if (out.get(microId) != null) continue; // el persistido SIEMPRE manda
@@ -365,7 +373,10 @@ export function resolveMicrocycleTypes(
 }
 
 /** Aplana los microciclos del plan (en orden cronológico) con sus agregados. */
-function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
+function flattenMicrocycles(
+  p: PeriodizationDetail,
+  cicloSemanasDeCarga: number | null = null,
+): FlatMicro[] {
   const flat: FlatMicro[] = [];
 
   // Tipo de semana (persistido o derivado) — ver `resolveMicrocycleTypes`.
@@ -379,6 +390,7 @@ function flattenMicrocycles(p: PeriodizationDetail): FlatMicro[] {
         microcycle_type: mc.microcycle_type,
       })),
     })),
+    cicloSemanasDeCarga,
   );
 
   for (const meso of p.mesocycles) {
@@ -568,9 +580,12 @@ export async function getMicrocycleSuggestions(
   }
   if (!p) return [];
 
-  const flat = flattenMicrocycles(p);
-  // Fetch goal event linked to this periodization (priority A first, then any)
   const supabase = await createClient();
+  // El ciclo de recuperación del atleta (cascada plan→atleta, fail-soft): la
+  // derivación de tipos del panel usa la MISMA cadencia que sembró el motor.
+  const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
+  const flat = flattenMicrocycles(p, cicloDeRecuperacion?.semanasDeCarga ?? null);
+  // Fetch goal event linked to this periodization (priority A first, then any)
   const allGoalEvents = await fetchGoalEventsByAthlete(supabase, p.athlete.id);
   const linkedEvent = allGoalEvents.find((e) => e.periodization_id === periodizationId)
     ?? allGoalEvents.find((e) => e.priority === "A") ?? null;

@@ -462,7 +462,7 @@ export async function getAthleteProfileLite(
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        "first_name, last_name, weekly_hours_target, available_days, constraints_notes, current_fitness_level",
+        "first_name, last_name, weekly_hours_target, available_days, constraints_notes, current_fitness_level, recovery_cycle_weeks",
       )
       .eq("id", athleteId)
       .maybeSingle();
@@ -480,6 +480,7 @@ export async function getAthleteProfileLite(
       available_days: (data.available_days as number[] | null) ?? null,
       constraints_notes: data.constraints_notes ?? null,
       current_fitness_level: data.current_fitness_level ?? null,
+      recovery_cycle_weeks: data.recovery_cycle_weeks ?? null,
     };
   } catch (err) {
     console.error("[getAthleteProfileLite]", err);

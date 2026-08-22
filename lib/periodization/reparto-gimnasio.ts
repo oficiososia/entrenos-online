@@ -29,9 +29,13 @@
  *                                               [evidencia] Cove 2025, Frandsen 2025
  *   (d) SOLO ENTONCES bajar la frecuencia de resistencia — y con aviso.
  *
- * Y DOS PROHIBIDOS que este reparto no puede violar por construcción:
+ * Y TRES PROHIBIDOS que este reparto no puede violar por construcción:
  *   · NUNCA añadir un día de entreno (`diasNecesarios ≤ diasDisponibles`
  *     siempre).                                 [evidencia] Ristolainen 2014
+ *   · NUNCA llenar la semana entera aunque el atleta la ofrezca: los días
+ *     declarados se capan al techo de doctrina (`diasEfectivosDeEntreno`,
+ *     ≥2 días de descanso — J3 «el plan no respira», veredicto 2026-08-21).
+ *                                               [evidencia] Ristolainen 2014
  *   · NUNCA alargar las sesiones supervivientes sin freno: el paso (c) existe
  *     justo para eso.                           [evidencia] Frandsen 2025
  *
@@ -67,6 +71,7 @@
 import { capSessionsByDays, type Discipline } from "./discipline-volume";
 import {
   crecimientoDuracionMedia,
+  diasEfectivosDeEntreno,
   factorRecorteHoras,
   RECORTE_HORAS_MAX,
 } from "./doctrina-gimnasio";
@@ -125,7 +130,14 @@ export interface RepartoSemanaInput {
   gymPedido: number;
   /** Suelo de gimnasio de la fase (`minimoDeGymPorSemana`). */
   gymMinimo: number;
-  /** Días entrenables DECLARADOS del atleta. El reparto nunca añade ninguno. */
+  /**
+   * Días entrenables DECLARADOS del atleta. El reparto nunca añade ninguno — y
+   * desde J3 tampoco los llena porque sí: son un TECHO que el atleta ofrece,
+   * capado además al techo de doctrina (`diasEfectivosDeEntreno`: con 6-7
+   * declarados el reparto planifica sobre 5, garantizando ≥2 días libres).
+   * El AVISO de ese recorte lo emite el caller (`seedPlanVolumeCore`,
+   * `dias_entreno_recortados`), que es quien conoce el plan.
+   */
   diasDisponibles: number;
   /** Tope de sesiones por día (2 normal, 1 en taper). */
   maxPorDia: number;
@@ -153,8 +165,10 @@ export interface RepartoSemana {
   factorHoras: number;
   /**
    * Días de entreno que necesita este reparto: `ceil(sesiones_que_ocupan_hueco
-   * / maxPorDía)`. **Invariante: siempre ≤ `diasDisponibles`** — el motor no
-   * puede resolver un desbordamiento añadiendo un día (Ristolainen 2014).
+   * / maxPorDía)`. **Invariante: siempre ≤ `min(diasDisponibles,
+   * MAX_DIAS_ENTRENO_SEMANA)`** — el motor no puede resolver un desbordamiento
+   * añadiendo un día, ni llenar la semana entera aunque el atleta la ofrezca
+   * (Ristolainen 2014; J3 «el plan no respira»).
    */
   diasNecesarios: number;
   /** Cesiones aplicadas, EN EL ORDEN DE LA DOCTRINA. Vacío = todo cupo. */
@@ -204,9 +218,13 @@ function pct1(n: number): number {
  * que es lo que hace que los cuatro avisos puedan NO dispararse.
  */
 export function repartirSemana(input: RepartoSemanaInput): RepartoSemana {
-  const dias = Number.isFinite(input.diasDisponibles)
-    ? Math.max(0, Math.min(7, Math.floor(input.diasDisponibles)))
-    : 7;
+  // J3 · EL PLAN RESPIRA: los días declarados son un techo OFRECIDO, no una
+  // cuota a llenar. Se capa aquí, estructuralmente, para que NINGÚN caller
+  // pueda repartir una semana sin días de descanso (≥2, Ristolainen 2014) —
+  // la regla existía escrita en doctrina-gimnasio.ts y no la llamaba nadie.
+  const dias = diasEfectivosDeEntreno(
+    Number.isFinite(input.diasDisponibles) ? input.diasDisponibles : 7,
+  ).dias;
   const maxPorDia = Number.isFinite(input.maxPorDia) ? Math.max(1, Math.floor(input.maxPorDia)) : 2;
   const capacidad = dias * maxPorDia;
 

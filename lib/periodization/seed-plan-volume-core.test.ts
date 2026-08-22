@@ -292,3 +292,169 @@ describe("seedPlanVolumeCore — resolveLevelN canónico (fix motores-duplicados
     ).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// J3 · «EL PLAN NO RESPIRA» — el techo de días de doctrina, cableado a la siembra
+// ---------------------------------------------------------------------------
+
+/** Filtros acumulados de un `.delete().eq(...).eq(...)` sobre plan_warnings. */
+type DeleteCall = Array<[string, unknown]>;
+
+/**
+ * Fake con la tabla `plan_warnings` GRABADA: los canned chains de arriba no
+ * tienen `.upsert`/`.delete` (y el seed lo tolera — el aviso es no-fatal), pero
+ * estos tests existen justo para ver el aviso, así que aquí sí se sirve.
+ */
+function makeFakeSupabaseJ3(opts: { tables: Record<string, TableResponse> }): {
+  supabase: SupabaseLike;
+  upserts: Array<{ periodization_id: string; code: string; message: string }>;
+  deletes: DeleteCall[];
+  rpc: ReturnType<typeof vi.fn>;
+} {
+  const upserts: Array<{ periodization_id: string; code: string; message: string }> = [];
+  const deletes: DeleteCall[] = [];
+  const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+  const rpcFn = rpc as unknown as (...args: unknown[]) => unknown;
+  const supabase: SupabaseLike = {
+    from: (table: string) => {
+      if (table === "plan_warnings") {
+        const filters: DeleteCall = [];
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const chain: any = {
+          upsert: (row: { periodization_id: string; code: string; message: string }) => {
+            upserts.push(row);
+            return Promise.resolve({ error: null });
+          },
+          delete: () => chain,
+          eq: (col: string, val: unknown) => {
+            filters.push([col, val]);
+            return chain;
+          },
+          then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
+            deletes.push([...filters]);
+            return Promise.resolve({ data: null, error: null }).then(resolve, reject);
+          },
+        };
+        return chain;
+      }
+      return makeChain(opts.tables[table] ?? { data: [], error: null });
+    },
+    rpc: (...args: unknown[]) => rpcFn(...args),
+  };
+  return { supabase, upserts, deletes, rpc };
+}
+
+/** Escenario de carrera (10k · base) con los días entrenables dados. */
+function tablasJ3(availableDays: number[] | null): Record<string, TableResponse> {
+  return baseTables({
+    training_phases: { data: [{ id: 10, code: "base" }], error: null },
+    athletes: {
+      data: {
+        weekly_hours_target: 6,
+        includes_gym: true,
+        available_days: availableDays,
+        max_weekly_hours: null,
+      },
+      error: null,
+    },
+  });
+}
+
+async function sembrarJ3(availableDays: number[] | null, tables?: Record<string, TableResponse>) {
+  const fake = makeFakeSupabaseJ3({ tables: tables ?? tablasJ3(availableDays) });
+  const result = await seedPlanVolumeCore(fake.supabase, "peri-1", "coach-1");
+  const rpcArgs = fake.rpc.mock.calls[0]?.[1] as
+    | { p_rows: Array<{ discipline_id: number; planned_sessions_count: number | null }> }
+    | undefined;
+  return { ...fake, result, rows: rpcArgs?.p_rows ?? [] };
+}
+
+describe("seedPlanVolumeCore — J3: días disponibles = techo ofrecido, no cuota a llenar", () => {
+  it("7 días declarados → AVISA que el plan entrena 5 (nunca en silencio), y la semana que cabe no pierde nada", async () => {
+    const { result, rows, upserts } = await sembrarJ3([1, 2, 3, 4, 5, 6, 7]);
+    expect(result.ok).toBe(true);
+
+    const aviso = upserts.find((u) => u.code === "dias_entreno_recortados");
+    expect(aviso).toBeDefined();
+    expect(aviso?.periodization_id).toBe("peri-1");
+    expect(aviso?.message).toContain("declara 7");
+    expect(aviso?.message).toContain("máximo de 5 días");
+    expect(aviso?.message).toContain("Ristolainen");
+
+    // La semana del 10k (4 carrera + 2 gym) cabe de sobra en 5×2: el techo
+    // recorta DÍAS, no una semana que ya respira.
+    expect(rows.find((r) => r.discipline_id === 3)?.planned_sessions_count).toBe(4);
+    expect(rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(2);
+    expect(result.ok && result.cesionesGimnasio).toBeUndefined();
+  });
+
+  it("4 días declarados → SIN CAMBIO y SIN aviso: el aviso PUEDE no dispararse (y se retira si quedó de antes)", async () => {
+    const { result, rows, upserts, deletes } = await sembrarJ3([1, 2, 3, 4]);
+    expect(result.ok).toBe(true);
+    expect(upserts.find((u) => u.code === "dias_entreno_recortados")).toBeUndefined();
+    // Limpieza del aviso viejo (mismo patrón que syncDayAvailabilityWarning).
+    expect(
+      deletes.some((call) =>
+        call.some(([col, val]) => col === "code" && val === "dias_entreno_recortados"),
+      ),
+    ).toBe(true);
+    expect(rows.find((r) => r.discipline_id === 3)?.planned_sessions_count).toBe(4);
+    expect(rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(2);
+  });
+
+  it("5 días declarados (justo el techo) → tampoco avisa: la frontera no recorta", async () => {
+    const { result, upserts } = await sembrarJ3([1, 2, 3, 4, 5]);
+    expect(result.ok).toBe(true);
+    expect(upserts.find((u) => u.code === "dias_entreno_recortados")).toBeUndefined();
+  });
+
+  it("sin días declarados (null → el motor asume 7) el aviso NO miente: dice «asume», no «declara»", async () => {
+    const { result, upserts } = await sembrarJ3(null);
+    expect(result.ok).toBe(true);
+    const aviso = upserts.find((u) => u.code === "dias_entreno_recortados");
+    expect(aviso).toBeDefined();
+    expect(aviso?.message).toContain("asume 7");
+    expect(aviso?.message).not.toContain("declara 7");
+  });
+
+  it("triatlón sprint con 7 días: la capacidad es 10 huecos (5×2), no 14 — el gym comparte día y NADA se pierde", async () => {
+    // 9 de resistencia + 3 de gym = 12. Pre-fix (capacidad 7×2=14) esto cabía
+    // sin ceder nada — y el scheduler lo esparcía por los 7 días. Post-fix la
+    // capacidad es 10: el paso (a) de la doctrina hace compartir día a 2
+    // sesiones de fuerza y la resistencia queda INTACTA.
+    const tables = baseTables({
+      training_phases: { data: [{ id: 10, code: "base" }], error: null },
+      athlete_goal_events: {
+        data: [{ distance: "sprint", periodization_id: "peri-1", sport: "triathlon", event_date: "2026-05-01" }],
+        error: null,
+      },
+      athletes: {
+        data: {
+          weekly_hours_target: 16,
+          includes_gym: true,
+          available_days: [1, 2, 3, 4, 5, 6, 7],
+          max_weekly_hours: null,
+        },
+        error: null,
+      },
+    });
+    const { result, rows, upserts } = await sembrarJ3(null, tables);
+    expect(result.ok).toBe(true);
+
+    // Resistencia intacta (3+3+3) y el gym entero (3).
+    expect(rows.find((r) => r.discipline_id === 1)?.planned_sessions_count).toBe(3);
+    expect(rows.find((r) => r.discipline_id === 2)?.planned_sessions_count).toBe(3);
+    expect(rows.find((r) => r.discipline_id === 3)?.planned_sessions_count).toBe(3);
+    expect(rows.find((r) => r.discipline_id === 4)?.planned_sessions_count).toBe(3);
+
+    // La huella del techo: 2 sesiones de fuerza COMPARTEN día — con capacidad
+    // 14 (pre-fix) esta cesión no existía y cesionesGimnasio venía undefined.
+    const ces = result.ok ? result.cesionesGimnasio : undefined;
+    expect(ces?.semanasComparteDia).toBe(1);
+    expect(ces?.sesionesCompartidas).toBe(2);
+    expect(ces?.semanasFrecuenciaRecortada).toBe(0);
+
+    // Y el aviso del recorte de días viaja igual.
+    expect(upserts.find((u) => u.code === "dias_entreno_recortados")).toBeDefined();
+  });
+});

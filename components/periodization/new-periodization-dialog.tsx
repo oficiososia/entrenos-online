@@ -41,6 +41,7 @@ import {
 } from "@/lib/periodization/mesocycle-duration";
 import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { createPeriodization } from "@/app/(app)/periodization/actions";
+import { getAthleteProfileLite } from "@/app/(app)/periodization/conversational-actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
@@ -185,6 +186,24 @@ export function NewPeriodizationDialog({
    */
   const [mesosSource, setMesosSource] = React.useState<string>("");
 
+  // Ciclo de recuperación del atleta seleccionado (N cargas por descarga):
+  // empuja el troceado de la propuesta hacia bloques compatibles con su ciclo
+  // (propose-structure). Se carga async al elegir atleta; null (sin declarar o
+  // aún cargando) = propuesta de hoy — y entra en `proposalKey`, así que al
+  // llegar el dato la propuesta se marca obsoleta y se regenera sola.
+  const [athleteRecoveryCycle, setAthleteRecoveryCycle] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    setAthleteRecoveryCycle(null);
+    if (!open || !athleteId) return;
+    void getAthleteProfileLite(athleteId).then((profile) => {
+      if (!cancelled) setAthleteRecoveryCycle(profile?.recovery_cycle_weeks ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, athleteId]);
+
   // AI-REFINE: state for "Refinar con IA"
   const [refining, setRefining] = React.useState(false);
   const [refineResult, setRefineResult] = React.useState<RefineMesocyclesOutput | null>(null);
@@ -246,7 +265,7 @@ export function NewPeriodizationDialog({
    * When this key changes, the proposal is stale.
    */
   function proposalKey() {
-    return `${startDate}::${endDate}::${methodologyId}::${eventDate}::${eventDistance}::${eventPriority}`;
+    return `${startDate}::${endDate}::${methodologyId}::${eventDate}::${eventDistance}::${eventPriority}::${athleteRecoveryCycle ?? ""}`;
   }
 
   /**
@@ -267,6 +286,7 @@ export function NewPeriodizationDialog({
       trainingPhases,
       event_distance: eventDistance || null,
       event_tier: eventPriority,
+      recovery_cycle_weeks: athleteRecoveryCycle,
     });
     setMesos(
       draft.map((d) => ({

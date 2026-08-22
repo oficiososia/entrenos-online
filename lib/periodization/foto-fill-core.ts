@@ -34,6 +34,7 @@ import {
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
 import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
+import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import {
   planPhaseFromTrainingPhaseCode,
@@ -367,6 +368,12 @@ export async function fillFotoGridCore(
   }
   const disciplines = getEnduranceDisciplines(sportCode);
 
+  // CICLO DE RECUPERACIÓN del atleta (cascada plan→atleta; null = doctrina por
+  // fase, HOY bit a bit). Se resuelve UNA vez y alimenta el tipado del paso 3a;
+  // los seeds 3b/3c (seedPlanVolumeCore/seedTargetTssCore) lo resuelven igual
+  // por su cuenta — misma cascada fail-soft, así que no pueden divergir.
+  const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
+
   // NIVEL REAL POR DISCIPLINA (nado N9 / bici N8 / carrera N6…). Se resuelve en
   // el paso 1c de abajo y se declara AQUÍ, fuera de aquel try, porque además de
   // los avisos lo consume `assignCatalogWorkouts` al final (Capa 3): antes se
@@ -624,6 +631,7 @@ export async function fillFotoGridCore(
     const weekPlansForType = resolveWeekPlansByMicrocycle(
       mesoRows.map((m) => ({ id: m.id, phase: planPhaseByMeso.get(m.id) ?? "base" })),
       microRows,
+      { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
     );
     const typeUpdates: Array<{ id: string; microcycle_type: string }> = [];
     for (const mc of microRows) {
