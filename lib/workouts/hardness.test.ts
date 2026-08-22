@@ -311,9 +311,12 @@ describe("measureHardness — la recuperación entre series ocurre N veces", () 
   it("10x(1'10\"Z6 +50\" Z7)R'=3'Z1 — 10 recuperaciones de 3', no una", () => {
     const m = measureDesc(`10x(1'10"Z6 +50" Z7)R'=3'Z1`, "ciclismo");
     expect(m.zoneSeconds).toBe(500); // 10x50" en Z7 (la zona objetivo)
-    // 10x1'10" de Z6 + 10x3' de recuperación (antes: 700 + UN solo 3')
-    expect(m.recoverySeconds).toBe(700 + 10 * 180);
-    expect(m.density).toBeCloseTo(500 / 3000, 6);
+    // 10x3' de recuperación de verdad (antes: UN solo 3'). Los 10x1'10" de Z6
+    // ya NO están aquí: son trabajo en otra zona dura, no descanso — ver
+    // `ZONA_AJENA_MINIMA_DE_TRABAJO`.
+    expect(m.recoverySeconds).toBe(10 * 180);
+    expect(m.offZoneSeconds).toBe(10 * 70);
+    expect(m.density).toBeCloseTo(500 / 2300, 6);
     expect(m.pieces).toBe(10);
   });
 
@@ -882,5 +885,91 @@ describe("la matriz tiene que poder representar SU escalera (bloques 105/106)", 
     // trozos intercalados de otra manera. Esta coordenada NO los separa, y eso
     // se documenta en vez de fingir que la matriz ya representa los diez.
     expect(medidos[5]!.shapeContinuity).toBeCloseTo(medidos[1]!.shapeContinuity, 9);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL TERCER CUBO: trabajo en otra zona dura no es recuperación               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El defecto que estos casos cierran: `measureHardness` solo tenía dos cubos y
+ * mandaba a `recoverySeconds` TODO lo que no era la zona objetivo — incluido un
+ * `6x50Z5` dentro de una celda Z6. Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`.
+ */
+describe("measureHardness — el trabajo en otra zona dura no es recuperación", () => {
+  it("SU CASO: el `6x50Z5` de natación·Z6·mantenimiento·N10 sale de la recuperación", () => {
+    // Su peldaño #1, con el ritmo de Z6 del nivel 10 (56,1 s/100 m) que es con
+    // el que la rejilla lo mide en pantalla.
+    const desc = `6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’`;
+    const r = parseWorkoutDescription(desc, "natacion");
+    expect(r.structure).not.toBeNull();
+    const m = measureHardness(r.structure, { targetZone: "Z6", swimPaceSecondsPer100: 56.1 });
+
+    // El volumen en zona no se toca: los 6x50Z5 siguen SIN ser volumen de Z6
+    // (la doctrina de DEFAULT_WORK_TOLERANCE, medida contra su propio orden).
+    expect(m.zoneSeconds).toBe(600);
+    // Pero ahora están en su propio cubo: 300 m de nado + los 341,7 m que
+    // esconde su salida `C/1’` a ese ritmo.
+    expect(m.offZoneSeconds).toBeCloseTo(300 + 341.7, 0);
+    // Y la forma NO se mueve: el tramo ajeno sigue cortando la racha.
+    const viejo = measureHardness(r.structure, {
+      targetZone: "Z6",
+      swimPaceSecondsPer100: 56.1,
+      zonaAjenaMinimaDeTrabajo: Infinity,
+    });
+    expect(m.pieces).toBe(viejo.pieces);
+    expect(m.continuity).toBeCloseTo(viejo.continuity, 12);
+    expect(m.shapeContinuity).toBeCloseTo(viejo.shapeContinuity, 12);
+    // La recuperación baja EXACTAMENTE en esos 641,7 m.
+    expect(viejo.recoverySeconds - m.recoverySeconds).toBeCloseTo(300 + 341.7, 0);
+    // Y con eso el descanso relativo de la fila (recuperación sin la `R=` entre
+    // bloques, partida por el volumen) pasa de 2,208 a 1,139.
+    const rEntreBloques = 250; // las dos `R=150Z1` + `R=100Z1`
+    expect((viejo.recoverySeconds - rEntreBloques) / viejo.zoneSeconds).toBeCloseTo(2.208, 2);
+    expect((m.recoverySeconds - rEntreBloques) / m.zoneSeconds).toBeCloseTo(1.139, 2);
+  });
+
+  it("la raya está en Z3: Z1 y Z2 siguen siendo recuperación", () => {
+    // Su `+ 400 remadas/técnica/nado Z1` de natación Z8 es rodaje, no trabajo.
+    const z1 = parseWorkoutDescription(`4x100Z8 r=1' + 400Z1`, "natacion");
+    const m1 = measureHardness(z1.structure, { targetZone: "Z8" });
+    expect(m1.offZoneSeconds).toBe(0);
+    expect(m1.recoverySeconds).toBeGreaterThanOrEqual(400);
+
+    // Un tramo de Z4 dentro de una celda Z6 SÍ es trabajo.
+    const z4 = parseWorkoutDescription(`8'PZ4 + 2'PZ6`, "ciclismo");
+    const m4 = measureHardness(z4.structure, { targetZone: "Z6" });
+    expect(m4.zoneSeconds).toBe(120);
+    expect(m4.offZoneSeconds).toBe(480);
+    expect(m4.recoverySeconds).toBe(0);
+  });
+
+  it("`Infinity` restaura los dos cubos de antes del 2026-08-22", () => {
+    const r = parseWorkoutDescription(`8'PZ4 + 2'PZ6`, "ciclismo");
+    const viejo = measureHardness(r.structure, { targetZone: "Z6", zonaAjenaMinimaDeTrabajo: Infinity });
+    expect(viejo.offZoneSeconds).toBe(0);
+    expect(viejo.recoverySeconds).toBe(480);
+  });
+
+  it("un `rest` sigue siendo rest lleve la zona que lleve, aunque sea dura", () => {
+    // La regla dura de siempre: `r=…` es descanso, diga Z lo que diga. Si esto
+    // se rompiera, un `r=2'Z4` pasaría a contarse como trabajo ajeno.
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", duration_s: 120, target: { zone: "Z6" } },
+            { type: "rest", duration_s: 120, target: { zone: "Z4" } },
+          ],
+        },
+      ],
+    } as WorkoutStructure;
+    const m = measureHardness(s, { targetZone: "Z6" });
+    expect(m.offZoneSeconds).toBe(0);
+    expect(m.recoverySeconds).toBe(480);
   });
 });

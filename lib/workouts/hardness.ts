@@ -56,6 +56,12 @@ interface FlatSegment {
    * dentro de una sesión en metros). No suma, pero corta la racha.
    */
   crossUnit?: boolean;
+  /**
+   * true si el tramo es TRABAJO en otra zona dura (ver
+   * `ZONA_AJENA_MINIMA_DE_TRABAJO`). No es zona y no es recuperación: corta la
+   * racha como un descanso, pero no ensucia el denominador de la densidad.
+   */
+  offZone?: boolean;
 }
 
 export interface HardnessMetrics {
@@ -76,8 +82,20 @@ export interface HardnessMetrics {
   densityReliable: boolean;
   /** Trabajo en la zona objetivo, en `unit`. */
   zoneSeconds: number;
-  /** Fuera de la zona (descansos y tramos de zona menor), en `unit`. */
+  /**
+   * RECUPERACIÓN de verdad, en `unit`: descansos y tramos de rodaje. Desde el
+   * 2026-08-22 **NO incluye el trabajo en otra zona dura** — ése va en
+   * `offZoneSeconds`. Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`.
+   */
   recoverySeconds: number;
+  /**
+   * TRABAJO EN OTRA ZONA DURA, en `unit`: el `6x50Z5` de una celda Z6, los
+   * `8'PZ4` de una rampa de puerto Z6, el `60"Z6` de un `4x(60"Z6 + 40"Z7)`.
+   * Ni suma a `zoneSeconds` (la zona objetivo es la que progresa, ver
+   * `DEFAULT_WORK_TOLERANCE`) ni a `recoverySeconds` (nadie descansa a Z5).
+   * Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`.
+   */
+  offZoneSeconds: number;
   /** Tramo continuo más largo en zona, en `unit`. */
   longestBoutSeconds: number;
   /** Nº de trozos separados en zona. */
@@ -150,8 +168,126 @@ export interface HardnessWeights {
  * El parámetro se conserva (ya está medido y podría servir para otra
  * disciplina o para un análisis puntual), pero el DEFECTO es 0: solo la zona
  * objetivo es trabajo.
+ *
+ * ── LO QUE ESE NÚMERO **NO** DEMUESTRA (corregido el 2026-08-22) ────────────
+ * Que meter la zona ajena en el saco del TRABAJO destroza la ordenación (sí lo
+ * demuestra: 0,669 → 0,426) **no demuestra que la zona ajena sea
+ * RECUPERACIÓN**. Son dos afirmaciones distintas y este módulo las fundía en
+ * una sola, porque solo tenía dos cubos. Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`:
+ * el tercer cubo respeta este número Y deja de llamar descanso a un `6x50Z5`.
  */
 export const DEFAULT_WORK_TOLERANCE = 0;
+
+/**
+ * EL TERCER CUBO: la zona ajena DURA no es trabajo de la celda, pero tampoco
+ * es recuperación.
+ *
+ * ── El defecto, medido al metro (2026-08-22) ────────────────────────────────
+ * Hasta hoy este módulo tenía dos cubos —`zoneSeconds` y `recoverySeconds`— y
+ * todo lo que no era la zona objetivo caía en el segundo. Su peldaño #1 de
+ * natación·Z6·mantenimiento·N10:
+ *
+ *     6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’
+ *
+ * El `6x50Z5` metía **300 m de trabajo + 341,7 m del descanso de su propia
+ * salida = 641,7 m contados como RECUPERACIÓN**, y el descanso relativo de esa
+ * fila salía **2,208** en vez de **1,139**. Nadie descansa nadando 6x50 a Z5.
+ *
+ * Y no es un caso suelto: **118 de los 3.409 entrenos medibles (3,5%)** llevan
+ * trabajo etiquetado en otra zona (`scripts/eval/_fuera-de-zona-censo.ts`). El
+ * peor es `Puerto 4km sensacion PZ4/Z5 últimos 300m PZ6`, donde 3.700 m de
+ * puerto a PZ4/PZ5 se contaban como descanso de los 300 m de Z6.
+ *
+ * ── DÓNDE SE PONE LA RAYA, y por qué en Z3 ──────────────────────────────────
+ * No todas las zonas ajenas son trabajo. Barrido de las suyas (mismo script),
+ * mirando en qué PAPEL aparece cada una:
+ *
+ *   RODAJE (sigue siendo recuperación)
+ *     Z1  32 entrenos  `+ 400 remadas/técnica/nado Z1`, `r’:60"Z1`, `4x(6’Z3+4’Z1)`
+ *     Z2   5 entrenos  `…+200Z2)r=3’` al final del bloque; `15' Z2 · 6×(3' Z4) · 10' Z2`
+ *   ── hueco: Z3 no aparece NUNCA como zona ajena ──
+ *   TRABAJO (el tercer cubo)
+ *     Z4  10 entrenos  `8’PZ4/bajada; 4’ prog PZ4-PZ5/bajada; …`
+ *     Z5  21 entrenos  el `6x50Z5` del caso, `Puerto 4km sensacion PZ4/Z5`
+ *     Z6  60 entrenos  `4x(60"Z6 r’:60"Z1 + 40"Z7) R’:3’Z1`
+ *
+ * Las dos familias están separadas por un hueco vacío, igual que en
+ * `MUTE_RECOVERY_SCALE_RATIO`, y la raya cae sola en Z3. Coincide con su
+ * doctrina escrita: **Z1 y Z2 son rodajes, «se definen por función y la dosis
+ * la pone la semana»** (`components/periodization/escalera-de-celda.tsx`), y la
+ * barra de reparto ya pinta la Z1 sin nombrarla por ser sostén
+ * (`components/domain/zone-split-bar.tsx`). De Z3 arriba, todas titulan celdas
+ * suyas y ninguna aparece jamás en papel de descanso.
+ *
+ * ── QUÉ SE MUEVE Y QUÉ NO ───────────────────────────────────────────────────
+ * El tramo ajeno **sigue cortando la racha** —interrumpe el trabajo en la zona
+ * titular igual que un descanso—, así que `pieces`, `continuity`,
+ * `longestBoutSeconds`, `effectivePieces` y `shapeContinuity` **no cambian ni
+ * un número en todo el catálogo**. Lo único que se mueve es `recoverySeconds`
+ * (baja), `density` (sube) y `hardness` (sube por la densidad).
+ *
+ * Medido sobre las 3.409 filas medibles (`scripts/eval/_fuera-de-zona-delta.ts`):
+ *
+ *   filas con la recuperación cambiada        81  (2,38%)  ·  29 coordenadas
+ *   filas con la FORMA cambiada                0            ← tiene que ser 0
+ *   filas con la dureza cambiada              63  (las otras 18 tenían la
+ *                                             densidad no fiable, así que la
+ *                                             dureza ya se apoyaba solo en la
+ *                                             continuidad)
+ *   Δdureza: todas SUBEN · mediana +0,0152 · máximo +0,2775
+ *
+ * ── Y REPRODUCE MEJOR SU ORDEN, con la vara de la casa ──────────────────────
+ * Spearman contra el orden que él dio a sus 326 escaleras de ≥8 peldaños
+ * (`scripts/eval/_fuera-de-zona-orden.ts`, mismo método que hardness-validate):
+ *
+ *                            vara vieja   vara nueva
+ *   todas las escaleras         0,6281       0,6316
+ *   solo las 29 tocadas         0,3759       0,4153
+ *   escalera a escalera:  mejora 10 · empeora 1 · igual 315
+ *   escaleras perfectas (ρ=1):  38 → 38   (no se rompe ninguna)
+ *
+ * AGUAS ABAJO, en el plan: `select-rung-by-hardness.ts` elige ordenando los
+ * peldaños POR DUREZA dentro de la celda. Cambian **11 celdas de 411** — las
+ * diez de ciclismo·Z7·desarrollo_generico (donde `hardness_span` pasa de
+ * 0,0147 a 0,0224 y sus dos familias de peldaños dejan de intercalarse) y el
+ * bloque 83, que se explica abajo.
+ *
+ * ── LA ÚNICA QUE EMPEORA, y por qué NO es este cambio ⚠️ ────────────────────
+ * Bloque 83, ciclismo·Z5·desarrollo_habilidad·N10, sus tres
+ * `Puerto 4km sensacion PZ4/Z5 últimos 300m/600m/1000m PZ6`. Pasan de estar
+ * repartidos (0,722 · 0,745 · 0,775) a EMPATAR en 1,000, que es lo más duro de
+ * la celda — y `select-rung-by-hardness` reserva lo más duro para el pico.
+ *
+ * La causa no es el tercer cubo: es que esos tres se miden contra **Z6** cuando
+ * la celda es **Z5**, porque `inferTargetZone` coge la más ALTA y ahí los 300 m
+ * finales de PZ6 le ganan a los 3.700 m de puerto a PZ4/PZ5. La vara vieja los
+ * ordenaba bien POR CASUALIDAD: metía los 3.700 m de puerto en la recuperación
+ * y, como el trozo de Z6 crece de peldaño a peldaño, esa recuperación falsa
+ * encogía y la densidad subía. Correlaba con su orden midiendo otra cosa.
+ *
+ * Y es justo la regla que **él derogó el 2026-08-13**: la zona titular es la
+ * dominante POR DOSIS PONDERADA, no la más alta («no es lo mismo 5 minutos de
+ * Z4 que de Z6»). Sigue sin implementar, bloqueada a que él fije la tabla de
+ * pesos (`ECO_ZONE_VALUE`, `lib/planning/zone-distribution.ts`).
+ *
+ * > [!IMPORTANT]
+ * > **DÓNDE EXACTAMENTE CAE LA RAYA ES DOCTRINA SUYA, no de este código.** Lo
+ * > innegociable es que un `6x50Z5` no es descanso; el número 3 sale del hueco
+ * > de SUS datos, no de un criterio fisiológico. Subirlo a 4 devolvería los 10
+ * > entrenos de Z4 a recuperación; bajarlo a 2 sacaría de ella los 5 de Z2.
+ * > `Infinity` restaura el comportamiento de dos cubos anterior a esta fecha.
+ *
+ * ── LO PERSISTIDO SIGUE CON LA VARA VIEJA ───────────────────────────────────
+ * `workouts.recovery_amount`/`density`/`hardness` y
+ * `workout_blocks.hardness_span`/`progression_mechanic` están calculadas con
+ * los dos cubos. El recálculo está escrito y **SIN APLICAR** en
+ * `supabase/migrations/PROPUESTA_NO_APLICADA_dureza_trabajo_fuera_de_zona.sql`
+ * (81 filas + 11 escaleras, idempotente y con su vuelta atrás). Hasta que se
+ * aplique, lo que se mide en vivo (la rejilla) y lo que está en columna (el
+ * plan) usan varas distintas — y `scripts/verify-hardness-metrics.ts` lo
+ * reportará como desincronía, que es lo correcto: lo está.
+ */
+export const ZONA_AJENA_MINIMA_DE_TRABAJO = 3;
 
 /**
  * CALIBRADOS contra el orden real del coach (163 escaleras completas de su
@@ -541,6 +677,8 @@ function flatten(
    * Ver `measureHardness.swimPaceSecondsPer100`.
    */
   paceSecondsPer100?: number,
+  /** Rango mínimo para que una zona ajena sea TRABAJO. Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`. */
+  zonaAjenaMinima: number = ZONA_AJENA_MINIMA_DE_TRABAJO,
 ): void {
   /** Metros que se recorrerían en `seconds` al ritmo dado. */
   const secondsToMeters = (seconds: number): number | null =>
@@ -556,11 +694,11 @@ function flatten(
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
       for (let i = 0; i < reps; i++)
-        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
+        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -621,7 +759,21 @@ function flatten(
           targetRank !== null &&
           segRank <= targetRank &&
           targetRank - segRank <= workTolerance);
-    out.push({ inZone, amount });
+    // EL TERCER CUBO. Un tramo de TRABAJO con etiqueta de zona propia que no es
+    // la objetivo y está de `ZONA_AJENA_MINIMA_DE_TRABAJO` para arriba no es
+    // recuperación: nadie descansa a Z5. Corta la racha igual que un descanso
+    // —interrumpe el trabajo en la zona titular— pero no entra en el
+    // denominador de la densidad. Los mudos NO entran aquí: sin etiqueta no hay
+    // otra zona que declarar, y su caso ya lo resuelven `canInheritZone` y
+    // `collectMuteRecovery`.
+    const offZone =
+      !inZone &&
+      s.type !== "rest" &&
+      segRank !== null &&
+      targetRank !== null &&
+      segRank !== targetRank &&
+      segRank >= zonaAjenaMinima;
+    out.push(offZone ? { inZone, amount, offZone: true } : { inZone, amount });
     lastAmount = amount;
     // La SALIDA de natación (`c/…` → `send_off_s`) lleva el descanso DENTRO
     // del ciclo: se nada la pieza y se ESPERA hasta el siguiente arranque. La
@@ -645,7 +797,13 @@ function flatten(
       const descansoS = nadoS == null ? null : s.send_off_s - nadoS;
       const equivalente = descansoS != null && descansoS > 0 ? secondsToMeters(descansoS) : null;
       if (equivalente != null && equivalente > 0) {
-        out.push({ inZone: false, amount: equivalente });
+        // EL DESCANSO DE UNA PIEZA AJENA ES AJENO. No es una interpretación: el
+        // ciclo `C/…` se despeja de la pieza que acaba de nadarse (`lastAmount`),
+        // así que es el mismo objeto. Su `6x50Z5 C/1’` en celda Z6 metía 300 m de
+        // trabajo Y 341,7 m de este descanso en la recuperación de la Z6 — los
+        // 641,7 m que hacían que el descanso relativo de esa fila saliera 2,208
+        // en vez de 1,139.
+        out.push({ inZone: false, amount: equivalente, ...(offZone ? { offZone: true } : {}) });
       } else {
         // Sin ritmo, o con una salida que no deja descanso (que es un error de
         // prescripción, no una densidad de 1): se mantiene el comportamiento
@@ -730,6 +888,14 @@ export function measureHardness(
      */
     muteRecoveryScaleRatio?: number;
     /**
+     * Rango mínimo (el número de `Z…`) para que un tramo de TRABAJO en una zona
+     * distinta de la objetivo deje de contarse como recuperación. Expuesto para
+     * poder recalibrarlo con datos — es un PARÁMETRO DE DOCTRINA, ver
+     * `ZONA_AJENA_MINIMA_DE_TRABAJO`. `Infinity` restaura el comportamiento de
+     * dos cubos anterior al 2026-08-22.
+     */
+    zonaAjenaMinimaDeTrabajo?: number;
+    /**
      * Ritmo de referencia en SEGUNDOS POR 100 m (p.ej.
      * `level_thresholds.z4_pace_seconds` del nivel de la celda, o el umbral del
      * propio atleta). Sin él, la natación se mide como se ha medido siempre: los
@@ -756,6 +922,7 @@ export function measureHardness(
     densityReliable: false,
     zoneSeconds: 0,
     recoverySeconds: 0,
+    offZoneSeconds: 0,
     longestBoutSeconds: 0,
     pieces: 0,
     density: 0,
@@ -807,11 +974,13 @@ export function measureHardness(
     inheritZone,
     muteRecovery,
     opts?.swimPaceSecondsPer100,
+    opts?.zonaAjenaMinimaDeTrabajo ?? ZONA_AJENA_MINIMA_DE_TRABAJO,
   );
   if (flat.length === 0) return empty;
 
   let zoneSeconds = 0;
   let recoverySeconds = 0;
+  let offZoneSeconds = 0;
   let pieces = 0;
   let longestBout = 0;
   let currentBout = 0;
@@ -836,7 +1005,12 @@ export function measureHardness(
       zoneSeconds += seg.amount;
       if (currentBout > longestBout) longestBout = currentBout;
     } else {
-      recoverySeconds += seg.amount;
+      // Trabajo en otra zona dura: corta la racha como cualquier interrupción,
+      // pero NO es recuperación (ver `ZONA_AJENA_MINIMA_DE_TRABAJO`). Que corte
+      // igual es lo que deja `pieces`, `continuity` y `shapeContinuity`
+      // exactamente como estaban en todo el catálogo.
+      if (seg.offZone) offZoneSeconds += seg.amount;
+      else recoverySeconds += seg.amount;
       if (currentBout > 0) bouts.push(currentBout);
       currentBout = 0; // el descanso corta la racha
     }
@@ -865,6 +1039,7 @@ export function measureHardness(
     densityReliable,
     zoneSeconds,
     recoverySeconds,
+    offZoneSeconds,
     longestBoutSeconds: longestBout,
     pieces,
     density,
