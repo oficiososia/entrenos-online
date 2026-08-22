@@ -65,7 +65,12 @@ import {
   plazasLibres,
   PROCEDENCIA_TOPE_ESPINA,
 } from "@/lib/library/crecer-rejilla";
-import type { HuecoUbicado, MatrizCeldaOk, PeldanoEnLaMatriz } from "@/lib/library/matriz-celda";
+import type {
+  EmpateDeSalida,
+  HuecoUbicado,
+  MatrizCeldaOk,
+  PeldanoEnLaMatriz,
+} from "@/lib/library/matriz-celda";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
   esCompuesta,
@@ -546,6 +551,15 @@ function Rejilla({
   const suyas = peldanosPorCasilla(matriz);
   // Los huecos, por coordenada: cada casilla en blanco sabe por qué lo está.
   const huecos = new Map(matriz.huecos.map((h) => [`${h.fila}:${h.col}`, h]));
+  /* ── LAS PIEZAS CUYA SALIDA HA ELEGIDO LA REJILLA ────────────────────────
+     Cuando él escribe DOS salidas distintas para la misma pieza las mismas
+     veces, no hay mayoría que contar y la app parte el empate con una regla que
+     escribió un agente y que él no ha aprobado (`DESEMPATE_DE_SALIDA`). El
+     número que sale es suyo —los dos lo son—, pero LA ELECCIÓN no, y sin esto
+     la casilla pinta `C/1’` con la misma cara que cuando él lo escribe nueve de
+     nueve veces. Aquí baja a la casilla para que lo diga donde él lo mira, no
+     solo en la lista de avisos plegada. Ver `MatrizCeldaOk.empatesDeSalida`. */
+  const empatesPorPieza = new Map(matriz.empatesDeSalida.map((e) => [e.pieza, e]));
 
   /* ── DÓNDE CRECE LA REJILLA, DECIDIDO AQUÍ MISMO ─────────────────────────
      Las tres cuentas son PURAS y salen de la matriz que ya está en pantalla
@@ -659,6 +673,7 @@ function Rejilla({
                     descansoDerivado={row.rasgos.descansoDerivado === true}
                     tuyos={suyas.get(`${i + 1}:${j + 1}`) ?? []}
                     fueraDeVocabulario={fueraDeVocabulario.has(`${i + 1}:${j + 1}`)}
+                    empatesPorPieza={empatesPorPieza}
                     hueco={huecos.get(`${i + 1}:${j + 1}`) ?? null}
                     onEditar={(notacion) => onEditar({ fila: i + 1, col: j + 1, notacion })}
                   />
@@ -842,6 +857,7 @@ function Casilla({
   descansoDerivado,
   tuyos,
   fueraDeVocabulario,
+  empatesPorPieza,
   hueco,
   onEditar,
 }: {
@@ -862,6 +878,11 @@ function Casilla({
   tuyos: PeldanoEnLaMatriz[];
   /** Su repetición no está entre las que él escribe en esta celda. */
   fueraDeVocabulario: boolean;
+  /**
+   * Las piezas de esta celda cuya salida NO la decidió él sino la app, porque
+   * él escribe dos las mismas veces. Ver `MatrizCeldaOk.empatesDeSalida`.
+   */
+  empatesPorPieza: ReadonlyMap<number, EmpateDeSalida>;
   /** Por qué está en blanco, cuando lo está. `null` en las casillas con forma. */
   hueco: HuecoUbicado | null;
   /** Abre esta casilla para escribirla, con la notación que ya tiene. */
@@ -953,6 +974,22 @@ function Casilla({
   // `r=15"` (suyo) / `r≈67 m` (deducido del ritmo del nivel) / `r≥33 m` (suelo),
   // o nada. Ver `descansoDeCasilla`.
   const descanso = descansoDeCasilla(cell, descansoCompleto, unidad, descansoDerivado);
+  /* ── ¿ESTA CASILLA LLEVA UNA SALIDA QUE ELEGIMOS NOSOTROS? ───────────────
+     Solo cuenta si la casilla ESCRIBE la salida (`cell.salidas`): en una fila
+     sin ciclo la tabla pieza→salida no se usa y el empate no toca nada aquí.
+     Y solo en las PROPUESTAS: cuando la casilla enseña su texto, lo que se ve
+     es lo que él escribió y no hay ninguna elección nuestra encima.
+
+     Se miran las dos partes de una compuesta, no solo la primera. Un
+     `1x150 + 6x50` con el empate en el 50 lleva la elección de la app en la
+     segunda serie, y mirar solo la primera es exactamente el defecto que ya
+     costó 831 casillas sin aviso el 2026-08-18. */
+  const empatesDeEstaCasilla =
+    (cell.salidas?.length ?? 0) === 0 || escribeLoSuyo
+      ? []
+      : [...new Set([cell.piece, ...(cell.segunda ? [cell.segunda.piece] : [])])]
+          .map((p) => empatesPorPieza.get(p))
+          .filter((e): e is EmpateDeSalida => e !== undefined);
 
   return (
     <div
@@ -1091,6 +1128,39 @@ function Casilla({
             ✎ repetición nueva
           </span>
         ) : null}
+        {/* ── ESTA SALIDA LA ELEGIMOS NOSOTROS, Y SE DICE AQUÍ ───────────────
+            La casilla de arriba pinta `C/1’` sin `≈`, que es la marca de «este
+            número es SUYO». Y lo es: él escribe `C/1’`. Lo que NO es suyo es
+            que sea ése y no `C/1’15`, que escribe las mismas veces — ahí no
+            hubo mayoría que contar y partió la app, con una regla que escribió
+            un agente y que él no ha aprobado.
+
+            Sin esta línea, una elección nuestra viaja por la pantalla con la
+            cara de un dato suyo. Es la misma avería que las marcas `r=`/`r≈`/
+            `r≥` vinieron a cerrar, un escalón más abajo.
+
+            NO SE CAMBIA EL NÚMERO. Cambiar la regla por mi cuenta sería el
+            mismo pecado con el otro valor; lo que se hace es enseñarlo y
+            preguntar. La frase entera —con sus dos salidas y de cuántas veces
+            sale cada una— va en el `title` y en la lista de avisos, que es
+            donde cabe; aquí queda lo que se lee de un vistazo. */}
+        {empatesDeEstaCasilla.length > 0 ? (
+          <span
+            className="block cursor-help text-xs leading-snug text-amber-700 dark:text-amber-500"
+            title={empatesDeEstaCasilla
+              .map(
+                (e) =>
+                  `Los ${notacionDeVolumen(e.pieza, unidad)}: escribes ` +
+                  `${e.empatadas.map((s) => `C/${notacionDeDosis(s, "s")}`).join(" y ")} ` +
+                  `las mismas veces (${e.veces} y ${e.veces}, de ${e.apariciones}). ` +
+                  `La rejilla ha puesto C/${notacionDeDosis(e.elegida, "s")} por ser la más corta: ` +
+                  `es una elección de la app, no tuya, y está pendiente de que digas cuál va.`,
+              )
+              .join(" ")}
+          >
+            ⚖ salida elegida por la app
+          </span>
+        ) : null}
       </button>
       {/* Los enlaces al peldaño van FUERA del botón: un `<a>` dentro de un
           `<button>` no es HTML válido y el navegador lo desmonta a su manera. */}
@@ -1142,6 +1212,11 @@ function Casilla({
         unidad={unidad}
         disciplina={disciplina}
         metrica={metrica}
+        // LOS RASGOS DE LA FILA, para que lo COPIADO lleve el descanso con la
+        // MISMA marca que lo pintado. Sin ellos el conversor no puede saber si
+        // la cuenta está entera ni si salió del ritmo, y marca lo más flojo —
+        // correcto en la duda, pero peor información de la que hay aquí mismo.
+        rasgos={{ descansoCompleto, descansoDerivado }}
       />
     </div>
   );
@@ -1319,6 +1394,20 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
     });
   }
 
+  /* ── EL EMPATE, EXPLICADO UNA VEZ ─────────────────────────────────────────
+     Solo cuando lo hay, como el resto. Y dice lo único que la marca de la
+     casilla no puede decir en tres palabras: que el número es suyo, que la
+     ELECCIÓN no, y que sigue siendo suya la última palabra. Hoy pasa en una
+     celda del catálogo (natación · Z6 · desarrollo_habilidad · N6). */
+  if (matriz.empatesDeSalida.length > 0) {
+    entradas.push({
+      marca: <span className="font-medium text-foreground">⚖ salida elegida por la app</span>,
+      texto:
+        "ahí escribes dos salidas distintas las mismas veces y la rejilla se ha quedado con una. " +
+        "El número es tuyo; la elección entre las dos, no. Dinos cuál va.",
+    });
+  }
+
   /* ── AQUÍ IBA «⚠ sin descanso», Y SE VA CON LA DECISIÓN QUE LO SOSTENÍA ────
      La entrada glosaba `AVISO_SIN_DESCANSO_ENTERO`: «la rejilla no escribe la
      recuperación: el descanso lo pones tú en el destino». Eso era verdad
@@ -1328,10 +1417,11 @@ function Leyenda({ matriz }: { matriz: MatrizCeldaOk }) {
      repetir aquí la frase contraria sería contradecir en la leyenda lo que la
      tabla enseña dos centímetros más arriba.
 
-     El ⚠ sigue saliendo dentro de `CopiarCasilla`, con su propio `title`, y ahí
-     sigue siendo cierto: lo que se COPIA no lleva la recuperación, porque
-     `lib/library/casilla-a-estructura.ts` todavía no lee `MatrixCell.descanso`.
-     Ese es el arreglo de fondo y vive fuera de este fichero. */
+     Y EL ARREGLO DE FONDO YA ESTÁ HECHO (2026-08-22): `casilla-a-estructura.ts`
+     lee `descanso`, `descansoSegundos` y `salidas`, así que lo que se COPIA sí
+     lleva la recuperación. El ⚠ de `CopiarCasilla` solo sale ya cuando la
+     casilla de verdad no trae ninguna, y al lado va la marca (`C/≈`, `r≈`,
+     `r≥`) cuando el número que se copia no es suyo. */
 
   return (
     <dl className="grid gap-x-3 gap-y-1 text-xs leading-snug text-muted-foreground sm:grid-cols-[auto_1fr]">

@@ -44,6 +44,14 @@ function makeBuilder(fx: Fx) {
       fx.eqCalls.push({ column, value });
       return builder;
     },
+    // PostgREST corta en 1.000 filas y no avisa, así que la hoja se lee
+    // paginada (`leerTodasLasPaginas`). Aquí solo hace falta que el doble
+    // encadene: qué páginas se piden se prueba en `queries-paginacion.test.ts`,
+    // que fabrica un catálogo de más de mil. Lo que se prueba en ESTE fichero
+    // es lo otro —que un fallo se vea como fallo y no como «sin contenido»—, y
+    // eso tiene que seguir siendo verdad también leyendo por páginas.
+    order: () => builder,
+    range: () => builder,
     then(
       onFulfilled?: (v: FakeResult) => unknown,
       onRejected?: (e: unknown) => unknown,

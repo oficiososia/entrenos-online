@@ -9,6 +9,12 @@
 import { describe, it, expect } from "vitest";
 import { fetchBlocksWithoutFamilyCount } from "@/lib/library/count-blocks-without-family";
 
+/** El `db_max_rows` del doble, igual que el de PostgREST. */
+const TOPE_DE_POSTGREST = 1000;
+
+/** Los `.range(desde, hasta)` que ha pedido el fetcher, en orden. */
+const rangosPedidos: Array<[number, number]> = [];
+
 interface DisciplineRow {
   id: number;
   code: string;
@@ -35,6 +41,12 @@ function makeClient(db: FakeDb) {
       val: unknown;
     }
     const filters: Filter[] = [];
+    /* LA VENTANA DE `.range()`, con el tope del SERVIDOR encima: PostgREST no
+       devuelve más de `db_max_rows` (mil) aunque le pidas más, y lo hace sin
+       avisar — 200 con menos filas. Un doble que ignorara el tope aprobaría un
+       recuento truncado, que es exactamente el fallo que se está cerrando. */
+    let rangeDesde: number | null = null;
+    let rangeHasta: number | null = null;
 
     const exec = () => {
       if (db.errorOn?.table === table) {
@@ -53,6 +65,10 @@ function makeClient(db: FakeDb) {
         else if (f.op === "is") out = out.filter((r) => r[f.col] === f.val);
         else if (f.op === "not-is")
           out = out.filter((r) => r[f.col] !== f.val);
+      }
+      if (rangeDesde !== null && rangeHasta !== null) {
+        const pedidas = rangeHasta - rangeDesde + 1;
+        out = out.slice(rangeDesde, rangeDesde + Math.min(pedidas, TOPE_DE_POSTGREST));
       }
       return Promise.resolve({ data: out, error: null });
     };
@@ -73,6 +89,17 @@ function makeClient(db: FakeDb) {
       not(col: string, kind: string, val: unknown) {
         void kind; // siempre "is" en el código real (`.not("owner_user_id", "is", null)`)
         filters.push({ col, op: "not-is", val });
+        return builder;
+      },
+      order(_col: string, _opts?: { ascending?: boolean }) {
+        void _col;
+        void _opts;
+        return builder;
+      },
+      range(desde: number, hasta: number) {
+        rangeDesde = desde;
+        rangeHasta = hasta;
+        rangosPedidos.push([desde, hasta]);
         return builder;
       },
       then(
@@ -157,5 +184,34 @@ describe("fetchBlocksWithoutFamilyCount", () => {
       client: makeClient(db),
     });
     expect(result).toEqual({ total: 0, byDiscipline: {} });
+  });
+});
+
+/* ========================================================================== */
+/* POSTGREST CORTA EN 1.000 FILAS, Y AQUÍ SALE COMO UN NÚMERO CREÍBLE         */
+/* ========================================================================== */
+
+describe("fetchBlocksWithoutFamilyCount · pagina, porque esto CUENTA", () => {
+  it("con 1.001 bloques sin familia cuenta 1.001, no 1.000", async () => {
+    // Una lista truncada se nota si él busca una ficha que falta. Un RECUENTO
+    // truncado sale en pantalla como una cifra redonda y creíble, y no hay
+    // forma de enterarse. PostgREST corta sin avisar: 200 con menos filas.
+    rangosPedidos.length = 0;
+    const db: FakeDb = {
+      disciplines: [{ id: 10, code: "natacion" }],
+      workout_blocks: Array.from({ length: 1001 }, (_, i) => ({
+        id: i + 1,
+        discipline_id: 10,
+        family_id: null,
+        owner_user_id: "coach-a",
+      })),
+    };
+    const r = await fetchBlocksWithoutFamilyCount({ client: makeClient(db) });
+    expect(r.total).toBe(1001);
+    expect(r.byDiscipline.natacion).toBe(1001);
+    expect(rangosPedidos).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
   });
 });

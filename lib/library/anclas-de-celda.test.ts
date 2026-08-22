@@ -31,6 +31,8 @@ import {
   anclasDeCelda,
   anclasParaElPrompt,
   anclasVacias,
+  DESEMPATE_DE_SALIDA,
+  type DesempateDeSalida,
   frasesDelReparto,
   leerForma,
   repartoDeSeries,
@@ -162,10 +164,12 @@ describe("anclasDeCelda · natación·Z6·mantenimiento·N10 (sus diez peldaños
     // piezas: la salida NO se decide, se copia.
     const a = anclasN10();
     expect(a.salidaPorPieza).toEqual([
-      { pieza: 100, salida: 105, cuota: 1, apariciones: 7, otras: [] },
-      { pieza: 50, salida: 60, cuota: 1, apariciones: 9, otras: [] },
-      { pieza: 25, salida: 30, cuota: 1, apariciones: 5, otras: [] },
+      { pieza: 100, salida: 105, cuota: 1, apariciones: 7, otras: [], empate: false, empatadas: [] },
+      { pieza: 50, salida: 60, cuota: 1, apariciones: 9, otras: [], empate: false, empatadas: [] },
+      { pieza: 25, salida: 30, cuota: 1, apariciones: 5, otras: [], empate: false, empatadas: [] },
     ]);
+    // Y NINGUNA la eligió la app: en esta celda no hay nada que desempatar.
+    expect(a.salidaPorPieza.some((s) => s.empate)).toBe(false);
   });
 
   it("la tabla va de la pieza MÁS LARGA a la más corta, que es como él las escribe", () => {
@@ -224,6 +228,116 @@ describe("anclasDeCelda · natación·Z6·mantenimiento·N10 (sus diez peldaños
     );
     expect(a.leidos).toBe(10);
     expect(a.ilegibles).toBe(1);
+  });
+});
+
+/* ========================================================================== */
+/* EL EMPATE: DONDE LA APP ELIGE POR ÉL, Y SE DICE                            */
+/*                                                                            */
+/* Ésta es la ÚNICA celda del catálogo con un empate real. No es un caso de   */
+/* laboratorio: sale del barrido `scripts/eval/_salida-empates.ts` sobre los  */
+/* 167 grupos celda×pieza —24 no unánimes (14,4%), cuota media 97,1% de la    */
+/* dominante— y el empate a votos es exactamente uno.                         */
+/* ========================================================================== */
+
+/**
+ * Los diez peldaños de natación · Z6 · desarrollo_habilidad · N6 (bloque 120),
+ * COPIADOS LITERALMENTE de la base, con sus apóstrofos tipográficos y sus
+ * espacios raros (`4x50 Z6C/1’`, sin espacio antes de la C — así está escrito).
+ *
+ * En esta celda el 50 aparece cuatro veces con salida: DOS con `C/1’` y DOS con
+ * `C/1’15`. No hay mayoría. Lo que se elija ahí lo elige la app, no él.
+ */
+const PELDANOS_EMPATE: PeldanoSuyo[] = [
+  { indice: 1, texto: '3x(150Z6 r=100Z1 + 6x25 Z6 C/30" )R=200Z1' },
+  { indice: 2, texto: "3x(150Z6 r=100Z1 + 3x50 Z6 C/1’15)R=200Z1" },
+  { indice: 3, texto: "2x (3x150 Z6 r=100Z1)R=200Z1" },
+  { indice: 4, texto: "2x(2x200Z6 r=100Z1 + 2x50 C/1’15)200Z1" },
+  { indice: 5, texto: "6x50 Z6 c/1’15 + 4x200 Z6 r=200 Z1" },
+  { indice: 6, texto: "3x(200Z6 r=100Z1 + 4x50 Z6 C/1’) R=200Z1" },
+  { indice: 7, texto: "3x(200Z6 r=100Z1 + 100Z6 r=100Z1 )R=200Z1" },
+  { indice: 8, texto: "2x(2x200 Z6 r=100Z1 + 4x50 Z6C/1’) R=200 Z1" },
+  { indice: 9, texto: "250 Z6 r=100Z1 + 2x200 Z6 r=100Z1 + 2x100 C/2’" },
+  { indice: 10, texto: "4x250 Z6  r’=2’30 o 100 Z1" },
+];
+
+/** El ritmo de Z6 en N6. Solo hace falta para que el parser cierre las cuentas. */
+const RITMO_N6 = 66.5;
+
+function anclasEmpate(desempate?: DesempateDeSalida): AnclasDeCelda {
+  return anclasDeCelda(PELDANOS_EMPATE, "natacion", "Z6", RITMO_N6, desempate);
+}
+
+describe("el empate de salidas — la app elige, y NO lo pinta como suyo", () => {
+  it("el 50 de esta celda empata 2-2: `C/1’` y `C/1’15`, las dos suyas", () => {
+    const s = anclasEmpate().salidaPorPieza.find((x) => x.pieza === 50);
+    expect(s).toBeDefined();
+    expect(s!.apariciones).toBe(4);
+    expect(s!.cuota).toBe(0.5);
+    // Los dos números son SUYOS. Lo que no es suyo es cuál de los dos gana.
+    expect(s!.empatadas).toEqual([60, 75]);
+  });
+
+  it("SE MARCA. Un empate resuelto no puede salir indistinguible de una unanimidad", () => {
+    // Éste es el punto entero. Sin `empate`, la casilla pinta `C/1'` con la
+    // misma cara que cuando él lo escribe nueve de nueve veces — y entonces una
+    // elección de la app viaja por la pantalla disfrazada de dato suyo.
+    const s = anclasEmpate().salidaPorPieza.find((x) => x.pieza === 50);
+    expect(s!.empate).toBe(true);
+    // Y las piezas que SÍ son unánimes no se marcan: la condición puede ser
+    // falsa y tiene que poder serlo.
+    const veinticinco = anclasEmpate().salidaPorPieza.find((x) => x.pieza === 25);
+    expect(veinticinco?.empate).toBe(false);
+    expect(veinticinco?.empatadas).toEqual([]);
+    expect(anclasN10().salidaPorPieza.every((x) => !x.empate)).toBe(true);
+  });
+
+  it("EL VALOR DE HOY NO CAMBIA: se cambia su estatuto, no el número", () => {
+    // La regla la eligió un agente y no es suya, pero cambiarla por mi cuenta
+    // sería cometer el mismo pecado con el otro número. Lo que cambia es que
+    // ahora está declarada, medida y marcada — pendiente de su visto bueno.
+    expect(DESEMPATE_DE_SALIDA.valor).toBe("mas-corta");
+    expect(anclasEmpate().salidaPorPieza.find((x) => x.pieza === 50)!.salida).toBe(60);
+  });
+
+  it("LA PROCEDENCIA LO DICE EN VOZ ALTA: es provisional, no doctrina", () => {
+    // Un parámetro sin procedencia es un número inventado con buena letra. Y
+    // uno con una procedencia que se calla que está pendiente, peor todavía.
+    expect(DESEMPATE_DE_SALIDA.procedencia).toContain("PENDIENTE DE SU VISTO BUENO");
+    expect(DESEMPATE_DE_SALIDA.procedencia).toContain("agente");
+  });
+
+  it("las tres opciones existen de verdad y dan las tres respuestas", () => {
+    // Para poder preguntárselo con los números delante hay que poder medir las
+    // tres. `mas-larga` se queda con `C/1’15`; `ninguna` se planta y saca la
+    // pieza de la tabla, con lo que su salida pasa a deducirse del ritmo (`≈`).
+    expect(anclasEmpate("mas-corta").salidaPorPieza.find((x) => x.pieza === 50)!.salida).toBe(60);
+    expect(anclasEmpate("mas-larga").salidaPorPieza.find((x) => x.pieza === 50)!.salida).toBe(75);
+    expect(anclasEmpate("ninguna").salidaPorPieza.find((x) => x.pieza === 50)).toBeUndefined();
+    // Y `ninguna` no se lleva por delante las piezas que NO empatan.
+    expect(anclasEmpate("ninguna").salidaPorPieza.find((x) => x.pieza === 25)).toBeDefined();
+  });
+
+  it("la que pierde el empate sigue en `otras`: no se borra un número suyo", () => {
+    const s = anclasEmpate().salidaPorPieza.find((x) => x.pieza === 50)!;
+    expect(s.otras).toEqual([{ salida: 75, veces: 2 }]);
+  });
+
+  it("EL PROMPT NO LA DEFIENDE COMO SUYA: lo dice y da los dos números", () => {
+    // La línea de arriba del prompt dice «LA SALIDA NO SE DECIDE: ES SUYA Y ESTÁ
+    // CONTADA», y con un empate eso deja de ser cierto. Si el prompt no lo
+    // matiza, el modelo escribe la salida provisional con la misma autoridad que
+    // las que él repite sin excepción.
+    const texto = anclasParaElPrompt(anclasEmpate(), "Z6");
+    expect(texto).toContain("la eligió la app");
+    expect(texto).toContain("C/1'");
+    expect(texto).toContain("C/1'15");
+    expect(texto).toContain("visto bueno");
+  });
+
+  it("sin empates, el prompt NO gasta una línea en avisar de nada", () => {
+    const texto = anclasParaElPrompt(anclasN10(), "Z6");
+    expect(texto).not.toContain("la eligió la app");
   });
 });
 

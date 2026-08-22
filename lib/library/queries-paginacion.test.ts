@@ -81,9 +81,11 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 import {
+  getCatalogSheetRaw,
   getWarmupOrCooldownTemplatesRaw,
   getPiezasDeCalentamiento,
 } from "@/lib/library/queries";
+import { cargarReparto } from "@/lib/library/reparto-queries";
 
 const COOKIES: Array<{ name: string; value: string }> = [
   { name: "sb", value: "x" },
@@ -285,5 +287,140 @@ describe("getPiezasDeCalentamiento · pagina, y un fallo se DICE", () => {
     expect(porId.get("s-00000")).toBe(2);
     // El puntero de vuelta a la calma NO cuenta cuando se piden calentamientos.
     expect(porId.get("s-00001")).toBe(0);
+  });
+});
+
+/* ========================================================================== */
+/* LA HOJA DEL CATÁLOGO Y EL REPARTO — las dos que quedaban sin paginar       */
+/*                                                                            */
+/* Se arreglaron el 2026-08-22. `getCatalogSheetRaw` es LA hoja: alimenta     */
+/* `/library?type=block`, la rejilla de la celda y los dos caminos del        */
+/* copiloto, y encima vive detrás de un `"use cache"`, así que una lectura    */
+/* truncada se quedaría cacheada minutos. `cargarReparto` lo pedía por su     */
+/* propio docblock: «una consulta que esconde filas produce un recuento que   */
+/* no cuadra con lo que se ve» — que es literalmente lo que hace el corte.    */
+/* ========================================================================== */
+
+function bloquesDeHoja(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: i + 1,
+    name: `Bloque ${i}`,
+    target_volume_meters: 1000,
+    target_duration_seconds: null,
+    zone_volume_seconds: null,
+    zone_volume_meters: 800,
+    family_id: null,
+    level_locked: false,
+    progression_mechanic: null,
+    hardness_span: null,
+    owner_user_id: null,
+    discipline_id: 1,
+    zone_id: 1,
+    level_id: 1,
+    default_warmup_session_id: null,
+    default_cooldown_session_id: null,
+    disciplines: { code: "natacion" },
+    zones: { code: "Z6", order_index: 6 },
+    objectives: {
+      code: "mantenimiento",
+      name: "Mantenimiento",
+      order_index: 1,
+      parent_code: null,
+    },
+    athlete_levels: { n: 10 },
+    workouts: [],
+  }));
+}
+
+describe("getCatalogSheetRaw · la hoja del catálogo no se queda en mil", () => {
+  it("con 1.250 bloques devuelve los 1.250, y pide las páginas siguientes", async () => {
+    catalogo["workout_blocks"] = bloquesDeHoja(1250);
+
+    const r = await getCatalogSheetRaw("coach-a", "natacion", COOKIES);
+
+    expect(r.readError).toBe(false);
+    expect(r.rows).toHaveLength(1250);
+    const deBloques = peticiones.filter((p) => p.tabla === "workout_blocks");
+    expect(deBloques[0]).toMatchObject({ desde: 0, hasta: 999 });
+    expect(deBloques[1]).toMatchObject({ desde: 1000, hasta: 1999 });
+  });
+
+  it("con menos de mil hace UNA petición: no pagina de más", async () => {
+    catalogo["workout_blocks"] = bloquesDeHoja(226);
+
+    const r = await getCatalogSheetRaw("coach-a", "natacion", COOKIES);
+
+    expect(r.rows).toHaveLength(226);
+    expect(peticiones.filter((p) => p.tabla === "workout_blocks")).toHaveLength(1);
+  });
+
+  it("UN FALLO SE VE COMO FALLO, no como «esta disciplina no tiene nada»", async () => {
+    // Regla 2 de la casa: un `[]` con `readError: true` NO significa «sin
+    // bloques», significa «no se pudo leer». La paginación no puede haberse
+    // llevado por delante esa distinción.
+    catalogo["workout_blocks"] = bloquesDeHoja(10);
+    errores["workout_blocks"] = { message: "statement timeout" };
+
+    const r = await getCatalogSheetRaw("coach-a", "natacion", COOKIES);
+
+    expect(r.rows).toEqual([]);
+    expect(r.readError).toBe(true);
+  });
+});
+
+describe("cargarReparto · las tres consultas grandes paginan", () => {
+  it("con 1.100 bloques y 1.100 piezas no se pierde ninguno por el camino", async () => {
+    catalogo["disciplines"] = DISCIPLINAS;
+    catalogo["zones"] = [{ id: 1, code: "Z6" }];
+    catalogo["athlete_levels"] = [{ id: 1, n: 10 }];
+    catalogo["workout_blocks"] = Array.from({ length: 1100 }, (_, i) => ({
+      id: i + 1,
+      name: `Bloque ${i}`,
+      owner_user_id: null,
+      discipline_id: 1,
+      zone_id: 1,
+      level_id: 1,
+      default_warmup_session_id: null,
+      default_cooldown_session_id: null,
+      zone_volume_meters: 800,
+      zone_volume_seconds: null,
+      target_volume_meters: 1000,
+      target_duration_seconds: null,
+    }));
+    catalogo["workout_sessions"] = sesiones(1100);
+    catalogo["session_segments"] = segmentos(1100);
+
+    const { filas, fallosDeLectura } = await cargarReparto(
+      { from: (tabla: string) => builder(tabla) } as never,
+      { kind: "warmup" },
+    );
+
+    expect(fallosDeLectura).toEqual([]);
+    // Una fila por bloque: si la consulta se hubiera cortado, aquí faltarían
+    // cien y el reparto propondría un recuento que no cuadra con la pantalla.
+    expect(filas).toHaveLength(1100);
+    for (const tabla of ["workout_blocks", "workout_sessions", "session_segments"]) {
+      const suyas = peticiones.filter((p) => p.tabla === tabla);
+      expect(suyas.length, `${tabla} debería paginar`).toBeGreaterThanOrEqual(2);
+      expect(suyas[0]).toMatchObject({ desde: 0, hasta: 999 });
+      expect(suyas[1]).toMatchObject({ desde: 1000, hasta: 1999 });
+    }
+  });
+
+  it("un fallo al leer los bloques se DICE, no se sirve como reparto vacío", async () => {
+    catalogo["disciplines"] = DISCIPLINAS;
+    catalogo["zones"] = [{ id: 1, code: "Z6" }];
+    catalogo["athlete_levels"] = [{ id: 1, n: 10 }];
+    catalogo["workout_blocks"] = [];
+    catalogo["workout_sessions"] = [];
+    errores["workout_blocks"] = { message: "statement timeout" };
+
+    const { fallosDeLectura } = await cargarReparto(
+      { from: (tabla: string) => builder(tabla) } as never,
+      { kind: "warmup" },
+    );
+
+    expect(fallosDeLectura.join(" ")).toContain("statement timeout");
+    expect(fallosDeLectura.join(" ")).toContain("los bloques del catálogo");
   });
 });

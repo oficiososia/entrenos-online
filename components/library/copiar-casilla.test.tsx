@@ -156,3 +156,108 @@ describe("CopiarCasilla", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+/* ========================================================================== */
+/* EL DESCANSO SE COPIA (2026-08-22) — y su procedencia se ve                 */
+/*                                                                            */
+/* Esto se llevaba la forma y tiraba el descanso. Era tolerable mientras la   */
+/* casilla tampoco lo enseñara; dejó de serlo cuando la rejilla pasó a        */
+/* escribir SU salida en vez de una interpolada — copiar y perderla es borrar */
+/* un número suyo delante de él.                                              */
+/* ========================================================================== */
+
+/** Su `9x100Z6 C/1’45"` de natación·Z6·N10: la salida la escribe ÉL. */
+function pintarConSalidaSuya() {
+  render(
+    <CopiarCasilla
+      casilla={{
+        reps: 9,
+        piece: 100,
+        volume: 900,
+        volumeDeviation: 0,
+        salidas: [105],
+        salidasSuyas: [true],
+      }}
+      zona="Z6"
+      unidad="m"
+      disciplina="natacion"
+    />,
+  );
+}
+
+describe("CopiarCasilla · el descanso viaja, y se dice de quién es", () => {
+  it("LO COPIADO LLEVA EL CICLO: `c/1'45\"` en el texto de TrainingPeaks", async () => {
+    // Hasta hoy este texto salía sin reloj y él tenía que volver a teclearlo en
+    // el destino — justo el número que la rejilla se acababa de molestar en
+    // sacar de sus propios peldaños.
+    pintarConSalidaSuya();
+    fireEvent.click(screen.getByRole("button", { name: "TrainingPeaks" }));
+    await screen.findByRole("button", { name: "Copiado ✓" });
+    expect(escribir).toHaveBeenCalledTimes(1);
+    expect(escribir.mock.calls[0]![0]).toContain("c/1'45\"");
+  });
+
+  it("y en intervals.icu también", async () => {
+    pintarConSalidaSuya();
+    fireEvent.click(screen.getByRole("button", { name: "intervals.icu" }));
+    await screen.findByRole("button", { name: "Copiado ✓" });
+    expect(escribir.mock.calls[0]![0]).toContain("c/1m45");
+  });
+
+  it("YA NO AVISA de «sin descanso»: sería mentir en la otra dirección", () => {
+    // Seguir diciendo «el descanso lo pones tú en el destino» cuando el
+    // descanso va dentro le haría escribirlo dos veces.
+    pintarConSalidaSuya();
+    expect(screen.queryByText("⚠")).toBeNull();
+  });
+
+  it("SI EL NÚMERO ES SUYO no lleva marca: lo suyo se reconoce por no llevarla", () => {
+    pintarConSalidaSuya();
+    expect(screen.queryByText("C/≈")).toBeNull();
+    expect(screen.queryByText("r≈")).toBeNull();
+    expect(screen.queryByText("r≥")).toBeNull();
+  });
+
+  it("SI SE DEDUJO, la marca `C/≈` se ve y dice de dónde sale", () => {
+    // Un `C/1’45"` suyo y un `C/≈1’25"` deducido del ritmo del nivel valen lo
+    // mismo en el reloj del atleta y no valen lo mismo para él.
+    render(
+      <CopiarCasilla
+        casilla={{
+          reps: 12,
+          piece: 75,
+          volume: 900,
+          volumeDeviation: 0,
+          salidas: [85],
+          salidasSuyas: [false],
+        }}
+        zona="Z6"
+        unidad="m"
+        disciplina="natacion"
+      />,
+    );
+    const marca = screen.getByText("C/≈");
+    expect(marca.getAttribute("title")).toContain("no lo escribiste tú");
+    expect(marca.getAttribute("title")).toContain("ritmo medio de la zona");
+  });
+
+  it("`r≥` avisa de que lo que se copia es un MÍNIMO, no el descanso entero", () => {
+    render(
+      <CopiarCasilla
+        casilla={{ reps: 8, piece: 100, volume: 800, volumeDeviation: 0, descanso: 30 }}
+        zona="Z6"
+        unidad="m"
+        disciplina="natacion"
+        rasgos={{ descansoCompleto: false }}
+      />,
+    );
+    expect(screen.getByText("r≥").getAttribute("title")).toContain("es un mínimo");
+  });
+
+  it("SIN descanso ninguno el ⚠ sigue saliendo: su celda de puerto no ha cambiado", () => {
+    // Ciclismo·Z4·activar·N10, cinco peldaños sin una sola recuperación escrita.
+    // Ahí el aviso es tan cierto hoy como ayer y por eso no se ha quitado.
+    pintarSeisPorOcho();
+    expect(screen.getByText("⚠")).toBeTruthy();
+  });
+})

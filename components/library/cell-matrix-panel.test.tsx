@@ -2178,7 +2178,7 @@ describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su 
     expect(screen.getByText(/el descanso no se puede contar entero/)).toBeTruthy();
   });
 
-  it("CON ritmo cada casilla propuesta escribe su SALIDA, marcada `C/≈`", async () => {
+  it("CON ritmo cada casilla propuesta escribe su SALIDA, y con la marca que le toca", async () => {
     const v = vistaZ8N5(true);
     if (!v.matriz.medible) throw new Error("debería ser medible");
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: v });
@@ -2190,26 +2190,43 @@ describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su 
     // `3x75 c/3 Z8`. La rejilla escribía `r≈67 m`, `r≈90 m` y `r≈97 m` —el
     // número bueno en una notación que él reserva para la `R=` entre bloques—.
     // Ahora reconstruye SU salida, ciclo a ciclo.
-    expect(columna(0)).toContain("1x50Z8 + 4x25Z8 C/≈2' + C/≈1'");
-    expect(columna(1)).toContain("7x25Z8 C/≈1'");
-    expect(columna(2)).toContain("2x50Z8 + 5x25Z8 C/≈2' + C/≈1'");
+    //
+    // Y desde el 2026-08-22 SIN el `≈`, porque el número ya no se deduce del
+    // ritmo del nivel: se lee de SU tabla pieza → salida de esta celda, que sale
+    // de esos mismos tres peldaños. El `≈` queda para lo que SÍ se deduce.
+    expect(columna(0)).toContain("1x50Z8 + 4x25Z8 C/2' + C/1'");
+    expect(columna(1)).toContain("7x25Z8 C/1'");
+    expect(columna(2)).toContain("2x50Z8 + 5x25Z8 C/2' + C/1'");
     // Y los ciclos que reconstruye son los que ÉL escribe en esta celda: `c/1’`
     // para los 25, `c/2` para los 50 y `c/3` para los 75. No es una casualidad
     // de redondeo: el descanso relativo de la fila sale de esos mismos peldños.
-    expect(columna(0)).toContain("2x75Z8 C/≈3'");
+    expect(columna(0)).toContain("2x75Z8 C/3'");
     // Sus tres textos siguen pintados tal cual donde él tiene entreno: la
     // reconstrucción no los tapa, los acompaña.
     expect(columna(0)).toContain("6x25 c/1’");
 
-    // TODA casilla propuesta trae descanso: no queda ni una muda.
+    // TODA casilla propuesta trae descanso: no queda ni una muda. Y va en su
+    // notación de ciclo, con `≈` o sin él según de dónde salga el número.
     const propuestas = casillasDeLaTabla()
       .flat()
       .filter((c) => c !== "·" && /^\d+x/.test(c) && !c.includes("c/"));
     expect(propuestas.length).toBeGreaterThan(0);
-    for (const c of propuestas) expect(c).toMatch(/C\/≈/);
+    for (const c of propuestas) expect(c).toMatch(/C\//);
 
-    // Ni un metro de descanso, ni una marca que la haga pasar por suya o por
-    // suelo: en el agua la salida va en tiempo, y el `≈` dice que sale del ritmo.
+    // LA MARCA DICE LA VERDAD, y es lo que separa el dato de la deducción: sus
+    // tres piezas de esta celda (25, 50 y 75) se escriben con SU salida y sin
+    // `≈`; cualquier otra pieza que la rejilla proponga se deduce del ritmo del
+    // nivel y lo dice. Ver `salidasSuyasDeLaCelda` en `lib/library/matriz-celda.ts`.
+    const suyas = [25, 50, 75];
+    for (const c of propuestas) {
+      const piezas = [...c.matchAll(/\d+x(\d+)Z/g)].map((x) => Number(x[1]));
+      const todasSuyas = piezas.length > 0 && piezas.every((p) => suyas.includes(p));
+      if (todasSuyas) expect(c).not.toMatch(/C\/≈/);
+    }
+
+    // Ni un metro de descanso, ni una marca de recuperación donde va un ciclo:
+    // en el agua la salida va en TIEMPO, y `r=` / `r≥` / `r≈ … m` son otras tres
+    // cosas que él reserva para otros sitios.
     for (const fila of casillasDeLaTabla()) {
       for (const c of fila) {
         expect(c).not.toMatch(/r=/);

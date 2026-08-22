@@ -9,6 +9,12 @@
 import { describe, it, expect } from "vitest"
 import { fetchEmptyBlocks } from "@/lib/library/fetch-empty-blocks"
 
+/** El `db_max_rows` del doble, igual que el de PostgREST. */
+const TOPE_DE_POSTGREST = 1000
+
+/** Los `.range(desde, hasta)` que ha pedido el fetcher, en orden. */
+const rangosPedidos: Array<[number, number]> = []
+
 interface AuditRow {
   block_id: number | null
   discipline_code: string | null
@@ -31,6 +37,8 @@ function makeClient(db: FakeDb) {
     }
     const filters: Filter[] = []
     const orderCols: Array<{ col: string; asc: boolean }> = []
+    let rangeDesde: number | null = null
+    let rangeHasta: number | null = null
 
     const exec = () => {
       if (db.errorOn?.table === table) {
@@ -63,6 +71,15 @@ function makeClient(db: FakeDb) {
           return o.asc ? as.localeCompare(bs) : bs.localeCompare(as)
         })
       }
+      if (rangeDesde !== null && rangeHasta !== null) {
+        // El tope del SERVIDOR manda sobre lo pedido, como en PostgREST: nunca
+        // devuelve más de `db_max_rows`, y lo hace sin avisar (200 con menos
+        // filas). Un doble que lo ignorase aprobaría una lista truncada — y
+        // ésta dice qué le falta por rellenar, así que truncarla se leería como
+        // «ya no queda tanto»: un error servido como una buena noticia.
+        const pedidas = rangeHasta - rangeDesde + 1
+        out = out.slice(rangeDesde, rangeDesde + Math.min(pedidas, TOPE_DE_POSTGREST))
+      }
       return Promise.resolve({ data: out, error: null })
     }
 
@@ -77,6 +94,12 @@ function makeClient(db: FakeDb) {
       },
       order(col: string, opts?: { ascending?: boolean }) {
         orderCols.push({ col, asc: opts?.ascending ?? true })
+        return builder
+      },
+      range(desde: number, hasta: number) {
+        rangeDesde = desde
+        rangeHasta = hasta
+        rangosPedidos.push([desde, hasta])
         return builder
       },
       then(
@@ -248,5 +271,34 @@ describe("fetchEmptyBlocks", () => {
     }
     const result = await fetchEmptyBlocks({ client: makeClient(db) })
     expect(result).toEqual([])
+  })
+})
+
+/* ========================================================================== */
+/* POSTGREST CORTA EN 1.000 FILAS, Y AQUÍ SE LEERÍA COMO BUENA NOTICIA        */
+/* ========================================================================== */
+
+describe("fetchEmptyBlocks · pagina, porque el corte es mudo", () => {
+  it("con 1.001 huecos los devuelve LOS 1.001, no los mil primeros", async () => {
+    // Esta lista dice qué le falta por rellenar. Truncarla no se lee como un
+    // fallo: se lee como «ya no queda tanto». PostgREST corta sin avisar —
+    // devuelve 200 con menos filas— y `.limit()` no lo levanta.
+    rangosPedidos.length = 0
+    const db: FakeDb = {
+      workout_block_audit: Array.from({ length: 1001 }, (_, i) => ({
+        block_id: i + 1,
+        discipline_code: "natacion",
+        zone_code: "Z6",
+        level_n: 1,
+        objective_code: "mantenimiento",
+        bucket: "REGENERAR_VACIO",
+      })),
+    }
+    const rows = await fetchEmptyBlocks({ client: makeClient(db) })
+    expect(rows).toHaveLength(1001)
+    expect(rangosPedidos).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ])
   })
 })

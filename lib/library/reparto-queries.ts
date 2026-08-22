@@ -21,6 +21,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+// PostgREST corta en 1.000 filas y no avisa. Se reutiliza el recorredor que ya
+// existe en vez de escribir aquí un segundo bucle de `.range()`: dos remedios
+// para el mismo fallo divergen, y este repositorio ya sabe cómo acaba eso.
+import { leerTodasLasPaginas } from "@/lib/library/queries";
 import { contarActivaciones } from "@/lib/library/warmup-picker";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
@@ -53,6 +57,31 @@ export interface RepartoCargado {
   fallosDeLectura: string[];
 }
 
+/** Un bloque tal y como sale de la consulta paginada. */
+interface BloqueLeido {
+  id: number;
+  name: string | null;
+  owner_user_id: string | null;
+  discipline_id: number;
+  zone_id: number;
+  level_id: number;
+  default_warmup_session_id: string | null;
+  default_cooldown_session_id: string | null;
+  zone_volume_meters: number | null;
+  zone_volume_seconds: number | null;
+  target_volume_meters: number | null;
+  target_duration_seconds: number | null;
+}
+
+/** Una pieza tal y como sale de la consulta paginada. */
+interface PiezaLeida {
+  id: string;
+  name: string;
+  piece_kind: string | null;
+  /** Nulo de verdad: una pieza puede no tener disciplina (las genéricas). */
+  discipline_id: number | null;
+}
+
 export interface CargarRepartoParams {
   kind: TipoDePieza;
   /** Si se pasa, solo esa disciplina. Sin ella, las tres. */
@@ -78,34 +107,61 @@ export async function cargarReparto(
   const kindsPieza: readonly string[] =
     kind === "warmup" ? KINDS_CALENTAMIENTO : ["cooldown"];
 
+  /* ── LAS TRES GRANDES VAN PAGINADAS (2026-08-22) ──────────────────────────
+     Ninguna de las tres lo estaba, y el docblock de arriba ya decía por qué
+     importa aquí más que en ningún sitio: *«una consulta que esconde filas
+     produce un recuento que no cuadra con lo que se ve»*. Eso es exactamente lo
+     que hace PostgREST al cortar en 1.000 — devuelve 200 con menos filas y no
+     avisa—, así que la propia regla de este módulo se rompía sola en cuanto el
+     catálogo creciera.
+
+     Y no se podía arreglar antes sin querer: `leerTodasLasPaginas` vivía privada
+     en `queries.ts`. Se ha exportado ese mismo día. Un remedio que solo alcanza
+     al fichero donde vive no es un remedio.
+
+     Las tres pequeñas (disciplinas, zonas, niveles) son tablas de dimensión de
+     decenas de filas y se quedan como estaban: paginar un catálogo de tres
+     disciplinas es ruido, no rigor. */
   const [discRes, zonesRes, levelsRes, blocksRes, piecesRes] = await Promise.all([
     supabase.from("disciplines").select("id, code"),
     supabase.from("zones").select("id, code"),
     supabase.from("athlete_levels").select("id, n"),
-    supabase
-      .from("workout_blocks")
-      .select(
-        "id, name, owner_user_id, discipline_id, zone_id, level_id, default_warmup_session_id, default_cooldown_session_id, zone_volume_meters, zone_volume_seconds, target_volume_meters, target_duration_seconds",
-      )
-      .order("discipline_id", { ascending: true })
-      .order("zone_id", { ascending: true })
-      .order("level_id", { ascending: true })
-      .order("id", { ascending: true }),
-    supabase
-      .from("workout_sessions")
-      .select("id, name, piece_kind, discipline_id")
-      .in("piece_kind", kindsPieza as string[])
-      .order("name", { ascending: true }),
+    leerTodasLasPaginas<BloqueLeido>((desde, hasta) =>
+      supabase
+        .from("workout_blocks")
+        .select(
+          "id, name, owner_user_id, discipline_id, zone_id, level_id, default_warmup_session_id, default_cooldown_session_id, zone_volume_meters, zone_volume_seconds, target_volume_meters, target_duration_seconds",
+        )
+        // El orden NO es solo para paginar: decide qué pieza le toca a cada
+        // bloque (la rotación va por orden de entrada), así que los diez
+        // peldaños de una casilla tienen que salir seguidos. Que sirva además
+        // para que la paginación sea determinista es la misma exigencia vista
+        // desde el otro lado.
+        .order("discipline_id", { ascending: true })
+        .order("zone_id", { ascending: true })
+        .order("level_id", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    ),
+    leerTodasLasPaginas<PiezaLeida>((desde, hasta) =>
+      supabase
+        .from("workout_sessions")
+        .select("id, name, piece_kind, discipline_id")
+        .in("piece_kind", kindsPieza as string[])
+        .order("name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    ),
   ]);
 
   for (const [err, que] of [
-    [discRes.error, "las disciplinas"],
-    [zonesRes.error, "las zonas"],
-    [levelsRes.error, "los niveles"],
+    [discRes.error?.message ?? null, "las disciplinas"],
+    [zonesRes.error?.message ?? null, "las zonas"],
+    [levelsRes.error?.message ?? null, "los niveles"],
     [blocksRes.error, "los bloques del catálogo"],
     [piecesRes.error, "las piezas de la biblioteca"],
   ] as const) {
-    if (err) fallosDeLectura.push(`No se ha podido leer ${que}: ${err.message}`);
+    if (err) fallosDeLectura.push(`No se ha podido leer ${que}: ${err}`);
   }
 
   const discById = new Map(
@@ -118,7 +174,7 @@ export async function cargarReparto(
     (levelsRes.data ?? []).map((l) => [l.id as number, l.n as number]),
   );
 
-  const piezasRaw = piecesRes.data ?? [];
+  const piezasRaw = piecesRes.filas;
 
   // Las series de esas piezas, para saber su tamaño y su activación. Se piden
   // por `session_id` y no por `segment_kind`: una pieza de vuelta a la calma
@@ -133,19 +189,30 @@ export async function cargarReparto(
     custom_description: string | null;
   }> = [];
   if (piezasRaw.length > 0) {
-    const { data, error } = await supabase
-      .from("session_segments")
-      .select("session_id, volume_meters, duration_seconds, swim_role, custom_description")
-      .in(
-        "session_id",
-        piezasRaw.map((p) => p.id as string),
-      );
+    // PAGINADA. El `.in()` acota el FILTRO, no el TOPE de PostgREST: N piezas
+    // traen bastantes más de N series, así que ésta cruza las mil antes que la
+    // de las piezas. Y una serie que no llega no se ve como un error: se ve como
+    // una pieza que mide menos de lo que mide, o como una que «no tiene tamaño»
+    // y por eso no se propone.
+    const { filas, error } = await leerTodasLasPaginas<(typeof segmentos)[number]>(
+      (desde, hasta) =>
+        supabase
+          .from("session_segments")
+          .select("session_id, volume_meters, duration_seconds, swim_role, custom_description")
+          .in(
+            "session_id",
+            piezasRaw.map((p) => p.id as string),
+          )
+          .order("session_id", { ascending: true })
+          .order("position", { ascending: true })
+          .range(desde, hasta),
+    );
     if (error) {
       fallosDeLectura.push(
-        `No se ha podido leer el contenido de las piezas: ${error.message}. Sin él no se puede saber cuánto mide cada una.`,
+        `No se ha podido leer el contenido de las piezas: ${error}. Sin él no se puede saber cuánto mide cada una.`,
       );
     }
-    segmentos = (data ?? []) as typeof segmentos;
+    segmentos = filas;
   }
 
   const seriesPorPieza = new Map<string, typeof segmentos>();
@@ -189,7 +256,7 @@ export async function cargarReparto(
   });
 
   const bloques: BloqueDelReparto[] = [];
-  for (const b of blocksRes.data ?? []) {
+  for (const b of blocksRes.filas) {
     const code = discById.get(b.discipline_id as number);
     if (!esDisciplinaConocida(code)) continue;
     if (params.disciplineCode && code !== params.disciplineCode) continue;

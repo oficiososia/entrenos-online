@@ -16,6 +16,9 @@
 
 import { cache } from "react";
 
+// PostgREST corta en 1.000 filas y no avisa. Un solo recorredor en todo el
+// dominio; ver `leerTodasLasPaginas`.
+import { leerTodasLasPaginas } from "@/lib/library/queries";
 import type { DisciplineCode } from "@/lib/library/types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,14 +48,22 @@ async function fetchBlocksWithoutFamilyCountImpl(
 
   const [
     { data: disciplineRows, error: discErr },
-    { data: blockRows, error: blockErr },
+    { filas: blockRows, error: blockErr },
   ] = await Promise.all([
     client.from("disciplines").select("id, code"),
-    client
-      .from("workout_blocks")
-      .select("id, discipline_id")
-      .is("family_id", null)
-      .not("owner_user_id", "is", null),
+    /* PAGINADA (2026-08-22). Y aquí duele más que en una lista: esto CUENTA.
+       Una lista truncada se nota si él busca una ficha que falta; un recuento
+       truncado sale en pantalla como una cifra redonda y creíble, y nadie tiene
+       cómo enterarse. PostgREST corta en 1.000 sin avisar. */
+    leerTodasLasPaginas<{ id: number; discipline_id: number }>((desde, hasta) =>
+      client
+        .from("workout_blocks")
+        .select("id, discipline_id")
+        .is("family_id", null)
+        .not("owner_user_id", "is", null)
+        .order("id")
+        .range(desde, hasta),
+    ),
   ]);
 
   if (discErr || blockErr) {

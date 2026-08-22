@@ -392,6 +392,41 @@ export interface MatrizCeldaOk {
   contencion: ContencionDeLaCelda;
   /** Todo lo que hay que decir, ya deduplicado (esqueleto + columnas + éste). */
   avisos: string[];
+  /**
+   * DONDE LA REJILLA HA ELEGIDO POR ÉL. Vacío = no ha elegido nada.
+   *
+   * Su tabla pieza → salida sale de contar sus peldaños, y casi siempre hay una
+   * mayoría clara (cuota media del 97,1% sobre los 167 grupos celda×pieza del
+   * catálogo). Pero cuando dos salidas suyas van a la MISMA cuenta ya no hay
+   * nada que contar, y quedarse con una es **una elección de la app** — hecha
+   * con un parámetro que escribió un agente y que él no ha aprobado
+   * (`DESEMPATE_DE_SALIDA` en `lib/library/anclas-de-celda.ts`).
+   *
+   * Esto existe para que la pantalla lo diga. Sin ello la casilla pinta `C/1’`
+   * con exactamente la misma cara tanto si él lo escribe nueve de nueve veces
+   * como si empata a dos con `C/1’15` y hemos partido nosotros — y servir lo
+   * segundo como si fuera lo primero es la misma avería que este repositorio ya
+   * tiene catalogada con otro nombre: un dato de la app vestido de dato suyo.
+   *
+   * Hoy hay UN empate en todo el catálogo (natación · Z6 · desarrollo_habilidad
+   * · N6, la pieza de 50). Que sea uno no lo hace menos grave: es una casilla
+   * que él mira y que le miente.
+   */
+  empatesDeSalida: EmpateDeSalida[];
+}
+
+/** Una pieza cuya salida empataba y la partió la app. Ver `empatesDeSalida`. */
+export interface EmpateDeSalida {
+  /** La pieza (metros o segundos, la unidad de la celda). */
+  pieza: number;
+  /** La salida que la app ha puesto, en segundos. */
+  elegida: number;
+  /** Todas las que empataban, de menor a mayor. Las escribió TODAS él. */
+  empatadas: number[];
+  /** Cuántas veces aparece cada una de las empatadas. */
+  veces: number;
+  /** Cuántas veces escribe esa pieza con salida en esta celda. */
+  apariciones: number;
 }
 
 export interface MatrizCeldaNoMedible {
@@ -770,11 +805,27 @@ function salidasSuyasDeLaCelda(
   disciplina: DisciplineCode,
   zona: string,
   ritmo: number | null,
-): ReadonlyMap<number, number> | null {
-  if (ritmo === null || !(ritmo > 0)) return null;
+): { tabla: ReadonlyMap<number, number> | null; empates: EmpateDeSalida[] } {
+  if (ritmo === null || !(ritmo > 0)) return { tabla: null, empates: [] };
   const anclas = anclasDeCelda(peldanos, disciplina, zona, ritmo);
-  if (anclas.salidaPorPieza.length === 0) return null;
-  return new Map(anclas.salidaPorPieza.map((s) => [s.pieza, s.salida]));
+  if (anclas.salidaPorPieza.length === 0) return { tabla: null, empates: [] };
+  return {
+    tabla: new Map(anclas.salidaPorPieza.map((s) => [s.pieza, s.salida])),
+    // LOS EMPATES VIAJAN APARTE, no dentro de la tabla. El número que la tabla
+    // devuelve es el mismo objeto para todos los consumidores; lo que cambia en
+    // un empate es CON QUÉ AUTORIDAD se escribe, y eso tiene que poder verse en
+    // pantalla sin obligar a nadie a leer el mapa de otra manera. Es la misma
+    // separación que ya hay entre `MatrixCell.salidas` y `salidasSuyas`.
+    empates: anclas.salidaPorPieza
+      .filter((s) => s.empate)
+      .map((s) => ({
+        pieza: s.pieza,
+        elegida: s.salida,
+        empatadas: s.empatadas,
+        veces: Math.round(s.cuota * s.apariciones),
+        apariciones: s.apariciones,
+      })),
+  };
 }
 
 /** Cuantas piezas de trabajo produce esta lista, con los `repeat` expandidos. */
@@ -1509,6 +1560,12 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     });
   }
 
+  // SU TABLA pieza → salida, y —aparte— dónde ha tenido que elegir la app
+  // porque él escribe dos salidas distintas las mismas veces. Se resuelve una
+  // sola vez: el esqueleto necesita la tabla y la pantalla necesita los empates,
+  // y leerlo dos veces es como divergen dos partes de la misma rejilla.
+  const salidasDeLaCelda = salidasSuyasDeLaCelda(entrada.peldanos, disciplina, zona, ritmo);
+
   const esqueleto = buildCellMatrixSkeleton({
     volumes: pasos.map((p) => p.volume),
     quantum: quantum.valor,
@@ -1547,7 +1604,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     // Y SU TABLA pieza → salida, que manda sobre la deducción donde la hay. Ver
     // `salidasSuyasDeLaCelda`: el ratio de la fila es uno solo y él no usa el
     // mismo para todas las piezas.
-    salidasSuyas: salidasSuyasDeLaCelda(entrada.peldanos, disciplina, zona, ritmo),
+    salidasSuyas: salidasDeLaCelda.tabla,
   });
 
   // DÓNDE está la dosis de la semilla. Ya no es «la primera columna»: el eje de
@@ -1811,6 +1868,22 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     });
   });
 
+  /* ── EL EMPATE SE DICE, CON SUS DOS NÚMEROS DELANTE ──────────────────────
+     No basta con marcar la casilla: la marca cabe en un símbolo y esto necesita
+     una frase, porque lo que hay que decirle no es «ojo» sino QUÉ escribió él y
+     QUÉ ha puesto la app en su lugar. Va en su vocabulario —salida, peldaños—
+     y termina en la única pregunta que cierra esto: cuál de las dos quiere. */
+  for (const e of salidasDeLaCelda.empates) {
+    const enSuNotacion = e.empatadas.map((s) => `C/${notacionDeDosis(s, "s")}`);
+    avisos.push(
+      `La salida de los ${notacionDeVolumen(e.pieza, unidad)} la ha elegido la rejilla, no tú: ` +
+        `en esta celda escribes ${enSuNotacion.join(" y ")} las mismas veces ` +
+        `(${e.veces} y ${e.veces}, de ${e.apariciones}). Se ha puesto ` +
+        `C/${notacionDeDosis(e.elegida, "s")} por ser la más corta — es una elección de la app, ` +
+        `pendiente de que digas tú cuál va.`,
+    );
+  }
+
   const todos = [
     ...avisos,
     ...pasos.flatMap((p) => p.avisos),
@@ -1840,6 +1913,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     peldanosTotales: vocabulario.peldanosTotales,
     contencion,
     avisos: [...new Set(todos)],
+    empatesDeSalida: salidasDeLaCelda.empates,
   };
 }
 

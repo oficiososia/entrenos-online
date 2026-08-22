@@ -20,6 +20,10 @@
 
 import { cache } from "react"
 
+// PostgREST corta en 1.000 filas y no avisa. Se reutiliza el recorredor de
+// `queries.ts` en vez de escribir aquí otro bucle de `.range()`.
+import { leerTodasLasPaginas } from "@/lib/library/queries"
+
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -65,36 +69,45 @@ async function fetchMyBlocksImpl(
     client = await mod.createClient()
   }
 
-  const { data, error } = await client
-    .from("workout_blocks")
-    .select(
-      [
-        "id",
-        "discipline_id",
-        "zone_id",
-        "objective_id",
-        "level_id",
-        "name",
-        "notes",
-        "structure",
-        "progression_rules",
-        "target_duration_seconds",
-        "target_volume_meters",
-        // Joins planos (NO `!inner` — silent-empty gotcha).
-        "disciplines(code)",
-        "zones(code)",
-        "objectives(name)",
-        "athlete_levels(n)",
-      ].join(", "),
-    )
-    .eq("owner_user_id", userId)
-    .order("id", { ascending: false })
+  /* PAGINADA (2026-08-22). PostgREST corta en 1.000 filas, `.limit()` NO lo
+     levanta y no avisa: devuelve 200 con menos filas. Son SUS bloques, y una
+     lista que deja de enseñarlos a partir de la mil es un catálogo que miente
+     por abajo — el mismo fallo que esta semana produjo dos cifras falsas.
+     El `order` ya estaba y sirve de orden total (`id` es la clave). */
+  const { filas: data, error } = await leerTodasLasPaginas<Record<string, unknown>>(
+    (desde, hasta) =>
+      client
+        .from("workout_blocks")
+        .select(
+          [
+            "id",
+            "discipline_id",
+            "zone_id",
+            "objective_id",
+            "level_id",
+            "name",
+            "notes",
+            "structure",
+            "progression_rules",
+            "target_duration_seconds",
+            "target_volume_meters",
+            // Joins planos (NO `!inner` — silent-empty gotcha).
+            "disciplines(code)",
+            "zones(code)",
+            "objectives(name)",
+            "athlete_levels(n)",
+          ].join(", "),
+        )
+        .eq("owner_user_id", userId)
+        .order("id", { ascending: false })
+        .range(desde, hasta),
+  )
 
   if (error) {
     console.error("[fetchMyBlocks] error:", error)
     return []
   }
-  if (!data || data.length === 0) return []
+  if (data.length === 0) return []
 
   // Map rows: PostgREST may return embedded relations as either an object
   // (one-to-one) or an array (one-to-many). Both shapes are tolerated.

@@ -5,6 +5,7 @@ import { cacheTag, cacheLife } from "next/cache";
 
 import {
   createStaticClient,
+  leerTodasLasPaginas,
   mapSegmentSummary,
   type RawSegmentJoinRow,
 } from "@/lib/library/queries";
@@ -55,17 +56,27 @@ export async function getTransitionSessionsRaw(
     : await createClient();
 
   // 1. Segmentos de tipo `transition` → session_ids candidatos.
-  const { data: transSegs, error: transErr } = await supabase
-    .from("session_segments")
-    .select("session_id")
-    .eq("segment_kind", "transition");
+  //
+  // PAGINADA (2026-08-22). Era el único barrido de tabla ENTERA de
+  // `session_segments` del dominio, y de esta lista salen los `session_id`: una
+  // página que no llega no se ve como un error, se ve como transiciones que
+  // dejan de existir. PostgREST corta en 1.000 y devuelve 200 con menos filas.
+  const { filas: transSegs, error: transErr } = await leerTodasLasPaginas<{
+    session_id: string;
+  }>((desde, hasta) =>
+    supabase
+      .from("session_segments")
+      .select("session_id")
+      .eq("segment_kind", "transition")
+      .order("session_id")
+      .order("position")
+      .range(desde, hasta),
+  );
   if (transErr) {
     console.error("[getTransitionSessions] transition segs error:", transErr);
     return { cards: [], total: 0 };
   }
-  const sessionIds = Array.from(
-    new Set((transSegs ?? []).map((s) => s.session_id)),
-  );
+  const sessionIds = Array.from(new Set(transSegs.map((s) => s.session_id)));
   if (sessionIds.length === 0) {
     return { cards: [], total: 0 };
   }
@@ -96,10 +107,14 @@ export async function getTransitionSessionsRaw(
   //    pintar la sesión completa con SessionBlocksSummary, igual que Sesiones.
   //    Un solo `.in(session_id)` batched — nunca N+1 (mismo patrón que
   //    getUserSessionsRaw).
-  const { data: segRows, error: segErr } = await supabase
-    .from("session_segments")
-    .select(
-      `id, session_id, position, segment_kind, custom_description,
+  // PAGINADA también: el `.in()` acota el FILTRO y no el TOPE, y N sesiones
+  // traen muchos más de N segmentos.
+  const { filas: segRows, error: segErr } = await leerTodasLasPaginas<unknown>(
+    (desde, hasta) =>
+      supabase
+        .from("session_segments")
+        .select(
+          `id, session_id, position, segment_kind, custom_description,
        duration_seconds, volume_meters, notes,
        workouts (
          id, description, variation_index,
@@ -108,11 +123,15 @@ export async function getTransitionSessionsRaw(
            zones ( code )
          )
        )`,
-    )
-    .in(
-      "session_id",
-      sessionRows.map((s) => s.id),
-    );
+        )
+        .in(
+          "session_id",
+          sessionRows.map((s) => s.id),
+        )
+        .order("session_id")
+        .order("position")
+        .range(desde, hasta),
+  );
   if (segErr) {
     console.error("[getTransitionSessions] segments error:", segErr);
   }

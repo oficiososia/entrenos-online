@@ -20,6 +20,10 @@
 
 import { cache } from "react"
 
+// PostgREST corta en 1.000 filas y no avisa. Un solo recorredor en todo el
+// dominio; ver `leerTodasLasPaginas`.
+import { leerTodasLasPaginas } from "@/lib/library/queries"
+
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -52,19 +56,30 @@ async function fetchEmptyBlocksImpl(
     client = await mod.createClient()
   }
 
-  const { data, error } = await client
-    .from("workout_block_audit")
-    .select("block_id, discipline_code, zone_code, level_n, objective_code, bucket")
-    .eq("bucket", "REGENERAR_VACIO")
-    .order("discipline_code", { ascending: true })
-    .order("zone_code", { ascending: true })
-    .order("level_n", { ascending: true })
+  /* PAGINADA (2026-08-22). PostgREST corta en 1.000 filas y no avisa. Aquí el
+     corte sería especialmente traicionero: la lista dice qué le falta por
+     rellenar, así que truncarla se lee como «ya no queda tanto» — un error
+     servido como una buena noticia. Se añade `block_id` al orden porque los
+     tres de antes NO son un orden total y sin él la paginación puede repetir o
+     saltarse filas. */
+  const { filas: data, error } = await leerTodasLasPaginas<Record<string, unknown>>(
+    (desde, hasta) =>
+      client
+        .from("workout_block_audit")
+        .select("block_id, discipline_code, zone_code, level_n, objective_code, bucket")
+        .eq("bucket", "REGENERAR_VACIO")
+        .order("discipline_code", { ascending: true })
+        .order("zone_code", { ascending: true })
+        .order("level_n", { ascending: true })
+        .order("block_id", { ascending: true })
+        .range(desde, hasta),
+  )
 
   if (error) {
     console.error("[fetchEmptyBlocks] error:", error)
     return []
   }
-  if (!data || data.length === 0) return []
+  if (data.length === 0) return []
 
   const rows: EmptyBlockRow[] = []
   for (const raw of data as Array<{

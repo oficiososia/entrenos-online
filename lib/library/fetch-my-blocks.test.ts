@@ -10,11 +10,21 @@
  *    embebidos (e.g. `disciplines(code)`). El fake parsea esos nombres y
  *    hidrata los embebidos como objeto (one-to-one) leyendo de su tabla por la
  *    FK <table>_id.
- *  - eq/order/limit son los únicos modificadores que usamos.
+ *  - eq/order/limit/range son los únicos modificadores que usamos.
+ *  - `range` NO es un adorno del doble. PostgREST corta en 1.000 filas, no
+ *    avisa (devuelve 200 con menos filas) y `.limit()` NO lo levanta. El doble
+ *    corta igual: si un día este fetcher dejara de paginar, la lista se
+ *    quedaría en mil bloques y el test lo diría en vez de aprobarlo.
  */
 
 import { describe, it, expect } from "vitest"
 import { fetchMyBlocks } from "@/lib/library/fetch-my-blocks"
+
+/** El `db_max_rows` del doble, igual que el de PostgREST. */
+const TOPE_DE_POSTGREST = 1000
+
+/** Los `.range(desde, hasta)` que ha pedido el fetcher, en orden. */
+const rangosPedidos: Array<[number, number]> = []
 
 interface BlockRow {
   id: number
@@ -100,6 +110,14 @@ function makeClient(db: FakeDb) {
     let orderCol: string | null = null
     let orderAsc = true
     let limitN: number | null = null
+    /**
+     * LA VENTANA DE `.range()`, con el tope del SERVIDOR encima.
+     *
+     * No basta con cortar por lo pedido: PostgREST nunca devuelve más de
+     * `db_max_rows` aunque le pidas más, y ése es el corte que muerde de verdad.
+     */
+    let rangeDesde: number | null = null
+    let rangeHasta: number | null = null
     let parsedSelect: ParsedSelect = { flatCols: [], embeds: [] }
 
     const applyFilters = (rows: Record<string, unknown>[]) => {
@@ -123,6 +141,11 @@ function makeClient(db: FakeDb) {
         })
       }
       if (limitN !== null) out = out.slice(0, limitN)
+      if (rangeDesde !== null && rangeHasta !== null) {
+        // El tope del SERVIDOR manda sobre lo pedido, como en PostgREST.
+        const pedidas = rangeHasta - rangeDesde + 1
+        out = out.slice(rangeDesde, rangeDesde + Math.min(pedidas, TOPE_DE_POSTGREST))
+      }
       return out
     }
 
@@ -187,6 +210,12 @@ function makeClient(db: FakeDb) {
       },
       limit(n: number) {
         limitN = n
+        return builder
+      },
+      range(desde: number, hasta: number) {
+        rangeDesde = desde
+        rangeHasta = hasta
+        rangosPedidos.push([desde, hasta])
         return builder
       },
       then(
@@ -474,5 +503,66 @@ describe("fetchMyBlocks", () => {
     }
     const result = await fetchMyBlocks(USER_A, { client: makeClient(db) })
     expect(result).toEqual([])
+  })
+})
+
+/* ========================================================================== */
+/* POSTGREST CORTA EN 1.000 FILAS, Y NO AVISA                                 */
+/* ========================================================================== */
+
+describe("fetchMyBlocks · pagina, porque el corte de PostgREST es mudo", () => {
+  it("con 1.001 bloques suyos los devuelve LOS 1.001, no los mil primeros", async () => {
+    // El corte no da error: devuelve 200 con menos filas. Sin paginar, esta
+    // lista se quedaría en mil y la pantalla diría que ésos son todos sus
+    // bloques — un catálogo que miente por abajo. Es el mismo fallo que esta
+    // semana produjo dos cifras falsas, una medida sobre el 29% del catálogo.
+    rangosPedidos.length = 0
+    const db: FakeDb = {
+      ...CATALOG,
+      workout_blocks: Array.from({ length: 1001 }, (_, i) => ({
+        id: i + 1,
+        discipline_id: 10,
+        zone_id: 100,
+        objective_id: 200,
+        level_id: 1,
+        notes: null,
+        structure: null,
+        progression_rules: null,
+        target_duration_seconds: null,
+        target_volume_meters: null,
+        owner_user_id: USER_A,
+      })),
+    }
+    const result = await fetchMyBlocks(USER_A, { client: makeClient(db) })
+    expect(result).toHaveLength(1001)
+    // Y se piden las páginas SIGUIENTES, no una sola tacada más grande:
+    // `.limit(20000)` no levanta el tope y por eso no vale.
+    expect(rangosPedidos).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ])
+  })
+
+  it("con menos de mil se para en la primera página: no pide de más", async () => {
+    rangosPedidos.length = 0
+    const db: FakeDb = {
+      ...CATALOG,
+      workout_blocks: Array.from({ length: 3 }, (_, i) => ({
+        id: i + 1,
+        discipline_id: 10,
+        zone_id: 100,
+        objective_id: 200,
+        level_id: 1,
+        notes: null,
+        structure: null,
+        progression_rules: null,
+        target_duration_seconds: null,
+        target_volume_meters: null,
+        owner_user_id: USER_A,
+      })),
+    }
+    const result = await fetchMyBlocks(USER_A, { client: makeClient(db) })
+    expect(result).toHaveLength(3)
+    expect(rangosPedidos).toEqual([[0, 999]])
   })
 })

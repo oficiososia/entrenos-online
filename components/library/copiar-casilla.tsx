@@ -15,14 +15,27 @@
  * `stepsToIcuWorkoutText` produce texto, nada más — el camino que sí publica de
  * verdad (`lib/publish/icu-payload.ts`) no se toca desde aquí. Copiar es copiar.
  *
- * ── EL AVISO VA DELANTE ─────────────────────────────────────────────────────
- * Una casilla es `N × pieza` SIN DESCANSO ESCRITO —el esqueleto solo modela la
- * forma; el descanso es doctrina y depende de zona, disciplina y nivel—, así que
- * un `6x8'` exportado tal cual son 48' seguidos en Z4: un entreno imposible.
- * Regla suya, literal: «si un entreno no se puede exportar de forma ejecutable,
- * la pantalla tiene que DECIRLO antes de dejar copiar, no publicar un entreno
- * imposible en silencio. Eso es un aviso, no un veto: él decide». De modo que se
- * avisa con la cifra concreta de esa casilla y los botones siguen habilitados.
+ * ── EL DESCANSO SE COPIA (2026-08-22), Y CON ÉL SU PROCEDENCIA ──────────────
+ * Esto se llevaba la forma y tiraba el descanso. Era tolerable mientras la
+ * casilla tampoco lo enseñara; dejó de serlo cuando la rejilla pasó a escribir
+ * SU salida (`C/1’45"`, leída de sus propios peldaños) en vez de una
+ * interpolada — copiar y perderla era borrar un número suyo delante de él.
+ *
+ * Ahora va dentro de la estructura, y aparece una pregunta que antes no existía:
+ * de quién es ese número. Un `C/1’45"` suyo y un `C/≈1’55"` deducido del ritmo
+ * del nivel valen igual en el reloj del atleta y no valen igual para él, así que
+ * la marca se pinta al lado de los botones cuando el descanso NO es suyo. Lo
+ * suyo se reconoce por no llevar marca, como en la casilla de arriba.
+ *
+ * ── EL AVISO VA DELANTE, Y AHORA CALLA CASI SIEMPRE ─────────────────────────
+ * Cuando la casilla NO trae descanso —y sigue pasando fuera del agua, donde no
+ * hay ciclo— un `6x8'` exportado tal cual son 48' seguidos en Z4: un entreno
+ * imposible. Regla suya, literal: «si un entreno no se puede exportar de forma
+ * ejecutable, la pantalla tiene que DECIRLO antes de dejar copiar, no publicar
+ * un entreno imposible en silencio. Eso es un aviso, no un veto: él decide». De
+ * modo que se avisa con la cifra concreta de esa casilla y los botones siguen
+ * habilitados. Lo que ya no se hace es avisar cuando el descanso SÍ viaja: eso
+ * sería mentir en la otra dirección y él lo escribiría dos veces.
  *
  * ── POR QUÉ TAN PEQUEÑO ─────────────────────────────────────────────────────
  * Porque la tabla es la pantalla y esto va DENTRO de cada casilla. El aviso
@@ -43,6 +56,7 @@ import {
   casillaAEstructura,
   type CasillaDeRejilla,
   type MetricaDeZona,
+  type RasgosDeDescanso,
 } from "@/lib/library/casilla-a-estructura";
 import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
 import {
@@ -75,6 +89,13 @@ export interface CopiarCasillaProps {
   disciplina: DisciplineCode;
   /** La métrica observada en la semilla, si la trae. Nunca se inventa. */
   metrica?: MetricaDeZona | null;
+  /**
+   * Los rasgos de la FILA, que son los que deciden con qué marca se escribe el
+   * descanso que se copia (`r=` suyo · `r≈` deducido · `r≥` un mínimo). Sin
+   * ellos el conversor marca lo más flojo, que es lo correcto en la duda pero
+   * peor información de la que hay a mano en la rejilla.
+   */
+  rasgos?: RasgosDeDescanso;
   className?: string;
 }
 
@@ -84,11 +105,12 @@ export function CopiarCasilla({
   unidad,
   disciplina,
   metrica,
+  rasgos,
   className,
 }: CopiarCasillaProps) {
   const construccion = React.useMemo(
-    () => casillaAEstructura({ casilla, zona, unidad, metrica }),
-    [casilla, zona, unidad, metrica],
+    () => casillaAEstructura({ casilla, zona, unidad, metrica, rasgos }),
+    [casilla, zona, unidad, metrica, rasgos],
   );
 
   const textos = React.useMemo(() => {
@@ -102,8 +124,8 @@ export function CopiarCasilla({
   }, [construccion, disciplina]);
 
   const aviso = React.useMemo(
-    () => avisoDeCasillaSinDescanso({ casilla, zona, unidad, metrica }),
-    [casilla, zona, unidad, metrica],
+    () => avisoDeCasillaSinDescanso({ casilla, zona, unidad, metrica, rasgos }),
+    [casilla, zona, unidad, metrica, rasgos],
   );
 
   const [copia, setCopia] = React.useState<EstadoCopia>(null);
@@ -174,6 +196,32 @@ export function CopiarCasilla({
           aria-label={aviso}
         >
           ⚠
+        </span>
+      ) : null}
+
+      {/* ── QUÉ DESCANSO SE LLEVA, Y DE QUIÉN ES ────────────────────────────
+          Desde el 2026-08-22 la copia SÍ lleva el descanso, y entonces aparece
+          una pregunta nueva que antes no existía: **¿es suyo o lo dedujimos
+          nosotros?** Un `C/1’45"` que él escribe y un `C/≈1’55"` que sale del
+          ritmo del nivel valen lo mismo en el reloj del atleta y no valen lo
+          mismo para él, y esa diferencia se pierde en cuanto sale de la
+          pantalla si aquí no se dice.
+
+          Solo se pinta cuando NO es suyo: marcar lo que sí lo es sería poner
+          una etiqueta en las trece casillas y tapar la tabla — la lección que
+          este control ya tiene pagada. Lo suyo se reconoce por la ausencia de
+          marca, igual que en la casilla de arriba. */}
+      {construccion.descanso && !construccion.descanso.suyo ? (
+        <span
+          className="cursor-help text-xs leading-none tabular-nums text-amber-700 dark:text-amber-500"
+          title={`Se copia ${construccion.descanso.notacion}, y ese número no lo escribiste tú: ${
+            construccion.descanso.marca === "r≥"
+              ? "falta parte de la cuenta, así que es un mínimo."
+              : "se dedujo del ritmo medio de la zona para el nivel de esta celda."
+          }`}
+          aria-label={`Se copia ${construccion.descanso.notacion}, deducido`}
+        >
+          {construccion.descanso.marca}
         </span>
       ) : null}
 

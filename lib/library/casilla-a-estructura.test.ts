@@ -525,6 +525,289 @@ describe("avisoDeCasillaSinDescanso", () => {
       avisoDeCasillaSinDescanso({ casilla: compuesta(1, 100, 1, 50), zona: "Z6", unidad: "m" }),
     ).toBe("sin descanso: sale como 150 m seguidos en Z6");
   });
+
+  /* ------------------------------------------------------------------------ */
+  /* Y CALLA CUANDO EL DESCANSO SÍ VIAJA                                      */
+  /* ------------------------------------------------------------------------ */
+
+  it("CON SALIDA no avisa: el ciclo va dentro de lo que se copia", () => {
+    // Seguir diciendo «el descanso lo pones tú en el destino» cuando el descanso
+    // va dentro es mentir en la otra dirección — él lo escribiría dos veces.
+    expect(
+      avisoDeCasillaSinDescanso({
+        casilla: { ...casilla(9, 100), salidas: [105], salidasSuyas: [true] },
+        zona: "Z6",
+        unidad: "m",
+      }),
+    ).toBeNull();
+  });
+
+  it("CON descanso en la unidad del trabajo tampoco avisa", () => {
+    expect(
+      avisoDeCasillaSinDescanso({
+        casilla: { ...casilla(8, 100), descanso: 30 },
+        zona: "Z6",
+        unidad: "m",
+        rasgos: { descansoCompleto: true },
+      }),
+    ).toBeNull();
+  });
+
+  it("pero SIGUE AVISANDO donde de verdad no hay nada — su celda de puerto", () => {
+    // Ciclismo·Z4·activar·N10: cinco peldaños sin una sola recuperación escrita.
+    // Ahí el aviso es tan cierto hoy como ayer, y por eso no se ha quitado.
+    expect(
+      avisoDeCasillaSinDescanso({ casilla: casilla(6, 600), zona: "Z4", unidad: "s" }),
+    ).toBe("sin descanso: sale como 60' seguidos en Z4");
+  });
+});
+
+/* ========================================================================== */
+/* EL DESCANSO SE COPIA — y con la marca que le toca                          */
+/*                                                                            */
+/* Esto se llevaba «la FORMA, sin el descanso», y era tolerable mientras la    */
+/* casilla tampoco lo enseñara. Dejó de serlo el 2026-08-22, cuando la         */
+/* rejilla pasó a escribir SU salida (`C/1'45"`, sacada de sus peldaños) en    */
+/* vez de una interpolada: copiar y perderla es borrar un dato suyo.          */
+/* ========================================================================== */
+
+/** Su celda de natación·Z6·N10: la salida del 100 es `C/1’45` y la escribe él. */
+const SALIDA_100 = 105;
+/** Y la del 50, `C/1’`. */
+const SALIDA_50 = 60;
+
+/** Los `send_off_s` del árbol, en orden, con los `repeat` sin expandir. */
+function salidasDe(steps: readonly Step[]): number[] {
+  const out: number[] = [];
+  for (const s of steps) {
+    if (typeof s.send_off_s === "number") out.push(s.send_off_s);
+    if (s.children) out.push(...salidasDe(s.children));
+  }
+  return out;
+}
+
+/** Los `rest` del árbol, en orden, con su cantidad y su unidad. */
+function descansosDe(steps: readonly Step[]): Array<{ m?: number; s?: number }> {
+  const out: Array<{ m?: number; s?: number }> = [];
+  for (const s of steps) {
+    if (s.type === "rest") {
+      out.push(s.distance_m != null ? { m: s.distance_m } : { s: s.duration_s });
+    }
+    if (s.children) out.push(...descansosDe(s.children));
+  }
+  return out;
+}
+
+describe("casillaAEstructura · el descanso viaja con la copia", () => {
+  it("LA SALIDA SUYA VA A `send_off_s`, no a un `rest` inventado", () => {
+    // Un ciclo NO es un descanso: es el reloj de la serie. Convertirlo a `rest`
+    // obligaría a restar «lo que sobra tras nadar la repetición» —una cuenta que
+    // aquí no se hace— y a escribirlo en una notación que él reserva para otra
+    // cosa. El modelo ya tiene el campo, y los dos formateadores lo imprimen.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(9, 100), salidas: [SALIDA_100], salidasSuyas: [true] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(salidasDe(r.estructura.steps)).toEqual([SALIDA_100]);
+    expect(descansosDe(r.estructura.steps)).toEqual([]);
+    expect(isValidStructure(r.estructura)).toBe(true);
+  });
+
+  it("y LLEGA AL TEXTO que se pega: `c/1'45\"` en las dos vías", () => {
+    // El punto entero. Hasta hoy este texto salía sin reloj y el entrenador
+    // tenía que volver a escribirlo a mano en el destino — el número que la
+    // rejilla se acababa de molestar en sacar de sus peldaños.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(9, 100), salidas: [SALIDA_100], salidasSuyas: [true] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(structureToTrainingPeaksLaps(r.estructura, "natacion")).toContain("c/1'45\"");
+    expect(
+      stepsToIcuWorkoutText({ steps: r.estructura.steps, discipline: "natacion" }),
+    ).toContain("c/1m45");
+  });
+
+  it("UNA SALIDA POR PARTE en la compuesta: la segunda serie no se queda sin reloj", () => {
+    const r = casillaAEstructura({
+      casilla: {
+        ...compuesta(3, 100, 4, 50),
+        salidas: [SALIDA_100, SALIDA_50],
+        salidasSuyas: [true, true],
+      },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(salidasDe(r.estructura.steps)).toEqual([SALIDA_100, SALIDA_50]);
+  });
+
+  it("ENTERA O NADA: con menos salidas que series se dice, no se copia a medias", () => {
+    // Aplicar por índice dejaría la segunda serie sin ciclo y el texto saldría
+    // con la mitad del reloj puesto. Es la misma regla que la guarda de volumen
+    // un piso más abajo: nunca un dato parcial servido como si fuera el dato.
+    const r = casillaAEstructura({
+      casilla: { ...compuesta(3, 100, 4, 50), salidas: [SALIDA_100], salidasSuyas: [true] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.motivo).toContain("1 salida para 2 series");
+    expect(r.motivo).toContain("sin su ciclo");
+  });
+
+  it("el descanso en METROS sale como `rest` en metros, uno por repetición", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(8, 100), descanso: 30 },
+      zona: "Z6",
+      unidad: "m",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(descansosDe(r.estructura.steps)).toEqual([{ m: 30 }]);
+    // Y va DENTRO del `repeat`, que es lo que lo hace uno por repetición.
+    expect(r.estructura.steps[0]!.type).toBe("repeat");
+    expect(r.estructura.steps[0]!.children).toHaveLength(2);
+  });
+
+  it("SU `r=15\"` en tiempo vuelve en tiempo, aunque el trabajo vaya en metros", () => {
+    // Su `18x50Z4 r=8"` existe: la unidad la elige ÉL al escribir, no la elige
+    // la celda. Darle la vuelta a metros es el mismo defecto que convertir su
+    // `c/1’` a `r≈45 m`, solo que con otra cara.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(8, 200), descansoSegundos: 15, descanso: 40 },
+      zona: "Z4",
+      unidad: "m",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(descansosDe(r.estructura.steps)).toEqual([{ s: 15 }]);
+  });
+
+  it("fuera del agua el descanso va en segundos, como el trabajo", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(10, 120), descanso: 120 },
+      zona: "Z4",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(descansosDe(r.estructura.steps)).toEqual([{ s: 120 }]);
+    expect(structureToTrainingPeaksLaps(r.estructura, "carrera")).toContain("2'");
+  });
+
+  it("UN SOLO TROZO no lleva descanso: un `1x48'` es el tramo continuo que dice ser", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(1, 2880), descanso: 60 },
+      zona: "Z4",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(descansosDe(r.estructura.steps)).toEqual([]);
+    expect(r.descanso).toBeNull();
+  });
+
+  it("LA GUARDA DE VOLUMEN SIGUE CUADRANDO: el descanso no es trabajo", () => {
+    // Que la suma no se mueva al meter la recuperación es la prueba de que se ha
+    // añadido descanso y no volumen de más. Si un `rest` contara, esta casilla
+    // saldría de 1.040 m y la casilla marca 800.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(8, 100), descanso: 30 },
+      zona: "Z6",
+      unidad: "m",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(volumenDe(r.estructura.steps, "m")).toBe(800);
+  });
+});
+
+describe("casillaAEstructura · LAS MARCAS, que son el dato", () => {
+  it("`C/` cuando la salida es SUYA — y `suyo` lo dice", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(9, 100), salidas: [SALIDA_100], salidasSuyas: [true] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.descanso).toEqual({ notacion: "C/1'45\"", marca: "C/", suyo: true });
+  });
+
+  it("`C/≈` cuando se dedujo del ritmo del NIVEL: no se le atribuye", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(12, 75), salidas: [85], salidasSuyas: [false] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.descanso?.marca).toBe("C/≈");
+    expect(r.descanso?.suyo).toBe(false);
+    expect(r.descanso?.notacion).toContain("≈");
+  });
+
+  it("UNA SUYA Y OTRA DEDUCIDA: el conjunto vale lo que su parte más floja", () => {
+    // `C/1'45" + C/≈1'25"`. Decir «este descanso es tuyo» de un par donde la
+    // mitad la dedujimos nosotros es la media verdad que el `≈` existe para
+    // impedir. Y las dos partes se escriben, que fundirlas borraría la marca.
+    const r = casillaAEstructura({
+      casilla: {
+        ...compuesta(3, 100, 4, 75),
+        salidas: [SALIDA_100, 85],
+        salidasSuyas: [true, false],
+      },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.descanso?.marca).toBe("C/≈");
+    expect(r.descanso?.suyo).toBe(false);
+    expect(r.descanso?.notacion).toBe("C/1'45\" + C/≈1'25\"");
+  });
+
+  it("`r=` lo escribió él · `r≈` se dedujo · `r≥` es un mínimo", () => {
+    const base = { ...casilla(8, 100), descanso: 30 };
+    const con = (rasgos: { descansoCompleto: boolean; descansoDerivado?: boolean }) => {
+      const r = casillaAEstructura({ casilla: base, zona: "Z6", unidad: "m", rasgos });
+      if (!r.ok) throw new Error(r.motivo);
+      return r.descanso!;
+    };
+    expect(con({ descansoCompleto: true })).toEqual({
+      notacion: "r=30 m",
+      marca: "r=",
+      suyo: true,
+    });
+    expect(con({ descansoCompleto: true, descansoDerivado: true }).marca).toBe("r≈");
+    expect(con({ descansoCompleto: false }).marca).toBe("r≥");
+    // Y solo `r=` se declara suyo: las otras dos son cuentas nuestras.
+    expect(con({ descansoCompleto: true, descansoDerivado: true }).suyo).toBe(false);
+    expect(con({ descansoCompleto: false }).suyo).toBe(false);
+  });
+
+  it("SIN RASGOS se marca lo más flojo (`r≥`), nunca lo más fuerte", () => {
+    // En la duda no se atribuye. Marcar `r=` sin saber si la cuenta está entera
+    // sería firmar con su nombre un número que a lo mejor no es suyo.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(8, 100), descanso: 30 },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.descanso?.marca).toBe("r≥");
+    expect(r.descanso?.suyo).toBe(false);
+  });
+
+  it("sin descanso ninguno, `descanso` es `null` — que NO es lo mismo que `r≥`", () => {
+    // `null` significa «esta casilla no lo tiene»; `r≥` significa «lo tiene y es
+    // un mínimo». Confundirlos sería servir una ausencia como un dato o al revés.
+    const r = casillaAEstructura({ casilla: casilla(6, 480), zona: "Z4", unidad: "s" });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.descanso).toBeNull();
+  });
 });
 
 /* ========================================================================== */

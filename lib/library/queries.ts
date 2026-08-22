@@ -317,22 +317,36 @@ const TAMANO_DE_PAGINA = 1000;
  * `construir(desde, hasta)` tiene que devolver la MISMA consulta con su
  * `.range()` puesto; el orden es responsabilidad del llamante (sin `order` la
  * paginación no es determinista y una fila puede salir dos veces o ninguna).
+ *
+ * ── EXPORTADA DESDE EL 2026-08-22, Y ÉSE ERA MEDIO PROBLEMA ────────────────
+ * Vivía privada, así que `reparto-queries.ts` y compañía **no podían usarla
+ * aunque quisieran** y se quedaban sin paginar. Un remedio que solo alcanza al
+ * fichero donde vive no es un remedio: es una excepción. Barrido el dominio de
+ * biblioteca ese día, la mitad de las consultas de riesgo estaban fuera de
+ * aquí.
  */
-async function leerTodasLasPaginas<T>(
+export async function leerTodasLasPaginas<T>(
   construir: (
     desde: number,
     hasta: number,
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<{ filas: T[]; error: string | null }> {
+  ) => PromiseLike<{
+    data: T[] | null;
+    error: { message: string; code?: string | null } | null;
+  }>,
+): Promise<{ filas: T[]; error: string | null; codigo?: string | null }> {
   const filas: T[] = [];
   for (let desde = 0; ; desde += TAMANO_DE_PAGINA) {
     const { data, error } = await construir(desde, desde + TAMANO_DE_PAGINA - 1);
-    if (error) return { filas, error: error.message };
+    // EL CÓDIGO VIAJA CON EL MENSAJE. Sin él quien llama solo puede clasificar
+    // el fallo por el texto, y ahí es donde se cuela el «columna que no existe»
+    // (42703, que degrada en silencio a propósito) mezclado con un 57014 o una
+    // conexión caída, que son fallos de verdad y hay que ENSEÑAR como fallos.
+    if (error) return { filas, error: error.message, codigo: error.code ?? null };
     const pagina = data ?? [];
     filas.push(...pagina);
     if (pagina.length < TAMANO_DE_PAGINA) break;
   }
-  return { filas, error: null };
+  return { filas, error: null, codigo: null };
 }
 
 export async function getWarmupOrCooldownTemplatesRaw(
@@ -905,27 +919,34 @@ export async function getUserSessionsRaw(
     }
   }
 
-  let sessQuery = supabase
-    .from("workout_sessions")
-    .select(
-      "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id, piece_kind",
-    )
-    .eq("kind", "session")
-    .not("owner_user_id", "is", null);
-  if (disciplineIdsFilter !== null) {
-    sessQuery = sessQuery.in("discipline_id", disciplineIdsFilter);
-  }
   const qTrim = args.q.trim();
-  if (qTrim.length > 0) {
-    sessQuery = sessQuery.ilike("name", `%${qTrim}%`);
-  }
-
-  const { data: sessions, error: sessErr } = await sessQuery;
+  // PAGINADA (2026-08-22). Son las sesiones del entrenador y crecen con cada una
+  // que guarda; sin `.range()` la lista dejaría de enseñar las suyas a partir de
+  // la mil, en silencio y sin que nada lo delate. Ver `leerTodasLasPaginas`.
+  const { filas: sessionRows, error: sessErr } = await leerTodasLasPaginas<{
+    id: string;
+    name: string;
+    notes: string | null;
+    discipline_id: number;
+    total_duration_estimate_s: number | null;
+    owner_user_id: string | null;
+    piece_kind: string | null;
+  }>((desde, hasta) => {
+    let q = supabase
+      .from("workout_sessions")
+      .select(
+        "id, name, notes, discipline_id, total_duration_estimate_s, owner_user_id, piece_kind",
+      )
+      .eq("kind", "session")
+      .not("owner_user_id", "is", null);
+    if (disciplineIdsFilter !== null) q = q.in("discipline_id", disciplineIdsFilter);
+    if (qTrim.length > 0) q = q.ilike("name", `%${qTrim}%`);
+    return q.order("id").range(desde, hasta);
+  });
   if (sessErr) {
     console.error("[getUserSessions] error:", sessErr);
     return { byDiscipline: [], total: 0 };
   }
-  const sessionRows = sessions ?? [];
   if (sessionRows.length === 0) {
     return { byDiscipline: [], total: 0 };
   }
@@ -937,10 +958,15 @@ export async function getUserSessionsRaw(
   // (`SessionBlocksSummary`). Una sola query batched por `.in(session_id)`
   // para TODAS las sesiones de la página — nunca N+1 (no se itera sesión a
   // sesión; ver `mapSegmentSummary` arriba para el porqué del select acotado).
-  const { data: segRows, error: segErr } = await supabase
-    .from("session_segments")
-    .select(
-      `id, session_id, position, segment_kind, custom_description,
+  // PAGINADA (2026-08-22). El `.in()` acota el FILTRO, no el TOPE: N sesiones
+  // traen muchos más de N segmentos, así que ésta cruza las mil antes que la de
+  // arriba. Un segmento que no llega es una serie que desaparece de la ficha sin
+  // que nada lo diga.
+  const { filas: segRows, error: segErr } = await leerTodasLasPaginas<unknown>((desde, hasta) =>
+    supabase
+      .from("session_segments")
+      .select(
+        `id, session_id, position, segment_kind, custom_description,
        duration_seconds, volume_meters, notes,
        workouts (
          id, description, variation_index,
@@ -949,8 +975,12 @@ export async function getUserSessionsRaw(
            zones ( code )
          )
        )`,
-    )
-    .in("session_id", sessionIds);
+      )
+      .in("session_id", sessionIds)
+      .order("session_id")
+      .order("position")
+      .range(desde, hasta),
+  );
 
   if (segErr) {
     console.error("[getUserSessions] segments error:", segErr);
@@ -1245,22 +1275,61 @@ export async function getCatalogSheetRaw(
 ): Promise<CatalogSheetResult> {
   const client = createStaticClient(cookieList);
 
-  const run = (sel: string) =>
+  /* ── PAGINADA (2026-08-22) ────────────────────────────────────────────────
+     Aquí no había `.range()`, y ésta es LA hoja del catálogo: alimenta
+     `/library?type=block`, la rejilla de la celda y los dos caminos del
+     copiloto. Con 502 bloques hoy no cortaba, pero PostgREST corta en 1.000 sin
+     avisar —devuelve 200 con menos filas— y encima esto vive detrás de un
+     `"use cache"`, así que una lectura truncada se quedaría cacheada minutos.
+
+     Es exactamente el fallo que esta misma semana produjo dos cifras falsas,
+     una medida sobre el 29% del catálogo. Que la disciplina mayor tenga hoy 226
+     bloques no es una defensa: es el margen que queda hasta que mienta.
+
+     El `.order("id")` NO es decorativo. Sin un orden total, PostgREST no
+     garantiza el mismo reparto entre páginas y una fila puede salir dos veces o
+     ninguna — que es la forma silenciosa de romper esto mismo. */
+  const run = (sel: string, desde: number, hasta: number) =>
     client
       .from("workout_blocks")
       .select(sel)
       .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
-      .eq("disciplines.code", disc);
+      .eq("disciplines.code", disc)
+      .order("id")
+      .range(desde, hasta);
 
-  let res = await run(SHEET_SELECTS[0]);
-  if (res.error && isMissingColumnError(res.error)) {
+  /* El fallback defensivo sobrevive a la paginación, y con UN matiz que no es
+     menor: se repagina ENTERO con el select de siempre en vez de continuar
+     donde se quedó. Mezclar páginas de los dos selects dejaría una hoja mitad
+     con esqueleto y mitad sin — un dato parcial servido como si fuera el dato,
+     que es justo lo que esto viene a impedir. Un despliegue sin la columna es
+     raro y una relectura completa ahí es barata. */
+  let error: string | null = null;
+  let data: unknown[] = [];
+  for (const select of SHEET_SELECTS) {
+    const paginado = await leerTodasLasPaginas<unknown>((desde, hasta) =>
+      run(select, desde, hasta),
+    );
+    if (paginado.error === null) {
+      data = paginado.filas;
+      error = null;
+      break;
+    }
+    error = paginado.error;
+    // `isMissingColumnError` mira el CÓDIGO (42703), no el texto: si la columna
+    // no está desplegada se degrada en silencio como siempre; cualquier otro
+    // fallo (57014, conexión) es un fallo de verdad y no se reintenta.
+    if (!isMissingColumnError({ code: paginado.codigo ?? "", message: paginado.error })) break;
     console.warn(
       "[getCatalogSheet] progression_semantics no desplegada todavía — la hoja se sirve sin esqueleto/perilla",
     );
-    res = await run(SHEET_SELECTS[1]);
   }
-  const { data, error } = res;
 
+  // UN FALLO SE VE COMO FALLO. Un `[]` con `readError: true` NO significa «sin
+  // bloques»: significa «no se pudo leer», y la pantalla pinta el aviso en vez
+  // de dejarlo pasar por catálogo vacío. Es la regla 2 de la casa y sobrevive
+  // intacta a la paginación — con el matiz de que ahora un fallo en la SEGUNDA
+  // página también llega aquí, en vez de devolver media hoja como si fuera toda.
   if (error) {
     console.error("[getCatalogSheet] error:", error);
     return { rows: [], readError: true };

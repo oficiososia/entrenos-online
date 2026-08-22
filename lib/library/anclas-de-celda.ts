@@ -245,6 +245,74 @@ export function leerForma(
 /* Las anclas de la celda                                                      */
 /* ========================================================================== */
 
+/* ========================================================================== */
+/* EL DESEMPATE: UNA ELECCIÓN DE LA APP, NO DOCTRINA SUYA                     */
+/* ========================================================================== */
+
+/**
+ * Un valor CON de dónde sale. La misma forma que `ValorConProcedencia` de
+ * `lib/library/matriz-celda.ts`, redeclarada aquí porque aquel módulo importa
+ * éste y compartir el tipo cerraría el ciclo. La idea es la de allí y no se
+ * relitiga: **un parámetro sin procedencia es un número inventado con buena
+ * letra**.
+ */
+export interface ParametroConProcedencia<T> {
+  valor: T;
+  procedencia: string;
+}
+
+/**
+ * Cuál de dos salidas empatadas se queda con la pieza.
+ *
+ *   · `mas-corta` — la de menos segundos (lo que hace la app hoy).
+ *   · `mas-larga` — la de más segundos.
+ *   · `ninguna`   — no se elige: la pieza sale de la tabla y su salida se
+ *                   deduce del ritmo, con su `≈`.
+ */
+export type DesempateDeSalida = "mas-corta" | "mas-larga" | "ninguna";
+
+/**
+ * ⚠ **ESTO NO ES DOCTRINA SUYA. ES UNA ELECCIÓN DE LA APP PENDIENTE DE SU
+ * VISTO BUENO.**
+ *
+ * Cuando su tabla pieza → salida NO es unánime dentro de una celda, la salida
+ * que se lleva la pieza es la MAYORITARIA — eso sí sale de contar lo suyo. Pero
+ * cuando dos salidas empatan a votos, ahí ya no hay mayoría que contar y **hay
+ * que elegir**. La app venía eligiendo la más corta desde que existe la tabla,
+ * y esa regla **la escribió un agente**: no está en ninguna prescripción suya,
+ * no se le preguntó, y no hay medida que la respalde.
+ *
+ * Su ley, literal y ya cobrada dos veces en este repositorio: **los parámetros
+ * de doctrina los calibra él; la app expone con procedencia, no elige por su
+ * cuenta.** Así que aquí no se cambia el valor —cambiarlo sería el mismo
+ * pecado con otro número— sino su ESTATUTO: deja de ser una comparación
+ * escondida en un `sort` y pasa a ser un parámetro con nombre, con las tres
+ * opciones sobre la mesa y con la etiqueta de provisional puesta.
+ *
+ * ── CUÁNTO PESA, MEDIDO (2026-08-22) ────────────────────────────────────────
+ * Sobre los 167 grupos celda×pieza del catálogo: **24 no son unánimes (14,4%)**
+ * y tocan el **27,8% de las celdas**; la cuota media de la dominante es 97,1%,
+ * o sea que casi siempre hay mayoría clara y el desempate ni se llega a usar.
+ * El empate REAL —dos salidas a la misma cuenta— está localizado y es uno:
+ * `natacion · Z6 · desarrollo_habilidad · N6`, donde el 50 lleva `C/1'` dos
+ * veces y `C/1'15` otras dos. Ahí, hoy, la app se queda con `C/1'`.
+ *
+ * ── QUÉ HACER CON ESTO ──────────────────────────────────────────────────────
+ * Preguntarle. Las tres opciones están escritas arriba y las tres son
+ * defendibles: la más corta aprieta, la más larga da aire, y `ninguna` se
+ * planta y lo marca como deducido. Mientras no conteste, el valor de hoy sigue
+ * siendo el de hoy —no se rompe nada— pero **la casilla lo dice en pantalla**
+ * (ver `SalidaDePieza.empate` y el aviso de `matriz-celda.ts`), que es la
+ * diferencia entre exponer y decidir por él.
+ */
+export const DESEMPATE_DE_SALIDA: ParametroConProcedencia<DesempateDeSalida> = {
+  valor: "mas-corta",
+  procedencia:
+    "PENDIENTE DE SU VISTO BUENO — lo eligió un agente, no él. No hay prescripción suya " +
+    "ni medida que respalde quedarse con la más corta; es solo lo que la app viene haciendo. " +
+    "Alternativas sobre la mesa: `mas-larga` y `ninguna` (deducirla del ritmo y marcarla con `≈`).",
+};
+
 /** Qué salida lleva una pieza en ESTA celda, y con cuánta autoridad. */
 export interface SalidaDePieza {
   pieza: number;
@@ -255,6 +323,24 @@ export interface SalidaDePieza {
   apariciones: number;
   /** Las otras salidas que él escribe para esa pieza, si las hay. */
   otras: Array<{ salida: number; veces: number }>;
+  /**
+   * **LA ELIGIÓ LA APP, NO ÉL.** `true` cuando había empate a votos y el
+   * desempate (`DESEMPATE_DE_SALIDA`) tuvo que partirlo.
+   *
+   * Existe para que la pantalla pueda decirlo. Sin este campo la casilla pinta
+   * `C/1'` exactamente igual que cuando él escribe esa salida las nueve de
+   * nueve veces, y las dos afirmaciones no son la misma: una es un dato suyo y
+   * la otra es un dato suyo MÁS una elección nuestra encima. Marcar la segunda
+   * como si fuera la primera es el defecto que este repositorio ya tiene
+   * catalogado con otro nombre.
+   */
+  empate: boolean;
+  /**
+   * Las salidas que empataron, ordenadas de menor a mayor, incluida la elegida.
+   * Vacío cuando no hubo empate. Es lo que permite escribir el aviso con los
+   * dos números suyos delante en vez de con una frase genérica.
+   */
+  empatadas: number[];
 }
 
 /** Un valor de `R=` que él escribe entre bloques, con cuántas veces. */
@@ -309,6 +395,62 @@ export function anclasVacias(unidad: "m" | "s"): AnclasDeCelda {
 }
 
 /**
+ * QUÉ SALIDA SE LLEVA UNA PIEZA, y si la eligió él o la eligió la app.
+ *
+ * Dos pasos, y separarlos es el punto de esta función:
+ *
+ *   1. **La MAYORÍA, que es contar lo suyo.** Se ordena por número de veces; si
+ *      una salida gana, gana y no hay nada que decidir. Esto ocurre en el 100%
+ *      de las celdas menos las contadas.
+ *   2. **El EMPATE, que ya no es contar.** Cuando dos salidas van a la misma
+ *      cuenta no hay mayoría, y quedarse con una es una elección. Ahí manda
+ *      `DESEMPATE_DE_SALIDA` —parámetro con procedencia, hoy provisional— y el
+ *      resultado sale MARCADO (`empate: true`) para que la pantalla no lo pinte
+ *      como si él lo hubiera escrito así.
+ *
+ * `ninguna` devuelve `null`: la pieza no entra en la tabla, su salida se deduce
+ * del ritmo del nivel y se escribe con `≈`. Es la opción de plantarse, y existe
+ * porque él puede preferirla a que la app parta el empate.
+ *
+ * El orden de `otras` no cambia por el desempate: son las que perdieron, de más
+ * a menos veces, incluida la que empató y no se quedó la pieza.
+ */
+function resolverSalidaDePieza(
+  pieza: number,
+  cuentas: ReadonlyMap<number, number>,
+  desempate: DesempateDeSalida = DESEMPATE_DE_SALIDA.valor,
+): SalidaDePieza | null {
+  // Por veces (desc) y, a igualdad, por salida ASCENDENTE. Este segundo criterio
+  // NO decide nada por sí solo: solo hace el orden estable y reproducible, para
+  // que `empatadas` salga siempre igual. Quien decide es `desempate`, abajo.
+  const orden = [...cuentas.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const apariciones = orden.reduce((acc, [, n]) => acc + n, 0);
+  if (orden.length === 0 || apariciones === 0) return null;
+
+  const maximo = orden[0]![1];
+  const empatadas = orden.filter(([, n]) => n === maximo).map(([s]) => s);
+  const hayEmpate = empatadas.length > 1;
+
+  if (hayEmpate && desempate === "ninguna") return null;
+
+  const salida = !hayEmpate
+    ? orden[0]![0]
+    : desempate === "mas-larga"
+      ? Math.max(...empatadas)
+      : Math.min(...empatadas);
+
+  return {
+    pieza,
+    salida,
+    cuota: maximo / apariciones,
+    apariciones,
+    otras: orden.filter(([s]) => s !== salida).map(([s, n]) => ({ salida: s, veces: n })),
+    empate: hayEmpate,
+    empatadas: hayEmpate ? [...empatadas].sort((a, b) => a - b) : [],
+  };
+}
+
+/**
  * LAS ANCLAS DE ESTA CELDA, sacadas de sus peldaños.
  *
  * Todo lo que devuelve sale de contar sobre lo que él escribió. No hay ni un
@@ -321,6 +463,15 @@ export function anclasDeCelda(
   discipline: DisciplineCode,
   zone: string,
   ritmoZonaSegPor100?: number | null,
+  /**
+   * Qué hacer cuando dos salidas de la misma pieza empatan a votos. Por defecto,
+   * lo que la app viene haciendo — que es **una elección provisional de la app y
+   * no doctrina suya**: ver `DESEMPATE_DE_SALIDA`.
+   *
+   * Es un parámetro y no una constante para que se pueda medir el efecto de las
+   * tres opciones sin tocar código antes de preguntárselo.
+   */
+  desempate: DesempateDeSalida = DESEMPATE_DE_SALIDA.valor,
 ): AnclasDeCelda {
   const formas: FormaLeida[] = [];
   let ilegibles = 0;
@@ -355,18 +506,8 @@ export function anclasDeCelda(
     }
   }
   const salidaPorPieza: SalidaDePieza[] = [...porPieza.entries()]
-    .map(([p, m]) => {
-      const orden = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-      const apariciones = orden.reduce((acc, [, n]) => acc + n, 0);
-      const [salida, veces] = orden[0]!;
-      return {
-        pieza: p,
-        salida,
-        cuota: apariciones > 0 ? veces / apariciones : 0,
-        apariciones,
-        otras: orden.slice(1).map(([s, n]) => ({ salida: s, veces: n })),
-      };
-    })
+    .map(([p, m]) => resolverSalidaDePieza(p, m, desempate))
+    .filter((s): s is SalidaDePieza => s !== null)
     .sort((a, b) => b.pieza - a.pieza);
 
   // ── Las recuperaciones entre bloques ─────────────────────────────────────
@@ -713,6 +854,28 @@ export function anclasParaElPrompt(anclas: AnclasDeCelda, zone: string): string 
           .join(" · ") +
         `. Úsalas TAL CUAL. Cambiar una salida no es variedad: es escribir otra celda.`,
     );
+    // ── LO QUE NO ESTÁ CONTADO, DICHO APARTE ──────────────────────────────
+    // La frase de arriba —«no se decide: es suya»— deja de ser cierta en cuanto
+    // hay empate: ahí SÍ se decidió, y lo decidió la app. Si el prompt no lo
+    // dice, el modelo escribe una salida provisional con la misma autoridad que
+    // las que él repite diez de diez veces, y ya no hay forma de distinguirlas
+    // en lo generado. Ver `DESEMPATE_DE_SALIDA`.
+    const empates = anclas.salidaPorPieza.filter((s) => s.empate);
+    if (empates.length > 0) {
+      l.push(
+        `- ⚠ **OJO, ${empates.length === 1 ? "una de esas salidas" : `${empates.length} de esas salidas`} NO ${empates.length === 1 ? "la escribió" : "las escribió"} él así: ` +
+          `${empates.length === 1 ? "empata" : "empatan"} y ${empates.length === 1 ? "la eligió" : "las eligió"} la app.** ` +
+          empates
+            .map(
+              (s) =>
+                `${piezaEnTexto(s.pieza, u)} → él escribe ${s.empatadas
+                  .map((x) => `C/${notacionDeTiempo(x)}`)
+                  .join(" y ")} las mismas veces; se ha puesto C/${notacionDeTiempo(s.salida)}`,
+            )
+            .join(" · ") +
+          `. Está pendiente de su visto bueno: no la defiendas como suya.`,
+      );
+    }
   }
 
   if (anclas.recuperaciones.length > 0) {

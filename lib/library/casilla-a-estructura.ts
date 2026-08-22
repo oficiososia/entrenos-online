@@ -41,19 +41,55 @@
  * memoria para que un componente lo formatee y lo ponga en el portapapeles: no
  * toca el catálogo, no toca la base, y no llama a la API de nadie.
  *
- * ── LO QUE LA CASILLA NO TIENE: EL DESCANSO ─────────────────────────────────
- * Una casilla del esqueleto es la FORMA (`N × pieza`) y nada más — el propio
- * `MatrixCell` lo dice: «la FORMA, sin el descanso (que es doctrina)». Al pasar
- * eso a estructura, un `6x8'` se convierte en seis intervalos pegados sin
- * recuperación entre medias, o sea 48' seguidos en Z4: un entreno imposible.
+ * ── EL DESCANSO: ANTES SE PERDÍA, Y ERA TIRAR UN DATO SUYO ──────────────────
+ * Esto se llevaba «la FORMA, sin el descanso», y durante un tiempo fue una
+ * laguna tolerable: la casilla tampoco lo enseñaba. **Dejó de serlo el
+ * 2026-08-22**, cuando la casilla pasó a escribir SU salida —leída de la tabla
+ * pieza → salida de sus propios peldaños (`anclasDeCelda`)— en vez de una
+ * interpolada. Desde entonces, copiar una casilla y perder el `C/1’45"` no era
+ * una omisión: era **borrar un número suyo delante de él**, y encima justo el
+ * que se acababa de arreglar.
  *
- * NO se rellena con un descanso inventado. Su piso de descanso depende de la
- * zona, la disciplina y el nivel, y meter aquí un `r=2'` cualquiera sería
- * escribir doctrina que él no ha dictado. Lo que se hace es AVISAR —ver
- * `avisoDeCasillaSinDescanso`— y dejarle copiar igual. Regla suya, literal: «si
- * un entreno no se puede exportar de forma ejecutable, la pantalla tiene que
- * DECIRLO antes de dejar copiar, no publicar un entreno imposible en silencio.
- * Eso es un aviso, no un veto: él decide».
+ * Así que ahora se lleva. Y de las tres maneras en que la casilla lo escribe,
+ * porque las tres son suyas y ninguna se traduce a otra:
+ *
+ *   · **la SALIDA** (`cell.salidas`) es el tiempo de CICLO y va a `send_off_s`,
+ *     que es el campo que el modelo ya tenía para eso. NO se convierte a un
+ *     `rest`: un ciclo no es un descanso, es el reloj de la serie, y los dos
+ *     formateadores lo imprimen tal cual (`c/1'45"`).
+ *   · **el descanso en TIEMPO** (`cell.descansoSegundos`), su `18x50Z4 r=8"`
+ *     con el trabajo en metros → un `rest` en segundos.
+ *   · **el descanso en la UNIDAD DEL TRABAJO** (`cell.descanso`) → un `rest` en
+ *     metros (o en segundos fuera del agua).
+ *
+ * El orden de precedencia es EL MISMO que el de `notacionDeDescanso`, y a
+ * propósito: lo que se copia y lo que se ve tienen que salir de la misma
+ * decisión. Dos reglas paralelas para elegir la notación es exactamente la
+ * divergencia silenciosa que esta casa ya pagó dos veces.
+ *
+ * ── LAS MARCAS VIAJAN, PORQUE SON EL DATO ───────────────────────────────────
+ * `WorkoutStructure` guarda números y no sabe de dónde salen, así que la marca
+ * no cabe dentro: viaja al lado, en `EstructuraDeCasilla.descanso`. Y son
+ * sagradas —cada una afirma una cosa distinta y ninguna es intercambiable:
+ *
+ *   · `C/`   la salida, y el número lo escribe ÉL para esa pieza en esta celda.
+ *   · `C/≈`  la salida, deducida del ritmo del NIVEL. Suya no es.
+ *   · `r=`   lo escribió él, en la unidad del trabajo. Es el dato.
+ *   · `r≈`   la cuenta está entera, pero salió del ritmo del nivel.
+ *   · `r≥`   falta parte de la cuenta: lo que se ve es un MÍNIMO.
+ *
+ * Quien copia tiene derecho a saber si lo que se lleva al reloj de su atleta es
+ * su número o una deducción nuestra. Servir las cinco cosas con la misma cara
+ * sería el mismo defecto que el `≈` vino a cerrar, un escalón más abajo.
+ *
+ * ── LO QUE SIGUE SIN INVENTARSE ─────────────────────────────────────────────
+ * Cuando la casilla NO trae descanso, aquí no se rellena con uno. Su piso
+ * depende de la zona, la disciplina y el nivel, y meter un `r=2'` cualquiera
+ * sería escribir doctrina que él no ha dictado. Se AVISA —ver
+ * `avisoDeCasillaSinDescanso`— y se le deja copiar igual. Regla suya, literal:
+ * «si un entreno no se puede exportar de forma ejecutable, la pantalla tiene
+ * que DECIRLO antes de dejar copiar, no publicar un entreno imposible en
+ * silencio. Eso es un aviso, no un veto: él decide».
  *
  * ── LA MÉTRICA NO SE INVENTA ────────────────────────────────────────────────
  * En ciclismo una zona a secas (`Z4`) es ambigua —puede ser pulso o RPE— y por
@@ -76,7 +112,11 @@
  * (`4x50Z7 + 4x25Z7`), no una reconstrucción parecida.
  */
 
-import { notacionDeCasilla, notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import {
+  notacionDeCasilla,
+  notacionDeDescanso,
+  notacionDeVolumen,
+} from "@/lib/workouts/cell-matrix";
 import {
   isValidStructure,
   type Step,
@@ -114,10 +154,73 @@ export interface CasillaDeRejilla {
    * de donde llega tal cual: el panel pasa la casilla entera.
    */
   segunda?: { reps: number; piece: number };
+  /**
+   * EL DESCANSO ENTRE REPETICIONES, en la unidad de la celda. Mismo campo y
+   * mismo significado que `MatrixCell.descanso`, de donde llega tal cual.
+   * Ausente = esta fila no lleva descanso en el eje.
+   */
+  descanso?: number;
+  /**
+   * LA SALIDA —el tiempo de CICLO— de cada parte, en segundos. Una por parte y
+   * en el mismo orden en que se escriben. Espejo de `MatrixCell.salidas`.
+   */
+  salidas?: readonly number[];
+  /**
+   * DE DÓNDE SALE CADA SALIDA: `true` = la escribe ÉL para esa pieza en esta
+   * celda; `false` = deducida del ritmo del NIVEL. Espejo de
+   * `MatrixCell.salidasSuyas`. Ausente = todas deducidas.
+   */
+  salidasSuyas?: readonly boolean[];
+  /**
+   * EL DESCANSO POR REPETICIÓN EN SEGUNDOS, para las filas que él escribe en
+   * TIEMPO sin que sea un ciclo (`8x200Z4 r=15"`). Espejo de
+   * `MatrixCell.descansoSegundos`.
+   */
+  descansoSegundos?: number;
 }
 
 /** La métrica de una zona, sin el `undefined` que ya modela el opcional. */
 export type MetricaDeZona = NonNullable<Target["metric"]>;
+
+/**
+ * LOS DOS RASGOS DE LA FILA que deciden con qué MARCA se escribe su descanso.
+ * Subconjunto estructural de `RasgosDeFila`, igual que `CasillaDeRejilla` lo es
+ * de `MatrixCell`: llegan de la misma fila que pinta la casilla.
+ */
+export interface RasgosDeDescanso {
+  /** ¿La recuperación se ha podido contar entera? `false` → marca `r≥`. */
+  descansoCompleto: boolean;
+  /** ¿La cuenta salió del ritmo del nivel y no de su notación? → marca `r≈`. */
+  descansoDerivado?: boolean;
+}
+
+/** Las cinco marcas. Cada una afirma una cosa distinta; ver el docblock. */
+export type MarcaDeDescanso = "C/" | "C/≈" | "r=" | "r≈" | "r≥";
+
+/**
+ * EL DESCANSO QUE SE LLEVA LA COPIA, con de dónde sale.
+ *
+ * Va al lado de la estructura y no dentro porque `WorkoutStructure` guarda
+ * números y no procedencias. Quien copia tiene derecho a saber si el `C/1’45"`
+ * que va a pegar en el reloj de su atleta lo escribió él o lo dedujimos
+ * nosotros del ritmo del nivel.
+ */
+export interface DescansoDeLaCasilla {
+  /**
+   * SU notación, la misma cadena que pinta la casilla: `C/1’45"`, `C/≈55"`,
+   * `r=15"`, `r≈67 m`, `r≥33 m`. Sale de `notacionDeDescanso`, no de una
+   * reconstrucción parecida.
+   */
+  notacion: string;
+  /**
+   * La marca MÁS DÉBIL de las que lleva la casilla. En una compuesta con una
+   * salida suya y otra deducida (`C/1’45" + C/≈55"`) vale `C/≈`: lo que se
+   * afirma del conjunto no puede ser más fuerte que su parte más floja.
+   */
+  marca: MarcaDeDescanso;
+  /** `true` solo si TODOS los números los escribió él (marca `C/` o `r=`). */
+  suyo: boolean;
+}
 
 export interface EntradaDeCasilla {
   casilla: CasillaDeRejilla;
@@ -130,6 +233,16 @@ export interface EntradaDeCasilla {
    * = no se sabe, y entonces no se pone ninguna. Ver el docblock del módulo.
    */
   metrica?: MetricaDeZona | null;
+  /**
+   * Los rasgos de la FILA de esta casilla, que son los que deciden la marca del
+   * descanso. Ausente = no se sabe con qué autoridad está escrito, y entonces
+   * se marca con lo más flojo (`r≥`, un mínimo) en vez de con lo más fuerte:
+   * en la duda, nunca se atribuye un número a quien no lo escribió.
+   *
+   * No hace falta para las SALIDAS: ahí la autoridad la trae la propia casilla
+   * en `salidasSuyas`, pieza a pieza.
+   */
+  rasgos?: RasgosDeDescanso;
 }
 
 /**
@@ -138,7 +251,17 @@ export interface EntradaDeCasilla {
  * abra el depurador — es la misma regla que ya rige `PeldanoEnLaMatriz.motivo`.
  */
 export type EstructuraDeCasilla =
-  | { ok: true; estructura: WorkoutStructure }
+  | {
+      ok: true;
+      estructura: WorkoutStructure;
+      /**
+       * El descanso que va DENTRO de la estructura, con su marca — o `null`
+       * cuando la casilla no trae ninguno y por tanto no se ha escrito nada.
+       * Un `null` aquí significa «esta casilla no lo tiene», nunca «no se sabe»:
+       * eso último se dice con la marca `r≥`.
+       */
+      descanso: DescansoDeLaCasilla | null;
+    }
   | { ok: false; motivo: string };
 
 /* -------------------------------------------------------------------------- */
@@ -166,12 +289,55 @@ function partesDeLaCasilla(
 }
 
 /**
+ * CUÁNTOS TROZOS tiene una casilla, las dos partes contadas. Un `1x150 + 6x100`
+ * son siete, aunque su `reps` valga 1.
+ *
+ * Es la vara de «¿falta descanso aquí?», y la comparten la conversión y el
+ * aviso a propósito: mirar dos cosas distintas para responder a la misma
+ * pregunta es lo que dejó **831 casillas compuestas sin aviso** (medido el
+ * 2026-08-18), justo las que más volumen llevan fuera de la primera serie.
+ */
+function trozosDeLaCasilla(casilla: CasillaDeRejilla): number {
+  return (casilla.reps ?? 0) + (casilla.segunda?.reps ?? 0);
+}
+
+/**
+ * EL `rest` QUE PIDE ESTA CASILLA, o `null` si no pide ninguno.
+ *
+ * Mismo orden de precedencia que `notacionDeDescanso`, y no por casualidad: lo
+ * que se copia y lo que se ve tienen que salir de la misma decisión. Primero el
+ * descanso que él escribe en TIEMPO (su `18x50Z4 r=8"` con el trabajo en
+ * metros, que no se redondea ni se pasa a metros), y si no lo hay, el de la
+ * unidad del trabajo.
+ *
+ * La SALIDA no entra aquí: un ciclo va a `send_off_s` y quien llama ya lo ha
+ * resuelto antes de preguntar por esto.
+ *
+ * Con UN solo trozo en toda la casilla devuelve `null`: no hay «entre
+ * repeticiones» que rellenar, y un `1x48'` es el tramo continuo que dice ser.
+ */
+function pasoDeDescanso(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | null {
+  if (trozosDeLaCasilla(casilla) <= 1) return null;
+  const segundos = casilla.descansoSegundos ?? 0;
+  if (Number.isFinite(segundos) && segundos > 0) {
+    return { type: "rest", duration_s: Math.round(segundos) };
+  }
+  const cantidad = casilla.descanso ?? 0;
+  if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
+  return unidad === "s"
+    ? { type: "rest", duration_s: cantidad }
+    : { type: "rest", distance_m: cantidad };
+}
+
+/**
  * El VOLUMEN que de verdad lleva un árbol de pasos: cada `repeat` multiplica lo
  * que cuelga de él. Es la vara de la guarda — la que caza que la estructura
  * salga corta.
  *
- * Los `rest` no cuentan, y aquí ni siquiera existen: una casilla es volumen EN
- * ZONA y el descanso no se inventa (ver `avisoDeCasillaSinDescanso`).
+ * Los `rest` NO cuentan: una casilla es volumen EN ZONA, y el descanso que
+ * ahora sí viaja (ver el docblock del módulo) no es trabajo. Que la guarda
+ * siguiera cuadrando al meter el descanso es justo lo que prueba que se ha
+ * añadido recuperación y no volumen de más.
  */
 function volumenDeLosPasos(steps: ReadonlyArray<Step>, unidad: "m" | "s"): number {
   let total = 0;
@@ -247,15 +413,50 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
   // La métrica solo entra si de verdad se ha observado. Ver el docblock.
   const target: Target = metrica ? { zone: zonaLimpia, metric: metrica } : { zone: zonaLimpia };
 
+  const partes = partesDeLaCasilla(casilla);
+
+  /* ── LA SALIDA, PARTE A PARTE — Y ENTERA O NADA ────────────────────────────
+     `salidasDeCasilla` emite una salida POR PIEZA, así que en una compuesta
+     vienen dos. Si vinieran menos que partes, aplicarlas por índice dejaría la
+     segunda serie sin su ciclo y el texto copiado saldría con la mitad del
+     reloj puesto — un dato parcial servido como si fuera el dato, que es
+     exactamente lo que la guarda de volumen vino a impedir un piso más abajo.
+     Así que o cubren todas las partes o no se usa ninguna, y se dice. */
+  const salidas = casilla.salidas ?? [];
+  if (salidas.length > 0 && salidas.length !== partes.length) {
+    return {
+      ok: false,
+      motivo:
+        `No se puede copiar ${notacionDeCasilla(casilla, zonaLimpia, unidad)}: trae ${salidas.length} ` +
+        `${salidas.length === 1 ? "salida" : "salidas"} para ${partes.length} series, y copiarla dejaría una sin su ciclo.`,
+    };
+  }
+  const salidaValida = (s: number | undefined): s is number =>
+    typeof s === "number" && Number.isFinite(s) && s > 0;
+
   const steps: Step[] = [];
-  for (const parte of partesDeLaCasilla(casilla)) {
+  for (const [i, parte] of partes.entries()) {
+    const salida = salidas.length > 0 ? salidas[i] : undefined;
     const repeticion: Step = {
       type: "interval",
       ...(unidad === "s" ? { duration_s: parte.piece } : { distance_m: parte.piece }),
       target,
+      // EL CICLO NO ES UN DESCANSO. Va a `send_off_s`, que es el campo que el
+      // modelo tiene para eso y que los dos formateadores ya imprimen (`c/1'45"`).
+      // Convertirlo a un `rest` sería inventarse una resta —el descanso es lo
+      // que sobra tras nadar la repetición— y encima escribirla en una notación
+      // que él reserva para otra cosa.
+      ...(salidaValida(salida) ? { send_off_s: Math.round(salida) } : {}),
     };
-    if (parte.reps === 1) steps.push(repeticion);
-    else steps.push({ type: "repeat", reps: parte.reps, children: [repeticion] });
+    // EL DESCANSO VA ENTRE TROZOS. Con un solo trozo en toda la casilla no hay
+    // «entre», y por eso `1x48'` sale como el tramo continuo que es. Es la misma
+    // condición que usa `avisoDeCasillaSinDescanso`, y comparten motivo: mirar
+    // dos cosas distintas para decidir si falta descanso fue el defecto que dejó
+    // 831 casillas compuestas sin aviso.
+    const descansoDelTrozo = salidaValida(salida) ? null : pasoDeDescanso(casilla, unidad);
+    const hijos: Step[] = descansoDelTrozo ? [repeticion, descansoDelTrozo] : [repeticion];
+    if (parte.reps === 1) steps.push(...hijos);
+    else steps.push({ type: "repeat", reps: parte.reps, children: hijos });
   }
 
   const estructura: WorkoutStructure = { version: 1, steps };
@@ -284,7 +485,88 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     };
   }
 
-  return { ok: true, estructura };
+  return { ok: true, estructura, descanso: descansoDeLaCasilla(entrada) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* De dónde sale el descanso que se copia                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * LA MARCA MÁS DÉBIL de las que lleva la casilla.
+ *
+ * En una compuesta con una salida suya y otra deducida —`C/1’45" + C/≈55"`,
+ * que es un caso corriente en cuanto una de las dos piezas no está en su
+ * vocabulario de la celda— lo que se puede afirmar del CONJUNTO no puede ser
+ * más fuerte que su parte más floja. Decir «este descanso es tuyo» de un par
+ * donde la mitad la dedujimos nosotros es exactamente la clase de media verdad
+ * que la marca `≈` existe para impedir.
+ *
+ * El orden va de más fuerte a más flojo: `r=` y `C/` son el dato; `r≈` y `C/≈`
+ * están deducidos del ritmo del NIVEL; `r≥` es un mínimo y por eso es el suelo.
+ */
+function marcaMasDebil(marcas: readonly MarcaDeDescanso[]): MarcaDeDescanso {
+  const fuerza: Record<MarcaDeDescanso, number> = {
+    "r=": 3,
+    "C/": 3,
+    "r≈": 2,
+    "C/≈": 2,
+    "r≥": 1,
+  };
+  return marcas.reduce((peor, m) => (fuerza[m] < fuerza[peor] ? m : peor), marcas[0]!);
+}
+
+/**
+ * EL DESCANSO QUE SE LLEVA LA COPIA, CON SU PROCEDENCIA — o `null` si la
+ * casilla no trae ninguno.
+ *
+ * La cadena la escribe `notacionDeDescanso` (`lib/workouts/cell-matrix.ts`), la
+ * MISMA que pinta la rejilla: si aquí se reescribiera, el texto del botón y el
+ * de la casilla acabarían diciendo cosas distintas del mismo número, que es la
+ * divergencia silenciosa que este repositorio ya pagó con las dos tolerancias
+ * de volumen. Aquí solo se decide la MARCA, que la notación lleva embebida y
+ * quien copia necesita suelta.
+ *
+ * ── SIN RASGOS, SE MARCA CON LO MÁS FLOJO ──────────────────────────────────
+ * Los rasgos de la fila son opcionales, y sin ellos no hay forma de saber si la
+ * cuenta está entera ni si salió del ritmo. En la duda se marca `r≥` —un
+ * mínimo— y nunca `r=`: atribuirle un número que no se sabe si escribió él es
+ * el error que no se puede cometer en esta dirección. Con las SALIDAS no pasa:
+ * ahí la autoridad viaja en la propia casilla (`salidasSuyas`), pieza a pieza.
+ */
+function descansoDeLaCasilla(entrada: EntradaDeCasilla): DescansoDeLaCasilla | null {
+  const { casilla, unidad, rasgos } = entrada;
+
+  const salidas = casilla.salidas ?? [];
+  if (salidas.length > 0) {
+    const suyas = casilla.salidasSuyas ?? [];
+    const marcas: MarcaDeDescanso[] = salidas.map((_, i) => (suyas[i] === true ? "C/" : "C/≈"));
+    const notacion = notacionDeDescanso(casilla, rasgosOSuelo(rasgos), unidad);
+    if (notacion === null) return null;
+    return { notacion, marca: marcaMasDebil(marcas), suyo: marcas.every((m) => m === "C/") };
+  }
+
+  // Sin salida y sin descanso escrito no hay nada que decir. Ojo: se pregunta
+  // por el PASO, no por los campos sueltos, para que un `1x48'` —un trozo, sin
+  // «entre»— no anuncie un descanso que la estructura no lleva.
+  if (pasoDeDescanso(casilla, unidad) === null) return null;
+
+  const r = rasgosOSuelo(rasgos);
+  const marca: MarcaDeDescanso = !r.descansoCompleto ? "r≥" : r.descansoDerivado ? "r≈" : "r=";
+  const notacion = notacionDeDescanso(casilla, r, unidad);
+  if (notacion === null) return null;
+  return { notacion, marca, suyo: marca === "r=" };
+}
+
+/** Los rasgos, o el suelo: sin saberlo, un descanso es un MÍNIMO. Ver arriba. */
+function rasgosOSuelo(rasgos: RasgosDeDescanso | undefined): {
+  descansoCompleto: boolean;
+  descansoDerivado: boolean;
+} {
+  return {
+    descansoCompleto: rasgos?.descansoCompleto === true,
+    descansoDerivado: rasgos?.descansoDerivado === true,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -303,9 +585,16 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
  * entera —qué hacer con ello— vive una sola vez en la leyenda de debajo,
  * visible sin pasar el ratón.
  *
- * Devuelve `null` cuando la casilla es de una sola repetición: ahí no falta
- * ningún descanso, un `1x48'` ES un tramo continuo y se exporta tal cual. La
- * condición puede ser falsa, y tiene que poder serlo.
+ * ── AHORA CALLA MUCHO MÁS, PORQUE YA CASI NUNCA ES VERDAD ──────────────────
+ * Devuelve `null` en cuanto la casilla TRAE descanso —salida, `r=` en tiempo o
+ * en la unidad del trabajo—, porque desde el 2026-08-22 eso se copia. Seguir
+ * avisando de que «el descanso lo pones tú en el destino» cuando el descanso va
+ * dentro sería mentir en la dirección contraria: el entrenador lo escribiría
+ * dos veces.
+ *
+ * Y sigue devolviendo `null` con una sola repetición: ahí no falta ningún
+ * descanso, un `1x48'` ES un tramo continuo y se exporta tal cual. La condición
+ * puede ser falsa, y tiene que poder serlo.
  *
  * ── SE CUENTAN LOS TROZOS DE LAS DOS PARTES ─────────────────────────────────
  * Un `1x150 + 6x100` tiene siete trozos y seis huecos de descanso sin escribir,
@@ -316,8 +605,12 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
  */
 export function avisoDeCasillaSinDescanso(entrada: EntradaDeCasilla): string | null {
   const { casilla, zona, unidad } = entrada;
-  const trozos = (casilla.reps ?? 0) + (casilla.segunda?.reps ?? 0);
+  const trozos = trozosDeLaCasilla(casilla);
   if (!Number.isFinite(trozos) || trozos <= 1) return null;
+  // El descanso YA VIAJA. Avisar de su ausencia mirando la casilla es lo que se
+  // hacía cuando de verdad no viajaba; hoy hay que preguntárselo a lo que se va
+  // a copiar, que es lo único que responde a la pregunta de verdad.
+  if (descansoDeLaCasilla(entrada) !== null) return null;
   return `sin descanso: sale como ${notacionDeVolumen(casilla.volume, unidad)} seguidos en ${zona.trim()}`;
 }
 
