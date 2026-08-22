@@ -34,7 +34,7 @@
  * se fija el CABLEADO, que es lo que estaba roto.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { resyncCalendarWithFotoCore } from "./calendar-drift";
 import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
@@ -162,6 +162,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(assignCatalogWorkouts).mockResolvedValue(okAssign as never);
   vi.mocked(assignStrengthSessions).mockResolvedValue({ ok: true, created: 0 } as never);
+  // RELOJ CONGELADO (GUARDA DEL PASADO, J8): W1 arranca el 2026-09-07 FIJO.
+  // Con reloj real, en cuanto esa semana quede vivida el resync la filtraría
+  // ANTES de llamar al motor mockeado y `mock.calls[0]` sería undefined: el
+  // test caducaba solo. Congelado antes de esa semana, W1 es futura siempre.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 8, 1, 12, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 /* -------------------------------------------------------------------------- */

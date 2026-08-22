@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import {
   assignDays,
@@ -18,6 +18,25 @@ import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { parseRestrictions, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { makeCannedChain, makeFilteredChain } from "./test-helpers/fake-supabase";
+
+/**
+ * RELOJ CONGELADO (GUARDA DEL PASADO, J8): los fixtures de este fichero viven
+ * en fechas FIJAS de enero de 2026. Sin esto, el paso del tiempo real las
+ * convierte en semanas VIVIDAS y la guarda del motor
+ * (assign-catalog-workouts.ts § GUARDA DEL PASADO) las saca del alcance: los
+ * tests caducaban solos. Congelado ANTES de la primera semana del fixture
+ * (2026-01-05), el plan entero es futuro y el comportamiento del motor es bit
+ * a bit el de siempre — que es exactamente lo que estos tests fijan.
+ * `shouldAdvanceTime` deja correr los timers reales (los awaits del fake no se
+ * cuelgan) — mismo patrón que foto-fill-horizonte.test.ts.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 0, 1, 12, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("zoneIfForSessionWeight (PIN del fallback de ZONE_IF de ESTE consumidor)", () => {
   it("una zona conocida usa su IF de la tabla única (target-tss.ts)", () => {
@@ -1022,6 +1041,11 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       deleted: 0,
       preserved: 0,
       skippedOccupied: 0,
+      // GUARDA DEL PASADO (J8): campos nuevos de AssignResult. Con el reloj
+      // congelado antes del fixture no hay semanas vividas que excluir — el
+      // alcance vacío aquí lo pide el caller, no la guarda.
+      semanasVividasExcluidas: 0,
+      diasVividosExcluidos: 0,
       weekSchedules: [],
       levelGaps: [],
       // P0 "dos días el mismo entreno" + aviso bloque-sin-escalera: campos

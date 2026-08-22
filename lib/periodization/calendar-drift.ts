@@ -82,6 +82,8 @@ import {
 } from "./seed-plan-volume-core";
 import type { Discipline } from "./discipline-volume";
 import { isMissingColumnError } from "./validation-queue";
+import { isWeekLived } from "./plan-temporal-state";
+import { todayIso } from "./utils";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 import type { EngineConstraints } from "@/lib/athletes/injuries";
 import { appendPlanWarning } from "./plan-warnings";
@@ -316,6 +318,16 @@ export type ResyncCalendarResult =
       /** Filas ajenas del alcance que NO se tocaron (coach / IA / validadas). */
       preserved: number;
       strengthCreated: number;
+      /**
+       * GUARDA DEL PASADO (J8 — assign-catalog-workouts.ts § GUARDA DEL
+       * PASADO): semanas desfasadas que NO se re-derivaron por VIVIDAS. Una
+       * semana ya vivida cuyo calendario «va por detrás de su foto» es
+       * historia con una foto nueva encima — reescribirla destruiría el
+       * histórico, así que se excluye y se cuenta.
+       */
+      semanasVividasExcluidas: number;
+      /** GUARDA DEL PASADO: días vividos intactos de la semana en curso. */
+      diasVividosExcluidos: number;
     }
   | { ok: false; error: string };
 
@@ -354,17 +366,39 @@ export async function resyncCalendarWithFotoCore(
   supabase: SeedSupabaseLike,
   periodizationId: string,
   coachId: string,
+  /**
+   * GUARDA DEL PASADO: «hoy» inyectable SOLO para tests (patrón de
+   * `weekTemporalState`); en producción se omite. No es un opt-out.
+   */
+  today: string = todayIso(),
 ): Promise<ResyncCalendarResult> {
   const drift = await loadCalendarDrift(supabase, periodizationId);
-  if (drift.staleMicrocycleIds.length === 0) {
-    return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0 };
+  // GUARDA DEL PASADO (J8): el MISMO filtro que el motor aplica a su alcance,
+  // aquí sobre `staleMicrocycleIds` — una semana vivida con la foto movida
+  // encima sigue siendo historia, no un desfase que "arreglar". Se filtra
+  // AQUÍ (donde el week_start ya está leído) para que el recuento `weeks` no
+  // mienta; el motor lo re-filtra igualmente (doble cinturón).
+  const weekStartById = new Map(drift.weeks.map((w) => [w.microcycleId, w.weekStart]));
+  const vigentes = drift.staleMicrocycleIds.filter((id) => {
+    const ws = weekStartById.get(id);
+    return ws == null || !isWeekLived(ws, today);
+  });
+  const semanasVividasExcluidas = drift.staleMicrocycleIds.length - vigentes.length;
+  if (vigentes.length === 0) {
+    return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0, semanasVividasExcluidas, diasVividosExcluidos: 0 };
   }
-  return derivarCalendarioDeSemanas(
+  const res = await derivarCalendarioDeSemanas(
     supabase,
     periodizationId,
     coachId,
-    drift.staleMicrocycleIds,
+    vigentes,
+    today,
   );
+  if (!res.ok) return res;
+  return {
+    ...res,
+    semanasVividasExcluidas: res.semanasVividasExcluidas + semanasVividasExcluidas,
+  };
 }
 
 /**
@@ -393,9 +427,16 @@ export async function derivarCalendarioDeSemanas(
   coachId: string,
   /** Las semanas a re-derivar. Vacío = no se toca nada. */
   microcycleIds: readonly string[],
+  /**
+   * GUARDA DEL PASADO: «hoy» inyectable para tests; en producción se omite.
+   * Viaja tal cual a `assignCatalogWorkouts` y `assignStrengthSessions`, cuyas
+   * guardas (semana vivida / día vivido) protegen este camino aunque el caller
+   * cuele ids vividos — el recuento sale en el resultado.
+   */
+  today: string = todayIso(),
 ): Promise<ResyncCalendarResult> {
   if (microcycleIds.length === 0) {
-    return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0 };
+    return { ok: true, weeks: 0, created: 0, generated: 0, preserved: 0, strengthCreated: 0, semanasVividasExcluidas: 0, diasVividosExcluidos: 0 };
   }
 
   let longSessionTargets: LongSessionTarget[] = [];
@@ -475,6 +516,8 @@ export async function derivarCalendarioDeSemanas(
   const makeGenerateOnMiss = await buildPathBOption(supabase, periodizationId);
   const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
     microcycleIds,
+    // GUARDA DEL PASADO: mismo «hoy» en toda la cadena (ver el docblock).
+    today,
     levelByDiscipline,
     constraints: engineConstraints,
     ...(makeGenerateOnMiss ? { makeGenerateOnMiss } : {}),
@@ -485,8 +528,9 @@ export async function derivarCalendarioDeSemanas(
   try {
     const weekSchedules: WeekSchedule[] = assigned.weekSchedules;
     // `engineConstraints` también aquí (como en fillFotoGridCore): es lo que
-    // hace que `sin_fuerza` se IMPONGA y no solo se avise.
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints);
+    // hace que `sin_fuerza` se IMPONGA y no solo se avise. Y el mismo «hoy»:
+    // la fuerza tiene su propia guarda del pasado.
+    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints, today);
     if (strength.ok) strengthCreated = strength.created;
     else console.error("[resyncCalendarWithFotoCore] assignStrengthSessions", strength.error);
   } catch (err) {
@@ -495,10 +539,15 @@ export async function derivarCalendarioDeSemanas(
 
   return {
     ok: true,
-    weeks: microcycleIds.length,
+    // Solo las semanas que de verdad entraron al motor: si el caller coló
+    // ids vividos, la guarda del motor los excluyó y aquí no se cuentan.
+    weeks: microcycleIds.length - (assigned.semanasVividasExcluidas ?? 0),
     created: assigned.created,
     generated: assigned.generated,
     preserved: assigned.preserved,
     strengthCreated,
+    // `?? 0`: robustez frente a dobles de test que devuelven el shape viejo.
+    semanasVividasExcluidas: assigned.semanasVividasExcluidas ?? 0,
+    diasVividosExcluidos: assigned.diasVividosExcluidos ?? 0,
   };
 }

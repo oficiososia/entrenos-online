@@ -45,6 +45,10 @@ const OK_MOTOR = {
   generated: 0,
   preserved: 0,
   strengthCreated: 0,
+  // GUARDA DEL PASADO (J8): el horizonte solo materializa semanas en curso o
+  // futuras, así que en este camino la guarda nunca excluye nada.
+  semanasVividasExcluidas: 0,
+  diasVividosExcluidos: 0,
 };
 
 /* -------------------------------------------------------------------------- */

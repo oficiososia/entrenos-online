@@ -30,7 +30,7 @@
  *      `microcycle_zone_distribution` deben ser las mismas.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import {
   computeZoneDistribution,
@@ -41,6 +41,25 @@ import {
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 import { isEngineSeededAssignment } from "./assign-catalog-workouts";
+
+/**
+ * RELOJ CONGELADO — lo ÚNICO añadido a este fichero por la GUARDA DEL PASADO
+ * (J8); ni un byte de los GOLDEN ni de las aserciones cambió. El porqué: el
+ * NIVEL 3 (calendario) usa el mismo fixture de fechas FIJAS (semanas del
+ * 2026-01-05 al 2026-02-16) que la rejilla, y ese calendario SÍ pasa por la
+ * guarda del motor — con el reloj real esas semanas ya están VIVIDAS y el
+ * motor (correctamente) no las toca, que es la conducta nueva, no la que este
+ * contrato congeló. Congelado ANTES del fixture, el plan entero es futuro y el
+ * motor se comporta bit a bit como cuando se generaron los GOLDEN. La rejilla
+ * (NIVEL 1 y 2) no mira el reloj: para ella esto es un no-op.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 0, 1, 12, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ---------------------------------------------------------------------------
 // Matriz de escenarios (sin intención declarada: NADIE pasa los hooks)

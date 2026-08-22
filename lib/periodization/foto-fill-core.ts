@@ -33,6 +33,8 @@ import {
 } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
 import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
+import { isWeekLived } from "./plan-temporal-state";
+import { todayIso } from "./utils";
 import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
@@ -86,6 +88,19 @@ export type FillFotoResult =
        * 20260809120000 sin aplicar) — ver `readZoneOverrideKeys`.
        */
       zoneOverridesPreserved?: number;
+      /**
+       * GUARDA DEL PASADO (J8 — assign-catalog-workouts.ts § GUARDA DEL
+       * PASADO): semanas VIVIDAS que quedaron fuera del alcance del CALENDARIO
+       * en esta pasada (las que quitó esta capa + las que quitara el propio
+       * motor). Es lo que el toast debe decir cuando «Regenerar» cae sobre un
+       * plan con historia. `undefined` = la Capa 3 ni llegó a correr.
+       */
+      semanasVividasExcluidas?: number;
+      /**
+       * GUARDA DEL PASADO: días ya vividos de la semana EN CURSO que el motor
+       * dejó intactos (ni borró ni escribió). Ver AssignResult.
+       */
+      diasVividosExcluidos?: number;
     }
   | { ok: false; error: string };
 
@@ -119,6 +134,13 @@ export interface FillFotoOptions {
    * `isEngineSeededAssignment`.
    */
   calendarMicrocycleIds?: readonly string[];
+  /**
+   * GUARDA DEL PASADO (J8): «hoy» en `YYYY-MM-DD`, inyectable SOLO para tests
+   * (mismo patrón que `weekTemporalState`). En producción se omite y vale
+   * `todayIso()`. NO es un opt-out — solo mueve el reloj. Acota el CALENDARIO,
+   * nunca la rejilla: ver `calcularAlcanceDelCalendario`.
+   */
+  today?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -199,6 +221,49 @@ async function readZoneOverrideKeys(
     keys.add(zoneCellKey(r.microcycle_id, r.zone_id, r.discipline_id));
   }
   return { status: "ok", keys };
+}
+
+/**
+ * GUARDA DEL PASADO (J8 · invariante F3) + intersección de acotados: el
+ * ALCANCE del CALENDARIO de una pasada. PURA, exportada para poder fijarla por
+ * test (y que quitar la guarda de ESTE camino tumbe un test propio, no solo el
+ * del motor).
+ *
+ * Las semanas VIVIDAS se filtran ANTES de intersectar con los acotados del
+ * caller y del horizonte — la guarda vive en el ALCANCE, no en el borde: ni un
+ * `calendarMicrocycleIds` explícito ni el suelo del horizonte pueden re-meter
+ * una semana vivida.
+ *
+ * LA REJILLA (la intención) queda FUERA de esta guarda A PROPÓSITO: reescribir
+ * la intención pasada es cosmético; el histórico real del atleta son las
+ * `workout_assignments`, y eso es lo que se protege. La Foto sigue pintando
+ * (y recomputando) el plan entero, vividas incluidas.
+ *
+ * Una semana sin `week_start` conocido NO se excluye aquí (no se puede juzgar;
+ * la columna es NOT NULL en BD): se deja pasar y la juzga la guarda del propio
+ * motor (assign-catalog-workouts.ts § GUARDA DEL PASADO), que relee
+ * `week_start` de BD — doble cinturón, mismo criterio.
+ */
+export function calcularAlcanceDelCalendario(args: {
+  /** Semanas cuya rejilla esta pasada ha rellenado (el techo del calendario). */
+  microIdsToFill: readonly string[];
+  /** `week_start` por microciclo, para juzgar qué está ya vivido. */
+  weekStartById: ReadonlyMap<string, string>;
+  /** Acotados a INTERSECTAR (del caller y/o del horizonte), ya no-nulos. */
+  acotados: ReadonlyArray<ReadonlySet<string>>;
+  /** «Hoy», `YYYY-MM-DD` (inyectable en tests; en producción, `todayIso()`). */
+  today: string;
+}): { ids: string[]; semanasVividasExcluidas: number } {
+  const vivos = args.microIdsToFill.filter((id) => {
+    const ws = args.weekStartById.get(id);
+    return ws == null || !isWeekLived(ws, args.today);
+  });
+  const semanasVividasExcluidas = args.microIdsToFill.length - vivos.length;
+  const ids =
+    args.acotados.length === 0
+      ? vivos
+      : vivos.filter((id) => args.acotados.every((set) => set.has(id)));
+  return { ids, semanasVividasExcluidas };
 }
 
 /**
@@ -984,6 +1049,9 @@ export async function fillFotoGridCore(
   let assignmentsUnresolved: number | undefined;
   let assignmentsPreserved: number | undefined;
   let strengthAssignmentsCreated: number | undefined;
+  /** GUARDA DEL PASADO — ver FillFotoResult. `undefined` = Capa 3 no corrió. */
+  let semanasVividasExcluidas: number | undefined;
+  let diasVividosExcluidos: number | undefined;
   // Motivos de fallo de Capa 3 (calendario / fuerza) — ver
   // catalogAssignmentFailedWarning (plan-warnings.ts). Antes un `ok: false` de
   // assignCatalogWorkouts/assignStrengthSessions, o una excepción cualquiera,
@@ -1013,10 +1081,21 @@ export async function fillFotoGridCore(
     // ampliarlo.
     const horizonteSet = await resolverHorizonteDelCalendario(supabase, microRows, microIds);
     const acotados = [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
-    const calendarMicrocycleIds =
-      acotados.length === 0
-        ? microIdsToFill
-        : microIdsToFill.filter((id) => acotados.every((set) => set.has(id)));
+    // GUARDA DEL PASADO (J8): las semanas VIVIDAS se filtran ANTES de
+    // intersectar — la guarda vive en el alcance, no en el borde. Ver
+    // `calcularAlcanceDelCalendario` (y su § sobre por qué la REJILLA queda
+    // fuera a propósito).
+    const today = options?.today ?? todayIso();
+    const alcance = calcularAlcanceDelCalendario({
+      microIdsToFill,
+      weekStartById: new Map(microRows.map((m) => [m.id, m.week_start])),
+      acotados,
+      today,
+    });
+    const calendarMicrocycleIds = alcance.ids;
+    // La capa cuenta lo suyo YA (aunque la asignación de abajo falle): las
+    // vividas quedaron fuera igual, y el toast debe poder decirlo.
+    semanasVividasExcluidas = alcance.semanasVividasExcluidas;
     // PATH B · GENERACIÓN ON-DEMAND (docs: lib/periodization/path-b-config.ts).
     // APAGADO por defecto: sin `MOTOR_PATH_B_GENERAR`, `buildPathBOption`
     // devuelve `undefined`, `assignCatalogWorkouts` no construye ningún hook y
@@ -1028,6 +1107,9 @@ export async function fillFotoGridCore(
     const makeGenerateOnMiss = await buildPathBOption(supabase, periodizationId);
     const assigned = await assignCatalogWorkouts(supabase, periodizationId, undefined, longSessionTargets, {
       microcycleIds: calendarMicrocycleIds,
+      // GUARDA DEL PASADO: el MISMO «hoy» que acotó el alcance de arriba — dos
+      // relojes podrían discrepar justo en la medianoche de un lunes.
+      today,
       ...(makeGenerateOnMiss ? { makeGenerateOnMiss } : {}),
       // El nivel REAL de cada disciplina, ya resuelto arriba (paso 1c). Sin
       // esto, assignCatalogWorkouts volvía a leerlo y lo promediaba.
@@ -1044,6 +1126,13 @@ export async function fillFotoGridCore(
       assignmentsGenerated = assigned.generated;
       assignmentsUnresolved = assigned.unresolved;
       assignmentsPreserved = assigned.preserved;
+      // GUARDA DEL PASADO: lo que quitó ESTA capa + lo que quitara el motor
+      // (0 en el flujo normal, porque el alcance ya llega limpio; >0 solo si
+      // un caller le pasara vividas directamente). Y el grano de día de la
+      // semana en curso, que solo el motor conoce.
+      semanasVividasExcluidas =
+        alcance.semanasVividasExcluidas + (assigned.semanasVividasExcluidas ?? 0);
+      diasVividosExcluidos = assigned.diasVividosExcluidos ?? 0;
       weekSchedules = assigned.weekSchedules;
       // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
       // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
@@ -1128,7 +1217,9 @@ export async function fillFotoGridCore(
     // F1 · LESIÓN: `constraints.noStrength` (sin_fuerza) hace que esta
     // llamada no cree fuerza nueva — `undefined` cuando no se pudo resolver
     // (comportamiento idéntico a antes de F1).
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints);
+    // GUARDA DEL PASADO: mismo «hoy» también para la fuerza (recorre el plan
+    // entero por su cuenta — sin esto resembraba gym en semanas ya vividas).
+    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints, today);
     if (strength.ok) {
       strengthAssignmentsCreated = strength.created;
       // La fuerza junto a una dura es la regla CON evidencia (Robineau 2016);
@@ -1266,5 +1357,7 @@ export async function fillFotoGridCore(
     assignmentsUnresolved,
     assignmentsPreserved,
     strengthAssignmentsCreated,
+    semanasVividasExcluidas,
+    diasVividosExcluidos,
   };
 }

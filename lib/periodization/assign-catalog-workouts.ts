@@ -53,6 +53,29 @@
  * romperse por esta columna nueva.
  *
  * ─────────────────────────────────────────────────────────────────────────────
+ * GUARDA DEL PASADO (J8 · invariante F3) — el motor no reescribe lo vivido
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Cazado POR PANTALLA (2026-08-22): «Regenerar» reescribió las 24 semanas
+ * VIVIDAS de un plan enteramente en el pasado (IM ancla batería, feb→jul). El
+ * criterio de PROPIEDAD de arriba no protege de esto a propósito: una fila
+ * sembrada por el motor en febrero sigue siendo del motor en agosto, así que
+ * el borrado se la llevaba — y con ella el histórico real del atleta, justo lo
+ * que la progresión adaptativa necesita. `status` responde «¿lo hizo?»;
+ * `week_start` responde «¿pasó?» — son preguntas distintas y hacían falta las
+ * dos (mismo hallazgo que la guarda del duplicado, actions.ts ·
+ * duplicateMicrocycleAssignments, commit a973788).
+ *
+ * La guarda, SIN opt-out (fuente única: plan-temporal-state.ts):
+ *   · semana VIVIDA (`isWeekLived`) → fuera del alcance SIEMPRE, aunque venga
+ *     en `options.microcycleIds`. Ni se borra, ni se crea, ni se cuenta.
+ *   · semana EN CURSO → los días ya vividos (`isDateLived`: ayer historia,
+ *     HOY todavía plan) ni se borran —aunque sigan `planned`: el atleta pudo
+ *     entrenar sin registrar— ni reciben filas nuevas.
+ * Lo excluido se CUENTA (`semanasVividasExcluidas` / `diasVividosExcluidos`,
+ * ver AssignResult) para que el toast pueda decirlo. `options.today` inyecta
+ * el reloj SOLO para tests; en producción vale `todayIso()`.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
  * LA ESCALERA DE PROGRESIÓN, Y POR QUÉ NO SE PERSISTE
  * ─────────────────────────────────────────────────────────────────────────────
  * El entrenador sube UN PELDAÑO POR SEMANA dentro de una familia y BAJA en la
@@ -124,7 +147,8 @@ import {
 } from "./generated-session-note";
 import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
 import { ZONE_IF } from "./target-tss";
-import { formatShortDate, shiftIso } from "./utils";
+import { formatShortDate, shiftIso, todayIso } from "./utils";
+import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import {
   esActivacionDeVispera,
@@ -407,9 +431,10 @@ export type AssignResult =
       /** Filas del motor borradas para regenerarlas (0 = no había nada suyo). */
       deleted: number;
       /**
-       * Asignaciones PLANIFICADAS del alcance que NO se tocaron por no ser del
-       * motor (trabajo del coach / de la IA). Es la métrica del P0: antes,
-       * todas estas se perdían en cada pasada.
+       * Asignaciones PLANIFICADAS del alcance que NO se tocaron: por no ser
+       * del motor (trabajo del coach / de la IA — la métrica del P0: antes,
+       * todas estas se perdían en cada pasada) o, desde la GUARDA DEL PASADO,
+       * por caer en un día ya vivido de la semana en curso (historia).
        */
       preserved: number;
       /**
@@ -418,6 +443,20 @@ export type AssignResult =
        * anti-duplicado que sostiene la idempotencia.
        */
       skippedOccupied: number;
+      /**
+       * GUARDA DEL PASADO (§ de la cabecera): semanas del alcance PEDIDO que
+       * quedaron fuera por VIVIDAS (`week_start` + 6 días < hoy). 0 = ninguna
+       * (plan en curso o futuro). Es el número que el toast debe decir cuando
+       * un «Regenerar» cae sobre historia.
+       */
+      semanasVividasExcluidas: number;
+      /**
+       * GUARDA DEL PASADO: fechas DISTINTAS ya vividas de la semana EN CURSO
+       * en las que esta pasada ni borró filas del motor ni escribió nuevas
+       * (ayer historia, hoy plan). 0 = la semana en curso empezaba hoy o no
+       * estaba en el alcance.
+       */
+      diasVividosExcluidos: number;
       /**
        * Semana de RESISTENCIA ya colocada en dias, por microciclo — el mismo
        * `buildWeekSchedule` que se usa aqui dentro, expuesto para que
@@ -1125,6 +1164,14 @@ export interface AssignCatalogOptions {
    */
   microcycleIds?: readonly string[];
   /**
+   * GUARDA DEL PASADO (§ de la cabecera): «hoy» en `YYYY-MM-DD`, inyectable
+   * SOLO para testear sin congelar el reloj (mismo patrón que
+   * `weekTemporalState`/`isDateLived`). En producción se omite y vale
+   * `todayIso()`. NO es un opt-out: no existe ningún valor que desactive la
+   * guarda — solo mueve el reloj contra el que se juzga qué es historia.
+   */
+  today?: string;
+  /**
    * NIVEL REAL POR DISCIPLINA (código → `athlete_levels.n`), tal cual lo
    * devuelve `resolveDisciplineLevels` (seed-plan-volume-core.ts).
    *
@@ -1362,12 +1409,23 @@ export async function assignCatalogWorkouts(
   // Se intersecta con los del plan para que un id ajeno/viejo no pueda colar un
   // borrado fuera de la periodización.
   const inScope = options?.microcycleIds != null ? new Set(options.microcycleIds) : null;
-  const scopeIds = inScope ? microIds.filter((id) => inScope.has(id)) : microIds;
+  const scopeRequested = inScope ? microIds.filter((id) => inScope.has(id)) : microIds;
+  // GUARDA DEL PASADO (§ de la cabecera, J8): las semanas VIVIDAS salen del
+  // alcance SIEMPRE — aunque el caller las pida por `microcycleIds`. Es
+  // historia, no plan: ni se borran ni se reescriben. Va AQUÍ (y no solo en
+  // los callers) porque este es el único punto por el que pasan TODOS los
+  // caminos de escritura del calendario de resistencia.
+  const today = options?.today ?? todayIso();
+  const scopeIds = scopeRequested.filter(
+    (id) => !isWeekLived(microById.get(id)!.week_start, today),
+  );
+  const semanasVividasExcluidas = scopeRequested.length - scopeIds.length;
   if (scopeIds.length === 0) {
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
-    // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
-    // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
+    // las semanas ya tenían rejilla, o un plan ENTERAMENTE vivido — J8).
+    // Salida temprana explícita — sin ella, un `.in("microcycle_id", [])`
+    // seguiría viajando a BD sin sentido.
+    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, semanasVividasExcluidas, diasVividosExcluidos: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
   }
 
   // J1 · DÍA DE CARRERA RESERVADO — el punto de cableado es AQUÍ, donde se
@@ -1451,7 +1509,28 @@ export async function assignCatalogWorkouts(
   if (!existing.ok) return { ok: false, error: existing.error };
   const engineOwned: typeof existing.rows = [];
   const survivors: typeof existing.rows = [];
-  for (const row of existing.rows) (isEngineSeededAssignment(row) ? engineOwned : survivors).push(row);
+  /**
+   * GUARDA DEL PASADO — grano de DÍA, para la semana EN CURSO (las vividas ya
+   * están fuera del alcance): fechas distintas en las que la guarda impidió
+   * borrar una fila del motor o escribir una nueva. Alimenta
+   * `diasVividosExcluidos` del resultado.
+   */
+  const diasVividosSet = new Set<string>();
+  for (const row of existing.rows) {
+    if (!isEngineSeededAssignment(row)) {
+      survivors.push(row);
+      continue;
+    }
+    // Día ya vivido de la semana en curso: historia, no plan. La fila NO se
+    // borra aunque siga `planned` (el atleta pudo entrenar sin registrarlo) —
+    // sobrevive como el trabajo del coach, y su hueco cuenta como ocupado.
+    if (isDateLived(row.scheduled_date, today)) {
+      diasVividosSet.add(row.scheduled_date);
+      survivors.push(row);
+      continue;
+    }
+    engineOwned.push(row);
+  }
   // Filas NO planificadas (completed/skipped/…): loadPlannedAssignments las
   // excluye por diseño (solo se borran filas 'planned'), pero SOBREVIVEN
   // siempre — su workout también veta repeticiones esa semana y su hueco
@@ -2245,9 +2324,19 @@ export async function assignCatalogWorkouts(
     // sembrar su mismo (fecha, workout) encima.
     ...nonPlannedRows.map((r) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id ?? ""}`),
   ]);
+  // GUARDA DEL PASADO — la otra mitad del grano de día: en la semana EN CURSO
+  // no se ESCRIBE ninguna fila en un día ya vivido (hoy incluido como plan,
+  // ayer historia — mismo criterio que el borrado de arriba y que el duplicado
+  // de actions.ts). El scheduler reparte la semana entera; lo que caiga en
+  // días vividos simplemente no se materializa, y se cuenta.
+  const rowsDelPlan = rows.filter((r) => {
+    if (!isDateLived(r.scheduled_date, today)) return true;
+    diasVividosSet.add(r.scheduled_date);
+    return false;
+  });
   const rowsToInsert = occupied.size === 0
-    ? rows
-    : rows.filter(
+    ? rowsDelPlan
+    : rowsDelPlan.filter(
         (r) =>
           // PATH B: una sesión GENERADA no tiene `workout_id`, así que no puede
           // duplicar el (fecha, workout) de nadie — y compararla por la clave
@@ -2256,7 +2345,9 @@ export async function assignCatalogWorkouts(
           r.workout_id == null ||
           !occupied.has(`${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`),
       );
-  const skippedOccupied = rows.length - rowsToInsert.length;
+  // Solo los saltos por hueco OCUPADO — los días vividos tienen su propio
+  // contador (`diasVividosExcluidos`) y mezclarlos mentiría sobre la causa.
+  const skippedOccupied = rowsDelPlan.length - rowsToInsert.length;
 
   /**
    * Fila lista para el INSERT real. `includeNewColumns=false` omite
@@ -2329,6 +2420,8 @@ export async function assignCatalogWorkouts(
     deleted: engineOwned.length,
     preserved: survivors.length,
     skippedOccupied,
+    semanasVividasExcluidas,
+    diasVividosExcluidos: diasVividosSet.size,
     weekSchedules,
     levelGaps: [...levelGapByKey.values()],
     noLadderCount,

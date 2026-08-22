@@ -15,7 +15,7 @@
  * encima del mínimo de doctrina para generar), no en Z3.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import {
   assignCatalogWorkouts,
@@ -30,6 +30,20 @@ import { isPathBEnabled, PATH_B_ENV_FLAG } from "./path-b-config";
 import { resolveOrGenerateAsync, type CatalogBlockRow } from "./resolve-catalog-workout";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { makeCannedChain, makeFilteredChain } from "./test-helpers/fake-supabase";
+
+/**
+ * RELOJ CONGELADO (GUARDA DEL PASADO, J8): el fixture vive en la semana fija
+ * del 2026-01-05 — sin congelar el reloj, el tiempo real la vuelve VIVIDA y la
+ * guarda del motor la saca del alcance (los tests caducaban solos). Congelado
+ * antes, el plan es futuro y el PATH B se comporta como siempre.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 0, 1, 12, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /* -------------------------------------------------------------------------- */
 /* Fixture                                                                     */

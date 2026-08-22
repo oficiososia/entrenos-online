@@ -42,7 +42,8 @@ import {
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
-import { shiftIso } from "./utils";
+import { shiftIso, todayIso } from "./utils";
+import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
   countPlacementBreaches,
@@ -87,6 +88,17 @@ export type StrengthAssignResult =
        */
       items: number;
       /**
+       * GUARDA DEL PASADO (J8, mismo criterio que assign-catalog-workouts.ts
+       * § GUARDA DEL PASADO): semanas con fuerza prevista que quedaron fuera
+       * por VIVIDAS. Historia, no plan: ni se colocan ni cuentan en `weeks`.
+       */
+      semanasVividasExcluidas: number;
+      /**
+       * GUARDA DEL PASADO: fechas DISTINTAS ya vividas de la semana EN CURSO
+       * en las que la fuerza NO se colocó (ayer historia, hoy plan).
+       */
+      diasVividosExcluidos: number;
+      /**
        * REGLAS DE SEPARACION rotas al meter la fuerza en la semana, agregadas
        * del plan entero (ver `countPlacementBreaches`, session-scheduler.ts).
        *
@@ -118,12 +130,20 @@ export type StrengthAssignResult =
  * nada ajeno"): si la lesión llega a mitad de plan, el coach tiene que
  * limpiar a mano las sesiones ya puestas. Ausente/undefined = comportamiento
  * de siempre (sin restricción).
+ *
+ * GUARDA DEL PASADO (J8, sin opt-out — assign-catalog-workouts.ts § GUARDA
+ * DEL PASADO): esta función recorre SIEMPRE el plan entero, así que sin la
+ * guarda cada pasada resembraba fuerza en semanas ya vividas (la cola «Por
+ * validar» con fechas de febrero). Ni semana vivida ni día vivido de la
+ * semana en curso reciben fuerza; `today` se inyecta SOLO para tests y en
+ * producción vale `todayIso()`.
  */
 export async function assignStrengthSessions(
   supabase: SupabaseLike,
   periodizationId: string,
   weekSchedules?: readonly WeekSchedule[],
   constraints?: Pick<EngineConstraints, "noStrength">,
+  today: string = todayIso(),
 ): Promise<StrengthAssignResult> {
   const noBreaches = (): PlacementBreaches => ({
     twoHardSameDay: 0,
@@ -139,6 +159,8 @@ export async function assignStrengthSessions(
     skipped: 0,
     weeks: 0,
     items: 0,
+    semanasVividasExcluidas: 0,
+    diasVividosExcluidos: 0,
     placementBreaches: noBreaches(),
   };
   /** Auditoria del reparto CON la fuerza dentro, agregada del plan entero. */
@@ -325,10 +347,19 @@ export async function assignStrengthSessions(
   >();
   let skipped = 0;
   let weeks = 0;
+  /** GUARDA DEL PASADO — ver StrengthAssignResult. */
+  let semanasVividasExcluidas = 0;
+  const diasVividosSet = new Set<string>();
 
   for (const micro of micros) {
     const nGym = gymSessionsByMicro.get(micro.id) ?? 0;
     if (nGym <= 0) continue;
+    // GUARDA DEL PASADO (§ del docblock): una semana VIVIDA es historia — la
+    // fuerza no se resiembra ahí jamás, ni cuenta como semana con fuerza.
+    if (isWeekLived(micro.week_start, today)) {
+      semanasVividasExcluidas += 1;
+      continue;
+    }
     weeks += 1;
 
     // Ya cubierta esta semana (p.ej. segunda pasada del rellenado): ni se toca.
@@ -434,6 +465,13 @@ export async function assignStrengthSessions(
     let sessionIdx = 0;
     for (const day of days) {
       const scheduledDate = shiftIso(micro.week_start, day - 1);
+      // GUARDA DEL PASADO — grano de DÍA en la semana EN CURSO: ayer es
+      // historia, hoy todavía es plan (mismo borde que el duplicado y que
+      // assign-catalog-workouts). La sesión que caía ahí no se coloca.
+      if (isDateLived(scheduledDate, today)) {
+        diasVividosSet.add(scheduledDate);
+        continue;
+      }
       const key = `${micro.id}|${scheduledDate}`;
       if (alreadyPlaced.has(key)) {
         skipped += 1;
@@ -464,7 +502,17 @@ export async function assignStrengthSessions(
     }
   }
 
-  if (rows.length === 0) return { ok: true, created: 0, skipped, weeks, items: 0, placementBreaches };
+  if (rows.length === 0)
+    return {
+      ok: true,
+      created: 0,
+      skipped,
+      weeks,
+      items: 0,
+      semanasVividasExcluidas,
+      diasVividosExcluidos: diasVividosSet.size,
+      placementBreaches,
+    };
 
   let created = 0;
   let items = 0;
@@ -485,7 +533,16 @@ export async function assignStrengthSessions(
       planByKey,
     );
   }
-  return { ok: true, created, skipped, weeks, items, placementBreaches };
+  return {
+    ok: true,
+    created,
+    skipped,
+    weeks,
+    items,
+    semanasVividasExcluidas,
+    diasVividosExcluidos: diasVividosSet.size,
+    placementBreaches,
+  };
 }
 
 /**

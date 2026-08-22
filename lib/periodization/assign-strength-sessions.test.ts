@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import {
   assignStrengthSessions,
@@ -7,6 +7,21 @@ import {
 } from "./assign-strength-sessions";
 import { strengthDoseForStep } from "./strength-volume";
 import { makeCannedChain } from "./test-helpers/fake-supabase";
+
+/**
+ * RELOJ CONGELADO (GUARDA DEL PASADO, J8): fixtures con fechas FIJAS de enero
+ * de 2026 — sin reloj congelado, el tiempo real las vuelve semanas VIVIDAS y
+ * la guarda de `assignStrengthSessions` (ni semana vivida ni día vivido) las
+ * saltaría: los tests caducaban solos. Congelado antes del fixture, todo es
+ * futuro y la colocación es la de siempre. Patrón de foto-fill-horizonte.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 0, 1, 12, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ---------------------------------------------------------------------------
 // Fake Supabase mínimo (mismo patrón que assign-catalog-workouts.test.ts): DOS
@@ -578,6 +593,10 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
       skipped: 0,
       weeks: 0,
       items: 0,
+      // GUARDA DEL PASADO (J8): campos nuevos del resultado, en 0 aqui — con
+      // el reloj congelado antes del fixture no hay nada vivido que excluir.
+      semanasVividasExcluidas: 0,
+      diasVividosExcluidos: 0,
       // Auditoria de separacion (fuerza junto a dura / tope por dia): el
       // campo TIENE que estar aunque no se coloque nada — este test compara
       // la forma COMPLETA del resultado a proposito.
@@ -602,6 +621,10 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
       skipped: 0,
       weeks: 0,
       items: 0,
+      // GUARDA DEL PASADO (J8): campos nuevos del resultado, en 0 aqui — con
+      // el reloj congelado antes del fixture no hay nada vivido que excluir.
+      semanasVividasExcluidas: 0,
+      diasVividosExcluidos: 0,
       // Auditoria de separacion (fuerza junto a dura / tope por dia): el
       // campo TIENE que estar aunque no se coloque nada — este test compara
       // la forma COMPLETA del resultado a proposito.
