@@ -25,6 +25,7 @@
  */
 
 import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
+import { esActivacionDeVispera, VISPERA_MAX_SESIONES } from "./doctrina-dia-de-carrera";
 
 /** Una sesión a colocar: su disciplina y su zona OBJETIVO (serie principal). */
 export interface PrescribedSession {
@@ -89,6 +90,24 @@ export interface ScheduleConstraints {
    * pasarlo en un orden determinista (ver `toPinnedDays`).
    */
   pinnedDays?: Array<{ discipline: string; kind: "long" | "hard"; dayOfWeek: number }>;
+  /**
+   * J1 · VÍSPERA DEL EVENTO OBJETIVO BLINDADA (`reserva-dia-de-carrera.ts`):
+   * días (1..7) donde solo cabe UNA sesión de ACTIVACIÓN (Z1/Z2, no larga) —
+   * el «soltar 20-30' o descanso» del veredicto del juez. Nada duro (Z3+) ni
+   * ninguna larga puede aterrizar ahí, y el tope de sesiones de ese día baja a
+   * `VISPERA_MAX_SESIONES` (doctrina-dia-de-carrera.ts).
+   *
+   * OJO: el DÍA DEL EVENTO no pasa por aquí — se quita de `availableDays`
+   * aguas arriba (nunca es un hueco), que es el contrato de J1: los días
+   * reservados no entran como asignables, no se filtran después. Esto cubre
+   * solo la víspera, que sigue siendo un día entrenable pero acotado.
+   *
+   * Un pin del coach que caiga en un día blindado con una sesión que no sea
+   * la activación CEDE a la heurística (con aviso, como cualquier otro pin
+   * imposible): el blindaje de la víspera es innegociable del juez y gana al
+   * patrón semanal genérico.
+   */
+  shieldedDays?: readonly number[];
 }
 
 export interface ScheduledDay {
@@ -352,14 +371,34 @@ export function scheduleWeek(
   const minRest = constraints.minRestDaysBetweenHard ?? DEFAULT_MIN_REST_DAYS_BETWEEN_HARD;
   const warnings: string[] = [];
 
+  // J1 · VÍSPERA BLINDADA (ver ScheduleConstraints.shieldedDays). Acotada a
+  // los días entrenables: un día blindado que el atleta ni tiene no cambia
+  // nada. Sin blindaje (el caso de siempre) el set queda vacío y TODO el
+  // comportamiento de esta función es bit a bit el previo.
+  const shielded = new Set(
+    (constraints.shieldedDays ?? []).filter((d) => availableDays.includes(d)),
+  );
+  /** Tope de sesiones de UN día: el general, salvo en la víspera blindada
+   *  (una activación o nada — `VISPERA_MAX_SESIONES`, doctrina). */
+  const capFor = (day: number): number =>
+    shielded.has(day) ? Math.min(maxPerDay, VISPERA_MAX_SESIONES) : maxPerDay;
+
   /**
    * Días candidatos para UNA sesión: su `allowedDays` (si trae) acotado a los
    * días entrenables del atleta — nunca al revés, así que `allowedDays` solo
    * puede ESTRECHAR el resultado, jamás añadir un día que el atleta no tenga.
    * Sin `allowedDays`, es exactamente `availableDays` (comportamiento actual).
+   * Y con VÍSPERA BLINDADA (J1), toda sesión que no sea la activación (Z3+ o
+   * larga) pierde además esos días — mismo mecanismo de estrechar, nunca
+   * añadir.
    */
-  const daysFor = (s: PrescribedSession): number[] =>
-    s.allowedDays ? availableDays.filter((d) => s.allowedDays!.includes(d)) : availableDays;
+  const daysFor = (s: PrescribedSession): number[] => {
+    const base = s.allowedDays
+      ? availableDays.filter((d) => s.allowedDays!.includes(d))
+      : availableDays;
+    if (shielded.size === 0 || esActivacionDeVispera(s.zone, s.isLong === true)) return base;
+    return base.filter((d) => !shielded.has(d));
+  };
 
   const byDay = new Map<number, PrescribedSession[]>();
   const hardDay = new Set<number>();
@@ -417,19 +456,27 @@ export function scheduleWeek(
     // pasan por allí). Ahora el pin CEDE a la heurística —que sí respeta
     // `allowedDays`— y el choque se reporta como cualquier otro.
     const allowedForTarget = target.allowedDays == null || target.allowedDays.includes(day);
+    // J1: un pin sobre la víspera blindada solo se honra si la sesión fijada
+    // es la activación (Z1/Z2 no larga) — el blindaje del juez gana al patrón
+    // semanal genérico del coach, y el pin cede con aviso como cualquier otro.
+    const allowedForShield =
+      !shielded.has(day) || esActivacionDeVispera(target.zone, target.isLong === true);
     const free =
       dayInRange &&
       availableDays.includes(day) &&
       allowedForTarget &&
+      allowedForShield &&
       !claimedByPin.has(day) &&
-      (byDay.get(day)?.length ?? 0) < maxPerDay;
+      (byDay.get(day)?.length ?? 0) < capFor(day);
     if (!free) {
       const razon =
         !dayInRange || !availableDays.includes(day)
           ? "ese día no está entre los disponibles del atleta"
           : !allowedForTarget
             ? "ese día no está entre los días permitidos para esa disciplina en la ficha del atleta (p.ej. días con piscina)"
-            : "el día ya está reclamado por otra sesión fijada del patrón semanal";
+            : !allowedForShield
+              ? "ese día es la víspera del evento objetivo del plan y está blindado: solo cabe una activación corta en Z1/Z2"
+              : "el día ya está reclamado por otra sesión fijada del patrón semanal";
       const tipo = pin.kind === "long" ? "la sesión larga" : "la sesión de calidad";
       warnings.push(
         `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`,
@@ -474,7 +521,7 @@ export function scheduleWeek(
   for (const s of longs) {
     if (pinnedSessions.has(s)) continue;
     const free = daysFor(s).filter(
-      (d) => byDay.get(d)!.length < maxPerDay && !longDay.has(d) && !claimedByPin.has(d),
+      (d) => byDay.get(d)!.length < capFor(d) && !longDay.has(d) && !claimedByPin.has(d),
     );
     if (free.length === 0) {
       warnings.push(
@@ -498,7 +545,9 @@ export function scheduleWeek(
   //    duras de una disciplina que la selección global amontonaba en 2/3/4/5 en
   //    vez de 1/3/5). El <48h prohibido es del mismo sistema (cabecera); dos
   //    duras de distinta disciplina contiguas son defendibles.
-  const midweekDays = availableDays.filter((d) => !longDay.has(d));
+  // J1: la víspera blindada tampoco es día de dura — TODAS las duras son Z4+
+  // (por definición de `hard`), así que ninguna es la activación permitida.
+  const midweekDays = availableDays.filter((d) => !longDay.has(d) && !shielded.has(d));
   const hardByDisc = new Map<string, PrescribedSession[]>();
   for (const s of hard) {
     if (pinnedSessions.has(s)) continue; // Ya colocada por un pin (fase 0).
@@ -586,7 +635,9 @@ export function scheduleWeek(
   //     no L-M-X). Score: (a) día más vacío; (b) más lejos de la misma disciplina.
   for (const s of normals) {
     const dayPool = daysFor(s);
-    const candidates = dayPool.filter((d) => byDay.get(d)!.length < maxPerDay);
+    // `capFor`: en la víspera blindada solo cabe UNA sesión (la activación) —
+    // el resto de días conserva el tope general de siempre.
+    const candidates = dayPool.filter((d) => byDay.get(d)!.length < capFor(d));
     if (candidates.length === 0) {
       // Dos motivos distintos, dos mensajes distintos: sin días PERMITIDOS
       // (p.ej. ningún día de piscina de la ficha coincide con lo que queda

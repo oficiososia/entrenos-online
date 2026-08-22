@@ -318,6 +318,23 @@ interface FakeSupabaseOptions {
   existingAssignments?: FakeExistingAssignment[];
   /** Añade una SEGUNDA semana al plan, para poder probar el ALCANCE. */
   twoMicrocycles?: boolean;
+  /** Días entrenables del atleta (default: los 7). */
+  availableDays?: number[];
+  /**
+   * J1 · eventos del atleta (`athlete_goal_events`). `undefined` = la tabla NI
+   * EXISTE en este fake (el `default` lanza) — ejercita el camino FAIL-SOFT de
+   * `cargarReservasDeCarrera`, que debe dejar el plan bit a bit como siempre.
+   * Con array (vacío incluido), la tabla responde normal.
+   */
+  goalEvents?: Array<{
+    id: string;
+    name: string;
+    event_date: string;
+    priority: string;
+    distance: string | null;
+    periodization_id: string | null;
+    created_at: string;
+  }>;
 }
 
 function makeFakeSupabase(
@@ -357,7 +374,16 @@ function makeFakeSupabase(
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
         case "athletes":
-          return makeChain({ data: { available_days: [1, 2, 3, 4, 5, 6, 7] }, error: null });
+          return makeChain({
+            data: { available_days: opts.availableDays ?? [1, 2, 3, 4, 5, 6, 7] },
+            error: null,
+          });
+        case "athlete_goal_events":
+          // `undefined` = tabla ausente (lanza como el default) → camino
+          // fail-soft de cargarReservasDeCarrera, plan idéntico al de siempre.
+          if (opts.goalEvents === undefined)
+            throw new Error(`fake supabase: tabla no esperada en este test: "${table}"`);
+          return makeChain({ data: opts.goalEvents, error: null });
         case "workouts":
           return makeChain({
             data: [
@@ -1023,6 +1049,11 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
         byPolicy: { rampa: 0, rotacion: 0, creciente: 0, fallback: 0 },
         rotationRepeats: 0,
       },
+      // J1 · DÍA DE CARRERA RESERVADO: campo nuevo de AssignResult — en la
+      // salida temprana de alcance vacío no se reservó nada (ni se leyó el
+      // atleta). Mismo motivo que hardnessLadder para estar aquí: este test
+      // compara la forma COMPLETA del resultado a propósito.
+      reservaDeCarrera: { semanasConDiaReservado: 0, avisosVisperaIntermedia: [] },
     });
     expect(deletedIds).toEqual([]);
     expect(insertedRows).toEqual([]);
@@ -1889,11 +1920,13 @@ describe("assignCatalogWorkouts — brecha de nivel (el fallback de nivel deja d
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // 9 asignaciones (3 semanas × 3 sesiones) → 2 coordenadas con brecha, no 6 avisos.
+    // 9 asignaciones (3 semanas × 3 sesiones). Brecha agregada SOLO para el
+    // fallback hacia ABAJO (nado Z3 N8→N3, asignación normal): la carrera Z5
+    // (solo N10 para un N8, +2 > tope J5) ya NO es brecha muda — sale MARCADA
+    // `generated`/pending rumbo a la cola «Por validar», con su nota de nivel.
     expect(result.created).toBe(9);
     expect(result.levelGaps).toEqual([
       { discipline: "natacion", zone: "Z3", requestedLevelN: 8, assignedLevelN: 3, count: 3, hasFamily: false },
-      { discipline: "carrera", zone: "Z5", requestedLevelN: 8, assignedLevelN: 10, count: 3, hasFamily: true },
     ]);
   });
 
@@ -1960,7 +1993,9 @@ describe("assignCatalogWorkouts — brecha de nivel (el fallback de nivel deja d
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.levelGaps.map((g) => g.count)).toEqual([1, 1]);
+    // Solo la brecha hacia abajo (nado Z3) — la carrera Z5 N10→N8 sale por el
+    // canal J5 (generated/pending), no por levelGaps.
+    expect(result.levelGaps.map((g) => g.count)).toEqual([1]);
   });
 
   it("una brecha de UN peldaño no se registra (ruido normal del catálogo)", async () => {
@@ -2677,6 +2712,156 @@ describe("assignCatalogWorkouts — F1 · EngineConstraints llega al motor (lesi
         override_cooldown_session_id: null,
         is_manual_override: false,
       }),
+    ).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// J1 · DÍA DE CARRERA RESERVADO (veredicto del juez P0-1): entreno encima del
+// día del evento en 9 de 12 planes. El día del evento OBJETIVO se reserva (la
+// carrera ES la sesión), su víspera se blinda (solo activación corta Z1/Z2
+// topada por doctrina) y los eventos B/C intermedios reservan su día con
+// AVISO —no bloqueo— en su víspera. Fixture base: semana del 05/01 (lunes) al
+// 11/01 (domingo); Z2 (candidata a larga) + Z4 (dura).
+// ---------------------------------------------------------------------------
+
+describe("assignCatalogWorkouts — J1: el día de la carrera se reserva y la víspera se blinda", () => {
+  const EVENTO_A = {
+    id: "ev-a",
+    name: "10k objetivo",
+    event_date: "2026-01-11", // domingo de MICRO_ID
+    priority: "A",
+    distance: "10k",
+    periodization_id: PERIO_ID,
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  const LARGA_TARGET: LongSessionTarget[] = [
+    { microcycle_id: MICRO_ID, discipline: "carrera", duration_s: 9000 },
+  ];
+
+  it("(a) caso del juez: el día del evento SIN asignaciones y la víspera sin dura ni larga", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({ goalEvents: [EVENTO_A] });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, LARGA_TARGET);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // El día de la carrera: NI UNA fila. La carrera ES la sesión.
+    expect(insertedRows.filter((r) => r.scheduled_date === "2026-01-11")).toEqual([]);
+    // La víspera (sábado 10/01): ni la dura ni la larga.
+    const vispera = insertedRows.filter((r) => r.scheduled_date === "2026-01-10");
+    expect(vispera.every((r) => r.workout_id !== WORKOUT_Z4)).toBe(true);
+    for (const r of vispera) expect(r.planned_duration_s ?? 0).toBeLessThanOrEqual(30 * 60);
+    // La semana NO pierde contenido: sus 2 sesiones existen, en lunes-viernes.
+    expect(insertedRows).toHaveLength(2);
+    // La LARGA (identificable por su override de duración) sobrevive entera
+    // fuera del fin de semana de carrera — sin blindaje caería en el propio
+    // domingo del evento (weekendScore), que es el bug del juez.
+    const larga = insertedRows.find((r) => r.planned_duration_s === 9000);
+    expect(larga).toBeDefined();
+    expect(["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09"]).toContain(
+      larga!.scheduled_date,
+    );
+    expect(result.reservaDeCarrera.semanasConDiaReservado).toBe(1);
+    expect(result.reservaDeCarrera.avisosVisperaIntermedia).toEqual([]);
+  });
+
+  it("(a2) la reserva es innegociable también en el DESBORDE: sin más días, todo cae en la víspera TOPADO — jamás en el día del evento", async () => {
+    // Atleta que solo entrena sábado y domingo… y el domingo compite. El único
+    // día real es la víspera blindada: lo que caiga ahí sale topado a 30'
+    // (VISPERA_ACTIVACION_TOPE_MIN) y NADA pisa el día del evento.
+    const { supabase, insertedRows } = makeFakeSupabase({
+      goalEvents: [EVENTO_A],
+      availableDays: [6, 7],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, LARGA_TARGET);
+
+    expect(result.ok).toBe(true);
+    expect(insertedRows.filter((r) => r.scheduled_date === "2026-01-11")).toEqual([]);
+    expect(insertedRows).toHaveLength(2);
+    for (const r of insertedRows) {
+      expect(r.scheduled_date).toBe("2026-01-10");
+      expect(r.planned_duration_s).toBe(30 * 60);
+    }
+  });
+
+  it("(b) evento B intermedio: su día queda reservado y su víspera AVISA sin bloquear", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({
+      twoMicrocycles: true,
+      goalEvents: [
+        { ...EVENTO_A, event_date: "2026-01-18" }, // objetivo: domingo de la semana 2
+        {
+          id: "ev-b",
+          name: "Popular B",
+          event_date: "2026-01-11", // domingo de la semana 1
+          priority: "B",
+          distance: "10k",
+          periodization_id: null,
+          created_at: "2026-01-02T00:00:00Z",
+        },
+      ],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, [
+      { microcycle_id: MICRO_ID, discipline: "carrera", duration_s: 9000 },
+      { microcycle_id: MICRO_ID_2, discipline: "carrera", duration_s: 9000 },
+    ]);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Los DOS días de carrera (B y objetivo) quedan reservados.
+    expect(
+      insertedRows.filter((r) => r.scheduled_date === "2026-01-11" || r.scheduled_date === "2026-01-18"),
+    ).toEqual([]);
+    // La víspera del B NO se bloquea: la larga de la semana 1 cae ahí…
+    const largaEnVisperaB = insertedRows.find(
+      (r) => r.scheduled_date === "2026-01-10" && r.planned_duration_s === 9000,
+    );
+    expect(largaEnVisperaB).toBeDefined();
+    // …y se AVISA con el evento delante (aviso, no veto).
+    expect(result.reservaDeCarrera.avisosVisperaIntermedia).toHaveLength(1);
+    expect(result.reservaDeCarrera.avisosVisperaIntermedia[0]).toContain("Popular B");
+    expect(result.reservaDeCarrera.avisosVisperaIntermedia[0]).toContain("(larga)");
+    // La víspera del OBJETIVO (17/01) sí va blindada: nada duro ni largo.
+    const visperaA = insertedRows.filter((r) => r.scheduled_date === "2026-01-17");
+    expect(
+      visperaA.every((r) => r.workout_id !== WORKOUT_Z4 && (r.planned_duration_s ?? 0) <= 30 * 60),
+    ).toBe(true);
+    expect(result.reservaDeCarrera.semanasConDiaReservado).toBe(2);
+  });
+
+  it("(c) plan SIN evento: bit a bit idéntico — tabla vacía Y tabla ausente (fail-soft) dan lo mismo", async () => {
+    const legado = makeFakeSupabase(); // athlete_goal_events NI EXISTE → fail-soft
+    const conTabla = makeFakeSupabase({ goalEvents: [] });
+
+    const r1 = await assignCatalogWorkouts(legado.supabase, PERIO_ID, 6, LARGA_TARGET);
+    const r2 = await assignCatalogWorkouts(conTabla.supabase, PERIO_ID, 6, LARGA_TARGET);
+
+    expect(r1.ok && r2.ok).toBe(true);
+    expect(r2).toEqual(r1);
+    expect(conTabla.insertedRows).toEqual(legado.insertedRows);
+    expect(legado.insertedRows.length).toBeGreaterThan(0);
+    if (r1.ok) expect(r1.reservaDeCarrera).toEqual({ semanasConDiaReservado: 0, avisosVisperaIntermedia: [] });
+  });
+
+  it("un evento de OTRO plan del atleta en la ventana también reserva su día (el atleta corre igual)", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({
+      goalEvents: [
+        { ...EVENTO_A, id: "ev-otro", periodization_id: "99999999-0000-4000-8000-000000000009" },
+      ],
+    });
+
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6, LARGA_TARGET);
+
+    expect(result.ok).toBe(true);
+    // Sin enlace directo, la proximidad en ventana lo hace OBJETIVO (misma
+    // selección que la banda de distancia): día reservado, víspera blindada.
+    expect(insertedRows.filter((r) => r.scheduled_date === "2026-01-11")).toEqual([]);
+    expect(
+      insertedRows
+        .filter((r) => r.scheduled_date === "2026-01-10")
+        .every((r) => r.workout_id !== WORKOUT_Z4),
     ).toBe(true);
   });
 });

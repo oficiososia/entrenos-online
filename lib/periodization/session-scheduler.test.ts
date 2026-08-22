@@ -704,3 +704,74 @@ describe("etiqueta de zona en los AVISOS — un rango no se concatena", () => {
     expect(aviso).not.toContain("Z12");
   });
 });
+
+describe("J1 · shieldedDays — la víspera del evento objetivo blindada", () => {
+  // Semana completa; víspera blindada el sábado (6). El domingo (7) — el día
+  // del EVENTO — no aparece: el caller lo quita de availableDays (contrato).
+  const DIAS = [1, 2, 3, 4, 5, 6];
+
+  it("una DURA (Z4+) jamás cae en el día blindado", () => {
+    const r = scheduleWeek([sess("carrera", "Z4"), sess("ciclismo", "Z5")], {
+      availableDays: DIAS,
+      shieldedDays: [6],
+    });
+    const sabado = r.days.find((d) => d.day === 6);
+    expect(sabado?.sessions ?? []).toEqual([]);
+  });
+
+  it("una Z3 tampoco (la activación es Z1/Z2, no «casi calidad»)", () => {
+    // Z3 no es dura para isHardZone, pero está por encima de VISPERA_ZONA_MAX.
+    const r = scheduleWeek(
+      Array.from({ length: 6 }, () => sess("carrera", "Z3")),
+      { availableDays: DIAS, shieldedDays: [6], maxSessionsPerDay: 1 },
+    );
+    const sabado = r.days.find((d) => d.day === 6);
+    expect(sabado?.sessions ?? []).toEqual([]);
+  });
+
+  it("la LARGA no cae en el día blindado aunque sea Z2 (prefiere el último día libre)", () => {
+    const larga: PrescribedSession = { discipline: "ciclismo", zone: "Z2", isLong: true };
+    const r = scheduleWeek([larga], { availableDays: DIAS, shieldedDays: [6] });
+    const diaDeLaLarga = r.days.find((d) => d.sessions.includes(larga))?.day;
+    expect(diaDeLaLarga).toBe(5); // sin blindaje iría al 6 (weekendScore)
+  });
+
+  it("en el día blindado cabe UNA activación Z1/Z2 como máximo, aunque el tope general sea 2", () => {
+    const r = scheduleWeek(
+      Array.from({ length: 12 }, () => sess("natacion", "Z1")),
+      { availableDays: DIAS, shieldedDays: [6], maxSessionsPerDay: 2 },
+    );
+    const sabado = r.days.find((d) => d.day === 6);
+    expect(sabado?.sessions.length).toBe(1);
+    expect(sabado?.sessions[0]?.zone).toBe("Z1");
+  });
+
+  it("un pin del coach sobre el día blindado CEDE con aviso si no es la activación", () => {
+    const r = scheduleWeek([sess("carrera", "Z4")], {
+      availableDays: DIAS,
+      shieldedDays: [6],
+      pinnedDays: [{ discipline: "carrera", kind: "hard", dayOfWeek: 6 }],
+    });
+    const sabado = r.days.find((d) => d.day === 6);
+    expect(sabado?.sessions ?? []).toEqual([]);
+    expect(r.warnings.some((w) => w.includes("víspera del evento objetivo"))).toBe(true);
+  });
+
+  it("sin shieldedDays el resultado es EXACTAMENTE el de siempre (bit a bit)", () => {
+    const sesiones = [
+      sess("carrera", "Z4"),
+      sess("ciclismo", "Z2"),
+      sess("natacion", "Z1"),
+      { discipline: "carrera", zone: "Z2", isLong: true },
+    ];
+    const sin = scheduleWeek(sesiones.map((s) => ({ ...s })), { availableDays: DIAS });
+    const vacio = scheduleWeek(sesiones.map((s) => ({ ...s })), {
+      availableDays: DIAS,
+      shieldedDays: [],
+    });
+    expect(vacio.days.map((d) => ({ day: d.day, zones: d.sessions.map((s) => s.zone) }))).toEqual(
+      sin.days.map((d) => ({ day: d.day, zones: d.sessions.map((s) => s.zone) })),
+    );
+    expect(vacio.warnings).toEqual(sin.warnings);
+  });
+});

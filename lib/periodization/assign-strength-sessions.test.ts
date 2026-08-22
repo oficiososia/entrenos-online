@@ -72,6 +72,20 @@ interface FakeOptions {
    * puede compartir día con nada (la semana de afilar reduce frecuencia).
    */
   phaseCode?: string;
+  /**
+   * J1 · eventos del atleta (`athlete_goal_events`). `undefined` = la tabla NI
+   * EXISTE (el default lanza) → camino fail-soft de `cargarReservasDeCarrera`:
+   * la fuerza se coloca como siempre. Con array, responde normal.
+   */
+  goalEvents?: Array<{
+    id: string;
+    name: string;
+    event_date: string;
+    priority: string;
+    distance: string | null;
+    periodization_id: string | null;
+    created_at: string;
+  }>;
 }
 
 /** Una línea de ejercicio tal y como llega a `strength_session_items`. */
@@ -158,6 +172,11 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
           });
         case "periodizations":
           return makeChain({ data: { athlete_id: ATHLETE_ID }, error: null });
+        case "athlete_goal_events":
+          // `undefined` = tabla ausente (lanza como el default) → fail-soft.
+          if (opts.goalEvents === undefined)
+            throw new Error(`fake supabase: tabla no esperada en este test: "${table}"`);
+          return makeChain({ data: opts.goalEvents, error: null });
         case "athletes":
           return makeChain({
             data: {
@@ -792,5 +811,59 @@ describe("assignStrengthSessions — F1 · sin_fuerza (EngineConstraints.noStren
     expect(resSinOpcion).toEqual(resConFalse);
     expect(a.inserted).toEqual(b.inserted);
     expect(a.inserted.length).toBeGreaterThan(0);
+  });
+});
+
+describe("J1 · la fuerza también respeta el día de carrera reservado y la víspera blindada", () => {
+  /** Duras lunes-viernes: sin reserva, el finde libre es el sitio "bueno". */
+  const HARD_ALL_WEEKDAYS: WeekSchedule[] = [
+    {
+      microcycle_id: MICRO_1,
+      days: [1, 2, 3, 4, 5].map((day) => ({ day, sessions: [{ zone: "Z4" }] })),
+    },
+  ];
+  const EVENTO_A = {
+    id: "ev-a",
+    name: "10k objetivo",
+    event_date: "2026-01-11", // domingo de MICRO_1 (WEEK_1 = 2026-01-05)
+    priority: "A",
+    distance: "10k",
+    periodization_id: PERIO_ID,
+    created_at: "2026-01-01T00:00:00Z",
+  };
+
+  it("SIN evento, el colocador elige el sábado libre (línea base del par)", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 1, [MICRO_2]: 0 },
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_ALL_WEEKDAYS);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]!.scheduled_date).toBe(dateOf(WEEK_1, 6)); // 2026-01-10
+  });
+
+  it("CON evento el domingo: ni el día de la carrera ni su víspera reciben fuerza", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 1, [MICRO_2]: 0 },
+      goalEvents: [EVENTO_A],
+    });
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_ALL_WEEKDAYS);
+    expect(inserted).toHaveLength(1);
+    // El sábado (víspera blindada) y el domingo (carrera) quedan fuera: la
+    // sesión cae en un día de entre semana aunque tenga dura al lado — mejor
+    // eso (auditado por strengthWithHard) que fuerza la víspera de competir.
+    expect([dateOf(WEEK_1, 6), dateOf(WEEK_1, 7)]).not.toContain(inserted[0]!.scheduled_date);
+  });
+
+  it("tabla de eventos vacía = comportamiento idéntico al de tabla ausente (bit a bit)", async () => {
+    const sinTabla = makeFakeSupabase({ gymSessions: { [MICRO_1]: 2, [MICRO_2]: 1 } });
+    const conTablaVacia = makeFakeSupabase({
+      gymSessions: { [MICRO_1]: 2, [MICRO_2]: 1 },
+      goalEvents: [],
+    });
+    const r1 = await assignStrengthSessions(sinTabla.supabase, PERIO_ID, HARD_TUE_THU);
+    const r2 = await assignStrengthSessions(conTablaVacia.supabase, PERIO_ID, HARD_TUE_THU);
+    expect(r2).toEqual(r1);
+    expect(conTablaVacia.inserted).toEqual(sinTabla.inserted);
+    expect(sinTabla.inserted.length).toBeGreaterThan(0);
   });
 });

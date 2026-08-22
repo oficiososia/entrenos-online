@@ -41,6 +41,7 @@ import {
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
+import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import { shiftIso } from "./utils";
 import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
@@ -206,13 +207,16 @@ export async function assignStrengthSessions(
   //    gimnasio completo (decision C, no romper las 149 existentes).
   let availableDays: number[] = [1, 2, 3, 4, 5, 6, 7];
   let availableEquipment: StrengthEquipment[] | undefined;
+  // Hoisted fuera del bloque: la RESERVA del día de carrera (J1) necesita el
+  // atleta para leer sus eventos, más abajo.
+  let athleteId: string | null = null;
   {
     const { data: perRow } = await supabase
       .from("periodizations")
       .select("athlete_id")
       .eq("id", periodizationId)
       .single();
-    const athleteId = (perRow as { athlete_id: string } | null)?.athlete_id;
+    athleteId = (perRow as { athlete_id: string } | null)?.athlete_id ?? null;
     if (athleteId) {
       const { data: ath } = await supabase
         .from("athletes")
@@ -235,6 +239,20 @@ export async function assignStrengthSessions(
       availableEquipment = availableGymEquipment(parseEquipmentProfile(row?.equipment_profile));
     }
   }
+
+  // 4b. J1 · DÍA DE CARRERA RESERVADO — la fuerza TAMBIÉN respeta la reserva:
+  //     ni el día de un evento (la carrera ES la sesión) ni la víspera
+  //     blindada del evento objetivo (una sesión de gimnasio nunca es la
+  //     activación suave pre-carrera) reciben fuerza. FAIL-SOFT: si los
+  //     eventos no se pueden leer, el mapa llega vacío y la colocación es la
+  //     de siempre. Misma fuente que assignCatalogWorkouts
+  //     (reserva-dia-de-carrera.ts): los dos motores no pueden divergir.
+  const reservasDeCarrera = await cargarReservasDeCarrera(
+    supabase,
+    athleteId,
+    periodizationId,
+    micros.map((m) => ({ id: m.id, week_start: m.week_start })),
+  );
 
   // 5. PELDANO = semana dentro del mesociclo (0-based, por fecha). Es el
   //    contrato de fase 2b: la escalera de fuerza avanza con la semana del
@@ -331,10 +349,21 @@ export async function assignStrengthSessions(
     const motorPhase = motorPhaseByMeso.get(micro.mesocycle_id) ?? "base";
     const maxSessionsPerDay = motorPhase === "taper" ? 1 : 2;
     const enduranceDays = schedByMicro.get(micro.id) ?? [];
+    // J1: los días de evento y la víspera blindada del objetivo se quitan del
+    // pool ANTES de colocar — un pool vacío (semana de carrera con agenda
+    // mínima) simplemente no coloca fuerza esa semana, que es lo correcto.
+    const reserva = reservasDeCarrera.get(micro.id);
+    const diasVetadosPorCarrera =
+      reserva && (reserva.diasReservados.length > 0 || reserva.diasBlindados.length > 0)
+        ? new Set([...reserva.diasReservados, ...reserva.diasBlindados])
+        : null;
+    const weekDays = diasVetadosPorCarrera
+      ? availableDays.filter((d) => !diasVetadosPorCarrera.has(d))
+      : availableDays;
     const days = placeStrengthSessions(
       enduranceDays,
       nGym,
-      availableDays,
+      weekDays,
       maxSessionsPerDay,
     );
     // AUDITORIA: la semana COMPLETA (endurance + la fuerza que se acaba de

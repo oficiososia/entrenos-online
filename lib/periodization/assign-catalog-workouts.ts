@@ -124,9 +124,15 @@ import {
 } from "./generated-session-note";
 import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
 import { ZONE_IF } from "./target-tss";
-import { shiftIso } from "./utils";
+import { formatShortDate, shiftIso } from "./utils";
+import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
+import {
+  esActivacionDeVispera,
+  VISPERA_ACTIVACION_TOPE_MIN,
+} from "./doctrina-dia-de-carrera";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
+import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
@@ -421,6 +427,23 @@ export type AssignResult =
        */
       weekSchedules: Array<{ microcycle_id: string; days: ScheduledDay[] }>;
       /**
+       * J1 · DÍA DE CARRERA RESERVADO (`reserva-dia-de-carrera.ts`). El
+       * RASTRO del caso bueno es el hueco mismo (el evento ya se pinta en la
+       * foto y su día sale sin entreno — no hace falta banner); lo que sí
+       * viaja es lo accionable:
+       *  · `semanasConDiaReservado` — semanas del alcance con algún día de
+       *    evento quitado de los asignables (telemetría del fix).
+       *  · `avisosVisperaIntermedia` — frases hechas: la víspera de un evento
+       *    B/C llevó algo duro/largo. NO se bloquea (un B se corre a menudo
+       *    como entreno) — se cuenta para que el coach decida. Hoy viven en
+       *    el resultado (telemetría); cablearlas a `plan_warnings` es del
+       *    llamador y queda fuera de este cierre.
+       */
+      reservaDeCarrera: {
+        semanasConDiaReservado: number;
+        avisosVisperaIntermedia: string[];
+      };
+      /**
        * BRECHA DE NIVEL, agregada por (disciplina, zona, nivel entregado): las
        * coordenadas del ALCANCE cuya biblioteca no tenía el nivel del atleta y
        * que `resolveCatalogWorkout` sirvió con otro (sus dos últimos tiers no
@@ -521,6 +544,15 @@ export interface AssignDaysOptions {
    * disponible.
    */
   allowedDaysBySession?: ReadonlyArray<readonly number[] | null | undefined>;
+  /**
+   * J1 · VÍSPERA DEL EVENTO OBJETIVO BLINDADA: el desborde tampoco puede
+   * mandar ahí nada que no sea la activación (Z1/Z2 no larga), ni apilar por
+   * encima de una sesión en ese día. Mismo contrato que
+   * `ScheduleConstraints.shieldedDays` — sin él, el scheduler blindaba y el
+   * desborde deshacía el blindaje en silencio, el patrón exacto que
+   * `countPlacementBreaches` existe para no repetir.
+   */
+  shieldedDays?: readonly number[];
 }
 
 /**
@@ -560,11 +592,15 @@ export interface AssignDaysOptions {
  */
 export function assignDays(
   scheduleDays: Array<{ day: number; sessions: Array<{ discipline: string; zone: string }> }>,
-  sessions: Array<{ discipline: string; zone: string }>,
+  sessions: Array<{ discipline: string; zone: string; isLong?: boolean }>,
   availableDays: number[],
   options?: AssignDaysOptions,
 ): number[] {
   const maxPerDay = Math.max(1, options?.maxSessionsPerDay ?? DEFAULT_MAX_SESSIONS_PER_DAY);
+  // J1 · víspera blindada (ver AssignDaysOptions.shieldedDays). Vacío = todo
+  // igual que siempre.
+  const shieldSet = new Set(options?.shieldedDays ?? []);
+  const capForDay = (d: number): number => (shieldSet.has(d) ? 1 : maxPerDay);
   const queue = new Map<string, number[]>();
   const load = new Map<number, number>();
   const hardDays = new Set<number>();
@@ -605,13 +641,26 @@ export function assignDays(
       allowed != null && allowed.length > 0 ? pool.filter((d) => allowed.includes(d)) : pool;
     // Intersección vacía (ningún día de piscina entre los disponibles): mejor
     // el día menos malo de los disponibles que ninguno — se audita después.
-    const candidates = narrowed.length > 0 ? narrowed : pool;
+    let candidates = narrowed.length > 0 ? narrowed : pool;
+    // J1 · víspera blindada: una sesión que NO es la activación (Z3+ o larga)
+    // se queda sin ese día también en el desborde. Solo si literalmente no
+    // queda ningún otro día se permite caer ahí ("una fila necesita fecha",
+    // contrato de arriba) — y entonces el tope de duración de la víspera la
+    // recorta aguas abajo.
+    if (shieldSet.size > 0 && !esActivacionDeVispera(s.zone, s.isLong === true)) {
+      const sinVispera = candidates.filter((d) => !shieldSet.has(d));
+      if (sinVispera.length > 0) candidates = sinVispera;
+      else {
+        const poolSinVispera = pool.filter((d) => !shieldSet.has(d));
+        if (poolSinVispera.length > 0) candidates = poolSinVispera;
+      }
+    }
     const hard = isHardZone(s.zone);
     let best = candidates[0]!;
     let bestKey: [number, number, number, number, number] | null = null;
     for (const d of candidates) {
       const key: [number, number, number, number, number] = [
-        (load.get(d) ?? 0) < maxPerDay ? 0 : 1,
+        (load.get(d) ?? 0) < capForDay(d) ? 0 : 1,
         hard && hardDays.has(d) ? 1 : 0,
         load.get(d) ?? 0,
         -minDistance(d, s.discipline),
@@ -1036,6 +1085,14 @@ function emptyPlacementBreaches(): PlacementBreaches {
   };
 }
 
+/** La semana entera (1=lunes..7=domingo) — pool de emergencia del caso J1
+ *  «todos los días declarados caen en carrera» (ver el bucle de semanas). */
+const ALL_WEEK_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+function emptyReservaDeCarrera(): (AssignResult & { ok: true })["reservaDeCarrera"] {
+  return { semanasConDiaReservado: 0, avisosVisperaIntermedia: [] };
+}
+
 function emptyHardnessLadder(): (AssignResult & { ok: true })["hardnessLadder"] {
   return {
     byHardness: 0,
@@ -1230,9 +1287,12 @@ export async function assignCatalogWorkouts(
   // `levelNFor`/`levelIdFor` más abajo). Defaults: nivel 6, los 7 días.
   let repLevelN = levelOverride ?? 6;
   let availableDays: number[] = [1, 2, 3, 4, 5, 6, 7];
+  // Hoisted fuera del bloque: además del nivel/días, lo necesita la RESERVA
+  // del día de carrera (J1) para leer los eventos del atleta más abajo.
+  let athleteId: string | null = null;
   {
     const { data: perRow } = await supabase.from("periodizations").select("athlete_id").eq("id", periodizationId).single();
-    const athleteId = (perRow as { athlete_id: string } | null)?.athlete_id;
+    athleteId = (perRow as { athlete_id: string } | null)?.athlete_id ?? null;
     if (athleteId) {
       const { data: ath } = await supabase.from("athletes").select("available_days").eq("id", athleteId).single();
       const ad = (ath as { available_days: number[] | null } | null)?.available_days;
@@ -1307,8 +1367,23 @@ export async function assignCatalogWorkouts(
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla). Salida temprana explícita — sin ella, un
     // `.in("microcycle_id", [])` seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder() };
+    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
   }
+
+  // J1 · DÍA DE CARRERA RESERVADO — el punto de cableado es AQUÍ, donde se
+  // decide qué días de cada semana son asignables: el día de un evento del
+  // atleta se QUITA de los `availableDays` de SU semana antes de que el
+  // scheduler o el desborde los vean (nunca es un hueco que filtrar después),
+  // y la víspera del evento OBJETIVO viaja como día BLINDADO
+  // (`shieldedDays`). FAIL-SOFT: si los eventos no se pueden leer, el mapa
+  // llega vacío y todo esto se comporta bit a bit como antes de J1.
+  const reservasDeCarrera = await cargarReservasDeCarrera(
+    supabase,
+    athleteId,
+    periodizationId,
+    micros.map((m) => ({ id: m.id, week_start: m.week_start })),
+  );
+
   // El índice de semana es GLOBAL (sobre TODO el plan, no sobre el alcance): es
   // la semilla determinista de la variación por semana, así que regenerar media
   // periodización debe dar exactamente los mismos entrenos que regenerarla
@@ -1327,9 +1402,15 @@ export async function assignCatalogWorkouts(
   const deloadByMicro = new Map<string, boolean>();
   for (const m of micros) deloadByMicro.set(m.id, isDeloadWeekType(m.microcycle_type));
   try {
+    // El ciclo de recuperación del atleta (cascada plan→atleta, fail-soft):
+    // la MISMA cadencia con la que foto-fill/seed-* tipan y siembran, para que
+    // la escalera baje exactamente en las semanas que el resto del motor
+    // considera de descarga.
+    const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
     const plans = resolveWeekPlansByMicrocycle(
       mesos.map((m) => ({ id: m.id, phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(m.id)) })),
       micros.map((m) => ({ id: m.id, mesocycle_id: m.mesocycle_id, week_start: m.week_start })),
+      { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
     );
     for (const m of micros) {
       if (m.microcycle_type != null) continue; // el persistido SIEMPRE manda
@@ -1488,6 +1569,9 @@ export async function assignCatalogWorkouts(
   /** Ver AssignResult.noLadderCount / .repeatedCount. */
   let noLadderCount = 0;
   let repeatedCount = 0;
+  /** J1 · Ver AssignResult.reservaDeCarrera. */
+  let semanasConDiaReservado = 0;
+  const avisosVisperaIntermedia: string[] = [];
   /**
    * BRECHA DE NIVEL, acumulada por (disciplina|zona|nivel entregado) — nunca por
    * asignación: 27 avisos de nado Z3 serían un muro. Ver el § de plan-warnings.ts.
@@ -1590,6 +1674,31 @@ export async function assignCatalogWorkouts(
       }
     }
 
+    // J1 · DÍA DE CARRERA RESERVADO: los días de evento de ESTA semana se
+    // quitan de los asignables ANTES de que el scheduler los vea (nunca son un
+    // hueco), y la víspera del evento objetivo viaja blindada (`shieldedDays`:
+    // solo la activación corta). Semana sin eventos → `reserva` undefined y
+    // los días son EXACTAMENTE los de siempre.
+    const reserva = reservasDeCarrera.get(microId);
+    const diasReservadosSemana =
+      reserva && reserva.diasReservados.length > 0 ? new Set(reserva.diasReservados) : null;
+    let weekAvailableDays = diasReservadosSemana
+      ? availableDays.filter((d) => !diasReservadosSemana.has(d))
+      : availableDays;
+    if (diasReservadosSemana && weekAvailableDays.length === 0) {
+      // Caso extremo: TODOS los días declarados del atleta caen en carrera
+      // (p.ej. solo entrena el domingo y el domingo compite). El innegociable
+      // es no escribir encima del día del evento, así que la semana se abre a
+      // los días no reservados aunque no estén declarados — mejor un día no
+      // habitual que un entreno encima de la carrera. Se audita por el canal
+      // de siempre (`countPlacementBreaches`/warnings), nunca en silencio.
+      weekAvailableDays = ALL_WEEK_DAYS.filter((d) => !diasReservadosSemana.has(d));
+    }
+    const shieldedDaysSemana = reserva?.diasBlindados ?? [];
+    const blindadosSemanaSet =
+      shieldedDaysSemana.length > 0 ? new Set(shieldedDaysSemana) : null;
+    if (inScopeWeek && diasReservadosSemana) semanasConDiaReservado += 1;
+
     // DÍA de cada sesión con el scheduler REAL (≤1 dura/día, ≥48h entre duras,
     // largas al finde, respeta available_days) — NO `i % 7` (P0 it11: apilaba toda
     // la semana en lunes e ignoraba la disponibilidad).
@@ -1604,11 +1713,13 @@ export async function assignCatalogWorkouts(
       phase,
       microcycleType: micro.microcycle_type,
       levelN: repLevelN,
-      availableDays,
+      availableDays: weekAvailableDays,
       pinnedDays,
       // F1 · LESIÓN/MATERIAL: días de piscina de la ficha — solo afecta a la
       // colocación de las sesiones de natación (ver build-week-schedule.ts).
       poolDays: poolDaysForSwim,
+      // J1: la víspera del evento objetivo, blindada (ver ScheduleConstraints).
+      shieldedDays: shieldedDaysSemana,
     });
     // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
     // es la fuente de "que dias son duros" para la fuerza (fase 2b).
@@ -1675,6 +1786,16 @@ export async function assignCatalogWorkouts(
       isLong: boolean;
       /** PATH B: la sesión generada, para escribirla en `custom_description`. */
       generatedSession?: GeneratedSession;
+      /**
+       * J5 · nivel por ENCIMA del tope hacia arriba (`res.levelExceededUp`):
+       * la nota debe decir la VERDAD («nivel N10 servido a un N3»), no el
+       * genérico «adaptado de Zx para Zx». Solo camino catálogo/adaptado.
+       */
+      levelExceededUp?: boolean;
+      /** Nivel N realmente entregado (del bloque) — para la nota de J5. */
+      deliveredLevelN?: number | null;
+      /** Nivel N pedido (el del atleta en esa disciplina) — para la nota. */
+      requestedLevelN?: number;
     }> = [];
     // Cuántas veces ha salido ya cada familia ESTA semana → desplazamiento de
     // variedad dentro del peldaño de la semana (ver `stepLadderByIndex`).
@@ -1923,6 +2044,11 @@ export async function assignCatalogWorkouts(
         restrictionCapped,
         day: 0,
         isLong: o.isLong,
+        // J5: si el nivel entregado quedó por encima del tope, la nota de
+        // abajo lo cuenta con el nivel REAL del bloque, no con la zona.
+        levelExceededUp: res.levelExceededUp === true,
+        deliveredLevelN: nByLevelId.get(block.levelId) ?? null,
+        requestedLevelN: levelNFor(o.discCode),
       });
       // Marca el workout FINAL (post-escalera: si hubo peldaño, el de la
       // escalera; si no, el que devolvió resolveOrGenerate) como usado para
@@ -1941,6 +2067,10 @@ export async function assignCatalogWorkouts(
     // Semana fuera del alcance: ya ha cumplido su único papel (mover el cursor
     // de la escalera). No se le reparten días ni se le crean filas.
     if (!inScopeWeek) continue;
+    // J1 · sin NINGÚN día asignable (imposible salvo plan de 7 días de
+    // carrera): mejor una semana sin filas —con su aviso del scheduler ya
+    // contado en schedWarningWeeks— que un entreno encima de un evento.
+    if (weekAvailableDays.length === 0) continue;
     // Días del scheduler repartidos SOLO sobre las sesiones RESUELTAS (assignDays: puro/testeable).
     // `allowedDays` por sesión: los días de piscina de la ficha solo acotan la
     // NATACIÓN (mismo criterio que buildWeekSchedule). Sin esto, el desborde
@@ -1952,11 +2082,35 @@ export async function assignCatalogWorkouts(
     );
     const days = assignDays(
       built.days,
-      placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode })),
-      availableDays,
-      { maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY, allowedDaysBySession },
+      placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode, isLong: p.isLong })),
+      // J1: el pool del desborde son los días de la semana SIN los reservados
+      // — el día del evento no existe ni para el desborde.
+      weekAvailableDays,
+      {
+        maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY,
+        allowedDaysBySession,
+        shieldedDays: shieldedDaysSemana,
+      },
     );
     placed.forEach((p, k) => { p.day = days[k]!; });
+
+    // J1 · VÍSPERA DE EVENTO B/C: no se bloquea (un B se corre a menudo como
+    // entreno), pero si aterrizó algo que no es una activación suave, se
+    // cuenta para el coach — mismo espíritu que placementBreaches.details.
+    if (reserva && reserva.visperasIntermedias.length > 0) {
+      for (const v of reserva.visperasIntermedias) {
+        const sesiones = placed.filter(
+          (p) => p.day === v.day && !esActivacionDeVispera(p.zoneCode, p.isLong),
+        );
+        if (sesiones.length === 0) continue;
+        if (avisosVisperaIntermedia.length >= 6) break;
+        avisosVisperaIntermedia.push(
+          `La víspera del evento ${v.priority} «${v.eventName}» (${formatShortDate(v.eventDate)}) lleva ${sesiones
+            .map((s) => `${s.discCode} ${s.zoneCode}${s.isLong ? " (larga)" : ""}`)
+            .join(" + ")} — revísala si quieres que llegue fresco.`,
+        );
+      }
+    }
 
     // AUDITORÍA DEL RESULTADO (no de la intención): qué reglas quedan rotas en
     // los días que de verdad se van a escribir. Sustituye al recuento mudo de
@@ -2010,11 +2164,27 @@ export async function assignCatalogWorkouts(
       // sin cambios). Así el rodaje/salida larga escala con la DISTANCIA del
       // objetivo (raíz del veredicto de realismo it13) sin tocar el contenido
       // compartido del catálogo (workout_blocks es multi-atleta).
-      const plannedDurationS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
+      const longDurationS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
+      // J1 · lo que cae en la VÍSPERA BLINDADA es la activación: su duración
+      // se TOPA por doctrina (`VISPERA_ACTIVACION_TOPE_MIN`, a calibrar por
+      // el coach) — recorta el default del catálogo sin tocar el contenido
+      // compartido, igual que ya hace el override del largo.
+      const plannedDurationS = blindadosSemanaSet?.has(p.day)
+        ? Math.min(longDurationS ?? VISPERA_ACTIVACION_TOPE_MIN * 60, VISPERA_ACTIVACION_TOPE_MIN * 60)
+        : longDurationS;
       // F1 · LESIÓN: el tope de zona tiene su PROPIO marcador — el motivo es
       // la ficha del atleta, no un hueco de catálogo, y el coach necesita
       // distinguir los dos para saber qué acción tomar (ver
       // RESTRICTION_ADAPTED_MARKER más arriba).
+      // J5 · NIVEL POR ENCIMA DEL TOPE: cuando el motivo real del marcado es
+      // el NIVEL (`levelExceededUp` — p.ej. carrera Z5 que solo existe en
+      // N10 para un N8), la nota dice ESO («nivel N10 servido a un N8»), no
+      // el genérico «adaptado de Z5 para Z5» que era mentira. Si ADEMÁS hubo
+      // cambio de zona, se cuentan las dos causas.
+      const nivelNota =
+        p.levelExceededUp && p.deliveredLevelN != null
+          ? `nivel N${p.deliveredLevelN} servido a un N${p.requestedLevelN} (el catálogo no tiene esa coordenada en un nivel más cercano)`
+          : null;
       const customDescription = p.generatedSession
         ? // PATH B: la sesión ENTERA, en la notación del coach, dentro de la
           // asignación. Empieza por `GENERATED_NEW_MARKER` (que a su vez
@@ -2029,7 +2199,11 @@ export async function assignCatalogWorkouts(
         : p.restrictionCapped
           ? `${RESTRICTION_ADAPTED_MARKER} pedía ${p.zoneCode} y se sirvió ${p.deliveredZone} — tope de zona de la ficha del atleta, pendiente de validación del coach`
           : p.generated
-            ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
+            ? nivelNota && p.deliveredZone === p.zoneCode
+              ? `⚙ GENERADO: ${nivelNota} — pendiente de validación del coach`
+              : nivelNota
+                ? `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} y ${nivelNota} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
+                : `⚙ GENERADO: adaptado de ${p.deliveredZone} para ${p.zoneCode} — carga estimada según ${p.deliveredZone}, pendiente de validación del coach`
             : null;
       rows.push({
         microcycle_id: microId,
@@ -2150,6 +2324,7 @@ export async function assignCatalogWorkouts(
     restrictedZoneCappedCount,
     restrictedZoneCapGapCount,
     schedWarningWeeks,
+    reservaDeCarrera: { semanasConDiaReservado, avisosVisperaIntermedia },
     placementBreaches,
     deleted: engineOwned.length,
     preserved: survivors.length,

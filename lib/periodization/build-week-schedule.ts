@@ -58,6 +58,13 @@ export interface BuildWeekInput {
    * ciertos días no pierde días de bici o carrera por ello.
    */
   poolDays?: number[] | null;
+  /**
+   * J1 · VÍSPERA DEL EVENTO OBJETIVO BLINDADA: pasa tal cual a
+   * `scheduleWeek` — ver `ScheduleConstraints.shieldedDays` para el contrato
+   * (solo cabe una activación corta Z1/Z2; nada duro ni largo). El DÍA del
+   * evento no viaja por aquí: el caller lo quita de `availableDays` antes.
+   */
+  shieldedDays?: readonly number[];
 }
 
 export interface BuiltWeek extends ScheduleResult {
@@ -118,6 +125,7 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
   const sched = scheduleWeek(sessions, {
     availableDays: input.availableDays,
     pinnedDays: input.pinnedDays,
+    shieldedDays: input.shieldedDays,
   });
   return { ...sched, sessions };
 }

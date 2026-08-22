@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  DEFAULT_LEVEL_MAX_UP,
   resolveCatalogWorkout,
   resolveOrGenerate,
   resolveOrGenerateAsync,
@@ -31,14 +32,30 @@ describe("resolveCatalogWorkout", () => {
     expect(r?.workoutId).toBe(10);
   });
 
-  it("cae a (disciplina, zona, objetivo) cuando el nivel no existe", () => {
-    // nivel 99 no existe, objetivo 5 sí → workout 10 o 12 (mismo objetivo).
+  it("nivel sin celda → manda el nivel MÁS CERCANO POR DEBAJO, por encima del objetivo (J5)", () => {
+    // Nivel 99 no existe → por debajo hay {8, 6, 3}: gana el 8 aunque su único
+    // bloque (13) NO tenga el objetivo pedido. Antes este caso caía al tier
+    // "(disciplina, zona, objetivo)" y servía el nivel que hubiera — la
+    // doctrina del juez (J5) invierte la prioridad: cercanía de nivel primero.
     const r = resolveCatalogWorkout(INDEX, 1, 100, 99, 5);
-    expect(r?.objectiveId).toBe(5);
+    expect(r?.levelId).toBe(8);
+    expect(r?.workoutId).toBe(13);
+  });
+
+  it("dentro del nivel de fallback sí se prefiere el objetivo pedido", () => {
+    // Nivel 5 no existe → por debajo el más cercano es el 3, cuyo bloque (12)
+    // SÍ tiene el objetivo 5: se sirve ese, no cualquiera.
+    const r = resolveCatalogWorkout(INDEX, 1, 100, 5, 5);
+    expect(r?.workoutId).toBe(12);
   });
 
   it("cae a (disciplina, zona) como último recurso — intensidad correcta garantizada", () => {
     expect(resolveCatalogWorkout(INDEX, 1, 100, 99, 999)?.disciplineId).toBe(1);
+  });
+
+  it("levelId null (caller sin nivel): objetivo y luego todo, como siempre", () => {
+    const r = resolveCatalogWorkout(INDEX, 1, 100, null, 5, 0);
+    expect(r?.objectiveId).toBe(5);
   });
 
   it("devuelve null si NO hay bloque para (disciplina, zona) — no inventa", () => {
@@ -420,6 +437,286 @@ describe("resolveOrGenerate — maxZoneNumber (tope de zona F1)", () => {
     expect(r?.block.zoneCode).toBe("Z2");
     expect(r?.block.workoutId).toBe(10);
     expect(r?.repeated).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// J5 · FALLBACK DE NIVEL — la regla del entrenador (veredicto-juez, hallazgo 5)
+// ---------------------------------------------------------------------------
+//
+// El juez midió 121 asignaciones con el bloque ≥3 niveles por encima del
+// atleta (`6x8' PZ4 subiendo puerto` de N10 a un N3): los antiguos tiers 3-4
+// no filtraban por nivel. La regla nueva: (1) el nivel más cercano POR DEBAJO,
+// da igual la distancia; (2) por encima solo dentro de `maxLevelUp` (+1 por
+// defecto, doctrina a calibrar); (3) más allá, el contenido sale MARCADO
+// `generated` + `levelExceededUp` → nota `⚙ GENERADO:` + cola «Por validar»,
+// jamás como asignación normal en silencio.
+//
+// Las formas de catálogo de estos fixtures son las REALES (BD 2026-08-21):
+// ciclismo Z4/Z5 SOLO tienen celdas N10; natación Z2 tiene un workout por
+// nivel en los 10 niveles.
+
+describe("J5 · resolveOrGenerate — tope de nivel hacia ARRIBA", () => {
+  // La forma real de `ciclismo Z4`: dos bloques, ambos N10, nada más.
+  const SOLO_N10: CatalogBlockRow[] = [
+    { workoutId: 41, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+    { workoutId: 42, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 85 },
+  ];
+
+  it("(a) el caso del juez: atleta N3, celda con solo N10 → sale por el camino ADAPTADO, nunca como normal", () => {
+    const r = resolveOrGenerate(SOLO_N10, 1, 104, "Z4", 3, 7);
+    expect(r).not.toBeNull();
+    expect(r?.block.levelId).toBe(10); // zona/intensidad correcta: se sirve lo que hay…
+    expect(r?.generated).toBe(true); // …pero PROVISIONAL → ⚙ GENERADO + pending → «Por validar»
+    expect(r?.levelExceededUp).toBe(true); // y con el PORQUÉ, para la nota honesta del caller
+  });
+
+  it("(b) atleta N4 con celdas N3 y N7 → elige N3 (por debajo primero), asignación NORMAL", () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 73, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 3, estimatedTss: 50 },
+      { workoutId: 77, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 7, estimatedTss: 70 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 4, 7);
+    expect(r?.block.workoutId).toBe(73);
+    expect(r?.generated).toBe(false);
+    expect(r?.levelExceededUp).toBeUndefined();
+  });
+
+  it("(c) la celda exacta existe → sin cambio alguno (mismo workout, sin marcas)", () => {
+    const IDX: CatalogBlockRow[] = [
+      ...SOLO_N10,
+      { workoutId: 33, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 3, estimatedTss: 45 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 3, 7);
+    expect(r?.block.workoutId).toBe(33);
+    expect(r?.generated).toBe(false);
+    expect(r?.levelExceededUp).toBeUndefined();
+  });
+
+  it("por debajo manda aunque el de ARRIBA esté más cerca: atleta N4 con N1 y N5 → N1", () => {
+    // |4−5|=1 (dentro incluso del tope) pero la regla es POR DEBAJO PRIMERO:
+    // un entreno más suave nunca lesiona; uno más duro sin validar, sí puede.
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 71, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 1, estimatedTss: 30 },
+      { workoutId: 75, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 5, estimatedTss: 60 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 4, 7);
+    expect(r?.block.workoutId).toBe(71);
+    expect(r?.generated).toBe(false);
+  });
+
+  it("entre varios por debajo gana el MÁS CERCANO: atleta N8 con N3 y N5 → N5", () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 83, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 3, estimatedTss: 45 },
+      { workoutId: 85, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 5, estimatedTss: 55 },
+    ];
+    expect(resolveOrGenerate(IDX, 1, 104, "Z4", 8, 7)?.block.workoutId).toBe(85);
+  });
+
+  it("por encima DENTRO del tope (+1) y sin nada por debajo → normal, sin marcar", () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 95, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 5, estimatedTss: 55 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 4, 7);
+    expect(r?.block.workoutId).toBe(95);
+    expect(r?.generated).toBe(false);
+    expect(r?.levelExceededUp).toBeUndefined();
+  });
+
+  it("más allá del tope elige el MENOS malo (el más cercano por encima), marcado: atleta N3 con N7 y N10 → N7", () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 97, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 7, estimatedTss: 70 },
+      { workoutId: 90, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 3, 7);
+    expect(r?.block.levelId).toBe(7);
+    expect(r?.generated).toBe(true);
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("maxLevelUp es DOCTRINA configurable: +7 legaliza el N10 para un N3; +6 lo sigue marcando", () => {
+    const legal = resolveOrGenerate(SOLO_N10, 1, 104, "Z4", 3, 7, 0, undefined, undefined, 7);
+    expect(legal?.generated).toBe(false);
+    expect(legal?.levelExceededUp).toBeUndefined();
+    const marcado = resolveOrGenerate(SOLO_N10, 1, 104, "Z4", 3, 7, 0, undefined, undefined, 6);
+    expect(marcado?.generated).toBe(true);
+    expect(marcado?.levelExceededUp).toBe(true);
+  });
+
+  it("el reintento por exclusión (repeated) CONSERVA la marca: repetir no legaliza un nivel excedido", () => {
+    const UNICO: CatalogBlockRow[] = [SOLO_N10[0]!];
+    const r = resolveOrGenerate(UNICO, 1, 104, "Z4", 3, 7, 0, new Set([41]));
+    expect(r?.block.workoutId).toBe(41);
+    expect(r?.repeated).toBe(true);
+    expect(r?.generated).toBe(true);
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("(d) barrido niveles 1-10 × celdas escasas: JAMÁS un salto hacia arriba mayor que el tope sin marcar", () => {
+    // Formas escasas reales o plausibles: solo el extremo alto, solo el bajo,
+    // dos islas, una celda intermedia… — el catálogo real es así de irregular.
+    const shapes: number[][] = [[10], [1], [3, 7], [5], [2, 9], [1, 10], [4, 5, 6], [8], [6, 7]];
+    for (const levels of shapes) {
+      const idx: CatalogBlockRow[] = levels.map((lvl, i) => ({
+        workoutId: 500 + lvl * 10 + i,
+        disciplineId: 1,
+        zoneId: 104,
+        zoneCode: "Z4",
+        objectiveId: 7,
+        levelId: lvl,
+        estimatedTss: 50,
+      }));
+      for (let athlete = 1; athlete <= 10; athlete++) {
+        for (const seed of [0, 1, 5]) {
+          const r = resolveOrGenerate(idx, 1, 104, "Z4", athlete, 7, seed);
+          expect(r).not.toBeNull();
+          const served = r!.block.levelId;
+          if (r!.levelExceededUp) {
+            // Marcado ⇒ SIEMPRE provisional (cola «Por validar») y de verdad excedido.
+            expect(r!.generated).toBe(true);
+            expect(served - athlete).toBeGreaterThan(DEFAULT_LEVEL_MAX_UP);
+          } else {
+            // Sin marcar ⇒ el salto hacia arriba respeta el tope.
+            expect(served - athlete).toBeLessThanOrEqual(DEFAULT_LEVEL_MAX_UP);
+          }
+          // Y si existe ALGO al nivel del atleta o por debajo, lo servido
+          // nunca queda por encima de él (la preferencia por debajo).
+          if (levels.some((l) => l <= athlete)) {
+            expect(served).toBeLessThanOrEqual(athlete);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("J5 · el 'ascensor' entre semanas — el fallback ya no salta de escalera", () => {
+  // La forma REAL de natación Z2 (BD 2026-08-21): un workout por nivel, 10
+  // niveles. El `natacion Z2 N10 a un N4` del juez salía de aquí: el SEGUNDO
+  // nado Z2 de la semana excluye el workout del nivel exacto (P0
+  // anti-duplicado) y el tier sin nivel rotaba por los OTROS 9 NIVELES con la
+  // semilla de la semana — cada semana una escalera distinta (nivel, familia y
+  // peldaño a saltos). El fallback nuevo cae SIEMPRE al vecino por debajo:
+  // nivel estable ⇒ misma familia ⇒ el peldaño progresa dentro de UNA escalera.
+  //
+  // NOTA de alcance (medido en BD para el informe J5): el ascensor 1→8→10 de
+  // carrera Z4 del sprint (`10x500Z4`→`2000+1500+1000+5000Z4`→`5000Z4`) vive
+  // ENTERO en la familia 7992c865 a nivel N3 — mismo nivel, misma escalera —
+  // así que AQUEL salto es de la selección de peldaño por dureza, no de este
+  // fallback. Lo que este fix suaviza es el salto de ESCALERA (nivel/familia)
+  // que este test mide.
+  const SWIM_Z2: CatalogBlockRow[] = Array.from({ length: 10 }, (_, i) => ({
+    workoutId: 901 + i,
+    disciplineId: 1,
+    zoneId: 100,
+    zoneCode: "Z2",
+    objectiveId: 5,
+    levelId: i + 1,
+    estimatedTss: 40,
+    familyId: `fam-z2-n${i + 1}`,
+    variationIndex: 1,
+  }));
+
+  it("celda N4 agotada por la exclusión semanal → semanas con semillas distintas sirven SIEMPRE el N3", () => {
+    const excluded = new Set([SWIM_Z2[3]!.workoutId]); // el N4, ya usado esta semana
+    const servedLevels = [0, 1, 2, 3, 4, 5].map(
+      (weekSeed) => resolveOrGenerate(SWIM_Z2, 1, 100, "Z2", 4, 5, weekSeed, excluded)?.block.levelId,
+    );
+    // Estable (una sola escalera) y NUNCA por encima del atleta: antes la
+    // rotación sin nivel repartía estas 6 semanas entre niveles 1-10.
+    expect(new Set(servedLevels)).toEqual(new Set([3]));
+  });
+
+  it("…y ese fallback por debajo sigue siendo asignación NORMAL (la brecha la agrega el caller como brecha_nivel)", () => {
+    const r = resolveOrGenerate(SWIM_Z2, 1, 100, "Z2", 4, 5, 0, new Set([SWIM_Z2[3]!.workoutId]));
+    expect(r?.generated).toBe(false);
+    expect(r?.levelExceededUp).toBeUndefined();
+    expect(r?.repeated).toBeFalsy();
+  });
+});
+
+describe("J5 · interacción con la degradación de ZONA y con el PATH B", () => {
+  it("la zona correcta con nivel excedido GANA a la zona vecina: el eje de intensidad sigue mandando", () => {
+    // Z4 pedida: existe (solo N10). Z3 vecina: existe al nivel del atleta.
+    // Doctrina: servir la INTENSIDAD pedida marcada antes que cambiar de zona
+    // (un Z3 haciendo de Z4 no es umbral — el porqué del PATH B).
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 41, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+      { workoutId: 31, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 7, levelId: 3, estimatedTss: 50 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 104, "Z4", 3, 7);
+    expect(r?.block.zoneCode).toBe("Z4");
+    expect(r?.generated).toBe(true);
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("una degradación de zona cuyo único nivel excede el tope arrastra el flag (la nota podrá decirlo)", () => {
+    // Z4 pedida SIN catálogo; la vecina Z3 solo tiene N10 → adaptado de zona
+    // (generated, como siempre) Y ADEMÁS levelExceededUp.
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 39, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 7, levelId: 10, estimatedTss: 60 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 999, "Z4", 3, 7);
+    expect(r?.generated).toBe(true);
+    expect(r?.block.zoneCode).toBe("Z3");
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("una degradación de zona AL nivel del atleta no lleva flag de nivel", () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 33, disciplineId: 1, zoneId: 103, zoneCode: "Z3", objectiveId: 7, levelId: 3, estimatedTss: 50 },
+    ];
+    const r = resolveOrGenerate(IDX, 1, 999, "Z4", 3, 7);
+    expect(r?.generated).toBe(true);
+    expect(r?.levelExceededUp).toBeUndefined();
+  });
+
+  it("async: el nivel excedido sale como source 'adapted' con el flag — nunca como 'catalog'", async () => {
+    const SOLO_N10: CatalogBlockRow[] = [
+      { workoutId: 41, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+    ];
+    const r = await resolveOrGenerateAsync(SOLO_N10, 1, 104, "Z4", 3, 7);
+    expect(r?.source).toBe("adapted");
+    expect(r?.generated).toBe(true);
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("async + hook: un hueco de NIVEL no dispara la generación on-demand (la coordenada SÍ tiene catálogo)", async () => {
+    const SOLO_N10: CatalogBlockRow[] = [
+      { workoutId: 41, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+    ];
+    let llamado = false;
+    const r = await resolveOrGenerateAsync(SOLO_N10, 1, 104, "Z4", 3, 7, 0, {
+      generateOnMiss: async () => {
+        llamado = true;
+        return null;
+      },
+    });
+    expect(llamado).toBe(false); // el disparador sigue siendo el hueco de COORDENADA
+    expect(r?.source).toBe("adapted");
+    expect(r?.levelExceededUp).toBe(true);
+  });
+
+  it("async: la celda exacta sigue saliendo como 'catalog' limpio (sin flag)", async () => {
+    const IDX: CatalogBlockRow[] = [
+      { workoutId: 33, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 3, estimatedTss: 45 },
+    ];
+    const r = await resolveOrGenerateAsync(IDX, 1, 104, "Z4", 3, 7);
+    expect(r?.source).toBe("catalog");
+    expect(r?.generated).toBe(false);
+    expect(r?.levelExceededUp).toBeUndefined();
+  });
+
+  it("determinista: mismo input → mismo resultado y misma marca", () => {
+    const SOLO_N10: CatalogBlockRow[] = [
+      { workoutId: 41, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 80 },
+      { workoutId: 42, disciplineId: 1, zoneId: 104, zoneCode: "Z4", objectiveId: 7, levelId: 10, estimatedTss: 85 },
+    ];
+    const a = resolveOrGenerate(SOLO_N10, 1, 104, "Z4", 3, 7, 4);
+    const b = resolveOrGenerate(SOLO_N10, 1, 104, "Z4", 3, 7, 4);
+    expect(a).not.toBeNull();
+    expect(a?.block.workoutId).toBe(b?.block.workoutId);
+    expect(a?.levelExceededUp).toBe(b?.levelExceededUp);
   });
 });
 
