@@ -99,6 +99,7 @@ import {
   continuousCapFor,
   hasClimbContext,
 } from "@/lib/ai/rung-generator";
+import { anclasDeCelda } from "@/lib/library/anclas-de-celda";
 import { readComposition, type UnidadDePieza } from "@/lib/workouts/composition";
 import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
 import { measureHardness } from "@/lib/workouts/hardness";
@@ -716,6 +717,64 @@ export function anclasDeContinuidad(
     id: p.id,
     continuidad: p.continuidad,
   }));
+}
+
+/**
+ * SU TABLA pieza → salida PARA ESTA CELDA, en segundos. Vacía cuando él no
+ * escribe ninguna salida aquí (bici, carrera, y la natación que él escribe con
+ * `r=` en metros).
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * POR QUÉ LA SALIDA NO SE DEDUCE DEL DESCANSO DE LA FILA
+ * ══════════════════════════════════════════════════════════════════════════
+ * Su queja del 2026-08-22, mirando natación·Z6·mantenimiento·N10: *«lo que
+ * todavía falta es que entienda también los descansos de nado para series de
+ * Z6»*. Medido casilla por casilla en la columna donde viven sus peldaños
+ * (`scripts/eval/_descanso-z6-cuadro.ts`): de las **13 salidas comparables, 8
+ * (62%) no eran las suyas**.
+ *
+ * La causa es aritmética y no hace falta ningún modelo para verla.
+ * `descansoRelativo` es **UNO por fila** —es lo que convierte a la fila en una
+ * fila— y él **no usa el mismo ratio para todas las piezas**. Sus tres salidas
+ * de esa celda, con el ritmo de Z6 para N10 (56,1 s/100 m):
+ *
+ *     100 m → C/1’45   ratio de descanso implícito 0,872
+ *      50 m → C/1’      ratio 1,139
+ *      25 m → C/30"     ratio 1,139
+ *
+ * El 25 y el 50 comparten ratio; el 100 lo baja. Así que un solo ratio aplicado
+ * a las dos partes de una compuesta **falla necesariamente en una**: la fila de
+ * ratio 1,050 escribía `C/≈1’55"` para el 100 (él pone `C/1’45`) y `C/≈55"` para
+ * el 50 (él pone `C/1’`). Las dos filas que SÍ acertaban eran justo las que
+ * llevaban un ratio suyo puro: la de 0,872 (todo 100) y las de 1,139 (50 y 25).
+ *
+ * Y no hay nada que adivinar: **dentro de una celda la misma pieza lleva la
+ * misma salida el 81,3% de las veces**, con una cuota media del 96,1% (medido
+ * sobre 128 grupos celda×pieza, `scripts/eval/_calidad-salida-por-pieza.ts`);
+ * en las tres piezas de esta celda es el 100%. Es una tabla, no un juicio.
+ *
+ * ── LA MISMA TABLA QUE YA USA EL OTRO CAMINO ──────────────────────────────
+ * `anclasDeCelda` la construía desde el 2026-08-21 y la leía **solo el camino
+ * que ESCRIBE** (`cell-matrix-write-actions.ts` → el generador de columnas).
+ * El camino que él MIRA no la veía: la misma rejilla proponía una salida al
+ * generar y pintaba otra al leer. Aquí se cierra esa divergencia —una sola
+ * tabla, los dos caminos— en vez de escribir una segunda lectura en paralelo.
+ *
+ * ── LO QUE NO HACE ────────────────────────────────────────────────────────
+ * No interpola. Una pieza que él no escribe en esta celda (el `12x75` de Z6) no
+ * hereda la salida de nadie: se deduce del ritmo y se pinta con su `≈`, que es
+ * exactamente lo que esa marca significa.
+ */
+function salidasSuyasDeLaCelda(
+  peldanos: readonly PeldanoDeCelda[],
+  disciplina: DisciplineCode,
+  zona: string,
+  ritmo: number | null,
+): ReadonlyMap<number, number> | null {
+  if (ritmo === null || !(ritmo > 0)) return null;
+  const anclas = anclasDeCelda(peldanos, disciplina, zona, ritmo);
+  if (anclas.salidaPorPieza.length === 0) return null;
+  return new Map(anclas.salidaPorPieza.map((s) => [s.pieza, s.salida]));
 }
 
 /** Cuantas piezas de trabajo produce esta lista, con los `repeat` expandidos. */
@@ -1485,6 +1544,10 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     // —una sola vara para toda la celda—, y fuera del agua es `null`, así que
     // bici y carrera siguen escribiendo el descanso en segundos como siempre.
     ritmoSegundosPor100: ritmo,
+    // Y SU TABLA pieza → salida, que manda sobre la deducción donde la hay. Ver
+    // `salidasSuyasDeLaCelda`: el ratio de la fila es uno solo y él no usa el
+    // mismo para todas las piezas.
+    salidasSuyas: salidasSuyasDeLaCelda(entrada.peldanos, disciplina, zona, ritmo),
   });
 
   // DÓNDE está la dosis de la semilla. Ya no es «la primera columna»: el eje de

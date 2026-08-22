@@ -1520,14 +1520,17 @@ describe("salidasDeCasilla — el ciclo, una por parte", () => {
     // 50 m nadados a 56,1 s/100 son 28,1 s; con un descanso relativo de 1,05 el
     // ciclo son 57,5 s, que en su rejilla de 5" es 1’. Es lo que él escribe.
     const salidas = salidasDeCasilla({ piece: 50 }, fila(1.05), RITMO);
-    expect(salidas).toEqual([60]);
+    expect(salidas).toEqual([{ segundos: 60, suya: false }]);
   });
 
   it("una compuesta trae DOS salidas, una por pieza, y no una media", () => {
     // `6x50 + 12x25` tiene una pieza efectiva de 41,7 m, y él no nada 41,7 m:
     // nada 50 a `C/1’` y 25 a `C/30"`. Son dos ciclos y se dicen los dos.
     const salidas = salidasDeCasilla({ piece: 50, segunda: { reps: 12, piece: 25 } }, fila(1.05), RITMO);
-    expect(salidas).toEqual([60, 30]);
+    expect(salidas).toEqual([
+      { segundos: 60, suya: false },
+      { segundos: 30, suya: false },
+    ]);
   });
 
   it("sin ritmo no se inventa ninguna", () => {
@@ -1547,7 +1550,129 @@ describe("salidasDeCasilla — el ciclo, una por parte", () => {
     expect(GRANO_DE_SALIDA_S).toBe(5);
     // 28,6 s redondea a 30" y no a 29": el número correcto en la notación que no
     // es la suya sigue sin ser lo que él escribe.
-    expect(salidasDeCasilla({ piece: 25 }, fila(1.05), RITMO)).toEqual([30]);
+    expect(salidasDeCasilla({ piece: 25 }, fila(1.05), RITMO)).toEqual([
+      { segundos: 30, suya: false },
+    ]);
+  });
+
+  /* ======================================================================== */
+  /* SU TABLA pieza -> salida manda sobre la deduccion (2026-08-22)           */
+  /* ======================================================================== */
+
+  describe("su tabla pieza → salida manda sobre la deducción", () => {
+    /**
+     * Su tabla de natación·Z6·mantenimiento·N10, leída de sus diez peldaños:
+     * 100 → `C/1’45`, 50 → `C/1’`, 25 → `C/30"`. Las tres con cuota del 100%.
+     */
+    const SUYAS = new Map<number, number>([
+      [100, 105],
+      [50, 60],
+      [25, 30],
+    ]);
+
+    it("un solo ratio de fila NO puede acertar en las dos piezas de una compuesta", () => {
+      // Ése es el defecto entero, en una línea. Sus salidas implican ratios
+      // distintos por pieza —100 → 0,872 y 50 → 1,139— y la fila lleva UNO,
+      // así que en una compuesta de 100 y 50 no puede acertar en las dos.
+      const cell = { piece: 100, segunda: { reps: 6, piece: 50 } };
+
+      // Con el 0,961 de su celda (la fila que la rejilla da a `6x100 + 6x50`),
+      // deducir falla en LAS DOS: `C/1’50"` para el 100 (él pone `C/1’45`) y
+      // `C/55"` para el 50 (él pone `C/1’`).
+      expect(salidasDeCasilla(cell, fila(0.961), RITMO)).toEqual([
+        { segundos: 110, suya: false },
+        { segundos: 55, suya: false },
+      ]);
+      // Y con el 1,050 falla en el 100 —`C/1’55"` contra su `C/1’45`— mientras
+      // el 50 acierta de rebote al caer el redondeo de su lado. Que una de las
+      // dos salga bien por el grano de 5" no arregla la otra.
+      expect(salidasDeCasilla(cell, fila(1.05), RITMO)).toEqual([
+        { segundos: 115, suya: false },
+        { segundos: 60, suya: false },
+      ]);
+
+      // Con su tabla, las dos son las suyas y se declaran suyas — y da igual
+      // qué ratio lleve la fila, que es justo lo que se quería.
+      for (const r of [0.961, 1.05]) {
+        expect(salidasDeCasilla(cell, fila(r), RITMO, { salidasSuyas: SUYAS })).toEqual([
+          { segundos: 105, suya: true },
+          { segundos: 60, suya: true },
+        ]);
+      }
+    });
+
+    it("la pieza tiene que coincidir EXACTAMENTE: no se interpola", () => {
+      // El `12x75Z6` que la rejilla propone en una celda donde él escribe 25, 50
+      // y 100 no hereda la salida de nadie. Interpolar entre sus piezas sería
+      // inventarle una salida y pintarla con la autoridad de un dato suyo.
+      expect(salidasDeCasilla({ piece: 75 }, fila(1.05), RITMO, { salidasSuyas: SUYAS })).toEqual([
+        { segundos: 85, suya: false },
+      ]);
+    });
+
+    it("una parte suya y otra deducida conviven, cada una con su marca", () => {
+      const cell = { piece: 100, segunda: { reps: 4, piece: 75 } };
+      const salidas = salidasDeCasilla(cell, fila(1.05), RITMO, { salidasSuyas: SUYAS })!;
+      expect(salidas.map((x) => x.suya)).toEqual([true, false]);
+      expect(
+        notacionDeDescanso(
+          { salidas: salidas.map((x) => x.segundos), salidasSuyas: salidas.map((x) => x.suya) },
+          { descansoCompleto: true, descansoDerivado: true },
+          "m",
+        ),
+      ).toBe(`C/1'45" + C/≈1'25"`);
+    });
+
+    it("una tabla vacía o ausente deja la deducción como estaba", () => {
+      expect(salidasDeCasilla({ piece: 50 }, fila(1.05), RITMO, {})).toEqual([
+        { segundos: 60, suya: false },
+      ]);
+      expect(salidasDeCasilla({ piece: 50 }, fila(1.05), RITMO, { salidasSuyas: null })).toEqual([
+        { segundos: 60, suya: false },
+      ]);
+      expect(
+        salidasDeCasilla({ piece: 50 }, fila(1.05), RITMO, { salidasSuyas: new Map() }),
+      ).toEqual([{ segundos: 60, suya: false }]);
+    });
+
+    it("las tres condiciones siguen mandando: su tabla no las salta", () => {
+      // Tener la tabla NO convierte en salida un descanso que él no escribió
+      // como ciclo. La notación la elige él al escribir, no la celda.
+      const opts = { salidasSuyas: SUYAS };
+      expect(
+        salidasDeCasilla({ piece: 50 }, fila(1.05, { descansoComo: "trabajo" }), RITMO, opts),
+      ).toBeNull();
+      expect(
+        salidasDeCasilla({ piece: 50 }, fila(1.05, { descansoCompleto: false }), RITMO, opts),
+      ).toBeNull();
+      expect(salidasDeCasilla({ piece: 50 }, fila(1.05), null, opts)).toBeNull();
+    });
+  });
+});
+
+describe("notacionDeDescanso — `C/` es suyo, `C/≈` es deducido", () => {
+  const marcas = { descansoCompleto: true, descansoDerivado: true } as const;
+
+  it("sin `≈` cuando el número lo escribe él", () => {
+    expect(notacionDeDescanso({ salidas: [105], salidasSuyas: [true] }, marcas, "m")).toBe(
+      `C/1'45"`,
+    );
+  });
+
+  it("con `≈` cuando se dedujo del ritmo del nivel", () => {
+    expect(notacionDeDescanso({ salidas: [105] }, marcas, "m")).toBe(`C/≈1'45"`);
+  });
+
+  it("dos partes se funden solo si dicen lo MISMO y con la MISMA autoridad", () => {
+    // Mismo número y misma autoridad: una sola.
+    expect(
+      notacionDeDescanso({ salidas: [60, 60], salidasSuyas: [true, true] }, marcas, "m"),
+    ).toBe(`C/1'`);
+    // Mismo número, DISTINTA autoridad: dos, porque son dos afirmaciones
+    // distintas sobre el mismo segundo y la pantalla existe para separarlas.
+    expect(
+      notacionDeDescanso({ salidas: [60, 60], salidasSuyas: [true, false] }, marcas, "m"),
+    ).toBe(`C/1' + C/≈1'`);
   });
 });
 

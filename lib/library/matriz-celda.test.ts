@@ -2339,7 +2339,7 @@ describe("el descanso de la fila, con su celda del caso", () => {
     }
   });
 
-  it("la casilla de ese peldaño escribe SU salida: `18x50Z6 C/≈1'`", () => {
+  it("la casilla de ese peldaño escribe SU salida, y sin `≈`: `18x50Z6 C/1'`", () => {
     const m = construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z6",
@@ -2358,9 +2358,17 @@ describe("el descanso de la fila, con su celda del caso", () => {
     }
     // Su `3x(6x50Z6 C/1’)R=200Z1` son 18x50 a ciclo de 1’. La rejilla lo escribe
     // igual — antes decía `24x25Z6 r≈45 m`.
-    expect(textos).toContain(`18x50Z6 C/≈1'`);
+    //
+    // Y desde el 2026-08-22 SIN el `≈`: el 1’ ya no se deduce del ritmo del
+    // nivel, se lee de SU tabla pieza → salida de esta celda (50 → `C/1’`, con
+    // cuota del 100% sobre nueve apariciones). Ver `salidasSuyasDeLaCelda`.
+    expect(textos).toContain(`18x50Z6 C/1'`);
     // Y su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, con SUS DOS salidas.
-    expect(textos).toContain(`12x50Z6 + 12x25Z6 C/≈1' + C/≈30"`);
+    expect(textos).toContain(`12x50Z6 + 12x25Z6 C/1' + C/30"`);
+    // La marca importa y por eso se comprueba en negativo: nada de esta celda
+    // se pinta como deducido, porque nada de esta celda lo es — salvo las
+    // piezas que él no escribe aquí (el 75), que SÍ llevan su `≈`.
+    expect(textos.filter((t) => t.includes("C/≈")).every((t) => t.includes("75Z6"))).toBe(true);
     // Ni una casilla de esta celda escribe el descanso en metros.
     for (const t of textos) expect(t).not.toMatch(/r[=≈≥]\d+ m/);
   });

@@ -260,6 +260,31 @@ export interface MatrixCell {
    */
   salidas?: readonly number[];
   /**
+   * DE DÓNDE SALE CADA SALIDA: `true` = la escribe ÉL en esta celda para esa
+   * pieza; `false` = se ha deducido del ritmo del NIVEL y del descanso de la
+   * fila. Una por parte, en el mismo orden que `salidas`.
+   *
+   * Ausente = todas deducidas, que es lo que hacía la rejilla hasta el
+   * 2026-08-22. Va aparte de `salidas` y no dentro porque el número es el mismo
+   * objeto para todos los consumidores; lo que cambia es con qué autoridad se
+   * escribe, y eso se ve en pantalla (`C/1'45` contra `C/≈1'55"`).
+   *
+   * ── POR QUÉ HACE FALTA (su queja del 2026-08-22, mirando la celda) ────────
+   * «que entienda también los descansos de nado para series de Z6». Medido en
+   * natación·Z6·mantenimiento·N10: de las 13 salidas comparables de su columna,
+   * **8 (62%) no eran las suyas** — la rejilla escribía `C/≈1'55"` para el 100
+   * donde él escribe `C/1'45`, y `C/≈55"` para el 50 donde él escribe `C/1'`.
+   *
+   * La causa es aritmética y exacta: `descansoRelativo` es UNO por fila, y él
+   * NO usa el mismo ratio para todas las piezas. En esa celda sus tres salidas
+   * implican 0,872 para el 100 y 1,139 para el 50 y el 25 — un solo ratio no
+   * puede acertar en las dos piezas de una compuesta. Y no hay que adivinarlo:
+   * dentro de una celda la misma pieza lleva la misma salida el 81,3% de las
+   * veces, con una cuota media del 96,1% (y el 100% en las tres piezas de esta
+   * celda). Es una tabla, no un juicio.
+   */
+  salidasSuyas?: readonly boolean[];
+  /**
    * EL DESCANSO POR REPETICIÓN EN SEGUNDOS, para las filas que él escribe en
    * TIEMPO sin que sea un ciclo (`8x200Z4 r=15"`, con el trabajo en metros).
    *
@@ -623,6 +648,18 @@ export const GRANO_DE_SALIDA_S = 5;
  *      recuperación sin contar, lo que hay es un SUELO: se sigue diciendo `r≥`
  *      en la unidad del trabajo y no un ciclo con pinta de exacto.
  *
+ * ── SU TABLA MANDA SOBRE LA DEDUCCIÓN (2026-08-22) ────────────────────────
+ * Cuando `salidasSuyas` trae la salida que ÉL escribe para esa pieza EN ESTA
+ * CELDA, se escribe la suya y se marca como suya. No es una preferencia de
+ * estilo: el ratio de la fila es uno solo y él no usa el mismo para todas las
+ * piezas —en natación·Z6·N10 sus salidas implican 0,872 para el 100 y 1,139
+ * para el 50 y el 25—, así que deducir las dos partes de una compuesta con un
+ * único ratio falla necesariamente en una de ellas. Ver `MatrixCell.salidasSuyas`.
+ *
+ * La pieza tiene que coincidir EXACTAMENTE. Un `12x75` en una celda donde él
+ * escribe 25, 50 y 100 no hereda la salida de nadie: se deduce y se dice que se
+ * ha deducido. Interpolar entre sus piezas sería inventarle una salida.
+ *
  * Puro: ni base de datos, ni reloj, ni disciplina. La disciplina la impone
  * quien pasa el ritmo (solo natación lo tiene, ver `medirPeldanos`).
  */
@@ -631,16 +668,29 @@ export function salidasDeCasilla(
   rasgos: Pick<RasgosDeFila, "descansoRelativo" | "descansoCompleto" | "descansoComo">,
   /** Ritmo medio de la zona para el nivel, en segundos por 100 m. */
   ritmoSegundosPor100: number | null | undefined,
-  grano: number = GRANO_DE_SALIDA_S,
-): number[] | null {
+  opts?: {
+    /** Grano con el que él escribe una salida. Ver `GRANO_DE_SALIDA_S`. */
+    grano?: number;
+    /**
+     * SU TABLA pieza → salida (segundos) para ESTA celda, leída de sus propios
+     * peldaños. Ausente = no hay tabla y todo se deduce, como hasta el
+     * 2026-08-22.
+     */
+    salidasSuyas?: ReadonlyMap<number, number> | null;
+  },
+): Array<{ segundos: number; suya: boolean }> | null {
   if (!(typeof ritmoSegundosPor100 === "number" && ritmoSegundosPor100 > 0)) return null;
   if (rasgos.descansoComo !== "salida" || !rasgos.descansoCompleto) return null;
   if (!(rasgos.descansoRelativo > 0)) return null;
+  const grano = opts?.grano ?? GRANO_DE_SALIDA_S;
+  const suyas = opts?.salidasSuyas ?? null;
 
-  const ciclo = (pieza: number): number => {
+  const ciclo = (pieza: number): { segundos: number; suya: boolean } => {
+    const suya = suyas?.get(pieza);
+    if (typeof suya === "number" && suya > 0) return { segundos: Math.round(suya), suya: true };
     const segundos = (pieza * (1 + rasgos.descansoRelativo) * ritmoSegundosPor100) / 100;
     const redondeado = grano > 0 ? Math.round(segundos / grano) * grano : Math.round(segundos);
-    return Math.max(grano > 0 ? grano : 1, redondeado);
+    return { segundos: Math.max(grano > 0 ? grano : 1, redondeado), suya: false };
   };
 
   const piezas = [cell.piece, ...(cell.segunda ? [cell.segunda.piece] : [])].filter((p) => p > 0);
@@ -661,9 +711,11 @@ export function salidasDeCasilla(
  *
  * ── CUATRO MARCAS, CUATRO COSAS DISTINTAS, NINGUNA AMBIGUA ─────────────────
  *   · `C/30"`  la salida, en TIEMPO y dentro de la serie: su gramática de
- *              natación. El `≈` que la acompaña dice que la cuenta se cerró con
- *              el ritmo del NIVEL —una convención del catálogo— y no con un
- *              número que él escribiera: `C/≈30"`.
+ *              natación. **Sin `≈` cuando el número es SUYO** —la salida que
+ *              él escribe para esa pieza en esta celda, ver
+ *              `MatrixCell.salidasSuyas`— y con `≈` cuando se dedujo del ritmo
+ *              del NIVEL, que es una convención del catálogo y no un número que
+ *              él escribiera: `C/≈30"`.
  *   · `r=`     lo escribió él, en la unidad del trabajo. Es el dato.
  *   · `r≈`     la cuenta está entera, pero se dedujo del ritmo del NIVEL.
  *   · `r≥`     falta parte de la cuenta: lo que se ve es un mínimo.
@@ -677,7 +729,7 @@ export function salidasDeCasilla(
  * `recuperacionEntreBloques` en `lib/library/matriz-celda.ts`.
  */
 export function notacionDeDescanso(
-  cell: Pick<MatrixCell, "descanso" | "salidas" | "descansoSegundos">,
+  cell: Pick<MatrixCell, "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos">,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
 ): string | null {
@@ -686,9 +738,15 @@ export function notacionDeDescanso(
   // repetir `C/≈30" + C/≈30"` sería decir dos veces el mismo número.
   const salidas = cell.salidas ?? [];
   if (salidas.length > 0) {
-    const distintas = [...new Set(salidas)];
-    const lista = distintas.length === 1 ? [distintas[0]!] : salidas;
-    return lista.map((s) => `C/≈${notacionDeDosis(s, "s")}`).join(" + ");
+    const suyas = cell.salidasSuyas ?? [];
+    // Dos partes se funden en una sola SOLO si dicen exactamente lo mismo: el
+    // mismo número Y la misma autoridad. `C/1’` (suya) y `C/≈1’` (deducida) son
+    // dos afirmaciones distintas sobre el mismo segundo, y fundirlas borraría
+    // justo la que la pantalla existe para enseñar.
+    const partes = salidas.map((s, i) => ({ s, suya: suyas[i] === true }));
+    const claves = [...new Set(partes.map((p) => `${p.s}:${p.suya}`))];
+    const lista = claves.length === 1 ? [partes[0]!] : partes;
+    return lista.map((p) => `C/${p.suya ? "" : "≈"}${notacionDeDosis(p.s, "s")}`).join(" + ");
   }
   const marca = !rasgos.descansoCompleto ? "r≥" : rasgos.descansoDerivado ? "r≈" : "r=";
   // La recuperación que él escribió en TIEMPO vuelve en tiempo, aunque el
@@ -720,7 +778,10 @@ export function notacionDeDescanso(
  * igual» signifique literalmente eso y no una aproximación paralela.
  */
 export function firmaVisibleDeCasilla(
-  cell: Pick<MatrixCell, "reps" | "piece" | "segunda" | "descanso" | "salidas" | "descansoSegundos">,
+  cell: Pick<
+    MatrixCell,
+    "reps" | "piece" | "segunda" | "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos"
+  >,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   zona: string,
   unidad: "m" | "s",
@@ -817,6 +878,16 @@ export interface BuildMatrixParams {
    * carrera·Z4·activar (diez `10x2'Z4` de `r=2'` a `r=30"`).
    */
   filas?: readonly RasgosDeFila[];
+  /**
+   * SU TABLA pieza → salida (en segundos) para esta celda, leída de sus propios
+   * peldaños. Ausente = la salida de cada casilla se deduce del ritmo del nivel
+   * y del descanso de la fila, como hasta el 2026-08-22.
+   *
+   * Entra como un `Map` pelado y no como las anclas enteras a propósito: este
+   * módulo es puro y no conoce `lib/library/`. Quien la construye es
+   * `lib/library/matriz-celda.ts`, que sí sabe leer sus peldaños.
+   */
+  salidasSuyas?: ReadonlyMap<number, number> | null;
   /**
    * RELLENAR LOS HUECOS CON SERIES DE DOS TAMAÑOS (`5x50 + 2x25`). Ver
    * `MatrixCell.segunda` y `mejorCompuesta`.
@@ -1462,8 +1533,15 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     const extra: Partial<MatrixCell> = {};
     const descanso = Math.round(fila.descansoRelativo * piezaEfectiva(cell));
     if (descanso > 0) extra.descanso = descanso;
-    const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100);
-    if (salidas) extra.salidas = salidas;
+    const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100, {
+      salidasSuyas: params.salidasSuyas,
+    });
+    if (salidas) {
+      extra.salidas = salidas.map((s) => s.segundos);
+      // Solo se declara cuando hay alguna suya: un array de `false` a secas
+      // sería ruido en todas las casillas que ya se deducían.
+      if (salidas.some((s) => s.suya)) extra.salidasSuyas = salidas.map((s) => s.suya);
+    }
     // Y el otro caso: la recuperación que él escribió en tiempo dentro de un
     // entreno en metros. Se devuelve a segundos con el MISMO ritmo con el que
     // se contó — es deshacer la conversión, no una segunda medida.
