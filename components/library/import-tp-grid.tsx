@@ -31,6 +31,7 @@ import type { CellConfidence, GridCell, GridProposal } from "@/lib/workouts/grid
 import { MEASURED_ACCURACY } from "@/lib/workouts/grid-autofill";
 import type { ImportedWorkout, TPImportResult } from "@/lib/workouts/import-trainingpeaks";
 import { ETIQUETA_ROL } from "@/lib/workouts/segmentar-sesion";
+import { ImportTpCelda } from "@/components/library/import-tp-celda";
 import {
   readTrainingPeaksPaste,
   previewImportedGrid,
@@ -71,7 +72,21 @@ const CONFIDENCE_STYLE: Record<CellConfidence, { ring: string; chip: string; lab
   },
 };
 
+/**
+ * Los dos caminos de esta ficha, que hacen cosas distintas y no se mezclan.
+ *
+ * - `celda` — **él trae su biblioteca**. El título de cada entreno dice su
+ *   coordenada entera (`10N.TOP-Z6.D.A`), así que no hay nada que elegir: se
+ *   lee, se enseña qué pasaría, y él confirma. Es el camino normal.
+ * - `autocompletar` — él trae TRES entrenos y el motor propone los otros
+ *   noventa y siete. Sirve para arrancar una celda que no existe en
+ *   TrainingPeaks, y sigue pidiendo la zona y el objetivo a mano porque no hay
+ *   título del que sacarlos.
+ */
+type CaminoImportacion = "celda" | "autocompletar";
+
 export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
+  const [camino, setCamino] = React.useState<CaminoImportacion>("celda");
   const discipline = (["natacion", "ciclismo", "carrera"] as const).includes(disciplineCode as Discipline)
     ? (disciplineCode as Discipline)
     : null;
@@ -175,17 +190,60 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
 
   const counts = preview?.proposal.counts;
   const approvable = preview?.proposal.cells.filter((c) => c.confidence !== "ancla" && c.description) ?? [];
+  /* Si los títulos de lo pegado traen la coordenada, este no es el camino:
+     autocompletar propondría noventa y siete entrenos que él ya tiene. */
+  const conCoordenada = read?.workouts.filter((w) => w.coordinate).length ?? 0;
+
+  const selector = (
+    <div className="flex flex-wrap gap-1 rounded-md border border-border p-1">
+      {(
+        [
+          ["celda", "Traer una celda entera", "sus títulos dicen dónde va cada uno"],
+          ["autocompletar", "Autocompletar desde 2 o 3", "el motor propone el resto"],
+        ] as const
+      ).map(([id, label, sub]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={camino === id}
+          onClick={() => setCamino(id)}
+          className={cn(
+            "flex-1 rounded px-3 py-2 text-left text-sm transition-colors",
+            camino === id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+          )}
+        >
+          <span className="block font-medium">{label}</span>
+          <span className={cn("block text-xs", camino === id ? "opacity-80" : "text-muted-foreground")}>
+            {sub}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
+  if (camino === "celda") {
+    return (
+      <div className="flex flex-col gap-6">
+        {selector}
+        <ImportTpCelda />
+      </div>
+    );
+  }
 
   if (!discipline) {
     return (
-      <p className="rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-        Elige antes la disciplina: nado, bici o carrera. La cuadrícula es de una disciplina concreta.
-      </p>
+      <div className="flex flex-col gap-6">
+        {selector}
+        <p className="rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+          Elige antes la disciplina: nado, bici o carrera. La cuadrícula es de una disciplina concreta.
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-6">
+      {selector}
       {/* ── Aviso de lo que esto NO es ─────────────────────────────────── */}
       <div className="flex gap-2.5 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -235,6 +293,28 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">
             2 · Dónde va cada uno
           </Label>
+
+          {/* Si sus títulos ya traen la coordenada, autocompletar es el camino
+              equivocado: propondría entrenos donde él ya tiene los suyos. */}
+          {conCoordenada > 0 && (
+            <p className="flex gap-1.5 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-xs">
+              <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                {conCoordenada === read.workouts.length
+                  ? "Los títulos de todos estos entrenos ya dicen dónde van"
+                  : `${conCoordenada} de estos ${read.workouts.length} títulos ya dicen dónde van`}{" "}
+                (nivel, peldaño y zona).{" "}
+                <button
+                  type="button"
+                  className="underline underline-offset-2"
+                  onClick={() => setCamino("celda")}
+                >
+                  Tráelos por «Traer una celda entera»
+                </button>{" "}
+                y no hay nada que colocar a mano.
+              </span>
+            </p>
+          )}
 
           {read.notes.map((n) => (
             <p key={n} className="text-xs text-muted-foreground">

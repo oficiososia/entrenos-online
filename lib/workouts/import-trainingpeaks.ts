@@ -74,6 +74,27 @@ export function sportToDiscipline(workoutType: string): DisciplineCode | null {
 }
 
 /* ========================================================================== */
+/* EL TÍTULO ES LA COORDENADA                                                  */
+/* ========================================================================== */
+
+/*
+ * La gramática vive en `tp-title-coordinate.ts`, sola y SIN IMPORTS, porque el
+ * navegador la necesita y este fichero arrastra medio backend detrás (lector de
+ * natación → generador → búsqueda → cliente de Supabase de servidor →
+ * `next/headers`). Se reexporta desde aquí para que quien ya conocía este
+ * módulo la siga encontrando en su sitio.
+ */
+import { leerCoordenadaDelTitulo, type TpTitleCoordinate } from "@/lib/workouts/tp-title-coordinate";
+
+export {
+  leerCoordenadaDelTitulo,
+  normalizarSufijo,
+  SUFIJO_OBJETIVO_CONFIRMADO,
+  type TpTitleCoordinate,
+} from "@/lib/workouts/tp-title-coordinate";
+
+
+/* ========================================================================== */
 /* Tipos públicos                                                              */
 /* ========================================================================== */
 
@@ -104,6 +125,12 @@ export interface ImportedLine {
 
 export interface ImportedWorkout {
   title: string | null;
+  /**
+   * La coordenada leída del TÍTULO, si el título la traía. `null` si el
+   * título no lo intenta siquiera (o si no hay título, como en un pegado
+   * suelto). Ver `leerCoordenadaDelTitulo`.
+   */
+  coordinate: TpTitleCoordinate | null;
   /** Día del calendario de TP, si venía. Solo trazabilidad: la cuadrícula no tiene fecha. */
   day: string | null;
   discipline: DisciplineCode | null;
@@ -433,6 +460,7 @@ function buildWorkout(input: {
 
   return {
     title: input.title,
+    coordinate: input.title ? leerCoordenadaDelTitulo(input.title) : null,
     day: input.day,
     discipline: input.discipline,
     zone: dominantZoneOf(main.parse),
@@ -519,7 +547,15 @@ export function parseTrainingPeaksPaste(
   raw: string,
   opts: { discipline?: DisciplineCode } = {},
 ): TPImportResult {
-  const text = raw.replace(/ /g, " ").trim();
+  /*
+   * SU TEXTO NO SE TOCA. Aquí había un `.replace(/ /g, " ")` sobre el pegado
+   * ENTERO, y con él `rawPaste` —que existe justamente para conservar lo que él
+   * escribió— dejaba de serlo. Era redundante además: `normalizeNotation` ya
+   * convierte el NBSP antes de parsear, así que quitarlo de aquí no cambia una
+   * sola lectura y sí deja el texto intacto para guardarlo y para devolvérselo
+   * a TrainingPeaks idéntico.
+   */
+  const text = raw.trim();
   const skipped: Array<{ raw: string; reason: string }> = [];
   const notes: string[] = [];
   if (!text) return { source: "texto", workouts: [], skipped, notes: ["no hay nada que importar"] };

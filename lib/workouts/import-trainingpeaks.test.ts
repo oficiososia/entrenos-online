@@ -293,3 +293,61 @@ describe("las piezas que no van a la casilla", () => {
     expect(piezasAccesorias(r.workouts[0]).map((p) => p.text).join(" ")).not.toContain("3x(100Z6");
   });
 });
+
+/* ========================================================================== */
+/* La coordenada del título, ya enganchada al lector                          */
+/* ========================================================================== */
+
+describe("parseTrainingPeaksPaste — el título trae la coordenada", () => {
+  /** Un CSV de "Export Data" con las filas que se le pasen. */
+  const csv = (filas: Array<[string, string, string]>) =>
+    [
+      `"Title","WorkoutType","WorkoutDescription","PlannedDuration","WorkoutDay"`,
+      ...filas.map(([t, tipo, d]) =>
+        [t, tipo, d, "1", "2026-08-17"].map((s) => `"${s.replace(/"/g, '""')}"`).join(","),
+      ),
+    ].join("\n");
+
+  it("cuelga la coordenada de cada entreno, y la disciplina viene del WorkoutType", () => {
+    const r = parseTrainingPeaksPaste(
+      csv([["10N.TOP-Z6.D.A", "Bike", `13x1’30 cuesta 5-7%PZ6 r’=1’30PZ2`]]),
+    );
+    expect(r.workouts).toHaveLength(1);
+    const w = r.workouts[0];
+    expect(w.discipline).toBe("ciclismo"); // de WorkoutType, no del título
+    expect(w.coordinate).not.toBeNull();
+    expect(w.coordinate!.level).toBe(10);
+    expect(w.coordinate!.peldano).toBe(10);
+    expect(w.coordinate!.zoneCode).toBe("Z6");
+    expect(w.coordinate!.objectiveCode).toBe("desarrollo_activar");
+  });
+
+  it("un título que no es coordenada deja el hueco a null, sin inventárselo", () => {
+    const r = parseTrainingPeaksPaste(csv([["Rodaje suave", "Run", "40' Z2"]]));
+    expect(r.workouts[0].coordinate).toBeNull();
+  });
+
+  it("un pegado suelto (sin título) tampoco tiene coordenada", () => {
+    const r = parseTrainingPeaksPaste(`3x(100Z6 r=100Z1)R=200Z1`, { discipline: "natacion" });
+    expect(r.workouts[0].coordinate).toBeNull();
+  });
+
+  it("SU TEXTO NO SE TOCA: `rawPaste` conserva el apóstrofo tipográfico U+2019", () => {
+    // La regla de oro. Lo que se guarda al importar es esto, no `notation`:
+    // medido sobre sus 70 reales, `notation` difiere del original en 70 de 70.
+    const suyo = `2x(10x1’ cuesta 5-7% PZ6 r’= 1’15 PZ2) r’=10’PZ1`;
+    const r = parseTrainingPeaksPaste(csv([["10N.3-Z6.D.A", "Bike", suyo]]));
+    expect(r.workouts[0].rawPaste).toBe(suyo);
+    expect(r.workouts[0].rawPaste).toContain("’");
+    expect(r.workouts[0].notation).toContain("'"); // el lector sí lo normaliza
+  });
+
+  it("y tampoco toca el espacio duro, que antes se reescribía en todo el pegado", () => {
+    const conNbsp = `20x1’\u00a0cuesta 5-7% PZ6 r’=1’15 PZ2`;
+    const r = parseTrainingPeaksPaste(csv([["10N.6-Z6.D.A", "Bike", conNbsp]]));
+    expect(r.workouts[0].rawPaste).toBe(conNbsp);
+    expect(r.workouts[0].rawPaste).toContain("\u00a0");
+    // Y aun así se lee: `normalizeNotation` lo convierte antes de parsear.
+    expect(r.workouts[0].status).not.toBe("unparsed");
+  });
+});

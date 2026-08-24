@@ -29,8 +29,19 @@ import {
 } from "@/lib/library/catalog-scaffold";
 import { setLadderCore, readableSupabaseError } from "@/lib/library/catalog-cell-core";
 import { buildGrid, type GridAnchor, type GridProposal } from "@/lib/workouts/grid-autofill";
-import { parseTrainingPeaksPaste, type TPImportResult } from "@/lib/workouts/import-trainingpeaks";
-import type { DisciplineCode } from "@/lib/workouts/parser";
+import {
+  normalizarSufijo,
+  parseTrainingPeaksPaste,
+  type TPImportResult,
+} from "@/lib/workouts/import-trainingpeaks";
+import {
+  planificarImportacion,
+  type CasillaGuardada,
+  type PlanDeImportacion,
+} from "@/lib/workouts/tp-import-plan";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { perdidaAlGuardar } from "@/lib/workouts/structure-loss";
+import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 export type ActionResult<T = void> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -211,4 +222,310 @@ export async function saveApprovedCells(
     return { ok: false, error: failed[0]?.error ?? "No se pudo guardar ninguna casilla." };
   }
   return { ok: true, data: { written, levels: [...byLevel.keys()].sort((a, b) => a - b), failed } };
+}
+
+/* ========================================================================== */
+/* IMPORTAR LEYENDO LA COORDENADA DEL TÍTULO                                   */
+/* ========================================================================== */
+
+/*
+ * Camino distinto del de arriba, y a propósito.
+ *
+ * El de arriba AUTOCOMPLETA: se le dan tres anclas y el motor propone las
+ * otras noventa y siete. Éste no propone nada — coloca lo que él trae donde
+ * su propio título dice, y lo que no trae se queda vacío y se CUENTA. Mezclar
+ * los dos en la misma escritura sería servir setenta entrenos suyos y treinta
+ * inventados como si fueran lo mismo.
+ *
+ * ## Por qué se escribe por `setLadderCore` y no por las otras dos puertas
+ *
+ * - `upsertCatalogCell` **no añade un peldaño: pisa el `variation_index = 1`**
+ *   del nivel, y encima marca `level_locked` o propaga a la familia entera
+ *   según el nivel. Importar por ahí machacaría el peldaño 1 del entrenador
+ *   diez veces por celda.
+ * - `upsertCellWithStructureCore` inserta en `max + 1`. No pisa nada, pero
+ *   **no sabe escribir en una coordenada concreta**, y aquí la coordenada es
+ *   justo el dato que traemos: `10N.TOP` es el peldaño 10, no «el siguiente».
+ * - `setLadderCore` escribe por `(block_id, variation_index)` EXACTOS, hace
+ *   upsert del bloque por su coordenada, no toca `level_locked` y no propaga.
+ *   Es la única de las tres que hace lo que hay que hacer aquí.
+ */
+
+const sufijosSchema = z.record(z.string().max(20), z.string().max(60)).optional();
+
+const secoSchema = z.object({
+  text: z.string().max(200_000),
+  sufijos: sufijosSchema,
+});
+
+export interface PasadaEnSecoData {
+  plan: PlanDeImportacion;
+  /** Lo que el lector descartó antes de llegar al plan, con su motivo. */
+  descartadas: Array<{ raw: string; reason: string }>;
+  notas: string[];
+}
+
+/**
+ * LA PASADA EN SECO. **No escribe nada.** Dice qué pasaría si escribiera.
+ */
+export async function pasadaEnSecoPorTitulo(
+  input: z.input<typeof secoSchema>,
+): Promise<ActionResult<PasadaEnSecoData>> {
+  await requireUser();
+  const parsed = secoSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "No se ha podido leer lo pegado." };
+  if (!parsed.data.text.trim()) return { ok: false, error: "No hay nada que importar." };
+
+  const leido = parseTrainingPeaksPaste(parsed.data.text);
+  if (leido.workouts.length === 0)
+    return {
+      ok: false,
+      error:
+        leido.skipped.length > 0
+          ? `No se ha reconocido ningún entreno. ${leido.skipped.length} filas descartadas: ${leido.skipped
+              .slice(0, 3)
+              .map((s) => s.reason)
+              .join("; ")}.`
+          : "No se ha reconocido ningún entreno en lo pegado.",
+    };
+
+  const supabase = await createClient();
+
+  // Coordenadas tocadas: lo guardado se lee SOLO de esas celdas.
+  // Los sufijos que él decide se normalizan igual que en el plan (`D.A` y
+  // `D-AR` son el mismo sufijo), para que la lectura y el plan no discrepen.
+  const decididos = new Map<string, string>();
+  for (const [k, v] of Object.entries(parsed.data.sufijos ?? {})) decididos.set(normalizarSufijo(k), v);
+
+  const coords = new Map<string, { d: string; z: string; o: string }>();
+  for (const w of leido.workouts) {
+    const c = w.coordinate;
+    if (!c || !w.discipline || !c.zoneCode) continue;
+    const o = c.objectiveCode ?? decididos.get(normalizarSufijo(c.objectiveSuffix)) ?? null;
+    if (!o) continue;
+    coords.set(`${w.discipline}|${c.zoneCode}|${o}`, { d: w.discipline, z: c.zoneCode, o });
+  }
+
+  const guardado: CasillaGuardada[] = [];
+  const estructuras = new Map<string, WorkoutStructure | null>();
+  for (const { d, z, o } of coords.values()) {
+    const res = await leerCasillasDeCelda(supabase, d, z, o, estructuras);
+    if (!res.ok) return res;
+    guardado.push(...res.data!);
+  }
+
+  const plan = planificarImportacion(leido.workouts, guardado, parsed.data.sufijos ?? {});
+  perdidaDeLasQuePisan(plan, estructuras);
+  return { ok: true, data: { plan, descartadas: leido.skipped, notas: leido.notes } };
+}
+
+/**
+ * QUÉ SE PIERDE DE LO MEDIDO al pisar una casilla — con su número.
+ *
+ * El plan compara TEXTOS, y dos textos distintos no dicen si el nuevo mide la
+ * mitad que el viejo. Esto sí: mide la estructura guardada contra la que
+ * saldría del texto nuevo y devuelve la diferencia en las palabras de siempre
+ * («6.600 m menos, 2 series menos»).
+ *
+ * Existe porque su confirmación de pisar apaga el guardarraíl de
+ * `setLadderCore` (si no, la escalera se pararía a mitad de escritura después
+ * de haber dicho que sí). Apagarlo es correcto solo si lo que apaga ya se le
+ * ha enseñado: esto es lo que se le enseña.
+ */
+function perdidaDeLasQuePisan(
+  plan: PlanDeImportacion,
+  estructuras: ReadonlyMap<string, WorkoutStructure | null>,
+): void {
+  for (const celda of plan.celdas) {
+    for (const f of celda.filas) {
+      if (f.estado !== "pisa") continue;
+      const antes = estructuras.get(
+        `${celda.disciplineCode}|${celda.zoneCode}|${celda.objectiveCode}|${f.level}|${f.peldano}`,
+      );
+      const perdida = perdidaAlGuardar(antes ?? null, estructuraQueSeGuardaria(f.texto, celda.disciplineCode));
+      f.perdidaMedida = perdida?.resumen ?? null;
+    }
+  }
+}
+
+/**
+ * La estructura que `setLadderCore` va a guardar para este texto.
+ *
+ * Espeja `parseCell` de `catalog-cell-core.ts` A PROPÓSITO y a mano: si la
+ * derivación de allí cambia y ésta no, la pasada en seco mediría una cosa y la
+ * escritura guardaría otra. Si tocas una, mira la otra.
+ */
+function estructuraQueSeGuardaria(text: string, disc: string): WorkoutStructure | null {
+  const pr = parseWorkoutDescription(text.trim(), disc as DisciplineCode);
+  return (pr.status === "parsed" || pr.status === "partial") && pr.structure ? pr.structure : null;
+}
+
+/**
+ * Lo que hay HOY en una celda: sus diez niveles y sus peldaños.
+ *
+ * **Sin filtro de dueño, a propósito.** El upsert de `workout_blocks` choca
+ * por `(discipline_id, zone_id, objective_id, level_id)` y ahí no entra el
+ * dueño: filtrar por `owner_user_id` aquí haría que un bloque con dueño nulo
+ * —hay 130 en la base— se contase como «casilla vacía» en la pasada en seco y
+ * luego la escritura lo pisara sin haberlo dicho. La pasada en seco tiene que
+ * mirar exactamente lo que la escritura va a tocar.
+ *
+ * Paginado con `.range()`: PostgREST corta en 1.000 filas y `.limit()` no lo
+ * levanta ni avisa.
+ */
+async function leerCasillasDeCelda(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  disciplineCode: string,
+  zoneCode: string,
+  objectiveCode: string,
+  /** Se rellena de paso: la estructura guardada de cada casilla, para medir
+   *  qué se perdería al pisarla. Ver `perdidaDeLasQuePisan`. */
+  estructuras: Map<string, WorkoutStructure | null>,
+): Promise<ActionResult<CasillaGuardada[]>> {
+  const out: CasillaGuardada[] = [];
+  const TAM = 500;
+  for (let desde = 0; ; desde += TAM) {
+    const { data, error } = await supabase
+      .from("workout_blocks")
+      .select(
+        "level_id, disciplines!inner(code), zones!inner(code), objectives!inner(code), workouts(variation_index, description, structure)",
+      )
+      .eq("disciplines.code", disciplineCode)
+      .eq("zones.code", zoneCode)
+      .eq("objectives.code", objectiveCode)
+      .order("level_id", { ascending: true })
+      .range(desde, desde + TAM - 1);
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    const filas = (data ?? []) as unknown as Array<{
+      level_id: number;
+      workouts: Array<{
+        variation_index: number | null;
+        description: string | null;
+        structure: unknown;
+      }> | null;
+    }>;
+    for (const b of filas)
+      for (const w of b.workouts ?? []) {
+        if (w.variation_index === null || w.description === null) continue;
+        out.push({
+          disciplineCode,
+          zoneCode,
+          objectiveCode,
+          level: b.level_id,
+          peldano: w.variation_index,
+          description: w.description,
+        });
+        estructuras.set(`${disciplineCode}|${zoneCode}|${objectiveCode}|${b.level_id}|${w.variation_index}`,
+          (w.structure ?? null) as WorkoutStructure | null);
+      }
+    if (filas.length < TAM) break;
+  }
+  return { ok: true, data: out };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Escribir — solo lo que la pasada en seco dijo, y solo si él lo dispara      */
+/* -------------------------------------------------------------------------- */
+
+const escribirSchema = secoSchema.extend({
+  /** Las celdas que él ha marcado: `"ciclismo|Z6|desarrollo_activar"`. */
+  celdas: z.array(z.string().min(3).max(120)).min(1).max(60),
+  /** Sin esto, ninguna casilla que PISE algo se escribe. */
+  confirmar_pisar: z.boolean().optional(),
+});
+
+export interface ImportacionHecha {
+  escritas: number;
+  pisadas: number;
+  saltadas_identicas: number;
+  fallidas: Array<{ celda: string; level: number; error: string }>;
+}
+
+/**
+ * Escribe lo que la pasada en seco dijo, ni una casilla más.
+ *
+ * El plan se vuelve a calcular AQUÍ, en el servidor, con el mismo texto: el
+ * cliente no manda casillas, manda el pegado y qué celdas aprueba. Así lo que
+ * se escribe no puede diferir de lo que se le enseñó.
+ *
+ * Las idénticas no se escriben: una escritura que no cambia el texto sí cambia
+ * la procedencia, y ensuciaría el linaje sin cambiar un solo entreno.
+ */
+export async function importarPorTitulo(
+  input: z.input<typeof escribirSchema>,
+): Promise<ActionResult<ImportacionHecha>> {
+  const user = await requireUser();
+  const parsed = escribirSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+
+  const seco = await pasadaEnSecoPorTitulo({ text: parsed.data.text, sufijos: parsed.data.sufijos });
+  if (!seco.ok) return seco;
+  const plan = seco.data!.plan;
+
+  const pedidas = new Set(parsed.data.celdas);
+  const supabase = await createClient();
+
+  let escritas = 0;
+  let pisadas = 0;
+  let saltadas = 0;
+  const fallidas: ImportacionHecha["fallidas"] = [];
+
+  for (const celda of plan.celdas) {
+    const clave = `${celda.disciplineCode}|${celda.zoneCode}|${celda.objectiveCode}`;
+    if (!pedidas.has(clave)) continue;
+
+    const aEscribir = celda.filas.filter(
+      (f) => f.estado === "nueva" || (f.estado === "pisa" && parsed.data.confirmar_pisar === true),
+    );
+    saltadas += celda.filas.filter((f) => f.estado === "identica").length;
+    if (aEscribir.length === 0) continue;
+
+    const porNivel = new Map<number, Array<{ peldano: number; text: string }>>();
+    for (const f of aEscribir) {
+      // SU TEXTO, byte a byte: `f.texto` es `rawPaste`, sin normalizar.
+      const fila = { peldano: f.peldano as number, text: f.texto };
+      const l = porNivel.get(f.level as number);
+      if (l) l.push(fila);
+      else porNivel.set(f.level as number, [fila]);
+    }
+
+    for (const [level_n, peldanos] of [...porNivel].sort((a, b) => a[0] - b[0])) {
+      const res = await setLadderCore(
+        supabase,
+        user.id,
+        {
+          discipline_code: celda.disciplineCode,
+          zone_code: celda.zoneCode,
+          objective_code: celda.objectiveCode,
+          level_n,
+        },
+        peldanos,
+        // `coach_imported`: su texto, traído de fuera de la app. Ni lo tecleó
+        // aquí (`coach_authored`) ni se lo propuso la máquina para que dijera
+        // que sí (`coach_approved`). Lo escribió él, en TrainingPeaks.
+        "coach_imported",
+        // Pisar ya se le ha confirmado arriba, casilla a casilla y con el texto
+        // viejo delante; volver a preguntarlo aquí pararía la escalera entera a
+        // mitad de escritura.
+        { confirmarPerdida: parsed.data.confirmar_pisar === true },
+      );
+      if (res.ok) {
+        escritas += res.data.count;
+        pisadas += peldanos.filter((p) =>
+          celda.filas.some((f) => f.level === level_n && f.peldano === p.peldano && f.estado === "pisa"),
+        ).length;
+      } else {
+        fallidas.push({ celda: clave, level: level_n, error: res.error });
+      }
+    }
+  }
+
+  revalidatePath("/library");
+  for (const celda of plan.celdas)
+    revalidatePath(`/library/celda/${celda.disciplineCode}/${celda.zoneCode}/${celda.objectiveCode}`);
+
+  if (escritas === 0 && fallidas.length > 0) return { ok: false, error: fallidas[0].error };
+  return { ok: true, data: { escritas, pisadas, saltadas_identicas: saltadas, fallidas } };
 }
