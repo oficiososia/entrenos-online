@@ -133,7 +133,7 @@ El patrón de la casa, otra vez. Barrido completo de los `lib/**/warmup-*`,
 
 | Capacidad | Dónde | Estado |
 |---|---|---|
-| **Cuántas partes le tocan a un calentamiento** — ley calibrada sobre 74 calentamientos suyos (675 m por parte, de 2 a 5; r=+0,57 entre metros y nº de series) | `lib/ai/swim/warmup-series.ts:125` | **Solo sale como frase de prompt** para el modelo. Ninguna pantalla puede preguntarla |
+| **Cuántas partes le tocan a un calentamiento** — ley calibrada sobre 74 calentamientos suyos: `clamp(round(m/675), 2, 5)`, con un techo que es el máximo OBSERVADO, no un límite de seguridad | `lib/ai/swim/warmup-series.ts:125` | **Solo sale como frase de prompt** para el modelo. Ninguna pantalla puede preguntarla |
 | **Editar las N partes**: añadir, quitar, reordenar, poner papel, avisar del orden, totalizar | `components/library/piece-series-editor.tsx` | **EXISTE Y FUNCIONA** — en `/library/piezas/[sessionId]`, no en el bloque |
 | **Elegir corta / media / larga** con motivo | `warmup-proposal-for-block.ts:223,234` | La action **corta los dos parámetros** (`warmup-proposal-actions.ts:33-43`): siempre sale la media. El diálogo pinta las tres y no persiste nada |
 | **Por qué se cae una parte** — `tamano`, `zona_sin_activacion`, `exceso_de_activaciones` | `warmup-cooldown-resolver.ts:140` | Nombrados en código, **ninguna pantalla los dice** |
@@ -200,9 +200,12 @@ Cuatro decisiones, y ninguna es mía:
   accesibilidad»*). Se respeta en vez de darle la vuelta en silencio.
 - **El papel se ve siempre, incluso cuando falta.** `Ponle papel` es un estado, no
   un hueco: son el 42,5% de las series de hoy.
-- **«A este tamaño te tocan 3 partes».** Es `seriesDeCalentamiento`, la ley medida
-  sobre 74 calentamientos suyos, **dicha por fin en pantalla** en vez de susurrada
-  a un modelo. Es un dato, no un veto: lleva cuatro y se queda con cuatro.
+- **«A este tamaño le tocan 2 o 3 partes».** Es `seriesDeCalentamiento`, dicha por
+  fin en pantalla en vez de susurrada a un modelo. Para 1.600 m la cuenta da
+  `round(1600/675) = 2`, y la ley devuelve además un techo de 3 **a propósito**:
+  en su banda el reparto está genuinamente repartido (13 calentamientos de 2
+  series, 11 de 3 y 6 de 4), y *«dar un número exacto sería precisión falsa»*. Es
+  un dato, no un veto: lleva cuatro y se queda con cuatro.
 - **El total se ve mientras encadena**, con su reparto real por parte y su posición
   en la banda. Las cuotas se calculan sobre estas cuatro partes concretas, no se
   copian de otra composición — ése fue justo el defecto que cazó la revisión del
@@ -229,8 +232,11 @@ Y la hoja dice la verdad sobre sí misma:
 ### 3.4 Los cuatro estados honestos
 
 - **Falta una medida** → *«este total no es el total»*. Ver §4.
-- **El orden no es el tuyo** → el texto de `checkSeriesOrder`, tal cual, medido
-  sobre sus 82 calentamientos. Avisa, nunca bloquea.
+- **El orden no es el tuyo** → la regla de `checkSeriesOrder`, medida sobre sus 82
+  calentamientos. Avisa, nunca bloquea. **Con el denominador arreglado:** su
+  mensaje actual dice «lo cumple el 95% de los calentamientos (37 de 39)» sin
+  decir que los 39 son solo *los que llevan activación*, no los 82. La pantalla lo
+  nombra, y el texto del código debería corregirse con ella.
 - **Una parte no se va a servir** → tachada y con el motivo (`Z1 no lleva
   activación`), no borrada. Los tres motivos ya nombrados en el código, dichos.
 - **Esta pieza no es tuya** → la compartida cuelga de 339 bloques; se duplica, no
@@ -250,8 +256,8 @@ Las dos reglas de la medida **no casan**:
 Una pieza con **media medida** no dispara aviso **y** no escala: el panel sirve el
 total de lo medido como si fuera el total.
 
-**Medido: hoy no pasa.** Los cuatro cubos dan `todas-null: 0 · parcial: 0 · alguna
-a cero: 0 · sanas: 6`. Y no por muestreo, sino por dos razones estructurales: no
+**Medido: hoy no pasa.** Los cuatro cubos dan «todas sin medir: 0 · parcial: 0 ·
+alguna a cero: 0 · sanas: 6». Y no por muestreo, sino por dos razones estructurales: no
 existe ni una fila con `volume_meters = 0` ni con `duration_seconds = 0` en toda
 `session_segments`, y **las 13 sin medida son todas de una sola parte** — con una
 parte, o está medida o no, y las dos reglas coinciden.
@@ -273,8 +279,12 @@ COROS, Wahoo, Suunto y Zwift. **Ninguno de los tres formatos tiene papeles.**
 
 **Qué se pierde al aplanar:**
 
-- **Los papeles.** El vocabulario de sesión de FIT son cuatro valores: `active ·
-  rest · warmup · cooldown`. No existe «técnica» ni «activación» en ningún reloj.
+- **Los papeles.** Ni el mini-lenguaje de intervals.icu ni el `.zwo` tienen campo
+  para ellos. El apunte del sector recogió cuatro valores de intensidad en FIT
+  (`active · rest · warmup · cooldown`); los perfiles actuales añaden alguno más
+  (`recovery`, `interval`, `other`), pero **ninguno es «técnica» ni «activación»**.
+  Acotado a los dos formatos por los que publicamos: no es una afirmación sobre
+  todo el mercado.
 - **Dónde empieza la parte de verdad.** En `.zwo` la etiqueta `<Warmup>` es
   **posicional y solo para rampas** (`zwo.ts:302`: solo si es el primer paso y
   sube). Un calentamiento de técnica no es una rampa, así que sale como
@@ -372,10 +382,18 @@ En orden de peso. Ninguna la he decidido yo.
 - **No he podido MIRAR la pantalla renderizada.** El panel de navegador de esta
   sesión no compone imagen (`Viewport 0x0`; la captura devuelve *«the Browser pane
   is not displayed, so the page is not compositing frames»*). Lo que sí hice: leer
-  el DOM en vivo del bloque 260 autenticado, de donde salen literales las dos
-  series y el nombre de la pieza. **Así que el texto y la estructura están
-  verificados contra la app real; la densidad, el color y el encaje visual NO.**
-  Hay que mirarlo antes de dar por buena la maquetación.
+  el DOM en vivo del bloque autenticado, de donde salen literales las dos series y
+  el nombre de la pieza. **Así que el texto y la estructura están verificados
+  contra la app real; el color y la densidad tipográfica NO.**
+- **Las ALTURAS sí están medidas, no estimadas.** Al no poder capturar, se montó
+  cada maqueta como página suelta y se midió con un navegador headless
+  (`scratchpad/cal/medir.mjs`, Chromium a 1400×1000). **Cinco de las siete se
+  salían de su marco**, dos de ellas por más de 200 px: `Reloj` declaraba 840 y
+  mide 1.102, `Avisos` declaraba 980 y mide 1.178. Si el lienzo recorta al marco,
+  se habría perdido la última tarjeta de cada una. Marcos reajustados a la altura
+  real con un 6% de holgura, y vueltos a medir: las siete caben, con entre 53 y
+  78 px de sobra. **Lección: la altura de un marco es medible sin ver la pantalla,
+  y estimarla a ojo fallaba en más del 20%.**
 - **No he simulado `escalarANivel`.** Los diez objetivos de la rampa son exactos
   (fórmula leída y calculada); **cuál de las dos mecánicas elige en cada peldaño y
   qué parte concreta cae, no**.
@@ -402,7 +420,7 @@ En orden de peso. Ninguna la he decidido yo.
 | Banda 1.300 / 1.600 / 2.100 | `SWIM_WARMUP_SCALING.bandaAbsoluta`, su decisión del 16-08 |
 | Factor 0,80 → 1,10 y los diez objetivos | `factorNivelCalentamiento`, `warmup-doctrine.ts:487` |
 | 675 m por parte, de 2 a 5 partes, n=74 | `warmup-series.ts:95-125` |
-| La activación va la última: 37 de 39 (95%), n=82 | `piece-series-order.ts`, texto reusado literal |
+| La activación va la última: **37 de los 39 que llevan activación** (95%), sobre un corpus de 82 | `piece-series-order.ts` |
 | Como mucho 2 activaciones | `MAX_SERIES_ACTIVACION` |
 | Z1-Z2 no llevan activación | `ZONA_MINIMA_CON_ACTIVACION = 2`, doctrina del 10-08 |
 | Qué se puede quitar y qué no al escalar | `warmup-cooldown-resolver.ts:365-380`, literal |
@@ -426,3 +444,48 @@ Las medidas visuales (color, tipografía, radios, alturas) salen de
   consecuencia. Se conserva literal y se le añade el caso parcial.
 - **`/library/reparto`.** Va de muchos bloques → muchas piezas y funciona.
 - **El editor de piezas.** Este diseño lo **trae**, no lo duplica ni lo sustituye.
+
+---
+
+## 11. Lo que corrigió la revisión de las maquetas
+
+Se pasó una revisión aparte sobre las siete. **Cazó siete defectos y seis eran del
+tipo que este documento denuncia**, lo cual es el dato interesante: el defecto
+aparece incluso cuando lo estás vigilando.
+
+| Dónde | Qué decía | Qué pasaba |
+|---|---|---|
+| Rampa de peldaños | diez barras y el pie «números exactos de la fórmula, no dibujados a ojo» | Los números eran exactos y **las barras no**: el eje arrancaba en ~700 m e inflaba la diferencia N1→N10 un 34%. **Se quitaron las barras**: entre N1 y N10 solo hay un 35% y cualquier dibujo miente. Quedan los diez números |
+| Rampa, N1 | `1.300` presentado como los otros nueve | 0,80 × 1.600 = **1.280**; el 1.300 es el suelo de la banda. Nueve salen de la fórmula y uno del recorte. Ahora va marcado, y se explica por qué su salto es de 33 m y no de 53 |
+| Aviso de orden | «lo cumple el 95% (37 de 39)» en una tarjeta que declara 82 | Los 39 son **los que llevan activación**, no el corpus. Denominador nombrado |
+| Componer | «te tocan 3 partes» | La ley da `round(1.600/675) = 2`, techo 3. Corregido a «2 o 3», con el reparto real detrás |
+| Añadir parte | «Son 13 de tus 99» en un diálogo que lista series | «99» significaba dos cosas (piezas del catálogo y series sin papel) y «82» otras dos (bloques y calentamientos). Cada número lleva ahora su sustantivo |
+| Falta una medida | ejemplo con `8x50 técnica c/1'10"` | **Se autodesmentía**: esa notación es medible (400 m). El caso legítimo es el de tiempo, y se usa el real: `6x30" PROG /1'30"` |
+| Camino al reloj | cuatro filas exportadas sin descanso | Las cuatro partes llevan descanso y **desaparecía en la propia maqueta**. Ahora se exporta con sus pasos sin objetivo, que es como cruzan |
+
+Más: «los siete papeles» nombrando seis (el séptimo, Suave, es de la vuelta a la
+calma); cuatro tarjetas diciendo «este bloque» de tres bloques distintos, ahora
+rotuladas por disciplina y zona; diez frases en tercera persona en una app que
+tutea; tres nombres para la despensa; un `text-overflow: ellipsis` inerte por
+llevar `display:flex` en el mismo elemento; una anotación encima de un artboard; y
+la jerga de máquina que se había colado en pantalla (rutas de script, `count:
+exact`, los códigos de los tres motivos, «byte a byte», el número interno del
+bloque).
+
+Y una segunda vuelta cerró cuatro más: la celda de N1 rotulada **«tope»** cuando
+1.300 es el **suelo** de la banda (el tope, 2.100, no lo roza ni N10 con sus
+1.760); un «y y»; el 82 usado sin sustantivo en un sitio donde en el mismo lienzo
+significa bloques en una maqueta y calentamientos en otras tres; y el pie del
+camino al reloj diciendo *«cada una con su papel»* justo encima de una lista donde
+la tercera lleva el chip «Sin papel».
+
+Sobre el **`natacion` sin tilde** de la primera maqueta: **no se corrige, y es a
+propósito.** Ese nombre está copiado literal de la app —lo escribe la plantilla que
+sembró las piezas—, así que acentuarlo sería falsear lo que hoy se ve. Se deja, con
+una línea que dice de dónde sale; y es un argumento más para que la ficha enseñe
+las partes en vez del nombre.
+
+**Un falso positivo**, anotado para que no se re-abra: la revisión avisó de que
+`canvas.json` apunta a `*.dc.html` cuando los ficheros son `*.body.html`. No lo
+es — los `.body.html` son las fuentes y el montador genera los `.dc.html` que el
+lienzo consume; el comprobador los lista los siete.
