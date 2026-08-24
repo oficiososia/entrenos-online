@@ -402,7 +402,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
     return q.order("session_id").order("position").range(desde, hasta);
   });
   if (segErr) {
-    console.error("[getWarmupOrCooldownTemplates] segs error:", segErr);
+    console.error("[getWarmupOrCooldownTemplatesRaw] segs error:", segErr);
     return { byDiscipline: [], total: 0 };
   }
   if (segRows.length === 0) {
@@ -443,7 +443,7 @@ export async function getWarmupOrCooldownTemplatesRaw(
     return q.order("id").range(desde, hasta);
   });
   if (sessErr) {
-    console.error("[getWarmupOrCooldownTemplates] sessions error:", sessErr);
+    console.error("[getWarmupOrCooldownTemplatesRaw] sessions error:", sessErr);
     return { byDiscipline: [], total: 0 };
   }
 
@@ -568,28 +568,6 @@ export async function getWarmupOrCooldownTemplatesRaw(
   return { byDiscipline, total };
 }
 
-export async function getWarmupOrCooldownTemplates(
-  args: TemplateQueryArgs,
-  userId?: string,
-  cookieList?: Array<{ name: string; value: string }>
-) {
-  if (userId && cookieList) {
-    return getWarmupOrCooldownTemplatesCached(userId, args, cookieList);
-  }
-  return getWarmupOrCooldownTemplatesRaw(args);
-}
-
-async function getWarmupOrCooldownTemplatesCached(
-  userId: string,
-  args: TemplateQueryArgs,
-  cookieList: Array<{ name: string; value: string }>
-) {
-  "use cache";
-  cacheTag(`library:templates:${userId}`);
-  cacheLife("minutes");
-  return getWarmupOrCooldownTemplatesRaw(args, cookieList);
-}
-
 /* -------------------------------------------------------------------------- */
 /* EL PANEL DE CALENTAMIENTOS — la pieza entera, con sus series                */
 /* -------------------------------------------------------------------------- */
@@ -614,7 +592,7 @@ export interface CatalogoDeCalentamientos {
 /**
  * Las piezas de calentamiento (o de vuelta a la calma) con SUS SERIES.
  *
- * Se separa de `getWarmupOrCooldownTemplates` a propósito y no se le añaden
+ * Se separa de `getWarmupOrCooldownTemplatesRaw` a propósito y no se le añaden
  * campos: aquella devuelve la notación de la pieza APLANADA (las series unidas
  * por " · ") porque la tarjeta vieja pintaba una línea; el panel necesita las
  * series **una a una, con su medida y su rol**, que es justo lo que enseña en
@@ -1096,7 +1074,7 @@ async function getUserSessionsCached(
 
 /**
  * Un peldaño de una celda, con las métricas de dureza YA medidas y
- * persistidas (migración 20260802130000). Todas nullable: una estructura no
+ * persistidas (migración 20260802121122). Todas nullable: una estructura no
  * medible deja las columnas en NULL a propósito — información honesta, no un
  * cero falso. Las consume la curva de la celda (`LadderCurve`), que necesita
  * `density`/`continuity`/`pieces`/`recovery_amount` para reconstruir si la
@@ -1227,7 +1205,7 @@ function toProgressionMechanic(value: unknown): ProgressionMechanic | null {
     : null;
 }
 
-/** Columnas de la hoja SIN la semántica (fallback si la migración no está). */
+/** Columnas de la hoja SIN la semántica (fallback si la columna no está). */
 const SHEET_SELECT_BASE =
   "id, name, target_volume_meters, target_duration_seconds, zone_volume_seconds, zone_volume_meters, family_id, level_locked, progression_mechanic, hardness_span, disciplines!inner(code), zones!inner(code, order_index), objectives!inner(code, name, order_index, parent_code), athlete_levels!inner(n), workouts(id, description, variation_index, parent_workout_id, source, zone_amount, measure_unit, peldano_locked, hardness, density, continuity, pieces, recovery_amount)";
 
@@ -1240,6 +1218,13 @@ const SHEET_SELECT_BASE =
  * responde 42703, y sin este fallback la hoja ENTERA del catálogo se serviría
  * vacía por una columna que solo alimenta una decoración honesta. Se reintenta
  * sin ella y la rejilla cae al comportamiento de siempre.
+ *
+ * **NO es un andamio pendiente de retirar.** La columna está desplegada desde
+ * el 2026-08-05 (`20260805152440_progression_semantics.sql`, y figura en
+ * `lib/database.types.ts`, que se genera contra la base real), así que en
+ * producción la primera pasada gana SIEMPRE y esta rama no cuesta nada. Lo que
+ * cubre es el otro caso: un entorno reconstruido o adelantado en el que la
+ * columna todavía no esté. Revisado el 2026-08-24.
  */
 const SHEET_SELECT_SEMANTICS = SHEET_SELECT_BASE.replace(
   "hardness_span,",

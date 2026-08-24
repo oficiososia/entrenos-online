@@ -7,8 +7,22 @@
  *   - NEW: { version: 1, steps: [ { type:"interval", target:{zone}, duration_s, ... } ] }
  *
  * Esta función transforma OLD → NEW de forma DETERMINISTA y PURA.
- * No tiene side effects, no toca Supabase. Se puede importar desde cliente y
- * desde el script de migración.
+ * No tiene side effects, no toca Supabase.
+ *
+ * ── QUIÉN LO USA HOY, medido el 2026-08-24 ─────────────────────────────────
+ * **Nadie más que su propio test.** La frase de antes decía que lo importaba
+ * «el script de migración», y eso es falso: `scripts/migrate-workout-structures.ts`
+ * importa `@/lib/workouts/parser` y `@/lib/workouts/structure`, no esto. El
+ * backfill que cerró la convivencia de shapes se aplicó hace meses
+ * (`20260608150000_backfill_workout_blocks_structure.sql`).
+ *
+ * **Aun así no se borra, y la razón es concreta:** `components/library/block-ladder-view.tsx`
+ * (`asLegacyBlocks`) todavía detecta el shape `blocks:` en vivo para no caer al
+ * fallback de `description` «en las piezas viejas» — o sea, la app sigue
+ * esperando encontrárselo. Ojo, además, con que el `LegacyBlock` de allí NO es
+ * el de aquí: aquél lleva `reps`/`zone`/`volume_m` y éste `zone_code`/
+ * `distance_m`/`notes`. Antes de retirar nada hay que contar en la base cuántas
+ * filas siguen en shape OLD y cuál de los dos son.
  *
  * Reglas:
  *   1. Cada `blocks[i]` → step de `type: "interval"`.

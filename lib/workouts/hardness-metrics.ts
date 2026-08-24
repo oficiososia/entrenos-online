@@ -1,7 +1,7 @@
 /**
  * Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al
  * PATCH de columnas derivadas que se persiste en `workouts` y `workout_blocks`
- * (migración supabase/migrations/20260802130000_workout_hardness_metrics.sql).
+ * (migración supabase/migrations/20260802121122_workout_hardness_metrics.sql).
  *
  * Dos cálculos puros, sin I/O — el fichero no importa supabase ni "use server":
  *

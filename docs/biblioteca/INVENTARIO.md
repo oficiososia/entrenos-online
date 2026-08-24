@@ -5,14 +5,14 @@
 
 # Inventario del dominio de biblioteca
 
-> **Documento generado.** Lo escribe `scripts/eval/_inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-08-22**.
+> **Documento generado.** Lo escribe `scripts/eval/_inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-08-24**.
 >
 > El «qué es» de cada export sale de **su propio docblock**. Si el export no tiene docblock, aquí pone *sin documentar* — no se inventa una descripción.
 >
 > El «por qué» —las decisiones de doctrina y su procedencia— vive en [`README.md`](./README.md), que sí está escrito a mano y es corto a propósito.
 
 > [!IMPORTANT]
-> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-08-22** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
+> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-08-24** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
 >
 > No es hipotético: `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19 — hoy lo importa `app/(app)/library/cell-matrix-write-actions.ts`. Si hubiera pasado al revés (borrarlo por «no lo usa nadie»), habríamos tirado el generador de la rejilla.
 >
@@ -23,10 +23,10 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **192** |
-| Exports públicos | **1211** |
-| Con docblock propio | 704 (58 %) |
-| Sin ningún llamante (bruto) | 370 |
-| **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **10** |
+| Exports públicos | **1208** |
+| Con docblock propio | 703 (58 %) |
+| Sin ningún llamante (bruto) | 366 |
+| **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **6** |
 | · de esos, solo exportados de más (se usan dentro) | 51 |
 | · de esos, tipos e interfaces que nadie importa | 309 |
 | **Solo los llaman tests o `scripts/`** | **168** |
@@ -36,8 +36,8 @@ Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 58 | 561 | 8 | 79 |
-| `lib/workouts` | Modelo de entreno compartido | 33 | 310 | 2 | 63 |
+| `lib/library` | Catálogo y piezas | 58 | 559 | 5 | 79 |
+| `lib/workouts` | Modelo de entreno compartido | 33 | 309 | 1 | 63 |
 | `lib/strength` | Catálogo de gimnasio | 2 | 22 | 0 | 5 |
 | `components/library` | Pantallas | 56 | 123 | 0 | 15 |
 | `app/(app)/library` | Rutas y server actions | 43 | 195 | 0 | 6 |
@@ -52,7 +52,7 @@ Por carpeta:
 
 Por eso van separados en clases. El censo lo cuenta la máquina; la clase la pone una persona en [`docs/biblioteca/veredictos.json`](./veredictos.json). **Lo que nadie ha clasificado sale como *sin clasificar*** — no se rellena con una suposición.
 
-Esta sección solo trata los **10 exports que nadie ejecuta**: código de verdad (no tipos) que tampoco se usa dentro de su propio fichero. Los otros dos grupos de huérfanos —tipos sin importar y exports de más— están más abajo, aparte, porque son ruido conocido y taparían lo importante.
+Esta sección solo trata los **6 exports que nadie ejecuta**: código de verdad (no tipos) que tampoco se usa dentro de su propio fichero. Los otros dos grupos de huérfanos —tipos sin importar y exports de más— están más abajo, aparte, porque son ruido conocido y taparían lo importante.
 
 ### 1. Sin llamante, y es doctrina del entrenador — trabajo pendiente, no basura (4)
 
@@ -67,18 +67,18 @@ Esta sección solo trata los **10 exports que nadie ejecuta**: código de verdad
 
 *Ninguno.*
 
-### 3. Sin llamante, sin clasificar todavía (6)
+### 3. Sin llamante, sin clasificar todavía (0)
 
 Nadie los ha mirado uno a uno. **No dan permiso para borrar**: hasta que alguien decida, son desconocidos, no basura.
 
-| Export | Módulo | Qué es (su docblock) | ¿Tiene test? |
+*Ninguno.*
+
+### 4. Sin llamante a propósito — puntos de entrada declarados (2)
+
+| Export | Módulo | Qué es (su docblock) | Por qué está clasificado así |
 |---|---|---|---|
-| `OBJECTIVE_PARENT_LABEL` | `lib/library/catalog-scaffold.ts`:89 | *sin documentar* | no |
-| `getWarmupOrCooldownTemplates` | `lib/library/queries.ts`:557 | *sin documentar* | no |
-| `LADDER_DISCS` | `lib/library/types.ts`:178 | *sin documentar* | no |
-| `quitarVeto` | `lib/library/vetos-de-forma.ts`:167 | Quita un veto. Para que rechazar se pueda deshacer. | no |
-| `medirMetros` | `lib/workouts/rescale-notation.ts`:332 | Volumen total (m) que el parser mide en un texto. 0 si no se puede medir. | no |
-| `structureStatusSchema` | `lib/workouts/structure.ts`:42 | *sin documentar* | no |
+| `quitarVeto` | `lib/library/vetos-de-forma.ts`:143 | Quita un veto. Para que rechazar se pueda deshacer. | Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función *(2026-08-24)* |
+| `structureStatusSchema` | `lib/workouts/structure.ts`:42 | *sin documentar* | NO es sobra: es la mitad zod de un contrato de columna que la cabecera del módulo documenta a mano (`workouts.structure_status text 'parsed'\|'partial'\|'manual'\|'unparsed'`) y promete como parte de la superficie («helpers puros mínimos: validación, vacío, constantes de estado»). No se compone con los otros siete porque NO PUEDE: `workoutStructureSchema` es `.strict()` sobre {version, steps, pool_length_m} y `structure_status` es una columna HERMANA, no un campo del JSON. Sus dos gemelos están vivos: `STRUCTURE_STATUSES` tiene test (structure.test.ts:201) y el tipo `StructureStatus` lo importan 6+ ficheros de app. Y hay cuatro lectores en producción haciendo `as StructureStatus` sin validar (blocks/[blockId]/page.tsx:643 y :924, swim-tools.ts:544 y :550) — justo el hueco que este schema tapa *(2026-08-24)* |
 
 ### El ruido conocido (aquí abajo para que no tape lo de arriba)
 
@@ -108,7 +108,7 @@ Ningún fichero de `app/`, `components/` ni `lib/` los importa: solo los tocan s
 | `lib/library/structure-shape-migration.ts` | Migración pura del shape OLD `blocks:` al shape NEW `steps:` v1. | 8 | 1 test |
 | `lib/workouts/parser-catalogo-235-fixture.ts` | Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_status='partial'` (catálogo en vivo, Supabase nlxoxzvtykvjuzbwkubs, capturadas 2026-08-10 durante la ampliación de gramática del parser). NO son casos sintéticos — son el texto exacto del entrenador, con el `zone_amount` que ya tiene guardado como referencia (medido en `measure_unit`, escopado a la zona de SU celda del… | 2 | 1 test + 1 script |
 
-### Exports sueltos sin enchufar (33)
+### Exports sueltos sin enchufar (34)
 
 Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadie — ni siquiera el resto de su propio fichero.
 
@@ -117,9 +117,10 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `acceptProgressionRules` | `app/(app)/library/blocks/[blockId]/actions.ts`:154 | Accept the progression_rules currently on the row (or replace them with edited rules) and populate the workout_variations cache. | 1 test |
 | `rejectProgressionRules` | `app/(app)/library/blocks/[blockId]/actions.ts`:229 | Clear progression_rules + delete cached variations for this block. Returns to the "no rules" terminal state. | 1 test |
 | `requestAiProgressionProposal` | `app/(app)/library/blocks/[blockId]/actions.ts`:288 | Calls `/api/ai/propose-progression` and persists the proposal as `progression_rules` with source='ai' and accepted_at=NULL (pending review). | 1 test |
-| `isScaffoldCoordComplete` | `lib/library/catalog-scaffold.ts`:178 | ¿La coordenada parcial está completa y es válida? Conveniencia booleana. | 1 test |
+| `isScaffoldCoordComplete` | `lib/library/catalog-scaffold.ts`:173 | ¿La coordenada parcial está completa y es válida? Conveniencia booleana. | 1 test |
 | `levelFactor` | `lib/library/default-scaling-rule.ts`:411 | Devuelve el factor de escalado NL/N(ancla) para una zona y metodología dadas. Utilidad para tests y para el motor de propagación cuando quiere aplicar el factor directamente sobre la estructura (en lugar de a través de by_level). | 1 test |
 | `anclasDeContinuidad` | `lib/library/matriz-celda.ts`:745 | LAS ANCLAS DEL EJE DE FILAS: la continuidad de cada peldaño suyo que se deja medir en la zona, en el orden en que los tiene la celda. | 1 test + 1 script |
+| `getWarmupOrCooldownTemplatesRaw` | `lib/library/queries.ts`:352 | *sin documentar* | 1 test |
 | `hasVersionLineage` | `lib/library/version-lineage.ts`:227 | True cuando la pieza tiene algún linaje que merezca una sección propia: algo que NO escribió el entrenador, o alguna variación derivada de otra. | 1 test |
 | `BIKE_RUN_WARMUP_SCALING` | `lib/library/warmup-cooldown-resolver.ts`:67 | *sin documentar* | 1 test |
 | `objetivoDeCalentamiento` | `lib/library/warmup-cooldown-resolver.ts`:200 | Cantidad de calentamiento que busca este peldaño, en proporción al volumen de SU principal. Clamp en dos capas: proporción primero (red de seguridad si `targetRatio` se recalibra fuera de `[minRatio, maxRatio]`), absoluto después (siempre… | 1 test |
@@ -140,15 +141,15 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `suggestVariation` | `lib/workouts/grid-autofill.ts`:810 | Sugiere en qué variación cae un entreno recién pegado, comparando su forma con la de las columnas que ya existen en la celda. Si su forma coincide con la de una columna, es esa columna; si no, es una columna NUEVA. | 1 test |
 | `ladderMechanicResultsEqual` | `lib/workouts/hardness-metrics.ts`:214 | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 1 test + 2 scripts |
 | `workoutHardnessPatchesEqual` | `lib/workouts/hardness-metrics.ts`:194 | ¿Son estos dos patches "el mismo cálculo"? Compara las 8 columnas de métrica — NO `metrics_computed_at`, que es un timestamp de CUÁNDO se calculó, no de QUÉ se calculó — con una tolerancia de punto flotante que evita falsos positivos de "d… | 1 test + 2 scripts |
-| `hardnessToRung` | `lib/workouts/hardness.ts`:1004 | Dureza en la escala 1-10 que usa el coach (el índice del peldaño). Útil para situar un entreno de referencia: "esto es un peldaño ~7". | 1 test + 1 script |
+| `hardnessToRung` | `lib/workouts/hardness.ts`:1058 | Dureza en la escala 1-10 que usa el coach (el índice del peldaño). Útil para situar un entreno de referencia: "esto es un peldaño ~7". | 1 test + 1 script |
 | `piezasAccesorias` | `lib/workouts/import-trainingpeaks.ts`:495 | Las partes accesorias de un entreno importado, listas para guardar. | 1 test + 2 scripts |
 | `locateRung` | `lib/workouts/ladder-grammar.ts`:327 | PASO 2. Sitúa un entreno en su escalera: mide su dureza y su volumen entre niveles con los ejes que ya existen, y dice en qué escalón cae. | 1 test + 4 scripts |
-| `classifySession` | `lib/workouts/segmentar-sesion.ts`:548 | *sin documentar* | 1 test + 3 scripts |
-| `mainZoneOf` | `lib/workouts/segmentar-sesion.ts`:652 | *sin documentar* | 1 test + 1 script |
-| `mergeRuns` | `lib/workouts/segmentar-sesion.ts`:635 | Une islas contiguas del mismo rol en UN segmento, cortando del texto original. | 1 test + 3 scripts |
+| `classifySession` | `lib/workouts/segmentar-sesion.ts`:552 | *sin documentar* | 1 test + 3 scripts |
+| `mainZoneOf` | `lib/workouts/segmentar-sesion.ts`:656 | *sin documentar* | 1 test + 1 script |
+| `mergeRuns` | `lib/workouts/segmentar-sesion.ts`:639 | Une islas contiguas del mismo rol en UN segmento, cortando del texto original. | 1 test + 3 scripts |
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:95 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
 
-<sub>Los otros 135 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
+<sub>Los otros 134 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
 ---
 
@@ -206,7 +207,7 @@ LAS ANCLAS DE UNA CELDA: lo que sus propios peldaños dicen sobre cómo se escri
 
 #### `lib/library/block-hardness-sync.ts`
 
-Sincroniza `workout_blocks.progression_mechanic` / `hardness_span` (D4.3, migración 20260802130000_workout_hardness_metrics.sql) tras escribir los peldaños (`workouts`) de un block.
+Sincroniza `workout_blocks.progression_mechanic` / `hardness_span` (D4.3, migración 20260802121122_workout_hardness_metrics.sql) tras escribir los peldaños (`workouts`) de un block.
 
 <sub>82 líneas · 1 export · llamantes: 4 de app, 2 de test, 0 de script</sub>
 
@@ -248,7 +249,7 @@ build-progression.ts — "Progresión de entrenos" del copiloto de biblioteca.
 
 UNA CASILLA DE LA REJILLA → una `WorkoutStructure` de verdad. PURO.
 
-<sub>653 líneas · 10 exports · llamantes: 3 de app, 1 de test, 2 de script</sub>
+<sub>653 líneas · 10 exports · llamantes: 3 de app, 1 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -259,9 +260,9 @@ UNA CASILLA DE LA REJILLA → una `WorkoutStructure` de verdad. PURO.
 | `DescansoDeLaCasilla` · | interfaz | EL DESCANSO QUE SE LLEVA LA COPIA, con de dónde sale. | 0 | 0 | 0 |
 | `EntradaDeCasilla` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `EstructuraDeCasilla` · | tipo | El resultado, con el fallo NOMBRADO. Un `null` mudo no vale: si una casilla no se puede convertir, la pantalla tiene que poder decir por qué sin que nadie abra el depurador — es la misma regla que ya rige `PeldanoEnLaMatriz.motivo`. | 0 | 0 | 0 |
-| `casillaAEstructura` | función | La casilla como `WorkoutStructure`: | 1 | 1 | 1 |
+| `casillaAEstructura` | función | La casilla como `WorkoutStructure`: | 1 | 1 | 2 |
 | `avisoDeCasillaSinDescanso` | función | EL AVISO, en su notación y con el número concreto de ESA casilla: | 1 | 1 | 1 |
-| `metricaDeLaEstructura` | función | El primer `target.metric` que aparece en el árbol de una estructura, o `undefined` si no hay ninguno (o si el jsonb no es una estructura válida). | 1 | 1 | 2 |
+| `metricaDeLaEstructura` | función | El primer `target.metric` que aparece en el árbol de una estructura, o `undefined` si no hay ninguno (o si el jsonb no es una estructura válida). | 1 | 1 | 3 |
 
 #### `lib/library/catalog-cell-core.ts`
 
@@ -315,7 +316,7 @@ Catalog MAP — la hoja del catálogo COLAPSADA por nivel.
 
 Catalog scaffold — single source of truth for the "Hoja del catálogo" grid.
 
-<sub>181 líneas · 13 exports · llamantes: 16 de app, 4 de test, 0 de script</sub>
+<sub>176 líneas · 12 exports · llamantes: 16 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -323,7 +324,6 @@ Catalog scaffold — single source of truth for the "Hoja del catálogo" grid.
 | `ObjectiveParent` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `ScaffoldObjective` | interfaz | *sin documentar* | 2 | 0 | 0 |
 | `SCAFFOLD_OBJECTIVES` | const | The 5 canonical objectives, in display order: the four "Desarrollo" sub-codes first (grouped under one Desarrollo band), then "Mantenimiento". | 15 | 4 | 0 |
-| `OBJECTIVE_PARENT_LABEL` ⚠️ | const | *sin documentar* | 0 | 0 | 0 |
 | `SCAFFOLD_LEVELS` | const | *sin documentar* | 11 | 0 | 0 |
 | `ScaffoldColumn` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `buildScaffoldColumns` | función | Full ordered list of columns: every zone × every objective. 8 zones × 5 objectives = 40 columns. | 1 | 0 | 0 |
@@ -376,7 +376,7 @@ La columna `natación × Z6 × mantenimiento` — peldaños propuestos para N1�
 
 Cuenta cuántos `workout_blocks` del coach (owner_user_id IS NOT NULL, así que excluye el seed compartido — mismo filtro que ya aplica `proposeFamilyMigration` en family-migration-actions.ts) siguen sin `family_id`: el trabajo pendiente real de `/library/admin/migrate-families` (FamilyMigrationClient). Solo lectura — no escribe nada.
 
-<sub>95 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script</sub>
+<sub>106 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -471,7 +471,7 @@ LOS DOS ESTANTES — el arreglo de fondo del catálogo de calentamientos.
 
 Fetcher para los bloques canónicos del catálogo cuya `structure` está vacía y por tanto deben pasar por el flujo de regeneración con IA.
 
-<sub>94 líneas · 3 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>109 líneas · 3 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -483,7 +483,7 @@ Fetcher para los bloques canónicos del catálogo cuya `structure` está vacía 
 
 Fetcher para los bloques propios del coach autenticado (workout_blocks con `owner_user_id = auth.uid()`). El catálogo canónico (filas con owner_user_id NULL) se mantiene fuera de este resultado.
 
-<sub>175 líneas · 3 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>188 líneas · 3 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -591,7 +591,7 @@ SALUD de la escalera de una celda del catálogo, y GEOMETRÍA de su curva de dur
 | `LadderHealthInput` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `formatSpan` | función | Recorrido formateado para caber en una celda de ~60px: sin el cero de la izquierda y con dos decimales (`.38`, `−.05`, `0`). | 1 | 1 | 0 |
 | `classifyLadderHealth` | función | El veredicto de una celda. El orden de las reglas importa: «no se puede medir» va ANTES que cualquier comparación numérica, y «retrocede» antes que «plana» para no esconder una escalera que baja dentro del saco de las que no se mueven. | 1 | 1 | 0 |
-| `LadderRungMetrics` | interfaz | Un peldaño con sus métricas persistidas (`workouts`, migración 20260802130000). Todo nullable: una estructura no medible deja las nueve columnas en NULL a propósito (información honesta, no un cero falso). | 1 | 2 | 0 |
+| `LadderRungMetrics` | interfaz | Un peldaño con sus métricas persistidas (`workouts`, migración 20260802121122). Todo nullable: una estructura no medible deja las nueve columnas en NULL a propósito (información honesta, no un cero falso). | 1 | 2 | 0 |
 | `densityIsReliable` | función | ¿La DENSIDAD entró de verdad en la dureza de este peldaño? | 0 | 1 | 0 |
 | `LadderCurvePoint` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `LadderCurve` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -617,11 +617,11 @@ Resumen legible de la escalera de una celda del catálogo.
 
 LA MATRIZ DE UNA CELDA, VISTA DESDE EL CATÁLOGO — el puente que faltaba.
 
-<sub>2325 líneas · 30 exports · llamantes: 6 de app, 3 de test, 34 de script</sub>
+<sub>2325 líneas · 30 exports · llamantes: 6 de app, 4 de test, 34 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `PeldanoDeCelda` | interfaz | Un peldaño del catálogo, tal como sale de `workouts`. | 1 | 3 | 32 |
+| `PeldanoDeCelda` | interfaz | Un peldaño del catálogo, tal como sale de `workouts`. | 1 | 4 | 32 |
 | `ValorConProcedencia` | interfaz | Un número de doctrina CON de dónde sale. La procedencia no es cosmética: es lo que la pantalla enseña para que él pueda contradecirla. | 2 | 0 | 0 |
 | `ParametrosDeMatriz` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `ContencionDeLaCelda` · | interfaz | ¿CABE CADA PELDAÑO SUYO EN LA REJILLA? La pregunta del eje de filas, contada. | 0 | 0 | 0 |
@@ -647,7 +647,7 @@ LA MATRIZ DE UNA CELDA, VISTA DESDE EL CATÁLOGO — el puente que faltaba.
 | `recuperacionEntreBloques` | función | LA RECUPERACIÓN ENTRE BLOQUES de un entreno, en la unidad de la celda. Pura. | 0 | 1 | 0 |
 | `medirPeldanos` | función | SUS PELDAÑOS MEDIDOS: volumen y continuidad de cada uno, con la MISMA llamada. | 0 | 1 | 3 |
 | `granoDePieza` | función | EL GRANO: el máximo común divisor de las piezas que él escribe en esta celda. Una regla, sin ramas, sin constante por defecto. | 0 | 1 | 0 |
-| `construirMatrizCelda` | función | Construye la matriz de una celda a partir de un entreno SUYO. Puro: ni base de datos, ni LLM, ni reloj — y sin ninguna constante de doctrina propia: los cuatro parámetros de la rejilla salen medidos de sus peldaños. | 1 | 3 | 27 |
+| `construirMatrizCelda` | función | Construye la matriz de una celda a partir de un entreno SUYO. Puro: ni base de datos, ni LLM, ni reloj — y sin ninguna constante de doctrina propia: los cuatro parámetros de la rejilla salen medidos de sus peldaños. | 1 | 4 | 27 |
 | `ubicarSemilla` | función | *sin documentar* | 0 | 1 | 1 |
 | `ubicarPeldanos` | función | CADA PELDAÑO SUYO EN SU CASILLA — o el motivo exacto de que no la tenga. | 0 | 1 | 0 |
 | `casillasFueraDelVocabulario` | función | Las casillas con ALGUNA pieza que él no escribe en esta celda. Con el vocabulario vacío devuelve vacío: sin nada medido no se puede acusar a ninguna casilla de salirse de un vocabulario que no existe. | 0 | 1 | 0 |
@@ -807,7 +807,7 @@ Motor de propagación de familia (F2).
 
 *Sin docblock de cabecera.*
 
-<sub>1405 líneas · 40 exports · llamantes: 11 de app, 9 de test, 0 de script</sub>
+<sub>1459 líneas · 40 exports · llamantes: 15 de app, 9 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -836,8 +836,8 @@ Motor de propagación de familia (F2).
 | `fetchLibraryCatalog` | const | Fetches the catalogue rows needed to render the filters. Tiny tables. Memoizado con React.cache para deduplicar por request. | 1 | 0 | 0 |
 | `SHARED_MULTIDISC_CODES` | const | Disciplinas que COMPARTEN las piezas multidisciplina (discipline_id IS NULL). Decisión (docs/specs/entrenos-complejos/arco-calentamientos.md): el nado (`natacion`) NO comparte — su calentamiento es propio y varía por IA. Bici (`ciclismo`)… | 0 | 1 | 0 |
 | `shouldIncludeMultidisciplinePieces` | función | ¿Deben incluirse las piezas MULTIDISCIPLINA (discipline_id IS NULL) para este filtro de disciplinas? Sin filtro (biblioteca completa) → sí, para que sean visibles. Con filtro → solo si alguna de las pedidas comparte (bici/carrera). | 0 | 1 | 0 |
+| `leerTodasLasPaginas` | función | Recorre una consulta entera con `.range()`. | 5 | 0 | 0 |
 | `getWarmupOrCooldownTemplatesRaw` | función | *sin documentar* | 0 | 1 | 0 |
-| `getWarmupOrCooldownTemplates` ⚠️ | función | *sin documentar* | 0 | 0 | 0 |
 | `CatalogoDeCalentamientos` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `getPiezasDeCalentamiento` | función | Las piezas de calentamiento (o de vuelta a la calma) con SUS SERIES. | 1 | 1 | 0 |
 | `RawSegmentJoinRow` | interfaz | Fila cruda del nested select session_segments -> workouts -> workout_blocks -> zones (ver el comentario dentro de `getUserSessionsRaw` sobre por qué está acotado a estos campos y no al resto del bloque). | 1 | 0 | 0 |
@@ -845,11 +845,11 @@ Motor de propagación de familia (F2).
 | `esPieza` · | función | ¿Esta fila de `workout_sessions` es una PIEZA (calentamiento / vuelta a la calma) y no una sesión? | 0 | 0 | 0 |
 | `getUserSessionsRaw` · | función | Lista las sesiones compuestas (`kind='session'`) del usuario actual. Excluye las sesiones que el dialog crea como "calentamiento/suave personalizado" (heurística: sesión con 1 único segmento warmup\|cooldown) — esas aparecen en sus respecti… | 0 | 0 | 0 |
 | `getUserSessions` | función | *sin documentar* | 1 | 0 | 0 |
-| `CatalogPeldano` | interfaz | Un peldaño de una celda, con las métricas de dureza YA medidas y persistidas (migración 20260802130000). Todas nullable: una estructura no medible deja las columnas en NULL a propósito — información honesta, no un cero falso. Las consume l… | 1 | 0 | 0 |
+| `CatalogPeldano` | interfaz | Un peldaño de una celda, con las métricas de dureza YA medidas y persistidas (migración 20260802121122). Todas nullable: una estructura no medible deja las columnas en NULL a propósito — información honesta, no un cero falso. Las consume l… | 1 | 0 | 0 |
 | `CatalogColgada` | interfaz | Alternativa COLGADA de una celda (migración 20260804193000): un workout con `variation_index NULL` que cuelga de su peldaño semilla (`parent_workout_id`). No es un peldaño — la espina sigue siendo de 10 — y por eso NO viaja en `peldanos`:… | 1 | 0 | 0 |
 | `CatalogSheetRow` | interfaz | One row of data per workout_block for the catalog sheet view. Columns of the sheet are pivoted from (zone × parent_code × obj_code). | 4 | 6 | 0 |
 | `CatalogSheetResult` · | interfaz | Resultado de `getCatalogSheet`/`getCatalogSheetRaw`. Regla 2 (audit/errores-tragados-como-vacio, engram proyecto entrenos-online): la hoja del catálogo DECORA una pantalla que ya existe (`/library?type=block`) — un fallo de lectura no debe… | 0 | 0 | 0 |
-| `getCatalogSheetRaw` | función | *sin documentar* | 0 | 1 | 0 |
+| `getCatalogSheetRaw` | función | *sin documentar* | 0 | 2 | 0 |
 | `getCatalogSheet` | función | Returns all blocks for a discipline, shaped for the catalog sheet (hoja). Cached with `library:blocks:{userId}` — busted by any block mutation. Always requires cookieList for RLS-safe cookie injection. | 4 | 0 | 0 |
 
 #### `lib/library/reparto-calentamientos.ts`
@@ -879,13 +879,13 @@ EL REPARTO — a qué bloque le toca cada pieza del catálogo.
 
 LAS LECTURAS DEL REPARTO — de la base de datos a la entrada del motor puro.
 
-<sub>222 líneas · 3 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
+<sub>289 líneas · 3 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `RepartoCargado` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `CargarRepartoParams` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `cargarReparto` | función | Lee bloques y piezas, y devuelve la propuesta de reparto ya hecha. | 2 | 0 | 0 |
+| `cargarReparto` | función | Lee bloques y piezas, y devuelve la propuesta de reparto ya hecha. | 2 | 1 | 0 |
 
 #### `lib/library/resolve-or-create-family.ts`
 
@@ -914,7 +914,7 @@ EL RITMO DE LA ZONA PARA EL NIVEL DE UNA CELDA, en segundos por 100 m.
 
 Migración pura del shape OLD `blocks:` al shape NEW `steps:` v1.
 
-<sub>164 líneas · 8 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>178 líneas · 8 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -978,7 +978,7 @@ EL TÍTULO SEMÁNTICO DE UN CALENTAMIENTO — de qué VA, no cuánto mide.
 
 *Sin docblock de cabecera.*
 
-<sub>190 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script</sub>
+<sub>209 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1007,7 +1007,7 @@ Tipos y constantes puros de la biblioteca de entrenamientos.
 | `SidebarTipo` | tipo | *sin documentar* | 2 | 0 | 0 |
 | `SidebarDisc` | tipo | Disciplinas de la barra lateral de Biblioteca. "gimnasio" se sumó 2026-08-11 (decisión del entrenador: "gimnasio es disciplina de verdad, le falta la superficie") — pero NO tiene escalera de niveles (zona × objetivo × 10 peldaños) como las… | 2 | 0 | 0 |
 | `LadderDisc` | tipo | `SidebarDisc` MENOS "gimnasio" — las disciplinas con escalera de niveles. Úsalo en cualquier componente/función que hable de zona, objetivo, nivel o notación de pasos (CatalogMap, CatalogSheet, CellLevelsScreen, la ruta `/library/celda/...… | 8 | 0 | 0 |
-| `LADDER_DISCS` ⚠️ | const | *sin documentar* | 0 | 0 | 0 |
+| `LADDER_DISCS` | const | *sin documentar* | 2 | 0 | 0 |
 | `VALID_ZONE_CODES` | const | *sin documentar* | 1 | 0 | 0 |
 | `OBJECTIVE_CODES` | const | *sin documentar* | 1 | 0 | 0 |
 | `ObjectiveCode` | tipo | *sin documentar* | 2 | 0 | 0 |
@@ -1035,7 +1035,7 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `WORKOUT_SOURCES` | const | Los siete orígenes posibles de una fila de `workouts`. Espeja el CHECK `workouts_source_check` (migración 20260813140000_workouts_source_vocabulario.sql). Si añades un valor aquí, añádelo también allí — y al revés. | 0 | 1 | 0 |
+| `WORKOUT_SOURCES` | const | Los siete orígenes posibles de una fila de `workouts`. Espeja el CHECK `workouts_source_check` (migración 20260813162447_workouts_source_vocabulario.sql). Si añades un valor aquí, añádelo también allí — y al revés. | 0 | 1 | 0 |
 | `WorkoutSource` | tipo | *sin documentar* | 3 | 0 | 0 |
 | `SourceFamily` · | tipo | Familias con las que se agrupa la procedencia de un vistazo. | 0 | 0 | 0 |
 | `SOURCE_FAMILY` | const | *sin documentar* | 0 | 1 | 0 |
@@ -1053,12 +1053,11 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
 LAS FORMAS QUE ÉL HA RECHAZADO — el veto que sobrevive a cerrar la pantalla.
 
-<sub>183 líneas · 8 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
+<sub>156 líneas · 7 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `TABLA_VETOS` · | const | El nombre de la tabla, una vez y en un sitio. | 0 | 0 | 0 |
-| `VETOS_SIN_APLICAR` | const | Lo que hay que hacer para que esto funcione, dicho igual en todos los sitios. | 1 | 0 | 0 |
 | `VetoDeForma` | interfaz | Una forma vetada, tal como se guarda. | 1 | 0 | 0 |
 | `VetosDeLaCelda` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `vetosDeLaCelda` | función | Las formas que él ha rechazado en esta coordenada. | 1 | 0 | 0 |
@@ -1295,7 +1294,7 @@ brick-split.ts — Reparto de un BRICK (transición) por disciplina.
 
 EL ESQUELETO DE LA MATRIZ DE UNA CELDA. Puro, determinista, sin LLM.
 
-<sub>2908 líneas · 67 exports · llamantes: 10 de app, 5 de test, 28 de script</sub>
+<sub>2908 líneas · 67 exports · llamantes: 10 de app, 5 de test, 29 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1313,12 +1312,12 @@ EL ESQUELETO DE LA MATRIZ DE UNA CELDA. Puro, determinista, sin LLM.
 | `mismaBandaDeFila` | función | ¿ESTÁ ESTE ENTRENO EN LA BANDA DE ESTA FILA? Los dos rasgos CONTINUOS —forma y descanso— sin mirar el reparto. | 1 | 1 | 1 |
 | `repartoDeTramos` | función | EL REPARTO DE UNOS TRAMOS: uniforme si todos miden lo mismo. | 0 | 1 | 0 |
 | `descansoRelativoDeMedida` | función | EL DESCANSO RELATIVO de una medida ya hecha: **recuperación partida por trabajo**. Sin unidad, y por eso comparable entre natación (metros) y carrera (segundos). | 1 | 1 | 0 |
-| `notacionDeCasilla` | función | LA NOTACIÓN DEL ENTRENADOR para una casilla: `8x200Z4`, `4x50Z7 + 4x25Z7`. | 5 | 3 | 13 |
+| `notacionDeCasilla` | función | LA NOTACIÓN DEL ENTRENADOR para una casilla: `8x200Z4`, `4x50Z7 + 4x25Z7`. | 5 | 3 | 14 |
 | `GRANO_DE_SALIDA_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos. | 0 | 1 | 0 |
 | `salidasDeCasilla` | función | LA SALIDA DE CADA PARTE DE UNA CASILLA, en segundos — o `null` cuando esta casilla no tiene por qué escribir una. | 0 | 1 | 2 |
-| `notacionDeDescanso` | función | EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN — `"C/≈30\""`, `"r=30\""`, `"r≥33 m"`— o `null` cuando la rejilla no tiene nada que escribir ahí. | 3 | 2 | 2 |
+| `notacionDeDescanso` | función | EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN — `"C/≈30\""`, `"r=30\""`, `"r≥33 m"`— o `null` cuando la rejilla no tiene nada que escribir ahí. | 3 | 2 | 3 |
 | `firmaVisibleDeCasilla` | función | LO QUE LA CASILLA ENSEÑA, en una cadena: su forma y su descanso. | 1 | 1 | 0 |
-| `MatrixRow` | interfaz | Una fila de la matriz: la misma forma a distintas dosis. | 0 | 0 | 3 |
+| `MatrixRow` | interfaz | Una fila de la matriz: la misma forma a distintas dosis. | 0 | 0 | 4 |
 | `CellMatrixSkeleton` | interfaz | *sin documentar* | 2 | 2 | 2 |
 | `BuildMatrixParams` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `DEFAULT_MAX_REPS` | const | *sin documentar* | 2 | 1 | 0 |
@@ -1481,9 +1480,9 @@ AUTOCOMPLETADO DE LA CUADRÍCULA — de 1-3 entrenos suyos a una cuadrícula pro
 
 #### `lib/workouts/hardness-metrics.ts`
 
-Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al PATCH de columnas derivadas que se persiste en `workouts` y `workout_blocks` (migración supabase/migrations/20260802130000_workout_hardness_metrics.sql).
+Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al PATCH de columnas derivadas que se persiste en `workouts` y `workout_blocks` (migración supabase/migrations/20260802121122_workout_hardness_metrics.sql).
 
-<sub>222 líneas · 9 exports · llamantes: 12 de app, 2 de test, 13 de script</sub>
+<sub>222 líneas · 9 exports · llamantes: 12 de app, 2 de test, 15 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1493,7 +1492,7 @@ Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al PATCH d
 | `ProgressionMechanic` | tipo | *sin documentar* | 3 | 0 | 4 |
 | `classifyProgressionMechanic` | función | La regla de mecánica dominante de una escalera — EXTRAÍDA literalmente de scripts/eval/hardness-validate.ts (ese script ahora IMPORTA esta función en vez de tener su propia copia del branching, para que no puedan divergir). | 1 | 1 | 2 |
 | `LadderMechanicResult` | interfaz | *sin documentar* | 0 | 0 | 2 |
-| `computeLadderMechanic` | función | Mecánica dominante + recorrido de dureza de UNA escalera: los peldaños de UN `workout_blocks`, en orden de `variation_index`. | 1 | 1 | 4 |
+| `computeLadderMechanic` | función | Mecánica dominante + recorrido de dureza de UNA escalera: los peldaños de UN `workout_blocks`, en orden de `variation_index`. | 1 | 1 | 6 |
 | `workoutHardnessPatchesEqual` | función | ¿Son estos dos patches "el mismo cálculo"? Compara las 8 columnas de métrica — NO `metrics_computed_at`, que es un timestamp de CUÁNDO se calculó, no de QUÉ se calculó — con una tolerancia de punto flotante que evita falsos positivos de "d… | 0 | 1 | 2 |
 | `ladderMechanicResultsEqual` | función | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 0 | 1 | 2 |
 
@@ -1501,20 +1500,20 @@ Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al PATCH d
 
 DUREZA de un entreno a volumen-en-zona constante.
 
-<sub>1008 líneas · 11 exports · llamantes: 14 de app, 9 de test, 50 de script</sub>
+<sub>1062 líneas · 11 exports · llamantes: 14 de app, 9 de test, 52 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `HardnessMetrics` | interfaz | *sin documentar* | 2 | 1 | 5 |
 | `HardnessWeights` | interfaz | Pesos de la combinación. Expuestos para poder recalibrarlos con datos. | 1 | 0 | 0 |
 | `DEFAULT_WORK_TOLERANCE` | const | ENTRENOS MIXTOS — hipótesis probada y DESCARTADA con datos. | 1 | 0 | 0 |
-| `ZONA_AJENA_MINIMA_DE_TRABAJO` | const | EL TERCER CUBO: la zona ajena DURA no es trabajo de la celda, pero tampoco es recuperación. | 0 | 0 | 3 |
+| `ZONA_AJENA_MINIMA_DE_TRABAJO` | const | EL TERCER CUBO: la zona ajena DURA no es trabajo de la celda, pero tampoco es recuperación. | 0 | 0 | 5 |
 | `DEFAULT_HARDNESS_WEIGHTS` | const | CALIBRADOS contra el orden real del coach (163 escaleras completas de su catálogo, scripts/eval/hardness-validate.ts): barriendo el peso, el que mejor reproduce su criterio es ~0,3 densidad / 0,7 continuidad. Es decir: en su cabeza pesa MÁ… | 1 | 0 | 1 |
 | `MUTE_RECOVERY_SCALE_RATIO` | const | EL PASO MUDO GRANDE ES RECUPERACIÓN — refinamiento de la herencia de zona (2026-08-06, regresión de la decisión del 2026-08-05). | 1 | 1 | 0 |
 | `effectivePieces` | función | PIEZAS EFECTIVAS — cuántos trozos IGUALES repartirían este volumen con la misma concentración que el reparto real. | 0 | 1 | 1 |
 | `shapeContinuity` | función | LA COORDENADA DE FILA de la matriz de una celda = 1 / `effectivePieces`. | 3 | 2 | 2 |
 | `inferTargetZone` | función | Zona objetivo de un entreno: la de MAYOR intensidad que aparece. Es la que da nombre a la celda (una sesión "Z4" tiene tramos Z1 de recuperación, pero es una sesión de Z4). Devuelve null si ningún tramo declara zona. | 1 | 1 | 13 |
-| `measureHardness` | función | Mide la dureza de una estructura. | 11 | 8 | 47 |
+| `measureHardness` | función | Mide la dureza de una estructura. | 11 | 8 | 49 |
 | `hardnessToRung` | función | Dureza en la escala 1-10 que usa el coach (el índice del peldaño). Útil para situar un entreno de referencia: "esto es un peldaño ~7". | 0 | 1 | 1 |
 
 #### `lib/workouts/import-trainingpeaks.ts`
@@ -1579,7 +1578,7 @@ VOLUMEN entre NIVELES de una misma familia — eje NUEVO y DISTINTO del de `lib/
 
 Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_status='partial'` (catálogo en vivo, Supabase nlxoxzvtykvjuzbwkubs, capturadas 2026-08-10 durante la ampliación de gramática del parser). NO son casos sintéticos — son el texto exacto del entrenador, con el `zone_amount` que ya tiene guardado como referencia (medido en `measure_unit`, escopado a la zona de SU celda del…
 
-<sub>1911 líneas · 2 exports · llamantes: 0 de app, 1 de test, 1 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>1913 líneas · 2 exports · llamantes: 0 de app, 1 de test, 1 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1649,7 +1648,7 @@ reparse-laps — re-parseo a mano de la NOTACIÓN de los laps de un entreno.
 
 MECÁNICA (b) DE SU DOCTRINA: BAJAR LOS METROS EN PROPORCIÓN.
 
-<sub>455 líneas · 11 exports · llamantes: 1 de app, 1 de test, 2 de script</sub>
+<sub>446 líneas · 10 exports · llamantes: 1 de app, 1 de test, 2 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1659,7 +1658,6 @@ MECÁNICA (b) DE SU DOCTRINA: BAJAR LOS METROS EN PROPORCIÓN.
 | `MetrosReescalados` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `reescalarMetros` | función | Reescala los METROS de una notación de natación por un factor, redondeando al múltiplo de piscina. Devuelve `null` si no se puede hacer con garantías — y entonces el llamante debe usar la mecánica (a). | 1 | 1 | 2 |
 | `volumenDeEstructura` · | función | Volumen total (m) de una estructura, expandiendo repeticiones. | 0 | 0 | 0 |
-| `medirMetros` ⚠️ | función | Volumen total (m) que el parser mide en un texto. 0 si no se puede medir. | 0 | 0 | 0 |
 | `redondearAMinutos` · | función | En bici y carrera no hay largos de piscina: la unidad natural en la que él escribe es el MINUTO (`10' Z1 · 3' Z2 · 2' Z3`). La mecánica es la misma —bajar la dosis en proporción sin tocar nada más— y las garantías también: escáner contrast… | 0 | 0 | 0 |
 | `candidatosDeMinutos` · | función | Números del texto que son MINUTOS: un entero seguido de `'` (o `’`) que NO lleve detrás los segundos de un minutaje compuesto (`2'30"` es un tiempo de salida, no una dosis). | 0 | 0 | 0 |
 | `DuracionReescalada` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -1669,7 +1667,7 @@ MECÁNICA (b) DE SU DOCTRINA: BAJAR LOS METROS EN PROPORCIÓN.
 
 SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / vuelta a la calma.
 
-<sub>663 líneas · 18 exports · llamantes: 2 de app, 1 de test, 4 de script · importado con `import *`</sub>
+<sub>667 líneas · 18 exports · llamantes: 2 de app, 1 de test, 4 de script · importado con `import *`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1750,7 +1748,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 92 de app, 51 de test, 72 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 92 de app, 51 de test, 74 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1775,7 +1773,7 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `stepTypeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 45 | 14 | 33 |
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 77 | 47 | 62 |
+| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 77 | 47 | 64 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
 | `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 38 | 11 | 39 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
@@ -1784,12 +1782,12 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
 Formateo PURO de un entreno del modelo dual → texto pegable en TrainingPeaks.
 
-<sub>554 líneas · 8 exports · llamantes: 10 de app, 3 de test, 1 de script</sub>
+<sub>554 líneas · 8 exports · llamantes: 10 de app, 3 de test, 2 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 10 | 0 | 0 |
-| `structureToTrainingPeaksLaps` | función | Serializa la ESTRUCTURA (laps) de un entreno a texto pegable en TrainingPeaks. Una línea por paso de primer nivel. Cada línea es la notación clara del coach (`8x100 crol nado palas @ Z3 (112-120% CSS) c/1'40"`). En natación incluye estilo/… | 2 | 2 | 1 |
+| `DisciplineCode` | tipo | *sin documentar* | 10 | 0 | 1 |
+| `structureToTrainingPeaksLaps` | función | Serializa la ESTRUCTURA (laps) de un entreno a texto pegable en TrainingPeaks. Una línea por paso de primer nivel. Cada línea es la notación clara del coach (`8x100 crol nado palas @ Z3 (112-120% CSS) c/1'40"`). En natación incluye estilo/… | 2 | 2 | 2 |
 | `TrainingPeaksDual` | interfaz | Resultado dual de `workoutToTrainingPeaks`. | 6 | 0 | 0 |
 | `workoutToTrainingPeaks` | función | Devuelve las DOS cadenas del modelo dual listas para copiar a TrainingPeaks: - `laps`: la estructura formateada (ver `structureToTrainingPeaksLaps`). - `description`: la prosa tal cual (con un saneado mínimo de espacios). | 3 | 1 | 0 |
 | `PieceSegment` | interfaz | Un segmento de una pieza de calentamiento/vuelta a la calma tal y como vive en `session_segments`: o referencia un workout con su propia `structure`/ `description`, o trae solo su texto suelto (columna `custom_description` cuando `workout_… | 3 | 0 | 0 |
@@ -2024,12 +2022,12 @@ CatalogMap — el MAPA del catálogo: zona × objetivo, una pantalla, sin scroll
 
 *Sin docblock de cabecera.*
 
-<sub>1460 líneas · 3 exports · llamantes: 2 de app, 1 de test, 0 de script · `use client`</sub>
+<sub>1460 líneas · 3 exports · llamantes: 2 de app, 2 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `dosis` · | función | Una dosis en la unidad de la celda, escrita como la escribe ÉL. | 0 | 0 | 0 |
-| `CellMatrixPanel` | componente | *sin documentar* | 2 | 1 | 0 |
+| `CellMatrixPanel` | componente | *sin documentar* | 2 | 2 | 0 |
 | `descansoDeCasilla` | función | EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN: `"r=30\""`, `"r≥33 m"` — o `null` cuando la rejilla no tiene nada que escribir ahí. | 0 | 1 | 0 |
 
 #### `components/library/colgar-en-bloques-dialog.tsx`
@@ -2687,7 +2685,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>70 líneas · 1 export · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
+<sub>68 líneas · 1 export · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2710,21 +2708,21 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>392 líneas · 5 exports · llamantes: 3 de app, 2 de test, 8 de script · `use server`</sub>
+<sub>392 líneas · 5 exports · llamantes: 3 de app, 3 de test, 9 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `ActionResult` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `CoordenadaDeCelda` | interfaz | La coordenada del catálogo a la que pertenece el entreno semilla. | 2 | 1 | 0 |
-| `MatrizDeCeldaVista` | interfaz | *sin documentar* | 1 | 1 | 0 |
+| `MatrizDeCeldaVista` | interfaz | *sin documentar* | 1 | 2 | 0 |
 | `ProponerMatrizCeldaInput` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `proponerMatrizCelda` | función | La matriz de la celda a la que pertenece `workout_id`, partiendo de ESE entreno como columna base. | 2 | 0 | 8 |
+| `proponerMatrizCelda` | función | La matriz de la celda a la que pertenece `workout_id`, partiendo de ESE entreno como columna base. | 2 | 0 | 9 |
 
 #### `app/(app)/library/cell-matrix-write-actions.ts`
 
 *Sin docblock de cabecera.*
 
-<sub>975 líneas · 14 exports · llamantes: 1 de app, 1 de test, 1 de script · `use server`</sub>
+<sub>970 líneas · 14 exports · llamantes: 1 de app, 1 de test, 1 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2757,7 +2755,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>90 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>88 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|

@@ -86,11 +86,6 @@ export const SCAFFOLD_OBJECTIVES: readonly ScaffoldObjective[] = [
   },
 ] as const;
 
-export const OBJECTIVE_PARENT_LABEL: Record<ObjectiveParent, string> = {
-  desarrollo: "Desarrollo",
-  mantenimiento: "Mantenimiento",
-};
-
 /* -------------------------------------------------------------------------- */
 /* Levels                                                                      */
 /* -------------------------------------------------------------------------- */

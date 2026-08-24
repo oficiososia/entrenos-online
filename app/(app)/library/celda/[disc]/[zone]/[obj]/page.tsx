@@ -11,9 +11,7 @@ import {
 } from "@/lib/library/catalog-scaffold";
 import { buildCatalogMap, catalogMapKey } from "@/lib/library/catalog-map";
 import type { ZoneCode } from "@/components/domain/zone-badge";
-import type { LadderDisc } from "@/lib/library/types";
-
-const DISCIPLINES: readonly LadderDisc[] = ["natacion", "ciclismo", "carrera"];
+import { LADDER_DISCS, type LadderDisc } from "@/lib/library/types";
 
 interface CellPageProps {
   params: Promise<{ disc: string; zone: string; obj: string }>;
@@ -31,7 +29,7 @@ interface CellPageProps {
 export default async function CatalogCellPage({ params }: CellPageProps) {
   const { disc, zone, obj } = await params;
 
-  if (!DISCIPLINES.includes(disc as LadderDisc)) notFound();
+  if (!LADDER_DISCS.includes(disc as LadderDisc)) notFound();
   if (!SCAFFOLD_ZONE_CODES.includes(zone as ZoneCode)) notFound();
   const objective = SCAFFOLD_OBJECTIVES.find((o) => o.code === obj);
   if (!objective) notFound();

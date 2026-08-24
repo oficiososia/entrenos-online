@@ -40,7 +40,7 @@
 /**
  * Los siete orígenes posibles de una fila de `workouts`.
  * Espeja el CHECK `workouts_source_check` (migración
- * 20260813140000_workouts_source_vocabulario.sql). Si añades un valor aquí,
+ * 20260813162447_workouts_source_vocabulario.sql). Si añades un valor aquí,
  * añádelo también allí — y al revés.
  */
 export const WORKOUT_SOURCES = [

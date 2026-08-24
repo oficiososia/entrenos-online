@@ -47,6 +47,7 @@ function fx(overrides: Partial<HardnessMetrics>): HardnessMetrics {
     densityReliable: true,
     zoneSeconds: 100,
     recoverySeconds: 50,
+    offZoneSeconds: 0,
     longestBoutSeconds: 50,
     pieces: 2,
     density: 0.5,

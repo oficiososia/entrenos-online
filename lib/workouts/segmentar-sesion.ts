@@ -20,8 +20,12 @@
  * ## La estrategia (portada, no inventada)
  *
  * Este módulo es el port a TypeScript de `segmenta.mjs`, escrito y calibrado
- * contra ese mismo corpus durante la extracción del histórico. Su estrategia,
- * en sus palabras:
+ * contra ese mismo corpus durante la extracción del histórico. **Ese fichero no
+ * está en este repo y nunca lo estuvo**: vive en el árbol de la extracción
+ * (`historico-tp/extraccion/_script/segmenta.mjs`), así que buscarlo aquí no
+ * encuentra nada. Lo que SÍ se puede correr para comprobar que el port sigue
+ * dando lo mismo es `scripts/eval/_tp-port-equivalencia.ts` (604/604 idénticas
+ * sobre su corpus entero). Su estrategia, en sus palabras:
  *
  *   Partir la descripción en "islas" y clasificar por posición + firma,
  *   ANCLANDO A LOS BORDES:

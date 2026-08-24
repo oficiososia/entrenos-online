@@ -1,6 +1,6 @@
 /**
  * Sincroniza `workout_blocks.progression_mechanic` / `hardness_span` (D4.3,
- * migración 20260802130000_workout_hardness_metrics.sql) tras escribir los
+ * migración 20260802121122_workout_hardness_metrics.sql) tras escribir los
  * peldaños (`workouts`) de un block.
  *
  * `syncBlockLadderMechanic` relee TODOS los peldaños del block (ordenados por

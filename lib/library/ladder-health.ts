@@ -7,7 +7,7 @@
  *   1. «¿esta escalera progresa de verdad?»  → `classifyLadderHealth`
  *      Un veredicto por celda a partir de lo que YA está medido en BD
  *      (`workout_blocks.hardness_span` y `progression_mechanic`, migración
- *      20260802130000). No recalcula nada: la dureza se mide en
+ *      20260802121122). No recalcula nada: la dureza se mide en
  *      `lib/workouts/hardness.ts` y se persiste; aquí solo se interpreta.
  *
  *   2. «¿por dónde sube, dónde está el salto, qué peldaño se sale?»
@@ -207,7 +207,7 @@ export function classifyLadderHealth(
 
 /**
  * Un peldaño con sus métricas persistidas (`workouts`, migración
- * 20260802130000). Todo nullable: una estructura no medible deja las nueve
+ * 20260802121122). Todo nullable: una estructura no medible deja las nueve
  * columnas en NULL a propósito (información honesta, no un cero falso).
  */
 export interface LadderRungMetrics {

@@ -57,11 +57,7 @@ import {
   repartoDeSeries,
 } from "@/lib/library/anclas-de-celda";
 import { leerPeldanosDeLaZona } from "@/lib/library/peldanos-de-la-zona";
-import {
-  VETOS_SIN_APLICAR,
-  vetarForma,
-  vetosDeLaCelda,
-} from "@/lib/library/vetos-de-forma";
+import { vetarForma, vetosDeLaCelda } from "@/lib/library/vetos-de-forma";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -690,12 +686,11 @@ export async function proponerCrecimiento(
 
   // ── LAS FORMAS QUE ÉL RECHAZÓ ─────────────────────────────────────────────
   // El veto es de la FORMA en toda la coordenada y sobrevive a cerrar la
-  // pantalla (decisión suya). Si la migración no está aplicada todavía, se dice:
-  // callarlo sería enseñar «no has rechazado nada» cuando la verdad es que no se
-  // ha podido preguntar.
+  // pantalla (decisión suya). Si la consulta falla se DICE: callarlo sería
+  // enseñar «no has rechazado nada» cuando la verdad es que no se ha podido
+  // preguntar.
   const vetos = await vetosDeLaCelda(supabase, coordenada.blockId);
   if (vetos.error) avisosDelReparto.push(vetos.error);
-  else if (vetos.sinTabla) avisosDelReparto.push(VETOS_SIN_APLICAR);
 
   try {
     // UNA SOLA LLAMADA para toda la tanda, uniformes y compuestas juntas. Antes

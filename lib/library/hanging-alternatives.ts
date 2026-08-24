@@ -1,7 +1,7 @@
 /**
  * ALTERNATIVAS COLGADAS — el modelo puro de "abrir el número".
  *
- * Contexto (migración 20260804180000_alternativas_colgadas.sql): los 10
+ * Contexto (migración 20260804202544_alternativas_colgadas.sql): los 10
  * peldaños del coach son la ESPINA intocable de cada celda
  * (`workouts.variation_index` 1..10). Lo que genera la IA no ocupa índice:
  * CUELGA de su peldaño semilla con `variation_index NULL` +

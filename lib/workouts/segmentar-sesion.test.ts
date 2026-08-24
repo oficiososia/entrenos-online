@@ -15,7 +15,8 @@ import {
 /**
  * FIJACIÓN DEL SEGMENTADOR PORTADO.
  *
- * Este módulo es el port de `segmenta.mjs`, calibrado contra los dos años de
+ * Este módulo es el port de `segmenta.mjs` —que vive fuera de este repo, en
+ * `historico-tp/extraccion/_script/`— calibrado contra los dos años de
  * prescripciones del entrenador. La equivalencia se verificó sobre el corpus
  * ENTERO —604 descripciones de nado/bici/carrera, 604/604 idénticas— con
  * `scripts/eval/_tp-port-equivalencia.ts`.

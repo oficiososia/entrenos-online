@@ -328,15 +328,6 @@ export function volumenDeEstructura(structure: WorkoutStructure | null): number 
   return total;
 }
 
-/** Volumen total (m) que el parser mide en un texto. 0 si no se puede medir. */
-export function medirMetros(
-  texto: string,
-  discipline: DisciplineCode = "natacion",
-): number {
-  const r = parseWorkoutDescription(texto, discipline);
-  return volumenDeEstructura(r.structure);
-}
-
 /* ========================================================================== */
 /* La misma mecánica (b), en DURACIÓN — bici y carrera                        */
 /* ========================================================================== */

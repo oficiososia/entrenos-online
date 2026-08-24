@@ -11,10 +11,8 @@ import {
   SCAFFOLD_ZONE_CODES,
 } from "@/lib/library/catalog-scaffold";
 import type { ZoneCode } from "@/components/domain/zone-badge";
-import type { LadderDisc } from "@/lib/library/types";
+import { LADDER_DISCS, type LadderDisc } from "@/lib/library/types";
 import type { LibraryCellContext } from "@/lib/ai/library-context";
-
-const DISCIPLINES: readonly LadderDisc[] = ["natacion", "ciclismo", "carrera"];
 
 /**
  * Resuelve la CELDA que el coach está viendo en
@@ -37,7 +35,7 @@ export async function getCellContext(
   zone: string,
   objCode: string,
 ): Promise<LibraryCellContext | null> {
-  if (!DISCIPLINES.includes(disc as LadderDisc)) return null;
+  if (!LADDER_DISCS.includes(disc as LadderDisc)) return null;
   if (!SCAFFOLD_ZONE_CODES.includes(zone as ZoneCode)) return null;
   const objective = SCAFFOLD_OBJECTIVES.find((o) => o.code === objCode);
   if (!objective) return null;

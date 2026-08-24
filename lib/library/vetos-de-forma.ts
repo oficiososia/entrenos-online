@@ -20,30 +20,27 @@
  * fila que no existe. Es la misma firma con la que el verificador detecta
  * duplicados, para que vetar y deduplicar hablen de lo mismo.
  *
- * ── LA TABLA TODAVÍA NO ESTÁ APLICADA ───────────────────────────────────────
- * La migración está escrita y sin ejecutar
- * (`supabase/migrations/PROPUESTA_NO_APLICADA_formas_vetadas.sql`): la aplica él
- * cuando lo diga. Mientras tanto **esto no finge que no hay vetos**: distingue
- * «no hay ninguno» de «no se ha podido preguntar», y quien llama tiene que
- * decirlo. Un error mostrado como «no hay datos» es la avería de la que este
- * proyecto lleva doce instancias contadas.
+ * ── LA TABLA YA ESTÁ APLICADA (2026-08-24) ──────────────────────────────────
+ * `supabase/migrations/20260824145441_formas_vetadas.sql` se ejecutó contra
+ * producción y se verificó después: la tabla existe, con RLS y su policy. Hasta
+ * ese día el botón nacía muerto —la consulta caía siempre en «no hay tabla»— y
+ * este módulo llevaba un camino aparte para decirlo en voz alta. **Ese camino
+ * ya no está**: si hoy la tabla no contesta, eso NO es un caso esperado, es una
+ * avería, y se sirve como error. Servirlo como «no has rechazado nada» sería la
+ * avería de la que este proyecto lleva doce instancias contadas.
  *
- * Como la tabla no existe todavía, `lib/database.types.ts` no la conoce y el
- * cliente tipado no la admite. Se habla con ella por un rodeo tipado A MANO,
- * acotado a este fichero y a estas cuatro columnas. En cuanto la migración se
- * aplique y se regeneren los tipos, el rodeo se quita.
+ * ── LO ÚNICO QUE QUEDA DEL RODEO ────────────────────────────────────────────
+ * `lib/database.types.ts` todavía no conoce la tabla —no se ha regenerado desde
+ * que se aplicó la migración— así que el cliente tipado no la admite y se habla
+ * con ella por un camino tipado A MANO, acotado a este fichero y a estas cuatro
+ * columnas. **En cuanto se regeneren los tipos, `ClienteConVetos` se borra** y
+ * el compilador vuelve a cubrir las columnas.
  */
 
 import type { ClienteDeLectura } from "@/lib/library/ritmo-de-celda";
 
 /** El nombre de la tabla, una vez y en un sitio. */
 export const TABLA_VETOS = "rejected_cell_shapes";
-
-/** Lo que hay que hacer para que esto funcione, dicho igual en todos los sitios. */
-export const VETOS_SIN_APLICAR =
-  `la tabla de formas rechazadas todavía no existe: la migración ` +
-  `\`supabase/migrations/PROPUESTA_NO_APLICADA_formas_vetadas.sql\` está escrita y SIN aplicar, ` +
-  `así que los vetos no se guardan entre sesiones`;
 
 /** Una forma vetada, tal como se guarda. */
 export interface VetoDeForma {
@@ -54,21 +51,20 @@ export interface VetoDeForma {
 }
 
 export interface VetosDeLaCelda {
-  /** Las firmas vetadas. Vacío puede significar «ninguna» o «no se ha podido preguntar». */
+  /** Las firmas vetadas. */
   vetos: VetoDeForma[];
   /**
    * `null` = la consulta ha ido bien. Con texto = NO se ha podido preguntar, y
    * eso hay que decirlo: no es lo mismo que no haya vetos.
    */
   error: string | null;
-  /** true = la tabla no está aplicada todavía. Es un caso esperado, no un fallo. */
-  sinTabla: boolean;
 }
 
 /**
  * El rodeo tipado a mano. `from()` del cliente generado solo admite tablas que
- * estén en `Database`, y ésta todavía no lo está. Se acota aquí para que el
- * resto del repo siga tipado de verdad.
+ * estén en `Database`, y ésta todavía no lo está porque los tipos no se han
+ * regenerado desde que la migración se aplicó. Se acota aquí para que el resto
+ * del repo siga tipado de verdad.
  */
 type ClienteConVetos = {
   from: (tabla: string) => {
@@ -87,16 +83,6 @@ type ClienteConVetos = {
   };
 };
 
-/**
- * Postgres devuelve `42P01` cuando la relación no existe, y PostgREST lo pasa
- * tal cual. Es la señal de «la migración no está aplicada», que NO es un fallo
- * de la consulta y por eso se distingue.
- */
-function esTablaQueFalta(error: { code?: string; message: string } | null): boolean {
-  if (!error) return false;
-  return error.code === "42P01" || /relation .* does not exist|could not find the table/i.test(error.message);
-}
-
 /** Las formas que él ha rechazado en esta coordenada. */
 export async function vetosDeLaCelda(
   supabase: ClienteDeLectura,
@@ -109,14 +95,10 @@ export async function vetosDeLaCelda(
     .eq("block_id", blockId);
 
   if (error) {
-    if (esTablaQueFalta(error)) {
-      return { vetos: [], error: null, sinTabla: true };
-    }
     console.error("[vetosDeLaCelda] la consulta ha fallado:", error);
     return {
       vetos: [],
       error: "no se han podido leer las formas que has rechazado en esta celda",
-      sinTabla: false,
     };
   }
 
@@ -124,13 +106,10 @@ export async function vetosDeLaCelda(
   return {
     vetos: filas.map((f) => ({ firma: f.shape_signature, texto: f.sample_text })),
     error: null,
-    sinTabla: false,
   };
 }
 
-export type ResultadoDeVeto =
-  | { ok: true }
-  | { ok: false; error: string; sinTabla: boolean };
+export type ResultadoDeVeto = { ok: true } | { ok: false; error: string };
 
 /**
  * VETA una forma en toda la coordenada. Idempotente: vetar dos veces la misma
@@ -154,11 +133,8 @@ export async function vetarForma(
     { onConflict: "block_id,shape_signature" },
   );
   if (error) {
-    if (esTablaQueFalta(error)) {
-      return { ok: false, error: `No se ha podido guardar: ${VETOS_SIN_APLICAR}.`, sinTabla: true };
-    }
     console.error("[vetarForma] no se ha podido escribir el veto:", error);
-    return { ok: false, error: "No se ha podido guardar el rechazo.", sinTabla: false };
+    return { ok: false, error: "No se ha podido guardar el rechazo." };
   }
   return { ok: true };
 }
@@ -172,11 +148,8 @@ export async function quitarVeto(
   const cliente = supabase as unknown as ClienteConVetos;
   const { error } = await cliente.from(TABLA_VETOS).delete().eq("block_id", blockId).eq("shape_signature", firma);
   if (error) {
-    if (esTablaQueFalta(error)) {
-      return { ok: false, error: `No se ha podido quitar: ${VETOS_SIN_APLICAR}.`, sinTabla: true };
-    }
     console.error("[quitarVeto] no se ha podido borrar el veto:", error);
-    return { ok: false, error: "No se ha podido quitar el rechazo.", sinTabla: false };
+    return { ok: false, error: "No se ha podido quitar el rechazo." };
   }
   return { ok: true };
 }

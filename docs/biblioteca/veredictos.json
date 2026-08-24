@@ -58,21 +58,65 @@
       "clase": "basura",
       "porque": "Su propio docblock lo declara: «El disparador suelto de antes, por si algún otro sitio lo monta. La ficha del bloque ya NO lo usa». Nadie lo monta — la ficha usa `EscaladoDeLaFamilia`, del mismo fichero. Es un «por si acaso» que ya se puede cerrar",
       "fecha": "2026-08-21"
+    },
+    "lib/library/catalog-scaffold.ts#OBJECTIVE_PARENT_LABEL": {
+      "clase": "basura",
+      "porque": "BORRADO 2026-08-24. Mapa de presentación puro (dos identidades capitalizadas), sin doctrina dentro. Nació sin llamante en d8e2e69 (21-jun) y siguió sin él dos meses, en un módulo que importan 20 ficheros a diario. El trabajo para el que existe —rotular la agrupación por objetivo padre— no existe en ninguna pantalla: el único lector del eje `parent` es catalog-sheet.tsx:1031, y lo usa para elegir un COLOR; el texto que pinta es `col.objective.short`. Se quedan `ObjectiveParent` y el campo `parent`, que sí tienen lector",
+      "fecha": "2026-08-24"
+    },
+    "lib/library/queries.ts#getWarmupOrCooldownTemplates": {
+      "clase": "basura",
+      "porque": "BORRADO 2026-08-24 (con su `...Cached` privado). Era el envoltorio de caché de `getWarmupOrCooldownTemplatesRaw`, y la caché era para un llamante que se borró en el MISMO commit que la habría hecho útil: 3ce3149 arregló la paginación en `Raw` y a la vez cambió app/(app)/library/page.tsx a `getPiezasDeCalentamiento`. El patrón Raw + envoltorio + Cached se repite 3 veces más en el fichero y en las 3 el envoltorio tiene llamante de app; en ésta lo perdió. `Raw` NO se toca: lo ejercitan 5 llamadas de queries-paginacion.test.ts y lo citan como criterio otros 4 módulos. De paso se corrigieron los dos `console.error` de `Raw`, que nombraban al envoltorio borrado",
+      "fecha": "2026-08-24"
+    },
+    "lib/workouts/rescale-notation.ts#medirMetros": {
+      "clase": "basura",
+      "porque": "BORRADO 2026-08-24. Cuatro líneas de pegamento entre `parseWorkoutDescription` y `volumenDeEstructura`, las dos ya exportadas y alcanzables por separado. Único export del fichero con CERO usos, ni externos ni internos, y nunca los tuvo (nace ya así en 5284f55). CORRECCIÓN a la nota anterior sobre este fichero: el módulo NO está «a medio enchufar» — `reescalarMetros` y `reescalarDuraciones` los usa lib/workouts/escalado-nivel.ts:46 en producción, más 2 scripts. La doctrina del módulo vive en su cabecera y en `reescalarMetros`, no aquí",
+      "fecha": "2026-08-24"
+    },
+    "lib/library/vetos-de-forma.ts#VETOS_SIN_APLICAR": {
+      "clase": "basura",
+      "porque": "BORRADO 2026-08-24 junto con todo el camino `sinTabla`. Era el aviso «la migración PROPUESTA_NO_APLICADA_formas_vetadas.sql está escrita y SIN aplicar» que se le enseñaba al entrenador, y ese fichero ya no existe: la migración se aplicó a producción ese mismo día como 20260824145441_formas_vetadas.sql (commit 50a2531, verificada: 6 columnas, RLS, 1 policy). Con la tabla puesta, un 42P01 deja de ser un caso esperado y pasa a ser una avería, así que se sirve como error en vez de como «no has rechazado nada» — que es la avería con 12 instancias contadas en esta casa",
+      "fecha": "2026-08-24"
+    },
+    "lib/library/vetos-de-forma.ts#quitarVeto": {
+      "clase": "entrada",
+      "porque": "Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función",
+      "fecha": "2026-08-24"
+    },
+    "lib/workouts/structure.ts#structureStatusSchema": {
+      "clase": "entrada",
+      "porque": "NO es sobra: es la mitad zod de un contrato de columna que la cabecera del módulo documenta a mano (`workouts.structure_status text 'parsed'|'partial'|'manual'|'unparsed'`) y promete como parte de la superficie («helpers puros mínimos: validación, vacío, constantes de estado»). No se compone con los otros siete porque NO PUEDE: `workoutStructureSchema` es `.strict()` sobre {version, steps, pool_length_m} y `structure_status` es una columna HERMANA, no un campo del JSON. Sus dos gemelos están vivos: `STRUCTURE_STATUSES` tiene test (structure.test.ts:201) y el tipo `StructureStatus` lo importan 6+ ficheros de app. Y hay cuatro lectores en producción haciendo `as StructureStatus` sin validar (blocks/[blockId]/page.tsx:643 y :924, swim-tools.ts:544 y :550) — justo el hueco que este schema tapa",
+      "fecha": "2026-08-24"
     }
   },
   "_sin_clasificar_a_proposito": [
-    "Estos cuatro los vio el inventario y NO se clasifican, porque decidirlo exige a alguien",
-    "que conozca la intención, no solo el código. Salen en el documento como «sin clasificar»:",
+    "Los cuatro que había aquí el 2026-08-21 están RESUELTOS (2026-08-24), uno por uno y",
+    "con su prueba arriba. Se deja el rastro de qué pasó con cada uno porque la lección no",
+    "es el veredicto: es que los cuatro salían IGUAL en el censo (0 llamantes) y resultaron",
+    "ser cuatro cosas distintas.",
     "",
-    "  lib/library/catalog-scaffold.ts#OBJECTIVE_PARENT_LABEL — etiquetas de objetivo padre,",
-    "      sin docblock. Puede ser vocabulario de pantalla pendiente de usar, o un resto.",
-    "  lib/library/queries.ts#getWarmupOrCooldownTemplates — consulta completa con logs",
-    "      propios; convive con getWarmupOrCooldownTemplatesRaw, que sí tiene test. Hay que",
-    "      mirar cuál de las dos es la buena antes de tocar nada.",
-    "  lib/workouts/rescale-notation.ts#medirMetros — mide el volumen de un texto. El módulo",
-    "      entero parece una caja de herramientas de reescalado a medio enchufar.",
-    "  lib/workouts/structure.ts#structureStatusSchema — esquema zod suelto entre otros siete",
-    "      que sí se componen. Sospecha de sobra, pero tocar el esquema de estructura sin",
-    "      estar seguro no compensa."
+    "  OBJECTIVE_PARENT_LABEL       → BASURA. Nunca tuvo llamante y el trabajo que hacía",
+    "      no existe en ninguna pantalla. Borrado.",
+    "  getWarmupOrCooldownTemplates → BASURA. MURIÓ el llamante (3ce3149). Borrado; su",
+    "      `...Raw`, que es la pieza de verdad, se queda.",
+    "  medirMetros                  → BASURA. Nunca tuvo llamante, ni siquiera dentro de",
+    "      su propio fichero. Borrado. (Y la sospecha que lo acompañaba —«el módulo está a",
+    "      medio enchufar»— era FALSA: tiene cuatro consumidores, uno de producción.)",
+    "  structureStatusSchema        → ENTRADA. Nunca tuvo llamante y NO se toca: es",
+    "      contrato de columna declarado en la cabecera del módulo.",
+    "",
+    "Y un quinto que el censo del 2026-08-24 añadió, que tampoco era lo que parecía:",
+    "",
+    "  lib/library/types.ts#LADDER_DISCS → no tenía llamante por DUPLICACIÓN, no por",
+    "      muerte: dos guardias de ruta (app/(app)/library/celda/[disc]/[zone]/[obj]/page.tsx",
+    "      y copilot-cell-actions.ts) re-tecleaban su literal de las tres disciplinas",
+    "      importando ya `LadderDisc` del mismo módulo. Se arregló al revés de como pedía",
+    "      el censo: las dos copias ahora la IMPORTAN. Sin entrada aquí, porque ya tiene",
+    "      llamantes.",
+    "",
+    "Las tres causas de un «0 llamantes» —murió el llamante / se duplicó el llamante /",
+    "nunca hubo llamante— no se distinguen contando. Se distinguen mirando el fichero",
+    "vecino que hace el mismo trabajo a mano, y la cabecera del módulo."
   ]
 }

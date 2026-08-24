@@ -11,8 +11,10 @@
  * localizar casos reales por id sin volver a tocar la base de datos.
  *
  * NO EDITAR A MANO: si el catálogo cambia y hace falta refrescar esto, es un
- * fetch de solo lectura (ver scripts/tmp-clasificar-235-v2.ts como plantilla,
- * fuera del árbol permanente — es un script temporal de auditoría).
+ * fetch de SOLO LECTURA sobre `workouts` filtrando `structure_status='partial'`,
+ * quedándose con `id`, `description`, disciplina, zona de la celda y
+ * `zone_amount`/`measure_unit`. (El script que lo generó, `tmp-clasificar-235-v2.ts`,
+ * era temporal y ya no está en el repo: no lo busques, se rehace con esa consulta.)
  */
 
 export interface Catalogo235Case {
