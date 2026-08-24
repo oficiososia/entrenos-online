@@ -24,6 +24,7 @@ import {
   VOLUME_TOLERANCE,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
+  esCompuesta,
   notacionDeCasilla,
   notacionDeDescanso,
   sameContinuity,
@@ -2396,5 +2397,141 @@ describe("el descanso de la fila, con su celda del caso", () => {
       medidosCarrera[1]!.rasgos.descansoRelativo,
       2,
     );
+  });
+});
+
+/* ========================================================================== */
+/* LA FORMA TAMBIÉN ES VOCABULARIO, Y ES DE LA CELDA (2026-08-24)             */
+/*                                                                            */
+/* *«Hay que ver si estos entrenos tienen sentido o no. Para mí no tiene       */
+/* sentido lo de una serie de una cosa y el resto de otras para que cuadren    */
+/* los metros.»* — mirando `carrera · Z7 · Progresión a máximo volumen de zona */
+/* · N10`, donde la rejilla le proponía `1x500Z7 + 5x400Z7` para clavar 2.500. */
+/*                                                                            */
+/* Los diez peldaños de abajo son los del bloque 592, copiados del catálogo.   */
+/* ========================================================================== */
+
+/** Sus diez de carrera·Z7·progresión·N10. Ni uno mezcla dos tamaños de trozo. */
+const CELDA_Z7_CARRERA: PeldanoDeCelda[] = [
+  { id: 1, texto: "5x300 Z7 r=2’", structure: null, indice: 1 },
+  { id: 2, texto: "6x300 Z7 r=2’", structure: null, indice: 2 },
+  { id: 3, texto: "5x400 Z7 r=2’30", structure: null, indice: 3 },
+  { id: 4, texto: "6x400 Z7 r=2’30", structure: null, indice: 4 },
+  { id: 5, texto: "5x500 Z7 r=3’", structure: null, indice: 5 },
+  { id: 6, texto: "6x500 Z7 r=3’", structure: null, indice: 6 },
+  { id: 7, texto: "5x600 Z7 r=3’30", structure: null, indice: 7 },
+  { id: 8, texto: "6x600 Z7 r=3’30", structure: null, indice: 8 },
+  { id: 9, texto: "5x700 Z7 r=4’", structure: null, indice: 9 },
+  { id: 10, texto: "6x700 Z7 r=4’", structure: null, indice: 10 },
+];
+
+function matrizZ7Carrera() {
+  const m = construirMatrizCelda({
+    disciplina: "carrera",
+    zona: "Z7",
+    nivel: 10,
+    semilla: CELDA_Z7_CARRERA[0]!,
+    peldanos: CELDA_Z7_CARRERA,
+  });
+  if (!m.medible) throw new Error("debería ser medible");
+  return m;
+}
+
+describe("la serie de dos tamaños solo se propone donde él la escribe", () => {
+  it("en su celda de carrera·Z7 no queda NI UNA casilla de dos tamaños", () => {
+    const m = matrizZ7Carrera();
+    const compuestas = m.esqueleto.rows.flatMap((r) =>
+      r.cells.filter((c) => c !== null && esCompuesta(c)),
+    );
+    expect(compuestas).toEqual([]);
+  });
+
+  it("y ninguna casilla que quede escribe dos tamaños en su notación", () => {
+    // La comprobación por el otro lado: no basta con que `segunda` esté vacío,
+    // porque lo que él ve es el texto. Ni un `+` en toda la rejilla.
+    const m = matrizZ7Carrera();
+    for (const row of m.esqueleto.rows) {
+      for (const c of row.cells) {
+        if (c === null) continue;
+        expect(notacionDeCasilla(c, "Z7", "m")).not.toContain("+");
+      }
+    }
+  });
+
+  it("NINGÚN hueco se queda mudo: el retirado dice qué forma era", () => {
+    // Su ley, la que este arreglo no puede romper: una casilla vacía siempre
+    // dice por qué. Y aquí, además, QUÉ se ha dejado de proponer — para que
+    // pueda contradecirlo.
+    const m = matrizZ7Carrera();
+    const retirados = m.huecos.filter((h) => h.motivo.clase === "compuesta-no-tuya");
+    expect(retirados.length).toBeGreaterThan(0);
+    for (const h of m.huecos) {
+      expect(h.texto.trim().length).toBeGreaterThan(0);
+      expect(h.texto).not.toMatch(/undefined|NaN/);
+    }
+    for (const h of retirados) {
+      expect(h.motivo.descartada).toMatch(/^\d+x\d+Z7 \+ \d+x\d+Z7$/);
+      expect(h.texto).toContain("no mezclas dos tamaños");
+      expect(h.texto).toContain(h.motivo.descartada!);
+      // NO es un tope suyo: no choca con ningún número que él haya puesto.
+      expect(h.esTope).toBe(false);
+    }
+  });
+
+  it("el hueco retirado NO se cuenta como «no cuadra ni en dos tamaños»", () => {
+    // En dos tamaños SÍ cuadraba: por eso hay una forma que enseñar. Servir ahí
+    // el motivo de la geometría sería mentir sobre por qué está vacía.
+    const m = matrizZ7Carrera();
+    const geometria = m.avisos.find((a) => a.startsWith("hueco:"));
+    for (const h of m.huecos.filter((x) => x.motivo.clase === "compuesta-no-tuya")) {
+      const fila = m.esqueleto.rows[h.fila - 1]!;
+      const coordenada = `≈${fila.targetContinuity.toFixed(2)} a ${m.esqueleto.volumes[h.col - 1]}`;
+      expect(geometria ?? "").not.toContain(coordenada);
+    }
+  });
+
+  it("y se dice DE DÓNDE sale la regla: de sus peldaños, no de la app", () => {
+    const m = matrizZ7Carrera();
+    const aviso = m.avisos.find((a) => a.includes("NO propone series de dos tamaños"));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain("10 peldaños de esta celda");
+    expect(aviso).toContain("NINGUNO");
+    // Y que NO es una norma global: donde él las escribe, se proponen.
+    expect(aviso).toContain("1.144 de 3.416");
+  });
+
+  it("EN CAMBIO, donde él SÍ mezcla tamaños la rejilla las sigue proponiendo", () => {
+    // La otra mitad, y la que impide que esto sea «ser estricto»: su celda de
+    // natación·Z4 trae `9x100 r=15" R=100Z1 18x50 r=8"`, que son dos tamaños,
+    // así que ahí la forma es suya y el relleno compuesto sigue encendido.
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z4",
+      nivel: 5,
+      semilla: CELDA_Z4[0]!,
+      peldanos: CELDA_Z4,
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    const compuestas = m.esqueleto.rows.flatMap((r) =>
+      r.cells.filter((c) => c !== null && esCompuesta(c)),
+    );
+    expect(compuestas.length).toBeGreaterThan(0);
+    expect(m.avisos.some((a) => a.includes("NO propone series de dos tamaños"))).toBe(false);
+    expect(m.huecos.some((h) => h.motivo.clase === "compuesta-no-tuya")).toBe(false);
+  });
+
+  it("con MENOS de cinco peldaños no se apaga nada, y se dice que no se ha medido", () => {
+    // Apagar la compuesta con tres peldaños uniformes sería decidir por él sin
+    // datos: la misma invención con el signo cambiado.
+    const m = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z7",
+      nivel: 10,
+      semilla: CELDA_Z7_CARRERA[0]!,
+      peldanos: CELDA_Z7_CARRERA.slice(0, 3),
+    });
+    if (!m.medible) throw new Error("debería ser medible");
+    expect(m.avisos.some((a) => a.includes("NO propone series de dos tamaños"))).toBe(false);
+    expect(m.avisos.some((a) => a.includes("sin haberlo medido"))).toBe(true);
   });
 });

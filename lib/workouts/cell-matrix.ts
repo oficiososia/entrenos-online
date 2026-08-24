@@ -801,6 +801,16 @@ export interface MatrixRow {
    * divergir, es el mismo escrito dos veces para no romper a quien ya lo lee.
    */
   rasgos: RasgosDeFila;
+  /**
+   * LA COMPUESTA QUE SE HA DEJADO DE PROPONER, por columna. Alineado con
+   * `cells`: `null` donde no había ninguna o donde la casilla tiene forma.
+   *
+   * Solo se rellena con `rellenoCompuesto: false`. Existe para que el hueco no
+   * sea mudo: la casilla puede decir «aquí solo cuadraba `1x500 + 5x400`, y en
+   * esta celda tú no mezclas dos tamaños» en vez de dejar un blanco sin motivo,
+   * que es lo único que este repositorio no admite de una casilla vacía.
+   */
+  compuestaDescartada?: Array<MatrixCell | null>;
 }
 
 export interface CellMatrixSkeleton {
@@ -907,6 +917,26 @@ export interface BuildMatrixParams {
    * fuera de vocabulario aguas arriba, no se filtran aquí.
    */
   vocabulario?: readonly number[];
+  /**
+   * ¿PUEDE LA SERIE DE DOS TAMAÑOS RELLENAR HUECOS DE LAS FILAS UNIFORMES?
+   *
+   * Encendido por defecto: es el comportamiento desde el 2026-08-18 y hay
+   * llamantes (arneses de eval, tests) que no miden esto.
+   *
+   * `false` cuando quien llama ha CONTADO que él no mezcla dos tamaños en esta
+   * celda (`repartoDeFormas` en `lib/library/anclas-de-celda.ts`). Entonces la
+   * casilla que solo cuadraba con `1x500 + 5x400` se queda en blanco, y su
+   * forma descartada viaja en `MatrixRow.compuestaDescartada` para que el hueco
+   * pueda decir exactamente qué se ha dejado de proponer y por qué.
+   *
+   * ── LO QUE ESTO NO TOCA ───────────────────────────────────────────────────
+   * **Las filas COMPUESTAS suyas se llenan igual.** Una fila compuesta existe
+   * porque un peldaño suyo mezcla dos tamaños; si la hay, él escribe compuestas
+   * ahí por definición y este interruptor no llega a estar en `false`. Lo que
+   * apaga es solo el RELLENO: la compuesta que nadie eligió, la que sale del
+   * resto de la división.
+   */
+  rellenoCompuesto?: boolean;
   /**
    * RITMO MEDIO DE LA ZONA para el nivel de la celda, en segundos por 100 m.
    * Solo natación: sin él las casillas escriben el descanso en la unidad del
@@ -1243,6 +1273,13 @@ function filaMasCercana(continuidad: number, objetivos: readonly number[]): numb
  * rejilla no sabía construir. Que el aviso hable en su notación y no en álgebra.
  */
 const EJEMPLO_COMPUESTA = "5x50 + 2x25";
+
+/**
+ * Prefijo del aviso de que se ha apagado el relleno de dos tamaños. Con código
+ * propio, como `AVISO_SUELO_FILAS`, para que una pantalla o un test lo
+ * encuentren sin buscar una subcadena en castellano.
+ */
+export const AVISO_COMPUESTA_NO_TUYA = "formas de dos tamaños:";
 
 export interface OpcionesDeCompuesta {
   quantum: number;
@@ -1587,7 +1624,22 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   //      nada: quien impide que una casilla compuesta represente un entreno
   //      uniforme es `ubicarUnPeldano`, que compara los rasgos CASILLA a
   //      CASILLA. La fila dice qué se busca primero; la casilla dice lo que es.
+  //
+  // ── Y UN TERCER TRABAJO, DESDE EL 2026-08-24: ¿ES ESA FORMA DE ESTA CELDA? ─
+  // *«Para mí no tiene sentido lo de una serie de una cosa y el resto de otras
+  // para que cuadren los metros»*, mirando `carrera·Z7·desarrollo_progresion·
+  // N10`, donde sus diez peldaños son `5x300 … 6x700` y la rejilla le ponía
+  // diez casillas de dos tamaños. El relleno de arriba no mira si él escribe
+  // compuestas AHÍ: mira si la aritmética se lo permite. Medido sobre sus 3.416
+  // peldaños, escribe compuestas el 33,7% de las veces — pero en 22 de las 52
+  // coordenadas no escribe NI UNA. Quien lo cuenta es `repartoDeFormas`; aquí
+  // solo se obedece el interruptor (`rellenoCompuesto`).
   let compuestas = 0;
+  let descartadas = 0;
+  const rellenoCompuesto = params.rellenoCompuesto ?? true;
+  const descartadasPorFila: Array<Array<MatrixCell | null>> = filas.map(() =>
+    params.volumes.map(() => null),
+  );
   if (params.compuestas) {
     const opciones = (v: number) => ({
       quantum: params.quantum,
@@ -1598,6 +1650,9 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       vocabulario: params.vocabulario,
     });
     if (conRasgos) {
+      // LAS FILAS SUYAS SE LLENAN SIEMPRE, incluso con el relleno apagado: si
+      // hay una fila compuesta es que un peldaño suyo mezcla dos tamaños, y
+      // entonces la forma es de la celda por definición.
       gruposCompuestos.forEach((g, gi) => {
         params.volumes.forEach((v, col) => {
           const comp = mejorCompuesta(v, gi, contsCompuestos, opciones(v));
@@ -1612,6 +1667,16 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
         if (g.filas.every((i) => celdas[i]![col] !== null)) return;
         const comp = mejorCompuesta(v, gi, contsUniformes, opciones(v));
         if (comp === null) return;
+        if (!rellenoCompuesto) {
+          // No se pone, pero TAMPOCO se tira: el hueco tiene que poder decir
+          // qué había sobre la mesa. Un blanco sin motivo es lo único que esta
+          // rejilla no se permite.
+          for (const i of g.filas) {
+            if (celdas[i]![col] === null) descartadasPorFila[i]![col] = comp;
+          }
+          descartadas += 1;
+          return;
+        }
         for (const i of g.filas) {
           if (celdas[i]![col] === null) celdas[i]![col] = conDescanso(comp, filas[i]!);
         }
@@ -1621,14 +1686,40 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   }
 
   const rows: MatrixRow[] = [];
+  let filasPerdidasPorCompuesta = 0;
   filas.forEach((rasgos, i) => {
     const cells = celdas[i]!;
     // Fila vacía: ninguna columna tiene una forma que pertenezca a esta
     // continuidad. Se omite en vez de rellenarla con la de al lado — rellenar
     // es lo que producía `2x775` cuatro veces seguidas.
-    if (cells.every((c) => c === null)) return;
-    rows.push({ targetContinuity: rasgos.continuidad, cells, rasgos });
+    if (cells.every((c) => c === null)) {
+      // Y si lo único que la habría llenado era una compuesta que él no escribe
+      // aquí, se cuenta aparte: la fila desaparece y hay que poder decir por qué.
+      if (descartadasPorFila[i]!.some((c) => c !== null)) filasPerdidasPorCompuesta += 1;
+      return;
+    }
+    const descartada = descartadasPorFila[i]!;
+    rows.push({
+      targetContinuity: rasgos.continuidad,
+      cells,
+      rasgos,
+      ...(descartada.some((c) => c !== null) ? { compuestaDescartada: descartada } : {}),
+    });
   });
+
+  if (descartadas > 0) {
+    avisos.push(
+      `${AVISO_COMPUESTA_NO_TUYA} ${descartadas} casilla(s) se quedan en blanco donde la rejilla habría puesto ` +
+        `una serie de DOS tamaños (${EJEMPLO_COMPUESTA}): en esta celda tú no mezclas tamaños de trozo, y una ` +
+        `serie de una cosa y el resto de otra para que cuadren los metros no es un entreno tuyo. Cada hueco dice ` +
+        `cuál era la forma descartada` +
+        (filasPerdidasPorCompuesta > 0
+          ? `. ${filasPerdidasPorCompuesta} fila(s) se quedan sin ninguna casilla por este motivo y desaparecen ` +
+            `de la rejilla`
+          : ``) +
+        `.`,
+    );
+  }
 
   if (compuestas > 0) {
     avisos.push(
@@ -1642,10 +1733,21 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   // Eran un aviso por hueco y en su celda de Z7·N2 eso son dieciséis párrafos
   // para decir dieciséis veces lo mismo — «muchos avisos y no sé por qué no
   // caben», literal. Se dicen todos, juntos, con su coordenada.
+  //
+  // ── Y LAS RETIRADAS NO SON DE ESTOS ──────────────────────────────────────
+  // La frase de abajo dice «ni una serie de repeticiones iguales ni una de dos
+  // tamaños reparte ese volumen», y en las casillas que ha retirado
+  // `rellenoCompuesto` eso es FALSO: en dos tamaños sí cuadraba, y por eso se
+  // pudo escribir la forma descartada. Meterlas aquí sería servir el motivo
+  // equivocado — el defecto que el resto de este bloque existe para evitar.
+  // Tienen su propio aviso (`AVISO_COMPUESTA_NO_TUYA`) y su propia clase de
+  // hueco (`compuesta-no-tuya`).
   const huecos: string[] = [];
   for (const row of rows) {
     row.cells.forEach((c, i) => {
-      if (c === null) huecos.push(`≈${row.targetContinuity.toFixed(2)} a ${params.volumes[i]}`);
+      if (c !== null) return;
+      if (row.compuestaDescartada?.[i]) return;
+      huecos.push(`≈${row.targetContinuity.toFixed(2)} a ${params.volumes[i]}`);
     });
   }
   if (huecos.length > 0) {
@@ -1720,13 +1822,21 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
  * La quinta —`repetida`— no habla de la forma sino de la COLUMNA: la casilla
  * existía y se ha retirado porque ya está en otra fila, pintada igual. Ver
  * `firmaVisibleDeCasilla`.
+ *
+ * Y la sexta —`compuesta-no-tuya`, 2026-08-24— tampoco es un tope ni es
+ * aritmética: **la forma cabía y se ha retirado porque no es de esta celda.**
+ * Aquí sí había algo que poner (`1x500 + 5x400`), y no se pone porque en esta
+ * celda él no mezcla dos tamaños de trozo. Es el único hueco que no habla de la
+ * geometría sino de su gramática, y por eso enseña la forma descartada: para
+ * que él pueda mirarla y decir «ponla» si me he pasado de estricto.
  */
 export type ClaseDeHueco =
   | "pieza-larga"
   | "pieza-corta"
   | "muchas-repes"
   | "sin-reparto"
-  | "repetida";
+  | "repetida"
+  | "compuesta-no-tuya";
 
 export interface MotivoDeHueco {
   clase: ClaseDeHueco;
@@ -1746,11 +1856,25 @@ export interface MotivoDeHueco {
    * sin decir dónde SÍ lo hay obliga a buscarlo a ojo por la columna.
    */
   mismaQue?: { fila: number; notacion: string };
+  /**
+   * SOLO en `compuesta-no-tuya`: la forma que se ha dejado de proponer, en su
+   * notación (`1x500Z7 + 5x400Z7`). Se enseña a propósito — un hueco que dice
+   * «esto no es tuyo» sin enseñar el qué no se puede contradecir.
+   */
+  descartada?: string;
 }
 
 /** ¿El hueco choca con un tope suyo? `false` = es aritmética, no una norma. */
 export function esTopeDeHueco(motivo: MotivoDeHueco): boolean {
-  return motivo.clase !== "sin-reparto" && motivo.clase !== "repetida";
+  return (
+    motivo.clase !== "sin-reparto" &&
+    motivo.clase !== "repetida" &&
+    // `compuesta-no-tuya` NO es un tope: no choca con ningún número suyo, choca
+    // con su gramática. Marcarlo como tope lo pintaría con el tono que él
+    // reservó «para lo que de verdad no se puede hacer», y aquí sí se puede —
+    // simplemente no se propone.
+    motivo.clase !== "compuesta-no-tuya"
+  );
 }
 
 /**
@@ -1820,6 +1944,10 @@ export function textoDeHueco(motivo: MotivoDeHueco, unidad: "m" | "s"): string {
       return motivo.mismaQue
         ? `esta fila daba «${motivo.mismaQue.notacion}», que ya está en la fila ${motivo.mismaQue.fila}`
         : `esta fila daba una serie que ya está en otra fila de esta columna`;
+    case "compuesta-no-tuya":
+      return motivo.descartada
+        ? `aquí solo cuadraba «${motivo.descartada}», y en esta celda tú no mezclas dos tamaños de trozo`
+        : `aquí solo cuadraba una serie de dos tamaños, y en esta celda tú no las escribes`;
   }
 }
 

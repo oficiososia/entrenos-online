@@ -43,6 +43,7 @@
  * tiene que consumirla.
  */
 
+import type { RepartoDeFila } from "@/lib/workouts/cell-matrix";
 import { readComposition } from "@/lib/workouts/composition";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
@@ -114,6 +115,18 @@ export interface FormaLeida {
   piezas: number[];
   /** Las salidas (`c/…`) distintas, en segundos. */
   salidas: number[];
+  /**
+   * ¿MEZCLA DOS TAMAÑOS DE TROZO? `compuesta` = sí (`2x400 + 4x300`).
+   *
+   * Se calcula con la MISMA cuenta que `medirPeldanos` en `matriz-celda.ts`
+   * —`pieces / effectivePieces`— y no con `piezas.length > 1`, que se le
+   * parece y no es lo mismo: `3x(100 + 2x50 + 4x25)` tiene tres tamaños dentro
+   * de una serie y la fila que le corresponde sale de cómo reparte el volumen,
+   * no de cuántos números distintos aparecen. Dos definiciones del reparto
+   * dentro del mismo repositorio es exactamente cómo el eje de filas y el
+   * vocabulario acabarían diciendo cosas distintas de la misma casilla.
+   */
+  reparto: RepartoDeFila;
   /** Los pares pieza→salida tal como aparecen, para poder contrastar la tabla. */
   paresPiezaSalida: Array<{ pieza: number; salida: number }>;
   /** Las recuperaciones escritas en DISTANCIA (`R=200Z1`), expandiendo repeats. */
@@ -238,6 +251,9 @@ export function leerForma(
     recuperacionesEnDistancia,
     recuperacionesEnTiempo,
     repeticiones: comp.parts.reduce((acc, p) => acc + p.reps, 0),
+    // La misma cuenta que `medirPeldanos`: con trozos iguales `effectivePieces`
+    // vale `pieces` exacto; en cuanto hay dos tamaños, baja.
+    reparto: m.effectivePieces > 0 && m.pieces / m.effectivePieces <= 1 + 1e-6 ? "uniforme" : "compuesta",
   };
 }
 
@@ -370,6 +386,12 @@ export interface AnclasDeCelda {
   mediaBloques: number | null;
   /** Fracción de sus peldaños con MÁS de una pieza (su 68,8% en Z6). */
   conMasDeUnaPieza: number | null;
+  /**
+   * Fracción de sus peldaños que MEZCLAN DOS TAMAÑOS de trozo. `null` si no hay
+   * lectura. Ver `repartoDeFormas`: un 0 aquí con muestra suficiente es la
+   * señal de que en esta celda la serie de dos tamaños no es suya.
+   */
+  compuestas: number | null;
   /** Fracción de sus peldaños que escriben la salida con `c/`. */
   conSalida: number | null;
   /** Dónde pone él el descanso entre bloques: `distancia`, `tiempo` o `null`. */
@@ -389,6 +411,7 @@ export function anclasVacias(unidad: "m" | "s"): AnclasDeCelda {
     mediaPiezas: null,
     mediaBloques: null,
     conMasDeUnaPieza: null,
+    compuestas: null,
     conSalida: null,
     descansoEntreBloques: null,
   };
@@ -536,6 +559,7 @@ export function anclasDeCelda(
     mediaPiezas: formas.reduce((acc, f) => acc + f.piezas.length, 0) / n,
     mediaBloques: formas.reduce((acc, f) => acc + f.bloques, 0) / n,
     conMasDeUnaPieza: formas.filter((f) => f.piezas.length > 1).length / n,
+    compuestas: formas.filter((f) => f.reparto === "compuesta").length / n,
     conSalida: formas.filter((f) => f.salidas.length > 0).length / n,
     descansoEntreBloques:
       totalDist === 0 && totalTiempo === 0 ? null : totalDist >= totalTiempo ? "distancia" : "tiempo",
@@ -707,6 +731,149 @@ export function frasesDelReparto(reparto: RepartoDeSeries, casillas: number): st
 /** La salida que él escribe para esa pieza en esta celda. `null` = no la escribe. */
 export function salidaSuyaDePieza(anclas: AnclasDeCelda, pieza: number): SalidaDePieza | null {
   return anclas.salidaPorPieza.find((s) => s.pieza === pieza) ?? null;
+}
+
+/* ========================================================================== */
+/* EL VOCABULARIO DE FORMAS: ¿mezcla él dos tamaños EN ESTA CELDA?            */
+/* ========================================================================== */
+
+/**
+ * *«Para mí no tiene sentido lo de una serie de una cosa y el resto de otras
+ * para que cuadren los metros.»* (él, 2026-08-24, mirando
+ * `carrera · Z7 · Progresión a máximo volumen de zona · N10`)
+ *
+ * ── LO QUE NO DICE ESA FRASE ────────────────────────────────────────────────
+ * No dice que la serie de dos tamaños esté mal. **La escribe él, y mucho**:
+ * medido con el mismo lector que ancla las filas sobre sus 3.416 peldaños con
+ * `variation_index` (`scripts/eval/_compuestas-donde-toca.ts`, 2026-08-24),
+ * **1.144 son compuestos — el 33,7%**, y en `natacion·Z6·mantenimiento` son 77
+ * de 88. La compuesta no está mal en general.
+ *
+ * Está mal AHÍ. En la celda que él estaba mirando —`carrera·Z7·
+ * desarrollo_progresion`— sus peldaños son **0 compuestos de 100**: los diez de
+ * N10 son `5x300, 6x300, 5x400, 6x400, 5x500, 6x500, 5x600, 6x600, 5x700,
+ * 6x700`, todos de un solo tamaño. La rejilla le proponía diez casillas de dos
+ * tamaños en una celda donde él no ha escrito ninguna jamás.
+ *
+ * **En 22 de las 52 coordenadas no escribe ni una** (224 de las 475
+ * celdas-nivel). Así que la forma tampoco puede ser una constante global: es
+ * vocabulario, y el vocabulario de una celda sale de SUS peldaños de esa celda
+ * — exactamente igual que el de piezas (`AnclasDeCelda.vocabulario`) y que el
+ * de series enganchadas (`repartoDeSeries`).
+ *
+ * ── ESTO NO ES «SER ESTRICTO» ───────────────────────────────────────────────
+ * Su doctrina de variedad sigue en pie: lo generado puede diferir de lo suyo si
+ * es de la familia. Lo que esto separa es **la familia de la aritmética**. Una
+ * pieza nueva dentro de su rango se marca con ✎ y él decide; una FORMA que él
+ * no escribe en esa celda no es una variación de lo suyo, es otra gramática. Y
+ * lo que la delata es que no la elige nadie: la elige el resto de la división.
+ */
+
+/**
+ * CUÁNTOS PELDAÑOS HACEN FALTA para decir que él NO escribe compuestas aquí.
+ *
+ * Cinco, el mismo número y por el mismo motivo que `MIN_PELDANOS_PARA_REPARTO`:
+ * con menos, «cero de N» no distingue «no lo hace» de «no ha escrito bastante».
+ * Con cuatro peldaños uniformes seguidos, un 20% real de compuestas sale como
+ * 0% una de cada tres veces.
+ *
+ * Por debajo de este número NO se decide con la celda: se usa la población de
+ * respaldo que le pase quien llama y se DICE que viene de ahí
+ * (`RepartoDeFormas.de`). Sin respaldo tampoco se inventa: `de: "ninguno"` y la
+ * compuesta se deja como estaba, porque apagarla sin haberlo medido sería la
+ * misma invención con el signo cambiado.
+ */
+export const MIN_PELDANOS_PARA_FORMAS = 5;
+
+export interface RepartoDeFormas {
+  /** Fracción de sus peldaños que mezclan dos tamaños (0..1). */
+  fraccion: number;
+  /** Cuántos de ellos son compuestos, y sobre cuántos. */
+  compuestos: number;
+  muestras: number;
+  /** De dónde sale: de esta celda, de la población de respaldo, o de ninguna. */
+  de: "celda" | "respaldo" | "ninguno";
+  /**
+   * ¿SE PROPONEN SERIES DE DOS TAMAÑOS PARA RELLENAR HUECOS EN ESTA CELDA?
+   *
+   * `false` solo cuando hay muestra suficiente y él no escribe NI UNA. No es un
+   * umbral con porcentaje: con que escriba una, se propone — la pregunta es si
+   * la forma pertenece a su gramática aquí, no si la usa mucho.
+   */
+  seProponen: boolean;
+  /** En su idioma, para el aviso y para el prompt. */
+  procedencia: string;
+}
+
+/**
+ * ¿ESCRIBE ÉL SERIES DE DOS TAMAÑOS EN ESTA CELDA?
+ *
+ * `deLaCelda` son los repartos de SUS peldaños de la celda; `deRespaldo`, los de
+ * una población más ancha (su bloque entero, o la zona) para cuando la celda no
+ * da muestra. **No se mezclan**: o manda una o manda la otra, y se dice cuál —
+ * la misma regla que `repartoDeSeries`, por el mismo motivo (promediar las dos
+ * daría un número que no escribe nadie).
+ *
+ * ⚠ **HOY NADIE PASA `deRespaldo`, y eso se nota en la pantalla.**
+ * `construirMatrizCelda` solo recibe los peldaños de SU nivel, así que las
+ * celdas con menos de cinco caen siempre en `de: "ninguno"` y siguen viendo
+ * compuestas. Medido el 2026-08-24: **56 casillas en 9 celdas-nivel**, entre
+ * ellas `natacion·Z8·mantenimiento·N10` (3 peldaños), que sigue enseñando
+ * `1x50Z8 + 8x25Z8` —justo la forma de la que él se quejó— aunque en esa
+ * coordenada no escriba NI UNA compuesta en sus 18 peldaños. El aviso lo dice
+ * («sin haberlo medido»), pero decirlo no es arreglarlo. Para cerrarlo hace
+ * falta que quien construye la matriz lea también los peldaños de los otros
+ * nueve niveles: es una consulta más en `cell-matrix-actions.ts`, y el
+ * precedente ya existe (`anclasDeLaZona` en `cell-matrix-write-actions.ts`).
+ */
+export function repartoDeFormas(
+  deLaCelda: readonly RepartoDeFila[],
+  deRespaldo: readonly RepartoDeFila[] = [],
+): RepartoDeFormas {
+  const contar = (l: readonly RepartoDeFila[]) => l.filter((r) => r === "compuesta").length;
+
+  if (deLaCelda.length >= MIN_PELDANOS_PARA_FORMAS) {
+    const compuestos = contar(deLaCelda);
+    return {
+      fraccion: compuestos / deLaCelda.length,
+      compuestos,
+      muestras: deLaCelda.length,
+      de: "celda",
+      seProponen: compuestos > 0,
+      procedencia:
+        compuestos > 0
+          ? `contado en tus ${deLaCelda.length} peldaños de esta celda: ${compuestos} mezclan dos tamaños ` +
+            `de trozo, así que la rejilla también puede`
+          : `contado en tus ${deLaCelda.length} peldaños de esta celda: NINGUNO mezcla dos tamaños de trozo, ` +
+            `así que la rejilla tampoco lo hace`,
+    };
+  }
+  if (deRespaldo.length >= MIN_PELDANOS_PARA_FORMAS) {
+    const compuestos = contar(deRespaldo);
+    return {
+      fraccion: compuestos / deRespaldo.length,
+      compuestos,
+      muestras: deRespaldo.length,
+      de: "respaldo",
+      seProponen: compuestos > 0,
+      procedencia:
+        `esta celda solo tiene ${deLaCelda.length} peldaño${deLaCelda.length === 1 ? "" : "s"} y hacen falta ` +
+        `${MIN_PELDANOS_PARA_FORMAS} para saber si mezclas tamaños aquí, así que se mira tu bloque entero ` +
+        `(${deRespaldo.length} peldaños): ${compuestos} mezclan dos tamaños`,
+    };
+  }
+  return {
+    fraccion: 0,
+    compuestos: 0,
+    muestras: deLaCelda.length,
+    de: "ninguno",
+    // SIN MEDIDA NO SE APAGA. Un `false` aquí sería decidir por él con cero
+    // datos, que es el mismo defecto que apagar la compuesta arregla.
+    seProponen: true,
+    procedencia:
+      `no hay peldaños suficientes (${deLaCelda.length}) para saber si mezclas dos tamaños de trozo en esta ` +
+      `celda: la rejilla sigue proponiéndolas donde no cabe una serie de repeticiones iguales, sin haberlo medido`,
+  };
 }
 
 /* ========================================================================== */
@@ -901,6 +1068,23 @@ export function anclasParaElPrompt(anclas: AnclasDeCelda, zone: string): string 
         `(${Math.round((anclas.conMasDeUnaPieza ?? 0) * 100)}% llevan más de una) y ` +
         `**${anclas.mediaBloques.toFixed(2)} bloques encadenados**. ` +
         `Una casilla de una sola pieza repetida N veces casi nunca es suya.`,
+    );
+  }
+
+  // ── LA FORMA DE DOS TAMAÑOS, DICHA EN LOS DOS SENTIDOS ────────────────────
+  // No basta con callar cuando no la escribe: el modelo la produce igual, porque
+  // es la salida natural de cuadrar un volumen que no se deja dividir. Hay que
+  // decírselo, y con la cuenta delante para que sea un hecho suyo y no una regla
+  // nuestra. Ver `repartoDeFormas`.
+  if (anclas.compuestas !== null && anclas.leidos >= MIN_PELDANOS_PARA_FORMAS) {
+    const cuantos = Math.round(anclas.compuestas * anclas.leidos);
+    l.push(
+      cuantos === 0
+        ? `- **Aquí NO mezcla dos tamaños de trozo en la misma serie.** Ninguno de sus ${anclas.leidos} ` +
+            `peldaños de esta celda lo hace. Nada de \`1x500 + 5x400\`: si el volumen no se deja partir en ` +
+            `repeticiones iguales, la casilla se queda vacía — una suma que cuadra los metros no es un entreno.`
+        : `- Mezcla dos tamaños de trozo (\`2x400 + 4x300\`) en **${cuantos} de sus ${anclas.leidos}** peldaños ` +
+            `de esta celda: es forma suya y se puede usar, en esa proporción.`,
     );
   }
 

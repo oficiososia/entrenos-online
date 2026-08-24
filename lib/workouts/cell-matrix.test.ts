@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  AVISO_COMPUESTA_NO_TUYA,
   AVISO_TECHO_NIVEL,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
@@ -45,6 +46,7 @@ import {
   mismaBandaDeFila,
   mismaFila,
   repartoDeTramos,
+  type BuildMatrixParams,
   type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
@@ -1723,5 +1725,80 @@ describe("firmaVisibleDeCasilla — la vara es lo que se VE", () => {
     const a = firmaVisibleDeCasilla({ reps: 18, piece: 50, descanso: 57, salidas: [60] }, fila(), "Z6", "m");
     const b = firmaVisibleDeCasilla({ reps: 18, piece: 50, descanso: 53, salidas: [60] }, fila(), "Z6", "m");
     expect(a).toBe(b);
+  });
+});
+
+/* ========================================================================== */
+/* `rellenoCompuesto`: el interruptor que apaga la compuesta de RELLENO       */
+/*                                                                            */
+/* Aquí se prueba solo la geometría. Quién lo pone en `false` —y con qué       */
+/* cuenta— vive en `lib/library/anclas-de-celda.ts` (`repartoDeFormas`) y se   */
+/* prueba allí y en `matriz-celda.test.ts`.                                   */
+/* ========================================================================== */
+
+describe("rellenoCompuesto — la forma de dos tamaños no siempre es de la celda", () => {
+  /** El caso de su carrera·Z7: piezas de 300 a 700 en múltiplos de 100. */
+  const base: Omit<BuildMatrixParams, "filas"> = {
+    volumes: [1800, 2500],
+    quantum: 100,
+    minPiece: 300,
+    maxPiece: 700,
+    volumeTolerance: VOLUME_TOLERANCE,
+    compuestas: true,
+    vocabulario: [300, 400, 500, 600, 700],
+  };
+
+  const filasUniformes: RasgosDeFila[] = [rasgos(1 / 6), rasgos(1 / 4)];
+
+  it("encendido (el de siempre) rellena huecos con series de dos tamaños", () => {
+    const sk = buildCellMatrixSkeleton({ ...base, filas: filasUniformes });
+    const compuestas = sk.rows.flatMap((r) => r.cells.filter((c) => c !== null && esCompuesta(c)));
+    expect(compuestas.length).toBeGreaterThan(0);
+    // Y ninguna casilla trae forma descartada: no se ha descartado nada.
+    expect(sk.rows.every((r) => r.compuestaDescartada === undefined)).toBe(true);
+  });
+
+  it("apagado, esas casillas se quedan en blanco Y GUARDAN la forma retirada", () => {
+    const sk = buildCellMatrixSkeleton({ ...base, filas: filasUniformes, rellenoCompuesto: false });
+    const compuestas = sk.rows.flatMap((r) => r.cells.filter((c) => c !== null && esCompuesta(c)));
+    expect(compuestas).toEqual([]);
+
+    const retiradas = sk.rows.flatMap((r) => (r.compuestaDescartada ?? []).filter((c) => c !== null));
+    expect(retiradas.length).toBeGreaterThan(0);
+    for (const c of retiradas) expect(esCompuesta(c!)).toBe(true);
+    // La forma retirada está donde la casilla está VACÍA, nunca donde hay forma.
+    for (const r of sk.rows) {
+      (r.compuestaDescartada ?? []).forEach((d, i) => {
+        if (d !== null) expect(r.cells[i]).toBeNull();
+      });
+    }
+  });
+
+  it("apagado se DICE, con su código de aviso", () => {
+    const sk = buildCellMatrixSkeleton({ ...base, filas: filasUniformes, rellenoCompuesto: false });
+    expect(sk.avisos.some((a) => a.startsWith(AVISO_COMPUESTA_NO_TUYA))).toBe(true);
+  });
+
+  it("las UNIFORMES no se tocan: lo que ya cuadraba sigue cuadrando", () => {
+    const conRelleno = buildCellMatrixSkeleton({ ...base, filas: filasUniformes });
+    const sin = buildCellMatrixSkeleton({ ...base, filas: filasUniformes, rellenoCompuesto: false });
+    const uniformes = (sk: typeof conRelleno) =>
+      sk.rows.flatMap((r) =>
+        r.cells.filter((c) => c !== null && !esCompuesta(c)).map((c) => `${c!.reps}x${c!.piece}`),
+      );
+    expect(uniformes(sin)).toEqual(uniformes(conRelleno));
+  });
+
+  it("NO toca las filas COMPUESTAS suyas: ahí la forma es de él por definición", () => {
+    // Una fila compuesta existe porque un peldaño suyo mezcla dos tamaños. Si
+    // este interruptor la vaciara, borraría entrenos suyos de su propio mapa —
+    // que es el defecto B del 2026-08-19 con otro nombre.
+    const filas: RasgosDeFila[] = [rasgos(1 / 6), rasgos(1 / 4, 0, "compuesta")];
+    const sk = buildCellMatrixSkeleton({ ...base, filas, rellenoCompuesto: false });
+    const enFilaCompuesta = sk.rows
+      .filter((r) => r.rasgos.reparto === "compuesta")
+      .flatMap((r) => r.cells.filter((c) => c !== null));
+    expect(enFilaCompuesta.length).toBeGreaterThan(0);
+    expect(enFilaCompuesta.every((c) => esCompuesta(c!))).toBe(true);
   });
 });

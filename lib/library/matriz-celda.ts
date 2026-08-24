@@ -99,7 +99,11 @@ import {
   continuousCapFor,
   hasClimbContext,
 } from "@/lib/ai/rung-generator";
-import { anclasDeCelda } from "@/lib/library/anclas-de-celda";
+import {
+  anclasDeCelda,
+  repartoDeFormas,
+  type RepartoDeFormas,
+} from "@/lib/library/anclas-de-celda";
 import { readComposition, type UnidadDePieza } from "@/lib/workouts/composition";
 import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
 import { measureHardness } from "@/lib/workouts/hardness";
@@ -1399,6 +1403,12 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   const objetivos: FilaObjetivo[] = filasDesdeAnclas(medidos.map((m) => m.rasgos));
   const nAnclas = objetivos.filter((t) => t.origen === "ancla").length;
   const nRelleno = objetivos.length - nAnclas;
+  // ── ¿MEZCLA ÉL DOS TAMAÑOS DE TROZO EN ESTA CELDA? (2026-08-24) ──────────
+  // Sale de los MISMOS `medidos` que anclan las filas —una sola lectura, una
+  // sola vara— y no de una segunda pasada: si el eje de filas dice que un
+  // peldaño suyo es compuesto y el vocabulario de formas dijera que no, la
+  // rejilla estaría discutiendo consigo misma sobre el mismo entreno.
+  const formas: RepartoDeFormas = repartoDeFormas(medidos.map((m) => m.rasgos.reparto));
   // ¿SE PUEDE LEER EL DESCANSO EN ESTA CELDA, Y DE DÓNDE SALE? Se dice, no se
   // estima. La salida `c/…` de natación es un tiempo de CICLO: el descanso que
   // esconde solo se despeja con el ritmo de la zona. Cuando la celda lo trae, se
@@ -1596,6 +1606,13 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     // Su vocabulario decide qué compuesta se propone: con las dos piezas
     // inventadas no se propone ninguna. Ver `OpcionesDeCompuesta.vocabulario`.
     vocabulario: vocabulario.piezas,
+    // ── Y SI LA FORMA MISMA ES DE ESTA CELDA (2026-08-24) ──────────────────
+    // *«Para mí no tiene sentido lo de una serie de una cosa y el resto de otras
+    // para que cuadren los metros»*. La compuesta no está mal en general —él la
+    // escribe en 1.144 de sus 3.416 peldaños—, está mal donde él no la escribe:
+    // en 22 de las 52 coordenadas no hay NI UNA. Aquí se cuenta sobre esta
+    // celda y se apaga el RELLENO si sale cero. Ver `repartoDeFormas`.
+    rellenoCompuesto: formas.seProponen,
     // EL RITMO, para que la casilla escriba la SALIDA (`C/≈30"`) en vez de darle
     // la vuelta a metros. Es el MISMO `ritmo` con el que se han medido las filas
     // —una sola vara para toda la celda—, y fuera del agua es `null`, así que
@@ -1660,6 +1677,22 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
             `${casilla.continuity.toFixed(3)}), que NO es tu forma: la rejilla reparte ese volumen de otra ` +
             `manera —en repeticiones iguales, o en dos tamaños— y ninguna cae donde el tuyo. La rejilla no lo contiene.`,
     );
+  }
+
+  /* ── DE DÓNDE SALE QUE AQUÍ NO SE MEZCLAN DOS TAMAÑOS ────────────────────
+     El esqueleto sabe que el relleno está apagado y cuántas casillas se ha
+     dejado por el camino, pero NO sabe por qué: la cuenta sobre sus peldaños
+     vive aquí. Sin esta línea el aviso de allí sería una regla sin procedencia,
+     que es exactamente el defecto que este arreglo corrige. */
+  if (!formas.seProponen) {
+    avisos.push(
+      `La rejilla NO propone series de dos tamaños en esta celda: ${formas.procedencia}. ` +
+        `No es una norma de la app —donde tú las escribes, las propone: en tu catálogo entero son 1.144 de ` +
+        `3.416 peldaños—; es el vocabulario de ESTA celda. Cada casilla que se queda en blanco por esto dice ` +
+        `qué forma se ha descartado, para que puedas contradecirlo escribiéndola tú.`,
+    );
+  } else if (formas.de === "ninguno") {
+    avisos.push(`Sobre las series de dos tamaños: ${formas.procedencia}.`);
   }
 
   const casillasFueraDeVocabulario = casillasFueraDelVocabulario(esqueleto, vocabulario.piezas);
@@ -1849,15 +1882,28 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       // el motivo, que es justo lo que el resto de este bloque existe para
       // evitar. Ver `colapsarCasillasRepetidas`.
       const mismaQue = repetidas.get(`${i + 1}:${j + 1}`);
+      // Y el otro hueco que NO es de geometría: aquí sí cabía algo —una serie de
+      // dos tamaños— y se ha retirado porque en esta celda él no las escribe.
+      // Decir «no cuadra con repeticiones iguales ni en dos tamaños» ahí sería
+      // falso: en dos tamaños cuadraba. Ver `rellenoCompuesto`.
+      const descartada = row.compuestaDescartada?.[j] ?? null;
       const motivo: MotivoDeHueco = mismaQue
         ? { clase: "repetida", pedida: 0, repes: 0, limite: null, mismaQue }
-        : motivoDeHueco({
-            volumen: esqueleto.volumes[j] ?? 0,
-            continuidadFila: row.targetContinuity,
-            minPiece: minPieceValor,
-            maxPiece: maxPieceValor,
-            maxReps: DEFAULT_MAX_REPS,
-          });
+        : descartada
+          ? {
+              clase: "compuesta-no-tuya",
+              pedida: Math.round(esqueleto.volumes[j]! * row.targetContinuity),
+              repes: descartada.reps + (descartada.segunda?.reps ?? 0),
+              limite: null,
+              descartada: notacionDeCasilla(descartada, zona, unidad),
+            }
+          : motivoDeHueco({
+              volumen: esqueleto.volumes[j] ?? 0,
+              continuidadFila: row.targetContinuity,
+              minPiece: minPieceValor,
+              maxPiece: maxPieceValor,
+              maxReps: DEFAULT_MAX_REPS,
+            });
       huecos.push({
         fila: i + 1,
         col: j + 1,

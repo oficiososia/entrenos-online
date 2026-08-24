@@ -35,6 +35,7 @@ import {
   type DesempateDeSalida,
   frasesDelReparto,
   leerForma,
+  repartoDeFormas,
   repartoDeSeries,
   seriesPedidasPorCasilla,
   notacionDeTiempo,
@@ -585,5 +586,132 @@ describe("seriesPedidasPorCasilla — el reparto se GARANTIZA, no se sugiere", (
     expect(texto).toContain("series enganchadas");
     expect(texto).toContain("esta celda");
     expect(texto).not.toMatch(/undefined|NaN/);
+  });
+});
+
+/* ========================================================================== */
+/* EL VOCABULARIO DE FORMAS: ¿mezcla él dos tamaños EN ESTA CELDA?            */
+/*                                                                            */
+/* *«Para mí no tiene sentido lo de una serie de una cosa y el resto de otras  */
+/* para que cuadren los metros.»* (él, 2026-08-24)                            */
+/*                                                                            */
+/* Los diez de abajo son los de `carrera · Z7 · Progresión a máximo volumen de */
+/* zona · N10` (bloque 592), COPIADOS del catálogo, apóstrofo tipográfico      */
+/* incluido. Son la mitad que importa de esta prueba: la regla solo vale si es */
+/* LOCAL. En la celda de natación de arriba él SÍ mezcla tamaños, y ahí la     */
+/* compuesta tiene que seguir proponiéndose.                                  */
+/* ========================================================================== */
+
+/** Sus diez peldaños de carrera·Z7·progresión·N10. Ni uno mezcla tamaños. */
+const PELDANOS_Z7_CARRERA: PeldanoSuyo[] = [
+  { indice: 1, texto: "5x300 Z7 r=2’" },
+  { indice: 2, texto: "6x300 Z7 r=2’" },
+  { indice: 3, texto: "5x400 Z7 r=2’30" },
+  { indice: 4, texto: "6x400 Z7 r=2’30" },
+  { indice: 5, texto: "5x500 Z7 r=3’" },
+  { indice: 6, texto: "6x500 Z7 r=3’" },
+  { indice: 7, texto: "5x600 Z7 r=3’30" },
+  { indice: 8, texto: "6x600 Z7 r=3’30" },
+  { indice: 9, texto: "5x700 Z7 r=4’" },
+  { indice: 10, texto: "6x700 Z7 r=4’" },
+];
+
+describe("repartoDeFormas — la forma también es vocabulario, y es de la celda", () => {
+  const repartosZ7 = () =>
+    anclasDeCelda(PELDANOS_Z7_CARRERA, "carrera", "Z7").formas.map((f) => f.reparto);
+  const repartosZ6 = () => anclasN10().formas.map((f) => f.reparto);
+
+  it("sus diez de carrera·Z7 son TODOS de un solo tamaño: ahí no se proponen", () => {
+    const r = repartoDeFormas(repartosZ7());
+    expect(r.muestras).toBe(10);
+    expect(r.compuestos).toBe(0);
+    expect(r.de).toBe("celda");
+    expect(r.seProponen).toBe(false);
+    expect(r.procedencia).toContain("NINGUNO");
+    expect(r.procedencia).toContain("10 peldaños");
+  });
+
+  it("y en su celda de natación·Z6 SÍ las mezcla: ahí se siguen proponiendo", () => {
+    // La misma función y los mismos peldaños del principio de este fichero. Si
+    // la regla no fuera local, esta celda perdería sus casillas compuestas —y
+    // él las escribe en 8 de sus 10 peldaños.
+    const r = repartoDeFormas(repartosZ6());
+    expect(r.de).toBe("celda");
+    expect(r.compuestos).toBeGreaterThan(0);
+    expect(r.seProponen).toBe(true);
+    expect(r.fraccion).toBeGreaterThan(0.5);
+  });
+
+  it("con UNA sola compuesta suya ya se proponen: no es un umbral, es vocabulario", () => {
+    const r = repartoDeFormas(["uniforme", "uniforme", "uniforme", "uniforme", "compuesta"]);
+    expect(r.compuestos).toBe(1);
+    expect(r.seProponen).toBe(true);
+  });
+
+  it("SIN MUESTRA NO SE APAGA — cuatro uniformes no prueban que no las escriba", () => {
+    // Es la mitad más importante: apagar la compuesta con cero datos sería la
+    // misma invención con el signo cambiado.
+    const r = repartoDeFormas(["uniforme", "uniforme", "uniforme", "uniforme"]);
+    expect(r.de).toBe("ninguno");
+    expect(r.seProponen).toBe(true);
+    expect(r.procedencia).toContain("sin haberlo medido");
+  });
+
+  it("con la celda corta manda el RESPALDO, y se dice que viene de ahí", () => {
+    const r = repartoDeFormas(["uniforme", "uniforme"], [
+      "uniforme",
+      "compuesta",
+      "uniforme",
+      "compuesta",
+      "uniforme",
+    ]);
+    expect(r.de).toBe("respaldo");
+    expect(r.muestras).toBe(5);
+    expect(r.compuestos).toBe(2);
+    expect(r.seProponen).toBe(true);
+    expect(r.procedencia).toContain("tu bloque entero");
+  });
+
+  it("no se MEZCLAN las dos poblaciones: con muestra de celda, el respaldo no cuenta", () => {
+    const r = repartoDeFormas(repartosZ7(), ["compuesta", "compuesta", "compuesta", "compuesta", "compuesta"]);
+    expect(r.de).toBe("celda");
+    expect(r.seProponen).toBe(false);
+  });
+
+  it("el reparto son los TRAMOS, no los números escritos — y eso hay que saberlo", () => {
+    /* ── EL PARECIDO QUE NO ES ────────────────────────────────────────────
+       `reparto` sale de `pieces / effectivePieces`, que cuenta TRAMOS: lo que
+       de verdad se nada o se corre seguido. Y dos tamaños distintos SIN
+       descanso en medio son UN tramo continuo, no dos trozos:
+
+         `2x400Z7 + 4x300Z7`  (sin `r=`)  → pieces 1, continuidad 1,00 → uniforme
+
+       O sea que `piezas.length > 1` y `reparto === "compuesta"` NO son la
+       misma pregunta, y por eso este campo no se deriva del vocabulario de
+       piezas. La que importa aquí es ésta: la del eje de filas. */
+    const pegadas = leerForma("2x400Z7 + 4x300Z7", "carrera", "Z7");
+    expect(pegadas?.piezas).toEqual([400, 300]);
+    expect(pegadas?.reparto).toBe("uniforme");
+
+    // Con descanso en medio ya son dos trozos de distinto tamaño: compuesta.
+    const suya = leerForma('3x(100Z6 C/1’45 + 2x50Z6 C/1’ + 4x25Z6 C/30")R=200Z1', "natacion", "Z6", RITMO_Z6);
+    expect(suya?.reparto).toBe("compuesta");
+    const uniforme = leerForma("3x(3x100Z6 C/1’45)R=300Z1", "natacion", "Z6", RITMO_Z6);
+    expect(uniforme?.reparto).toBe("uniforme");
+  });
+});
+
+describe("anclasParaElPrompt — al modelo se le dice en los DOS sentidos", () => {
+  it("donde él no mezcla tamaños, el prompt lo prohíbe con la cuenta delante", () => {
+    const texto = anclasParaElPrompt(anclasDeCelda(PELDANOS_Z7_CARRERA, "carrera", "Z7"), "Z7");
+    expect(texto).toContain("NO mezcla dos tamaños");
+    expect(texto).toContain("10");
+    expect(texto).not.toMatch(/undefined|NaN/);
+  });
+
+  it("y donde sí las mezcla, dice que puede usarlas y en qué proporción", () => {
+    const texto = anclasParaElPrompt(anclasN10(), "Z6");
+    expect(texto).toContain("Mezcla dos tamaños");
+    expect(texto).toContain("es forma suya");
   });
 });
