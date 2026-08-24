@@ -67,7 +67,23 @@ export interface WorkoutHardnessPatch {
  */
 export function computeWorkoutHardnessPatch(
   structure: WorkoutStructure | null | undefined,
-  opts?: { targetZone?: string; cellZone?: string; weights?: HardnessWeights },
+  opts?: {
+    targetZone?: string;
+    cellZone?: string;
+    weights?: HardnessWeights;
+    /**
+     * Duración DERIVADA de un descanso sin medida (`r’:bajada`), en la unidad
+     * del entreno. Se pasa TAL CUAL a `measureHardness` — ver allí, y ver
+     * `lib/workouts/descanso-derivado.ts` para de dónde sale.
+     *
+     * OJO: hoy NINGUNA columna del catálogo guarda la `PlannedDuration` de
+     * TrainingPeaks, así que ningún camino de persistencia puede rellenar
+     * esto. Existe para el camino de IMPORTACIÓN, que sí la tiene delante. Sin
+     * ella, el descanso abierto sigue cortando la racha (la forma sale bien) y
+     * la densidad se declara no fiable — que es lo honesto.
+     */
+    descansoAbiertoS?: number;
+  },
 ): WorkoutHardnessPatch {
   const m = measureHardness(structure, opts);
   const metrics_computed_at = new Date().toISOString();

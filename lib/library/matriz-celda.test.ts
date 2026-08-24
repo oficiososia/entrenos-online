@@ -1597,11 +1597,16 @@ describe("celdas que no se dejan medir", () => {
       expect(aCiegas).toBe(RAMPA_CADUCADA);
       expect(measureHardness(aCiegas!, { targetZone: "Z6" }).zoneSeconds).toBe(0);
 
-      // Con la zona, gana el texto — y son los 8' que él escribió.
+      // Con la zona, gana el texto — y son los 8' que él escribió. De esos 8',
+      // a la celda Z6 le tocan 2: desde el 2026-08-24 la RAMPA se reparte
+      // entre las cuatro zonas que atraviesa («solo el tramo final que llega a
+      // Z6», decisión suya, ver `RAMPA_REPARTO_UNIFORME`). Lo que este test
+      // vigila es el rescate —de 0 s a algo medible—, no cuánto vale la rampa.
       const conZona = estructuraDePeldano(suyo, "ciclismo", "Z6");
       const m = measureHardness(conZona!, { targetZone: "Z6" });
       expect(m.measurable).toBe(true);
-      expect(Math.round(m.zoneSeconds)).toBe(480);
+      expect(Math.round(m.zoneSeconds)).toBe(120);
+      expect(Math.round(m.offZoneSeconds)).toBe(360); // Z3 + Z4 + Z5
     });
 
     it("NO toca la guardada cuando la guardada sí mide, diga lo que diga el texto", () => {
@@ -1625,7 +1630,9 @@ describe("celdas que no se dejan medir", () => {
         peldanos: celda,
       });
       if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
-      expect(m.semilla.volumen).toBe(480);
+      // 120 y no 480 desde el reparto de rampa del 2026-08-24 (ver arriba): el
+      // volumen EN ZONA de la semilla es el cuarto de la rampa que llega a Z6.
+      expect(m.semilla.volumen).toBe(120);
       expect(m.semilla.unidad).toBe("s");
     });
   });

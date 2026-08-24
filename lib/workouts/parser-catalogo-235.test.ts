@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
 import { CATALOGO_235_PARTIAL } from "@/lib/workouts/parser-catalogo-235-fixture"
+import type { Step } from "@/lib/workouts/structure"
 
 /**
  * Ampliación de gramática 2026-08-10: de los 235 `structure_status='partial'`
@@ -60,16 +61,63 @@ describe("cobertura del catálogo real: los 235 structure_status='partial'", () 
     // Mismo criterio de "mina" que docs/ui-review/06-07: el peligro es medir
     // MENOS que la referencia (destruiría dato bueno al guardar desde la UI),
     // no medir más (eso es justo el objetivo de esta tarea).
+    //
+    // EXCEPCIÓN DECLARADA (2026-08-24): las filas con RAMPA quedan fuera de
+    // este guard, y no por comodidad. La `reference` de esas filas es el
+    // `zone_amount` que se persistió midiendo la rampa ENTERA como zona de la
+    // celda — un `8’ progresivos PZ3 a PZ6` contaba 480 s de Z6. Él decidió
+    // que la rampa se reparte entre las zonas que atraviesa («solo el tramo
+    // final que llega a Z6»), así que medir MENOS que esa referencia es
+    // exactamente lo que se busca aquí: la referencia es el número viejo.
+    // Para que la bajada no quede sin vigilar, el `it` siguiente fija los
+    // valores nuevos uno a uno.
     for (const c of CATALOGO_235_PARTIAL) {
       if (c.reference == null || c.reference <= 5) continue // referencia ínfima = ruido del propio placeholder legado
       const r = parseWorkoutDescription(c.description, c.discipline)
       if (!r.structure) continue
+      if (tieneRampaQueCruzaZona(r.structure.steps)) continue
       const patch = computeWorkoutHardnessPatch(r.structure, { cellZone: c.zone })
       if (patch.zone_amount == null) continue
       expect(patch.zone_amount, `#${c.id} ${c.description}`).toBeGreaterThanOrEqual(c.reference * 0.5)
     }
   })
+
+  it("las filas con rampa miden SOLO el tramo que toca la zona de la celda (decisión suya 2026-08-24)", () => {
+    // Las 59 filas del catálogo con rampa son todas de `ciclismo · Z6` y viven
+    // en su celda `D.MA`. Aquí se comprueba el número exacto de una de cada
+    // forma, sobre el texto real, para que el reparto no pueda cambiar sin que
+    // alguien lo vea. `dosis en zona = duración / nº de zonas cruzadas`.
+    const casos: { descripcion: string; zona: string; zonaS: number; piezas: number }[] = [
+      // PZ5→PZ6 cruza DOS zonas: la mitad de cada rampa es Z6.
+      { descripcion: `4x2’ progresivo PZ5 a PZ6 cuesta 5-7% r= bajada`, zona: "Z6", zonaS: 240, piezas: 4 },
+      // PZ3→PZ6 cruza CUATRO: solo un cuarto de cada rampa llega a Z6.
+      { descripcion: `2x(4’ progresivos PZ3 a PZ6)r’:bajada`, zona: "Z6", zonaS: 120, piezas: 2 },
+      // Su pirámide: el único trozo de Z6 es el minuto final, y ya se medía así.
+      {
+        descripcion: `7’PZ4/bajada; 5’ prog PZ4-PZ5/bajada; 3’PZ5/bajada; 1’PZ6/bajada;`,
+        zona: "Z6",
+        zonaS: 60,
+        piezas: 1,
+      },
+    ]
+    for (const c of casos) {
+      const r = parseWorkoutDescription(c.descripcion, "ciclismo")
+      const patch = computeWorkoutHardnessPatch(r.structure, { cellZone: c.zona })
+      expect(patch.zone_amount, c.descripcion).toBe(c.zonaS)
+      expect(patch.pieces, c.descripcion).toBe(c.piezas)
+    }
+  })
 })
+
+/** ¿Hay en el árbol una rampa que cambie de zona? (ver la excepción de arriba). */
+function tieneRampaQueCruzaZona(steps: readonly Step[]): boolean {
+  return steps.some((s) => {
+    if (s.type === "ramp" && s.ramp_from?.zone && s.ramp_to?.zone) {
+      return s.ramp_from.zone !== s.ramp_to.zone
+    }
+    return s.children ? tieneRampaQueCruzaZona(s.children) : false
+  })
+}
 
 describe("eje 1 — doble `/REST` en el mismo leaf (natación, anidamiento de 2 niveles)", () => {
   it("#263/#326 — 2x(2x(75/2' Z8/1')) + 400 remadas/técnica/nado Z1: antes unparsed, ahora mide 300 en Z8", () => {

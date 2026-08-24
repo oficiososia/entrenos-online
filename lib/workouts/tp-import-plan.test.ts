@@ -92,22 +92,22 @@ describe("planificarImportacion — lo que NO entra", () => {
   it("un sufijo desconocido deja sus entrenos fuera y lo pregunta con su recuento", () => {
     const w = leer(
       csv([
-        ["1N.1-Z6.D.MA", "Bike", N1_1],
-        ["1N.2-Z6.D.MA", "Bike", N1_2],
+        ["1N.1-Z6.M", "Bike", N1_1],
+        ["1N.2-Z6.M", "Bike", N1_2],
       ]),
     );
     const plan = planificarImportacion(w, []);
     expect(plan.celdas).toHaveLength(0);
     expect(plan.totales.sinSitio).toBe(2);
-    expect(plan.sufijosPendientes).toEqual([{ suffix: "D.MA", n: 2, ejemplo: "1N.1-Z6.D.MA" }]);
+    expect(plan.sufijosPendientes).toEqual([{ suffix: "M", n: 2, ejemplo: "1N.1-Z6.M" }]);
   });
 
   it("y en cuanto ÉL dice qué es, entran a esa celda", () => {
-    const w = leer(csv([["1N.1-Z6.D.MA", "Bike", N1_1]]));
-    const plan = planificarImportacion(w, [], { "D.MA": "desarrollo_habilidad" });
+    const w = leer(csv([["1N.1-Z6.M", "Bike", N1_1]]));
+    const plan = planificarImportacion(w, [], { "M": "mantenimiento" });
     expect(plan.sufijosPendientes).toHaveLength(0);
     expect(plan.celdas).toHaveLength(1);
-    expect(plan.celdas[0].objectiveCode).toBe("desarrollo_habilidad");
+    expect(plan.celdas[0].objectiveCode).toBe("mantenimiento");
     expect(plan.totales.nuevas).toBe(1);
   });
 

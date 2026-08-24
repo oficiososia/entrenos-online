@@ -168,6 +168,8 @@ import {
   inferTargetZone,
   DEFAULT_WORK_TOLERANCE,
   MUTE_RECOVERY_SCALE_RATIO,
+  RAMPA_REPARTO_UNIFORME,
+  tramosDeRampa,
 } from "@/lib/workouts/hardness";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 
@@ -320,21 +322,69 @@ function flattenRetainingRest(
   workTolerance: number,
   inheritZone: boolean,
   muteRecovery: ReadonlySet<Step>,
+  descansoAbiertoS?: number,
 ): void {
+  const targetRankGlobal = zoneRank(targetZone);
+  /** Espejo de `clasificarPorRango` de hardness.ts (solo la parte de `inZone`). */
+  const enZonaPorRango = (rango: number): boolean =>
+    targetRankGlobal !== null &&
+    rango <= targetRankGlobal &&
+    targetRankGlobal - rango <= workTolerance;
+
   for (const s of steps) {
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
       for (let i = 0; i < reps; i++)
-        flattenRetainingRest(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+        flattenRetainingRest(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, descansoAbiertoS);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flattenRetainingRest(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery);
+      flattenRetainingRest(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, descansoAbiertoS);
       continue;
     }
 
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
     const otherUnitAmount = unit === "s" ? (s.distance_m ?? 0) : (s.duration_s ?? 0);
+    // Espejo de hardness.ts (2026-08-24): el DESCANSO SIN MEDIDA (`r’:bajada`)
+    // corta la racha. Aquí además retiene sus segundos cuando se han podido
+    // DERIVAR de `PlannedDuration` (`lib/workouts/descanso-derivado.ts`): es
+    // exactamente la señal de descanso que este eje busca.
+    if (s.type === "rest" && amount <= 0 && otherUnitAmount <= 0) {
+      const retainedSeconds = unit === "s" && descansoAbiertoS != null ? descansoAbiertoS : 0;
+      if (unit === "s" && descansoAbiertoS != null && descansoAbiertoS > 0) {
+        out.push({ inZone: false, amount: descansoAbiertoS });
+      } else {
+        out.push({ inZone: false, amount: 0, crossUnit: true, retainedSeconds });
+      }
+      continue;
+    }
+    // Espejo de hardness.ts (2026-08-24): LA RAMPA SE REPARTE ENTRE LAS ZONAS
+    // QUE ATRAVIESA. Sin esto el `workAmount` de un `8’ progresivos PZ3 a PZ6`
+    // seguiría contando los 8’ enteros como zona de la celda y el test de
+    // PARIDAD con `measureHardness().zoneSeconds` lo cazaría.
+    let rampaEmitida = false;
+    if (s.type === "ramp" && amount > 0) {
+      const de = zoneRank(s.ramp_from?.zone ?? "");
+      const a = zoneRank(s.ramp_to?.zone ?? "");
+      const unica = de !== null && a !== null ? null : (de ?? a);
+      if (de !== null && a !== null) {
+        for (const t of tramosDeRampa(amount, de, a, RAMPA_REPARTO_UNIFORME)) {
+          out.push({ inZone: enZonaPorRango(t.rango), amount: t.dosis });
+        }
+        rampaEmitida = true;
+      } else if (unica !== null) {
+        out.push({ inZone: enZonaPorRango(unica), amount });
+        rampaEmitida = true;
+      }
+      if (rampaEmitida) {
+        // Espejo de hardness.ts: el parser puede colgar un `send_off_s` de una
+        // rampa, y esa salida corta la racha (y aquí retiene sus segundos).
+        if (typeof s.send_off_s === "number" && s.send_off_s > 0) {
+          out.push({ inZone: false, amount: 0, crossUnit: true, retainedSeconds: s.send_off_s });
+        }
+        continue;
+      }
+    }
     if (amount <= 0) {
       if (otherUnitAmount > 0) {
         // Espejo de hardness.ts: corta la racha, no suma dosis en `unit`. A
@@ -433,6 +483,13 @@ export function measureLevelVolume(
     cellZone?: string;
     workTolerance?: number;
     muteRecoveryScaleRatio?: number;
+    /**
+     * Duración DERIVADA de un descanso sin medida (`r’:bajada`), en segundos.
+     * Mismo campo y mismo significado que en `measureHardness` — es un dato
+     * despejado de `PlannedDuration`, no escrito por él. Ver
+     * `lib/workouts/descanso-derivado.ts`.
+     */
+    descansoAbiertoS?: number;
   },
 ): LevelVolumeMetrics {
   if (!structure || !Array.isArray(structure.steps) || structure.steps.length === 0) {
@@ -468,6 +525,7 @@ export function measureLevelVolume(
     opts?.workTolerance ?? DEFAULT_WORK_TOLERANCE,
     inheritZone,
     muteRecovery,
+    opts?.descansoAbiertoS,
   );
   if (flat.length === 0) return EMPTY_LEVEL_VOLUME_METRICS;
 

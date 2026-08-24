@@ -62,6 +62,19 @@ interface FlatSegment {
    * racha como un descanso, pero no ensucia el denominador de la densidad.
    */
   offZone?: boolean;
+  /**
+   * true si el tramo es un DESCANSO SIN MEDIDA en el texto (`r’:bajada`). Su
+   * `amount` es 0 (no se pudo derivar) o la duración DERIVADA de
+   * `PlannedDuration` — nunca un número que él escribiera. Ver
+   * `measureHardness.descansoAbiertoS`.
+   */
+  abierto?: boolean;
+  /**
+   * true si el tramo es el DESCANSO que esconde la salida `c/…` de una pieza
+   * de zona ajena. Va en el cubo de la zona ajena (es el mismo objeto que la
+   * pieza) pero no es trabajo: no abre pieza en `piezasDeTrabajo`.
+   */
+  descansoDeAjena?: boolean;
 }
 
 export interface HardnessMetrics {
@@ -100,6 +113,40 @@ export interface HardnessMetrics {
   longestBoutSeconds: number;
   /** Nº de trozos separados en zona. */
   pieces: number;
+  /**
+   * Nº de trozos separados de TRABAJO, esté en la zona de la celda o en otra
+   * zona dura: la pieza es la unidad de esfuerzo, no la unidad de zona.
+   *
+   * ── POR QUÉ HACÍA FALTA UN SEGUNDO NÚMERO ───────────────────────────────
+   * Su pirámide `7’PZ4/bajada; 5’ prog PZ4-PZ5/bajada; 3’PZ5/bajada;
+   * 1’PZ6/bajada;` medía **1 pieza y continuidad 1,000** en una celda Z6 — el
+   * mismo par de números que un esfuerzo de una sola tirada. Y es cierto que
+   * solo hay UN trozo de Z6 (el minuto final): `pieces` no mentía, respondía a
+   * otra pregunta. Lo que faltaba era la pregunta que se estaba haciendo, que
+   * es cuántos ESFUERZOS distintos tiene la sesión. Aquí son cuatro.
+   *
+   * Se añade en vez de cambiar `pieces` porque `pieces` está PERSISTIDA en las
+   * 3.419 filas del catálogo y la leen la rejilla, la escalera y el plan:
+   * redefinirla movería números en todo el catálogo para arreglar 31 entrenos.
+   * Con trozos todos en la zona objetivo —2.246 de los 3.419— los dos números
+   * coinciden exactamente.
+   */
+  piezasDeTrabajo: number;
+  /**
+   * Nº de DESCANSOS SIN MEDIDA (`r’:bajada`) que se encontraron. > 0 es la
+   * razón por la que `densityReliable` puede ser false: hay descanso real que
+   * el texto no cuantifica. Ver `descansoAbiertoS` para de dónde sale la
+   * duración cuando se puede derivar.
+   */
+  descansosAbiertos: number;
+  /**
+   * Dosis, en `unit`, que ha entrado en `recoverySeconds` procedente de
+   * descansos sin medida — es decir, DERIVADA de `PlannedDuration`, no escrita
+   * por él. 0 cuando no se derivó nada. Un consumidor que pinte
+   * `recoverySeconds` y quiera ser honesto tiene que marcar esta parte con
+   * `≈`, la marca de la casa para lo deducido (ver `lib/library/anclas-de-celda.ts`).
+   */
+  recoveryDerivedSeconds: number;
   /**
    * DENSIDAD ∈ [0,1]: zona / (zona + recuperación). 1 = sin descanso.
    * Capta la mecánica de "estrangular el descanso".
@@ -357,6 +404,101 @@ export const DEFAULT_HARDNESS_WEIGHTS: HardnessWeights = {
 export const MUTE_RECOVERY_SCALE_RATIO = 5;
 
 /**
+ * LA RAMPA SE REPARTE ENTRE LAS ZONAS QUE ATRAVIESA — decisión suya, 2026-08-24.
+ *
+ * Sus palabras, sobre `8’ puerto progresivos PZ3 a PZ6` en una celda Z6:
+ * ***«solo el tramo final que llega a Z6»***. Ocho minutos de rampa NO son ocho
+ * minutos de Z6: la rampa pasa por Z3, por Z4, por Z5 y termina en Z6, y a la
+ * celda solo le pertenece el último tramo.
+ *
+ * ── LO QUE PASABA ANTES ─────────────────────────────────────────────────────
+ * Una `ramp` no lleva `target.zone` (lleva `ramp_from`/`ramp_to`), así que para
+ * este módulo era un paso MUDO. Con la herencia de la zona de la celda activa
+ * —y se activa siempre en estos entrenos, porque `canInheritZone` mira
+ * `target.zone` y una rampa no tiene— la rampa ENTERA contaba como zona
+ * objetivo. Sus cinco casos de `ciclismo · Z6 · D.MA` medían 480 s de Z6 donde
+ * hay 120, y los `2x(4’ …)` y `8’ …` medían exactamente igual siendo cosas
+ * distintas. Sin herencia era peor todavía: la rampa entera caía en
+ * `recoverySeconds` (los 300 s del `5’ prog PZ4-PZ5` de su pirámide).
+ *
+ * ── EL SUPUESTO, dicho en voz alta ──────────────────────────────────────────
+ * **Reparto UNIFORME entre las zonas cruzadas, extremos incluidos.** Una rampa
+ * de dosis `D` que va de `Zа` a `Zb` cruza `|b−a|+1` zonas y cada una se lleva
+ * `D/(|b−a|+1)`, en el orden en que la rampa las recorre. `8’ de PZ3 a PZ6` =
+ * 2’ de Z3 + 2’ de Z4 + 2’ de Z5 + **2’ de Z6**.
+ *
+ * Es lo que su frase implica —el tramo final es UNO de los tramos, no la
+ * rampa entera— y es el supuesto más simple: **lineal en el tiempo, con las
+ * zonas cruzadas tratadas como escalones iguales**. NO se afirma que las zonas
+ * tengan el mismo ancho fisiológico: pesar cada zona por su anchura real
+ * exigiría la tabla de umbrales del atleta, que el catálogo no fija a
+ * propósito (mismo motivo por el que aquí nunca se convierten metros a tiempo).
+ * Si algún día él quiere ponderar por anchura, el punto de cambio es esta
+ * función y nada más.
+ *
+ * ── POR QUÉ NO EL 50/50 QUE YA EXISTE EN LA CASA ────────────────────────────
+ * `lib/workouts/session-zone-split.ts` reparte la rampa **mitad al extremo de
+ * salida y mitad al de llegada** (`RAMP_SPLIT_FRACTION`), y lo argumenta: para
+ * el TID (banda baja / media / alta) los dos extremos ya mueven la dosis a las
+ * dos bandas correctas, y no quería «inventar tiempo en zonas intermedias que
+ * el coach no nombró». Ese argumento vale para agregar bandas y NO vale aquí,
+ * por dos razones medidas:
+ *
+ *  1. Con 50/50 su `8’ de PZ3 a PZ6` daría **4’ de Z6** — la mitad de la
+ *     rampa. Eso no es «solo el tramo final»: es la mitad del entreno.
+ *  2. Las 21 rampas del catálogo que cruzan CUATRO zonas son todas suyas y
+ *     todas `PZ3 a PZ6`. Con 50/50, Z4 y Z5 valen cero en un entreno donde el
+ *     atleta pasa por las dos.
+ *
+ * Los dos módulos miden cosas distintas (allí, en qué banda cae la dosis;
+ * aquí, cuánto de la rampa pertenece a la zona de la celda) y ahora lo dicen
+ * en voz alta cada uno en su sitio. `RAMPA_REPARTO_UNIFORME = false` restaura
+ * aquí la convención 50/50 si él decide unificarlas.
+ *
+ * > [!IMPORTANT]
+ * > **CÓMO se reparte es un parámetro suyo.** Lo innegociable —y lo único que
+ * > él dictó— es que la rampa NO es toda de la zona de llegada. El reparto
+ * > uniforme es el supuesto declarado, no una medida.
+ */
+export const RAMPA_REPARTO_UNIFORME = true;
+
+/**
+ * Los tramos de una rampa, uno por zona cruzada, en el orden en que la
+ * recorre. Ver `RAMPA_REPARTO_UNIFORME` para el supuesto y su procedencia.
+ *
+ * - `de`/`a` iguales → un solo tramo con toda la dosis (el reparto colapsa).
+ * - `uniforme = false` → convención 50/50 de `session-zone-split.ts`.
+ *
+ * @param dosis dosis de la rampa en la unidad del entreno (s o m).
+ * @param de rango de zona de salida (el número de `Z…`).
+ * @param a rango de zona de llegada.
+ */
+export function tramosDeRampa(
+  dosis: number,
+  de: number,
+  a: number,
+  uniforme: boolean = RAMPA_REPARTO_UNIFORME,
+): { rango: number; dosis: number }[] {
+  if (!(dosis > 0)) return [];
+  if (de === a) return [{ rango: de, dosis }];
+  if (!uniforme) {
+    return [
+      { rango: de, dosis: dosis * 0.5 },
+      { rango: a, dosis: dosis * 0.5 },
+    ];
+  }
+  const paso = a > de ? 1 : -1;
+  const n = Math.abs(a - de) + 1;
+  const trozo = dosis / n;
+  const out: { rango: number; dosis: number }[] = [];
+  for (let z = de; ; z += paso) {
+    out.push({ rango: z, dosis: trozo });
+    if (z === a) break;
+  }
+  return out;
+}
+
+/**
  * PIEZAS EFECTIVAS — cuántos trozos IGUALES repartirían este volumen con la
  * misma concentración que el reparto real.
  *
@@ -500,16 +642,33 @@ export function shapeContinuity(amounts: readonly number[]): number {
  * Zona objetivo de un entreno: la de MAYOR intensidad que aparece. Es la que
  * da nombre a la celda (una sesión "Z4" tiene tramos Z1 de recuperación, pero
  * es una sesión de Z4). Devuelve null si ningún tramo declara zona.
+ *
+ * LAS RAMPAS TAMBIÉN DECLARAN ZONA (corregido el 2026-08-24). Una `ramp` la
+ * declara en `ramp_from`/`ramp_to`, no en `target`, y este recorrido solo
+ * miraba `target`: **49 de los 59 entrenos con rampa del catálogo devolvían
+ * `null`** (`scripts/tmp-infertargetzone-ciego-rampas.ts`), o sea "este
+ * entreno no declara ninguna zona" de un `8’ puerto progresivos PZ3 a PZ6`
+ * que declara dos. Se salvaban solo porque los caminos de persistencia pasan
+ * `cellZone`; una llamada a secas los daba por no medibles.
+ *
+ * Se cuenta la MÁS ALTA de las dos puntas, coherente con el resto de la
+ * función. En los 59 casos reales eso no mueve ninguna zona ya inferida: o
+ * había `null` (49) o la zona etiquetada ya era ≥ la de la rampa (10).
  */
 export function inferTargetZone(structure: WorkoutStructure): string | null {
   let best: number | null = null;
+  const considerar = (z: string | undefined) => {
+    if (typeof z !== "string") return;
+    const n = zoneRank(z);
+    if (n !== null && (best === null || n > best)) best = n;
+  };
   const visit = (steps: readonly Step[]) => {
     for (const s of steps) {
       if (s.children) visit(s.children);
-      const z = s.target?.zone;
-      if (typeof z === "string") {
-        const n = zoneRank(z);
-        if (n !== null && (best === null || n > best)) best = n;
+      considerar(s.target?.zone);
+      if (s.type === "ramp") {
+        considerar(s.ramp_from?.zone);
+        considerar(s.ramp_to?.zone);
       }
     }
   };
@@ -679,7 +838,34 @@ function flatten(
   paceSecondsPer100?: number,
   /** Rango mínimo para que una zona ajena sea TRABAJO. Ver `ZONA_AJENA_MINIMA_DE_TRABAJO`. */
   zonaAjenaMinima: number = ZONA_AJENA_MINIMA_DE_TRABAJO,
+  /**
+   * Duración DERIVADA de un descanso sin medida, en la unidad del entreno.
+   * Ver `measureHardness.descansoAbiertoS`. `undefined` = no se ha podido
+   * derivar: el descanso corta la racha pero no suma (y la densidad no es
+   * fiable).
+   */
+  descansoAbiertoS?: number,
+  /** Reparto de la rampa entre zonas cruzadas. Ver `RAMPA_REPARTO_UNIFORME`. */
+  rampaUniforme: boolean = RAMPA_REPARTO_UNIFORME,
 ): void {
+  const targetRankGlobal = zoneRank(targetZone);
+  /**
+   * ¿Un tramo de dosis conocida y zona `rango` es trabajo en zona, trabajo
+   * ajeno o recuperación? Misma regla que para una hoja etiquetada — se
+   * factoriza porque los tramos de una rampa la necesitan igual.
+   */
+  const clasificarPorRango = (rango: number): { inZone: boolean; offZone: boolean } => {
+    const inZone =
+      targetRankGlobal !== null &&
+      rango <= targetRankGlobal &&
+      targetRankGlobal - rango <= workTolerance;
+    const offZone =
+      !inZone &&
+      targetRankGlobal !== null &&
+      rango !== targetRankGlobal &&
+      rango >= zonaAjenaMinima;
+    return { inZone, offZone };
+  };
   /** Metros que se recorrerían en `seconds` al ritmo dado. */
   const secondsToMeters = (seconds: number): number | null =>
     paceSecondsPer100 && paceSecondsPer100 > 0 ? (seconds * 100) / paceSecondsPer100 : null;
@@ -694,11 +880,11 @@ function flatten(
     if (s.type === "repeat" && s.children) {
       const reps = Math.max(1, s.reps ?? 1);
       for (let i = 0; i < reps; i++)
-        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima);
+        flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima, descansoAbiertoS, rampaUniforme);
       continue;
     }
     if (s.children && s.children.length > 0) {
-      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima);
+      flatten(s.children, targetZone, unit, out, workTolerance, inheritZone, muteRecovery, paceSecondsPer100, zonaAjenaMinima, descansoAbiertoS, rampaUniforme);
       continue;
     }
     // Un entreno se mide ENTERO en su unidad dominante: sumar metros con
@@ -717,6 +903,81 @@ function flatten(
     // continuidad, que solo depende de dónde se corta, sigue siendo exacta.
     const amount = unit === "s" ? (s.duration_s ?? 0) : (s.distance_m ?? 0);
     const otherUnitAmount = unit === "s" ? (s.distance_m ?? 0) : (s.duration_s ?? 0);
+    // EL DESCANSO SIN MEDIDA ROMPE LA CONTINUIDAD — decisión suya, 2026-08-24.
+    //
+    // `r’:bajada`, `r= bajada`, `10’PZ4/bajada`: descansos de verdad que no son
+    // un número. El modelo los admite desde que se quitó el relleno
+    // `distance_m = 1` (ver `structure.ts`, caso "rest": DESCANSO ABIERTO), y
+    // aquí caían por el `continue` de abajo — se DESCARTABAN. Consecuencia
+    // medida: sus `2x(4’ progresivos PZ3 a PZ6)r’:bajada` fundían las dos
+    // repeticiones en una sola tirada de 8’ (continuidad 1,000, la de un
+    // esfuerzo seguido), y sus `NxT progresivo … r= bajada` fundían las N.
+    //
+    // El corte NO es opinable: entre dos repeticiones el atleta baja el
+    // puerto, y eso no es trabajo continuo. La DURACIÓN sí hace falta y no
+    // está en el texto — se DERIVA de `PlannedDuration` (ver
+    // `lib/workouts/descanso-derivado.ts`) y entra por `descansoAbiertoS`.
+    // Sin ella se hace lo mismo que con cualquier descanso no cuantificado de
+    // este módulo: corta la racha, no suma, y la densidad deja de ser fiable.
+    //
+    // OJO al orden: este bloque va ANTES del `if (amount <= 0)` de la dosis
+    // cruzada porque un `rest` abierto no tiene dosis en NINGUNA unidad, y el
+    // `continue` de aquel lo perdía.
+    if (s.type === "rest" && amount <= 0 && otherUnitAmount <= 0) {
+      if (descansoAbiertoS != null && descansoAbiertoS > 0) {
+        out.push({ inZone: false, amount: descansoAbiertoS, abierto: true });
+      } else {
+        out.push({ inZone: false, amount: 0, crossUnit: true, abierto: true });
+      }
+      continue;
+    }
+    // LA RAMPA SE REPARTE ENTRE LAS ZONAS QUE ATRAVIESA (decisión suya,
+    // 2026-08-24 — ver `RAMPA_REPARTO_UNIFORME`). Una `ramp` no lleva
+    // `target.zone`, así que hasta hoy era un paso MUDO: con herencia contaba
+    // ENTERA como zona objetivo y sin ella caía ENTERA en la recuperación.
+    // Sus 59 entrenos con rampa son todos de `ciclismo · Z6` y en todos la
+    // rampa termina en la zona de la celda, así que la primera lectura les
+    // daba 480 s de Z6 donde hay 120.
+    //
+    // Cada tramo se emite como una hoja etiquetada con SU zona, en el orden en
+    // que la rampa las recorre: los tramos de zonas inferiores duras cortan la
+    // racha igual que cualquier trabajo ajeno (`ZONA_AJENA_MINIMA_DE_TRABAJO`)
+    // y el tramo final queda contiguo a lo que venga detrás, que es lo que
+    // hace que `2x(4’ …)` y `8’ …` dejen de medir lo mismo.
+    /**
+     * true cuando la rampa ya ha emitido sus tramos: se salta la emisión de
+     * hoja normal, pero NO el bloque de la salida `c/…` de más abajo — el
+     * parser puede colgar un `send_off_s` de una rampa
+     * (`lib/workouts/parser.ts`, «if (sendOff !== undefined) main.send_off_s»),
+     * y esa salida corta la racha igual que en cualquier otra pieza.
+     */
+    let rampaEmitida = false;
+    if (s.type === "ramp" && amount > 0) {
+      const de = zoneRank(s.ramp_from?.zone ?? "");
+      const a = zoneRank(s.ramp_to?.zone ?? "");
+      const unica = de !== null && a !== null ? null : (de ?? a);
+      if (de !== null && a !== null) {
+        for (const t of tramosDeRampa(amount, de, a, rampaUniforme)) {
+          const { inZone, offZone } = clasificarPorRango(t.rango);
+          out.push(offZone ? { inZone, amount: t.dosis, offZone: true } : { inZone, amount: t.dosis });
+        }
+        rampaEmitida = true;
+      } else if (unica !== null) {
+        // Una rampa con una sola punta reconocible se mide por esa punta: es
+        // la única zona que declara. Con NINGUNA, cae al camino de siempre
+        // (paso mudo: hereda la zona de la celda o es recuperación).
+        const { inZone, offZone } = clasificarPorRango(unica);
+        out.push(offZone ? { inZone, amount, offZone: true } : { inZone, amount });
+        rampaEmitida = true;
+      }
+      if (rampaEmitida) {
+        lastAmount = amount;
+        if (typeof s.send_off_s === "number" && s.send_off_s > 0) {
+          out.push({ inZone: false, amount: 0, crossUnit: true });
+        }
+        continue;
+      }
+    }
     if (amount <= 0) {
       if (otherUnitAmount > 0) {
         // Con el ritmo conocido, un descanso en tiempo dentro de un entreno en
@@ -803,7 +1064,13 @@ function flatten(
         // trabajo Y 341,7 m de este descanso en la recuperación de la Z6 — los
         // 641,7 m que hacían que el descanso relativo de esa fila saliera 2,208
         // en vez de 1,139.
-        out.push({ inZone: false, amount: equivalente, ...(offZone ? { offZone: true } : {}) });
+        out.push({
+          inZone: false,
+          amount: equivalente,
+          // Es un DESCANSO aunque su dosis se contabilice en el cubo de la zona
+          // ajena: no puede contar como pieza de trabajo (ver `piezasDeTrabajo`).
+          ...(offZone ? { offZone: true, descansoDeAjena: true } : {}),
+        });
       } else {
         // Sin ritmo, o con una salida que no deja descanso (que es un error de
         // prescripción, no una densidad de 1): se mantiene el comportamiento
@@ -915,6 +1182,30 @@ export function measureHardness(
      * estarán comparando peldaños medidos con dos varas distintas.
      */
     swimPaceSecondsPer100?: number;
+    /**
+     * Duración de UN descanso sin medida (`r’:bajada`), en la unidad del
+     * entreno. **Es un dato DERIVADO, no suyo**: él escribió «bajada», no «2
+     * minutos». Se despeja de `PlannedDuration` de TrainingPeaks con
+     * `derivarDescansoAbierto` (`lib/workouts/descanso-derivado.ts`), que
+     * también dice cuándo NO se puede despejar — y entonces esto va
+     * `undefined` y no se inventa nada.
+     *
+     * Se aplica a TODOS los descansos abiertos del entreno por igual, que es
+     * exactamente el supuesto de la división `residual / huecos` de la que
+     * sale. Sus datos lo respaldan: en las siete filas de la familia
+     * `NxT progresivo … r= bajada` el residuo cae en 120,0 s por hueco EXACTO.
+     *
+     * Sin este valor el descanso abierto sigue CORTANDO la racha (eso no es
+     * opinable) pero no suma dosis, y `densityReliable` queda en false —
+     * `descansosAbiertos` dice cuántos había.
+     */
+    descansoAbiertoS?: number;
+    /**
+     * Reparto de la rampa entre las zonas que atraviesa. Ver
+     * `RAMPA_REPARTO_UNIFORME`: `false` restaura la convención 50/50 de
+     * `session-zone-split.ts`. Es un PARÁMETRO DE DOCTRINA.
+     */
+    rampaRepartoUniforme?: boolean;
   },
 ): HardnessMetrics {
   const empty: HardnessMetrics = {
@@ -925,6 +1216,9 @@ export function measureHardness(
     offZoneSeconds: 0,
     longestBoutSeconds: 0,
     pieces: 0,
+    piezasDeTrabajo: 0,
+    descansosAbiertos: 0,
+    recoveryDerivedSeconds: 0,
     density: 0,
     continuity: 0,
     effectivePieces: 0,
@@ -975,6 +1269,8 @@ export function measureHardness(
     muteRecovery,
     opts?.swimPaceSecondsPer100,
     opts?.zonaAjenaMinimaDeTrabajo ?? ZONA_AJENA_MINIMA_DE_TRABAJO,
+    opts?.descansoAbiertoS,
+    opts?.rampaRepartoUniforme ?? RAMPA_REPARTO_UNIFORME,
   );
   if (flat.length === 0) return empty;
 
@@ -985,34 +1281,58 @@ export function measureHardness(
   let longestBout = 0;
   let currentBout = 0;
   let hasCrossUnit = false;
+  let descansosAbiertos = 0;
+  let recoveryDerivedSeconds = 0;
+  // Racha de TRABAJO (en zona o en zona ajena dura), para `piezasDeTrabajo`.
+  // Corre en paralelo a la racha en zona y solo la cortan los descansos.
+  let piezasDeTrabajo = 0;
+  let enTrabajo = false;
   // La lista de trozos, para poder resumirla de las DOS maneras que hacen falta
   // (el máximo → `continuity`; el reparto → `effectivePieces`). Es la misma
   // lista: dos estadísticos de un solo conjunto de objetos, no dos medidas
   // paralelas que puedan divergir.
   const bouts: number[] = [];
   for (const seg of flat) {
+    if (seg.abierto) descansosAbiertos += 1;
     if (seg.crossUnit) {
       // Dosis en la otra unidad: no suma, pero corta la racha (es un descanso
       // real). Deja la recuperación infravalorada → la densidad no es fiable.
       hasCrossUnit = true;
       if (currentBout > 0) bouts.push(currentBout);
       currentBout = 0;
+      enTrabajo = false;
       continue;
     }
     if (seg.inZone) {
       if (currentBout === 0) pieces += 1;
+      if (!enTrabajo) {
+        piezasDeTrabajo += 1;
+        enTrabajo = true;
+      }
       currentBout += seg.amount;
       zoneSeconds += seg.amount;
       if (currentBout > longestBout) longestBout = currentBout;
+    } else if (seg.offZone) {
+      // Trabajo en otra zona dura: NO es recuperación (ver
+      // `ZONA_AJENA_MINIMA_DE_TRABAJO`) y por tanto NO corta la pieza de
+      // trabajo — sí corta la racha EN ZONA, que es otra cosa. Un
+      // `5’ prog PZ4-PZ5` seguido de nada es UNA pieza de trabajo, no dos.
+      offZoneSeconds += seg.amount;
+      if (seg.descansoDeAjena) {
+        enTrabajo = false;
+      } else if (!enTrabajo) {
+        piezasDeTrabajo += 1;
+        enTrabajo = true;
+      }
+      if (currentBout > 0) bouts.push(currentBout);
+      currentBout = 0;
     } else {
-      // Trabajo en otra zona dura: corta la racha como cualquier interrupción,
-      // pero NO es recuperación (ver `ZONA_AJENA_MINIMA_DE_TRABAJO`). Que corte
-      // igual es lo que deja `pieces`, `continuity` y `shapeContinuity`
-      // exactamente como estaban en todo el catálogo.
-      if (seg.offZone) offZoneSeconds += seg.amount;
-      else recoverySeconds += seg.amount;
+      // RECUPERACIÓN de verdad: corta la racha en zona Y la pieza de trabajo.
+      recoverySeconds += seg.amount;
+      if (seg.abierto) recoveryDerivedSeconds += seg.amount;
       if (currentBout > 0) bouts.push(currentBout);
       currentBout = 0; // el descanso corta la racha
+      enTrabajo = false;
     }
   }
   if (currentBout > 0) bouts.push(currentBout);
@@ -1042,6 +1362,9 @@ export function measureHardness(
     offZoneSeconds,
     longestBoutSeconds: longestBout,
     pieces,
+    piezasDeTrabajo,
+    descansosAbiertos,
+    recoveryDerivedSeconds,
     density,
     continuity,
     effectivePieces: effectivePieces(bouts),
