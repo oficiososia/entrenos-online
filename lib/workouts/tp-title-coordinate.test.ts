@@ -91,6 +91,67 @@ describe("leerCoordenadaDelTitulo — la gramática del título", () => {
   });
 });
 
+describe("el objetivo en PREFIJO — sus exports del 2026-08-24", () => {
+  it("lee la coordenada de un título con prefijo y sin sufijo", () => {
+    const c = leerCoordenadaDelTitulo("M.1N.1-Z6.")!;
+    expect(c.level).toBe(1);
+    expect(c.peldano).toBe(1);
+    expect(c.zoneCode).toBe("Z6");
+    expect(c.objectivePrefix).toBe("M");
+    expect(c.objectiveSuffix).toBe("");
+    expect(c.objectiveToken).toBe("M");
+    // El punto final de `Z6.` no es un sufijo vacío mal leído: no hay sufijo.
+    expect(c.falta).toContain("no sabemos qué objetivo es «M»");
+  });
+
+  it("EL PREFIJO MANDA sobre el sufijo, y se dice cuál se ha usado", () => {
+    const c = leerCoordenadaDelTitulo("M.1N.3-Z6.D.A")!;
+    expect(c.objectivePrefix).toBe("M");
+    expect(c.objectiveSuffix).toBe("D.A");
+    expect(c.objectiveToken).toBe("M");
+    // Y NO cae en `desarrollo_activar`, que es donde lo mandaría el sufijo:
+    // esa es la celda equivocada, y 96 de esos 98 pisarían contenido bueno.
+    expect(c.objectiveCode).toBeNull();
+    expect(c.avisoObjetivo).toBe(
+      "el título trae «M.» delante y «D.A» detrás: se usa «M.», el de delante",
+    );
+  });
+
+  it("`M` NO está confirmado: se pregunta, no se adivina", () => {
+    // 96 de sus 98 son byte a byte lo que hay en `ciclismo · Z6 · mantenimiento`.
+    // Evidencia fuerte no es lo mismo que dicho por él.
+    expect(leerCoordenadaDelTitulo("M.6N.1-Z6.")!.objectiveCode).toBeNull();
+    expect(leerCoordenadaDelTitulo("M.10N.TOP-Z6.D.A")!.objectiveCode).toBeNull();
+  });
+
+  it("el prefijo no se come el nivel ni el peldaño", () => {
+    const c = leerCoordenadaDelTitulo("M.10N.TOP-Z6.D.A")!;
+    expect(c.level).toBe(10);
+    expect(c.peldano).toBe(10);
+    expect(c.zoneCode).toBe("Z6");
+  });
+
+  it("sin prefijo NO hay aviso, y el sufijo sigue mandando como siempre", () => {
+    const c = leerCoordenadaDelTitulo("10N.TOP-Z6.D.A")!;
+    expect(c.objectivePrefix).toBe("");
+    expect(c.objectiveToken).toBe("D.A");
+    expect(c.objectiveCode).toBe("desarrollo_activar");
+    expect(c.avisoObjetivo).toBeNull();
+  });
+
+  it("si prefijo y sufijo dicen lo MISMO no se avisa de nada", () => {
+    expect(leerCoordenadaDelTitulo("DA.4N.2-Z6.D.A")!.avisoObjetivo).toBeNull();
+  });
+
+  it("el prefijo es corto y con punto: una palabra suelta no se convierte en objetivo", () => {
+    // Con un prefijo ancho («letras hasta el primer separador»), «Bici. 3N…»
+    // se leería como objetivo «BICI» y habría que preguntárselo. No entra.
+    for (const t of ["Bici. 3N.1-Z6", "Rodaje suave", "Serie larga 4N.1-Z6"]) {
+      expect(leerCoordenadaDelTitulo(t)).toBeNull();
+    }
+  });
+});
+
 describe("normalizarSufijo", () => {
   it("quita separadores y sube a mayúsculas", () => {
     expect(normalizarSufijo("D.A")).toBe("DA");

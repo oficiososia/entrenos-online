@@ -1,7 +1,7 @@
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { leerCsvDelZip, pareceZip, ZipIlegible } from "@/lib/workouts/tp-zip";
+import { leerCsvDelZip, pareceZip, ZipIlegible, decodificarUtf8, TextoNoEsUtf8 } from "@/lib/workouts/tp-zip";
 
 /* -------------------------------------------------------------------------- */
 /* Un ZIP de verdad, montado a mano                                            */
@@ -135,5 +135,32 @@ describe("leerCsvDelZip — el ZIP de «Export Data»", () => {
     await expect(
       leerCsvDelZip(bytes.buffer.slice(0, bytes.byteLength) as ArrayBuffer),
     ).rejects.toThrow(/no es un ZIP/);
+  });
+});
+
+describe("decodificarUtf8 — su texto o un error, nunca un texto cambiado en silencio", () => {
+  it("un CSV suyo en UTF-8 entra tal cual, con el apóstrofo tipográfico intacto", () => {
+    const suyo = `4x2’ PZ6 r’=2’ en llano`;
+    expect(decodificarUtf8(new TextEncoder().encode(suyo), "workouts.csv")).toBe(suyo);
+  });
+
+  it("se come el BOM del principio y NADA más", () => {
+    expect(decodificarUtf8(new TextEncoder().encode("﻿4x2’ PZ6"), "x.csv")).toBe("4x2’ PZ6");
+  });
+
+  it("SE PARA si el fichero no es UTF-8, en vez de meter «�» y llamarlo su texto", () => {
+    // Lo mismo en Windows-1252, que es lo que sale si el CSV pasa por Excel:
+    // el apóstrofo tipográfico es 0x92 y la eñe 0xF1. Con el decodificador
+    // permisivo esto devolvía "4x2� PZ6 lla�o" sin un solo error, y ese
+    // texto se guardaba como si fuera el suyo byte a byte.
+    const w1252 = new Uint8Array([0x34, 0x78, 0x32, 0x92, 0x20, 0x50, 0x5a, 0x36, 0x20, 0x6c, 0x6c, 0x61, 0xf1, 0x6f]);
+    expect(() => decodificarUtf8(w1252, "workouts.csv")).toThrow(TextoNoEsUtf8);
+    try {
+      decodificarUtf8(w1252, "workouts.csv");
+    } catch (e) {
+      // Y el error DICE qué hacer, no solo que ha fallado.
+      expect((e as Error).message).toContain("workouts.csv");
+      expect((e as Error).message).toContain("UTF-8");
+    }
   });
 });

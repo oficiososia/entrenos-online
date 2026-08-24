@@ -99,7 +99,45 @@ describe("planificarImportacion — lo que NO entra", () => {
     const plan = planificarImportacion(w, []);
     expect(plan.celdas).toHaveLength(0);
     expect(plan.totales.sinSitio).toBe(2);
-    expect(plan.sufijosPendientes).toEqual([{ suffix: "M", n: 2, ejemplo: "1N.1-Z6.M" }]);
+    // `aviso: null` porque aquí la `M` va DETRÁS y sola: el título dice el
+    // objetivo una sola vez, así que no hay nada que preferir ni que avisar.
+    expect(plan.sufijosPendientes).toEqual([
+      { suffix: "M", n: 2, ejemplo: "1N.1-Z6.M", aviso: null },
+    ]);
+  });
+
+  it("cuando el título dice el objetivo DOS veces, lo pregunta por el de delante Y lo avisa", () => {
+    // Sus dos exports del 2026-08-24: `M.` delante y un `D.A` de copiar y pegar
+    // detrás. Con el sufijo mandando, estos entrenos se irían a
+    // `desarrollo_activar` — la celda equivocada — sin dar un solo error.
+    const w = leer(
+      csv([
+        ["M.1N.1-Z6.", "Bike", N1_1],
+        ["M.1N.3-Z6.D.A", "Bike", N1_2],
+      ]),
+    );
+    const plan = planificarImportacion(w, []);
+    expect(plan.celdas).toHaveLength(0);
+    expect(plan.totales.sinSitio).toBe(2);
+    expect(plan.sufijosPendientes).toHaveLength(1);
+    const p = plan.sufijosPendientes[0];
+    expect(p.suffix).toBe("M");
+    expect(p.n).toBe(2);
+    expect(p.aviso).toBe("el título trae «M.» delante y «D.A» detrás: se usa «M.», el de delante");
+  });
+
+  it("y con el prefijo confirmado por él, los dos van a la MISMA celda", () => {
+    const w = leer(
+      csv([
+        ["M.1N.1-Z6.", "Bike", N1_1],
+        ["M.1N.3-Z6.D.A", "Bike", N1_2],
+      ]),
+    );
+    const plan = planificarImportacion(w, [], { M: "mantenimiento" });
+    expect(plan.celdas).toHaveLength(1);
+    expect(plan.celdas[0].objectiveCode).toBe("mantenimiento");
+    expect(plan.totales.nuevas).toBe(2);
+    expect(plan.totales.sinSitio).toBe(0);
   });
 
   it("y en cuanto ÉL dice qué es, entran a esa celda", () => {

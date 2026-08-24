@@ -47,7 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
-import { leerCsvDelZip, pareceZip, ZipIlegible } from "@/lib/workouts/tp-zip";
+import { decodificarUtf8, leerCsvDelZip, pareceZip, TextoNoEsUtf8, ZipIlegible } from "@/lib/workouts/tp-zip";
 import { describirHuecos, type CeldaDelPlan, type FilaDelPlan } from "@/lib/workouts/tp-import-plan";
 import {
   pasadaEnSecoPorTitulo,
@@ -100,13 +100,17 @@ export function ImportTpCelda() {
         setTexto(csv);
         setNombreFichero(`${f.name} → ${nombre}`);
       } else {
-        setTexto(new TextDecoder("utf-8").decode(bytes).replace(/^﻿/, ""));
+        setTexto(decodificarUtf8(bytes, f.name));
         setNombreFichero(f.name);
       }
     } catch (err) {
       // El error se PINTA con su motivo. «No se ha podido leer el fichero» no
       // le sirve a nadie para decidir qué hacer con él.
-      toast.error(err instanceof ZipIlegible ? err.message : "No se ha podido abrir el fichero.");
+      toast.error(
+        err instanceof ZipIlegible || err instanceof TextoNoEsUtf8
+          ? err.message
+          : "No se ha podido abrir el fichero.",
+      );
     }
   }
 
@@ -250,6 +254,12 @@ export function ImportTpCelda() {
                 {s.n} {s.n === 1 ? "entreno" : "entrenos"}
                 {s.ejemplo ? ` · p. ej. ${s.ejemplo}` : ""}
               </span>
+              {/* Si el título decía el objetivo dos veces, tiene que saberlo
+                  ANTES de contestar: si no, decide sobre `M` sin enterarse de
+                  que el mismo título también ponía `D.A`. */}
+              {s.aviso && (
+                <span className="basis-full text-xs text-amber-700 dark:text-amber-500">{s.aviso}</span>
+              )}
               <Select
                 value={sufijos[s.suffix] ?? ""}
                 onValueChange={(v) => {
@@ -531,6 +541,23 @@ function Cuenta({
   );
 }
 
+/**
+ * Los avisos de «el título decía dos objetivos», agrupados por mensaje.
+ *
+ * Agrupados y no uno por fila: en sus dos exports del 24-ago el mismo aviso
+ * sale en 66 entrenos: sesenta y seis líneas iguales no se leen, se saltan.
+ */
+function avisosDeObjetivo(celda: CeldaDelPlan): Array<{ aviso: string; n: number; ejemplo: string }> {
+  const porAviso = new Map<string, { aviso: string; n: number; ejemplo: string }>();
+  for (const f of celda.filas) {
+    if (!f.avisoObjetivo) continue;
+    const y = porAviso.get(f.avisoObjetivo);
+    if (y) y.n++;
+    else porAviso.set(f.avisoObjetivo, { aviso: f.avisoObjetivo, n: 1, ejemplo: f.title });
+  }
+  return [...porAviso.values()].sort((a, b) => b.n - a.n);
+}
+
 /** Una celda del plan: sus cuentas, lo que falta, y las que pisan al detalle. */
 function Celda({
   celda,
@@ -584,6 +611,18 @@ function Celda({
           </>
         )}
       </p>
+
+      {/* EL TÍTULO DECÍA EL OBJETIVO DOS VECES Y UNA HA GANADO. Se dice cuál,
+          cuántos y con un ejemplo: preferir en silencio es exactamente lo que
+          mete cien entrenos suyos en la celda equivocada sin dar un error. */}
+      {avisosDeObjetivo(celda).map((a) => (
+        <p key={a.aviso} className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+          <span>
+            En {a.n} {a.n === 1 ? "entreno" : "entrenos"} {a.aviso} (p. ej. {a.ejemplo}).
+          </span>
+        </p>
+      ))}
 
       {pisan.length > 0 && (
         <details className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">

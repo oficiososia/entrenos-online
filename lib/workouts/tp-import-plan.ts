@@ -73,6 +73,12 @@ export interface FilaDelPlan {
   /** Qué le falta a la coordenada para servir, en su idioma. */
   falta: string[];
   /**
+   * Cuando el título decía el objetivo DOS VECES y una ha ganado, qué se ha
+   * preferido y por qué. Se pinta al lado de la fila: preferir en silencio es
+   * lo que mete cien entrenos en la celda equivocada sin dar un error.
+   */
+  avisoObjetivo?: string | null;
+  /**
    * El lector de notación no llegó al final. **Se guarda igual** —el texto
    * manda— pero esa casilla no se podrá medir ni progresar hasta que se
    * entienda. Es un aviso, no un motivo para no importarla.
@@ -104,12 +110,22 @@ export interface CeldaDelPlan {
 }
 
 export interface SufijoPendiente {
-  /** El sufijo tal cual él lo escribe: `D.MA`. */
+  /** El código tal cual él lo escribe: `D.MA`, `M`. */
   suffix: string;
   /** Cuántos entrenos del pegado lo llevan. */
   n: number;
   /** Un título de ejemplo, para que sepa de cuáles hablamos. */
   ejemplo: string;
+  /**
+   * Si esos títulos decían el objetivo DOS VECES, qué se ha preferido.
+   *
+   * Va aquí y no solo en la fila porque el caso en el que más importa es
+   * justamente éste: mientras el código esté sin confirmar no hay celda, y sin
+   * celda no se pinta ninguna fila. Tiene que verlo ANTES de contestar el
+   * desplegable — si no, contesta sobre `M` sin saber que el título también
+   * decía `D.A`.
+   */
+  aviso?: string | null;
 }
 
 export interface PlanDeImportacion {
@@ -221,12 +237,14 @@ export function planificarImportacion(
      * ésta se puede contestar de una vez para todos los que comparten sufijo,
      * que es justo lo que hace la pantalla.
      */
-    const clave = normalizarSufijo(c.objectiveSuffix);
+    const clave = normalizarSufijo(c.objectiveToken);
     const objectiveCode = c.objectiveCode ?? decididos.get(clave) ?? null;
     if (c.objectiveCode === null && !decididos.has(clave)) {
       const y = pendientes.get(clave);
-      if (y) y.n++;
-      else pendientes.set(clave, { suffix: c.objectiveSuffix, n: 1, ejemplo: title });
+      if (y) {
+        y.n++;
+        y.aviso ??= c.avisoObjetivo;
+      } else pendientes.set(clave, { suffix: c.objectiveToken, n: 1, ejemplo: title, aviso: c.avisoObjetivo });
     }
 
     const falta =
@@ -249,6 +267,7 @@ export function planificarImportacion(
       estado: colocable ? "nueva" : "sin_sitio",
       falta: colocable ? [] : falta,
       notacionIlegible,
+      avisoObjetivo: c.avisoObjetivo,
     });
   }
 

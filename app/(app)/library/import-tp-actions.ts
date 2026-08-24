@@ -302,7 +302,11 @@ export async function pasadaEnSecoPorTitulo(
   for (const w of leido.workouts) {
     const c = w.coordinate;
     if (!c || !w.discipline || !c.zoneCode) continue;
-    const o = c.objectiveCode ?? decididos.get(normalizarSufijo(c.objectiveSuffix)) ?? null;
+    // `objectiveToken`, no `objectiveSuffix`: cuando el título trae prefijo Y
+    // sufijo manda el prefijo, y esta lectura tiene que mirar la misma celda que
+    // el plan. Si discrepan, la pasada en seco cuenta una celda y la escritura
+    // toca otra.
+    const o = c.objectiveCode ?? decididos.get(normalizarSufijo(c.objectiveToken)) ?? null;
     if (!o) continue;
     coords.set(`${w.discipline}|${c.zoneCode}|${o}`, { d: w.discipline, z: c.zoneCode, o });
   }

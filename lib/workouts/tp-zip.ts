@@ -48,6 +48,38 @@ export class ZipIlegible extends Error {
   }
 }
 
+/** Un fichero que no está en UTF-8. Se para y se dice; no se adivina. */
+export class TextoNoEsUtf8 extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TextoNoEsUtf8";
+  }
+}
+
+/**
+ * Bytes → texto, y **si no son UTF-8 se PARA**.
+ *
+ * ⚠ No lo cambies por `new TextDecoder("utf-8")` a secas. Sin `fatal: true`,
+ * el decodificador no falla nunca: cambia cada byte que no entiende por un
+ * `U+FFFD` y devuelve la cadena tan contenta. Un export en Windows-1252 —lo
+ * que sale si el CSV pasa por Excel— entraría con el apóstrofo tipográfico
+ * convertido en «�» y se guardaría **como si fuera su texto byte a byte**,
+ * sin un solo error por ningún lado. La regla de oro se cumpliría sobre un
+ * texto que ya no es el suyo.
+ *
+ * Medido: los 7 exports suyos que hemos visto son UTF-8 válido, así que esto
+ * no cambia nada de lo que funciona hoy. Está para el día que no lo sean.
+ */
+export function decodificarUtf8(bytes: Uint8Array, deQuien: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/, "");
+  } catch {
+    throw new TextoNoEsUtf8(
+      `«${deQuien}» no está en UTF-8, así que su texto no se puede leer sin cambiarlo: los apóstrofos y las eñes entrarían rotos y se guardarían así. Vuelve a exportarlo de TrainingPeaks sin abrirlo por el camino — y si lo has guardado desde Excel, elige «CSV UTF-8».`,
+    );
+  }
+}
+
 /** ¿Estos bytes empiezan por la firma de un ZIP? */
 export function pareceZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07);
@@ -89,7 +121,7 @@ export async function leerCsvDelZip(buffer: ArrayBuffer): Promise<{ nombre: stri
     );
 
   const crudos = await descomprimir(bytes, elegido);
-  const texto = new TextDecoder("utf-8").decode(crudos).replace(/^﻿/, "");
+  const texto = decodificarUtf8(crudos, elegido.nombre);
   return { nombre: elegido.nombre, texto };
 }
 
