@@ -1,5 +1,22 @@
 # El catálogo de calentamientos, medido
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24. Dos de sus hallazgos se cerraron el mismo día que se escribió.**
+>
+> - «los 46 calentamientos enteros… **el motor de sesiones no los mira nunca**» — **ya no**:
+>   `5bb54a3` (2026-08-20, 20:15) cableó al motor las piezas buenas de natación.
+> - «`getWarmupOrCooldownTemplates` **no pagina**» — **arreglado** en `3ce3149`, con test.
+> - Los dos estantes y los títulos semánticos que este informe pide: **construidos** en
+>   `3ce3149`.
+> - **Corrección de una cifra suya:** aquí la mediana de series se da como **3**; `5bb54a3`
+>   la remidió en **2,5** (media 2,62, máximo 5) y llamó al 3 «un artefacto de la mediana
+>   sobre un reparto amontonado entre 2 y 3».
+>
+> **Sigue siendo verdad, y es lo que vale de aquí:** todo lo medido sobre su corpus real de
+> dos temporadas —que escribe calentamientos de natación de 3 series y 1.600 m, el reparto
+> por disciplina, el 75% de sus salidas de bici sin calentamiento escrito—, y las 8 piezas
+> que se comieron el principal, que nadie ha recortado.
+
 **Fecha:** 2026-08-20 · **Estado:** SOLO LECTURA. Cero escrituras en la base, cero cambios en código.
 **Fuente:** proyecto `nlxoxzvtykvjuzbwkubs`, tabla `workout_sessions` + `session_segments`, paginado
 con `.range()` (PostgREST corta en 1.000 filas y `.limit()` no lo levanta).

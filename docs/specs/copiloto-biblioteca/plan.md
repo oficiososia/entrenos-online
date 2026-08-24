@@ -1,6 +1,22 @@
 # Plan de implementación — Copiloto de biblioteca (chat + voz en vista dividida)
 
-> Estado: PROPUESTA · Autor: sesión IA · Fecha: 2026-06-21
+> [!IMPORTANT]
+> **DOCUMENTO HISTÓRICO. Aviso puesto el 2026-08-24 — y hasta hoy no lo llevaba**, aunque
+> [`../../biblioteca/README.md`](../../biblioteca/README.md) lo diera por avisado desde agosto.
+> Esa fila del censo era falsa; queda corregida en los dos sitios.
+>
+> **El copiloto de biblioteca está construido**, y no como aquí se dibujó. Lo que ya no vale:
+>
+> - Su lista «lo que NO existe y hay que añadir» describe cosas que existen: el hilo, las
+>   sugerencias proactivas (su Fase 5), la ficha de la celda y el «de qué va esto» viven en
+>   `app/(app)/library/copilot-*-actions.ts`.
+> - «❌ ROTO: `proposeMicrocyclePlan` usa columnas inexistentes» — **arreglado**: hoy lee los
+>   eventos objetivo del atleta.
+> - «Estado: **Zustand**» — esa elección **no se tomó**: `zustand` no está ni en
+>   `package.json`. Se resolvió con acciones de servidor.
+> - «coordinar con el refacto de familia-propagación en curso» — aquel refacto se cerró.
+>
+> Se conserva por el porqué: es donde se argumentó la vista dividida.
 > Relacionado: `docs/specs/familia-propagacion-niveles/` (refacto biblioteca), memoria `project_dictado_voz_biblioteca`.
 
 ## 1. Objetivo

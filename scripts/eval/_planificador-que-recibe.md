@@ -1,5 +1,19 @@
 # Qué recibe hoy el planificador de la semana (y qué le falta para elegir calentamiento)
 
+> [!NOTE]
+> **Repasado el 2026-08-24: su núcleo sigue siendo verdad.** La fatiga (CTL/ATL/TSB) se
+> calcula bien y **sigue sin llegar a ningún planificador**; `warmup_associations` sigue sin
+> existir —y ya no va a existir, ver
+> [`../../docs/specs/calentamientos-coach/plan.md`](../../docs/specs/calentamientos-coach/plan.md)—;
+> y el filtro de nivel de `sessions-helper` sigue muerto.
+>
+> **Sus citas de línea son la parte frágil**: §6.3 y §6.4 apuntan a `warmup-doctrine.ts` y
+> `warmup-picker.ts` **un día antes** de que `5bb54a3` y `f71ac0c` los reescribieran. Fíate
+> del diagnóstico, no del número de línea.
+>
+> El propio informe ya avisa de que sus cifras de cobertura son del 14 y el 17 de agosto y no
+> se re-midieron. Ese aviso sigue vigente.
+
 Investigación de **solo lectura**, hecha el 2026-08-19 sobre la rama actual.
 Todo lo que se afirma abajo está leído en el código; donde no se ha podido
 confirmar, se dice.

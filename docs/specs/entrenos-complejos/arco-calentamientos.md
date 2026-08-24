@@ -1,5 +1,28 @@
 # Arco de calentamientos — subir el Swim Pro al plan
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24. Su Fase 0 se construyó, y con ella caducaron cuatro de sus
+> afirmaciones de estado.** El documento **NO se retira**: `lib/library/queries.ts` lo cita
+> por nombre como la procedencia de la decisión **«el nado no comparte calentamiento; bici
+> y carrera sí»**, que sigue viva, correcta y con test.
+>
+> Lo que ya no es verdad:
+>
+> - «el camino de periodización nunca toca el calentamiento con criterio» → lo toca:
+>   `lib/workouts/warmup-ramp.ts`, que cita este documento («§2 opción A, §3»).
+> - «el selector filtra solo por tipo y disciplina, **nunca por intensidad**» → puntúa por
+>   zona (`warmup-picker.ts` + `warmup-doctrine.ts`), y `f71ac0c` metió el suelo por banda.
+> - «bici y carrera no siembran calentamiento; salen sin él» → `f71ac0c` movió la pieza
+>   preferida de **270 de los 340** bloques de bici y carrera.
+> - «el flag `generateOnMiss` está sin cablear» → cableado, con test.
+>
+> Y hay tres commits posteriores que este diseño no contempla: `3ce3149` (el panel existe),
+> `5bb54a3` (un calentamiento son varias series encadenadas) y `fe1819b` (el censo de 112
+> piezas: el catálogo no estaba mal medido, estaba mal **mezclado**).
+>
+> **Sigue en pie** lo que vale: sus tres doctrinas del entrenador, el techo de volumen del
+> calentamiento, y las decisiones abiertas nº 1, 2, 4 y 5 de §8 (la nº 3 ya se decidió).
+
 > Estado: **DISEÑO** (2026-08-08, rama `main`). SOLO diseño: no implementa, no
 > commitea. Autocontenido, escrito sobre el código real.
 >

@@ -1,7 +1,19 @@
 # Semántica de progresiones — piloto (45 celdas leídas)
 
-> **Estado**: propuesta del agente, pendiente de bendición del coach. Nada de esto está
-> escrito en la BD. Piloto sobre carrera Z3 (zona 9), nado Z6 (zona 16) y contraste
+> [!IMPORTANT]
+> **Corregido el 2026-08-24: la línea de «Estado» de abajo había caducado. El documento
+> NO se retira** — lo cita código de producción: `lib/periodization/progression-semantics.ts:25`
+> y `lib/periodization/select-rung-by-semantics.ts:138` señalan su **§1** como el contrato
+> del JSONB, `lib/periodization/clone-level-adaptation.ts:64` apunta a sus líneas 153-156, y
+> la migración `20260805152440_progression_semantics.sql:2` lo cita igual. **§1 sigue siendo
+> el bueno.**
+>
+> Lo único falso era «Nada de esto está escrito en la BD»: **se sembró el 2026-08-05**. Las
+> 45 celdas de este piloto entraron tal cual, dentro de las 322 de
+> [`semantica-catalogo-completo.md`](semantica-catalogo-completo.md).
+
+> **Estado el 2026-08-04, tal como se escribió**: propuesta del agente, pendiente de
+> bendición del coach. Piloto sobre carrera Z3 (zona 9), nado Z6 (zona 16) y contraste
 > carrera Z4 (zona 12). Fuente: lectura entreno a entreno de las 45 series (450
 > descripciones) + señal determinista `corr()` calculada en SQL sobre Supabase.
 

@@ -15,7 +15,8 @@
 
 La app no sabe decir cuándo se equivoca. La aritmética del descanso llevó
 **meses** mal; un aviso se calculaba y se escondía; una regla de gimnasio se
-enseña y no se aplica; 18 entrenos tienen la dureza al tope siendo series y el
+enseña y no se aplica; **18 de 3.058** entrenos tienen la dureza al tope siendo series
+—definición: dureza en el tope Y la estructura repite un bloque más de una vez— y el
 plan elige por ella. Nada de eso lo dijo la app: lo dijo alguien mirando. Y eso
 significa que la calidad depende de cuántos agentes se puedan pagar.
 
@@ -220,6 +221,15 @@ midió por otro camino el mismo día.
   comprobación sale `rota` — nunca inventa un número.
 - **`.github/workflows/salud.yml` no se ha ejecutado**: no hay CI en este repo
   todavía y no he empujado nada.
+- **La cifra «113 entrenos con dureza máxima» NO está respaldada, y esta línea es su
+  único rastro en el repo.** Nació en el mensaje del commit `9674cf7` (2026-08-21) y
+  **no aparece en el cuerpo de ningún documento**, tampoco en el que ese commit escribió
+  (`_progresion-nueva.md`, que mide **11** peldaños, solo de bici, con otra definición).
+  Hay **cuatro cifras en circulación para el mismo fenómeno —11, 18, 113 y 210—** y las
+  cuatro miden cosas distintas. La de al lado, **210**, la midió `1a57e3e` el mismo día
+  con la definición `pieces=1` + `continuity=1` + `hardness=1`; de esas, 190 estaban bien
+  medidas y 20 eran series. **No las promedies ni elijas una: cada una necesita su
+  definición al lado.** *Anotado el 2026-08-24.*
 - **No pude reproducir el «113 entrenos con dureza máxima»** de partida. Con una
   definición que puedo defender —dureza en el tope Y la estructura repite un
   bloque más de una vez— hoy salen **18 de 3.058**. Lo digo en vez de adoptar un

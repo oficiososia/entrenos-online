@@ -1,5 +1,21 @@
 # Almacenamiento de entrenos multi-zona — cómo se guarda hoy y qué se pierde
 
+> [!IMPORTANT]
+> **Su §7 está implementado entero, y su tabla de veredictos ya no describe el hoy.**
+> Comprobado el 2026-08-24. Este documento es el diagnóstico de la víspera del arreglo:
+>
+> - **§7.1** `sessionZoneSplit` → `lib/workouts/session-zone-split.ts`.
+> - **§7.2** el TID alimentado por el reparto y no por la zona del bloque →
+>   `lib/coaching/analysis-queries.ts`.
+> - **§7.3** «las rampas aportan 0 dosis» → **ya no**: `lib/workouts/progression.ts` suma la
+>   dosis de la rampa, con la fracción de reparto declarada en `session-zone-split.ts`.
+>
+> Donde su tabla dice «APLANA» y «PIERDE INFO», hoy no aplana ni pierde. **Sí se respetó**
+> su recomendación de no tocar `hardness.ts`.
+>
+> No caduca la medida que lo justificó: ρ 0,673 frente a 0,426 en las 25 sesiones mixtas
+> sobre 163 escaleras, ni la decisión de herencia de zona del 2026-08-05.
+
 > Estado: **ANÁLISIS** (2026-08-08). Solo lectura, cero código. Complementa
 > `docs/specs/autoria-directa-entrenador/multizona-y-transiciones.md` (la
 > investigación de diseño de 2026-08-03, que ya diagnosticó el caso A) y

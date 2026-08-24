@@ -1,5 +1,34 @@
 # Por qué las casillas no son las suyas
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24. Este documento NO se retira** — lo cita código de producción
+> (`lib/ai/cell-matrix-generator.ts:892` apunta a la tabla de §2 y
+> `lib/library/anclas-de-celda.ts:10` a §0). Pero **su plan por fases ya no dice lo que
+> está pendiente**, y leerlo como tal lleva a rehacer lo hecho:
+>
+> | Fase | Qué dice aquí | Qué pasó de verdad |
+> |---|---|---|
+> | **0.1 · 0.2** descanso de nado en tiempo | por hacer | **HECHO** — `902e374` + `3d89daa`; el 93,8% del nado ya va en tiempo |
+> | **0.3** colapsar duplicados | «quita el 52,1%» | **la cifra murió**: `902e374` los dejó en 6. La frase sobre `casillasRepetidas` sin llamante en el camino de lectura **sigue siendo literal y cierta** |
+> | **0.4** ordenar por continuidad real | por hacer | **sigue abierto** |
+> | **1** volver la fila a continuidad | «no lo cambio sin que él lo confirme» | **lo confirmó, EN CONTRA** (`0be5f74`; y `902e374`: «el eje de fila NO se toca»). No está pendiente: está **decidida y descartada** |
+> | **2** la forma compuesta | por hacer | **HECHA** — la tabla pieza→salida ya la lee el camino que él mira (`8c6eccf`), la plantilla de series y sus `R=` salen de `anclas-de-celda.ts` (`4a953ef` + `e512d6e`), y la forma se soltó (`4a953ef`). Solo el punto 3 se resolvió al revés de como está escrito: **con modelo**, no con aritmética sin coste |
+> | **3.1 · 3.3** caja de volúmenes · rechazar con memoria | por hacer | **HECHAS** — `4a953ef` y `e512d6e`, con su migración aún sin aplicar |
+> | **3.2** pintar la columna nueva con `esNueva` | por hacer | **sigue abierto**: `esNueva` no tiene ni un consumidor en la interfaz |
+>
+> Caducaron también, por los mismos commits, las cifras de §1 y §2 sobre lo que hace hoy
+> la rejilla: los «4.636 de 4.681» en metros, los «11.160» duplicados, «su casilla es una
+> serie, no una secuencia», el modelo `gpt-5-mini` y la tabla de costes de §7.
+>
+> **Lo que NO caduca, y es por lo que este documento sigue aquí:** todo lo medido sobre
+> SUS peldaños — la recuperación en tiempo por disciplina, su gramática del ciclo, la
+> tabla pieza→salida con el 96,1% de cuota, la plantilla `3x( pieza larga + pieza corta )`
+> y la tau de Kendall. Eso es lo que sostienen los dos ficheros de producción que lo citan.
+>
+> **Aviso de vocabulario:** donde este documento dice «bloques encadenados» (§2, §5 y la
+> pregunta de §8) se refiere a lo que él llama **series enganchadas**. Su «bloque» es la
+> `familia`, no eso. La pregunta de §8 está escrita con su palabra al revés.
+
 **Investigación, 2026-08-21.** Ningún cambio en el motor. Todo lo que sigue está
 medido sobre los **3.416 peldaños** del catálogo (paginado con `.range()`, no con
 `.limit()`) y sobre su corpus crudo de TrainingPeaks (703 entrenos con

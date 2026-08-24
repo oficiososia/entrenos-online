@@ -1,5 +1,16 @@
 # Informe: peldaños únicos y parciales del catálogo
 
+> [!IMPORTANT]
+> **Sus cifras son una FOTO del 2026-08-01, no el estado de hoy.** Entonces contaba **411
+> bloques en 45 columnas**; el censo del 2026-08-21 cuenta **502**. Todas las cuentas de aquí
+> —los 243 intocables, los 90 a retirar, y sobre todo las filas **PENDIENTE-PLOMERÍA** y
+> **PENDIENTE-CONTENIDO**— hay que remedirlas antes de actuar sobre ellas: varias de esas
+> columnas se cerraron después (ver los `cierre-columna-*.md` de este mismo directorio).
+>
+> **Lo que no caduca es su criterio**: la clasificación en intocable / retirar /
+> simple-por-niveles / escalera, y el porqué de cada una. Eso es la procedencia de decisiones
+> que ya se ejecutaron. *Anotado el 2026-08-24.*
+
 > Encargo del coach. Fuente de datos: Supabase (proyecto `nlxoxzvtykvjuzbwkubs`),
 > solo lectura, vía `workout_blocks` / `workouts` / `workout_families` /
 > `workout_assignments`. Criterios de doctrina: `doctrina-escalera.md` (§2 ley

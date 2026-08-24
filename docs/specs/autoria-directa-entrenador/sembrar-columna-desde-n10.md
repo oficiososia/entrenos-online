@@ -551,6 +551,18 @@ estimación y pasa a ser una medida.**
 
 ## 7. Fases de obra, de menor a mayor riesgo
 
+> [!IMPORTANT]
+> **Ninguna de estas cuatro fases se construyó tal como está escrita, y el marco cambió
+> debajo.** Comprobado el 2026-08-24: `lib/library/ladder-invariants.ts` y
+> `lib/library/find-sibling-mould.ts` **no existen**, y `app/(app)/library/families/[familyId]/`
+> tiene `actions.ts` pero no la pantalla de F3.
+>
+> El motivo no es que se olvidara: es que **la escalera dejó de ser la forma principal**.
+> `65e35b1` (2026-08-20) puso la rejilla primero y dejó «Tus peldaños» debajo, y la siembra
+> de una columna se resolvió por la rejilla (`4cd5bb9`, `4a953ef`). Los diez invariantes de
+> §6 siguen siendo buenos como doctrina —siguen viviendo en los scripts que este documento
+> cita— pero el plan de obra que los subía al motor está **superado**, no pendiente.
+
 **F0 · Medir lo que no está medido** *(sin riesgo, media hora)*
 Lanzar 9 `findOrGenerateRung` contra una celda ya cerrada (la columna Z3 mantenimiento
 sirve) y leer `ai_usage`. Sustituir las cifras del §6 por las reales. **Sin esto, el

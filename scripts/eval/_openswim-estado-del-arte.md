@@ -3,6 +3,19 @@
 **Encargo**: *«esto lo debería gestionar el agente Swim Pro, que se debe comportar como la app OpenSwim […] para que se vuelva un entrenador más capaz de plantear entrenos más generales que luego se puedan adaptar a las personas, haciendo por ejemplo técnicas generales o más específicas en función del deportista»*
 
 **Fecha**: 2026-08-20 · **Tipo**: investigación, cero cambios de código · **Fuentes**: todas con URL al final
+> [!WARNING]
+> **Su diagnóstico interno quedó refutado 40 minutos después de escribirse.** Este informe
+> señala `enforceSingleSeriesPerBlock()` + `assembleSwimBlock()` como la causa de que los
+> calentamientos salgan partidos. `5bb54a3` (2026-08-20, 20:15) demostró que **no lo era**:
+> esa regla solo dispara sobre `role === "main"` y el ensamblador ya los descarta antes.
+> **La causa era el prompt.** De paso corrigió dos cifras de aquí: no eran 27 piezas de una
+> sola serie sino **34 de 34**, y la mediana de series no es 3 sino **2,5**.
+>
+> **Todo lo que este informe dice de los productos de fuera sigue en pie** —es una foto
+> fechada del 2026-08-20 y así hay que leerla—, igual que el resto del diagnóstico interno:
+> la carencia técnica sigue sin persistirse y `SwimGenParams` sigue sin `athlete_id`
+> (recomprobado el 2026-08-24). *Nota añadida el 2026-08-24.*
+
 
 ---
 

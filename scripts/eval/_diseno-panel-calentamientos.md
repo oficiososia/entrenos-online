@@ -1,5 +1,24 @@
 # El panel de calentamientos — nota de diseño
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24: este diseño SE CONSTRUYÓ**, en `3ce3149`, la misma noche.
+> Los dos estantes, las duplicadas marcadas y no escondidas, los títulos semánticos, la
+> matriz de tres variantes con la media al centro y motivo obligatorio, colgar una pieza en
+> sus bloques y la paginación: todo eso está hecho. Léelo como el porqué de esa pantalla,
+> no como trabajo pendiente.
+>
+> **Y dos cosas que este documento supuso mal:**
+>
+> - **«20 piezas sin medida, 7 de ellas de vuelta a la calma»** — falso. Son **13, y cero
+>   de vuelta a la calma** (`3ce3149`). El propio documento marcaba esa cifra como en
+>   disputa contra `_calentamientos-estado.md`, que contaba 13: ganó el 13.
+> - **«el motor sigue sin alcanzar los 46 buenos»** — dejó de ser cierto **19 minutos
+>   antes** de que se escribiera: `5bb54a3` los cableó a las 20:15.
+>
+> Los tamaños de bici y carrera que usa quedaron superados por `f71ac0c` (suelo a 10').
+> **Sigue sin zanjar** —y es lo que hay que decidir— la colisión que este documento
+> declara: si la variante media conserva su parte intensa o si encoge todo por igual.
+
 **Fecha:** 2026-08-20 · **Estado:** SOLO DISEÑO. Cero cambios en `lib/`, `components/`, `app/`.
 Cero escrituras en la base. El lienzo se entrega aparte, como artefacto.
 

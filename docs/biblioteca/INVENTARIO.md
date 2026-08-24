@@ -16,6 +16,8 @@
 >
 > No es hipotético: `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19 — hoy lo importa `app/(app)/library/cell-matrix-write-actions.ts`. Si hubiera pasado al revés (borrarlo por «no lo usa nadie»), habríamos tirado el generador de la rejilla.
 >
+> **Y este censo NO VE LOS IMPORTS DINÁMICOS.** Una pieza cargada con `await import(...)` sale aquí como «sin llamante» aunque sea código vivo. Pasó el 2026-08-24 con `requestAiProgressionProposal`: figuraba sin enchufar y lo llaman dos sitios de `new-piece-actions.ts`. **Un borrado guiado SOLO por esta tabla es peligroso** — comprueba cada pieza a mano, incluidos los `import()` diferidos.
+>
 > **Antes de actuar sobre cualquier fila de aquí, vuelve a correrlo:** `npm run inventario:biblioteca`. Tarda segundos y no toca nada. Si la fecha de arriba no es la de hoy, esta lista es una foto vieja, no un diagnóstico.
 
 ## Las cifras

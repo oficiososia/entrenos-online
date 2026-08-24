@@ -3,6 +3,20 @@
 Barrido con **fuentes primarias**. Lo no verificable va marcado. Complementa
 `_openswim-estado-del-arte.md` y `_myswimpro-como-construye.md`.
 
+> [!WARNING]
+> **Dos avisos añadidos el 2026-08-24.**
+>
+> 1. **La cifra «39 movimientos suyos» de más abajo está cruzada de dominio y no la uses.**
+>    39 es el tamaño del catálogo de **gimnasio** (`strength_exercises`); el repertorio de
+>    **técnica de natación**, que es de lo que habla ese párrafo, son **26**. Queda marcada
+>    como no verificada en vez de sustituida, porque cuál de las dos quería decir el párrafo
+>    no se puede saber leyéndolo.
+> 2. **Este barrido no dice cuándo se midió cada producto.** Es la foto de mercado peor
+>    fechada de las cuatro; lo único seguro es que se escribió el **2026-08-20**. Trátalo
+>    como una foto de esa fecha, no como el estado de hoy.
+Barrido con **fuentes primarias**. Lo no verificable va marcado. Complementa
+`_openswim-estado-del-arte.md` y `_myswimpro-como-construye.md`.
+
 ## Quién genera y quién no
 
 | Producto | ¿Genera? | Veredicto |

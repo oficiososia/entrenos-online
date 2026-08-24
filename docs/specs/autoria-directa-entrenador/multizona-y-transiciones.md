@@ -1,5 +1,28 @@
 # Multi-zona y transiciones (brick) — dos huecos del modelo
 
+> [!IMPORTANT]
+> **«Cero código escrito» dejó de ser verdad cinco días después. Corregido el 2026-08-24.**
+> De la propuesta de este documento se construyó casi todo, y **NO se retira** porque
+> `lib/workouts/session-zone-split.ts:5` lo cita por nombre («§4 Medir»):
+>
+> - **§4 y §7.1 · `sessionZoneSplit`** → `lib/workouts/session-zone-split.ts` (2026-08-08).
+> - **§5 y §7.2 · el reparto del brick por disciplina** → `lib/workouts/brick-split.ts`, con
+>   su pantalla.
+> - **§5 «Esquema» · la columna nueva** → `20260808150000_discipline_nullable_shared.sql`
+>   hizo `session_segments.discipline_id` nullable con su índice. (El backfill de los siete
+>   bricks sigue escrito y **sin aplicar a propósito**, decisión suya.)
+> - **El TID** ya lee el reparto real, no la zona del bloque.
+>
+> Por tanto también son falsas las dos afirmaciones de esquema del cuerpo:
+> `workout_sessions.discipline_id` ya no es NOT NULL, y `session_segments` **sí** tiene
+> `discipline_id`.
+>
+> **Lo único de la propuesta que sigue pendiente es §7.3: `alsoLoads` en el scheduler no
+> existe**, y con él la regla de ≥48 h cruzada entre disciplinas. Es el pendiente real.
+>
+> Y no caduca nada de §1 —sus 1.112 sesiones, las 261 multi-zona, los **9 bricks en dos
+> años**, siete de ellos en julio-agosto y nunca en lunes ni sábado— ni §3.
+
 > Estado: **INVESTIGACIÓN DE DISEÑO** (2026-08-03). Cero código escrito. Entra en el arco
 > `autoria-directa-entrenador`; se apoya en `docs/specs/entrenos-complejos/plan.md`. Privacidad:
 > del histórico solo se han leído `Title`, `WorkoutType`, `WorkoutDescription`, `PlannedDuration`,

@@ -55,6 +55,8 @@ import {
 import {
   anclasDeCelda,
   leerForma,
+  repartoDeSeries,
+  seriesPedidasPorCasilla,
   veredictoDeFamilia,
   type AnclasDeCelda,
   type FormaLeida,
@@ -265,6 +267,12 @@ async function main() {
   );
   console.log(`peldaños leídos: ${anclas.leidos} · ilegibles: ${anclas.ilegibles}`);
 
+  // EL REPARTO DE SERIES ENGANCHADAS, que es lo que se le pide al modelo.
+  const reparto = repartoDeSeries(anclas.formas);
+  console.log(`
+REPARTO DE SERIES ENGANCHADAS (lo que se le pide al modelo)`);
+  console.log(`  el suyo: ${reparto.procedencia}`);
+
   // ── LA REJILLA DE HOY ─────────────────────────────────────────────────────
   const semilla = suyos[0];
   if (!semilla) throw new Error("la celda no tiene peldaños");
@@ -306,6 +314,13 @@ async function main() {
     formasDeLaAritmetica.push({ fila: i + 1, notacion: notacionDeCasilla(cell, "Z6", "m"), forma: cell });
   });
   console.log(`filas con forma en esa columna: ${peticiones.length}`);
+  const pedidas = seriesPedidasPorCasilla(reparto, peticiones.length);
+  console.log(
+    `  se le piden: ${[...pedidas.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([n, c]) => `${c} con ${n}`)
+      .join(" · ")} (de ${peticiones.length} casillas)`,
+  );
 
   /* ---------------------------------------------------------------------- */
   const cuentas: Cuenta[] = [];
@@ -412,6 +427,7 @@ async function main() {
           cells: peticiones,
           ritmoZonaSegPor100: ritmo,
           maxPiece: matriz.parametros.maxPiece.valor,
+          reparto,
         },
         { modelId: modelo, usageUserId: COACH_USER_ID, usageMetadata: { origen: "eval_liston", modo: "libre", modelo } },
       );

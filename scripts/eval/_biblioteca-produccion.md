@@ -1,5 +1,23 @@
 # La biblioteca, vista como la vería un entrenador
 
+> [!NOTE]
+> **Repasado el 2026-08-24: de sus bugs, tres están cerrados y el resto sigue abierto.**
+>
+> **Cerrados:** la medida junto al título que mentía («1 m» sobre una escalera de 48 a 60
+> minutos) y la «m» que valía metros en nado y minutos en bici — los dos en `1013442`, el
+> mismo commit que nació de este informe; y el muro de 32 avisos por «sin descanso», en
+> `8c6eccf` + `a0c4c6f`.
+>
+> **Siguen abiertos**, y son la razón de que esto se conserve: copiar una casilla de bici
+> pierde su prosa; cinco caminos escriben sin avisar; `/library/admin/regenerate` está viva,
+> sin enlace y escribe en masa; el nivel bloqueado se enseña en pantalla; hay un
+> «DEMO-QA · Sesión Z4+» dentro de su catálogo de bici; 16 calentamientos sin medida y la
+> tarjeta calla; el aviso «se sale el peldaño 2» se calcula, se enseña y no hace nada; y el
+> 404 responde 200.
+>
+> Su salvedad de método —que todo está medido **en pantalla** y por eso las cifras no son
+> comparables con las de la base— es lo mejor del documento y no caduca.
+
 Evaluación completa recorriendo la biblioteca en pantalla, con sesión de entrenador
 iniciada, el 19 de agosto de 2026. La vara: **UI para humanos, no agentes**.
 

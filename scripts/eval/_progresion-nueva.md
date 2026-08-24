@@ -1,5 +1,31 @@
 # Un entreno nuevo, y una progresión nueva
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24.** Dos cosas antes de leerlo:
+>
+> **1. El «113 entrenos con dureza máxima» del mensaje de commit que trajo este documento
+> (`9674cf7`) NO SALE DE AQUÍ.** Lo que este documento mide, y sostiene, es **11 peldaños**
+> del catálogo (el 0,4%), todos de bici, definidos como `pieces = 1` con un `NxM` escrito
+> al principio. El 113 no aparece en ninguna línea de este fichero. Dos remediciones
+> posteriores del mismo fenómeno dieron **18** (`_diseno-salud.md`) y **210** (`1a57e3e`),
+> cada una con su propia definición. **Son cuatro cifras que miden cosas distintas: no las
+> mezcles, y no uses el 113, que es el único sin respaldo.**
+>
+> **2. De su plan de siete fases, una está invalidada y otra se resolvió por otro camino:**
+>
+> - **Fase 5 · INVALIDADA** — se apoyaba entera en `lib/ai/segment-workout-text.ts`, que se
+>   borró el mismo 2026-08-21 en `2c2f72e` por no tener ni un llamante en toda su historia.
+> - **Fase 2 · su efecto visible, cubierto por otra vía** — la pestaña «Progresiones»
+>   (`20526e5`) ya distingue escalera de plana-por-diseño y de plana-por-carencia, que es
+>   justo la ley L5 («lo plano se lee hoy como avería»). El detector
+>   `lib/workouts/progresion.ts` sigue sin existir.
+> - **Fases 0, 1, 3, 4 y 6 · siguen pendientes**, tal como están escritas.
+>
+> **Y un aviso de deriva:** `1a57e3e` cambió la dureza de 63 filas del catálogo, así que las
+> cifras de dureza de aquí ya no son las de hoy; y su total de 3.419 peldaños tampoco cuadra
+> ya. Lo que NO caduca es la doctrina: las tres cifras que este documento corrige, la
+> definición de progresión, las nueve leyes y las ocho preguntas que solo puede contestar él.
+
 **Qué es esto.** Las tres preguntas que dejaste abiertas —dónde cae un entreno
 que el sistema no conoce, cómo sabe que seis entrenos son una progresión, y qué
 puede decir sobre si esa progresión se sostiene— medidas contra tus dos años de

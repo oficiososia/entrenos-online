@@ -1,5 +1,20 @@
 # Un entrenador mira la app por primera vez
 
+> [!NOTE]
+> **Repasado el 2026-08-24.** Dos de sus quejas están resueltas: el número interno que se
+> colaba por la migaja (`e7013bc`) y el «Bloque #id» como titular, que hoy compone
+> `lib/library/nombre-de-celda.ts`. **El resto sigue igual**, incluido `desarrollo_progresión`
+> a la vista, que reapareció en otro informe dos días después.
+>
+> **Un punto de este informe está mal dirigido:** denuncia «peldaño» como jerga. **No lo es
+> — «peldaño» es palabra suya**, del entrenador, y por eso se respetó en el código. Las otras
+> dos que señala, «coordenada» y «casilla», sí son del código; y «casilla» además es la peor,
+> porque para él significa otra cosa (ver [`../../docs/biblioteca/VOCABULARIO.md`](../../docs/biblioteca/VOCABULARIO.md)).
+>
+> Lo que no caduca: los W/kg que no encajan con atletas reales, el N1 con 7.000 metros del
+> tirón, y la frase que resume el encargo — «una biblioteca que da miedo tocar es una
+> biblioteca muerta».
+
 > Ejercicio del 2026-08-16, idea suya: *«una idea es lanzar un agente que se
 > comporte como entrenador sin conocimiento técnico que lance las preguntas»*.
 >

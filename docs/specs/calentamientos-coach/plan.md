@@ -1,5 +1,24 @@
 # Plan — Propuesta automática de calentamiento por tipo de sesión
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24. Su Fase 2 no está pendiente: está ABANDONADA, y eso es una
+> decisión, no un olvido.**
+>
+> Este plan proponía resolver el calentamiento con una tabla de asociaciones,
+> `warmup_associations`. **Esa tabla no existe y no se va a crear**: el arco hermano
+> ([`../entrenos-complejos/arco-calentamientos.md`](../entrenos-complejos/arco-calentamientos.md),
+> que se declara su contra-tesis) ganó la discusión y el problema se resolvió **por el motor**
+> — `warmup-ramp.ts`, `warmup-picker.ts` y `warmup-doctrine.ts`, con `generateOnMiss` cableado.
+> Si buscas `warmup_associations` y no la encuentras, no es que falte: es que se descartó.
+>
+> Caducó también «falta **poblar** los defaults por coordenada»: están sembrados en tres
+> migraciones de agosto. Y la nota de que la propuesta es «herencia del bloque, sin criterio»
+> — hoy hay propuesta con criterio en `app/(app)/library/warmup-proposal-actions.ts`.
+>
+> **Lo que no caduca**, y es lo que hay que conservar de aquí, son sus rituales medidos del
+> histórico: `20'Z1 + 4x40" progresivos` en carrera, `50'Z1 + 4x1'Z5` en bici, y que **sus
+> calentamientos ya llevan la activación dentro** — reconfirmado después por `5bb54a3`.
+
 > SOLO DISEÑO. Autocontenido. Escrito sobre el código real de `entrenos-online`
 > a 2026-07-23 (rama `main`).
 

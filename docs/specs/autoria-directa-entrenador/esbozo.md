@@ -1,5 +1,16 @@
 # Autoría directa del entrenador — "un TrainingPeaks a lo bestia"
 
+> [!NOTE]
+> **El arco que este esbozo anunciaba arrancó y lleva un mes de obra** (todo
+> `docs/specs/autoria-directa-entrenador/`, más la rejilla de la celda y el copiloto de
+> biblioteca). Su condición de arranque —«cuando cerremos el arco actual»— ya se cumplió.
+>
+> **El norte que fija NO ha caducado y por eso el documento se queda**: que el entrenador
+> tarde lo mínimo en crear una planificación y asignar entrenos, con la IA de copiloto y no
+> de único camino. Eso sigue siendo el objetivo de fondo. Lo que caduca de aquí es la lista
+> de paridad con TrainingPeaks, que hay que contrastar contra la app de hoy antes de usarla.
+> *Anotado el 2026-08-24.*
+
 > Estado: **ESBOZO / SIGUIENTE OBJETIVO GRANDE** (anotado 2026-07-17). Se diseña en detalle y
 > se arranca cuando cerremos el arco actual (entrenos complejos + evidencia).
 > Memoria: `project_autoria_directa_tp`, refina `product/north-star`.

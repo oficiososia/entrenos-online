@@ -1,5 +1,21 @@
 # Pegar de TrainingPeaks, por dentro
 
+> [!NOTE]
+> **Corrección del 2026-08-24 — la migración que la cabecera da por pendiente YA SE
+> APLICÓ.** Entró en `50a2531` como
+> `supabase/migrations/20260824145527_workout_blocks_default_pieces.sql`. Donde abajo se
+> lee «escrita y sin aplicar» y «bloqueado por la migración hasta que él la aplique», **ya
+> no hay bloqueo**; y la deriva de esquema que este documento denunciaba
+> (`default_warmup_session_id`, `default_cooldown_session_id` y
+> `override_warmup_session_id` sin migración que las creara) **queda cerrada**.
+>
+> Y un aviso sobre el propio documento: su frase *«Diseño, no implementación. Nada se ha
+> escrito en la base»* **contradice a su propia cabecera**, que dice que se construyó.
+> Manda la cabecera: esa frase es del borrador y se quedó.
+>
+> Siguen siendo verdad la colisión entre estructura y escalado, y las siete preguntas
+> abiertas.
+
 > **ESTADO: construido el 2026-08-21.** Este documento era el diseño; sus
 > decisiones ya están en el código. Lo que se hizo, en corto:
 >

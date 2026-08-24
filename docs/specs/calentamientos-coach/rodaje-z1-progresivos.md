@@ -65,6 +65,13 @@ registros con `hay_bloque_principal_en_sesion: false`.
 
 ## Por qué no está sembrada
 
+> [!WARNING]
+> **Este apartado y el siguiente están CADUCADOS: la familia SÍ se sembró**, con la opción 1
+> (familia nueva), en `20260807062706_seed_familia_rodaje_z1_progresivos.sql`. La «decisión
+> pendiente» de abajo **ya se tomó**. Se deja el texto porque explica el porqué de la opción
+> elegida. *Anotado el 2026-08-24; el aviso de la cabecera ya lo decía, este es para quien
+> entre directo por aquí.*
+
 `workouts.block_id` es NOT NULL y `workout_blocks` exige disciplina × zona ×
 objetivo × nivel × familia — con la propagación N1-N10 que **se aborta si falta
 la regla de escalado** y la escalera curada (104 peldaños, `peldano_locked`).

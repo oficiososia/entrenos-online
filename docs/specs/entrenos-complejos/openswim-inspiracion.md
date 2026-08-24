@@ -1,5 +1,18 @@
 # Inspiración OpenSwim — vocabulario de patrones para F1
 
+> [!NOTE]
+> **Repasado el 2026-08-24: lo que este documento propone YA SE CONSTRUYÓ, con el nombre que
+> él mismo le puso.** Su §4.1 pedía un `mainPatternForLevel`, y eso es exactamente lo que hay
+> en `lib/ai/swim/main-patterns.ts`, consumido por el generador y por la edición de partes.
+> Por tanto §3.2.1 («el prompt no tiene vocabulario de FORMAS para el MAIN») **ya no es cierto**.
+>
+> Su §3.2.2 está partido en dos: «ninguna de las cinco dimensiones de la rúbrica mide riqueza
+> estructural» **sigue siendo verdad** —la rúbrica no se ha tocado— pero «los hard-checks
+> tampoco» es **falso**: ya separan validez de riqueza y detectan la forma del principal.
+>
+> Se queda porque es el porqué de ese vocabulario. El §2 (Maglischo, Swim Smooth) y los
+> límites duros de §4.3 no caducan.
+
 > Estado: **investigación completada** (2026-07-17), alimenta F1 ("Gramática de patrones") del
 > arco `docs/specs/entrenos-complejos/plan.md`.
 > Memoria: `project_swim_generator_openswim`, `project_nado_limites_duros`,

@@ -1,5 +1,13 @@
 # Mapa de procesos del entrenador real — guion de la Review 2.0
 
+> [!NOTE]
+> **Documento histórico: era el guion de una sesión que ya se celebró.** La Review 2.0 dejó su
+> backlog en [`review-2-backlog.md`](review-2-backlog.md) y la 3.0 en
+> [`review-3-en-vivo-y-mcp.md`](review-3-en-vivo-y-mcp.md); esos dos son los que hay que leer
+> para saber qué salió. Este se conserva por el mapa de procesos en sí —cómo trabaja el
+> entrenador de verdad—, que es lo único que no caduca de aquí. Sus referencias a código son
+> de julio y hay que recomprobarlas. *Anotado el 2026-08-24.*
+
 > Fecha: 2026-07-18. Estado: **GUION para la Review 2.0** (norte de producto: "un
 > TrainingPeaks con copilotos que ayuden en el día a día"). Verificado contra
 > `main` en el commit `fa00432` (2026-07-18 14:23) — el árbol estaba **limpio**

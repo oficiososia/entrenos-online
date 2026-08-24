@@ -1,5 +1,20 @@
 # Cómo conviven hoy tus bloques y tus descripciones
 
+> [!NOTE]
+> **Repasado el 2026-08-24.** Caducaron tres filas de su tabla «quién manda»: la que
+> describe la «Escalera del bloque» y sus columnas (esa sección **ya no existe** — `65e35b1`
+> puso la rejilla primero y dejó debajo «Tus peldaños») y la de la matriz de la celda, que
+> hoy **sí** pinta su notación literal cuando la casilla tiene un entreno suyo (`0be5f74`).
+>
+> **Todo lo demás sigue siendo verdad y es lo que importa:** la divergencia del 73,3% entre
+> su texto y la estructura, los 342 peldaños que cambiarían en silencio si alguien los abre
+> y pulsa Guardar, la mina cargada de la propagación, las 41 anotaciones entre paréntesis
+> que no se guardan, y su recomendación de fondo (que mande su texto por defecto).
+>
+> `0be5f74` abrió además un caso nuevo del mismo género que este documento debería recoger:
+> la casilla enseña `10x2'Z4 r=2'Z1` y **copiar sigue dando `10x2'Z4` sin la recuperación**.
+> Lo que se ve no es lo que se copia.
+
 Medido el 2026-08-18 sobre la base de datos real. **Nada se ha escrito**: todas
 las cifras salen de comparaciones hechas en memoria.
 

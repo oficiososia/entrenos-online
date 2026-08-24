@@ -138,9 +138,49 @@ Repasado el 2026-08-21 comprobando cada afirmación contra el código.
 | [`../specs/biblioteca-transiciones/design.md`](../specs/biblioteca-transiciones/design.md) | Con aviso: su §5 nació falso |
 | [`../specs/entrenos-complejos/transiciones-bricks.md`](../specs/entrenos-complejos/transiciones-bricks.md) | Con aviso: su §1 describe un esquema que ya no es. **No se archiva**: el código de producción cita su §3.2 |
 | [`../specs/copiloto-biblioteca/progresion-de-entrenos.md`](../specs/copiloto-biblioteca/progresion-de-entrenos.md) | Con aviso: su «Capa 1 ✅ HECHO» está escrita y sin enchufar |
-| [`../specs/library-ui-redesign/`](../specs/library-ui-redesign/), [`../specs/copiloto-biblioteca/plan.md`](../specs/copiloto-biblioteca/plan.md) | Históricos, ya avisados en agosto. Describen arquitecturas que se revirtieron o se resolvieron de otra forma |
+| [`../specs/library-ui-redesign/`](../specs/library-ui-redesign/) | Histórico, avisado el 2026-08-18 en sus dos ficheros. Describe la barra lateral que no existe |
+| [`../specs/copiloto-biblioteca/plan.md`](../specs/copiloto-biblioteca/plan.md) | Histórico. **Esta fila decía «ya avisado en agosto» y era falsa: no llevaba aviso ninguno.** Se le puso el 2026-08-24 |
+| [`../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md`](../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md) | Corregido el 2026-08-24: decía «nada de esto está escrito en la BD» y llevaba desde el 5 de agosto sembrado. Su §1 lo cita el motor |
+| [`../specs/autoria-directa-entrenador/multizona-y-transiciones.md`](../specs/autoria-directa-entrenador/multizona-y-transiciones.md) | Corregido el 2026-08-24: decía «cero código escrito» y se construyó casi entero. Solo queda pendiente su §7.3 |
+| [`../specs/entrenos-complejos/`](../specs/entrenos-complejos/) (`plan.md`, `almacenamiento-multizona.md`, `arco-calentamientos.md`, `openswim-inspiracion.md`) | Con aviso del 2026-08-24: los cuatro daban por pendiente cosas ya construidas. `arco-calentamientos.md` **no se retira**: es la procedencia de la decisión del calentamiento compartido, que sigue viva |
+| [`../specs/calentamientos-coach/plan.md`](../specs/calentamientos-coach/plan.md) | Con aviso del 2026-08-24: su Fase 2 (`warmup_associations`) **no está pendiente, está abandonada**. Ganó la vía del motor |
 | `docs/biblioteca-bloques-no-excel-revision.md` | **Archivado** en `docs/_archivo/`: pedía una decisión que se tomó al revés, y su tabla describe filas de la base que ya no existen |
 | `docs/audit/convencion-nomenclatura-entrenos.md` | **Archivado** en `docs/_archivo/`: su hecho fundacional («el bloque no tiene columna de nombre») es falso |
+
+---
+
+## Los informes de investigación (`scripts/eval/_*.md`)
+
+Repasados los 31, uno a uno, el **2026-08-24**. Aquí solo va lo que no se ve abriéndolos.
+
+**Siete de ellos NO se escriben a mano: los genera un script y se sobrescriben enteros en
+cada pasada.** Son `_calentamiento-agente.md`, `_calentamientos-propuestos.md`,
+`_matriz-composicion.md`, `_rejilla-3d-vivo.md`, `_rejilla-celda-v2.md`,
+`_series-cal-vivo.md` y `_variantes-agente.md`.
+
+> [!WARNING]
+> **No les pongas avisos ni correcciones: la siguiente pasada se los come.** Es el mismo
+> pacto que el de [`INVENTARIO.md`](./INVENTARIO.md), pero aquí no está escrito en el propio
+> fichero, así que no avisa. Si algo de uno de ellos hay que corregir, se corrige **en el
+> script que lo escribe**, no en el `.md`.
+>
+> Y hay una mina ya armada: `lib/ai/cell-matrix-generator.ts` cita **por número de línea**
+> afirmaciones de `_matriz-composicion.md` para desmentirlas. En cuanto alguien vuelva a
+> correr `matriz-composicion.ts`, esas líneas se mueven y el comentario deja de tener
+> sentido.
+
+**Cuatro informes que cita código de producción NO están en git** —
+`_titulos-propuestos.md`, `_matriz-composicion.md`, `_rejilla-celda-z3.md` y
+`_diseno-progresiones.md`. En un clon limpio, el código apunta a documentos que no existen.
+Es el mismo descuido que ya rompió el repo cuatro veces esta semana (`f009219`, `fd74f19`,
+`a19cacc`, `70f646e`), esta vez en la dirección contraria: no falta el módulo, falta lo que
+el módulo dice que leas.
+
+**La cifra «113 entrenos con dureza máxima» no la sostiene ningún documento.** Nació en el
+mensaje de `9674cf7` y no aparece en el cuerpo de ninguno, ni siquiera en el que ese commit
+escribió. Del mismo fenómeno hay **cuatro medidas con cuatro definiciones distintas** —11,
+18, 113 y 210— y solo el 113 no tiene de dónde agarrarse. Está marcada como no verificada
+donde aparecía; si te la encuentras otra vez, no la promedies con las demás.
 
 ---
 

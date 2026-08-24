@@ -802,6 +802,10 @@ function generarMd(censo: ReturnType<typeof censar>, veredictos: Record<string, 
   );
   L.push(">");
   L.push(
+    "> **Y este censo NO VE LOS IMPORTS DINÁMICOS.** Una pieza cargada con `await import(...)` sale aquí como «sin llamante» aunque sea código vivo. Pasó el 2026-08-24 con `requestAiProgressionProposal`: figuraba sin enchufar y lo llaman dos sitios de `new-piece-actions.ts`. **Un borrado guiado SOLO por esta tabla es peligroso** — comprueba cada pieza a mano, incluidos los `import()` diferidos.",
+  );
+  L.push(">");
+  L.push(
     "> **Antes de actuar sobre cualquier fila de aquí, vuelve a correrlo:** `npm run inventario:biblioteca`. Tarda segundos y no toca nada. Si la fecha de arriba no es la de hoy, esta lista es una foto vieja, no un diagnóstico.",
   );
   L.push("");
@@ -1166,10 +1170,19 @@ function main() {
           clase: e.clase,
           linea: e.linea,
           doc: e.doc,
+          // Las dos que separan «nadie lo ejecuta» de «ruido conocido»: sin
+          // ellas, quien lea este JSON cuenta 383 huérfanos donde hay 9. Las
+          // usa `lib/salud/comprobaciones/deriva-inventario.ts`.
+          esTipo: e.esTipo,
+          usoInterno: e.usoInterno,
           llamantes: { app: [...ll.app], test: [...ll.test], script: [...ll.script] },
         };
       }),
       alcanzable: censo.alcanzables.has(m.rel) || m.entradaNext,
+      // Next arranca estos ficheros por su cuenta: son ENTRADAS, no huérfanos.
+      // Va suelto además de en `alcanzable` porque quien cuenta huérfanos
+      // necesita justo esta distinción y no la otra.
+      entradaNext: m.entradaNext,
     }));
     process.stdout.write(JSON.stringify(salida, null, 2) + "\n");
     return;

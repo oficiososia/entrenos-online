@@ -1,5 +1,24 @@
 # Los candados que congelan la escalera
 
+> [!IMPORTANT]
+> **Los 248 candados YA NO EXISTEN. Esto se lee en pasado.** Se quitaron el 2026-08-20 en
+> `014e719` («bloques con candado DESPUÉS: 0»), con su autorización expresa, después de
+> que `01d46fb` confirmara lo que este informe demuestra: ninguno lo había puesto él.
+>
+> Todo lo que aquí se dice **en presente** sobre los candados —los 248, el 49,4%, los 29
+> N10, el freno F5 y la recomendación «si desbloquear los 248»— describe el estado
+> anterior a esa fecha. La recomendación **se ejecutó**.
+>
+> **Y por eso este documento no se retira:** su hallazgo de fondo no eran los candados,
+> era lo contrario — que **quitarlos no basta**, porque lo que congela la escalera son las
+> **30 reglas de escalado que faltan**. Su tabla de simulación ya no es una hipótesis: la
+> columna «si SOLO se quitan los candados» **es el estado de hoy**. Estamos en 14 de 44, y
+> lo que falta son esas 30 reglas, que son doctrina suya y las calibra él.
+>
+> Siguen sin aplicar sus Anexos A y B —que «Migrar familias» deje de bloquear el canónico,
+> y que no se pueda fijar el nivel de referencia—. Mientras no se apliquen, **se puede
+> volver a congelar todo con un clic**. *Repasado el 2026-08-24.*
+
 **Qué se preguntaba.** La pantalla promete: *«N10 es el nivel de referencia: al
 guardarlo, los de debajo se copian de él, salvo los que hayas escrito tú a
 mano.»* No ocurre. La sospecha era que unos candados mal puestos lo impedían, y

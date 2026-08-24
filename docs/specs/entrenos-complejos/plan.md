@@ -1,5 +1,24 @@
 # Entrenos complejos — hacer el sistema "un entrenador de verdad"
 
+> [!IMPORTANT]
+> **Repasado el 2026-08-24: el arco avanzó bastante más de lo que este plan refleja.**
+> Lo que aquí se da por pendiente y ya no lo está:
+>
+> - «la celda guarda y muestra solo el MAIN, aplanado» y «los MAIN son simples» → **falso**:
+>   `lib/ai/swim/main-patterns.ts` construye recto, roto, compuesto, pirámide y progresivo, y
+>   está cableado en el generador; la pantalla ya enseña la sesión entera con su perfil de zonas.
+> - **F1 (gramática de patrones)** → **hecha**.
+> - **F2 (que el juez mida complejidad)** → **a medias**: los hard-checks ya separan validez de
+>   riqueza, pero la rúbrica del juez sigue con las cinco dimensiones viejas. Ese es el pendiente.
+> - «hoy todo esto es solo natación» (F4) → **falso**: la rampa de calentamiento es
+>   multidisciplina y bici y carrera tienen ya doctrina propia.
+> - «pendiente: el flag `is_test`» → **hecho**, tiene migración.
+>
+> Queda **sin comprobar** —y no se rellena— si las celdas «crol» se regeneraron: eso solo se
+> ve contra la base, y aquí no se ha tocado la base.
+>
+> No caduca §5: los límites duros del nado, con sus cinco citas.
+
 > Estado: **ARCO ABIERTO** (arrancado 2026-07-17). Es un arco de varias sesiones, no un fix.
 > Memoria: `project_entrenos_complejos`, `project_nado_limites_duros`.
 
