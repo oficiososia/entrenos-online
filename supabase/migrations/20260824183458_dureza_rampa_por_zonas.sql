@@ -3,7 +3,8 @@
 -- entre las zonas que atraviesa (`RAMPA_REPARTO_UNIFORME`,
 -- lib/workouts/hardness.ts, decisión suya del 2026-08-24)
 --
--- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito.
+-- ESTADO: **APLICADA el 2026-08-24** como `20260824183458_dureza_rampa_por_zonas`,
+-- con su visto bueno. El §6 de abajo es la vuelta atrás y NO se ejecutó.
 -- ===========================================================================
 --
 -- ---------------------------------------------------------------------------
