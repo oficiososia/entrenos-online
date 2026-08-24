@@ -23,7 +23,7 @@ function filas(t: string): string[][] {
 }
 
 const suyo = new Map<string, string>();   // "nivel|peldaño" -> descripción
-for (const dir of ["tp2", "tp3"]) {
+for (const dir of (process.env.TP_DIRS ?? "tp2,tp3").split(",")) {
   const raw = fs.readFileSync(String.raw`C:/Users/migue/AppData/Local/Temp/claude/C--Users-migue-Desktop-entrenos-online/f5ca59a1-d71c-445f-bbb4-94ad6c5112ed/scratchpad/` + dir + "/workouts.csv", "utf8").replace(/^\uFEFF/, "");
   const [cab, ...rows] = filas(raw);
   const iT = cab.indexOf("Title"), iD = cab.indexOf("WorkoutDescription");
@@ -39,7 +39,7 @@ async function main() {
 const { data, error } = await db
   .from("workout_blocks")
   .select("level_id, zones!inner(code), disciplines!inner(code), objectives!inner(code), workouts(variation_index, description)")
-  .eq("zones.code", "Z6").eq("disciplines.code", "ciclismo").eq("objectives.code", "desarrollo_activar");
+  .eq("zones.code", "Z6").eq("disciplines.code", "ciclismo").eq("objectives.code", process.env.TP_OBJ ?? "desarrollo_activar");
 if (error) { console.error("fallo leyendo:", error.message); process.exit(1); }
 
 const nuestro = new Map<string, string>();
