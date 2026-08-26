@@ -203,6 +203,40 @@ export function strengthPhaseLabel(phase: StrengthPhase): string {
   return PHASE_SHAPES[phase].label;
 }
 
+/**
+ * PROYECCION de solo lectura de `PHASE_SHAPES`, para que una pantalla pueda
+ * ensenar lo que la fase PIDE — no solo lo que consigue llenar.
+ *
+ * No es una copia: se deriva del mismo objeto, asi que no puede desincronizarse.
+ * Existe porque la diferencia entre «esta fase no quiere core» y «esta fase
+ * quiere core y no encuentra ninguno» es justo el hallazgo que la pantalla de
+ * Biblioteca > Gimnasio tiene que hacer visible (conversion pide 4 patrones y
+ * solo puede llenar 3). Ejecutar `buildStrengthSession` y mirar lo que sale
+ * borra esa diferencia.
+ *
+ * NO anade capacidad al motor: nada de aqui cambia lo que se prescribe.
+ */
+export interface StrengthPhaseShapeView {
+  /** Patrones que la fase quiere, en orden de aparicion en la sesion. */
+  readonly patterns: readonly StrengthPattern[];
+  /** Banda de %1RM de la fase para los ACCESORIOS de regimen `carga`. */
+  readonly accessoryPct: { readonly min: number; readonly max: number } | null;
+  /** `true` si el principal toma la escalera medida; `false` = circuito de fase. */
+  readonly principalUsesLadder: boolean;
+  /** Etiqueta interna de la fase. Para pantalla usa `STRENGTH_PHASE_LABELS`. */
+  readonly label: string;
+}
+
+export function strengthPhaseShape(phase: StrengthPhase): StrengthPhaseShapeView {
+  const s = PHASE_SHAPES[phase];
+  return {
+    patterns: s.patterns,
+    accessoryPct: s.accessoryPct,
+    principalUsesLadder: s.principalUsesLadder,
+    label: s.label,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // El item prescrito
 // ---------------------------------------------------------------------------

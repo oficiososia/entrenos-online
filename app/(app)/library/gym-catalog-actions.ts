@@ -9,6 +9,7 @@ import {
   isMissingRelationError,
 } from "@/lib/periodization/validation-queue";
 import { STRENGTH_REGIMENS, type StrengthRegimen } from "@/lib/strength/catalog";
+import { GYM_EQUIPMENT_FLAGS } from "@/lib/athletes/injuries";
 
 /**
  * gym-catalog-actions.ts — CRUD del coach sobre `strength_exercises`, para
@@ -101,23 +102,202 @@ export interface GymExerciseRow {
   media_url: string | null;
 }
 
-/** Los 39 ejercicios del catálogo, listos para Biblioteca > Gimnasio. */
+/**
+ * El catálogo entero, listo para Biblioteca > Gimnasio.
+ *
+ * PAGINADO con `.range()` a propósito aunque hoy sean 39 filas: PostgREST corta
+ * en 1.000 sin avisar y `.limit()` no lo levanta. Una lista recortada en
+ * silencio es indistinguible de un catálogo pequeño, y esa confusión ya dio una
+ * cifra falsa en este repo (`docs/biblioteca/VOCABULARIO.md`).
+ */
 export async function listGymExercises(): Promise<GymCatalogResult<GymExerciseRow[]>> {
   return guard("listGymExercises", async () => {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: NO_SESSION };
 
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("strength_exercises")
-      .select(
-        "id, code, name, pattern, priority, equipment, regimen, phases, note, media_url",
-      )
-      .order("pattern", { ascending: true })
-      .order("name", { ascending: true });
+    const PAGE = 1000;
+    const all: GymExerciseRow[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("strength_exercises")
+        .select(
+          "id, code, name, pattern, priority, equipment, regimen, phases, note, media_url",
+        )
+        .order("pattern", { ascending: true })
+        .order("name", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) return { ok: false, error: mapError(error) };
+      const page = (data ?? []) as GymExerciseRow[];
+      all.push(...page);
+      if (page.length < PAGE) break;
+    }
+    return { ok: true, data: all };
+  });
+}
 
-    if (error) return { ok: false, error: mapError(error) };
-    return { ok: true, data: (data ?? []) as GymExerciseRow[] };
+/* -------------------------------------------------------------------------- */
+/* getGymCatalogSnapshot — el catálogo MÁS lo que la pantalla afirma de él      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un dato que no se pudo leer NO es un cero.
+ *
+ * Todo lo que la pantalla cuenta viene envuelto en esto: o hay número, o hay
+ * motivo. La alternativa —devolver 0 y dejar que la pantalla escriba «ninguno
+ * está prescrito»— es exactamente el fallo «un error mostrado como no hay
+ * datos» que este dominio ya tenía en otra esquina.
+ */
+export type Contado<T> = { ok: true; valor: T } | { ok: false; motivo: string };
+
+export interface GymUso {
+  /** exercise_id → cuántas líneas de sesión lo prescriben. */
+  porEjercicio: Record<number, number>;
+  /** Total de líneas de fuerza prescritas en toda la base. */
+  total: number;
+}
+
+/**
+ * Un atleta que hace gimnasio, con lo que la app sabe de él. Está aquí para
+ * cerrar el bucle que falta: el entrenador marca material en `/athletes/[id]` y
+ * hoy no ve NUNCA el efecto. Con esto puede mirar el catálogo con el material
+ * de una persona concreta y ver qué le queda.
+ */
+export interface GymAtletaResumen {
+  id: string;
+  nombre: string;
+  /** El vocabulario de `StrengthEquipment`, o `null` = no declaró nada. */
+  material: string[] | null;
+  horasSemanales: number | null;
+  pesoKg: number | null;
+  esDePrueba: boolean;
+}
+
+export interface GymAtletas {
+  total: number;
+  conGimnasio: number;
+  conMaterialDeclarado: number;
+  conPeso: number;
+  /** Los que tienen `includes_gym = true`, para el selector de material. */
+  gimnasio: GymAtletaResumen[];
+}
+
+export interface GymCatalogSnapshot {
+  ejercicios: GymExerciseRow[];
+  uso: Contado<GymUso>;
+  atletas: Contado<GymAtletas>;
+}
+
+/** Los flags de `equipment_profile` que son material de GIMNASIO, no de casa. */
+const GYM_EQUIPMENT_KEYS: ReadonlySet<string> = new Set<string>(
+  GYM_EQUIPMENT_FLAGS.map((f) => f.key),
+);
+
+/**
+ * Lee de una vez lo que la pantalla de gimnasio necesita afirmar. Las tres
+ * lecturas son independientes: que falle una NO borra las otras, y la que falla
+ * lo dice con su motivo.
+ */
+export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatalogSnapshot>> {
+  return guard("getGymCatalogSnapshot", async () => {
+    const ejercicios = await listGymExercises();
+    if (!ejercicios.ok) return ejercicios;
+
+    const supabase = await createClient();
+
+    // --- uso real: cuántas líneas de sesión de fuerza citan cada ejercicio ---
+    // Se lee la tabla, no un `count: exact, head: true`: ese no da error con
+    // relación inexistente en todos los casos y devuelve nulos que parecen ceros.
+    let uso: Contado<GymUso>;
+    {
+      const porEjercicio: Record<number, number> = {};
+      let total = 0;
+      let fallo: string | null = null;
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("strength_session_items")
+          .select("exercise_id")
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) {
+          const norm = { code: error.code ?? "", message: error.message ?? "" };
+          fallo =
+            isMissingRelationError(norm) || isMissingColumnError(norm)
+              ? "La tabla de sesiones de fuerza no está desplegada en esta base."
+              : `No se ha podido leer dónde se usa cada ejercicio (${error.code ?? "sin código"}).`;
+          break;
+        }
+        const page = (data ?? []) as Array<{ exercise_id: number | null }>;
+        for (const r of page) {
+          if (r.exercise_id == null) continue;
+          porEjercicio[r.exercise_id] = (porEjercicio[r.exercise_id] ?? 0) + 1;
+          total += 1;
+        }
+        if (page.length < PAGE) break;
+      }
+      uso = fallo ? { ok: false, motivo: fallo } : { ok: true, valor: { porEjercicio, total } };
+    }
+
+    // --- atletas: quién hace gimnasio y de quién sabemos el material ---
+    let atletas: Contado<GymAtletas>;
+    {
+      const { data, error } = await supabase
+        .from("athletes")
+        .select(
+          "id, first_name, last_name, includes_gym, equipment_profile, body_weight_kg, weekly_hours_target, is_test",
+        )
+        .range(0, 999);
+      if (error) {
+        atletas = {
+          ok: false,
+          motivo: `No se ha podido leer la lista de atletas (${error.code ?? "sin código"}).`,
+        };
+      } else {
+        const rows = (data ?? []) as Array<{
+          id: string;
+          first_name: string | null;
+          last_name: string | null;
+          includes_gym: boolean | null;
+          equipment_profile: Record<string, unknown> | null;
+          body_weight_kg: number | null;
+          weekly_hours_target: number | null;
+          is_test: boolean | null;
+        }>;
+        // MISMO criterio que `availableGymEquipment` (lib/athletes/injuries.ts):
+        // sin ningún flag marcado se devuelve `null` = sin restricción, que es
+        // lo que asume el motor. Con al menos uno, `ninguno` entra siempre.
+        const materialDe = (p: Record<string, unknown> | null): string[] | null => {
+          if (p == null || typeof p !== "object") return null;
+          const flags = Object.entries(p)
+            .filter(([k, v]) => v === true && GYM_EQUIPMENT_KEYS.has(k))
+            .map(([k]) => k);
+          return flags.length === 0 ? null : ["ninguno", ...flags];
+        };
+        atletas = {
+          ok: true,
+          valor: {
+            total: rows.length,
+            conGimnasio: rows.filter((a) => a.includes_gym === true).length,
+            conMaterialDeclarado: rows.filter((a) => materialDe(a.equipment_profile) != null).length,
+            conPeso: rows.filter((a) => a.body_weight_kg != null).length,
+            gimnasio: rows
+              .filter((a) => a.includes_gym === true)
+              .map((a) => ({
+                id: a.id,
+                nombre: [a.first_name, a.last_name].filter(Boolean).join(" ").trim() || "Sin nombre",
+                material: materialDe(a.equipment_profile),
+                horasSemanales: a.weekly_hours_target,
+                pesoKg: a.body_weight_kg,
+                esDePrueba: a.is_test === true,
+              }))
+              .sort((a, b) => Number(a.esDePrueba) - Number(b.esDePrueba) || a.nombre.localeCompare(b.nombre, "es")),
+          },
+        };
+      }
+    }
+
+    return { ok: true, data: { ejercicios: ejercicios.data ?? [], uso, atletas } };
   });
 }
 

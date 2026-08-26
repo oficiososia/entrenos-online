@@ -155,8 +155,17 @@ export function LibraryTopbar() {
       {/* ── Espaciador ── */}
       <div className="flex-1" />
 
-      {/* ── CTA derecho ── */}
-      <LibraryNewCta />
+      {/* ── CTA derecho ──
+          FUERA con disc=gimnasio, a propósito. Sus cuatro opciones llevan a
+          `/library/new?kind=…` y a `/sessions/new`, y el formulario de pieza
+          (new-piece-form.tsx) solo ofrece natación, ciclismo y carrera:
+          `workout_blocks` con `discipline_id = 4` son 0 filas. Desde esta
+          pestaña el botón no podía crear NADA de gimnasio — te sacaba de la
+          pestaña sin decirlo. Esta misma barra ya oculta la fila de tipos por
+          esta razón exacta (arriba) y se dejaba el botón. El catálogo de
+          gimnasio es una lista cerrada: la pantalla lo dice con palabras, en
+          su pie, en vez de ofrecer un botón que se sabe que no funciona. */}
+      {discActual !== "gimnasio" ? <LibraryNewCta /> : null}
 
       {/* ── Herramienta puntual: migración retroactiva de familias ──
           Vivía en el nav lateral de biblioteca (retirado — ver
@@ -176,20 +185,27 @@ export function LibraryTopbar() {
           flujo. Sin badge de recuento: el contador exigiría una query extra
           en CADA carga de biblioteca por un enlace que se visita rara vez —
           el total ya vive en la propia página de destino. */}
-      <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-      <Link
-        href="/library/admin/migrate-families"
-        title="Migrar familias — agrupa bloques sin familia asignada"
-        aria-label="Migrar familias — agrupa bloques sin familia asignada"
-        className={cn(
-          "flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors duration-100",
-          "hover:bg-muted hover:text-foreground",
-          "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-        )}
-      >
-        <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="sr-only">Migrar familias</span>
-      </Link>
+      {/* Tampoco en gimnasio: las familias son de las disciplinas con escalera
+          (zona × objetivo × 10 niveles), y gimnasio no tiene ninguna. Es el
+          mismo error que el de "Nuevo", más pequeño. */}
+      {discActual !== "gimnasio" ? (
+        <>
+          <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <Link
+            href="/library/admin/migrate-families"
+            title="Migrar familias — agrupa bloques sin familia asignada"
+            aria-label="Migrar familias — agrupa bloques sin familia asignada"
+            className={cn(
+              "flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors duration-100",
+              "hover:bg-muted hover:text-foreground",
+              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+            )}
+          >
+            <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only">Migrar familias</span>
+          </Link>
+        </>
+      ) : null}
     </div>
   );
 }

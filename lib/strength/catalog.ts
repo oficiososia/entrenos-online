@@ -28,6 +28,16 @@
  *
  * Puro (sin BD, sin LLM, determinista) — se siembra en `strength_exercises`
  * desde aqui, que es la unica fuente de verdad.
+ *
+ * ORTOGRAFIA (2026-08-26): los `name` y los `note` VAN A PANTALLA tal cual —
+ * a la tabla del entrenador en Biblioteca > Gimnasio y a la ficha del atleta.
+ * Por eso llevan tildes, aunque el resto de comentarios de este fichero no las
+ * lleve: los comentarios los lee un programador y esos dos campos los lee el
+ * coach. Se corrigieron 11 nombres y 17 avisos, solo tildes y enes — ni una
+ * palabra distinta. La BASE todavia los tiene sin tilde: la correccion esta
+ * escrita en
+ * `supabase/migrations/PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql`
+ * y NO se ha aplicado. La pantalla lo dice, contado, mientras diverjan.
  */
 
 /**
@@ -188,7 +198,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "barra",
     regimen: "carga",
     phases: ["aa", "mxs", "conversion", "mantenimiento"],
-    note: "El movimiento principal del plan. Profundidad hasta paralelo o algo mas, sin perder la curva lumbar.",
+    note: "El movimiento principal del plan. Profundidad hasta paralelo o algo más, sin perder la curva lumbar.",
   },
   {
     code: "prensa_piernas",
@@ -208,7 +218,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "mancuernas",
     regimen: "carga",
     phases: ["aa"],
-    note: "Ensena el patron antes de cargarlo. Solo adaptacion anatomica.",
+    note: "Enseña el patrón antes de cargarlo. Solo adaptación anatómica.",
   },
   {
     code: "sentadilla_frontal",
@@ -221,13 +231,13 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "sentadilla_bulgara",
-    name: "Sentadilla bulgara",
+    name: "Sentadilla búlgara",
     pattern: "rodilla_dominante",
     priority: 2,
     equipment: "mancuernas",
     regimen: "carga",
     phases: ["aa", "mxs", "conversion", "mantenimiento"],
-    note: "Unilateral: corrige asimetrias que la sentadilla bilateral esconde.",
+    note: "Unilateral: corrige asimetrías que la sentadilla bilateral esconde.",
   },
   {
     code: "zancada_caminando",
@@ -240,7 +250,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "step_up_cajon",
-    name: "Step-up al cajon",
+    name: "Step-up al cajón",
     pattern: "rodilla_dominante",
     priority: 3,
     equipment: "mancuernas",
@@ -260,7 +270,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "barra",
     regimen: "carga",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Fuera de conversion: la carga excentrica no se convierte a potencia sin coste de fatiga.",
+    note: "Fuera de conversión: la carga excéntrica no se convierte a potencia sin coste de fatiga.",
   },
   {
     code: "peso_muerto_rumano",
@@ -270,7 +280,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "barra",
     regimen: "carga",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Recorrido corto, tension en isquios. El mas rentable de la cadena posterior para el corredor.",
+    note: "Recorrido corto, tensión en isquios. El más rentable de la cadena posterior para el corredor.",
   },
   {
     code: "hip_thrust",
@@ -280,7 +290,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "barra",
     regimen: "carga",
     phases: ["aa", "mxs", "conversion", "mantenimiento"],
-    note: "Extension de cadera con poca carga lumbar: entra bien en semanas de mucho volumen aerobico.",
+    note: "Extensión de cadera con poca carga lumbar: entra bien en semanas de mucho volumen aeróbico.",
   },
   {
     code: "peso_muerto_una_pierna",
@@ -293,7 +303,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "puente_gluteo",
-    name: "Puente de gluteo",
+    name: "Puente de glúteo",
     pattern: "cadera_dominante",
     priority: 3,
     equipment: "ninguno",
@@ -302,13 +312,13 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "curl_femoral_nordico",
-    name: "Curl femoral nordico",
+    name: "Curl femoral nórdico",
     pattern: "cadera_dominante",
     priority: 3,
     equipment: "ninguno",
     regimen: "reps",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Excentrico puro de isquios. Muy exigente: empezar con recorrido asistido.",
+    note: "Excéntrico puro de isquios. Muy exigente: empezar con recorrido asistido.",
   },
 
   // -------------------------------------------------------------------------
@@ -318,7 +328,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "elevacion_talones_pie",
-    name: "Elevacion de talones de pie",
+    name: "Elevación de talones de pie",
     pattern: "tobillo",
     priority: 2,
     equipment: "barra",
@@ -328,17 +338,17 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "elevacion_talones_sentado",
-    name: "Elevacion de talones sentado",
+    name: "Elevación de talones sentado",
     pattern: "tobillo",
     priority: 3,
     equipment: "maquina",
     regimen: "carga",
     phases: ["aa", "mxs"],
-    note: "Con rodilla flexionada entra el soleo, que es el que sostiene la zancada de fondo.",
+    note: "Con rodilla flexionada entra el sóleo, que es el que sostiene la zancada de fondo.",
   },
   {
     code: "elevacion_talones_una_pierna",
-    name: "Elevacion de talones a una pierna",
+    name: "Elevación de talones a una pierna",
     pattern: "tobillo",
     priority: 3,
     equipment: "mancuernas",
@@ -356,13 +366,13 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "salto_cajon",
-    name: "Salto al cajon",
+    name: "Salto al cajón",
     pattern: "pliometria",
     priority: 1,
     equipment: "cajon",
     regimen: "contactos",
     phases: ["aa", "conversion", "mantenimiento"],
-    note: "Subir saltando y BAJAR andando: la caida es la que acumula dano excentrico.",
+    note: "Subir saltando y BAJAR andando: la caída es la que acumula daño excéntrico.",
   },
   {
     code: "cmj",
@@ -372,7 +382,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "ninguno",
     regimen: "contactos",
     phases: ["aa", "conversion", "mantenimiento"],
-    note: "Sin material. Maxima intencion en cada salto; si baja la altura, se corta la serie.",
+    note: "Sin material. Máxima intención en cada salto; si baja la altura, se corta la serie.",
   },
   {
     code: "multisaltos_horizontales",
@@ -391,7 +401,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "cajon",
     regimen: "contactos",
     phases: ["conversion"],
-    note: "Solo con base pliometrica previa. Contacto con el suelo lo mas corto posible.",
+    note: "Solo con base pliométrica previa. Contacto con el suelo lo más corto posible.",
   },
   {
     code: "salto_comba",
@@ -401,7 +411,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "comba",
     regimen: "contactos",
     phases: ["aa", "conversion"],
-    note: "La entrada mas barata a la pliometria: rigidez de tobillo con carga baja.",
+    note: "La entrada más barata a la pliometría: rigidez de tobillo con carga baja.",
   },
   {
     code: "skipping_alto",
@@ -465,7 +475,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "barra_fija",
     regimen: "reps",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "En fuerza maxima y mantenimiento se LASTRA; ahi el %1RM se calcula sobre peso corporal + lastre.",
+    note: "En fuerza máxima y mantenimiento se LASTRA; ahí el %1RM se calcula sobre peso corporal + lastre.",
   },
   {
     code: "remo_barra",
@@ -487,7 +497,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "jalon_pecho",
-    name: "Jalon al pecho",
+    name: "Jalón al pecho",
     pattern: "traccion",
     priority: 3,
     equipment: "polea",
@@ -507,7 +517,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "ninguno",
     regimen: "tiempo",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Antiextension. Gluteo apretado; si la lumbar cede, se corta la serie.",
+    note: "Antiextensión. Glúteo apretado; si la lumbar cede, se corta la serie.",
   },
   {
     code: "plancha_lateral",
@@ -517,7 +527,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "ninguno",
     regimen: "tiempo",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Antiflexion lateral. La que sostiene la pelvis en la zancada.",
+    note: "Antiflexión lateral. La que sostiene la pelvis en la zancada.",
   },
   {
     code: "pallof_press",
@@ -527,7 +537,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "polea",
     regimen: "tiempo",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "Antirrotacion. Con goma si no hay polea.",
+    note: "Antirrotación. Con goma si no hay polea.",
   },
   {
     code: "dead_bug",
@@ -564,7 +574,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "tiron_gomas_nado",
-    name: "Tiron con gomas (nado)",
+    name: "Tirón con gomas (nado)",
     pattern: "natacion_seco",
     priority: 3,
     equipment: "gomas",
@@ -583,13 +593,13 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "rotacion_externa_hombro",
-    name: "Rotacion externa de hombro",
+    name: "Rotación externa de hombro",
     pattern: "natacion_seco",
     priority: 3,
     equipment: "gomas",
     regimen: "reps",
     phases: ["aa"],
-    note: "Preventivo de manguito rotador. Carga minima, control maximo.",
+    note: "Preventivo de manguito rotador. Carga mínima, control máximo.",
   },
 ] as const;
 

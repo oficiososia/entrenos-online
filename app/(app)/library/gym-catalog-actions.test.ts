@@ -37,6 +37,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  getGymCatalogSnapshot,
   listGymExercises,
   updateGymExercise,
   uploadGymExerciseMedia,
@@ -80,7 +81,9 @@ function makeFakeSupabase(opts: {
     const result = queue && queue.length > 0 ? queue.shift()! : defaultResult;
 
     const builder: Record<string, unknown> = {};
-    const passthrough = ["select", "eq", "order", "insert", "update", "delete"];
+    // `range` está aquí porque las lecturas del catálogo PAGINAN: PostgREST
+    // corta en 1.000 filas sin avisar y `.limit()` no lo levanta.
+    const passthrough = ["select", "eq", "order", "insert", "update", "delete", "range"];
     for (const m of passthrough) {
       builder[m] = vi.fn(() => builder);
     }
@@ -405,5 +408,161 @@ describe("removeGymExerciseMedia", () => {
     const res = await removeGymExerciseMedia(999);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toMatch(/no encontrado/i);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* getGymCatalogSnapshot — un error NO es un cero                              */
+/* -------------------------------------------------------------------------- */
+
+const FILA_EJEMPLO = {
+  id: 1,
+  code: "sentadilla_trasera",
+  name: "Sentadilla trasera",
+  pattern: "rodilla_dominante",
+  priority: 1,
+  equipment: "barra",
+  regimen: "carga",
+  phases: ["aa", "mxs"],
+  note: null,
+  media_url: null,
+};
+
+describe("getGymCatalogSnapshot", () => {
+  it("cuenta el uso por ejercicio cuando la lectura va bien", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: [FILA_EJEMPLO], error: null }],
+        strength_session_items: [
+          { data: [{ exercise_id: 1 }, { exercise_id: 1 }, { exercise_id: 7 }], error: null },
+        ],
+        athletes: [
+          {
+            data: [
+              {
+                id: "a1",
+                first_name: "Ana",
+                last_name: "Ruiz",
+                includes_gym: true,
+                equipment_profile: { barra: true, pulsometro: true },
+                body_weight_kg: 60,
+                weekly_hours_target: 9,
+                is_test: false,
+              },
+              {
+                id: "a2",
+                first_name: "Bea",
+                last_name: null,
+                includes_gym: false,
+                equipment_profile: null,
+                body_weight_kg: null,
+                weekly_hours_target: null,
+                is_test: false,
+              },
+            ],
+            error: null,
+          },
+        ],
+      },
+    });
+
+    const res = await getGymCatalogSnapshot();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data!.uso).toEqual({ ok: true, valor: { porEjercicio: { 1: 2, 7: 1 }, total: 3 } });
+    expect(res.data!.atletas.ok).toBe(true);
+    if (!res.data!.atletas.ok) return;
+    const at = res.data!.atletas.valor;
+    expect(at.total).toBe(2);
+    expect(at.conGimnasio).toBe(1);
+    expect(at.conMaterialDeclarado).toBe(1);
+    expect(at.gimnasio).toHaveLength(1);
+    // `pulsometro` NO es material de gimnasio y no cuenta; `ninguno` entra siempre.
+    expect(at.gimnasio[0]).toMatchObject({
+      nombre: "Ana Ruiz",
+      material: ["ninguno", "barra"],
+      horasSemanales: 9,
+    });
+  });
+
+  it("si falla la lectura del uso, lo dice — no devuelve cero", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: [FILA_EJEMPLO], error: null }],
+        strength_session_items: [
+          { data: null, error: { code: "42P01", message: 'relation "strength_session_items" does not exist' } },
+        ],
+        athletes: [{ data: [], error: null }],
+      },
+    });
+
+    const res = await getGymCatalogSnapshot();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data!.uso.ok).toBe(false);
+    if (res.data!.uso.ok) return;
+    expect(res.data!.uso.motivo).toMatch(/no está desplegada/i);
+    // Y el catálogo NO se pierde por eso.
+    expect(res.data!.ejercicios).toHaveLength(1);
+  });
+
+  it("si falla la lectura de atletas, el catálogo y el uso siguen llegando", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: [FILA_EJEMPLO], error: null }],
+        strength_session_items: [{ data: [], error: null }],
+        athletes: [{ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }],
+      },
+    });
+
+    const res = await getGymCatalogSnapshot();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data!.ejercicios).toHaveLength(1);
+    expect(res.data!.uso).toEqual({ ok: true, valor: { porEjercicio: {}, total: 0 } });
+    expect(res.data!.atletas.ok).toBe(false);
+  });
+
+  it("si falla la lectura del catálogo, falla entero — no se sirve media pantalla", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: null, error: { code: "57014", message: "timeout" } }],
+      },
+    });
+    const res = await getGymCatalogSnapshot();
+    expect(res.ok).toBe(false);
+  });
+
+  it("un atleta con gimnasio y sin material declarado sale con material null, no con lista vacía", async () => {
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [{ data: [FILA_EJEMPLO], error: null }],
+        strength_session_items: [{ data: [], error: null }],
+        athletes: [
+          {
+            data: [
+              {
+                id: "a1",
+                first_name: "Sin",
+                last_name: "Material",
+                includes_gym: true,
+                equipment_profile: { pool_length_m: 50 },
+                body_weight_kg: null,
+                weekly_hours_target: 6,
+                is_test: true,
+              },
+            ],
+            error: null,
+          },
+        ],
+      },
+    });
+    const res = await getGymCatalogSnapshot();
+    expect(res.ok).toBe(true);
+    if (!res.ok || !res.data!.atletas.ok) return;
+    // `null` = sin restricción = lo que asume el motor. `[]` sería «solo peso
+    // corporal», que es otra cosa muy distinta.
+    expect(res.data!.atletas.valor.gimnasio[0]!.material).toBeNull();
+    expect(res.data!.atletas.valor.conMaterialDeclarado).toBe(0);
   });
 });
