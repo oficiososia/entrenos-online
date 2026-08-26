@@ -15,7 +15,10 @@
  *  - si se aceptan VARIAS, solo una se asocia y las demás quedan en la
  *    biblioteca (decisión documentada en la cabecera de la action),
  *  - si la asociación falla, las piezas NO se pierden: se avisa,
- *  - "falló la consulta" y "no existe la disciplina" NO son el mismo error.
+ *  - "falló la consulta" y "no existe la disciplina" NO son el mismo error,
+ *  - y desde el 2026-08-26, LAS N PARTES: una pieza compuesta aterriza como N
+ *    filas en orden con su papel, y la cabecera no inventa un total cuando a
+ *    alguna parte le falta la medida.
  *
  * Mocks: `requireUser`, `createClient` (supabase fluido falso), `next/cache` y
  * la action de asociación del picker (que es la que ya valida propiedad).
@@ -108,7 +111,17 @@ function makeSupabase(fx: Fixture) {
           if (fx.failSegmentInsertOnCall === segmentInsertCount) {
             return { data: null, error: { message: "boom" } };
           }
-          fx.inserts.push({ table, values: pendingInsert });
+          // LA ACTION INSERTA LAS N PARTES DE UNA PIEZA EN UNA SOLA LLAMADA
+          // (desde el 2026-08-26), así que el valor es un ARRAY de filas
+          // aunque la pieza tenga una sola. Se registra fila a fila para que
+          // `segmentos()` siga significando «las filas escritas» y no «las
+          // llamadas hechas» — que es lo que se afirma en los tests.
+          // `failSegmentInsertOnCall` sigue contando LLAMADAS: una pieza que
+          // falla, falla entera.
+          const filas = Array.isArray(pendingInsert)
+            ? (pendingInsert as Array<Record<string, unknown>>)
+            : [pendingInsert];
+          for (const fila of filas) fx.inserts.push({ table, values: fila });
           return { data: null, error: null };
         }
         fx.inserts.push({ table, values: pendingInsert });
@@ -142,8 +155,8 @@ function makeSupabase(fx: Fixture) {
         filters.push({ col, val });
         return api;
       },
-      insert(values: Record<string, unknown>) {
-        pendingInsert = values;
+      insert(values: Record<string, unknown> | Array<Record<string, unknown>>) {
+        pendingInsert = values as Record<string, unknown>;
         return api;
       },
       delete() {
@@ -476,5 +489,144 @@ describe("resolveBlockIdForWorkout", () => {
   it("id no válido → error, sin consultar", async () => {
     const res = await resolveBlockIdForWorkout(-1);
     expect(res.ok).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LAS N PARTES (2026-08-26)                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El camino que abre el encargo: *«poder añadir 10 min Z1, luego técnica,
+ * luego activaciones … que pueda tener varias cosas»*.
+ *
+ * Hasta hoy esta action escribía SIEMPRE una sola fila, con el hueco declarado
+ * en voz alta en su propio comentario. Lo que se blinda aquí:
+ *  - las N partes aterrizan como N filas, en orden y con su papel;
+ *  - el tamaño de la cabecera es la SUMA, y **no se inventa cuando falta una
+ *    medida** — un total por lo bajo es peor que ningún total, porque el
+ *    selector lo lee como bueno;
+ *  - sin `series`, todo se comporta exactamente como antes (el copiloto, que
+ *    solo transporta texto plano, no cambia).
+ */
+describe("saveWarmupsToLibrary — una pieza de VARIAS partes", () => {
+  function compuesta(
+    overrides: Partial<SaveWarmupsInput> = {},
+  ): SaveWarmupsInput {
+    return {
+      discipline_code: "natacion",
+      kind: "warmup",
+      attach_index: 0,
+      proposals: [
+        {
+          name: "Calentamiento compuesto",
+          text: '8x50/10"\n2x100/15" técnica\n4x50 prog',
+          series: [
+            { text: '8x50/10"', amount: 400, swim_role: "warmup" },
+            { text: '2x100/15" técnica', amount: 200, swim_role: "drill" },
+            { text: "4x50 prog", amount: 200, swim_role: "preset" },
+          ],
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  it("escribe una fila por parte, en orden y con su papel", async () => {
+    await saveWarmupsToLibrary(compuesta());
+    const segs = segmentos();
+    expect(segs).toHaveLength(3);
+    expect(segs.map((s) => s.values.position)).toEqual([1, 2, 3]);
+    expect(segs.map((s) => s.values.custom_description)).toEqual([
+      '8x50/10"',
+      '2x100/15" técnica',
+      "4x50 prog",
+    ]);
+    // EL PAPEL QUE ÉL PONE MANDA — nada de aplanarlo todo a «preparación».
+    expect(segs.map((s) => s.values.swim_role)).toEqual([
+      "warmup",
+      "drill",
+      "preset",
+    ]);
+    expect(segs.map((s) => s.values.volume_meters)).toEqual([400, 200, 200]);
+  });
+
+  it("la cabecera de bici/carrera lleva la SUMA de las partes", async () => {
+    await saveWarmupsToLibrary(
+      compuesta({
+        discipline_code: "ciclismo",
+        proposals: [
+          {
+            name: "Rampa + activación",
+            text: "10' Z1\n3x1' Z3",
+            series: [
+              { text: "10' Z1", amount: 600, swim_role: null },
+              { text: "3x1' Z3", amount: 180, swim_role: "preset" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(sesiones()[0].values.total_duration_estimate_s).toBe(780);
+    const segs = segmentos();
+    expect(segs.map((s) => s.values.duration_seconds)).toEqual([600, 180]);
+    expect(segs.map((s) => s.values.volume_meters)).toEqual([null, null]);
+  });
+
+  /**
+   * NUNCA UN DATO PARCIAL SERVIDO COMO SI FUERA EL DATO. Con una parte sin
+   * medir, la suma de las demás NO es el tamaño de la pieza: la cabecera se
+   * queda sin cifra en vez de guardar un total por lo bajo que el selector
+   * usaría para ordenar candidatas.
+   */
+  it("si falta la medida de una parte, la cabecera NO guarda una suma a medias", async () => {
+    await saveWarmupsToLibrary(
+      compuesta({
+        discipline_code: "ciclismo",
+        proposals: [
+          {
+            name: "Rampa + algo sin medir",
+            text: "10' Z1\n6x30\" PROG",
+            series: [
+              { text: "10' Z1", amount: 600, swim_role: null },
+              { text: '6x30" PROG', amount: null, swim_role: "preset" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(sesiones()[0].values.total_duration_estimate_s).toBeNull();
+    // Pero las partes SÍ se guardan: la que no mide, sin medida.
+    expect(segmentos().map((s) => s.values.duration_seconds)).toEqual([600, null]);
+  });
+
+  it("sin `series` se comporta exactamente como antes: UNA parte", async () => {
+    await saveWarmupsToLibrary(input({ proposals: [input().proposals[0]!] }));
+    const segs = segmentos();
+    expect(segs).toHaveLength(1);
+    expect(segs[0].values.position).toBe(1);
+    expect(segs[0].values.volume_meters).toBe(600);
+    // El respaldo de papel de siempre: una pieza de una parte es preparación.
+    expect(segs[0].values.swim_role).toBe("warmup");
+  });
+
+  it("veinte partes es el techo: veintiuna no entra y no toca la BD", async () => {
+    const res = await saveWarmupsToLibrary(
+      compuesta({
+        proposals: [
+          {
+            name: "Demasiadas",
+            text: "x",
+            series: Array.from({ length: 21 }, () => ({
+              text: "50 Z1",
+              amount: 50,
+              swim_role: null,
+            })),
+          },
+        ],
+      }),
+    );
+    expect(res.ok).toBe(false);
+    expect(fixture.inserts).toHaveLength(0);
   });
 });

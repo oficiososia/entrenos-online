@@ -9,14 +9,24 @@
  * él pidió el 2026-08-18: **poder poner las descripciones también**, es decir
  * escribir el calentamiento con sus palabras en vez de elegirlo de una lista.
  *
- * Ahora cada acto tiene DOS controles y una caja de escritura que solo aparece
- * cuando se usa:
+ * Ahora cada acto tiene DOS controles y un panel de composición que solo
+ * aparece cuando se usa:
  *
- *   [Sin calentamiento ▾]  [Escribir]        ← lo permanente
- *   ┌ al pulsar Escribir ──────────────────┐
- *   │ (su texto, tal cual)                 │
- *   │ Cuánto mide: [1300] m   [Guardar]    │
+ *   [Sin calentamiento ▾]  [Componer]       ← lo permanente
+ *   ┌ al pulsar Componer ──────────────────┐
+ *   │ 1 [Preparación ▾] 400 m  ↑ ↓ 🗑      │
+ *   │ 2 [Técnica ▾]     200 m  ↑ ↓ 🗑      │
+ *   │ [+ Añadir parte]        [Guardar]    │
  *   └──────────────────────────────────────┘
+ *
+ * ── DE «ESCRIBIR» A «COMPONER» (2026-08-26) ─────────────────────────────────
+ * La caja de escritura tenía UN texto y UNA medida, así que desde aquí solo se
+ * podía poner un calentamiento de una parte. Su encargo era el contrario:
+ * *«poder añadir 10 min Z1, luego técnica, luego activaciones … que pueda tener
+ * varias cosas»*. El panel de composición hace las dos: con una parte es
+ * exactamente la caja de antes, con varias es lo que él pidió. Dos botones para
+ * el mismo trabajo habrían necesitado un párrafo para distinguirse — y cuando
+ * hace falta un ensayo para distinguir dos controles, sobra uno.
  *
  * ── DÓNDE ATERRIZA LO QUE ESCRIBE, Y POR QUÉ NO MACHACA NADA ────────────────
  * El texto va a `session_segments.custom_description` a través de
@@ -25,7 +35,7 @@
  * derivado del texto que un guardado pueda pisar. Es lo contrario del camino de
  * la hoja del catálogo (`upsertCellCore` → `parseCell` → `writeBaseVariation`),
  * que sí re-parsea la notación y reescribe `structure` encima — el camino de las
- * minas conocidas.
+ * minas conocidas. **Cada parte es su texto más su medida, nunca un árbol.**
  *
  * ── Y POR QUÉ SIEMPRE CREA PIEZA NUEVA ──────────────────────────────────────
  * La pieza asociada es COMPARTIDA: la rampa de bici/carrera cuelga de 340
@@ -40,14 +50,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import {
-  Check,
-  Flame,
-  Loader2,
-  Pencil,
-  PenLine,
-  Snowflake,
-} from "lucide-react";
+import { Flame, Layers, Loader2, Pencil, Snowflake } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -59,9 +62,21 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
-import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { AVISO_ENCAJE_LABELS, type AvisoEncaje } from "@/lib/library/warmup-picker";
+import {
+  ComponerCalentamiento,
+  medidaATeclear,
+  nuevaClaveDeParte,
+  type ParteEditable,
+} from "@/components/library/componer-calentamiento";
+import { estadoDeLaMedida } from "@/lib/library/composicion-calentamiento";
+import {
+  isSwimRole,
+  SWIM_ROLE_LABELS,
+  type SwimRole,
+} from "@/lib/library/piece-series-order";
+import type { MotivoDescarte } from "@/lib/library/warmup-cooldown-resolver";
 
 export interface WarmupCooldownOption {
   id: string;
@@ -130,7 +145,21 @@ export interface WarmupSeriesPreview {
    * explicación es indistinguible de un fallo de carga.
    */
   descartada?: boolean;
+  /**
+   * POR QUÉ no se sirve. Los tres motivos estaban nombrados en el resolutor
+   * desde el principio (`MotivoDescarte`) y **ninguna pantalla los decía**: la
+   * serie salía tachada con un «No se sirve» que no explicaba nada. Un aviso
+   * que no dice la causa obliga a adivinarla.
+   */
+  motivoDescarte?: MotivoDescarte | null;
 }
+
+/** Los tres motivos del resolutor, dichos en su idioma y de tú. */
+const MOTIVO_DESCARTE_LABEL: Record<MotivoDescarte, string> = {
+  tamano: "Sobra tamaño para este peldaño",
+  zona_sin_activacion: "El principal es Z1, y Z1 no lleva activación",
+  exceso_de_activaciones: "Tercera activación: en dos temporadas no escribiste tres",
+};
 
 interface BlockWarmupCooldownPickerProps {
   blockId: number;
@@ -162,6 +191,20 @@ interface BlockWarmupCooldownPickerProps {
    * puntos de entrada que todavía no lo pasan.
    */
   blockDisciplineCode?: string | null;
+  /**
+   * La BANDA de tamaño de este peldaño (`bandaDeCalentamiento`), para que el
+   * panel de composición pueda decir si lo que está montando cabe. `null`
+   * cuando no se puede calcular —sin principal no hay contexto para juzgar
+   * nada— y entonces no se pinta ningún rango.
+   */
+  bandaDelPeldano?: { min: number; objetivo: number; max: number } | null;
+  /**
+   * `true` si esa banda es la ABSOLUTA que él fijó el 2026-08-16 (1.300 ·
+   * 1.600 · 2.100 en natación), no un ratio derivado del principal. Cambia la
+   * procedencia que se enseña, que es lo que hace que el número sea suyo y no
+   * nuestro.
+   */
+  bandaEsAbsoluta?: boolean;
 }
 
 /**
@@ -218,14 +261,28 @@ function EditarPiezaLink({ sessionId, que }: { sessionId: string; que: string })
 }
 
 /**
- * ¿Alguna de sus series está medida? Medido sobre sus 190 calentamientos: **20
- * no tienen ninguna medida**. Para el sistema valen cero — no se pueden escalar
- * al tamaño de este peldaño, no ordenan en el selector y no suman en las cuentas
- * del entreno. Un hueco así no se puede quedar callado.
+ * EL ESTADO DE LA MEDIDA DE LO QUE HAY PUESTO — y por qué ya no basta con
+ * «¿están TODAS sin medir?».
+ *
+ * Hasta el 2026-08-26 aquí vivía `sinNingunaMedida`, un `every(amount == null)`.
+ * Y había un hueco entre esa regla y la del ajuste por nivel, que se rinde en
+ * cuanto falta UNA (`any(amount == null || !(amount > 0))`): una pieza con
+ * MEDIA MEDIDA no disparaba aviso **y** no escalaba, así que el panel servía el
+ * total de lo medido como si fuera el total.
+ *
+ * Hoy no pasaba, y no por suerte: **las 13 piezas sin medida son todas de UNA
+ * sola parte**, y con una parte las dos reglas coinciden. **Encadenar varias
+ * partes es justo lo que lo abre** — así que se cierra en el mismo cambio que
+ * lo abre, con la regla del ajuste, que es la que manda.
  */
-export function sinNingunaMedida(segments?: WarmupSeriesPreview[]): boolean {
-  if (!segments || segments.length === 0) return false;
-  return segments.every((s) => s.amount == null);
+function medidaDeLoServido(segments?: WarmupSeriesPreview[]) {
+  return estadoDeLaMedida(
+    (segments ?? []).map((s) => ({
+      texto: s.text ?? "",
+      medida: s.amount,
+      papel: isSwimRole(s.swimRole) ? s.swimRole : null,
+    })),
+  );
 }
 
 function WarmupSeriesList({
@@ -263,14 +320,29 @@ function WarmupSeriesList({
           {s.descartada ? (
             <span
               className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
-              title="No se sirve en este peldaño"
+              title={
+                s.motivoDescarte
+                  ? MOTIVO_DESCARTE_LABEL[s.motivoDescarte]
+                  : "No se sirve en este peldaño"
+              }
             >
-              No se sirve
+              {s.motivoDescarte
+                ? MOTIVO_DESCARTE_LABEL[s.motivoDescarte]
+                : "No se sirve"}
             </span>
           ) : null}
-          {s.swimRole === "preset" ? (
-            <span className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
-              Activación
+          {/* EL PAPEL DE CADA PARTE, SEA CUAL SEA. Antes solo se marcaba la
+              activación, así que «técnica» —la palabra que él usó en el
+              encargo— era invisible aunque estuviera puesta. */}
+          {isSwimRole(s.swimRole) ? (
+            <span
+              className={
+                s.swimRole === "preset"
+                  ? "shrink-0 rounded border border-amber-500/40 px-1 text-xs uppercase tracking-wide text-amber-700 dark:text-amber-500"
+                  : "shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
+              }
+            >
+              {SWIM_ROLE_LABELS[s.swimRole as SwimRole]}
             </span>
           ) : null}
           {s.amount != null ? (
@@ -294,192 +366,6 @@ function WarmupSeriesList({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* ESCRIBIRLO A MANO                                                           */
-/* -------------------------------------------------------------------------- */
-
-/** Las tres disciplinas con motor de calentamiento. */
-const DISCIPLINAS_CON_PIEZA = new Set(["natacion", "ciclismo", "carrera"]);
-
-/**
- * El nombre con el que se guarda la pieza: SU primera línea. Es lo más parecido
- * a un título que hay sin inventarse nada, y se puede cambiar después en la
- * pantalla de la pieza. `saveWarmupsToLibrary` exige nombre, así que el
- * respaldo dice el acto y ya.
- */
-export function nombreDesdeElTexto(texto: string, esCalentamiento: boolean): string {
-  const primera = texto
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l.length > 0);
-  const base = (primera ?? "").slice(0, 110).trim();
-  return base || (esCalentamiento ? "Calentamiento" : "Vuelta a la calma");
-}
-
-/**
- * Lo que teclea → lo que se guarda. En natación escribe METROS; en bici y
- * carrera escribe MINUTOS y la columna guarda SEGUNDOS. Meter minutos en la
- * columna de segundos (o al revés) no es cosmético: es el número con el que el
- * selector ordena las piezas candidatas.
- */
-export function cantidadAGuardar(
-  valor: string,
-  measure: "meters" | "seconds",
-): number | null {
-  const n = Number(valor.trim().replace(",", "."));
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return measure === "seconds" ? Math.round(n * 60) : Math.round(n);
-}
-
-function EscribirPieza({
-  blockId,
-  esCalentamiento,
-  disciplineCode,
-  measure,
-  textoInicial,
-  piezaActualId,
-  onCerrar,
-}: {
-  blockId: number;
-  esCalentamiento: boolean;
-  disciplineCode: string | null;
-  measure: "meters" | "seconds";
-  /** Lo que hay puesto hoy, para partir de ahí en vez de una caja vacía. */
-  textoInicial: string;
-  piezaActualId: string | null;
-  onCerrar: () => void;
-}) {
-  const [texto, setTexto] = React.useState(textoInicial);
-  const [cuanto, setCuanto] = React.useState("");
-  const [guardando, setGuardando] = React.useState(false);
-
-  const puedeGuardar =
-    disciplineCode != null && DISCIPLINAS_CON_PIEZA.has(disciplineCode);
-  const hayTexto = texto.trim().length > 0;
-  const unidad = measure === "meters" ? "m" : "min";
-
-  async function guardar() {
-    if (!puedeGuardar || !hayTexto) return;
-    setGuardando(true);
-    try {
-      const res = await saveWarmupsToLibrary({
-        discipline_code: disciplineCode as "natacion" | "ciclismo" | "carrera",
-        kind: esCalentamiento ? "warmup" : "cooldown",
-        attach_to_block_id: blockId,
-        attach_index: 0,
-        proposals: [
-          {
-            name: nombreDesdeElTexto(texto, esCalentamiento),
-            text: texto.trim(),
-            // Sin cantidad la pieza se guarda igual, pero el escalado a este
-            // nivel y el orden del selector se quedan sin número: se pide, no
-            // se adivina parseando su texto.
-            total_amount: cantidadAGuardar(cuanto, measure),
-          },
-        ],
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      if (res.data?.attach_warning) toast.warning(res.data.attach_warning);
-      else
-        toast.success(
-          esCalentamiento
-            ? "Calentamiento guardado y puesto en este entreno"
-            : "Vuelta a la calma guardada y puesta en este entreno",
-        );
-      onCerrar();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "No se ha podido guardar.",
-      );
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-2 rounded-md border bg-background p-2.5">
-      <textarea
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-        rows={4}
-        spellCheck={false}
-        aria-label={
-          esCalentamiento
-            ? "Calentamiento, con tus palabras"
-            : "Vuelta a la calma, con tus palabras"
-        }
-        placeholder={
-          measure === "meters"
-            ? "400 suave + 4x50 progresivos c/1'"
-            : "10' Z1 + 3' Z2 + 2' Z3"
-        }
-        className="min-h-20 w-full resize-y rounded border bg-background px-2 py-1.5 font-mono text-xs leading-relaxed text-foreground"
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          Cuánto mide
-          <input
-            type="text"
-            inputMode="decimal"
-            value={cuanto}
-            onChange={(e) => setCuanto(e.target.value)}
-            className="h-7 w-16 rounded border bg-background px-2 text-right font-mono text-xs tabular-nums text-foreground"
-            aria-label={`Cuánto mide, en ${unidad}`}
-          />
-          {unidad}
-        </label>
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void guardar()}
-          disabled={guardando || !hayTexto || !puedeGuardar}
-          title={
-            !puedeGuardar
-              ? "No consta la disciplina de este entreno, y la pieza iría a la biblioteca equivocada."
-              : !hayTexto
-                ? "Escribe el contenido antes de guardar."
-                : undefined
-          }
-          className="gap-1.5"
-        >
-          {guardando ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Check className="size-3.5" aria-hidden="true" />
-          )}
-          Guardar y poner
-        </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCerrar} disabled={guardando}>
-          Cancelar
-        </Button>
-      </div>
-
-      {/* LO QUE VA A PASAR, ANTES DE QUE PASE. La pieza que hay puesta la
-          comparten muchos entrenos; esto no la toca. */}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Se guarda como pieza nueva y se pone en este entreno.{" "}
-        {piezaActualId ? (
-          <>
-            La que hay ahora no se toca — se comparte con otros entrenos y se
-            edita{" "}
-            <Link
-              href={`/library/piezas/${piezaActualId}`}
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              en su propia pantalla
-            </Link>
-            .
-          </>
-        ) : null}{" "}
-        Tu texto se guarda tal cual: no se reescribe.
-      </p>
-    </div>
-  );
-}
 
 export function BlockWarmupCooldownPicker({
   blockId,
@@ -492,6 +378,8 @@ export function BlockWarmupCooldownPicker({
   readOnly = false,
   scaledWarmupPreview = null,
   blockDisciplineCode = null,
+  bandaDelPeldano = null,
+  bandaEsAbsoluta = false,
 }: BlockWarmupCooldownPickerProps) {
   // Unidad en la que se pinta el tamaño de cada opción.
   //
@@ -539,18 +427,29 @@ export function BlockWarmupCooldownPicker({
   const [warmupId, setWarmupId] = React.useState<string | null>(initialWarmupId);
   const [cooldownId, setCooldownId] = React.useState<string | null>(initialCooldownId);
   const [saving, setSaving] = React.useState<"warmup" | "cooldown" | null>(null);
-  /** Qué acto tiene la caja de escritura abierta. Nunca los dos a la vez. */
-  const [escribiendo, setEscribiendo] = React.useState<"warmup" | "cooldown" | null>(
+  /** Qué acto tiene el panel de composición abierto. Nunca los dos a la vez. */
+  const [componiendo, setComponiendo] = React.useState<"warmup" | "cooldown" | null>(
     null,
   );
 
-  /** Lo que hay puesto, como texto de partida para la caja de escritura. */
-  function textoDeLasSeries(segments?: WarmupSeriesPreview[]): string {
+  /**
+   * Lo que hay puesto, como punto de partida del panel de composición: sus
+   * partes con su papel y su medida, no un textarea con todo pegado.
+   *
+   * SE PARTE DE LO SERVIDO, no del crudo del catálogo — las partes que este
+   * peldaño descarta no se arrastran a una composición nueva, porque volverían
+   * a caerse. Y si la pieza no tuviera ninguna parte servida, se abre con una
+   * en blanco en vez de con cero.
+   */
+  function partesDeLasSeries(segments?: WarmupSeriesPreview[]): ParteEditable[] {
     return (segments ?? [])
       .filter((s) => !s.descartada)
-      .map((s) => s.text ?? "")
-      .filter((t) => t.trim().length > 0)
-      .join("\n");
+      .map<ParteEditable>((s) => ({
+        key: nuevaClaveDeParte(),
+        texto: s.text ?? "",
+        cuanto: medidaATeclear(s.amount, warmupMeasure),
+        papel: isSwimRole(s.swimRole) ? s.swimRole : null,
+      }));
   }
 
   /**
@@ -665,11 +564,28 @@ export function BlockWarmupCooldownPicker({
                     {o.total_amount != null ? (
                       <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {formatScaledAmount(o.total_amount, warmupMeasure)}
-                        {o.n_series ? ` · ${o.n_series} ser.` : ""}
+                        {o.n_series
+                          ? ` · ${o.n_series} ${o.n_series === 1 ? "parte" : "partes"}`
+                          : ""}
                       </span>
                     ) : o.total_duration_estimate_s != null ? (
                       <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
+                      </span>
+                    ) : o.n_series != null ? (
+                      /* SIN MEDIDA, DICHO EN LA LISTA Y NO DESPUÉS DE ELEGIRLA.
+                         Es exactamente el defecto que él vio: eligió una
+                         activación de carrera y la app solo entonces le dijo
+                         que no tenía ninguna medida guardada. Son 13 de las 99
+                         piezas del catálogo, y la lista las ofrecía sin
+                         distinguirlas de las demás — un botón que ya se sabe
+                         que no puede funcionar.
+                         `n_series != null` es el guardia: solo se afirma cuando
+                         SÍ se contaron sus partes. Sin ese dato no se sabe si
+                         falta la medida o falta el recuento, y afirmarlo sería
+                         inventar. */
+                      <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-500">
+                        sin medida
                       </span>
                     ) : null}
                     {o.avisos && o.avisos.length > 0 ? (
@@ -690,34 +606,41 @@ export function BlockWarmupCooldownPicker({
               /* EL LÁPIZ Y EL ASPA SE FUERON. Quitar ya era la primera opción de
                  la lista («Sin calentamiento»), así que el aspa repetía un
                  control que ya existía; y editar la pieza compartida vive ahora
-                 dentro de la caja de escritura, que es donde se dice a quién más
-                 afecta. En su sitio, lo que faltaba: escribirlo. */
+                 dentro del panel de composición, que es donde se dice a quién
+                 más afecta. En su sitio, lo que faltaba: COMPONERLO en varias
+                 partes — con una parte es la caja de escribir de antes. */
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="shrink-0 gap-1.5"
-                aria-expanded={escribiendo === "warmup"}
+                aria-expanded={componiendo === "warmup"}
                 onClick={() =>
-                  setEscribiendo((v) => (v === "warmup" ? null : "warmup"))
+                  setComponiendo((v) => (v === "warmup" ? null : "warmup"))
                 }
               >
-                <PenLine className="size-3.5" aria-hidden="true" />
-                Escribir
+                <Layers className="size-3.5" aria-hidden="true" />
+                Componer
               </Button>
             )}
           </div>
         )}
 
-        {escribiendo === "warmup" ? (
-          <EscribirPieza
+        {componiendo === "warmup" ? (
+          <ComponerCalentamiento
             blockId={blockId}
             esCalentamiento
             disciplineCode={blockDisciplineCode}
             measure={warmupMeasure}
-            textoInicial={textoDeLasSeries(warmupSegments)}
+            partesIniciales={partesDeLasSeries(warmupSegments)}
             piezaActualId={warmupId}
-            onCerrar={() => setEscribiendo(null)}
+            banda={bandaDelPeldano}
+            bandaEsAbsoluta={bandaEsAbsoluta}
+            /* Solo hay nota cuando el ajuste tuvo efecto REAL: entonces las
+               partes de partida llevan números que calculó la app, no que
+               escribió él, y guardarlas los congela. */
+            tamanoEnElCatalogo={scaledWarmupPreview?.original ?? null}
+            onCerrar={() => setComponiendo(null)}
           />
         ) : null}
         {/* Escalado al tamaño de ESTE bloque (§2.2, warmup-cooldown-resolver.ts):
@@ -744,13 +667,37 @@ export function BlockWarmupCooldownPicker({
             series SERVIDAS (ya escaladas si el escalado tuvo efecto), en
             orden, con la de activación marcada. */}
         <WarmupSeriesList segments={warmupSegments} measure={warmupMeasure} />
-        {sinNingunaMedida(warmupSegments) ? (
-          <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
-            Este calentamiento no tiene ninguna medida guardada: para las cuentas
-            de este entreno vale cero y no se puede ajustar a este nivel. Ponle el
-            tamaño con «Escribir».
-          </p>
-        ) : null}
+        {/* EL AVISO DE LA MEDIDA, CON SU CASO PARCIAL (2026-08-26).
+            El de «ninguna medida» se conserva literal: dice la verdad y dice la
+            consecuencia. Lo que se le añade es el caso que encadenar abre —
+            unas partes medidas y otras no—, donde el total que se enseña arriba
+            NO es el total y el ajuste a este nivel se rinde igual. */}
+        {(() => {
+          const m = medidaDeLoServido(warmupSegments);
+          if (m.estado === "ninguna") {
+            return (
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
+                Este calentamiento no tiene ninguna medida guardada: para las
+                cuentas de este entreno vale cero y no se puede ajustar a este
+                nivel. Ponle el tamaño con «Componer».
+              </p>
+            );
+          }
+          if (m.estado === "parcial") {
+            const cuales = m.sinMedir.join(", ");
+            return (
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
+                {m.sinMedir.length === 1
+                  ? `La parte ${cuales} no tiene medida guardada`
+                  : `Las partes ${cuales} no tienen medida guardada`}
+                : lo que suma este calentamiento no es lo que se ve, y con una
+                parte sin medir el ajuste a este nivel no se hace. Ponle el
+                tamaño con «Componer».
+              </p>
+            );
+          }
+          return null;
+        })()}
       </div>
 
       {/* Cooldown */}
@@ -826,13 +773,13 @@ export function BlockWarmupCooldownPicker({
                 variant="outline"
                 size="sm"
                 className="shrink-0 gap-1.5"
-                aria-expanded={escribiendo === "cooldown"}
+                aria-expanded={componiendo === "cooldown"}
                 onClick={() =>
-                  setEscribiendo((v) => (v === "cooldown" ? null : "cooldown"))
+                  setComponiendo((v) => (v === "cooldown" ? null : "cooldown"))
                 }
               >
-                <PenLine className="size-3.5" aria-hidden="true" />
-                Escribir
+                <Layers className="size-3.5" aria-hidden="true" />
+                Componer
               </Button>
             )}
           </div>
@@ -841,22 +788,44 @@ export function BlockWarmupCooldownPicker({
         {/* SU CONTENIDO, TAMBIÉN AQUÍ. La vuelta a la calma solo enseñaba el
             nombre: para saber qué había puesto había que abrir la pieza. */}
         <WarmupSeriesList segments={cooldownSegments} measure={warmupMeasure} />
-        {sinNingunaMedida(cooldownSegments) ? (
-          <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
-            Esta vuelta a la calma no tiene ninguna medida guardada: para las
-            cuentas de este entreno vale cero.
-          </p>
-        ) : null}
+        {(() => {
+          const m = medidaDeLoServido(cooldownSegments);
+          if (m.estado === "ninguna") {
+            return (
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
+                Esta vuelta a la calma no tiene ninguna medida guardada: para las
+                cuentas de este entreno vale cero.
+              </p>
+            );
+          }
+          if (m.estado === "parcial") {
+            const cuales = m.sinMedir.join(", ");
+            return (
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-500">
+                {m.sinMedir.length === 1
+                  ? `La parte ${cuales} no tiene medida guardada`
+                  : `Las partes ${cuales} no tienen medida guardada`}
+                : lo que suma esta vuelta a la calma no es lo que se ve.
+              </p>
+            );
+          }
+          return null;
+        })()}
 
-        {escribiendo === "cooldown" ? (
-          <EscribirPieza
+        {componiendo === "cooldown" ? (
+          <ComponerCalentamiento
             blockId={blockId}
             esCalentamiento={false}
             disciplineCode={blockDisciplineCode}
             measure={warmupMeasure}
-            textoInicial={textoDeLasSeries(cooldownSegments)}
+            partesIniciales={partesDeLasSeries(cooldownSegments)}
             piezaActualId={cooldownId}
-            onCerrar={() => setEscribiendo(null)}
+            /* La vuelta a la calma NO se escala (ver la nota de la ficha: no
+               hay un ratio propio calibrado), así que tampoco tiene banda que
+               enseñar. Pintarle la del calentamiento sería ponerle en boca un
+               número que él no ha fijado. */
+            banda={null}
+            onCerrar={() => setComponiendo(null)}
           />
         ) : null}
       </div>

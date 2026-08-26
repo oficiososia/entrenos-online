@@ -436,6 +436,14 @@ export interface ScaledWarmupSegments {
   segments: Array<{ index: number; text: string; amount: number }>;
   /** Índices de la entrada que NO se sirven. */
   descartados: number[];
+  /**
+   * Los mismos, CON SU MOTIVO. Los tres motivos existían desde el principio
+   * (`MotivoDescarte`) y esta fachada los tiraba, así que la única forma de
+   * saber POR QUÉ se caía una parte era leer el código: la pantalla la pintaba
+   * tachada con un «No se sirve» que no explicaba nada. Se añade sin tocar
+   * `descartados`, que sigue siendo el atajo para filtrar.
+   */
+  descartadasConMotivo: Array<{ index: number; motivo: MotivoDescarte }>;
   totalOriginal: number;
   totalAmount: number;
   /** true si se movió algo (se quitó una serie o se bajó la dosis). */
@@ -477,6 +485,10 @@ export function resolveScaledWarmupSegments(params: {
       amount: s.amount,
     })),
     descartados: r.descartadas.map((d) => d.index),
+    descartadasConMotivo: r.descartadas.map((d) => ({
+      index: d.index,
+      motivo: d.motivo,
+    })),
     totalOriginal: r.totalOriginal,
     totalAmount: r.totalServido,
     wasScaled: r.ajustado,

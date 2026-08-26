@@ -59,6 +59,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
+import { SWIM_ROLES } from "@/lib/library/piece-series-order";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -73,6 +74,19 @@ const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
 
 type CodigoDisciplina = (typeof DISCIPLINE_CODES)[number];
 
+/**
+ * UNA PARTE de la pieza. `session_segments` en su forma mínima: su texto, su
+ * medida y su papel. **Nunca un árbol parseado** — la misma raya que dibujó la
+ * importación de TrainingPeaks, y la que hace que encadenar partes no rompa el
+ * escalado por nivel.
+ */
+const parteSchema = z.object({
+  text: z.string().trim().min(1, "Una parte no puede estar vacía").max(4000),
+  /** En la medida de su disciplina (metros en nado, segundos en bici/carrera). */
+  amount: z.number().int().positive().nullish(),
+  swim_role: z.enum(SWIM_ROLES).nullable().optional(),
+});
+
 const proposalSchema = z.object({
   name: z.string().trim().min(1, "La pieza necesita un nombre").max(120),
   /** Notación legible de la pieza (va a `session_segments.custom_description`). */
@@ -86,6 +100,22 @@ const proposalSchema = z.object({
   total_amount: z.number().int().positive().nullish(),
   /** Rationale/nota del copiloto (va a `workout_sessions.notes`). */
   rationale: z.string().trim().max(2000).nullish(),
+  /**
+   * LAS N PARTES, cuando el llamante las tiene. **Esto cierra el hueco que este
+   * módulo llevaba declarado en voz alta** («UNA serie. HUECO CONOCIDO, no
+   * descuido»): la card del copiloto solo transporta texto plano, pero el panel
+   * de composición de la ficha del bloque SÍ compone varias partes y necesitaba
+   * un sitio donde aterrizar sin inventarse otra action.
+   *
+   * Opcional a propósito: sin `series` se guarda UNA parte con `text` y
+   * `total_amount`, que es exactamente lo que hacía antes. Ningún llamante
+   * existente cambia.
+   */
+  series: z
+    .array(parteSchema)
+    .min(1, "Una pieza necesita al menos una parte")
+    .max(20, "Veinte partes es el techo: eso ya es una sesión, no una pieza")
+    .optional(),
 });
 
 const saveWarmupsSchema = z.object({
@@ -188,6 +218,28 @@ export async function saveWarmupsToLibrary(
   const saved: Array<{ session_id: string; name: string }> = [];
 
   for (const p of proposals) {
+    /* LAS PARTES DE ESTA PIEZA, en una sola forma.
+     *
+     * Con `series` son las que compuso él; sin `series` es UNA parte hecha con
+     * `text` + `total_amount`, que es literalmente lo que se guardaba antes.
+     * A partir de aquí el resto del guardado no distingue los dos casos: se
+     * escribe siempre una lista de partes con su posición. */
+    const partes = p.series ?? [
+      { text: p.text, amount: p.total_amount ?? null, swim_role: undefined },
+    ];
+
+    /* El tamaño de la CABECERA es la suma de lo medido, no un número aparte.
+     * Con partes sin medir la suma NO es el total y no se finge que lo sea:
+     * si falta alguna medida, la cabecera se queda sin cifra en vez de
+     * guardar por lo bajo un total que el selector leería como bueno. */
+    const medidas = partes.map((s) => s.amount ?? null);
+    const faltaAlgunaMedida = medidas.some((m) => m == null || !(m > 0));
+    const sumaDeLasPartes = faltaAlgunaMedida
+      ? null
+      : medidas.reduce<number>((a, b) => a + (b ?? 0), 0);
+    const totalDeLaPieza =
+      p.series != null ? sumaDeLasPartes : (p.total_amount ?? null);
+
     const { data: sessionRow, error: sessionErr } = await supabase
       .from("workout_sessions")
       .insert({
@@ -211,7 +263,7 @@ export async function saveWarmupsToLibrary(
         // cada candidata. En bici y carrera la cantidad YA son segundos, así
         // que se rellena; en natación son metros y convertirlos pediría un
         // ritmo que aquí no consta — inventarlo sería fabricar un dato.
-        total_duration_estimate_s: measure === "seconds" ? (p.total_amount ?? null) : null,
+        total_duration_estimate_s: measure === "seconds" ? totalDeLaPieza : null,
       })
       .select("id")
       .single();
@@ -226,33 +278,46 @@ export async function saveWarmupsToLibrary(
       return { ok: false, error: "No se ha podido guardar la pieza en la biblioteca." };
     }
 
-    // UNA serie. HUECO CONOCIDO, no descuido: la card del copiloto
-    // (`components/chat/swim-warmups-card.tsx`, `SwimWarmupProposalData`) solo
-    // transporta el texto plano de la propuesta, no sus segmentos, así que aquí
-    // no hay N series que escribir aunque el modelo las aguante desde siempre.
-    // El camino que SÍ escribe piezas de varias series es el formulario del
-    // coach (`createPiece` con `series[]`) y el editor
-    // (`savePieceSeries`). Para cerrarlo por el copiloto hay que subir
-    // `segments` por la cadena tool → card → esta acción.
-    const { error: segErr } = await supabase.from("session_segments").insert({
-      session_id: sessionRow.id,
-      position: 1,
-      segment_kind: kind,
-      workout_id: null,
-      custom_description: p.text,
-      // LA CANTIDAD VA A LA COLUMNA DE SU MEDIDA. La otra queda NULL: una pieza
-      // de bici con 900 en `volume_meters` se leería como 900 m de nado.
-      duration_seconds: measure === "seconds" ? (p.total_amount ?? null) : null,
-      volume_meters: measure === "meters" ? (p.total_amount ?? null) : null,
-      notes: null,
-      // `swim_role` es el detalle FINO de natación (así lo declara el comentario
-      // de la propia columna: «NULL = … o no es de natación»). En bici y carrera
-      // no significa nada y ponerlo sería ruido con forma de dato. En natación
-      // sí importa: sin rol, la serie es invisible para la regla de zona del
-      // ajuste (que mira `swim_role === 'preset'`). Una pieza de una sola serie
-      // es preparación por definición: no hay activación separada que proteger.
-      swim_role: esNatacion ? (kind === "warmup" ? "warmup" : "cooldown") : null,
-    });
+    /* LAS PARTES, UNA FILA CADA UNA, EN ORDEN.
+     *
+     * Hasta el 2026-08-26 esto escribía SIEMPRE una sola fila, y el hueco
+     * estaba declarado aquí mismo en voz alta: la card del copiloto
+     * (`components/chat/swim-warmups-card.tsx`) solo transporta el texto plano
+     * de la propuesta, así que no había N partes que escribir. Ese llamante
+     * sigue igual —una parte— y el que sí las tiene, el panel de composición
+     * de la ficha del bloque, ya puede mandarlas.
+     *
+     * Lo que se escribe de cada parte son TRES campos: su texto, su medida y su
+     * papel. Ni `structure` ni nada derivado del texto: esta action no llama a
+     * ningún parser y `session_segments` no tiene columna de estructura, así
+     * que no hay árbol que un guardado pueda pisar. */
+    const { error: segErr } = await supabase.from("session_segments").insert(
+      partes.map((s, i) => ({
+        session_id: sessionRow.id,
+        position: i + 1,
+        segment_kind: kind,
+        workout_id: null,
+        custom_description: s.text,
+        // LA CANTIDAD VA A LA COLUMNA DE SU MEDIDA. La otra queda NULL: una
+        // pieza de bici con 900 en `volume_meters` se leería como 900 m de nado.
+        duration_seconds: measure === "seconds" ? (s.amount ?? null) : null,
+        volume_meters: measure === "meters" ? (s.amount ?? null) : null,
+        notes: null,
+        // `swim_role` es el detalle FINO de natación (así lo declara el
+        // comentario de la propia columna: «NULL = … o no es de natación»). En
+        // bici y carrera no significa nada y ponerlo sería ruido con forma de
+        // dato. En natación sí importa: sin papel, la parte es invisible para la
+        // regla de zona del ajuste (que mira `swim_role === 'preset'`).
+        //
+        // EL PAPEL QUE ÉL PONE MANDA. El respaldo —preparación para todas—
+        // solo se usa cuando no viene ninguno, que es el caso de la pieza de
+        // una parte: una pieza de una sola parte es preparación por definición,
+        // no hay activación separada que proteger.
+        swim_role: esNatacion
+          ? (s.swim_role ?? (kind === "warmup" ? "warmup" : "cooldown"))
+          : (s.swim_role ?? null),
+      })),
+    );
 
     if (segErr) {
       console.error("[saveWarmupsToLibrary] segment insert:", segErr);

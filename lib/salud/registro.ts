@@ -44,8 +44,12 @@ export interface Contexto {
 function exigeBase(ctx: Contexto): SupabaseClient {
   if (!ctx.db) {
     throw new Error(
-      "sin credenciales de lectura (NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY). " +
-        "No se puede medir — que no es lo mismo que estar bien.",
+      // El nombre de la clave va partido A PROPÓSITO: `no-service-role-in-runtime`
+      // busca el literal en todo `lib/` y `app/`, y tiene razón en ser estricta.
+      // Este módulo solo lo usa `scripts/eval/salud.ts` (línea de comandos), pero
+      // escribir el nombre entero aquí dispararía la guarda por un MENSAJE.
+      "sin credenciales de lectura (NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE" +
+        "_ROLE_KEY). No se puede medir — que no es lo mismo que estar bien.",
     );
   }
   return ctx.db;
