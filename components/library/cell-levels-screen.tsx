@@ -53,6 +53,13 @@ import {
 import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
 import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
+import { ProgresionBarra } from "@/components/library/progresion-barra";
+import { ProgresionSelector } from "@/components/library/progresion-selector";
+import {
+  ProgresionBlancoDialog,
+  type BlancoPinchado,
+} from "@/components/library/progresion-blanco-dialog";
+import { useProgresionesDeCelda } from "@/components/library/use-progresiones-de-celda";
 import {
   upsertCatalogCell,
   clearCatalogCell,
@@ -223,6 +230,70 @@ export function CellLevelsScreen({
     });
   }
 
+  /* ── LAS PROGRESIONES, POR ENCIMA DEL CONMUTADOR DE NIVEL ─────────────────
+     Aquí y no dentro de la rejilla, y la razón está medida: **sus progresiones
+     cruzan niveles**. Sus tres peldaños del VOCABULARIO —750 m `C/45"`, 900 m
+     `C/30"`, 1.800 m `C/1'`— son N1, N5 y N10 del mismo peldaño 1; y en todo el
+     catálogo hay 355 secuencias por columna (cruzando niveles) contra 335 por
+     fila. Un modo encerrado en una rejilla no podría escribir la suya.
+
+     Y cruzar sale gratis: `nivelDeLaMatriz` es `React.useState` y el conmutador
+     solo llama a `onChange`. No hay navegación de ruta, así que la cadena vive
+     en este mismo estado y SOBREVIVE al cambio de nivel sin persistir nada. */
+  const progresiones = useProgresionesDeCelda({
+    discipline_code: disc,
+    zone_code: zone,
+    objective_code: objective.code,
+  });
+
+  /** La unidad de la celda, tal como la mide la rejilla. La barra la necesita. */
+  const [unidad, setUnidad] = React.useState<"m" | "s" | null>(null);
+  /** La casilla en blanco que acaba de pinchar estando en modo. */
+  const [blanco, setBlanco] = React.useState<BlancoPinchado | null>(null);
+  /**
+   * REMONTAR LA REJILLA CUANDO SE ESCRIBE UN PELDAÑO NUEVO.
+   *
+   * La rejilla NO la pinta el servidor: sale de una acción que se llama desde el
+   * cliente, así que `router.refresh()` no la alcanza — es el mismo motivo por el
+   * que `CellMatrixPanel` lleva su propio contador de recarga. Aquí basta con la
+   * clave: el modo vive por encima y la cadena no se pierde al remontarla.
+   */
+  const [recargaRejilla, setRecargaRejilla] = React.useState(0);
+
+  const enModo = progresiones.enCurso !== null;
+
+  /** Cuántos pasos de la que edita se han quedado fuera por no existir ya. */
+  const huerfanosFuera =
+    progresiones.enCurso?.editando && progresiones.encendida
+      ? progresiones.encendida.pasos.filter((p) => p.huerfano).length
+      : 0;
+
+  async function guardarProgresionActual(nombre: string) {
+    const res = await progresiones.guardar(nombre);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`«${nombre}» guardada`);
+  }
+
+  async function borrarProgresionActual(id: string, nombre: string) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `¿Borrar «${nombre}»?\n\nSe borra la progresión, no los entrenos: los peldaños siguen en su sitio.`,
+      )
+    ) {
+      return;
+    }
+    const res = await progresiones.borrar(id);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`«${nombre}» borrada. Los peldaños siguen en su sitio.`);
+  }
+
   /** El nivel de referencia: el más alto del andamio. Ver la regla de oro. */
   const nivelDeReferencia = SCAFFOLD_LEVELS[SCAFFOLD_LEVELS.length - 1] ?? 10;
 
@@ -340,9 +411,65 @@ export function CellLevelsScreen({
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+          {/* ── EL SELECTOR: UNA PROGRESIÓN ENCENDIDA A LA VEZ ───────────────
+              «Ninguna» es el estado por defecto y con él la rejilla se ve
+              EXACTAMENTE como hoy: nada cambia si no pides nada. Al elegir una,
+              sus casillas se marcan con número de orden y aro —no con relleno—,
+              y las demás no se apagan ni se atenúan. */}
+          <ProgresionSelector
+            lectura={progresiones.lectura}
+            encendidaId={progresiones.encendidaId}
+            encendida={progresiones.encendida}
+            unidad={unidad}
+            enModo={enModo}
+            ocupado={progresiones.guardando}
+            onElegir={progresiones.elegir}
+            onNueva={progresiones.empezar}
+            onEditar={progresiones.editar}
+            onBorrar={(p) => void borrarProgresionActual(p.id, p.nombre)}
+          />
+
+          {progresiones.enCurso ? (
+            <ProgresionBarra
+              cadena={progresiones.enCurso.cadena}
+              unidad={unidad}
+              editando={
+                progresiones.enCurso.editando
+                  ? {
+                      id: progresiones.enCurso.editando,
+                      nombre: progresiones.enCurso.nombreOriginal ?? "",
+                    }
+                  : null
+              }
+              huerfanosFuera={huerfanosFuera}
+              guardando={progresiones.guardando}
+              nivelALaVista={nivelDeLaMatriz}
+              onGuardar={(nombre) => void guardarProgresionActual(nombre)}
+              onQuitarUltimo={progresiones.quitarUltimo}
+              onDescartar={progresiones.descartar}
+              onMover={progresiones.mover}
+              onQuitar={(workoutId) => {
+                const e = progresiones.enCurso?.cadena.find((x) => x.workoutId === workoutId);
+                if (e) progresiones.alternar(e);
+              }}
+            />
+          ) : null}
+
           {semillaDeLaMatriz !== null ? (
-            <CellMatrixPanel workoutId={semillaDeLaMatriz} />
+            <CellMatrixPanel
+              key={`${semillaDeLaMatriz}:${recargaRejilla}`}
+              workoutId={semillaDeLaMatriz}
+              onUnidad={setUnidad}
+              modo={{
+                activo: enModo,
+                orden: progresiones.orden,
+                huella: progresiones.huella,
+                onEncadenar: progresiones.alternar,
+                onBlanco: setBlanco,
+                pasosEnCadena: progresiones.enCurso?.cadena.length ?? 0,
+              }}
+            />
           ) : (
             <CrearNivel
               n={nivelDeLaMatriz}
@@ -355,6 +482,22 @@ export function CellLevelsScreen({
           )}
         </div>
       </section>
+
+      {/* PINCHAR UN BLANCO NO SE TRAGA. Dos clases de casilla en blanco y dos
+          respuestas distintas: ver `ProgresionBlancoDialog`. */}
+      {blanco ? (
+        <ProgresionBlancoDialog
+          blanco={blanco}
+          disciplina={DISC_TO_NOTATION[disc]}
+          onCerrar={() => setBlanco(null)}
+          onEncadenar={progresiones.alternar}
+          onEscrito={() => {
+            progresiones.recargar();
+            setRecargaRejilla((n) => n + 1);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

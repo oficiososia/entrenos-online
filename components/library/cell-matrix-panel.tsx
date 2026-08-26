@@ -71,6 +71,8 @@ import type {
   MatrizCeldaOk,
   PeldanoEnLaMatriz,
 } from "@/lib/library/matriz-celda";
+import type { BlancoPinchado } from "@/components/library/progresion-blanco-dialog";
+import type { EslabonEnConstruccion } from "@/lib/library/progresiones-de-celda";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
   esCompuesta,
@@ -130,7 +132,49 @@ type EstadoPanel =
   | { fase: "error"; para: number; mensaje: string }
   | { fase: "listo"; para: number; vista: MatrizDeCeldaVista };
 
-export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
+/**
+ * LO QUE LA REJILLA NECESITA SABER DE LAS PROGRESIONES.
+ *
+ * Todo entra por aquí y nada se guarda dentro del panel: el modo vive POR
+ * ENCIMA del conmutador de nivel (`cell-levels-screen.tsx`) porque sus
+ * progresiones cruzan niveles, y el panel se remonta entero al cambiar de
+ * nivel. Ver `use-progresiones-de-celda.ts`.
+ */
+export interface ModoProgresionEnRejilla {
+  /** Está encadenando: el clic en una casilla la mete en la cadena, no abre el editor. */
+  activo: boolean;
+  /** `workouts.id` → nº de orden de la progresión que está EN PANTALLA. */
+  orden: ReadonlyMap<number, number>;
+  /**
+   * LA HUELLA PERMANENTE: `workouts.id` → en cuántas progresiones guardadas
+   * está. Se pinta siempre, haya modo o no, y va en la ESQUINA — un cuarto
+   * canal que no pelea con los tres estados que ya tiene la casilla.
+   */
+  huella: ReadonlyMap<number, number>;
+  /** Ha pinchado un peldaño suyo estando en modo. */
+  onEncadenar: (e: EslabonEnConstruccion) => void;
+  /** Ha pinchado una casilla en blanco (hueco o propuesta) estando en modo. */
+  onBlanco: (b: BlancoPinchado) => void;
+  /** Cuántos peldaños lleva la cadena: para poder decir «entra como paso N». */
+  pasosEnCadena: number;
+}
+
+export function CellMatrixPanel({
+  workoutId,
+  modo,
+  onUnidad,
+}: {
+  workoutId: number;
+  /** Sin esto la rejilla se comporta exactamente como siempre. */
+  modo?: ModoProgresionEnRejilla;
+  /**
+   * La unidad medida de la celda, hacia arriba. La barra de la progresión la
+   * necesita para escribir `+150 m` o `+15'`, y tiene que salir de la MISMA
+   * medida que pinta la rejilla — dos formateadores para la misma unidad en la
+   * misma pantalla es la divergencia silenciosa que este módulo ya pagó.
+   */
+  onUnidad?: (unidad: "m" | "s") => void;
+}) {
   const router = useRouter();
   const [estado, setEstado] = React.useState<EstadoPanel>({ fase: "cargando", para: workoutId });
   /**
@@ -178,6 +222,18 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
       vivo = false;
     };
   }, [workoutId, recarga]);
+
+  /* ── LA UNIDAD, HACIA ARRIBA ────────────────────────────────────────────
+     En un efecto y no en el render: avisar al padre durante el render es
+     escribir en su estado mientras se está pintando, y React lo castiga con un
+     bucle. Se manda solo cuando la medida cambia de verdad. */
+  const unidadMedida =
+    estado.fase === "listo" && estado.vista.matriz.medible
+      ? estado.vista.matriz.semilla.unidad
+      : null;
+  React.useEffect(() => {
+    if (unidadMedida && onUnidad) onUnidad(unidadMedida);
+  }, [unidadMedida, onUnidad]);
 
   if (estado.fase === "cargando" || estado.para !== workoutId) {
     return (
@@ -234,6 +290,9 @@ export function CellMatrixPanel({ workoutId }: { workoutId: number }) {
         disciplina={coordenada.disciplina}
         metrica={metrica}
         peldanos={peldanos}
+        nivel={coordenada.nivel}
+        semilla={workoutId}
+        modo={modo}
         onEditar={setEditando}
         onCrecer={setCreciendo}
       />
@@ -527,6 +586,9 @@ function Rejilla({
   disciplina,
   metrica,
   peldanos,
+  nivel,
+  semilla,
+  modo,
   onEditar,
   onCrecer,
 }: {
@@ -538,6 +600,12 @@ function Rejilla({
   metrica?: MetricaDeZona;
   /** Peldaños que tiene hoy la celda: es lo que decide si cabe alguno más. */
   peldanos: number;
+  /** El nivel que se está mirando. Cada eslabón encadenado lleva el suyo. */
+  nivel: number;
+  /** El entreno del que parte esta rejilla: la puerta para escribir un hueco. */
+  semilla: number;
+  /** El modo de progresión, si está montado. */
+  modo?: ModoProgresionEnRejilla;
   /** Ha pinchado una casilla para escribirla. */
   onEditar: (casilla: CasillaParaEditar) => void;
   /** Ha pedido crecer: otra columna, o progresar una fila. */
@@ -576,6 +644,41 @@ function Rejilla({
   );
   const hayColumnaIzquierda = abajo?.cabe === true;
   const hayColumnaDerecha = arriba?.cabe === true || porFila.some((n) => n > 0);
+
+  /**
+   * PINCHAR UNA CASILLA EN BLANCO DENTRO DEL MODO. La respuesta depende de POR
+   * QUÉ está en blanco, y la gemela de una `repetida` se busca EN SU MISMA
+   * COLUMNA —que es donde `colapsarCasillasRepetidas` la puso— y solo cuenta si
+   * de verdad hay un peldaño suyo guardado allí: la fila que «se queda» puede
+   * ser también una simple propuesta.
+   */
+  function blancoDe(fila: number, col: number, propuesta: string): BlancoPinchado {
+    const hueco = huecos.get(`${fila}:${col}`) ?? null;
+    const mismaQue = hueco?.motivo.clase === "repetida" ? (hueco.motivo.mismaQue ?? null) : null;
+    const enLaGemela = mismaQue ? (suyas.get(`${mismaQue.fila}:${col}`) ?? []) : [];
+    const primeroDeLaGemela = enLaGemela[0] ?? null;
+    return {
+      clase: mismaQue ? "repetida" : hueco ? "geometria" : "propuesta",
+      fila,
+      col,
+      motivo: hueco?.texto ?? null,
+      mismaQue,
+      gemela: primeroDeLaGemela
+        ? {
+            workoutId: primeroDeLaGemela.id,
+            nivel,
+            texto: primeroDeLaGemela.texto,
+            volumen: primeroDeLaGemela.volumen,
+          }
+        : null,
+      propuesta,
+      plazasLibres: libres,
+      peldanosActuales: peldanos,
+      nivel,
+      workoutIdSemilla: semilla,
+      posicionEnLaCadena: (modo?.pasosEnCadena ?? 0) + 1,
+    };
+  }
 
   return (
     <div className="overflow-x-auto">
@@ -675,7 +778,10 @@ function Rejilla({
                     fueraDeVocabulario={fueraDeVocabulario.has(`${i + 1}:${j + 1}`)}
                     empatesPorPieza={empatesPorPieza}
                     hueco={huecos.get(`${i + 1}:${j + 1}`) ?? null}
+                    nivel={nivel}
+                    modo={modo}
                     onEditar={(notacion) => onEditar({ fila: i + 1, col: j + 1, notacion })}
+                    onBlanco={(propuesta) => modo?.onBlanco(blancoDe(i + 1, j + 1, propuesta))}
                   />
                 </td>
               ))}
@@ -859,7 +965,10 @@ function Casilla({
   fueraDeVocabulario,
   empatesPorPieza,
   hueco,
+  nivel,
+  modo,
   onEditar,
+  onBlanco,
 }: {
   cell: MatrixCell | null;
   zona: string;
@@ -885,9 +994,17 @@ function Casilla({
   empatesPorPieza: ReadonlyMap<number, EmpateDeSalida>;
   /** Por qué está en blanco, cuando lo está. `null` en las casillas con forma. */
   hueco: HuecoUbicado | null;
+  /** El nivel de esta rejilla: viaja con el eslabón cuando se encadena. */
+  nivel: number;
+  /** El modo de progresión, si está montado. */
+  modo?: ModoProgresionEnRejilla;
   /** Abre esta casilla para escribirla, con la notación que ya tiene. */
   onEditar: (notacion: string) => void;
+  /** Estando en modo, se ha pinchado una casilla sin peldaño suyo. */
+  onBlanco: (propuesta: string) => void;
 }) {
+  const enModo = modo?.activo === true;
+
   if (cell === null) {
     /* ── UN HUECO ES UN HUECO, NO UN ERROR (su encargo, 2026-08-18) ─────────
        Aquí ponía «no cabe» en cursiva: la voz del sistema declarándose incapaz.
@@ -911,22 +1028,31 @@ function Casilla({
        anclado en las continuidades de sus peldaños y las de una columna no
        sirven para otra. Así que el motivo se dice en el tono de la tabla, como
        información, y el ámbar se queda sin usar aquí. */
+    /* ── EN MODO, EL CLIC NO SE TRAGA ────────────────────────────────────
+       Un hueco no tiene `workouts.id`, así que no se puede encadenar. Pero
+       ignorarlo sería un botón que no funciona: el clic abre la respuesta que
+       toque —la de geometría o la de «esto ya está en la fila N»— en
+       `ProgresionBlancoDialog`. */
     return (
       <button
         type="button"
-        onClick={() => onEditar("")}
+        onClick={() => (enModo ? onBlanco("") : onEditar(""))}
         className={cn(
           CASILLA_PINCHABLE,
           "flex h-full min-h-14 flex-col justify-center gap-0.5 rounded-md border border-dashed px-2 py-1.5",
         )}
         title={
-          hueco
-            ? `${hueco.texto}. Pincha para escribir aquí lo tuyo.`
-            : "Pincha para escribir aquí lo tuyo."
+          enModo
+            ? hueco
+              ? `${hueco.texto}. Aquí no hay peldaño que encadenar: pincha y te digo qué se puede hacer.`
+              : "Aquí no hay peldaño que encadenar: pincha y te digo qué se puede hacer."
+            : hueco
+              ? `${hueco.texto}. Pincha para escribir aquí lo tuyo.`
+              : "Pincha para escribir aquí lo tuyo."
         }
       >
         <span className="text-xs leading-snug text-foreground/70 underline-offset-2 group-hover:underline">
-          + escribe el tuyo
+          {enModo ? "sin peldaño" : "+ escribe el tuyo"}
         </span>
         {hueco ? (
           <span className="block text-xs leading-snug text-muted-foreground">{hueco.texto}</span>
@@ -991,6 +1117,20 @@ function Casilla({
           .map((p) => empatesPorPieza.get(p))
           .filter((e): e is EmpateDeSalida => e !== undefined);
 
+  /* ── LA PROGRESIÓN SE SUMA A LA REJILLA, NO LA TAPA ──────────────────────
+     El nº de orden es el DATO y el aro solo lo agrupa: nada de relleno de
+     color, que es lo que él cortó el 2026-08-17 («que no haya dueños y tal»).
+     Y las casillas que NO son de la progresión encendida no se apagan ni se
+     atenúan: siguen legibles.
+
+     La HUELLA va por otro canal —un punto en la esquina— y se pinta SIEMPRE,
+     haya progresión encendida o no. Es lo que él pidió de verdad: saber, al
+     entrar, qué celdas ha encadenado alguna vez. */
+  const pasoDeLaProgresion = tuyos
+    .map((t) => modo?.orden.get(t.id))
+    .find((n): n is number => n !== undefined);
+  const enProgresiones = Math.max(0, ...tuyos.map((t) => modo?.huella.get(t.id) ?? 0));
+
   return (
     <div
       className={cn(
@@ -1001,7 +1141,7 @@ function Casilla({
         // que es justo la distinción que él ha borrado.
         // `group/casilla`: los botones de copiar viven ocultos y aparecen al
         // posarse aquí. Sin el grupo no tendrían de qué colgarse.
-        "group/casilla flex h-full min-h-14 flex-col gap-0.5 rounded-md border px-2 py-1.5",
+        "group/casilla relative flex h-full min-h-14 flex-col gap-0.5 rounded-md border px-2 py-1.5",
         // TRES ESTADOS, A UN VISTAZO Y SIN LEYENDA (su encargo). El hueco ya se
         // distingue por el trazo discontinuo; entre las otras dos, lo que separa
         // «esto es un entreno de la celda» de «esto lo propone la rejilla» es el
@@ -1010,8 +1150,40 @@ function Casilla({
         // de color —él lo cortó— sino la misma diferencia que hay entre lo
         // escrito y lo sugerido.
         guardado ? "border-foreground/30 bg-muted/50" : "border-border/60 bg-background",
+        // EL ARO, y solo el aro: un trazo alrededor de la casilla que está en la
+        // progresión encendida. Ni relleno, ni tinte, ni apagar a las vecinas.
+        pasoDeLaProgresion !== undefined && "ring-2 ring-foreground/60 ring-offset-1",
       )}
     >
+      {/* ── EL Nº DE ORDEN, ARRIBA A LA DERECHA ──────────────────────────────
+          Dentro de un círculo y NUNCA con la palabra «peldaño»: en la misma
+          rejilla conviven dos numeraciones que se llaman igual —el rótulo
+          «peldaño N» que la casilla ya lleva (el `variation_index` del nivel) y
+          el paso de la progresión— y escribir la palabra las confundiría. Está
+          preguntado. */}
+      {pasoDeLaProgresion !== undefined ? (
+        <span
+          className="absolute -right-1.5 -top-1.5 z-10 inline-flex size-4 items-center justify-center rounded-full border border-foreground/70 bg-background text-[10px] font-semibold leading-none tabular-nums text-foreground"
+          title={`Paso ${pasoDeLaProgresion} de la progresión`}
+        >
+          {pasoDeLaProgresion}
+        </span>
+      ) : null}
+
+      {/* ── LA HUELLA PERMANENTE: UN PUNTO EN LA ESQUINA ─────────────────────
+          Se pinta SIEMPRE, haya progresión encendida o no. Es el cuarto canal
+          —la esquina— y no pelea con los tres estados que ya tiene la casilla
+          (relleno, color de borde, trazo). Y NO significa «usada»: significa
+          «está en alguna progresión tuya». */}
+      {enProgresiones > 0 && pasoDeLaProgresion === undefined ? (
+        <span
+          className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground/60"
+          title={
+            enProgresiones === 1 ? "en 1 progresión tuya" : `en ${enProgresiones} progresiones tuyas`
+          }
+        />
+      ) : null}
+
       {/* SE ABRE CON LO QUE SE VE. Si la casilla enseña su entreno, pinchar tiene
           que traer SU texto y no nuestra reconstrucción: abrir su
           `22x400Z3 r=15"Z1 +200Z3` y encontrarse un `22x400Z3 + 1x200Z3` sería
@@ -1019,9 +1191,37 @@ function Casilla({
           dentro no hay un «lo que se ve» único —son N textos y un solo editor—,
           así que ahí se mantiene la propuesta, que es lo que significa escribir
           algo nuevo en esa casilla. */}
+      {/* ── EN MODO, EL MISMO CLIC HACE OTRA COSA ───────────────────────────
+          No se añade un gesto nuevo: cambia lo que hace el que ya hay. Con UN
+          peldaño dentro, pinchar lo encadena (y volver a pinchar lo quita, que
+          es el deshacer que se espera de un modo en el que se pincha). Con
+          VARIOS no se elige por él —dos entrenos suyos que la rejilla no separa
+          son dos cosas distintas— y se encadena desde los enlaces de abajo, uno
+          por peldaño. Sin ninguno, se abre la respuesta del blanco. */}
       <button
         type="button"
-        onClick={() => onEditar(suyas.length === 1 ? suyas[0]! : notacion)}
+        onClick={() => {
+          if (!enModo) {
+            onEditar(suyas.length === 1 ? suyas[0]! : notacion);
+            return;
+          }
+          if (tuyos.length === 1) {
+            const t = tuyos[0]!;
+            modo?.onEncadenar({
+              workoutId: t.id,
+              nivel,
+              texto: t.texto,
+              volumen: t.volumen,
+            });
+            return;
+          }
+          if (tuyos.length === 0) onBlanco(notacion);
+        }}
+        title={
+          enModo && tuyos.length > 1
+            ? "Esta celda tiene varios entrenos tuyos: encadena el que quieras desde los botones de abajo."
+            : undefined
+        }
         className={CASILLA_PINCHABLE}
       >
         {/* LO QUE ESCRIBIÓ ÉL, o —si la casilla es una propuesta— la notación del
@@ -1162,9 +1362,46 @@ function Casilla({
           </span>
         ) : null}
       </button>
+      {/* ── VARIOS ENTRENOS TUYOS: SE ENCADENA EL QUE ÉL DIGA ────────────────
+          La rejilla no los separa (mismo volumen, mismo trozo, mismo descanso),
+          pero son entrenos distintos y elegir uno por él escondería el otro —el
+          mismo criterio con el que la casilla ya se niega a arbitrar. Quedan 245
+          casillas así en todo el catálogo. */}
+      {enModo && tuyos.length > 1 ? (
+        <span className="flex flex-wrap gap-1">
+          {tuyos.map((t) => {
+            const paso = modo?.orden.get(t.id);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() =>
+                  modo?.onEncadenar({
+                    workoutId: t.id,
+                    nivel,
+                    texto: t.texto,
+                    volumen: t.volumen,
+                  })
+                }
+                title={t.texto}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded border px-1 py-0.5 text-[11px] leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                  paso !== undefined
+                    ? "border-foreground/60 bg-foreground text-background"
+                    : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                {paso !== undefined ? `${paso} ·` : "+"}{" "}
+                {t.indice !== null && t.indice !== undefined ? `peldaño ${t.indice}` : `entreno ${t.id}`}
+              </button>
+            );
+          })}
+        </span>
+      ) : null}
+
       {/* Los enlaces al peldaño van FUERA del botón: un `<a>` dentro de un
           `<button>` no es HTML válido y el navegador lo desmonta a su manera. */}
-      {guardado ? (
+      {guardado && !(enModo && tuyos.length > 1) ? (
         <span className="flex flex-wrap gap-x-1.5 gap-y-0.5">
           {tuyos.map((t) =>
             // ENLACE al peldaño de la escalera, que está en esta misma pantalla
