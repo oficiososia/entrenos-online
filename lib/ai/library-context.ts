@@ -69,6 +69,100 @@ export interface LibraryCellContext {
   levels: LibraryCellLevelSummary[];
 }
 
+/* -------------------------------------------------------------------------- */
+/* LA REJILLA — `/library/blocks/[blockId]`                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Una COLUMNA de la rejilla: una dosis del eje de volumen. */
+export interface LibraryGridColumn {
+  /** 1-indexada, como se lee en pantalla. */
+  col: number;
+  /** El volumen, en la unidad de la celda. */
+  volumen: number;
+  /** Ese mismo volumen escrito como él lo escribe (`13'`, `1.800 m`). */
+  dosis: string;
+  /** La columna del entreno del que NACE la rejilla. */
+  esBase?: boolean;
+  /** Existe porque él entrena esa dosis, no porque la propusiera el escalón. */
+  esAncla?: boolean;
+  /** El eje se paró aquí: es el techo del nivel. */
+  topeDeNivel?: boolean;
+}
+
+/** Una FILA de la rejilla: una forma de repartir el volumen (densidad). */
+export interface LibraryGridRow {
+  /** 1-indexada, como se lee en pantalla. */
+  fila: number;
+  /** Qué fracción del volumen va de una tirada (1/N con N trozos iguales). */
+  continuidad: number;
+  /** Descanso por repetición dividido por el tamaño de la pieza. Sin unidad. */
+  descansoRelativo: number;
+  /** Trozos iguales, o serie de dos tamaños. */
+  reparto: "uniforme" | "compuesta";
+}
+
+/** Una CASILLA con forma: la que la rejilla propone en ese cruce fila × columna. */
+export interface LibraryGridCell {
+  fila: number;
+  col: number;
+  /** La forma, en su notación y sin el recupero: `8x200Z4`, `6x8'Z4 + 2x4'Z4`. */
+  notacion: string;
+  /** Volumen REAL de la casilla (puede desviarse del nominal de su columna). */
+  volumen: number;
+  /** `true` si ahí cae un peldaño SUYO — no es una propuesta, es lo que ya tiene. */
+  suya: boolean;
+  /** `variation_index` de ese peldaño suyo, si se sabe. */
+  peldano?: number;
+  /** Su texto tal como lo escribió, cuando la casilla es suya. */
+  texto?: string;
+}
+
+/**
+ * LA REJILLA que el coach está viendo en `/library/blocks/[blockId]` — la
+ * pantalla que él llama «LA MATRIZ DE N10».
+ *
+ * Es hermana de `LibraryCellContext` y NO la sustituye: aquélla describe una
+ * COORDENADA con sus diez niveles (`/library/celda/…`), ésta describe UN nivel
+ * con su rejilla entera. Se resuelve en SERVIDOR desde el `blockId` del
+ * segmento de ruta, con la misma acción que pinta la pantalla
+ * (`getGridContext` → `proponerMatrizCelda`).
+ *
+ * Sin ella, «añade una columna nueva de 15 minutos» no tiene con qué comparar y
+ * «este bloque» no señala a nada: es literalmente lo que le pasó el 2026-08-27.
+ */
+export interface LibraryGridContext {
+  /** `workout_blocks.id` — UN nivel de su «bloque», no el bloque entero. */
+  blockId: number;
+  discipline: "natacion" | "ciclismo" | "carrera";
+  /** Código de zona ("Z7"). */
+  zone: string;
+  objectiveCode: string;
+  objectiveName?: string;
+  /** Nivel del atleta, 1..10. */
+  level: number;
+  /** El nombre que enseña la cabecera de la pantalla. */
+  name?: string;
+  /** Metros o segundos: la unidad en la que se cuenta esta celda. */
+  unidad: "m" | "s";
+  /** Peldaños que la celda tiene HOY (la espina, sin alternativas colgadas). */
+  peldanos: number;
+  /** Sitios que quedan de los diez. 0 = la rejilla no puede crecer. */
+  plazasLibres: number;
+  /** El tope duro de la espina (`workouts_variation_index_check`, 1..10). */
+  topeEspina: number;
+  columnas: LibraryGridColumn[];
+  filas: LibraryGridRow[];
+  /** Las casillas con forma, en orden de fila y columna. */
+  casillas: LibraryGridCell[];
+  /** Las casillas EN BLANCO, con por qué lo están (palabras de la pantalla). */
+  huecos: Array<{ fila: number; col: number; motivo: string; esTope: boolean }>;
+  /**
+   * Por qué no hay rejilla, cuando no la hay. La coordenada se sirve igual —es
+   * lo que arregla el enrutado— y esto dice qué ha faltado. Ausente = sí hay.
+   */
+  motivoSinRejilla?: string;
+}
+
 /**
  * Contexto de la biblioteca que el coach está viendo, enviado por el copiloto
  * en cada turno para que el asistente ancle sus sugerencias a la vista actual.
@@ -90,6 +184,15 @@ export interface LibraryChatContext {
    * bloque" o "el nivel X".
    */
   cell?: LibraryCellContext;
+  /**
+   * LA REJILLA que el coach está viendo en `/library/blocks/[blockId]`, con sus
+   * columnas, sus filas y sus casillas. Auto-rellenada en servidor a partir del
+   * `blockId` del pathname, igual que `cell` lo hace con su coordenada.
+   *
+   * Cuando está presente MANDA sobre `discipline`: las dos salen de la misma
+   * lectura, pero ésta viene de `workout_blocks` y no de un defecto.
+   */
+  grid?: LibraryGridContext;
   /**
    * Id del entreno (workouts.id) que el coach ha abierto para MEJORAR/variar con
    * el copiloto (botón "Mejorar con IA" desde una pieza). Cuando está presente,
@@ -289,6 +392,255 @@ function parseCellContext(value: unknown): LibraryCellContext | null {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* LA REJILLA: estrechado                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Techo del texto de un peldaño dentro de una casilla de la rejilla. */
+const GRID_TEXT_MAX = 200;
+
+/** Techo de casillas y huecos que se aceptan del cliente. Ver `MAX_CASILLAS`. */
+const GRID_MAX_CASILLAS = 120;
+
+function nonNegInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function finite(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function parseGridColumn(value: unknown): LibraryGridColumn | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const col = posInt(v.col);
+  const volumen = finite(v.volumen);
+  const dosis = shortText(v.dosis, 24);
+  if (col === undefined || volumen === undefined || dosis === undefined) return null;
+  return {
+    col,
+    volumen,
+    dosis,
+    ...(v.esBase === true ? { esBase: true } : {}),
+    ...(v.esAncla === true ? { esAncla: true } : {}),
+    ...(v.topeDeNivel === true ? { topeDeNivel: true } : {}),
+  };
+}
+
+function parseGridRow(value: unknown): LibraryGridRow | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const fila = posInt(v.fila);
+  const continuidad = finite(v.continuidad);
+  if (fila === undefined || continuidad === undefined) return null;
+  return {
+    fila,
+    continuidad,
+    descansoRelativo: finite(v.descansoRelativo) ?? 0,
+    reparto: v.reparto === "compuesta" ? "compuesta" : "uniforme",
+  };
+}
+
+function parseGridCell(value: unknown): LibraryGridCell | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const fila = posInt(v.fila);
+  const col = posInt(v.col);
+  const notacion = shortText(v.notacion, 120);
+  if (fila === undefined || col === undefined || notacion === undefined) return null;
+  return {
+    fila,
+    col,
+    notacion,
+    volumen: finite(v.volumen) ?? 0,
+    suya: v.suya === true,
+    ...(posInt(v.peldano) !== undefined ? { peldano: posInt(v.peldano) } : {}),
+    ...(shortText(v.texto, GRID_TEXT_MAX) !== undefined
+      ? { texto: shortText(v.texto, GRID_TEXT_MAX) }
+      : {}),
+  };
+}
+
+/**
+ * Estrecha LA REJILLA que manda el cliente. Exige la coordenada entera
+ * (disciplina, zona, objetivo y nivel): sin ella esta sección no orienta más
+ * que el `discipline` que ya viaja suelto — y es justo la coordenada, no la
+ * rejilla, lo que arregla el enrutado. Lo demás degrada campo a campo.
+ */
+function parseGridContext(value: unknown): LibraryGridContext | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+
+  const blockId = posInt(v.blockId);
+  const discipline =
+    v.discipline === "natacion" || v.discipline === "ciclismo" || v.discipline === "carrera"
+      ? v.discipline
+      : undefined;
+  const zone = shortText(v.zone, 8);
+  const objectiveCode = shortText(v.objectiveCode, 60);
+  const level = posInt(v.level);
+  if (
+    blockId === undefined ||
+    discipline === undefined ||
+    zone === undefined ||
+    objectiveCode === undefined ||
+    level === undefined ||
+    level > 10
+  ) {
+    return null;
+  }
+
+  const arr = (x: unknown) => (Array.isArray(x) ? x : []);
+
+  return {
+    blockId,
+    discipline,
+    zone,
+    objectiveCode,
+    objectiveName: shortText(v.objectiveName, 80),
+    level,
+    name: shortText(v.name, 120),
+    unidad: v.unidad === "s" ? "s" : "m",
+    peldanos: nonNegInt(v.peldanos) ?? 0,
+    plazasLibres: nonNegInt(v.plazasLibres) ?? 0,
+    topeEspina: posInt(v.topeEspina) ?? 10,
+    columnas: arr(v.columnas)
+      .map(parseGridColumn)
+      .filter((c): c is LibraryGridColumn => c !== null)
+      .slice(0, GRID_MAX_CASILLAS)
+      .sort((a, b) => a.col - b.col),
+    filas: arr(v.filas)
+      .map(parseGridRow)
+      .filter((r): r is LibraryGridRow => r !== null)
+      .slice(0, GRID_MAX_CASILLAS)
+      .sort((a, b) => a.fila - b.fila),
+    casillas: arr(v.casillas)
+      .map(parseGridCell)
+      .filter((c): c is LibraryGridCell => c !== null)
+      .slice(0, GRID_MAX_CASILLAS)
+      .sort((a, b) => a.fila - b.fila || a.col - b.col),
+    huecos: arr(v.huecos)
+      .map((h) => {
+        if (!h || typeof h !== "object") return null;
+        const hv = h as Record<string, unknown>;
+        const fila = posInt(hv.fila);
+        const col = posInt(hv.col);
+        if (fila === undefined || col === undefined) return null;
+        return {
+          fila,
+          col,
+          motivo: shortText(hv.motivo, 200) ?? "",
+          esTope: hv.esTope === true,
+        };
+      })
+      .filter((h): h is { fila: number; col: number; motivo: string; esTope: boolean } => h !== null)
+      .slice(0, GRID_MAX_CASILLAS),
+    motivoSinRejilla: shortText(v.motivoSinRejilla, 400),
+  };
+}
+
+/** "1/2" en vez de "0.5": la fila se lee en trozos, no en decimales. */
+function trozosDeFila(continuidad: number): string {
+  if (!(continuidad > 0)) return "?";
+  const trozos = 1 / continuidad;
+  const redondeado = Math.round(trozos);
+  return Math.abs(trozos - redondeado) < 0.05 ? `${redondeado} trozos` : `${trozos.toFixed(1)} trozos`;
+}
+
+/**
+ * LA REJILLA, escrita para el prompt. Se separa de `buildLibraryContextSection`
+ * porque es la sección larga (columnas + filas + casillas) y mezclarla con las
+ * demás dejaba una función de cien líneas donde ya no se ve el orden en que se
+ * priorizan los referentes de "esto".
+ */
+function gridLines(grid: LibraryGridContext): string[] {
+  const coord = [
+    DISCIPLINE_LABEL[grid.discipline],
+    grid.zone,
+    grid.objectiveName
+      ? `${grid.objectiveName} (code: ${grid.objectiveCode})`
+      : grid.objectiveCode,
+    `N${grid.level}`,
+  ].join(" · ");
+
+  const lines = [
+    `- REJILLA ABIERTA — el coach está viendo la rejilla de ${coord}${
+      grid.name ? ` ("${grid.name}")` : ""
+    }, bloque #${grid.blockId}. Es la pantalla que él llama "la matriz": filas × columnas.`,
+    `  La celda tiene ${grid.peldanos} peldaños de ${grid.topeEspina} y quedan ${grid.plazasLibres} sitios libres. La unidad es ${grid.unidad === "m" ? "METROS" : "TIEMPO"}.`,
+  ];
+
+  if (grid.motivoSinRejilla) {
+    lines.push(`  NO hay rejilla que enseñar: ${grid.motivoSinRejilla}.`);
+  }
+
+  if (grid.columnas.length > 0) {
+    lines.push(
+      `  COLUMNAS (eje de volumen, ${grid.columnas.length}): ` +
+        grid.columnas
+          .map((c) => {
+            const marcas = [
+              c.esBase ? "base" : null,
+              c.esAncla ? "la entrena" : null,
+              c.topeDeNivel ? "tope del nivel" : null,
+            ].filter(Boolean);
+            return `c${c.col}=${c.dosis}${marcas.length > 0 ? ` (${marcas.join(", ")})` : ""}`;
+          })
+          .join(" · "),
+    );
+  }
+
+  if (grid.filas.length > 0) {
+    lines.push(
+      `  FILAS (eje de densidad, ${grid.filas.length}): ` +
+        grid.filas
+          .map(
+            (f) =>
+              `f${f.fila}=${trozosDeFila(f.continuidad)}${
+                f.reparto === "compuesta" ? " compuesta" : ""
+              }`,
+          )
+          .join(" · "),
+    );
+  }
+
+  const suyas = grid.casillas.filter((c) => c.suya);
+  if (grid.casillas.length > 0) {
+    lines.push(
+      `  CASILLAS (${grid.casillas.length} con forma, ${suyas.length} son peldaños suyos):`,
+    );
+    for (const c of grid.casillas) {
+      const quien = c.suya
+        ? ` ← SU peldaño${c.peldano !== undefined ? ` ${c.peldano}` : ""}${c.texto ? `: «${c.texto}»` : ""}`
+        : "";
+      lines.push(`    f${c.fila}c${c.col}: ${c.notacion}${quien}`);
+    }
+  }
+
+  if (grid.huecos.length > 0) {
+    lines.push(
+      `  HUECOS (${grid.huecos.length} casillas en blanco — para él son "lo que le falta por rellenar", no fallos): ` +
+        grid.huecos.map((h) => `f${h.fila}c${h.col}${h.esTope ? " (tope)" : ""}`).join(" · "),
+    );
+  }
+
+  lines.push(
+    `  Cuando diga "este bloque", "esta celda", "esta rejilla", "esta columna" o "la fila X" SIN dar un id, se refiere a ESTO. No le pidas el texto ni el id de nada que ya esté aquí arriba.`,
+    `  AÑADIR UNA COLUMNA / UNA DOSIS NUEVA ("hazme una columna de 15 minutos", "otra dosis más larga", "una columna más corta") → grow_cell_matrix con block_id=${grid.blockId}. Con confirm=false PROPONE y no escribe nada; solo con confirm=true, y solo si él lo aprueba, se escriben los peldaños.`,
+    `  PROGRESAR UNA FILA a lo largo del eje de volumen → la misma tool con modo="fila" y la fila que él diga.`,
+  );
+
+  if (grid.plazasLibres === 0) {
+    lines.push(
+      `  ATENCIÓN: la rejilla NO PUEDE CRECER — esta celda ya tiene sus ${grid.topeEspina} peldaños. Díselo en vez de proponerle una columna que no se va a poder escribir.`,
+    );
+  }
+
+  return lines;
+}
+
 /**
  * Construye una sección de prompt con el contexto de la biblioteca. Devuelve
  * cadena vacía si el contexto es inválido (defensivo: la entrada viene del
@@ -307,7 +659,14 @@ export function buildLibraryContextSection(context: unknown): string {
   if (context.query && context.query.trim().length > 0) {
     lines.push(`- Búsqueda activa: "${context.query.trim()}".`);
   }
-  if (context.blockDetailId) {
+  // LA REJILLA va ANTES que `blockDetailId`, y de hecho lo SUSTITUYE cuando
+  // está: aquello solo decía «hay abierto un bloque #N» —un número y nada
+  // más—, y esto dice qué hay dentro. Enseñar los dos sería enseñar el mismo
+  // bloque dos veces, una de ellas muda.
+  const grid = parseGridContext(context.grid);
+  if (grid) {
+    lines.push(...gridLines(grid));
+  } else if (context.blockDetailId) {
     lines.push(`- Está abierto el detalle del bloque #${context.blockDetailId}.`);
   }
 

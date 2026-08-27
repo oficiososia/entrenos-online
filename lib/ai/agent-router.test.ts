@@ -201,6 +201,67 @@ describe("routeLibraryAgent — pegar/transformar un entreno enruta a natacion",
 })
 
 /**
+ * LA DISCIPLINA QUE TIENE DELANTE MANDA (defecto del 2026-08-27).
+ *
+ * Abrió el copiloto dentro de la rejilla de carrera·Z7·desarrollo·N10 y le
+ * contestó Swim Pro, que además le preguntó si la piscina era de 25 o de 50 m.
+ * Su frase, palabra por palabra, es el primer caso de aquí abajo.
+ */
+describe("routeLibraryAgent — en carrera o ciclismo NO puede contestar Swim Pro", () => {
+  it("SU frase en la rejilla de carrera («con aletas y palas») → biblioteca", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText:
+          "quiero que este bloque de activar y recuperar generes uno nuevo con aletas y palas en base a este",
+        discipline: "carrera",
+      }),
+    ).toBe("biblioteca")
+  })
+
+  it("«bloque», «pieza» y «calentamiento» son del catálogo entero, no de la piscina", async () => {
+    for (const discipline of ["carrera", "ciclismo"] as const) {
+      expect(await routeLibraryAgent({ userText: "genérame un calentamiento", discipline })).toBe(
+        "biblioteca",
+      )
+      expect(
+        await routeLibraryAgent({ userText: "hazme otra pieza de técnica", discipline }),
+      ).toBe("biblioteca")
+      expect(
+        await routeLibraryAgent({ userText: "crea un bloque nuevo en base a este", discipline }),
+      ).toBe("biblioteca")
+    }
+  })
+
+  it("un entreno pegado en una vista de carrera es de carrera", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText: "8x400 r=90\"\n6x800 r=2'\n4x1000 r=2'30\"",
+        discipline: "carrera",
+      }),
+    ).toBe("biblioteca")
+  })
+
+  it("NOMBRAR el deporte sí saca el turno de la disciplina activa", async () => {
+    expect(
+      await routeLibraryAgent({
+        userText: "genérame una serie de natación Z4",
+        discipline: "carrera",
+      }),
+    ).toBe("natacion")
+    expect(
+      await routeLibraryAgent({ userText: "hazme un entreno de crol", discipline: "ciclismo" }),
+    ).toBe("natacion")
+  })
+
+  it("sin disciplina afirmada la puerta no se cierra: el léxico sigue mandando", async () => {
+    expect(await routeLibraryAgent({ userText: "genérame un calentamiento" })).toBe("natacion")
+    expect(
+      await routeLibraryAgent({ userText: "genérame un calentamiento", discipline: null }),
+    ).toBe("natacion")
+  })
+})
+
+/**
  * DESVÍO A NATACIÓN DESDE /chat: `/chat` manda SIEMPRE planningContext, así que
  * no pasa por routeLibraryAgent. `isSwimAgentIntent` es el filtro que detecta
  * una petición de natación (técnica, edición de parte, crear/variar/pegar) para

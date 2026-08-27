@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  LayoutGrid,
   Loader2,
   MessagesSquare,
   PanelRightClose,
@@ -33,6 +34,7 @@ import type {
   LibraryAboutWorkout,
   LibraryCellContext,
   LibraryChatContext,
+  LibraryGridContext,
 } from "@/lib/ai/library-context";
 import {
   getCatalogSuggestions,
@@ -40,6 +42,7 @@ import {
 } from "@/app/(app)/library/copilot-suggestions-actions";
 import { getWorkoutAbout } from "@/app/(app)/library/copilot-about-actions";
 import { getCellContext } from "@/app/(app)/library/copilot-cell-actions";
+import { getGridContext } from "@/app/(app)/library/copilot-grid-actions";
 import { cn } from "@/lib/utils";
 
 interface LibraryCopilotPanelProps {
@@ -114,6 +117,36 @@ function aboutCoordinate(about: LibraryAboutWorkout): string {
   return parts.join(" · ");
 }
 
+/** "Carrera · Z7 · Desarrollo · N10" con lo que se haya podido resolver. */
+function gridCoordinate(grid: LibraryGridContext): string {
+  return [
+    DISCIPLINE_LABEL[grid.discipline],
+    grid.zone,
+    grid.objectiveName || grid.objectiveCode,
+    `N${grid.level}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * Atajos de la REJILLA. El primero es literalmente lo que él pidió —*«que
+ * añada una columna nueva de 15 minutos»*— y por eso está escrito como una
+ * frase incompleta: la dosis la escribe él, que es de quien tiene que salir.
+ */
+const GRID_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
+  {
+    label: "Añadir una columna",
+    prompt:
+      "Añade una columna nueva a esta rejilla. Dime primero qué dosis propones y por qué encaja con las que ya hay, sin escribir nada todavía.",
+  },
+  {
+    label: "¿Qué le falta?",
+    prompt:
+      "Mira esta rejilla: dime qué casillas están en blanco, cuáles chocan con un tope y por dónde la harías crecer.",
+  },
+];
+
 /** Atajos que se ofrecen al abrir el copiloto DESDE un entreno del catálogo. */
 const ABOUT_QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
   {
@@ -156,7 +189,18 @@ export function LibraryCopilotPanel({
   const apiRef = React.useRef<ChatThreadApi | null>(null);
   const [suggestions, setSuggestions] = React.useState<CatalogSuggestion[]>([]);
 
-  const blockMatch = pathname?.match(/\/library\/blocks\/([^/]+)/);
+  // LA REJILLA vive en `/library/blocks/[blockId]`, y ésta es la ÚNICA
+  // coordenada que hay en esa ruta: el segmento no lleva disciplina, ni zona,
+  // ni objetivo — los cuatro ejes los da el `blockId` con una lectura.
+  //
+  // Es el mismo defecto que ya cazó el comentario de abajo, y por segunda vez:
+  // se arregló para `/library/celda/…` y esta ruta se quedó fuera. Con el match
+  // en `null` la disciplina caía al defecto (`natacion`) y el enrutador mandaba
+  // a Swim Pro un turno de CARRERA — le pasó el 2026-08-27 con sus treinta
+  // entrenos de carrera·Z7 en pantalla, y el copiloto le preguntó si la piscina
+  // era de 25 o de 50 m.
+  const blockMatch = pathname?.match(/^\/library\/blocks\/([^/]+)/);
+  const blockIdFromRoute = blockMatch?.[1] ?? null;
   // La disciplina de `/library/celda/[disc]/[zone]/[obj]` vive en el SEGMENTO
   // de ruta, no en el query string — a diferencia de la hoja vieja
   // (`/library?type=block&disc=...`), esa pantalla nunca lleva `?disc=` en sus
@@ -252,17 +296,66 @@ export function LibraryCopilotPanel({
     };
   }, [discFromRoute, zoneFromRoute, objFromRoute, cellRouteKey]);
 
+  // REJILLA — mismo patrón que `about` y `cell`: se resuelve en SERVIDOR y se
+  // guarda JUNTO a la clave que la produjo. Mientras el `blockId` resuelto no
+  // sea el de la URL, lo que hay es de la rejilla anterior y no se enseña ni se
+  // manda al agente. Es lo que evita que un turno se vaya con la celda
+  // equivocada al saltar de un bloque a otro.
+  const [resolvedGrid, setResolvedGrid] = React.useState<{
+    key: string;
+    data: LibraryGridContext | null;
+  } | null>(null);
+
+  const settledGrid =
+    resolvedGrid && resolvedGrid.key === blockIdFromRoute ? resolvedGrid : null;
+  const grid = settledGrid?.data ?? null;
+  const gridLoading = blockIdFromRoute !== null && settledGrid === null;
+
+  React.useEffect(() => {
+    if (!blockIdFromRoute) return;
+    let cancelled = false;
+    const key = blockIdFromRoute;
+    React.startTransition(() => {
+      getGridContext(key)
+        .then((data) => {
+          if (!cancelled) setResolvedGrid({ key, data });
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedGrid({ key, data: null });
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [blockIdFromRoute]);
+
   const context: LibraryChatContext = React.useMemo(
     () => ({
       view: asView(searchParams.get("type")),
-      discipline: asDiscipline(discFromRoute ?? searchParams.get("disc")),
+      // ORDEN DE AUTORIDAD, de más firme a más flojo: la rejilla (leída de
+      // `workout_blocks` con el `blockId` de la ruta), el segmento de la ruta
+      // de celda, y por último el query string. El defecto `natacion` de
+      // `asDiscipline` es el último recurso y ya se ha cobrado dos bugs de
+      // enrutado: cuanto menos se llegue a él, mejor.
+      discipline: asDiscipline(
+        grid?.discipline ?? discFromRoute ?? searchParams.get("disc"),
+      ),
       query: searchParams.get("q")?.trim() || undefined,
-      blockDetailId: blockMatch?.[1],
+      blockDetailId: blockIdFromRoute ?? undefined,
       cell: cell ?? undefined,
+      grid: grid ?? undefined,
       improveWorkoutId,
       about: about ?? undefined,
     }),
-    [searchParams, blockMatch, improveWorkoutId, about, discFromRoute, cell],
+    [
+      searchParams,
+      blockIdFromRoute,
+      improveWorkoutId,
+      about,
+      discFromRoute,
+      cell,
+      grid,
+    ],
   );
 
   /** Cierra la conversación sobre este entreno: quita `about` de la URL. */
@@ -433,6 +526,59 @@ export function LibraryCopilotPanel({
           <PanelRightClose className="size-4" />
         </Button>
       </div>
+
+      {/* LA REJILLA QUE TIENE DELANTE — nadie ha hecho clic en nada: sale del
+          `blockId` de la ruta. El chip enseña lo MISMO que recibe el agente
+          (coordenada, tamaño de la rejilla y sitios libres) porque el defecto
+          que esto arregla era invisible: el copiloto contestaba como si
+          estuviera en natación y en pantalla no había forma de saberlo. */}
+      {blockIdFromRoute !== null && (grid || gridLoading) && (
+        <div
+          data-testid="grid-chip"
+          className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/40 px-3 py-2.5"
+        >
+          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
+            <LayoutGrid className="size-3.5 shrink-0" aria-hidden />
+            Viendo esta rejilla
+          </p>
+
+          {grid ? (
+            <>
+              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <Badge variant="secondary" className="shrink-0 font-normal">
+                  {gridCoordinate(grid)}
+                </Badge>
+                <span className="shrink-0 tabular-nums">
+                  {grid.filas.length > 0 && grid.columnas.length > 0
+                    ? `${grid.filas.length}×${grid.columnas.length} casillas`
+                    : "sin rejilla"}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {grid.peldanos}/{grid.topeEspina} peldaños
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {GRID_QUICK_PROMPTS.map((p) => (
+                  <Button
+                    key={p.label}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => apiRef.current?.send(p.prompt)}
+                  >
+                    {p.label}
+                  </Button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Leyendo la rejilla del bloque #{blockIdFromRoute}…
+            </p>
+          )}
+        </div>
+      )}
 
       {/* ENTRENO EN CONVERSACIÓN — el coach hizo clic en un peldaño del
           catálogo. El chip enseña lo MISMO que recibe el agente (coordenada +

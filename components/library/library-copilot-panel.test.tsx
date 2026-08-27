@@ -19,7 +19,10 @@ import {
 
 import { LibraryCopilotPanel } from "./library-copilot-panel";
 import type { ChatStoredMessage } from "@/components/chat/types";
-import type { LibraryAboutWorkout } from "@/lib/ai/library-context";
+import type {
+  LibraryAboutWorkout,
+  LibraryGridContext,
+} from "@/lib/ai/library-context";
 
 /* -------------------------------- Mocks ---------------------------------- */
 
@@ -28,6 +31,7 @@ const h = vi.hoisted(() => ({
   replaceSpy: vi.fn(),
   pushSpy: vi.fn(),
   getWorkoutAbout: vi.fn(),
+  getGridContext: vi.fn(),
   getCatalogSuggestions: vi.fn(),
   searchParams: new URLSearchParams(),
   /** Ruta activa — controlable por test (default "/library"). */
@@ -44,6 +48,10 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/(app)/library/copilot-about-actions", () => ({
   getWorkoutAbout: h.getWorkoutAbout,
+}));
+
+vi.mock("@/app/(app)/library/copilot-grid-actions", () => ({
+  getGridContext: h.getGridContext,
 }));
 
 vi.mock("@/app/(app)/library/copilot-suggestions-actions", () => ({
@@ -78,6 +86,32 @@ const ABOUT: LibraryAboutWorkout = {
   hardness: 0.6234,
   density: 0.5,
   continuity: 0.71,
+};
+
+/**
+ * SU REJILLA DE CARRERA, la del defecto del 2026-08-27: abrió el copiloto
+ * dentro de carrera·Z7·desarrollo·N10 y le contestó Swim Pro.
+ */
+const GRID: LibraryGridContext = {
+  blockId: 320,
+  discipline: "carrera",
+  zone: "Z7",
+  objectiveCode: "desarrollo_activar",
+  objectiveName: "Activar y recuperar",
+  level: 10,
+  name: "Activar y recuperar",
+  unidad: "s",
+  peldanos: 4,
+  plazasLibres: 6,
+  topeEspina: 10,
+  columnas: [
+    { col: 1, volumen: 630, dosis: "10'30\"", esBase: true },
+    { col: 2, volumen: 720, dosis: "12'" },
+    { col: 3, volumen: 780, dosis: "13'" },
+  ],
+  filas: [{ fila: 1, continuidad: 0.5, descansoRelativo: 0.25, reparto: "uniforme" }],
+  casillas: [{ fila: 1, col: 1, notacion: "2x5'15\"Z7", volumen: 630, suya: true, peldano: 1 }],
+  huecos: [],
 };
 
 /** Un mensaje persistido cualquiera: convierte el hilo en "con conversación". */
@@ -126,6 +160,8 @@ beforeEach(() => {
   h.replaceSpy.mockClear();
   h.getWorkoutAbout.mockReset();
   h.getWorkoutAbout.mockResolvedValue(ABOUT);
+  h.getGridContext.mockReset();
+  h.getGridContext.mockResolvedValue(GRID);
   h.getCatalogSuggestions.mockReset();
   h.getCatalogSuggestions.mockResolvedValue([]);
   h.searchParams = new URLSearchParams("type=block&disc=natacion");
@@ -374,5 +410,81 @@ describe("LibraryCopilotPanel — colapso de sugerencias con conversación", () 
       await screen.findByRole("button", { name: "Resumir lo que veo" }),
     ).toBeDefined();
     expect(screen.queryByTestId("suggestions-toggle")).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA REJILLA — `/library/blocks/[blockId]` (el defecto del 2026-08-27)        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su queja, literal: abrió el copiloto DENTRO de la rejilla de carrera·Z7·
+ * desarrollo·N10 y le contestó Swim Pro preguntándole cuál era el bloque base
+ * y si la piscina era de 25 o de 50 m.
+ *
+ * La causa era que esta ruta no tenía ningún match: el panel solo sabía leer la
+ * coordenada del segmento de `/library/celda/…`, y la rejilla no vive ahí. Sin
+ * coordenada, la disciplina caía a `natacion` y el enrutador hacía el resto.
+ */
+describe("LibraryCopilotPanel — rejilla en /library/blocks/[blockId]", () => {
+  it("resuelve la disciplina de la REJILLA, no del defecto natacion", async () => {
+    h.pathname = "/library/blocks/320";
+    h.searchParams = new URLSearchParams(); // sin ?disc= — como en su pantalla
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+    await waitFor(() => expect(currentContext().discipline).toBe("carrera"));
+  });
+
+  it("manda la rejilla ENTERA al agente: coordenada, columnas, filas y casillas", async () => {
+    h.pathname = "/library/blocks/320";
+    h.searchParams = new URLSearchParams();
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    await waitFor(() => expect(currentContext().grid).toBeDefined());
+    const grid = currentContext().grid as LibraryGridContext;
+    expect(grid.blockId).toBe(320);
+    expect(grid.zone).toBe("Z7");
+    expect(grid.level).toBe(10);
+    expect(grid.columnas.map((c) => c.dosis)).toEqual(["10'30\"", "12'", "13'"]);
+    expect(grid.plazasLibres).toBe(6);
+  });
+
+  it("el chip enseña lo mismo que recibe el agente, para que no sea invisible", async () => {
+    h.pathname = "/library/blocks/320";
+    h.searchParams = new URLSearchParams();
+    renderPanel();
+
+    const chip = await screen.findByTestId("grid-chip");
+    expect(chip.textContent).toContain("Carrera · Z7 · Activar y recuperar · N10");
+    expect(chip.textContent).toContain("4/10 peldaños");
+  });
+
+  it("pide la rejilla UNA vez por bloque, con el id del segmento de ruta", async () => {
+    h.pathname = "/library/blocks/320";
+    renderPanel();
+    await screen.findByTestId("grid-chip");
+    expect(h.getGridContext).toHaveBeenCalledWith("320");
+  });
+
+  it("si la rejilla no se puede resolver no hay chip ni se ensucia el contexto", async () => {
+    h.getGridContext.mockResolvedValue(null);
+    h.pathname = "/library/blocks/320";
+    h.searchParams = new URLSearchParams();
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+
+    await waitFor(() => expect(h.getGridContext).toHaveBeenCalled());
+    expect(screen.queryByTestId("grid-chip")).toBeNull();
+    expect(currentContext().grid).toBeUndefined();
+    // Y el `blockDetailId` de siempre sigue viajando: es lo único que se sabe.
+    expect(currentContext().blockDetailId).toBe("320");
+  });
+
+  it("fuera de /library/blocks/... no se pide ninguna rejilla", async () => {
+    h.pathname = "/library/celda/ciclismo/Z4/desarrollo_habilidad";
+    renderPanel();
+    await screen.findByTestId("chat-thread");
+    expect(h.getGridContext).not.toHaveBeenCalled();
   });
 });

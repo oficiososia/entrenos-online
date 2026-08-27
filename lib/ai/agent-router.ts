@@ -67,6 +67,28 @@ const SWIM_RE =
   /\b(nataci[oó]n|nad(?:ar|o|amos)|piscina|crol|espalda|braza|mariposa|estilos|pull[- ]?buoy|palas|aletas|tabla|snorkel|patada|brazada|viraje|respiraci[oó]n|deslizamiento|rolido|calle\s*\d|c\/\d)/i;
 
 /**
+ * EL DEPORTE NOMBRADO, no su material. Es un subconjunto ESTRICTO de `SWIM_RE`
+ * y existe para una sola cosa: decidir si un turno puede salirse de la
+ * disciplina que el entrenador tiene delante en pantalla.
+ *
+ * ── Por qué hacen falta dos varas (medido en su propio fallo, 2026-08-27) ───
+ * Abrió el copiloto DENTRO de la rejilla de carrera·Z7·desarrollo·N10 y pidió
+ * *«quiero que este bloque de activar y recuperar generes uno nuevo con aletas
+ * y palas en base a este»*. Le contestó **Swim Pro**, que además le preguntó si
+ * la piscina era de 25 o de 50 m — en un catálogo de CARRERA.
+ *
+ * Con una sola vara no hay forma de evitarlo: `SWIM_RE` mete en el mismo saco
+ * la palabra «natación» y la palabra «palas», y «palas» es material, no
+ * deporte. Frente a una disciplina activa que se sabe con certeza (sale de la
+ * coordenada del bloque, leída en servidor), el material es la evidencia
+ * DÉBIL: en la rejilla de carrera lo que hay que hacer es decírselo, no
+ * cambiar de agente. Nombrar el deporte sí es evidencia fuerte y sigue mandando
+ * — el entrenador puede preguntar por natación desde donde quiera.
+ */
+const SWIM_SPORT_RE =
+  /\b(nataci[oó]n|nad(?:ar|o|amos|a)|piscina|crol|braza|mariposa|estilos)\b/i;
+
+/**
  * Señales de que el coach pide UNA PIEZA suelta (bloque), no una sesión:
  * calentamiento, técnica/drill, serie principal, pull, kick, vuelta a la calma.
  * Estos términos también son de natación, así que enrutan al agente natación
@@ -265,6 +287,29 @@ export async function routeLibraryAgent(opts: {
 }): Promise<AgentId> {
   const text = (opts.userText ?? "").trim();
   if (text.length === 0) return "biblioteca";
+
+  // ── LA DISCIPLINA QUE TIENE DELANTE MANDA ────────────────────────────────
+  // En un catálogo de ciclismo o de carrera NO puede contestar Swim Pro, y da
+  // igual con qué palabras haya escrito el turno: «bloque», «pieza»,
+  // «calentamiento» y «técnica» son del catálogo entero, y «palas» o «aletas»
+  // son material. La única llave que saca el turno de la disciplina activa es
+  // NOMBRAR el deporte (ver `SWIM_SPORT_RE`), porque preguntar por natación
+  // desde una rejilla de carrera es legítimo y no hay que impedirlo.
+  //
+  // Va lo PRIMERO a propósito: puesta más abajo, la rama ambigua acabaría en
+  // el clasificador de gpt-5-nano — pagando una llamada para decidir algo que
+  // la coordenada del bloque ya deja resuelto sin ninguna duda.
+  //
+  // `discipline` sale de `libraryContext.discipline`, que en la rejilla se
+  // resuelve en SERVIDOR desde `workout_blocks` (ver `getGridContext`). Un
+  // `null`/`undefined` —vista sin disciplina conocida— no activa esta puerta:
+  // aquí solo se cierra con una disciplina AFIRMADA, nunca con una ausencia.
+  if (
+    (opts.discipline === "ciclismo" || opts.discipline === "carrera") &&
+    !SWIM_SPORT_RE.test(text)
+  ) {
+    return "biblioteca";
+  }
 
   // "haz uno basado en / parecido a este" también es intención de crear (sembrada).
   const wantsCreate = CREATE_INTENT_RE.test(text) || SEEDED_FROM_RE.test(text);

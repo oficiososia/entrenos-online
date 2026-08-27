@@ -38,6 +38,11 @@ export const LIBRARY_ONLY_TOOLS = new Set([
   "create_library_session",
   "edit_ladder",
   "propose_family",
+  // CRECER LA REJILLA (columna nueva o fila progresada). Es del agente de
+  // biblioteca y no del de natación a propósito: la rejilla es de CUALQUIER
+  // disciplina —la que más columnas tiene hoy es carrera— y el motor al que
+  // llama (`lib/ai/cell-matrix-generator.ts`) no sabe de piscinas.
+  "grow_cell_matrix",
 ]);
 
 /**
