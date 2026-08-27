@@ -1099,8 +1099,15 @@ function flatten(
  *
  * Si no hay trabajo cuantificado se mira la estructura entera, para no perder
  * el caso degenerado de un entreno que solo tiene descansos.
+ *
+ * EXPORTADA porque el parser la necesita para la equivalencia `o`
+ * (`R':3' o 200Z1` — ver `resolverEquivalencia` en `lib/workouts/parser.ts`):
+ * ahí hay que elegir entre las DOS formas que él escribe del mismo descanso, y
+ * la regla es «la que está en la unidad del trabajo». Es literalmente la
+ * pregunta que responde esta función, y tener una segunda copia de la regla en
+ * el parser es justo el fallo que este módulo lleva avisando en tres sitios.
  */
-function dominantUnit(steps: readonly Step[]): "s" | "m" | null {
+export function dominantUnit(steps: readonly Step[]): "s" | "m" | null {
   const tally = (workOnly: boolean) => {
     let s = 0;
     let m = 0;

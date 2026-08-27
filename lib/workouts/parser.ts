@@ -24,6 +24,7 @@
  * - ciclismo: número desnudo = tiempo (minutos) o texto libre.
  */
 
+import { dominantUnit } from "@/lib/workouts/hardness"
 import {
   isValidStructure,
   type Step,
@@ -2819,6 +2820,110 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
 /* API pública                                                                */
 /* -------------------------------------------------------------------------- */
 
+/* -------------------------------------------------------------------------- */
+/* La equivalencia `o`: el MISMO descanso escrito de dos formas               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La COLA de recuperación al final del texto: el marcador y su valor.
+ * Marcadores suyos: `R'=`, `R':`, `R';`, `r'=`, `r:` … y la BARRA de
+ * `4x(4x25/5"Z8)/10'`, que es su otra manera de colgar el descanso de serie.
+ * El `$` obliga a quedarse con la ULTIMA: en ese ejemplo hay dos barras y la
+ * que manda es la de fuera del grupo, no el `/5"` de dentro.
+ */
+const COLA_RECUPERACION = /((?:[rR]['’]?\s*[=:;]|\/)\s*)([0-9][0-9'’":.]*)\s*$/
+
+/** Una MEDIDA desnuda (`200Z1`, `100 Z1`, `600Z1`) - no prosa. */
+const ALTERNATIVA_MEDIDA = /^[0-9][0-9'’":.]*(?:\s*p?\s*z\s*[1-8])?$/i
+
+/** El `rest` mas a la derecha del arbol: el descanso que cuelga del final. */
+function ultimoDescanso(steps: readonly Step[]): Step | null {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]
+    if (s.children?.length) {
+      const dentro = ultimoDescanso(s.children)
+      if (dentro) return dentro
+    }
+    if (s.type === "rest") return s
+  }
+  return null
+}
+
+/** ¿Ese paso trae medida en `unidad`? */
+function mideEn(step: Step | null, unidad: "s" | "m"): boolean {
+  if (!step) return false
+  return unidad === "m" ? (step.distance_m ?? 0) > 0 : (step.duration_s ?? 0) > 0
+}
+
+/** Parseo de tanteo: devuelve los pasos o `null`, sin ensuciar el ctx bueno. */
+function parseDeTanteo(text: string, discipline: DisciplineCode): Step[] | null {
+  try {
+    const ctx: Ctx = { discipline, warnings: [], degraded: false, notes: [], flattened: [] }
+    const steps = parseSequence(text, ctx)
+    return steps.length > 0 ? steps : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * ÉL ESCRIBE EL MISMO DESCANSO DE DOS FORMAS: `R':3' o 200Z1`. Son tres
+ * minutos, o los doscientos metros de Z1 que se tarda en nadarlos - su propia
+ * frase: «la referencia es el ritmo de Z1, que es a lo que se descansa; pero
+ * como ya está en metros, el descanso es el que es». No son dos descansos, ni
+ * una media: es una sola cosa dicha dos veces, y una de las dos veces está en
+ * la unidad en la que se mide el entreno.
+ *
+ * Hasta hoy el parser se quedaba SIEMPRE con el lado izquierdo y mandaba el
+ * derecho a una nota. Como el entreno va en metros y ese lado va en segundos,
+ * la medida lo tiraba: 128 filas del catálogo con el descanso escrito y
+ * `recovery_amount = 0`. Determinista - fallaba en las 128, en ninguna se leyó
+ * el lado en metros.
+ *
+ * LA REGLA, suya: **con dos formas escritas, se queda la que está en la unidad
+ * del TRABAJO.** Entreno en metros -> los metros. Entreno en segundos -> los
+ * segundos. Ni se promedia ni se elige por gusto: se elige por unidad, y la
+ * unidad del trabajo la dice `dominantUnit` (una sola copia de esa regla).
+ *
+ * Sólo cambia de lado cuando (a) la alternativa es una MEDIDA y no prosa
+ * (`… o la bajada` no es una equivalencia), (b) el lado izquierdo tiene una
+ * cola de recuperación reconocible que sustituir, (c) el descanso del lado
+ * izquierdo NO está en la unidad del trabajo y (d) el del derecho SÍ. Con
+ * cualquiera de las cuatro sin cumplir se comporta EXACTAMENTE como antes.
+ *
+ * El lado descartado no se pierde nunca: sigue yendo a la nota del último paso.
+ */
+function resolverEquivalencia(
+  raw: string,
+  discipline: DisciplineCode,
+): { main: string; alternativeNote?: string } {
+  const oMatch = raw.match(/\s+o\s+/)
+  if (!oMatch) return { main: raw }
+
+  const izquierda = raw.slice(0, oMatch.index).trim()
+  const derecha = raw.slice(oMatch.index! + oMatch[0].length).trim()
+  /** Lo de siempre: parsear la izquierda y guardar la derecha como nota. */
+  const comoAntes = { main: izquierda, alternativeNote: derecha }
+
+  if (!ALTERNATIVA_MEDIDA.test(derecha)) return comoAntes
+  const cola = izquierda.match(COLA_RECUPERACION)
+  if (!cola) return comoAntes
+
+  const pasosIzquierda = parseDeTanteo(izquierda, discipline)
+  if (!pasosIzquierda) return comoAntes
+  const unidad = dominantUnit(pasosIzquierda)
+  if (!unidad) return comoAntes
+  // El lado escrito ya está en la unidad del trabajo: no hay nada que elegir.
+  if (mideEn(ultimoDescanso(pasosIzquierda), unidad)) return comoAntes
+
+  const conAlternativa = izquierda.slice(0, cola.index) + cola[1] + derecha
+  const pasosDerecha = parseDeTanteo(conAlternativa, discipline)
+  if (!mideEn(pasosDerecha ? ultimoDescanso(pasosDerecha) : null, unidad)) return comoAntes
+
+  // Se cambia de lado: a la nota va ahora la forma que él escribió primero.
+  return { main: conAlternativa, alternativeNote: cola[2] }
+}
+
 export function parseWorkoutDescription(
   description: string,
   disciplineCode: DisciplineCode,
@@ -2846,15 +2951,11 @@ export function parseWorkoutDescription(
     }
   }
 
-  // Alternativa " o " (ej. "2x(3x50 c/2') R':3' o 200Z1"): parseamos la opción
-  // PRINCIPAL y guardamos la alternativa como nota en el último paso.
-  let main = raw
-  let alternativeNote: string | undefined
-  const oMatch = raw.match(/\s+o\s+/)
-  if (oMatch) {
-    main = raw.slice(0, oMatch.index).trim()
-    alternativeNote = raw.slice(oMatch.index! + oMatch[0].length).trim()
-  }
+  // Alternativa " o " (ej. "2x(3x50 c/2') R':3' o 200Z1"): de las dos formas se
+  // parsea LA QUE ESTÁ EN LA UNIDAD DEL TRABAJO y la otra queda como nota en el
+  // último paso. Ver `resolverEquivalencia` para el porqué y las cuatro
+  // condiciones que tienen que darse para cambiar de lado.
+  const { main, alternativeNote } = resolverEquivalencia(raw, disciplineCode)
 
   try {
     const ctx: Ctx = { discipline: disciplineCode, warnings, degraded: false, notes: [], flattened: [] }

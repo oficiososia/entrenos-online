@@ -501,14 +501,24 @@ describe("measureHardness — la zona de la celda mide el trabajo mudo (P0-5)", 
     expect(m.hardness).toBeCloseTo(1 / 6, 6);
   });
 
-  it("2x(3x50 c/2' ) R';3' o 200Z1 (#5): la alternativa 'o 200Z1' es NOTA, no trabajo", () => {
+  it("2x(3x50 c/2' ) R';3' o 200Z1 (#5): el 200Z1 es el DESCANSO en metros, no trabajo ni nota", () => {
+    /* ESTE TEST CAMBIÓ DE VERDAD. Hasta el 2026-08-27 afirmaba
+       `recoverySeconds === 0`: el parser se quedaba con el `3'` (segundos)
+       dentro de un entreno en metros y la medida lo tiraba entero. No era la
+       verdad, era el bug — 128 filas del catálogo con el descanso escrito y
+       `recovery_amount = 0`. Con la equivalencia `o` resuelta por unidad
+       (`resolverEquivalencia`, lib/workouts/parser.ts) el descanso de serie son
+       los 200 m de Z1 que él escribió, y se cuentan.
+
+       Lo que NO cambia: el 200Z1 sigue sin ser TRABAJO (`zoneSeconds` = 300),
+       la densidad sigue sin ser fiable (los `c/2'` cruzan unidad igual que
+       antes) y la dureza sigue saliendo de la continuidad. */
     const m = measureDescCell("2x(3x50 c/2’ ) R’;3’ o 200Z1", "natacion", "Z7");
-    expect(m.zoneSeconds).toBe(300); // 6x50 — el 200Z1 de la nota NO suma
+    expect(m.zoneSeconds).toBe(300); // 6x50 — el 200Z1 es recuperación, no suma trabajo
     expect(m.pieces).toBe(6);
     expect(m.longestBoutSeconds).toBe(50);
-    // el R' de 3' va en segundos dentro de un entreno en metros: corta, no suma
-    expect(m.recoverySeconds).toBe(0);
-    expect(m.densityReliable).toBe(false);
+    expect(m.recoverySeconds).toBe(400); // 2 series x 200 m de Z1
+    expect(m.densityReliable).toBe(false); // los send-off `c/2'` siguen cruzando unidad
     expect(m.hardness).toBeCloseTo(1 / 6, 6);
   });
 

@@ -1596,3 +1596,72 @@ describe("SEPARADOR DE BLOQUE — `-----` y ` · ` parten la sesión en actos", 
     expect(totalMetros(r.structure!.steps)).toBe(600)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* La equivalencia `o`: el mismo descanso escrito dos veces                    */
+/* -------------------------------------------------------------------------- */
+
+describe("EQUIVALENCIA `o` — con dos formas escritas se elige por UNIDAD, no por gusto", () => {
+  it("`R':3' o 200Z1` (dos puntos): el entreno va en metros, así que el descanso son 200 m", () => {
+    const r = parseWorkoutDescription(`2x(2x75 Z7 r':1'30") R':3' o 200Z1`, "natacion")
+    expect(r.status).toBe("parsed")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", distance_m: 200, target: { zone: "Z1" } })
+  })
+
+  it("`R';3' o 200Z1` (punto y coma): su otro separador se lee igual", () => {
+    const r = parseWorkoutDescription(`2x(4x50 c/1'30) R';3' o 200Z1`, "natacion")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", distance_m: 200, target: { zone: "Z1" } })
+  })
+
+  it("`)/10' o 600Z1` (la barra, sin `R`): también es un descanso de serie", () => {
+    const r = parseWorkoutDescription(`4x(4x25/5"Z8)/10' o 600Z1`, "natacion")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", distance_m: 600, target: { zone: "Z1" } })
+  })
+
+  it("`r'=2'30 o 100 Z1` (minúscula, `=`, y la zona separada): es INTRA y también se lee en metros", () => {
+    const r = parseWorkoutDescription(`3x200 Z6  r'=2'30 o 100 Z1`, "natacion")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", distance_m: 100, target: { zone: "Z1" } })
+  })
+
+  it("el apóstrofo TIPOGRÁFICO se lee igual que el recto (él escribe los dos)", () => {
+    const curvo = parseWorkoutDescription(`2x(2x75 Z7 r’:1’30") R’:3’ o 200Z1`, "natacion")
+    const recto = parseWorkoutDescription(`2x(2x75 Z7 r':1'30") R':3' o 200Z1`, "natacion")
+    expect(curvo.structure).toEqual(recto.structure)
+  })
+
+  it("el lado descartado NO se pierde: sigue en la nota del último paso", () => {
+    const r = parseWorkoutDescription(`2x(2x75 Z7 r':1'30") R':3' o 200Z1`, "natacion")
+    expect(r.structure!.steps[0].note).toBe(`o 3'`)
+  })
+
+  it("los 200 m de descanso ya CUENTAN al medir (antes la fila medía cero de recuperación)", () => {
+    const r = parseWorkoutDescription(`2x(2x75 Z7 r':1'30") R':3' o 200Z1`, "natacion")
+    const m = measureHardness(r.structure, { targetZone: "Z7" })
+    expect(m.unit).toBe("m")
+    expect(m.recoverySeconds).toBe(400)
+  })
+
+  it("un entreno en TIEMPO se queda con el lado en tiempo: la regla es simétrica", () => {
+    const r = parseWorkoutDescription(`5x4' Z4 R:400 o 3'`, "carrera")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", duration_s: 180 })
+    expect(serie.note).toBe("o 400")
+  })
+
+  it("`… o la bajada` NO es una equivalencia: prosa a la nota, como siempre", () => {
+    const r = parseWorkoutDescription(`2x(3x50 c/2') R':3' o la bajada`, "natacion")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", duration_s: 180 })
+    expect(serie.note).toBe("o la bajada")
+  })
+
+  it("sin `o` no se toca nada: un descanso en tiempo sigue siendo un descanso en tiempo", () => {
+    const r = parseWorkoutDescription(`2x(4x50 c/1'30) R':3'`, "natacion")
+    const serie = r.structure!.steps[0]
+    expect(serie.children![1]).toEqual({ type: "rest", duration_s: 180 })
+  })
+})
