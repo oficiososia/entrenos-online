@@ -411,6 +411,25 @@ describe("resolveScaledWarmupSegments — la fachada que consumen las dos pantal
     expect(r.wasScaled).toBe(true);
   });
 
+  /**
+   * EL MOTIVO VIAJA CON EL DESCARTE. La fachada tiraba `motivo` y la pantalla
+   * solo podía pintar «No se sirve» — un aviso que obliga a adivinar la causa,
+   * teniendo los tres motivos nombrados en el propio resolutor.
+   */
+  it("dice POR QUÉ se cae cada serie, no solo cuál", () => {
+    const r = resolveScaledWarmupSegments({
+      segments: PIEZA_1200,
+      mainAmount: 3000,
+      mainZone: "Z1",
+      ...swim,
+    });
+    expect(r.descartadasConMotivo).toEqual([
+      { index: 1, motivo: "zona_sin_activacion" },
+    ]);
+    // Y sigue cuadrando con el atajo de siempre.
+    expect(r.descartadasConMotivo.map((d) => d.index)).toEqual(r.descartados);
+  });
+
   it("`totalAmount` siempre cuadra con las series que devuelve", () => {
     for (const main of [75, 500, 1200, 4000]) {
       const r = resolveScaledWarmupSegments({

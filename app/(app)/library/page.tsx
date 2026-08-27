@@ -19,7 +19,7 @@ import { CatalogMap } from "@/components/library/catalog-map";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
 import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
-import { listGymExercises } from "@/app/(app)/library/gym-catalog-actions";
+import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -61,8 +61,13 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
         <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Gimnasio</h1>
+            {/* El subtítulo NO cuenta ejercicios: el número lo pone el panel, que
+                los ha contado. Antes aquí ponía «Catálogo de 39 ejercicios» —
+                un literal escrito a mano, justo encima de un «36/39» que sí
+                estaba medido. Dos números vecinos, uno contado y otro no,
+                indistinguibles. */}
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Catálogo de 39 ejercicios — edítalos y sube su foto o vídeo.
+              Qué entra en cada fase, con qué dosis, y con el material de quién.
             </p>
           </div>
         </div>
@@ -194,17 +199,29 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Server Component: lee los 39 ejercicios (`listGymExercises`,
- * gym-catalog-actions.ts) y se los pasa al panel de cliente. Un fallo de
- * lectura muestra el mismo banner que el resto del catálogo — no una lista
- * vacía indistinguible de "sin ejercicios" (ver CatalogReadErrorBanner).
+ * Server Component: lee el catálogo de gimnasio MÁS lo que la pantalla afirma
+ * de él (`getGymCatalogSnapshot`, gym-catalog-actions.ts) y se lo pasa al panel
+ * de cliente.
+ *
+ * Los tres estados que hoy se confundían quedan separados:
+ *   · la CONSULTA FALLÓ → banner de error, diciendo qué lectura falló;
+ *   · leyó bien y devolvió CERO → estado vacío explícito, dentro del panel;
+ *   · leyó bien y hay ejercicios → la tabla.
+ * Y las lecturas secundarias (uso, atletas) fallan por su cuenta sin borrar el
+ * catálogo: cada una lleva su motivo y la pantalla dice «no lo sabemos» en vez
+ * de escribir un cero.
  */
 async function GimnasioPanel() {
-  const result = await listGymExercises();
+  const result = await getGymCatalogSnapshot();
   if (!result.ok) {
-    return <CatalogReadErrorBanner />;
+    return (
+      <CatalogReadErrorBanner
+        titulo="No hemos podido leer el catálogo de gimnasio"
+        queFallo={[result.error]}
+      />
+    );
   }
-  return <GymCatalogView initialExercises={result.data ?? []} />;
+  return <GymCatalogView snapshot={result.data!} />;
 }
 
 /* -------------------------------------------------------------------------- */

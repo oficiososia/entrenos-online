@@ -99,8 +99,18 @@ export function checkSeriesOrder(
   if (trailingNonActivation.length > 0) {
     warnings.push({
       code: "activacion_no_final",
+      // DOS ARREGLOS EN LA MISMA FRASE (2026-08-26):
+      //
+      // 1. EL DENOMINADOR VA DICHO. Antes decía «el 95% de los calentamientos
+      //    (37 de 39)» sin nombrar qué eran los 39: no son los 82 de su
+      //    histórico, sino LOS QUE LLEVAN ACTIVACIÓN. Un porcentaje sobre un
+      //    denominador que el lector supone mal es un dato parcial servido
+      //    como si fuera el dato.
+      // 2. LA PANTALLA LE HABLA DE TÚ. Decía «en SU histórico» en una app que
+      //    tutea al entrenador, y el histórico es el suyo: se le estaba
+      //    hablando de él en tercera persona sobre lo que él mismo escribió.
       message:
-        "La activación va la última: en su histórico lo cumple el 95% de los calentamientos (37 de 39). Aquí quedan series después de ella.",
+        "La activación va la última: de tus 39 calentamientos con activación, 37 acaban en ella (el 95%). Aquí quedan series después de ella.",
       positions: [...activationPositions, ...trailingNonActivation].sort(
         (a, b) => a - b,
       ),
@@ -111,7 +121,7 @@ export function checkSeriesOrder(
     warnings.push({
       code: "tres_activaciones",
       message:
-        "Tres series de activación: en dos temporadas nunca escribió más de dos.",
+        "Tres series de activación: en dos temporadas no escribiste más de dos.",
       positions: activationPositions,
     });
   }

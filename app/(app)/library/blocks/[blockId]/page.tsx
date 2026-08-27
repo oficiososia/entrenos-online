@@ -84,6 +84,7 @@ import {
   type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
 import {
+  bandaDeCalentamiento,
   resolveScaledWarmupSegments,
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
@@ -590,7 +591,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       .slice()
       .sort((a, b) => a.position - b.position);
     if (rows.length === 0) return [];
-    const descartados = new Set(warmupScaled?.result.descartados ?? []);
+    // EL MOTIVO VIAJA CON EL DESCARTE. Antes solo llegaba el índice, así que la
+    // parte salía tachada y el panel no podía decir por qué se caía — los tres
+    // motivos estaban nombrados en el resolutor y no los decía nadie.
+    const motivoPorIndice = new Map(
+      (warmupScaled?.result.descartadasConMotivo ?? []).map((d) => [d.index, d.motivo]),
+    );
     const servidas = new Map(
       (warmupScaled?.result.wasScaled ? warmupScaled.result.segments : []).map((s) => [
         s.index,
@@ -607,10 +613,26 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           servida?.amount ??
           (scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters),
         swimRole: row.swim_role ?? null,
-        descartada: descartados.has(i),
+        descartada: motivoPorIndice.has(i),
+        motivoDescarte: motivoPorIndice.get(i) ?? null,
       };
     });
   })();
+
+  /**
+   * LA BANDA DE ESTE PELDAÑO, para que el panel de composición pueda decir si
+   * lo que él está montando cabe — y de dónde sale el rango.
+   *
+   * `bandaDeCalentamiento` ya existía y solo la consumía el ordenador de
+   * candidatas; el panel no tenía forma de enseñarla. `bandaAbsoluta` es la que
+   * él fijó el 2026-08-16 (1.300 · 1.600 · 2.100 en natación): cuando manda
+   * ésa, el número es SUYO y la pantalla lo dice así.
+   */
+  const bandaDelPeldano =
+    scaling && mainAmount != null
+      ? bandaDeCalentamiento(mainAmount, scaling.config)
+      : null;
+  const bandaEsAbsoluta = scaling?.config.bandaAbsoluta != null;
 
   /**
    * LAS SERIES DE LA VUELTA A LA CALMA, que hasta hoy no se veían en ninguna
@@ -977,6 +999,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           warmupSegments={warmupSeriesPreview}
           cooldownSegments={cooldownSeriesPreview}
           blockDisciplineCode={disc?.code ?? null}
+          bandaDelPeldano={bandaDelPeldano}
+          bandaEsAbsoluta={bandaEsAbsoluta}
         />
 
         {/* EL AGENTE, DETRÁS DE UNA SOLA PUERTA (2026-08-18).
