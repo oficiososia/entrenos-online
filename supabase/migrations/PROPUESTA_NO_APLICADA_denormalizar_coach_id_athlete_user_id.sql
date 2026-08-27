@@ -1,4 +1,106 @@
 -- ============================================================================
+-- VEREDICTO 2026-08-27 — NO SE APLICA. Examinada contra la base VIVA
+-- (proyecto nlxoxzvtykvjuzbwkubs, PostgreSQL 17.6), no contra el repo.
+-- ============================================================================
+-- ESTADO PREVIO COMPROBADO: sin aplicar, ni entera ni a trozos. 0 de las 12
+-- columnas denormalizadas existen (information_schema.columns); las 12
+-- policies de las 6 tablas siguen siendo las de funcion (pg_policies); no
+-- existen fn_owner_ids_for_*, ni los triggers, ni los 12 indices, ni
+-- coach_id_sync_audit_log, ni pg_cron (disponible 1.6.4, sin instalar).
+--
+-- LO QUE SI AGUANTA (medido en pasada en seco, begin/rollback, sin escribir):
+--   · Equivalencia de acceso EXACTA. 4 principales x 6 tablas, recuentos
+--     antes/despues identicos: coach real 2716/888/2549/2191/0/0 -> lo mismo;
+--     atleta con cuenta 0 -> 0; segundo coach 0 -> 0; anon 0 -> 0.
+--   · Backfill (una vez corregido, ver abajo): 0 desincronias, 0 nulos, el
+--     SET NOT NULL del S6 pasa. 0 filas huerfanas en las 6 tablas.
+--   · Trigger de S5.1 en INSERT: rellena coach_id solo y el WITH CHECK acepta.
+--   · Cascada del S5.3: al reasignar el atleta, el coach viejo pasa de 2716 a
+--     2480 filas visibles y el nuevo de 0 a 236, en la misma transaccion.
+--   · Rendimiento REAL, plan 8369f798 (24 microciclos), coach impersonado,
+--     5 pasadas, min|media ms:
+--       workout_assignments          236 filas  13,19|15,15 -> 0,47|0,61 (28x)
+--       microcycle_zone_distribution 228 filas  12,56|14,05 -> 0,44|0,47 (29x)
+--       microcycle_zone_targets      134 filas   7,94|11,89 -> 0,42|0,46 (19x)
+--       microcycle_plan_volume        72 filas   4,83| 6,52 -> 0,37|0,42 (13x)
+--       SUMA (CPU por carga de Foto)  38,5|47,6 ms -> 1,70|1,96 ms       (24x)
+--
+-- POR QUE NO SE APLICA IGUALMENTE — seis defectos, los tres primeros duros:
+--
+--  1. NO EJECUTA. El backfill del S4 (lineas 373-406, 5 sentencias) es SQL
+--     invalido. Probada la sentencia VERBATIM contra la base:
+--       SQLSTATE 42P10 — invalid reference to FROM-clause entry for table "wa"
+--     El comentario de la linea 370 ("la llamada a funcion en el FROM de un
+--     UPDATE...FROM es implicitamente LATERAL") es FALSO: la tabla objetivo de
+--     un UPDATE no se puede referenciar lateralmente desde su propio FROM. La
+--     forma correcta (comprobada: 2716 filas, 0 nulos) es la subconsulta en el
+--     SET: set (coach_id, athlete_user_id) = (select p_coach_id,
+--     p_athlete_user_id from fn_owner_ids_for_microcycle(x.microcycle_id)).
+--
+--  2. EL S9 ESCRIBE Y NO SE DESHACE. Las lineas 1157-1289 son un bloque DO
+--     VIVO que crea una fila en auth.users y REASIGNA un atleta real
+--     (update public.athletes set coach_id = ...). Su `rollback;` de la linea
+--     1297 esta COMENTADO. Corrido el fichero entero por apply_migration (que
+--     confirma), el atleta con mas datos de la base queda colgado de un coach
+--     fantasma y el coach real pierde esas 236 asignaciones. Y lo perverso: eso
+--     pasa cuando el test PASA; si fallara, abortaria y no se aplicaria nada.
+--
+--  3. EL REVOKE DEL S6 NO HACE NADA. Lineas 767-772. anon/authenticated/
+--     service_role tienen UPDATE a NIVEL DE TABLA en las 6 tablas
+--     (role_table_grants); un REVOKE por columna sobre un grant de tabla es un
+--     no-op en Postgres. Comprobado: tras el revoke,
+--     has_column_privilege('authenticated','workout_assignments','coach_id',
+--     'UPDATE') sigue devolviendo TRUE. La "capa (1)" que documenta el S6 no
+--     existe, y los ESPERADO del S10.3 (0 filas) y del S10.4 (42501 permission
+--     denied for column) son ambos incorrectos: el UPDATE de coach_id lo para
+--     el WITH CHECK de la policy, no el privilegio.
+--
+--  4. athlete_user_id PIERDE UNA INVARIANTE QUE HOY SI EXISTE. athletes.user_id
+--     tiene UNIQUE (athletes_user_id_key): una cuenta se ata como mucho a UN
+--     atleta. La columna denormalizada no lleva unicidad ninguna. Comprobado en
+--     seco: el coach ejecuta `update workout_assignments set athlete_user_id =
+--     <cuenta cualquiera> where coach_id = auth.uid()` — ACEPTADO, 2716 filas —
+--     y esa cuenta pasa de ver 0 filas a ver las 2716 de los 27 atletas. El
+--     trigger no salta (no toca microcycle_id) y el REVOKE no existe (defecto 3).
+--
+--  5. EL S4-VERIFICA NO ES UNA GUARDA. Lineas 424-477: es un SELECT suelto.
+--     Como sentencia de migracion no aborta nada — si el backfill dejara un
+--     coach_id EQUIVOCADO (no nulo), el swap de policies del S7 seguiria
+--     adelante. La unica guarda real es el SET NOT NULL del S6, y solo caza
+--     nulos.
+--
+--  6. EL BACKSTOP DEL S8 NO LLEGA A EXISTIR. La linea 961 instala pg_cron
+--     (disponible pero no instalado), pero el `cron.schedule` esta comentado a
+--     proposito (lineas 1104-1108). El job diario en el que se apoyan el S5.4 y
+--     el S6 para cubrir lo que el trigger no cubre no queda agendado.
+--
+-- CAMINO DE IDA (lo que ejecuta de verdad; el resto del fichero es comentario):
+--   S2 229-279 · S3 314-356 · S4 373-417 · S4-VERIFICA 424-477 · S5 513-700 ·
+--   S6 767-789 · S7 818-939 · S8 961-1083 · S9 1157-1289.
+--   No hay ningun bloque begin/rollback de medicion: todos los begin/rollback
+--   del fichero (1135, 1138, 1297, 1355-1378) estan DENTRO de comentarios.
+--
+-- QUE HACE FALTA PARA QUE PASE: arreglar (1) las 5 sentencias del S4, (2)
+-- comentar o sacar el S9 del camino de ida, (3) sustituir el REVOKE por algo
+-- que muerda, y (4) decidir si athlete_user_id necesita guarda propia. La
+-- ganancia (24x, 47,6 ms -> 2,0 ms de CPU por carga de Foto) es real y medida,
+-- pero NO es la causa de los timeouts 57014: esa era la cascada de planning y
+-- la cerro 20260810144314, que hoy si esta aplicada (las 5 policies de
+-- periodizations/mesocycles/microcycles/session_segments ya usan los helpers).
+-- Con eso, el S13 del propio autor ("NO recomiendo aplicarlo ahora") sigue
+-- en pie.
+--
+-- Poblacion del examen: 1 coach real, 28 atletas (26 con datos, TODOS
+-- is_test=true), 1 sola cuenta de atleta vinculada, 2 usuarios en auth.users,
+-- 2716 workout_assignments / 888 mpv / 2549 mzd / 2191 mzt / 0 microcycle_tests
+-- / 0 strength_session_items. Ninguna escritura persistio: verificado despues
+-- (0 columnas denormalizadas, 12 policies intactas, 2 usuarios, 2716 filas).
+-- NOTA: las lineas que cita este veredicto son las del fichero ORIGINAL, sin
+-- contar esta cabecera.
+-- ============================================================================
+
+
+-- ============================================================================
 -- DISEÑO — Opción 3 del informe RLS: denormalizar coach_id / athlete_user_id
 --          en las tablas hoja de la cadena de periodización.
 -- ============================================================================
