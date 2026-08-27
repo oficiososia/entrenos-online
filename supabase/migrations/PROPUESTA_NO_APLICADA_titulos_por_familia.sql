@@ -18,6 +18,66 @@
 -- única por familia, en vez de por uuid: así el fichero se lee y se audita.
 -- ============================================================================
 
+-- ============================================================================
+-- CHEQUEO 2026-08-27 — NO APROBADA. SIGUE SIN APLICARSE. El `rollback;` se queda.
+--
+-- Comprobado contra producción (nlxoxzvtykvjuzbwkubs, service role, paginado
+-- con .range()) sobre la población entera: 502 bloques · 3.419 notaciones ·
+-- 44 familias · 55 coordenadas ocupadas. Scripts (solo lectura, ni un UPDATE):
+--   scripts/eval/_titulos-chequeo-dump.ts          volcado de los 10 niveles
+--   scripts/eval/_titulos-chequeo-formas.ts        formas distintas por familia
+--   scripts/eval/_titulos-chequeo-afirmaciones.ts  afirmación por afirmación
+--
+-- VEREDICTO: 13 de los 40 títulos describen lo que pone en la notación. 27 no.
+-- Y de esos 13, NUEVE ya son el nombre que la familia tiene hoy: la migración
+-- solo aportaría CUATRO títulos nuevos buenos (ciclismo Z4 activar, ciclismo Z4
+-- mantenimiento, natación Z1 activar, natación Z3 activar).
+--
+-- La causa es una sola y está en la premisa §4(a) del informe —«la forma del
+-- entreno es idéntica en los 10 niveles; solo cambia la dosis»—. Es cierta en
+-- las familias continuas y falsa en el resto: una familia no son 10 peldaños,
+-- son 10 niveles × ~10 peldaños ≈ 100, y ahí conviven de 3 a 45 formas
+-- distintas. Los títulos se escribieron mirando UN peldaño (el [0] de N10) y
+-- se cuelgan de los otros noventa y nueve. Ejemplos medidos:
+--   · ciclismo Z6 mantenimiento → «…en llano»: 20 de 100 peldaños dicen llano;
+--     los otros 80 dicen `cuesta 3-4%` o `cuesta 5-7%`. Afirma lo contrario.
+--   · carrera Z3 activar/mantenimiento → «Minutos de Z3…»: solo N10 va en
+--     minutos. N1-N9 van en METROS (`24x800Z3 r=25"Z1`, `7000Z3`): 90 de 100.
+--   · carrera Z4 activar → «Series de 5'»: N1 es `10x2'Z4`. El 5' sale en N9-N10.
+--   · natación Z4 (las dos que el propio fichero marcaba): 7 de sus 10 niveles
+--     son `NNNNm continuo Z4` —y son IDÉNTICOS entre las dos familias—, así que
+--     ni «tramos de 200» ni «escalera 100-200-50» describen esos siete.
+--
+-- Léxico: sobre sus 3.419 notaciones, `cuesta` sale 238 veces, `al 100%` 200,
+-- `prog` 150, `continuo` 105, `llano` 40, `puerto` 23, `suave` 10. Y
+-- `serie`, `repetición`, `sprint`, `escalera`, `tramo`, `remate`,
+-- `descendente`, `minutos` y `bloque` salen CERO veces — ni en la notación ni
+-- en los 44 nombres de familia. «Bloques» es además su palabra para la familia
+-- entera (docs/biblioteca/VOCABULARIO.md), y ocho títulos la usan para decir
+-- «series agrupadas»: es su palabra con otro sentido, dentro del objeto que su
+-- palabra nombra.
+--
+-- Y sobre todo: ESTO YA ESTÁ RESUELTO, y mejor. Desde `e7013bc` (2026-08-18)
+-- `lib/library/nombre-de-celda.ts` compone el título por bloque, y
+-- `rasgoDeLaEscalera` solo nombra el rasgo si TODOS los peldaños coinciden —si
+-- no, se calla y deja la coordenada, que es cierta. Verificado en pantalla el
+-- 2026-08-27 con Playwright autenticado: el bloque 512, el de los 1.294
+-- caracteres, hoy titula «Natación series de 100 en Z3 para activar y
+-- recuperar» (53 caracteres). La avería que motivó este fichero ya no existe, y
+-- colgar `family.name` por delante SUSTITUIRÍA ese título correcto y calculado
+-- por nivel por uno fijo y equivocado en 27 de 40 familias.
+--
+-- El bloque 2 tampoco es inocuo: pone a NULL los 166 `workout_blocks.name`,
+-- TODOS, sin que sobreviva ninguno (medido con las regex del propio fichero en
+-- el motor de Postgres). Y `lib/search/global-search.ts:251` filtra los bloques
+-- con `.ilike("name", …)`, que nunca casa contra NULL: el buscador global
+-- pasaría de encontrar 166 bloques a no encontrar ninguno.
+--
+-- Lo que SÍ vale de este fichero: las 4 familias que se niega a nombrar están
+-- bien negadas (comprobado: no tienen notación en ningún nivel), y el
+-- emparejamiento por coordenada encaja 40 con 40, 1 a 1, sin sobrantes.
+-- ============================================================================
+
 begin;
 
 -- ----------------------------------------------------------------------------
@@ -135,6 +195,8 @@ update workout_blocks b
 -- ----------------------------------------------------------------------------
 
 rollback;  -- ← PROPUESTA. Cambiar a `commit;` sólo tras validar los títulos.
+           --   CHEQUEADA EL 2026-08-27 Y NO APROBADA (ver cabecera): 13 de 40
+           --   títulos aguantan y 27 no. Se queda en `rollback;`.
 
 -- ============================================================================
 -- 4. LO QUE FALTA EN EL CÓDIGO (sin esto, la migración no se ve en pantalla)

@@ -1,5 +1,26 @@
 # Títulos de bloque — diagnóstico y propuesta
 
+> [!CAUTION]
+> **CHEQUEADO CONTRA PRODUCCIÓN EL 2026-08-27 — NO APROBADO. Nada aplicado.**
+> **13 de los 40 títulos de §5 describen lo que pone en la notación. 27 no.** Y de
+> esos 13, **nueve ya son el nombre que la familia tiene hoy**: la migración solo
+> aportaría cuatro títulos nuevos buenos. El detalle, con la notación que lo
+> demuestra, está en **§8**, y el veredicto entero en la cabecera de
+> `supabase/migrations/PROPUESTA_NO_APLICADA_titulos_por_familia.sql`, que sigue
+> en `rollback;`.
+>
+> **Lo que falla es la premisa de §4(a)**: una familia no son diez peldaños, son
+> **diez niveles × ~diez peldaños ≈ cien**, con entre 3 y 45 formas distintas
+> dentro. Los títulos se escribieron mirando el peldaño [0] de N10 y se cuelgan
+> de los otros noventa y nueve.
+>
+> **Y §1-§2 ya no describen la app**: `rasgoDeLaEscalera`
+> (`lib/library/nombre-de-celda.ts`) ya sólo nombra el rasgo si **todos** los
+> peldaños coinciden, y si no se calla y deja la coordenada. El bloque 512, el de
+> los 1.294 caracteres, titula hoy **«Natación series de 100 en Z3 para activar y
+> recuperar»** (53 caracteres) — verificado en pantalla con Playwright el
+> 2026-08-27.
+
 > [!IMPORTANT]
 > **Repasado el 2026-08-24. NO se retira: lo cita código de producción.**
 > `lib/library/nombre-de-celda.ts:13` y `:96`, y `lib/library/titulo-de-calentamiento.ts:17`,
@@ -273,3 +294,108 @@ criterio. Presupuesto de ~$2 sin tocar.
    el título.
 5. Limpiar `workout_blocks.name` de los patrones A y C (166 bloques) para que no tapen al de la
    familia — y dejar de escribir `Z·obj·N` en `lib/library/catalog-cell-core.ts:441` y `:535`.
+
+---
+
+## 8. Chequeo contra producción — 2026-08-27
+
+**Población:** los 502 bloques, las 3.419 notaciones, las 44 familias, las 55
+coordenadas ocupadas. Service role, paginado con `.range()` (PostgREST corta en
+1.000 y `.limit()` no lo levanta). Scripts, todos de solo lectura:
+`_titulos-chequeo-dump.ts` · `_titulos-chequeo-formas.ts` ·
+`_titulos-chequeo-afirmaciones.ts`.
+
+**Método:** cada título se parte en las afirmaciones concretas que hace y cada
+una se cuenta contra la notación de **toda** la familia, no contra el peldaño
+canónico. Las regex buscan el literal, no la forma: normalizar los números borra
+la diferencia entre `10x2’Z4` y `11x5’Z4`, que es justo la que un título que
+dice «de 5'» necesita distinguir. `Z\d` va **sin** `\b`, porque `\bP?Z\d` no casa
+dentro de `1'30PZ2`.
+
+### Los 13 que aguantan
+
+`ciclismo Z1 activar` · `ciclismo Z2 genérico` · `ciclismo Z2 progresión` ·
+`ciclismo Z4 activar` · `ciclismo Z4 mantenimiento` · `natación Z1 activar` ·
+`natación Z1 progresión` · `natación Z2 genérico` · `natación Z3 activar` ·
+`carrera Z1 activar` · `carrera Z1 mantenimiento` · `carrera Z2 genérico` ·
+`carrera Z2 progresión`.
+
+**Nueve de ellos ya son el nombre de hoy**: no cambiarían nada. Sólo cuatro son
+aportación nueva — `ciclismo Z4 activar` («Umbral subiendo puerto»: los 10
+peldaños dicen `PZ4, subiendo puerto`), `ciclismo Z4 mantenimiento` («Minutos de
+umbral en llano»: los 10 dicen `PZ4 en llano`), `natación Z1 activar` y
+`natación Z3 activar` (los 10 niveles son `8x100Z3 c/2'15"` o `10x100Z3 c/2'`).
+
+No es casualidad que sean éstos: son las familias **continuas o de una sola
+forma**, las únicas donde la premisa de §4(a) se cumple de verdad.
+
+### Los 27 que fallan
+
+| Coordenada | Título propuesto | Lo que dice la notación |
+|---|---|---|
+| ciclismo Z3 progresión | Tempo Z3 en bloques largos | El tramo de 10' o más sale en 5 de 10 niveles. N1 es `2x5' Z3 r=3'Z1`, N3 es `6x3' Z3 r=3'Z1` |
+| ciclismo Z5 habilidad | Puerto largo con final en Z6 | `puerto` en 3 de 10 peldaños. Los otros 7: `10x2' PZ5 cuesta 5%. R':2' activo`, `6x5' PZ5 cuesta 5%, r':la bajada` — sin Z6 |
+| ciclismo Z6 activar | Series descendentes Z6 por bloques | La bajada 60"/40"/20" en 20 de 100. Los otros 80: `8x1' cuesta 5-7% PZ6 r'=1'15 PZ2`. El título no dice «cuesta» |
+| ciclismo Z6 habilidad | Repeticiones de 2' en cuesta Z6 | `cuesta` 70/100, intervalo de 2' 56/100. Fuera quedan `8' puerto progresivos PZ3 a PZ6` y `10'PZ4/bajada; 7' prog PZ4-PZ5/bajada; …` |
+| ciclismo Z6 mantenimiento | Series descendentes Z6 **en llano** | `llano` en 20 de 100. Los otros 80 dicen `2x4x30" PZ6 cuesta 3-4%` o `4x1' cuesta 5-7% PZ6`. **Afirma lo contrario** |
+| ciclismo Z7 genérico | Z6 con remate en Z7 | 30 de 90 no tienen Z6: `3x(2x 40"Z7 - 10" de pie + 30" sentado r':2') R':4' Z1` |
+| ciclismo Z7 mantenimiento | Repeticiones de 40" en Z7 | La familia cicla 40"/45"/50" a tercios: `3x40"Z7`, `3x45"Z7`, `2x50"Z7`. El título fija una de las tres |
+| ciclismo Z8 genérico | Sprints de 20" y 10" al 100% | `30"` sale en 80 de 100 y el título no lo dice; `10"` sólo en 40 |
+| ciclismo Z8 mantenimiento | Sprints de 10" al 100% | N1-N6 llevan `5x6" al 100% R'=2'` en sus cinco primeros peldaños: 30 de 100 son de 6" |
+| natación Z4 habilidad | Umbral nadado en tramos de 200 | 7 de 10 niveles son `475m` / `975m` / `1900m continuo Z4`. Los 200 sólo en N5 y N7 |
+| natación Z4 progresión | Umbral en escalera 100-200-50 | Esa escalera está en 1 de 11 peldaños (N5). N3 es 100-200-300, N7 es 200-300-400, y 7 niveles son continuos |
+| natación Z5 habilidad | Escalera 50-200-100 al 95% | La familia sólo existe en N7-N10. Distancias reales: 300 (en 15 de 40), 350, 250, 400, 200, 100, 75, 50. El `95%` falta en 5 |
+| natación Z6 activar | Series de 50 en Z6 por bloques | `x100` en 78 de 100 y `x25` en 46 — ninguno en el título. `x50` en 66 |
+| natación Z6 progresión | 50 en Z6 en serie única | `150` en 32 de 100, y hay agrupados `3x(150/60"Z6 +100/45"Z6 + 50/30"Z6)R=2'` que contradicen «serie única». N10 llega a `6x200/90"Z6` |
+| natación Z6 mantenimiento | 50 y 25 en Z6 con cierre en Z5 | El cierre en Z5 está en 8 de 88 peldaños |
+| natación Z7 genérico | Series de 50 en Z7 por bloques | `75` en 63 de 100, y hay 100 y 25: `2x(1x75 c/5';2x50 c/2') R':3' o 200Z1` |
+| natación Z7 mantenimiento | Series cortas de 50 en Z7 | `75` o `100` en 80 de 100. Y es casi indistinguible del anterior |
+| natación Z8 genérico | 25 en Z8 con recuperación larga | `50` o `75` en 52 de 60: `3x(2x50 c/2 Z8 + 400)`, `4x(3x50 c/1:45 Z8 + 600)` |
+| carrera Z3 activar | Minutos de Z3 alternados con Z1 | **Sólo N10 va en minutos.** N1-N9 van en metros: `24x800Z3 r=25"Z1`, `12x1500Z3 r=35"Z1 +1000Z3`, `7000Z3`. 90 de 100 |
+| carrera Z3 mantenimiento | Minutos de Z3 alternados con Z1 | Igual: `18x500Z3 r=20"Z1`, `5x1800Z3 r=1'10"Z1`, `3000Z3` en N1-N9 |
+| carrera Z4 activar | Series de 5' en umbral | N1 es `10x2'Z4 r=2'Z1`. El 5' sólo aparece en N9 y N10 |
+| carrera Z4 habilidad | Mil metros en umbral | N1 va de `8x500Z4 r=1'` a `4000Z4`; N10 llega a `10000Z4 r=5' + 6000Z4` y `16000 Z4`. El 1000 es una distancia entre siete |
+| carrera Z4 mantenimiento | Series de 2' en umbral por bloques | Al revés que el anterior: vale en N1 (`2x(3x2'Z4 r=1'Z1) r=3'Z1`) y falla en N10 (`3x10'Z4 r=3'Z1`, `6x5' Z4`, `5x6' Z4`). El 2' en 25 de 100 |
+| carrera Z5 activar | Quinientos en Z5 por bloques | N1 arranca en `3x(3x300Z5 r=1')r=5'Z1`. El 500 en 24 de 100, y N10 ya lleva `4x(2x1000Z5 r=3' + 500Z5 r=1')r=3'` |
+| carrera Z7 genérico | Minutos en Z7 por bloques | Los minutos en 56 de 99 (hay `30"Z7`, `45"Z7`) y el agrupado `Nx(` en 33 de 99 |
+| carrera Z7 mantenimiento | Series de 30" en Z7 por bloques | N1 es `3x20"Z7 r=1'30` y `4x15"Z7 r=1'30`. El 30" en 39 de 100, y N10 llega a `4x1'30"Z7 r=3'` |
+| carrera Z8 mantenimiento | Progresivos de 20" hasta Z8 | `prog a Z8` sí es 100% —y es su literal—, pero el 20" es 32 de 80: hay `6x10" prog a Z8 r=2'` y `2x60" prog a Z8 R=6'` |
+
+**El arreglo más limpio de la lista** es el último: quitarle el número —
+**«Progresivos hasta Z8»**— lo lleva del 40% al 100%, porque `prog a Z8` está
+escrito en los 80 peldaños. Es el patrón que salva a los 13 que aguantan: decir
+sólo lo que es cierto en toda la familia.
+
+### El léxico de los títulos no es el suyo
+
+Contado sobre sus 3.419 notaciones:
+
+| Palabra suya | Apariciones | Palabra que estrena el título | Apariciones |
+|---|---:|---|---:|
+| `cuesta` | 238 | `serie` / `series` | **0** |
+| `al 100%` | 200 | `repetición` | **0** |
+| `prog` | 150 | `sprint` | **0** |
+| `continuo` | 105 | `escalera` | **0** |
+| `llano` | 40 | `tramo` | **0** |
+| `puerto` | 23 | `remate` | **0** |
+| `suave` | 10 | `descendente` | **0** |
+| `sensación` | 3 | `minutos` | **0** |
+
+Ninguna de las ocho de la derecha aparece tampoco en los 44 nombres de familia.
+Y **`bloque` sale 0 veces en su notación** pero es su palabra para la familia
+entera (`docs/biblioteca/VOCABULARIO.md`): ocho títulos la usan para decir
+«series agrupadas» — su palabra con otro sentido, dentro del objeto que su
+palabra nombra.
+
+### Dos avisos sobre la migración, aparte de los títulos
+
+1. **El bloque 2 vacía los 166 `workout_blocks.name`, todos.** Medido con sus
+   propias regex en el motor de Postgres: `total_a_null = 166`, `sobrevive = 0`.
+   No es «limpiar los que no son títulos»: es dejar la columna entera a NULL. Y
+   `lib/search/global-search.ts:251` filtra con `.ilike("name", …)`, que nunca
+   casa contra NULL — el buscador global pasaría de encontrar 166 bloques a no
+   encontrar ninguno. El desglose del comentario también baila: el patrón B casa
+   140 filas, no 100.
+2. **El emparejamiento sí está bien**: 40 filas en el `values`, 40 familias que
+   encajan, 1 a 1, sin sobrantes. Y las 4 familias que este informe se niega a
+   nombrar están bien negadas: comprobado que no tienen notación en ningún nivel.

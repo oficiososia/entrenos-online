@@ -1,3 +1,17 @@
+-- ============================================================================
+-- APLICADA 2026-08-27 (version 20260827153607). Se aplico SOLO el bloque de
+-- ida (el `begin;`/`commit;` de §5). El bloque §6 VUELTA ATRAS de mas abajo va
+-- dentro de un comentario `/* */` y NO se ejecuto — pero conviene saberlo antes
+-- de correr este fichero entero en otro entorno: descomentarlo deshace todo.
+--
+-- OJO CON LO QUE ESTO NO ARREGLA. Seis filas reciben `hardness = 1` y YA lo
+-- eran. Lo que la migracion corrige en ellas es el DESCANSO (`recovery_amount`
+-- 0 → 300 s): la base creia que no descansaban. La dureza se queda saturada, y
+-- eso deja entrenos de 1 minuto de trabajo y 5 de descanso puntuando dureza
+-- maxima. No lo empeora — ya estaba asi — pero es el mejor ejemplo de por que
+-- la vara de dureza no ordena entre niveles. Ver scripts/eval/_dureza-eco-o-tss.md.
+-- ============================================================================
+
 -- ===========================================================================
 -- RECÁLCULO de las columnas de dureza afectadas por el TERCER CUBO
 -- (`ZONA_AJENA_MINIMA_DE_TRABAJO`, lib/workouts/hardness.ts, 2026-08-22)

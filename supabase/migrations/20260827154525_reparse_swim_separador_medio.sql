@@ -1,4 +1,20 @@
 -- ============================================================================
+-- APLICADA 2026-08-27 (version 20260827154525), CON UN CAMBIO EN UNA GUARDA.
+--
+-- Al primer intento abortó: `ABORTA: se esperaban 7 filas con el separador, hay 9`.
+-- Las dos de mas eran `[PRUEBA rutas]` (ids 3680 y 3682, block_id=1,
+-- structure_status='manual'), fixtures del trabajo de rutas del 15-ago que no
+-- existian cuando esto se genero el 13-ago. Las SIETE comprobaciones
+-- individuales pasaron: el aborto fue solo en el recuento global.
+--
+-- Al aplicarla se acoto esa cuenta a los 7 ids del catalogo, que es lo que la
+-- guarda queria decir. Todo lo demas se mantuvo intacto. Las filas de prueba se
+-- retiraron despues, en 20260827164244_retirar_experimento_prueba_rutas.sql, y
+-- desde entonces la cuenta global vuelve a dar 7: la guarda original valdria
+-- hoy tal cual.
+-- ============================================================================
+
+-- ============================================================================
 -- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito
 -- (misma convención que PROPUESTA_NO_APLICADA_level_volume_entre_niveles.sql):
 -- lee el fichero entero antes de decidir aplicar nada. Toca filas del catálogo.
