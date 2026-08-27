@@ -1229,6 +1229,78 @@ describe("ALTERNANCIA — `4/` y `1-`: una de cada", () => {
   })
 })
 
+describe("ALTERNANCIA CON CUENTA — la que NO se representa, va a notas y AVISA", () => {
+  // Su escritura del 2026-08-27: `8x100/10" 3Z1-1EST` = "de cada cuatro, tres
+  // en Z1 y una a estilos". No se descompone en estructura (decisión suya: la
+  // técnica de un Z1 es texto para el atleta, no forma para el reloj). Lo que
+  // sí es innegociable: no inventarse una pieza que él no escribió, y no
+  // llevarse la zona ni el volumen por delante al mandar el texto a notas.
+
+  it("`3- Z1 1- EST` NO funde las dos variantes en una pieza que es Z1 y estilos a la vez", () => {
+    const r = parseWorkoutDescription('8x100/10" 3- Z1 1- EST', "natacion")
+    const pieza = r.structure!.steps[0]!.children!.find((s) => s.type === "interval")!
+    // Antes: {distance_m:100, stroke:"estilos", target:{zone:"Z1"}} ×8 — un
+    // cien que era las dos cosas a la vez, y sin un solo aviso.
+    expect(pieza.stroke).toBeUndefined()
+    expect(pieza.target?.zone).toBeUndefined()
+  })
+
+  it("`3- Z1 1- EST` avisa por escrito en vez de callarse", () => {
+    const r = parseWorkoutDescription('8x100/10" 3- Z1 1- EST', "natacion")
+    expect(r.status).toBe("partial")
+    expect(r.warnings.some((w) => /Alternancia por repetición no representable/.test(w))).toBe(true)
+  })
+
+  it("su texto sobrevive entero en las notas del atleta", () => {
+    const r = parseWorkoutDescription('8x100/10" 3- Z1 1- EST', "natacion")
+    expect(r.executionNotes).toContain("Z1")
+    expect(r.executionNotes).toContain("EST")
+  })
+
+  it("la dosis no se pierde: los 800 m siguen ahí", () => {
+    const r = parseWorkoutDescription('8x100/10" 3- Z1 1- EST', "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(800)
+  })
+
+  it("las cuatro escrituras de la misma notación acaban igual: dosis entera y a notas", () => {
+    for (const txt of [
+      '8x100/10" 3- Z1 1- EST', // con guion en el contador
+      '8x100/10" 3Z1-1EST', // pegada, como la escribe él
+      '8x100/10" 3 Z1 - 1 EST', // suelta
+      '8x100/10" 1 Z1 - 1 EST', // la misma con cuenta 1 (12 veces en su histórico)
+    ]) {
+      const r = parseWorkoutDescription(txt, "natacion")
+      expect(totalMetros(r.structure!.steps), txt).toBe(800)
+      expect(r.status, txt).toBe("partial")
+      expect(r.warnings.length, txt).toBeGreaterThan(0)
+    }
+  })
+
+  it("UNA sola marca no reparte nada: no dispara el rechazo", () => {
+    // `1-` suelto no es una alternancia — hacen falta DOS grupos.
+    const r = parseWorkoutDescription('8x100/10" Z1', "natacion")
+    expect(r.status).toBe("parsed")
+    expect(totalMetros(r.structure!.steps)).toBe(800)
+  })
+
+  it("el `1- … 1- …` que SÍ se representa sigue intacto", () => {
+    // El rechazo solo cubre lo que no se sabe repartir: la alternancia de uno
+    // en uno se lee entera y no debe caer en él.
+    const r = parseWorkoutDescription('8x100/10" 1- Z1 1- EST', "natacion")
+    expect(r.status).toBe("parsed")
+    expect(r.warnings).toHaveLength(0)
+    const hijos = r.structure!.steps[0]!.children!.filter((s) => s.type === "interval")
+    expect(hijos[0]!.target?.zone).toBe("Z1")
+    expect(hijos[1]!.stroke).toBe("estilos")
+  })
+
+  it("`prog 1-4` sigue siendo progresión, no dos marcas de alternancia", () => {
+    const r = parseWorkoutDescription('8x50/10" prog 1-4', "natacion")
+    expect(r.warnings.some((w) => /Alternancia por repetición/.test(w))).toBe(false)
+    expect(totalMetros(r.structure!.steps)).toBe(400)
+  })
+})
+
 describe("LOCOMOTOR — una estructura generable, no una etiqueta", () => {
   it("`800 LOCOMOTOR Z4-Z1` genera los 14 trozos con las zonas alternando", () => {
     const r = parseWorkoutDescription("800 LOCOMOTOR Z4-Z1", "natacion")

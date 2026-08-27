@@ -1796,6 +1796,37 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
      quitarlo es lo que hace que deje de contar como "progresión aplanada":
      ya no está aplanada, está en su campo. */
   let autoProg: number | undefined
+  /* ALTERNANCIA POR REPETICIÓN QUE NO SE HA REPRESENTADO — el fallo que
+     escribía una pieza IMPOSIBLE en silencio.
+     `8x100/10" 3- Z1 1- EST` dice "de cada cuatro repeticiones, tres en Z1 y
+     una a estilos". Como el reconocedor de alternancia solo cuenta hasta uno
+     (ver `SWIM_ALT_MARKER_RE`), la región no se reconocía como alternancia y
+     el fragmento entero caía aquí: `extractSwimVocab` barría el texto de los
+     DOS grupos y `applySwimVocab` los pegaba a la MISMA pieza, produciendo
+     ocho cien que eran Z1 **y** estilos a la vez — 800 m de una cosa que él
+     nunca escribió, y sin un solo aviso.
+     La regla es la de la CADENA DE ALTERNATIVAS (`M-ESP-BZ-CR`, ver
+     `extractSwimVocab`): lo que alterna entre repeticiones NO cabe en una
+     pieza, así que el fragmento se declara no representable ENTERO. La pieza
+     conserva su dosis, el texto se conserva literal en las notas del atleta
+     —que es lo que él lee— y el entreno dice `partial` con su aviso. Es
+     exactamente lo que ya hacía la escritura pegada (`3Z1-1EST`, que muere en
+     `parseLeaf`): esto alinea las cuatro escrituras de la misma notación.
+     No se rescata nada del fragmento a propósito, ni siquiera la zona: no
+     sabemos a CUÁL de los grupos pertenece cada marca, y una pieza muda la
+     hereda de la celda (`canInheritZone` en `hardness.ts`), que es el camino
+     por el que ya pasan 501 de las 536 filas del catálogo con piezas mudas.
+     El umbral es DOS marcas: una sola no reparte nada. */
+  if (
+    ctx.discipline === "natacion" &&
+    swimProse.length > 0 &&
+    countSwimCountedAltMarks(segment) >= 2
+  ) {
+    ctx.degraded = true
+    ctx.warnings.push(`Alternancia por repetición no representable, va a notas: "${segment.trim()}"`)
+    for (const p of swimProse) ctx.notes.push(p)
+    swimProse.length = 0
+  }
   if (swimProse.length > 0) {
     swimVocab = extractSwimVocab(swimProse.join(" "))
     if (
@@ -2394,6 +2425,31 @@ const SWIM_ALT_MARKER_RE =
  */
 const SWIM_ORDINAL_MARKER_RE =
   /(?:^|\s)([1-9])\s*(?:[ºª°]\s*\.?|\.(?!\d))(?!\s*fase)/gi
+
+/**
+ * La MISMA marca de `1-`, pero con cualquier cuenta (`3-`, `4-`). Solo sirve
+ * para DETECTAR que él repartió las repeticiones, no para representarlo: quien
+ * la usa (`parseSegment`) manda el fragmento a notas con su aviso en vez de
+ * fundir los dos grupos en una pieza. Ver el comentario allí.
+ *
+ * Hereda los candados del `1-`, que son los que la separan de sus otras dos
+ * notaciones con guion: detrás de la marca tiene que ir un espacio o una letra
+ * MINÚSCULA, así que ni `prog 1-4` (progresivo de la 1 a la 4) ni un rango de
+ * zonas `Z3-Z7` la disparan.
+ *
+ * Medido sobre sus dos corpus antes de escribirla: `N-` con N≥2 aparece 0
+ * veces en las 3.416 filas del catálogo y 0 veces en las 703 sesiones del
+ * histórico de TrainingPeaks. Es notación que él acaba de estrenar.
+ */
+const SWIM_ALT_COUNTED_MARKER_RE = /(?:^|\s)[1-9]\s*-(?:\s+|(?=[a-záéíóúñü]))/gi
+
+/** Cuántas marcas de alternancia con cuenta lleva un fragmento. */
+function countSwimCountedAltMarks(text: string): number {
+  SWIM_ALT_COUNTED_MARKER_RE.lastIndex = 0
+  let n = 0
+  while (SWIM_ALT_COUNTED_MARKER_RE.exec(text) !== null) n++
+  return n
+}
 
 /** Una marca de alternancia: cuántas repeticiones cubre y dónde está. */
 interface AltMark {

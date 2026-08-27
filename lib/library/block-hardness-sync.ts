@@ -4,7 +4,9 @@
  * peldaños (`workouts`) de un block.
  *
  * `syncBlockLadderMechanic` relee TODOS los peldaños del block (ordenados por
- * `variation_index`), mide cada uno con `measureHardness` y delega la
+ * `variation_index`), mide cada uno con `measureHardness` —pasándole la ZONA DE
+ * LA CELDA, sin la cual los peldaños de texto mudo no se miden siquiera; ver
+ * el comentario dentro— y delega la
  * clasificación en `computeLadderMechanic` (lib/workouts/hardness-metrics.ts —
  * la misma función pura que usa el backfill). Es BEST-EFFORT a propósito,
  * mismo patrón que `generateAllVariations` en propagate-family.ts: si algo
@@ -57,8 +59,33 @@ export async function syncBlockLadderMechanic(supabase: Db, blockId: number): Pr
       return;
     }
 
+    /* LA ZONA DE LA CELDA ALIMENTA LA MEDIDA (decisión del coach 2026-08-05,
+       P0-5). Sin ella, un peldaño cuyos pasos de trabajo no llevan etiqueta de
+       zona —porque él la escribió una vez en la cabecera, o porque su texto se
+       fue a notas— sale `measurable:false`, y `computeLadderMechanic` lo
+       DESCARTA. El docblock de `computeWorkoutHardnessPatch` ya lo decía con
+       todas las letras: los caminos de persistencia del catálogo DEBEN pasarla.
+       Éste no la pasaba, y es el que corre en CADA guardado de celda.
+
+       Lo que costaba, medido sobre el catálogo entero el 2026-08-27
+       (`scripts/tmp-medir-mecanica-sin-zona.ts`, sobre la structure GUARDADA
+       para aislar el efecto de la herencia): 405 de los 3.416 peldaños pasan de
+       "no medible" a medible al heredar la zona, y 46 de los 475 bloques con
+       escalera (9,7%) cambian de `progression_mechanic` o de `hardness_span`
+       — 20 de ellos pasando de NO tener mecánica a tenerla. En los 46 el valor
+       que sale CON la zona es el que YA está persistido (lo escribió el
+       backfill, que sí la pasa): o sea que esto no proponía una medida nueva,
+       MACHACABA la buena. Guardar una celda bastaba para estropear su bloque. */
+    const { data: blockRow } = await supabase
+      .from("workout_blocks")
+      .select("zones(code)")
+      .eq("id", blockId)
+      .maybeSingle();
+    const cellZone =
+      (blockRow as { zones?: { code?: string | null } | null } | null)?.zones?.code ?? undefined;
+
     const metrics = (peldanos ?? []).map((p) =>
-      measureHardness(p.structure as WorkoutStructure | null),
+      measureHardness(p.structure as WorkoutStructure | null, { cellZone }),
     );
     const result = computeLadderMechanic(metrics);
 

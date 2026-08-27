@@ -26,12 +26,36 @@ function repeatStructure(reps: number, workS: number, restS: number): WorkoutStr
   } as WorkoutStructure;
 }
 
+/**
+ * El mismo peldaño pero SIN ninguna etiqueta de zona: es la forma que tiene
+ * un peldaño cuyo texto se fue a las notas (`8x100/10" 3Z1-1EST`) o cuya zona
+ * él escribió una sola vez en la cabecera de la celda. Solo se mide si la
+ * medida hereda la zona de la CELDA — ver `canInheritZone` en hardness.ts.
+ */
+function repeatStructureMuda(reps: number, workS: number, restS: number): WorkoutStructure {
+  return {
+    version: 1,
+    steps: [
+      {
+        type: "repeat",
+        reps,
+        children: [
+          { type: "interval", duration_s: workS },
+          { type: "rest", duration_s: restS },
+        ],
+      },
+    ],
+  } as WorkoutStructure;
+}
+
 interface FakeOpts {
   peldanos: Array<{ structure: unknown }> | null;
   selectError?: string | null;
   updateError?: string | null;
   /** Si true, .update no existe en absoluto (simula un fake incompleto/tabla no soportada). */
   updateMissing?: boolean;
+  /** Zona de la CELDA (`workout_blocks.zones.code`). `null` = la celda no la tiene. */
+  cellZone?: string | null;
 }
 
 function buildFake(opts: FakeOpts) {
@@ -63,6 +87,24 @@ function buildFake(opts: FakeOpts) {
     }
     if (table === "workout_blocks") {
       const base: Record<string, unknown> = {};
+      // La zona de la celda, que alimenta la medida de cada peldaño.
+      base.select = () => {
+        const chain = {
+          eq() {
+            return chain;
+          },
+          maybeSingle() {
+            return Promise.resolve({
+              data:
+                opts.cellZone === undefined || opts.cellZone === null
+                  ? { zones: null }
+                  : { zones: { code: opts.cellZone } },
+              error: null,
+            });
+          },
+        };
+        return chain;
+      };
       if (!opts.updateMissing) {
         base.update = (payload: Record<string, unknown>) => {
           updates.push(payload);
@@ -126,6 +168,31 @@ describe("syncBlockLadderMechanic", () => {
     });
     await syncBlockLadderMechanic(fake.client as unknown as Db, 42);
     expect(fake.updates[0]!.progression_mechanic).toBe("densidad");
+  });
+
+  it("los peldaños de texto mudo se miden heredando la ZONA DE LA CELDA", async () => {
+    const peldanos = [
+      { structure: repeatStructureMuda(8, 180, 120) },
+      { structure: repeatStructureMuda(8, 180, 30) },
+    ];
+    const fake = buildFake({ peldanos, cellZone: "Z4" });
+    await syncBlockLadderMechanic(fake.client as unknown as Db, 42);
+    expect(fake.updates).toHaveLength(1);
+    expect(fake.updates[0]!.progression_mechanic).toBe("densidad");
+    expect(fake.updates[0]!.hardness_span).toBeGreaterThan(0);
+  });
+
+  it("sin zona en la celda no hay herencia: los mismos peldaños mudos no se miden", async () => {
+    // No es un fallo: es la regla dura de `canInheritZone` — sin zona
+    // declarada NO se hereda nada, porque heredar la zona "inferida" de un
+    // texto mudo sería fabricar medida de la nada.
+    const peldanos = [
+      { structure: repeatStructureMuda(8, 180, 120) },
+      { structure: repeatStructureMuda(8, 180, 30) },
+    ];
+    const fake = buildFake({ peldanos, cellZone: null });
+    await syncBlockLadderMechanic(fake.client as unknown as Db, 42);
+    expect(fake.updates[0]).toEqual({ progression_mechanic: null, hardness_span: null });
   });
 
   it("error leyendo los peldaños → NO intenta escribir, y no lanza", async () => {
