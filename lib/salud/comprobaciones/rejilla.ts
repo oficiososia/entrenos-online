@@ -17,11 +17,14 @@
  * que pasar por donde pasa la pantalla.**
  *
  * ── Qué caza ────────────────────────────────────────────────────────────────
- *  1. **Nado con el descanso escrito en metros.** El fallo que llevaba meses:
- *     él escribe el descanso de natación en tiempo (`C/1'45`, `r≈15"`) y la
- *     rejilla lo escribía en metros. Estaba en el 99% de las celdas. El número
- *     bueno NO es cero: hay celdas donde él sí escribe `R=150Z1` en metros.
- *     Por eso se lee contra la pasada anterior y no contra un objetivo.
+ *  1. **Nado con el descanso de la SERIE escrito en metros.** El fallo que
+ *     llevaba meses: él escribe el descanso de natación en tiempo (`C/1'45`,
+ *     `r≈15"`) y la rejilla lo escribía en metros. Estaba en el 99% de las
+ *     celdas. El número bueno NO es cero: hay celdas donde él sí escribe
+ *     `R=150Z1` en metros. Por eso se lee contra la pasada anterior y no contra
+ *     un objetivo. La `R=` ENTRE BLOQUES no entra en esta cuenta: va en metros
+ *     porque así la escribe él, y mezclarla haría que el número dejara de
+ *     significar lo que dice el título (ver la clasificación abajo).
  *  2. **Nado que escribe la salida como él** (`C/…`). La cara positiva de lo
  *     mismo, y la que se movió con el arreglo del 2026-08-22.
  *  3. **Celdas que se pintan idénticas a otra de su columna.** Con la vara que
@@ -162,9 +165,18 @@ async function barrer(db: SupabaseClient, proponer: ProponerRejilla): Promise<Cu
         const desc = notacionDeDescanso(cell, row.rasgos, unidad);
         if (disciplina === "natacion") {
           c.nadoCeldas++;
-          if (desc === null) c.nadoSinDescanso++;
-          else if (desc.startsWith("C/")) c.nadoConSalida++;
-          else if (desc.endsWith(" m")) {
+          // ── LA `R=` ENTRE BLOQUES NO CUENTA EN ESTA CLASIFICACIÓN ────────
+          // Desde el 2026-08-27 la casilla escribe también la recuperación
+          // entre bloques (`… R=200 m`), y ésa VA en metros porque así la
+          // escribe él (`R=200Z1`). Esta medida habla de otra cosa: del
+          // descanso de la SERIE, que él escribe en tiempo y la rejilla escribía
+          // en metros. Sin recortar la cola, una casilla con `C/1' R=200 m`
+          // seguiría contando bien pero una con solo `R=200 m` entraría en «nado
+          // en metros» y el número dejaría de significar lo que su título dice.
+          const serie = desc === null ? null : (desc.split(" R=")[0] ?? "").trim() || null;
+          if (serie === null) c.nadoSinDescanso++;
+          else if (serie.startsWith("C/")) c.nadoConSalida++;
+          else if (serie.endsWith(" m")) {
             c.nadoEnMetros++;
             if (c.muestrasMetros.length < 10) c.muestrasMetros.push(`${clave} · ${shape} ${desc}`);
           } else c.nadoEnTiempo++;

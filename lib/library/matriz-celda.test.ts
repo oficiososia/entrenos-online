@@ -8,6 +8,7 @@ import {
   construirMatrizCelda,
   estructuraDePeldano,
   granoDePieza,
+  bloquesDeEntreno,
   medirPeldanos,
   recuperacionEntreBloques,
   ubicarPeldanos,
@@ -17,6 +18,7 @@ import {
   zonasAjenas,
   type PeldanoDeCelda,
 } from "@/lib/library/matriz-celda";
+import { casillaAEstructura } from "@/lib/library/casilla-a-estructura";
 import { continuousCapFor } from "@/lib/ai/rung-generator";
 import {
   AVISO_SUELO_FILAS,
@@ -38,15 +40,22 @@ import { isValidStructure } from "@/lib/workouts/structure";
 
 /**
  * LOS RASGOS de una fila (o de un peldaño) escrita a mano en un test: sin
- * descanso y uniforme, que es exactamente lo que el eje significaba antes de la
- * revisión de doctrina del 2026-08-19. Escribirlos en cada literal sería ruido
- * en veinte sitios y taparía lo que cada test mira de verdad.
+ * descanso, uniforme y de un solo bloque, que es exactamente lo que el eje
+ * significaba antes de la revisión de doctrina del 2026-08-19. Escribirlos en
+ * cada literal sería ruido en veinte sitios y taparía lo que cada test mira de
+ * verdad.
+ *
+ * `bloques: 1` entró el 2026-08-27 con el cuarto rasgo. Va aquí y no como valor
+ * por defecto del tipo a propósito: el campo es OBLIGATORIO en `RasgosDeFila`
+ * para que cada sitio que construye unos rasgos tenga que decir cuántos bloques
+ * son en vez de heredar un uno silencioso.
  */
 const rasgosDeFila = (continuidad: number, extra: Partial<RasgosDeFila> = {}): RasgosDeFila => ({
   continuidad,
   descansoRelativo: 0,
   descansoCompleto: true,
   reparto: "uniforme",
+  bloques: 1,
   ...extra,
 });
 
@@ -1432,13 +1441,20 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     expect(m.parametros.maxPiece.valor).toBe(100);
   });
 
-  it("MÁS DE LA MITAD de los «no cabe» desaparecen, y los que quedan siguen en blanco", () => {
+  it("casi la MITAD de los «no cabe» desaparecen, y los que quedan siguen en blanco", () => {
     const m = ok();
     const antes = huecosDe(comoEstabaAntes().rows);
     const ahora = huecosDe(m.esqueleto.rows);
-    // No es «casi todo lleno»: es que antes la mayoría estaba vacía.
+    // No es «casi todo lleno»: es que antes la mitad estaba vacía.
     expect(antes).toBeGreaterThan(m.esqueleto.rows.length * m.esqueleto.volumes.length * 0.4);
-    expect(ahora).toBeLessThan(antes / 2);
+    // 25 → 13, un 48%. Este test decía «MÁS DE LA MITAD» y pedía `antes / 2`
+    // porque hasta el 2026-08-27 eran 25 → 12. Lo que cambió es el cuarto eje:
+    // ocho de los diez peldaños de esta celda son `2x(…)` o `3x(…)`, así que
+    // ahora tienen sus propias filas —de dos bloques y de tres— y una fila nueva
+    // llega con sus propios huecos. Se afloja el número, NO la regla: lo que se
+    // gana a cambio está en el test de al lado, donde su `2x(1x75;4x25)` deja de
+    // pintarse como una serie de una tirada.
+    expect(ahora).toBeLessThan(antes * 0.6);
     // Y lo que no cabe SIGUE sin caber: no se rellena nada por rellenar.
     expect(ahora).toBeGreaterThan(0);
   });
@@ -1483,7 +1499,15 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     const casilla = fila.cells[0]!;
     expect(casilla).not.toBeNull();
     expect(casilla.segunda).toBeDefined();
-    expect(notacionDeCasilla(casilla, "Z7", "m")).toBe("4x50Z7 + 4x25Z7");
+    // Y DESDE EL 2026-08-27, EN DOS BLOQUES. Este test esperaba `4x50Z7 +
+    // 4x25Z7` —los mismos 300 m de una tirada—, pero el peldaño que marca esta
+    // fila es `2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1`: DOS bloques con una
+    // recuperación entre medias. La forma no ha cambiado (siguen siendo cuatro
+    // de 50 y cuatro de 25); lo que ha cambiado es que ahora se escribe como él
+    // la escribe, repartida en las dos vueltas que él hace. Ver
+    // `RasgosDeFila.bloques`.
+    expect(fila.rasgos.bloques).toBe(2);
+    expect(notacionDeCasilla(casilla, "Z7", "m")).toBe("2x(2x50Z7 + 2x25Z7)");
   });
 
   it("ninguna compuesta usa DOS distancias que él no escribe aquí", () => {
@@ -1508,19 +1532,68 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     expect(huecos[0]!).toContain(`${huecosDe(m.esqueleto.rows) - repetidas} casilla(s)`);
   });
 
-  it("una casilla retirada por repetida lo dice, y dice dónde está la que se queda", () => {
+  it("ya NO retira ninguna casilla por repetida: los bloques las distinguen", () => {
     const m = ok();
-    const repetidas = m.huecos.filter((h) => h.motivo.clase === "repetida");
+    // Hasta el 2026-08-27 esta celda retiraba casillas que se pintaban EXACTAMENTE
+    // igual en la misma columna, y aquí se comprobaba el mecanismo. Ya no las
+    // tiene: ocho de sus diez peldaños son `2x(…)` o `3x(…)`, y desde que la
+    // casilla lleva su recuento de bloques un `2x(3x50Z7)` y un `6x50Z7` dejan de
+    // escribirse igual. El mecanismo sigue vivo y se comprueba en la celda de
+    // al lado (`natación·Z6·mantenimiento·N2`), donde los cinco peldaños van de
+    // una tirada y las repeticiones sí vuelven a chocar.
+    expect(m.huecos.filter((h) => h.motivo.clase === "repetida")).toEqual([]);
+    expect(m.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(false);
+  });
+});
+
+/**
+ * Los CINCO peldaños reales de `workout_blocks` 136 (natación·Z6·mantenimiento·
+ * N2, `workouts` 3669…3673). Todos van de una tirada —ni un `2x(…)`—, y por eso
+ * son la celda donde el colapso de casillas repetidas se sigue viendo después
+ * del cuarto eje: medido el 2026-08-27, retira siete.
+ */
+const CELDA_Z6_N2: PeldanoDeCelda[] = [
+  { id: 3669, texto: `6x25Z6 C/45"`, structure: null, indice: 1 },
+  { id: 3670, texto: `3x50Z6 C/1’30`, structure: null, indice: 2 },
+  { id: 3671, texto: `2x75Z6 C/2’`, structure: null, indice: 3 },
+  { id: 3672, texto: `1x100Z6 C/2’15 + 2x25Z6 C/45"`, structure: null, indice: 4 },
+  { id: 3673, texto: `1x100Z6 C/2’15 + 1x50Z6 C/1’30`, structure: null, indice: 5 },
+];
+
+describe("colapsarCasillasRepetidas — su celda de natación·Z6·mantenimiento·N2", () => {
+  const matriz = construirMatrizCelda({
+    disciplina: "natacion",
+    zona: "Z6",
+    nivel: 2,
+    semilla: CELDA_Z6_N2[0]!,
+    peldanos: CELDA_Z6_N2,
+  });
+
+  it("una casilla retirada por repetida lo dice, y dice dónde está la que se queda", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const repetidas = matriz.huecos.filter((h) => h.motivo.clase === "repetida");
     expect(repetidas.length).toBeGreaterThan(0);
     for (const h of repetidas) {
       // No es un tope suyo: la forma cabía. Y se dice qué había y dónde está.
       expect(h.esTope).toBe(false);
       expect(h.motivo.mismaQue).toBeDefined();
       expect(h.texto).toContain(`ya está en la fila ${h.motivo.mismaQue!.fila}`);
-      const guardiana = m.esqueleto.rows[h.motivo.mismaQue!.fila - 1]!.cells[h.col - 1];
+      const guardiana = matriz.esqueleto.rows[h.motivo.mismaQue!.fila - 1]!.cells[h.col - 1];
       expect(guardiana).not.toBeNull();
     }
-    expect(m.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(true);
+    expect(matriz.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(true);
+  });
+
+  it("una casilla con un entreno suyo dentro NO se retira nunca", () => {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    const suyas = new Set(
+      matriz.peldanosUbicados
+        .filter((u) => u.casilla !== null)
+        .map((u) => `${u.casilla!.fila}:${u.casilla!.col}`),
+    );
+    for (const h of matriz.huecos.filter((x) => x.motivo.clase === "repetida")) {
+      expect(suyas.has(`${h.fila}:${h.col}`)).toBe(false);
+    }
   });
 });
 
@@ -2306,6 +2379,195 @@ describe("recuperacionEntreBloques — la `R=` va aparte, y la de la serie NO se
   });
 });
 
+describe("bloquesDeEntreno — el cuarto eje, con el MISMO criterio que la resta", () => {
+  it("sus tres peldaños del caso dan 3, 2 y 1 — que es lo único que los separa", () => {
+    // carrera·Z7·desarrollo_generico·N10, los tres con 720 s de trabajo y el
+    // mismo `r=2’` por repetición. «Tres distintos: falta un eje.»
+    expect(bloquesDeEntreno(pasosDe(`3x(4x1’Z7 r=2’)r=3’Z1`, "Z7"))).toBe(3);
+    expect(bloquesDeEntreno(pasosDe(`2x(6x1’Z7 r=2’)r=3’Z1`, "Z7"))).toBe(2);
+    expect(bloquesDeEntreno(pasosDe(`12x1’Z7 r=2’`, "Z7"))).toBe(1);
+    // Y la fila de abajo de la misma celda, que caía en el mismo montón.
+    expect(bloquesDeEntreno(pasosDe(`2x(3x2’Z7 r=4’)r=3’Z1`, "Z7"))).toBe(2);
+    expect(bloquesDeEntreno(pasosDe(`6x2’Z7 r=4’`, "Z7"))).toBe(1);
+  });
+
+  it("una `R=` FINAL no separa nada: el parser emite un `rest` por repetición", () => {
+    // Su `3x(6x50Z6)R=200Z1` trae TRES `R=200`, no dos. Contar recuperaciones en
+    // vez de vueltas daría cuatro bloques donde él escribe tres.
+    expect(bloquesDeEntreno(pasosDe(`3x(6x50Z6 C/1’) R=200Z1`))).toBe(3);
+  });
+
+  it("un `r=` de SERIE no cuenta como bloque: es el descanso de la fila", () => {
+    // El candado que impide que el eje se coma la escalera de descanso de
+    // carrera·Z4·activar: `10x2’Z4 r=2’` es un bloque, no diez.
+    expect(bloquesDeEntreno(pasosDe(`10x2’Z4 r=2’`, "Z4"))).toBe(1);
+  });
+
+  it("sin recuperación entre las vueltas no hay dos bloques que contar", () => {
+    // `3x(4x1’Z7 r=2’)` sin nada escrito entre vueltas se nada igual que
+    // `12x1’Z7 r=2’`: nada las separa. No es una concesión, es la definición.
+    expect(bloquesDeEntreno(pasosDe(`3x(4x1’Z7 r=2’)`, "Z7"))).toBe(1);
+  });
+
+  it("una SECUENCIA de trozos distintos es una composición, no bloques repetidos", () => {
+    // `6x50 R=200 + 3x100 R=200 + 6x50` tiene tres trozos separados por
+    // recuperación y aun así vale 1: el eje cuenta bloques IGUALES repetidos,
+    // que es lo único que una casilla sabe escribir (`Bx(…)`). Esos tres no son
+    // iguales entre sí — eso lo dice el otro rasgo discreto, el `reparto`.
+    //
+    // Y no es una preferencia: contando los trozos separados en vez de las
+    // vueltas, los peldaños suyos SIN casilla pasan de 134 a 586 en el catálogo
+    // entero (medido el 2026-08-27, `scripts/eval/_eje-bloques-medir.ts`).
+    expect(
+      bloquesDeEntreno(
+        pasosDe(`6x50Z6 C/1’R=200Z1 + 3x100Z6 C/1’45 R=200Z1 + 6x50Z6 C/1’`),
+      ),
+    ).toBe(1);
+  });
+
+  it("lo de DENTRO de un bloque no se cuenta: ya tiene su eje", () => {
+    // `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1` son DOS bloques, no cuatro: las
+    // dos series de dentro van pegadas y describen CÓMO ES un bloque (el
+    // `reparto`), no cuántos hay.
+    expect(bloquesDeEntreno(pasosDe(`2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`))).toBe(2);
+  });
+
+  it("y el peldaño medido lleva el recuento y el tamaño de su recuperación", () => {
+    // La cuenta entera de su peldaño 1, sobre el que él abrió la rejilla:
+    // 1.980 s de recuperación total, 540 entre bloques (3 x 180) y 1.440 de
+    // serie (12 x 120). El descanso relativo se queda en 2,00 —la resta que NO
+    // se toca— y lo restado se recoge en los dos campos nuevos.
+    const medido = medirPeldanos(
+      [{ id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 1 }],
+      "carrera",
+      "Z7",
+      null,
+    )[0]!;
+    expect(medido.volumen).toBe(720);
+    expect(medido.rasgos.descansoRelativo).toBeCloseTo(2, 6);
+    expect(medido.rasgos.bloques).toBe(3);
+    // 180 s de recuperación por bloque sobre piezas de 60 s: 3,00. Y su hermano
+    // de dos bloques da el MISMO número, que es lo que dice que el eje es el
+    // recuento y no el tamaño — él escribe `r=3’Z1` en los dos.
+    expect(medido.rasgos.entreBloquesRelativo).toBeCloseTo(3, 6);
+    const hermano = medirPeldanos(
+      [{ id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 2 }],
+      "carrera",
+      "Z7",
+      null,
+    )[0]!;
+    expect(hermano.rasgos.bloques).toBe(2);
+    expect(hermano.rasgos.entreBloquesRelativo).toBeCloseTo(3, 6);
+  });
+});
+
+describe("la celda del caso: sus tres peldaños en TRES filas (2026-08-27)", () => {
+  /**
+   * Los diez peldaños reales de `workout_blocks` 244 (carrera·Z7·
+   * desarrollo_generico·N10, `workouts` 2270…2368). Es la celda que él abrió y
+   * de la que dijo **«tres distintos: falta un eje»**: los tres primeros caían
+   * en la misma casilla y la pantalla, encima, le decía que era «el mismo
+   * descanso» cuando son 1.980, 1.800 y 1.440 segundos.
+   */
+  const CELDA_CASO_Z7_N10: PeldanoDeCelda[] = [
+    { id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 1 },
+    { id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 2 },
+    { id: 2290, texto: `12x1’Z7 r=2’`, structure: null, indice: 3 },
+    { id: 2300, texto: `3x(2’Z7 r=4’+ 2x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 4 },
+    { id: 2312, texto: `4x(2’Z7 r=4’+ 1’Z7 r=2’)r=3’Z1`, structure: null, indice: 5 },
+    { id: 2324, texto: `3x2’Z7 r=4’ + 6x1’ Z7 r=2’`, structure: null, indice: 6 },
+    { id: 2336, texto: `3x2’Z7 r=4’ + 3x1’30" Z7 r=3’`, structure: null, indice: 7 },
+    { id: 2348, texto: `4x2’Z7 r=4’ + 4x1’ Z7 r=2’`, structure: null, indice: 8 },
+    { id: 2369, texto: `2x(3x2’Z7 r=4’)r=3’Z1`, structure: null, indice: 9 },
+    { id: 2368, texto: `6x2’Z7 r=4’`, structure: null, indice: 10 },
+  ];
+
+  const matriz = construirMatrizCelda({
+    disciplina: "carrera",
+    zona: "Z7",
+    nivel: 10,
+    semilla: CELDA_CASO_Z7_N10[0]!,
+    peldanos: CELDA_CASO_Z7_N10,
+  });
+
+  function ok() {
+    if (!matriz.medible) throw new Error("debería ser medible");
+    return matriz;
+  }
+
+  it("los tres caen en TRES casillas distintas, no en una", () => {
+    const m = ok();
+    const donde = (id: number) => {
+      const u = m.peldanosUbicados.find((x) => x.id === id)!;
+      expect(u.casilla).not.toBeNull();
+      return `${u.casilla!.fila}:${u.casilla!.col}`;
+    };
+    expect(new Set([donde(2270), donde(2280), donde(2290)]).size).toBe(3);
+    // Y ninguno de los tres disputa la casilla con nadie.
+    for (const id of [2270, 2280, 2290]) {
+      expect(m.peldanosUbicados.find((u) => u.id === id)!.disputaCon).toEqual([]);
+    }
+  });
+
+  it("la fila de abajo también: `2x(3x2’)r=3’` y `6x2’` dejan de ser lo mismo", () => {
+    const m = ok();
+    const a = m.peldanosUbicados.find((u) => u.id === 2369)!;
+    const b = m.peldanosUbicados.find((u) => u.id === 2368)!;
+    expect(a.casilla).not.toBeNull();
+    expect(b.casilla).not.toBeNull();
+    expect(a.casilla!.fila).not.toBe(b.casilla!.fila);
+  });
+
+  it("y la casilla ENSEÑA el descanso entre bloques, en su notación", () => {
+    const m = ok();
+    const textos: string[] = [];
+    for (const row of m.esqueleto.rows) {
+      for (const c of row.cells) {
+        if (!c) continue;
+        textos.push(`${notacionDeCasilla(c, "Z7", "s")} ${notacionDeDescanso(c, row.rasgos, "s") ?? ""}`.trim());
+      }
+    }
+    // Su `r=3’Z1` se lee `R=3'`, no «540 s»: era la mitad de su queja — el
+    // descanso entre bloques no se veía en ninguna parte de la casilla.
+    expect(textos).toContain(`3x(4x1'Z7) r=2' R=3'`);
+    expect(textos).toContain(`2x(6x1'Z7) r=2' R=3'`);
+    expect(textos).toContain(`12x1'Z7 r=2'`);
+  });
+
+  it("y lo que se COPIA de esa casilla es su entreno, bloque a bloque", () => {
+    const m = ok();
+    const u = m.peldanosUbicados.find((x) => x.id === 2270)!;
+    const row = m.esqueleto.rows[u.casilla!.fila - 1]!;
+    const conv = casillaAEstructura({
+      casilla: row.cells[u.casilla!.col - 1]!,
+      zona: "Z7",
+      unidad: "s",
+      rasgos: row.rasgos,
+    });
+    if (!conv.ok) throw new Error(conv.motivo);
+    // `repeat(3){ repeat(4){ 1', r=2' }, r=3' }` — la MISMA forma que guarda su
+    // workout 2270 en la base. Lo que se ve y lo que se copia es un entreno, no
+    // dos parecidos.
+    expect(conv.estructura.steps).toEqual([
+      {
+        type: "repeat",
+        reps: 3,
+        children: [
+          {
+            type: "repeat",
+            reps: 4,
+            children: [
+              { type: "interval", duration_s: 60, target: { zone: "Z7" } },
+              { type: "rest", duration_s: 120 },
+            ],
+          },
+          { type: "rest", duration_s: 180 },
+        ],
+      },
+    ]);
+  });
+});
+
 describe("el descanso de la fila, con su celda del caso", () => {
   const medidos = () => medirPeldanos(CELDA_CASO_Z6_N10, "natacion", "Z6", RITMO_Z6_N10);
 
@@ -2347,7 +2609,7 @@ describe("el descanso de la fila, con su celda del caso", () => {
     }
   });
 
-  it("la casilla de ese peldaño escribe SU salida, y sin `≈`: `18x50Z6 C/1'`", () => {
+  it("la casilla de ese peldaño escribe SU salida y SUS bloques: `3x(6x50Z6) C/1' R=200 m`", () => {
     const m = construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z6",
@@ -2364,15 +2626,21 @@ describe("el descanso de la fila, con su celda del caso", () => {
         textos.push(`${notacionDeCasilla(c, "Z6", "m")} ${notacionDeDescanso(c, row.rasgos, "m") ?? ""}`.trim());
       }
     }
-    // Su `3x(6x50Z6 C/1’)R=200Z1` son 18x50 a ciclo de 1’. La rejilla lo escribe
-    // igual — antes decía `24x25Z6 r≈45 m`.
-    //
-    // Y desde el 2026-08-22 SIN el `≈`: el 1’ ya no se deduce del ritmo del
-    // nivel, se lee de SU tabla pieza → salida de esta celda (50 → `C/1’`, con
-    // cuota del 100% sobre nueve apariciones). Ver `salidasSuyasDeLaCelda`.
-    expect(textos).toContain(`18x50Z6 C/1'`);
-    // Y su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, con SUS DOS salidas.
-    expect(textos).toContain(`12x50Z6 + 12x25Z6 C/1' + C/30"`);
+    // Su `3x(6x50Z6 C/1’)R=200Z1`, letra por letra. La rejilla lo ha ido
+    // alcanzando en tres pasos y cada uno arregló una mentira distinta:
+    //   · antes decía `24x25Z6 r≈45 m` — la `R=200Z1` inflaba el descanso;
+    //   · el 2026-08-22 pasó a `18x50Z6 C/1'`, sin `≈`, porque el 1’ ya no se
+    //     deduce del ritmo del nivel sino que se lee de SU tabla pieza → salida
+    //     de esta celda (50 → `C/1’`, cuota del 100% sobre nueve apariciones,
+    //     ver `salidasSuyasDeLaCelda`);
+    //   · y el 2026-08-27 recupera los TRES BLOQUES y la recuperación que va
+    //     entre ellos, que era la última parte suya que la casilla no enseñaba.
+    //     `18x50` y `3x(6x50) R=200` no son el mismo entreno, y hasta hoy se
+    //     pintaban igual.
+    expect(textos).toContain(`3x(6x50Z6) C/1' R=200 m`);
+    // Y su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, con SUS DOS salidas, sus DOS
+    // bloques y su `R=`.
+    expect(textos).toContain(`2x(6x50Z6 + 6x25Z6) C/1' + C/30" R=200 m`);
     // La marca importa y por eso se comprueba en negativo: nada de esta celda
     // se pinta como deducido, porque nada de esta celda lo es — salvo las
     // piezas que él no escribe aquí (el 75), que SÍ llevan su `≈`.

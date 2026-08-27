@@ -929,7 +929,10 @@ function BotonDeColumna({
  * ven iguales. Una redacción, un sitio.
  */
 export function descansoDeCasilla(
-  cell: Pick<MatrixCell, "descanso" | "salidas">,
+  cell: Pick<
+    MatrixCell,
+    "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos" | "entreBloques"
+  >,
   /** ¿El descanso de la fila de esta casilla está contado entero? */
   descansoCompleto: boolean,
   unidad: "m" | "s",
@@ -1296,21 +1299,35 @@ function Casilla({
             las 472 celdas del catálogo. Su carrera·Z4·N1, que era UNA casilla
             con diez entrenos dentro, hoy son once filas con su descanso cada una.
 
-            LO QUE QUEDA es otra cosa y por eso la frase cambia. Las 245 que
-            siguen apiladas lo están porque los TRES rasgos coinciden: mismo
-            volumen, mismo trozo y el mismo descanso — y ahí «el mismo» incluye
-            «ninguno escrito», que es el caso mayoritario. Su celda de puerto
-            (ciclismo·Z4·activar·N10) tiene cinco peldaños —`6x10'`, `4x15'`,
-            `3x20'`, `2x30'`, `60'`— sin una sola recuperación escrita: sin
-            descanso, diez repeticiones seguidas se miden como un único tramo
-            continuo y los cinco caen en la casilla de 60' seguidos.
+            Y EL 2026-08-27 entró un cuarto eje —cuántos bloques—, que se llevó
+            otra mitad: de 418 casillas apiladas a 213, y de 907 peldaños metidos
+            en ellas a 447, medido sobre las 472 celdas del catálogo. Ninguno se
+            quedó sin casilla al hacerlo (3.252 → 3.254 con la suya).
+
+            ── LA FRASE MENTÍA, Y ÉL LO VIO ─────────────────────────────────────
+            Decía «mismo volumen, mismo trozo y el mismo descanso», y el descanso
+            NO era el mismo: sus tres peldaños de carrera·Z7·N10 traían 1.980,
+            1.800 y 1.440 segundos de recuperación. Lo que coincidía era el
+            descanso POR REPETICIÓN —`r=2’` en los tres—; lo que cambiaba era
+            cuántas veces se corta el trabajo, que es justo lo que la rejilla no
+            miraba. La frase negaba una diferencia real, que es peor que no
+            enseñarla.
+
+            LO QUE QUEDA sí coincide en los cuatro ejes, y por eso la frase los
+            nombra los cuatro. Y ahí «el mismo» incluye «ninguno escrito», que es
+            el caso mayoritario: su celda de puerto (ciclismo·Z4·activar·N10)
+            tiene cinco peldaños —`6x10'`, `4x15'`, `3x20'`, `2x30'`, `60'`— sin
+            una sola recuperación escrita, y sin descanso diez repeticiones
+            seguidas se miden como un único tramo continuo, así que los cinco caen
+            en la casilla de 60' seguidos.
 
             Aquí no se arbitra ni se esconde: se dice lo único cierto en todos los
-            casos —que los tres ejes no los separan— y los peldaños siguen
+            casos —que los cuatro ejes no los separan— y los peldaños siguen
             enlazados debajo para que él vea cuáles son. */}
         {tuyos.length > 1 ? (
           <span className="block text-xs leading-snug text-muted-foreground">
-            la rejilla no los separa: mismo volumen, mismo trozo y el mismo descanso
+            la rejilla los mide igual: mismo volumen, mismo trozo, mismo descanso entre
+            repeticiones y los mismos bloques
           </span>
         ) : null}
         {/* VARIACIÓN, NO FALLO. Se informa y no se rechaza: es su doctrina. La
@@ -1363,10 +1380,11 @@ function Casilla({
         ) : null}
       </button>
       {/* ── VARIOS ENTRENOS TUYOS: SE ENCADENA EL QUE ÉL DIGA ────────────────
-          La rejilla no los separa (mismo volumen, mismo trozo, mismo descanso),
-          pero son entrenos distintos y elegir uno por él escondería el otro —el
-          mismo criterio con el que la casilla ya se niega a arbitrar. Quedan 245
-          casillas así en todo el catálogo. */}
+          La rejilla no los separa (mismo volumen, mismo trozo, mismo descanso
+          entre repeticiones y los mismos bloques), pero son entrenos distintos y
+          elegir uno por él escondería el otro —el mismo criterio con el que la
+          casilla ya se niega a arbitrar. Quedan 213 casillas así en todo el
+          catálogo (2026-08-27, sobre las 472 celdas medibles). */}
       {enModo && tuyos.length > 1 ? (
         <span className="flex flex-wrap gap-1">
           {tuyos.map((t) => {

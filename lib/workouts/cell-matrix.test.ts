@@ -5,6 +5,7 @@ import {
   AVISO_TECHO_NIVEL,
   buildCellMatrixSkeleton,
   continuityTargetsFromAnchors,
+  divideEnBloques,
   esCompuesta,
   esTopeDeHueco,
   firmaVisibleDeCasilla,
@@ -1017,6 +1018,99 @@ describe("piezaEfectiva y la notación de una casilla", () => {
   });
 });
 
+describe("notacionDeCasilla con BLOQUES — el paréntesis y las repeticiones de UN bloque", () => {
+  it("su `3x(4x1’Z7 r=2’)r=3’Z1` se escribe con el paréntesis y sin multiplicar", () => {
+    // Las doce repeticiones se reparten en tres bloques de cuatro. Escribir
+    // `3x(12x1'Z7)` sería el mismo entreno tres veces.
+    expect(notacionDeCasilla({ reps: 12, piece: 60, bloques: 3 }, "Z7", "s")).toBe("3x(4x1'Z7)");
+    expect(notacionDeCasilla({ reps: 12, piece: 60, bloques: 2 }, "Z7", "s")).toBe("2x(6x1'Z7)");
+    // Y con un bloque, la notación de siempre: ni paréntesis ni `1x(`.
+    expect(notacionDeCasilla({ reps: 12, piece: 60, bloques: 1 }, "Z7", "s")).toBe("12x1'Z7");
+    expect(notacionDeCasilla({ reps: 12, piece: 60 }, "Z7", "s")).toBe("12x1'Z7");
+  });
+
+  it("una compuesta reparte sus DOS partes, o no se escribe en bloques", () => {
+    // Su `3x(100Z6 + 6x25Z6)R=200Z1`: tres y dieciocho se parten en tres.
+    expect(
+      notacionDeCasilla({ reps: 3, piece: 100, segunda: { reps: 18, piece: 25 }, bloques: 3 }, "Z6", "m"),
+    ).toBe("3x(1x100Z6 + 6x25Z6)");
+    // Y si una de las dos no divide, se escribe plana: un bloque distinto de los
+    // otros no es lo que él escribe ni lo que la fila promete. Ver
+    // `divideEnBloques`.
+    expect(divideEnBloques({ reps: 3, segunda: { reps: 19, piece: 25 } }, 3)).toBe(false);
+    expect(
+      notacionDeCasilla({ reps: 3, piece: 100, segunda: { reps: 19, piece: 25 }, bloques: 3 }, "Z6", "m"),
+    ).toBe("3x100Z6 + 19x25Z6");
+  });
+});
+
+describe("notacionDeDescanso con BLOQUES — la `R=` que él no podía ver", () => {
+  const fila: RasgosDeFila = {
+    continuidad: 1 / 12,
+    descansoRelativo: 2,
+    descansoCompleto: true,
+    reparto: "uniforme",
+    bloques: 3,
+  };
+
+  it("la recuperación de la serie y la de entre bloques se escriben las DOS, y distintas", () => {
+    // `r=` es la de dentro de la serie y `R=` la de entre bloques: en carrera él
+    // escribe las dos en minúscula y las separa con el paréntesis
+    // (`3x(4x1’Z7 r=2’)r=3’Z1`), y la casilla las pinta seguidas, así que aquí la
+    // mayúscula hace ese trabajo. La mayúscula es suya (`R=200Z1`).
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, fila, "s")).toBe("r=2' R=3'");
+    // En metros, igual: su `R=200Z1` de natación.
+    expect(notacionDeDescanso({ descanso: 28, entreBloques: 200 }, fila, "m")).toBe("r=28 m R=200 m");
+  });
+
+  it("con salida, la `R=` va detrás del ciclo y no lo toca", () => {
+    // Su `3x(6x50Z6 C/1’) R=200Z1`, letra por letra.
+    expect(
+      notacionDeDescanso(
+        { salidas: [60], salidasSuyas: [true], entreBloques: 200 },
+        { ...fila, descansoDerivado: true },
+        "m",
+      ),
+    ).toBe(`C/1' R=200 m`);
+  });
+
+  it("sin nada dentro de la serie, la `R=` va sola — y sin ella no aparece", () => {
+    expect(notacionDeDescanso({ entreBloques: 180 }, fila, "s")).toBe("R=3'");
+    expect(notacionDeDescanso({ descanso: 120 }, fila, "s")).toBe("r=2'");
+  });
+
+  it("la `R=` no lleva marca `≈` ni `≥`: no sale de ninguna cuenta que cerrar", () => {
+    // Las marcas hablan del descanso de la SERIE —si se dedujo del ritmo del
+    // nivel o si falta parte de la cuenta—. La recuperación entre bloques está
+    // escrita por él en la unidad del trabajo y no depende de eso.
+    const flojo = { ...fila, descansoCompleto: false };
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, flojo, "s")).toBe("r≥2' R=3'");
+    const deducido = { ...fila, descansoDerivado: true };
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, deducido, "s")).toBe("r≈2' R=3'");
+  });
+
+  it("dos casillas iguales con distinta `R=` NO son la misma casilla", () => {
+    // Es lo que impide que la rejilla ofrezca dos veces lo que para él son dos
+    // peldaños. Ver `colapsarCasillasRepetidas` en `lib/library/matriz-celda.ts`.
+    const a = firmaVisibleDeCasilla(
+      { reps: 12, piece: 60, descanso: 120, bloques: 3, entreBloques: 180 },
+      fila,
+      "Z7",
+      "s",
+    );
+    const b = firmaVisibleDeCasilla(
+      { reps: 12, piece: 60, descanso: 120, bloques: 3, entreBloques: 60 },
+      fila,
+      "Z7",
+      "s",
+    );
+    expect(a).not.toBe(b);
+    // Y un mismo `12x1'` de tirada tampoco es la casilla de tres bloques.
+    const plana = firmaVisibleDeCasilla({ reps: 12, piece: 60, descanso: 120 }, fila, "Z7", "s");
+    expect(plana).not.toBe(a);
+  });
+});
+
 /* ========================================================================== */
 /* POR QUÉ UNA CASILLA SE QUEDA EN BLANCO                                     */
 /* ========================================================================== */
@@ -1115,12 +1209,18 @@ describe("motivoDeHueco — un hueco sabe explicarse en términos de entreno", (
 /* LA FILA COMO DENSIDAD — revisión de doctrina del 2026-08-19                */
 /* ========================================================================== */
 
-/** Rasgos a mano, para no repetir el objeto entero en cada caso. */
+/**
+ * Rasgos a mano, para no repetir el objeto entero en cada caso.
+ *
+ * `bloques` es el cuarto rasgo (2026-08-27) y por defecto vale 1 —de una
+ * tirada—, que es lo que midieron siempre los casos de aquí abajo.
+ */
 const rasgos = (
   continuidad: number,
   descansoRelativo = 0,
   reparto: "uniforme" | "compuesta" = "uniforme",
-): RasgosDeFila => ({ continuidad, descansoRelativo, descansoCompleto: true, reparto });
+  bloques = 1,
+): RasgosDeFila => ({ continuidad, descansoRelativo, descansoCompleto: true, reparto, bloques });
 
 describe("descansoRelativoDeMedida — recuperación partida por trabajo", () => {
   it("su `10x2'Z4 r=2'` vale 1,00 exacto: el descanso es del tamaño de la pieza", () => {
@@ -1197,7 +1297,7 @@ describe("densidadDeFila — las DOS expresiones suben la concentración", () =>
   });
 });
 
-describe("mismaFila — tres rasgos, tres varas", () => {
+describe("mismaFila — cuatro rasgos, cuatro varas", () => {
   it("su escalón de descanso (0,083) separa dos filas; la mitad de él, no", () => {
     // El salto con el que él escribe sus escaleras: 10\" sobre piezas de 2'.
     expect(mismaFila(rasgos(0.1, 1.0), rasgos(0.1, 1.0 - 0.0833))).toBe(false);
@@ -1219,7 +1319,34 @@ describe("mismaFila — tres rasgos, tres varas", () => {
     expect(mismaBandaDeFila(rasgos(0.11, 0), rasgos(0.11, 0, "compuesta"))).toBe(true);
   });
 
-  it("con los tres rasgos iguales, son la misma fila", () => {
+  it("los BLOQUES separan aunque la forma y el descanso coincidan", () => {
+    // EL CASO QUE MOVIÓ EL EJE (2026-08-27). Sus tres peldaños de carrera·Z7·
+    // desarrollo_generico·N10 dan los tres continuidad 1/12 y descanso relativo
+    // 2,00 clavado —`3x(4x1’Z7 r=2’)r=3’Z1`, `2x(6x1’Z7 r=2’)r=3’Z1` y
+    // `12x1’Z7 r=2’`— porque la `r=3’` entre bloques se resta antes de calcular
+    // la coordenada de la fila. Lo único que los distingue es en cuántos bloques
+    // parten el trabajo. «Tres distintos: falta un eje.»
+    const tres = rasgos(1 / 12, 2, "uniforme", 3);
+    const dos = rasgos(1 / 12, 2, "uniforme", 2);
+    const uno = rasgos(1 / 12, 2, "uniforme", 1);
+    expect(mismaFila(tres, dos)).toBe(false);
+    expect(mismaFila(dos, uno)).toBe(false);
+    expect(mismaFila(tres, uno)).toBe(false);
+    // Y la condición puede ser verdadera: con los mismos bloques vuelven a serlo.
+    expect(mismaFila(tres, rasgos(1 / 12, 2, "uniforme", 3))).toBe(true);
+  });
+
+  it("los BLOQUES no entran en la banda: ahí solo van los rasgos con tolerancia", () => {
+    // Igual que el reparto, y por el mismo motivo estructural: `mismaBandaDeFila`
+    // compara lo que se mide con una vara (±15% la forma, ±0,05 el descanso), y
+    // un recuento de bloques no se mide, se cuenta. Lo que NO se hereda del
+    // reparto es su válvula de escape — ver el docblock de `mismaFila`.
+    expect(mismaBandaDeFila(rasgos(1 / 12, 2, "uniforme", 3), rasgos(1 / 12, 2, "uniforme", 1))).toBe(
+      true,
+    );
+  });
+
+  it("con los cuatro rasgos iguales, son la misma fila", () => {
     expect(mismaFila(rasgos(0.1, 0.5), rasgos(0.105, 0.52))).toBe(true);
   });
 
@@ -1271,7 +1398,7 @@ describe("filasDesdeAnclas — sus peldaños son las filas", () => {
 
   it("si el descanso de un ancla está incompleto, el del relleno tampoco se declara completo", () => {
     const filas = filasDesdeAnclas([
-      { continuidad: 0.1, descansoRelativo: 0, descansoCompleto: false, reparto: "uniforme" },
+      { continuidad: 0.1, descansoRelativo: 0, descansoCompleto: false, reparto: "uniforme", bloques: 1 },
     ]);
     expect(filas.filter((f) => f.origen === "relleno").every((f) => !f.rasgos.descansoCompleto)).toBe(
       true,
@@ -1515,6 +1642,7 @@ describe("salidasDeCasilla — el ciclo, una por parte", () => {
     descansoDerivado: true,
     descansoComo: "salida",
     reparto: "uniforme",
+    bloques: 1,
     ...extra,
   });
 
@@ -1684,6 +1812,7 @@ describe("notacionDeDescanso — cuatro marcas, cuatro cosas distintas", () => {
     descansoRelativo: 1,
     descansoCompleto: true,
     reparto: "uniforme",
+    bloques: 1,
   };
 
   it("la salida manda, y dos partes con el mismo ciclo no se dicen dos veces", () => {
@@ -1712,6 +1841,7 @@ describe("firmaVisibleDeCasilla — la vara es lo que se VE", () => {
     descansoRelativo: 1,
     descansoCompleto: true,
     reparto: "uniforme",
+    bloques: 1,
     ...extra,
   });
 

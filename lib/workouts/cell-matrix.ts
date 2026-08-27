@@ -121,6 +121,37 @@
  * compuesta) es el tercer rasgo de la fila y una casilla uniforme no puede
  * representar un entreno compuesto ni al revés.
  *
+ * ══════════════════════════════════════════════════════════════════════════
+ * EL CUARTO RASGO: CUÁNTOS BLOQUES (él, 2026-08-27)
+ * ══════════════════════════════════════════════════════════════════════════
+ * *«Tres distintos: falta un eje.»* Mirando su celda de carrera·Z7·
+ * desarrollo_generico·N10, donde `3x(4x1’Z7 r=2’)r=3’Z1`, `2x(6x1’Z7 r=2’)r=3’Z1`
+ * y `12x1’Z7 r=2’` caían en la MISMA casilla. No es un empate: son tres
+ * conceptos de entrenamiento y la diferencia está en cuántas veces se corta el
+ * trabajo — 1.980, 1.800 y 1.440 segundos de recuperación total.
+ *
+ * Caían juntos por la otra mitad de una decisión suya bien tomada: la
+ * recuperación ENTRE BLOQUES se resta antes de calcular el descanso de la fila
+ * (2026-08-21), porque el eje significa «descanso por repetición» y su `r=3’Z1`
+ * va una vez por bloque. Con esa resta los tres dan 2,00 clavado. La resta es
+ * correcta; lo que faltaba era el eje que recogiera lo restado. Ver
+ * `RasgosDeFila.bloques` y `bloquesDeEntreno` (`lib/library/matriz-celda.ts`).
+ *
+ * Sobre las 472 celdas medibles del catálogo (`scripts/eval/
+ * _eje-bloques-medir.ts`, 3.416 peldaños suyos, el 28,7% con más de un bloque —
+ * 514 de dos, 306 de tres, y ninguno de más de diez):
+ *
+ *                                     antes         después
+ *   casillas con 2+ entrenos suyos    418           213   (−49,0%)
+ *   entrenos suyos apilados           907           447   (−50,7%)
+ *   celdas con alguna apilada         228           140
+ *   peldaños suyos CON casilla      3.252         3.254
+ *   filas del catálogo              3.645         4.030
+ *
+ * Y nadie se queda fuera al separar: los peldaños sin casilla bajan de 134 a
+ * 132. La contrapartida que había que vigilar —una fila de tres bloques solo
+ * admite formas cuyas repeticiones se parten en tres— no se cobró ninguna.
+ *
  * ── LO QUE NO CAMBIA ────────────────────────────────────────────────────────
  * El razonamiento viejo sigue mandando en su terreno: la forma sigue siendo
  * aritmética y no se le pide a un modelo; el eje sigue anclado en sus peldaños;
@@ -294,6 +325,38 @@ export interface MatrixCell {
    * convertir su `c/1’` a `r≈45 m`, solo que con otra cara.
    */
   descansoSegundos?: number;
+  /**
+   * EN CUÁNTOS BLOQUES SE PARTE ESTA CASILLA. Ausente o 1 = una sola serie, que
+   * es lo que fue toda casilla hasta el 2026-08-27.
+   *
+   * Va EN LA CASILLA y no solo en la etiqueta de su fila a propósito: es lo que
+   * permite que `rasgosDeCasilla` responda «esto es lo que la casilla ES» sin
+   * preguntárselo a la fila, igual que ya hace con el reparto. El esqueleto solo
+   * pone en una fila de B bloques las formas cuyas repeticiones se parten en B
+   * partes iguales, así que una casilla con `bloques: 3` se puede escribir de
+   * verdad `3x(4x1’Z7)` y no es una etiqueta colgada de una serie que no se
+   * divide.
+   *
+   * Es OPCIONAL por lo mismo que `descanso`: los consumidores de aguas abajo
+   * que trabajan con `reps × piece` —`lib/ai/cell-matrix-generator.ts`— siguen
+   * viendo el TOTAL de repeticiones y funcionando igual. Quien lo lee escribe la
+   * casilla partida (`notacionDeCasilla`) o la construye partida
+   * (`lib/library/casilla-a-estructura.ts`); quien no, sigue con la serie entera,
+   * que es el mismo entreno sumado de otra manera.
+   *
+   * Ver `RasgosDeFila.bloques` para de dónde sale el eje.
+   */
+  bloques?: number;
+  /**
+   * LA RECUPERACIÓN ENTRE BLOQUES —la de UN bloque— en la unidad de la celda.
+   * Ausente = esta casilla no tiene nada entre bloques que escribir.
+   *
+   * Sale de `RasgosDeFila.entreBloquesRelativo × piezaEfectiva`, exactamente
+   * como `descanso` sale de `descansoRelativo × piezaEfectiva`: toda la fila
+   * lleva la misma recuperación relativa, que es lo que la hace una fila.
+   * `notacionDeDescanso` la escribe con `R=`, que es su marca (`R=200Z1`).
+   */
+  entreBloques?: number;
 }
 
 /** ¿Esta casilla es una serie de dos tamaños de pieza? */
@@ -437,6 +500,61 @@ export interface RasgosDeFila {
   descansoComo?: "salida" | "tiempo" | "trabajo";
   /** Trozos iguales, o serie de dos tamaños. Ver el defecto B del 2026-08-19. */
   reparto: RepartoDeFila;
+  /**
+   * EN CUÁNTOS BLOQUES SE PARTE EL TRABAJO. 1 = de una tirada, sin cortes.
+   *
+   * ══════════════════════════════════════════════════════════════════════════
+   * EL TERCER EJE (2026-08-27): «TRES DISTINTOS: FALTA UN EJE»
+   * ══════════════════════════════════════════════════════════════════════════
+   * Su celda de carrera·Z7·desarrollo_generico·N10 tenía TRES peldaños suyos en
+   * UNA sola casilla, y la rejilla encima le decía que no los separaba porque
+   * eran «el mismo descanso»:
+   *
+   *   peldaño 1  `3x(4x1’Z7 r=2’)r=3’Z1`   720 s de trabajo · 1.980 s de recuperación
+   *   peldaño 2  `2x(6x1’Z7 r=2’)r=3’Z1`   720 s            · 1.800 s
+   *   peldaño 3  `12x1’Z7 r=2’`            720 s            · 1.440 s
+   *
+   * Los tres dan el MISMO `descansoRelativo` —2,00 clavado— y no por un error:
+   * la recuperación ENTRE BLOQUES se resta antes de calcular la coordenada de
+   * fila, porque el eje significa «descanso por repetición» y su `r=3’Z1` va una
+   * vez por bloque, no una vez por repetición (doctrina suya del 2026-08-21,
+   * medida sobre sus 388 peldaños de nado en Z6; ver `recuperacionEntreBloques`
+   * en `lib/library/matriz-celda.ts`). La resta es correcta y no se toca.
+   *
+   * Lo que faltaba era la otra mitad de esa decisión: si la `r=3’` se saca de la
+   * cuenta del descanso, entonces **cuántas veces ocurre tiene que ser un eje
+   * propio**, o la rejilla tira una diferencia que él sí escribe. Su veredicto,
+   * con las tres cifras delante: *«tres distintos: falta un eje»*.
+   *
+   * ── LO QUE MIDE, EXACTAMENTE ──────────────────────────────────────────────
+   * Cuántas veces se repite el bloque, no cuántos trozos hay dentro: los trozos
+   * son `continuidad` y sus tamaños son `reparto`. `3x(4x1’)` son 3 bloques de
+   * cuatro trozos; `3x(100 + 6x25)` son 3 bloques compuestos. Lo cuenta
+   * `bloquesDeEntreno` con el MISMO criterio que decide qué descanso se resta.
+   */
+  bloques: number;
+  /**
+   * LA RECUPERACIÓN ENTRE BLOQUES, POR BLOQUE, PARTIDA POR LA PIEZA — el
+   * tamaño del eje de arriba, no una coordenada más.
+   *
+   * Sin unidad, exactamente igual que `descansoRelativo` y por el mismo motivo:
+   * así el `r=3’` sobre piezas de `1’` de carrera (3,0) y el `R=200Z1` sobre
+   * piezas de 50 m de natación (4,0) se leen con la misma vara. La casilla la
+   * devuelve a su unidad multiplicando por la pieza, igual que hace con
+   * `MatrixCell.descanso`.
+   *
+   * **NO ENTRA EN `mismaFila`, y eso está medido, no supuesto.** En la escalera
+   * del caso (bloque 244, sus diez peldaños de carrera·Z7·N10) él escribe
+   * `r=3’Z1` en los CINCO que parten el trabajo —con 2, 3 y 4 bloques— sin
+   * cambiarlo ni una vez. Lo que separa sus peldaños es cuántos bloques hay, no
+   * cuánto se descansa entre ellos; convertir esto en una segunda coordenada
+   * partiría filas donde él escribe lo mismo. Vive aquí para poder ESCRIBIRLO
+   * (`notacionDeDescanso`), que era la otra mitad de su queja: no podía verlo.
+   *
+   * Ausente = esta fila no lleva recuperación entre bloques (y entonces
+   * `bloques` vale 1: sin recuperación que los separe no hay dos bloques).
+   */
+  entreBloquesRelativo?: number;
 }
 
 /**
@@ -485,21 +603,48 @@ export function densidadDeFila(r: Pick<RasgosDeFila, "continuidad" | "descansoRe
 }
 
 /**
- * ¿SON LA MISMA FILA? Los tres rasgos, cada uno con su vara.
+ * ¿SON LA MISMA FILA? Los CUATRO rasgos, cada uno con su vara.
  *
- * Y las tres tienen que cumplirse: basta que una falle para que sean dos filas.
- * Es lo contrario de lo que hacía el promedio —una sola cifra que fundía tres
- * cosas— y es lo que separa `10x50` de `1x100 + 6x25` y `10x2' r=2'` de
- * `10x2' r=30"`.
+ * Y las cuatro tienen que cumplirse: basta que una falle para que sean dos
+ * filas. Es lo contrario de lo que hacía el promedio —una sola cifra que fundía
+ * tres cosas— y es lo que separa `10x50` de `1x100 + 6x25`, `10x2' r=2'` de
+ * `10x2' r=30"`, y —desde el 2026-08-27— `3x(4x1’)r=3’` de `12x1’`.
+ *
+ * ── POR QUÉ `bloques` SE COMPARA AQUÍ Y NO EN `mismaBandaDeFila` ───────────
+ * En el mismo sitio que `reparto`, sí; pero conviene decir por qué, porque la
+ * razón NO es la misma y copiar el sitio sin copiar el motivo es como divergen
+ * dos partes de esta pantalla.
+ *
+ * `mismaBandaDeFila` es la comparación de los rasgos CONTINUOS: los que tienen
+ * tolerancia porque son medidas (±15% la continuidad, ±0,05 el descanso). Ni el
+ * reparto ni el número de bloques son medidas: son recuentos exactos, y una
+ * tolerancia sobre ellos no significaría nada. Por eso los dos viven fuera de la
+ * banda.
+ *
+ * Lo que NO se hereda del reparto es su válvula de escape. Una fila etiquetada
+ * «uniforme» puede acabar albergando una casilla compuesta cuando ninguna serie
+ * de repeticiones iguales cuadra el volumen, y esa casilla sigue siendo el
+ * entreno de alguien. Con los bloques no hay tal cosa: un `12x1’` de tirada no
+ * puede representar su `3x(4x1’)r=3’` por muy vacía que esté la fila — ésa es
+ * literalmente la confusión que este eje viene a deshacer. Por eso el esqueleto
+ * solo pone en una fila de B bloques las formas que se parten en B
+ * (`buildCellMatrixSkeleton`) y la casilla LLEVA su recuento
+ * (`MatrixCell.bloques`), en vez de heredarlo de la etiqueta de la fila.
  */
 export function mismaFila(a: RasgosDeFila, b: RasgosDeFila, ratio = CONTINUITY_MATCH_RATIO): boolean {
   if (a.reparto !== b.reparto) return false;
+  if (bloquesDe(a) !== bloquesDe(b)) return false;
   return mismaBandaDeFila(a, b, ratio);
+}
+
+/** El recuento de bloques de unos rasgos, con el 1 por defecto en un solo sitio. */
+function bloquesDe(r: Pick<RasgosDeFila, "bloques">): number {
+  return r.bloques > 0 ? Math.round(r.bloques) : 1;
 }
 
 /**
  * ¿ESTÁ ESTE ENTRENO EN LA BANDA DE ESTA FILA? Los dos rasgos CONTINUOS —forma y
- * descanso— sin mirar el reparto.
+ * descanso— sin mirar el reparto ni los bloques.
  *
  * Existe porque el reparto es un rasgo de la CASILLA, no de la banda. Una fila
  * etiquetada «uniforme» puede acabar conteniendo una serie de dos tamaños donde
@@ -588,15 +733,54 @@ export function descansoRelativoDeMedida(params: {
  * `4x50 + 4x25 Z7` deja la primera parte SIN zona y la composición se lee a la
  * mitad. Lo que la rejilla escribe tiene que poder volver a entrar por el
  * editor.
+ *
+ * ── LOS BLOQUES, CON SU PARÉNTESIS (2026-08-27) ────────────────────────────
+ * Con `bloques > 1` se escribe `3x(4x1’Z7)`, que es su forma de escribirlo, y
+ * las repeticiones que se pintan son las de UN bloque — no el total. Su
+ * `3x(4x1’Z7 r=2’)r=3’Z1` lleva doce trozos y él escribe cuatro dentro del
+ * paréntesis; pintar `3x(12x1’Z7)` sería el mismo entreno multiplicado por tres.
+ *
+ * El esqueleto garantiza que las repeticiones se parten en partes iguales antes
+ * de poner la casilla en una fila de B bloques (`buildCellMatrixSkeleton`), así
+ * que aquí no hay redondeo que decidir. Si aun así llegara una casilla que no
+ * divide —una construida a mano en un test, por ejemplo— se escribe plana: es
+ * preferible una notación honesta de menos a un paréntesis que miente sobre el
+ * reparto.
  */
 export function notacionDeCasilla(
-  cell: Pick<MatrixCell, "reps" | "piece" | "segunda">,
+  cell: Pick<MatrixCell, "reps" | "piece" | "segunda" | "bloques">,
   zona: string,
   unidad: "m" | "s",
 ): string {
-  const parte = (reps: number, piece: number) => `${reps}x${notacionDeDosis(piece, unidad)}${zona}`;
+  const b = divideEnBloques(cell, cell.bloques ?? 1) ? (cell.bloques ?? 1) : 1;
+  const parte = (reps: number, piece: number) =>
+    `${reps / b}x${notacionDeDosis(piece, unidad)}${zona}`;
   const primera = parte(cell.reps, cell.piece);
-  return cell.segunda ? `${primera} + ${parte(cell.segunda.reps, cell.segunda.piece)}` : primera;
+  const serie = cell.segunda ? `${primera} + ${parte(cell.segunda.reps, cell.segunda.piece)}` : primera;
+  return b > 1 ? `${b}x(${serie})` : serie;
+}
+
+/**
+ * ¿SE PARTEN EN `bloques` PARTES IGUALES las repeticiones de esta casilla?
+ *
+ * Las DOS partes de una compuesta tienen que dividir: `3x(1x100 + 6x25)` sí,
+ * `3x(1x100 + 7x25)` no — repartir siete repeticiones entre tres bloques
+ * obligaría a escribir un bloque distinto de los otros, que no es lo que él
+ * escribe ni lo que la fila promete.
+ *
+ * Es la MISMA pregunta que decide si una forma puede entrar en una fila de B
+ * bloques (`buildCellMatrixSkeleton`), si la casilla se escribe con paréntesis
+ * (`notacionDeCasilla`) y cómo se arma la estructura que se copia
+ * (`lib/library/casilla-a-estructura.ts`). Una sola respuesta para las tres, o
+ * la rejilla pintaría una cosa y guardaría otra.
+ */
+export function divideEnBloques(
+  cell: Pick<MatrixCell, "reps" | "segunda">,
+  bloques: number,
+): boolean {
+  if (!Number.isInteger(bloques) || bloques < 2) return false;
+  if (cell.reps % bloques !== 0) return false;
+  return cell.segunda === undefined || cell.segunda.reps % bloques === 0;
 }
 
 /* ========================================================================== */
@@ -723,12 +907,42 @@ export function salidasDeCasilla(
  * La `C/` en mayúscula porque es la que él usa más: contadas sobre el texto de
  * sus 768 sesiones de nado, `C/` 458 contra `c/` 362.
  *
- * LO QUE NO ENTRA AQUÍ: la `R=…Z1` entre bloques. Va aparte del volumen a
- * efectos de descanso (decisión suya, 2026-08-21) y una casilla de la rejilla es
- * UNA serie, no una secuencia de bloques — no tiene dónde ponerla. Ver
- * `recuperacionEntreBloques` en `lib/library/matriz-celda.ts`.
+ * ── LA `R=` ENTRE BLOQUES SÍ ENTRA, DESDE EL 2026-08-27 ────────────────────
+ * Hasta ese día no entraba, y el motivo escrito aquí era que «una casilla de la
+ * rejilla es UNA serie, no una secuencia de bloques — no tiene dónde ponerla».
+ * Dejó de ser verdad: los bloques son un eje (`RasgosDeFila.bloques`) y la
+ * casilla los lleva, así que ya tiene dónde. Y hacía falta que entrara, porque
+ * él abrió su celda de carrera·Z7·N10 y **no podía ver en ninguna parte** que
+ * sus tres peldaños se diferenciaban precisamente en eso.
+ *
+ * Se escribe con `R=` mayúscula y detrás del descanso de la serie: `r=2’ R=3’`.
+ * La mayúscula es SUYA —`3x(6x50Z6 C/1’) R=200Z1`— y aquí carga además con una
+ * desambiguación que en su papel hace el paréntesis: en carrera él escribe las
+ * dos en minúscula (`3x(4x1’Z7 r=2’)r=3’Z1`) porque el paréntesis ya dice cuál
+ * es cuál, y la casilla las pinta seguidas. Con `r=` y `R=` no hay dos
+ * recuperaciones con el mismo nombre.
+ *
+ * NO lleva marca `≈`/`≥`: la `R=` sale de lo que él escribe entre bloques, no
+ * de una cuenta que haya que cerrar con el ritmo del nivel. Las marcas siguen
+ * siendo del descanso de la serie, que es donde vive esa duda.
  */
 export function notacionDeDescanso(
+  cell: Pick<
+    MatrixCell,
+    "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos" | "entreBloques"
+  >,
+  rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
+  unidad: "m" | "s",
+): string | null {
+  const dentro = descansoDeLaSerie(cell, rasgos, unidad);
+  const entre = cell.entreBloques ?? 0;
+  if (!(entre > 0)) return dentro;
+  const suya = `R=${notacionDeVolumen(Math.round(entre), unidad)}`;
+  return dentro === null ? suya : `${dentro} ${suya}`;
+}
+
+/** El descanso de DENTRO de la serie — lo que esta función escribió siempre. */
+function descansoDeLaSerie(
   cell: Pick<MatrixCell, "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos">,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
@@ -780,7 +994,15 @@ export function notacionDeDescanso(
 export function firmaVisibleDeCasilla(
   cell: Pick<
     MatrixCell,
-    "reps" | "piece" | "segunda" | "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos"
+    | "reps"
+    | "piece"
+    | "segunda"
+    | "descanso"
+    | "salidas"
+    | "salidasSuyas"
+    | "descansoSegundos"
+    | "bloques"
+    | "entreBloques"
   >,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   zona: string,
@@ -1057,10 +1279,12 @@ export interface FilaObjetivo {
  * relativo que él escribe en esta celda (`descansoDeRelleno`, la MEDIANA de sus
  * anclas). Sin anclas con descanso, 0 — y entonces el eje es el de siempre.
  *
- * ── EL RELLENO ES UNIFORME ──────────────────────────────────────────────────
- * `DEFAULT_CONTINUITY_TARGETS` propone tamaños de trozo, no repartos. Una fila
- * COMPUESTA de relleno sería inventarse que él mezcla dos tamaños a esa
- * continuidad; las compuestas entran solo cuando un peldaño suyo lo es.
+ * ── EL RELLENO ES UNIFORME Y DE UN SOLO BLOQUE ──────────────────────────────
+ * `DEFAULT_CONTINUITY_TARGETS` propone tamaños de trozo, no repartos ni cortes.
+ * Una fila COMPUESTA de relleno sería inventarse que él mezcla dos tamaños a esa
+ * continuidad; una fila de tres bloques sería inventarse que parte el trabajo
+ * ahí. Los dos rasgos discretos entran solo cuando un peldaño suyo los trae —
+ * que es la misma regla, aplicada al eje nuevo.
  */
 export function filasDesdeAnclas(
   anclas: readonly RasgosDeFila[],
@@ -1104,6 +1328,7 @@ export function filasDesdeAnclas(
       descansoDerivado: derivadoDeRelleno,
       descansoComo: comoDeRelleno,
       reparto: "uniforme",
+      bloques: 1,
     };
     if (cabe(r)) out.push({ rasgos: r, origen: "relleno" });
   }
@@ -1298,6 +1523,18 @@ export interface OpcionesDeCompuesta {
    * Vacío o ausente = no se sabe, y entonces no se puntúa (ni se veta) por esto.
    */
   vocabulario?: readonly number[];
+  /**
+   * EN CUÁNTOS BLOQUES se parte la fila que pide esta compuesta. Ausente o 1 =
+   * una sola serie, que es como funcionó esto hasta el 2026-08-27.
+   *
+   * Con más de uno, las DOS partes tienen que repartirse en partes iguales
+   * (`a % bloques === 0` y `b % bloques === 0`): su `3x(100Z6 r=100Z1 +
+   * 6x25Z6 C/45")R=200Z1` son `3x100 + 18x25` repartidos en tres bloques de
+   * `1x100 + 6x25`. El filtro va DENTRO de la búsqueda y no después porque
+   * después no queda nada que elegir: se habría descartado la única candidata
+   * que sí se parte.
+   */
+  bloques?: number;
 }
 
 /**
@@ -1344,6 +1581,7 @@ export function mejorCompuesta(
 
   const vocabulario = op.vocabulario ?? [];
   const suyas = new Set(vocabulario);
+  const bloquesPedidos = op.bloques !== undefined && op.bloques > 0 ? Math.round(op.bloques) : 1;
   const primera = Math.max(op.quantum, Math.ceil(op.minPiece / op.quantum) * op.quantum);
   const ultima = Math.floor(Math.min(op.maxPiece, volume) / op.quantum) * op.quantum;
   const techoVolumen = volume * (1 + op.tolerance);
@@ -1369,6 +1607,11 @@ export function mejorCompuesta(
         const ideal = resto / q;
         for (const b of new Set([Math.floor(ideal), Math.ceil(ideal)])) {
           if (b < 1 || a + b > op.maxReps) continue;
+          // Los BLOQUES de la fila: las dos partes tienen que partirse en
+          // partes iguales o la casilla no es de esta fila. Ver
+          // `OpcionesDeCompuesta.bloques`.
+          if (bloquesPedidos > 1 && !divideEnBloques({ reps: a, segunda: { reps: b, piece: q } }, bloquesPedidos))
+            continue;
           const total = a * p + b * q;
           const desviacion = Math.abs(total - volume) / volume;
           if (desviacion > op.tolerance + 1e-9) continue;
@@ -1480,11 +1723,18 @@ function assignShapesToTargets(
 
 /**
  * Los rasgos de una fila cuando el llamante solo sabe de tamaños de trozo. Sin
- * descanso y uniforme: es exactamente lo que el eje significaba antes del
- * 2026-08-19, escrito una sola vez para que las dos rutas no diverjan.
+ * descanso, uniforme y de un solo bloque: es exactamente lo que el eje
+ * significaba antes del 2026-08-19, escrito una sola vez para que las dos rutas
+ * no diverjan.
  */
 function rasgosSoloContinuidad(continuidad: number): RasgosDeFila {
-  return { continuidad, descansoRelativo: 0, descansoCompleto: true, reparto: "uniforme" };
+  return {
+    continuidad,
+    descansoRelativo: 0,
+    descansoCompleto: true,
+    reparto: "uniforme",
+    bloques: 1,
+  };
 }
 
 /**
@@ -1529,45 +1779,115 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   });
 
   // ── LOS GRUPOS DE FORMA ───────────────────────────────────────────────────
-  // Un grupo = las filas que comparten reparto Y continuidad (±15%), o sea las
-  // que llevan LA MISMA forma y solo cambian el descanso. La forma se reparte
-  // por grupos y luego se copia a cada fila con SU descanso.
-  const grupos: Array<{ reparto: RepartoDeFila; continuidad: number; filas: number[] }> = [];
+  // Un grupo = las filas que comparten reparto, BLOQUES y continuidad (±15%), o
+  // sea las que llevan LA MISMA forma y solo cambian el descanso. La forma se
+  // reparte por grupos y luego se copia a cada fila con SU descanso.
+  //
+  // Los bloques entraron en la clave el 2026-08-27 y no como un adorno: una fila
+  // de tres bloques necesita una forma cuyas repeticiones se partan en tres, y
+  // una de un bloque no. Meterlas en el mismo grupo obligaría a repartir una
+  // sola forma entre dos filas que no pueden llevar la misma.
+  const grupos: Array<{
+    reparto: RepartoDeFila;
+    bloques: number;
+    continuidad: number;
+    filas: number[];
+  }> = [];
   filas.forEach((f, i) => {
+    const b = f.bloques > 0 ? Math.round(f.bloques) : 1;
     const suyo = grupos.find(
-      (g) => g.reparto === f.reparto && sameContinuity(g.continuidad, f.continuidad),
+      (g) =>
+        g.reparto === f.reparto && g.bloques === b && sameContinuity(g.continuidad, f.continuidad),
     );
     if (suyo) suyo.filas.push(i);
-    else grupos.push({ reparto: f.reparto, continuidad: f.continuidad, filas: [i] });
+    else grupos.push({ reparto: f.reparto, bloques: b, continuidad: f.continuidad, filas: [i] });
   });
 
   const gruposUniformes = grupos.filter((g) => g.reparto === "uniforme");
   const gruposCompuestos = grupos.filter((g) => g.reparto === "compuesta");
-  const contsUniformes = gruposUniformes.map((g) => g.continuidad);
-  const contsCompuestos = gruposCompuestos.map((g) => g.continuidad);
 
-  const asignaciones = shapesPerVolume.map((shapes) => assignShapesToTargets(shapes, contsUniformes));
+  /* ── CADA RECUENTO DE BLOQUES, SU PROPIA COMPETICIÓN ───────────────────────
+     Tanto `assignShapesToTargets` (uniformes) como `mejorCompuesta` (dos
+     tamaños) reparten las formas de una columna entre las filas que se las
+     disputan, y las dos deciden por CONTINUIDAD: cuál es la fila más cercana.
+     Desde que los bloques son un eje eso ya no basta — dos filas pueden tener
+     exactamente la misma continuidad y distinto número de bloques, y la
+     comparación por continuidad se queda siempre con la primera. Medido en su
+     celda del caso (carrera·Z7·N10): su `3x(2’Z7 r=4’+ 2x1’Z7 r=2’)r=3’Z1`
+     perdía su casilla contra una fila de un solo bloque con la misma
+     continuidad, teniendo `3x(1x2’ + 2x1’)` —su forma exacta— disponible.
 
-  asignaciones.forEach((a, col) => {
-    for (const d of a.descartadas) {
-      avisos.push(
-        `volumen ${params.volumes[col]}: forma ${d.reps}x${d.piece} (continuidad ${d.continuity.toFixed(3)}) ` +
-          `descartada — otra forma le disputa la misma fila y está más cerca.`,
-      );
-    }
-  });
+     Se compite por separado, entonces: un grupo de tres bloques solo disputa
+     contra otros de tres bloques y solo con formas que se parten en tres. */
+  const porBloques = (gs: typeof grupos) =>
+    [...new Set(gs.map((g) => g.bloques))].sort((a, b) => a - b);
+  /** Las filas del mismo recuento de bloques, con su posición dentro del grupo. */
+  const cohorte = (gs: typeof grupos, bloques: number) =>
+    gs.map((g, i) => ({ g, i })).filter((x) => x.g.bloques === bloques);
+  const posEnCohorte = (gs: typeof grupos, gi: number) =>
+    cohorte(gs, gs[gi]!.bloques).findIndex((x) => x.i === gi);
 
-  /** La casilla con el descanso que pide SU fila. `piezaEfectiva` porque en una
-   * compuesta el tamaño que coloca la casilla es el efectivo, no el primero.
+  const asignacionesPorBloques = new Map<
+    number,
+    Array<ReturnType<typeof assignShapesToTargets>>
+  >();
+  for (const b of porBloques(gruposUniformes)) {
+    const conts = cohorte(gruposUniformes, b).map((x) => x.g.continuidad);
+    asignacionesPorBloques.set(
+      b,
+      shapesPerVolume.map((shapes) =>
+        assignShapesToTargets(
+          shapes.filter((s) => b === 1 || divideEnBloques(s, b)),
+          conts,
+        ),
+      ),
+    );
+  }
+  /** La forma que le toca a un grupo uniforme en una columna, o `undefined`. */
+  const formaDeGrupo = (gi: number, col: number): MatrixCell | undefined =>
+    asignacionesPorBloques
+      .get(gruposUniformes[gi]!.bloques)
+      ?.[col]?.byTarget.get(posEnCohorte(gruposUniformes, gi));
+
+  for (const [, porColumna] of asignacionesPorBloques) {
+    porColumna.forEach((a, col) => {
+      for (const d of a.descartadas) {
+        avisos.push(
+          `volumen ${params.volumes[col]}: forma ${d.reps}x${d.piece} (continuidad ${d.continuity.toFixed(3)}) ` +
+            `descartada — otra forma le disputa la misma fila y está más cerca.`,
+        );
+      }
+    });
+  }
+
+  /** La casilla con el descanso y los BLOQUES que pide SU fila. `piezaEfectiva`
+   * porque en una compuesta el tamaño que coloca la casilla es el efectivo, no
+   * el primero.
    *
    * Y con la SALIDA cuando la celda la escribe (natación con ritmo, ver
    * `salidasDeCasilla`). Ahí sí van las piezas de VERDAD, una por parte: la
    * pieza efectiva coloca la casilla en su fila, pero no es un trozo que él
    * nade — `6x50 + 12x25` tiene dos salidas y ninguna de las dos es la de un
-   * trozo de 41,7 m. */
-  const conDescanso = (cell: MatrixCell, fila: RasgosDeFila): MatrixCell => {
-    if (!(fila.descansoRelativo > 0)) return cell;
+   * trozo de 41,7 m.
+   *
+   * DEVUELVE `null` cuando la forma no se parte en los bloques de su fila. No es
+   * un fallo: es que a esa dosis no hay ninguna serie que se pueda partir en
+   * tres partes iguales, y la casilla en blanco lo dice mejor que un `12x1’`
+   * colgado de una fila que promete `3x(4x1’)`. */
+  const conDescanso = (cell: MatrixCell, fila: RasgosDeFila): MatrixCell | null => {
+    const bloques = fila.bloques > 0 ? Math.round(fila.bloques) : 1;
+    if (bloques > 1 && !divideEnBloques(cell, bloques)) return null;
     const extra: Partial<MatrixCell> = {};
+    if (bloques > 1) {
+      extra.bloques = bloques;
+      // La recuperación entre bloques, devuelta a la unidad de la celda con la
+      // MISMA regla que el descanso de la serie: relativa × pieza efectiva.
+      const entre = Math.round((fila.entreBloquesRelativo ?? 0) * piezaEfectiva(cell));
+      if (entre > 0) extra.entreBloques = entre;
+    }
+    if (!(fila.descansoRelativo > 0)) {
+      return Object.keys(extra).length > 0 ? { ...cell, ...extra } : cell;
+    }
     const descanso = Math.round(fila.descansoRelativo * piezaEfectiva(cell));
     if (descanso > 0) extra.descanso = descanso;
     const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100, {
@@ -1602,8 +1922,8 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   // vacía, y descartarla antes de mirarlo la borraría sin haberlo intentado.
   const celdas: Array<Array<MatrixCell | null>> = filas.map(() => params.volumes.map(() => null));
   gruposUniformes.forEach((g, gi) => {
-    asignaciones.forEach((a, col) => {
-      const forma = a.byTarget.get(gi);
+    params.volumes.forEach((_, col) => {
+      const forma = formaDeGrupo(gi, col);
       if (!forma) return;
       for (const i of g.filas) celdas[i]![col] = conDescanso(forma, filas[i]!);
     });
@@ -1641,31 +1961,47 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     params.volumes.map(() => null),
   );
   if (params.compuestas) {
-    const opciones = (v: number) => ({
+    // `bloques` viaja hasta aquí porque una compuesta también se parte: la fila
+    // de tres bloques de su `3x(100Z6 r=100Z1 + 6x25Z6 C/45")R=200Z1` necesita
+    // que las DOS partes se repartan en tres, y `mejorCompuesta` es quien
+    // elige `a` y `b`. Filtrar después sería quedarse sin candidata teniendo
+    // una válida.
+    const opciones = (v: number, bloques: number) => ({
       quantum: params.quantum,
       minPiece: params.minPiece,
       maxPiece: params.maxPiece ?? v,
       maxReps,
       tolerance: params.volumeTolerance ?? 0,
       vocabulario: params.vocabulario,
+      bloques,
     });
     if (conRasgos) {
       // LAS FILAS SUYAS SE LLENAN SIEMPRE, incluso con el relleno apagado: si
       // hay una fila compuesta es que un peldaño suyo mezcla dos tamaños, y
       // entonces la forma es de la celda por definición.
       gruposCompuestos.forEach((g, gi) => {
+        const conts = cohorte(gruposCompuestos, g.bloques).map((x) => x.g.continuidad);
+        const pos = posEnCohorte(gruposCompuestos, gi);
         params.volumes.forEach((v, col) => {
-          const comp = mejorCompuesta(v, gi, contsCompuestos, opciones(v));
+          const comp = mejorCompuesta(v, pos, conts, opciones(v, g.bloques));
           if (comp === null) return;
-          for (const i of g.filas) celdas[i]![col] = conDescanso(comp, filas[i]!);
-          compuestas += 1;
+          let puesta = false;
+          for (const i of g.filas) {
+            const conBloques = conDescanso(comp, filas[i]!);
+            if (conBloques === null) continue;
+            celdas[i]![col] = conBloques;
+            puesta = true;
+          }
+          if (puesta) compuestas += 1;
         });
       });
     }
     gruposUniformes.forEach((g, gi) => {
+      const conts = cohorte(gruposUniformes, g.bloques).map((x) => x.g.continuidad);
+      const pos = posEnCohorte(gruposUniformes, gi);
       params.volumes.forEach((v, col) => {
         if (g.filas.every((i) => celdas[i]![col] !== null)) return;
-        const comp = mejorCompuesta(v, gi, contsUniformes, opciones(v));
+        const comp = mejorCompuesta(v, pos, conts, opciones(v, g.bloques));
         if (comp === null) return;
         if (!rellenoCompuesto) {
           // No se pone, pero TAMPOCO se tira: el hueco tiene que poder decir
@@ -1677,10 +2013,15 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
           descartadas += 1;
           return;
         }
+        let puesta = false;
         for (const i of g.filas) {
-          if (celdas[i]![col] === null) celdas[i]![col] = conDescanso(comp, filas[i]!);
+          if (celdas[i]![col] !== null) continue;
+          const conBloques = conDescanso(comp, filas[i]!);
+          if (conBloques === null) continue;
+          celdas[i]![col] = conBloques;
+          puesta = true;
         }
-        compuestas += 1;
+        if (puesta) compuestas += 1;
       });
     });
   }

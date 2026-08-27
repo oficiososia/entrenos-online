@@ -113,6 +113,7 @@
  */
 
 import {
+  divideEnBloques,
   notacionDeCasilla,
   notacionDeDescanso,
   notacionDeVolumen,
@@ -177,6 +178,16 @@ export interface CasillaDeRejilla {
    * `MatrixCell.descansoSegundos`.
    */
   descansoSegundos?: number;
+  /**
+   * EN CUÁNTOS BLOQUES se parte esta casilla. Espejo de `MatrixCell.bloques`;
+   * ausente o 1 = una sola serie.
+   */
+  bloques?: number;
+  /**
+   * LA RECUPERACIÓN ENTRE BLOQUES —la de UN bloque— en la unidad de la celda.
+   * Espejo de `MatrixCell.entreBloques`.
+   */
+  entreBloques?: number;
 }
 
 /** La métrica de una zona, sin el `undefined` que ya modela el opcional. */
@@ -330,6 +341,23 @@ function pasoDeDescanso(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | nu
 }
 
 /**
+ * EL `rest` ENTRE BLOQUES, o `null` si esta casilla no lleva ninguno.
+ *
+ * Va en la unidad de la celda y sin traducir, igual que el de la serie: su
+ * `R=200Z1` de natación son metros y su `r=3’Z1` de carrera son segundos, y cada
+ * uno se escribe donde nació. Aquí no hay el caso de `descansoSegundos` —el
+ * descanso en tiempo dentro de una serie en metros— porque la recuperación
+ * entre bloques la mide `recuperacionEntreBloques` ya en la unidad del trabajo.
+ */
+function pasoEntreBloques(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | null {
+  const cantidad = casilla.entreBloques ?? 0;
+  if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
+  return unidad === "s"
+    ? { type: "rest", duration_s: Math.round(cantidad) }
+    : { type: "rest", distance_m: Math.round(cantidad) };
+}
+
+/**
  * El VOLUMEN que de verdad lleva un árbol de pasos: cada `repeat` multiplica lo
  * que cuelga de él. Es la vara de la guarda — la que caza que la estructura
  * salga corta.
@@ -434,6 +462,17 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
   const salidaValida = (s: number | undefined): s is number =>
     typeof s === "number" && Number.isFinite(s) && s > 0;
 
+  /* ── LOS BLOQUES (2026-08-27) ──────────────────────────────────────────────
+     Con `bloques > 1` la estructura se envuelve en un `repeat(bloques)` y las
+     repeticiones que van DENTRO son las de un bloque: su `3x(4x1’Z7 r=2’)r=3’Z1`
+     es `repeat(3){ repeat(4){ 1’, r=2’ }, r=3’ }`, no doce repeticiones sueltas.
+
+     Es la MISMA división que hace `notacionDeCasilla` para escribirla, y con la
+     misma guarda (`divideEnBloques`): lo que se copia y lo que se ve tienen que
+     ser el mismo entreno. Una casilla que no divide se copia plana, exactamente
+     igual que se escribe plana. */
+  const bloques = divideEnBloques(casilla, casilla.bloques ?? 1) ? (casilla.bloques ?? 1) : 1;
+
   const steps: Step[] = [];
   for (const [i, parte] of partes.entries()) {
     const salida = salidas.length > 0 ? salidas[i] : undefined;
@@ -455,11 +494,28 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     // 831 casillas compuestas sin aviso.
     const descansoDelTrozo = salidaValida(salida) ? null : pasoDeDescanso(casilla, unidad);
     const hijos: Step[] = descansoDelTrozo ? [repeticion, descansoDelTrozo] : [repeticion];
-    if (parte.reps === 1) steps.push(...hijos);
-    else steps.push({ type: "repeat", reps: parte.reps, children: hijos });
+    const repes = parte.reps / bloques;
+    if (repes === 1) steps.push(...hijos);
+    else steps.push({ type: "repeat", reps: repes, children: hijos });
   }
 
-  const estructura: WorkoutStructure = { version: 1, steps };
+  // Y la recuperación ENTRE bloques, dentro del `repeat` que los repite: va una
+  // vez por bloque, que es literalmente lo que dice el eje.
+  const pasos: Step[] =
+    bloques > 1
+      ? [
+          {
+            type: "repeat",
+            reps: bloques,
+            children: (() => {
+              const entre = pasoEntreBloques(casilla, unidad);
+              return entre ? [...steps, entre] : steps;
+            })(),
+          },
+        ]
+      : steps;
+
+  const estructura: WorkoutStructure = { version: 1, steps: pasos };
   const notacion = notacionDeCasilla(casilla, zonaLimpia, unidad);
 
   if (!isValidStructure(estructura)) {
@@ -475,7 +531,7 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
      copiaron menos de lo que decían, y como nadie sumaba, nadie se enteró.
      Aquí no se «arregla» redondeando ni se completa con nada inventado — se
      dice, con las dos cifras, y el entrenador decide. */
-  const llevado = volumenDeLosPasos(steps, unidad);
+  const llevado = volumenDeLosPasos(pasos, unidad);
   if (!Number.isFinite(casilla.volume) || Math.abs(llevado - casilla.volume) > 1e-6) {
     return {
       ok: false,

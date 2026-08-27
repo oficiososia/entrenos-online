@@ -854,6 +854,11 @@ function piezasDeTrabajo(lista: readonly Step[]): number {
  * (`descansoComoLoEscribe`). Dos recorridos separados podrian discrepar sobre
  * que es un descanso de bloque, y entonces la resta dejaria un residuo que nadie
  * sabria leer.
+ *
+ * La tercera pregunta —EN CUANTOS BLOQUES queda partido el trabajo— la responde
+ * `bloquesDeEntreno`, que no recorre los `rest` uno a uno sino los NIVELES; pero
+ * decide con el mismo `piezasDeTrabajo(lista) > 1` que decide aqui, para que las
+ * dos no puedan discrepar sobre que es un descanso de bloque.
  */
 function* descansosDe(
   lista: readonly Step[],
@@ -870,6 +875,82 @@ function* descansosDe(
     if (s.type !== "rest") continue;
     yield { paso: s, veces, entreBloques };
   }
+}
+
+/**
+ * EN CUANTOS BLOQUES QUEDA PARTIDO EL TRABAJO. 1 = de una tirada.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * EL MISMO CRITERIO QUE LA RESTA, NO UNO NUEVO
+ * ══════════════════════════════════════════════════════════════════════════
+ * `recuperacionEntreBloques` ya sabe cuales de los `rest` de un entreno separan
+ * bloques y cuales van dentro de la serie: los distingue por cuantas piezas de
+ * trabajo tienen al lado (una -> por repeticion; varias -> separa bloques), y
+ * esta comprobado peldano a peldano. Aqui se cuenta con ESE criterio y no con
+ * otro. Dos definiciones del mismo concepto es exactamente como divergen dos
+ * partes de esta pantalla; este modulo ya lo pago una vez con las dos
+ * tolerancias de volumen.
+ *
+ * ── LA REGLA ──────────────────────────────────────────────────────────────
+ * Manda el nivel MAS EXTERNO que lleve recuperacion entre bloques, y el numero
+ * es CUANTAS VECES SE REPITE ese nivel.
+ *
+ *   `12x1’Z7 r=2’`                    ninguna recuperacion de bloque  -> 1
+ *   `3x(4x1’Z7 r=2’)r=3’Z1`           tres vueltas                    -> 3
+ *   `2x(6x1’Z7 r=2’)r=3’Z1`           dos vueltas                     -> 2
+ *   `3x(100Z6 + 6x25Z6)R=200Z1`       tres vueltas                    -> 3
+ *   `6x50 R=200 + 3x100 R=200 + 6x50` una sola vez                    -> 1
+ *
+ * ── EL ULTIMO EJEMPLO NO ES UN DESCUIDO: ES LA DEFINICION ─────────────────
+ * `6x50 R=200 + 3x100 R=200 + 6x50` tiene tres trozos de trabajo separados por
+ * recuperacion, y aun asi vale 1. El eje cuenta **bloques IGUALES repetidos**,
+ * que es lo unico que una casilla sabe escribir: `Bx(...)` con el mismo
+ * contenido B veces. Esos tres trozos no son iguales entre si —50, 100 y 50—,
+ * asi que no son B repeticiones de nada: son una COMPOSICION, y a eso responde
+ * el otro rasgo discreto de la fila (`reparto`, con sus dos tamanos de pieza).
+ *
+ * No es teoria. Contando los trozos separados en vez de las vueltas, el
+ * catalogo entero pierde el mapa: los peldanos suyos SIN casilla pasan de 134 a
+ * 586 (medido el 2026-08-27 sobre las 472 celdas medibles con
+ * `scripts/eval/_eje-bloques-medir.ts`), porque la rejilla se pone a buscar
+ * formas que se partan en tres, cinco o nueve partes iguales para representar
+ * entrenos que no tienen ninguna parte igual a otra. Con las vueltas se queda en
+ * 132 — dos MENOS que antes del eje.
+ *
+ * ── POR QUE EL NIVEL MAS EXTERNO Y NO TODOS ───────────────────────────────
+ * Porque lo de dentro ya tiene su eje. En su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")
+ * R=200Z1` las dos series de dentro van pegadas y describen COMO ES un bloque
+ * (una serie de dos tamanos, que es `reparto`); solo la `R=200` dice CUANTOS
+ * hay. Bajando a contarlas saldrian cuatro donde el escribe dos, y la rejilla
+ * pediria una forma partida en cuatro para representar un entreno partido en
+ * dos.
+ *
+ * ── SIN RECUPERACION NO HAY DOS BLOQUES ───────────────────────────────────
+ * Un `3x(4x1’Z7 r=2’)` sin nada escrito entre las vueltas se nada exactamente
+ * igual que `12x1’Z7 r=2’`: nada las separa. Devuelve 1, y eso no es una
+ * concesion sino la definicion — este eje existe porque la recuperacion entre
+ * bloques es real, asi que donde no la hay tampoco hay corte que contar.
+ *
+ * Puro: ni base de datos, ni ritmo, ni unidad. Solo la forma del entreno.
+ */
+export function bloquesDeEntreno(steps: readonly Step[]): number {
+  return Math.max(1, bloquesDelNivel(steps, 1));
+}
+
+/** `0` = ni en este nivel ni por debajo hay recuperacion entre bloques. */
+function bloquesDelNivel(lista: readonly Step[], veces: number): number {
+  // El MISMO criterio de `recuperacionEntreBloques`: con varias piezas de
+  // trabajo al lado, un `rest` de este nivel separa bloques.
+  if (piezasDeTrabajo(lista) > 1 && lista.some((s) => s.type === "rest")) return veces;
+  for (const s of lista) {
+    if (!s.children || s.children.length === 0) continue;
+    const n = bloquesDelNivel(
+      s.children,
+      veces * (s.type === "repeat" ? Math.max(1, s.reps ?? 1) : 1),
+    );
+    if (n > 0) return n;
+  }
+  return 0;
 }
 
 /**
@@ -1079,6 +1160,9 @@ export function medirPeldanos(
       unidad: m.unit,
       ritmoSegundosPor100: ritmo,
     });
+    // Y CUÁNTAS VECES OCURRE, que desde el 2026-08-27 es un eje. Se cuenta con
+    // el mismo criterio con el que se acaba de restar. Ver `bloquesDeEntreno`.
+    const bloques = bloquesDeEntreno(structure.steps);
     out.push({
       id: p.id,
       texto: p.texto,
@@ -1105,10 +1189,47 @@ export function medirPeldanos(
         // hay dos tamaños, baja. No hace falta volver a mirar los tramos.
         reparto:
           m.effectivePieces > 0 && m.pieces / m.effectivePieces <= 1 + 1e-6 ? "uniforme" : "compuesta",
+        bloques,
+        entreBloquesRelativo: entreBloquesRelativoDeMedida({
+          entreBloques,
+          bloques,
+          volumen: m.zoneSeconds,
+          continuidad: m.shapeContinuity,
+        }),
       },
     });
   }
   return out;
+}
+
+/**
+ * LA RECUPERACIÓN ENTRE BLOQUES, POR BLOQUE Y PARTIDA POR LA PIEZA.
+ *
+ * Espejo exacto de `descansoRelativoDeMedida` y por el mismo motivo: la fila
+ * tiene que significar lo mismo en todas sus columnas, y lo único que se
+ * conserva a lo largo de una fila es la PIEZA (la banda de ±15% deja variar las
+ * repeticiones mientras el volumen sube). Un número absoluto en metros o
+ * segundos se leería igual en la columna de partida y distinto en las demás.
+ *
+ * Se divide entre `bloques` porque lo que él escribe es la recuperación de UN
+ * bloque —`r=3’Z1`, `R=200Z1`— y `recuperacionEntreBloques` devuelve la suma de
+ * todas. Con sus dos peldaños del caso la cuenta cierra en el mismo número:
+ * 540 s entre 3 bloques y 360 s entre 2 dan los mismos 180 s, que sobre piezas
+ * de 1’ son 3,00 — y él escribe `r=3’Z1` en los dos.
+ */
+function entreBloquesRelativoDeMedida(params: {
+  /** La recuperación entre bloques TOTAL, en la unidad del trabajo. */
+  entreBloques: number;
+  /** En cuántos bloques se parte el entreno (`bloquesDeEntreno`). */
+  bloques: number;
+  /** Trabajo en zona, en la misma unidad. */
+  volumen: number;
+  /** `shapeContinuity`: `volumen × continuidad` es el tamaño de la pieza. */
+  continuidad: number;
+}): number {
+  const { entreBloques, bloques, volumen, continuidad } = params;
+  if (!(entreBloques > 0) || !(bloques > 1) || !(volumen > 0) || !(continuidad > 0)) return 0;
+  return entreBloques / bloques / (volumen * continuidad);
 }
 
 /* ========================================================================== */
@@ -1631,20 +1752,18 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // LOS RASGOS DE LA SEMILLA, con la MISMA regla que `medirPeldanos`. Si el
   // peldño de partida está entre los medidos se reutiliza el suyo tal cual —
   // dos cálculos del mismo número es como divergen dos partes de la pantalla.
+  const entreBloquesSemilla = recuperacionEntreBloques(structureSemilla.steps, {
+    unidad: medida.unit,
+    ritmoSegundosPor100: ritmo,
+  });
+  const bloquesSemilla = bloquesDeEntreno(structureSemilla.steps);
   const rasgosSemilla: RasgosDeFila = medidos.find((m) => m.id === semilla.id)?.rasgos ?? {
     continuidad: medida.shapeContinuity,
     // Con la MISMA resta que `medirPeldanos`: la `R=` entre bloques va aparte.
     // Medir la semilla con una vara y sus hermanos con otra es exactamente el
     // error que este módulo lleva avisado de punta a punta.
     descansoRelativo: descansoRelativoDeMedida({
-      recuperacion: Math.max(
-        0,
-        medida.recoverySeconds -
-          recuperacionEntreBloques(structureSemilla.steps, {
-            unidad: medida.unit,
-            ritmoSegundosPor100: ritmo,
-          }),
-      ),
+      recuperacion: Math.max(0, medida.recoverySeconds - entreBloquesSemilla),
       volumen: medida.zoneSeconds,
       continuidad: medida.shapeContinuity,
     }),
@@ -1660,6 +1779,14 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       medida.effectivePieces > 0 && medida.pieces / medida.effectivePieces <= 1 + 1e-6
         ? "uniforme"
         : "compuesta",
+    // Y EL EJE NUEVO, con la misma cuenta que sus hermanos (2026-08-27).
+    bloques: bloquesSemilla,
+    entreBloquesRelativo: entreBloquesRelativoDeMedida({
+      entreBloques: entreBloquesSemilla,
+      bloques: bloquesSemilla,
+      volumen: medida.zoneSeconds,
+      continuidad: medida.shapeContinuity,
+    }),
   };
   const semillaEnLaMatriz = ubicarSemilla(esqueleto, rasgosSemilla, colBase);
   if (semillaEnLaMatriz === null) {
@@ -1743,13 +1870,14 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
         volumen: 0,
         continuidad: 0,
         // Los rasgos tampoco se inventan: sin medida no hay ni forma, ni
-        // descanso, ni reparto que declarar. `descansoCompleto: false` es lo
-        // honesto — no se ha podido leer nada.
+        // descanso, ni reparto, ni bloques que declarar. `descansoCompleto:
+        // false` es lo honesto — no se ha podido leer nada.
         rasgos: {
           continuidad: 0,
           descansoRelativo: 0,
           descansoCompleto: false,
           reparto: "uniforme" as const,
+          bloques: 1,
         },
         indice: p.indice ?? null,
         casilla: null,
@@ -1861,9 +1989,9 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     avisos.push(
       `${ids.length} entrenos tuyos caen en la MISMA casilla (fila ${f}, columna ${c}): ${textos} (workouts ` +
         `${ids.join(", ")}). No se elige uno —los dos son tuyos— pero conviene saber por qué pasa: la rejilla los ` +
-        `mide con el mismo volumen y la misma continuidad, así que para ella son el mismo entreno. Si de verdad ` +
-        `son formas distintas, lo que falta es el descanso escrito: sin él, ${ids.length} repeticiones seguidas se ` +
-        `leen como un único tramo continuo.`,
+        `mide con el mismo volumen, la misma continuidad, el mismo descanso ENTRE REPETICIONES y los mismos ` +
+        `bloques, así que para ella son el mismo entreno. Si de verdad son formas distintas, lo que falta es el ` +
+        `descanso escrito: sin él, ${ids.length} repeticiones seguidas se leen como un único tramo continuo.`,
     );
   }
 
@@ -2090,6 +2218,14 @@ function rasgosDeCasilla(row: { rasgos: RasgosDeFila }, cell: MatrixCell): Rasgo
     descansoCompleto: row.rasgos.descansoCompleto,
     descansoDerivado: row.rasgos.descansoDerivado,
     reparto: esCompuesta(cell) ? "compuesta" : "uniforme",
+    // LOS BLOQUES SALEN DE LA CASILLA, no de la etiqueta de su fila — igual que
+    // el reparto y por la misma razón: aquí se responde «qué ES esta casilla»,
+    // no «qué buscaba su fila». El esqueleto solo pone una forma en una fila de
+    // B bloques cuando de verdad se parte en B, así que las dos respuestas
+    // coinciden; leerlo de la casilla es lo que mantiene esa promesa
+    // comprobable en vez de darla por buena.
+    bloques: cell.bloques ?? 1,
+    entreBloquesRelativo: row.rasgos.entreBloquesRelativo,
   };
 }
 
@@ -2241,8 +2377,9 @@ function ubicarUnPeldano(
         (p.rasgos.descansoRelativo > 0
           ? ` y un descanso de ${porcentaje(p.rasgos.descansoRelativo)}% de la pieza`
           : ``) +
-        ` (${p.rasgos.reparto === "compuesta" ? "serie de dos tamaños" : "repeticiones iguales"}), y la ` +
-        `rejilla no tiene ninguna fila con esos rasgos` +
+        ` (${p.rasgos.reparto === "compuesta" ? "serie de dos tamaños" : "repeticiones iguales"}` +
+        (p.rasgos.bloques > 1 ? `, en ${p.rasgos.bloques} bloques` : ``) +
+        `), y la rejilla no tiene ninguna fila con esos rasgos` +
         (hay ? `. Las filas que hay son ${hay}` : `: la rejilla se ha quedado sin filas`) +
         `. Este entreno tuyo no está en su propio mapa.`,
     };
