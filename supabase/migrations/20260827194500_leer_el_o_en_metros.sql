@@ -1,4 +1,29 @@
 -- ============================================================================
+-- APLICADA 2026-08-27, POR DOS CAMINOS Y A PROPOSITO. Leelo antes de reusar
+-- este fichero en otro entorno.
+--
+--  · Las 22 primeras filas se aplicaron con este SQL tal cual, por
+--    `apply_migration` (nombre `leer_el_o_en_metros_1_de_6`).
+--  · Las 106 restantes con `scripts/tmp-aplicar-o-en-metros.ts`, que RECALCULA
+--    cada fila con el parser ya corregido (commit fe97de5) en vez de arrastrar
+--    el JSON congelado de aqui. Motivo: son 135 KB y moverlo entero por la
+--    herramienta de migraciones era caro y fragil — los apostrofos U+2019 se
+--    corrompen al pasar por segun que tuberia. El script lleva tres guardas
+--    duras: descripcion exacta, y que `zone_amount` y `pieces` NO se muevan.
+--
+-- VERIFICADO al terminar contra la tabla de valores esperados del final de este
+-- mismo fichero: **0 filas con un recovery_amount distinto del esperado**, y 0
+-- filas siguen en `recovery_amount = 0`. Las dos vias dan lo mismo, que era lo
+-- que habia que comprobar.
+--
+-- PENDIENTE, y conviene no olvidarlo: `workout_blocks` NO se toco. 24 de los 32
+-- bloques cambiaran su `progression_mechanic` / `hardness_span` la proxima vez
+-- que se resincronicen (`syncBlockLadderMechanic`), y en los 10 de Z7 ese
+-- `consolidacion -> densidad` es ARTEFACTO de medir la escalera con dos varas
+-- —en ninguno de los 32 escribio el `o` en los diez peldanos—, no doctrina nueva.
+-- ============================================================================
+
+-- ============================================================================
 -- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito
 -- (misma convención que PROPUESTA_NO_APLICADA_titulos_por_familia.sql): lee el
 -- fichero entero antes de decidir aplicar nada. Toca filas del catálogo.
