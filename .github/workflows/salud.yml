@@ -69,7 +69,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # 24, no 22, Y LA RAZON IMPORTA. Con 22 aqui, `npm ci` fallaba en
+          # TODOS los empujes del 2026-08-27 con `EUSAGE ... @emnapi/runtime
+          # missing from lock file`. No era el lockfile: Node 22 trae npm 10 y
+          # este lockfile lo escribe npm 11 (Node 24), y las dos versiones
+          # resuelven las dependencias OPCIONALES de forma distinta. Nada
+          # pinta la version de Node en el repo, asi que CI y el portatil
+          # llevaban meses pudiendo divergir sin que nadie lo viera.
+          # Se fija aqui, en .nvmrc y en package.json:engines a la vez.
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # `--sin-guardar` a propósito: un empuje no debe reescribir el histórico,
@@ -86,7 +94,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # 24, no 22, Y LA RAZON IMPORTA. Con 22 aqui, `npm ci` fallaba en
+          # TODOS los empujes del 2026-08-27 con `EUSAGE ... @emnapi/runtime
+          # missing from lock file`. No era el lockfile: Node 22 trae npm 10 y
+          # este lockfile lo escribe npm 11 (Node 24), y las dos versiones
+          # resuelven las dependencias OPCIONALES de forma distinta. Nada
+          # pinta la version de Node en el repo, asi que CI y el portatil
+          # llevaban meses pudiendo divergir sin que nadie lo viera.
+          # Se fija aqui, en .nvmrc y en package.json:engines a la vez.
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
 
