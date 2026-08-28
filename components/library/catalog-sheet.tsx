@@ -1697,6 +1697,10 @@ function SingleCellEditor({
       } else {
         toast.success(`Guardado · ${coord.zone} N${coord.level}`);
       }
+      // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: cuando eso pasa hay que
+      // decirlo. Separado del éxito para que no se lea como parte de él, igual
+      // que el aviso de las celdas omitidas del lote.
+      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
       router.refresh();
       if (advance) onSavedAdvance();
       else onClose();

@@ -140,6 +140,13 @@ export interface CellSaveData {
   block_id: number;
   /** Número de peldaños escritos (solo en setCatalogLadder). */
   count?: number;
+  /**
+   * Se ha guardado bien PERO conviene decirle algo. Hoy solo un caso: el texto
+   * no había cambiado, al releerlo salía una estructura distinta de la
+   * guardada y se ha CONSERVADO la guardada (ver `writeBaseVariation`). La
+   * pantalla lo saca por `toast.warning` — `components/library/catalog-sheet.tsx`.
+   */
+  aviso?: string;
   /** Presente solo cuando se guardó N10 y se disparó la propagación. */
   family?: {
     family_id: string;
@@ -366,7 +373,7 @@ export async function upsertCatalogCell(
     }
 
     bustCache(user.id);
-    return { ok: true, data: { block_id: blockId, family } };
+    return { ok: true, data: { block_id: blockId, family, ...(out.aviso ? { aviso: out.aviso } : {}) } };
   } catch (err) {
     console.error("[upsertCatalogCell]", err);
     return { ok: false, error: "No se pudo guardar la celda. Inténtalo de nuevo." };
@@ -413,16 +420,19 @@ export async function upsertCatalogCellsBatch(
   // número para que la pantalla lo diga; guardarlas y callar no es una opción,
   // pero omitirlas y callar tampoco.
   const omitidas = out.data.omitidas ?? [];
+  // Los dos avisos pueden coincidir en el mismo pegado (unas celdas omitidas
+  // por pérdida, otras con la estructura conservada): se dicen los dos.
+  const avisoOmitidas =
+    omitidas.length > 0
+      ? `${omitidas.length === 1 ? "1 celda no se ha guardado" : `${omitidas.length} celdas no se han guardado`} (${etiquetarCeldasOmitidas(omitidas)}): ${omitidas[0]!.perdida.resumen}`
+      : null;
+  const aviso = [avisoOmitidas, out.aviso].filter(Boolean).join(" ");
   return {
     ok: true,
     data: {
       count: out.data.count,
-      ...(omitidas.length > 0
-        ? {
-            omitidas: omitidas.length,
-            aviso: `${omitidas.length === 1 ? "1 celda no se ha guardado" : `${omitidas.length} celdas no se han guardado`} (${etiquetarCeldasOmitidas(omitidas)}): ${omitidas[0]!.perdida.resumen}`,
-          }
-        : {}),
+      ...(omitidas.length > 0 ? { omitidas: omitidas.length } : {}),
+      ...(aviso ? { aviso } : {}),
     },
   };
 }
@@ -518,7 +528,10 @@ export async function setCatalogLadder(
     }
 
     bustCache(user.id);
-    return { ok: true, data: { block_id: blockId, count: out.data.count, family } };
+    return {
+      ok: true,
+      data: { block_id: blockId, count: out.data.count, family, ...(out.aviso ? { aviso: out.aviso } : {}) },
+    };
   } catch (err) {
     console.error("[setCatalogLadder]", err);
     return { ok: false, error: "No se pudo guardar la escalera. Inténtalo de nuevo." };

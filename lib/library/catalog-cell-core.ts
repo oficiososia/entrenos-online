@@ -13,6 +13,7 @@ import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/par
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
+  mismaEstructura,
   perdidaAlGuardar,
   type PerdidaEstructura,
 } from "@/lib/workouts/structure-loss";
@@ -24,7 +25,18 @@ import type { Database } from "@/lib/database.types";
 type Db = SupabaseClient<Database>;
 
 export type CoreResult<T = void> =
-  | { ok: true; data: T }
+  | {
+      ok: true;
+      data: T;
+      /**
+       * Aviso legible cuando el guardado ha salido bien PERO no ha hecho
+       * exactamente lo que parecía. Hoy solo uno: se ha CONSERVADO la
+       * estructura guardada porque el texto no cambió y el re-parseo daba algo
+       * distinto (ver `writeBaseVariation`). Opcional a propósito: quien no lo
+       * mire sigue guardando bien, solo que sin enterarse.
+       */
+      aviso?: string;
+    }
   | {
       ok: false;
       error: string;
@@ -294,20 +306,96 @@ async function writeBaseVariation(
   source: WorkoutSource,
   executionNotes?: string | null,
   opts?: OpcionesEscritura,
-): Promise<{ error: string | null; perdida?: PerdidaEstructura }> {
+): Promise<{
+  error: string | null;
+  perdida?: PerdidaEstructura;
+  /**
+   * La estructura que ESTA función ha decidido escribir. Puede no ser la que le
+   * pasaron: cuando el texto no cambia, manda la guardada (ver abajo). Los
+   * llamantes que además escriben la cabecera del block la necesitan, o el
+   * block se queda con la re-parseada y el peldaño con la conservada.
+   */
+  structureEscrita?: WorkoutStructure | null;
+  /** Aviso legible cuando se ha CONSERVADO la guardada en vez de pisarla. */
+  conservada?: string;
+}> {
   const { data: existing } = await supabase
     .from("workouts")
-    .select("id, description, zone_amount, structure")
+    .select("id, description, zone_amount, structure, structure_status")
     .eq("block_id", blockId)
     .eq("variation_index", variationIndex)
     .maybeSingle();
-  const hardness = computeWorkoutHardnessPatch(structure, {
+
+  // ── SI EL TEXTO NO HA CAMBIADO, MANDA LA ESTRUCTURA GUARDADA ──────────────
+  //
+  // Guardar RE-PARSEA. Eso es lo correcto cuando el entrenador EDITA el texto:
+  // el texto es la fuente y la estructura, su derivada. Pero cuando se guarda
+  // EL MISMO TEXTO —abrir una celda y pulsar Guardar, un fill-down que arrastra
+  // celdas que nadie ha tocado, la escalera entera al mover un peldaño— no hay
+  // ninguna razón para volver a derivarla: lo único que puede pasar es que el
+  // parser de hoy lea ese texto distinto de como lo leyó el día que se guardó,
+  // y entonces se cambia el entreno de alguien sin decírselo.
+  //
+  // Medido sobre las 3.416 filas del catálogo (`scripts/eval/_reparseo-exposicion.ts`,
+  // 2026-08-28): **361 filas (10,6%) se re-parsean a una estructura DISTINTA de
+  // la guardada**. De ésas:
+  //
+  //     19  las para `perdidaAlGuardar` — el re-parseo ENCOGE. Ya cubierto.
+  //    342  pasaban EN SILENCIO: distinta pero no menor.
+  //           · 155 con la MEDIDA cambiada
+  //           · 187 solo riqueza/forma
+  //
+  // `perdidaAlGuardar` no las tapa porque es UNIDIRECCIONAL —solo salta si la
+  // estructura encoge, y mide el esfuerzo TOTAL, no el de la zona— y porque la
+  // riqueza (estilo, material, nota, salida) se reporta pero no bloquea a
+  // propósito. Ejemplo real de lo que se colaba: el peldaño 1 de nado Z5 b71,
+  // `4x50/15" + 6x200 Z5/100Z1 + 12x75/25 Z1` — 2.300 m de Z5 guardados contra
+  // 1.200 m re-parseados, y 22 piezas contra 6. Metros totales iguales, así que
+  // ni un aviso.
+  //
+  // La regla es la que el propio repo ya tenía escrita en LECTURA
+  // (`estructuraDePeldano`, lib/library/matriz-celda.ts: «manda la guardada; el
+  // texto solo gana de nada a algo») y que faltaba en ESCRITURA. Aquí, además,
+  // solo se aplica cuando el texto es IDÉNTICO: si él lo edita, el re-parseo
+  // manda como siempre y la protección sigue siendo `perdidaAlGuardar`.
+  //
+  // «De nada a algo» se respeta: si lo guardado no tiene estructura y el
+  // re-parseo sí, gana el re-parseo — ahí no hay nada que conservar.
+  //
+  // `confirmarPerdida` también levanta esto: es la vía de escape explícita, la
+  // misma que ya existía para la pérdida cuantitativa.
+  //
+  // ORDEN, y es lo que hace que esto no rompa nada: `perdidaAlGuardar` MANDA.
+  // Si el re-parseo ENCOGE la estructura, el guardado se sigue PARANDO con su
+  // número delante, exactamente como desde el 2026-08-14 — conservar en
+  // silencio le quitaría al entrenador la ocasión de mirar por qué su texto ya
+  // no se lee entero. Esta regla solo entra en el hueco que aquél dejaba
+  // abierto a propósito: la estructura DISTINTA pero NO menor (otro reparto de
+  // piezas, otra zona heredada, la riqueza que se reporta pero no bloquea).
+  const textoIgual = ((existing?.description ?? "") as string).trim() === description.trim();
+  const guardada = (existing?.structure ?? null) as WorkoutStructure | null;
+  const perdidaDelReparseo =
+    existing && !opts?.confirmarPerdida ? perdidaAlGuardar(guardada, structure) : null;
+  const conservarGuardada =
+    !!existing &&
+    !opts?.confirmarPerdida &&
+    perdidaDelReparseo === null &&
+    textoIgual &&
+    guardada !== null &&
+    !mismaEstructura(guardada, structure);
+  const structureFinal = conservarGuardada ? guardada : structure;
+  // El `structure_status` viaja con la estructura: dejar el del re-parseo sobre
+  // una estructura conservada degradaría a `partial`/`unparsed` una fila cuyo
+  // `manual` es justo lo que la hacía valiosa.
+  const statusFinal = conservarGuardada ? (existing?.structure_status ?? status) : status;
+
+  const hardness = computeWorkoutHardnessPatch(structureFinal, {
     cellZone: cellZone ?? undefined,
   });
   const payload = {
     description,
-    structure_status: status,
-    structure: structure as never,
+    structure_status: statusFinal,
+    structure: structureFinal as never,
     // PROCEDENCIA: viaja con el texto, también en el UPDATE. Si el entrenador
     // reescribe una celda que había puesto la máquina, la celda pasa a ser
     // suya — y al revés. Dejarla fuera del UPDATE congelaría la etiqueta
@@ -326,20 +414,57 @@ async function writeBaseVariation(
     // GUARDAR NO DESTRUYE — el sitio donde se comprueba, para todos los
     // caminos que pasan por aquí (celda, lote, escalera). Ver
     // `perdidaSiSeEscribe` para el porqué.
-    if (!opts?.confirmarPerdida) {
-      const perdida = perdidaAlGuardar(
-        existing.structure as WorkoutStructure | null,
-        structure,
-      );
-      if (perdida) return { error: perdida.resumen, perdida };
-    }
+    // Ya calculada arriba (y por eso `conservarGuardada` nunca puede ser true
+    // cuando hay pérdida): si el re-parseo encoge, se para y se devuelve el
+    // número, como siempre.
+    if (perdidaDelReparseo) return { error: perdidaDelReparseo.resumen, perdida: perdidaDelReparseo };
     const { error } = await supabase.from("workouts").update(payload).eq("id", existing.id);
-    return { error: error ? readableSupabaseError(error.message) : null };
+    return {
+      error: error ? readableSupabaseError(error.message) : null,
+      structureEscrita: structureFinal,
+      ...(conservarGuardada
+        ? {
+            conservada:
+              "El texto no ha cambiado y al releerlo salía una estructura distinta de la guardada: " +
+              "se ha conservado la que ya tenías. Si quieres que mande la lectura nueva, edita el texto o guarda confirmando.",
+          }
+        : {}),
+    };
   }
   const { error } = await supabase
     .from("workouts")
     .insert({ block_id: blockId, variation_index: variationIndex, ...payload });
-  return { error: error ? readableSupabaseError(error.message) : null };
+  return {
+    error: error ? readableSupabaseError(error.message) : null,
+    structureEscrita: structureFinal,
+  };
+}
+
+/**
+ * La CABECERA del block guarda su propia copia de `structure` (la leen la
+ * propagación de familia, la caché de variaciones y la propuesta de progresión)
+ * y sus cuatro upserts van ANTES de `writeBaseVariation`, así que la decisión
+ * de conservar no les llega. Cuando `writeBaseVariation` conserva, esto la
+ * alcanza: sin él, el peldaño se quedaría con la estructura buena y la cabecera
+ * con la re-parseada, que es una divergencia peor que el problema original.
+ *
+ * Best-effort a propósito: el entreno ya está guardado bien: fallar aquí no
+ * debe tumbar el guardado entero.
+ */
+async function alinearCabeceraDeBlock(
+  supabase: Db,
+  blockId: number,
+  structure: WorkoutStructure | null,
+): Promise<void> {
+  const t = deriveTargets(summarizeWorkload(structure ?? { version: 1, steps: [] }));
+  await supabase
+    .from("workout_blocks")
+    .update({
+      structure: structure as never,
+      target_duration_seconds: t.targetDurationSeconds,
+      target_volume_meters: t.targetVolumeMeters,
+    })
+    .eq("id", blockId);
 }
 
 /**
@@ -472,13 +597,14 @@ export async function upsertCellCore(
   const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, source, p.executionNotes, opts);
   if (w.perdida) return bloqueoPorPerdida(w.perdida);
   if (w.error) return { ok: false, error: w.error };
+  if (w.conservada) await alinearCabeceraDeBlock(supabase, blockRow.id, w.structureEscrita ?? null);
 
   // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
   // ya sembrados por setLadderCore/propagateFamily; este peldaño-1 pudo
   // acabar de cambiar su dureza). Best-effort, ver block-hardness-sync.ts.
   await syncBlockLadderMechanic(supabase, blockRow.id);
 
-  return { ok: true, data: { block_id: blockRow.id } };
+  return { ok: true, data: { block_id: blockRow.id }, aviso: w.conservada };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -721,6 +847,8 @@ export async function upsertCellsBatchCore(
    * callando.
    */
   const omitidas: PerdidaCelda[] = [];
+  /** Celdas en las que se ha CONSERVADO la estructura guardada (texto sin cambiar). */
+  let conservadas = 0;
   for (const cell of cells) {
     const zid = maps.zoneId.get(cell.zone_code);
     const oid = maps.objId.get(cell.objective_code);
@@ -787,6 +915,10 @@ export async function upsertCellsBatchCore(
       firstError ??= w.error;
       continue;
     }
+    if (w.conservada) {
+      await alinearCabeceraDeBlock(supabase, blockRow.id, w.structureEscrita ?? null);
+      conservadas += 1;
+    }
     count++;
   }
   if (count === 0 && omitidas.length > 0) {
@@ -798,7 +930,18 @@ export async function upsertCellsBatchCore(
     };
   }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar ninguna celda." };
-  return { ok: true, data: { count, omitidas: omitidas.length > 0 ? omitidas : undefined } };
+  return {
+    ok: true,
+    data: { count, omitidas: omitidas.length > 0 ? omitidas : undefined },
+    ...(conservadas > 0
+      ? {
+          aviso:
+            conservadas === 1
+              ? "En una celda el texto no habia cambiado y al releerlo salia una estructura distinta de la guardada: se ha conservado la que ya tenias."
+              : `En ${conservadas} celdas el texto no habia cambiado y al releerlo salia una estructura distinta de la guardada: se ha conservado la que ya tenias.`,
+        }
+      : {}),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -976,6 +1119,8 @@ export async function setLadderCore(
 
   let count = 0;
   let firstError: string | null = null;
+  /** Peldaños en los que se ha CONSERVADO la estructura guardada. */
+  const conservados: number[] = [];
   for (const p of peldanos) {
     const pp = parseCell(p.text, coord.discipline_code);
     const w = await writeBaseVariation(
@@ -995,7 +1140,14 @@ export async function setLadderCore(
     // escritura simultánea, y entonces también hay que decirlo.
     if (w.perdida) return bloqueoPorPerdida(w.perdida, `el peldaño ${p.peldano}`);
     if (w.error) firstError ??= w.error;
-    else count++;
+    else {
+      if (w.conservada) {
+        conservados.push(p.peldano);
+        // La cabecera del block copia la estructura del peldano 1.
+        if (p.peldano === 1) await alinearCabeceraDeBlock(supabase, blockRow.id, w.structureEscrita ?? null);
+      }
+      count++;
+    }
   }
   if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar la escalera." };
 
@@ -1003,5 +1155,15 @@ export async function setLadderCore(
   // la escalera (no por peldaño) — evita N lecturas redundantes del mismo block.
   await syncBlockLadderMechanic(supabase, blockRow.id);
 
-  return { ok: true, data: { block_id: blockRow.id, count } };
+  return {
+    ok: true,
+    data: { block_id: blockRow.id, count },
+    ...(conservados.length > 0
+      ? {
+          aviso:
+            `El texto no habia cambiado en ${conservados.length === 1 ? "el peldano" : "los peldanos"} ${conservados.join(", ")} ` +
+            "y al releerlo salia una estructura distinta de la guardada: se ha conservado la que ya tenias.",
+        }
+      : {}),
+  };
 }

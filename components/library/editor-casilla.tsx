@@ -208,6 +208,9 @@ export function EditorCasilla({
         toast.success(`Guardado en N${coordenada.nivel}`);
       }
 
+      // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: hay que decirlo.
+      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
+
       // La pantalla de detrás vuelve a leer SIEMPRE, haya bajado o no.
       onGuardado();
 

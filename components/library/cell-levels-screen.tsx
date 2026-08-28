@@ -206,6 +206,8 @@ export function CellLevelsScreen({
         return;
       }
       toastSave(n, res.data?.family);
+      // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: hay que decirlo.
+      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
       setDraft("");
       router.refresh();
     });

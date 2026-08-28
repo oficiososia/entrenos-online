@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest"
 
-import { medirEstructura, perdidaAlGuardar, desfaseNotacion } from "@/lib/workouts/structure-loss"
+import { medirEstructura, perdidaAlGuardar, desfaseNotacion,
+  mismaEstructura,
+} from "@/lib/workouts/structure-loss"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 const st = (...steps: WorkoutStructure["steps"]): WorkoutStructure => ({
@@ -243,5 +245,42 @@ describe("desfaseNotacion", () => {
 
   it("dos vacíos no se contradicen", () => {
     expect(desfaseNotacion(null, null)).toBeNull()
+  })
+})
+
+describe("mismaEstructura", () => {
+  it("el orden de claves de Postgres NO es un cambio", () => {
+    // Postgres devuelve el jsonb con SU orden. Comparar con JSON.stringify a
+    // secas decia que las 3.416 filas del catalogo habian cambiado.
+    const a = { version: 1, steps: [{ type: "interval", distance_m: 100, target: { zone: "Z6" } }] } as unknown as WorkoutStructure
+    const b = { steps: [{ target: { zone: "Z6" }, distance_m: 100, type: "interval" }], version: 1 } as unknown as WorkoutStructure
+    expect(mismaEstructura(a, b)).toBe(true)
+  })
+
+  it("una clave con undefined no cuenta: nunca llega a la columna", () => {
+    const a = st({ type: "interval", distance_m: 100, target: { zone: "Z6" }, stroke: undefined })
+    const b = st({ type: "interval", distance_m: 100, target: { zone: "Z6" } })
+    expect(mismaEstructura(a, b)).toBe(true)
+  })
+
+  it("perder el estilo SI es una estructura distinta, aunque no sea una perdida", () => {
+    // Es justo el hueco que `perdidaAlGuardar` deja abierto a proposito: mismo
+    // volumen, misma forma, y aun asi no es lo mismo.
+    const conEstilo = st({ type: "interval", distance_m: 400, target: { zone: "Z2" }, stroke: "espalda" })
+    const pelado = st({ type: "interval", distance_m: 400, target: { zone: "Z2" } })
+    expect(perdidaAlGuardar(conEstilo, pelado)).toBeNull()
+    expect(mismaEstructura(conEstilo, pelado)).toBe(false)
+  })
+
+  it("dos ausencias son la misma cosa", () => {
+    expect(mismaEstructura(null, null)).toBe(true)
+    expect(mismaEstructura(null, undefined)).toBe(true)
+    expect(mismaEstructura(null, st({ type: "interval", distance_m: 100 }))).toBe(false)
+  })
+
+  it("el orden de los PASOS si importa: no es lo mismo calentar antes que despues", () => {
+    const a = st({ type: "interval", distance_m: 100, target: { zone: "Z6" } }, { type: "rest", duration_s: 60 })
+    const b = st({ type: "rest", duration_s: 60 }, { type: "interval", distance_m: 100, target: { zone: "Z6" } })
+    expect(mismaEstructura(a, b)).toBe(false)
   })
 })

@@ -51,6 +51,14 @@ interface FakeOpts {
   guardada: WorkoutStructure | null;
   /** false = la coordenada no tiene block todavía. */
   blockExiste?: boolean;
+  /**
+   * El TEXTO que hay guardado en la fila. Por defecto el mismo que se va a
+   * guardar — el caso de «abrir y pulsar Guardar sin tocar nada». Ponlo
+   * distinto para simular que el entrenador ha EDITADO el texto.
+   */
+  descripcionGuardada?: string;
+  /** `structure_status` de la fila guardada. */
+  statusGuardado?: string;
 }
 
 function buildFake(opts: FakeOpts) {
@@ -97,7 +105,15 @@ function buildFake(opts: FakeOpts) {
         maybeSingle: () =>
           Promise.resolve({
             data: opts.guardada
-              ? { id: 77, block_id: 555, description: TEXTO, zone_amount: 2475, structure: opts.guardada, variation_index: 1 }
+              ? {
+                  id: 77,
+                  block_id: 555,
+                  description: opts.descripcionGuardada ?? TEXTO,
+                  zone_amount: 2475,
+                  structure: opts.guardada,
+                  structure_status: opts.statusGuardado ?? "manual",
+                  variation_index: 1,
+                }
               : null,
             error: null,
           }),
@@ -247,5 +263,129 @@ describe("guardar no destruye — applySwimVariationCore (modo replace)", () => 
       propuesta,
     );
     expect(res.ok).toBe(true);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El hueco que `perdidaAlGuardar` dejaba abierto A PROPOSITO: una estructura
+ * DISTINTA pero no MENOR. Su texto `4x100 Z8` se re-parsea a cuatro cienes
+ * pelados; lo guardado son los mismos cuatro cienes CON el estilo. Ni un metro
+ * menos, asi que el guardarrail de la perdida no salta — y hasta hoy el estilo
+ * se iba en silencio en cuanto alguien abria la celda y pulsaba Guardar.
+ *
+ * Medido sobre las 3.416 filas de produccion (`scripts/eval/_bajada-radio.ts`,
+ * 2026-08-28): 171 filas (5,0%) MIDEN distinto al re-parsear su propio texto.
+ */
+const TEXTO_SIMPLE = "4x100 Z8";
+
+/** Lo guardado: cuatro cienes de Z8 A CROL Y CON PALAS. */
+const CON_RIQUEZA: WorkoutStructure = {
+  version: 1,
+  steps: [
+    {
+      type: "repeat",
+      reps: 4,
+      children: [
+        { type: "interval", distance_m: 100, target: { zone: "Z8" }, stroke: "crol", equipment: ["palas"] },
+      ],
+    },
+  ],
+};
+
+describe("si el texto no cambia, manda la estructura guardada — upsertCellCore", () => {
+  it("guardar el MISMO texto NO pisa la estructura guardada con el re-parseo", async () => {
+    const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
+    const res = await upsertCellCore(
+      fake.client as unknown as Db,
+      "u1",
+      COORD,
+      TEXTO_SIMPLE,
+      "coach_authored",
+    );
+
+    expect(res.ok).toBe(true);
+    const update = fake.escrituras.find((e) => e.tabla === "workouts" && e.op === "update");
+    expect(update).toBeDefined();
+    // La escrita es la GUARDADA, con su estilo y su material intactos.
+    expect((update!.payload as { structure: WorkoutStructure }).structure).toEqual(CON_RIQUEZA);
+  });
+
+  it("y lo DICE: conservar no puede ser una decision en silencio", async () => {
+    const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
+    const res = await upsertCellCore(
+      fake.client as unknown as Db,
+      "u1",
+      COORD,
+      TEXTO_SIMPLE,
+      "coach_authored",
+    );
+    expect(res.ok && res.aviso).toBeTruthy();
+    expect(res.ok && res.aviso).toMatch(/conservado/i);
+  });
+
+  it("conserva tambien el structure_status: un `manual` no se degrada al guardar", async () => {
+    const fake = buildFake({
+      guardada: CON_RIQUEZA,
+      descripcionGuardada: TEXTO_SIMPLE,
+      statusGuardado: "manual",
+    });
+    await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO_SIMPLE, "coach_authored");
+    const update = fake.escrituras.find((e) => e.tabla === "workouts" && e.op === "update");
+    expect((update!.payload as { structure_status: string }).structure_status).toBe("manual");
+  });
+
+  it("la cabecera del block se alinea: peldano y block no pueden quedar con estructuras distintas", async () => {
+    const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
+    await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO_SIMPLE, "coach_authored");
+    const alineado = fake.escrituras.find((e) => e.tabla === "workout_blocks" && e.op === "update");
+    expect(alineado).toBeDefined();
+    expect((alineado!.payload as { structure: WorkoutStructure }).structure).toEqual(CON_RIQUEZA);
+  });
+
+  it("SI EL ENTRENADOR EDITA EL TEXTO, manda el re-parseo — el caso legitimo no se rompe", async () => {
+    const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: "2x100 Z8" });
+    const res = await upsertCellCore(
+      fake.client as unknown as Db,
+      "u1",
+      COORD,
+      TEXTO_SIMPLE,
+      "coach_authored",
+    );
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.aviso).toBeUndefined();
+    const update = fake.escrituras.find((e) => e.tabla === "workouts" && e.op === "update");
+    // Cuatro cienes PELADOS: el texto es la fuente cuando el texto cambia.
+    expect((update!.payload as { structure: WorkoutStructure }).structure).not.toEqual(CON_RIQUEZA);
+  });
+
+  it("con `confirmarPerdida` manda el, como en el otro guardarrail", async () => {
+    const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
+    const res = await upsertCellCore(
+      fake.client as unknown as Db,
+      "u1",
+      COORD,
+      TEXTO_SIMPLE,
+      "coach_authored",
+      undefined,
+      { confirmarPerdida: true },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.aviso).toBeUndefined();
+    const update = fake.escrituras.find((e) => e.tabla === "workouts" && e.op === "update");
+    expect((update!.payload as { structure: WorkoutStructure }).structure).not.toEqual(CON_RIQUEZA);
+  });
+
+  it("EL OTRO GUARDARRAIL SIGUE MANDANDO: si el re-parseo ENCOGE, se para aunque el texto sea el mismo", async () => {
+    // Aqui el texto tampoco ha cambiado, pero lo que se perderia son 2.475 m.
+    // Conservar en silencio le quitaria al entrenador la ocasion de mirar por
+    // que su texto ya no se lee entero: se para y se le da el numero.
+    const fake = buildFake({ guardada: GUARDADA });
+    const res = await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO, "coach_authored");
+    expect(res.ok).toBe(false);
+    expect(fake.escrituras.filter((e) => e.tabla === "workouts")).toHaveLength(0);
   });
 });

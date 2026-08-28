@@ -179,8 +179,19 @@ async function hangProposal(
       description: proposal.texto,
       structure: proposal.structure as unknown as Json,
       structure_status: "parsed",
+      // `cellZone` y NO `targetZone`: éste es un camino de PERSISTENCIA, y
+      // tiene que medir con la MISMA vara que el backfill y el guard
+      // (scripts/backfill-hardness-metrics.ts, scripts/verify-hardness-metrics.ts),
+      // que pasan la zona de la celda. `targetZone` IMPONE la zona y pisa la
+      // inferencia (ver measureHardness); `cellZone` no la pisa y solo (a) hace
+      // de objetivo cuando el texto no declara ninguna zona y (b) habilita la
+      // herencia de los pasos mudos. En un entreno MIXTO —el `9x300/100Z1
+      // (95%RZ6)` de una celda Z5— las dos dan números distintos, y la colgada
+      // se quedaba desincronizada desde el minuto uno: el guard la marcaría y
+      // el siguiente backfill la reescribiría. `seed.coord.zone_code` ya ES la
+      // zona de la celda (sale de `workout_blocks.zones(code)` en fetchSeedRung).
       ...computeWorkoutHardnessPatch(proposal.structure, {
-        targetZone: seed.coord.zone_code,
+        cellZone: seed.coord.zone_code,
       }),
     })
     .select("id")

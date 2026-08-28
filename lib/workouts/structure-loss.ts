@@ -365,3 +365,48 @@ export function desfaseNotacion(
     estructura: e,
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Igualdad estructural estable                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `JSON.stringify` con las claves ORDENADAS y las `undefined` fuera.
+ *
+ * Hace falta porque Postgres devuelve el `jsonb` con SU orden de claves, que no
+ * es el que escribió el parser: comparar con `JSON.stringify` a secas dice que
+ * TODAS las filas del catálogo han cambiado (medido: 3.416 de 3.416) cuando en
+ * realidad no ha cambiado ninguna. Y las claves con valor `undefined` se
+ * ignoran igual que hace `JSON.stringify`, porque nunca llegan a la columna.
+ *
+ * Es la misma función que ya vivía suelta en
+ * `scripts/reparse-workout-structures.ts`; se sube aquí para que el camino de
+ * ESCRITURA use exactamente la misma vara que el script de re-parseo, en vez de
+ * dos copias que puedan divergir.
+ */
+function serializarEstable(value: unknown): string {
+  if (value === undefined) return "undefined"
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null"
+  if (Array.isArray(value)) return `[${value.map(serializarEstable).join(",")}]`
+  const obj = value as Record<string, unknown>
+  return `{${Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${serializarEstable(obj[k])}`)
+    .join(",")}}`
+}
+
+/**
+ * ¿Son estas dos estructuras LA MISMA, con independencia del orden de claves?
+ *
+ * `false` significa "el re-parseo ha producido algo distinto de lo guardado" —
+ * ni mejor ni peor, distinto. Quién decide qué hacer con eso es el camino de
+ * escritura (ver `catalog-cell-core.ts`: si el TEXTO no ha cambiado, manda la
+ * guardada).
+ */
+export function mismaEstructura(
+  a: WorkoutStructure | null | undefined,
+  b: WorkoutStructure | null | undefined,
+): boolean {
+  return serializarEstable(a ?? null) === serializarEstable(b ?? null)
+}
