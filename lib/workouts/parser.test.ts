@@ -1302,16 +1302,28 @@ describe("ALTERNANCIA CON CUENTA — la que NO se representa, va a notas y AVISA
 })
 
 describe("LOCOMOTOR — una estructura generable, no una etiqueta", () => {
-  it("`800 LOCOMOTOR Z4-Z1` genera los 14 trozos con las zonas alternando", () => {
+  it("`800 LOCOMOTOR Z4-Z1` genera los 14 trozos con las distancias de la pirámide", () => {
     const r = parseWorkoutDescription("800 LOCOMOTOR Z4-Z1", "natacion")
     const pasos = r.structure!.steps
     expect(pasos.map((s) => s.distance_m)).toEqual([
       25, 25, 50, 50, 75, 75, 100, 100, 75, 75, 50, 50, 25, 25,
     ])
     expect(totalMetros(pasos)).toBe(800) // la suma cuadra con lo declarado
-    expect(pasos.map((s) => s.target?.zone)).toEqual([
-      "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1", "Z4", "Z1",
-    ])
+  })
+
+  it("solo la PRIMERA zona queda en `target.zone`; la segunda va en `note` — es UNA pieza, no dos etiquetas sueltas", () => {
+    // Corrección del entrenador (2026-08-28): un locomotor es una FORMA de
+    // nadar una pieza continua, no una lista de series. Si las dos zonas
+    // quedaran en `target.zone`, la segunda cortaría la racha de la primera
+    // como si fuera un descanso real (ver el test de LA MEDIDA, más abajo).
+    const r = parseWorkoutDescription("800 LOCOMOTOR Z4-Z1", "natacion")
+    const pasos = r.structure!.steps
+    const primerZona = pasos.filter((_, i) => i % 2 === 0)
+    const segundaZona = pasos.filter((_, i) => i % 2 === 1)
+    expect(primerZona.every((s) => s.target?.zone === "Z4")).toBe(true)
+    expect(segundaZona.every((s) => s.target?.zone === undefined)).toBe(true)
+    // Su zona no se olvida: sigue constando, en la nota.
+    expect(segundaZona.every((s) => s.note === "Z1")).toBe(true)
   })
 
   it('`500/40" AL PA. LOCOMOTOR Z1-Z2`: ocho trozos, 500 exactos, con su material', () => {
@@ -1328,6 +1340,47 @@ describe("LOCOMOTOR — una estructura generable, no una etiqueta", () => {
     const r = parseWorkoutDescription("600 LOCOMOTOR Z1-Z2", "natacion")
     expect(totalMetros(r.structure?.steps ?? [])).toBe(0)
     expect(r.warnings.join(" ")).toContain("LOCOMOTOR de 600 m")
+  })
+
+  it("`2x800 LOCOMOTOR Z1-Z2`: la cadena de reps ENVUELVE la pirámide entera, no la repite en piezas sueltas", () => {
+    const r = parseWorkoutDescription("2x800 LOCOMOTOR Z1-Z2", "natacion")
+    expect(totalMetros(r.structure!.steps)).toBe(1600)
+    const rep = r.structure!.steps[0]!
+    expect(rep.type).toBe("repeat")
+    expect(rep.reps).toBe(2)
+    expect(rep.children).toHaveLength(14)
+  })
+
+  describe("LA MEDIDA — el arreglo es esto: deja de contarse en piezas sueltas", () => {
+    // Medido en vivo antes de este arreglo (`measureHardness` con la celda
+    // Z1, que es como se mide en el catálogo): `800 LOCOMOTOR Z1-Z2` daba 7
+    // piezas y continuidad 0,2500 — ocho veces menos que el mismo 800 liso.
+    // Un `800 locomotor` no se para entre tramos: tiene que medir igual.
+    it("`800 LOCOMOTOR Z1-Z2` da 1 pieza y continuidad 1,0000, igual que `800 Z1`", () => {
+      const loco = parseWorkoutDescription("800 LOCOMOTOR Z1-Z2", "natacion")
+      const liso = parseWorkoutDescription("800 Z1", "natacion")
+      const mLoco = measureHardness(loco.structure, { cellZone: "Z1" })
+      const mLiso = measureHardness(liso.structure, { cellZone: "Z1" })
+      expect(mLoco.pieces).toBe(1)
+      expect(mLoco.continuity).toBeCloseTo(1, 4)
+      expect(mLoco.pieces).toBe(mLiso.pieces)
+      expect(mLoco.continuity).toBeCloseTo(mLiso.continuity, 4)
+    })
+
+    it("se sostiene bajo repetición: `2x800 LOCOMOTOR Z1-Z2` también da 1 pieza y continuidad 1,0000", () => {
+      const r = parseWorkoutDescription("2x800 LOCOMOTOR Z1-Z2", "natacion")
+      const m = measureHardness(r.structure, { cellZone: "Z1" })
+      expect(m.pieces).toBe(1)
+      expect(m.continuity).toBeCloseTo(1, 4)
+    })
+
+    it("`N CL` sigue igual: `2x200 5CL PROG - 5CL Z1` sigue dando 1 pieza y continuidad 1,0000", () => {
+      // El modelo a seguir no se ha tocado — sigue midiendo como siempre.
+      const r = parseWorkoutDescription("2x200 5CL PROG - 5CL Z1", "natacion")
+      const m = measureHardness(r.structure, { cellZone: "Z1" })
+      expect(m.pieces).toBe(1)
+      expect(m.continuity).toBeCloseTo(1, 4)
+    })
   })
 })
 

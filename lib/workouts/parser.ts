@@ -991,7 +991,7 @@ const SWIM_PROG_CON_ZONAS_RE =
   /\bPROG(?:RESIV[OA]?)?\.?\s*(?:DE\s+LA\s+)?[1-9]\s*(?:[-–—]|\s+A\s+)\s*(?:LA\s+)?[1-9]\s*p?\s*z\s*[1-8]\s*[-–—/]\s*p?\s*z\s*[1-8]/i
 
 /* -------------------------------------------------------------------------- */
-/* CICLOS: la tercera forma de alternancia (`5CL PROG - 5CL Z1`)              */
+/* CICLOS: variación DENTRO de una pieza continua (`5CL PROG - 5CL Z1`)       */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -1003,13 +1003,33 @@ const SWIM_PROG_CON_ZONAS_RE =
  *   `2x200/20"  1º 5 ciclos Z1 - 5 ciclos prog Z3`   ← con palabras
  *   `2x200      5CLPROG - 5CLZ1`                     ← con la abreviatura
  *
- * QUÉ ES. La tercera forma de alternancia de su notación. Las tres son la
- * misma idea y solo cambian de CONTADOR:
- *   `4/` y `1-`  → alternan por REPETICIÓN (`8x100/15" 1- A 1- B`)
- *   `LOCOMOTOR`  → alterna  por DISTANCIA  (25·25·50·50·75·75·100·100)
- *   `N CL`       → alterna  por CICLOS, DENTRO DE UNA PIEZA CONTINUA
+ * QUÉ ES — y qué NO es. Este docblock decía que `4/`/`1-`, `LOCOMOTOR` y
+ * `N CL` eran "la misma idea, solo cambian de CONTADOR". Es falso, y él lo
+ * corrigió (2026-08-28) señalando el caso que lo demuestra, literal: *"Un 800
+ * locomotor es una FORMA DE HACER el entrenamiento. Y lo otro son 3 series en
+ * Z1 y otra estilos."* Su notación tiene DOS FAMILIAS, no una:
  *
- * LO QUE NO ES: una medida. Y de ahí sale lo mejor de la corrección —
+ *   `4/`, `1-` (y del mismo tipo: `3Z1-1EST`, los ordinales `1º 2º`)
+ *       → QUÉ SERIES SON CUÁLES. Varias piezas DISTINTAS — `8x100/15" 1- A
+ *         1- B` son cuatro repeticiones A y cuatro B, cada una su propia
+ *         pieza.
+ *   `LOCOMOTOR`, `N CL`
+ *       → CÓMO SE HACE una pieza. La pieza es UNA sola y lo que varía
+ *         (la zona, el ritmo) va DENTRO de ella — nunca la parte en piezas
+ *         sueltas.
+ *
+ * POR QUÉ IMPORTA: la MEDIDA. Confundir las dos familias no es solo un matiz
+ * de vocabulario — cambia la dureza. Medido con `measureHardness` (celda Z1):
+ * un `800 LOCOMOTOR Z1-Z2` tratado como la primera familia (siete trozos
+ * sueltos, cada zona cortando la del vecino como si fuera un descanso real)
+ * mide **7 piezas y continuidad 0,25**, donde el mismo 800 nadado del tirón
+ * (`800 Z1`) mide **1 pieza y continuidad 1,00** — ocho veces de diferencia
+ * por escribir una palabra. Ver `tryParseLocomotor` más abajo: la pirámide de
+ * distancias se conserva igual, pero solo la PRIMERA zona queda en
+ * `target.zone`; la segunda va en `note` para que la pieza mida continua.
+ *
+ * LO QUE NO ES (válido para las dos, `LOCOMOTOR` y `N CL`): una medida en sí
+ * misma. Y de ahí sale lo mejor de la corrección de `CL` —
  * **desaparece la pregunta de la longitud de piscina**. No hay que convertir
  * ciclos a metros: el volumen ya lo cierra la cabecera (el `200`, el `6'`), y
  * el ciclo solo dice CADA CUÁNTO CAMBIA dentro de esa pieza.
@@ -2652,9 +2672,10 @@ function splitSwimAlternationRegions(
 /* -------------------------------------------------------------------------- */
 
 /**
- * `800 LOCOMOTOR Z4-Z1` no es un continuo de 800 con una palabra encima: es una
- * PIRÁMIDE de distancias con las dos zonas alternando trozo a trozo. Regla
- * dictada por él (2026-08-12), literal:
+ * `800 LOCOMOTOR Z4-Z1` es UNA pieza continua de 800 — no se para entre tramo
+ * y tramo, es una FORMA DE NADARLA — cuya intensidad sigue una PIRÁMIDE de
+ * distancias con las dos zonas alternando trozo a trozo. Regla de la
+ * pirámide, dictada por él (2026-08-12), literal:
  *
  *   500 → 25 25 50 50 75 75 100 100
  *   800 → 25 25 50 50 75 75 100 100 75 75 50 50 25 25
@@ -2666,6 +2687,19 @@ function splitSwimAlternationRegions(
  * (verificado: 500 y 800, más una aparición sin número dentro de un `3x800`).
  * Un `600 LOCOMOTOR` no se inventa — se avisa y cae al camino de siempre, para
  * que la regla la dé él.
+ *
+ * LA MEDIDA (corrección suya, 2026-08-28 — ver el docblock de CICLOS, más
+ * arriba: es del mismo modelo que `N CL`, no el de `4/`/`1-`). Antes, las
+ * CATORCE (u OCHO) trozos quedaban como piezas sueltas, cada una con su
+ * `target.zone` — y un `800 LOCOMOTOR Z1-Z2` medía **7 piezas, continuidad
+ * 0,25**, donde el mismo 800 liso (`800 Z1`) mide 1 y 1,00. Abajo, solo el
+ * trozo de la PRIMERA zona lleva `target.zone`; el de la segunda va SIN zona
+ * y con su nombre en `note`. Con la zona de la celda declarada, ese trozo
+ * mudo HEREDA la primera (`canInheritZone`, en `hardness.ts` — no se toca
+ * aquí, solo se deja de romper su condición de unanimidad) y la pieza entera
+ * vuelve a medir continua: **1 pieza, continuidad 1,00**, igual que nadarla
+ * de verdad. La pirámide de distancias — lo que SÍ dictó él — no cambia; lo
+ * que cambia es solo cómo se cuenta.
  */
 const LOCOMOTOR_PIRAMIDES: Record<number, number[]> = {
   500: [25, 25, 50, 50, 75, 75, 100, 100],
@@ -2697,9 +2731,20 @@ function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
   if (comun.remainder) ctx.degraded = true
 
   const pasos: Step[] = piramide.map((d, i) => {
-    const target: Target = { zone: zonas[i % 2]! }
-    if (metric) target.metric = metric
-    const paso: Step = { type: "interval", distance_m: d, target }
+    const paso: Step = { type: "interval", distance_m: d }
+    if (i % 2 === 0) {
+      // Primera zona: la que ancla la medida. Lleva `target.zone` de verdad.
+      const target: Target = { zone: zonas[0]! }
+      if (metric) target.metric = metric
+      paso.target = target
+    } else {
+      // Segunda zona: SIN `target.zone`, a propósito (ver el docblock de
+      // arriba y el de CICLOS). Con la zona de la celda declarada, este
+      // trozo mudo HEREDA la primera zona y la pieza entera mide continua,
+      // como se nada de verdad — un 800 locomotor no se para entre tramos.
+      // Su zona sigue constando: aquí, en la nota.
+      paso.note = zonas[1]
+    }
     applySwimVocab(paso, comun)
     return paso
   })
