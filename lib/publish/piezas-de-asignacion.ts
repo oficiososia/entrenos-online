@@ -1,0 +1,170 @@
+/**
+ * UNA ASIGNACIÓN → SUS TRES PARTES, listas para unificar. PURO.
+ *
+ * ── LO QUE ESTE MÓDULO ARREGLA ──────────────────────────────────────────────
+ * `zwo-assignment.ts` ya sabía aplanar una asignación… pero solo por el camino
+ * de la SESIÓN COMPUESTA (`assignment.session` → `effectiveSegments`). Medido
+ * en su base el 2026-08-28 (solo lectura): **sus 2.716 asignaciones son las
+ * 2.716 «celda suelta»** (`assignment.workout`), **cero** sesiones compuestas.
+ * O sea que el camino que unificaba lo usaban 0 de 2.716, y el que se usaba de
+ * verdad no miraba el calentamiento.
+ *
+ * Y el calentamiento estaba puesto: **432 de sus 502 bloques declaran
+ * `default_warmup_session_id`** y 360 declaran vuelta a la calma. Él los había
+ * asociado uno a uno; el fichero salía sin ellos y nada lo decía.
+ *
+ * Este módulo cubre LOS DOS caminos con la misma regla, para que el fichero
+ * diga lo mismo venga de donde venga la asignación.
+ *
+ * ── LA PRECEDENCIA NO ES NUEVA ──────────────────────────────────────────────
+ * Cuál es el calentamiento efectivo (override de la asignación > defecto del
+ * bloque > ninguno) lo decide `resolveWarmupCooldown`, **la misma función** que
+ * ya usan el desplegable de la ficha y el botón de copiar. No se inventa aquí
+ * una segunda regla paralela: dos reglas para elegir la misma pieza es
+ * exactamente la divergencia silenciosa que esta casa ya ha pagado dos veces.
+ *
+ * ── PURO, Y LAS PIEZAS ENTRAN YA LEÍDAS ─────────────────────────────────────
+ * Las series de una pieza viven en `session_segments` y hay que leerlas de la
+ * base, pero eso NO se hace aquí: entran por parámetro (`notacionesPorSesion`),
+ * ya leídas por quien tenga el cliente de Supabase y la RLS del entrenador. Así
+ * este módulo se puede probar sin base y sin red, y quien lo llama decide si
+ * lee una pieza o las cien de un plan en una sola consulta.
+ */
+
+import {
+  resolveWarmupCooldown,
+} from "@/lib/library/warmup-cooldown-resolver";
+import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
+import type { PiezaDelEntreno, ParteDelEntreno } from "@/lib/publish/entreno-unificado";
+import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
+import type { AssignmentRow } from "@/lib/periodization/queries";
+
+/** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
+export type NotacionesPorSesion = ReadonlyMap<string, readonly string[]>;
+
+/** Lo que hace falta para escribir el fichero de una asignación. */
+export interface EntrenoDeAsignacion {
+  titulo: string;
+  discipline: DisciplineCode;
+  piezas: PiezaDelEntreno[];
+  /** Las sesiones-pieza que se han usado (para saber si faltó leer alguna). */
+  sesionesUsadas: string[];
+}
+
+function esDisciplina(code: string | null | undefined): code is DisciplineCode {
+  return code === "natacion" || code === "ciclismo" || code === "carrera";
+}
+
+/** `segment_kind` → parte del entreno. Transición y libre cuentan como principal. */
+function parteDeSegmento(kind: string): ParteDelEntreno {
+  if (kind === "warmup") return "warmup";
+  if (kind === "cooldown") return "cooldown";
+  return "main";
+}
+
+/**
+ * Los ids de sesión-pieza que hay que leer ANTES de llamar a
+ * `entrenoDeAsignacion`, para que quien tenga la base los pida todos de una vez
+ * en lugar de una consulta por asignación.
+ */
+export function sesionesPiezaDe(assignment: AssignmentRow): string[] {
+  // Una sesión compuesta trae sus segmentos dentro: no hay nada que leer aparte.
+  if (assignment.session) return [];
+  const bloque = assignment.workout?.block;
+  const { warmup_session_id, cooldown_session_id } = resolveWarmupCooldown(
+    assignment.override_warmup_session_id,
+    assignment.override_cooldown_session_id,
+    bloque?.default_warmup_session_id,
+    bloque?.default_cooldown_session_id,
+  );
+  return [warmup_session_id, cooldown_session_id].filter((id): id is string => id != null);
+}
+
+/**
+ * Una asignación → título, disciplina y sus tres partes en orden.
+ *
+ * `null` cuando no hay disciplina (entreno libre, fuerza): sin ella no se puede
+ * ni elegir formato ni resolver zonas, y solo cabe el texto que ya compone
+ * `sessionToPlainText`.
+ */
+export function entrenoDeAsignacion(input: {
+  assignment: AssignmentRow;
+  notacionesPorSesion?: NotacionesPorSesion;
+}): EntrenoDeAsignacion | null {
+  const { assignment, notacionesPorSesion } = input;
+
+  /* ---------------------------------------------------------------------- */
+  /* Camino A — sesión compuesta: sus segmentos YA vienen dentro.            */
+  /* ---------------------------------------------------------------------- */
+  if (assignment.session) {
+    const session = assignment.session;
+    if (!esDisciplina(session.discipline.code)) return null;
+
+    // `effectiveSegments` aplica el override SUSTITUYENDO (nunca añadiendo), y
+    // ya devuelve los segmentos en orden global.
+    const ordenados = effectiveSegments({
+      base: session.segments,
+      overrideWarmup: assignment.override_warmup_session?.segments ?? null,
+      overrideCooldown: assignment.override_cooldown_session?.segments ?? null,
+    });
+
+    const piezas: PiezaDelEntreno[] = [];
+    if (session.notes?.trim()) {
+      piezas.push({ parte: "main", notacion: session.notes });
+    }
+    for (const seg of ordenados) {
+      piezas.push({
+        parte: parteDeSegmento(seg.segment_kind),
+        notacion: seg.workout?.description ?? seg.custom_description,
+        structure: seg.workout?.structure,
+      });
+    }
+    return {
+      titulo: session.name,
+      discipline: session.discipline.code,
+      piezas,
+      sesionesUsadas: [],
+    };
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Camino B — celda suelta: las 2.716 de hoy. Aquí es donde faltaba todo.  */
+  /* ---------------------------------------------------------------------- */
+  const w = assignment.workout;
+  if (!w) return null;
+  const bloque = w.block;
+  if (!esDisciplina(bloque?.disc_code)) return null;
+
+  const titulo =
+    workoutDisplayTitle({
+      disciplineCode: bloque.disc_code,
+      objectiveName: bloque.obj_name ?? null,
+      description: w.description,
+    }) ?? `Entrenamiento #${w.id}`;
+
+  const resolucion = resolveWarmupCooldown(
+    assignment.override_warmup_session_id,
+    assignment.override_cooldown_session_id,
+    bloque.default_warmup_session_id,
+    bloque.default_cooldown_session_id,
+  );
+
+  const piezas: PiezaDelEntreno[] = [];
+  const sesionesUsadas: string[] = [];
+
+  function anadirPieza(parte: ParteDelEntreno, sessionId: string | null): void {
+    if (!sessionId) return;
+    const notaciones = notacionesPorSesion?.get(sessionId);
+    if (!notaciones || notaciones.length === 0) return;
+    sesionesUsadas.push(sessionId);
+    for (const notacion of notaciones) piezas.push({ parte, notacion });
+  }
+
+  anadirPieza("warmup", resolucion.warmup_session_id);
+  // El principal SÍ trae su árbol guardado: manda sobre volver a medir el texto.
+  piezas.push({ parte: "main", notacion: w.description, structure: w.structure });
+  anadirPieza("cooldown", resolucion.cooldown_session_id);
+
+  return { titulo, discipline: bloque.disc_code, piezas, sesionesUsadas };
+}

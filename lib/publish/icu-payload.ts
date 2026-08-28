@@ -27,6 +27,29 @@
  *
  * Nuestra BD sigue siendo la fuente de verdad: aquí solo se traduce. Si mañana
  * hay que cambiar de destino, se cambia este fichero y nada más.
+ *
+ * ── PENDIENTE, Y DICHO A PROPÓSITO (2026-08-28) ─────────────────────────────
+ * El FICHERO que el entrenador se descarga ya no se compone aquí: lo hace
+ * `lib/publish/fichero-entreno.ts`, y desde hoy lleva DOS cosas que esta vía
+ * todavía no lleva:
+ *
+ *   · **su notación entera como descripción** («la notación tal cual»), en vez
+ *     del texto que genera `sessionToPlainText`;
+ *   · **el calentamiento y la vuelta a la calma UNIFICADOS** dentro del mismo
+ *     entreno (los declaran 432 de sus 502 bloques y por aquí no viajan).
+ *
+ * O sea que hoy el fichero que él baja y lo que le llega al atleta por esta
+ * puerta NO dicen exactamente lo mismo. **No se ha cambiado aquí a propósito**:
+ * esto publica de verdad contra un tercero y no hay forma de comprobarlo en
+ * vivo (el alta OAuth de intervals.icu sigue sin llegar, ver
+ * `docs/specs/apis-integracion/conexion-nativa-icu.md` §7). Cambiar a ciegas el
+ * texto que ya funciona en producción, para no poder mirarlo después, es
+ * exactamente lo que esta casa no hace.
+ *
+ * Cuando haya cuenta con la que mirarlo, el cambio es corto y ya está hecho el
+ * trabajo difícil: pasarle a `assignmentToIcuEvent` las notaciones de las
+ * piezas (`cargarNotacionesDePiezas`) y componer con `entrenoDeAsignacion` +
+ * `unificarEntreno` + `ficheroDeEntreno`, que es lo que hace `zwo-export.ts`.
  */
 
 import {

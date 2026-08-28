@@ -17,24 +17,23 @@
  * que los de los botones («Bloques», «Descripción»): así se ve de un vistazo
  * cuál se lleva cada botón, que es media pregunta de las que él hacía.
  *
- * ── EL AVISO DEL CONTEXTO ───────────────────────────────────────────────────
- * El contexto de ejecución («subiendo puerto») no es una tercera parte: viaja
- * DENTRO de los bloques, cerrándolos. Pero se separa del texto a ojo del
- * parser y eso sale mal a menudo — 212 de las 273 sesiones suyas en las que
- * hay contexto traen alguna señal de mal corte (ver `contexto-sospechoso.ts`).
- * Como ese trozo acaba pegado al primer paso del entreno del atleta, aquí se
- * enseña aparte y con su aviso cuando huele mal. Enseñarlo es todo lo que se
- * hace: no se corrige ni se bloquea nada.
+ * ── LO QUE SE QUITÓ, Y POR QUÉ (2026-08-28) ─────────────────────────────────
+ * Aquí vivía una tercera caja, en ámbar, que avisaba de que el corte entre
+ * «serie» y «contexto» olía mal (`contexto-sospechoso.ts`). Se ha ido con el
+ * módulo entero, y no por ruido: **ese corte ya no se hace para el fichero**.
+ * Desde que la descripción es SU NOTACIÓN ENTERA (encargo: «la notación tal
+ * cual»), el «subiendo puerto» viaja escrito por él, dentro de su propio texto,
+ * y no hay nada que cortar sobre lo que avisar. Un aviso sobre una decisión que
+ * ya no se toma no es una salvaguarda: es una caja que hay que aprender a
+ * ignorar.
  *
  * Cerrado por defecto (`<details>`): la ficha ya es densa y esto es para
  * cuando él quiere mirar, no un cartel permanente.
  */
 
 import * as React from "react";
-import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { avisoDeContexto } from "@/lib/workouts/contexto-sospechoso";
 
 interface VistaPreviaEnvioProps {
   /**
@@ -50,11 +49,6 @@ interface VistaPreviaEnvioProps {
   tituloDescripcion?: string;
   /** Qué es esa prosa, dicho para él. */
   ayudaDescripcion?: string;
-  /**
-   * El contexto de ejecución del entreno, si lo hay. Llega ya resuelto por
-   * props: derivarlo necesita el parser (~2.900 líneas) y esto es cliente.
-   */
-  contexto?: string | null;
   /** Rótulo del desplegable. Cambia según lo que se esté mirando. */
   resumen?: string;
   className?: string;
@@ -65,11 +59,9 @@ export function VistaPreviaEnvio({
   descripcion,
   tituloDescripcion = "Descripción",
   ayudaDescripcion = "Tu prosa: técnica, material y cómo se hace. Es lo que lee tu atleta.",
-  contexto,
   resumen = "Mira lo que se copia",
   className,
 }: VistaPreviaEnvioProps) {
-  const aviso = avisoDeContexto(contexto);
   const hayBloques = (bloques ?? "").trim().length > 0;
   const hayDescripcion = descripcion.trim().length > 0;
 
@@ -97,24 +89,6 @@ export function VistaPreviaEnvio({
           texto={descripcion}
           vacio="Este entreno no tiene descripción."
         />
-
-        {/* El contexto NO es una tercera parte —va dentro de los bloques— pero
-            se saca aquí cuando huele mal, porque es el trozo que se separa a
-            ojo y el que acaba pegado al primer paso del atleta. */}
-        {contexto?.trim() && aviso ? (
-          <div className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-500">
-              Contexto de ejecución
-            </span>
-            <span className="block break-words font-mono text-xs text-foreground">
-              {contexto.trim()}
-            </span>
-            <span className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-500">
-              <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-              <span>{aviso}</span>
-            </span>
-          </div>
-        ) : null}
       </div>
     </details>
   );

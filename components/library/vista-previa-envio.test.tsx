@@ -8,14 +8,12 @@ import { VistaPreviaEnvio } from "@/components/library/vista-previa-envio";
  *
  * Hasta hoy las dos cadenas existían separadas y solo se podían copiar: el
  * botón se las llevaba al portapapeles y él las descubría ya pegadas en
- * TrainingPeaks. Estas pruebas fijan las tres cosas que hacen que enseñarlas
+ * TrainingPeaks. Estas pruebas fijan las dos cosas que hacen que enseñarlas
  * sirva de algo:
  *
  *   · que se vean LAS DOS y con el nombre del botón que se lleva cada una,
  *   · que el texto salga TAL CUAL, con sus saltos de línea (si se colapsan,
- *     se está enseñando algo distinto de lo que se copia),
- *   · que el contexto de ejecución mal cortado salga con su aviso, porque ese
- *     trozo acaba pegado al primer paso del entreno del atleta.
+ *     se está enseñando algo distinto de lo que se copia).
  */
 describe("<VistaPreviaEnvio /> — las dos partes, visibles y con su nombre", () => {
   it("enseña las dos con los MISMOS rótulos que los botones que las copian", () => {
@@ -56,39 +54,5 @@ describe("<VistaPreviaEnvio /> — las dos partes, visibles y con su nombre", ()
   it("sin ninguna de las dos no se pinta nada: un desplegable vacío promete algo dentro", () => {
     const { container } = render(<VistaPreviaEnvio bloques="" descripcion="   " />);
     expect(container.querySelector("details")).toBeNull();
-  });
-});
-
-describe("<VistaPreviaEnvio /> — el contexto de ejecución y su aviso", () => {
-  it("el contexto MAL CORTADO sale aparte, con lo que pasa y dónde acaba", () => {
-    // Suyo: `10x300 variando material en Z1` → «variando material en».
-    render(
-      <VistaPreviaEnvio
-        bloques={"10x300 Z1"}
-        descripcion="10x300 variando material en Z1"
-        contexto="variando material en"
-      />,
-    );
-    expect(screen.getByText("Contexto de ejecución")).toBeDefined();
-    expect(screen.getByText("variando material en")).toBeDefined();
-    expect(screen.getByText(/se corta a mitad de frase/)).toBeDefined();
-    expect(screen.getByText(/le llega a tu atleta/)).toBeDefined();
-  });
-
-  it("el contexto LIMPIO no se saca aparte: ya viaja dentro de los bloques", () => {
-    // Su bloque 21. Sacar un aviso aquí sería ruido sobre el caso que sale bien.
-    render(
-      <VistaPreviaEnvio
-        bloques={"6x8' Z4 — subiendo puerto"}
-        descripcion="6x8’ PZ4, subiendo puerto"
-        contexto="subiendo puerto"
-      />,
-    );
-    expect(screen.queryByText("Contexto de ejecución")).toBeNull();
-  });
-
-  it("sin contexto no hay caja de contexto", () => {
-    render(<VistaPreviaEnvio bloques={"6x8' Z4"} descripcion="prosa" contexto={null} />);
-    expect(screen.queryByText("Contexto de ejecución")).toBeNull();
   });
 });

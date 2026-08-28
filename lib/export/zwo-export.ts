@@ -4,15 +4,24 @@ import "server-only";
  * Orquestación SERVIDOR del export `.zwo` a TrainingPeaks.
  *
  * Junta las piezas puras: recorre una periodización (RLS del coach vía
- * `fetchPeriodizationById`), saca la `structure` de cada assignment, genera el
- * `.zwo` con `buildZwo`, y cuando no hay estructura estructurable degrada a
- * TEXTO (el mismo `sessionToPlainText` del botón "Copiar"). En lote empaqueta
- * todo en un `.zip` (writer propio sin dependencias, `lib/export/zip.ts`).
+ * `fetchPeriodizationById`), UNIFICA cada asignación (calentamiento + principal
+ * + vuelta a la calma), y escribe su fichero. En lote empaqueta todo en un
+ * `.zip` (writer propio sin dependencias, `lib/export/zip.ts`).
+ *
+ * ── LO QUE ESTE MÓDULO TIENE QUE LEER, Y POR QUÉ ────────────────────────────
+ * Sus 2.716 asignaciones son «celda suelta», y el calentamiento NO viaja dentro
+ * de ellas: el bloque solo guarda un `default_warmup_session_id` (lo declaran
+ * 432 de sus 502 bloques). Así que aquí se leen las SESIONES-PIEZA que hagan
+ * falta —en UNA consulta para todo el lote, no una por asignación— y se le
+ * pasan al compositor. Sin ese paso el fichero sale con el principal a secas,
+ * que es exactamente como salía hasta el 2026-08-28.
  *
  * Reparto de responsabilidades (a propósito):
- *  - `lib/workouts/zwo.ts` — genera el XML del `.zwo` (puro, testeado).
- *  - `lib/export/zip.ts`   — empaqueta el lote (puro, testeado).
- *  - este módulo           — lee de la BD y decide `.zwo` vs `.txt` por sesión.
+ *  - `lib/publish/piezas-de-asignacion.ts` — qué tres partes tiene (puro).
+ *  - `lib/publish/entreno-unificado.ts`    — las junta en una (puro).
+ *  - `lib/publish/fichero-entreno.ts`      — elige formato y escribe (puro).
+ *  - `lib/export/zip.ts`                   — empaqueta el lote (puro).
+ *  - este módulo                           — lee de la BD y orquesta.
  */
 
 import {
@@ -24,12 +33,15 @@ import {
   buildExportSessionFromAssignment,
   sessionToPlainText,
 } from "@/lib/export/trainingpeaks";
+import { zwoFilename, type ZwoUnavailableReason } from "@/lib/workouts/zwo";
 import {
-  buildZwo,
-  zwoFilename,
-  type ZwoUnavailableReason,
-} from "@/lib/workouts/zwo";
-import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
+  entrenoDeAsignacion,
+  sesionesPiezaDe,
+  type NotacionesPorSesion,
+} from "@/lib/publish/piezas-de-asignacion";
+import { unificarEntreno } from "@/lib/publish/entreno-unificado";
+import { medirNotacion } from "@/lib/publish/medir-notacion";
+import { ficheroDeEntreno, type FicheroDeEntreno } from "@/lib/publish/fichero-entreno";
 import { createZip, type ZipEntry } from "@/lib/export/zip";
 import {
   buildIndexCsv,
@@ -86,12 +98,95 @@ function assignmentToText(
 /* Nombres de fichero                                                         */
 /* -------------------------------------------------------------------------- */
 
+/** Solo para el degradado de los entrenos LIBRES; el resto trae su propio MIME. */
 const TEXT_MIME = "text/plain; charset=utf-8";
-const ZWO_MIME = "application/xml; charset=utf-8";
 
 /** `.zwo` → `.txt` para el degradado. */
 function textFilename(name: string): string {
   return zwoFilename(name).replace(/\.zwo$/, ".txt");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Las sesiones-pieza (calentamiento / vuelta a la calma) del lote             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lee las series de las sesiones-pieza que pide un lote, en UNA sola consulta.
+ *
+ * `import()` diferido a propósito: el cliente de Supabase arrastra
+ * `next/headers`, que solo existe dentro de una petición. Cargándolo aquí —y
+ * solo cuando de verdad hay piezas que leer— este módulo se puede seguir
+ * importando en un test sin montar media petición de Next.
+ *
+ * Un fallo de lectura NO se sirve como «no hay calentamiento» (P0 de esta
+ * casa): se registra y se devuelve el mapa vacío, con lo que el fichero sale
+ * con el principal —igual que antes— en vez de mentir en silencio.
+ */
+async function cargarNotacionesDePiezas(
+  sessionIds: readonly string[],
+): Promise<NotacionesPorSesion> {
+  const unicos = [...new Set(sessionIds)];
+  if (unicos.length === 0) return new Map();
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("session_segments")
+    .select("session_id, position, custom_description, workouts(description)")
+    .in("session_id", unicos)
+    .order("position", { ascending: true });
+
+  if (error) {
+    console.error("[zwo-export] fallo leyendo las sesiones-pieza:", error);
+    return new Map();
+  }
+
+  const porSesion = new Map<string, string[]>();
+  for (const fila of (data ?? []) as Array<{
+    session_id: string;
+    custom_description: string | null;
+    workouts: { description: string | null } | Array<{ description: string | null }> | null;
+  }>) {
+    const embebido = Array.isArray(fila.workouts) ? fila.workouts[0] : fila.workouts;
+    const notacion = (embebido?.description ?? fila.custom_description ?? "").trim();
+    if (!notacion) continue;
+    const previas = porSesion.get(fila.session_id);
+    if (previas) previas.push(notacion);
+    else porSesion.set(fila.session_id, [notacion]);
+  }
+  return porSesion;
+}
+
+/** Las sesiones-pieza que necesita todo un lote, sin repetir. */
+function sesionesPiezaDelLote(items: readonly AssignmentWithPhase[]): string[] {
+  return items.flatMap(({ assignment }) => sesionesPiezaDe(assignment));
+}
+
+/**
+ * Una asignación → su fichero, con las tres partes ya unificadas. `null` cuando
+ * no hay disciplina (entreno libre): ahí solo cabe el texto.
+ */
+function ficheroDeAsignacion(
+  assignment: AssignmentRow,
+  notacionesPorSesion: NotacionesPorSesion,
+): { fichero: FicheroDeEntreno; titulo: string } | null {
+  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion });
+  if (!entreno) return null;
+
+  const unificado = unificarEntreno({
+    piezas: entreno.piezas,
+    // En servidor SÍ se mide la notación de las piezas: es lo único que hace
+    // que su calentamiento dibuje algo (no guardan árbol, solo texto).
+    medir: medirNotacion(entreno.discipline),
+  });
+
+  const fichero = ficheroDeEntreno({
+    titulo: entreno.titulo,
+    descripcion: unificado.descripcion,
+    discipline: entreno.discipline,
+    pasos: unificado.pasos,
+  });
+  return fichero ? { fichero, titulo: entreno.titulo } : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -192,29 +287,42 @@ export async function getAssignmentZwo(
   if (!found) return null;
 
   const { assignment, phaseName } = found;
-  const input = assignmentToZwoInput(assignment);
-  const zwo = input ? buildZwo(input) : null;
 
-  if (zwo && zwo.ok) {
-    return {
-      kind: "zwo",
-      degradedSteps: zwo.degradedSteps,
-      file: {
-        filename: zwoFilename(input!.name),
-        content: zwo.xml,
-        contentType: ZWO_MIME,
-      },
-    };
+  // El calentamiento y la vuelta a la calma que el bloque declara viven en otra
+  // tabla: hay que leerlos ANTES de componer, o el fichero sale sin ellos.
+  const notaciones = await cargarNotacionesDePiezas(sesionesPiezaDe(assignment));
+  const compuesto = ficheroDeAsignacion(assignment, notaciones);
+
+  if (compuesto) {
+    const { fichero } = compuesto;
+    return fichero.formato === "zwo"
+      ? {
+          kind: "zwo",
+          degradedSteps: 0,
+          file: {
+            filename: fichero.nombre,
+            content: fichero.contenido,
+            contentType: fichero.tipoMime,
+          },
+        }
+      : {
+          kind: "text",
+          reason: fichero.motivoSinZwo ?? "empty",
+          file: {
+            filename: fichero.nombre,
+            content: fichero.contenido,
+            contentType: fichero.tipoMime,
+          },
+        };
   }
 
-  // Degradado a texto.
-  const name = input?.name ?? "entrenamiento";
-  const reason: ZwoUnavailableReason = zwo && !zwo.ok ? zwo.reason : "empty";
+  // Sin disciplina (entreno libre, fuerza): solo cabe el texto compuesto.
+  const meta = buildExportSessionFromAssignment(assignment, phaseName);
   return {
     kind: "text",
-    reason,
+    reason: "empty",
     file: {
-      filename: textFilename(name),
+      filename: textFilename(meta?.name ?? "entrenamiento"),
       content: assignmentToText(assignment, phaseName),
       contentType: TEXT_MIME,
     },
@@ -243,6 +351,7 @@ export async function getAssignmentZwo(
 function buildBatch(
   items: AssignmentWithPhase[],
   zipName: string,
+  notaciones: NotacionesPorSesion,
 ): BatchZwoResult {
   const usedNames = new Set<string>();
   const pathByContent = new Map<string, string>();
@@ -252,8 +361,7 @@ function buildBatch(
   const weeks = new Set<number>();
 
   for (const { assignment, phaseName, week } of items) {
-    const input = assignmentToZwoInput(assignment);
-    const zwo = input ? buildZwo(input) : null;
+    const compuesto = ficheroDeAsignacion(assignment, notaciones);
     const date = assignment.scheduled_date;
 
     // Metadatos legibles (nombre de la sesión, disciplina) para el índice.
@@ -263,17 +371,17 @@ function buildBatch(
     let data: string;
     let format: "zwo" | "txt";
 
-    if (zwo && zwo.ok && input) {
-      base = zwoFilename(input.name);
-      data = zwo.xml;
-      format = "zwo";
+    if (compuesto) {
+      base = compuesto.fichero.nombre;
+      data = compuesto.fichero.contenido;
+      format = compuesto.fichero.formato === "zwo" ? "zwo" : "txt";
     } else {
+      // Entreno libre (sin disciplina): ahí el nombre sale de `meta`, que para
+      // esos lleva el propio texto del coach.
       const text = assignmentToText(assignment, phaseName, "library");
       // Solo añadimos un .txt si hay algo que escribir.
       if (!text.trim()) continue;
-      // `input` es null en los entrenos libres (no tienen disciplina): ahí el
-      // nombre sale de `meta`, que para esos lleva el propio texto del coach.
-      base = textFilename(input?.name ?? meta?.name ?? "entrenamiento");
+      base = textFilename(meta?.name ?? "entrenamiento");
       data = text;
       format = "txt";
     }
@@ -300,7 +408,7 @@ function buildBatch(
       date,
       phaseName,
       disciplineName: meta ? disciplineLabel(meta.disciplineCode) : "",
-      sessionName: meta?.name ?? input?.name ?? "",
+      sessionName: meta?.name ?? compuesto?.titulo ?? "",
       path,
       format,
     });
@@ -330,9 +438,11 @@ export async function getMicrocycleZwoZip(
   const week = buildWeekInfoById(periodization).get(microcycleId);
   if (!week) return null;
   const items = collectAssignments(periodization, (id) => id === microcycleId);
+  const notaciones = await cargarNotacionesDePiezas(sesionesPiezaDelLote(items));
   return buildBatch(
     items,
     `entrenos-${weekFolderName(week.number, week.weekStart)}.zip`,
+    notaciones,
   );
 }
 
@@ -343,6 +453,7 @@ export async function getPeriodizationZwoZip(
   const periodization = await fetchPeriodizationById(periodizationId);
   if (!periodization) return null;
   const items = collectAssignments(periodization);
+  const notaciones = await cargarNotacionesDePiezas(sesionesPiezaDelLote(items));
   const slug = zwoFilename(periodization.name).replace(/\.zwo$/, "");
-  return buildBatch(items, `entrenos-plan-${slug}.zip`);
+  return buildBatch(items, `entrenos-plan-${slug}.zip`, notaciones);
 }

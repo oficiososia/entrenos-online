@@ -177,7 +177,6 @@ export function CopyToTrainingPeaks({
       <VistaPreviaEnvio
         bloques={laps}
         descripcion={prose}
-        contexto={contexto}
         resumen={`Mira lo que se copia (${scopeLabel})`}
       />
     </div>

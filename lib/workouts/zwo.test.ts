@@ -118,15 +118,14 @@ describe("buildZwo — degradación de pasos sin equivalente `.zwo`", () => {
     expect(result.xml).toContain(`<SteadyState Duration="600" Power="0.675"/>`);
     // El repeat por distancia NO se estructura (no hay OnDuration inventado).
     expect(result.xml).not.toContain("IntervalsT");
-    // …y aparece como texto en <description>, con encabezado claro. El
-    // apóstrofo va XML-escapado porque toda la descripción se escapa. Lleva
-    // el % del umbral (Z4/Z1 carrera → "umbral", ver
-    // lib/workouts/trainingpeaks-format.ts): esta descripción degradada usa
-    // `structureToTrainingPeaksLaps` tal cual, así que hereda el cálculo.
-    expect(result.xml).toContain("Pasos sin estructura en TrainingPeaks");
-    expect(result.xml).toContain(
-      "6x 400m @ Z4 (94-105% umbral) / descanso 1&apos; @ Z1 (60-75% umbral)",
-    );
+    // …y la <description> es SU TEXTO Y NADA MÁS (§5, encargo del 2026-08-28:
+    // «la notación tal cual»). Antes se le apilaba debajo un bloque generado
+    // con esos pasos re-escritos («— Pasos sin estructura… —» + `6x 400m @ Z4`);
+    // se quitó porque su notación ya los lleva escritos con SUS palabras, y
+    // decirlo dos veces —la segunda con las nuestras— no es informar.
+    expect(result.xml).toContain("<description>Fondo con cambios.</description>");
+    expect(result.xml).not.toContain("Pasos sin estructura");
+    expect(result.xml).not.toContain("6x 400m @ Z4");
     // sportType de carrera.
     expect(result.xml).toContain("<sportType>run</sportType>");
   });

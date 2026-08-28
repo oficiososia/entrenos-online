@@ -18,8 +18,10 @@
  * 1. NATACIÓN NUNCA cruza como `.zwo`. Zwift no tiene modo natación real
  *    (`sportType=swim` aparece en el 1.07% de ficheros y ninguna plataforma lo
  *    consume). `buildZwo` con `discipline === "natacion"` devuelve
- *    `{ ok: false, reason: "swim" }`: el nado va como TEXTO (los laps de
- *    `structureToTrainingPeaksLaps`, que ya modelan estilo/material inline).
+ *    `{ ok: false, reason: "swim" }`, y quien compone el fichero
+ *    (`lib/publish/fichero-entreno.ts`) lo manda por la forma de intervals.icu,
+ *    que SÍ modela pasos por distancia con objetivo de ritmo. El nado no se
+ *    queda fuera: sale por la otra puerta.
  *
  * 2. INTENSIDAD = fracción del umbral (lo que espera `.zwo` en `Power`). NO
  *    inventamos una segunda tabla de zonas: reutilizamos el `zone_code` del
@@ -46,13 +48,13 @@
  *    sería una equivalencia FALSA que produciría un entreno con la duración
  *    equivocada sin que salte ningún error.
  *
- *    Elegimos DEGRADAR A TEXTO, no convertir. Los pasos por distancia (y
- *    cualquiera sin intensidad resoluble) se escriben, con la notación de coach
- *    de `structureToTrainingPeaksLaps` (`6x 400m @ Z4`), dentro de
- *    `<description>` bajo un encabezado claro. Así no se pierde NADA: la parte
- *    estructurable dibuja la gráfica y va al dispositivo; la parte por distancia
- *    queda escrita para que el atleta la lea. Es lo que `.zwo` soporta de forma
- *    nativa (estructura + descripción en el mismo fichero).
+ *    Elegimos DEGRADAR, no convertir: esos pasos no entran en `<workout>`. Y no
+ *    hace falta re-escribirlos en ningún sitio, porque **ya están escritos**:
+ *    desde el 2026-08-28 la `<description>` es SU NOTACIÓN ENTERA (§5), y sus
+ *    `6x400` viven ahí tal y como él los escribió. Así no se pierde NADA: la
+ *    parte estructurable dibuja la gráfica y va al dispositivo; la parte por
+ *    distancia queda escrita para que el atleta la lea. Es lo que `.zwo`
+ *    soporta de forma nativa (estructura + descripción en el mismo fichero).
  *
  *    Un `repeat` se degrada ENTERO si alguno de sus descendientes no es
  *    estructurable (no lo partimos a medias: media serie estructurada mentiría
@@ -65,6 +67,18 @@
  *    (`reason: "empty"`). Un entrenador prefiere "esta sesión va como texto" a
  *    un fichero que importa mal.
  *
+ * 5. `<description>` ES SU NOTACIÓN, TAL CUAL (encargo del entrenador,
+ *    2026-08-28: *«la notación tal cual»*). Entra byte a byte: ni se recorta, ni
+ *    se re-escribe, ni se decide aquí qué trozo es serie y qué trozo es prosa.
+ *    Lo único que se le hace es quitar los espacios de los extremos.
+ *
+ *    Antes se le APILABA debajo un bloque generado con los pasos degradados
+ *    («— Pasos sin estructura en TrainingPeaks —» + laps re-formateados). Se
+ *    quitó porque con la notación entera delante eso es **decir dos veces lo
+ *    mismo, y la segunda con nuestras palabras**: sus `6x400 Z4` salían tal
+ *    cual arriba y re-escritos como `6x 400m @ Z4` abajo. El fichero es suyo;
+ *    la voz que lleva tiene que ser la suya.
+ *
  * NO VERIFICADO (formato.md §3.2): que `<name>`/`<description>` del `.zwo` se
  * mapeen de verdad a Título/Descripción en TP tras importar. Es la inferencia
  * razonable (son los únicos campos de texto del formato) pero está sin
@@ -76,14 +90,10 @@ import {
   type ZoneDefinitionsByDiscipline,
 } from "@/lib/export/trainingpeaks";
 import type { DisciplineKind } from "@/lib/zones";
-import {
-  structureToTrainingPeaksLaps,
-  type DisciplineCode,
-} from "@/lib/workouts/trainingpeaks-format";
+import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import {
   isValidStructure,
   type Step,
-  type Target,
   type WorkoutStructure,
 } from "@/lib/workouts/structure";
 
@@ -120,7 +130,7 @@ export type ZwoResult =
 export interface ZwoBuildInput {
   /** Título de la sesión → `<name>`. */
   name: string;
-  /** Descripción legible (prosa del coach) → base de `<description>`. */
+  /** SU notación, tal cual → `<description>`, sin tocar (§5). */
   description?: string | null;
   /** Disciplina (natación se rechaza con `reason: "swim"`). */
   discipline: DisciplineCode;
@@ -131,8 +141,6 @@ export interface ZwoBuildInput {
    * `<Warmup>`/`<Cooldown>`).
    */
   steps: Step[];
-  /** Natación: longitud de piscina, solo para el render de texto degradado. */
-  poolLengthM?: number;
   /** Override de definiciones de zona (por defecto, las estándar). */
   definitions?: ZoneDefinitionsByDiscipline;
 }
@@ -371,7 +379,7 @@ export function zwoFilename(name: string): string {
  * debe ir como texto en vez de como fichero.
  */
 export function buildZwo(input: ZwoBuildInput): ZwoResult {
-  const { name, description, discipline, steps, poolLengthM } = input;
+  const { name, description, discipline, steps } = input;
   const defs = input.definitions ?? DEFAULT_ZONE_DEFINITIONS;
 
   const sport = sportFor(discipline);
@@ -399,24 +407,9 @@ export function buildZwo(input: ZwoBuildInput): ZwoResult {
   // §4: sin NADA estructurable, no emitimos `<workout>` vacío → va como texto.
   if (structuredCount === 0) return { ok: false, reason: "no-structurable-steps" };
 
-  // <description> = prosa del coach + (si hay) los pasos degradados como texto.
-  const descParts: string[] = [];
-  const prose = (description ?? "").trim();
-  if (prose) descParts.push(prose);
-  if (degraded.length > 0) {
-    const degradedStructure: WorkoutStructure = {
-      version: 1,
-      steps: degraded,
-      ...(poolLengthM ? { pool_length_m: poolLengthM } : {}),
-    };
-    const text = structureToTrainingPeaksLaps(degradedStructure, discipline);
-    if (text) {
-      descParts.push(
-        `— Pasos sin estructura en TrainingPeaks (van como texto) —\n${text}`,
-      );
-    }
-  }
-  const fullDescription = descParts.join("\n\n");
+  // <description> = SU NOTACIÓN, TAL CUAL. Ver §5 de la cabecera: aquí no se
+  // añade, no se recorta y no se re-escribe nada.
+  const fullDescription = (description ?? "").trim();
 
   const xml = [
     "<workout_file>",
@@ -456,10 +449,6 @@ export function workoutStructureToZwo(
     description: meta.description,
     discipline: meta.discipline,
     steps: s.steps,
-    poolLengthM: s.pool_length_m,
     definitions,
   });
 }
-
-/** Igual que `Target` pero re-exportado por comodidad de los tests. */
-export type { Target };
