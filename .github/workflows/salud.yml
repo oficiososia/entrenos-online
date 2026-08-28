@@ -98,11 +98,22 @@ jobs:
       #
       # Estos dos trabajos corren `tsx` sobre un script y NO necesitan ni una
       # dependencia opcional: ni Tailwind, ni bindings nativas, nada. Asi que
-      # se salta el subarbol roto entero y se conserva `npm ci` —o sea, se
-      # conserva la reproducibilidad—, en vez de bajar a `npm install`.
+      # `--omit=optional` TAMPOCO sirve, probado: `npm ci` valida el lockfile
+      # ENTERO contra package.json antes de instalar nada, asi que ninguna
+      # bandera de omision le libra de las entradas que faltan.
       #
-      # El dia que el lockfile se regenere EN LINUX, esta bandera sobra.
-      - run: npm ci --omit=optional
+      # Por eso aqui va `npm install` y no `npm ci`. LO QUE CUESTA, dicho:
+      # `npm install` resuelve de nuevo y puede coger un parche mas nuevo que
+      # el del lockfile, asi que estos dos trabajos NO son bit a bit
+      # reproducibles. Se acepta a proposito: miden salud, no publican nada,
+      # y un motor de aviso que lleva ocho empujes rojo no avisa de nada.
+      # El build de produccion (Vercel) NO usa este workflow y sigue con su
+      # propia instalacion.
+      #
+      # EL ARREGLO DE VERDAD es regenerar el lockfile EN LINUX y volver a
+      # `npm ci`. Desde Windows no hay forma: probado `npm install`,
+      # `--force`, `--os=linux --cpu=x64` y regenerar de cero.
+      - run: npm install --no-audit --no-fund
       # `--sin-guardar` a propósito: un empuje no debe reescribir el histórico,
       # que es la línea base de la pasada diaria. Aquí solo se falla o no.
       - name: comprobar que nada ha empeorado
@@ -146,11 +157,22 @@ jobs:
       #
       # Estos dos trabajos corren `tsx` sobre un script y NO necesitan ni una
       # dependencia opcional: ni Tailwind, ni bindings nativas, nada. Asi que
-      # se salta el subarbol roto entero y se conserva `npm ci` —o sea, se
-      # conserva la reproducibilidad—, en vez de bajar a `npm install`.
+      # `--omit=optional` TAMPOCO sirve, probado: `npm ci` valida el lockfile
+      # ENTERO contra package.json antes de instalar nada, asi que ninguna
+      # bandera de omision le libra de las entradas que faltan.
       #
-      # El dia que el lockfile se regenere EN LINUX, esta bandera sobra.
-      - run: npm ci --omit=optional
+      # Por eso aqui va `npm install` y no `npm ci`. LO QUE CUESTA, dicho:
+      # `npm install` resuelve de nuevo y puede coger un parche mas nuevo que
+      # el del lockfile, asi que estos dos trabajos NO son bit a bit
+      # reproducibles. Se acepta a proposito: miden salud, no publican nada,
+      # y un motor de aviso que lleva ocho empujes rojo no avisa de nada.
+      # El build de produccion (Vercel) NO usa este workflow y sigue con su
+      # propia instalacion.
+      #
+      # EL ARREGLO DE VERDAD es regenerar el lockfile EN LINUX y volver a
+      # `npm ci`. Desde Windows no hay forma: probado `npm install`,
+      # `--force`, `--os=linux --cpu=x64` y regenerar de cero.
+      - run: npm install --no-audit --no-fund
 
       # El contexto `secrets` NO se puede usar en el `if` de un job, solo dentro
       # de los pasos. Por eso la pregunta «¿hay credenciales?» se hace aquí.
