@@ -107,8 +107,12 @@ interface ParsedCell {
    * escribió para el ATLETA y no para el reloj — "subiendo puerto",
    * "95%RZ6", "remadas/técnica/nado". Va a `workouts.execution_notes`.
    * El texto original nunca se pierde: `description` lo guarda entero.
+   *
+   * Los tres valores significan tres cosas distintas y `writeBaseVariation`
+   * las distingue: una cadena ESCRIBE, `null` LIMPIA la columna, y `undefined`
+   * la DEJA COMO ESTÉ. Ver `parseCell` para cuándo se usa cada uno.
    */
-  executionNotes: string | null;
+  executionNotes: string | null | undefined;
 }
 
 function parseCell(text: string, disc: DisciplineCode): ParsedCell {
@@ -117,11 +121,35 @@ function parseCell(text: string, disc: DisciplineCode): ParsedCell {
     status: "unparsed",
     targetDurationSeconds: null,
     targetVolumeMeters: null,
-    executionNotes: null,
+    // `undefined` y no `null`: sin estructura no se toca la columna. Ver abajo.
+    executionNotes: undefined,
   };
   const pr = parseWorkoutDescription(text.trim(), disc);
-  out.executionNotes = pr.executionNotes ?? null;
   if ((pr.status === "parsed" || pr.status === "partial") && pr.structure) {
+    // EL CANDADO DEL `unparsed`, TAMBIÉN AL ESCRIBIR. Solo se guarda contexto
+    // cuando el parser SACÓ ESTRUCTURA. Es la misma regla que
+    // `contextoDeEjecucion` aplica al LEER, y estaba solo en ese lado: aquí la
+    // copia se hacía ANTES de mirar el estado, así que un texto que el parser
+    // no supo medir metía en `execution_notes` el TEXTO ENTERO —el parser
+    // devuelve por `executionNotes` todo lo que no pudo descomponer— y de ahí
+    // no había vuelta atrás: `contextoDeEjecucion` PREFIERE lo persistido
+    // sobre lo derivado, así que el candado de la lectura quedaba puenteado
+    // por la puerta de atrás y la descripción entera se repetía dentro de los
+    // laps del atleta. Que es exactamente lo que el candado existe para evitar
+    // (se vio en pantalla el 2026-08-17).
+    //
+    // Medido sobre su histórico crudo (`scripts/eval/_dos-partes-fuga.ts`,
+    // 2026-08-28): de sus 602 sesiones de nado/bici/carrera, **111 (18,4%)**
+    // se guardarían así, y en **83** las notas son el texto entero, literal.
+    // Hoy no hay daño hecho —`execution_notes` está a 0 en las 3.416 filas del
+    // catálogo— así que esto es puramente preventivo: cierra la puerta antes
+    // de que la primera importación grande la cruce.
+    //
+    // Y sin estructura se deja en `undefined`, NO en `null`: `null` limpiaría
+    // la columna, y lo que hay ahí puede ser contexto CURADO A MANO —el que
+    // `contextoDeEjecucion` prefiere sobre cualquier deducción—. No poder
+    // deducirlo no es motivo para borrar lo que alguien escribió.
+    out.executionNotes = pr.executionNotes ?? null;
     out.structure = pr.structure;
     out.status = pr.status;
     const t = deriveTargets(summarizeWorkload(pr.structure));

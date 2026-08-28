@@ -194,3 +194,41 @@ describe("insertarPeldanos — cero filas afectadas es un FALLO", () => {
     expect(insertados).toHaveLength(0);
   });
 });
+
+/* ========================================================================== */
+
+describe("insertarPeldanos — el candado del `unparsed` también al ESCRIBIR", () => {
+  it("un texto que el parser NO sabe medir no deja contexto guardado", async () => {
+    // Cuando el parser no descompone nada, devuelve por `executionNotes` el
+    // TEXTO ENTERO. Persistirlo sería fatal: `contextoDeEjecucion` prefiere lo
+    // persistido sobre lo derivado, así que el candado de la LECTURA quedaría
+    // puenteado y la descripción entera se repetiría dentro de los laps del
+    // atleta — justo lo que ese candado existe para evitar.
+    const { cliente, insertados } = clienteFalso({
+      ultimo: 0,
+      respuestas: [{ data: [{ id: 700 }], error: null }],
+    });
+
+    const r = await insertarPeldanos(cliente, { ...PARAMS, textos: ["open water"] });
+
+    expect(r.ok).toBe(true);
+    expect(insertados[0]!["structure"]).toBeNull();
+    expect(insertados[0]!["execution_notes"]).toBeUndefined();
+  });
+
+  it("con estructura medida, el contexto SÍ se guarda: es la mitad útil", async () => {
+    const { cliente, insertados } = clienteFalso({
+      ultimo: 0,
+      respuestas: [{ data: [{ id: 701 }], error: null }],
+    });
+
+    const r = await insertarPeldanos(cliente, {
+      ...PARAMS,
+      textos: ['4x50/10\" + 500 remadas/técnica/nado Z1'],
+    });
+
+    expect(r.ok).toBe(true);
+    expect(insertados[0]!["structure"]).not.toBeNull();
+    expect(insertados[0]!["execution_notes"]).toContain("remadas");
+  });
+});

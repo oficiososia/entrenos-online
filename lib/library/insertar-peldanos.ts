@@ -115,7 +115,15 @@ export async function insertarPeldanos(
         structure_status: structure ? parseado.status : "unparsed",
         structure: structure as never,
         // La OTRA capa: lo que él escribe para el atleta y no para el reloj.
-        ...(parseado.executionNotes ? { execution_notes: parseado.executionNotes } : {}),
+        // SOLO si el parser sacó estructura — el candado del `unparsed`, el
+        // mismo que aplica `contextoDeEjecucion` al leer. Sin él, un texto que
+        // no se pudo medir mete aquí el TEXTO ENTERO (es lo que el parser
+        // devuelve por `executionNotes` cuando no descompone nada) y la
+        // descripción acaba repetida dentro de los laps del atleta. Ver
+        // `parseCell` en lib/library/catalog-cell-core.ts para la medición.
+        ...(structure && parseado.executionNotes
+          ? { execution_notes: parseado.executionNotes }
+          : {}),
         // Métricas de dureza DERIVADAS, con la zona de la CELDA (herencia P0-5).
         ...computeWorkoutHardnessPatch(structure, { cellZone: params.zona }),
         source: params.source,

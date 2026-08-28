@@ -14,6 +14,7 @@ import {
 } from "@/lib/workouts/trainingpeaks-format";
 import { workoutStructureToZwo } from "@/lib/workouts/zwo";
 import { structuredCoverageNote } from "@/lib/library/structured-coverage-note";
+import { VistaPreviaEnvio } from "@/components/library/vista-previa-envio";
 
 interface CopyToTrainingPeaksProps {
   /** Esqueleto de laps del entreno (jsonb crudo; puede ser null/parcial). */
@@ -167,6 +168,18 @@ export function CopyToTrainingPeaks({
       {coverageNote ? (
         <p className="text-xs text-muted-foreground">{coverageNote}</p>
       ) : null}
+
+      {/* LAS DOS COSAS, VISIBLES. Hasta ahora los dos botones de arriba se
+          llevaban `laps` y `prose` al portapapeles sin que se pudieran ver: la
+          única forma de saber qué salía era pegarlo en TrainingPeaks. Se
+          enseñan con los MISMOS rótulos que los botones, para que se vea cuál
+          se lleva cada uno. */}
+      <VistaPreviaEnvio
+        bloques={laps}
+        descripcion={prose}
+        contexto={contexto}
+        resumen={`Mira lo que se copia (${scopeLabel})`}
+      />
     </div>
   );
 }

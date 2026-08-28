@@ -42,6 +42,7 @@ import {
   ZwoExportButton,
 } from "@/components/export/export-buttons";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import { VistaPreviaEnvio } from "@/components/library/vista-previa-envio";
 import {
   componerSesionParaCopiar,
   type SesionCompletaParaCopiar,
@@ -961,6 +962,23 @@ function ExportSection({
           ) : null}
           <CopyTextButton text={plainText} />
         </div>
+        {/* EL TEXTO COMPUESTO, VISIBLE. Es el que acaba en TrainingPeaks y el
+            que lee el atleta, y hasta hoy `sessionToPlainText` lo calculaba
+            aquí mismo para entregárselo al botón SIN PINTARLO: la única forma
+            de saber qué salía era copiarlo y pegarlo allí. La parte medible de
+            una sesión no es texto —viaja en el `.zwo`— así que aquí solo se
+            enseña el texto, sin hueco de bloques que no existe. */}
+        {/* El rótulo lo distingue del OTRO desplegable de esta misma sección
+            (el de «Copiar bloques»/«Copiar descripción», que enseña las dos
+            cadenas por separado). Dos «Mira lo que se copia» seguidos en el
+            mismo panel no se distinguirían, y son cosas distintas: aquél son
+            las dos partes sueltas, éste el texto entero de la sesión. */}
+        <VistaPreviaEnvio
+          descripcion={plainText}
+          tituloDescripcion="El texto entero"
+          ayudaDescripcion="Título, día y bloques, tal cual se pegan en TrainingPeaks."
+          resumen="Mira el texto de la sesión entera"
+        />
         {zwo?.ok && zwo.degradedSteps > 0 ? (
           <p className="text-xs text-muted-foreground">
             {zwo.degradedSteps === 1

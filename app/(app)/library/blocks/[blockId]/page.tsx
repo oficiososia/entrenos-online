@@ -77,6 +77,7 @@ import {
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import {
   pieceToTrainingPeaks,
   type DisciplineCode as CopyDisciplineCode,
@@ -954,6 +955,15 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 disciplineCode={disc.code as CopyDisciplineCode}
                 warmup={warmupPiece}
                 cooldown={cooldownPiece}
+                /* El CONTEXTO DE EJECUCIÓN («subiendo puerto»), que aquí no
+                   viajaba: la ficha de periodización sí se lo pasaba y esta no,
+                   así que los mismos laps copiados desde aquí salían sin él.
+                   Se deriva en SERVIDOR —esta página lo es— porque hacerlo
+                   necesita el parser, que no debe cruzar al navegador. */
+                contexto={contextoDeEjecucion({
+                  description: firstWorkout?.description ?? b.notes,
+                  disciplineCode: disc.code as CopyDisciplineCode,
+                })}
               />
             </div>
           ) : null}
