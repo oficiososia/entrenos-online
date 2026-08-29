@@ -84,11 +84,12 @@ import {
   type MatrixCell,
   type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** `0.028` → `"2,8"`. En castellano la coma decimal no es opcional. */
+/** `0.028` → `"2,8"`. La coma decimal la pone `formatNumber` (fuente única). */
 function pct(x: number, decimales = 1): string {
-  return (x * 100).toFixed(decimales).replace(".", ",");
+  return formatNumber(x * 100, decimales);
 }
 
 /**
@@ -458,8 +459,13 @@ function Semilla({
 
   return (
     <div className="space-y-1">
+      {/* «TU ENTRENO» SOLO SI LO ES. La columna base sale del peldaño que él
+          pulsa, y ese peldaño puede haberlo propuesto la IA — en natación·Z1 lo
+          son los 20. Decir «partiendo de tu entreno» encima de un texto que no
+          escribió es la firma falsa más visible de esta pantalla. */}
       <p className="text-xs text-muted-foreground">
-        Partiendo de tu entreno · N{nivel} · {peldanos} peldaños en la celda
+        {s.suya ? "Partiendo de tu entreno" : "Partiendo de un entreno propuesto por la IA"} · N
+        {nivel} · {peldanos} peldaños en la celda
       </p>
       <code className="block break-words font-mono text-xs leading-snug text-foreground">
         {s.texto}
@@ -503,7 +509,9 @@ function Semilla({
         <Target className="size-3" aria-hidden />
         {cabe
           ? `De aquí parte la rejilla: fila ${cabe.fila} · columna ${cabe.col}`
-          : "La rejilla no contiene tu propio entreno"}
+          : s.suya
+            ? "La rejilla no contiene tu propio entreno"
+            : "La rejilla no contiene el entreno del que parte"}
       </p>
     </div>
   );
@@ -543,11 +551,31 @@ function Parametros({ matriz }: { matriz: MatrizCeldaOk }) {
     },
   ];
 
+  /* ── DE QUIÉN SON LOS ENTRENOS DE LOS QUE SALEN ESTOS NÚMEROS ─────────────
+     Esta línea decía «medidos de TUS entrenos en esta celda», siempre, y era
+     falsa en 150 de las 475 rejillas del catálogo — en 122 no hay ni un peldaño
+     suyo. Natación·Z1 entera es de máquina y la pantalla se la firmaba a él.
+
+     La redacción no es nueva: «propuesto por la IA» es la que ya usa la hoja del
+     catálogo (`catalog-map.tsx`) desde su decisión del 2026-08-16, cuando dijo
+     de las etiquetas de procedencia que *«no haya dueños y tal; puede estar si
+     lo ha propuesto el agente o lo ha hecho el entrenador, y punto»*. Ahí ya se
+     comprobó que un tono de acusación se lee como un reproche. Y por eso mismo
+     los «sin determinar» van con los propuestos: para revisarlos son lo mismo. */
+  const proc = matriz.procedencia;
+  const deQuien =
+    proc.propuestos === 0
+      ? "Parámetros, medidos de tus entrenos en esta celda"
+      : proc.suyos === 0
+        ? proc.total === 1
+          ? "Parámetros, medidos del único entreno de esta celda — que lo propuso la IA, no lo escribiste tú"
+          : `Parámetros, medidos de los ${proc.total} entrenos de esta celda — los propuso la IA, no los escribiste tú`
+        : `Parámetros, medidos de los ${proc.total} entrenos de esta celda: ${proc.suyos} tuyos y ` +
+          `${proc.propuestos} propuestos por la IA`;
+
   return (
     <div>
-      <p className="mb-1 text-xs text-muted-foreground">
-        Parámetros, medidos de tus entrenos en esta celda
-      </p>
+      <p className="mb-1 text-xs text-muted-foreground">{deQuien}</p>
       <ul className="flex flex-wrap gap-1.5">
         {items.map((i) => (
           <li
@@ -1075,6 +1103,8 @@ function Casilla({
   }
 
   const guardado = tuyos.length > 0;
+  /** Cuántos de los que ocupan esta casilla los escribió él. Ver `PeldanoMedido.suyo`. */
+  const suyosDeVerdad = tuyos.filter((t) => t.suyo).length;
   /* ── LA CASILLA SUYA SE ESCRIBE CON SUS PALABRAS (él, 2026-08-20) ─────────
      Hasta hoy la rejilla reescribía todos sus entrenos en la notación del motor.
      Medido sobre la base ese día: de sus ~3.000 peldaños con casilla, la rejilla
@@ -1233,7 +1263,10 @@ function Casilla({
         }}
         title={
           enModo && tuyos.length > 1
-            ? "Esta celda tiene varios entrenos tuyos: encadena el que quieras desde los botones de abajo."
+            ? (suyosDeVerdad === tuyos.length
+                ? "Esta casilla tiene varios entrenos tuyos"
+                : "Esta casilla tiene varios entrenos guardados") +
+              ": encadena el que quieras desde los botones de abajo."
             : undefined
         }
         className={CASILLA_PINCHABLE}
@@ -1293,9 +1326,26 @@ function Casilla({
         </span>
         {/* YA ESTÁ GUARDADO. Hasta hoy solo la semilla podía decirlo, y solo en
             la columna base: de una escalera de diez, la rejilla marcaba uno. */}
+        {/* ── «GUARDADO» SÍ; «TUYOS» SOLO SI LO SON (2026-08-29) ─────────────
+            Que la casilla esté ocupada es cierto la escriba quien la escriba, así
+            que «guardado» se queda. Lo que no se puede decir es «N entrenos
+            TUYOS» de peldaños que propuso la IA: en el catálogo son 395 de
+            máquina y 22 sin determinar, y la casilla se los firmaba a él.
+
+            Tres estados, no dos, porque una casilla apilada puede mezclar: la
+            rejilla no separa dos entrenos con el mismo volumen, trozo, descanso y
+            bloques aunque uno lo escribiera él y el otro la IA. */}
         {guardado ? (
           <span className="block text-xs font-medium leading-snug text-foreground">
-            {tuyos.length === 1 ? "guardado" : `${tuyos.length} entrenos tuyos`}
+            {tuyos.length === 1
+              ? tuyos[0]!.suyo
+                ? "guardado"
+                : "guardado · propuesto por la IA"
+              : suyosDeVerdad === tuyos.length
+                ? `${tuyos.length} entrenos tuyos`
+                : suyosDeVerdad === 0
+                  ? `${tuyos.length} entrenos propuestos por la IA`
+                  : `${tuyos.length} entrenos: ${suyosDeVerdad} tuyos y ${tuyos.length - suyosDeVerdad} propuestos por la IA`}
           </span>
         ) : null}
         {/* ── VARIOS ENTRENOS EN UNA CASILLA: SE DICE, NO SE PRESUME ──────────

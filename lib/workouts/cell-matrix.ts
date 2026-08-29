@@ -160,6 +160,7 @@
  * donde se pueda y se dice cuántas faltan y por qué (ver `AVISO_SUELO_FILAS`).
  */
 
+import { formatNumber } from "@/lib/format";
 import { shapeContinuity } from "@/lib/workouts/hardness";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
@@ -184,6 +185,9 @@ import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
  * la rejilla los pinta al lado de las casillas: dos formateadores para la misma
  * unidad en la misma tabla es la divergencia silenciosa que este módulo ya pagó
  * con las dos tolerancias de volumen.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
  */
 export function notacionDeDosis(valor: number, unidad: "m" | "s"): string {
   if (unidad === "m") return String(valor);
@@ -1290,6 +1294,20 @@ export interface CellMatrixSkeleton {
   avisos: string[];
 }
 
+/**
+ * SEGUNDA PERSONA SOLO CUANDO EL MATERIAL ES SUYO.
+ *
+ * Devuelve `suya` si los peldaños de la celda los escribió él y `ajena` si hay
+ * alguno que no. Este módulo no puede decidirlo —no ve `workouts.source`— así
+ * que lo recibe hecho de quien sí lo sabe: `vozDeCelda`, en
+ * `lib/library/matriz-celda.ts`.
+ *
+ * El porqué está medido: de las 475 rejillas del catálogo, 150 tienen algún
+ * peldaño que él no escribió y 122 no tienen ni uno suyo. Escribir «así es como
+ * lo escribes TÚ» sobre una de ésas es firmarle un entreno de máquina.
+ */
+export type VozDeMaterial = (suya: string, ajena: string) => string;
+
 export interface BuildMatrixParams {
   /** Escalones del eje de volumen, de menor a mayor. */
   volumes: number[];
@@ -1325,6 +1343,16 @@ export interface BuildMatrixParams {
    * quiera la rejilla rectangular pasa `VOLUME_TOLERANCE` explícitamente.
    */
   volumeTolerance?: number;
+  /**
+   * CÓMO NOMBRAR EL MATERIAL DE LA CELDA. Ver `VozDeMaterial`.
+   *
+   * Los avisos de la rejilla hablan de los peldaños en segunda persona —«así es
+   * como lo escribes tú», «esta celda necesita más formas TUYAS»— y hasta el
+   * 2026-08-29 lo hacían sin saber quién los escribió. Aquí no hay `source`: la
+   * decisión la toma quien SÍ lo sabe (`construirMatrizCelda`) y la pasa hecha.
+   * Sin ella, la voz de siempre.
+   */
+  voz?: VozDeMaterial;
   /**
    * Continuidades objetivo, de más fraccionado a más continuo. El default
    * dobla aproximadamente en cada paso (1/12 → 1/8 → 1/5 → 1/4 → 1/3 → 1/2 → 1)
@@ -2096,6 +2124,8 @@ function rasgosSoloContinuidad(continuidad: number): RasgosDeFila {
  */
 export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSkeleton {
   const maxReps = params.maxReps ?? DEFAULT_MAX_REPS;
+  /** Ver `BuildMatrixParams.voz`. Sin declararla, la voz de siempre. */
+  const voz: VozDeMaterial = params.voz ?? ((suya) => suya);
   const conRasgos = params.filas !== undefined;
   const filas: RasgosDeFila[] = [
     ...(params.filas ?? (params.continuityTargets ?? DEFAULT_CONTINUITY_TARGETS).map(rasgosSoloContinuidad)),
@@ -2197,7 +2227,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     porColumna.forEach((a, col) => {
       for (const d of a.descartadas) {
         avisos.push(
-          `volumen ${params.volumes[col]}: forma ${d.reps}x${d.piece} (continuidad ${d.continuity.toFixed(3)}) ` +
+          `volumen ${params.volumes[col]}: forma ${d.reps}x${d.piece} (continuidad ${formatNumber(d.continuity, 3)}) ` +
             `descartada — otra forma le disputa la misma fila y está más cerca.`,
         );
       }
@@ -2446,7 +2476,9 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   if (compuestas > 0) {
     avisos.push(
       `${compuestas} casilla(s) se rellenan con una serie de DOS tamaños de repetición (${EJEMPLO_COMPUESTA}): ` +
-        `a esa dosis y en esa fila no cabe ninguna serie de repeticiones iguales, y así es como lo escribes tú. ` +
+        `a esa dosis y en esa fila no cabe ninguna serie de repeticiones iguales, y ` +
+        voz(`así es como lo escribes tú`, `así es como está escrito en esta celda`) +
+        `. ` +
         `La uniforme siempre gana: esto solo entra donde la rejilla se quedaba en blanco.`,
     );
   }
@@ -2469,7 +2501,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     row.cells.forEach((c, i) => {
       if (c !== null) return;
       if (row.compuestaDescartada?.[i]) return;
-      huecos.push(`≈${row.targetContinuity.toFixed(2)} a ${params.volumes[i]}`);
+      huecos.push(`≈${formatNumber(row.targetContinuity, 2)} a ${params.volumes[i]}`);
     });
   }
   if (huecos.length > 0) {
@@ -2484,7 +2516,9 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   if (rows.length < filas.length) {
     avisos.push(
       `${rows.length} filas de ${filas.length} pedidas: el resto no llega a tener ni una casilla. ` +
-        `Cuántas SOBREVIVEN lo dicta la geometría; cuántas se PIDEN sale de tus peldaños.`,
+        `Cuántas SOBREVIVEN lo dicta la geometría; cuántas se PIDEN sale de ` +
+        voz(`tus peldaños`, `los peldaños de esta celda`) +
+        `.`,
     );
   }
   // ── EL SUELO DE 10, Y CUÁNTAS FALTAN (2026-08-19) ─────────────────────────
@@ -2504,7 +2538,8 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
             `${params.maxPiece ?? "el volumen"} en múltiplos de ${params.quantum} no hay forma que dé ese reparto)`
           : ``) +
         `. No se rellenan: una fila que no se puede nadar no es una fila. Para tener más, esta celda necesita ` +
-        `más formas TUYAS — otro tamaño de repetición, otra escalera de descanso o una serie de dos tamaños.`,
+        voz(`más formas TUYAS`, `más formas escritas`) +
+        ` — otro tamaño de repetición, otra escalera de descanso o una serie de dos tamaños.`,
     );
   }
   if (rows.length > NIVELES) {
@@ -2651,7 +2686,12 @@ export function motivoDeHueco(params: {
  *
  * Sin punto final: son coletillas de una casilla, no párrafos.
  */
-export function textoDeHueco(motivo: MotivoDeHueco, unidad: "m" | "s"): string {
+export function textoDeHueco(
+  motivo: MotivoDeHueco,
+  unidad: "m" | "s",
+  /** Ver `VozDeMaterial`. Por defecto, la voz de siempre. */
+  voz: VozDeMaterial = (suya) => suya,
+): string {
   const trozo = notacionDeVolumen(motivo.pedida, unidad);
   switch (motivo.clase) {
     case "pieza-larga":
@@ -2668,8 +2708,11 @@ export function textoDeHueco(motivo: MotivoDeHueco, unidad: "m" | "s"): string {
         : `esta fila daba una serie que ya está en otra fila de esta columna`;
     case "compuesta-no-tuya":
       return motivo.descartada
-        ? `aquí solo cuadraba «${motivo.descartada}», y en esta celda tú no mezclas dos tamaños de trozo`
-        : `aquí solo cuadraba una serie de dos tamaños, y en esta celda tú no las escribes`;
+        ? `aquí solo cuadraba «${motivo.descartada}», y en esta celda ` +
+            voz(`tú no mezclas`, `no se mezclan`) +
+            ` dos tamaños de trozo`
+        : `aquí solo cuadraba una serie de dos tamaños, y en esta celda ` +
+            voz(`tú no las escribes`, `no las hay escritas`);
   }
 }
 
@@ -2908,7 +2951,7 @@ export function avisoDeEscalon(
   // entrenador. Los comentarios siguen en tercera («su catálogo») porque los lee
   // quien programa; lo que sale por pantalla le habla a él.
   return (
-    `escalón de N${levelN} = +${(ratio * 100).toFixed(1)}%, fuera de la horquilla con evidencia ` +
+    `escalón de N${levelN} = +${formatNumber(ratio * 100, 1)}%, fuera de la horquilla con evidencia ` +
     `(+${lo * 100}% a +${hi * 100}%, Frandsen 2025 por SESIÓN). Tu catálogo da +14,3% de mediana en este eje ` +
     `y tu calendario +20% en otro. Es tu decisión: aquí solo se dice.`
   );
@@ -3321,7 +3364,7 @@ export function volumeSteps(
       const escrito = (v: number) => notacionDeVolumen(v, opts.unidad ?? "m");
       ultima.avisos = [
         ...ultima.avisos,
-        `El eje de volumen se detiene en ${escrito(ultima.volume)}: el escalón de +${(step * 100).toFixed(1)}% ` +
+        `El eje de volumen se detiene en ${escrito(ultima.volume)}: el escalón de +${formatNumber(step * 100, 1)}% ` +
           `pediría ${escrito(Math.round(ideal))} y en múltiplos de ${escrito(quantum)} no hay ninguna dosis que ` +
           `se distinga de ésta. Otra columna sería ${escrito(ultima.volume)} otra vez.`,
       ];
@@ -3335,8 +3378,8 @@ export function volumeSteps(
     // «el parámetro se aplicó» de «el parámetro se cumplió».
     if (Math.abs(real - step) > STEP_TOLERANCE) {
       avisos.push(
-        `columna ${mejor}: se pidió +${(step * 100).toFixed(1)}% y el eje da +${(real * 100).toFixed(1)}% ` +
-          `(${((real - step) * 100).toFixed(1)} pp, más de los ${STEP_TOLERANCE * 100} de margen). ` +
+        `columna ${mejor}: se pidió +${formatNumber(step * 100, 1)}% y el eje da +${formatNumber(real * 100, 1)}% ` +
+          `(${formatNumber((real - step) * 100, 1)} pp, más de los ${STEP_TOLERANCE * 100} de margen). ` +
           `Manda la alineación de filas: el volumen que conserva más filas de la columna anterior no es el que pedía el escalón.`,
       );
     }
@@ -3467,7 +3510,7 @@ export function volumeSteps(
     const avisos = deHorquilla ? [deHorquilla] : [];
     if (anterior !== null && t.origen !== "ancla" && Math.abs(real - ratio) > STEP_TOLERANCE) {
       avisos.push(
-        `columna ${t.volume}: se pidió +${(ratio * 100).toFixed(1)}% y el eje da +${(real * 100).toFixed(1)}%. ` +
+        `columna ${t.volume}: se pidió +${formatNumber(ratio * 100, 1)}% y el eje da +${formatNumber(real * 100, 1)}%. ` +
           `Manda que el eje contenga tus dosis reales: las columnas se colocan donde tú entrenas.`,
       );
     }
@@ -3621,12 +3664,15 @@ export function dosisVecina(
     volumeTolerance?: number;
     /** La unidad de la celda, solo para redactar los motivos en su notación. */
     unidad?: "m" | "s";
+    /** Ver `VozDeMaterial`: el motivo dice de quién es la repetición que lo topa. */
+    voz?: VozDeMaterial;
   } = {},
 ): DosisVecina | DosisQueNoCabe {
   const minPiece = opts.minPiece ?? quantum;
   const maxReps = opts.maxReps ?? DEFAULT_MAX_REPS;
   const tolerance = opts.volumeTolerance ?? 0;
   const unidad = opts.unidad ?? "m";
+  const voz: VozDeMaterial = opts.voz ?? ((suya) => suya);
   const formasDe = (v: number) => validShapes(v, quantum, minPiece, maxReps, opts.maxPiece, tolerance);
 
   const ratio = stepRatioForLevel(eje.levelN, eje.table);
@@ -3694,7 +3740,9 @@ export function dosisVecina(
         codigo: "suelo_de_repeticion",
         motivo:
           `la dosis de abajo caería en ${notacionDeVolumen(Math.max(0, Math.round(ideal)), unidad)} y la ` +
-          `repetición más corta que escribes en esta celda es ${notacionDeDosis(minPiece, unidad)}: por debajo ` +
+          `repetición más corta ` +
+          voz(`que escribes en esta celda`, `que hay en esta celda`) +
+          ` es ${notacionDeDosis(minPiece, unidad)}: por debajo ` +
           `de una repetición no hay serie que escribir`,
       };
     }
@@ -3739,8 +3787,8 @@ export function dosisVecina(
   const pedido = eje.sentido === "arriba" ? ratio : -(1 - 1 / (1 + ratio));
   if (Math.abs(real - pedido) > STEP_TOLERANCE) {
     avisos.push(
-      `${notacionDeVolumen(elegida.volume, unidad)}: se pidió ${(pedido * 100).toFixed(1)}% y sale ` +
-        `${(real * 100).toFixed(1)}%. Manda la alineación de filas: la dosis que conserva más filas de la ` +
+      `${notacionDeVolumen(elegida.volume, unidad)}: se pidió ${formatNumber(pedido * 100, 1)}% y sale ` +
+        `${formatNumber(real * 100, 1)}%. Manda la alineación de filas: la dosis que conserva más filas de la ` +
         `columna de al lado no es la que pedía el escalón.`,
     );
   }

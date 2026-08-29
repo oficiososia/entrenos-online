@@ -39,6 +39,7 @@ import {
   type RasgosDeFila,
   type SentidoDeDosis,
 } from "@/lib/workouts/cell-matrix";
+import { vozDeCelda } from "@/lib/library/procedencia-de-celda";
 import type { CoordenadaCasilla, MatrizCeldaOk } from "@/lib/library/matriz-celda";
 
 /* ========================================================================== */
@@ -128,6 +129,11 @@ export function dosisDeColumnaNueva(
       minPiece: p.minPiece.valor,
       maxPiece: p.maxPiece.valor,
       maxReps: DEFAULT_MAX_REPS,
+      // DE QUIÉN ES LA REPETICIÓN QUE TOPA. El motivo de «por debajo no cabe
+      // otra columna» cita la repetición más corta de la celda, y decía «la que
+      // ESCRIBES» aunque la hubiera propuesto la IA. La rejilla ya trae el censo
+      // hecho (`MatrizCeldaOk.procedencia`): aquí solo se pasa.
+      voz: vozDeCelda(matriz.procedencia),
       // LA MISMA banda con la que se pinta la rejilla. Una columna elegida con
       // divisibilidad exacta y pintada con ±3% es el eje optimizándose contra
       // una rejilla que no es la que se ve — ya pasó, y está documentado.

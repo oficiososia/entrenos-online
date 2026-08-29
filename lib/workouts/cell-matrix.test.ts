@@ -482,7 +482,7 @@ describe("el escalón del eje de volumen es un parámetro POR NIVEL", () => {
 
     it("SALTA con su ×1,20 de calendario, que es +20% y se sale por arriba", () => {
       const aviso = avisoDeEscalon(5, STEP_RATIO_BY_LEVEL_CALENDARIO_COACH);
-      expect(aviso).toContain("+20.0%");
+      expect(aviso).toContain("+20,0%");
       expect(aviso).toContain("fuera de la horquilla");
     });
 
@@ -526,7 +526,7 @@ describe("el escalón del eje de volumen es un parámetro POR NIVEL", () => {
       expect(col.volume).toBe(1600);
       expect(col.real).toBeCloseTo(1600 / 1400 - 1, 9);
       expect(desvio(col)).toBeGreaterThan(STEP_TOLERANCE);
-      expect(col.avisos.some((a) => a.includes("se pidió +10.0% y el eje da +14.3%"))).toBe(true);
+      expect(col.avisos.some((a) => a.includes("se pidió +10,0% y el eje da +14,3%"))).toBe(true);
     });
 
     it("NO avisa cuando el eje sí da lo pedido: a 1000 m el +10% sale clavado", () => {

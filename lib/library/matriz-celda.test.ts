@@ -10,6 +10,7 @@ import {
   granoDePieza,
   bloquesDeEntreno,
   medirPeldanos,
+  procedenciaDeCelda,
   recuperacionEntreBloques,
   ubicarPeldanos,
   ubicarSemilla,
@@ -71,7 +72,7 @@ const DOS_TAMANOS = '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"';
 const PIRAMIDE = '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"';
 
 function peldano(id: number, texto: string): PeldanoDeCelda {
-  return { id, texto, structure: null };
+  return { id, texto, source: "coach_imported", structure: null };
 }
 
 const CELDA_Z4: PeldanoDeCelda[] = [
@@ -93,6 +94,7 @@ describe("estructuraDePeldano", () => {
     const conTextoRoto: PeldanoDeCelda = {
       id: 1,
       texto: '3x(100Z6 C/2\'15 + 4x25 C/45") R=200Z1',
+      source: "coach_imported",
       structure: buena,
     };
     expect(estructuraDePeldano(conTextoRoto, "natacion")).toBe(buena);
@@ -105,7 +107,7 @@ describe("estructuraDePeldano", () => {
   });
 
   it("devuelve null cuando no hay ni estructura ni texto", () => {
-    expect(estructuraDePeldano({ id: 1, texto: "  ", structure: null }, "natacion")).toBeNull();
+    expect(estructuraDePeldano({ id: 1, texto: "  ", source: "coach_imported", structure: null }, "natacion")).toBeNull();
   });
 });
 
@@ -520,7 +522,7 @@ describe("construirMatrizCelda — lo que NO se puede medir se declara", () => {
   });
 
   it("peldaño sin estructura ni texto parseable: no medible", () => {
-    const p = [{ id: 9, texto: "esto no es notación de nada", structure: null }];
+    const p = [{ id: 9, texto: "esto no es notación de nada", source: "coach_imported", structure: null }];
     const m = construirMatrizCelda({ disciplina: "natacion", zona: "Z4", nivel: 5, semilla: p[0]!, peldanos: p });
     expect(m.medible).toBe(false);
   });
@@ -930,16 +932,16 @@ describe("casillasFueraDelVocabulario — se marca, NO se rechaza", () => {
  * sus peldaños viven en la columna 3, no en la base.
  */
 const CELDA_BICI_PUERTO: PeldanoDeCelda[] = [
-  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", structure: null, indice: 1 },
-  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", structure: null, indice: 2 },
-  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", structure: null, indice: 3 },
-  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", structure: null, indice: 4 },
-  { id: 1300, texto: "50’ PZ4, subiendo puerto", structure: null, indice: 5 },
-  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", structure: null, indice: 6 },
-  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", structure: null, indice: 7 },
-  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", structure: null, indice: 8 },
-  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", structure: null, indice: 9 },
-  { id: 1350, texto: "60’ PZ4, subiendo puerto", structure: null, indice: 10 },
+  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 1 },
+  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 2 },
+  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 3 },
+  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 4 },
+  { id: 1300, texto: "50’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 5 },
+  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 6 },
+  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 7 },
+  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 8 },
+  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 9 },
+  { id: 1350, texto: "60’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", () => {
@@ -1048,7 +1050,7 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
       zona: "Z4",
       nivel: 10,
       semilla: CELDA_BICI_PUERTO[0]!,
-      peldanos: [...CELDA_BICI_PUERTO, { id: 9999, texto: "1x120’ PZ4", structure: null, indice: 11 }],
+      peldanos: [...CELDA_BICI_PUERTO, { id: 9999, texto: "1x120’ PZ4", source: "coach_imported", structure: null, indice: 11 }],
     });
     if (!conIntruso.medible) throw new Error("debería ser medible");
     const intruso = conIntruso.peldanosUbicados.find((u) => u.id === 9999)!;
@@ -1119,16 +1121,16 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
  *     es entera de series mixtas.
  */
 const CELDA_NADO_Z6: PeldanoDeCelda[] = [
-  { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", structure: null, indice: 1 },
-  { id: 56, texto: "3x100Z6 C/2’15  + 12x25Z6 C/45\"", structure: null, indice: 2 },
-  { id: 61, texto: "3x100Z6 C/2’15 r=100Z1 + 6x50Z6 C/1’30", structure: null, indice: 3 },
-  { id: 66, texto: "2x100Z6 C/2’15 + 4x50Z6 C/1’30 + 8x25 Z6 C/45\")200Z1", structure: null, indice: 4 },
-  { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", structure: null, indice: 5 },
-  { id: 76, texto: "3x(100Z6 C/2’15 + 4x25Z6 C/45\")R=100Z1", structure: null, indice: 6 },
-  { id: 81, texto: "3x(100Z6 C/2’15 + 2x50 Z6 C/1’30)R=200Z1", structure: null, indice: 7 },
-  { id: 86, texto: "3x(100Z6 C/2’15 + 4x25 C/45\") R=200Z1", structure: null, indice: 8 },
-  { id: 91, texto: "2x(2x100Z6 C/2’15 r=100Z1 + 2x50Z6 C/1’30)R=100Z1", structure: null, indice: 9 },
-  { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", structure: null, indice: 10 },
+  { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 56, texto: "3x100Z6 C/2’15  + 12x25Z6 C/45\"", source: "coach_imported", structure: null, indice: 2 },
+  { id: 61, texto: "3x100Z6 C/2’15 r=100Z1 + 6x50Z6 C/1’30", source: "coach_imported", structure: null, indice: 3 },
+  { id: 66, texto: "2x100Z6 C/2’15 + 4x50Z6 C/1’30 + 8x25 Z6 C/45\")200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 76, texto: "3x(100Z6 C/2’15 + 4x25Z6 C/45\")R=100Z1", source: "coach_imported", structure: null, indice: 6 },
+  { id: 81, texto: "3x(100Z6 C/2’15 + 2x50 Z6 C/1’30)R=200Z1", source: "coach_imported", structure: null, indice: 7 },
+  { id: 86, texto: "3x(100Z6 C/2’15 + 4x25 C/45\") R=200Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 91, texto: "2x(2x100Z6 C/2’15 r=100Z1 + 2x50Z6 C/1’30)R=100Z1", source: "coach_imported", structure: null, indice: 9 },
+  { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 describe("natación·Z6·N2 (block 106) — la peor celda del catálogo, ahora entera", () => {
@@ -1250,7 +1252,7 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
       avisos: [],
     };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, rasgos: rasgosDeFila(0.1389) },
+      { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, suyo: true, rasgos: rasgosDeFila(0.1389) },
     ]);
     expect(u!.casilla).toBeNull();
     expect(u!.codigo).toBe("otra_forma");
@@ -1269,7 +1271,7 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     };
     expect(
       ubicarPeldanos(conSuForma, [
-        { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, rasgos: rasgosDeFila(0.1389) },
+        { id: 71, texto: "2x(2x(1x100Z6 C/2’ + 1x50Z6 C/1’15))100Z1", volumen: 600, continuidad: 0.1389, suyo: true, rasgos: rasgosDeFila(0.1389) },
       ])[0]!.casilla,
     ).toEqual({ fila: 1, col: 3 });
   });
@@ -1281,7 +1283,7 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     // no se puede probar es una rama que nadie sabe si funciona.
     const esqueleto = { volumes: [1400, 1600], rows: [{ targetContinuity: 0.25, rasgos: rasgosDeFila(0.25), cells: [null, null] }], avisos: [] };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 1, texto: "4x350Z4", volumen: 1400, continuidad: 0.25, rasgos: rasgosDeFila(0.25) },
+      { id: 1, texto: "4x350Z4", volumen: 1400, continuidad: 0.25, suyo: true, rasgos: rasgosDeFila(0.25) },
     ]);
     expect(u!.codigo).toBe("fila_vacia");
     expect(u!.motivo).toContain("está vacía");
@@ -1299,8 +1301,8 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     const [dentro, fuera] = ubicarPeldanos(
       esqueleto,
       [
-        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, rasgos: rasgosDeFila(1) },
-        { id: 1300, texto: "50’ PZ4", volumen: 3000, continuidad: 1, rasgos: rasgosDeFila(1) },
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, suyo: true, rasgos: rasgosDeFila(1) },
+        { id: 1300, texto: "50’ PZ4", volumen: 3000, continuidad: 1, suyo: true, rasgos: rasgosDeFila(1) },
       ],
       "s",
     );
@@ -1318,8 +1320,8 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
     const ubicados = ubicarPeldanos(
       esqueleto,
       [
-        { id: 1262, texto: "6x8’ PZ4", volumen: 2880, continuidad: 1, rasgos: rasgosDeFila(1) },
-        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, rasgos: rasgosDeFila(1) },
+        { id: 1262, texto: "6x8’ PZ4", volumen: 2880, continuidad: 1, suyo: true, rasgos: rasgosDeFila(1) },
+        { id: 1350, texto: "60’ PZ4", volumen: 3600, continuidad: 1, suyo: true, rasgos: rasgosDeFila(1) },
       ],
       "s",
     );
@@ -1335,14 +1337,14 @@ describe("ubicarPeldanos — la geometría, sin catálogo", () => {
       avisos: [],
     };
     const [u] = ubicarPeldanos(esqueleto, [
-      { id: 3567, texto: "su pirámide", volumen: 1800, continuidad: 0.25, rasgos: rasgosDeFila(0.25) },
+      { id: 3567, texto: "su pirámide", volumen: 1800, continuidad: 0.25, suyo: true, rasgos: rasgosDeFila(0.25) },
     ]);
     expect(u!.casilla).toEqual({ fila: 1, col: 2 });
   });
 
   it("una rejilla sin filas no localiza nada, y lo dice sin reventar", () => {
     const [u] = ubicarPeldanos({ volumes: [1400], rows: [], avisos: [] }, [
-      { id: 1, texto: "7x200Z4", volumen: 1400, continuidad: 1 / 7, rasgos: rasgosDeFila(1 / 7) },
+      { id: 1, texto: "7x200Z4", volumen: 1400, continuidad: 1 / 7, suyo: true, rasgos: rasgosDeFila(1 / 7) },
     ]);
     expect(u!.casilla).toBeNull();
     expect(u!.codigo).toBe("sin_fila");
@@ -1389,16 +1391,16 @@ describe("ubicarSemilla", () => {
  * continuidad que la estructura guardada en los diez. Así el fixture se lee.
  */
 const CELDA_Z7_N2: PeldanoDeCelda[] = [
-  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", structure: null, indice: 1 },
-  { id: 60, texto: "6x50 c/2’", structure: null, indice: 2 },
-  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
-  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", structure: null, indice: 4 },
-  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
-  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
-  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
-  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 8 },
-  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", structure: null, indice: 9 },
-  { id: 100, texto: "4x75 Z7 c/5’", structure: null, indice: 10 },
+  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 60, texto: "6x50 c/2’", source: "coach_imported", structure: null, indice: 2 },
+  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 7 },
+  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 9 },
+  { id: 100, texto: "4x75 Z7 c/5’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía «no cabe»", () => {
@@ -1553,11 +1555,11 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
  * del cuarto eje: medido el 2026-08-27, retira siete.
  */
 const CELDA_Z6_N2: PeldanoDeCelda[] = [
-  { id: 3669, texto: `6x25Z6 C/45"`, structure: null, indice: 1 },
-  { id: 3670, texto: `3x50Z6 C/1’30`, structure: null, indice: 2 },
-  { id: 3671, texto: `2x75Z6 C/2’`, structure: null, indice: 3 },
-  { id: 3672, texto: `1x100Z6 C/2’15 + 2x25Z6 C/45"`, structure: null, indice: 4 },
-  { id: 3673, texto: `1x100Z6 C/2’15 + 1x50Z6 C/1’30`, structure: null, indice: 5 },
+  { id: 3669, texto: `6x25Z6 C/45"`, source: "coach_imported", structure: null, indice: 1 },
+  { id: 3670, texto: `3x50Z6 C/1’30`, source: "coach_imported", structure: null, indice: 2 },
+  { id: 3671, texto: `2x75Z6 C/2’`, source: "coach_imported", structure: null, indice: 3 },
+  { id: 3672, texto: `1x100Z6 C/2’15 + 2x25Z6 C/45"`, source: "coach_imported", structure: null, indice: 4 },
+  { id: 3673, texto: `1x100Z6 C/2’15 + 1x50Z6 C/1’30`, source: "coach_imported", structure: null, indice: 5 },
 ];
 
 describe("colapsarCasillasRepetidas — su celda de natación·Z6·mantenimiento·N2", () => {
@@ -1661,7 +1663,7 @@ describe("celdas que no se dejan medir", () => {
 
   describe("cuando la estructura guardada está caducada", () => {
     it("con la zona delante, la lectura cae a SU texto", () => {
-      const suyo: PeldanoDeCelda = { id: 759, texto: RAMPA_TEXTO, structure: RAMPA_CADUCADA };
+      const suyo: PeldanoDeCelda = { id: 759, texto: RAMPA_TEXTO, source: "coach_imported", structure: RAMPA_CADUCADA };
 
       // Sin zona no hay rescate: manda la guardada, y de la guardada no sale
       // ni un segundo. (Se mira `zoneSeconds` y no `measurable` porque ésa es
@@ -1687,14 +1689,14 @@ describe("celdas que no se dejan medir", () => {
       // La regla que protege los 16 peldaños `structure_status='manual'` que él
       // sembró a mano: la única puerta del rescate es «de nada a algo».
       const buena = parseWorkoutDescription('6x100Z4 r=15"', "natacion").structure!;
-      const suyo: PeldanoDeCelda = { id: 1, texto: '9x100Z4 r=15"', structure: buena };
+      const suyo: PeldanoDeCelda = { id: 1, texto: '9x100Z4 r=15"', source: "coach_imported", structure: buena };
       expect(estructuraDePeldano(suyo, "natacion", "Z4")).toBe(buena);
     });
 
     it("la celda de bici que estaba muda ya levanta rejilla", () => {
       const celda: PeldanoDeCelda[] = [
-        { id: 731, texto: "4x(2’ +1’ cuesta 5-7% PZ6 r’=3’/2’)r’=5’ PZ1", structure: null },
-        { id: 759, texto: RAMPA_TEXTO, structure: RAMPA_CADUCADA },
+        { id: 731, texto: "4x(2’ +1’ cuesta 5-7% PZ6 r’=3’/2’)r’=5’ PZ1", source: "coach_imported", structure: null },
+        { id: 759, texto: RAMPA_TEXTO, source: "coach_imported", structure: RAMPA_CADUCADA },
       ];
       const m = construirMatrizCelda({
         disciplina: "ciclismo",
@@ -1716,6 +1718,7 @@ describe("celdas que no se dejan medir", () => {
     const serieEnZ6 = (id: number, texto: string, reps: number, piece: number): PeldanoDeCelda => ({
       id,
       texto,
+      source: "coach_imported",
       structure: {
         version: 1 as const,
         steps: [
@@ -1759,7 +1762,7 @@ describe("celdas que no se dejan medir", () => {
     it("cuando SÍ hay por dónde salir, la frase lo dice", () => {
       const conUnoLegible: PeldanoDeCelda[] = [
         ...CELDA_95R,
-        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', structure: null },
+        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', source: "coach_imported", structure: null },
       ];
       const m = construirMatrizCelda({
         disciplina: "natacion",
@@ -1777,7 +1780,7 @@ describe("celdas que no se dejan medir", () => {
       // así que la línea «N de tus M entrenos… no caben» contaba M sobre los
       // MEDIDOS y los demás no aparecían por ninguna parte de la pantalla.
       const celda: PeldanoDeCelda[] = [
-        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', structure: null },
+        { id: 475, texto: '4x50/15" + 6x300 95%RZ6 r=100Z1', source: "coach_imported", structure: null },
         ...CELDA_95R,
       ];
       const m = construirMatrizCelda({
@@ -1827,12 +1830,12 @@ describe("celdas que no se dejan medir", () => {
  * sin más. Los peldaños son los diez reales de esa celda.
  */
 const CELDA_105_Z6: PeldanoDeCelda[] = [
-  { id: 1051, texto: "15x50Z6 C/1'30", structure: null, indice: 1 },
-  { id: 1052, texto: "12x50Z6 C/1'30 R=100Z1", structure: null, indice: 2 },
-  { id: 1053, texto: "8x75Z6 C/2'", structure: null, indice: 3 },
-  { id: 1054, texto: "12x50Z6 C/1'30", structure: null, indice: 4 },
-  { id: 1055, texto: "8x75Z6 C/2' R=100Z1", structure: null, indice: 5 },
-  { id: 1056, texto: "6x100Z6 C/2'15", structure: null, indice: 6 },
+  { id: 1051, texto: "15x50Z6 C/1'30", source: "coach_imported", structure: null, indice: 1 },
+  { id: 1052, texto: "12x50Z6 C/1'30 R=100Z1", source: "coach_imported", structure: null, indice: 2 },
+  { id: 1053, texto: "8x75Z6 C/2'", source: "coach_imported", structure: null, indice: 3 },
+  { id: 1054, texto: "12x50Z6 C/1'30", source: "coach_imported", structure: null, indice: 4 },
+  { id: 1055, texto: "8x75Z6 C/2' R=100Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 1056, texto: "6x100Z6 C/2'15", source: "coach_imported", structure: null, indice: 6 },
 ];
 
 describe("los huecos de la rejilla saben decir por qué lo son", () => {
@@ -2010,7 +2013,7 @@ const ESCALERA_DESCANSO: PeldanoDeCelda[] = [
   `10x2’Z4 r=50"Z1`,
   `10x2’Z4 r=40"Z1`,
   `10x2’Z4 r=30"Z1`,
-].map((texto, i) => ({ id: 100 + i, texto, structure: null, indice: i + 1 }));
+].map((texto, i) => ({ id: 100 + i, texto, source: "coach_imported", structure: null, indice: i + 1 }));
 
 describe("carrera·Z4·activar·N1 — diez descansos, diez filas", () => {
   const matriz = construirMatrizCelda({
@@ -2107,6 +2110,7 @@ describe("ubicarPeldanos — el reparto se compara CASILLA a casilla", () => {
         texto: "1x300 + 6x150",
         volumen: 1200,
         continuidad: 0.109,
+        suyo: true,
         rasgos: rasgosDeFila(0.109, { reparto: "compuesta" }),
       },
     ]);
@@ -2117,7 +2121,7 @@ describe("ubicarPeldanos — el reparto se compara CASILLA a casilla", () => {
 
   it("y la condición puede ser falsa: uno uniforme en esa misma casilla SÍ entra", () => {
     const [u] = ubicarPeldanos(conUniforme, [
-      { id: 2, texto: "10x2'", volumen: 1200, continuidad: 0.109, rasgos: rasgosDeFila(0.109) },
+      { id: 2, texto: "10x2'", volumen: 1200, continuidad: 0.109, suyo: true, rasgos: rasgosDeFila(0.109) },
     ]);
     expect(u!.casilla).toEqual({ fila: 1, col: 1 });
   });
@@ -2129,6 +2133,7 @@ describe("ubicarPeldanos — el reparto se compara CASILLA a casilla", () => {
         texto: `10x2' r=2'`,
         volumen: 1200,
         continuidad: 0.1,
+        suyo: true,
         rasgos: rasgosDeFila(0.1, { descansoRelativo: 1 }),
       },
     ]);
@@ -2152,7 +2157,7 @@ const CELDA_Z8_N5: PeldanoDeCelda[] = [
   `6x25 c/1’`,
   `3x50 c/2 Z8`,
   `3x75 c/3 Z8`,
-].map((texto, i) => ({ id: 900 + i, texto, structure: null, indice: i + 1 }));
+].map((texto, i) => ({ id: 900 + i, texto, source: "coach_imported", structure: null, indice: i + 1 }));
 
 /** Ritmo medio de Z8 para N5, derivado en vivo contra la base: 64,87 s/100 m. */
 const RITMO_Z8_N5 = 64.87268518518519;
@@ -2231,7 +2236,7 @@ describe("natacion·Z8·N5 — el ritmo del nivel destapa el descanso de la sali
     const p = m.parametros.filas.procedencia;
     expect(p).toContain("DEDUCIDO");
     // El número que se ha usado, dicho: sin él no se puede auditar.
-    expect(p).toContain("64.9 s/100 m");
+    expect(p).toContain("64,9 s/100 m");
     // Y de quién es ese ritmo. Venderlo como del atleta es el defecto de la casa.
     expect(p).toContain("ritmo DEL NIVEL");
   });
@@ -2242,7 +2247,7 @@ describe("el ritmo de nado NO se cruza a bici ni a carrera", () => {
   const CARRERA_EN_METROS: PeldanoDeCelda[] = [
     `10x400Z4 r=1’30"`,
     `8x500Z4 r=1’30"`,
-  ].map((texto, i) => ({ id: 950 + i, texto, structure: null, indice: i + 1 }));
+  ].map((texto, i) => ({ id: 950 + i, texto, source: "coach_imported", structure: null, indice: i + 1 }));
 
   /** El umbral de carrera·Z4·N1, leído en vivo. Va por KILÓMETRO, no por 100 m. */
   const UMBRAL_CARRERA = 362.9179331306991;
@@ -2281,7 +2286,7 @@ describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
     // `c/1'30"` para 100 m a 95 s/100 m deja −5 s: imposible. Ahí no se puede
     // medir y hay que decirlo — un `r=` sería peor que el hueco.
     const imposible: PeldanoDeCelda[] = [
-      { id: 970, texto: `10x100Z3 c/1’30"`, structure: null, indice: 1 },
+      { id: 970, texto: `10x100Z3 c/1’30"`, source: "coach_imported", structure: null, indice: 1 },
     ];
     const medidos = medirPeldanos(imposible, "natacion", "Z3", 95);
     expect(medidos).toHaveLength(1);
@@ -2293,7 +2298,7 @@ describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
     // `r=100Z1` está en la unidad del trabajo: la cuenta ya cerraba sin ritmo,
     // así que el ritmo no ha deducido nada y el número sigue siendo suyo.
     const suyo: PeldanoDeCelda[] = [
-      { id: 980, texto: `6x100Z4 r=100Z1`, structure: null, indice: 1 },
+      { id: 980, texto: `6x100Z4 r=100Z1`, source: "coach_imported", structure: null, indice: 1 },
     ];
     const medidos = medirPeldanos(suyo, "natacion", "Z4", 95);
     expect(medidos[0]!.rasgos.descansoCompleto).toBe(true);
@@ -2318,16 +2323,16 @@ describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
  *   · ENTRE bloques pone una recuperación nadada, y ésa va en METROS — `R=200Z1`.
  */
 const CELDA_CASO_Z6_N10: PeldanoDeCelda[] = [
-  { id: 567, texto: `6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’`, structure: null, indice: 1 },
-  { id: 576, texto: `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, structure: null, indice: 2 },
-  { id: 585, texto: `3x(6x50Z6 C/1’) R=200Z1`, structure: null, indice: 3 },
-  { id: 594, texto: `3x100z6 C/1’45 R=200Z1 + 6x50Z6 C/1’ R=150Z1 + 12X25Z6 C/30"`, structure: null, indice: 4 },
-  { id: 602, texto: `6x50Z6 C/1’R=200Z1 + 3x100Z6 C/1’45 R=200Z1 + 6x50Z6 C/1’`, structure: null, indice: 5 },
-  { id: 610, texto: `3x(100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1`, structure: null, indice: 6 },
-  { id: 618, texto: `3x(100Z6 C/1’45 + 2x50Z6 C/1’ + 4x25Z6 C/30")R=200Z1`, structure: null, indice: 7 },
-  { id: 626, texto: `3x(100Z6 C/1’45 + 4x50Z6 C/1’)R=200Z1`, structure: null, indice: 8 },
-  { id: 634, texto: `3x(2x100Z6 C/1’45 + 2x50Z6 C/1’)R=300Z1`, structure: null, indice: 9 },
-  { id: 642, texto: `3x(3x100Z6 C/1’45)R=300Z1`, structure: null, indice: 10 },
+  { id: 567, texto: `6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’`, source: "coach_imported", structure: null, indice: 1 },
+  { id: 576, texto: `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, source: "coach_imported", structure: null, indice: 2 },
+  { id: 585, texto: `3x(6x50Z6 C/1’) R=200Z1`, source: "coach_imported", structure: null, indice: 3 },
+  { id: 594, texto: `3x100z6 C/1’45 R=200Z1 + 6x50Z6 C/1’ R=150Z1 + 12X25Z6 C/30"`, source: "coach_imported", structure: null, indice: 4 },
+  { id: 602, texto: `6x50Z6 C/1’R=200Z1 + 3x100Z6 C/1’45 R=200Z1 + 6x50Z6 C/1’`, source: "coach_imported", structure: null, indice: 5 },
+  { id: 610, texto: `3x(100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1`, source: "coach_imported", structure: null, indice: 6 },
+  { id: 618, texto: `3x(100Z6 C/1’45 + 2x50Z6 C/1’ + 4x25Z6 C/30")R=200Z1`, source: "coach_imported", structure: null, indice: 7 },
+  { id: 626, texto: `3x(100Z6 C/1’45 + 4x50Z6 C/1’)R=200Z1`, source: "coach_imported", structure: null, indice: 8 },
+  { id: 634, texto: `3x(2x100Z6 C/1’45 + 2x50Z6 C/1’)R=300Z1`, source: "coach_imported", structure: null, indice: 9 },
+  { id: 642, texto: `3x(3x100Z6 C/1’45)R=300Z1`, source: "coach_imported", structure: null, indice: 10 },
 ];
 
 /** Ritmo medio de Z6 para N10, derivado en vivo contra la base (umbral 65 s/100 m, banda 1,12–1,20). */
@@ -2335,7 +2340,7 @@ const RITMO_Z6_N10 = 56.101190476190474;
 
 /** La estructura de un peldaño suyo, ya parseada, para poder medirla a mano. */
 function pasosDe(texto: string, zona = "Z6") {
-  const st = estructuraDePeldano({ id: 1, texto, structure: null }, "natacion", zona);
+  const st = estructuraDePeldano({ id: 1, texto, source: "coach_imported", structure: null }, "natacion", zona);
   if (!st) throw new Error(`no se deja parsear: ${texto}`);
   return st.steps;
 }
@@ -2438,7 +2443,7 @@ describe("bloquesDeEntreno — el cuarto eje, con el MISMO criterio que la resta
     // serie (12 x 120). El descanso relativo se queda en 2,00 —la resta que NO
     // se toca— y lo restado se recoge en los dos campos nuevos.
     const medido = medirPeldanos(
-      [{ id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 1 }],
+      [{ id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 1 }],
       "carrera",
       "Z7",
       null,
@@ -2451,7 +2456,7 @@ describe("bloquesDeEntreno — el cuarto eje, con el MISMO criterio que la resta
     // recuento y no el tamaño — él escribe `r=3’Z1` en los dos.
     expect(medido.rasgos.entreBloquesRelativo).toBeCloseTo(3, 6);
     const hermano = medirPeldanos(
-      [{ id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 2 }],
+      [{ id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 2 }],
       "carrera",
       "Z7",
       null,
@@ -2470,16 +2475,16 @@ describe("la celda del caso: sus tres peldaños en TRES filas (2026-08-27)", () 
    * descanso» cuando son 1.980, 1.800 y 1.440 segundos.
    */
   const CELDA_CASO_Z7_N10: PeldanoDeCelda[] = [
-    { id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 1 },
-    { id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 2 },
-    { id: 2290, texto: `12x1’Z7 r=2’`, structure: null, indice: 3 },
-    { id: 2300, texto: `3x(2’Z7 r=4’+ 2x1’Z7 r=2’)r=3’Z1`, structure: null, indice: 4 },
-    { id: 2312, texto: `4x(2’Z7 r=4’+ 1’Z7 r=2’)r=3’Z1`, structure: null, indice: 5 },
-    { id: 2324, texto: `3x2’Z7 r=4’ + 6x1’ Z7 r=2’`, structure: null, indice: 6 },
-    { id: 2336, texto: `3x2’Z7 r=4’ + 3x1’30" Z7 r=3’`, structure: null, indice: 7 },
-    { id: 2348, texto: `4x2’Z7 r=4’ + 4x1’ Z7 r=2’`, structure: null, indice: 8 },
-    { id: 2369, texto: `2x(3x2’Z7 r=4’)r=3’Z1`, structure: null, indice: 9 },
-    { id: 2368, texto: `6x2’Z7 r=4’`, structure: null, indice: 10 },
+    { id: 2270, texto: `3x(4x1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 1 },
+    { id: 2280, texto: `2x(6x1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 2 },
+    { id: 2290, texto: `12x1’Z7 r=2’`, source: "coach_imported", structure: null, indice: 3 },
+    { id: 2300, texto: `3x(2’Z7 r=4’+ 2x1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 4 },
+    { id: 2312, texto: `4x(2’Z7 r=4’+ 1’Z7 r=2’)r=3’Z1`, source: "coach_imported", structure: null, indice: 5 },
+    { id: 2324, texto: `3x2’Z7 r=4’ + 6x1’ Z7 r=2’`, source: "coach_imported", structure: null, indice: 6 },
+    { id: 2336, texto: `3x2’Z7 r=4’ + 3x1’30" Z7 r=3’`, source: "coach_imported", structure: null, indice: 7 },
+    { id: 2348, texto: `4x2’Z7 r=4’ + 4x1’ Z7 r=2’`, source: "coach_imported", structure: null, indice: 8 },
+    { id: 2369, texto: `2x(3x2’Z7 r=4’)r=3’Z1`, source: "coach_imported", structure: null, indice: 9 },
+    { id: 2368, texto: `6x2’Z7 r=4’`, source: "coach_imported", structure: null, indice: 10 },
   ];
 
   const matriz = construirMatrizCelda({
@@ -2658,8 +2663,8 @@ describe("el descanso de la fila, con su celda del caso", () => {
     // El candado de disciplina. Su `10x2’Z4 r=2’` mide 1,000 de descanso
     // relativo y la casilla lo escribe `r=2'` — sin ritmo, sin salida y sin `≈`.
     const escalera: PeldanoDeCelda[] = [
-      { id: 1, texto: `10x2’Z4 r=2’`, structure: null, indice: 1 },
-      { id: 2, texto: `10x2’Z4 r=30"`, structure: null, indice: 2 },
+      { id: 1, texto: `10x2’Z4 r=2’`, source: "coach_imported", structure: null, indice: 1 },
+      { id: 2, texto: `10x2’Z4 r=30"`, source: "coach_imported", structure: null, indice: 2 },
     ];
     const medidosCarrera = medirPeldanos(escalera, "carrera", "Z4", null);
     expect(medidosCarrera[0]!.rasgos.descansoRelativo).toBeCloseTo(1, 6);
@@ -2686,16 +2691,16 @@ describe("el descanso de la fila, con su celda del caso", () => {
 
 /** Sus diez de carrera·Z7·progresión·N10. Ni uno mezcla dos tamaños de trozo. */
 const CELDA_Z7_CARRERA: PeldanoDeCelda[] = [
-  { id: 1, texto: "5x300 Z7 r=2’", structure: null, indice: 1 },
-  { id: 2, texto: "6x300 Z7 r=2’", structure: null, indice: 2 },
-  { id: 3, texto: "5x400 Z7 r=2’30", structure: null, indice: 3 },
-  { id: 4, texto: "6x400 Z7 r=2’30", structure: null, indice: 4 },
-  { id: 5, texto: "5x500 Z7 r=3’", structure: null, indice: 5 },
-  { id: 6, texto: "6x500 Z7 r=3’", structure: null, indice: 6 },
-  { id: 7, texto: "5x600 Z7 r=3’30", structure: null, indice: 7 },
-  { id: 8, texto: "6x600 Z7 r=3’30", structure: null, indice: 8 },
-  { id: 9, texto: "5x700 Z7 r=4’", structure: null, indice: 9 },
-  { id: 10, texto: "6x700 Z7 r=4’", structure: null, indice: 10 },
+  { id: 1, texto: "5x300 Z7 r=2’", source: "coach_imported", structure: null, indice: 1 },
+  { id: 2, texto: "6x300 Z7 r=2’", source: "coach_imported", structure: null, indice: 2 },
+  { id: 3, texto: "5x400 Z7 r=2’30", source: "coach_imported", structure: null, indice: 3 },
+  { id: 4, texto: "6x400 Z7 r=2’30", source: "coach_imported", structure: null, indice: 4 },
+  { id: 5, texto: "5x500 Z7 r=3’", source: "coach_imported", structure: null, indice: 5 },
+  { id: 6, texto: "6x500 Z7 r=3’", source: "coach_imported", structure: null, indice: 6 },
+  { id: 7, texto: "5x600 Z7 r=3’30", source: "coach_imported", structure: null, indice: 7 },
+  { id: 8, texto: "6x600 Z7 r=3’30", source: "coach_imported", structure: null, indice: 8 },
+  { id: 9, texto: "5x700 Z7 r=4’", source: "coach_imported", structure: null, indice: 9 },
+  { id: 10, texto: "6x700 Z7 r=4’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function matrizZ7Carrera() {
@@ -2816,8 +2821,8 @@ describe("la serie de dos tamaños solo se propone donde él la escribe", () => 
 describe("el descanso en la OTRA unidad se lee, se mide y vuelve (2026-08-29)", () => {
   /** Su carrera por distancia con la recuperación en tiempo: 611 peldaños. */
   const CELDA_CARRERA_Z4_DIST: PeldanoDeCelda[] = [
-    { id: 1, texto: "8x500Z4 r=1’", structure: null, indice: 0 },
-    { id: 2, texto: "4x1000Z4 r=2’", structure: null, indice: 1 },
+    { id: 1, texto: "8x500Z4 r=1’", source: "coach_imported", structure: null, indice: 0 },
+    { id: 2, texto: "4x1000Z4 r=2’", source: "coach_imported", structure: null, indice: 1 },
   ];
 
   it("`measureHardness` sigue diciendo la verdad: no lo suma y la densidad NO es fiable", () => {
@@ -2866,6 +2871,7 @@ describe("el descanso en la OTRA unidad se lee, se mide y vuelve (2026-08-29)", 
     const peldano: PeldanoDeCelda = {
       id: 1,
       texto: "4x2’ progresivo PZ5 a PZ6 r= bajada",
+      source: "coach_imported",
       structure: {
         steps: [
           {
@@ -2949,5 +2955,263 @@ describe("el descanso en la OTRA unidad se lee, se mide y vuelve (2026-08-29)", 
     expect(rest.distance_m).toBe(400);
     expect(rest.duration_s).toBeUndefined();
     expect(copia.descanso?.notacion).toBe("r=400Z1");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA REJILLA NO LE FIRMA LO QUE NO ESCRIBIÓ                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El fallo, medido el 2026-08-29 sobre los 3.416 peldaños del catálogo
+ * (paginado con `.range()`, contrastado con `count: exact`): la rejilla redacta
+ * sus parámetros en segunda persona —«la repetición más corta que ESCRIBES en
+ * esta celda», «TU repetición más larga»— y `PeldanoDeCelda` no llevaba
+ * `source`, así que esa frase se escribía también sobre material de máquina.
+ *
+ * **150 de las 475 rejillas tienen algún peldaño que él no escribió, y 122 no
+ * tienen ni uno suyo.** Natación·Z1 entera —sus 20 rejillas, sus 20 peldaños—
+ * es `machine_generated`. La etiqueta llevaba puesta desde el 2026-08-13; lo
+ * que faltaba era leerla.
+ *
+ * Los fixtures son SUS textos de natación·Z6 con la procedencia cambiada: lo
+ * que se prueba es la voz, no la aritmética, y con los mismos números a los dos
+ * lados la diferencia solo puede venir del `source`.
+ */
+describe("procedencia: la rejilla no acredita como suyo lo que no lo es", () => {
+  const TEXTOS = [
+    "3x(5x50Z6 C/1’30) R=100Z1",
+    `3x100Z6 C/2’15  + 12x25Z6 C/45"`,
+    `3x(100Z6 C/2’15 + 4x25Z6 C/45")R=100Z1`,
+  ];
+  const celdaCon = (source: string | null | undefined): PeldanoDeCelda[] =>
+    TEXTOS.map((texto, i) => ({ id: 900 + i, texto, source, structure: null, indice: i + 1 }));
+
+  const matrizCon = (source: string | null | undefined) => {
+    const peldanos = celdaCon(source);
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 5,
+      semilla: peldanos[0]!,
+      peldanos,
+    });
+    if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
+    return m;
+  };
+
+  it("`procedenciaDeCelda` separa lo suyo, lo de máquina y lo que no consta", () => {
+    expect(procedenciaDeCelda(celdaCon("coach_imported"))).toEqual({
+      total: 3,
+      suyos: 3,
+      propuestos: 0,
+      sinDeterminar: 0,
+    });
+    expect(procedenciaDeCelda(celdaCon("machine_generated"))).toEqual({
+      total: 3,
+      suyos: 0,
+      propuestos: 3,
+      sinDeterminar: 0,
+    });
+    // `unknown` NO es «suyo»: es un origen de pleno derecho y cuenta con los
+    // propuestos, igual que en la hoja del catálogo.
+    expect(procedenciaDeCelda(celdaCon("unknown"))).toEqual({
+      total: 3,
+      suyos: 0,
+      propuestos: 3,
+      sinDeterminar: 3,
+    });
+    // Y no declararlo TAMPOCO es «suyo». Ésta es la clave del arreglo: quien no
+    // pasa `source` no ha probado que el material sea de él.
+    expect(procedenciaDeCelda(celdaCon(undefined)).suyos).toBe(0);
+    // El vocabulario VIEJO sigue vivo en BD y se traduce para pintar.
+    expect(procedenciaDeCelda(celdaCon("coach")).suyos).toBe(3);
+    expect(procedenciaDeCelda(celdaCon("llm_variation")).suyos).toBe(0);
+    // `coach_approved` es máquina que él dejó pasar: revisado no es escrito.
+    expect(procedenciaDeCelda(celdaCon("coach_approved")).suyos).toBe(0);
+  });
+
+  it("con material SUYO la pantalla le habla de tú — la voz de siempre no se pierde", () => {
+    const m = matrizCon("coach_imported");
+    expect(m.procedencia).toEqual({ total: 3, suyos: 3, propuestos: 0, sinDeterminar: 0 });
+    expect(m.semilla.suya).toBe(true);
+    expect(m.parametros.minPiece.procedencia).toContain("que escribes en esta celda");
+    expect(m.peldanosUbicados.every((u) => u.suyo)).toBe(true);
+    // Y NINGÚN aviso le dice que esto lo propuso la IA, porque no es verdad.
+    expect(m.avisos.some((a) => a.includes("propuso la IA"))).toBe(false);
+  });
+
+  it("con material de MÁQUINA no queda ni un «escribes» ni un «tuyo» en los parámetros", () => {
+    const m = matrizCon("machine_generated");
+    expect(m.procedencia).toEqual({ total: 3, suyos: 0, propuestos: 3, sinDeterminar: 0 });
+    expect(m.semilla.suya).toBe(false);
+    expect(m.peldanosUbicados.every((u) => u.suyo)).toBe(false);
+
+    // LA COMPROBACIÓN DE VERDAD: ninguna procedencia de parámetro le atribuye el
+    // material. Se barren TODAS, no solo la que se acaba de tocar.
+    // Los CUATRO que se miden de los peldaños de esta celda. `maxReps` es
+    // doctrina, `techoVolumen` lo mide la server action contra el nivel de al
+    // lado, y el `escalon` cita sus 230 escalones REALES de calendario: ése sí
+    // es suyo y ahí el «tuyo» es verdad. Acotar es la diferencia entre corregir
+    // una atribución falsa y borrar también las verdaderas.
+    for (const p of [
+      m.parametros.quantum,
+      m.parametros.minPiece,
+      m.parametros.maxPiece,
+      m.parametros.filas,
+    ]) {
+      expect(p.procedencia).not.toMatch(/\bescribes\b/);
+      expect(p.procedencia).not.toMatch(/\btuy[oa]s?\b/);
+      expect(p.procedencia).not.toMatch(/\btus\b/);
+    }
+    expect(m.parametros.minPiece.procedencia).toContain("que hay en esta celda");
+    expect(m.parametros.minPiece.procedencia).toContain("3 propuestos por la IA");
+
+    // Y LOS AVISOS DEL ESQUELETO TAMBIÉN. Los escribe `cell-matrix.ts`, que no
+    // ve `workouts.source`: la voz se decide aquí y se le pasa hecha. Sin eso, la
+    // rejilla se corregía por delante y seguía firmándole por detrás — los
+    // avisos se leen en la misma pantalla, dentro del pliegue «avisos de la
+    // rejilla». Se listan LAS FRASES, no un barrido: «tu mínimo son 10 filas» y
+    // «tu método dice que el nivel fija el volumen» SON suyos y deben quedarse.
+    const todos = m.avisos.join(" | ");
+    expect(todos).not.toContain("así es como lo escribes tú");
+    expect(todos).not.toContain("sale de tus peldaños");
+    expect(todos).not.toContain("más formas TUYAS");
+    expect(todos).not.toContain("tú no las escribes");
+    expect(todos).not.toContain("tú no mezclas");
+  });
+
+  it("y lo dice, en su idioma y sin vocabulario nuevo: «propuesto por la IA»", () => {
+    const m = matrizCon("machine_generated");
+    const dicho = m.avisos.find((a) => a.includes("propuso la IA"));
+    expect(dicho).toBeTruthy();
+    // La redacción es la que ya usa la hoja del catálogo desde su decisión del
+    // 2026-08-16. No se inventa una palabra para esto.
+    expect(dicho!).toContain("Los 3 entrenos de esta celda no los escribiste tú");
+    expect(dicho!).toContain("puedes cambiarlos");
+    // Con UN solo entreno propuesto la frase concuerda en singular: la lee él.
+    const uno = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 5,
+      semilla: celdaCon("machine_generated")[0]!,
+      peldanos: [celdaCon("machine_generated")[0]!],
+    });
+    if (!uno.medible) throw new Error("debería ser medible");
+    const solo = uno.avisos.find((a) => a.includes("propuso la IA"))!;
+    expect(solo).toContain("El único entreno de esta celda no lo escribiste tú");
+    expect(solo).toContain("de él igual");
+    expect(solo).toContain("puedes cambiarlo.");
+  });
+
+  it("los que NO CONSTA se cuentan con los propuestos, y se dice que no constan", () => {
+    // Los 22 peldaños `unknown` del catálogo son los 22 de natación·Z4. No son
+    // suyos ni de máquina, y presentarlos como suyos es el mismo fallo.
+    const m = matrizCon("unknown");
+    expect(m.procedencia.sinDeterminar).toBe(3);
+    expect(m.procedencia.suyos).toBe(0);
+    const dicho = m.avisos.find((a) => a.includes("propuso la IA"));
+    expect(dicho!).toContain("no consta de dónde salieron");
+  });
+
+  it("MEZCLA: ni le firma el conjunto ni le quita lo suyo", () => {
+    const peldanos: PeldanoDeCelda[] = [
+      { id: 900, texto: TEXTOS[0]!, source: "coach_imported", structure: null, indice: 1 },
+      { id: 901, texto: TEXTOS[1]!, source: "machine_generated", structure: null, indice: 2 },
+      { id: 902, texto: TEXTOS[2]!, source: "coach_imported", structure: null, indice: 3 },
+    ];
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 5,
+      semilla: peldanos[0]!,
+      peldanos,
+    });
+    if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
+    expect(m.procedencia).toEqual({ total: 3, suyos: 2, propuestos: 1, sinDeterminar: 0 });
+    // La SEMILLA sí es suya, y eso se dice aparte del conjunto: son dos
+    // afirmaciones distintas y colapsarlas volvería a mentir en una de las dos.
+    expect(m.semilla.suya).toBe(true);
+    // Pero la frase sobre el vocabulario ya no puede ser «lo que TÚ escribes»:
+    // uno de los tres peldaños que la miden no lo escribió él.
+    expect(m.parametros.minPiece.procedencia).not.toMatch(/\bescribes\b/);
+    expect(m.parametros.minPiece.procedencia).toContain("1 propuestos por la IA");
+    const dicho = m.avisos.find((a) => a.includes("propuso la IA"));
+    expect(dicho!).toContain("1 de los 3 entrenos de esta celda");
+    // Y peldaño a peldaño la marca es exacta: dos suyos y uno no.
+    expect(
+      m.peldanosUbicados
+        .filter((u) => u.suyo)
+        .map((u) => u.id)
+        .sort((a, b) => a - b),
+    ).toEqual([900, 902]);
+  });
+
+  it("un peldaño de máquina que no se deja medir NO se describe como «Tu «…»»", () => {
+    // Estas frases se leen enteras debajo de la tabla: son las que más se
+    // parecen a una firma, porque llevan su texto entrecomillado detrás.
+    const peldanos: PeldanoDeCelda[] = [
+      { id: 900, texto: TEXTOS[0]!, source: "coach_imported", structure: null, indice: 1 },
+      { id: 901, texto: TEXTOS[1]!, source: "coach_imported", structure: null, indice: 2 },
+      { id: 9999, texto: "esto no es notación de nada", source: "machine_generated", structure: null, indice: 3 },
+    ];
+    const m = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 5,
+      semilla: peldanos[0]!,
+      peldanos,
+    });
+    if (!m.medible) throw new Error(`debería ser medible: ${m.motivo}`);
+    const mudo = m.peldanosUbicados.find((u) => u.id === 9999)!;
+    expect(mudo.suyo).toBe(false);
+    expect(mudo.codigo).toBe("sin_medida");
+    expect(mudo.motivo).toContain("propuesto por la IA");
+    expect(mudo.motivo).not.toContain("Tu «");
+    // La condición puede ser falsa: el MISMO texto ilegible declarado suyo sí se
+    // describe con su voz. Lo que cambia es el `source`, nada más.
+    const comoSuyo = construirMatrizCelda({
+      disciplina: "natacion",
+      zona: "Z6",
+      nivel: 5,
+      semilla: peldanos[0]!,
+      peldanos: [...peldanos.slice(0, 2), { ...peldanos[2]!, source: "coach_imported" }],
+    });
+    if (!comoSuyo.medible) throw new Error("debería ser medible");
+    expect(comoSuyo.peldanosUbicados.find((u) => u.id === 9999)!.motivo).toContain("Tu «");
+  });
+
+  it("y sin casilla por GEOMETRÍA tampoco: `ubicarPeldanos` respeta la procedencia", () => {
+    // La otra rama, la que redacta `ubicarUnPeldano`: hay fila y hay casilla,
+    // pero la casilla no es su forma. El texto acaba en «marcar esa casilla
+    // como tuya sería señalar un entreno que no escribiste» — irónico cuando el
+    // peldaño tampoco lo escribió él.
+    const esqueleto = {
+      volumes: [1200],
+      rows: [
+        {
+          targetContinuity: 0.1,
+          rasgos: rasgosDeFila(0.1),
+          cells: [{ reps: 10, piece: 120, volume: 1200, continuity: 0.1, volumeDeviation: 0 }],
+        },
+      ],
+      avisos: [],
+    };
+    const compuesto = {
+      texto: "1x300 + 6x150",
+      volumen: 1200,
+      continuidad: 0.109,
+      rasgos: rasgosDeFila(0.109, { reparto: "compuesta" as const }),
+    };
+    const [deMaquina] = ubicarPeldanos(esqueleto, [{ id: 1, suyo: false, ...compuesto }]);
+    expect(deMaquina!.codigo).toBe("otra_forma");
+    expect(deMaquina!.motivo).toContain("propuesto por la IA");
+    expect(deMaquina!.motivo).not.toContain("tu forma");
+    expect(deMaquina!.motivo).not.toContain("que no escribiste");
+
+    const suyo = ubicarPeldanos(esqueleto, [{ id: 2, suyo: true, ...compuesto }])[0]!;
+    expect(suyo.codigo).toBe("otra_forma");
+    expect(suyo.motivo).toContain("Tu «");
+    expect(suyo.motivo).toContain("que no escribiste");
   });
 });

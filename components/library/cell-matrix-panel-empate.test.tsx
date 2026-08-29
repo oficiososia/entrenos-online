@@ -62,16 +62,16 @@ import { CellMatrixPanel } from "./cell-matrix-panel";
 
 /** Sus diez peldaños del bloque 120, tal cual están en la base. */
 const CELDA_EMPATE: PeldanoDeCelda[] = [
-  { id: 1, texto: '3x(150Z6 r=100Z1 + 6x25 Z6 C/30" )R=200Z1', structure: null, indice: 1 },
-  { id: 2, texto: "3x(150Z6 r=100Z1 + 3x50 Z6 C/1’15)R=200Z1", structure: null, indice: 2 },
-  { id: 3, texto: "2x (3x150 Z6 r=100Z1)R=200Z1", structure: null, indice: 3 },
-  { id: 4, texto: "2x(2x200Z6 r=100Z1 + 2x50 C/1’15)200Z1", structure: null, indice: 4 },
-  { id: 5, texto: "6x50 Z6 c/1’15 + 4x200 Z6 r=200 Z1", structure: null, indice: 5 },
-  { id: 6, texto: "3x(200Z6 r=100Z1 + 4x50 Z6 C/1’) R=200Z1", structure: null, indice: 6 },
-  { id: 7, texto: "3x(200Z6 r=100Z1 + 100Z6 r=100Z1 )R=200Z1", structure: null, indice: 7 },
-  { id: 8, texto: "2x(2x200 Z6 r=100Z1 + 4x50 Z6C/1’) R=200 Z1", structure: null, indice: 8 },
-  { id: 9, texto: "250 Z6 r=100Z1 + 2x200 Z6 r=100Z1 + 2x100 C/2’", structure: null, indice: 9 },
-  { id: 10, texto: "4x250 Z6  r’=2’30 o 100 Z1", structure: null, indice: 10 },
+  { id: 1, texto: '3x(150Z6 r=100Z1 + 6x25 Z6 C/30" )R=200Z1', source: "coach_imported", structure: null, indice: 1 },
+  { id: 2, texto: "3x(150Z6 r=100Z1 + 3x50 Z6 C/1’15)R=200Z1", source: "coach_imported", structure: null, indice: 2 },
+  { id: 3, texto: "2x (3x150 Z6 r=100Z1)R=200Z1", source: "coach_imported", structure: null, indice: 3 },
+  { id: 4, texto: "2x(2x200Z6 r=100Z1 + 2x50 C/1’15)200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 5, texto: "6x50 Z6 c/1’15 + 4x200 Z6 r=200 Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 6, texto: "3x(200Z6 r=100Z1 + 4x50 Z6 C/1’) R=200Z1", source: "coach_imported", structure: null, indice: 6 },
+  { id: 7, texto: "3x(200Z6 r=100Z1 + 100Z6 r=100Z1 )R=200Z1", source: "coach_imported", structure: null, indice: 7 },
+  { id: 8, texto: "2x(2x200 Z6 r=100Z1 + 4x50 Z6C/1’) R=200 Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 9, texto: "250 Z6 r=100Z1 + 2x200 Z6 r=100Z1 + 2x100 C/2’", source: "coach_imported", structure: null, indice: 9 },
+  { id: 10, texto: "4x250 Z6  r’=2’30 o 100 Z1", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 /** El ritmo de Z6 en N6 — sin él no hay salidas que pintar. */

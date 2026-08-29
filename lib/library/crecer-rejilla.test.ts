@@ -40,16 +40,16 @@ import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";
 
 /** natación·Z4 — serie simple, serie de dos tamaños y pirámide. */
 const CELDA_Z4: PeldanoDeCelda[] = [
-  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', structure: null },
-  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', structure: null },
-  { id: 3567, texto: '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"', structure: null },
+  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', source: "coach_imported", structure: null },
+  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', source: "coach_imported", structure: null },
+  { id: 3567, texto: '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"', source: "coach_imported", structure: null },
 ];
 
 /** natación·Z8·mantenimiento·N5 — bloque 261, sus tres peldaños con salida `c/`. */
 const CELDA_Z8: PeldanoDeCelda[] = [
-  { id: 206, texto: "6x25 c/1'", structure: null },
-  { id: 207, texto: "3x50 c/2 Z8", structure: null },
-  { id: 208, texto: "3x75 c/3 Z8", structure: null },
+  { id: 206, texto: "6x25 c/1'", source: "coach_imported", structure: null },
+  { id: 207, texto: "3x50 c/2 Z8", source: "coach_imported", structure: null },
+  { id: 208, texto: "3x75 c/3 Z8", source: "coach_imported", structure: null },
 ];
 
 function matriz(

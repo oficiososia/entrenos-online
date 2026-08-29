@@ -72,11 +72,12 @@ import { CellMatrixPanel, descansoDeCasilla } from "./cell-matrix-panel";
 /* -------------------------------------------------------------------------- */
 
 const CELDA_Z4: PeldanoDeCelda[] = [
-  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', structure: null, indice: 1 },
-  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', structure: null, indice: 2 },
+  { id: 3575, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"', source: "coach_imported", structure: null, indice: 1 },
+  { id: 3578, texto: '9x100Z4 r=15" R=100Z1 18x50Z4 r=8"', source: "coach_imported", structure: null, indice: 2 },
   {
     id: 3567,
     texto: '2x200Z4 r=15" R=100Z1 2x300Z4 r=20" R=100Z1 2x400Z4 r=25"',
+    source: "coach_imported",
     structure: null,
     indice: 3,
   },
@@ -133,8 +134,8 @@ function vista(indiceSemilla: number): MatrizDeCeldaVista {
  * 2026-08-16: el panel nunca había pintado una celda así.
  */
 const CELDA_BICI: PeldanoDeCelda[] = [
-  { id: 1261, texto: "16x1' PZ4 en llano. R':1'PZ1", structure: null },
-  { id: 1349, texto: "15x2' PZ4 en llano. R':2'PZ1", structure: null },
+  { id: 1261, texto: "16x1' PZ4 en llano. R':1'PZ1", source: "coach_imported", structure: null },
+  { id: 1349, texto: "15x2' PZ4 en llano. R':2'PZ1", source: "coach_imported", structure: null },
 ];
 
 /**
@@ -144,7 +145,7 @@ const CELDA_BICI: PeldanoDeCelda[] = [
  * comprobación de «botón sí / botón no» tenga las dos ramas.
  */
 const CELDA_PROGRESION: PeldanoDeCelda[] = [
-  { id: 3562, texto: '2x100Z4 r=15" · R=100Z1 · 2x200Z4 r=20" · R=100Z1 · 300Z4', structure: null },
+  { id: 3562, texto: '2x100Z4 r=15" · R=100Z1 · 2x200Z4 r=20" · R=100Z1 · 300Z4', source: "coach_imported", structure: null },
 ];
 
 function vistaProgresion(): MatrizDeCeldaVista {
@@ -203,16 +204,16 @@ function vistaBici(): MatrizDeCeldaVista {
  * fuera de la columna base.
  */
 const CELDA_PUERTO: PeldanoDeCelda[] = [
-  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", structure: null, indice: 1 },
-  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", structure: null, indice: 2 },
-  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", structure: null, indice: 3 },
-  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", structure: null, indice: 4 },
-  { id: 1300, texto: "50’ PZ4, subiendo puerto", structure: null, indice: 5 },
-  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", structure: null, indice: 6 },
-  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", structure: null, indice: 7 },
-  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", structure: null, indice: 8 },
-  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", structure: null, indice: 9 },
-  { id: 1350, texto: "60’ PZ4, subiendo puerto", structure: null, indice: 10 },
+  { id: 1262, texto: "6x8’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 1 },
+  { id: 1270, texto: "4x12’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 2 },
+  { id: 1280, texto: "3x17’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 3 },
+  { id: 1290, texto: "2x25’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 4 },
+  { id: 1300, texto: "50’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 5 },
+  { id: 1310, texto: "6x10’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 6 },
+  { id: 1320, texto: "4x15’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 7 },
+  { id: 1330, texto: "3x20’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 8 },
+  { id: 1340, texto: "2x30’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 9 },
+  { id: 1350, texto: "60’ PZ4, subiendo puerto", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVista {
@@ -246,16 +247,16 @@ function vistaPuerto(peldanos: PeldanoDeCelda[] = CELDA_PUERTO): MatrizDeCeldaVi
  * en los diez (comprobado contra la base ese mismo día).
  */
 const CELDA_Z7: PeldanoDeCelda[] = [
-  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", structure: null, indice: 1 },
-  { id: 60, texto: "6x50 c/2’", structure: null, indice: 2 },
-  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
-  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", structure: null, indice: 4 },
-  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
-  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
-  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
-  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", structure: null, indice: 8 },
-  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", structure: null, indice: 9 },
-  { id: 100, texto: "4x75 Z7 c/5’", structure: null, indice: 10 },
+  { id: 55, texto: "2x(3x50 c/2’ ) R’;3’ o 200Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 60, texto: "6x50 c/2’", source: "coach_imported", structure: null, indice: 2 },
+  { id: 65, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 70, texto: "2x(1x75 c/5’;2x50 c/2’)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 75, texto: "2x(1x75 c/5’;2x50 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 80, texto: '2x(1x75 c/5’;1x75 c/2’30; 2x25/5")R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 85, texto: '2x(1x75 c/5’;4x25/5") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 7 },
+  { id: 90, texto: "3x(1x75 c/5’;1x50 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 95, texto: "2x(1x75 c/5’;2x50 c/2’ ) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 9 },
+  { id: 100, texto: "4x75 Z7 c/5’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function vistaZ7(): MatrizDeCeldaVista {
@@ -294,16 +295,16 @@ function vistaZ7(): MatrizDeCeldaVista {
  * alguien y ésta es la más parecida a la que había.
  */
 const CELDA_Z7_N3: PeldanoDeCelda[] = [
-  { id: 105, texto: "2x(4x50 c/1’30) R’;3’ o 200Z1", structure: null, indice: 1 },
-  { id: 110, texto: "8x50 c/1’30", structure: null, indice: 2 },
-  { id: 115, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', structure: null, indice: 3 },
-  { id: 120, texto: "2x(1x75 c/4’;2x50 c/1’30)R’:3’ o 200Z1", structure: null, indice: 4 },
-  { id: 125, texto: "2x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 5 },
-  { id: 130, texto: '2x(1x75 c/4’; 2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
-  { id: 135, texto: '2x(1x75 c/4’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
-  { id: 140, texto: "3x(1x75 c/4’;1x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 8 },
-  { id: 145, texto: "3x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", structure: null, indice: 9 },
-  { id: 150, texto: "6x75 Z7 c/4’", structure: null, indice: 10 },
+  { id: 105, texto: "2x(4x50 c/1’30) R’;3’ o 200Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 110, texto: "8x50 c/1’30", source: "coach_imported", structure: null, indice: 2 },
+  { id: 115, texto: '2x(3x75 Z7 r’:1’45") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 120, texto: "2x(1x75 c/4’;2x50 c/1’30)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 125, texto: "2x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 130, texto: '2x(1x75 c/4’; 2x25/5")R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 135, texto: '2x(1x75 c/4’;4x25/5") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 7 },
+  { id: 140, texto: "3x(1x75 c/4’;1x50 c/1’30) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 145, texto: "3x(1x75 c/4’;2x50 c/1’30) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 9 },
+  { id: 150, texto: "6x75 Z7 c/4’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 /**
@@ -319,16 +320,16 @@ const CELDA_Z7_N3: PeldanoDeCelda[] = [
  * parecida a la que había —la misma familia, cuatro niveles más arriba—.
  */
 const CELDA_Z7_N7: PeldanoDeCelda[] = [
-  { id: 332, texto: "2x(7x50 c/1’) R’;3’ o 200Z1", structure: null, indice: 1 },
-  { id: 340, texto: "14x50 c/1’", structure: null, indice: 2 },
-  { id: 348, texto: '2x(4x75 Z7 r’:1’30") R’:3’ o 200Z1', structure: null, indice: 3 },
-  { id: 356, texto: "3x(1x100 c/4’;2x50 c/1’)R’:3’ o 200Z1", structure: null, indice: 4 },
-  { id: 363, texto: "3x(1x100 c/4’;2x50 c/1’) R’:3’ o 200Z1", structure: null, indice: 5 },
-  { id: 370, texto: '3x(1x100 c/4’;1x75 c/2’;2x25/5")R’:3’ o 200Z1', structure: null, indice: 6 },
-  { id: 377, texto: '3x(1x100 c/4’;4x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
-  { id: 384, texto: "3x(1x100 c/4’;2x50 c/1’) R’:3’ o 200Z1", structure: null, indice: 8 },
-  { id: 391, texto: "3x(1x100 c/4’;2x75 c/2’) R’:3’ o 200Z1", structure: null, indice: 9 },
-  { id: 398, texto: "6x100 Z7 c/4’", structure: null, indice: 10 },
+  { id: 332, texto: "2x(7x50 c/1’) R’;3’ o 200Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 340, texto: "14x50 c/1’", source: "coach_imported", structure: null, indice: 2 },
+  { id: 348, texto: '2x(4x75 Z7 r’:1’30") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 356, texto: "3x(1x100 c/4’;2x50 c/1’)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 363, texto: "3x(1x100 c/4’;2x50 c/1’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 370, texto: '3x(1x100 c/4’;1x75 c/2’;2x25/5")R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 377, texto: '3x(1x100 c/4’;4x25/5") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 7 },
+  { id: 384, texto: "3x(1x100 c/4’;2x50 c/1’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 8 },
+  { id: 391, texto: "3x(1x100 c/4’;2x75 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 9 },
+  { id: 398, texto: "6x100 Z7 c/4’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 /** `semilla` para poder sembrar con el peldaño que la rejilla NO contiene. */
@@ -1323,9 +1324,9 @@ describe("CellMatrixPanel — el eje de volumen también baja", () => {
     // Su celda de natación·Z6·N2: la semilla son 750 m y nueve de sus diez
     // entrenos miden 600 o 400, así que la base acaba a la DERECHA.
     const peldanos: PeldanoDeCelda[] = [
-      { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", structure: null, indice: 1 },
-      { id: 56, texto: '3x100Z6 C/2’15  + 12x25Z6 C/45"', structure: null, indice: 2 },
-      { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", structure: null, indice: 3 },
+      { id: 51, texto: "3x(5x50Z6 C/1’30) R=100Z1", source: "coach_imported", structure: null, indice: 1 },
+      { id: 56, texto: '3x100Z6 C/2’15  + 12x25Z6 C/45"', source: "coach_imported", structure: null, indice: 2 },
+      { id: 96, texto: "3x(2x100Z6 C/2’15)R=100Z1", source: "coach_imported", structure: null, indice: 3 },
     ];
     const matriz = construirMatrizCelda({
       disciplina: "natacion",
@@ -1462,16 +1463,16 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
  * pinta el descanso el entrenador ve once filas idénticas.
  */
 const CELDA_CARRERA_SOLO_DESCANSO: PeldanoDeCelda[] = [
-  { id: 1360, texto: "10x2’Z4 r=2’Z1", structure: null, indice: 1 },
-  { id: 1369, texto: '10x2’Z4 r=1’50"Z1', structure: null, indice: 2 },
-  { id: 1378, texto: '10x2’Z4 r=1’40"Z1', structure: null, indice: 3 },
-  { id: 1387, texto: '10x2’Z4 r=1’30"Z1', structure: null, indice: 4 },
-  { id: 1396, texto: '10x2’Z4 r=1’20"Z1', structure: null, indice: 5 },
-  { id: 1405, texto: '10x2’Z4 r=1’10"Z1', structure: null, indice: 6 },
-  { id: 1414, texto: "10x2’Z4 r=1’ Z1", structure: null, indice: 7 },
-  { id: 1423, texto: '10x2’Z4 r=50"Z1', structure: null, indice: 8 },
-  { id: 1432, texto: '10x2’Z4 r=40"Z1', structure: null, indice: 9 },
-  { id: 1443, texto: '10x2’Z4 r=30"Z1', structure: null, indice: 10 },
+  { id: 1360, texto: "10x2’Z4 r=2’Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 1369, texto: '10x2’Z4 r=1’50"Z1', source: "coach_imported", structure: null, indice: 2 },
+  { id: 1378, texto: '10x2’Z4 r=1’40"Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 1387, texto: '10x2’Z4 r=1’30"Z1', source: "coach_imported", structure: null, indice: 4 },
+  { id: 1396, texto: '10x2’Z4 r=1’20"Z1', source: "coach_imported", structure: null, indice: 5 },
+  { id: 1405, texto: '10x2’Z4 r=1’10"Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 1414, texto: "10x2’Z4 r=1’ Z1", source: "coach_imported", structure: null, indice: 7 },
+  { id: 1423, texto: '10x2’Z4 r=50"Z1', source: "coach_imported", structure: null, indice: 8 },
+  { id: 1432, texto: '10x2’Z4 r=40"Z1', source: "coach_imported", structure: null, indice: 9 },
+  { id: 1443, texto: '10x2’Z4 r=30"Z1', source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function vistaSoloDescanso(): MatrizDeCeldaVista {
@@ -1508,16 +1509,16 @@ function vistaSoloDescanso(): MatrizDeCeldaVista {
  * los separa son los 200 m de Z1 que uno lleva escritos y el otro no.
  */
 const CELDA_NADO_Z7_MANT_N10: PeldanoDeCelda[] = [
-  { id: 571, texto: "2x(5x50 c/1’)r’;200Z1", structure: null, indice: 1 },
-  { id: 580, texto: "10x50 c/1’", structure: null, indice: 2 },
-  { id: 589, texto: '2x(3x75 Z7 r’:1’30") R’:3’ o 200Z1', structure: null, indice: 3 },
-  { id: 598, texto: "2x(1x100 c/4’;3x50 c/1’)R’:3’ o 200Z1", structure: null, indice: 4 },
-  { id: 606, texto: "2x(1x100 c/4’;2x75 c/2’) R’:3’ o 200Z1", structure: null, indice: 5 },
-  { id: 614, texto: "2x(1x100 c/4’;1x75 c/2’;1x50 c/1’)R’:3’ o 200Z1", structure: null, indice: 6 },
-  { id: 622, texto: '2x(1x100 c/4’;6x25/5") R’:3’ o 200Z1', structure: null, indice: 7 },
-  { id: 630, texto: "2x100 c/4’;6x50 c/1’", structure: null, indice: 8 },
-  { id: 638, texto: "2x100 c/4’;4x75 c/2’", structure: null, indice: 9 },
-  { id: 646, texto: "4x100z7 c/4’", structure: null, indice: 10 },
+  { id: 571, texto: "2x(5x50 c/1’)r’;200Z1", source: "coach_imported", structure: null, indice: 1 },
+  { id: 580, texto: "10x50 c/1’", source: "coach_imported", structure: null, indice: 2 },
+  { id: 589, texto: '2x(3x75 Z7 r’:1’30") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 3 },
+  { id: 598, texto: "2x(1x100 c/4’;3x50 c/1’)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 4 },
+  { id: 606, texto: "2x(1x100 c/4’;2x75 c/2’) R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 614, texto: "2x(1x100 c/4’;1x75 c/2’;1x50 c/1’)R’:3’ o 200Z1", source: "coach_imported", structure: null, indice: 6 },
+  { id: 622, texto: '2x(1x100 c/4’;6x25/5") R’:3’ o 200Z1', source: "coach_imported", structure: null, indice: 7 },
+  { id: 630, texto: "2x100 c/4’;6x50 c/1’", source: "coach_imported", structure: null, indice: 8 },
+  { id: 638, texto: "2x100 c/4’;4x75 c/2’", source: "coach_imported", structure: null, indice: 9 },
+  { id: 646, texto: "4x100z7 c/4’", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function vistaNadoMantenimiento(): MatrizDeCeldaVista {
@@ -1955,31 +1956,34 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
  * que se puede contar los separan.
  */
 const CELDA_NADO_APILADA: PeldanoDeCelda[] = [
-  { id: 568, texto: "3x(10x50Z6 C/1’) R=200Z1", structure: null, indice: 1 },
+  { id: 568, texto: "3x(10x50Z6 C/1’) R=200Z1", source: "coach_imported", structure: null, indice: 1 },
   {
     id: 577,
     texto: '3x(2x100Z6 C/1’45 + 4x50z6 C/1’ + 4x25Z6 C/30")R=200Z1',
+    source: "coach_imported",
     structure: null,
     indice: 2,
   },
   {
     id: 586,
     texto: '5x100Z6 C/1’45 r=200Z1 + 10x50Z6 C/1’ r=200Z1 + 20x25Z6 C/30"',
+    source: "coach_imported",
     structure: null,
     indice: 3,
   },
   {
     id: 595,
     texto: '2x(3x100Z6 C/1’45 + 4x50Z6 C/1’ + 10x25Z6 C/30")300Z1',
+    source: "coach_imported",
     structure: null,
     indice: 4,
   },
-  { id: 603, texto: "3x(2x(1x100Z6 C/1’45 + 3x50Z6 C/1’))200Z1", structure: null, indice: 5 },
-  { id: 611, texto: '3x(3x100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1', structure: null, indice: 6 },
-  { id: 619, texto: "3x(2x100Z6 C/1’45 + 6x50 Z6 C/1’)R=200Z1", structure: null, indice: 7 },
-  { id: 627, texto: '3x(4x100Z6 C/1’45" + 4x25 C/30") R=200Z1', structure: null, indice: 8 },
-  { id: 635, texto: '2x(5x100z6 C/1’45" r=100Z1 + 5x50Z6 C/1’)R=200Z1', structure: null, indice: 9 },
-  { id: 643, texto: "3x(5x100Z6 C/1’45)R=200Z1", structure: null, indice: 10 },
+  { id: 603, texto: "3x(2x(1x100Z6 C/1’45 + 3x50Z6 C/1’))200Z1", source: "coach_imported", structure: null, indice: 5 },
+  { id: 611, texto: '3x(3x100Z6 C/1’45 + 8x25Z6 C/30")R=200Z1', source: "coach_imported", structure: null, indice: 6 },
+  { id: 619, texto: "3x(2x100Z6 C/1’45 + 6x50 Z6 C/1’)R=200Z1", source: "coach_imported", structure: null, indice: 7 },
+  { id: 627, texto: '3x(4x100Z6 C/1’45" + 4x25 C/30") R=200Z1', source: "coach_imported", structure: null, indice: 8 },
+  { id: 635, texto: '2x(5x100z6 C/1’45" r=100Z1 + 5x50Z6 C/1’)R=200Z1', source: "coach_imported", structure: null, indice: 9 },
+  { id: 643, texto: "3x(5x100Z6 C/1’45)R=200Z1", source: "coach_imported", structure: null, indice: 10 },
 ];
 
 function vistaApilada(): MatrizDeCeldaVista {
@@ -2204,9 +2208,9 @@ describe("CellMatrixPanel — los botones de crecer la rejilla", () => {
 
 /** Su celda de natación·Z8·N5 (bloque 261): tres peldaños, solo salidas `c/`. */
 const CELDA_Z8_N5_PANEL: PeldanoDeCelda[] = [
-  { id: 900, texto: "6x25 c/1’", structure: null, indice: 1 },
-  { id: 901, texto: "3x50 c/2 Z8", structure: null, indice: 2 },
-  { id: 902, texto: "3x75 c/3 Z8", structure: null, indice: 3 },
+  { id: 900, texto: "6x25 c/1’", source: "coach_imported", structure: null, indice: 1 },
+  { id: 901, texto: "3x50 c/2 Z8", source: "coach_imported", structure: null, indice: 2 },
+  { id: 902, texto: "3x75 c/3 Z8", source: "coach_imported", structure: null, indice: 3 },
 ];
 
 /** Ritmo medio de Z8 para N5, derivado en vivo contra la base. */
@@ -2354,5 +2358,93 @@ describe("CellMatrixPanel — natacion·Z8·N5, la casilla propuesta enseña su 
     expect(linea.textContent).toContain("N5");
     // Y ya no se disculpa por lo que sí ha podido contar.
     expect(screen.queryByText(/el descanso no se puede contar entero/)).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA PANTALLA NO LE FIRMA LO QUE NO ESCRIBIÓ                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El fallo del 2026-08-29: la rejilla acreditaba al entrenador material de
+ * máquina. «Parámetros, medidos de TUS entrenos en esta celda» se pintaba
+ * siempre, y era falso en 150 de las 475 rejillas del catálogo — en 122 no hay
+ * ni un peldaño suyo. Natación·Z1 entera es `machine_generated`.
+ *
+ * Aquí se pinta la MISMA celda dos veces, con los mismos textos y los mismos
+ * números, cambiando solo el `source`: lo que se compara es la voz.
+ */
+describe("procedencia en pantalla", () => {
+  /** La celda Z4 de siempre, con la procedencia que se le pase. */
+  function vistaCon(source: string): MatrizDeCeldaVista {
+    const peldanos: PeldanoDeCelda[] = CELDA_Z4.map((p) => ({ ...p, source }));
+    return {
+      coordenada: {
+        blockId: 1,
+        disciplina: "natacion",
+        zona: "Z4",
+        objetivo: "desarrollo_habilidad",
+        objetivoNombre: "Habilidad",
+        nivel: 5,
+      },
+      peldanos: peldanos.length,
+      ritmoZona: null,
+      matriz: construirMatrizCelda({
+        disciplina: "natacion",
+        zona: "Z4",
+        nivel: 5,
+        semilla: peldanos[0]!,
+        peldanos,
+      }),
+    };
+  }
+
+  it("con lo suyo, la pantalla le habla de tú — y eso NO se pierde", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaCon("coach_imported") });
+    render(<CellMatrixPanel workoutId={3575} />);
+    await waitFor(() =>
+      expect(screen.getByText("Parámetros, medidos de tus entrenos en esta celda")).toBeTruthy(),
+    );
+    expect(screen.getByText(/Partiendo de tu entreno/)).toBeTruthy();
+    expect(screen.getAllByText("guardado").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/propuesto por la IA/)).toBeNull();
+  });
+
+  it("con material de máquina, NI la cabecera NI las casillas se lo atribuyen", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaCon("machine_generated") });
+    render(<CellMatrixPanel workoutId={3575} />);
+
+    // 1. La cabecera de los parámetros deja de decir «tus entrenos».
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Parámetros, medidos de los 3 entrenos de esta celda — los propuso la IA, no los escribiste tú",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText("Parámetros, medidos de tus entrenos en esta celda")).toBeNull();
+
+    // 2. La línea de arriba deja de decir «partiendo de TU entreno».
+    expect(screen.getByText(/Partiendo de un entreno propuesto por la IA/)).toBeTruthy();
+    expect(screen.queryByText(/Partiendo de tu entreno/)).toBeNull();
+
+    // 3. Y las casillas ocupadas dejan de firmarle nada: «guardado» sigue siendo
+    //    verdad —la casilla está ocupada—, pero con quién la escribió al lado.
+    expect(screen.getAllByText("guardado · propuesto por la IA").length).toBeGreaterThan(0);
+    expect(screen.queryByText("guardado")).toBeNull();
+    expect(screen.queryByText(/\d+ entrenos tuyos/)).toBeNull();
+  });
+
+  it("y en la tabla no queda ni un «tuyo» suelto cuando nada es suyo", async () => {
+    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaCon("machine_generated") });
+    render(<CellMatrixPanel workoutId={3575} />);
+    const tabla = await screen.findByRole("table");
+    // El barrido completo del texto de la rejilla: lo que se prohíbe es que la
+    // pantalla use el posesivo sobre material que él no ha escrito. «escribe el
+    // tuyo» se queda fuera a propósito: es la INVITACIÓN a que escriba, no una
+    // atribución — el hueco es suyo aunque la propuesta no lo sea.
+    const texto = (tabla.textContent ?? "").replaceAll("escribe el tuyo", "");
+    expect(texto).not.toMatch(/entrenos tuyos/);
+    expect(texto).not.toMatch(/\btuyos\b/);
   });
 });

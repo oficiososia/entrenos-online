@@ -132,6 +132,8 @@ interface FilaSemilla {
   id: number;
   description: string | null;
   structure: unknown;
+  /** `workouts.source`, sin normalizar. Ver `PeldanoDeCelda.source`. */
+  source: string | null;
   block_id: number;
   workout_blocks: Embed<{
     id: number;
@@ -269,6 +271,10 @@ export async function proponerMatrizCelda(
         "id",
         "description",
         "structure",
+        // DE DÓNDE SALIÓ. Sin esto la rejilla hablaba de la columna base como
+        // «tu entreno» aunque lo hubiera escrito la máquina. Ver
+        // `PeldanoDeCelda.source`.
+        "source",
         "block_id",
         "workout_blocks!inner(id, owner_user_id, discipline_id, zone_id, objective_id, level_id, disciplines(code), zones(code), objectives(code, name), athlete_levels(n))",
       ].join(", "),
@@ -309,7 +315,11 @@ export async function proponerMatrizCelda(
   // colgadas (índice NULL) no son peldaños y no deben entrar en el vocabulario.
   const { data: filas, error: errorPeldanos } = await supabase
     .from("workouts")
-    .select("id, description, structure, variation_index")
+    // `source` VIAJA. Es el campo que la rejilla necesita para no acreditarle
+    // material que no escribió: sin él, sus 20 rejillas de natación·Z1 —las 20
+    // `machine_generated`— se le presentaban como «tus peldaños». La etiqueta
+    // estaba puesta desde el 2026-08-13; lo que faltaba era leerla.
+    .select("id, description, structure, variation_index, source")
     .eq("block_id", fila.block_id)
     .not("variation_index", "is", null)
     .order("variation_index", { ascending: true });
@@ -329,12 +339,14 @@ export async function proponerMatrizCelda(
     // `variation_index` pueden tener huecos y un ancla inventada apunta al
     // peldaño equivocado sin decirlo.
     indice: f.variation_index,
+    source: f.source,
   }));
 
   const semilla: PeldanoDeCelda = {
     id: fila.id,
     texto: (fila.description ?? "").trim(),
     structure: fila.structure,
+    source: fila.source,
   };
   // La semilla puede no estar en la espina (una alternativa colgada, p.ej.):
   // se añade para que su propio vocabulario cuente.
