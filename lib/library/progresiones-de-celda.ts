@@ -47,17 +47,6 @@
 
 import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
 
-/**
- * EL FICHERO QUE HAY QUE APLICAR PARA QUE ESTO PUEDA GUARDAR, y que **no está
- * aplicado** a propósito: es una decisión suya, no un olvido.
- *
- * Vive aquí y no en la acción porque un fichero `"use server"` solo puede
- * exportar funciones asíncronas — lo dice Next al construir, no TypeScript, así
- * que se ve en pantalla y no en `tsc`.
- */
-export const MIGRACION_DE_PROGRESIONES =
-  "supabase/migrations/PROPUESTA_NO_APLICADA_progresiones_de_celda.sql";
-
 /* -------------------------------------------------------------------------- */
 /* UN PASO                                                                     */
 /* -------------------------------------------------------------------------- */

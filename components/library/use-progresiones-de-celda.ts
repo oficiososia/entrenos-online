@@ -41,13 +41,12 @@ import {
 } from "@/lib/library/progresiones-de-celda";
 
 /**
- * Lo leído de la base. `sin_tabla` NO es «no hay ninguna»: es «la migración no
- * está aplicada», y se dice con esas palabras.
+ * Lo leído de la base. `listo` con la lista vacía es «no tienes ninguna»;
+ * `error` es «no he podido mirar». Las dos cosas NO se dicen igual.
  */
 export type EstadoDeLectura =
   | { fase: "cargando" }
   | { fase: "listo"; progresiones: ProgresionDeCelda[] }
-  | { fase: "sin_tabla"; migracion: string }
   | { fase: "error"; mensaje: string };
 
 /** Mientras él las pincha. `editando` = el id de la que está reescribiendo. */
@@ -108,10 +107,6 @@ export function useProgresionesDeCelda(
         if (!vivo) return;
         if (!res.ok) {
           setLectura({ fase: "error", mensaje: res.error });
-          return;
-        }
-        if (res.data.estado === "sin_tabla") {
-          setLectura({ fase: "sin_tabla", migracion: res.data.migracion });
           return;
         }
         setLectura({ fase: "listo", progresiones: res.data.progresiones });

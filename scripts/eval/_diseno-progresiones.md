@@ -333,16 +333,26 @@ sitio.»*
 
 ## 6. La tabla nueva
 
-Escrita como
-**`supabase/migrations/PROPUESTA_NO_APLICADA_progresiones_de_celda.sql`**,
-idempotente, con su `drop` de vuelta al final comentado.
+Escrita como `PROPUESTA_NO_APLICADA_progresiones_de_celda.sql`, idempotente, con
+su `drop` de vuelta al final comentado.
 
-> **NO ESTÁ APLICADA, y está comprobado contra la base**, no solo afirmado:
-> `cell_progressions` y `cell_progression_steps` **no existen**, verificado con
-> control positivo (`workout_blocks`, que sí sale) y negativo (un nombre
-> inventado, que no) — `scripts/eval/_prog-migracion-no-aplicada.ts`. Todo el
-> acceso a la base de este trabajo ha sido `select`: ni un `insert`, ni un
-> `update`, ni un DDL.
+> **APLICADA 2026-08-27** como
+> `supabase/migrations/20260827153158_progresiones_de_celda.sql` (registrada en
+> `supabase_migrations.schema_migrations`). Las dos tablas existen en la base
+> remota con RLS y una policy de coach cada una.
+>
+> **Y el camino se recorrió en pantalla el 2026-08-29**, que es la única prueba
+> que vale: encadenar dos peldaños en `natacion·Z6·desarrollo_habilidad`,
+> guardar, salir, volver a entrar y ver la pastilla en el selector, y borrarla.
+> `cell_progressions` fue de 0 filas a 1 (2 pasos) y volvió a 0.
+>
+> Con la tabla puesta se retiró el camino `sin_tabla` entero —constante,
+> estados, aviso de pantalla y el script que comprobaba lo contrario—, por el
+> mismo criterio que se aplicó a `formas_vetadas` el 2026-08-24: un 42P01 deja
+> de ser un caso esperado y pasa a ser una avería, y se sirve como error.
+>
+> Lo que sigue, de aquí abajo, es el diseño tal como se escribió antes de
+> aplicarla. Se deja como estaba: es el porqué, no el estado.
 
 Decisiones, con el porqué:
 
@@ -476,7 +486,6 @@ npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfi
 | `scripts/eval/_prog-cadena-ejemplo.ts` | Los números exactos de la cadena que se dibuja en el lienzo |
 | `scripts/eval/_prog-esquema-probe.ts` | Qué columnas traen `workouts` / `workout_blocks` / `workout_families` |
 | `scripts/eval/_prog-repetidas.ts` | Las dos clases de casilla en blanco, y cuántas se retiran por repetidas |
-| `scripts/eval/_prog-migracion-no-aplicada.ts` | Que las dos tablas propuestas NO existen (con control positivo y negativo) |
 
 Todos paginan con `.range()` y contrastan contra `count: "exact"` — PostgREST
 corta en 1.000 filas y `.limit()` no lo levanta.

@@ -1114,6 +1114,109 @@ export type Database = {
           },
         ]
       }
+      cell_progression_steps: {
+        Row: {
+          created_at: string
+          id: number
+          level_id: number | null
+          notacion_al_guardar: string | null
+          orden: number
+          progression_id: string
+          workout_id: number | null
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          level_id?: number | null
+          notacion_al_guardar?: string | null
+          orden: number
+          progression_id: string
+          workout_id?: number | null
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          level_id?: number | null
+          notacion_al_guardar?: string | null
+          orden?: number
+          progression_id?: string
+          workout_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cell_progression_steps_progression_id_fkey"
+            columns: ["progression_id"]
+            isOneToOne: false
+            referencedRelation: "cell_progressions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cell_progression_steps_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cell_progressions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          discipline_id: number
+          id: string
+          nombre: string
+          notas: string | null
+          objective_id: number
+          updated_at: string
+          zone_id: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          discipline_id: number
+          id?: string
+          nombre: string
+          notas?: string | null
+          objective_id: number
+          updated_at?: string
+          zone_id: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          discipline_id?: number
+          id?: string
+          nombre?: string
+          notas?: string | null
+          objective_id?: number
+          updated_at?: string
+          zone_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cell_progressions_discipline_id_fkey"
+            columns: ["discipline_id"]
+            isOneToOne: false
+            referencedRelation: "disciplines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cell_progressions_objective_id_fkey"
+            columns: ["objective_id"]
+            isOneToOne: false
+            referencedRelation: "objectives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cell_progressions_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_athlete_messages: {
         Row: {
           assignment_id: string | null

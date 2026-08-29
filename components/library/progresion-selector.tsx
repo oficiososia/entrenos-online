@@ -16,10 +16,11 @@
  * quedarse corto: *«la complejidad de la progresión en volumen y en tiempo… es
  * lo complejo»*.
  *
- * ── LA TABLA PUEDE NO EXISTIR, Y ESO NO ES «NO HAY NINGUNA» ─────────────────
- * La migración está escrita y **no aplicada** a propósito. Mientras lo esté, el
- * selector lo dice con esas palabras y con el nombre del fichero: servir «no
- * hay progresiones» sería el defecto que esta casa ya pagó doce veces.
+ * ── «NO TIENES NINGUNA» Y «NO HE PODIDO MIRAR» SE DICEN DISTINTO ────────────
+ * Con la tabla puesta, la lista vacía es un dato: se enseña «Ninguna» y el
+ * botón de crear. Un fallo de consulta NO se sirve como lista vacía — tiene su
+ * propio aviso, en rojo y con esas palabras. Servir lo segundo como lo primero
+ * es el defecto que esta casa ya pagó doce veces.
  */
 
 import * as React from "react";
@@ -79,33 +80,6 @@ export function ProgresionSelector({
           {lectura.mensaje} <strong className="font-medium">No es que no haya ninguna</strong>:
           es que la consulta ha fallado.
         </span>
-      </div>
-    );
-  }
-
-  /* ── LA MIGRACIÓN NO ESTÁ APLICADA, Y ES UNA DECISIÓN SUYA ─────────────── */
-  if (lectura.fase === "sin_tabla") {
-    return (
-      <div className="rounded-md border border-dashed px-2.5 py-2">
-        <p className="text-xs font-medium text-foreground">
-          Las progresiones todavía no se pueden guardar.
-        </p>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-          La tabla no existe en la base porque su migración está escrita pero{" "}
-          <strong className="font-medium text-foreground">sin aplicar</strong>, y aplicarla
-          es una decisión tuya:{" "}
-          <code className="font-mono text-[11px]">{lectura.migracion}</code>. Puedes probar el
-          modo ahora mismo —pinchar celdas, verlas encadenadas y leer los dos ejes—; lo único
-          que no funciona todavía es el botón de guardar.
-        </p>
-        <button
-          type="button"
-          onClick={onNueva}
-          className="mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-foreground underline-offset-2 transition-colors hover:bg-muted hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <Plus className="size-3" aria-hidden />
-          Nueva progresión
-        </button>
       </div>
     );
   }

@@ -12,19 +12,19 @@
  * `scripts/eval/_diseno-progresiones.md`. Aquí solo la frontera: valida, lee o
  * escribe, y delega la aritmética en `lib/library/progresiones-de-celda.ts`.
  *
- * ── LA TABLA TODAVÍA NO EXISTE, Y ESO SE DICE ───────────────────────────────
- * La migración está escrita
- * (`supabase/migrations/PROPUESTA_NO_APLICADA_progresiones_de_celda.sql`) y
- * **no se ha aplicado**: es una decisión suya, no un olvido. Así que leer las
- * progresiones puede devolver un tercer estado —`sin_tabla`— que NO es «no hay
- * ninguna»: es «esto todavía no se puede guardar y aquí está por qué». Servir
- * lo segundo como lo primero es exactamente la avería que este repositorio ya
- * pagó doce veces.
+ * ── LA TABLA EXISTE, Y ESTO GUARDA ──────────────────────────────────────────
+ * La migración `supabase/migrations/20260827153158_progresiones_de_celda.sql`
+ * está APLICADA a producción, y el camino entero se recorrió en pantalla el
+ * 2026-08-29: encadenar dos peldaños, guardar, salir, volver a entrar y verla
+ * en el selector, y borrarla. La tabla pasó de 0 filas a 1 (2 pasos) y volvió
+ * a 0.
  *
- * Y la comprobación es un `select` normal, nunca
- * `.select("*", { count: "exact", head: true })`: ese NO da error con una tabla
- * que no existe —devuelve `count` nulo y `error` nulo— así que un nombre
- * inventado parece existir. Probado con cuatro nombres falsos.
+ * Por eso aquí ya NO hay un estado «la tabla no existe». Con la tabla puesta,
+ * un 42P01 deja de ser un caso esperado y pasa a ser una avería: se sirve como
+ * error, que es lo que es. Mandarle a aplicar una migración que ya está
+ * aplicada sería la avería de esta casa —«la consulta falló» servido como «no
+ * hay datos»— del revés y con el mismo precio. Mismo criterio que se siguió con
+ * `formas_vetadas` el 2026-08-24 (`docs/biblioteca/veredictos.json`).
  *
  * ── UN PASO APUNTA A UN `workouts`, NO A UNA POSICIÓN ───────────────────────
  * `CoordenadaCasilla { fila, col }` es una posición dentro de una rejilla que se
@@ -50,10 +50,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
 import { PROCEDENCIA_TOPE_ESPINA, plazasLibres } from "@/lib/library/crecer-rejilla";
-import {
-  MIGRACION_DE_PROGRESIONES,
-  type PasoDeProgresion,
-} from "@/lib/library/progresiones-de-celda";
+import { type PasoDeProgresion } from "@/lib/library/progresiones-de-celda";
 import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -120,16 +117,14 @@ export interface ProgresionDeCelda {
 }
 
 /**
- * TRES ESTADOS Y NINGUNO SE LEE COMO OTRO.
+ * UN SOLO ESTADO BUENO, Y UNA LISTA VACÍA ES UNO DE ELLOS.
  *
- * · `listo`      la tabla existe y esto es lo que hay (puede ser una lista vacía).
- * · `sin_tabla`  la migración no está aplicada. NO es «no hay progresiones».
+ * · `listo`  esto es lo que hay (puede ser una lista vacía, y eso es un dato).
  *
- * Un fallo de consulta de verdad no viaja aquí: sale por `ok: false`.
+ * Un fallo de consulta no viaja aquí: sale por `ok: false`. Es toda la
+ * diferencia entre «no tienes ninguna» y «no he podido mirar».
  */
-export type ProgresionesDeCelda =
-  | { estado: "listo"; progresiones: ProgresionDeCelda[] }
-  | { estado: "sin_tabla"; migracion: string; detalle: string };
+export type ProgresionesDeCelda = { estado: "listo"; progresiones: ProgresionDeCelda[] };
 
 export interface PeldanoEscrito {
   workout_id: number;
@@ -141,46 +136,13 @@ export interface PeldanoEscrito {
 }
 
 /* -------------------------------------------------------------------------- */
-/* La tabla que todavía no existe                                              */
+/* Lo que puede fallar al escribir                                             */
 /* -------------------------------------------------------------------------- */
 
 interface ErrorPostgrest {
   code?: string;
   message?: string;
 }
-
-/**
- * ¿Este error es «la tabla no existe» y no otra cosa?
- *
- * Se mira el código de PostgREST **y** el mensaje, porque los dos han cambiado
- * de forma entre versiones y confundir «no existe» con «no tienes permiso»
- * mandaría a aplicar una migración que ya está aplicada.
- */
-function esTablaQueNoExiste(error: ErrorPostgrest | null): boolean {
-  if (!error) return false;
-  if (error.code === "PGRST205" || error.code === "42P01") return true;
-  return /Could not find the table 'public\.cell_progression/i.test(error.message ?? "");
-}
-
-/**
- * El cliente sin los tipos generados. `lib/database.types.ts` se genera de la
- * base y estas dos tablas **no están en ella todavía**, así que TypeScript no
- * las conoce. El molde se afloja AQUÍ, una vez y con nombre, en vez de sembrar
- * `as any` por el fichero: lo que sale de estas consultas se valida a mano
- * antes de usarlo (ver `filaDePaso`).
- */
-type ClienteSinTipos = {
-  from: (tabla: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    select: (cols: string, opciones?: Record<string, unknown>) => any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    insert: (filas: unknown) => any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    update: (fila: unknown) => any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete: () => any;
-  };
-};
 
 /* -------------------------------------------------------------------------- */
 /* Leer                                                                        */
@@ -238,12 +200,11 @@ export async function listarProgresionesDeCelda(
   }
 
   const supabase = await createClient();
-  const suelto = supabase as unknown as ClienteSinTipos;
 
   const ids = await resolverCoordenada(supabase, parsed.data);
   if (!ids.ok) return ids;
 
-  const { data: cabeceras, error: errCab } = await suelto
+  const { data: cabeceras, error: errCab } = await supabase
     .from("cell_progressions")
     .select("id, nombre, notas, created_at")
     .eq("discipline_id", ids.data.discipline_id)
@@ -253,16 +214,6 @@ export async function listarProgresionesDeCelda(
     .range(0, PAGINA - 1);
 
   if (errCab) {
-    if (esTablaQueNoExiste(errCab as ErrorPostgrest)) {
-      return {
-        ok: true,
-        data: {
-          estado: "sin_tabla",
-          migracion: MIGRACION_DE_PROGRESIONES,
-          detalle: (errCab as ErrorPostgrest).message ?? "",
-        },
-      };
-    }
     console.error("[listarProgresionesDeCelda] fallo leyendo las progresiones:", errCab);
     return {
       ok: false,
@@ -277,7 +228,7 @@ export async function listarProgresionesDeCelda(
   const idsProg = filas.map((f) => f.id);
   const pasos: FilaPaso[] = [];
   for (let desde = 0; ; desde += PAGINA) {
-    const { data, error } = await suelto
+    const { data, error } = await supabase
       .from("cell_progression_steps")
       .select("progression_id, orden, workout_id, level_id, notacion_al_guardar")
       .in("progression_id", idsProg)
@@ -461,8 +412,6 @@ export async function guardarProgresion(
   const { progresion_id, nombre, notas, pasos, ...coord } = parsed.data;
 
   const supabase = await createClient();
-  const suelto = supabase as unknown as ClienteSinTipos;
-
   const ids = await resolverCoordenada(supabase, coord);
   if (!ids.ok) return ids;
 
@@ -509,7 +458,7 @@ export async function guardarProgresion(
   /* ── La cabecera ───────────────────────────────────────────────────────── */
   let id = progresion_id ?? null;
   if (id === null) {
-    const { data, error } = await suelto
+    const { data, error } = await supabase
       .from("cell_progressions")
       .insert({
         discipline_id: ids.data.discipline_id,
@@ -533,7 +482,7 @@ export async function guardarProgresion(
     }
     id = fila.id;
   } else {
-    const { data, error } = await suelto
+    const { data, error } = await supabase
       .from("cell_progressions")
       .update({ nombre, notas: notas ?? null, updated_at: new Date().toISOString() })
       .eq("id", id)
@@ -542,7 +491,7 @@ export async function guardarProgresion(
     if ((data ?? []).length === 0) {
       return { ok: false, error: "Esa progresión ya no existe o no se puede escribir." };
     }
-    const { error: errBorrado } = await suelto
+    const { error: errBorrado } = await supabase
       .from("cell_progression_steps")
       .delete()
       .eq("progression_id", id);
@@ -563,7 +512,7 @@ export async function guardarProgresion(
     notacion_al_guardar: porId.get(workoutId)?.texto ?? null,
   }));
 
-  const { data: escritos, error: errPasos } = await suelto
+  const { data: escritos, error: errPasos } = await supabase
     .from("cell_progression_steps")
     .insert(nuevos)
     .select("id");
@@ -585,12 +534,6 @@ export async function guardarProgresion(
 
 /** Traduce lo que puede fallar al escribir, sin esconder nada. */
 function mensajeDeEscritura(error: ErrorPostgrest, nombre: string): string {
-  if (esTablaQueNoExiste(error)) {
-    return (
-      "Todavía no se puede guardar: la tabla de progresiones no existe en la base. " +
-      `Hay que aplicar \`${MIGRACION_DE_PROGRESIONES}\`, y esa decisión es tuya.`
-    );
-  }
   if (error.code === "23505") {
     return `Ya tienes una progresión llamada «${nombre}» en esta celda. Ponle otro nombre.`;
   }
@@ -617,9 +560,7 @@ export async function borrarProgresion(
   if (!parsed.success) return { ok: false, error: "Progresión no válida." };
 
   const supabase = await createClient();
-  const suelto = supabase as unknown as ClienteSinTipos;
-
-  const { data, error } = await suelto
+  const { data, error } = await supabase
     .from("cell_progressions")
     .delete()
     .eq("id", parsed.data.progresion_id)
