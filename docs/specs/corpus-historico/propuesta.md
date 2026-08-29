@@ -181,3 +181,58 @@ parece», se ha gastado una tarde en vez de dos semanas.
 5. **¿Consentimiento del atleta?** Existe una app del atleta; importar sus años
    de historial es una decisión que quizá deba conocer.
 6. Los pesos de la función de parecido, y el corte de qué se lee del CSV.
+
+## 10. El resumen de temporada — el producto real (2026-08-26)
+
+**Decisión del entrenador que reencuadra el arco**: lo que hay que extraer de una
+temporada histórica NO es cómo están escritos los entrenos — es **la idea de la
+temporada**. Y el resultado se **guarda**, para que el siguiente agente lea el
+resumen en vez de volver a masticar 600 filas.
+
+> **Para qué sirve, en sus palabras**: *«recordar al entrenador de dónde viene el
+> atleta y hacia dónde va, en base a los objetivos. Y si ayudamos con IA, que la
+> IA coja contexto»*.
+
+Dos lectores, un solo documento: **él**, para situarse antes de planificar; y el
+**copiloto**, como contexto en vez de improvisar.
+
+### Cómo se produce
+
+Una **llamada a un modelo por API**, una vez por temporada, cuyo resultado se
+persiste. No es un agente en conversación: es una tarea de producción.
+
+- **Barato**: 10 atletas × 3 temporadas = 30 llamadas, una sola vez.
+- **Y esquiva el cuello de botella del parser**: un modelo lee
+  `3x(6x200Z6 r=20")` y lo entiende sin necesidad de trocearlo. El parser sigue
+  haciendo falta para meter entrenos ESTRUCTURADOS en el catálogo, pero **no
+  para interpretar una temporada**. El corpus puede arrancar sin esperar a ese
+  arreglo.
+
+### Las dos reglas que lo separan de una máquina de inventar
+
+1. **Procedencia obligatoria.** Si el resumen dice «bloque de umbral de seis
+   semanas», tiene que decir *qué semanas*. Sin cita es prosa que nadie puede
+   auditar — y luego alimenta decisiones de entrenamiento.
+2. **El veredicto del entrenador va encima.** El modelo propone la lectura; él
+   la confirma o la corrige. Ahí el resumen deja de ser una interpretación y
+   pasa a ser **su doctrina**.
+
+### Qué reglas de lectura ya están validadas
+
+Ver `scratchpad/B5` y `B6` (dos temporadas, validación ciega). Lo que el modelo
+debe saber al leer una temporada:
+
+- **La consolidación anuncia el cierre del bloque** — 7 de 7 casos: la sesión
+  consolidada es la última de su familia y hay frontera en ≤2 semanas. Patrón:
+  acumular → acumular → consolidar → cerrar.
+- **Su notación cambia entre temporadas** — 7 de 12 marcadores léxicos de 24/25
+  desaparecen en 25/26. Trabajar sobre el esqueleto del texto, nunca sobre sus
+  etiquetas.
+- **El esquema de fuerza declara la fase** — cambió 6 veces y las 6 caen en
+  frontera de bloque.
+- **Hay dos calendarios superpuestos** (el suyo y el del club de natación,
+  nov→may): separarlos antes de interpretar, o la natación se lee como ruido.
+- **Las competiciones pueden no tener fila**: se deducen por la forma —
+  afinamiento, brick de víspera, y días de silencio después.
+- **Nunca usar lo ejecutado** para detectar estructura: produce fronteras falsas
+  (una bajada de 3 semanas resultó ser que el atleta dejó de subir archivos).
