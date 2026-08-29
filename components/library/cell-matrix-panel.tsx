@@ -938,8 +938,13 @@ export function descansoDeCasilla(
   unidad: "m" | "s",
   /** ¿Esa cuenta se cerró con el ritmo del nivel en vez de con su notación? */
   descansoDerivado = false,
+  /**
+   * La zona del TRABAJO de la casilla. Solo sirve para callar la zona de
+   * recuperacion cuando serian la misma. Ver `notacionDeDescanso`.
+   */
+  zonaDeTrabajo?: string,
 ): string | null {
-  return notacionDeDescanso(cell, { descansoCompleto, descansoDerivado }, unidad);
+  return notacionDeDescanso(cell, { descansoCompleto, descansoDerivado }, unidad, zonaDeTrabajo);
 }
 
 /**
@@ -1100,9 +1105,10 @@ function Casilla({
   // que se pinta sea EXACTAMENTE el que se prellena en el editor y el que citan
   // los avisos. Ver `notacionDeCasilla`.
   const notacion = notacionDeCasilla(cell, zona, unidad);
-  // `r=15"` (suyo) / `r≈67 m` (deducido del ritmo del nivel) / `r≥33 m` (suelo),
-  // o nada. Ver `descansoDeCasilla`.
-  const descanso = descansoDeCasilla(cell, descansoCompleto, unidad, descansoDerivado);
+  // `r=15"Z1` (suyo) / `r≈67Z1` (deducido del ritmo del nivel) / `r≥33Z1`
+  // (suelo), o nada. La zona es la de recuperación y va siempre salvo que el
+  // trabajo YA sea Z1. Ver `descansoDeCasilla` y `ZONA_DE_RECUPERACION`.
+  const descanso = descansoDeCasilla(cell, descansoCompleto, unidad, descansoDerivado, zona);
   /* ── ¿ESTA CASILLA LLEVA UNA SALIDA QUE ELEGIMOS NOSOTROS? ───────────────
      Solo cuenta si la casilla ESCRIBE la salida (`cell.salidas`): en una fila
      sin ciclo la tabla pieza→salida no se usa y el empate no toca nada aquí.

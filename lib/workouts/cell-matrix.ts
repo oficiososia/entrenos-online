@@ -806,6 +806,106 @@ export function divideEnBloques(
  */
 export const GRANO_DE_SALIDA_S = 5;
 
+/* ========================================================================== */
+/* LA RECUPERACIÓN: SU ZONA Y SU REJILLA DE VALORES                          */
+/* ========================================================================== */
+
+/**
+ * LA ZONA EN LA QUE ÉL RECUPERA: **Z1**, siempre.
+ *
+ * ── De dónde sale (medido, `scripts/eval/_recup-cierres.ts`, 2026-08-29) ────
+ * Barrido de las 3.416 filas del catálogo, paginado; se leen las **2.989** que
+ * él escribió (`source = "coach_imported"`) y se saca del texto crudo cada
+ * marca de recuperación con su zona pegada (`r=3’Z1`, `R=200Z1`):
+ *
+ *   marcas `r=`/`R=` que declaran zona       1.735
+ *   de ésas, en Z1                           1.735 — el **100%**, sin una sola
+ *                                            excepción, en las tres disciplinas
+ *
+ * No es «casi siempre». Es que la recuperación en otra zona no existe en su
+ * catálogo. Y su queja del 2026-08-29 lo dice con sus palabras: *«la
+ * recuperación de los escalones es en zona uno»*.
+ *
+ * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica y se
+ * dice de dónde sale.
+ *
+ * ── LO QUE NO SE DEDUCE DE ESTO ────────────────────────────────────────────
+ * Que la zona esté SIEMPRE escrita no lo dice el corpus: dentro de la serie, en
+ * carrera, solo el 39,5% de sus marcas la llevan (779 de 1.974) y el resto son
+ * un `r=2’` pelado. Escribirla siempre es una elección de la app —la que él
+ * pidió— y es segura precisamente porque cuando la pone nunca es otra: añadir
+ * `Z1` no puede contradecir ningún peldaño suyo.
+ */
+export const ZONA_DE_RECUPERACION = "Z1";
+
+/**
+ * LA REJILLA CON LA QUE ÉL ESCRIBE UNA RECUPERACIÓN EN TIEMPO: 5" por debajo de
+ * los dos minutos, 30" a partir de ahí.
+ *
+ * ── De dónde sale (medido, `scripts/eval/_recup-grano.ts`, 2026-08-29) ──────
+ * Las **2.390** recuperaciones en tiempo que él escribe DENTRO de una serie en
+ * carrera y ciclismo (`r=`, `r:`, y la pieza en zona menor), del texto crudo de
+ * sus 2.341 peldaños de esas dos disciplinas:
+ *
+ *   por debajo de 2'   899 marcas   múltiplo de  5" → **100%** (899/899)
+ *   de 2' en adelante  1.491 marcas múltiplo de 30" → **100%** (1.491/1.491)
+ *
+ * Las dos bandas al 100%, y ninguna rejilla más gruesa aguanta: por debajo del
+ * minuto escribe 15", 20", 45" y 50" (el 5" no se puede subir a 10" sin borrar
+ * el 44,5% de esa banda), y por encima de 2' no escribe NUNCA un valor que no
+ * sea medio minuto justo. Su repertorio entero ahí son 120, 150, 180, 210, 240,
+ * 300 y 600 segundos.
+ *
+ * Y la misma rejilla vale para la recuperación ENTRE BLOQUES, que se comprobó
+ * aparte por no extrapolar: sus **985** `R=` en tiempo de esas dos disciplinas
+ * la cumplen **las 985** (valores 60, 90, 120, 180, 240, 300, 360, 420, 480 y
+ * 600 — ni uno fuera de medio minuto).
+ *
+ * ── QUÉ ARREGLA ────────────────────────────────────────────────────────────
+ * El descanso de una casilla sale de `descansoRelativo × piezaEfectiva`, o sea
+ * de DESPEJAR un resto, y salía con segundos rotos: `r=4’53"`, `r=1’07"`,
+ * `r=2’09"`. Él lo vio en su celda de carrera·Z3·N10 y lo llamó por su nombre —
+ * *«los tiempos no cuadran»*. Con su rejilla salen `r=4’55"`, `r=1’05"`,
+ * `r=2’10"`… y los de 2' para arriba caen redondos: 293" → `5’`.
+ *
+ * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica.
+ *
+ * ── LA RAZÓN QUE LO IMPEDÍA ERA FALSA (medido, `_recup-ocho-segundos.ts`) ──
+ * Hasta hoy este descanso NO se redondeaba, y la razón escrita era literal:
+ * «su `18x50Z4 r=8"` existe y redondearlo a 10" sería inventarle un descanso
+ * que no puso». **Ese `r=8"` no es suyo.** En todo el catálogo aparece UNA vez,
+ * en el entreno #3578, y esa fila tiene `source = "unknown"` — no
+ * `coach_imported`. De sus 357 marcas «r=NN"» en segundos sueltos, las 357 son
+ * múltiplo de 5". La rejilla no le borra ningún número suyo porque no hay
+ * ninguno que borrar.
+ *
+ * ── LO QUE ESTO NO HACE ────────────────────────────────────────────────────
+ * NO elige la magnitud. Un `r=36"` entre repeticiones de 1' en Z3 sale de `35"`
+ * después de pasar por aquí, que es su rejilla pero no su repertorio (en Z3 él
+ * escribe 2', 3' y 4'). La magnitud la fija el eje de DENSIDAD de la fila, que
+ * es doctrina suya y no se relitiga desde una función de notación.
+ */
+export const GRANO_DE_DESCANSO_S: {
+  readonly fino: number;
+  readonly grueso: number;
+  readonly umbral: number;
+} = { fino: 5, grueso: 30, umbral: 120 };
+
+/**
+ * UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`.
+ *
+ * El grano se elige con el valor YA redondeado a la banda gruesa cuando el
+ * original la alcanza, para que el umbral no baile: 118" cae en la banda fina y
+ * sale 120"; 122" cae en la gruesa y sale 120" también. Los dos coinciden, que
+ * es lo que él escribe.
+ */
+export function descansoEnSuRejilla(segundos: number): number {
+  if (!(segundos > 0)) return 0;
+  const { fino, grueso, umbral } = GRANO_DE_DESCANSO_S;
+  const grano = segundos >= umbral ? grueso : fino;
+  return Math.max(grano, Math.round(segundos / grano) * grano);
+}
+
 /**
  * LA SALIDA DE CADA PARTE DE UNA CASILLA, en segundos — o `null` cuando esta
  * casilla no tiene por qué escribir una.
@@ -883,8 +983,8 @@ export function salidasDeCasilla(
 }
 
 /**
- * EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN — `"C/≈30\""`, `"r=30\""`,
- * `"r≥33 m"`— o `null` cuando la rejilla no tiene nada que escribir ahí.
+ * EL DESCANSO DE UNA CASILLA, EN SU NOTACIÓN — `"C/≈30\""`, `"r=30\"Z1"`,
+ * `"r≥33Z1"`— o `null` cuando la rejilla no tiene nada que escribir ahí.
  *
  * Vive aquí, junto a `notacionDeCasilla` y `notacionDeDosis`, y no en el panel:
  * la MISMA frase la pinta la rejilla y la usa `lib/library/matriz-celda.ts` para
@@ -925,6 +1025,20 @@ export function salidasDeCasilla(
  * NO lleva marca `≈`/`≥`: la `R=` sale de lo que él escribe entre bloques, no
  * de una cuenta que haya que cerrar con el ritmo del nivel. Las marcas siguen
  * siendo del descanso de la serie, que es donde vive esa duda.
+ *
+ * ── LA ZONA Y LA REJILLA DE VALORES, DESDE EL 2026-08-29 ───────────────────
+ * Él abrió su celda de carrera·Z3·N10 y dijo dos cosas: *«la recuperación de
+ * los escalones es en zona uno»* y *«los tiempos no cuadran»*. Las dos eran
+ * ciertas y las dos se arreglan aquí, porque las dos son de NOTACIÓN:
+ *
+ *   · **la zona** — toda recuperación se escribe con la suya
+ *     (`ZONA_DE_RECUPERACION`, Z1 en 1.735 de 1.735 marcas suyas con zona);
+ *   · **el valor** — pasa por su rejilla (`GRANO_DE_DESCANSO_S`), que es lo que
+ *     convierte el resto despejado `r=4’53"` en el `r=5’Z1` que él escribiría.
+ *
+ * Lo que NO se toca aquí es la MAGNITUD: de dónde sale que la recuperación sean
+ * 4'53" y no 2' lo decide el eje de densidad de la fila, que es doctrina suya.
+ * Ver `GRANO_DE_DESCANSO_S` para lo que esto arregla y lo que deja abierto.
  */
 export function notacionDeDescanso(
   cell: Pick<
@@ -933,12 +1047,38 @@ export function notacionDeDescanso(
   >,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
+  /**
+   * La zona del TRABAJO de la casilla (`"Z3"`). Solo sirve para callar la zona
+   * de recuperación cuando serían la misma: un `r=2’Z1` dentro de una serie que
+   * ya es Z1 no distingue nada. En cualquier otro caso —y sin pasarla— la
+   * recuperación se escribe con su zona. Ver `ZONA_DE_RECUPERACION`.
+   */
+  zonaDeTrabajo?: string,
 ): string | null {
-  const dentro = descansoDeLaSerie(cell, rasgos, unidad);
+  const zona =
+    (zonaDeTrabajo ?? "").trim().toUpperCase() === ZONA_DE_RECUPERACION ? "" : ZONA_DE_RECUPERACION;
+  const dentro = descansoDeLaSerie(cell, rasgos, unidad, zona);
   const entre = cell.entreBloques ?? 0;
   if (!(entre > 0)) return dentro;
-  const suya = `R=${notacionDeVolumen(Math.round(entre), unidad)}`;
+  const cantidad = unidad === "s" ? descansoEnSuRejilla(entre) : Math.round(entre);
+  const suya = `R=${cantidadDeRecuperacion(cantidad, unidad, zona)}`;
   return dentro === null ? suya : `${dentro} ${suya}`;
+}
+
+/**
+ * LA CANTIDAD DE UNA RECUPERACIÓN, con su zona pegada como él la pega.
+ *
+ * Con zona se escribe SIN unidad —`r=100Z1`, `R=200Z1`, que es literalmente lo
+ * que él escribe— y sin ella se conserva el ` m` de siempre. No es un capricho
+ * de estilo: es lo único que vuelve a entrar por el parser de la casa. Medido
+ * (`scripts/eval/_recup-ida-y-vuelta.ts`): `r=100Z1` parsea entero, `r=100 mZ1`
+ * NO parsea (`ok:false`) y `r=100m Z1` sale a medias. Y la `Z1` hace el mismo
+ * trabajo que hacía el ` m`: separar el número de lo que viene detrás.
+ */
+function cantidadDeRecuperacion(valor: number, unidad: "m" | "s", zona: string): string {
+  return zona === ""
+    ? notacionDeVolumen(valor, unidad)
+    : `${notacionDeDosis(valor, unidad)}${zona}`;
 }
 
 /** El descanso de DENTRO de la serie — lo que esta función escribió siempre. */
@@ -946,6 +1086,8 @@ function descansoDeLaSerie(
   cell: Pick<MatrixCell, "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos">,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
+  /** `"Z1"` o `""` cuando el trabajo ya va en esa zona. Ver `notacionDeDescanso`. */
+  zona: string,
 ): string | null {
   // La salida manda cuando la hay: es la notación con la que él lo escribe.
   // Dos partes, dos salidas — y si el ciclo sale igual en las dos, una sola:
@@ -964,13 +1106,19 @@ function descansoDeLaSerie(
   }
   const marca = !rasgos.descansoCompleto ? "r≥" : rasgos.descansoDerivado ? "r≈" : "r=";
   // La recuperación que él escribió en TIEMPO vuelve en tiempo, aunque el
-  // trabajo vaya en metros. Sin rejilla de 5": su `18x50Z4 r=8"` existe y
-  // redondearlo a 10" sería inventarle un descanso que no puso.
+  // trabajo vaya en metros — y pasa por SU rejilla de valores, que es la que
+  // convierte un resto despejado (`4’53"`) en un número que él escribiría.
+  // Ver `GRANO_DE_DESCANSO_S`.
   const t = cell.descansoSegundos ?? 0;
-  if (t > 0) return `${marca}${notacionDeDosis(Math.round(t), "s")}`;
+  if (t > 0) return `${marca}${cantidadDeRecuperacion(descansoEnSuRejilla(t), "s", zona)}`;
   const d = cell.descanso ?? 0;
   if (!(d > 0)) return null;
-  return `${marca}${notacionDeVolumen(d, unidad)}`;
+  // En METROS no se redondea. Su rejilla ahí existe y está medida —las 330
+  // recuperaciones en metros de su natación son múltiplo de 50, el 100%— pero
+  // aplicarla movería un `r≈67` a `r≈50` (−25%), que es cambiar la densidad de
+  // la fila y no su notación. Eso lo dicta él, no esta función.
+  const cantidad = unidad === "s" ? descansoEnSuRejilla(d) : d;
+  return `${marca}${cantidadDeRecuperacion(cantidad, unidad, zona)}`;
 }
 
 /**
@@ -1008,7 +1156,7 @@ export function firmaVisibleDeCasilla(
   zona: string,
   unidad: "m" | "s",
 ): string {
-  return `${notacionDeCasilla(cell, zona, unidad)} ${notacionDeDescanso(cell, rasgos, unidad) ?? ""}`;
+  return `${notacionDeCasilla(cell, zona, unidad)} ${notacionDeDescanso(cell, rasgos, unidad, zona) ?? ""}`;
 }
 
 /** Una fila de la matriz: la misma forma a distintas dosis. */
@@ -1589,7 +1737,92 @@ export function mejorCompuesta(
   let mejor: MatrixCell | null = null;
   let mejorNota: readonly number[] | null = null;
 
+  /**
+   * UNA CANDIDATA (a,b) para un (p,q) ya fijado — el cuerpo que antes vivía
+   * dentro del `for (const b of new Set(...))`, sacado a función para poder
+   * evaluar el suelo y el techo de `resto/q` sin duplicarlo (2026-08-29).
+   *
+   * ── LA OPTIMIZACIÓN, Y POR QUÉ NO CAMBIA UN SOLO NÚMERO ────────────────────
+   * Perfilado este bucle sobre el catálogo real (bloque 7, carrera·Z3·N7:
+   * 132.902 pares (p,q) y 157.902 candidatas (a,b) en una sola llamada), las
+   * dos cosas que se pagaban EN CADA candidata —incluidas las que se
+   * descartan enseguida— eran asignaciones que no hacía falta pagar:
+   *
+   *   1. `new Set([Math.floor(ideal), Math.ceil(ideal)])` asignaba un array Y
+   *      un Set por cada valor de `a`, solo para no repetir `b` cuando
+   *      `ideal` ya es entero. Un `if` lo hace sin asignar nada, y en el MISMO
+   *      orden (suelo primero, techo después y solo si es distinto): el orden
+   *      de recorrido es lo que decide qué candidata gana un empate en
+   *      `esMejor`, y aquí no cambia ni una posición.
+   *   2. `shapeContinuity(tramosDeCasilla(...))` construía un array de
+   *      `a + b` posiciones (hasta 29) para volver a sumarlo, cuando la propia
+   *      fórmula que mide (`effectivePieces`, `lib/workouts/hardness.ts`) es
+   *      Σx² / (Σx)² sobre esos trozos. Con `a` copias de `p` y `b` de `q`,
+   *      Σx² es exactamente `a·p² + b·q²` y Σx es `total` — álgebra, no una
+   *      aproximación. Y con enteros del tamaño de una sesión de entreno
+   *      (piezas y volúmenes muy por debajo de 2^53), sumar `p·p` `a` veces o
+   *      multiplicar `a·(p·p)` da el MISMO double, bit a bit: no hay redondeo
+   *      que pueda separar las dos cuentas.
+   *
+   *      **Y el orden de las operaciones se conserva a propósito.**
+   *      `shapeContinuity` no divide directamente Σx²/(Σx)²: llama a
+   *      `effectivePieces` —que devuelve (Σx)²/Σx²— y LUEGO invierte
+   *      (`1/n`). Son dos redondeos de coma flotante, no uno, y calcular
+   *      Σx²/(Σx)² de un solo paso da un double distinto en el último bit
+   *      (medido: 0,13999999999999999 contra 0,14 en el bloque 21 de este
+   *      barrido). Por eso abajo se repite la MISMA secuencia de dos pasos en
+   *      vez de la división directa, aunque parezca un rodeo — es lo que hace
+   *      el resultado bit a bit idéntico, no solo matemáticamente igual.
+   *      Verificado empíricamente sobre 56 conjuntos de params reales del
+   *      catálogo (2.310 casillas), no solo algebraicamente — ver
+   *      `scripts/tmp-comparar-esqueletos-antes-despues.ts`.
+   *
+   * Ninguna de las dos toca QUÉ candidatas se generan, en qué orden se
+   * recorren, ni con qué vara se comparan (`sameContinuity`, `filaMasCercana`,
+   * `esMejor` siguen intactas). Solo dejan de asignar memoria por cada una.
+   */
+  const evaluarCandidata = (p: number, q: number, a: number, b: number, fueraDeVocabulario: number): void => {
+    if (b < 1 || a + b > op.maxReps) return;
+    // Los BLOQUES de la fila: las dos partes tienen que partirse en partes
+    // iguales o la casilla no es de esta fila. Ver `OpcionesDeCompuesta.bloques`.
+    if (bloquesPedidos > 1 && !divideEnBloques({ reps: a, segunda: { reps: b, piece: q } }, bloquesPedidos)) return;
+    const total = a * p + b * q;
+    const desviacion = Math.abs(total - volume) / volume;
+    if (desviacion > op.tolerance + 1e-9) return;
+
+    // Σx²/(Σx)² sobre [p×a, q×b] sin construir el array — pero en los DOS
+    // pasos de `effectivePieces`→`shapeContinuity` (ver el docblock: un solo
+    // paso redondea distinto).
+    const sumaCuadrados = a * p * p + b * q * q;
+    const piezasEfectivas = (total * total) / sumaCuadrados;
+    const continuity = piezasEfectivas > 0 ? 1 / piezasEfectivas : 0;
+    if (!sameContinuity(continuity, objetivo)) return;
+    if (filaMasCercana(continuity, objetivos) !== fila) return;
+
+    const nota = [
+      fueraDeVocabulario,
+      desviacion > 1e-9 ? 1 : 0,
+      distanciaEnElEje(continuity, objetivo),
+      a + b,
+      -p,
+    ];
+    if (mejorNota !== null && !esMejor(nota, mejorNota)) return;
+    mejorNota = nota;
+    mejor = {
+      reps: a,
+      piece: p,
+      volume: total,
+      continuity,
+      volumeDeviation: desviacion,
+      segunda: { reps: b, piece: q },
+    };
+  };
+
   for (let p = primera + op.quantum; p <= ultima; p += op.quantum) {
+    // Ni la q más pequeña cabe ya con esta p: con p aún mayor tampoco, así que
+    // se corta el bucle entero (antes solo se cortaba el de dentro, por cada
+    // p, pagando una vuelta vacía por cada una).
+    if (p + primera > techoVolumen) break;
     for (let q = primera; q < p; q += op.quantum) {
       // Ni la compuesta más pequeña (una de cada) cabe en el volumen: con piezas
       // más grandes tampoco, así que se corta la rama entera.
@@ -1605,39 +1838,10 @@ export function mejorCompuesta(
       for (let a = 1; a <= maxA; a++) {
         const resto = volume - a * p;
         const ideal = resto / q;
-        for (const b of new Set([Math.floor(ideal), Math.ceil(ideal)])) {
-          if (b < 1 || a + b > op.maxReps) continue;
-          // Los BLOQUES de la fila: las dos partes tienen que partirse en
-          // partes iguales o la casilla no es de esta fila. Ver
-          // `OpcionesDeCompuesta.bloques`.
-          if (bloquesPedidos > 1 && !divideEnBloques({ reps: a, segunda: { reps: b, piece: q } }, bloquesPedidos))
-            continue;
-          const total = a * p + b * q;
-          const desviacion = Math.abs(total - volume) / volume;
-          if (desviacion > op.tolerance + 1e-9) continue;
-
-          const continuity = shapeContinuity(tramosDeCasilla({ reps: a, piece: p, segunda: { reps: b, piece: q } }));
-          if (!sameContinuity(continuity, objetivo)) continue;
-          if (filaMasCercana(continuity, objetivos) !== fila) continue;
-
-          const nota = [
-            fueraDeVocabulario,
-            desviacion > 1e-9 ? 1 : 0,
-            distanciaEnElEje(continuity, objetivo),
-            a + b,
-            -p,
-          ];
-          if (mejorNota !== null && !esMejor(nota, mejorNota)) continue;
-          mejorNota = nota;
-          mejor = {
-            reps: a,
-            piece: p,
-            volume: total,
-            continuity,
-            volumeDeviation: desviacion,
-            segunda: { reps: b, piece: q },
-          };
-        }
+        const bSuelo = Math.floor(ideal);
+        const bTecho = Math.ceil(ideal);
+        evaluarCandidata(p, q, a, bSuelo, fueraDeVocabulario);
+        if (bTecho !== bSuelo) evaluarCandidata(p, q, a, bTecho, fueraDeVocabulario);
       }
     }
   }

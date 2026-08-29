@@ -162,21 +162,27 @@ async function barrer(db: SupabaseClient, proponer: ProponerRejilla): Promise<Cu
         if (!cell) return;
         c.celdas++;
         const shape = notacionDeCasilla(cell, zona, unidad);
-        const desc = notacionDeDescanso(cell, row.rasgos, unidad);
+        const desc = notacionDeDescanso(cell, row.rasgos, unidad, zona);
         if (disciplina === "natacion") {
           c.nadoCeldas++;
           // ── LA `R=` ENTRE BLOQUES NO CUENTA EN ESTA CLASIFICACIÓN ────────
           // Desde el 2026-08-27 la casilla escribe también la recuperación
-          // entre bloques (`… R=200 m`), y ésa VA en metros porque así la
+          // entre bloques (`… R=200Z1`), y ésa VA en metros porque así la
           // escribe él (`R=200Z1`). Esta medida habla de otra cosa: del
           // descanso de la SERIE, que él escribe en tiempo y la rejilla escribía
-          // en metros. Sin recortar la cola, una casilla con `C/1' R=200 m`
-          // seguiría contando bien pero una con solo `R=200 m` entraría en «nado
+          // en metros. Sin recortar la cola, una casilla con `C/1' R=200Z1`
+          // seguiría contando bien pero una con solo `R=200Z1` entraría en «nado
           // en metros» y el número dejaría de significar lo que su título dice.
           const serie = desc === null ? null : (desc.split(" R=")[0] ?? "").trim() || null;
+          // LA UNIDAD SE LEE DE LA NOTACIÓN, NO DEL SUFIJO ` m`. Desde el
+          // 2026-08-29 la recuperación lleva su zona pegada y en metros se
+          // escribe como él la escribe —`r=100Z1`, sin ` m`, que es lo único que
+          // vuelve a entrar por el parser—, así que el ` m` ya no está siempre.
+          // Lo que distingue las dos es el reloj: el tiempo trae `'` o `"`.
+          const enTiempo = serie !== null && /['"]/.test(serie);
           if (serie === null) c.nadoSinDescanso++;
           else if (serie.startsWith("C/")) c.nadoConSalida++;
-          else if (serie.endsWith(" m")) {
+          else if (!enTiempo) {
             c.nadoEnMetros++;
             if (c.muestrasMetros.length < 10) c.muestrasMetros.push(`${clave} · ${shape} ${desc}`);
           } else c.nadoEnTiempo++;

@@ -113,6 +113,8 @@
  */
 
 import {
+  ZONA_DE_RECUPERACION,
+  descansoEnSuRejilla,
   divideEnBloques,
   notacionDeCasilla,
   notacionDeDescanso,
@@ -327,17 +329,40 @@ function trozosDeLaCasilla(casilla: CasillaDeRejilla): number {
  * Con UN solo trozo en toda la casilla devuelve `null`: no hay «entre
  * repeticiones» que rellenar, y un `1x48'` es el tramo continuo que dice ser.
  */
-function pasoDeDescanso(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | null {
+function pasoDeDescanso(
+  casilla: CasillaDeRejilla,
+  unidad: "m" | "s",
+  /** La zona del TRABAJO. Ver `zonaDelDescanso`. */
+  zonaDeTrabajo: string,
+): Step | null {
   if (trozosDeLaCasilla(casilla) <= 1) return null;
+  const target = zonaDelDescanso(zonaDeTrabajo);
   const segundos = casilla.descansoSegundos ?? 0;
   if (Number.isFinite(segundos) && segundos > 0) {
-    return { type: "rest", duration_s: Math.round(segundos) };
+    return { type: "rest", duration_s: descansoEnSuRejilla(segundos), ...target };
   }
   const cantidad = casilla.descanso ?? 0;
   if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
   return unidad === "s"
-    ? { type: "rest", duration_s: cantidad }
-    : { type: "rest", distance_m: cantidad };
+    ? { type: "rest", duration_s: descansoEnSuRejilla(cantidad), ...target }
+    : { type: "rest", distance_m: cantidad, ...target };
+}
+
+/**
+ * LA ZONA QUE LLEVA UN `rest` COPIADO — la de recuperación, o ninguna cuando el
+ * trabajo ya va en ella.
+ *
+ * Es la misma decisión que toma `notacionDeDescanso` para escribirla, y por el
+ * mismo motivo que todo lo demás en este módulo: lo que se copia y lo que se ve
+ * salen de la misma decisión o acaban diciendo cosas distintas del mismo
+ * descanso. Y el árbol que sale es EL MISMO que el parser saca de su notación:
+ * su `10+8+6+4+2’Z3 r=3’Z1` se lee como `rest 180 s @ Z1`, con la zona dentro
+ * del `target`, no como un hueco mudo.
+ */
+function zonaDelDescanso(zonaDeTrabajo: string): { target?: Target } {
+  return zonaDeTrabajo.trim().toUpperCase() === ZONA_DE_RECUPERACION
+    ? {}
+    : { target: { zone: ZONA_DE_RECUPERACION } };
 }
 
 /**
@@ -349,12 +374,17 @@ function pasoDeDescanso(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | nu
  * descanso en tiempo dentro de una serie en metros— porque la recuperación
  * entre bloques la mide `recuperacionEntreBloques` ya en la unidad del trabajo.
  */
-function pasoEntreBloques(casilla: CasillaDeRejilla, unidad: "m" | "s"): Step | null {
+function pasoEntreBloques(
+  casilla: CasillaDeRejilla,
+  unidad: "m" | "s",
+  zonaDeTrabajo: string,
+): Step | null {
   const cantidad = casilla.entreBloques ?? 0;
   if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
+  const target = zonaDelDescanso(zonaDeTrabajo);
   return unidad === "s"
-    ? { type: "rest", duration_s: Math.round(cantidad) }
-    : { type: "rest", distance_m: Math.round(cantidad) };
+    ? { type: "rest", duration_s: descansoEnSuRejilla(cantidad), ...target }
+    : { type: "rest", distance_m: Math.round(cantidad), ...target };
 }
 
 /**
@@ -492,7 +522,9 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
     // condición que usa `avisoDeCasillaSinDescanso`, y comparten motivo: mirar
     // dos cosas distintas para decidir si falta descanso fue el defecto que dejó
     // 831 casillas compuestas sin aviso.
-    const descansoDelTrozo = salidaValida(salida) ? null : pasoDeDescanso(casilla, unidad);
+    const descansoDelTrozo = salidaValida(salida)
+      ? null
+      : pasoDeDescanso(casilla, unidad, zonaLimpia);
     const hijos: Step[] = descansoDelTrozo ? [repeticion, descansoDelTrozo] : [repeticion];
     const repes = parte.reps / bloques;
     if (repes === 1) steps.push(...hijos);
@@ -508,7 +540,7 @@ export function casillaAEstructura(entrada: EntradaDeCasilla): EstructuraDeCasil
             type: "repeat",
             reps: bloques,
             children: (() => {
-              const entre = pasoEntreBloques(casilla, unidad);
+              const entre = pasoEntreBloques(casilla, unidad, zonaLimpia);
               return entre ? [...steps, entre] : steps;
             })(),
           },
@@ -597,7 +629,7 @@ function descansoDeLaCasilla(entrada: EntradaDeCasilla): DescansoDeLaCasilla | n
   if (salidas.length > 0) {
     const suyas = casilla.salidasSuyas ?? [];
     const marcas: MarcaDeDescanso[] = salidas.map((_, i) => (suyas[i] === true ? "C/" : "C/≈"));
-    const notacion = notacionDeDescanso(casilla, rasgosOSuelo(rasgos), unidad);
+    const notacion = notacionDeDescanso(casilla, rasgosOSuelo(rasgos), unidad, entrada.zona);
     if (notacion === null) return null;
     return { notacion, marca: marcaMasDebil(marcas), suyo: marcas.every((m) => m === "C/") };
   }
@@ -605,11 +637,11 @@ function descansoDeLaCasilla(entrada: EntradaDeCasilla): DescansoDeLaCasilla | n
   // Sin salida y sin descanso escrito no hay nada que decir. Ojo: se pregunta
   // por el PASO, no por los campos sueltos, para que un `1x48'` —un trozo, sin
   // «entre»— no anuncie un descanso que la estructura no lleva.
-  if (pasoDeDescanso(casilla, unidad) === null) return null;
+  if (pasoDeDescanso(casilla, unidad, entrada.zona) === null) return null;
 
   const r = rasgosOSuelo(rasgos);
   const marca: MarcaDeDescanso = !r.descansoCompleto ? "r≥" : r.descansoDerivado ? "r≈" : "r=";
-  const notacion = notacionDeDescanso(casilla, r, unidad);
+  const notacion = notacionDeDescanso(casilla, r, unidad, entrada.zona);
   if (notacion === null) return null;
   return { notacion, marca, suyo: marca === "r=" };
 }

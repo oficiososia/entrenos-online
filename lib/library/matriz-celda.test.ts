@@ -2524,14 +2524,16 @@ describe("la celda del caso: sus tres peldaños en TRES filas (2026-08-27)", () 
     for (const row of m.esqueleto.rows) {
       for (const c of row.cells) {
         if (!c) continue;
-        textos.push(`${notacionDeCasilla(c, "Z7", "s")} ${notacionDeDescanso(c, row.rasgos, "s") ?? ""}`.trim());
+        textos.push(
+          `${notacionDeCasilla(c, "Z7", "s")} ${notacionDeDescanso(c, row.rasgos, "s", "Z7") ?? ""}`.trim(),
+        );
       }
     }
     // Su `r=3’Z1` se lee `R=3'`, no «540 s»: era la mitad de su queja — el
     // descanso entre bloques no se veía en ninguna parte de la casilla.
-    expect(textos).toContain(`3x(4x1'Z7) r=2' R=3'`);
-    expect(textos).toContain(`2x(6x1'Z7) r=2' R=3'`);
-    expect(textos).toContain(`12x1'Z7 r=2'`);
+    expect(textos).toContain(`3x(4x1'Z7) r=2'Z1 R=3'Z1`);
+    expect(textos).toContain(`2x(6x1'Z7) r=2'Z1 R=3'Z1`);
+    expect(textos).toContain(`12x1'Z7 r=2'Z1`);
   });
 
   it("y lo que se COPIA de esa casilla es su entreno, bloque a bloque", () => {
@@ -2545,9 +2547,10 @@ describe("la celda del caso: sus tres peldaños en TRES filas (2026-08-27)", () 
       rasgos: row.rasgos,
     });
     if (!conv.ok) throw new Error(conv.motivo);
-    // `repeat(3){ repeat(4){ 1', r=2' }, r=3' }` — la MISMA forma que guarda su
-    // workout 2270 en la base. Lo que se ve y lo que se copia es un entreno, no
-    // dos parecidos.
+    // `repeat(3){ repeat(4){ 1', r=2'Z1 }, r=3'Z1 }` — la MISMA forma que guarda
+    // su workout 2270 en la base, zona de recuperacion incluida: su
+    // `3x(4x1'Z7 r=2'Z1)r=3'Z1` se parsea con `target: { zone: "Z1" }` en los
+    // dos `rest`. Lo que se ve y lo que se copia es un entreno, no dos parecidos.
     expect(conv.estructura.steps).toEqual([
       {
         type: "repeat",
@@ -2558,10 +2561,10 @@ describe("la celda del caso: sus tres peldaños en TRES filas (2026-08-27)", () 
             reps: 4,
             children: [
               { type: "interval", duration_s: 60, target: { zone: "Z7" } },
-              { type: "rest", duration_s: 120 },
+              { type: "rest", duration_s: 120, target: { zone: "Z1" } },
             ],
           },
-          { type: "rest", duration_s: 180 },
+          { type: "rest", duration_s: 180, target: { zone: "Z1" } },
         ],
       },
     ]);
@@ -2609,7 +2612,7 @@ describe("el descanso de la fila, con su celda del caso", () => {
     }
   });
 
-  it("la casilla de ese peldaño escribe SU salida y SUS bloques: `3x(6x50Z6) C/1' R=200 m`", () => {
+  it("la casilla de ese peldaño escribe SU salida y SUS bloques: `3x(6x50Z6) C/1' R=200Z1`", () => {
     const m = construirMatrizCelda({
       disciplina: "natacion",
       zona: "Z6",
@@ -2623,7 +2626,9 @@ describe("el descanso de la fila, con su celda del caso", () => {
     for (const row of m.esqueleto.rows) {
       for (const c of row.cells) {
         if (!c) continue;
-        textos.push(`${notacionDeCasilla(c, "Z6", "m")} ${notacionDeDescanso(c, row.rasgos, "m") ?? ""}`.trim());
+        textos.push(
+          `${notacionDeCasilla(c, "Z6", "m")} ${notacionDeDescanso(c, row.rasgos, "m", "Z6") ?? ""}`.trim(),
+        );
       }
     }
     // Su `3x(6x50Z6 C/1’)R=200Z1`, letra por letra. La rejilla lo ha ido
@@ -2637,10 +2642,10 @@ describe("el descanso de la fila, con su celda del caso", () => {
     //     entre ellos, que era la última parte suya que la casilla no enseñaba.
     //     `18x50` y `3x(6x50) R=200` no son el mismo entreno, y hasta hoy se
     //     pintaban igual.
-    expect(textos).toContain(`3x(6x50Z6) C/1' R=200 m`);
+    expect(textos).toContain(`3x(6x50Z6) C/1' R=200Z1`);
     // Y su `2x(6x50Z6 C/1’ + 6x25Z6 C/30")R=200Z1`, con SUS DOS salidas, sus DOS
     // bloques y su `R=`.
-    expect(textos).toContain(`2x(6x50Z6 + 6x25Z6) C/1' + C/30" R=200 m`);
+    expect(textos).toContain(`2x(6x50Z6 + 6x25Z6) C/1' + C/30" R=200Z1`);
     // La marca importa y por eso se comprueba en negativo: nada de esta celda
     // se pinta como deducido, porque nada de esta celda lo es — salvo las
     // piezas que él no escribe aquí (el 75), que SÍ llevan su `≈`.

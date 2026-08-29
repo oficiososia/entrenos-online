@@ -10,6 +10,8 @@ import {
   esTopeDeHueco,
   firmaVisibleDeCasilla,
   GRANO_DE_SALIDA_S,
+  ZONA_DE_RECUPERACION,
+  descansoEnSuRejilla,
   notacionDeDescanso,
   salidasDeCasilla,
   motivoDeHueco,
@@ -1057,10 +1059,15 @@ describe("notacionDeDescanso con BLOQUES — la `R=` que él no podía ver", () 
     // `r=` es la de dentro de la serie y `R=` la de entre bloques: en carrera él
     // escribe las dos en minúscula y las separa con el paréntesis
     // (`3x(4x1’Z7 r=2’)r=3’Z1`), y la casilla las pinta seguidas, así que aquí la
-    // mayúscula hace ese trabajo. La mayúscula es suya (`R=200Z1`).
-    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, fila, "s")).toBe("r=2' R=3'");
-    // En metros, igual: su `R=200Z1` de natación.
-    expect(notacionDeDescanso({ descanso: 28, entreBloques: 200 }, fila, "m")).toBe("r=28 m R=200 m");
+    // mayúscula hace ese trabajo. La mayúscula es suya (`R=200Z1`), y las dos
+    // llevan SU zona de recuperación.
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, fila, "s")).toBe(
+      "r=2'Z1 R=3'Z1",
+    );
+    // En metros, igual: su `R=200Z1` de natación, letra por letra.
+    expect(notacionDeDescanso({ descanso: 28, entreBloques: 200 }, fila, "m")).toBe(
+      "r=28Z1 R=200Z1",
+    );
   });
 
   it("con salida, la `R=` va detrás del ciclo y no lo toca", () => {
@@ -1071,12 +1078,12 @@ describe("notacionDeDescanso con BLOQUES — la `R=` que él no podía ver", () 
         { ...fila, descansoDerivado: true },
         "m",
       ),
-    ).toBe(`C/1' R=200 m`);
+    ).toBe(`C/1' R=200Z1`);
   });
 
   it("sin nada dentro de la serie, la `R=` va sola — y sin ella no aparece", () => {
-    expect(notacionDeDescanso({ entreBloques: 180 }, fila, "s")).toBe("R=3'");
-    expect(notacionDeDescanso({ descanso: 120 }, fila, "s")).toBe("r=2'");
+    expect(notacionDeDescanso({ entreBloques: 180 }, fila, "s")).toBe("R=3'Z1");
+    expect(notacionDeDescanso({ descanso: 120 }, fila, "s")).toBe("r=2'Z1");
   });
 
   it("la `R=` no lleva marca `≈` ni `≥`: no sale de ninguna cuenta que cerrar", () => {
@@ -1084,9 +1091,13 @@ describe("notacionDeDescanso con BLOQUES — la `R=` que él no podía ver", () 
     // nivel o si falta parte de la cuenta—. La recuperación entre bloques está
     // escrita por él en la unidad del trabajo y no depende de eso.
     const flojo = { ...fila, descansoCompleto: false };
-    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, flojo, "s")).toBe("r≥2' R=3'");
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, flojo, "s")).toBe(
+      "r≥2'Z1 R=3'Z1",
+    );
     const deducido = { ...fila, descansoDerivado: true };
-    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, deducido, "s")).toBe("r≈2' R=3'");
+    expect(notacionDeDescanso({ descanso: 120, entreBloques: 180 }, deducido, "s")).toBe(
+      "r≈2'Z1 R=3'Z1",
+    );
   });
 
   it("dos casillas iguales con distinta `R=` NO son la misma casilla", () => {
@@ -1824,14 +1835,80 @@ describe("notacionDeDescanso — cuatro marcas, cuatro cosas distintas", () => {
   it("lo que él escribió en TIEMPO vuelve en tiempo, aunque el trabajo vaya en metros", () => {
     expect(
       notacionDeDescanso({ descanso: 14, descansoSegundos: 15 }, { ...base, descansoDerivado: true }, "m"),
-    ).toBe(`r≈15"`);
+    ).toBe(`r≈15"Z1`);
   });
 
   it("y las tres marcas de siempre siguen intactas", () => {
-    expect(notacionDeDescanso({ descanso: 67 }, base, "m")).toBe("r=67 m");
-    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoDerivado: true }, "m")).toBe("r≈67 m");
-    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoCompleto: false }, "m")).toBe("r≥67 m");
+    expect(notacionDeDescanso({ descanso: 67 }, base, "m")).toBe("r=67Z1");
+    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoDerivado: true }, "m")).toBe("r≈67Z1");
+    expect(notacionDeDescanso({ descanso: 67 }, { ...base, descansoCompleto: false }, "m")).toBe("r≥67Z1");
     expect(notacionDeDescanso({}, base, "m")).toBeNull();
+  });
+
+  it("con el trabajo YA en Z1 la zona se calla: no distingue nada", () => {
+    // Un `r=2'Z1` dentro de una serie que es Z1 no dice nada que la casilla no
+    // diga ya. Ahí vuelve el ` m` de siempre, que es lo que separa el número.
+    expect(notacionDeDescanso({ descanso: 67 }, base, "m", "Z1")).toBe("r=67 m");
+    expect(notacionDeDescanso({ descanso: 120 }, base, "s", "z1")).toBe("r=2'");
+    // Y en cualquier otra zona, la lleva.
+    expect(notacionDeDescanso({ descanso: 120 }, base, "s", "Z3")).toBe("r=2'Z1");
+  });
+});
+
+/* ========================================================================== */
+/* LA RECUPERACIÓN: SU ZONA Y SU REJILLA DE VALORES                           */
+/* ========================================================================== */
+
+/**
+ * Su queja del 2026-08-29, mirando la rejilla de carrera·Z3·N10: *«las
+ * recuperaciones no están muy bien sacadas […] la recuperación de los escalones
+ * es en zona uno, y además los tiempos no cuadran»*. Las dos mitades, medidas
+ * sobre sus 2.989 peldaños (`scripts/eval/_recup-censo.ts` y hermanos).
+ */
+describe("la recuperación se escribe como él la escribe", () => {
+  const fila: RasgosDeFila = {
+    continuidad: 0.1,
+    descansoRelativo: 1,
+    descansoCompleto: true,
+    reparto: "uniforme",
+    bloques: 1,
+  };
+
+  it("SU zona de recuperación es Z1 — 1.735 de 1.735 marcas suyas con zona", () => {
+    expect(ZONA_DE_RECUPERACION).toBe("Z1");
+  });
+
+  it("los restos despejados caen en SU rejilla: 5\" por debajo de 2', 30\" por encima", () => {
+    // Los tres números que él vio en su celda y no reconoció como suyos.
+    expect(descansoEnSuRejilla(293)).toBe(300); // 4'53" → 5'
+    expect(descansoEnSuRejilla(67)).toBe(65); //  1'07" → 1'05"
+    expect(descansoEnSuRejilla(129)).toBe(120); // 2'09" → 2'
+    expect(descansoEnSuRejilla(284)).toBe(270); // 4'44" → 4'30"
+    expect(descansoEnSuRejilla(450)).toBe(450); // 7'30" ya es medio minuto justo
+  });
+
+  it("el umbral no baila: 118\" y 122\" acaban los dos en 2'", () => {
+    expect(descansoEnSuRejilla(118)).toBe(120);
+    expect(descansoEnSuRejilla(122)).toBe(120);
+  });
+
+  it("por debajo del minuto NO se sube a 15\": sus 20\" y 45\" existen", () => {
+    // Subir el grano a 15" borraría el 36,4% de esa banda de su catálogo.
+    expect(descansoEnSuRejilla(20)).toBe(20);
+    expect(descansoEnSuRejilla(45)).toBe(45);
+    expect(descansoEnSuRejilla(36)).toBe(35);
+    // Y nunca sale un cero: un descanso que existe no se puede escribir a nada.
+    expect(descansoEnSuRejilla(2)).toBe(5);
+    expect(descansoEnSuRejilla(0)).toBe(0);
+  });
+
+  it("la casilla entera se escribe como su peldaño: `5x5'Z3 r=3'Z1`", () => {
+    // Su #2709 dice `5x(5’Z3+3’Z1)`; la rejilla lo escribe con `r=`, que es su
+    // notación dominante (el 99,2% de sus recuperaciones dentro de la serie en
+    // carrera), y la misma zona.
+    expect(
+      firmaVisibleDeCasilla({ reps: 5, piece: 300, descanso: 178 }, fila, "Z3", "s"),
+    ).toBe("5x5'Z3 r=3'Z1");
   });
 });
 

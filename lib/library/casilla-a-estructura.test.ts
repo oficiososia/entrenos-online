@@ -727,6 +727,84 @@ describe("casillaAEstructura · el descanso viaja con la copia", () => {
   });
 });
 
+/* ========================================================================== */
+/* LA RECUPERACIÓN VA EN SU ZONA — su queja del 2026-08-29                    */
+/* ========================================================================== */
+
+/** Las zonas de los `rest` del árbol, en orden. `null` = ese `rest` no trae. */
+function zonasDeLosDescansos(steps: readonly Step[]): Array<string | null> {
+  const out: Array<string | null> = [];
+  for (const s of steps) {
+    if (s.type === "rest") out.push(s.target?.zone ?? null);
+    if (s.children) out.push(...zonasDeLosDescansos(s.children));
+  }
+  return out;
+}
+
+describe("casillaAEstructura · la recuperación va en Z1, como él la escribe", () => {
+  it("el `rest` copiado lleva su zona — el mismo árbol que el parser saca de su notación", () => {
+    // Su `10+8+6+4+2’Z3 r=3’Z1` (#2302) se lee como `rest 180 s @ Z1`. Lo que se
+    // copia tiene que ser ese árbol y no un hueco mudo, o el reloj del atleta
+    // recibe un descanso sin intensidad donde él prescribió zona uno.
+    const r = casillaAEstructura({
+      casilla: { ...casilla(5, 300), descanso: 180 },
+      zona: "Z3",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(zonasDeLosDescansos(r.estructura.steps)).toEqual(["Z1"]);
+    expect(descansosDe(r.estructura.steps)).toEqual([{ s: 180 }]);
+    expect(isValidStructure(r.estructura)).toBe(true);
+  });
+
+  it("y el valor cae en SU rejilla: un resto despejado de 4'53\" se copia como 5'", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(5, 300), descanso: 293 },
+      zona: "Z3",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(descansosDe(r.estructura.steps)).toEqual([{ s: 300 }]);
+    expect(r.descanso?.notacion).toBe("r=5'Z1");
+  });
+
+  it("con el trabajo YA en Z1 el `rest` sale sin zona: no distingue nada", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(4, 600), descanso: 120 },
+      zona: "Z1",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(zonasDeLosDescansos(r.estructura.steps)).toEqual([null]);
+  });
+
+  it("la recuperación ENTRE BLOQUES también lleva su zona (su `R=200Z1`)", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(12, 60), descanso: 120, bloques: 3, entreBloques: 180 },
+      zona: "Z7",
+      unidad: "s",
+      rasgos: { descansoCompleto: true },
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(zonasDeLosDescansos(r.estructura.steps)).toEqual(["Z1", "Z1"]);
+    expect(r.descanso?.notacion).toBe("r=2'Z1 R=3'Z1");
+  });
+
+  it("EL CICLO NO ES UN DESCANSO: la salida sigue sin zona ni redondeo nuevo", () => {
+    const r = casillaAEstructura({
+      casilla: { ...casilla(9, 100), salidas: [SALIDA_100], salidasSuyas: [true] },
+      zona: "Z6",
+      unidad: "m",
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(zonasDeLosDescansos(r.estructura.steps)).toEqual([]);
+    expect(r.descanso?.notacion).toBe("C/1'45\"");
+  });
+});
+
 describe("casillaAEstructura · LAS MARCAS, que son el dato", () => {
   it("`C/` cuando la salida es SUYA — y `suyo` lo dice", () => {
     const r = casillaAEstructura({
@@ -777,7 +855,9 @@ describe("casillaAEstructura · LAS MARCAS, que son el dato", () => {
       return r.descanso!;
     };
     expect(con({ descansoCompleto: true })).toEqual({
-      notacion: "r=30 m",
+      // Con la zona pegada y sin ` m`, que es como él lo escribe (`r=100Z1`) y
+      // lo único que vuelve a entrar por el parser. Ver `notacionDeDescanso`.
+      notacion: "r=30Z1",
       marca: "r=",
       suyo: true,
     });

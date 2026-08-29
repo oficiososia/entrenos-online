@@ -1754,8 +1754,8 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     // hereda: dos casillas que se pintaran igual serían la misma casilla
     // ofrecida dos veces, y por eso la firma visible incluye las dos
     // recuperaciones. Ver `firmaVisibleDeCasilla`.
-    expect(segunda).toContain("3x(5x100Z6 + 1x50Z6) R=225 m");
-    expect(segunda).toContain("3x(5x100Z6 + 1x50Z6) R=191 m");
+    expect(segunda).toContain("3x(5x100Z6 + 1x50Z6) R=225Z1");
+    expect(segunda).toContain("3x(5x100Z6 + 1x50Z6) R=191Z1");
     expect(new Set(segunda).size).toBe(segunda.length);
   });
 
@@ -1806,8 +1806,8 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     // La casilla suya trae SU texto, que ya lleva la recuperación escrita; la
     // propuesta de al lado, la del motor con `r=`.
     expect(columna(0)).toContain("16x1' PZ4 en llano. R':1'PZ1");
-    expect(columna(1)).toContain("18x1'Z4 r=1'");
-    expect(columna(0)).toContain("8x2'Z4 r=2'");
+    expect(columna(1)).toContain("18x1'Z4 r=1'Z1");
+    expect(columna(0)).toContain("8x2'Z4 r=2'Z1");
     for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toContain("r≥");
     expect(screen.queryByText(/el descanso no se puede contar entero/)).toBeNull();
   });
@@ -2210,18 +2210,23 @@ describe("descansoDeCasilla — tres marcas, tres cosas distintas", () => {
   const cell = { descanso: 67 };
 
   it("`r=` es lo que escribió él: cuenta entera y leída de su notación", () => {
-    expect(descansoDeCasilla(cell, true, "m", false)).toBe("r=67 m");
+    // Con la zona de recuperación pegada y sin ` m`, que es como él lo escribe
+    // (`r=100Z1`). Ver `ZONA_DE_RECUPERACION` en `lib/workouts/cell-matrix.ts`.
+    expect(descansoDeCasilla(cell, true, "m", false)).toBe("r=67Z1");
+    // Y en una celda que YA es Z1 se calla la zona y vuelve el ` m`: ahí no
+    // distingue nada.
+    expect(descansoDeCasilla(cell, true, "m", false, "Z1")).toBe("r=67 m");
   });
 
   it("`r≈` es cuenta entera pero DEDUCIDA del ritmo del nivel", () => {
-    expect(descansoDeCasilla(cell, true, "m", true)).toBe("r≈67 m");
+    expect(descansoDeCasilla(cell, true, "m", true)).toBe("r≈67Z1");
   });
 
   it("`r≥` sigue siendo un SUELO cuando falta parte de la cuenta", () => {
     // Y el suelo GANA a lo deducido: si falta cuenta, lo que se ve es un mínimo
     // por mucho que el ritmo haya despejado una parte.
-    expect(descansoDeCasilla(cell, false, "m", false)).toBe("r≥67 m");
-    expect(descansoDeCasilla(cell, false, "m", true)).toBe("r≥67 m");
+    expect(descansoDeCasilla(cell, false, "m", false)).toBe("r≥67Z1");
+    expect(descansoDeCasilla(cell, false, "m", true)).toBe("r≥67Z1");
   });
 
   it("sin nada contado no se escribe un cero: se calla", () => {
