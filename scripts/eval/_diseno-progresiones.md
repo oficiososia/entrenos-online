@@ -382,10 +382,11 @@ Decisiones, con el porqué:
    una coordenada. Tu tramo de carrera Z6 del 2024-11-27 al 12-24 cruzó de
    `desarrollo_activar` a `desarrollo_habilidad`; con n=1 no es doctrina, pero
    está ahí.
-4. **La palabra «progresión» está cogida DOS veces más**, y las dos salen en
-   pantalla:
-   - `lib/library/build-progression.ts` la usa para la trayectoria semana a
-     semana de UNA sesión dentro de un mesociclo.
+4. **La palabra «progresión» está cogida UNA vez más**, y sale en pantalla:
+   - (Había una segunda: `lib/library/build-progression.ts` la usaba para la
+     trayectoria semana a semana de UNA sesión dentro de un mesociclo. Ese módulo
+     se borró el 2026-08-29 tras medirlo contra el corpus — ver
+     `docs/specs/copiloto-biblioteca/progresion-de-entrenos.md`.)
    - Y es el nombre de uno de tus cinco objetivos: `desarrollo_progresion` se
      lee **«Progresión a máximo volumen de zona»**. O sea que una progresión
      tuya puede vivir dentro del objetivo «Progresión».

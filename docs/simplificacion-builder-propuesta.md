@@ -611,7 +611,13 @@ create index if not exists workout_blocks_name_idx
 La investigación de grep muestra que `workout_blocks.structure` es leída activamente por:
 - `lib/library/queries.ts:128` — `getLibraryBlocksRaw` la selecciona.
 - `app/(app)/library/admin/regenerate/actions.ts:95` — escribe propuesta en `workout_blocks.structure`.
-- `lib/library/structure-shape-migration.ts:75` — clasifica el shape de `workout_blocks.structure`.
+- ~~`lib/library/structure-shape-migration.ts:75` — clasifica el shape de `workout_blocks.structure`.~~
+  Borrado el 2026-08-29: la migración `blocks:` → `steps:` está consumada. Medido en la
+  base ese día: **0 filas** en shape OLD en `workout_blocks` (502), `workouts` (3.416),
+  `workout_variations` (40) y `ai_workout_proposals` (0); el único sitio donde queda el
+  shape viejo es `_migrate_7c_backup` (41 filas), que es la copia de seguridad de la
+  propia migración. El backfill lo cerró
+  `supabase/migrations/20260608150000_backfill_workout_blocks_structure.sql`.
 - `lib/library/find-similar-blocks.test.ts:414-453` — test que lee explícitamente de `workout_blocks.structure` y documenta que es la fuente.
 - `supabase/migrations/20260608150000_backfill_workout_blocks_structure.sql` — ya hizo un backfill de `workouts.structure` → `workout_blocks.structure`.
 

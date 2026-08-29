@@ -1,14 +1,44 @@
 # Copiloto de biblioteca — Progresión de entrenos
 
-> ## ⚠️ AVISO 2026-08-21 — la «Capa 1 ✅ HECHO» está escrita y sin enchufar
+> ## ⚠️ RESUELTO 2026-08-29 — se borró el módulo, y la Capa 1 la hace otra cosa
 >
-> `lib/library/build-progression.ts` existe con sus dos funciones y sus tests, tal y como
-> dice. Pero **nadie la llama**: fuera de su propio test, `buildWorkoutProgression` no
-> aparece en ningún sitio del repo. Sale en el censo del dominio, en «construido y sin
-> enchufar»: [`../../biblioteca/INVENTARIO.md`](../../biblioteca/INVENTARIO.md).
+> El aviso del 2026-08-21 daba dos salidas: «o se cablea, o se borra el módulo».
+> Se ha borrado `lib/library/build-progression.ts` (con su test), y **no por no tener
+> llamantes** —eso solo no basta— sino porque al medirlo sobre el corpus real hacía mal
+> el trabajo, y porque ese trabajo ya lo hace otro camino que SÍ está en producción.
 >
-> O se cablea, o se borra el módulo. Mientras tanto, «HECHO» aquí quiere decir
-> «escrito», no «funcionando».
+> **Lo medido sobre las sesiones reales** (5 estructuras del corpus, ejecutando el módulo):
+>
+> - **Z1/Z2 devolvía tres semanas de carga IDÉNTICAS.** No es un fallo: el incremento es
+>   0 por construcción (`progressesWeekly("aerobic") === false` en `default-scaling-rule.ts`,
+>   doctrina P13). Un `8x200 Z2` daba `8x200 · 8x200 · 8x200` y solo cambiaba la descarga.
+> - **En sesiones de varias series solo progresaba la PRIMERA.** En
+>   `3x200Z4 · R100 · 4x200Z4` el `4x200` se quedaba congelado en las cuatro semanas.
+> - **El cuanto de 25 m se comía el +10 % semanal** en repeticiones cortas: `6x50 Z4` daba
+>   otra vez tres semanas iguales, porque 50 → 55 → 60 redondea a 50 las tres veces.
+> - **Fabricaba notación que el entrenador no escribe**: producía repeticiones de 225 m,
+>   que aparecen **0 veces** en las 1.858 repeticiones del corpus (él escribe múltiplos de
+>   50 m el 91,9 % de las veces).
+> - **Con repeticiones anidadas —el 26,6 % de las 3.416 sesiones— reescribía la serie de
+>   fuera sin bajar a la de dentro.** Su `2x(3x50 c/2')` real salía como `1x(3x50)`: media
+>   sesión borrada. En las zonas que escalan por medida, la serie principal mide 0 y el
+>   resultado era la estructura intacta con `computed_value = 0` (20,8 % del corpus).
+> - **Sus 8 tests no tocaban ese camino**: 7 pasaban `structure: null` (no-op garantizado)
+>   y el único estructural usaba un `repeat` plano escrito a mano — la única forma que sí
+>   le funcionaba.
+>
+> **Quién hace hoy la Capa 1.** La progresión real no se calcula escalando una estructura:
+> se recorre la escalera de peldaños que el entrenador YA escribió, vía
+> `loadCatalogIndex` → `collectFamilyRungs` → `selectRungBySemantics`
+> (`lib/periodization/assign-catalog-workouts.ts`), y se hace visible con
+> `lib/periodization/trayectoria-escalera.ts` (`construirTrayectoriaDelPlan`), enchufada a
+> la pantalla del plan y a seis componentes. Es la diferencia de fondo: aquello inventaba
+> números, esto elige entre las sesiones suyas.
+>
+> No se ha tocado la matemática que el módulo orquestaba: `resolveWithRule`
+> (`block-resolver.ts`) y `defaultScalingRule` siguen vivas y con llamantes propios
+> —`propagate-family.ts`, `variation-cache.ts`, la ficha del bloque—; lo que se retiró fue
+> solo el envoltorio.
 
 
 > Estado: abierto (2026-07). Primera de las capacidades del copiloto de
@@ -36,11 +66,14 @@ distinto cada semana**.
 
 ## Capas de implementación
 
-- **Capa 1 — Trayectoria determinista** ✅ HECHO.
-  `lib/library/build-progression.ts` (`buildWorkoutProgression`,
-  `buildWorkoutProgressionForZone`). Reutiliza `resolveWithRule` (escala la
-  dimensión por semana + descarga) y `defaultScalingRule` (regla por zona/tier).
-  Puro, determinista, 8 tests. Dada una estructura base → N semanas resueltas.
+- **Capa 1 — Trayectoria determinista** ✅ EN PRODUCCIÓN, por otro camino.
+  NO por escalado aritmético de una estructura (ese intento,
+  `lib/library/build-progression.ts`, se midió y se borró el 2026-08-29 — ver el aviso
+  de arriba), sino recorriendo la escalera de peldaños REALES del entrenador:
+  `loadCatalogIndex` → `collectFamilyRungs` → `selectRungBySemantics` en
+  `lib/periodization/assign-catalog-workouts.ts`, y hecha visible en
+  `lib/periodization/trayectoria-escalera.ts`. La lección: la trayectoria se ELIGE
+  entre lo que él escribió, no se CALCULA multiplicando su estructura.
 - **Capa 2 — Variedad por semana (LLM)** PENDIENTE. Para cada semana, en vez de
   escalar la MISMA estructura, alimentar el objetivo de carga de esa semana
   (`total_volume_m`/reps que devuelve la Capa 1) a `generateSwimSession` con
@@ -53,7 +86,8 @@ distinto cada semana**.
 
 ## Relación con lo existente
 
-- Reutiliza `lib/library/block-resolver.ts` (`resolveWithRule`/`ProgressionRules`)
+- La aritmética de escalado sigue viva y con llamantes propios en
+  `lib/library/block-resolver.ts` (`resolveWithRule`/`ProgressionRules`)
   y `lib/library/default-scaling-rule.ts` (`defaultScalingRule`) — mismas
   primitivas que la propagación de familias y el motor de periodización. No hay
   matemática nueva de progresión: se orquesta la que ya existe.

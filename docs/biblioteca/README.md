@@ -74,8 +74,16 @@ llamantes, está en [`INVENTARIO.md`](./INVENTARIO.md).
 - **Ocho módulos enteros que la app nunca importa** — siete, en realidad: uno de los
   ocho es `parser-catalogo-235-fixture.ts`, un fixture de test, y ahí eso es lo normal.
   Los otros siete están escritos, con tests, y ninguna pantalla ni acción llega a
-  usarlos. El más claro es `lib/library/build-progression.ts`: la spec del copiloto lo
-  da por «✅ HECHO» y nadie lo llama.
+  usarlos.
+  **Actualización 2026-08-29:** de esos siete, uno ya no está.
+  `lib/library/build-progression.ts` se borró — no por no tener llamantes (eso solo
+  nunca basta, ver la regla de oro de `veredictos.json`), sino porque al ejecutarlo
+  sobre el corpus real hacía mal el trabajo (tres semanas idénticas en Z1/Z2, solo la
+  primera serie progresaba, y con repeticiones anidadas —26,6 % de las sesiones— su
+  `2x(3x50)` salía como `1x(3x50)`) y porque ese trabajo ya lo hace en producción la
+  escalera de peldaños (`selectRungBySemantics` + `trayectoria-escalera.ts`). El
+  porqué completo, medido, está en
+  [`../specs/copiloto-biblioteca/progresion-de-entrenos.md`](../specs/copiloto-biblioteca/progresion-de-entrenos.md).
 - **Tres acciones de servidor de la ficha del bloque** (aceptar, rechazar y pedir una
   propuesta de progresión) que solo tocan sus tests. Están escritas y no hay botón.
 - **`lib/library/hueco-sin-rellenar.ts` completo, sin enchufar.** Detecta los huecos que
