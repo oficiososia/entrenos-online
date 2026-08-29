@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 
-import { ROUTE_LABELS } from "@/components/layout/nav-items";
+import { ROUTE_LABELS, esTramoSinPantalla } from "@/components/layout/nav-items";
 import { useBreadcrumbLabelOverrides } from "@/components/layout/breadcrumb-label-provider";
 import { OBJECTIVE_LABELS, type ObjectiveCode } from "@/lib/library/types";
 import { disciplineLabel } from "@/lib/format";
@@ -52,7 +52,16 @@ export function Breadcrumbs() {
     // Un `[id]` dinámico (uuid, id numérico…) se sustituye por el nombre
     // legible que la page haya registrado vía `SetBreadcrumbLabel`, si lo hay
     // — nunca se le muestra al coach un uuid crudo en la cabecera.
-    return { href, label: overrides[href] ?? labelFor(segment), isLast: idx === segments.length - 1 };
+    return {
+      href,
+      label: overrides[href] ?? labelFor(segment),
+      isLast: idx === segments.length - 1,
+      // Este `href` se fabricaba a ciegas troceando la URL, SIN comprobar que
+      // la ruta existiera: «Celda», «Natación», «Z1», «Bloques», «Piezas»,
+      // «Admin» y «Sesiones» eran enlaces a «Página no encontrada». Un tramo
+      // que no es pantalla se pinta como texto (ver `TRAMOS_SIN_PANTALLA`).
+      esEnlace: !esTramoSinPantalla(href),
+    };
   });
 
   return (
@@ -78,6 +87,10 @@ export function Breadcrumbs() {
               >
                 {crumb.label}
               </span>
+            ) : !crumb.esEnlace ? (
+              // Tramo sin pantalla: sitúa, pero no se puede abrir. Sin
+              // `aria-current` — no es la página actual, solo contexto.
+              <span className="truncate">{crumb.label}</span>
             ) : (
               // `-my-1 py-1` sube el área de pulsación de 20px a 28px (el
               // mínimo de WCAG 2.5.8 es 24px) sin mover nada de sitio: el

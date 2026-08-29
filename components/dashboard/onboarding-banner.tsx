@@ -34,7 +34,7 @@ export function OnboardingBanner({
               </p>
               <p className="text-sm text-muted-foreground">
                 Empieza creando tu primer atleta, luego crea una periodización
-                y arrastra workouts de la biblioteca.
+                y arrastra entrenos de la biblioteca.
               </p>
             </div>
           </div>
@@ -64,12 +64,16 @@ export function OnboardingBanner({
               </p>
               <p className="text-sm text-muted-foreground">
                 Crea la primera periodización para asignar mesociclos,
-                microciclos y workouts.
+                microciclos y entrenos.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            <Button render={<Link href="/periodization" />}>
+            {/* `/periodization` es la LISTA: el botón decía «crear» y dejaba
+                al entrenador en una pantalla donde había que volver a pulsar
+                «Nueva periodización». El alta es `/periodization/nueva`, la
+                misma ruta a la que lleva ese botón. */}
+            <Button render={<Link href="/periodization/nueva" />}>
               Crear periodización
             </Button>
           </div>

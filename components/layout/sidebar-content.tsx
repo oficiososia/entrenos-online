@@ -69,7 +69,7 @@ export function SidebarContent({
 
       {/* Footer: coach identity */}
       <div className="border-t border-sidebar-border p-2">
-        <SidebarUser displayName={displayName} email={email} />
+        <SidebarUser displayName={displayName} email={email} role={role} />
       </div>
     </div>
   );

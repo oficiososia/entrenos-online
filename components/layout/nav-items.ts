@@ -65,4 +65,52 @@ export const ROUTE_LABELS: Record<string, string> = {
   edit: "Editar",
   analysis: "Análisis",
   comparar: "Comparar atletas",
+  // Sin estas tres la migaja pintaba el segmento CRUDO y en minúscula
+  // («Biblioteca › reparto», «perfil», «Biblioteca › Admin › regenerate»).
+  perfil: "Tu perfil",
+  reparto: "Repartir calentamientos",
+  regenerate: "Regenerar estructuras",
 };
+
+/**
+ * Tramos de URL que NO son una pantalla: existen como carpeta para colgar de
+ * ellas una ruta más profunda, pero no tienen `page.tsx` propia. La migaja los
+ * pinta como TEXTO, nunca como enlace — enlazarlos lleva a la pantalla
+ * «Página no encontrada».
+ *
+ * `*` casa UN segmento cualquiera. Hace falta porque tres de estos tramos son
+ * segmentos DINÁMICOS (`[disc]`, `[zone]`, `[familyId]`): en
+ * `/library/celda/natacion/Z1` ni «natacion» ni «Z1» son una lista que se
+ * pueda abrir, son las coordenadas de UNA celda concreta, y por tanto no se
+ * pueden reconocer por su nombre.
+ *
+ * NO se mantiene a mano: `nav-items.test.ts` recorre `app/(app)` y falla si
+ * esta lista y el árbol real de rutas dejan de coincidir, en los DOS sentidos
+ * (un tramo nuevo sin página que falte aquí, y una entrada de aquí que ya
+ * tenga página y deba volver a ser enlace).
+ */
+export const TRAMOS_SIN_PANTALLA: readonly string[] = [
+  "/dev",
+  "/library/admin",
+  "/library/blocks",
+  "/library/celda",
+  "/library/celda/*",
+  "/library/celda/*/*",
+  "/library/families",
+  "/library/families/*",
+  "/library/piezas",
+  "/sessions",
+];
+
+/**
+ * True si `href` es uno de los tramos de arriba, es decir: si enlazarlo daría
+ * «Página no encontrada».
+ */
+export function esTramoSinPantalla(href: string): boolean {
+  const segmentos = href.split("/").filter(Boolean);
+  return TRAMOS_SIN_PANTALLA.some((patron) => {
+    const partes = patron.split("/").filter(Boolean);
+    if (partes.length !== segmentos.length) return false;
+    return partes.every((parte, i) => parte === "*" || parte === segmentos[i]);
+  });
+}

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { LogOut, User as UserIcon } from "lucide-react";
+import { LogOut, Settings as SettingsIcon, User as UserIcon } from "lucide-react";
 
 import {
   DropdownMenuContent,
@@ -20,7 +20,17 @@ interface AccountMenuContentProps {
    * (header: hacia abajo por defecto; sidebar: hacia arriba, pegado al pie). */
   align?: "start" | "center" | "end";
   side?: "top" | "right" | "bottom" | "left";
+  /**
+   * `profiles.role` de la cuenta. Decide a DÓNDE lleva el ítem de cuenta (ver
+   * el bloque de abajo). Una cuenta de atleta no tiene fila en `profiles`, así
+   * que aquí llega `null`/`undefined` — el mismo criterio que ya usa
+   * `sidebar-content.tsx` para filtrar los ítems de navegación por rol.
+   */
+  role?: string | null;
 }
+
+/** Los roles que tienen ficha propia en `profiles`, es decir: no son atletas. */
+const ROLES_DE_COACH = new Set(["coach", "admin"]);
 
 /**
  * Contenido del menú de cuenta (nombre+email, "Mi perfil", "Cerrar sesión"),
@@ -36,13 +46,23 @@ interface AccountMenuContentProps {
  * `<DropdownMenuItem disabled>` (sin href ni onClick — no hacía nada) mientras
  * el del sidebar sí navegaba a `/perfil`. Compartir este contenido hace
  * estructuralmente imposible que los dos vuelvan a desincronizarse.
+ *
+ * EL ÍTEM DE CUENTA DEPENDE DEL ROL, y no por gusto: "Mi perfil" llevaba
+ * SIEMPRE a `/perfil`, que es la superficie del ATLETA. Un entrenador que lo
+ * pulsaba aterrizaba en una pantalla sin un solo control que le decía
+ * «contacta con tu entrenador para que te vincule» — la app mandando al
+ * entrenador a hablar con su entrenador. Su sitio es `/settings`, que tiene la
+ * tarjeta «Perfil» donde edita su nombre. El atleta (sin fila en `profiles`)
+ * sigue yendo a `/perfil`, que es suya.
  */
 export function AccountMenuContent({
   displayName,
   email,
   align = "end",
   side,
+  role,
 }: AccountMenuContentProps) {
+  const esCoach = ROLES_DE_COACH.has(role ?? "");
   return (
     <DropdownMenuContent align={align} side={side} className="min-w-56">
       <DropdownMenuGroup>
@@ -58,10 +78,17 @@ export function AccountMenuContent({
         </DropdownMenuLabel>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuItem render={<Link href="/perfil" />}>
-        <UserIcon className="size-4" />
-        Mi perfil
-      </DropdownMenuItem>
+      {esCoach ? (
+        <DropdownMenuItem render={<Link href="/settings" />}>
+          <SettingsIcon className="size-4" />
+          Tu cuenta
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem render={<Link href="/perfil" />}>
+          <UserIcon className="size-4" />
+          Tu perfil
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={submitLogoutForm}>
         <LogOut className="size-4" />

@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PHASE_TOKENS } from "@/components/domain/zone-tokens";
 
 import type {
   MethodologyWithRules,
@@ -45,16 +46,43 @@ import {
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
+/**
+ * La etiqueta EN CASTELLANO de una fase. Esta pantalla cruza DOS vocabularios:
+ *   - `training_phases.code` (base · especifico · pico · descarga · transicion
+ *     · mantenimiento), que es lo que trae `phase_code`.
+ *   - las CUATRO fases del motor (base · build · peak · race), en las que está
+ *     escrita `methodology_zone_templates.phase_code` — ver
+ *     `lib/periodization/phase-map.ts`.
+ *
+ * Las palabras NO se reescriben aquí: salen de `PHASE_TOKENS`
+ * (components/domain/zone-tokens.ts), que es donde vive la etiqueta castellana
+ * de cada fase canónica. Antes este mapa devolvía «Build», «Peak» y «Race»
+ * —el identificador en inglés con la inicial en mayúscula— que no traducía
+ * nada. La única entrada literal es `race`: la fase de COMPETICIÓN del
+ * vocabulario de cuatro, que `PlanPhase` no tiene (su `taper` colapsa ahí).
+ */
 const PHASE_LABELS: Record<string, string> = {
-  base: "Base",
-  especifico: "Específico",
-  pico: "Pico",
-  descarga: "Descarga",
-  transicion: "Transición",
-  mantenimiento: "Mantenimiento",
-  build: "Build",
-  peak: "Peak",
-  race: "Race",
+  base: PHASE_TOKENS.base.label,
+  especifico: PHASE_TOKENS.build.label,
+  pico: PHASE_TOKENS.peak.label,
+  descarga: PHASE_TOKENS.taper.label,
+  transicion: PHASE_TOKENS.transition.label,
+  mantenimiento: PHASE_TOKENS.maintenance.label,
+  build: PHASE_TOKENS.build.label,
+  peak: PHASE_TOKENS.peak.label,
+  race: "Competición",
+};
+
+/**
+ * `methodology_phase_guidance.taper_strategy` guarda uno de TRES códigos (ver
+ * `20260620200000_methodology_phase_directives.sql`) y la pantalla los pintaba
+ * crudos: «ESTRATEGIA DE TAPER: volume_down_intensity_hold». Se dicen con
+ * palabras, que además es lo que el coach necesita leer para decidir.
+ */
+const TAPER_STRATEGY_LABELS: Record<string, string> = {
+  volume_down_intensity_hold: "Baja el volumen y mantiene la intensidad",
+  volume_and_intensity_down: "Bajan el volumen y la intensidad",
+  intensity_first: "Recorta antes la intensidad que el volumen",
 };
 
 const PHASE_COLORS: Record<string, string> = {
@@ -228,9 +256,14 @@ function ZoneTemplateSource({ phase }: { phase: PhaseGuidance }) {
     .join(", ");
   return (
     <p className="text-xs leading-relaxed text-muted-foreground">
-      Plantilla{" "}
-      <span className="font-mono text-foreground">{phase.zone_template_phase}</span>{" "}
-      · banda genérica ({phase.zone_distance_band})
+      Plantilla de{" "}
+      <span className="font-medium text-foreground">
+        {PHASE_LABELS[phase.zone_template_phase] ?? phase.zone_template_phase}
+      </span>{" "}
+      {/* `zone_distance_band` vale SIEMPRE "all" (methodology-rules-actions.ts):
+          imprimirlo entre paréntesis era enseñar un identificador constante que
+          además ya dice «genérica» la palabra de al lado. */}
+      · banda genérica, para todas las distancias
       {shared && <> · compartida con {shared}</>}
     </p>
   );
@@ -529,8 +562,10 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
 
         {phase.taper_strategy && (
           <div className="space-y-1.5">
-            <SectionLabel>Estrategia de taper</SectionLabel>
-            <p className="text-sm leading-relaxed text-foreground">{phase.taper_strategy}</p>
+            <SectionLabel>Estrategia de descarga</SectionLabel>
+            <p className="text-sm leading-relaxed text-foreground">
+              {TAPER_STRATEGY_LABELS[phase.taper_strategy] ?? phase.taper_strategy}
+            </p>
           </div>
         )}
 
@@ -842,8 +877,12 @@ function PhaseEditCard({
               <p className="flex items-start gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  Estas zonas son la plantilla{" "}
-                  <span className="font-mono">{phase.zone_template_phase}</span>: al
+                  Estas zonas son la plantilla de{" "}
+                  <span className="font-medium">
+                    {PHASE_LABELS[phase.zone_template_phase] ??
+                      phase.zone_template_phase}
+                  </span>
+                  : al
                   guardarlas cambian también en{" "}
                   {phase.zone_shared_with
                     .map((code) => PHASE_LABELS[code] ?? code)
@@ -1004,10 +1043,11 @@ function MethodologyDetail({ methodology }: { methodology: MethodologyWithRules 
       {/* ── Identidad de la metodología ── */}
       <section className="space-y-5">
         <div className="flex items-baseline gap-3">
+          {/* Aquí iba un badge con `methodology.code` (`polarized_80_20`): el
+              identificador de BD, junto al nombre que ya lo dice en castellano.
+              El propio prompt del copiloto lo tiene PROHIBIDO en pantalla
+              (app/(app)/periodization/conversational-actions.ts). Fuera. */}
           <h2 className="text-2xl font-bold tracking-tight text-foreground">{methodology.name}</h2>
-          <Badge variant="outline" className="font-mono text-xs bg-muted/30">
-            {methodology.code}
-          </Badge>
         </div>
 
         <Card className="border border-border/80 bg-card/30">
@@ -1194,8 +1234,8 @@ function MethodologyEditDetail({
               <CardTitle className="text-lg font-semibold text-foreground">
                 Identidad de la metodología
               </CardTitle>
-              <Badge variant="outline" className="font-mono text-xs bg-muted/30">
-                {methodology.code}
+              <Badge variant="outline" className="text-xs bg-muted/30">
+                {methodology.name}
               </Badge>
             </div>
             <div className="flex gap-1.5">

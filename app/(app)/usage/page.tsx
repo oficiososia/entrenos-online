@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { formatNumber } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
@@ -79,14 +80,22 @@ function rangeStartIso(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
+/**
+ * Un importe. La CIFRA va en castellano (coma decimal, `formatNumber`) aunque
+ * la moneda sea el dólar: esta pantalla la lee el entrenador, no la API.
+ *
+ * Antes escribía `$5.35` con punto inglés y quedaba en la MISMA FILA que los
+ * `480.275` tokens de `formatInt`, que ya usaba el punto como separador de
+ * MILLAR español. Dos sistemas en una línea: el peor de los casos, porque el
+ * mismo signo significaba dos cosas distintas a cinco centímetros.
+ */
 function formatUsd(value: number): string {
-  if (!Number.isFinite(value)) return "$0.0000";
-  if (Math.abs(value) >= 1) return `$${value.toFixed(2)}`;
-  return `$${value.toFixed(4)}`;
+  if (!Number.isFinite(value)) return `$${formatNumber(0, 4)}`;
+  return `$${formatNumber(value, Math.abs(value) >= 1 ? 2 : 4)}`;
 }
 
 function formatInt(value: number): string {
-  return Math.round(value).toLocaleString("es-ES");
+  return formatNumber(Math.round(value));
 }
 
 /**
@@ -97,7 +106,7 @@ function formatInt(value: number): string {
  */
 function formatPct(value: number): string {
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
-  return `${sign}${Math.abs(value).toFixed(1)}%`;
+  return `${sign}${formatNumber(Math.abs(value), 1)}%`;
 }
 
 interface PageProps {
@@ -329,7 +338,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
             Consumo IA
           </h1>
           <p className="text-sm text-muted-foreground">
-            Últimos {days} días · {totalCalls.toLocaleString("es-ES")} llamadas
+            Últimos {days} días · {formatNumber(totalCalls)} llamadas
             registradas. Comparamos {modelLabel(ACTIVE_MODEL)} (activo) con{" "}
             {modelLabel(COMPARISON_MODEL)} (hipotético) sobre el mismo volumen
             de tokens.
@@ -371,8 +380,8 @@ export default async function UsagePage({ searchParams }: PageProps) {
           icon={<CircleDollarSign className="size-4 text-muted-foreground" aria-hidden />}
           hint={
             topTask
-              ? `${totalCalls.toLocaleString("es-ES")} llamadas · lo más caro: ${taskLabel(topTask.task)}`
-              : `${totalCalls.toLocaleString("es-ES")} llamadas en ${days} días`
+              ? `${formatNumber(totalCalls)} llamadas · lo más caro: ${taskLabel(topTask.task)}`
+              : `${formatNumber(totalCalls)} llamadas en ${days} días`
           }
         />
         <UsageKpiCard
@@ -410,7 +419,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
             {unclassifiedShare > 0 ? (
               <>
                 {" "}
-                Un {unclassifiedShare.toFixed(0)}% del gasto es anterior al
+                Un {formatNumber(unclassifiedShare)}% del gasto es anterior al
                 desglose por tarea y aparece como &laquo;Sin desglose
                 (histórico)&raquo;.
               </>
@@ -431,8 +440,12 @@ export default async function UsagePage({ searchParams }: PageProps) {
         <CardHeader>
           <CardTitle className="text-base">Por modelo</CardTitle>
           <CardDescription>
-            Qué motor ha atendido cada llamada y a qué tarifa. El modelo de cada
-            tarea se decide en <code>lib/ai/model-config.ts</code>.
+            Qué motor ha atendido cada llamada y a qué tarifa. Cada tarea tiene
+            asignado su modelo: no se elige por llamada.
+
+            {/* Aquí se imprimía la RUTA DEL FICHERO FUENTE
+                (`lib/ai/model-config.ts`). Al entrenador no le dice nada y no
+                puede abrirla; y si el fichero se mueve, la pantalla miente. */}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -528,7 +541,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
                       <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
                         {isVoice
                           ? r.audio_duration_ms != null
-                            ? `${(r.audio_duration_ms / 1000).toFixed(1)}s`
+                            ? `${formatNumber(r.audio_duration_ms / 1000, 1)}s`
                             : "—"
                           : formatInt(totalTok)}
                       </td>

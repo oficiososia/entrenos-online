@@ -23,6 +23,13 @@ vi.mock("@/lib/athletes/current-athlete", () => ({
   fetchCurrentAthlete: () => fetchCurrentAthleteMock(),
 }))
 
+// Sin athlete vinculado, la pantalla decide QUÉ decir según quién entra: a un
+// entrenador ya no se le manda a hablar con su entrenador.
+const getCurrentProfileMock = vi.fn()
+vi.mock("@/lib/auth", () => ({
+  getCurrentProfile: () => getCurrentProfileMock(),
+}))
+
 const fetchOriginsMock = vi.fn()
 vi.mock("@/lib/athletes/field-actions", () => ({
   fetchAthleteWithFieldOrigins: (...args: unknown[]) =>
@@ -69,6 +76,10 @@ import PerfilPage from "./page"
 
 beforeEach(() => {
   fetchCurrentAthleteMock.mockReset()
+  getCurrentProfileMock.mockReset()
+  // Por defecto, cuenta de ATLETA: sin fila en `profiles` (el modelo real —
+  // ver el comentario largo de app/(app)/layout.tsx).
+  getCurrentProfileMock.mockResolvedValue(null)
   fetchOriginsMock.mockReset()
   fetchSelfPmcMock.mockReset()
   fetchSelfMessagesMock.mockReset()
@@ -155,6 +166,28 @@ describe("PerfilPage", () => {
     expect(text).toContain("No tienes perfil de atleta")
     expect(fetchOriginsMock).not.toHaveBeenCalled()
     expect(fetchSelfPmcMock).not.toHaveBeenCalled()
+  })
+
+  it("a un ENTRENADOR sin atleta vinculado no le dice que contacte con su entrenador", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue(null)
+    getCurrentProfileMock.mockResolvedValue({ role: "coach" })
+
+    const text = collectText(await PerfilPage())
+
+    // Lo que ya NO debe leerse: la app mandando al coach a hablar con un coach.
+    expect(text).not.toContain("Contacta con tu entrenador")
+    expect(text).not.toContain("No tienes perfil de atleta")
+    // Y sí las dos salidas que sí existen para él.
+    expect(text).toContain("Ajustes")
+    expect(text).toContain("su ficha")
+  })
+
+  it("un ADMIN recibe el mismo texto que el entrenador", async () => {
+    fetchCurrentAthleteMock.mockResolvedValue(null)
+    getCurrentProfileMock.mockResolvedValue({ role: "admin" })
+
+    const text = collectText(await PerfilPage())
+    expect(text).not.toContain("Contacta con tu entrenador")
   })
 
   it("llama a los fetchers con el athleteId resuelto", async () => {

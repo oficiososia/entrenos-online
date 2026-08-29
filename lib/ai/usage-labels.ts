@@ -157,6 +157,11 @@ export function modelLabel(key: string): string {
       return "GPT-5 nano";
     case "openai/gpt-5.6-sol":
       return "GPT-5.6 Sol";
+    // Sin esta entrada la tabla de /usage pintaba el identificador crudo
+    // `openai/gpt-5.6-terra` en la columna «Modelo» (visto en pantalla el
+    // 2026-08-29). Mismo formato que su hermano de arriba.
+    case "openai/gpt-5.6-terra":
+      return "GPT-5.6 Terra";
     case "openai/text-embedding-3-small":
       return "Embeddings (small)";
     case "anthropic/claude-sonnet-4-6":

@@ -9,9 +9,11 @@ import { AccountMenuContent } from "@/components/auth/account-menu-content";
 interface UserMenuProps {
   displayName: string;
   email: string;
+  /** `profiles.role`: decide si el menú ofrece «Tu cuenta» o «Tu perfil». */
+  role?: string | null;
 }
 
-export function UserMenu({ displayName, email }: UserMenuProps) {
+export function UserMenu({ displayName, email, role }: UserMenuProps) {
   const initials = React.useMemo(() => {
     const parts = displayName.trim().split(/\s+/);
     const first = parts[0]?.charAt(0) ?? "";
@@ -38,7 +40,7 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
           {displayName}
         </span>
       </DropdownMenuTrigger>
-      <AccountMenuContent displayName={displayName} email={email} />
+      <AccountMenuContent displayName={displayName} email={email} role={role} />
     </DropdownMenu>
   );
 }

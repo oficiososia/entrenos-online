@@ -10,9 +10,11 @@ import { AccountMenuContent } from "@/components/auth/account-menu-content";
 interface SidebarUserProps {
   displayName: string;
   email: string;
+  /** `profiles.role`: decide si el menú ofrece «Tu cuenta» o «Tu perfil». */
+  role?: string | null;
 }
 
-export function SidebarUser({ displayName, email }: SidebarUserProps) {
+export function SidebarUser({ displayName, email, role }: SidebarUserProps) {
   const initials = React.useMemo(() => {
     const parts = displayName.trim().split(/\s+/);
     const first = parts[0]?.charAt(0) ?? "";
@@ -48,7 +50,12 @@ export function SidebarUser({ displayName, email }: SidebarUserProps) {
           aria-hidden="true"
         />
       </DropdownMenuTrigger>
-      <AccountMenuContent displayName={displayName} email={email} side="top" />
+      <AccountMenuContent
+        displayName={displayName}
+        email={email}
+        role={role}
+        side="top"
+      />
     </DropdownMenu>
   );
 }

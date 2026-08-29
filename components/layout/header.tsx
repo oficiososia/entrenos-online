@@ -55,7 +55,7 @@ export function Header({ displayName, email, role }: HeaderProps) {
       {/* Right cluster */}
       <div className="flex items-center gap-2">
         <ThemeToggle />
-        <UserMenu displayName={displayName} email={email} />
+        <UserMenu displayName={displayName} email={email} role={role} />
       </div>
     </header>
   );

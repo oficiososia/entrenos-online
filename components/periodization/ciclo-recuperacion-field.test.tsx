@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * Tests del campo «Ciclo recu» de la cabecera del plan: que pinte el valor
+ * Tests del campo «Ciclo de recuperación» de la cabecera del plan: que pinte el valor
  * RESUELTO que usa el motor con su ORIGEN (nunca el número sin el origen —
  * criterio HorizonteNota), y que el popover escriba el override por plan
  * (el escritor que a `recovery_cycle_weeks_override` le faltaba, C-5 del D3).
@@ -50,7 +50,7 @@ describe("CicloRecuperacionField", () => {
         athleteValue={3}
       />,
     );
-    expect(screen.getByText("Ciclo recu")).toBeTruthy();
+    expect(screen.getByText("Ciclo de recuperación")).toBeTruthy();
     expect(screen.getByText("3+1")).toBeTruthy();
     expect(screen.getByText(/atleta/)).toBeTruthy();
   });

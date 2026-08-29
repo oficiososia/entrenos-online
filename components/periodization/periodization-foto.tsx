@@ -7,6 +7,7 @@ import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import { EstadoSemanaBadge } from "./estado-semana";
@@ -163,10 +164,15 @@ const ACWR_STATUS_CLS: Record<string, string> = {
 /* Formatting helpers                                                         */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Los km de una celda editable. Coma decimal como en el resto de la pantalla
+ * (`formatNumber`, fuente única); `parseKm` ya acepta la coma al volver a
+ * leerla, así que la ida y vuelta del input sigue cerrando.
+ */
 function formatKm(meters: number | null | undefined): string {
   if (meters == null) return "";
   const km = meters / 1000;
-  return km >= 100 ? km.toFixed(0) : km.toFixed(1);
+  return formatNumber(km, km >= 100 ? 0 : 1);
 }
 
 function parseKm(value: string): number | null {
@@ -2378,7 +2384,7 @@ function FotoTable({
                   )}
                 >
                   {v != null ? (
-                    <span className="font-medium text-foreground">{v.toFixed(1)}</span>
+                    <span className="font-medium text-foreground">{formatNumber(v, 1)}</span>
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
                   )}
@@ -2407,7 +2413,7 @@ function FotoTable({
                   )}
                 >
                   {v != null ? (
-                    <span className="font-medium text-foreground">{v.toFixed(1)}</span>
+                    <span className="font-medium text-foreground">{formatNumber(v, 1)}</span>
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
                   )}
@@ -2478,7 +2484,7 @@ function FotoTable({
                       cls,
                     )}
                   >
-                    {m.acwr != null ? m.acwr.toFixed(2) : "·"}
+                    {m.acwr != null ? formatNumber(m.acwr, 2) : "·"}
                   </span>
                 </td>
               );

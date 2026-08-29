@@ -101,6 +101,20 @@ export default async function PeriodizationComparePage({
 
       {compareData ? (
         <PeriodizationCompareTable data={compareData} />
+      ) : pickable.length === 0 ? (
+        // Sin NADA que elegir, la pista del estado lleno («selecciona 2 y pulsa
+        // Comparar») se contradecía con el «No hay periodizaciones todavía» que
+        // pinta el picker justo encima, y mandaba a pulsar un botón que en esta
+        // pantalla no existe: solo aparece cuando hay filas que marcar.
+        <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          <p>
+            Esta vista compara DOS periodizaciones o más, y todavía no hay
+            ninguna.
+          </p>
+          <Button size="sm" render={<Link href="/periodization/nueva" />}>
+            Crear la primera periodización
+          </Button>
+        </div>
       ) : (
         <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           Selecciona 2 o más periodizaciones arriba y pulsa «Comparar».

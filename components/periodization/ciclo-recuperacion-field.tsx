@@ -1,8 +1,15 @@
 "use client";
 
 /**
- * ciclo-recuperacion-field.tsx — El campo «Ciclo recu» de la cabecera del plan
- * (AthleteContextCard, periodization-foto.tsx), ahora diciendo LA VERDAD.
+ * ciclo-recuperacion-field.tsx — El campo «Ciclo de recuperación» de la
+ * cabecera del plan (AthleteContextCard, periodization-foto.tsx), ahora
+ * diciendo LA VERDAD.
+ *
+ * La etiqueta se abreviaba «Ciclo recu», que en mayúsculas se leía «CICLO
+ * RECU» — idéntico al código de microciclo `RECU` que el 2026-08-29 pasó a
+ * llamarse `RECUPERA`. Son cosas DISTINTAS (esto es la cadencia de descargas
+ * del plan, aquello el tipo de UNA semana) y compartían aspecto; se escribe
+ * entera.
  *
  * Antes pintaba `athletes.recovery_cycle_weeks ?? override` — un dato que el
  * motor no consultaba (NUCLEO-PERIODIZACION §1.4: «la parte que miente») y
@@ -94,7 +101,7 @@ export function CicloRecuperacionField({
   return (
     <div className="flex flex-col">
       <span className="text-xs uppercase tracking-wider text-muted-foreground">
-        Ciclo recu
+        Ciclo de recuperación
       </span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger

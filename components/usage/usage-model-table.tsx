@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import { MODEL_PRICING, type ModelKey } from "@/lib/ai/pricing";
 import { modelLabel } from "@/lib/ai/usage-labels";
+import { formatNumber } from "@/lib/format";
 
 /**
  * El otro corte de la misma factura: por MODELO. Responde a "¿cuánto me cuesta
@@ -31,11 +32,26 @@ interface UsageModelTableProps {
   formatInt: (value: number) => string;
 }
 
+/**
+ * La tarifa del modelo. Los números salen de `MODEL_PRICING` en crudo y se
+ * imprimían con el punto inglés (`$1.25 · $10 / M`), que quedaba en la MISMA
+ * FILA que los `564.773` tokens —punto de MILLAR español— y que el coste en
+ * coma. Tres convenciones en una línea. `precio` da los decimales que el
+ * número tiene, sin inventarse ceros: `10` sigue siendo `$10`.
+ */
+function precio(valor: number): string {
+  // Los decimales se leen del propio número, no se calculan con aritmética
+  // flotante: `0.02 * 100` da `2.0000000000000004` y habría inventado un
+  // tercer decimal («$0,020») en una tarifa que solo tiene dos.
+  const decimales = Math.min(3, (String(valor).split(".")[1] ?? "").length);
+  return `$${formatNumber(valor, decimales)}`;
+}
+
 function priceLabel(model: string): string {
   const p = MODEL_PRICING[model as ModelKey];
-  if (!p) return model === "whisper-1" ? "$0.006 / min" : "—";
-  if (p.output_per_m === 0) return `$${p.input_per_m} / M entrada`;
-  return `$${p.input_per_m} · $${p.output_per_m} / M`;
+  if (!p) return model === "whisper-1" ? `${precio(0.006)} / min` : "—";
+  if (p.output_per_m === 0) return `${precio(p.input_per_m)} / M entrada`;
+  return `${precio(p.input_per_m)} · ${precio(p.output_per_m)} / M`;
 }
 
 export function UsageModelTable({

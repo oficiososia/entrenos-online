@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import { TASK_META, isKnownTask, taskHint, taskLabel } from "@/lib/ai/usage-labels";
 
 /**
@@ -73,7 +74,7 @@ function deltaPct(real: number, sonnet: number | null): string {
   // pct > 0 → real < sonnet → ahorramos: "+"
   // pct < 0 → real > sonnet → sobre-coste: "−"
   const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
-  return `${sign}${Math.abs(pct).toFixed(1)}%`;
+  return `${sign}${formatNumber(Math.abs(pct), 1)}%`;
 }
 
 function deltaTone(real: number, sonnet: number | null): string {
@@ -159,7 +160,7 @@ export function UsageBreakdownTable({
                       />
                     </span>
                     <span className="w-10 font-mono text-xs tabular-nums text-muted-foreground">
-                      {share.toFixed(1)}%
+                      {formatNumber(share, 1)}%
                     </span>
                   </span>
                 </TableCell>

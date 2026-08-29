@@ -218,8 +218,53 @@ export function PlanningCopilotPanel({
     }
   }, [openRequest]);
 
-  const quickActions = React.useMemo(
-    () => [
+  /**
+   * Los chips SIGUEN AL ESTADO DEL PLAN, igual que el estado vacío.
+   *
+   * Antes no lo hacían: este `useMemo` dependía solo de `athleteName`, así que
+   * sobre un plan TERMINADO se leía «Planifícame esta semana» justo encima del
+   * «Este plan ya terminó» que sí pinta `PlanningChatEmptyState`. Es
+   * exactamente lo que la cabecera de este fichero promete evitar («el
+   * copiloto nunca finja que un plan terminado tiene "semana activa"»).
+   *
+   * Un plan terminado admite lectura (resúmenes, comparativas, lecciones) y
+   * uno que no ha empezado admite repaso previo; ninguno de los dos admite
+   * «planifícame esta semana», porque no hay semana activa que planificar.
+   */
+  const quickActions = React.useMemo(() => {
+    if (planStatus === "finished") {
+      return [
+        {
+          label: "Resume el plan",
+          prompt: `Resume cómo fue el plan de ${athleteName} de principio a fin: volumen, reparto de zonas por fase y qué se cumplió.`,
+        },
+        {
+          label: "¿Qué funcionó?",
+          prompt: `Dime qué funcionó y qué no en el plan terminado de ${athleteName}, y qué me llevo para el siguiente.`,
+        },
+        {
+          label: "Compara sus fases",
+          prompt: `Compara las fases del plan terminado de ${athleteName}: carga, distribución de zonas y progresión entre ellas.`,
+        },
+      ];
+    }
+    if (planStatus === "not_started") {
+      return [
+        {
+          label: "Repasa el plan",
+          prompt: `Repasa el plan de ${athleteName} antes de que empiece: fases, reparto de horas y coherencia con su metodología.`,
+        },
+        {
+          label: "¿Qué falta por decidir?",
+          prompt: `Dime qué le falta al plan de ${athleteName} para poder arrancar: objetivos de fase, zonas o semanas sin rellenar.`,
+        },
+        {
+          label: "Ajustar volumen",
+          prompt: `Quiero ajustar el volumen de una o varias semanas para ${athleteName}. Explícame el impacto y propón el cambio.`,
+        },
+      ];
+    }
+    return [
       {
         label: "Planifícame esta semana",
         prompt: `Planifica los entrenamientos de esta semana para ${athleteName}. Usa el microciclo activo y la metodología del atleta.`,
@@ -237,12 +282,14 @@ export function PlanningCopilotPanel({
         prompt: `Quiero ajustar el volumen de una o varias semanas para ${athleteName}. Explícame el impacto y propón el cambio.`,
       },
       {
+        // «TSS» estaba vacío en 502/502 casos medidos (27-ago): pedirle al
+        // copiloto el impacto en TSS es pedirle un número que no existe. La
+        // moneda de esta app es el ECO, que es lo que pinta la Foto.
         label: "Cambiar tipo de semana",
-        prompt: `Quiero cambiar el tipo de una semana (recuperación, carga, impacto, ajuste) para ${athleteName}. Dime cómo afecta a horas y TSS.`,
+        prompt: `Quiero cambiar el tipo de una semana (recuperación, carga, impacto, ajuste) para ${athleteName}. Dime cómo afecta a horas y ECO.`,
       },
-    ],
-    [athleteName],
-  );
+    ];
+  }, [athleteName, planStatus]);
 
   return (
     <div ref={panelRef} className="flex h-full flex-col border-l bg-card/30">
