@@ -40,7 +40,7 @@ export interface PlanWarning {
    * nivel_asumido | modalidad_asumida | modalidad_contradictoria |
    * limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
-   * brecha_nivel | bloque_sin_escalera | capa3_fallida |
+   * brecha_nivel | bloque_sin_escalera | entreno_repetido | capa3_fallida |
    * dia_no_disponible_clonado | semanas_materializadas.
    *
    * REPARTO DEL GIMNASIO (doctrina del entrenador 2026-08-16, uno por cada
@@ -76,6 +76,35 @@ export interface PlanWarning {
 export const CTL_UNKNOWN_WARNING_CODE = "ctl_desconocido";
 
 /**
+ * Sustituye por código el aviso PERSISTIDO por el DERIVADO al leer el plan, y
+ * lo BORRA si al derivarlo ya no procede. Pura: devuelve una lista nueva.
+ *
+ * Existe porque `plan_warnings` es una foto del momento de GENERAR y hay avisos
+ * que dependen de datos que cambian después: el CTL del atleta (que se puede
+ * rellenar desde su ficha) y la profundidad del catálogo (que crece cuando el
+ * coach añade peldaños). Respetar el persistido hacía que el plan siguiera
+ * gritando por algo ya resuelto —o mandando a una pantalla que entretanto se
+ * había reescrito— hasta que alguien regenerase. Para los avisos que SÍ son un
+ * hecho del momento de generar (`entreno_repetido`, `calendario_ajustado`…)
+ * esto no se usa: ahí el persistido es la única fuente que existe.
+ */
+export function replaceWarning<T extends { code: string; message: string }>(
+  warnings: readonly T[],
+  code: string,
+  derived: PlanWarning | null,
+): Array<T | PlanWarning> {
+  const rest = warnings.filter((w) => w.code !== code);
+  if (!derived) return rest;
+  const idx = warnings.findIndex((w) => w.code === code);
+  if (idx < 0) return [...rest, derived];
+  // Se conserva la POSICIÓN del persistido: el orden de los avisos es el que
+  // el coach ya conoce y reordenarlos al recalcular sería ruido gratis.
+  const out: Array<T | PlanWarning> = [...warnings];
+  out[idx] = derived;
+  return out;
+}
+
+/**
  * Aviso de CTL DE PARTIDA DESCONOCIDO: sin ancla no hay proyección de carga.
  *
  * Es el canal honesto del fix de `resolveStartCtl` (coach-metrics.ts): la Foto
@@ -83,6 +112,33 @@ export const CTL_UNKNOWN_WARNING_CODE = "ctl_desconocido";
  * desde un cero inventado, y este aviso explica POR QUÉ están vacías y QUÉ hacer
  * para llenarlas. Un "—" sin explicación es honesto pero inútil; el −167 era
  * útil pero falso.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * LAS DOS SALIDAS QUE ESTE AVISO OFRECÍA ESTABAN CERRADAS
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Decía «conecta al atleta con Strava… o introduce su CTL actual a mano en su
+ * ficha», y se lee en las SEIS pestañas del plan. Comprobado en el repo y en la
+ * base: no hay ni un control para conectar Strava en toda la app del coach
+ * (`components/strava/` son gráficas y tablas, ni un botón de alta), y no hay
+ * ningún campo de «CTL actual» en la ficha — `athletes.current_ctl` solo lo
+ * escribe `resolveAthleteCtl`, que necesita filas en `strava_activities` que
+ * ninguna pantalla del coach produce. Empujar hacia Strava además es el camino
+ * equivocado: su licencia §5.3 prohíbe usar sus datos con IA/RAG, que es medio
+ * producto.
+ *
+ * La salida que SÍ existe es el PMC del atleta: botón «Análisis y carga» de su
+ * ficha → pestaña «PMC» → tarjeta «Recálculo y TSS real» → escribir el TSS real
+ * de las sesiones (`upsertActualTss`) y pulsar «Recalcular PMC»
+ * (`recomputePmc`). Los nombres son los que la pantalla pinta HOY, comprobados
+ * conduciéndola: la primera versión de este aviso decía «pestaña Carga» y la
+ * pestaña Carga es la de tiempo en zonas, no la del recálculo. A eso apunta
+ * ahora el aviso, y para que la instrucción no sea otro callejón se cerró el
+ * último tramo: `recomputePmc` persiste además el CTL global resultante en
+ * `athletes.current_ctl`, que es lo que este aviso lee. Antes construía la
+ * serie y el plan seguía diciendo que no había CTL.
+ *
+ * Un aviso que manda a un sitio que no existe no es un texto flojo: es una
+ * pantalla que miente sobre lo que la app sabe hacer.
  *
  * Se expone como función independiente (y no solo dentro de `computePlanWarnings`)
  * porque hay dos momentos en que hace falta:
@@ -103,7 +159,7 @@ export function ctlUnknownWarning(currentCtl: number | null | undefined): PlanWa
       : "el CTL registrado es 0, que es el valor que deja el motor cuando no encuentra historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
   return {
     code: CTL_UNKNOWN_WARNING_CODE,
-    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Conecta al atleta con Strava para que el CTL se calcule solo, o introduce su CTL actual a mano en su ficha; el resto del plan (horas, zonas, ACWR) no se ve afectado.`,
+    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Para llenarlas: en la ficha del atleta pulsa «Análisis y carga», ve a la pestaña «PMC» y, en «Recálculo y TSS real», corrige el TSS de sus sesiones y pulsa «Recalcular PMC» — de ese historial sale su CTL. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,
   };
 }
 
@@ -1110,18 +1166,54 @@ export function calendarCoverageGapDetail(weeks: readonly CalendarCoverageWeek[]
 // (y su degradación a zona vecina) ya están usados esta semana, el motor
 // prefiere REPETIR un entreno real a dejar un hueco, y lo marca `repeated`.
 // Ambos cuentan la MISMA raíz (poca profundidad de catálogo en esa
-// coordenada) desde dos ángulos distintos, así que comparten UN aviso — igual
-// que `contenido_generado`/`brecha_nivel` comparten raíz (el fallback de zona
-// vs. el de nivel) pero se avisan por separado.
+// coordenada) desde dos ángulos distintos, pero se avisan POR SEPARADO —
+// igual que `contenido_generado`/`brecha_nivel`, que comparten raíz (el
+// fallback de zona vs. el de nivel) y tienen aviso propio cada uno. Compartir
+// mensaje ataba el aviso de escalera al momento de GENERAR, y ese es
+// justamente el que hay que poder recalcular al LEER el plan para que no se
+// desalinee de la pestaña «Progresiones».
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EL AVISO CONTABA EN BRUTO LO QUE LA PESTAÑA DE AL LADO DECLARA CORRECTO
+// ─────────────────────────────────────────────────────────────────────────────
+// Medido en pantalla sobre un plan real: la cabecera avisaba de «30 sesiones de
+// carga usan bloques SIN escalera» y la pestaña «Progresiones» del MISMO plan,
+// a un clic, declaraba 28 de esas mismas sesiones «Un peldaño (por diseño) —
+// Z1 y Z2 no llevan escalera: son rodajes, la dosis la pone la semana». Una
+// alarma que la pantalla de al lado desmiente enseña al coach a ignorar las
+// alarmas, que es el daño caro.
+//
+// La distinción ya existía —`estadoDeLaCelda` en trayectoria-escalera.ts,
+// `plana_por_diseno` vs `plana_por_carencia`, con su fuente en
+// `doctrina-escalera.md` §2.9—; el aviso simplemente no la usaba. Ahora la
+// alarma cuenta SOLO las de Z3 para arriba, y las de rodaje se nombran aparte
+// como lo que son: contexto, no deuda.
+//
+// Además, la repetición se separa a su PROPIO código (`entreno_repetido`).
+// Compartían aviso por compartir raíz (poca profundidad de catálogo), pero
+// pedían acciones distintas y el mensaje conjunto obligaba a que el aviso de
+// escalera se pudiera recalcular al LEER el plan (que es lo que lo mantiene
+// alineado con Progresiones) sin perder por el camino la parte de repetición.
 
 /** Cuentas que alimentan `noLadderBlockWarning`. Ver `AssignResult` en assign-catalog-workouts.ts. */
 export interface NoLadderGapCounts {
   /**
    * Sesiones de semana de TRABAJO (CARGA/IMPACTO — nunca descarga) servidas
-   * por un bloque sin escalera utilizable (`collectFamilyRungs` ≤1): no
-   * pueden subir de peldaño semana a semana aunque la semana sea de carga.
+   * por un bloque sin escalera utilizable (`collectFamilyRungs` ≤1) EN UNA
+   * ZONA QUE SÍ DEBERÍA TENERLA (Z3+): no pueden subir de peldaño semana a
+   * semana. Este es el hueco de biblioteca de verdad.
    */
   noLadderCount: number;
+  /**
+   * Ídem pero en Z1/Z2 (`ZONAS_SIN_ESCALERA_POR_DISENO`): rodajes. NO es una
+   * carencia — se definen por función y la dosis la pone la semana. Se cuentan
+   * para poder decir "y otras N son rodajes", nunca para la alarma.
+   */
+  noLadderByDesignCount: number;
+}
+
+/** Cuenta que alimenta `repeatedWorkoutWarning`. */
+export interface RepeatedWorkoutCounts {
   /**
    * Sesiones que tuvieron que REPETIR un entreno ya usado esa MISMA semana
    * porque la exclusión (assign-catalog-workouts.ts) agotó todos los tiers,
@@ -1130,31 +1222,50 @@ export interface NoLadderGapCounts {
   repeatedCount: number;
 }
 
+/** Código del aviso de bloque sin escalera (dedupe entre el PERSISTIDO por el
+ * motor y el DERIVADO al leer el plan desde la trayectoria: ver la cabecera). */
+export const NO_LADDER_WARNING_CODE = "bloque_sin_escalera";
+
 /**
- * Aviso de BLOQUE SIN ESCALERA / ENTRENO REPETIDO. El comportamiento NO
- * cambia (mejor un entreno real —aunque repetido o sin poder progresar— que un
- * hueco); lo que faltaba era decirlo. Puro y determinista; `null` si las dos
- * cuentas son 0.
+ * Aviso de BLOQUE SIN ESCALERA. El comportamiento NO cambia (mejor un entreno
+ * real —aunque no pueda progresar— que un hueco); lo que faltaba era decirlo
+ * SIN contar como defecto lo que es doctrina. Puro y determinista.
+ *
+ * `null` cuando no hay ninguna sesión de Z3+ sin escalera: los rodajes solos
+ * no levantan aviso, porque no hay nada que arreglar.
  */
 export function noLadderBlockWarning(counts: NoLadderGapCounts): PlanWarning | null {
-  const { noLadderCount, repeatedCount } = counts;
-  if (noLadderCount <= 0 && repeatedCount <= 0) return null;
-  const parts: string[] = [];
-  if (noLadderCount > 0) {
-    const plural = noLadderCount !== 1;
-    parts.push(
-      `${noLadderCount} ${plural ? "sesiones de carga usan bloques" : "sesión de carga usa un bloque"} SIN escalera (una única variación, o ninguna): no puede${plural ? "n" : ""} subir de peldaño semana a semana`,
-    );
-  }
-  if (repeatedCount > 0) {
-    const plural = repeatedCount !== 1;
-    parts.push(
-      `${repeatedCount} ${plural ? "sesiones repitieron" : "sesión repitió"} un entreno ya usado esa misma semana porque no había otro candidato disponible en su coordenada`,
-    );
-  }
+  const { noLadderCount, noLadderByDesignCount } = counts;
+  if (noLadderCount <= 0) return null;
+  const plural = noLadderCount !== 1;
+  const rodajes =
+    noLadderByDesignCount > 0
+      ? ` (otras ${noLadderByDesignCount} son rodajes de Z1/Z2: esos no llevan escalera por diseño y la dosis se la pone la semana, así que no cuentan como hueco)`
+      : "";
   return {
-    code: "bloque_sin_escalera",
-    message: `${parts.join("; ")}. Añade variaciones (peldaños) a esos bloques en la biblioteca para que el atleta progrese y no repita contenido.`,
+    code: NO_LADDER_WARNING_CODE,
+    message: `${noLadderCount} ${plural ? "sesiones de carga usan bloques" : "sesión de carga usa un bloque"} SIN escalera (una única variación, o ninguna): no puede${plural ? "n" : ""} subir de peldaño semana a semana${rodajes}. Añade variaciones (peldaños) a esos bloques en la biblioteca para que el atleta progrese.`,
+  };
+}
+
+/** Código del aviso de entreno repetido dentro de la misma semana. */
+export const REPEATED_WORKOUT_WARNING_CODE = "entreno_repetido";
+
+/**
+ * Aviso de ENTRENO REPETIDO en la misma semana. Comparte raíz con el de
+ * escalera (poca profundidad de catálogo en esa coordenada) pero es un hecho
+ * distinto y con su propia acción, así que va en su propio código. `null` si
+ * no hubo ninguna repetición.
+ */
+export function repeatedWorkoutWarning(
+  counts: RepeatedWorkoutCounts,
+): PlanWarning | null {
+  const { repeatedCount } = counts;
+  if (repeatedCount <= 0) return null;
+  const plural = repeatedCount !== 1;
+  return {
+    code: REPEATED_WORKOUT_WARNING_CODE,
+    message: `${repeatedCount} ${plural ? "sesiones repitieron" : "sesión repitió"} un entreno ya usado esa misma semana porque no había otro candidato disponible en su coordenada. Añade variaciones (peldaños) a esos bloques en la biblioteca para que el atleta no repita contenido.`,
   };
 }
 

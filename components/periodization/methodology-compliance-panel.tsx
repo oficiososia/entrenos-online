@@ -5,6 +5,23 @@ import { cn } from "@/lib/utils";
 import type { MicrocycleCompliance, ZoneCompliance, ZoneCode } from "@/lib/methodologies/compliance";
 
 // ---------------------------------------------------------------------------
+// «PLAN», NUNCA «REAL» — y lo que queda fuera se dice
+//
+// Este panel etiquetaba «real» un número que sale de `workout_assignments`,
+// o sea del PLAN, con CERO actividades sincronizadas en toda la base. Dos
+// pestañas más allá, la Foto deja vacía la fila `ECO REAL` en las diez
+// semanas: una superficie era honesta con que no hay nada medido y la otra
+// se inventaba la palabra. «Real» queda reservado para lo que venga del reloj.
+//
+// Y el número tampoco era el plan entero: toda sesión sin
+// `target_duration_seconds` se descartaba en silencio — el 40 % de lo
+// planificado en la base, y no una muestra al azar (el 100 % del nado y el
+// 100 % de la bici Z4/Z5 se prescriben en METROS). Por eso el panel decía
+// «Z4 0 %» en una semana cuya propia cabecera anunciaba «1 Umbral». Ahora las
+// no medibles se cuentan, se nombran por zona y se dicen debajo del reparto.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
 // Colores de zona — token ÚNICO de dominio (`--zone-z*` de globals.css).
 //
 // Antes este panel REINVENTABA la paleta (Z4 en naranja, Z2 en verde…), así
@@ -122,7 +139,7 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
         </span>
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {zone.target_pct}% obj / {zone.actual_pct}% real
+            {zone.target_pct}% obj / {zone.plan_pct}% plan
           </span>
           <span
             className={cn(
@@ -154,12 +171,12 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
       <div
         className={cn("relative h-2.5 w-full overflow-hidden rounded-full", style.bg)}
         role="progressbar"
-        aria-valuenow={zone.actual_pct}
+        aria-valuenow={zone.plan_pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`${zone.zone_code}: ${zone.actual_pct}% real, ${zone.target_pct}% objetivo`}
+        aria-label={`${zone.zone_code}: ${zone.plan_pct}% del plan, ${zone.target_pct}% objetivo`}
       >
-        {/* Target ghost bar (misma zona, translúcida, detrás de la real) */}
+        {/* Target ghost bar (misma zona, translúcida, detrás de la del plan) */}
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full opacity-30",
@@ -167,13 +184,13 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
           )}
           style={{ width: pctToWidth(zone.target_pct) }}
         />
-        {/* Actual bar (opaque, on top) */}
+        {/* Barra del PLAN (opaca, encima) */}
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full transition-[width]",
             style.bar,
           )}
-          style={{ width: pctToWidth(zone.actual_pct) }}
+          style={{ width: pctToWidth(zone.plan_pct) }}
         />
       </div>
     </div>
@@ -244,16 +261,43 @@ export function MethodologyCompliancePanel({
 
           {compliance.total_planned_seconds > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              Total planificado:{" "}
+              Suman{" "}
               <span className="font-mono tabular-nums text-foreground">
                 {formatDuration(compliance.total_planned_seconds)}
-              </span>
+              </span>{" "}
+              las{" "}
+              <span className="font-mono tabular-nums text-foreground">
+                {compliance.counted_sessions}
+              </span>{" "}
+              {compliance.counted_sessions === 1 ? "sesión" : "sesiones"} de
+              esta semana que se miden en tiempo.
             </p>
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">
               Sin entrenamientos planificados en este microciclo.
             </p>
           )}
+
+          {/* LO QUE NO ENTRA EN LOS PORCENTAJES, dicho — no callado.
+              Antes se descartaba en silencio toda sesión sin duración, que en
+              la base es el 40 % de lo planificado y NO al azar: el nado entero
+              y la bici de Z4/Z5 se prescriben en metros. De ahí salía la
+              contradicción más cara del panel — «esta semana: 1 Umbral» junto
+              a «Z4 0 %» en la misma tarjeta. */}
+          {compliance.uncounted_sessions > 0 ? (
+            <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
+              Fuera de estos porcentajes:{" "}
+              <span className="font-mono tabular-nums">
+                {compliance.uncounted_sessions}
+              </span>{" "}
+              {compliance.uncounted_sessions === 1 ? "sesión" : "sesiones"}
+              {compliance.uncounted_zones.length > 0
+                ? ` (${compliance.uncounted_zones.join(" · ")})`
+                : ""}{" "}
+              que el catálogo prescribe en metros, no en tiempo. El reparto de
+              arriba es solo el de las que sí duran.
+            </p>
+          ) : null}
 
           {/* Session type stats */}
           {sessionTypeCounts && sessionTypeCounts.length > 0 ? (

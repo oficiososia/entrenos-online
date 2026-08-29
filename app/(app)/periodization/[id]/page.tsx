@@ -81,7 +81,13 @@ import { PlanWarnings } from "@/components/periodization/plan-warnings";
 import { PeriodizationDataIssuesBanner } from "@/components/periodization/periodization-data-issues-banner";
 import { PlanCockpitPanel, type CockpitMesocycle } from "@/components/periodization/plan-cockpit";
 import { computePlanCockpit } from "@/lib/periodization/plan-cockpit";
-import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
+import {
+  ctlUnknownWarning,
+  noLadderBlockWarning,
+  replaceWarning,
+  CTL_UNKNOWN_WARNING_CODE,
+  NO_LADDER_WARNING_CODE,
+} from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
 import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
@@ -95,6 +101,7 @@ import { fetchEscalerasDeCeldas } from "@/lib/periodization/fetch-escaleras";
 import {
   celdasDelPlan,
   construirTrayectoriaDelPlan,
+  contarSesionesPorEstado,
 } from "@/lib/periodization/trayectoria-escalera";
 
 interface DetailPageProps {
@@ -231,17 +238,43 @@ export default async function PeriodizationDetailPage({
     trayectoria.sinCelda.length;
 
   // Avisos de honestidad del motor (ventana insuficiente, datos asumidos…).
-  const planWarnings = ((planWarningsRes.data ?? []) as Array<{ code: string; message: string }>);
+  let planWarnings = ((planWarningsRes.data ?? []) as Array<{ code: string; message: string }>);
 
   // CTL de partida ausente: la foto deja vacías las filas de TSB y rampa (ver
   // `resolveStartCtl` en lib/periodization/coach-metrics.ts). El aviso se
-  // PERSISTE al generar la foto, pero también se DERIVA aquí al leer para que
-  // los planes ya generados lo muestren sin tener que regenerarse. Dedupe por
-  // código: si el motor ya lo persistió, se respeta el persistido.
+  // PERSISTE al generar la foto, pero MANDA el derivado de aquí — que se
+  // calcula del `current_ctl` que la foto ya trae, o sea del estado de HOY.
+  //
+  // Antes se respetaba el persistido y eso lo convertía en una foto congelada
+  // de la generación: el plan auditado seguía mandando a «conectar Strava» y a
+  // «introducir el CTL a mano en su ficha» —dos salidas que no existen— aunque
+  // el texto del aviso ya estuviera arreglado en el código. Y al revés es peor:
+  // un atleta que YA tiene CTL seguiría leyendo «CTL de partida desconocido»
+  // hasta que alguien regenerase el plan. Derivar y sustituir arregla los dos
+  // sentidos sin tocar la base.
   const derivedCtlWarning = foto ? ctlUnknownWarning(foto.periodization.athlete.current_ctl) : null;
-  if (derivedCtlWarning && !planWarnings.some((w) => w.code === derivedCtlWarning.code)) {
-    planWarnings.push(derivedCtlWarning);
-  }
+  planWarnings = replaceWarning(planWarnings, CTL_UNKNOWN_WARNING_CODE, derivedCtlWarning);
+
+  // BLOQUE SIN ESCALERA: se RECALCULA aquí desde la MISMA trayectoria que pinta
+  // la pestaña «Progresiones», y SUSTITUYE al persistido en vez de sumarse.
+  //
+  // Es lo que impide que las dos superficies vuelvan a contradecirse. Medido en
+  // pantalla: la cabecera avisaba de «30 sesiones de carga usan bloques SIN
+  // escalera» mientras Progresiones, a un clic, declaraba 28 de esas mismas
+  // «Un peldaño (por diseño)» porque son rodajes de Z1/Z2. El aviso persistido
+  // se escribió con la cuenta EN BRUTO de una regeneración anterior; recalcular
+  // al leer arregla también los 25 planes que ya lo tienen guardado, sin
+  // obligar a regenerar ninguno. `entreno_repetido` NO se toca: ese sigue
+  // siendo del motor, que es el único que sabe si hubo repetición.
+  const sesionesPorEstado = contarSesionesPorEstado(trayectoria);
+  planWarnings = replaceWarning(
+    planWarnings,
+    NO_LADDER_WARNING_CODE,
+    noLadderBlockWarning({
+      noLadderCount: sesionesPorEstado.planasPorCarencia,
+      noLadderByDesignCount: sesionesPorEstado.planasPorDiseno,
+    }),
+  );
 
   // The goal event linked to this specific periodization (priority A)
   const linkedGoalEvent = athleteGoalEvents.find(
@@ -928,6 +961,21 @@ export default async function PeriodizationDetailPage({
               >
                 Cumplimiento de zonas por metodología
               </h2>
+              {/* LAS DOS ACLARACIONES QUE EVITAN DOS MENTIRAS, dichas UNA VEZ
+                  (repetirlas en cada tarjeta serían diez párrafos iguales):
+                  (a) esto es el PLAN midiéndose a sí mismo, no lo ejecutado —
+                      la columna se llamaba «real» sin una sola actividad
+                      sincronizada en toda la base;
+                  (b) su total NO es el presupuesto semanal de la Foto, y por
+                      eso las dos pestañas dan cifras distintas para la misma
+                      semana sin que ninguna esté rota. */}
+              <p className="mb-2 max-w-prose text-xs text-muted-foreground">
+                Estos porcentajes son los del <strong>plan</strong>: salen de las
+                sesiones que tienes puestas en el calendario, no de lo que el
+                atleta haya ejecutado. Su total tampoco es el presupuesto de
+                horas de la semana —eso son las «horas planeadas» de la Foto—,
+                así que las dos cifras no tienen por qué coincidir.
+              </p>
               <div className="flex flex-col gap-3">
                 {periodization.mesocycles.flatMap((meso) =>
                   meso.microcycles.map((mc, idx) => {

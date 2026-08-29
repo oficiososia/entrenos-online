@@ -13,6 +13,8 @@ import {
   levelGapWarning,
   schedulerAdjustedWarning,
   noLadderBlockWarning,
+  repeatedWorkoutWarning,
+  replaceWarning,
   restrictionContentAdjustedWarning,
   gymSharedDayWarning,
   gymTrimmedWarning,
@@ -281,11 +283,19 @@ describe("ctlUnknownWarning (sin CTL de partida no se proyecta carga)", () => {
     expect(ctlUnknownWarning(55)).toBeNull();
   });
 
-  it("CTL null → avisa y explica qué hacer (conectar Strava o meterlo a mano)", () => {
+  // LA SALIDA QUE OFRECE TIENE QUE EXISTIR. Este aviso mandaba a «conectar
+  // Strava» y a «introducir el CTL a mano en su ficha»: comprobado en la app,
+  // NINGUNA de las dos cosas existe (cero controles de alta de Strava, ningún
+  // campo de CTL en la ficha). La única salida cableada es el PMC del atleta.
+  it("CTL null → manda a la pantalla que SÍ existe (Carga → Recalcular)", () => {
     const w = ctlUnknownWarning(null);
     expect(w?.code).toBe(CTL_UNKNOWN_WARNING_CODE);
-    expect(w?.message.toLowerCase()).toContain("strava");
-    expect(w?.message.toLowerCase()).toContain("a mano");
+    const m = w!.message.toLowerCase();
+    expect(m).toContain("análisis y carga");
+    expect(m).toContain("recalcular pmc");
+    // Y NO manda a los dos sitios que no existen.
+    expect(m).not.toContain("strava");
+    expect(m).not.toContain("a mano");
   });
 
   it("CTL 0 → avisa, y el mensaje aclara que el 0 no es un CTL real", () => {
@@ -459,11 +469,15 @@ describe("catalogAssignmentFailedWarning (Capa 3 fallida: calendario y/o fuerza)
 // ---------------------------------------------------------------------------
 //
 // Dos señales que comparten raíz (poca profundidad de catálogo en una
-// coordenada): sesiones de semana de TRABAJO servidas por un bloque que no
-// puede subir de peldaño (collectFamilyRungs ≤1), y sesiones que tuvieron que
-// REPETIR un entreno ya usado esa misma semana porque la exclusión de
-// assign-catalog-workouts.ts agotó todos los tiers (P0 "dos días el mismo
-// entreno").
+// coordenada) pero YA NO comparten aviso: sesiones de semana de TRABAJO
+// servidas por un bloque que no puede subir de peldaño (collectFamilyRungs ≤1),
+// y sesiones que tuvieron que REPETIR un entreno ya usado esa misma semana
+// porque la exclusión de assign-catalog-workouts.ts agotó todos los tiers
+// (P0 "dos días el mismo entreno").
+//
+// El de escalera cuenta SOLO Z3+: en Z1/Z2 un único peldaño es doctrina, no
+// carencia, y contarlos juntos hacía que la cabecera del plan gritara por lo
+// que la pestaña «Progresiones» declara correcto a un clic de distancia.
 
 // ---------------------------------------------------------------------------
 // findCalendarCoverageGapWeeks / calendarCoverageGapDetail — COBERTURA DE
@@ -544,47 +558,108 @@ describe("calendarCoverageGapDetail (mensaje para catalogAssignmentFailedWarning
   });
 });
 
-describe("noLadderBlockWarning (bloque sin escalera / entreno repetido)", () => {
-  it("las dos cuentas en 0 → sin aviso", () => {
-    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 0 })).toBeNull();
+describe("noLadderBlockWarning (bloque sin escalera)", () => {
+  it("sin sesiones de Z3+ planas → sin aviso", () => {
+    expect(noLadderBlockWarning({ noLadderCount: 0, noLadderByDesignCount: 0 })).toBeNull();
   });
 
   it("cuentas negativas (defensivo) → sin aviso", () => {
-    expect(noLadderBlockWarning({ noLadderCount: -1, repeatedCount: -1 })).toBeNull();
+    expect(noLadderBlockWarning({ noLadderCount: -1, noLadderByDesignCount: -1 })).toBeNull();
   });
 
-  it("solo noLadderCount > 0 → aviso con código estable y el conteo, sin la cláusula de repetición", () => {
-    const w = noLadderBlockWarning({ noLadderCount: 5, repeatedCount: 0 });
+  // LA REGLA QUE ARREGLA LA CONTRADICCIÓN con la pestaña «Progresiones»: los
+  // rodajes de Z1/Z2 no llevan escalera POR DISEÑO, así que solos no levantan
+  // nada. Contarlos como hueco era lo que hacía gritar a la cabecera por 28
+  // sesiones que la pantalla de al lado declara correctas.
+  it("SOLO rodajes de Z1/Z2 → sin aviso, por muchos que sean", () => {
+    expect(noLadderBlockWarning({ noLadderCount: 0, noLadderByDesignCount: 28 })).toBeNull();
+  });
+
+  it("hueco real → aviso con código estable y el conteo de Z3+", () => {
+    const w = noLadderBlockWarning({ noLadderCount: 5, noLadderByDesignCount: 0 });
     expect(w?.code).toBe("bloque_sin_escalera");
     expect(w?.message).toContain("5");
     expect(w?.message.toLowerCase()).toContain("escalera");
-    // Sin cláusula de repetición (la CTA final SÍ menciona "repita" en
-    // genérico — "para que… no repita contenido" — así que se comprueba la
-    // cláusula concreta, no la palabra suelta).
-    expect(w?.message).not.toContain("ya usado esa misma semana");
+    expect(w?.message).not.toContain("rodajes");
   });
 
-  it("solo repeatedCount > 0 → aviso mencionando la repetición, sin la cláusula de escalera", () => {
-    const w = noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 3 });
-    expect(w?.code).toBe("bloque_sin_escalera");
+  it("hueco real + rodajes → la alarma cuenta solo el hueco y NOMBRA los rodajes aparte", () => {
+    const w = noLadderBlockWarning({ noLadderCount: 2, noLadderByDesignCount: 28 });
+    expect(w?.message).toContain("2 sesiones de carga usan");
+    expect(w?.message).toContain("otras 28 son rodajes");
+    // El 28 nunca puede leerse como parte de la alarma.
+    expect(w?.message).not.toContain("28 sesiones de carga");
+  });
+
+  it("singular vs plural", () => {
+    expect(noLadderBlockWarning({ noLadderCount: 1, noLadderByDesignCount: 0 })?.message).toContain("1 sesión de carga usa");
+    expect(noLadderBlockWarning({ noLadderCount: 2, noLadderByDesignCount: 0 })?.message).toContain("2 sesiones de carga usan");
+  });
+});
+
+describe("replaceWarning (el persistido no puede ganarle al estado de hoy)", () => {
+  const persistido = [
+    { code: "ctl_desconocido", message: "texto VIEJO" },
+    { code: "entreno_repetido", message: "2 sesiones repitieron…" },
+  ];
+
+  it("sustituye el persistido por el derivado, EN SU SITIO", () => {
+    const out = replaceWarning(persistido, "ctl_desconocido", {
+      code: "ctl_desconocido",
+      message: "texto NUEVO",
+    });
+    expect(out.map((w) => w.code)).toEqual(["ctl_desconocido", "entreno_repetido"]);
+    expect(out[0].message).toBe("texto NUEVO");
+  });
+
+  it("derivado null → el persistido DESAPARECE (ya no procede)", () => {
+    const out = replaceWarning(persistido, "ctl_desconocido", null);
+    expect(out.map((w) => w.code)).toEqual(["entreno_repetido"]);
+  });
+
+  it("no había persistido → el derivado se añade al final", () => {
+    const out = replaceWarning(persistido, "bloque_sin_escalera", {
+      code: "bloque_sin_escalera",
+      message: "3 sesiones…",
+    });
+    expect(out.map((w) => w.code)).toEqual([
+      "ctl_desconocido",
+      "entreno_repetido",
+      "bloque_sin_escalera",
+    ]);
+  });
+
+  it("no toca los avisos de OTROS códigos", () => {
+    const out = replaceWarning(persistido, "ctl_desconocido", null);
+    expect(out.find((w) => w.code === "entreno_repetido")?.message).toBe(
+      "2 sesiones repitieron…",
+    );
+  });
+
+  it("es pura: no muta la lista de entrada", () => {
+    const original = [...persistido];
+    replaceWarning(persistido, "ctl_desconocido", null);
+    expect(persistido).toEqual(original);
+  });
+});
+
+describe("repeatedWorkoutWarning (entreno repetido)", () => {
+  it("cuenta en 0 (o negativa) → sin aviso", () => {
+    expect(repeatedWorkoutWarning({ repeatedCount: 0 })).toBeNull();
+    expect(repeatedWorkoutWarning({ repeatedCount: -1 })).toBeNull();
+  });
+
+  it("código PROPIO, separado del de escalera", () => {
+    const w = repeatedWorkoutWarning({ repeatedCount: 3 });
+    expect(w?.code).toBe("entreno_repetido");
     expect(w?.message).toContain("3");
     expect(w?.message.toLowerCase()).toContain("repit");
     expect(w?.message.toLowerCase()).not.toContain("sin escalera");
   });
 
-  it("las dos cuentas > 0 → un único aviso que menciona AMBAS", () => {
-    const w = noLadderBlockWarning({ noLadderCount: 5, repeatedCount: 2 });
-    expect(w?.message).toContain("5");
-    expect(w?.message).toContain("2");
-    expect(w?.message.toLowerCase()).toContain("escalera");
-    expect(w?.message.toLowerCase()).toContain("repit");
-  });
-
-  it("singular vs plural en las dos cláusulas", () => {
-    expect(noLadderBlockWarning({ noLadderCount: 1, repeatedCount: 0 })?.message).toContain("1 sesión de carga usa");
-    expect(noLadderBlockWarning({ noLadderCount: 2, repeatedCount: 0 })?.message).toContain("2 sesiones de carga usan");
-    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 1 })?.message).toContain("1 sesión repitió");
-    expect(noLadderBlockWarning({ noLadderCount: 0, repeatedCount: 2 })?.message).toContain("2 sesiones repitieron");
+  it("singular vs plural", () => {
+    expect(repeatedWorkoutWarning({ repeatedCount: 1 })?.message).toContain("1 sesión repitió");
+    expect(repeatedWorkoutWarning({ repeatedCount: 2 })?.message).toContain("2 sesiones repitieron");
   });
 });
 

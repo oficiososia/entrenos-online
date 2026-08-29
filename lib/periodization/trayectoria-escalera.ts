@@ -557,6 +557,49 @@ export function construirTrayectoriaDelPlan(args: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Cuentas por SESIÓN (lo que el aviso de cabecera necesita)                   */
+/* -------------------------------------------------------------------------- */
+
+export interface SesionesPorEstado {
+  /** Sesiones servidas por celdas con ≥2 peldaños. */
+  escalera: number;
+  /** Sesiones en celdas planas de Z1/Z2: rodajes, NO es una carencia. */
+  planasPorDiseno: number;
+  /** Sesiones en celdas planas de Z3 para arriba: ESTE es el hueco. */
+  planasPorCarencia: number;
+}
+
+/**
+ * Las mismas celdas que pinta la pestaña «Progresiones», contadas en SESIONES.
+ *
+ * Existe por una contradicción medida en pantalla: la cabecera del plan
+ * avisaba de «30 sesiones de carga usan bloques SIN escalera» y, un clic más
+ * allá, esa misma pestaña declaraba 28 de ellas «Un peldaño (por diseño) — Z1 y
+ * Z2 no llevan escalera: son rodajes, la dosis la pone la semana». El coach
+ * veía una alarma y, al ir a mirarla, que estaba bien.
+ *
+ * La distinción ya vivía aquí (`estadoDeLaCelda`); lo que faltaba era que el
+ * aviso la USARA en vez de contar en bruto. Al derivarse de esta función, las
+ * dos superficies no pueden volver a discrepar: son la misma cuenta.
+ */
+export function contarSesionesPorEstado(
+  t: TrayectoriaDelPlan,
+): SesionesPorEstado {
+  const cuenta: SesionesPorEstado = {
+    escalera: 0,
+    planasPorDiseno: 0,
+    planasPorCarencia: 0,
+  };
+  for (const c of t.celdas) {
+    const n = c.paradas.length;
+    if (c.estado === "escalera") cuenta.escalera += n;
+    else if (c.estado === "plana_por_diseno") cuenta.planasPorDiseno += n;
+    else if (c.estado === "plana_por_carencia") cuenta.planasPorCarencia += n;
+  }
+  return cuenta;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Agrupado por disciplina (lo que la pantalla pinta)                          */
 /* -------------------------------------------------------------------------- */
 

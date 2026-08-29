@@ -1052,6 +1052,7 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       // nuevos de AssignResult, también en 0 en la salida temprana de alcance
       // vacío (no se procesó ninguna sesión).
       noLadderCount: 0,
+      noLadderByDesignCount: 0,
       repeatedCount: 0,
       // CAMBIA con la escalera por DUREZA (D4.3): `AssignResult` gana el bloque
       // `hardnessLadder` (cuántos peldaños los eligió la dureza medida, cuántos

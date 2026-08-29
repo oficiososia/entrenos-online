@@ -43,7 +43,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   type Discipline,
 } from "./discipline-volume";
-import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, generatedNewSessionsWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
+import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, generatedNewSessionsWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, repeatedWorkoutWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { buildPathBOption } from "./path-b-wiring";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
@@ -1199,16 +1199,27 @@ export async function fillFotoGridCore(
         const wErr = await appendPlanWarning(supabase, periodizationId, gapWarn);
         if (wErr) console.error("[fillFotoGridCore] brecha_nivel", wErr);
       }
-      // BLOQUE SIN ESCALERA / ENTRENO REPETIDO: mismo patrón — el motor ya
-      // sabía esto sesión a sesión (assignCatalogWorkouts) y hasta ahora se
-      // perdía al volver. Ver plan-warnings.ts § "BLOQUE SIN ESCALERA".
+      // BLOQUE SIN ESCALERA: mismo patrón — el motor ya sabía esto sesión a
+      // sesión (assignCatalogWorkouts) y hasta ahora se perdía al volver. Solo
+      // cuenta como hueco lo de Z3+; los rodajes de Z1/Z2 van nombrados aparte
+      // dentro del propio mensaje. Ver plan-warnings.ts § "BLOQUE SIN ESCALERA".
       const ladderWarn = noLadderBlockWarning({
         noLadderCount: assigned.noLadderCount,
-        repeatedCount: assigned.repeatedCount,
+        noLadderByDesignCount: assigned.noLadderByDesignCount,
       });
       if (ladderWarn) {
         const wErr = await appendPlanWarning(supabase, periodizationId, ladderWarn);
         if (wErr) console.error("[fillFotoGridCore] bloque_sin_escalera", wErr);
+      }
+      // ENTRENO REPETIDO: comparte raíz con el anterior (poca profundidad de
+      // catálogo) pero es otro hecho y otra lectura, así que va en su propio
+      // código desde que el de escalera se recalcula al LEER el plan.
+      const repeatWarn = repeatedWorkoutWarning({
+        repeatedCount: assigned.repeatedCount,
+      });
+      if (repeatWarn) {
+        const wErr = await appendPlanWarning(supabase, periodizationId, repeatWarn);
+        if (wErr) console.error("[fillFotoGridCore] entreno_repetido", wErr);
       }
       // F1 · LESIÓN: qué se ha adaptado DE VERDAD en este calendario por las
       // restricciones de la ficha — complementa a `restriccion_lesion`

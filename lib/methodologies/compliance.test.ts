@@ -105,10 +105,10 @@ describe("computeMicrocycleCompliance — no targets", () => {
 });
 
 describe("computeMicrocycleCompliance — empty microcycle (no assignments)", () => {
-  it("all actual_pct are 0 when no assignments", () => {
+  it("all plan_pct are 0 when no assignments", () => {
     const result = computeMicrocycleCompliance("micro-2", EXACT_TARGETS, []);
     for (const z of result.zones) {
-      expect(z.actual_pct).toBe(0);
+      expect(z.plan_pct).toBe(0);
     }
   });
 
@@ -146,7 +146,7 @@ describe("computeMicrocycleCompliance — exact distribution (all meets)", () =>
     }
   });
 
-  it("actual_pct matches target_pct for each zone in exact distribution", () => {
+  it("plan_pct matches target_pct for each zone in exact distribution", () => {
     const assignments: AssignmentLike[] = [
       makeDirectAssignment("Z1", 600),
       makeDirectAssignment("Z2", 200),
@@ -160,7 +160,7 @@ describe("computeMicrocycleCompliance — exact distribution (all meets)", () =>
       assignments,
     );
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
-    expect(z1.actual_pct).toBe(60);
+    expect(z1.plan_pct).toBe(60);
     expect(z1.target_pct).toBe(60);
     expect(z1.delta).toBe(0);
   });
@@ -250,7 +250,7 @@ describe("computeMicrocycleCompliance — direct workouts only", () => {
     expect(result.total_planned_seconds).toBe(2400);
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
     // Z1 = 2000/2400 ≈ 83.3%
-    expect(z1.actual_pct).toBeCloseTo(83.3, 0);
+    expect(z1.plan_pct).toBeCloseTo(83.3, 0);
   });
 });
 
@@ -263,7 +263,7 @@ describe("computeMicrocycleCompliance — session segments only", () => {
     const result = computeMicrocycleCompliance("micro-7", EXACT_TARGETS, assignments);
     expect(result.total_planned_seconds).toBe(2400);
     const z2 = result.zones.find((z) => z.zone_code === "Z2")!;
-    expect(z2.actual_pct).toBe(75);
+    expect(z2.plan_pct).toBe(75);
   });
 
   it("handles multiple segments in one session", () => {
@@ -283,7 +283,7 @@ describe("computeMicrocycleCompliance — session segments only", () => {
     );
     expect(result.total_planned_seconds).toBe(1200);
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
-    expect(z1.actual_pct).toBe(50);
+    expect(z1.plan_pct).toBe(50);
   });
 });
 
@@ -299,9 +299,9 @@ describe("computeMicrocycleCompliance — mixed workouts + sessions", () => {
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
     const z2 = result.zones.find((z) => z.zone_code === "Z2")!;
     const z3 = result.zones.find((z) => z.zone_code === "Z3")!;
-    expect(z1.actual_pct).toBeCloseTo(50, 0);
-    expect(z2.actual_pct).toBeCloseTo(33.3, 0);
-    expect(z3.actual_pct).toBeCloseTo(16.7, 0);
+    expect(z1.plan_pct).toBeCloseTo(50, 0);
+    expect(z2.plan_pct).toBeCloseTo(33.3, 0);
+    expect(z3.plan_pct).toBeCloseTo(16.7, 0);
   });
 });
 
@@ -407,7 +407,7 @@ function makeAssignment(over: Partial<AssignmentRow> = {}): AssignmentRow {
 /**
  * Segundos que el panel acabará atribuyendo a una zona: se suman sobre la
  * entrada YA adaptada (que es donde se aplica el override), sin pasar por el
- * redondeo a décimas de `actual_pct`. El camino completo hasta los porcentajes
+ * redondeo a décimas de `plan_pct`. El camino completo hasta los porcentajes
  * lo cubre el caso "los porcentajes del panel salen de la pieza nueva".
  */
 function secondsInZone(assignments: AssignmentRow[], zone: string): number {
@@ -487,9 +487,9 @@ describe("assignmentsToComplianceInput — override de calentamiento / vuelta a 
 
     // Total efectivo: 10' Z2 + 30' Z4 + 10' Z1 = 3000 s (no los 3600 del base).
     expect(result.total_planned_seconds).toBe(3000);
-    expect(result.zones.find((z) => z.zone_code === "Z1")!.actual_pct).toBe(20);
-    expect(result.zones.find((z) => z.zone_code === "Z2")!.actual_pct).toBe(20);
-    expect(result.zones.find((z) => z.zone_code === "Z4")!.actual_pct).toBe(60);
+    expect(result.zones.find((z) => z.zone_code === "Z1")!.plan_pct).toBe(20);
+    expect(result.zones.find((z) => z.zone_code === "Z2")!.plan_pct).toBe(20);
+    expect(result.zones.find((z) => z.zone_code === "Z4")!.plan_pct).toBe(60);
     expect(result.overall).toBe("meets");
   });
 
@@ -545,7 +545,7 @@ describe("computeMicrocycleCompliance — blocks without zone", () => {
     // Only the Z1 block should count
     expect(result.total_planned_seconds).toBe(600);
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
-    expect(z1.actual_pct).toBe(100);
+    expect(z1.plan_pct).toBe(100);
   });
 
   it("null-zone blocks do not appear in any zone bucket", () => {
@@ -555,7 +555,7 @@ describe("computeMicrocycleCompliance — blocks without zone", () => {
     const result = computeMicrocycleCompliance("micro-9b", EXACT_TARGETS, assignments);
     expect(result.total_planned_seconds).toBe(0);
     for (const z of result.zones) {
-      expect(z.actual_pct).toBe(0);
+      expect(z.plan_pct).toBe(0);
     }
   });
 });
@@ -570,7 +570,7 @@ describe("computeMicrocycleCompliance — blocks without duration", () => {
     // Only Z2 block counted (duration=1000)
     expect(result.total_planned_seconds).toBe(1000);
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
-    expect(z1.actual_pct).toBe(0);
+    expect(z1.plan_pct).toBe(0);
   });
 
   it("ignores blocks with zero duration", () => {
@@ -581,11 +581,80 @@ describe("computeMicrocycleCompliance — blocks without duration", () => {
     const result = computeMicrocycleCompliance("micro-10b", EXACT_TARGETS, assignments);
     expect(result.total_planned_seconds).toBe(500);
     const z1 = result.zones.find((z) => z.zone_code === "Z1")!;
-    expect(z1.actual_pct).toBe(0);
+    expect(z1.plan_pct).toBe(0);
+  });
+
+  // LO QUE SE CAE, SE CUENTA. Ignorarlas en silencio es de donde salía la
+  // contradicción medida en pantalla: «esta semana: 1 Umbral» junto a «Z4 0 %»
+  // en la misma tarjeta, porque el bloque de Z4 se prescribe en metros.
+  it("cuenta y nombra las sesiones que no se pueden medir en tiempo", () => {
+    const assignments: AssignmentLike[] = [
+      makeDirectAssignment("Z4", null),
+      makeDirectAssignment("Z5", 0),
+      makeDirectAssignment("Z2", 1200),
+    ];
+    const result = computeMicrocycleCompliance("micro-10c", EXACT_TARGETS, assignments);
+    expect(result.counted_sessions).toBe(1);
+    expect(result.uncounted_sessions).toBe(2);
+    expect(result.uncounted_zones).toEqual(["Z4", "Z5"]);
+  });
+
+  it("sin sesiones sin medir, uncounted queda a cero y sin zonas", () => {
+    const result = computeMicrocycleCompliance("micro-10d", EXACT_TARGETS, [
+      makeDirectAssignment("Z1", 600),
+      makeDirectAssignment("Z2", 600),
+    ]);
+    expect(result.counted_sessions).toBe(2);
+    expect(result.uncounted_sessions).toBe(0);
+    expect(result.uncounted_zones).toEqual([]);
   });
 });
 
-describe("computeMicrocycleCompliance — edge case: target_pct=0 and actual_pct=0", () => {
+// ---------------------------------------------------------------------------
+// La duración del PLAN manda sobre la del catálogo
+// ---------------------------------------------------------------------------
+
+describe("computeMicrocycleCompliance — planned_duration_s de la asignación", () => {
+  it("la duración de la asignación sustituye a la del bloque", () => {
+    const assignments: AssignmentLike[] = [
+      { planned_duration_s: 2400, ...makeDirectAssignment("Z2", 5820) },
+      makeDirectAssignment("Z3", 3000),
+    ];
+    const result = computeMicrocycleCompliance("micro-12", EXACT_TARGETS, assignments);
+    // 2400 + 3000, NO 5820 + 3000 (que es lo que se sumaba antes).
+    expect(result.total_planned_seconds).toBe(5400);
+    expect(result.zones.find((z) => z.zone_code === "Z2")!.plan_pct).toBeCloseTo(44.4, 0);
+  });
+
+  it("null en la asignación = manda la del catálogo", () => {
+    const assignments: AssignmentLike[] = [
+      { planned_duration_s: null, ...makeDirectAssignment("Z2", 1800) },
+    ];
+    const result = computeMicrocycleCompliance("micro-12b", EXACT_TARGETS, assignments);
+    expect(result.total_planned_seconds).toBe(1800);
+  });
+
+  it("rescata una sesión que el bloque no sabe medir", () => {
+    const assignments: AssignmentLike[] = [
+      { planned_duration_s: 1800, ...makeDirectAssignment("Z4", null) },
+    ];
+    const result = computeMicrocycleCompliance("micro-12c", EXACT_TARGETS, assignments);
+    expect(result.total_planned_seconds).toBe(1800);
+    expect(result.uncounted_sessions).toBe(0);
+    expect(result.zones.find((z) => z.zone_code === "Z4")!.plan_pct).toBe(100);
+  });
+
+  it("en sesión compuesta NO se aplica: mandan los segmentos", () => {
+    const a: AssignmentLike = {
+      planned_duration_s: 9999,
+      ...makeSessionAssignment("Z1", 1200),
+    };
+    const result = computeMicrocycleCompliance("micro-12d", EXACT_TARGETS, [a]);
+    expect(result.total_planned_seconds).toBe(1200);
+  });
+});
+
+describe("computeMicrocycleCompliance — edge case: target_pct=0 and plan_pct=0", () => {
   it("status is ok when both target and actual are 0", () => {
     const targets = [
       { zone_code: "Z1", target_pct: 70 },
@@ -601,7 +670,7 @@ describe("computeMicrocycleCompliance — edge case: target_pct=0 and actual_pct
     const result = computeMicrocycleCompliance("micro-11", targets, assignments);
     const z3 = result.zones.find((z) => z.zone_code === "Z3")!;
     expect(z3.target_pct).toBe(0);
-    expect(z3.actual_pct).toBe(0);
+    expect(z3.plan_pct).toBe(0);
     expect(z3.delta).toBe(0);
     expect(z3.status).toBe("ok");
   });

@@ -15,15 +15,44 @@ export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
 export interface ZoneCompliance {
   zone_code: ZoneCode;
   target_pct: number;
-  actual_pct: number;
-  /** actual_pct - target_pct */
+  /**
+   * % del tiempo PLANIFICADO de la semana que cae en esta zona. Es el PLAN
+   * hablando de sí mismo, NO lo ejecutado: sale de `workout_assignments`, que
+   * es prescripción. Se llamaba `actual_pct` y la pantalla lo etiquetaba
+   * «real» — con cero actividades sincronizadas en toda la base. El nombre
+   * mentía en el sitio más caro: junto a la fila `ECO REAL` de la Foto, que sí
+   * se deja vacía cuando no hay nada medido.
+   */
+  plan_pct: number;
+  /** plan_pct - target_pct */
   delta: number;
   status: "ok" | "warning" | "error";
 }
 
 export interface MicrocycleCompliance {
   microcycle_id: string;
+  /**
+   * Suma de los segundos de las sesiones del calendario que SE PUEDEN medir en
+   * tiempo. No es —ni pretende ser— el presupuesto semanal de horas que pinta
+   * la Foto (`microcycle_plan_volume.planned_duration_s`, la fila «Horas
+   * planeadas»): eso es lo que el plan RESERVA por disciplina, esto es lo que
+   * suman las sesiones ya colocadas. Las dos cifras difieren por construcción
+   * y el panel lo dice con todas las letras.
+   */
   total_planned_seconds: number;
+  /** Sesiones que aportan tiempo y, por tanto, entran en los porcentajes. */
+  counted_sessions: number;
+  /**
+   * Sesiones que NO se pueden medir en tiempo y quedan FUERA de los
+   * porcentajes: su bloque se prescribe en METROS (`target_volume_meters`) y
+   * no tiene `target_duration_seconds` ni duración propia en la asignación.
+   * Medido sobre la base entera: 1.087 de 2.716 asignaciones (40 %), y no al
+   * azar — el 100 % de la natación y el 100 % del ciclismo Z4/Z5. Callarlo
+   * hacía que el panel dijera «Z4 0 %» en una semana con una sesión de umbral.
+   */
+  uncounted_sessions: number;
+  /** Zonas de esas sesiones no contadas, en orden canónico y sin repetir. */
+  uncounted_zones: ZoneCode[];
   zones: ZoneCompliance[];
   overall: "meets" | "minor_deviation" | "major_deviation" | "no_targets";
 }
@@ -164,6 +193,21 @@ interface SessionLike {
 
 /** Assignment shape — mirrors AssignmentRow from lib/periodization/queries. */
 export interface AssignmentLike {
+  /**
+   * `workout_assignments.planned_duration_s` — la duración que el PLAN fija
+   * para ESTA sesión. MANDA sobre la del catálogo: el motor la escribe cuando
+   * recorta o alarga la pieza compartida (el largo que escala con la distancia
+   * del objetivo, el tope de la víspera blindada), y el propio motor lo
+   * documenta así — «planned_duration_s null → target_duration_seconds manda»
+   * (assign-catalog-workouts.ts). Este módulo la ignoraba: en 630 de las 2.716
+   * asignaciones de la base contaba una duración que el plan ya había
+   * sustituido, siempre distinta.
+   *
+   * Solo se aplica a la asignación de UN entreno directo: en una sesión
+   * compuesta cubre la sesión entera y no se puede repartir por zona sin
+   * inventar, así que ahí mandan las duraciones de cada segmento.
+   */
+  planned_duration_s?: number | null;
   workout?: WorkoutLike | null;
   session?: SessionLike | null;
 }
@@ -202,6 +246,7 @@ export function assignmentsToComplianceInput(
   assignments: readonly AssignmentRow[],
 ): AssignmentLike[] {
   return assignments.map((a) => ({
+    planned_duration_s: a.planned_duration_s ?? null,
     workout: a.workout
       ? { workout_blocks: toBlockLike(a.workout.block) }
       : null,
@@ -237,16 +282,29 @@ export function computeMicrocycleCompliance(
   // Accumulate seconds per zone
   const secondsByZone = new Map<string, number>();
   let totalSeconds = 0;
+  // Lo que NO se puede medir en tiempo, contado en vez de tirado en silencio.
+  let countedSessions = 0;
+  let uncountedSessions = 0;
+  const uncountedZoneSet = new Set<string>();
 
   for (const a of assignments) {
-    // Case A: direct workout assignment
+    let secondsThisAssignment = 0;
+    const zonesWithoutDuration: string[] = [];
+    let hasBlock = false;
+
+    // Case A: direct workout assignment. La duración del PLAN (si la hay)
+    // sustituye a la del catálogo, que es solo el valor por defecto de una
+    // pieza compartida entre atletas.
     if (a.workout?.workout_blocks) {
+      hasBlock = true;
       const b = a.workout.workout_blocks;
-      const dur = b.target_duration_seconds ?? 0;
+      const dur = a.planned_duration_s ?? b.target_duration_seconds ?? 0;
       const code = b.zones?.code ?? null;
       if (code && dur > 0) {
         secondsByZone.set(code, (secondsByZone.get(code) ?? 0) + dur);
-        totalSeconds += dur;
+        secondsThisAssignment += dur;
+      } else if (code) {
+        zonesWithoutDuration.push(code);
       }
     }
 
@@ -255,25 +313,44 @@ export function computeMicrocycleCompliance(
       for (const seg of a.session.session_segments) {
         const b = seg.workouts?.workout_blocks;
         if (!b) continue;
+        hasBlock = true;
         const dur = b.target_duration_seconds ?? 0;
         const code = b.zones?.code ?? null;
         if (code && dur > 0) {
           secondsByZone.set(code, (secondsByZone.get(code) ?? 0) + dur);
-          totalSeconds += dur;
+          secondsThisAssignment += dur;
+        } else if (code) {
+          zonesWithoutDuration.push(code);
         }
       }
     }
+
+    totalSeconds += secondsThisAssignment;
+    if (secondsThisAssignment > 0) {
+      countedSessions += 1;
+    } else if (hasBlock) {
+      // Aporta CERO segundos: queda entera fuera de los porcentajes. Se cuenta
+      // y se nombra su zona, que es justo la información que faltaba (las que
+      // se caen son las de intensidad y las de nado, no una muestra al azar).
+      uncountedSessions += 1;
+      for (const code of zonesWithoutDuration) uncountedZoneSet.add(code);
+    }
   }
+
+  const uncountedZones = ZONE_CODES.filter((z) => uncountedZoneSet.has(z));
 
   // No targets → early return
   if (targets.length === 0) {
     return {
       microcycle_id: microcycleId,
       total_planned_seconds: totalSeconds,
+      counted_sessions: countedSessions,
+      uncounted_sessions: uncountedSessions,
+      uncounted_zones: uncountedZones,
       zones: ZONE_CODES.map((z) => ({
         zone_code: z,
         target_pct: 0,
-        actual_pct: totalSeconds > 0
+        plan_pct: totalSeconds > 0
           ? Math.round(((secondsByZone.get(z) ?? 0) / totalSeconds) * 1000) / 10
           : 0,
         delta: 0,
@@ -291,15 +368,15 @@ export function computeMicrocycleCompliance(
   // Compute per-zone compliance
   const zones: ZoneCompliance[] = ZONE_CODES.map((z) => {
     const target_pct = targetMap.get(z) ?? 0;
-    const actual_pct =
+    const plan_pct =
       totalSeconds > 0
         ? Math.round(((secondsByZone.get(z) ?? 0) / totalSeconds) * 1000) / 10
         : 0;
-    const delta = Math.round((actual_pct - target_pct) * 10) / 10;
+    const delta = Math.round((plan_pct - target_pct) * 10) / 10;
     const absDelta = Math.abs(delta);
     const status: ZoneCompliance["status"] =
       absDelta <= 5 ? "ok" : absDelta <= 10 ? "warning" : "error";
-    return { zone_code: z, target_pct, actual_pct, delta, status };
+    return { zone_code: z, target_pct, plan_pct, delta, status };
   });
 
   // Compute overall
@@ -318,6 +395,9 @@ export function computeMicrocycleCompliance(
   return {
     microcycle_id: microcycleId,
     total_planned_seconds: totalSeconds,
+    counted_sessions: countedSessions,
+    uncounted_sessions: uncountedSessions,
+    uncounted_zones: uncountedZones,
     zones,
     overall,
   };

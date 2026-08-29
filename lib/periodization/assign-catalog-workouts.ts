@@ -174,6 +174,7 @@ import { isMissingColumnError } from "./validation-queue";
 import { stepLadderByIndex } from "./select-rung-by-hardness";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
+import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 import type { EngineConstraints, RestrictionDiscipline } from "@/lib/athletes/injuries";
 
 export interface SupabaseLike {
@@ -500,8 +501,18 @@ export type AssignResult =
        * un bloque SIN escalera utilizable (`collectFamilyRungs` ≤1: sin
        * familia, o familia de una única variación) — no pueden subir de
        * peldaño semana a semana. Ver `noLadderBlockWarning` (plan-warnings.ts).
+       *
+       * SOLO zonas que deberían tener escalera (Z3+). Las de Z1/Z2 van en
+       * `noLadderByDesignCount`.
        */
       noLadderCount: number;
+      /**
+       * Lo mismo pero en Z1/Z2 (`ZONAS_SIN_ESCALERA_POR_DISENO`): rodajes, que
+       * NO llevan escalera de catálogo POR DISEÑO. No es una carencia y nunca
+       * levanta la alarma; se cuenta para poder nombrarlas en el aviso como el
+       * contexto que son.
+       */
+      noLadderByDesignCount: number;
       /**
        * Sesiones que tuvieron que REPETIR un entreno ya usado esa MISMA
        * semana porque la exclusión (P0 "dos días el mismo entreno",
@@ -1429,7 +1440,7 @@ export async function assignCatalogWorkouts(
     // las semanas ya tenían rejilla, o un plan ENTERAMENTE vivido — J8).
     // Salida temprana explícita — sin ella, un `.in("microcycle_id", [])`
     // seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, semanasVividasExcluidas, diasVividosExcluidos: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
+    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, semanasVividasExcluidas, diasVividosExcluidos: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, noLadderByDesignCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
   }
 
   // J1 · DÍA DE CARRERA RESERVADO — el punto de cableado es AQUÍ, donde se
@@ -1649,8 +1660,9 @@ export async function assignCatalogWorkouts(
     outsideAllowedDays: 0,
     details: [],
   };
-  /** Ver AssignResult.noLadderCount / .repeatedCount. */
+  /** Ver AssignResult.noLadderCount / .noLadderByDesignCount / .repeatedCount. */
   let noLadderCount = 0;
+  let noLadderByDesignCount = 0;
   let repeatedCount = 0;
   /** J1 · Ver AssignResult.reservaDeCarrera. */
   let semanasConDiaReservado = 0;
@@ -2093,9 +2105,21 @@ export async function assignCatalogWorkouts(
       // coordenada): un bloque que no puede subir de peldaño en semana de
       // TRABAJO, y una sesión que tuvo que repetir un entreno ya usado esta
       // semana porque la exclusión de arriba agotó todos los tiers. Ver
-      // `noLadderBlockWarning` (plan-warnings.ts).
+      // `noLadderBlockWarning` / `repeatedWorkoutWarning` (plan-warnings.ts).
+      //
+      // La cuenta se PARTE por zona: en Z1/Z2 un solo peldaño NO es un hueco
+      // (`ZONAS_SIN_ESCALERA_POR_DISENO`, doctrina-escalera.md §2.9 — son
+      // rodajes y la dosis la pone la semana), y contarlas juntas hacía que la
+      // cabecera del plan gritara por lo que la pestaña «Progresiones»
+      // declara correcto tres líneas más allá.
       if (inScopeWeek) {
-        if (!isDeloadWeek && rungCount <= 1) noLadderCount += 1;
+        if (!isDeloadWeek && rungCount <= 1) {
+          if (esZonaSinEscaleraPorDiseno(block.zoneCode || o.zoneCode)) {
+            noLadderByDesignCount += 1;
+          } else {
+            noLadderCount += 1;
+          }
+        }
         if (res.repeated) repeatedCount += 1;
       }
 
@@ -2439,6 +2463,7 @@ export async function assignCatalogWorkouts(
     weekSchedules,
     levelGaps: [...levelGapByKey.values()],
     noLadderCount,
+    noLadderByDesignCount,
     repeatedCount,
     hardnessLadder,
   };

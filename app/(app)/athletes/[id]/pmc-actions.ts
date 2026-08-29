@@ -421,6 +421,38 @@ export async function recomputePmc(
     return { ok: false, error: insertErr.message }
   }
 
+  // 7. EL CTL DE PARTIDA DEL PLAN, cerrado aquí y no en otro sitio.
+  //
+  //    El aviso «CTL de partida desconocido» se lee en las SEIS pestañas de
+  //    cada plan (`ctlUnknownWarning`, lib/periodization/plan-warnings.ts) y
+  //    manda al coach a ESTA pantalla. Pero el motor lee `athletes.current_ctl`,
+  //    no esta serie: sin este paso el coach podía recalcular el PMC entero y
+  //    el plan seguiría diciéndole que no hay CTL, que es un callejón sin
+  //    salida peor que el anterior porque parece que sí hiciste algo.
+  //
+  //    Solo la serie GLOBAL (`discipline_id === null`) y solo su último día:
+  //    es la definición de "CTL actual". Y solo si es > 0, por la MISMA razón
+  //    que `resolveAthleteCtl` se niega a persistir un cero — un CTL 0 es
+  //    indistinguible de "no hay dato" y congelaría el cálculo para siempre.
+  //
+  //    No es fatal: si el UPDATE falla, el PMC ya está escrito y la pantalla de
+  //    carga es correcta; se registra y se sigue.
+  const ultimoGlobal = snapshots
+    .filter((s) => s.discipline_id == null)
+    .reduce<(typeof snapshots)[number] | null>(
+      (acc, s) => (acc == null || s.date > acc.date ? s : acc),
+      null,
+    )
+  if (ultimoGlobal != null && Number.isFinite(ultimoGlobal.ctl) && ultimoGlobal.ctl > 0) {
+    const { error: ctlErr } = await supabase
+      .from("athletes")
+      .update({ current_ctl: ultimoGlobal.ctl })
+      .eq("id", athleteId)
+    if (ctlErr) {
+      console.error("[recomputePmc] no se pudo refrescar athletes.current_ctl:", ctlErr)
+    }
+  }
+
   revalidatePath(`/athletes/${athleteId}`, "page")
   revalidatePath(`/athletes/${athleteId}/analysis`, "page")
 

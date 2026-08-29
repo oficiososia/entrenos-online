@@ -248,6 +248,25 @@ export interface AssignmentRow {
    */
   planned_tss: number | null;
   /**
+   * Duración PLANIFICADA de esta sesión (`workout_assignments.planned_duration_s`),
+   * en segundos. `null` = hereda la del catálogo — el motor lo dice así de
+   * literal al escribirla: «planned_duration_s null → target_duration_seconds
+   * manda» (assign-catalog-workouts.ts). Cuando NO es null, es porque el plan
+   * recortó o alargó la pieza compartida para ESTE atleta y ESTA semana (el
+   * largo que escala con la distancia del objetivo, el tope de la víspera
+   * blindada), así que manda sobre la del bloque.
+   *
+   * Se selecciona porque el panel de cumplimiento la ignoraba y sumaba la del
+   * catálogo: en 630 de las 2.716 asignaciones de la base son distintas, y
+   * siempre a favor de la equivocada.
+   *
+   * OPCIONAL a propósito, mismo criterio que `override_warmup_session?` y
+   * `generated_status?`: la rellena siempre `fetchPeriodizationById`, pero hay
+   * construcciones parciales de `AssignmentRow` (tests, factories) que no la
+   * traen. Ausente y `null` significan lo mismo aquí — «hereda la del catálogo».
+   */
+  planned_duration_s?: number | null;
+  /**
    * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
    * 20260718090000_workout_assignments_generated_status.sql):
    *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.
@@ -523,6 +542,7 @@ interface RawAssignment {
   override_cooldown_session_id: string | null;
   /** `numeric(6,1)` en BD → puede venir con decimal. */
   planned_tss: number | null;
+  planned_duration_s: number | null;
   /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
    * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
   generated_status?: GeneratedStatus | null;
@@ -876,7 +896,7 @@ export async function fetchPeriodizationById(
   // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
-    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss";
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s";
 
   // Ver `PeriodizationDetail.data_issues`: consultas SECUNDARIAS (Q2, Q3a,
   // Q3b) que fallan degradan con gracia (regla 2: Q1 ya confirmó que el plan
@@ -1175,6 +1195,7 @@ export async function fetchPeriodizationById(
               override_warmup_session_id: a.override_warmup_session_id ?? null,
               override_cooldown_session_id: a.override_cooldown_session_id ?? null,
               planned_tss: a.planned_tss ?? null,
+              planned_duration_s: a.planned_duration_s ?? null,
               // Obj6 completo: `null` cuando la columna existe (fila normal,
               // sin valor); `undefined` cuando la consulta de arriba tuvo que
               // caer al SELECT sin `generated_status` (columna ausente,

@@ -4,6 +4,7 @@ import {
   agruparPorDisciplina,
   celdasDelPlan,
   construirTrayectoriaDelPlan,
+  contarSesionesPorEstado,
   durezaEnEscalaDelCoach,
   esZonaSinEscaleraPorDiseno,
   estadoDeLaCelda,
@@ -451,5 +452,18 @@ describe("construirTrayectoriaDelPlan", () => {
 
   it("celdasDelPlan da los block_id sin repetir — una consulta por plan", () => {
     expect(celdasDelPlan(plan)).toEqual([10, 20, 30]);
+  });
+
+  // LA CUENTA QUE ALIMENTA EL AVISO DE CABECERA. Se mide en SESIONES (no en
+  // celdas) porque eso es lo que el aviso dice, y sale de la MISMA trayectoria
+  // que pinta «Progresiones»: así las dos superficies no pueden discrepar.
+  it("contarSesionesPorEstado separa el hueco real de los rodajes", () => {
+    const c = contarSesionesPorEstado(t);
+    // carrera Z4 (3 paradas) tiene escalera de 3 peldaños.
+    expect(c.escalera).toBe(3);
+    // bici Z2 plana (1 parada): rodaje, NO es carencia.
+    expect(c.planasPorDiseno).toBe(1);
+    // nado Z4 plano (3 paradas): ESTE es el hueco.
+    expect(c.planasPorCarencia).toBe(3);
   });
 });
