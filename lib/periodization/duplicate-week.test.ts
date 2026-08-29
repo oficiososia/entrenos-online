@@ -107,6 +107,7 @@ describe("buildDuplicatedAssignmentRows", () => {
   it("maps each assignment to the target week/microcycle and copies the fields that define the workout", () => {
     const assignments: CopyableAssignmentFields[] = [
       {
+        id: "src-1",
         scheduled_date: "2026-07-07", // martes
         scheduled_time: "07:00",
         workout_id: 42,
@@ -118,6 +119,7 @@ describe("buildDuplicatedAssignmentRows", () => {
         planned_tss: null,
       },
       {
+        id: "src-2",
         scheduled_date: "2026-07-11", // sábado
         scheduled_time: null,
         workout_id: null,
@@ -137,7 +139,7 @@ describe("buildDuplicatedAssignmentRows", () => {
       assignments,
     });
 
-    expect(rows).toEqual([
+    expect(rows.map((p) => p.row)).toEqual([
       {
         microcycle_id: targetMicrocycleId,
         scheduled_date: "2026-07-14", // martes de la semana destino
@@ -174,6 +176,7 @@ describe("buildDuplicatedAssignmentRows", () => {
       targetMicrocycleId,
       assignments: [
         {
+          id: "src-3",
           scheduled_date: "2026-07-09",
           scheduled_time: null,
           workout_id: 1,
@@ -186,11 +189,11 @@ describe("buildDuplicatedAssignmentRows", () => {
         },
       ],
     });
-    expect(rows[0].status).toBe("planned");
+    expect(rows[0].row.status).toBe("planned");
     // No `athlete_feedback`/completion field leaks through — the interface simply has none.
     // `planned_*` SÍ viajan (son prescripción, no ejecución); `actual_tss` y
     // `completed_at` no aparecen aquí y no deben aparecer nunca.
-    expect(Object.keys(rows[0]).sort()).toEqual(
+    expect(Object.keys(rows[0].row).sort()).toEqual(
       [
         "custom_description",
         "microcycle_id",
@@ -225,6 +228,7 @@ describe("buildDuplicatedAssignmentRows", () => {
       targetMicrocycleId,
       assignments: [
         {
+          id: "src-4",
           scheduled_date: "2026-07-07",
           scheduled_time: "07:00",
           workout_id: 1,
@@ -236,6 +240,7 @@ describe("buildDuplicatedAssignmentRows", () => {
           planned_tss: null,
         },
         {
+          id: "src-5",
           scheduled_date: "2026-07-07",
           scheduled_time: "18:00",
           workout_id: 2,
@@ -248,11 +253,14 @@ describe("buildDuplicatedAssignmentRows", () => {
         },
       ],
     });
-    expect(rows.map((r) => r.scheduled_date)).toEqual([
+    expect(rows.map((p) => p.row.scheduled_date)).toEqual([
       "2026-07-14",
       "2026-07-14",
     ]);
-    expect(rows.map((r) => r.workout_id)).toEqual([1, 2]);
+    expect(rows.map((p) => p.row.workout_id)).toEqual([1, 2]);
+    // El id ORIGEN viaja con cada fila: sin él no hay forma de recolgar los
+    // ejercicios de fuerza, que tienen FK dura al id de la asignación.
+    expect(rows.map((p) => p.sourceId)).toEqual(["src-4", "src-5"]);
   });
 });
 
@@ -272,6 +280,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
   /** Lunes, miércoles y sábado de la semana origen. */
   const tresDias: CopyableAssignmentFields[] = [
     {
+      id: "src-6",
       scheduled_date: "2026-07-06", // lunes  → destino 2026-07-13
       scheduled_time: null,
       workout_id: 1,
@@ -283,6 +292,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
       planned_tss: 55,
     },
     {
+      id: "src-7",
       scheduled_date: "2026-07-08", // miércoles → destino 2026-07-15
       scheduled_time: null,
       workout_id: 2,
@@ -294,6 +304,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
       planned_tss: 80,
     },
     {
+      id: "src-8",
       scheduled_date: "2026-07-11", // sábado → destino 2026-07-18
       scheduled_time: null,
       workout_id: 3,
@@ -313,7 +324,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
       targetMicrocycleId,
       assignments: tresDias,
     });
-    expect(rows.map((r) => r.scheduled_date)).toEqual([
+    expect(rows.map((p) => p.row.scheduled_date)).toEqual([
       "2026-07-13",
       "2026-07-15",
       "2026-07-18",
@@ -329,7 +340,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
       assignments: tresDias,
       minDate: "2026-07-15",
     });
-    expect(rows.map((r) => r.scheduled_date)).toEqual([
+    expect(rows.map((p) => p.row.scheduled_date)).toEqual([
       "2026-07-15",
       "2026-07-18",
     ]);
@@ -343,7 +354,7 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
       assignments: tresDias,
       minDate: "2026-07-18",
     });
-    expect(rows.map((r) => r.scheduled_date)).toEqual(["2026-07-18"]);
+    expect(rows.map((p) => p.row.scheduled_date)).toEqual(["2026-07-18"]);
   });
 
   it("la carga por sesión viaja con la copia — sin ella la semana pegada nacía vacía", () => {
@@ -356,8 +367,8 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
     // La larga del sábado es el caso que más dolía: su duración escalada
     // (resolveLongDurationOverride) se perdía y "Regenerar" no podía
     // recalcularla porque duplicar marca is_manual_override.
-    expect(rows[2].planned_duration_s).toBe(9000);
-    expect(rows[2].planned_tss).toBe(130);
-    expect(rows.map((r) => r.planned_tss)).toEqual([55, 80, 130]);
+    expect(rows[2].row.planned_duration_s).toBe(9000);
+    expect(rows[2].row.planned_tss).toBe(130);
+    expect(rows.map((p) => p.row.planned_tss)).toEqual([55, 80, 130]);
   });
 });

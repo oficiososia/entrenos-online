@@ -36,6 +36,15 @@ import { addDays, formatDate, parseDate } from "./utils";
  * copia jamás.
  */
 export interface CopyableAssignmentFields {
+  /**
+   * `workout_assignments.id` de la fila ORIGEN. No se copia (el destino es una
+   * fila nueva) pero viaja hasta el resultado como `sourceId`: sin él no hay
+   * forma de recolgar `strength_session_items`, cuya FK es dura al id de la
+   * asignación — la TERCERA pérdida silenciosa, la misma que
+   * `clonePeriodizationToAthlete` ya cerró para el clonado y que el duplicado
+   * arrastraba (docs/specs/semana-base-progresiones/propuesta.md §4).
+   */
+  id: string;
   scheduled_date: string;
   scheduled_time: string | null;
   workout_id: number | null;
@@ -110,12 +119,34 @@ export function mapDateToTargetWeek(
 }
 
 /**
+ * Fila destino + de qué fila ORIGEN sale, que es lo que hace falta para
+ * recolgarle lo que CUELGA de la asignación (hoy `strength_session_items`,
+ * con FK dura al id). Mismo motivo que `buildClonedAssignmentRows`
+ * (clone-periodization.ts).
+ *
+ * La CLAVE NATURAL con la que se correlaciona tras el INSERT la calcula el
+ * caller con `assignmentNaturalKey` (clone-periodization.ts) y NO viaja aquí:
+ * ese módulo ya importa de este, y devolver la clave obligaría a importarlo de
+ * vuelta — un ciclo por una comodidad de una línea.
+ */
+export interface DuplicatedAssignmentPlanRow {
+  /** `workout_assignments.id` de la fila ORIGEN. */
+  sourceId: string;
+  row: DuplicatedAssignmentRow;
+}
+
+/**
  * Construye las filas listas para INSERT que duplican las asignaciones de
  * la semana origen (`assignments`) en la semana destino
  * (`targetMicrocycleId`, cuya semana arranca en `targetWeekStart`).
  * Determinista y sin efectos — el caller (server action) decide cómo
  * insertar (batching, columna `generated_status` defensiva, etc.) y qué
  * hacer si `opts.replace` pide vaciar antes el destino.
+ *
+ * Devuelve `{sourceId, row}` y no `row` a secas porque duplicar tiene que
+ * arrastrar lo que CUELGA de la asignación (los ejercicios de fuerza), y para
+ * eso hace falta saber qué id NUEVO le tocó a cada fila ORIGEN. Ver
+ * `DuplicatedAssignmentPlanRow`.
  */
 export function buildDuplicatedAssignmentRows(args: {
   sourceWeekStart: string;
@@ -130,7 +161,7 @@ export function buildDuplicatedAssignmentRows(args: {
    * guarda, el comportamiento de siempre para semanas enteramente futuras.
    */
   minDate?: string;
-}): DuplicatedAssignmentRow[] {
+}): DuplicatedAssignmentPlanRow[] {
   const {
     sourceWeekStart,
     targetWeekStart,
@@ -139,22 +170,25 @@ export function buildDuplicatedAssignmentRows(args: {
     minDate,
   } = args;
   return assignments
-    .map((a) => ({
-      microcycle_id: targetMicrocycleId,
-      scheduled_date: mapDateToTargetWeek(
-        sourceWeekStart,
-        targetWeekStart,
-        a.scheduled_date,
-      ),
-      scheduled_time: a.scheduled_time,
-      workout_id: a.workout_id,
-      session_id: a.session_id,
-      custom_description: a.custom_description,
-      status: "planned" as const,
-      override_warmup_session_id: a.override_warmup_session_id,
-      override_cooldown_session_id: a.override_cooldown_session_id,
-      planned_duration_s: a.planned_duration_s,
-      planned_tss: a.planned_tss,
-    }))
-    .filter((r) => minDate == null || r.scheduled_date >= minDate);
+    .map((a) => {
+      const row: DuplicatedAssignmentRow = {
+        microcycle_id: targetMicrocycleId,
+        scheduled_date: mapDateToTargetWeek(
+          sourceWeekStart,
+          targetWeekStart,
+          a.scheduled_date,
+        ),
+        scheduled_time: a.scheduled_time,
+        workout_id: a.workout_id,
+        session_id: a.session_id,
+        custom_description: a.custom_description,
+        status: "planned" as const,
+        override_warmup_session_id: a.override_warmup_session_id,
+        override_cooldown_session_id: a.override_cooldown_session_id,
+        planned_duration_s: a.planned_duration_s,
+        planned_tss: a.planned_tss,
+      };
+      return { sourceId: a.id, row };
+    })
+    .filter((p) => minDate == null || p.row.scheduled_date >= minDate);
 }

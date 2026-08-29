@@ -20,6 +20,17 @@ const PERIODIZATION_A = "33333333-3333-4333-8333-333333333333";
 const PERIODIZATION_B = "99999999-9999-4999-8999-999999999999";
 const SOURCE_MC = "11111111-1111-4111-8111-111111111111";
 const TARGET_MC = "22222222-2222-4222-8222-222222222222";
+/**
+ * El mesociclo del fixture es un 3+1 REAL: 3 semanas de CARGA + 1 de descarga.
+ * Hacía falta para "Duplicar y progresar" — el peldaño depende de la POSICIÓN de
+ * la semana destino en su bloque y de cuántas semanas de CARGA tiene su ciclo
+ * (`loadWeeks` = 3, y de ahí el paso `ventana / 3` del diseño). Las dos semanas
+ * nuevas no cambian nada para los tests de arriba: todas las consultas de
+ * duplicar filtran por id.
+ */
+const MESO = "77777777-7777-4777-8777-777777777777";
+const THIRD_MC = "44444444-4444-4444-8444-444444444444";
+const DELOAD_MC = "55555555-5555-4555-8555-555555555555";
 
 /* -------------------------------------------------------------------------- */
 /* Mocks                                                                       */
@@ -31,6 +42,12 @@ vi.mock("next/cache", () => ({
 }));
 
 interface AssignmentSeed {
+  /**
+   * `workout_assignments.id` de la fila ORIGEN. Viaja hasta el resultado de
+   * `buildDuplicatedAssignmentRows` como `sourceId` — sin él no hay forma de
+   * recolgar `strength_session_items` en la fila NUEVA (FK dura al id).
+   */
+  id: string;
   scheduled_date: string;
   scheduled_time: string | null;
   workout_id: number | null;
@@ -48,10 +65,22 @@ interface PgErrorLike {
 interface Fx {
   microcycles: Map<
     string,
-    { week_start: string; periodization_id: string | null }
+    {
+      week_start: string;
+      periodization_id: string | null;
+      mesocycle_id?: string;
+      /** "CARGA" | "REC" — lo que la escalera lee para saber si sube o baja. */
+      microcycle_type?: string | null;
+    }
   >;
   sourceAssignments: AssignmentSeed[];
+  /** `strength_session_items` colgando de las filas origen. */
+  strengthItems: Array<Record<string, unknown>>;
+  /** Índice del catálogo en el shape crudo que lee `loadCatalogIndex`. */
+  catalog: Array<Record<string, unknown>>;
   insertedRows: Array<Record<string, unknown>>;
+  /** Todo lo insertado, por tabla — para poder mirar los ítems de fuerza aparte. */
+  insertsByTable: Array<{ table: string; rows: Array<Record<string, unknown>> }>;
   deleteOps: Array<{
     microcycle_id: unknown;
     status: unknown;
@@ -69,15 +98,44 @@ function makeFixture(): Fx {
     microcycles: new Map([
       [
         SOURCE_MC,
-        { week_start: "2026-07-06", periodization_id: PERIODIZATION_A },
+        {
+          week_start: "2026-07-06",
+          periodization_id: PERIODIZATION_A,
+          mesocycle_id: MESO,
+          microcycle_type: "CARGA",
+        },
       ],
       [
         TARGET_MC,
-        { week_start: "2026-07-13", periodization_id: PERIODIZATION_A },
+        {
+          week_start: "2026-07-13",
+          periodization_id: PERIODIZATION_A,
+          mesocycle_id: MESO,
+          microcycle_type: "CARGA",
+        },
+      ],
+      [
+        THIRD_MC,
+        {
+          week_start: "2026-07-20",
+          periodization_id: PERIODIZATION_A,
+          mesocycle_id: MESO,
+          microcycle_type: "CARGA",
+        },
+      ],
+      [
+        DELOAD_MC,
+        {
+          week_start: "2026-07-27",
+          periodization_id: PERIODIZATION_A,
+          mesocycle_id: MESO,
+          microcycle_type: "REC",
+        },
       ],
     ]),
     sourceAssignments: [
       {
+        id: "src-1",
         scheduled_date: "2026-07-07", // martes
         scheduled_time: "07:00",
         workout_id: 42,
@@ -87,6 +145,7 @@ function makeFixture(): Fx {
         override_cooldown_session_id: null,
       },
       {
+        id: "src-2",
         scheduled_date: "2026-07-11", // sábado
         scheduled_time: null,
         workout_id: null,
@@ -96,7 +155,10 @@ function makeFixture(): Fx {
         override_cooldown_session_id: null,
       },
     ],
+    strengthItems: [],
+    catalog: [],
     insertedRows: [],
+    insertsByTable: [],
     deleteOps: [],
     insertErrors: [],
     deleteError: null,
@@ -123,6 +185,11 @@ function makeSupabase(fixture: Fx) {
         return [...fixture.microcycles.entries()].map(([id, m]) => ({
           id,
           week_start: m.week_start,
+          // `resolverSemanaDestino` (duplicar y PROGRESAR) filtra por
+          // `mesocycle_id` y lee `microcycle_type` para saber si esa semana es
+          // de descarga. El duplicado de siempre no los mira.
+          mesocycle_id: m.mesocycle_id ?? null,
+          microcycle_type: m.microcycle_type ?? null,
           mesocycles: m.periodization_id
             ? { periodization_id: m.periodization_id }
             : null,
@@ -135,6 +202,27 @@ function makeSupabase(fixture: Fx) {
           microcycle_id: SOURCE_MC,
         }));
       }
+      // ── Lo que necesita "Duplicar y progresar" ────────────────────────────
+      // Se sirve SIEMPRE (no solo cuando el interruptor está puesto): las
+      // consultas solo se hacen si `opts.progresar` es true, así que esto no
+      // cambia nada para los tests del duplicado de siempre.
+      if (table === "mesocycles") {
+        // `periodization_id` hace falta porque la consulta filtra por él
+        // (`.eq("periodization_id", …)`) — sin él la fila se cae del filtro y
+        // el plan parece no tener mesociclos.
+        return [
+          { id: MESO, phase_id: 2, periodization_id: PERIODIZATION_A },
+        ];
+      }
+      if (table === "training_phases") return [{ id: 2, code: "especifico" }];
+      if (table === "zones") {
+        return [
+          { id: 2, code: "Z2" },
+          { id: 4, code: "Z4" },
+        ];
+      }
+      if (table === "workouts") return fixture.catalog;
+      if (table === "strength_session_items") return fixture.strengthItems;
       return [];
     }
 
@@ -155,8 +243,18 @@ function makeSupabase(fixture: Fx) {
       if (pendingInsert !== null) {
         const idx = insertCallCount++;
         const err = fixture.insertErrors[idx] ?? null;
-        if (!err) fixture.insertedRows.push(...pendingInsert);
-        return { data: err ? null : [], error: err };
+        if (!err) {
+          fixture.insertedRows.push(...pendingInsert);
+          fixture.insertsByTable.push({ table, rows: pendingInsert });
+        }
+        // El `.select()` de vuelta devuelve las filas con un id NUEVO, y en
+        // ORDEN INVERSO a propósito: la correlación fila vieja → fila nueva es
+        // por CLAVE NATURAL (`assignmentNaturalKey`), nunca por posición —
+        // PostgREST no garantiza el orden de un insert múltiple.
+        const devueltas = [...pendingInsert]
+          .reverse()
+          .map((r, i) => ({ ...r, id: `nuevo-${i}` }));
+        return { data: err ? null : devueltas, error: err };
       }
       if (isDelete) {
         if (fixture.deleteError)
@@ -203,6 +301,26 @@ function makeSupabase(fixture: Fx) {
         filters.push({ col, op: "in", val: vals });
         return api;
       },
+      /** `loadCatalogIndex`: `.not("variation_index","is",null).order("id").range(...)`. */
+      not(_col: string, _op: string, _val: unknown) {
+        void _col;
+        void _op;
+        void _val;
+        return api;
+      },
+      order(_col: string) {
+        void _col;
+        return api;
+      },
+      range(_from: number, _to: number) {
+        void _from;
+        void _to;
+        return api;
+      },
+      /** `fetchCicloDeRecuperacion` sobre `periodizations` (fail-soft). */
+      async maybeSingle() {
+        return { data: null, error: null };
+      },
       delete() {
         isDelete = true;
         return api;
@@ -231,7 +349,10 @@ vi.mock("@/lib/supabase/server", () => ({
 /* Import under test                                                          */
 /* -------------------------------------------------------------------------- */
 
-import { duplicateMicrocycleAssignments } from "./actions";
+import {
+  duplicateMicrocycleAssignments,
+  previewDuplicateWeekProgression,
+} from "./actions";
 
 /* -------------------------------------------------------------------------- */
 /* Tests                                                                       */
@@ -458,5 +579,339 @@ describe("duplicateMicrocycleAssignments — guarda del pasado", () => {
       "2026-07-18",
     ]);
     expect(r.data?.copied).toBe(1);
+  });
+});
+
+/* ========================================================================== */
+/* LOS DOS BUGS VIVOS + "Duplicar y progresar"                                */
+/* docs/specs/semana-base-progresiones/propuesta.md §4 y §7.1                  */
+/* ========================================================================== */
+
+/** Un martes con la sesión de gimnasio del peldaño 1 de `STRENGTH_LADDER`. */
+const FILA_DE_FUERZA: AssignmentSeed = {
+  id: "src-fuerza",
+  scheduled_date: "2026-07-07",
+  scheduled_time: null,
+  workout_id: null,
+  session_id: null,
+  custom_description: "3 x 8 (20) ~65% 1RM. R:1m30",
+  override_warmup_session_id: null,
+  override_cooldown_session_id: null,
+};
+
+const ITEMS_DE_FUERZA = [
+  {
+    assignment_id: "src-fuerza",
+    exercise_id: 1,
+    ord: 1,
+    sets: 3,
+    reps: 8,
+    duration_s: null,
+    pct_1rm: 65,
+    rest_s: 90,
+    principal: true,
+    note: "sentadilla",
+  },
+  {
+    assignment_id: "src-fuerza",
+    exercise_id: 2,
+    ord: 2,
+    sets: 3,
+    reps: 12,
+    duration_s: null,
+    pct_1rm: 60,
+    rest_s: 60,
+    principal: false,
+    note: null,
+  },
+];
+
+/** Un jueves con el peldaño 2 de una escalera Z4 de 5 peldaños. */
+const FILA_DE_CATALOGO: AssignmentSeed = {
+  id: "src-catalogo",
+  scheduled_date: "2026-07-09",
+  scheduled_time: null,
+  workout_id: 1002,
+  session_id: null,
+  custom_description: null,
+  override_warmup_session_id: null,
+  override_cooldown_session_id: null,
+};
+
+/** Escalera Z4 medida, en el shape crudo que lee `loadCatalogIndex`. */
+const CATALOGO = [1, 2, 3, 4, 5].map((v) => ({
+  id: 1000 + v,
+  variation_index: v,
+  hardness: 0.3 + v * 0.08,
+  workout_blocks: {
+    discipline_id: 2,
+    zone_id: 4,
+    objective_id: 1,
+    level_id: 7,
+    estimated_tss: 70,
+    family_id: "fam-a",
+    hardness_span: 0.4,
+    progression_semantics: null,
+  },
+}));
+
+/** Filas insertadas en una tabla concreta. */
+function insertadoEn(table: string): Array<Record<string, unknown>> {
+  return fx.insertsByTable.filter((i) => i.table === table).flatMap((i) => i.rows);
+}
+
+/**
+ * BUG 1 — LA FUERZA PERDIDA. `duplicateMicrocycleAssignments` no mencionaba
+ * `strength_session_items` en ninguna línea: la semana duplicada nacía con el
+ * título de dosis correcto y CERO ejercicios, porque la FK es dura a
+ * `workout_assignments.id` (el id VIEJO, que el duplicado nunca pedía de
+ * vuelta). `clonePeriodizationToAthlete` ya los recolgaba —con el comentario
+ * "segunda/tercera pérdida silenciosa"—; el duplicado no.
+ */
+describe("duplicateMicrocycleAssignments — los ejercicios de fuerza viajan", () => {
+  it("recuelga los strength_session_items en la fila NUEVA (antes se perdían enteros)", async () => {
+    fx.sourceAssignments = [FILA_DE_FUERZA];
+    fx.strengthItems = ITEMS_DE_FUERZA;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data?.copied).toBe(1);
+    expect(r.data?.ejerciciosDeFuerza).toBe(2);
+
+    const items = insertadoEn("strength_session_items");
+    expect(items).toHaveLength(2);
+    // Cuelgan del id NUEVO, nunca del viejo.
+    expect(items.every((i) => String(i.assignment_id).startsWith("nuevo-"))).toBe(true);
+    expect(items.map((i) => i.exercise_id).sort()).toEqual([1, 2]);
+    // Sin progresar, la dosis es la SUYA byte a byte, nota incluida.
+    expect(items.find((i) => i.principal)).toMatchObject({
+      sets: 3,
+      reps: 8,
+      pct_1rm: 65,
+      note: "sentadilla",
+    });
+  });
+
+  it("una semana sin fuerza no escribe nada en strength_session_items", async () => {
+    fx.sourceAssignments = [FILA_DE_CATALOGO];
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC);
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data?.ejerciciosDeFuerza).toBe(0);
+    expect(insertadoEn("strength_session_items")).toHaveLength(0);
+  });
+});
+
+/**
+ * BUG 2 — LA DOSIS CONGELADA. Duplicar la semana 1 sobre la semana 3 entregaba
+ * `3×8 @65 %` donde la escalera de fuerza pedía `4×5 @80 %`, y ahí se quedaba
+ * PARA SIEMPRE: `assignStrengthSessions` nunca reescribe un (microciclo, día)
+ * que ya tiene título de dosis (su paso 6, `alreadyPlaced`) y no borra nada en
+ * toda la función.
+ *
+ * OJO — la causa NO era `is_manual_override` (ver el test de más abajo): el
+ * propio motor escribe sus filas de fuerza con `is_manual_override: true`. Lo
+ * que la arregla es RE-DERIVAR la dosis, no quitar la marca.
+ */
+describe("duplicateMicrocycleAssignments — la dosis de fuerza deja de congelarse", () => {
+  it("con `progresar`, la semana 3 del bloque recibe 4x5 @80% y no el 3x8 @65% de la semana 1", async () => {
+    fx.sourceAssignments = [FILA_DE_FUERZA];
+    fx.strengthItems = ITEMS_DE_FUERZA;
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, {
+      progresar: true,
+    });
+    expect(r.ok).toBe(true);
+
+    // El TÍTULO es la dosis en su sistema: es lo que el atleta lee.
+    const asigs = insertadoEn("workout_assignments");
+    expect(asigs[0]!.custom_description).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+
+    // Los EJERCICIOS son suyos; lo que sube es la dosis del PRINCIPAL, que es
+    // el único que toma la escalera (`buildStrengthSession`).
+    const items = insertadoEn("strength_session_items");
+    expect(items.find((i) => i.principal)).toMatchObject({
+      sets: 4,
+      reps: 5,
+      pct_1rm: 80,
+      rest_s: 150,
+      exercise_id: 1,
+      note: "sentadilla",
+    });
+    // El accesorio NO se toca: su dosis no sale de la escalera.
+    expect(items.find((i) => !i.principal)).toMatchObject({
+      sets: 3,
+      reps: 12,
+      pct_1rm: 60,
+    });
+  });
+
+  it("SIN `progresar`, duplicar sigue siendo COPIAR: la dosis no se toca", async () => {
+    fx.sourceAssignments = [FILA_DE_FUERZA];
+    fx.strengthItems = ITEMS_DE_FUERZA;
+
+    await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC);
+
+    expect(insertadoEn("workout_assignments")[0]!.custom_description).toBe(
+      "3 x 8 (20) ~65% 1RM. R:1m30",
+    );
+  });
+});
+
+/**
+ * EL INTERRUPTOR. La aritmética pura del 3+1 vive en
+ * `lib/periodization/proyectar-semana.test.ts`; lo que se prueba aquí es el
+ * CABLEADO: que la action lee de verdad `microcycles.microcycle_type` y la
+ * posición de la semana, y se los pasa a la escalera que ya está en producción.
+ */
+describe("duplicateMicrocycleAssignments — el interruptor de progresar", () => {
+  it("con `progresar`, el entreno de catálogo AVANZA de peldaño", async () => {
+    fx.sourceAssignments = [FILA_DE_CATALOGO];
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, {
+      progresar: true,
+    });
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data?.progresados).toBe(1);
+
+    const asigs = insertadoEn("workout_assignments");
+    expect(Number(asigs[0]!.workout_id)).toBeGreaterThan(1002);
+    // Todo lo demás del duplicado sigue siendo suyo: el día no se mueve.
+    expect(asigs[0]!.scheduled_date).toBe("2026-07-23"); // jueves de la semana 3
+  });
+
+  it("SIN el interruptor el workout_id viaja tal cual — nada cambia para quien no lo pida", async () => {
+    fx.sourceAssignments = [FILA_DE_CATALOGO];
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC);
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data?.progresados).toBe(0);
+    expect(insertadoEn("workout_assignments")[0]!.workout_id).toBe(1002);
+  });
+
+  it("proyectar sobre una semana REC entrega un peldaño MÁS BAJO, nunca el mismo", async () => {
+    fx.sourceAssignments = [FILA_DE_CATALOGO];
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, DELOAD_MC, {
+      progresar: true,
+    });
+
+    expect(r.ok).toBe(true);
+    expect(Number(insertadoEn("workout_assignments")[0]!.workout_id)).toBeLessThan(1002);
+  });
+
+  it("si el catálogo no se puede leer NO se duplica a ciegas: se falla y se dice", async () => {
+    // Catálogo vacío = no hay escalera que recorrer. El coach pidió progresar;
+    // entregarle una copia idéntica en silencio sería mentirle.
+    fx.sourceAssignments = [FILA_DE_CATALOGO];
+    fx.catalog = [];
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, {
+      progresar: true,
+    });
+
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/escalera del catálogo/i);
+    expect(insertadoEn("workout_assignments")).toHaveLength(0);
+  });
+
+  /**
+   * LA MARCA DE AUTORÍA SE CONSERVA — y NO es un descuido.
+   *
+   * Su razón está escrita en dos sitios: en esta misma action (§
+   * "generated_status") y en la REGLA NO NEGOCIABLE del docblock de
+   * `isEngineSeededAssignment` (assign-catalog-workouts.ts), que dice que
+   * borrar algo que el coach «movió, aceptó, DUPLICÓ o clonó DESTRUYE su
+   * trabajo» y nombra `buildDuplicatedAssignmentRows` en su inventario de
+   * escritores que marcan `true`.
+   *
+   * Y quitarla no habría arreglado nada: la dosis de fuerza no se congelaba por
+   * el override —el propio motor escribe la fuerza con
+   * `is_manual_override: true`— sino por la idempotencia de
+   * `assignStrengthSessions`. Lo único que habría conseguido es dejar que
+   * "Regenerar" borre semanas que el coach duplicó.
+   */
+  it("las filas duplicadas conservan is_manual_override=true (autoría del coach, con razón escrita)", async () => {
+    fx.sourceAssignments = [FILA_DE_CATALOGO, FILA_DE_FUERZA];
+    fx.catalog = CATALOGO;
+
+    await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, { progresar: true });
+
+    const asigs = insertadoEn("workout_assignments");
+    expect(asigs).toHaveLength(2);
+    expect(asigs.every((a) => a.is_manual_override === true)).toBe(true);
+    expect(asigs.every((a) => a.generated_status === null)).toBe(true);
+  });
+});
+
+/**
+ * EL RESUMEN PREVIO — lo que el coach ve ANTES de aceptar. Sin esto no se
+ * entrega: 138 de las 361 casillas-nivel con familia tienen UN SOLO peldaño, y
+ * descubrirlo DESPUÉS de escribir es la avería de siempre en esta casa.
+ */
+describe("previewDuplicateWeekProgression — qué va a pasar, sin escribir nada", () => {
+  it("separa lo que sube de lo que se queda igual, y dice POR QUÉ", async () => {
+    fx.sourceAssignments = [
+      FILA_DE_CATALOGO,
+      // Z2 con un solo peldaño: plana POR DISEÑO, no por carencia.
+      { ...FILA_DE_FUERZA, id: "src-z2", workout_id: 2001, custom_description: null },
+      FILA_DE_FUERZA,
+    ];
+    fx.catalog = [
+      ...CATALOGO,
+      {
+        id: 2001,
+        variation_index: 1,
+        hardness: 0.1,
+        workout_blocks: {
+          discipline_id: 2,
+          zone_id: 2,
+          objective_id: 1,
+          level_id: 7,
+          estimated_tss: 40,
+          family_id: "fam-z2",
+          hardness_span: 0,
+          progression_semantics: null,
+        },
+      },
+    ];
+
+    const r = await previewDuplicateWeekProgression(SOURCE_MC, THIRD_MC);
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data!.resumen.suben).toBe(1);
+    expect(r.data!.resumen.sinEscaleraPorDiseno).toBe(1);
+    expect(r.data!.resumen.fueraDeCatalogo).toBe(1);
+    expect(r.data!.semanaDelBloque).toBe(3);
+    expect(r.data!.semanasDeCarga).toBe(3);
+    expect(r.data!.esDescarga).toBe(false);
+    // La limitación se ENSEÑA, no se esconde.
+    expect(r.data!.aviso).toMatch(/no cruza niveles/);
+
+    // Y NO ha escrito nada.
+    expect(fx.insertsByTable).toHaveLength(0);
+    expect(fx.deleteOps).toHaveLength(0);
+  });
+
+  it("una semana destino ya vivida se rechaza en el resumen, no al escribir", async () => {
+    vi.setSystemTime(new Date("2026-08-01T09:00:00")); // julio entero ya pasó
+    const r = await previewDuplicateWeekProgression(SOURCE_MC, THIRD_MC);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/ya pasó/);
   });
 });

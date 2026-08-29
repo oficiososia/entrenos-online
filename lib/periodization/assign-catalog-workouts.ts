@@ -302,8 +302,12 @@ export interface AssignmentOwnershipFields {
  * (`assignWorkout` insertaba EXACTAMENTE `{microcycle_id, scheduled_date,
  * workout_id}` — byte a byte lo mismo que el motor salvo la carga por sesión,
  * que el coach nunca escribía) — y el único motivo por el que las semanas
- * duplicadas (`buildDuplicatedAssignmentRows`, que tampoco copia
- * `planned_tss`) sobrevivían. Ahora TODOS esos escritores marcan
+ * duplicadas sobrevivían, porque entonces `buildDuplicatedAssignmentRows`
+ * tampoco copiaba `planned_tss`. **YA NO**: desde 2026-08-20 el duplicado SÍ
+ * copia `planned_tss`/`planned_duration_s` (son prescripción, no ejecución —
+ * ver el docblock de `CopyableAssignmentFields` en duplicate-week.ts), así que
+ * hoy lo ÚNICO que protege una semana duplicada es su `is_manual_override=true`.
+ * Ahora TODOS esos escritores marcan
  * `is_manual_override=true` explícitamente, así que esta condición ya no
  * debería hacer falta para ningún caso real. Se conserva de todos modos como
  * red de seguridad adicional (regla no negociable de arriba: una condición
