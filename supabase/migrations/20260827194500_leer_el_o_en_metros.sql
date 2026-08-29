@@ -24,9 +24,13 @@
 -- ============================================================================
 
 -- ============================================================================
--- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito
--- (misma convención que PROPUESTA_NO_APLICADA_titulos_por_familia.sql): lee el
--- fichero entero antes de decidir aplicar nada. Toca filas del catálogo.
+-- ESTADO: **APLICADA** — lo dice la cabecera de arriba y lo confirma la base el
+-- 2026-08-29: los ids 391, 561, 332 y 195 traen ya `recovery_amount` 600, 600,
+-- 400 y 600, ninguno en 0. Aquí decía «NO APLICADA … a propósito», en
+-- contradicción con las primeras líneas de este mismo fichero. La convención
+-- que se cita —`PROPUESTA_NO_APLICADA_titulos_por_familia.sql`— sí sigue viva:
+-- ese fichero existe, conserva su prefijo y sigue sin aplicar. Lee el fichero
+-- entero igualmente antes de reusarlo en otro entorno.
 -- ============================================================================
 --
 -- Generada por scripts/tmp-generar-migracion-o-en-metros.ts (re-ejecutable:

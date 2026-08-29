@@ -1,9 +1,12 @@
 -- ===========================================================================
 -- BACKFILL de `workouts.source` — 3.416 filas, 3.064 de ellas hoy en NULL
 --
--- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito.
--- Lee el fichero entero —incluido el §5, «lo que este backfill NO sabe»—
--- antes de aplicar nada. Son 3.064 filas y la decisión es del entrenador.
+-- ESTADO: **APLICADA** 2026-08-27 (versión 20260827164425). Comprobado contra
+-- la base el 2026-08-29: **0 filas de `workouts` con `source IS NULL`** — el
+-- reparto quedó en coach_imported=2.999, machine_generated=395, unknown=22.
+-- La cabecera decía «NO APLICADA … a propósito» y era falso; la decisión del
+-- entrenador ya se tomó. Lee el fichero entero —incluido el §5, «lo que este
+-- backfill NO sabe»— antes de reusarlo en otro entorno.
 --
 -- REQUISITO PREVIO: 20260813140000_workouts_source_vocabulario.sql (ensancha
 -- el CHECK y cierra la RPC). Sin ella, cada UPDATE de abajo falla con

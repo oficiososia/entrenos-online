@@ -1,5 +1,8 @@
--- ⚠️ DEPLOY-GATED: NO aplicada por el agente. El orquestador la aplica por
--- CLI/MCP junto al deploy del panel unificado de umbrales.
+-- APLICADA (version 20260719110000 en supabase_migrations.schema_migrations).
+-- Comprobado 2026-08-29 contra la base: la unica fila de `athlete_physiology`
+-- trae ftp_watts=193, max_hr=220 y css_swim_s_per_100m=70, que es justo lo que
+-- este backfill copia desde `athlete_thresholds` (1 fila). La cabecera decia
+-- "DEPLOY-GATED: NO aplicada por el agente" y era falso.
 --
 -- Hallazgo #8 Review 2.0 — unificación de los dos paneles de umbrales de
 -- /athletes/[id] (pestaña Zonas). Hasta ahora convivían DOS almacenes del

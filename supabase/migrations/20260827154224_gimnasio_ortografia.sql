@@ -1,4 +1,14 @@
--- PROPUESTA — NO APLICADA. Escrita el 2026-08-26 y sin correr.
+-- APLICADA 2026-08-27 (versión 20260827154224). Comprobado contra la base el
+-- 2026-08-29, corriendo las guardas de esta misma migración: **23 filas ya
+-- tienen el valor NUEVO (acentuado) y 0 conservan el viejo**, y esas 23 llevan
+-- `updated_at` del 2026-08-27. Son exactamente los 23 ejercicios que tocan los
+-- 28 UPDATE de abajo. En la base pone «Sentadilla búlgara», con tilde.
+--
+-- La cabecera decía «PROPUESTA — NO APLICADA. Escrita el 2026-08-26 y sin
+-- correr», y esa mentira LLEGABA A LA PANTALLA del entrenador: el aviso de
+-- Biblioteca > Gimnasio (`components/library/gym-catalog-view.tsx`) le manda
+-- aplicar `PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql`, un
+-- fichero que ya no existe con ese nombre y cuyo contenido está aplicado.
 --
 -- QUÉ HACE: pone las tildes que faltan en 28 textos del catálogo de
 -- gimnasio (11 nombres y 17 avisos de ejecución), sobre 23 de los

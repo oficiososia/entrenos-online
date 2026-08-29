@@ -1,5 +1,10 @@
 -- ============================================================================
--- PROPUESTA — NO APLICADA
+-- APLICADA 2026-08-27 (versión 20260827153158). Comprobado contra la base el
+-- 2026-08-29: existen `cell_progressions` y `cell_progression_steps`. Y se
+-- probó guardando de verdad desde la pantalla (commit e86b292): 0 → 1 fila → 0.
+-- La cabecera decía «PROPUESTA — NO APLICADA» y era falso; e86b292 retiró esa
+-- misma mentira del CÓDIGO pero no la tocó aquí.
+--
 -- «Nueva progresión»: encadenar celdas en el orden del clic, y que sigan
 -- marcadas al volver a entrar.
 --

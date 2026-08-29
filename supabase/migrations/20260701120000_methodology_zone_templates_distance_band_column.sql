@@ -51,8 +51,12 @@
 -- 'all' cuando no hay fila para la banda pedida, asi que no romper metodologias
 -- sin seed de banda.
 --
--- IDEMPOTENTE: ON CONFLICT DO UPDATE. NO APLICADA TODAVIA (pendiente de que el
--- coach la aplique via MCP/Supabase con consentimiento).
+-- IDEMPOTENTE: ON CONFLICT DO UPDATE.
+--
+-- APLICADA (version 20260701120000 en supabase_migrations.schema_migrations).
+-- Comprobado 2026-08-29 contra la base: information_schema.columns tiene
+-- `methodology_zone_templates.distance_band`. La cabecera decia "NO APLICADA
+-- TODAVIA" y era falso.
 
 -- 1. Anadir distance_band con default 'all' (generico = comportamiento actual
 --    para TODAS las filas existentes; ninguna fila pierde su significado).

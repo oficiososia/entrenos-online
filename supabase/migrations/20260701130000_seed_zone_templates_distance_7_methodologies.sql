@@ -83,8 +83,13 @@
 -- peak/race (bloques de concentracion); linear_matveyev y pyramidal
 -- conservan su progresion piramidal de fase a fase.
 --
--- IDEMPOTENTE: ON CONFLICT DO UPDATE. NO APLICADA TODAVIA (pendiente de que
--- el coach la aplique via MCP/Supabase con consentimiento).
+-- IDEMPOTENTE: ON CONFLICT DO UPDATE.
+--
+-- APLICADA (version 20260701130000 en supabase_migrations.schema_migrations).
+-- Comprobado 2026-08-29 contra la base: 9 metodologias distintas tienen filas
+-- con `distance_band <> 'all'` — las 7 de este seed mas cejuela y
+-- polarized_80_20, que sembro la migracion anterior. La cabecera decia
+-- "NO APLICADA TODAVIA" y era falso.
 
 with m as (
   select id, code from public.training_methodologies

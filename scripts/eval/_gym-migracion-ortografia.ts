@@ -21,7 +21,18 @@ import path from "node:path";
 import { STRENGTH_CATALOG } from "../../lib/strength/catalog";
 
 const SEED = "supabase/migrations/20260807065810_strength_exercise_catalog.sql";
-const SALIDA = "supabase/migrations/PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql";
+
+/**
+ * La migración que este script generó YA ESTÁ APLICADA (2026-08-27, versión
+ * 20260827154224): comprobado contra remoto el 2026-08-29 con sus propias
+ * guardas — 23 filas con el valor acentuado, 0 con el viejo. Volver a correr
+ * el generador hoy produce un fichero de UPDATEs que no tocarían ninguna fila.
+ *
+ * Escribe en un fichero APARTE a propósito. Antes apuntaba a
+ * `PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql`, un nombre que
+ * ya no existe: regenerar habría resucitado un fichero muerto al lado del vivo.
+ */
+const SALIDA = "supabase/migrations/_regenerado_gimnasio_ortografia.sql";
 
 /** `('code', 'name', 'pattern', prio, 'equip', 'regimen', array[…], 'note'|null)` */
 const FILA_RE =

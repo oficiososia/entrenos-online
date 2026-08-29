@@ -3,9 +3,12 @@
 --          lib/workouts/level-volume.ts.
 -- ============================================================================
 --
--- ESTADO: NO APLICADA. Prefijo PROPUESTA_NO_APLICADA_ a propósito — lee el
--- fichero entero (incluido el §3, "qué queda deliberadamente sin hacer")
--- antes de decidir aplicar nada.
+-- ESTADO: APLICADA 2026-08-27 (versión 20260827153137). Comprobado contra la
+-- base el 2026-08-29: están las 2 columnas `level_volume_*` de `workouts` y
+-- las 3 de `workout_blocks`. Ya no lleva el prefijo PROPUESTA_NO_APLICADA_ ni
+-- le corresponde; el texto que decía «NO APLICADA … a propósito» era falso.
+-- El §3 ("qué queda deliberadamente sin hacer") SIGUE VIGENTE: describe lo que
+-- esta migración no persiste, no un permiso pendiente.
 --
 -- ENCARGO: diseñar el eje nuevo que compara ENTRE NIVELES (workout_blocks.
 -- level_id) de una misma family_id — dominio donde measureHardness()

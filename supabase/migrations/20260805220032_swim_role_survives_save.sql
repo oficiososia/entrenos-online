@@ -1,10 +1,10 @@
 -- Que el ROL DE NATACIÓN sobreviva al guardado — y que una parte reutilizable
 -- sea un ENTRENO de pleno derecho.
 --
--- ⚠️ ESCRITA, NO APLICADA. Se deja aquí para que el orquestador la juzgue antes
--- de correrla. Ningún código de la fase 1 la necesita: `edit_swim_part` opera
--- sobre la propuesta VIVA del chat, no sobre lo guardado. Esta migración es la
--- que desbloquea la fase 2.
+-- APLICADA (versión 20260805220032 en supabase_migrations.schema_migrations).
+-- Comprobado 2026-08-29 contra la base: la columna `swim_role` existe en
+-- `session_segments` y en `workout_blocks`. La cabecera decía «ESCRITA, NO
+-- APLICADA» y era falso — la fase 2 lleva desbloqueada desde entonces.
 --
 -- EL PROBLEMA (hueco 3 del diseño, `docs/specs/autoria-directa-entrenador/swim-pro-por-partes.md`)
 -- ---------------------------------------------------------------------------

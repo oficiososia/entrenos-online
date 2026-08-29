@@ -1,5 +1,8 @@
 -- ============================================================================
--- PROPUESTA — NO APLICADA
+-- APLICADA 2026-08-24 (versión 20260824145441). Comprobado contra la base el
+-- 2026-08-29: la tabla `rejected_cell_shapes` existe. La cabecera decía
+-- «PROPUESTA — NO APLICADA» y era falso.
+--
 -- Rechazar una casilla: el veto es de esa FORMA en toda la celda, y sobrevive
 -- a cerrar la pantalla.
 --

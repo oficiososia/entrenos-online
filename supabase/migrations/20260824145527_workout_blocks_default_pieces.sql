@@ -1,4 +1,10 @@
--- PROPUESTA — NO APLICADA. La aplica él, no un agente.
+-- APLICADA 2026-08-24 (versión 20260824145527). Comprobado contra la base el
+-- 2026-08-29: `workout_blocks.default_warmup_session_id` y
+-- `default_cooldown_session_id` están las dos. Ojo con lo que eso NO prueba:
+-- la migración es `if not exists` y las columnas ya estaban antes (esa era su
+-- razón de ser), así que aquí la prueba de que se corrió es el registro de
+-- versiones, no la presencia de las columnas. La cabecera decía «PROPUESTA —
+-- NO APLICADA. La aplica él, no un agente» y era falso.
 --
 -- ============================================================================
 -- LA DERIVA: tres columnas que existen en producción y no las crea nadie

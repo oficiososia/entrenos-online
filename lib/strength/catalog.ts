@@ -34,10 +34,21 @@
  * Por eso llevan tildes, aunque el resto de comentarios de este fichero no las
  * lleve: los comentarios los lee un programador y esos dos campos los lee el
  * coach. Se corrigieron 11 nombres y 17 avisos, solo tildes y enes — ni una
- * palabra distinta. La BASE todavia los tiene sin tilde: la correccion esta
- * escrita en
- * `supabase/migrations/PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql`
- * y NO se ha aplicado. La pantalla lo dice, contado, mientras diverjan.
+ * palabra distinta.
+ *
+ * La BASE YA LOS TIENE CON TILDE. La correccion se aplico el 2026-08-27 como
+ * `supabase/migrations/20260827154224_gimnasio_ortografia.sql`; comprobado
+ * contra remoto el 2026-08-29 con las guardas de la propia migracion: 23 filas
+ * con el valor nuevo, 0 con el viejo. Aqui ponia que la base los tenia sin
+ * tilde y que la migracion «NO se ha aplicado» — las dos cosas eran falsas, y
+ * el nombre de fichero que se citaba ya no existe.
+ *
+ * El contador de divergencia de la pantalla (Biblioteca > Gimnasio) se calcula
+ * VIVO contra la base, asi que hoy sale a cero y el aviso no aparece. Lo que
+ * sigue mal esta en `components/library/gym-catalog-view.tsx`: el texto de
+ * «Ver cuales» lleva escrito a mano que la migracion no se ha aplicado, asi
+ * que en cuanto haya UNA divergencia cualquiera —basta con que el coach edite
+ * un texto desde la pantalla— vuelve a mandarle aplicar un fichero muerto.
  */
 
 /**

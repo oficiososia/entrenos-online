@@ -7,10 +7,18 @@
 -- ESTA MIGRACIÓN NO TOCA NI UNA FILA. Solo ENSANCHA el CHECK para que el
 -- vocabulario nuevo se pueda escribir. Es puramente permisiva: todo lo que
 -- valía antes sigue valiendo, ninguna fila existente cambia, y el rollback es
--- una línea. El reetiquetado de las 3.064 filas con `source` NULL vive aparte,
--- SIN APLICAR, en:
---   supabase/migrations/PROPUESTA_NO_APLICADA_workouts_source_backfill.sql
--- y lo decide el entrenador, no esta migración.
+-- una línea. El reetiquetado de las 3.064 filas con `source` NULL vive aparte, en
+--   supabase/migrations/20260827164425_workouts_source_backfill.sql
+-- y lo decidió el entrenador, no esta migración.
+--
+-- ACTUALIZADO 2026-08-29: aquí ponía «SIN APLICAR» y el fichero se citaba con su
+-- nombre viejo, `PROPUESTA_NO_APLICADA_workouts_source_backfill.sql`. Las dos
+-- cosas son falsas desde el 2026-08-27: el backfill se aplicó (versión
+-- 20260827164425) y hoy quedan **0 filas de `workouts` con `source IS NULL`**.
+-- OJO: el `comment on column` de más abajo —que YA ESTÁ ESCRITO EN LA BASE— sigue
+-- diciendo «pendiente del backfill». Se deja tal cual a propósito: este fichero
+-- documenta lo que se ejecutó, y cambiar el literal sin correr nada dejaría el
+-- repo afirmando algo que la base no dice.
 --
 -- ---------------------------------------------------------------------------
 -- EL PROBLEMA, medido

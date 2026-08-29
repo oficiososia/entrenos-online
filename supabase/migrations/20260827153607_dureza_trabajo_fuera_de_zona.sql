@@ -16,10 +16,14 @@
 -- RECÁLCULO de las columnas de dureza afectadas por el TERCER CUBO
 -- (`ZONA_AJENA_MINIMA_DE_TRABAJO`, lib/workouts/hardness.ts, 2026-08-22)
 --
--- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito.
+-- ESTADO: **APLICADA** — lo dice la cabecera de arriba y lo confirma la base el
+-- 2026-08-29: los ids 401, 484, 567 y 658 traen ya el `recovery_amount` y la
+-- `hardness` exactos que escriben los UPDATE de abajo (250/0,100 · 250/0,090909
+-- · 250/0,083333 · 960/0,217857). Aquí decía «NO APLICADA … a propósito», en
+-- contradicción con las primeras líneas de este mismo fichero.
 -- Toca 81 filas de `workouts` y 11 de `workout_blocks`, y una de ellas
--- (bloque 83) MUEVE LA ELECCIÓN DEL PLAN en una dirección que hay que decidir
--- antes de aplicar. Lee el §3 entero.
+-- (bloque 83) MOVIÓ LA ELECCIÓN DEL PLAN — esa decisión ya está tomada, no
+-- pendiente. Lee el §3 entero igualmente.
 -- ===========================================================================
 --
 -- ---------------------------------------------------------------------------

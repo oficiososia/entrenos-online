@@ -7,8 +7,13 @@
 --       si es null, HEREDA la de la sesión padre (bricks bici→carrera dejan de
 --       aplanarse a una sola disciplina).
 --
--- No aplicada desde el asistente — el coach la aplica con su propia auth cuando
--- decida. Idempotente/defensiva: `drop not null` es idempotente por naturaleza y
+-- APLICADA. No figura en `supabase_migrations.schema_migrations` —se corrió fuera
+-- de la herramienta de migraciones— pero el efecto ESTÁ: comprobado 2026-08-29,
+-- `workout_sessions.discipline_id` tiene is_nullable = YES y
+-- `session_segments.discipline_id` existe. La cabecera decía «No aplicada desde
+-- el asistente» y era falso.
+--
+-- Idempotente/defensiva: `drop not null` es idempotente por naturaleza y
 -- la columna nueva se añade con `if not exists`.
 -- ---------------------------------------------------------------------------
 

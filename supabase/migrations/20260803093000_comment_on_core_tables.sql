@@ -8,7 +8,14 @@
 -- mesociclo, umbrales propuestos, generated_status, etc.).
 --
 -- Idempotente por naturaleza: COMMENT ON sobreescribe. Fuente: docs/bd/*.md (misma autoría).
--- NO APLICADA desde el asistente — el coach la aplica con su propia auth cuando decida.
+--
+-- APLICADA. No figura en `supabase_migrations.schema_migrations` —se corrió fuera
+-- de la herramienta de migraciones, como otras de este repo— pero el efecto ESTÁ:
+-- comprobado 2026-08-29, `obj_description` devuelve estos comentarios palabra por
+-- palabra en `ai_conversations`, `workout_sessions`, `session_segments` y
+-- `workout_families`, y este fichero es el ÚNICO del repo que los escribe
+-- (`git grep "comment on table public.ai_conversations" supabase/migrations`).
+-- La cabecera decía «NO APLICADA desde el asistente» y era falso.
 
 -- ---------------------------------------------------------------------------
 -- 1) Tablas sin comentario en remoto (verificado 2026-08-02 vía list_tables)

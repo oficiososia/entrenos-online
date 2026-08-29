@@ -289,6 +289,7 @@ en `entrenos-atleta`; contrastar con la doc oficial de la API de Strava antes de
   `workout_id` XOR `custom_description` + `segment_kind` + duración/volumen.
 - `zone_definitions.thresholds` — NO existe; la tabla define `pct_low/pct_high` del umbral y
   el umbral del atleta vive en `athlete_thresholds` / `athlete_physiology`.
-- `ai_messages.agent_id/agent_name` y `workouts.execution_notes` — existen en migraciones del
-  repo pero NO en la BD remota (migraciones sin aplicar a 2026-08-02). El código que los
-  selecciona (`lib/ai/library-conversation.ts:67-68`) depende de que se apliquen.
+- ~~`ai_messages.agent_id/agent_name` y `workouts.execution_notes`~~ — **CADUCADO**: comprobado
+  2026-08-29 contra `information_schema.columns`, las tres columnas **SÍ existen en remoto** y sus
+  migraciones están aplicadas. No pertenecen a esta lista; el código que las selecciona
+  (`lib/ai/library-conversation.ts:67-68`) funciona.

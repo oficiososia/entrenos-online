@@ -1,13 +1,14 @@
 -- Backfill session_segments.discipline_id para los 7 bricks reales ya
 -- migrados en 20260617160000_remodel_bricks_to_sessions.sql.
 --
--- *** NO APLICADA A PROPÓSITO ***
--- Instrucción del encargo (docs/specs/biblioteca-transiciones/design.md):
--- un backfill toca FILAS EXISTENTES, así que se deja escrita sin ejecutar.
--- El coach decide cuándo correrla (ver decisión #2 del diseño). Este fichero
--- no se ha aplicado vía MCP ni CLI — vive aquí inerte hasta que se aplique
--- a propósito (`supabase db push` o el dashboard, como el resto de
--- migraciones de este repo con drift de historial).
+-- *** APLICADA ***
+-- No figura en `supabase_migrations.schema_migrations` —se corrió fuera de la
+-- herramienta de migraciones, el drift de historial de siempre— pero el efecto
+-- ESTÁ, y se comprobó el 2026-08-29 corriendo el WHERE de más abajo contra la
+-- base: 7 sesiones brick, 14 segmentos `main` con `discipline_id` ya puesto y
+-- **0 filas que esta migración cambiaría todavía**. La cabecera decía «NO
+-- APLICADA A PROPÓSITO» y era falso: la decisión #2 del diseño está tomada de
+-- hecho, no pendiente.
 --
 -- POR QUÉ (design.md §2, "gap real #1"):
 -- `session_segments.discipline_id` existe (columna nullable, NULL = hereda

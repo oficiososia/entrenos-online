@@ -15,9 +15,13 @@
 -- ============================================================================
 
 -- ============================================================================
--- ESTADO: **NO APLICADA**. El prefijo PROPUESTA_NO_APLICADA_ es a propósito
--- (misma convención que PROPUESTA_NO_APLICADA_level_volume_entre_niveles.sql):
--- lee el fichero entero antes de decidir aplicar nada. Toca filas del catálogo.
+-- ESTADO: **APLICADA** — lo dice la cabecera de arriba y lo confirma la base el
+-- 2026-08-29: las 7 filas con el separador `·` están las 7 en
+-- `structure_status = 'parsed'`. Aquí decía «NO APLICADA … a propósito», en
+-- contradicción con las primeras líneas de este mismo fichero, y remitía a
+-- `PROPUESTA_NO_APLICADA_level_volume_entre_niveles.sql`, que hoy es
+-- `20260827153137_level_volume_entre_niveles.sql` y también está aplicada.
+-- Lee el fichero entero igualmente antes de reusarlo en otro entorno.
 -- ============================================================================
 --
 -- Generada el 2026-08-13 por scripts/tmp-generar-migracion-separador-medio.ts
