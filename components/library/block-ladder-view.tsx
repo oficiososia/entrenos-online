@@ -155,6 +155,7 @@ import {
   type Step,
 } from "@/lib/workouts/structure";
 import type { StructureStatus } from "@/lib/workouts/structure";
+import { formatVolume } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -291,13 +292,19 @@ function fmtTotalDuration(totalS: number): string | null {
   return m > 0 ? `${h}h ${m}min` : `${h}h`;
 }
 
+/**
+ * En METROS CRUDOS, como el resto de la aplicación desde el 2026-08-29.
+ *
+ * Esto escribía `9 km` / `4.5 km` mientras la tarjeta del calendario y el mapa
+ * del catálogo, alimentados por `formatVolume`, decían del MISMO bloque
+ * `9000 m`. Dos convenciones para el mismo número, en el mismo trabajo.
+ *
+ * Sigue devolviendo `null` —y no `"—"`— por debajo de 1: la escalera usa ese
+ * `null` para OCULTAR la columna entera cuando ningún peldaño sabe la cifra.
+ */
 function fmtVolume(m: number): string | null {
   if (m <= 0) return null;
-  if (m >= 1000) {
-    const km = m / 1000;
-    return Number.isInteger(km) ? `${km} km` : `${km.toFixed(1)} km`;
-  }
-  return `${m} m`;
+  return formatVolume(m);
 }
 
 /* -------------------------------------------------------------------------- */

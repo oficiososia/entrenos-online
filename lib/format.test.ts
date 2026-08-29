@@ -4,9 +4,12 @@ import {
   formatPace,
   formatCyclingPower,
   formatVolume,
+  formatBlockTarget,
   formatDays,
   eventTypeLabel,
   disciplineLabel,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
   WEEKDAY_LABELS,
 } from "@/lib/format";
 
@@ -92,19 +95,86 @@ describe("formatVolume", () => {
     expect(formatVolume(-1)).toBe("—");
   });
 
-  it("formatea metros bajo 1000 como Nm", () => {
-    expect(formatVolume(100)).toBe("100m");
-    expect(formatVolume(800)).toBe("800m");
+  it("escribe metros crudos, con la unidad separada", () => {
+    expect(formatVolume(100)).toBe("100 m");
+    expect(formatVolume(800)).toBe("800 m");
+    expect(formatVolume(2350)).toBe("2350 m");
   });
 
-  it("formatea km enteros sin decimales", () => {
-    expect(formatVolume(1000)).toBe("1km");
-    expect(formatVolume(5000)).toBe("5km");
+  it("NUNCA pasa a kilómetros, ni siquiera en los redondos", () => {
+    // Su decisión del 2026-08-29: en dos años de notación no hay ni un decimal,
+    // y «km» aparece 3 veces y siempre entero. `1.5km` no es su idioma.
+    expect(formatVolume(1000)).toBe("1000 m");
+    expect(formatVolume(5000)).toBe("5000 m");
+    expect(formatVolume(1500)).toBe("1500 m");
+    expect(formatVolume(1250)).toBe("1250 m");
+    expect(formatVolume(19000)).toBe("19.000 m");
   });
 
-  it("formatea km no enteros con hasta 2 decimales (sin trailing zeros)", () => {
-    expect(formatVolume(1500)).toBe("1.5km");
-    expect(formatVolume(1250)).toBe("1.25km");
+  it("agrupa el millar como `es-ES`: a 4 cifras NO, a 5 sí (RAE, no es un bug)", () => {
+    // `minimumGroupingDigits = 2`. Ver la nota de `formatNumber`: forzar
+    // `useGrouping: "always"` deja dos convenciones conviviendo.
+    expect(formatVolume(1490)).toBe("1490 m");
+    expect(formatVolume(21556)).toBe("21.556 m");
+  });
+
+  it("redondea al metro en vez de arrastrar decimales de un escalado", () => {
+    expect(formatVolume(1233.4)).toBe("1233 m");
+  });
+});
+
+describe("formatBlockTarget", () => {
+  const bloque = (m: number | null, s: number | null) => ({
+    target_volume_meters: m,
+    target_duration_seconds: s,
+  });
+
+  it("prefiere la distancia cuando el bloque la fija", () => {
+    expect(formatBlockTarget(bloque(19000, 3600))).toBe("19.000 m");
+    expect(formatBlockTarget(bloque(800, null))).toBe("800 m");
+  });
+
+  it("se cae a la duración cuando no hay distancia", () => {
+    expect(formatBlockTarget(bloque(null, 5400))).toBe("1h 30'");
+  });
+
+  it("devuelve null sin bloque o sin ninguna de las dos", () => {
+    expect(formatBlockTarget(null)).toBeNull();
+    expect(formatBlockTarget(undefined)).toBeNull();
+    expect(formatBlockTarget(bloque(null, null))).toBeNull();
+  });
+
+  /* El bloque 154 es ciclismo·Z6·N10: guarda un `target_volume_meters` de 10
+     que NO son metros — es el `2x(5x(…))` de su peldaño base, un conteo de
+     repeticiones metido en una columna de metros. El calendario lo anunciaba
+     como «10m» encima de una salida de bici de 20' en Z6. Un hueco es mejor
+     que una cifra que no se sostiene. */
+  it("no pinta una medida que no se sostiene: el conteo de series de un bloque de bici", () => {
+    expect(formatBlockTarget(bloque(10, null))).toBeNull();
+    expect(formatBlockTarget(bloque(1, null))).toBeNull();
+    expect(formatBlockTarget(bloque(8, null))).toBeNull();
+  });
+
+  it("tampoco pinta el minuto suelto de los bloques de carrera Z8", () => {
+    expect(formatBlockTarget(bloque(null, 60))).toBeNull();
+  });
+
+  it("una distancia que no se sostiene NO tapa una duración que sí", () => {
+    expect(formatBlockTarget(bloque(10, 3600))).toBe("1h");
+  });
+
+  it("respeta los suelos exactos", () => {
+    expect(formatBlockTarget(bloque(MEDIDA_MINIMA_CREIBLE_M, null))).toBe("50 m");
+    expect(formatBlockTarget(bloque(MEDIDA_MINIMA_CREIBLE_M - 1, null))).toBeNull();
+    expect(formatBlockTarget(bloque(null, MEDIDA_MINIMA_CREIBLE_S))).toBe("2'");
+    expect(formatBlockTarget(bloque(null, MEDIDA_MINIMA_CREIBLE_S - 1))).toBeNull();
+  });
+
+  /* Los mínimos que SÍ se sostienen, medidos sobre los 502 bloques: 75 m en
+     natación y 600 m en carrera. Ninguno de los dos puede caerse. */
+  it("deja pasar los volúmenes legítimos más pequeños del catálogo", () => {
+    expect(formatBlockTarget(bloque(75, null))).toBe("75 m");
+    expect(formatBlockTarget(bloque(600, null))).toBe("600 m");
   });
 });
 

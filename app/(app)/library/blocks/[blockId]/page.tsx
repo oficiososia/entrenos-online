@@ -68,7 +68,12 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
-import { formatDuration, formatVolume } from "@/lib/format";
+import {
+  formatDuration,
+  formatVolume,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
+} from "@/lib/format";
 import {
   nombreParaMostrar,
   rasgoDeLaEscalera,
@@ -754,10 +759,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
 
      Ahora: solo la unidad de SU disciplina, solo si el número se sostiene, y
      diciendo de qué zona es. Un hueco es mejor que una cifra que no se sostiene
-     — el defecto que más caro ha salido en este repo. */
+     — el defecto que más caro ha salido en este repo.
+
+     ── Y SEGUÍA MINTIENDO EN LA OTRA PUERTA (2026-08-29) ──────────────────
+     Los dos suelos vivían aquí como literales sueltos y el CALENDARIO nunca
+     pasó por esta puerta: `formatBlockTarget` seguía pintando los mismos 28
+     bloques a pelo, y con ellos 269 asignaciones (medido el 2026-08-29). Ahora
+     los suelos son los de `lib/format.ts` y las dos superficies juzgan con la
+     misma vara. La regla de disciplina de ESTA ficha es más estricta a
+     propósito y se queda: aquí solo natación enseña metros. */
   const esNado = disc?.code === "natacion";
-  const MEDIDA_MINIMA_CREIBLE_M = 50;
-  const MEDIDA_MINIMA_CREIBLE_S = 120;
 
   const duration =
     !esNado &&

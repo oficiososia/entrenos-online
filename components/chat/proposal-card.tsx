@@ -19,7 +19,12 @@ import {
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import { formatDuration, formatVolume } from "@/lib/format";
+import {
+  formatDuration,
+  formatVolume,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   DisciplineBadge,
@@ -173,11 +178,19 @@ function disciplineAccentClass(code: string | null): string {
   }
 }
 
+/* Los dos suelos de credibilidad son los de `lib/format.ts`, los mismos que
+   usan la ficha del bloque y la tarjeta del calendario. Aquí hacen falta
+   sueltos —y no vía `formatBlockTarget`— porque esta tarjeta pinta las DOS
+   medidas a la vez, en dos chips, y no una o la otra. Sin ellos, una propuesta
+   sobre uno de los 23 bloques de ciclismo cuyo `target_volume_meters` es un
+   conteo de repeticiones anunciaba «1 m». */
 function getDurationSeconds(w: ProposalWorkoutSummary): number | null {
-  return w.target_duration_seconds ?? w.duration_seconds ?? null;
+  const s = w.target_duration_seconds ?? w.duration_seconds ?? null;
+  return s != null && s >= MEDIDA_MINIMA_CREIBLE_S ? s : null;
 }
 function getVolumeMeters(w: ProposalWorkoutSummary): number | null {
-  return w.target_volume_meters ?? w.volume_meters ?? null;
+  const m = w.target_volume_meters ?? w.volume_meters ?? null;
+  return m != null && m >= MEDIDA_MINIMA_CREIBLE_M ? m : null;
 }
 
 function segmentIcon(kind: ProposalSessionSegment["kind"]): React.ReactNode {

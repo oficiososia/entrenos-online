@@ -605,9 +605,11 @@ function FreeTextEditor({
 function formatStep(step: Step, key: string): React.ReactNode {
   const zone = step.target?.zone ?? step.ramp_from?.zone
 
+  // Por `formatVolume`, que este mismo fichero ya importaba y usaba unas
+  // líneas más arriba: convivían los dos criterios en el mismo componente.
   function fmtDist(m?: number) {
     if (!m) return ""
-    return m >= 1000 ? `${(m / 1000).toFixed(1).replace(".0", "")} km` : `${m} m`
+    return formatVolume(m)
   }
   function fmtTime(s?: number) {
     if (!s) return ""

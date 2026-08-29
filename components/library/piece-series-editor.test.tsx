@@ -160,12 +160,13 @@ describe("SE VE ENTERO — las 4 series de su calentamiento", () => {
   it("enseña el metraje de cada serie y el total (2.000 m), no solo el nombre", () => {
     renderEditor({ editable: false, canonical: true });
     const filas = serieRows();
-    expect(filas[0]!.textContent).toContain("1km");
-    expect(filas[1]!.textContent).toContain("300m");
-    expect(filas[2]!.textContent).toContain("300m");
-    expect(filas[3]!.textContent).toContain("400m");
-    // 1000+300+300+400 = 2000 m — el nombre de la pieza dice "2000 m".
-    expect(screen.getByText(/4 series · 2km/)).toBeDefined();
+    expect(filas[0]!.textContent).toContain("1000 m");
+    expect(filas[1]!.textContent).toContain("300 m");
+    expect(filas[2]!.textContent).toContain("300 m");
+    expect(filas[3]!.textContent).toContain("400 m");
+    // 1000+300+300+400 = 2000 m — y ahora la pantalla lo escribe igual que el
+    // nombre de la pieza, que ya decía "2000 m".
+    expect(screen.getByText(/4 series · 2000 m/)).toBeDefined();
   });
 
   it("enseña el ROL de cada serie: la cuarta es la ACTIVACIÓN", () => {

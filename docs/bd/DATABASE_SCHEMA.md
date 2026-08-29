@@ -165,7 +165,7 @@ materializa (RPCs atómicas).
 
 | Tabla | Propósito | Columnas clave | RLS |
 | --- | --- | --- | --- |
-| `knowledge_documents` | Documento fuente de doctrina. | `title`, `category`, `description`, `source`, `methodology_code` (NULL=transversal; si no, SOLO se recupera con esa metodología activa), `sport_code` (NULL=transversal; aísla doctrina por deporte) | lectura authenticated; escritura service_role + coach (migración 20260723120000) |
+| `knowledge_documents` | Documento fuente de doctrina. | `title`, `category`, `description`, `source`, `methodology_code` (NULL=transversal; si no, SOLO se recupera con esa metodología activa), `sport_code` (NULL=transversal; aísla doctrina por deporte), `edition` (etiqueta libre "Edición 2026", NULL=sin dato), `effective_on` (fecha desde la que el CONTENIDO rige — no la de impresión del PDF, NULL=sin dato; migración `20260829161404`) | lectura authenticated; escritura service_role + coach (migración 20260723120000) |
 | `knowledge_chunks` | Chunk embebido (pgvector 1536, índice HNSW coseno). | `document_id` FK, `chunk_index`, `content`, `heading` (ancla del deep-link de citas), `embedding` vector(1536) — modelo `text-embedding-3-small`, `metadata` JSONB (hoy siempre `{}`, reservado) | ídem |
 
 ## 9. Strava

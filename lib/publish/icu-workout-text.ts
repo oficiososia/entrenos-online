@@ -86,7 +86,7 @@ function targetSuffix(discipline: DisciplineKind): string {
  *
  * **Aquí `m` significa MINUTOS**, no metros: por eso los metros se escriben
  * `mtr` en `formatDistance`. Es la razón por la que estos formateadores NO se
- * pueden fusionar con los de pantalla — el `"800m"` de `formatVolume` querría
+ * pueden fusionar con los de pantalla — el `"800 m"` de `formatVolume` querría
  * decir aquí 800 minutos.
  *
  * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y

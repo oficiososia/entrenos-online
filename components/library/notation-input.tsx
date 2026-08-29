@@ -24,6 +24,7 @@ import {
   type ParseResult,
 } from "@/lib/workouts/parser";
 import type { Step } from "@/lib/workouts/structure";
+import { formatVolume } from "@/lib/format";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -105,11 +106,11 @@ export function NotationInput({
 function formatStep(step: Step, key: string): React.ReactNode {
   const zone = step.target?.zone ?? step.ramp_from?.zone;
 
+  // Metros crudos: esto le devuelve lo que ACABA de teclear. Escribía `1800` y
+  // el preview le contestaba `1.8 km`.
   function fmtDist(m?: number) {
     if (!m) return "";
-    return m >= 1000
-      ? `${(m / 1000).toFixed(1).replace(".0", "")} km`
-      : `${m} m`;
+    return formatVolume(m);
   }
   function fmtTime(s?: number) {
     if (!s) return "";

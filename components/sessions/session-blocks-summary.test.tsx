@@ -157,7 +157,7 @@ describe("A/B/C. SessionBlocksSummary — secuencia completa y destacado del mai
 
     render(<SessionBlocksSummary segments={segments} />)
     expect(screen.queryByLabelText(/^Zona /)).toBeNull()
-    expect(screen.getByText("200m")).toBeTruthy()
+    expect(screen.getByText("200 m")).toBeTruthy()
   })
 })
 

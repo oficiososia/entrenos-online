@@ -171,7 +171,7 @@ function renderWith(assignments: AssignmentRow[]) {
 /* -------------------------------------------------------------------------- */
 
 describe("PlanDayCalendar — cuerpo de la celda del día", () => {
-  it("carrera de 19 km: muestra '19km', no el crudo '19000Z3' del catálogo", () => {
+  it("carrera de 19 km: muestra '19.000 m', no el crudo '19000Z3' del catálogo", () => {
     renderWith([
       makeAssignment({
         id: "a-run",
@@ -185,10 +185,13 @@ describe("PlanDayCalendar — cuerpo de la celda del día", () => {
 
     // El regresor exacto: la notación de piscina aplicada a carrera.
     expect(screen.queryByText("19000Z3")).toBeNull();
-    // Y ningún resto de los metros crudos por ninguna parte de la celda.
-    expect(document.body.textContent).not.toContain("19000");
+    // Lo que sobraba de «19000Z3» NO eran los metros: era la ZONA pegada al
+    // número y sin unidad. Desde que `formatVolume` escribe metros crudos
+    // (2026-08-29) el número vuelve a ser 19.000 — con unidad, agrupado a la
+    // española y sin la zona, que la cabecera ya dice.
+    expect(document.body.textContent).not.toContain("19000Z3");
 
-    expect(screen.getByText("19km")).toBeTruthy();
+    expect(screen.getByText("19.000 m")).toBeTruthy();
     // La cabecera sigue diciendo disciplina + zona una sola vez.
     expect(screen.getByText("C Z3")).toBeTruthy();
   });
@@ -221,7 +224,7 @@ describe("PlanDayCalendar — cuerpo de la celda del día", () => {
       }),
     ]);
 
-    expect(screen.getByText("800m")).toBeTruthy();
+    expect(screen.getByText("800 m")).toBeTruthy();
     expect(screen.getByText("1h 30'")).toBeTruthy();
     expect(screen.queryByText("800Z1")).toBeNull();
     expect(screen.queryByText("5400Z1")).toBeNull();

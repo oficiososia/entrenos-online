@@ -1233,6 +1233,8 @@ function ragChunk(overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk {
     methodologyCode: null,
     sportCode: "swimming",
     similarity: 0.61,
+    documentEdition: null,
+    documentEffectiveOn: null,
     ...overrides,
   }
 }

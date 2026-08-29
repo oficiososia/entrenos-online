@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
 
-import { assignmentLoad, computePlanTotals } from "./weekly-totals";
+import {
+  assignmentLoad,
+  computePlanTotals,
+  lineaDeSesiones,
+  PlanTotals,
+} from "./plan-totals";
 import type {
   AssignmentRow,
   MesocycleRow,
@@ -21,6 +27,11 @@ import type {
  * Los totales tienen que leer los segmentos EFECTIVOS
  * (`lib/workouts/assignment-segments.ts`), es decir con el calentamiento / la
  * vuelta a la calma del coach ya sustituidos.
+ *
+ * Y desde el 2026-08-29, la segunda mitad: el plan se juzga en HORAS (decisión
+ * del entrenador), y las horas del catálogo están incompletas —la natación no
+ * guarda duración en ningún bloque— así que lo que no se puede contar tiene que
+ * DECIRSE, no sumarse como cero.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -272,19 +283,20 @@ describe("computePlanTotals", () => {
     expect(totals.totalSessions).toBe(2);
     expect(totals.totals.natacion).toEqual({
       duration: 2400,
-      volume: 2400,
       sessions: 1,
+      sinDuracion: 0,
     });
     expect(totals.totals.ciclismo).toEqual({
       duration: 5400,
-      volume: 0,
       sessions: 1,
+      sinDuracion: 0,
     });
     expect(totals.totals.carrera).toEqual({
       duration: 0,
-      volume: 0,
       sessions: 0,
+      sinDuracion: 0,
     });
+    expect(totals.totalSinDuracion).toBe(0);
   });
 
   it("ignora disciplinas fuera de las tres del triatlón (p.ej. gimnasio)", () => {
@@ -298,5 +310,147 @@ describe("computePlanTotals", () => {
 
     expect(totals.totalSessions).toBe(0);
     expect(totals.totals.natacion.duration).toBe(0);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Lo que NO tiene duración se dice, no se suma como cero                       */
+/* -------------------------------------------------------------------------- */
+
+describe("las horas que faltan se declaran", () => {
+  it("una asignación sin duración cuenta como sesión pero no como horas", () => {
+    // El caso real: los 725 bloques de natación asignados tienen
+    // `target_duration_seconds` NULL — el nado se mide en metros.
+    const totals = computePlanTotals(
+      plan([
+        assignment({
+          workout: workout({ discCode: "natacion", volumeMeters: 3000 }),
+        }),
+        assignment({
+          workout: workout({ discCode: "natacion", volumeMeters: 2500 }),
+        }),
+      ]),
+    );
+
+    expect(totals.totals.natacion).toEqual({
+      duration: 0,
+      sessions: 2,
+      sinDuracion: 2,
+    });
+    expect(totals.totalSessions).toBe(2);
+    expect(totals.totalSinDuracion).toBe(2);
+  });
+
+  it("con mezcla, la suma de horas es de las que SÍ la traen", () => {
+    const totals = computePlanTotals(
+      plan([
+        assignment({
+          workout: workout({ discCode: "ciclismo", durationSeconds: 3600 }),
+        }),
+        assignment({
+          workout: workout({ discCode: "ciclismo", durationSeconds: 1800 }),
+        }),
+        // Bici por «volumen»: sin duración, no aporta horas.
+        assignment({
+          workout: workout({ discCode: "ciclismo", volumeMeters: 10 }),
+        }),
+      ]),
+    );
+
+    expect(totals.totals.ciclismo).toEqual({
+      duration: 5400,
+      sessions: 3,
+      sinDuracion: 1,
+    });
+  });
+
+  it("el plan cuenta los huecos de las tres disciplinas juntas", () => {
+    const totals = computePlanTotals(
+      plan([
+        assignment({ workout: workout({ discCode: "natacion", volumeMeters: 3000 }) }),
+        assignment({ workout: workout({ discCode: "ciclismo", volumeMeters: 10 }) }),
+        assignment({ workout: workout({ discCode: "carrera", durationSeconds: 2700 }) }),
+      ]),
+    );
+
+    expect(totals.totalSessions).toBe(3);
+    expect(totals.totalSinDuracion).toBe(2);
+  });
+});
+
+describe("lineaDeSesiones", () => {
+  it("sin huecos dice solo cuántas son", () => {
+    expect(lineaDeSesiones({ duration: 3600, sessions: 78, sinDuracion: 0 })).toBe(
+      "78 ses",
+    );
+  });
+
+  it("con TODAS sin duración lo dice con esas palabras, no con un cero", () => {
+    // Ésta es la casilla de natación de un plan real: 74 sesiones, 141 km, y
+    // ni un segundo guardado. Antes ponía «—» encima de «141km» y nadie sabía
+    // si el plan tenía nado o no.
+    expect(lineaDeSesiones({ duration: 0, sessions: 74, sinDuracion: 74 })).toBe(
+      "74 ses · sin duración",
+    );
+  });
+
+  it("con algunas sin duración dice cuántas", () => {
+    expect(lineaDeSesiones({ duration: 368220, sessions: 84, sinDuracion: 20 })).toBe(
+      "84 ses · 20 sin duración",
+    );
+  });
+
+  it("una disciplina que el plan no toca no inventa un aviso", () => {
+    expect(lineaDeSesiones({ duration: 0, sessions: 0, sinDuracion: 0 })).toBe(
+      "0 ses",
+    );
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La pantalla                                                                 */
+/* -------------------------------------------------------------------------- */
+
+describe("PlanTotals — lo que ve el entrenador", () => {
+  /** El plan «IM ancla», en pequeño: nado sin duración, bici y carrera con ella. */
+  function planReal() {
+    return plan([
+      assignment({ workout: workout({ discCode: "natacion", volumeMeters: 141000 }) }),
+      assignment({ workout: workout({ discCode: "ciclismo", durationSeconds: 7200 }) }),
+      assignment({ workout: workout({ discCode: "carrera", durationSeconds: 3600 }) }),
+    ]);
+  }
+
+  it("NO pinta distancia en ningún sitio", () => {
+    render(<PlanTotals mesocycles={planReal()} />);
+    const texto = document.body.textContent ?? "";
+    // Ni «141km» (lo de antes) ni «141.000 m» (lo que habría salido con
+    // `formatVolume` en metros crudos). El plan se juzga en horas.
+    expect(texto).not.toContain("km");
+    expect(texto).not.toContain("141");
+  });
+
+  it("pinta las horas de lo que sí está medido", () => {
+    render(<PlanTotals mesocycles={planReal()} />);
+    expect(screen.getByText("2h")).toBeTruthy();
+    expect(screen.getByText("1h")).toBeTruthy();
+  });
+
+  it("dice qué no cuenta horas, en vez de dejar un cero mudo", () => {
+    render(<PlanTotals mesocycles={planReal()} />);
+    expect(screen.getByText("1 ses · sin duración")).toBeTruthy();
+    expect(screen.getByText(/sin duración, que no suman horas/)).toBeTruthy();
+  });
+
+  it("con el plan entero medido no se pinta ningún aviso", () => {
+    render(
+      <PlanTotals
+        mesocycles={plan([
+          assignment({ workout: workout({ discCode: "carrera", durationSeconds: 3600 }) }),
+        ])}
+      />,
+    );
+    expect(screen.queryByText(/sin duración/)).toBeNull();
+    expect(screen.getByText("1 ses")).toBeTruthy();
   });
 });

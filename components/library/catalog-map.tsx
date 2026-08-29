@@ -30,21 +30,45 @@ import {
 } from "@/lib/library/catalog-map";
 import { nombreParaMostrar } from "@/lib/library/nombre-de-celda";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib/library/catalog-scaffold";
+import {
+  ORIGENES,
+  ORIGEN_DESCRIPCIONES,
+  ORIGEN_ETIQUETAS,
+  celdaPasaElFiltro,
+  propuestosDe,
+  recuentoDeOrigen,
+  type FiltroDeOrigen,
+} from "@/lib/library/filtro-de-origen";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import type { LadderDisc } from "@/lib/library/types";
 
 interface CatalogMapProps {
   rows: CatalogSheetRow[];
   activeDisc: LadderDisc;
+  /**
+   * Qué material se mira: todo, solo lo suyo, o solo lo propuesto por la IA.
+   * Vive en la URL (`?origen=`) igual que `vista`, así que es enlazable y
+   * sobrevive al refresco — y por eso el mapa puede seguir siendo un Server
+   * Component sin estado.
+   */
+  origen?: FiltroDeOrigen;
 }
 
 export function cellHref(disc: LadderDisc, zone: string, objCode: string): string {
   return `/library/celda/${disc}/${zone}/${objCode}`;
 }
 
-export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
+export function CatalogMap({
+  rows,
+  activeDisc,
+  origen = "todo",
+}: CatalogMapProps) {
   const cells = buildCatalogMap(rows);
   const coverage = catalogMapCoverage(cells);
+  const recuento = recuentoDeOrigen(
+    cells.map((c) => c.provenance),
+    origen,
+  );
 
   // 8 zonas × 5 objetivos, en el orden del scaffold.
   const byZone = new Map<string, CatalogMapCell[]>();
@@ -59,9 +83,10 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
       {/* La explicación de "qué es esta pantalla" vive UNA sola vez, en el
           subtítulo de la página (app/(app)/library/page.tsx). Antes se decía
           tres veces: aquí, otra vez en un <caption> sr-only, y otra vez en el
-          <h1>. Lo único que sobrevive en esta fila es el contador — es dato
-          en vivo, no prosa, así que no es redundante con el subtítulo. */}
-      <div className="flex items-baseline justify-end">
+          <h1>. En esta fila NO hay prosa: a la izquierda un control y a la
+          derecha datos en vivo, así que nada repite el subtítulo. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <FiltroDeOrigenControl disc={activeDisc} activo={origen} />
         <p className="text-sm tabular-nums text-muted-foreground">
           <span className="font-medium text-foreground">
             {coverage.coordsFilled}/{coverage.coordsTotal}
@@ -72,6 +97,15 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
             {coverage.levelsFilled}/{coverage.levelsTotal}
           </span>{" "}
           niveles
+          {origen === "todo" ? null : (
+            <>
+              <span className="mx-2 text-muted-foreground">·</span>
+              <span className="font-medium text-foreground">
+                {recuento.peldanos}/{recuento.peldanosTotales}
+              </span>{" "}
+              peldaños en {recuento.coordenadas} coordenadas
+            </>
+          )}
         </p>
       </div>
 
@@ -114,7 +148,7 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
                     key={cell.key}
                     className="border-b border-r p-0 align-top last:border-r-0"
                   >
-                    <MapCell cell={cell} disc={activeDisc} />
+                    <MapCell cell={cell} disc={activeDisc} origen={origen} />
                   </td>
                 ))}
               </tr>
@@ -122,6 +156,67 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* El filtro de origen — enlaces, no estado                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * «Todo · Tuyo · Propuesto por la IA», con la MISMA forma que el control de
+ * modo que ya vive en esta pantalla (`LADDER_MODES` en `catalog-sheet.tsx`):
+ * grupo con borde, botones de 12px, el activo en `bg-primary`. Es el único
+ * control segmentado del catálogo, así que copiarlo evita inventar un segundo
+ * lenguaje para lo mismo.
+ *
+ * Son ENLACES y no botones porque el mapa es un Server Component: el estado
+ * vive en `?origen=` y así el filtro puesto se puede compartir, se recuerda al
+ * refrescar y no obliga a convertir la rejilla entera en cliente. Por eso
+ * también `aria-current` en vez de `aria-pressed` — un enlace no se pulsa.
+ *
+ * El `href` reconstruye la URL del catálogo entero (`type=block` + disciplina)
+ * en vez de mutar la actual: el mapa solo se pinta con `vista=mapa`, que es el
+ * defecto y no lleva parámetro, así que no hay nada más que conservar.
+ */
+function FiltroDeOrigenControl({
+  disc,
+  activo,
+}: {
+  disc: LadderDisc;
+  activo: FiltroDeOrigen;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Origen del material"
+      className="flex flex-wrap items-center gap-1 rounded-md border bg-background p-0.5"
+    >
+      {ORIGENES.map((o) => {
+        const href =
+          o === "todo"
+            ? `/library?type=block&disc=${disc}`
+            : `/library?type=block&disc=${disc}&origen=${o}`;
+        const esActivo = o === activo;
+        return (
+          <Link
+            key={o}
+            href={href}
+            title={ORIGEN_DESCRIPCIONES[o]}
+            aria-current={esActivo ? "page" : undefined}
+            className={cn(
+              "rounded px-2 py-0.5 text-xs font-medium transition-colors",
+              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+              esActivo
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-accent",
+            )}
+          >
+            {ORIGEN_ETIQUETAS[o]}
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -147,9 +242,48 @@ function displayName(cell: CatalogMapCell): { text: string; isReal: boolean } {
   return { text: `${cell.zone} · ${cell.objective.name}`, isReal: false };
 }
 
-function MapCell({ cell, disc }: { cell: CatalogMapCell; disc: LadderDisc }) {
+function MapCell({
+  cell,
+  disc,
+  origen,
+}: {
+  cell: CatalogMapCell;
+  disc: LadderDisc;
+  origen: FiltroDeOrigen;
+}) {
   const href = cellHref(disc, cell.zone, cell.objective.code);
   const isEmpty = cell.filledCount === 0;
+
+  // NO COINCIDE CON EL FILTRO: se apaga, no se borra.
+  //
+  // Quitar la celda de la tabla sería mentir dos veces: el hueco se leería
+  // como «aquí no hay nada» —que es justo lo que dice una celda Vacía— y la
+  // rejilla dejaría de ser el scaffold fijo de 8×5 que hace visibles los
+  // huecos reales del catálogo (el motivo por el que existe esta pantalla).
+  // Apagada sigue diciendo su coordenada, sigue abriéndose, y el `title`
+  // explica por qué está así.
+  //
+  // Las VACÍAS también se apagan con el filtro puesto: no tienen material del
+  // que decir de quién es, así que no son ni «tuyo» ni «propuesto» — dejarlas
+  // a plena intensidad las convertiría en lo más llamativo de la pantalla.
+  if (!celdaPasaElFiltro(cell.provenance, origen)) {
+    return (
+      <Link
+        href={href}
+        title={`${cell.zone} ${cell.objective.name} — no entra en «${ORIGEN_ETIQUETAS[origen]}». Sigue abriéndose.`}
+        className={cn(
+          "flex h-full min-h-[3.5rem] items-center px-3 py-2",
+          "text-xs text-muted-foreground opacity-30 transition-opacity",
+          "hover:opacity-100 focus-visible:opacity-100",
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        )}
+      >
+        <span className="line-clamp-2 leading-snug">
+          {displayName(cell).text}
+        </span>
+      </Link>
+    );
+  }
 
   if (isEmpty) {
     // De-enfatizada a propósito (P3 del encargo): con 23/40 coordenadas vacías,
@@ -337,8 +471,16 @@ function CellFlags({ cell }: { cell: CatalogMapCell }) {
   // propuso la IA, se dice —para que sepa qué le queda por revisar— y ya. Lo
   // que no se sabe quién lo escribió se cuenta con los propuestos: para el
   // trabajo del entrenador, «no lo escribí yo» y «no consta» son lo mismo.
-  const { total, notCoach, unknown } = cell.provenance;
-  const propuestos = notCoach + unknown;
+  //
+  // ARREGLADO 2026-08-29: aquí ponía `notCoach + unknown`, y `unknown` YA está
+  // dentro de `notCoach` (`buildCatalogMap` lo incrementa para todo lo que
+  // `isCoachOwn` niega). Las dos celdas de natación·Z4 con los 22 peldaños «sin
+  // determinar» se pintaban como «22 propuestos por la IA» sobre 11 peldaños, y
+  // el `title` decía literalmente «22 de 11». La suma vive ahora en
+  // `propuestosDe` (lib/library/filtro-de-origen.ts), que es de donde la lee
+  // también el filtro — una sola cuenta, no dos.
+  const { total } = cell.provenance;
+  const propuestos = propuestosDe(cell.provenance);
   if (propuestos > 0) {
     flags.push({
       key: "procedencia",

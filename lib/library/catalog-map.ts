@@ -88,9 +88,22 @@ export interface CatalogMapCell {
 export interface CellProvenance {
   /** Peldaños con texto de la celda (denominador de los dos siguientes). */
   total: number;
-  /** Peldaños que el entrenador NO escribió: máquina, o aprobados por él. */
+  /**
+   * Peldaños que el entrenador NO escribió: máquina, aprobados por él, **y los
+   * de procedencia desconocida** — todo lo que `isCoachOwn` niega. Es decir,
+   * los «propuestos» del vocabulario que él aprobó, ya sumados.
+   */
   notCoach: number;
-  /** Peldaños cuya procedencia no se pudo determinar (`unknown`/NULL). */
+  /**
+   * Peldaños cuya procedencia no se pudo determinar (`unknown`/NULL).
+   *
+   * **ES UN SUBCONJUNTO de `notCoach`, no un sumando.** Se guarda aparte porque
+   * no es lo mismo saber que lo hizo la máquina que no saberlo, pero
+   * `notCoach + unknown` cuenta dos veces lo que no consta: `catalog-map.tsx`
+   * lo sumaba así y pintaba «22 propuestos por la IA» sobre 11 peldaños en
+   * natación·Z4. Para «cuántos son propuestos» usa `propuestosDe`
+   * (lib/library/filtro-de-origen.ts), que es la lectura única.
+   */
   unknown: number;
 }
 

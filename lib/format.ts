@@ -10,7 +10,7 @@
  * otras. **NO se fusionan**: cada una escribe en un idioma distinto y con un
  * consumidor distinto, y unificarlas rompe cosas en silencio. El ejemplo que
  * lo cierra: en la sintaxis de intervals.icu **`m` significa MINUTOS**, así que
- * pasarle por ahí el `"800m"` de `formatVolume` querría decir *800 minutos*.
+ * pasarle por ahí el `"800 m"` de `formatVolume` querría decir *800 minutos*.
  * Por eso `icu-workout-text.ts` escribe `mtr` para los metros.
  *
  * Lo que sí hacía falta —y es lo único que se ha hecho— es que se APUNTEN entre
@@ -156,14 +156,36 @@ export function formatCyclingPower(v: number | null | undefined): string {
   return v == null || !Number.isFinite(v) ? "—" : `${formatNumber(v, 2)} W/kg`;
 }
 
+/**
+ * EL VOLUMEN, EN METROS CRUDOS: `2350` → `"2350 m"`. Nunca en kilómetros.
+ *
+ * Antes esto pasaba a km por encima de 1.000 y escribía `"2.35km"`. Decisión
+ * del entrenador (2026-08-29): **metros crudos**. No es una preferencia
+ * estética, es que **en sus dos años de notación no hay ni un solo decimal**,
+ * ni con coma ni con punto: escribe `2350`, `400Z3`, `1500`. La palabra «km»
+ * aparece 3 veces en todo el corpus y siempre entera (`4km`). Un `2.35km`
+ * generado por la app no es su idioma — y encima el punto es el separador
+ * inglés, justo lo que `formatNumber` existe para no volver a mezclar.
+ *
+ * **El agrupamiento es el de `formatNumber`, y que los cuatro dígitos no lo
+ * lleven es CORRECTO** (`es-ES`, `minimumGroupingDigits = 2`): `1490` se
+ * escribe `"1490 m"` y `21556` se escribe `"21.556 m"`. Está explicado entero
+ * en `formatNumber`; no lo "arregles" forzando `useGrouping: "always"`.
+ *
+ * Con el ESPACIO delante de la unidad, que es lo que ya escribían los tres
+ * formateadores manuales del repo por debajo de 1.000 (`${m} m`) y lo que usa
+ * la propia nota de `formatNumber` («1490 m», «21.556 m»). Sin él, `21.556m`
+ * pega el punto de millar a la unidad y se lee fatal.
+ *
+ * **Esto NO vale para una distancia real recorrida.** Una salida de bici de
+ * Strava son 60 km, no 60.000 m: eso lo escribe `formatKm` en
+ * `components/strava/*`, y sigue en kilómetros a propósito. Aquí se formatea el
+ * volumen PRESCRITO de un bloque o de una serie, que es lo que él escribe en
+ * metros.
+ */
 export function formatVolume(meters: number | null | undefined): string {
   if (meters == null || Number.isNaN(meters) || meters <= 0) return "—";
-  if (meters >= 1000) {
-    const km = meters / 1000;
-    // Si es entero, sin decimales; si no, máx 2.
-    return Number.isInteger(km) ? `${km}km` : `${km.toFixed(2).replace(/\.?0+$/, "")}km`;
-  }
-  return `${meters}m`;
+  return `${formatNumber(meters)} m`;
 }
 
 /** Campos de objetivo de un `workout_blocks` — forma estructural mínima. */
@@ -172,11 +194,28 @@ export interface BlockTarget {
   target_duration_seconds: number | null;
 }
 
+/* ── SUELOS DE CREDIBILIDAD DE UNA MEDIDA DE BLOQUE ──────────────────────────
+   Por debajo de esto, el número guardado no es un volumen de entrenamiento: es
+   basura de importación. Salieron del arreglo de la ficha del bloque del
+   2026-08-19 (`app/(app)/library/blocks/[blockId]/page.tsx`), donde vivían como
+   dos literales sueltos; viven aquí para que la ficha y el calendario juzguen
+   con la MISMA vara.
+
+   Los suelos no se eligieron a ojo. Medido sobre los 502 bloques (service role,
+   paginado, contrastado con `count: exact`): el volumen en metros más pequeño
+   que se sostiene es de 75 m en natación y de 600 m en carrera, y la duración
+   más pequeña que se sostiene está muy por encima del minuto. Lo que cae por
+   debajo son las 28 medidas imposibles de siempre — 23 bloques de ciclismo con
+   un `target_volume_meters` de 1 a 10 y 5 de carrera. */
+export const MEDIDA_MINIMA_CREIBLE_M = 50;
+export const MEDIDA_MINIMA_CREIBLE_S = 120;
+
 /**
  * Objetivo LEGIBLE de un bloque: la DISTANCIA cuando el bloque la fija
- * (`target_volume_meters` → "19km" / "800m"), si no la DURACIÓN
- * (`target_duration_seconds` → "1h 30'"). `null` cuando no hay bloque o el
- * bloque no fija ninguna de las dos — ahí quien llama decide su fallback.
+ * (`target_volume_meters` → "19.000 m" / "800 m"), si no la DURACIÓN
+ * (`target_duration_seconds` → "1h 30'"). `null` cuando no hay bloque, cuando
+ * el bloque no fija ninguna de las dos, o cuando lo que fija no se sostiene
+ * — ahí quien llama decide su fallback.
  *
  * Fuente ÚNICA del criterio distancia-antes-que-duración: lo usan la tarjeta
  * del calendario (`assignment-card.tsx`, y su fantasma de drag) y la celda del
@@ -184,16 +223,39 @@ export interface BlockTarget {
  * el `description` CRUDO del catálogo, cuya notación pega medida y zona sin
  * espacio en metros crudos ("400Z3", legible en piscina) — en carrera/ciclismo
  * eso degeneraba en "19000Z3": sin unidad y repitiendo la zona que la cabecera
- * de la celda ya anuncia.
+ * de la celda ya anuncia. (Con el volumen en metros crudos el número vuelve a
+ * ser el mismo, pero con unidad y sin la zona pegada: "19.000 m".)
+ *
+ * ── POR QUÉ HAY UN SUELO (2026-08-29) ────────────────────────────────────────
+ * Porque sin él esta función mentía. `workout_blocks.target_volume_meters`
+ * trae, en 23 bloques de ciclismo, un CONTEO DE REPETICIONES en vez de metros:
+ * el bloque 154 (ciclismo·Z6·desarrollo_activar·N10) guarda un 10 que es el
+ * `2x(5x(…))` de su peldaño base, y el calendario lo pintaba como **«10m»**
+ * encima de una salida de bici de 20 minutos en Z6. Ciclismo se mide en tiempo
+ * en esta app (747 de sus 750 peldaños van en segundos), así que ninguno de
+ * esos 23 bloques debería llevar metros siquiera.
+ *
+ * Medido antes y después sobre los 502 bloques y las 2.716 asignaciones reales:
+ * **28 bloques** cambian de etiqueta (23 de ciclismo con «1m»…«10m», 4 de
+ * carrera Z8 con «1'» y el bloque 40 con «8m» sobre peldaños de 13 km) y con
+ * ellos **269 asignaciones** del calendario dejan de anunciar una medida falsa.
+ * Los legítimos no se tocan: siguen pintando metros 136 bloques de natación
+ * (mínimo 75 m) y 63 de carrera (mínimo 600 m).
+ *
+ * Esto tapa la mentira EN PANTALLA, no la arregla en la base: el dato guardado
+ * sigue siendo un conteo de repeticiones en una columna de metros. Como el
+ * número correcto para esos 23 no es reconstruible en metros —su volumen es
+ * tiempo, y ya vive en `zone_volume_seconds`— lo que toca ahí es dejarlo sin
+ * medir (`target_volume_meters = null`), y eso se escribe en `workout_blocks`.
  */
 export function formatBlockTarget(
   block: BlockTarget | null | undefined,
 ): string | null {
   if (!block) return null;
   const meters = block.target_volume_meters;
-  if (meters != null && meters > 0) return formatVolume(meters);
+  if (meters != null && meters >= MEDIDA_MINIMA_CREIBLE_M) return formatVolume(meters);
   const seconds = block.target_duration_seconds;
-  if (seconds != null && seconds > 0) return formatDuration(seconds);
+  if (seconds != null && seconds >= MEDIDA_MINIMA_CREIBLE_S) return formatDuration(seconds);
   return null;
 }
 

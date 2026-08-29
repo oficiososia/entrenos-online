@@ -39,7 +39,7 @@ import { MicrocycleGrid } from "./microcycle-grid";
 import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { AssignmentCardGhost } from "./assignment-card";
-import { WeeklyTotals } from "./weekly-totals";
+import { PlanTotals } from "./plan-totals";
 import { assignWorkout, moveAssignment } from "@/app/(app)/periodization/actions";
 import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
@@ -541,7 +541,7 @@ export function PeriodizationTimeline({
             ))}
           </div>
 
-          <WeeklyTotals mesocycles={mesocycles} />
+          <PlanTotals mesocycles={mesocycles} />
         </div>
 
         {/* Side panel — lazy-loads workouts after the page renders */}

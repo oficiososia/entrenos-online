@@ -1356,6 +1356,121 @@ export type Database = {
         }
         Relationships: []
       }
+      intervals_activities: {
+        Row: {
+          athlete_id: string
+          average_cadence: number | null
+          average_heartrate: number | null
+          average_speed: number | null
+          average_watts: number | null
+          calories: number | null
+          description: string | null
+          device_name: string | null
+          distance_m: number | null
+          elapsed_time_s: number | null
+          external_id: string | null
+          fetched_at: string
+          id: string
+          intensity: number | null
+          matched_assignment_id: string | null
+          matched_strava_id: number | null
+          max_heartrate: number | null
+          moving_time_s: number | null
+          name: string | null
+          pool_length: number | null
+          source: string | null
+          start_date: string | null
+          start_date_local: string
+          total_elevation_gain: number | null
+          trainer: boolean | null
+          training_load: number | null
+          type: string | null
+          weighted_average_watts: number | null
+        }
+        Insert: {
+          athlete_id: string
+          average_cadence?: number | null
+          average_heartrate?: number | null
+          average_speed?: number | null
+          average_watts?: number | null
+          calories?: number | null
+          description?: string | null
+          device_name?: string | null
+          distance_m?: number | null
+          elapsed_time_s?: number | null
+          external_id?: string | null
+          fetched_at?: string
+          id: string
+          intensity?: number | null
+          matched_assignment_id?: string | null
+          matched_strava_id?: number | null
+          max_heartrate?: number | null
+          moving_time_s?: number | null
+          name?: string | null
+          pool_length?: number | null
+          source?: string | null
+          start_date?: string | null
+          start_date_local: string
+          total_elevation_gain?: number | null
+          trainer?: boolean | null
+          training_load?: number | null
+          type?: string | null
+          weighted_average_watts?: number | null
+        }
+        Update: {
+          athlete_id?: string
+          average_cadence?: number | null
+          average_heartrate?: number | null
+          average_speed?: number | null
+          average_watts?: number | null
+          calories?: number | null
+          description?: string | null
+          device_name?: string | null
+          distance_m?: number | null
+          elapsed_time_s?: number | null
+          external_id?: string | null
+          fetched_at?: string
+          id?: string
+          intensity?: number | null
+          matched_assignment_id?: string | null
+          matched_strava_id?: number | null
+          max_heartrate?: number | null
+          moving_time_s?: number | null
+          name?: string | null
+          pool_length?: number | null
+          source?: string | null
+          start_date?: string | null
+          start_date_local?: string
+          total_elevation_gain?: number | null
+          trainer?: boolean | null
+          training_load?: number | null
+          type?: string | null
+          weighted_average_watts?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intervals_activities_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "intervals_activities_matched_assignment_id_fkey"
+            columns: ["matched_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "workout_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "intervals_activities_matched_strava_id_fkey"
+            columns: ["matched_strava_id"]
+            isOneToOne: false
+            referencedRelation: "strava_activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       intervals_icu_connections: {
         Row: {
           access_token: string | null
@@ -1440,6 +1555,8 @@ export type Database = {
           category: string
           created_at: string | null
           description: string | null
+          edition: string | null
+          effective_on: string | null
           id: string
           methodology_code: string | null
           source: string | null
@@ -1451,6 +1568,8 @@ export type Database = {
           category: string
           created_at?: string | null
           description?: string | null
+          edition?: string | null
+          effective_on?: string | null
           id?: string
           methodology_code?: string | null
           source?: string | null
@@ -1462,6 +1581,8 @@ export type Database = {
           category?: string
           created_at?: string | null
           description?: string | null
+          edition?: string | null
+          effective_on?: string | null
           id?: string
           methodology_code?: string | null
           source?: string | null
@@ -2258,6 +2379,48 @@ export type Database = {
           },
         ]
       }
+      rejected_cell_shapes: {
+        Row: {
+          block_id: number
+          created_at: string
+          created_by: string | null
+          id: number
+          sample_text: string | null
+          shape_signature: string
+        }
+        Insert: {
+          block_id: number
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          sample_text?: string | null
+          shape_signature: string
+        }
+        Update: {
+          block_id?: number
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          sample_text?: string | null
+          shape_signature?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rejected_cell_shapes_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "workout_block_audit"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "rejected_cell_shapes_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "workout_blocks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_segments: {
         Row: {
           custom_description: string | null
@@ -2359,6 +2522,7 @@ export type Database = {
           total_elevation_gain: number | null
           trainer: boolean | null
           tss: number | null
+          weather: Json | null
           weighted_average_watts: number | null
         }
         Insert: {
@@ -2397,6 +2561,7 @@ export type Database = {
           total_elevation_gain?: number | null
           trainer?: boolean | null
           tss?: number | null
+          weather?: Json | null
           weighted_average_watts?: number | null
         }
         Update: {
@@ -2435,6 +2600,7 @@ export type Database = {
           total_elevation_gain?: number | null
           trainer?: boolean | null
           tss?: number | null
+          weather?: Json | null
           weighted_average_watts?: number | null
         }
         Relationships: [
@@ -2968,6 +3134,9 @@ export type Database = {
           is_whole_workout: boolean
           level_id: number
           level_locked: boolean
+          level_volume_rest_component: number | null
+          level_volume_score: number | null
+          level_volume_work_rel: number | null
           name: string | null
           notes: string | null
           objective_id: number
@@ -2997,6 +3166,9 @@ export type Database = {
           is_whole_workout?: boolean
           level_id: number
           level_locked?: boolean
+          level_volume_rest_component?: number | null
+          level_volume_score?: number | null
+          level_volume_work_rel?: number | null
           name?: string | null
           notes?: string | null
           objective_id: number
@@ -3026,6 +3198,9 @@ export type Database = {
           is_whole_workout?: boolean
           level_id?: number
           level_locked?: boolean
+          level_volume_rest_component?: number | null
+          level_volume_score?: number | null
+          level_volume_work_rel?: number | null
           name?: string | null
           notes?: string | null
           objective_id?: number
@@ -3394,6 +3569,8 @@ export type Database = {
           execution_notes: string | null
           hardness: number | null
           id: number
+          level_volume_avg_rest_seconds: number | null
+          level_volume_rest_gap_count: number | null
           longest_bout: number | null
           measure_unit: string | null
           metrics_computed_at: string | null
@@ -3401,7 +3578,7 @@ export type Database = {
           peldano_locked: boolean
           pieces: number | null
           recovery_amount: number | null
-          source: string | null
+          source: string
           structure: Json | null
           structure_status: string
           variation_index: number | null
@@ -3416,6 +3593,8 @@ export type Database = {
           execution_notes?: string | null
           hardness?: number | null
           id?: never
+          level_volume_avg_rest_seconds?: number | null
+          level_volume_rest_gap_count?: number | null
           longest_bout?: number | null
           measure_unit?: string | null
           metrics_computed_at?: string | null
@@ -3423,7 +3602,7 @@ export type Database = {
           peldano_locked?: boolean
           pieces?: number | null
           recovery_amount?: number | null
-          source?: string | null
+          source: string
           structure?: Json | null
           structure_status?: string
           variation_index?: number | null
@@ -3438,6 +3617,8 @@ export type Database = {
           execution_notes?: string | null
           hardness?: number | null
           id?: never
+          level_volume_avg_rest_seconds?: number | null
+          level_volume_rest_gap_count?: number | null
           longest_bout?: number | null
           measure_unit?: string | null
           metrics_computed_at?: string | null
@@ -3445,7 +3626,7 @@ export type Database = {
           peldano_locked?: boolean
           pieces?: number | null
           recovery_amount?: number | null
-          source?: string | null
+          source?: string
           structure?: Json | null
           structure_status?: string
           variation_index?: number | null
@@ -3839,14 +4020,8 @@ export type Database = {
         Args: { p_athlete_id: string }
         Returns: boolean
       }
-      icu_disconnect: {
-        Args: { p_athlete_id: string }
-        Returns: undefined
-      }
-      icu_get_token: {
-        Args: { p_athlete_id: string }
-        Returns: string
-      }
+      icu_disconnect: { Args: { p_athlete_id: string }; Returns: undefined }
+      icu_get_token: { Args: { p_athlete_id: string }; Returns: string }
       icu_save_connection: {
         Args: {
           p_access_token: string
@@ -3882,6 +4057,8 @@ export type Database = {
         Returns: {
           category: string
           content: string
+          document_edition: string
+          document_effective_on: string
           document_id: string
           document_title: string
           heading: string
@@ -3971,77 +4148,36 @@ export type Database = {
         }
         Returns: undefined
       }
-      strava_upsert_activity:
-        | {
-            Args: {
-              p_average_speed_ms: number
-              p_distance_m: number
-              p_elapsed_time_s: number
-              p_id: number
-              p_moving_time_s: number
-              p_name: string
-              p_sport_type: string
-              p_start_date: string
-              p_start_date_local: string
-              p_total_elevation_gain: number
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_average_heartrate?: number
-              p_average_speed_ms: number
-              p_average_watts?: number
-              p_calories?: number
-              p_commute?: boolean
-              p_distance_m: number
-              p_elapsed_time_s: number
-              p_has_heartrate?: boolean
-              p_id: number
-              p_kilojoules?: number
-              p_max_heartrate?: number
-              p_max_watts?: number
-              p_moving_time_s: number
-              p_name: string
-              p_sport_type: string
-              p_start_date: string
-              p_start_date_local: string
-              p_total_elevation_gain: number
-              p_trainer?: boolean
-              p_weighted_average_watts?: number
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_average_cadence?: number
-              p_average_heartrate?: number
-              p_average_speed_ms: number
-              p_average_swim_cadence?: number
-              p_average_watts?: number
-              p_calories?: number
-              p_commute?: boolean
-              p_device_watts?: boolean
-              p_distance_m: number
-              p_elapsed_time_s: number
-              p_has_heartrate?: boolean
-              p_id: number
-              p_kilojoules?: number
-              p_max_heartrate?: number
-              p_max_speed?: number
-              p_max_watts?: number
-              p_moving_time_s: number
-              p_name: string
-              p_pool_length?: number
-              p_sport_type: string
-              p_start_date: string
-              p_start_date_local: string
-              p_total_elevation_gain: number
-              p_trainer?: boolean
-              p_weighted_average_watts?: number
-            }
-            Returns: undefined
-          }
+      strava_upsert_activity: {
+        Args: {
+          p_average_cadence?: number
+          p_average_heartrate?: number
+          p_average_speed_ms: number
+          p_average_swim_cadence?: number
+          p_average_watts?: number
+          p_calories?: number
+          p_commute?: boolean
+          p_device_watts?: boolean
+          p_distance_m: number
+          p_elapsed_time_s: number
+          p_has_heartrate?: boolean
+          p_id: number
+          p_kilojoules?: number
+          p_max_heartrate?: number
+          p_max_speed?: number
+          p_max_watts?: number
+          p_moving_time_s: number
+          p_name: string
+          p_pool_length?: number
+          p_sport_type: string
+          p_start_date: string
+          p_start_date_local: string
+          p_total_elevation_gain: number
+          p_trainer?: boolean
+          p_weighted_average_watts?: number
+        }
+        Returns: undefined
+      }
       strava_upsert_activity_details:
         | {
             Args: {
@@ -4084,6 +4220,10 @@ export type Database = {
         Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
         Returns: string
       }
+      strava_webhook_activity_weather: {
+        Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
+        Returns: Json
+      }
       strava_webhook_delete_activity: {
         Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
         Returns: number
@@ -4115,6 +4255,15 @@ export type Database = {
           p_secret: string
         }
         Returns: undefined
+      }
+      strava_webhook_update_weather: {
+        Args: {
+          p_activity_id: number
+          p_owner_id: number
+          p_secret: string
+          p_weather: Json
+        }
+        Returns: number
       }
       strava_webhook_upsert_activity: {
         Args: {

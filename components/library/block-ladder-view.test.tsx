@@ -210,7 +210,9 @@ describe("Volumen: la asimetría con la duración, que no es un descuido", () =>
     expect(knownTotalDistance(NADO_CON_DESCANSOS_EN_TIEMPO.structure)).toBe(1800);
 
     render(<BlockLadderView rungs={[NADO_CON_DESCANSOS_EN_TIEMPO]} disciplineCode="natacion" />);
-    expect(screen.getByText("1.8 km")).toBeDefined();
+    // Metros crudos desde el 2026-08-29: la escalera decía «1.8 km» y el mapa
+    // del catálogo «1800 m» del mismo bloque.
+    expect(screen.getByText("1800 m")).toBeDefined();
   });
 
   it("un ESFUERZO cronometrado entre esfuerzos por distancia sí lo rompe", () => {
@@ -219,7 +221,7 @@ describe("Volumen: la asimetría con la duración, que no es un descuido", () =>
     expect(knownTotalDistance(NADO_CON_ESFUERZO_EN_TIEMPO.structure)).toBeNull();
 
     render(<BlockLadderView rungs={[NADO_CON_ESFUERZO_EN_TIEMPO]} disciplineCode="natacion" />);
-    expect(screen.queryByText("1.7 km")).toBeNull();
+    expect(screen.queryByText("1700 m")).toBeNull();
   });
 
   it("un peldaño de bici sin un solo metro no finge un volumen", () => {
@@ -340,7 +342,7 @@ describe("Nada de muros: el aviso se dice una vez y no hay dueños", () => {
 /**
  * Los tres peldaños son los suyos: `22x400Z3 r=15"Z1 +200Z3`, `18x500Z3 r=15"Z1`
  * y `9000Z3`. Los tres miden 9.000 m y los tres son Z3 — que es exactamente el
- * defecto: la columna `Volumen` decía «9 km» diez veces y `Zonas` decía «Z3»
+ * defecto: la columna `Volumen` decía «9000 m» diez veces y `Zonas` decía «Z3»
  * diez veces.
  */
 const B3_P1: LadderRung = {
@@ -405,17 +407,17 @@ describe("Una columna que vale lo mismo en todas las filas no informa", () => {
     }
   });
 
-  it("«9 km» diez veces se dice UNA vez arriba y la columna desaparece", () => {
+  it("«9000 m» diez veces se dice UNA vez arriba y la columna desaparece", () => {
     render(<BlockLadderView rungs={BLOQUE_3} disciplineCode="carrera" />);
     expect(screen.queryByRole("columnheader", { name: "Volumen" })).toBeNull();
     expect(screen.getByText(/Igual en los 3 peldaños/)).toBeDefined();
-    expect(screen.getByText(/9 km/)).toBeDefined();
+    expect(screen.getByText(/9000 m/)).toBeDefined();
   });
 
   it("«Z3» diez veces corre la misma suerte", () => {
     render(<BlockLadderView rungs={BLOQUE_3} disciplineCode="carrera" />);
     expect(screen.queryByRole("columnheader", { name: "Zonas" })).toBeNull();
-    expect(screen.getByText(/9 km · Z3/)).toBeDefined();
+    expect(screen.getByText(/9000 m · Z3/)).toBeDefined();
   });
 
   it("la notación se queda: es lo único que distingue un peldaño de otro", () => {
@@ -447,8 +449,8 @@ describe("Una columna que vale lo mismo en todas las filas no informa", () => {
       <BlockLadderView rungs={[B3_P1, masCorto]} disciplineCode="carrera" />,
     );
     expect(screen.getByRole("columnheader", { name: "Volumen" })).toBeDefined();
-    expect(screen.getByText("9 km")).toBeDefined();
-    expect(screen.getByText("4.5 km")).toBeDefined();
+    expect(screen.getByText("9000 m")).toBeDefined();
+    expect(screen.getByText("4500 m")).toBeDefined();
     // La zona sí es constante, así que sube arriba ella sola. Se consulta el
     // texto del contenedor porque la cifra va en su propio `<span>`.
     expect(screen.queryByRole("columnheader", { name: "Zonas" })).toBeNull();

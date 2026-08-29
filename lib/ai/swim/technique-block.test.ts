@@ -56,6 +56,8 @@ function chunk(heading: string): KnowledgeChunk {
     methodologyCode: null,
     sportCode: null,
     similarity: 0.61,
+    documentEdition: null,
+    documentEffectiveOn: null,
   };
 }
 

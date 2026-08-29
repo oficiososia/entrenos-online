@@ -54,6 +54,7 @@ import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatVolume, formatDuration } from "@/lib/format";
+import { cellVolumeLabel } from "@/lib/library/catalog-volume";
 import { cn } from "@/lib/utils";
 import type { CatalogColgada, CatalogPeldano, CatalogSheetRow } from "@/lib/library/queries";
 import {
@@ -142,17 +143,14 @@ const ZONE_BAND_TINT: Record<ZoneCode, string> = {
 /* Volume formatting                                                           */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * El volumen de una celda de la hoja. Era una COPIA LITERAL de `cellVolumeLabel`
+ * (`lib/library/catalog-volume.ts`) — la misma cascada de cuatro campos,
+ * escrita dos veces — y las copias se separaron: la de aquí escribía `1500m` y
+ * la de allí `1500 m`. Ahora llama a la buena, que es lo que ya hace el mapa.
+ */
 function getCellVolume(row: CatalogSheetRow): string {
-  if (row.zone_volume_seconds != null && row.zone_volume_seconds > 0) {
-    return `${Math.round(row.zone_volume_seconds / 60)}'`;
-  }
-  if (row.zone_volume_meters != null && row.zone_volume_meters > 0) {
-    return `${row.zone_volume_meters}m`;
-  }
-  if (row.target_volume_meters != null && row.target_volume_meters > 0) {
-    return formatVolume(row.target_volume_meters);
-  }
-  return formatDuration(row.target_duration_seconds);
+  return cellVolumeLabel(row);
 }
 
 /* -------------------------------------------------------------------------- */

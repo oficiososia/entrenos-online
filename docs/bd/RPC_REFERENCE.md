@@ -103,11 +103,13 @@ firmas en `lib/database.types.ts:2835-2935`. `auto_tag_all_blocks` es mantenimie
 
 ## 4. Knowledge / RAG
 
-### `match_knowledge_chunks(query_embedding vector(1536), match_threshold float = 0.35, match_count int = 6, filter_category text, filter_methodology text, filter_sport text) → table(id, document_id, document_title, content, heading, category, methodology_code, sport_code, similarity)`
+### `match_knowledge_chunks(query_embedding vector(1536), match_threshold float = 0.35, match_count int = 6, filter_category text, filter_methodology text, filter_sport text) → table(id, document_id, content, heading, category, methodology_code, sport_code, similarity, document_title, document_edition, document_effective_on)`
 Búsqueda semántica (coseno, índice HNSW). Filtros NULL = sin filtrar; la semántica de scope:
 devuelve chunks transversales (`methodology_code IS NULL` / `sport_code IS NULL`) MÁS los del
-filtro — nunca los de OTRA metodología/deporte. `document_title` añadido en `20260627190000`
-para las citas. ÚNICA firma canónica de 6 parámetros (las de 4 y 5 se eliminaron por PGRST203).
+filtro — nunca los de OTRA metodología/deporte. `document_title` añadido en `20260627190000`;
+`document_edition`/`document_effective_on` añadidos en `20260829161404` para que la cita pueda
+decir de qué edición del reglamento habla, no solo de qué documento. ÚNICA firma canónica de 6
+parámetros de entrada (las de 4 y 5 se eliminaron por PGRST203).
 Caller: `lib/knowledge/search.ts:91`. Embeddings: OpenAI `text-embedding-3-small`.
 
 ## 5. Autoservicio del ATLETA (SECURITY DEFINER; validan `athletes.user_id = auth.uid()`)

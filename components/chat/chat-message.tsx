@@ -5,7 +5,7 @@ import { CheckCircle2, Loader2, Sparkles, User as UserIcon, XCircle } from "luci
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import { formatDuration, formatVolume } from "@/lib/format";
+import { formatBlockTarget } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { AgentAvatar, AgentName } from "@/components/domain/agent-avatar";
 import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
@@ -136,9 +136,13 @@ function WorkoutInlineCard({
 }) {
   const disc = asDisciplineCode(workout.discipline);
   const zone = asZoneCode(workout.zone);
-  const target = workout.target_volume_meters
-    ? formatVolume(workout.target_volume_meters)
-    : formatDuration(workout.target_duration_seconds);
+  /* La MISMA vara que la tarjeta del calendario y la ficha del bloque
+     (`formatBlockTarget`, lib/format.ts): distancia si el bloque la fija, si no
+     duración — y NUNCA una medida que no se sostiene. Aquí vivía la cascada a
+     mano, y por eso el copiloto podía devolver un bloque de bici anunciando
+     «1 m» encima de una sesión de 51' en Z4 (los 23 bloques de ciclismo cuyo
+     `target_volume_meters` es un conteo de repeticiones). */
+  const target = formatBlockTarget(workout) ?? "—";
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
@@ -198,9 +202,8 @@ function ProposeAssignmentPart({
 
   const disc = asDisciplineCode(output.workout.discipline);
   const zone = asZoneCode(output.workout.zone);
-  const target = output.workout.target_volume_meters
-    ? formatVolume(output.workout.target_volume_meters)
-    : formatDuration(output.workout.target_duration_seconds);
+  /* Misma vara que arriba: `formatBlockTarget` (lib/format.ts). */
+  const target = formatBlockTarget(output.workout) ?? "—";
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">

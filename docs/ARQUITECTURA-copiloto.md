@@ -120,9 +120,10 @@ ofrece un enlace profundo a la fuente.
 
 | Fichero | Rol |
 |---|---|
-| `lib/knowledge/citation.ts` | Construye la cita verificable desde un chunk RAG: documento + heading + frase verbatim (recortada ~280c) + deep link. |
+| `lib/knowledge/citation.ts` | Construye la cita verificable desde un chunk RAG: documento + heading + frase verbatim (recortada ~280c) + deep link + vigencia (`citationVigenciaLabel`). |
 | `lib/knowledge/slug.ts` | Genera el ancla URL estable del heading (minúsculas, sin acentos, espacios→guion) para `/knowledge/{id}#{ancla}`. |
 | `lib/knowledge/search.ts` | Búsqueda RAG: embedding + similitud coseno contra `knowledge_chunks`, filtrable por categoría / metodología / deporte. |
+| `lib/knowledge/chunker.ts` | Troceo para indexar: `chunkMarkdown` (editor corto) / `chunkLongDocument` (libro, H1-H3) / `chunkNormativeText` (reglamentos, por número de capítulo/artículo — ver más abajo). |
 | `lib/ai/knowledge-tools.ts` | Tools `search_knowledge` que el LLM invoca; devuelve citas. |
 | `app/(app)/knowledge/[id]/page.tsx` | Ruta de lectura del documento con headings como anclas (destino del deep link). |
 
@@ -137,6 +138,22 @@ Migraciones que lo sostienen:
   devuelve `document_title` (necesario para nombrar la fuente en la cita clicable).
   **Gotcha:** requiere DROP+CREATE, no `create or replace` (cambia el tipo de retorno).
 - `20260627190200_ai_messages_citations.sql` — columna `citations` jsonb en `ai_messages`.
+- `20260829161404_knowledge_edition_and_effective_date.sql` — dos columnas nuevas en
+  `knowledge_documents` (`edition` texto libre, `effective_on` fecha — la de vigencia del
+  CONTENIDO, no la de impresión del PDF, que puede diferir) + `match_knowledge_chunks` devuelve
+  `document_edition`/`document_effective_on` (mismo gotcha DROP+CREATE). Preparado para el
+  reglamento de competición de la FETRI; nada se ha ingerido todavía con este dato relleno.
+
+**Texto normativo (reglamentos) — `chunkNormativeText`:** tercer modo de troceo, independiente
+de `chunkMarkdown`/`chunkLongDocument` (no un parche dentro de ellos). Corta por capítulo/artículo
+("2. CONDUCTA…", "2.1. DEPORTISTAS", o "Artículo 5"/"Art. 5.3"), no por encabezado Markdown — un
+PDF de reglamento convertido no marca los artículos como `#`/`##`. El ancla de la cita llega al
+ARTÍCULO (capítulo › artículo en el heading), igual que el propio reglamento se cita a sí mismo
+("el artículo 2.3"). A diferencia de los otros dos modos, **no descarta secciones por longitud**
+(solo secciones genuinamente vacías, con `console.warn`) — un artículo corto sigue siendo
+citable, y borrarlo en silencio es el fallo que motivó este modo. Ver el JSDoc de la función en
+`lib/knowledge/chunker.ts` para la calibración completa (contrastada contra el reglamento real de
+la FETRI, edición 2026) y los tests en `chunker.test.ts`/`citation.test.ts`.
 
 ---
 

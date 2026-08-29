@@ -52,14 +52,21 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
   it("pinta las 8 zonas y los 5 objetivos, no los 10 niveles", () => {
     render(<CatalogMap rows={[]} activeDisc="natacion" />);
 
-    expect(screen.getByRole("table")).toBeTruthy();
-    for (const obj of SCAFFOLD_OBJECTIVES) {
-      expect(screen.getByRole("columnheader", { name: obj.short })).toBeTruthy();
-    }
+    const tabla = screen.getByRole("table");
+    // UNA travesía del árbol en vez de siete: `getByRole(rol, { name })` calcula
+    // el nombre accesible de todo el documento en cada llamada, y con 40 celdas
+    // (cada una un enlace con texto sr-only) seis llamadas seguidas se comían
+    // los 5 s de vitest. Listar las cabeceras una vez comprueba lo mismo y
+    // además fija el ORDEN, que antes no se miraba.
+    const cabeceras = within(tabla)
+      .getAllByRole("columnheader")
+      .map((th) => th.textContent);
+    expect(cabeceras[0]).toBe("Zona");
+    expect(cabeceras.slice(1)).toEqual(SCAFFOLD_OBJECTIVES.map((o) => o.short));
     // 8 filas de zona + la cabecera.
-    expect(screen.getAllByRole("row")).toHaveLength(9);
+    expect(within(tabla).getAllByRole("row")).toHaveLength(9);
     // El eje de nivel ya NO es una columna.
-    expect(screen.queryByRole("columnheader", { name: "N10" })).toBeNull();
+    expect(cabeceras).not.toContain("N10");
   });
 
   it("cada celda enlaza con la pantalla de su coordenada", () => {
@@ -85,7 +92,7 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
       />,
     );
     const celda = screen.getByRole("link", { name: /Activación larga/ });
-    expect(within(celda).getByText("1500m → 3000m")).toBeTruthy();
+    expect(within(celda).getByText("1500 m → 3000 m")).toBeTruthy();
     expect(within(celda).getByText("3/10")).toBeTruthy();
   });
 
@@ -103,7 +110,9 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
 
   it("una celda vacía sigue siendo una coordenada abrible", () => {
     render(<CatalogMap rows={[]} activeDisc="ciclismo" />);
-    const vacias = screen.getAllByRole("link");
+    // Acotado a la TABLA: los 3 botones del filtro de origen también son
+    // enlaces y viven fuera de ella. Las 40 coordenadas siguen siendo 40.
+    const vacias = within(screen.getByRole("table")).getAllByRole("link");
     expect(vacias).toHaveLength(40);
     expect(vacias[0]!.getAttribute("href")).toBe(`/library/celda/ciclismo/Z1/${ACTIVAR}`);
   });
@@ -199,5 +208,218 @@ describe("CatalogMap — la procedencia se pinta", () => {
     expect(aviso).toBeTruthy();
     // Ya no va en ámbar: que la IA lo haya propuesto no es una advertencia.
     expect(aviso.className).toContain("text-muted-foreground");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* El doble conteo de `unknown` — 22 peldaños que se pintaban como 44          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La celda como enlace, buscada por su NOMBRE en texto plano.
+ *
+ * No `getByRole("link", { name })`: con 40 celdas + los 3 botones del filtro,
+ * calcular el nombre accesible de cada enlace tarda segundos en jsdom y hacía
+ * saltar el timeout de 5 s de vitest. El texto es único por celda y basta.
+ */
+function celdaPorNombre(nombre: string): HTMLAnchorElement {
+  return screen.getByText(nombre).closest("a") as HTMLAnchorElement;
+}
+
+describe("CatalogMap — los «sin determinar» se cuentan UNA vez", () => {
+  it("11 peldaños sin determinar son 11 propuestos, no 22", () => {
+    // `buildCatalogMap` incrementa `notCoach` para todo lo que no es suyo, y un
+    // `unknown` no es suyo — así que `unknown` es un SUBCONJUNTO de `notCoach`.
+    // La vista sumaba `notCoach + unknown` y pintaba el doble. Es exactamente lo
+    // que pasa hoy en natación·Z4, la única coordenada del catálogo con los 22
+    // peldaños `unknown` (11 + 11, repartidos en dos objetivos).
+    const once = Array.from({ length: 11 }, (_, i) => `serie ${i}`);
+    render(
+      <CatalogMap
+        rows={[
+          row({
+            level: 5,
+            name: "Sin determinar",
+            peldanos: once,
+            sources: once.map(() => "unknown"),
+          }),
+        ]}
+        activeDisc="natacion"
+      />,
+    );
+    // Todos son propuestos → la frase corta, sin número.
+    expect(screen.getByText("propuesto por la IA")).toBeTruthy();
+    expect(screen.queryByText(/22 propuestos/)).toBeNull();
+  });
+
+  it("con mezcla, el número y el denominador cuadran", () => {
+    render(
+      <CatalogMap
+        rows={[
+          row({
+            level: 5,
+            name: "Mezclada",
+            peldanos: ["a", "b", "c", "d"],
+            sources: [
+              "coach_authored",
+              "coach_imported",
+              "unknown",
+              "machine_generated",
+            ],
+          }),
+        ]}
+        activeDisc="natacion"
+      />,
+    );
+    const aviso = screen.getByText("2 propuestos por la IA");
+    // El `title` decía «3 de 4» con el doble conteo. 2 de 4 es lo cierto.
+    expect(aviso.getAttribute("title")).toContain("2 de 4 peldaños");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* El filtro de origen                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** Una coordenada por origen, en tres zonas distintas para poder distinguirlas. */
+const TRES_ORIGENES = [
+  row({
+    zone: "Z2",
+    level: 5,
+    name: "Toda suya",
+    peldanos: ["a", "b"],
+    sources: ["coach_authored", "coach_imported"],
+  }),
+  row({
+    zone: "Z3",
+    level: 5,
+    name: "Toda propuesta",
+    peldanos: ["a", "b"],
+    sources: ["machine_generated", "unknown"],
+  }),
+  row({
+    zone: "Z4",
+    level: 5,
+    name: "Mezclada",
+    peldanos: ["a", "b"],
+    sources: ["coach_authored", "machine_generated"],
+  }),
+];
+
+describe("CatalogMap — filtro de origen", () => {
+  it("ofrece los tres estados, con «Todo» activo por defecto", () => {
+    render(<CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" />);
+    const grupo = screen.getByRole("group");
+    expect(grupo.getAttribute("aria-label")).toBe("Origen del material");
+    const botones = within(grupo).getAllByRole("link");
+    expect(botones.map((b) => b.textContent)).toEqual([
+      "Todo",
+      "Tuyo",
+      "Propuesto por la IA",
+    ]);
+    expect(botones[0]!.getAttribute("aria-current")).toBe("page");
+    // El estado va en la URL, no en el componente.
+    expect(botones[1]!.getAttribute("href")).toBe(
+      "/library?type=block&disc=natacion&origen=tuyo",
+    );
+    // Volver a «Todo» quita el parámetro en vez de acumular `origen=todo`.
+    expect(botones[0]!.getAttribute("href")).toBe(
+      "/library?type=block&disc=natacion",
+    );
+  });
+
+  it("el botón activo cambia con el filtro puesto", () => {
+    render(
+      <CatalogMap
+        rows={TRES_ORIGENES}
+        activeDisc="natacion"
+        origen="propuesto"
+      />,
+    );
+    const botones = within(screen.getByRole("group")).getAllByRole("link");
+    expect(botones[0]!.getAttribute("aria-current")).toBeNull();
+    expect(botones[2]!.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("sin filtro las tres celdas se pintan enteras", () => {
+    render(<CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" />);
+    for (const n of ["Toda suya", "Toda propuesta", "Mezclada"]) {
+      expect(celdaPorNombre(n).className).not.toContain("opacity-30");
+    }
+    // Las tres siguen enseñando su cobertura: nada se ha reducido.
+    expect(screen.getAllByText("1/10")).toHaveLength(3);
+  });
+
+  it("«tuyo» apaga la que no tiene ni un peldaño suyo", () => {
+    render(
+      <CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" origen="tuyo" />,
+    );
+    const apagada = celdaPorNombre("Toda propuesta");
+    expect(apagada.className).toContain("opacity-30");
+    expect(apagada.getAttribute("title")).toContain("no entra en «Tuyo»");
+    // Apagada, NO borrada: sigue siendo un enlace a su coordenada.
+    expect(apagada.getAttribute("href")).toContain("/library/celda/natacion/Z3/");
+    expect(celdaPorNombre("Toda suya").className).not.toContain("opacity-30");
+  });
+
+  it("«propuesto» apaga la que es toda suya", () => {
+    render(
+      <CatalogMap
+        rows={TRES_ORIGENES}
+        activeDisc="natacion"
+        origen="propuesto"
+      />,
+    );
+    expect(celdaPorNombre("Toda suya").className).toContain("opacity-30");
+    expect(celdaPorNombre("Toda propuesta").className).not.toContain(
+      "opacity-30",
+    );
+  });
+
+  it("LA MEZCLADA SALE EN LOS DOS FILTROS — tiene trabajo de los dos tipos", () => {
+    const { unmount } = render(
+      <CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" origen="tuyo" />,
+    );
+    expect(celdaPorNombre("Mezclada").className).not.toContain("opacity-30");
+    unmount();
+    render(
+      <CatalogMap
+        rows={TRES_ORIGENES}
+        activeDisc="natacion"
+        origen="propuesto"
+      />,
+    );
+    expect(celdaPorNombre("Mezclada").className).not.toContain("opacity-30");
+  });
+
+  it("las vacías también se apagan: no son ni tuyas ni propuestas", () => {
+    render(
+      <CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" origen="tuyo" />,
+    );
+    // 40 coordenadas, 3 con material; con «tuyo» quedan encendidas 2.
+    const celdas = within(screen.getByRole("table")).getAllByRole("link");
+    expect(celdas).toHaveLength(40);
+    const encendidas = celdas.filter(
+      (l) => !l.className.includes("opacity-30"),
+    );
+    expect(encendidas).toHaveLength(2);
+  });
+
+  it("el contador dice cuántos peldaños y cuántas coordenadas quedan", () => {
+    render(
+      <CatalogMap
+        rows={TRES_ORIGENES}
+        activeDisc="natacion"
+        origen="propuesto"
+      />,
+    );
+    // 2 de la propuesta + 1 de la mezclada = 3 propuestos, de 6 peldaños.
+    expect(screen.getByText("3/6")).toBeTruthy();
+    expect(screen.getByText(/peldaños en 2 coordenadas/)).toBeTruthy();
+  });
+
+  it("sin filtro no se pinta el contador del filtro", () => {
+    render(<CatalogMap rows={TRES_ORIGENES} activeDisc="natacion" />);
+    expect(screen.queryByText(/peldaños en \d+ coordenadas/)).toBeNull();
   });
 });

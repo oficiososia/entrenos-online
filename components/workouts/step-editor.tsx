@@ -32,6 +32,7 @@ import {
 } from "@/lib/workouts/structure"
 import type { DisciplineCode } from "@/components/sessions/session-builder-types"
 import { StepRow, ZONE_CODES, formatMmss } from "./step-row"
+import { formatVolume } from "@/lib/format"
 
 /* -------------------------------------------------------------------------- */
 /* Props                                                                      */
@@ -212,13 +213,9 @@ function computeLoad(steps: Step[]): Load {
   return { distance_m: distance, duration_s: duration }
 }
 
+/** Mismo contrato que `formatVolume` («—» por debajo de 1), ahora sin duplicarlo. */
 function formatMeters(m: number): string {
-  if (m <= 0) return "—"
-  if (m >= 1000) {
-    const km = m / 1000
-    return Number.isInteger(km) ? `${km} km` : `${km.toFixed(2)} km`
-  }
-  return `${m} m`
+  return formatVolume(m)
 }
 
 /* -------------------------------------------------------------------------- */

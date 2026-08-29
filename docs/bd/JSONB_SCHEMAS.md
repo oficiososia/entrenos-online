@@ -240,16 +240,18 @@ es decir, conviven en `workouts.structure` DOS formatos (árbol §1 y este plano
 
 ## 5. `ai_messages.citations` — citas RAG
 
-`Citation[]` (`lib/knowledge/citation.ts:10-17`). NULL cuando la respuesta no usó biblioteca.
+`Citation[]` (`lib/knowledge/citation.ts:10-21`). NULL cuando la respuesta no usó biblioteca.
 
 ```ts
 [{
   documentId: string,        // knowledge_documents.id
   documentTitle: string,
-  heading: string | null,    // heading del chunk (ancla)
+  heading: string | null,    // heading del chunk (ancla; en texto normativo, capítulo › artículo)
   quote: string,             // frase verbatim recortada (~280 chars)
   anchor: string,            // slug del deep-link (#...)
-  similarity: number         // 0..1 coseno
+  similarity: number,        // 0..1 coseno
+  documentEdition: string | null,      // knowledge_documents.edition ("Edición 2026"); NULL = sin dato
+  documentEffectiveOn: string | null,  // knowledge_documents.effective_on (YYYY-MM-DD); NULL = sin dato
 }]
 ```
 

@@ -23,7 +23,10 @@ export function cellVolumeLabel(row: CellVolumeSource): string {
     return `${Math.round(row.zone_volume_seconds / 60)}'`;
   }
   if (row.zone_volume_meters != null && row.zone_volume_meters > 0) {
-    return `${row.zone_volume_meters}m`;
+    // Por `formatVolume` y no `${m}m` a mano: esta rama y la de abajo salen de
+    // la MISMA función, y con dos escrituras distintas la misma tabla pintaba
+    // «1500m» en una celda y «2350 m» en la de al lado.
+    return formatVolume(row.zone_volume_meters);
   }
   if (row.target_volume_meters != null && row.target_volume_meters > 0) {
     return formatVolume(row.target_volume_meters);
