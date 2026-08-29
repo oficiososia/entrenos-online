@@ -47,7 +47,11 @@ import {
   type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
-import { resolveWarmupCooldown, resolveScaledWarmupSegments } from "@/lib/library/warmup-cooldown-resolver";
+import {
+  resolveWarmupCooldown,
+  resolveScaledWarmupSegments,
+  type OrigenDePieza,
+} from "@/lib/library/warmup-cooldown-resolver";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -62,9 +66,16 @@ export interface SesionCompletaParaCopiar {
    * hace el entreno, y hasta hoy no llegaba a ninguna de las dos vías.
    */
   contexto: string | null;
-  /** De dónde sale cada pieza, para poder decirlo en pantalla sin mentir. */
-  origenCalentamiento: "override" | "block_default" | "none";
-  origenVueltaALaCalma: "override" | "block_default" | "none";
+  /**
+   * De dónde sale cada pieza, para poder decirlo en pantalla sin mentir.
+   *
+   * `"whole_workout"` y `"none"` traen las dos un `null` y NO son lo mismo: el
+   * primero es una decisión del entrenador («este bloque es la sesión entera»)
+   * y el segundo un hueco. La pantalla los distingue para no invitarle a poner
+   * un calentamiento a un bloque que él ha dicho que no lo lleva.
+   */
+  origenCalentamiento: OrigenDePieza;
+  origenVueltaALaCalma: OrigenDePieza;
 }
 
 const entradaSchema = z.object({
@@ -165,7 +176,7 @@ export async function componerSesionParaCopiar(
   const entrenoRes = await supabase
     .from("workouts")
     .select(
-      "id, description, execution_notes, workout_blocks(id, default_warmup_session_id, default_cooldown_session_id, target_duration_seconds, target_volume_meters, disciplines(code), zones(code))",
+      "id, description, execution_notes, workout_blocks(id, default_warmup_session_id, default_cooldown_session_id, is_whole_workout, target_duration_seconds, target_volume_meters, disciplines(code), zones(code))",
     )
     .eq("id", workout_id)
     .maybeSingle();
@@ -184,6 +195,7 @@ export async function componerSesionParaCopiar(
       id: number;
       default_warmup_session_id: string | null;
       default_cooldown_session_id: string | null;
+      is_whole_workout: boolean | null;
       target_duration_seconds: number | null;
       target_volume_meters: number | null;
       disciplines: Embed<{ code: string }>;
@@ -205,6 +217,7 @@ export async function componerSesionParaCopiar(
     override_cooldown_session_id ?? null,
     bloque?.default_warmup_session_id ?? null,
     bloque?.default_cooldown_session_id ?? null,
+    bloque?.is_whole_workout ?? null,
   );
 
   const vacio: SesionCompletaParaCopiar = {

@@ -197,6 +197,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         "zone_volume_meters",
         "default_warmup_session_id",
         "default_cooldown_session_id",
+        "is_whole_workout",
         "family_id",
         "disciplines(code, name)",
         "zones(code)",
@@ -255,6 +256,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     zone_volume_meters: number | null;
     default_warmup_session_id: string | null;
     default_cooldown_session_id: string | null;
+    /** `true` = el entrenador ha dicho que este bloque ES la sesión entera:
+     *  ni calentamiento ni vuelta a la calma, y a propósito. Sin esta columna,
+     *  las dos piezas en NULL significaban a la vez «no lleva» y «todavía no se
+     *  las has puesto». Ver `lib/library/entreno-completo.ts`. */
+    is_whole_workout: boolean | null;
     family_id: string | null;
     disciplines: Embed<{ code: string; name: string }>;
     zones: Embed<{ code: string }>;
@@ -1030,12 +1036,13 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         <BlockWarmupCooldownPicker
           key={`${b.default_warmup_session_id ?? "sin-calentamiento"}:${
             b.default_cooldown_session_id ?? "sin-vuelta"
-          }`}
+          }:${b.is_whole_workout ? "completo" : "montado"}`}
           blockId={blockId}
           warmupOptions={warmupOptions}
           cooldownOptions={cooldownOptions}
           initialWarmupId={b.default_warmup_session_id}
           initialCooldownId={b.default_cooldown_session_id}
+          initialIsWholeWorkout={b.is_whole_workout === true}
           // LOS CANÓNICOS YA PUEDEN RECIBIR CALENTAMIENTO (2026-08-17). Este
           // selector se pintaba en gris —un guion y nada más— en los bloques
           // del catálogo compartido, y ahí es donde estaban los 50 bloques de

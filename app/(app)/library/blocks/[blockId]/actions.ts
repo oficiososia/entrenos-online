@@ -360,6 +360,8 @@ const updateWarmupCooldownSchema = z.object({
   blockId: z.number().int().positive(),
   default_warmup_session_id: optionalUuidOrNull,
   default_cooldown_session_id: optionalUuidOrNull,
+  /** `workout_blocks.is_whole_workout` — ver el bloque de doctrina de abajo. */
+  is_whole_workout: z.boolean().optional(),
 });
 
 /**
@@ -395,15 +397,45 @@ const updateWarmupCooldownSchema = z.object({
  *  · Las otras tres actions de este fichero (aceptar, rechazar y pedir reglas de
  *    progresión) SÍ tocan contenido y siguen rechazando los canónicos: la
  *    excepción es de esta sola action, no del fichero.
+ *
+ * ── «ESTE BLOQUE ES EL ENTRENO COMPLETO» (2026-08-29) ───────────────────────
+ * `is_whole_workout` y las dos piezas no pueden contradecirse: la restricción
+ * `workout_blocks_entreno_completo_sin_piezas` lo impide en la base. Así que
+ * esta action MANTIENE la coherencia en vez de dejar que la base rechace la
+ * escritura con un error que nadie sabría leer:
+ *
+ *  · marcar el bloque como completo **suelta las dos piezas** (a NULL). Es la
+ *    única dirección en la que se pierde algo, y por eso la pantalla pregunta
+ *    antes, nombrando la pieza que se va a soltar: quitarle el calentamiento a
+ *    un bloque que lo tiene es decisión suya, no efecto colateral de un clic.
+ *  · elegir una pieza **desmarca** el bloque. Elegir un calentamiento ES decir
+ *    que no es el entreno completo; obligarle a apagar antes un interruptor
+ *    sería pedirle que diga dos veces lo mismo.
+ *  · pedir las dos cosas a la vez en la MISMA llamada es una contradicción y se
+ *    rechaza: no hay forma de adivinar cuál de las dos quería.
  */
 export async function updateBlockWarmupCooldown(input: {
   blockId: number;
   default_warmup_session_id?: string | null;
   default_cooldown_session_id?: string | null;
+  is_whole_workout?: boolean;
 }): Promise<SimpleResult> {
   const parsed = updateWarmupCooldownSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Datos inválidos." };
   const { blockId } = parsed.data;
+
+  const marcaCompleto = parsed.data.is_whole_workout;
+  const piezaPedida =
+    parsed.data.default_warmup_session_id != null ||
+    parsed.data.default_cooldown_session_id != null;
+
+  if (marcaCompleto === true && piezaPedida) {
+    return {
+      ok: false,
+      error:
+        "Un bloque no puede ser el entreno completo y llevar calentamiento a la vez. Elige una de las dos cosas.",
+    };
+  }
 
   const loaded = await loadOwnedBlock(blockId, { permitirCanonico: true });
   if (!loaded.ok) return { ok: false, error: loaded.error };
@@ -415,6 +447,20 @@ export async function updateBlockWarmupCooldown(input: {
   }
   if (parsed.data.default_cooldown_session_id !== undefined) {
     updates.default_cooldown_session_id = parsed.data.default_cooldown_session_id;
+  }
+  if (marcaCompleto !== undefined) {
+    updates.is_whole_workout = marcaCompleto;
+    if (marcaCompleto) {
+      // Soltar las dos piezas es lo que exige la restricción de la base. La
+      // pantalla ya ha preguntado nombrándolas.
+      updates.default_warmup_session_id = null;
+      updates.default_cooldown_session_id = null;
+    }
+  } else if (piezaPedida) {
+    // Elegir una pieza desmarca el bloque. Se escribe siempre (no solo cuando
+    // estaba marcado) porque leer antes para decidirlo sería un viaje de más
+    // para escribir el mismo `false`.
+    updates.is_whole_workout = false;
   }
 
   if (Object.keys(updates).length === 0) {

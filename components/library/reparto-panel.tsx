@@ -84,6 +84,19 @@ const PIEZA_TEXTO: Record<
 const SIN_PIEZA = "__ninguna__";
 
 /**
+ * ¿Esta fila es un HUECO —le falta pieza— o es el entreno completo?
+ *
+ * Las dos se ven igual en la base (`default_warmup_session_id IS NULL`) y son
+ * cosas opuestas. Antes de que existiera la marca, este panel contaba a las dos
+ * como «bloques que no tienen calentamiento» y les proponía uno; un bloque que
+ * el entrenador había declarado sesión entera volvía a salir en la lista de
+ * pendientes cada vez que entraba aquí. Ver `lib/library/entreno-completo.ts`.
+ */
+function esHueco(f: FilaDelReparto): boolean {
+  return f.piezaActual == null && f.sinPropuesta !== "entreno_completo";
+}
+
+/**
  * Cómo están repartidos HOY los bloques que ya tienen pieza. «Comparten la
  * misma» es el diagnóstico entero en tres palabras: es lo que pasa en los 340
  * bloques de bici y carrera.
@@ -129,7 +142,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
 
   const [disciplina, setDisciplina] = React.useState<DisciplinaReparto>(() => {
     const conHueco = DISCIPLINAS.find((d) =>
-      filas.some((f) => f.disciplineCode === d && f.piezaActual == null),
+      filas.some((f) => f.disciplineCode === d && esHueco(f)),
     );
     return conHueco ?? "natacion";
   });
@@ -146,7 +159,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
    */
   const [marcadas, setMarcadas] = React.useState<Record<number, boolean>>(() =>
     Object.fromEntries(
-      filas.map((f) => [f.blockId, f.piezaActual == null && f.propuesta != null]),
+      filas.map((f) => [f.blockId, esHueco(f) && f.propuesta != null]),
     ),
   );
 
@@ -159,7 +172,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
         .filter((f) => f.disciplineCode === disciplina)
         .slice()
         // Primero el hueco: es lo que se ha venido a resolver.
-        .sort((a, b) => Number(a.piezaActual != null) - Number(b.piezaActual != null)),
+        .sort((a, b) => Number(!esHueco(a)) - Number(!esHueco(b))),
     [filas, disciplina],
   );
 
@@ -192,8 +205,12 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
     n: aEscribir.filter((f) => f.disciplineCode === d).length,
   })).filter((x) => x.n > 0);
 
-  const huecosDeLaDisciplina = deLaDisciplina.filter((f) => f.piezaActual == null).length;
-  const conPiezaDeLaDisciplina = deLaDisciplina.length - huecosDeLaDisciplina;
+  const huecosDeLaDisciplina = deLaDisciplina.filter(esHueco).length;
+  const completosDeLaDisciplina = deLaDisciplina.filter(
+    (f) => f.sinPropuesta === "entreno_completo",
+  ).length;
+  const conPiezaDeLaDisciplina =
+    deLaDisciplina.length - huecosDeLaDisciplina - completosDeLaDisciplina;
   /** Cuántas piezas distintas hay puestas HOY en esta disciplina. 1 = el problema. */
   const piezasPuestasHoy = new Set(
     deLaDisciplina.map((f) => f.piezaActual?.id).filter(Boolean) as string[],
@@ -266,7 +283,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
         <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
         {DISCIPLINAS.map((d) => {
           const n = filas.filter(
-            (f) => f.disciplineCode === d && f.piezaActual == null,
+            (f) => f.disciplineCode === d && esHueco(f),
           ).length;
           return (
             <button
@@ -318,6 +335,21 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
           </>
         ) : null}
       </p>
+
+      {/* Se dicen APARTE de los huecos porque no son un pendiente: son una
+          decisión ya tomada. Sumarlos al «no tienen calentamiento» es lo que
+          convertía su doctrina en un recuento de trabajo por hacer. */}
+      {completosDeLaDisciplina > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Otros{" "}
+          <span className="tabular-nums text-foreground">
+            {completosDeLaDisciplina}
+          </span>{" "}
+          {completosDeLaDisciplina === 1 ? "es" : "son"}{" "}
+          <strong className="font-medium text-foreground">el entreno completo</strong>:
+          no llevan {texto.pelado} y no te propongo ninguno.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => marcarTodas(true, true)}>
@@ -611,6 +643,16 @@ function FilaReparto({
               <p className="mt-1 text-xs text-muted-foreground">
                 Ninguna de tus {texto.plural} dice cuánto mide, así que no te propongo
                 ninguna: elígela tú.
+              </p>
+            ) : null}
+            {/* La fila sigue saliendo, pero sin propuesta: has dicho que este
+                bloque es la sesión entera y el reparto no se la vuelve a
+                colgar. Esconderla daría un recuento que no cuadra con lo que
+                se ve, que es lo que este panel evita desde el principio. */}
+            {fila.sinPropuesta === "entreno_completo" ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Has marcado este bloque como <strong>el entreno completo</strong>: no
+                lleva {texto.pelado} y el reparto no le propone ninguno.
               </p>
             ) : null}
             {avisos.length > 0 ? (

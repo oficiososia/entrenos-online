@@ -2965,6 +2965,7 @@ export type Database = {
           family_id: string | null
           hardness_span: number | null
           id: number
+          is_whole_workout: boolean
           level_id: number
           level_locked: boolean
           name: string | null
@@ -2993,6 +2994,7 @@ export type Database = {
           family_id?: string | null
           hardness_span?: number | null
           id?: never
+          is_whole_workout?: boolean
           level_id: number
           level_locked?: boolean
           name?: string | null
@@ -3021,6 +3023,7 @@ export type Database = {
           family_id?: string | null
           hardness_span?: number | null
           id?: never
+          is_whole_workout?: boolean
           level_id?: number
           level_locked?: boolean
           name?: string | null

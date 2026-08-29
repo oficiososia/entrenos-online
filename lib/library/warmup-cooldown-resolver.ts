@@ -76,11 +76,23 @@ export {
 /* 1. Precedencia                                                             */
 /* ========================================================================== */
 
+/**
+ * De dónde sale la pieza que se sirve — o por qué no se sirve ninguna.
+ *
+ * `"whole_workout"` y `"none"` producen **el mismo resultado** (no hay pieza) y
+ * son **dos cosas distintas**, que es justo lo que este tipo existe para decir:
+ *   · `whole_workout` — el bloque ES la sesión entera. Decisión del entrenador.
+ *   · `none`          — no se le ha puesto ninguna, y nadie ha dicho por qué.
+ * Confundirlas es lo que ponía «Puedes asignárselos arriba» delante de un
+ * bloque que no los quiere. Ver `lib/library/entreno-completo.ts`.
+ */
+export type OrigenDePieza = "override" | "block_default" | "whole_workout" | "none";
+
 export interface WarmupCooldownResolution {
   warmup_session_id: string | null;
   cooldown_session_id: string | null;
-  warmup_source: "override" | "block_default" | "none";
-  cooldown_source: "override" | "block_default" | "none";
+  warmup_source: OrigenDePieza;
+  cooldown_source: OrigenDePieza;
 }
 
 /**
@@ -90,29 +102,38 @@ export interface WarmupCooldownResolution {
  * @param overrideCooldownId - de `workout_assignments.override_cooldown_session_id`
  * @param blockWarmupId      - de `workout_blocks.default_warmup_session_id`
  * @param blockCooldownId    - de `workout_blocks.default_cooldown_session_id`
+ * @param blockIsWholeWorkout - de `workout_blocks.is_whole_workout`
+ *
+ * EL OVERRIDE SIGUE MANDANDO SOBRE LA MARCA, y a propósito: que la familia sea
+ * el entreno completo no impide que ESTE día concreto él quiera calentar antes.
+ * La marca es el defecto del bloque, y un override es exactamente la excepción
+ * a un defecto. Lo que sí cambia la marca es el nombre del estado cuando no hay
+ * override: `whole_workout` en vez de `none`.
  */
 export function resolveWarmupCooldown(
   overrideWarmupId: string | null | undefined,
   overrideCooldownId: string | null | undefined,
   blockWarmupId: string | null | undefined,
   blockCooldownId: string | null | undefined,
+  blockIsWholeWorkout?: boolean | null,
 ): WarmupCooldownResolution {
   const warmupId = overrideWarmupId ?? blockWarmupId ?? null;
   const cooldownId = overrideCooldownId ?? blockCooldownId ?? null;
+  const sinPieza: OrigenDePieza = blockIsWholeWorkout === true ? "whole_workout" : "none";
 
-  const warmupSource: WarmupCooldownResolution["warmup_source"] =
+  const warmupSource: OrigenDePieza =
     overrideWarmupId != null
       ? "override"
       : blockWarmupId != null
         ? "block_default"
-        : "none";
+        : sinPieza;
 
-  const cooldownSource: WarmupCooldownResolution["cooldown_source"] =
+  const cooldownSource: OrigenDePieza =
     overrideCooldownId != null
       ? "override"
       : blockCooldownId != null
         ? "block_default"
-        : "none";
+        : sinPieza;
 
   return {
     warmup_session_id: warmupId,

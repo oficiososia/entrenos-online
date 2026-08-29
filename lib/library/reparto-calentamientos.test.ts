@@ -271,6 +271,55 @@ describe("proponerReparto — no cruza unidades ni disciplinas", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+/* «Este bloque es el entreno completo»                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("proponerReparto — a un entreno completo no se le cuelga nada", () => {
+  it("no propone pieza aunque haya varias que encajen", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(1, { esEntrenoCompleto: true })],
+      piezas: [nado("a", 1600, 1), nado("b", 1500, 1), nado("c", 1700, 1)],
+    });
+    expect(filas[0]!.propuesta).toBeNull();
+    expect(filas[0]!.sinPropuesta).toBe("entreno_completo");
+    expect(filas[0]!.motivo).toBeNull();
+  });
+
+  it("la fila SIGUE saliendo, con sus candidatas: esconderla descuadraría el recuento", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(1, { esEntrenoCompleto: true })],
+      piezas: [nado("a", 1600, 1)],
+    });
+    expect(filas).toHaveLength(1);
+    expect(filas[0]!.candidatas.map((c) => c.id)).toContain("a");
+  });
+
+  it("sin la marca, el MISMO bloque sí recibe propuesta", () => {
+    // El contraste es el punto: los dos bloques son idénticos salvo la marca, y
+    // antes de que existiera eran literalmente la misma fila.
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(1)],
+      piezas: [nado("a", 1600, 1)],
+    });
+    expect(filas[0]!.propuesta?.id).toBe("a");
+  });
+
+  it("cuenta como «sin propuesta» en el resumen, no como un cambio", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(1, { esEntrenoCompleto: true }), bloqueNado(2)],
+      piezas: [nado("a", 1600, 1)],
+    });
+    const r = resumenDelReparto(filas);
+    expect(r.sinPropuesta).toBe(1);
+    expect(r.cambian).toBe(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* El número que se le enseña antes de escribir                                */
 /* -------------------------------------------------------------------------- */
 

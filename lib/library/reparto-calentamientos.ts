@@ -90,6 +90,15 @@ export interface BloqueDelReparto {
   piezaActualId: string | null;
   /** `owner_user_id IS NULL` — bloque del catálogo compartido. */
   esCanonico: boolean;
+  /**
+   * `workout_blocks.is_whole_workout` — el bloque ES la sesión entera.
+   *
+   * No se le propone pieza. Antes de que esta marca existiera no había forma de
+   * distinguirlo de un bloque al que aún no se le ha puesto ninguna, así que el
+   * reparto le proponía una y el siguiente «Aplicar» se la volvía a colgar. Ver
+   * `lib/library/entreno-completo.ts`.
+   */
+  esEntrenoCompleto?: boolean;
 }
 
 /** Una serie de una pieza, con lo justo para poder ajustarla al peldaño. */
@@ -137,7 +146,9 @@ export type SinPropuesta =
   /** No hay ninguna pieza de esta disciplina en el catálogo. */
   | "catalogo_vacio"
   /** Las hay, pero ninguna dice cuánto mide en la unidad de este bloque. */
-  | "ninguna_con_tamano";
+  | "ninguna_con_tamano"
+  /** El entrenador ha dicho que este bloque ES el entreno completo. No pide. */
+  | "entreno_completo";
 
 /** Una candidata, lista para pintar en el desplegable de la fila. */
 export interface CandidataDelReparto {
@@ -326,6 +337,21 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
       candidatas: p.candidatas,
       nEncajanLimpias: p.limpias.length,
     };
+
+    // La marca del entrenador manda ANTES que cualquier valoración: a un bloque
+    // que es el entreno completo no se le propone pieza aunque haya cuarenta
+    // que encajen. La fila SIGUE saliendo —con su motivo— porque esconderla
+    // produciría un recuento que no cuadra con lo que se ve, que es la regla de
+    // este módulo desde el principio.
+    if (p.bloque.esEntrenoCompleto === true) {
+      return {
+        ...base,
+        propuesta: null,
+        sirve: null,
+        motivo: null,
+        sinPropuesta: "entreno_completo" as const,
+      };
+    }
 
     const pool = p.limpias.length > 0 ? p.limpias : p.conAviso;
     if (pool.length === 0) {

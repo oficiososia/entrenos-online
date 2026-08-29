@@ -52,6 +52,40 @@ describe("resolveWarmupCooldown — precedencia: override > block_default > none
   });
 });
 
+describe("resolveWarmupCooldown — «el bloque es el entreno completo»", () => {
+  it("sin marca, un bloque sin piezas dice `none`", () => {
+    const res = resolveWarmupCooldown(null, null, null, null, false);
+    expect(res.warmup_source).toBe("none");
+    expect(res.cooldown_source).toBe("none");
+  });
+
+  it("con la marca dice `whole_workout` — mismo null, otra cosa", () => {
+    // Las dos resoluciones devuelven `null`. Lo que cambia es POR QUÉ, y eso es
+    // lo único que permite a la pantalla dejar de pedirle que ponga una pieza a
+    // un bloque que él ha declarado sesión entera.
+    const res = resolveWarmupCooldown(null, null, null, null, true);
+    expect(res.warmup_session_id).toBeNull();
+    expect(res.cooldown_session_id).toBeNull();
+    expect(res.warmup_source).toBe("whole_workout");
+    expect(res.cooldown_source).toBe("whole_workout");
+  });
+
+  it("el override de la asignación SIGUE mandando sobre la marca", () => {
+    // Que la familia sea el entreno completo no impide que ESTE día él quiera
+    // calentar: un override es la excepción a un defecto.
+    const res = resolveWarmupCooldown(OVERRIDE_WU, null, null, null, true);
+    expect(res.warmup_session_id).toBe(OVERRIDE_WU);
+    expect(res.warmup_source).toBe("override");
+    // Y la vuelta a la calma, que no tiene override, sigue siendo la del bloque.
+    expect(res.cooldown_source).toBe("whole_workout");
+  });
+
+  it("sin pasar la marca (llamantes antiguos) no cambia nada", () => {
+    const res = resolveWarmupCooldown(null, null, null, null);
+    expect(res.warmup_source).toBe("none");
+  });
+});
+
 /* ========================================================================== */
 /* Sus piezas REALES — leídas de nlxoxzvtykvjuzbwkubs el 2026-08-14           */
 /* ========================================================================== */

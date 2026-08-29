@@ -67,6 +67,7 @@ interface BloqueLeido {
   level_id: number;
   default_warmup_session_id: string | null;
   default_cooldown_session_id: string | null;
+  is_whole_workout: boolean | null;
   zone_volume_meters: number | null;
   zone_volume_seconds: number | null;
   target_volume_meters: number | null;
@@ -136,7 +137,7 @@ export async function cargarReparto(
       supabase
         .from("workout_blocks")
         .select(
-          "id, name, owner_user_id, discipline_id, zone_id, level_id, default_warmup_session_id, default_cooldown_session_id, zone_volume_meters, zone_volume_seconds, target_volume_meters, target_duration_seconds",
+          "id, name, owner_user_id, discipline_id, zone_id, level_id, default_warmup_session_id, default_cooldown_session_id, is_whole_workout, zone_volume_meters, zone_volume_seconds, target_volume_meters, target_duration_seconds",
         )
         // El orden NO es solo para paginar: decide qué pieza le toca a cada
         // bloque (la rotación va por orden de entrada), así que los diez
@@ -289,6 +290,10 @@ export async function cargarReparto(
           ? ((b.default_warmup_session_id as string | null) ?? null)
           : ((b.default_cooldown_session_id as string | null) ?? null),
       esCanonico: b.owner_user_id === null,
+      // El entrenador ya ha dicho que este bloque es la sesión entera: se lee
+      // aquí para que el motor puro no le proponga nada. Sin esto, «Aplicar»
+      // volvería a colgarle un calentamiento cada vez.
+      esEntrenoCompleto: (b.is_whole_workout as boolean | null) === true,
     });
   }
 

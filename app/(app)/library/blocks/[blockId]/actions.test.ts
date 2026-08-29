@@ -453,6 +453,82 @@ describe("updateBlockWarmupCooldown", () => {
     expect(fixture.updates).toHaveLength(0);
   });
 
+  /* ── «Este bloque es el entreno completo» (2026-08-29) ──────────────────
+     La marca y las piezas no pueden contradecirse: la restricción
+     `workout_blocks_entreno_completo_sin_piezas` lo impide en la base, y la
+     action mantiene la coherencia para que esa restricción no llegue a saltar
+     nunca con un error que nadie sabría leer. */
+
+  it("marcarlo como el entreno completo SUELTA las dos piezas", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      is_whole_workout: true,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.is_whole_workout).toBe(true);
+    expect(upd.values.default_warmup_session_id).toBeNull();
+    expect(upd.values.default_cooldown_session_id).toBeNull();
+  });
+
+  it("desmarcarlo NO le pone ninguna pieza: solo deja de afirmar", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      is_whole_workout: false,
+    });
+    expect(res.ok).toBe(true);
+
+    const upd = fixture.updates[0];
+    expect(upd.values.is_whole_workout).toBe(false);
+    expect(upd.values).not.toHaveProperty("default_warmup_session_id");
+    expect(upd.values).not.toHaveProperty("default_cooldown_session_id");
+  });
+
+  it("elegir un calentamiento DESMARCA el bloque", async () => {
+    // Elegir una pieza ES decir que no es el entreno completo. Obligarle a
+    // apagar antes un interruptor sería pedirle que diga dos veces lo mismo.
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(true);
+    expect(fixture.updates[0]?.values.is_whole_workout).toBe(false);
+  });
+
+  it("quitar la pieza (null) NO marca nada: sigue siendo un hueco", async () => {
+    // La diferencia entera del arco: dejarlo sin calentamiento no es lo mismo
+    // que declarar que no lo lleva.
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: null,
+    });
+    expect(res.ok).toBe(true);
+    expect(fixture.updates[0]?.values).not.toHaveProperty("is_whole_workout");
+  });
+
+  it("pedir las dos cosas a la vez se rechaza sin escribir", async () => {
+    fixture.blocks.push(ownedBlock());
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      is_whole_workout: true,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain("entreno completo");
+    expect(fixture.updates).toHaveLength(0);
+  });
+
   /**
    * ANTES rechazaba los canónicos, y ése era el motivo de que 50 bloques de
    * natación no pudieran recibir calentamiento (medido en BD el 2026-08-17). La

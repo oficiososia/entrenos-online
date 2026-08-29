@@ -60,7 +60,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { AVISO_ENCAJE_LABELS, type AvisoEncaje } from "@/lib/library/warmup-picker";
@@ -174,6 +186,11 @@ interface BlockWarmupCooldownPickerProps {
   cooldownOptions: WarmupCooldownOption[];
   initialWarmupId: string | null;
   initialCooldownId: string | null;
+  /**
+   * `workout_blocks.is_whole_workout` — el entrenador ha dicho que este bloque
+   * ES la sesión entera. Ver `lib/library/entreno-completo.ts`.
+   */
+  initialIsWholeWorkout?: boolean;
   /** When true the block is canonical (owner_user_id IS NULL) — pickers are read-only. */
   readOnly?: boolean;
   /** Vista previa del calentamiento YA escalado a este bloque. Ver `ScaledWarmupPreview`. */
@@ -382,6 +399,7 @@ export function BlockWarmupCooldownPicker({
   cooldownOptions: cooldownOptionsRaw,
   initialWarmupId,
   initialCooldownId,
+  initialIsWholeWorkout = false,
   readOnly = false,
   scaledWarmupPreview = null,
   blockDisciplineCode = null,
@@ -433,7 +451,14 @@ export function BlockWarmupCooldownPicker({
   );
   const [warmupId, setWarmupId] = React.useState<string | null>(initialWarmupId);
   const [cooldownId, setCooldownId] = React.useState<string | null>(initialCooldownId);
-  const [saving, setSaving] = React.useState<"warmup" | "cooldown" | null>(null);
+  const [esCompleto, setEsCompleto] = React.useState<boolean>(initialIsWholeWorkout);
+  /** Piezas que se van a soltar si confirma. `null` = no hay nada que confirmar. */
+  const [confirmandoCompleto, setConfirmandoCompleto] = React.useState<string[] | null>(
+    null,
+  );
+  const [saving, setSaving] = React.useState<
+    "warmup" | "cooldown" | "completo" | null
+  >(null);
   /** Qué acto tiene el panel de composición abierto. Nunca los dos a la vez. */
   const [componiendo, setComponiendo] = React.useState<"warmup" | "cooldown" | null>(
     null,
@@ -469,7 +494,12 @@ export function BlockWarmupCooldownPicker({
   async function handleWarmupChange(value: string) {
     const next = value === NONE_VALUE ? null : value;
     const anterior = warmupId;
+    const anteriorCompleto = esCompleto;
     setWarmupId(next);
+    // Elegir una pieza es decir que este bloque NO es el entreno completo. La
+    // action escribe ese `false`; aquí solo se refleja para que el interruptor
+    // no se quede encendido enseñando lo contrario de lo que se acaba de hacer.
+    if (next != null) setEsCompleto(false);
     setSaving("warmup");
     try {
       const res = await updateBlockWarmupCooldown({
@@ -478,11 +508,13 @@ export function BlockWarmupCooldownPicker({
       });
       if (!res.ok) {
         setWarmupId(anterior);
+        setEsCompleto(anteriorCompleto);
         toast.error(res.error);
       }
     } catch (err) {
       // Una excepción de red dejaba el cambio pintado y sin decir nada.
       setWarmupId(anterior);
+      setEsCompleto(anteriorCompleto);
       toast.error(
         err instanceof Error ? err.message : "No se ha podido guardar el calentamiento.",
       );
@@ -494,7 +526,9 @@ export function BlockWarmupCooldownPicker({
   async function handleCooldownChange(value: string) {
     const next = value === NONE_VALUE ? null : value;
     const anterior = cooldownId;
+    const anteriorCompleto = esCompleto;
     setCooldownId(next);
+    if (next != null) setEsCompleto(false);
     setSaving("cooldown");
     try {
       const res = await updateBlockWarmupCooldown({
@@ -503,10 +537,12 @@ export function BlockWarmupCooldownPicker({
       });
       if (!res.ok) {
         setCooldownId(anterior);
+        setEsCompleto(anteriorCompleto);
         toast.error(res.error);
       }
     } catch (err) {
       setCooldownId(anterior);
+      setEsCompleto(anteriorCompleto);
       toast.error(
         err instanceof Error ? err.message : "No se ha podido guardar la vuelta a la calma.",
       );
@@ -515,8 +551,118 @@ export function BlockWarmupCooldownPicker({
     }
   }
 
+  /**
+   * Marcar (o desmarcar) el bloque como EL ENTRENO COMPLETO.
+   *
+   * Encenderlo cuando hay piezas puestas las SUELTA — lo exige la restricción
+   * de la base—, así que no se hace de un clic: se pregunta antes nombrando lo
+   * que se va a soltar. Quitarle el calentamiento a un bloque que lo tiene es
+   * una decisión suya, no el efecto colateral de un interruptor.
+   */
+  async function guardarCompleto(next: boolean) {
+    const anterior = { completo: esCompleto, wu: warmupId, cd: cooldownId };
+    setEsCompleto(next);
+    if (next) {
+      setWarmupId(null);
+      setCooldownId(null);
+    }
+    setSaving("completo");
+    try {
+      const res = await updateBlockWarmupCooldown({ blockId, is_whole_workout: next });
+      if (!res.ok) {
+        setEsCompleto(anterior.completo);
+        setWarmupId(anterior.wu);
+        setCooldownId(anterior.cd);
+        toast.error(res.error);
+      }
+    } catch (err) {
+      setEsCompleto(anterior.completo);
+      setWarmupId(anterior.wu);
+      setCooldownId(anterior.cd);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "No se ha podido guardar si el bloque es el entreno completo.",
+      );
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  function handleCompletoToggle(next: boolean) {
+    if (!next) {
+      void guardarCompleto(false);
+      return;
+    }
+    const sueltas = [
+      warmupId != null
+        ? (warmupOptions.find((o) => o.id === warmupId)?.name ?? "el calentamiento")
+        : null,
+      cooldownId != null
+        ? (cooldownOptions.find((o) => o.id === cooldownId)?.name ??
+          "la vuelta a la calma")
+        : null,
+    ].filter((x): x is string => x != null);
+    if (sueltas.length === 0) {
+      void guardarCompleto(true);
+      return;
+    }
+    setConfirmandoCompleto(sueltas);
+  }
+
   return (
     <div className="flex flex-col gap-4">
+      {/* ── ¿ES ESTE BLOQUE EL ENTRENO COMPLETO? ──────────────────────────────
+          Va PRIMERO y no escondido en un menú porque es la pregunta de la que
+          dependen las otras dos: si la respuesta es sí, no hay calentamiento
+          que elegir. Antes esta pregunta no se podía ni formular — «sin
+          calentamiento» y «todavía no se lo he puesto» eran el mismo hueco en
+          la base, y la pantalla enseñaba la misma frase para los dos. */}
+      {!readOnly ? (
+        <div
+          className={cn(
+            "flex flex-col gap-2 rounded-md border p-3",
+            esCompleto ? "border-primary/40 bg-primary/5" : "border-dashed",
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <Switch
+              id={`entreno-completo-${blockId}`}
+              checked={esCompleto}
+              disabled={saving !== null}
+              onCheckedChange={handleCompletoToggle}
+              aria-label="Este bloque es el entreno completo"
+            />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <label
+                htmlFor={`entreno-completo-${blockId}`}
+                className="cursor-pointer text-sm font-medium leading-none"
+              >
+                Este bloque es el entreno completo
+              </label>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {esCompleto
+                  ? "No lleva calentamiento ni vuelta a la calma: al atleta le llega lo que ves, tal cual."
+                  : warmupId == null && cooldownId == null
+                    ? "Ahora mismo no tiene calentamiento ni vuelta a la calma, pero eso puede ser que aún no se los hayas puesto. Enciéndelo si es a propósito."
+                    : "Enciéndelo si la sesión es solo esto. Se soltará lo que tenga puesto de calentamiento y de vuelta a la calma."}
+              </p>
+            </div>
+            {saving === "completo" ? (
+              <Loader2
+                className="size-4 shrink-0 animate-spin text-muted-foreground"
+                aria-hidden="true"
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Con el bloque marcado no hay nada que elegir: los dos desplegables
+          desaparecen en vez de quedarse deshabilitados. Un control apagado
+          invita a preguntarse qué habría pasado; su ausencia no. */}
+      {esCompleto ? null : (
+      <>
       {/* Warmup */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -875,6 +1021,46 @@ export function BlockWarmupCooldownPicker({
           />
         ) : null}
       </div>
+      </>
+      )}
+
+      {/* Se nombra lo que se va a soltar. «¿Seguro?» a secas no dice qué se
+          pierde, y aquí lo que se pierde es una pieza que él eligió. */}
+      <AlertDialog
+        open={confirmandoCompleto !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setConfirmandoCompleto(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Este bloque es el entreno completo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se soltará lo que tiene puesto y el bloque pasará a ser la sesión entera.
+              La pieza no se borra de tu biblioteca: solo se desengancha de este bloque,
+              y puedes volver a ponérsela cuando quieras.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {/* Se NOMBRA lo que se suelta. «¿Seguro?» a secas no dice qué se
+              pierde, y aquí lo que se pierde es una pieza que él eligió. */}
+          <ul className="list-disc space-y-0.5 pl-5 text-sm">
+            {(confirmandoCompleto ?? []).map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmandoCompleto(null);
+                void guardarCompleto(true);
+              }}
+            >
+              Sí, es el entreno completo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -47,6 +47,19 @@ import { zoneNumber } from "@/lib/workouts/warmup-ramp";
  * Se compara contra el número de zona del principal (`Z3` → 3). Un principal
  * sin zona declarada NO se trata como Z1: se deja la pieza tal y como el
  * entrenador la escribió (no se puede razonar sin saber qué viene detrás).
+ *
+ * ── OJO: SU FRASE DECÍA «CALENTAMIENTO» Y ESTA CONSTANTE DICE «ACTIVACIÓN» ──
+ * La cita de arriba es literal y habla de la pieza ENTERA; esta constante solo
+ * gobierna las series marcadas de activación (`swim_role='preset'`). La palabra
+ * se estrechó al bajar la doctrina a código, y en bici y carrera eso la deja sin
+ * efecto: su pieza compartida («10' Z1 · 3' Z2 · 2' Z3») no tiene ninguna serie
+ * con ese papel, así que ante un principal de Z1 no se descarta nada — medido
+ * en `scripts/eval/_completo-probe-zona.ts`: se sirve «5' Z1 · 1' Z2 · 1' Z3».
+ *
+ * La mitad que faltaba —que un bloque pueda NO llevar pieza, y que eso sea una
+ * afirmación y no un hueco— vive ahora en `workout_blocks.is_whole_workout` y
+ * en `lib/library/entreno-completo.ts`. Esta constante se queda como está: es
+ * una regla sobre la FORMA de la pieza que se sirve, no sobre si se sirve.
  */
 export const ZONA_MINIMA_CON_ACTIVACION = 2;
 
