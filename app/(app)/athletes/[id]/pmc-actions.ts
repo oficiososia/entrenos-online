@@ -22,6 +22,7 @@ import { z } from "zod"
 
 import { requireUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { sportToDiscipline } from "@/lib/strava/discipline"
 import {
   computePmcByDiscipline,
   PMC_DISCIPLINES,
@@ -77,10 +78,28 @@ export type UpsertActualResult =
 export interface PmcDayRow {
   date: string
   discipline_id: number | null
+  /** TSS de ese día en esa serie. El `select` ya lo traía y se descartaba. */
+  daily_tss: number
   ctl: number
   atl: number
   tsb: number
   ramp_rate_7d: number | null
+}
+
+/**
+ * Cobertura real de una serie en el rango. Sin esto la pantalla no puede
+ * distinguir «descansado» de «no hay datos»: ambas cosas dan TSB≈0 y una
+ * línea plana. Una disciplina sin sesiones NO está fresca, está sin medir.
+ */
+export interface PmcCoverage {
+  /** Días del rango con TSS > 0 en esa serie. */
+  dias_con_carga: number
+  /** Suma de TSS del rango en esa serie. */
+  tss_total: number
+  /** Días que abarca el rango consultado. */
+  dias_rango: number
+  /** Fecha del último día con carga, o null si nunca hubo. */
+  ultimo_dia_con_carga: string | null
 }
 
 export interface PmcCurrentSeries {
@@ -90,14 +109,13 @@ export interface PmcCurrentSeries {
   ramp_rate_7d: number | null
 }
 
+export type PmcSeriesKey = "global" | "nat" | "cic" | "car"
+
 export interface PmcRangeOutput {
   days: PmcDayRow[]
-  current: {
-    global: PmcCurrentSeries
-    nat: PmcCurrentSeries
-    cic: PmcCurrentSeries
-    car: PmcCurrentSeries
-  }
+  current: Record<PmcSeriesKey, PmcCurrentSeries>
+  /** Cuánta materia prima real hay detrás de cada serie. */
+  coverage: Record<PmcSeriesKey, PmcCoverage>
 }
 
 /* -------------------------------------------------------------------------- */
@@ -116,6 +134,15 @@ function addDays(iso: string, days: number): string {
 
 function emptySeries(): PmcCurrentSeries {
   return { ctl: 0, atl: 0, tsb: 0, ramp_rate_7d: null }
+}
+
+function emptyCoverage(): PmcCoverage {
+  return {
+    dias_con_carga: 0,
+    tss_total: 0,
+    dias_rango: 0,
+    ultimo_dia_con_carga: null,
+  }
 }
 
 /**
@@ -148,13 +175,21 @@ async function assertCoachOwnsAthlete(
 
 /**
  * Recalcula el PMC del atleta entre `fromDate` y `toDate` (default: últimos
- * 90 días hasta hoy). Pasos:
- *   1. Lee workout_assignments completados con `actual_tss` no nulo en rango.
- *   2. Resuelve la disciplina de cada uno (via workouts.block_id →
- *      workout_blocks.discipline_id).
- *   3. Agrupa por (fecha, discipline_id) — solo nat/cic/car (1,2,3).
- *   4. Llama a `computePmcByDiscipline` (función pura).
- *   5. Upsert en `athlete_performance_history`.
+ * 90 días hasta hoy).
+ *
+ * DOS FUENTES de TSS, no una:
+ *   A. `strava_activities.tss` — lo MEDIDO por el reloj. Es la fuente que hoy
+ *      tiene datos: el `actual_tss` de los assignments está vacío en todo el
+ *      producto porque nadie ha marcado nunca una sesión como completada.
+ *      Cablear solo la fuente B daría cuatro curvas planas a cero.
+ *   B. `workout_assignments.actual_tss` (completados) — la CORRECCIÓN A MANO
+ *      del entrenador vía `upsertActualTss`. Manda sobre A: si un assignment
+ *      corregido tiene una actividad de Strava emparejada, esa actividad se
+ *      descarta para no contar la misma sesión dos veces.
+ *
+ * Pasos: leer B → leer A (descartando las emparejadas con B) → agrupar por
+ * (fecha, discipline_id) solo nat/cic/car → `computePmcByDiscipline` →
+ * persistir en `athlete_performance_history`.
  */
 export async function recomputePmc(
   input: z.infer<typeof RecomputeInput>,
@@ -233,6 +268,8 @@ export async function recomputePmc(
     string,
     Partial<Record<DisciplineKey, number>>
   >()
+  /** Assignments con TSS corregido a mano — su Strava emparejado se descarta. */
+  const correctedAssignmentIds = new Set<string>()
   for (const r of rows) {
     // PostgREST puede devolver objeto o array según cardinalidad.
     const microWrap = Array.isArray(r.microcycles)
@@ -264,6 +301,56 @@ export async function recomputePmc(
     }
     bag[did as DisciplineKey] =
       (bag[did as DisciplineKey] ?? 0) + Number(r.actual_tss)
+    correctedAssignmentIds.add(r.id)
+  }
+
+  // 3-bis. Fuente A: TSS medido por Strava. Se sabe la disciplina por
+  //        `sport_type`, y se descartan las actividades ya emparejadas con un
+  //        assignment corregido a mano (la corrección del entrenador manda).
+  const { data: activities, error: actErr } = await supabase
+    .from("strava_activities")
+    .select("start_date_local, sport_type, tss, matched_assignment_id")
+    .eq("athlete_id", athleteId)
+    .gte("start_date_local", `${fromDate}T00:00:00Z`)
+    .lte("start_date_local", `${toDate}T23:59:59.999Z`)
+    .not("tss", "is", null)
+
+  if (actErr) {
+    console.error("[recomputePmc] strava error:", actErr)
+    return { ok: false, error: actErr.message }
+  }
+
+  type ActRow = {
+    start_date_local: string
+    sport_type: string | null
+    tss: number | null
+    matched_assignment_id: string | null
+  }
+  const DISCIPLINE_ID: Record<string, DisciplineKey> = {
+    natacion: 1,
+    ciclismo: 2,
+    carrera: 3,
+  }
+  for (const act of (activities ?? []) as ActRow[]) {
+    if (
+      act.matched_assignment_id &&
+      correctedAssignmentIds.has(act.matched_assignment_id)
+    ) {
+      continue
+    }
+    const tss = Number(act.tss)
+    if (!Number.isFinite(tss) || tss <= 0) continue
+    const code = sportToDiscipline(act.sport_type)
+    if (!code) continue
+    const did = DISCIPLINE_ID[code]
+    if (!did) continue
+    const date = act.start_date_local.slice(0, 10)
+    let bag = tssByDay.get(date)
+    if (!bag) {
+      bag = {}
+      tssByDay.set(date, bag)
+    }
+    bag[did] = (bag[did] ?? 0) + tss
   }
 
   // 4. Generar TODOS los días del rango (incluso sin actividad — necesario
@@ -306,18 +393,32 @@ export async function recomputePmc(
     source: "computed",
   }))
 
-  // Importante: el UNIQUE incluye discipline_id NULL. En Postgres, NULL no
-  // colisiona con NULL en un UNIQUE estándar; la migración debe usar el
-  // pattern `coalesce(discipline_id, -1)` o un parcial. Asumimos eso ya está
-  // resuelto en la migración aplicada.
-  const { error: upsertErr } = await supabase
+  // El UNIQUE de la tabla es `btree (athlete_id, snapshot_date, discipline_id)`
+  // —índice estándar sobre una columna NULLABLE—. En Postgres NULL nunca
+  // colisiona con NULL, así que un `upsert` con ese `onConflict` NO deduplica
+  // la serie global (discipline_id IS NULL): cada recálculo insertaría un
+  // duplicado más y la lectura devolvería la serie global repetida N veces.
+  // Comprobado contra la base real: no existe ningún índice con
+  // `coalesce(discipline_id, -1)` ni parcial que lo arregle.
+  // Por eso borramos el rango y reinsertamos, que es correcto para las cuatro
+  // series y no depende de un índice que no está.
+  const { error: delErr } = await supabase
     .from("athlete_performance_history")
-    .upsert(rowsToUpsert, {
-      onConflict: "athlete_id,snapshot_date,discipline_id",
-    })
-  if (upsertErr) {
-    console.error("[recomputePmc] upsert error:", upsertErr)
-    return { ok: false, error: upsertErr.message }
+    .delete()
+    .eq("athlete_id", athleteId)
+    .gte("snapshot_date", fromDate)
+    .lte("snapshot_date", toDate)
+  if (delErr) {
+    console.error("[recomputePmc] delete error:", delErr)
+    return { ok: false, error: delErr.message }
+  }
+
+  const { error: insertErr } = await supabase
+    .from("athlete_performance_history")
+    .insert(rowsToUpsert)
+  if (insertErr) {
+    console.error("[recomputePmc] insert error:", insertErr)
+    return { ok: false, error: insertErr.message }
   }
 
   revalidatePath(`/athletes/${athleteId}`, "page")
@@ -379,6 +480,7 @@ export async function fetchPmcRange(
   const days: PmcDayRow[] = rows.map((r) => ({
     date: r.snapshot_date,
     discipline_id: r.discipline_id,
+    daily_tss: Number(r.daily_tss ?? 0),
     ctl: Number(r.ctl),
     atl: Number(r.atl),
     tsb: Number(r.tsb),
@@ -393,10 +495,20 @@ export async function fetchPmcRange(
     cic: emptySeries(),
     car: emptySeries(),
   }
-  const keyMap: Record<number, keyof PmcRangeOutput["current"]> = {
+  const coverage: PmcRangeOutput["coverage"] = {
+    global: emptyCoverage(),
+    nat: emptyCoverage(),
+    cic: emptyCoverage(),
+    car: emptyCoverage(),
+  }
+  const keyMap: Record<number, PmcSeriesKey> = {
     1: "nat",
     2: "cic",
     3: "car",
+  }
+  const diasRango = new Set(days.map((d) => d.date)).size
+  for (const k of ["global", "nat", "cic", "car"] as const) {
+    coverage[k].dias_rango = diasRango
   }
   for (const r of days) {
     const key =
@@ -410,12 +522,99 @@ export async function fetchPmcRange(
       tsb: r.tsb,
       ramp_rate_7d: r.ramp_rate_7d,
     }
+    if (r.daily_tss > 0) {
+      coverage[key].dias_con_carga += 1
+      coverage[key].tss_total += r.daily_tss
+      coverage[key].ultimo_dia_con_carga = r.date
+    }
+  }
+  for (const k of ["global", "nat", "cic", "car"] as const) {
+    coverage[k].tss_total = Math.round(coverage[k].tss_total)
   }
   // Touching PMC_DISCIPLINES to silence unused-export warnings in case the
   // module shrinks. Defensive.
   void PMC_DISCIPLINES
 
-  return { days, current }
+  return { days, current, coverage }
+}
+
+/* -------------------------------------------------------------------------- */
+/* fetchAssignmentsParaTss                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface AssignmentTssRow {
+  id: string
+  scheduled_date: string
+  discipline_id: number | null
+  planned_tss: number | null
+  actual_tss: number | null
+  completed: boolean
+}
+
+/**
+ * Sesiones planificadas del atleta en el rango, con su TSS planificado y el
+ * real (si el entrenador ya lo corrigió). Alimenta la entrada de
+ * `upsertActualTss`: sin esta lista el entrenador no tiene desde dónde
+ * corregir nada.
+ */
+export async function fetchAssignmentsParaTss(
+  input: z.infer<typeof FetchInput>,
+): Promise<AssignmentTssRow[]> {
+  const parsed = FetchInput.safeParse(input)
+  if (!parsed.success) return []
+  const { athleteId, fromDate, toDate } = parsed.data
+
+  const user = await requireUser()
+  const supabase = await createClient()
+
+  const own = await assertCoachOwnsAthlete(supabase, athleteId, user.id)
+  if (!own.ok) return []
+
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select(
+      `id, scheduled_date, planned_tss, actual_tss, completed_at,
+       workouts(workout_blocks(discipline_id)),
+       microcycles!inner(
+         mesocycles!inner(periodizations!inner(athlete_id))
+       )`,
+    )
+    .eq("microcycles.mesocycles.periodizations.athlete_id", athleteId)
+    .gte("scheduled_date", fromDate)
+    .lte("scheduled_date", toDate)
+    .order("scheduled_date", { ascending: false })
+    .limit(60)
+
+  if (error) {
+    console.error("[fetchAssignmentsParaTss] error:", error)
+    return []
+  }
+
+  type Row = {
+    id: string
+    scheduled_date: string
+    planned_tss: number | null
+    actual_tss: number | null
+    completed_at: string | null
+    workouts:
+      | { workout_blocks: { discipline_id: number } | { discipline_id: number }[] | null }
+      | { workout_blocks: { discipline_id: number } | { discipline_id: number }[] | null }[]
+      | null
+  }
+
+  return ((data ?? []) as unknown as Row[]).map((r) => {
+    const w = Array.isArray(r.workouts) ? r.workouts[0] : r.workouts
+    const blockWrap = w?.workout_blocks
+    const block = Array.isArray(blockWrap) ? blockWrap[0] : blockWrap
+    return {
+      id: r.id,
+      scheduled_date: r.scheduled_date,
+      discipline_id: block?.discipline_id ?? null,
+      planned_tss: r.planned_tss !== null ? Number(r.planned_tss) : null,
+      actual_tss: r.actual_tss !== null ? Number(r.actual_tss) : null,
+      completed: r.completed_at !== null,
+    }
+  })
 }
 
 /* -------------------------------------------------------------------------- */

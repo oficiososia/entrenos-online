@@ -31,6 +31,12 @@ import {
 } from "@/lib/strava/metrics-sql";
 import { fitPowerDurationModel } from "@/lib/strava/power-duration";
 import { PmcChart } from "@/components/strava/pmc-chart";
+import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
+import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
+import {
+  fetchPmcRange,
+  fetchAssignmentsParaTss,
+} from "@/app/(app)/athletes/[id]/pmc-actions";
 import {
   fetchAthleteAssignmentsRange,
   fetchAthleteRecentActivities,
@@ -72,6 +78,9 @@ export default async function AthleteAnalysisPage({
 
   const fromIso = isoDaysAgo(8 * 7); // last 8 weeks
   const toIso = todayIso();
+  // El PMC por disciplina mira 90 días: CTL tiene tau=42 d y con 8 semanas
+  // la serie todavía está calentando.
+  const pmcFromIso = isoDaysAgo(90);
 
   const [
     assignments,
@@ -82,6 +91,8 @@ export default async function AthleteAnalysisPage({
     mmp,
     bestEfforts,
     thresholds,
+    pmcPorDisciplina,
+    assignmentsTss,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     getAthletePmcForecast(supabase, id, 60, 60),
@@ -91,6 +102,12 @@ export default async function AthleteAnalysisPage({
     fetchAthleteMmp(supabase, id, 90),
     fetchAthleteBestEfforts(supabase, id, 90),
     getAthleteThresholds(supabase, id),
+    fetchPmcRange({ athleteId: id, fromDate: pmcFromIso, toDate: toIso }),
+    fetchAssignmentsParaTss({
+      athleteId: id,
+      fromDate: pmcFromIso,
+      toDate: toIso,
+    }),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -215,10 +232,37 @@ export default async function AthleteAnalysisPage({
           </Card>
         </TabsContent>
 
-        <TabsContent value="pmc" className="pt-4">
+        <TabsContent value="pmc" className="space-y-4 pt-4">
+          {/*
+            Dos vistas que NO son la misma y por eso conviven:
+
+            · «Por disciplina» (motor `lib/planning/pmc.ts`) contesta la
+              pregunta del triatleta —«¿cansado DE QUÉ?»— con cuatro series
+              independientes. Es la vista principal.
+            · «Global con proyección» (motor `lib/strava/metrics.ts`) es la
+              única que proyecta a futuro contra el plan; el motor de cuatro
+              series no sabe hacer forecast. Además `lib/strava/metrics.ts`
+              tiene otros seis consumidores (roster, risk-signals,
+              resolve-athlete-ctl, threshold-sync…), así que no se retira: se
+              queda en lo único que sabe hacer y que el otro no.
+          */}
           <Card>
             <CardHeader>
-              <CardTitle>Performance Management Chart</CardTitle>
+              <CardTitle>Carga por disciplina</CardTitle>
+              <CardDescription>
+                Cuatro series independientes (natación, ciclismo, carrera y
+                global) sobre los últimos 90 días. Fuente: TSS medido en Strava
+                más las correcciones a mano del entrenador.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PmcPorDisciplina pmc={pmcPorDisciplina} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Global con proyección</CardTitle>
               <CardDescription>
                 CTL (forma, 42d), ATL (fatiga, 7d) y TSB sobre los últimos 90
                 días, con proyección a 60 días vista en base al plan.
@@ -229,6 +273,24 @@ export default async function AthleteAnalysisPage({
                 points={pmcPoints}
                 forecast={pmcForecast}
                 variant="full"
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Recálculo y TSS real</CardTitle>
+              <CardDescription>
+                Reconstruye las cuatro series y corrige a mano el TSS de una
+                sesión cuando lo medido no cuadra.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PmcTssPanel
+                athleteId={id}
+                fromDate={pmcFromIso}
+                toDate={toIso}
+                assignments={assignmentsTss}
               />
             </CardContent>
           </Card>

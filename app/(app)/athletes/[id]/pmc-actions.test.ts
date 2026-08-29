@@ -89,9 +89,18 @@ interface HistoryRow {
   source: string
 }
 
+interface StravaRow {
+  athlete_id: string
+  start_date_local: string
+  sport_type: string | null
+  tss: number | null
+  matched_assignment_id: string | null
+}
+
 interface Fixture {
   athletes: AthleteRow[]
   assignments: AssignmentRow[]
+  activities: StravaRow[]
   history: HistoryRow[]
   upserts: HistoryRow[]
   updates: Array<{
@@ -99,6 +108,7 @@ interface Fixture {
     id: string
     values: Record<string, unknown>
   }>
+  deletes: Array<{ table: string; count: number }>
 }
 
 function emptyFixture(): Fixture {
@@ -108,9 +118,11 @@ function emptyFixture(): Fixture {
       { id: ATHLETE_OTHER, coach_id: "user-other-coach" },
     ],
     assignments: [],
+    activities: [],
     history: [],
     upserts: [],
     updates: [],
+    deletes: [],
   }
 }
 
@@ -127,8 +139,10 @@ function makeSupabase(fx: Fixture) {
     }
     const filters: Filter[] = []
     let pendingUpsert: unknown = null
+    let pendingInsert: unknown = null
     let pendingUpdate: Record<string, unknown> | null = null
     let isUpdate = false
+    let isDelete = false
     let singleMode: "maybe" | null = null
 
     function readRows(): Record<string, unknown>[] {
@@ -138,6 +152,8 @@ function makeSupabase(fx: Fixture) {
         return fx.assignments as unknown as Record<string, unknown>[]
       if (table === "athlete_performance_history")
         return fx.history as unknown as Record<string, unknown>[]
+      if (table === "strava_activities")
+        return fx.activities as unknown as Record<string, unknown>[]
       return []
     }
 
@@ -168,6 +184,31 @@ function makeSupabase(fx: Fixture) {
     }
 
     const exec = async () => {
+      // DELETE path (borrado del rango antes de reinsertar el PMC).
+      if (isDelete) {
+        const rows = applyFilters(readRows())
+        if (table === "athlete_performance_history") {
+          for (const r of rows) {
+            const idx = fx.history.indexOf(r as unknown as HistoryRow)
+            if (idx >= 0) fx.history.splice(idx, 1)
+          }
+        }
+        fx.deletes.push({ table, count: rows.length })
+        return { data: null, error: null }
+      }
+
+      // INSERT path
+      if (pendingInsert !== null) {
+        const arr = (
+          Array.isArray(pendingInsert) ? pendingInsert : [pendingInsert]
+        ) as HistoryRow[]
+        for (const v of arr) {
+          fx.history.push(v)
+          fx.upserts.push(v)
+        }
+        return { data: null, error: null }
+      }
+
       // UPSERT path
       if (pendingUpsert !== null) {
         const arr = Array.isArray(pendingUpsert)
@@ -265,6 +306,18 @@ function makeSupabase(fx: Fixture) {
       update(values: Record<string, unknown>) {
         isUpdate = true
         pendingUpdate = values
+        return api
+      },
+      insert(values: unknown) {
+        pendingInsert = values
+        return exec()
+      },
+      delete() {
+        isDelete = true
+        return api
+      },
+      limit(_n: number) {
+        void _n
         return api
       },
       then(
@@ -420,6 +473,181 @@ describe("recomputePmc", () => {
     for (const s of todaySnaps) {
       expect(s.daily_tss).toBe(0)
     }
+  })
+})
+
+describe("recomputePmc — fuente Strava y precedencia de la corrección", () => {
+  function act(
+    date: string,
+    sport: string,
+    tss: number | null,
+    matched: string | null = null,
+  ): StravaRow {
+    return {
+      athlete_id: ATHLETE_OK,
+      start_date_local: `${date}T08:00:00Z`,
+      sport_type: sport,
+      tss,
+      matched_assignment_id: matched,
+    }
+  }
+
+  it("sin assignments completados pero CON Strava → la serie NO es plana", async () => {
+    // Este es el caso real del producto: 0 sesiones completadas en toda la
+    // vida de la app, pero actividades de Strava con TSS calculado.
+    for (let i = 0; i < 20; i++) {
+      fixture.activities.push(act(isoBack(20 - i), "Ride", 100))
+    }
+    const res = await recomputePmc({ athleteId: ATHLETE_OK })
+    expect(res.ok).toBe(true)
+
+    const cic = fixture.upserts.filter((u) => u.discipline_id === 2)
+    expect(cic.some((r) => r.daily_tss === 100)).toBe(true)
+    expect(cic.at(-1)!.ctl).toBeGreaterThan(0)
+
+    // Y la global recoge la misma carga.
+    const global = fixture.upserts.filter((u) => u.discipline_id === null)
+    expect(global.at(-1)!.ctl).toBeGreaterThan(0)
+  })
+
+  it("mapea sport_type a disciplina: Run→3, Ride→2, Swim→1", async () => {
+    const d = isoBack(1)
+    fixture.activities.push(
+      act(d, "Run", 50),
+      act(d, "Ride", 60),
+      act(d, "Swim", 7),
+    )
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const dia = fixture.upserts.filter((u) => u.snapshot_date === d)
+    expect(dia.find((r) => r.discipline_id === 3)!.daily_tss).toBe(50)
+    expect(dia.find((r) => r.discipline_id === 2)!.daily_tss).toBe(60)
+    expect(dia.find((r) => r.discipline_id === 1)!.daily_tss).toBe(7)
+    expect(dia.find((r) => r.discipline_id === null)!.daily_tss).toBe(117)
+  })
+
+  it("descarta deportes fuera del PMC (fuerza, yoga…)", async () => {
+    const d = isoBack(1)
+    fixture.activities.push(act(d, "WeightTraining", 90), act(d, "Yoga", 30))
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const global = fixture.upserts.find(
+      (u) => u.snapshot_date === d && u.discipline_id === null,
+    )
+    expect(global!.daily_tss).toBe(0)
+  })
+
+  it("la corrección a mano MANDA sobre la actividad emparejada (no se suma dos veces)", async () => {
+    const d = isoBack(1)
+    fixture.assignments.push(
+      makeAssignment(ASSIGN_OK_1, d, 2, 120, ATHLETE_OK, { completed: true }),
+    )
+    // Misma sesión, medida por Strava en 100 y emparejada al assignment.
+    fixture.activities.push(act(d, "Ride", 100, ASSIGN_OK_1))
+
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const cic = fixture.upserts.find(
+      (u) => u.snapshot_date === d && u.discipline_id === 2,
+    )
+    // 120 (la corrección), NO 220 (la suma de ambas fuentes).
+    expect(cic!.daily_tss).toBe(120)
+  })
+
+  it("una actividad NO emparejada sí suma junto a la corregida", async () => {
+    const d = isoBack(1)
+    fixture.assignments.push(
+      makeAssignment(ASSIGN_OK_1, d, 2, 120, ATHLETE_OK, { completed: true }),
+    )
+    fixture.activities.push(act(d, "Ride", 100, null))
+
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const cic = fixture.upserts.find(
+      (u) => u.snapshot_date === d && u.discipline_id === 2,
+    )
+    expect(cic!.daily_tss).toBe(220)
+  })
+
+  it("borra el rango antes de reinsertar (la serie global no se duplica)", async () => {
+    fixture.activities.push(act(isoBack(1), "Ride", 100))
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const tras1 = fixture.history.filter((h) => h.discipline_id === null).length
+
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const tras2 = fixture.history.filter((h) => h.discipline_id === null).length
+
+    // Sin el delete previo, el segundo recálculo duplicaría la global: el
+    // UNIQUE de la tabla es un btree normal sobre discipline_id NULLABLE y en
+    // Postgres NULL nunca colisiona con NULL.
+    expect(tras2).toBe(tras1)
+    expect(fixture.deletes.length).toBeGreaterThan(0)
+  })
+
+  it("ignora TSS nulo o no positivo de Strava", async () => {
+    const d = isoBack(1)
+    fixture.activities.push(act(d, "Ride", null), act(d, "Run", 0))
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const global = fixture.upserts.find(
+      (u) => u.snapshot_date === d && u.discipline_id === null,
+    )
+    expect(global!.daily_tss).toBe(0)
+  })
+})
+
+describe("fetchPmcRange — cobertura (distinguir descansado de no medido)", () => {
+  function hist(
+    date: string,
+    disciplineId: number | null,
+    dailyTss: number,
+  ): HistoryRow {
+    return {
+      athlete_id: ATHLETE_OK,
+      snapshot_date: date,
+      discipline_id: disciplineId,
+      daily_tss: dailyTss,
+      ctl: 10,
+      atl: 10,
+      tsb: 0,
+      ramp_rate_7d: null,
+      source: "computed",
+    }
+  }
+
+  it("una disciplina sin carga sale con dias_con_carga = 0", async () => {
+    fixture.history.push(
+      hist("2026-06-01", 2, 100),
+      hist("2026-06-02", 2, 80),
+      hist("2026-06-01", 1, 0),
+      hist("2026-06-02", 1, 0),
+    )
+    const res = await fetchPmcRange({
+      athleteId: ATHLETE_OK,
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    expect(res).not.toBeNull()
+    if (!res) return
+    expect(res.coverage.cic.dias_con_carga).toBe(2)
+    expect(res.coverage.cic.tss_total).toBe(180)
+    expect(res.coverage.cic.ultimo_dia_con_carga).toBe("2026-06-02")
+    // Natación: TSB=0 igual que un atleta fresco, pero SIN materia prima.
+    expect(res.coverage.nat.dias_con_carga).toBe(0)
+    expect(res.coverage.nat.tss_total).toBe(0)
+    expect(res.coverage.nat.ultimo_dia_con_carga).toBeNull()
+  })
+
+  it("dias_rango cuenta días distintos, no filas", async () => {
+    fixture.history.push(
+      hist("2026-06-01", null, 50),
+      hist("2026-06-01", 2, 50),
+      hist("2026-06-02", null, 0),
+      hist("2026-06-02", 2, 0),
+    )
+    const res = await fetchPmcRange({
+      athleteId: ATHLETE_OK,
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    if (!res) throw new Error("sin resultado")
+    expect(res.coverage.global.dias_rango).toBe(2)
+    expect(res.coverage.global.dias_con_carga).toBe(1)
   })
 })
 
