@@ -1,0 +1,81 @@
+-- APLICADA el 2026-08-29 (registrada como 20260829111411).
+--
+-- ============================================================================
+-- natación · Z2 · desarrollo_generico — que la propagación NO se lleve sus nueve
+-- ============================================================================
+--
+-- LA MINA, encontrada al terminar de meter sus diez peldaños
+-- (20260829110451_nado_z2_generico_sus_diez_peldanos.sql):
+--
+-- La familia «Natación aeróbica base» (61b51778-6008-481e-ab07-4e11a2a3fddd)
+-- tiene `canonical_block_id` = 504, que es N10, y una `scaling_rule` CALIBRADA
+-- SOBRE LOS VOLÚMENES INVENTADOS que se acaban de retirar:
+--
+--   N1 base 2000 · N2 2250 · N3 2475 · N4 2675 · N5 2875
+--   N6 3075 · N7 3325 · N8 3550 · N9 3750 · N10 4000
+--
+-- Son exactamente los diez «N m continuo Z2» que ya no están.
+--
+-- Y la pantalla de la celda lo anuncia en voz alta:
+--   «N10 es el nivel de referencia: al guardarlo, los de debajo se copian de
+--    él, salvo los que hayas escrito tú a mano.»
+--
+-- Hoy nada implementa ese «salvo los que hayas escrito tú a mano» más que
+-- `workouts.peldano_locked` — lo dice el propio código, en
+-- `lib/library/propagate-family.ts:469`: *«la ÚNICA salvaguarda real»*. Ni
+-- `source`, ni `structure_status`, ni `derived_from_canonical_at` protegen
+-- nada. Los diez estaban con `peldano_locked = false`.
+--
+-- Consecuencia si no se toca: basta con que él guarde N10 (o dispare «adaptar
+-- a todos los niveles») para que sus nueve peldaños reciban una estructura
+-- reescalada desde N10 con la regla vieja — volviendo a meter los volúmenes
+-- inventados. Y encima dejando su TEXTO intacto encima de una estructura que
+-- ya no lo dice, porque `propagateFamily` no sobrescribe la `description` a
+-- propósito («LA NOTACIÓN ES SUYA»). Sería la avería peor de las tres:
+-- texto suyo, medida falsa, y nada que avise.
+--
+-- ── POR QUÉ SE BLOQUEAN, Y POR QUÉ SOLO NUEVE ──────────────────────────────
+--
+-- Sus diez NO son un molde a diez tamaños: son diez prescripciones DISTINTAS,
+-- cada una sacada de una sesión suya con su fecha — `7x200`, `8x200`,
+-- `6x300`, `5x400`, `7x300`, `11x200`, `12x200`, `3x 3x300`, sus dos series.
+-- Reescalar N10 hacia abajo no les cambiaría el tamaño: les cambiaría LA
+-- FORMA, que es justo lo que se acaba de recuperar.
+--
+-- Se bloquean los NUEVE que la propagación pisaría. N10 se deja libre: es el
+-- ancla, la propagación se salta su propio nivel, y él tiene que poder seguir
+-- editándolo como referencia.
+--
+-- Esto NO inventa comportamiento nuevo: hace VERDAD lo que la pantalla ya le
+-- promete. Y es reversible de un clic desde el editor de la celda
+-- (`desbloquearPeldano`, lib/library/catalog-cell-core.ts:1077).
+--
+-- ── LO QUE NO SE TOCA, A PROPÓSITO ─────────────────────────────────────────
+--
+-- La `scaling_rule` de la familia sigue diciendo N1=2000 … N10=4000, que ya es
+-- falso. NO se recalibra aquí: los valores de doctrina los fija él, no un
+-- agente, y sacar diez incrementos nuevos «a ojo» sería repetir exactamente el
+-- pecado que esta tanda corrige. Queda anotado como lo siguiente que hay que
+-- preguntarle:
+--
+--   ¿Cuál es la subida entre sus peldaños de Z2?  Los suyos van
+--   1200 → 1400 → 1600 → 1800 → 2000 → 2100 → 2200 → 2400 → 2700 → 2800,
+--   que NO es una curva suave: sube a saltos y se aplana en el medio.
+-- ============================================================================
+
+update public.workouts
+   set peldano_locked = true
+ where id in (2481, 2521, 2530, 2539, 2482, 2557, 2566, 2483, 2584);
+
+-- ============================================================================
+-- DESHACER
+-- ============================================================================
+--   update public.workouts set peldano_locked = false
+--    where id in (2481,2521,2530,2539,2482,2557,2566,2483,2584);
+--
+-- COMPROBACIÓN
+--   select wb.level_id, w.description, w.peldano_locked
+--     from workout_blocks wb join workouts w on w.block_id = wb.id
+--    where wb.id in (398,432,441,450,399,468,477,400,495,504)
+--    order by wb.level_id;
+--   N1..N9 con peldano_locked = true; N10 (el ancla) en false.
