@@ -97,3 +97,68 @@ describe("round-trip parse → stringify → re-parse", () => {
     expect(parsedCount).toBeGreaterThanOrEqual(ROUND_TRIP_CASES.length - 1)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Los CALIFICADORES: lo que este fichero se callaba (2026-08-29)             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Medido sobre sus dos corpus: el stringify escribía la medida y la zona y se
+ * dejaba fuera TODO lo demás — 587 de 2.807 peldaños del catálogo (20,9%) y 106
+ * de 191 sesiones del histórico (55,5%) no volvían a leerse igual. El volumen
+ * nunca cambiaba: lo que se perdía eran los calificadores. Y no era teórico —
+ * es el texto que el entrenador LEE cuando el copiloto le propone una sesión.
+ */
+describe("los calificadores vuelven escritos", () => {
+  const ida = (texto: string, disc: Disc) => {
+    const a = parseWorkoutDescription(texto, disc)
+    expect(a.structure).not.toBeNull()
+    const escrito = stringifyStructure(a.structure!, disc)
+    const b = parseWorkoutDescription(escrito, disc)
+    return { escrito, a, b }
+  }
+
+  it("el material y el modo de natación NO se callan: `BR PA` sobrevive", () => {
+    const { escrito, a, b } = ida(`7x200/20" BR PA Z2`, "natacion")
+    expect(escrito).toContain("BR")
+    expect(escrito).toContain("PA")
+    expect(b.structure).toEqual(a.structure)
+  })
+
+  it("mariposa se escribe entera: `M` pegada a la zona tumbaría el entreno", () => {
+    const { escrito, a, b } = ida("8x25 M Z6", "natacion")
+    expect(escrito).toContain("MARIPOSA")
+    expect(b.status).toBe("parsed")
+    expect(b.structure).toEqual(a.structure)
+  })
+
+  it("el modificador de ciclismo vuelve: `al 100%`, `en llano`, `cuesta`", () => {
+    for (const texto of [`4x5'PZ5 al 100%`, `4x5'PZ5 en llano`, `3x2'Z4 suaves`]) {
+      const { escrito, a, b } = ida(texto, "ciclismo")
+      expect(b.structure).toEqual(a.structure)
+      expect(escrito.length).toBeGreaterThan(0)
+    }
+  })
+
+  it("la EQUIVALENCIA que él ofrece (`R’:3’ o 200Z1`) vuelve entera", () => {
+    const { escrito, a, b } = ida("2x(3x50 c/2’ ) R’;3’ o 200Z1", "natacion")
+    expect(escrito).toContain("o 3'")
+    expect(b.structure).toEqual(a.structure)
+  })
+
+  it("`prog 1-N` se escribe cuando el paso no lleva zona pegada", () => {
+    const { escrito, a, b } = ida(`8x50/10" prog 1-4`, "natacion")
+    expect(escrito).toContain("prog 1-4")
+    expect(b.structure).toEqual(a.structure)
+  })
+
+  it("…y NO se escribe si hay zona pegada, porque el parser no sabe volver a leerlo", () => {
+    // `8x50Z1 r=10" prog 1-4` sale `unparsed`. Escribirla igualmente convertiría
+    // un entreno que hoy se lee bien en uno que no se lee.
+    const a = parseWorkoutDescription(`8x50 prog 1-4 Z1 r=10"`, "natacion")
+    expect(a.status).toBe("parsed")
+    const escrito = stringifyStructure(a.structure!, "natacion")
+    expect(escrito).not.toContain("prog")
+    expect(parseWorkoutDescription(escrito, "natacion").status).toBe("parsed")
+  })
+})

@@ -983,3 +983,53 @@ describe("measureHardness — el trabajo en otra zona dura no es recuperación",
     expect(m.recoverySeconds).toBe(480);
   });
 });
+
+describe("inferTargetZone: un DESCANSO no es trabajo (2026-08-29)", () => {
+  /**
+   * En sus series de velocidad el trabajo no lleva zona —va por salida
+   * (`c/2'`) o por esfuerzo (`al 100%`)— y la única zona escrita es la de la
+   * recuperación. Contarla declaraba SUAVE una sesión de velocidad, y como la
+   * cadena de `measureHardness` es
+   * `opts.targetZone ?? inferTargetZone ?? opts.cellZone`, devolver `Z1` en vez
+   * de `null` impedía que la zona de la casilla llegase a consultarse.
+   * 219 de sus 2.999 peldaños del catálogo.
+   */
+  const zonaDe = (texto: string, disc: "natacion" | "ciclismo" | "carrera") => {
+    const r = parseWorkoutDescription(texto, disc)
+    return r.structure ? inferTargetZone(r.structure) : null
+  }
+
+  it("si la ÚNICA zona está en el descanso, no se infiere nada", () => {
+    expect(zonaDe(`2x(3x50 c/2’ ) R’;3’ o 200Z1`, "natacion")).toBeNull()
+    expect(zonaDe(`3x(2x20" al 100% R’=3’) R’=5’Z1`, "ciclismo")).toBeNull()
+    expect(zonaDe(`2x(3’+2’+1’ r=1’30) r=3’z1`, "carrera")).toBeNull()
+  })
+
+  it("…y entonces manda la zona de la casilla, que es lo que el P0-5 quería", () => {
+    const r = parseWorkoutDescription(`2x(3x50 c/2’ ) R’;3’ o 200Z1`, "natacion")
+    const conCelda = measureHardness(r.structure!, { cellZone: "Z7" })
+    expect(conCelda.measurable).toBe(true)
+  })
+
+  it("el trabajo CON zona se sigue leyendo igual: el descanso no le quita nada", () => {
+    expect(zonaDe(`4x6' Z3 r=4' Z1`, "carrera")).toBe("Z3")
+    expect(zonaDe(`8x50/30" Z6`, "natacion")).toBe("Z6")
+  })
+
+  it("un descanso en zona ALTA tampoco sube la del entreno", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat",
+          reps: 4,
+          children: [
+            { type: "interval", duration_s: 300, target: { zone: "Z2" } },
+            { type: "rest", duration_s: 60, target: { zone: "Z6" } },
+          ],
+        },
+      ],
+    }
+    expect(inferTargetZone(s)).toBe("Z2")
+  })
+})

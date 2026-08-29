@@ -665,6 +665,31 @@ export function inferTargetZone(structure: WorkoutStructure): string | null {
   const visit = (steps: readonly Step[]) => {
     for (const s of steps) {
       if (s.children) visit(s.children);
+      /* UN DESCANSO NO ES TRABAJO, diga la zona que diga (2026-08-29).
+         Este recorrido miraba TODOS los pasos. En sus series de velocidad el
+         trabajo no lleva zona —va por salida (`c/2'`) o por esfuerzo
+         (`al 100%`)— y la ÚNICA zona escrita es la de la recuperación:
+
+             2x(3x50 c/2') R':3' o 200Z1        casilla Z7 → devolvía Z1
+             3x(2x20" al 100% R'=3') R'=5'Z1    casilla Z8 → devolvía Z1
+             2x(3'+2'+1' r=1'30) r=3'z1         casilla Z4 → devolvía Z1
+
+         O sea: declaraba SUAVE una sesión de velocidad. Y decidía de verdad,
+         porque abajo la cadena es
+         `opts.targetZone ?? inferTargetZone(structure) ?? opts.cellZone`:
+         al devolver `Z1` en vez de `null`, la inferencia ganaba y la zona de
+         la casilla NO llegaba a consultarse. Saltando los descansos devuelve
+         `null` y manda la celda, que es lo que el P0-5 quería.
+
+         Medido sobre sus 2.999 peldaños (`source='coach_imported'`):
+         **219 (7,3%)** tenían su única zona en un descanso — 70 de
+         natación·Z7·genérico, 62 de ciclismo·Z8·genérico, 30 de
+         ciclismo·Z8·mantenimiento, 26 de natación·Z7·mantenimiento, 31 más.
+
+         NO es la discusión de «la más alta vs. la dominante por dosis», que él
+         derogó el 2026-08-13 y sigue bloqueada esperando su tabla de pesos.
+         Ésa se decide sobre pasos de TRABAJO; ésta es anterior. */
+      if (s.type === "rest") continue;
       considerar(s.target?.zone);
       if (s.type === "ramp") {
         considerar(s.ramp_from?.zone);

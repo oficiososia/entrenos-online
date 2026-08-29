@@ -1718,3 +1718,57 @@ describe("EQUIVALENCIA `o` — con dos formas escritas se elige por UNIDAD, no p
     expect(serie.children![1]).toEqual({ type: "rest", duration_s: 180 })
   })
 })
+
+describe("UNA MARCA SUYA ENTRE LA MEDIDA Y LA BARRA — `4x50 TOPE /40\"`", () => {
+  /**
+   * `SLASH_REST_RE` exigía el dígito PEGADO a la barra. Cualquier marca suya en
+   * medio rompía el par medida-descanso y el fragmento entero se iba a
+   * `executionNotes` — con sus metros dentro. Medido sobre sus dos corpus:
+   * 24 filas del histórico lo hacen (TOPE 10, BZ 4, PROG 4, `suave.` 3) y CERO
+   * del catálogo, que viene normalizado.
+   *
+   * A/B contra HEAD sobre sus 543 sesiones: 8 mejoran (6 de `partial` a
+   * `parsed`), +2.475 m, y NINGUNA empeora.
+   */
+  it("`4x50 TOPE /40\"` mide los 200 m y el descanso de 40\"", () => {
+    const r = parseWorkoutDescription(`4x50 TOPE /40"`, "natacion")
+    expect(r.status).toBe("parsed")
+    const serie = r.structure!.steps[0]
+    expect(serie.reps).toBe(4)
+    expect(serie.children![0].distance_m).toBe(50)
+    expect(serie.children![1]).toMatchObject({ type: "rest", duration_s: 40 })
+  })
+
+  it("la marca NO se pierde: sigue llegando al paso", () => {
+    const r = parseWorkoutDescription(`4x50 TOPE /40"`, "natacion")
+    const paso = r.structure!.steps[0].children![0]
+    expect(paso.note).toContain("TOPE")
+  })
+
+  it("y `4x50/40\" TOPE`, que ya funcionaba, sigue dando lo mismo", () => {
+    const conMarcaDelante = parseWorkoutDescription(`4x50 TOPE /40"`, "natacion")
+    const conMarcaDetras = parseWorkoutDescription(`4x50/40" TOPE`, "natacion")
+    expect(conMarcaDelante.structure).toEqual(conMarcaDetras.structure)
+  })
+
+  it("vale para cualquier marca de su vocabulario, no solo TOPE", () => {
+    for (const texto of [`8x25 BZ /20"`, `6x30" PROG /1'30"`, `10x50 PA /15"`]) {
+      const r = parseWorkoutDescription(texto, "natacion")
+      expect(r.structure, texto).not.toBeNull()
+      expect(r.structure!.steps[0].children![1], texto).toMatchObject({ type: "rest" })
+    }
+  })
+
+  it("la PROSA sigue cayendo donde caía: tres palabras seguidas no son una marca", () => {
+    // El candado son DOS marcas como mucho. Más que eso es prosa, y la prosa no
+    // puede colarse como si fuera un descanso.
+    const r = parseWorkoutDescription(`4x50 esto es prosa larga /40"`, "natacion")
+    expect(r.status).not.toBe("parsed")
+  })
+
+  it("no le roba la barra a lo que ya la usaba bien", () => {
+    const r = parseWorkoutDescription(`8x50/30" Z6`, "natacion")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps[0].children![1]).toMatchObject({ type: "rest", duration_s: 30 })
+  })
+})

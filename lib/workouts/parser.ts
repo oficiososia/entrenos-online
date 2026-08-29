@@ -771,11 +771,61 @@ function extractSendOff(
 const SLASH_REST_RE =
   /(\d\s*['"]?\s*(?:p?\s*z\s*[1-8])?)\s*\/\s*(\d+(?:'\d*)?"?|\d+'|\d+|(?!p?\s*z\s*[1-8]\b)(?:la\s+)?[a-záéíóúñ]{3,})(p?z\s*[1-8])?(\s+p?\s*z\s*[1-8])?/i
 
+/**
+ * UNA MARCA SUYA INTERPUESTA entre la medida y la barra: `4x50 TOPE /40"`,
+ * `6x30" PROG /1'30"`, `8x25 BZ /20"`.
+ *
+ * Antes, cualquier palabra ahí en medio rompía el par medida-barra:
+ * `SLASH_REST_RE` exigía el dígito PEGADO a la `/`, no encontraba nada, y el
+ * fragmento entero se iba a `executionNotes` con sus metros dentro. Medido
+ * sobre sus dos corpus: **24 filas del histórico** lo hacen (y **cero del
+ * catálogo**, que viene normalizado) — `TOPE` 10, `BZ` 4, `PROG` 4, `suave.` 3.
+ *
+ * El vocabulario NO se escribe a mano aquí: sale de `SWIM_VOCAB` más las marcas
+ * que él usa como intensidad, para que ampliar el léxico amplíe también esto y
+ * no haya dos listas que se separen con el tiempo.
+ *
+ * TRES CANDADOS, porque esto se mete en el sitio más delicado del parser:
+ *
+ *  1. **Es una SEGUNDA PASADA.** La regla de siempre corre primero y sin
+ *     tocar; ésta solo entra cuando aquélla no encontró nada. Así, por
+ *     construcción, ninguna lectura que hoy funcione puede cambiar.
+ *  2. **El descanso tiene que ser un NÚMERO.** Y esto no es prudencia
+ *     abstracta: sin ello, `400 remadas/técnica/nado Z1` se partía y el
+ *     `/técnica` pasaba a ser un descanso abierto, rompiendo a propósito la
+ *     CADENA DE ALTERNATIVAS que `extractSwimVocab` conserva entera. Lo cazó
+ *     su propio test. Sus descansos de verdad son `/40"`, `/1'30"`, `/20"`.
+ *  3. **Mínimo dos letras y como mucho dos marcas.** `N` y `M` son siglas suyas
+ *     de una letra; y más de dos palabras seguidas ya es prosa, que tiene que
+ *     seguir cayendo donde cae hoy.
+ *
+ * La marca se queda EN EL REMANENTE (el corte va en la `/`), así que río abajo
+ * la lee `extractSwimVocab` como siempre: aquí solo se le deja pasar.
+ */
+const MARCAS_ANTES_DE_BARRA = [
+  ...Object.keys(SWIM_VOCAB).filter((k) => k.length >= 2),
+  "TOPE",
+  "PROG",
+  "SUAVE",
+  "SUAVES",
+]
+  .sort((a, b) => b.length - a.length)
+  .join("|")
+
+const SLASH_REST_CON_MARCA_RE = new RegExp(
+  `(\\d\\s*['"]?\\s*(?:p?\\s*z\\s*[1-8])?)(?:\\s+(?:${MARCAS_ANTES_DE_BARRA})\\.?){1,2}` +
+    `\\s*\\/\\s*(\\d+(?:'\\d*)?"?|\\d+'|\\d+)(p?z\\s*[1-8])?(\\s+p?\\s*z\\s*[1-8])?`,
+  "i",
+)
+
 function extractSlashRest(
   fragment: string,
   ctx: Ctx,
 ): { rest: Step | null; remainder: string } {
-  const m = fragment.match(SLASH_REST_RE)
+  /* La regla de siempre manda. La de la marca interpuesta es una SEGUNDA
+     pasada que solo corre si ésta no encontró nada — así ninguna lectura que
+     hoy funcione puede cambiar de resultado. */
+  const m = fragment.match(SLASH_REST_RE) ?? fragment.match(SLASH_REST_CON_MARCA_RE)
   if (!m) return { rest: null, remainder: fragment }
   // Una zona detrás del descanso es del DESCANSO solo cuando el esfuerzo ya
   // lleva la suya (`2'Z4/2' Z1`). Si el esfuerzo no la lleva (`6'/2' Z2`), esa
