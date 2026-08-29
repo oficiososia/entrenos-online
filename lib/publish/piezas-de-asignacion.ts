@@ -56,6 +56,24 @@ function esDisciplina(code: string | null | undefined): code is DisciplineCode {
   return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
+/**
+ * La notación del PRINCIPAL, y solo la del principal.
+ *
+ * La quiere `contextoDeEjecucion`, que deriva el «subiendo puerto» re-parseando
+ * el texto. Y tiene que ser el principal a secas, no la descripción unificada:
+ * el contexto ANOTA la serie que se entrena, y dársela mezclada con los rótulos
+ * («Calentamiento:», «Principal:») y con el texto de las piezas es darle a
+ * parsear algo que él nunca escribió de una pieza. Antes del 2026-08-29 recibía
+ * `workouts.description`, que es exactamente esto; se mantiene igual.
+ */
+export function notacionPrincipalDe(entreno: EntrenoDeAsignacion): string {
+  return entreno.piezas
+    .filter((p) => p.parte === "main")
+    .map((p) => (p.notacion ?? "").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
 /** `segment_kind` → parte del entreno. Transición y libre cuentan como principal. */
 function parteDeSegmento(kind: string): ParteDelEntreno {
   if (kind === "warmup") return "warmup";

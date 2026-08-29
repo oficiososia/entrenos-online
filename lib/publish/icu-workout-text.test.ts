@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
-import type { Step } from "@/lib/workouts/structure";
+import {
+  SWIM_EQUIPMENT,
+  SWIM_MODES,
+  SWIM_STROKES,
+  type Step,
+} from "@/lib/workouts/structure";
 
 const swim = (steps: Step[]) =>
   stepsToIcuWorkoutText({ steps, discipline: "natacion" });
@@ -21,18 +26,40 @@ describe("stepsToIcuWorkoutText — natación", () => {
       },
     ]);
 
-    expect(text).toBe(["4x", "- 100 mtr 94-105% Pace", "- 20s"].join("\n"));
+    expect(text).toBe(
+      ["4x", "- 100 mtr 94-105% Pace", "- 20s intensity=rest"].join("\n"),
+    );
   });
 
-  it("el descanso va SIN objetivo: con target, el Garmin no para el crono", () => {
+  it("el descanso lleva SU palabra y su zona: es lo que para el crono del reloj", () => {
+    // Esta prueba afirmaba lo contrario hasta el 2026-08-29 («va sin objetivo o
+    // el Garmin no para el crono»). La premisa era falsa en las dos mitades:
+    //  · sin `intensity=rest` el reloj lo cuenta como serie y sigue midiendo
+    //    (forum.intervals.icu/t/71582);
+    //  · y SIN objetivo el paso se cae entero del export al reloj — lo dice su
+    //    desarrollador: «Add a pace target: `- 2m Z1 Pace intensity=rest`.
+    //    Then it works.» (t/120529).
     const text = swim([{ type: "rest", target: { zone: "Z1" }, duration_s: 30 }]);
-    expect(text).toBe("- 30s");
-    expect(text).not.toContain("%");
+    expect(text).toBe("- 30s 60-75% Pace intensity=rest");
   });
 
-  it("estilo, material y la salida cada X van como comentario", () => {
-    // Su modelo no tiene campos para esto (es una petición abierta en su
-    // foro), pero al menos el atleta lo lee.
+  it("un descanso sin zona no se la inventa, pero sigue marcado como descanso", () => {
+    expect(swim([{ type: "rest", duration_s: 20 }])).toBe("- 20s intensity=rest");
+  });
+
+  it("el descanso EN METROS de su notación (`r=100Z1`) cruza como descanso, no como serie", () => {
+    // Su `r=100Z1` es 100 metros suaves, no un tiempo. El formato admite la
+    // distancia y admite la marca; lo que NO está verificado en vivo es que su
+    // exportador a Garmin respete un descanso por distancia (nadie lo ha
+    // probado en su foro).
+    expect(swim([{ type: "rest", target: { zone: "Z1" }, distance_m: 100 }])).toBe(
+      "- 100 mtr 60-75% Pace intensity=rest",
+    );
+  });
+
+  it("el material y el estilo van DELANTE, que es donde el reloj los enseña", () => {
+    // «Any text before the first duration becomes the cue text» (su guía, §7).
+    // Detrás, en el `//`, no se convierten en nada: es texto tolerado.
     const text = swim([
       {
         type: "interval",
@@ -44,8 +71,33 @@ describe("stepsToIcuWorkoutText — natación", () => {
       },
     ]);
 
-    expect(text).toContain("- 50 mtr 75-85% Pace");
-    expect(text).toContain("// tecnica palas+pull_buoy c/1m30");
+    expect(text).toBe("- tecnica palas+pull_buoy 50 mtr 75-85% Pace // c/1m30");
+  });
+
+  it("la SALIDA CADA X se queda detrás: delante la leería como la magnitud", () => {
+    // Es el candado que impide el peor fallo posible de este formato. Un
+    // `c/1m30` antes de la distancia y el paso mediría 1m30 en vez de 100 m.
+    const text = swim([{ type: "interval", distance_m: 100, send_off_s: 90 }])!;
+    expect(text.indexOf("100 mtr")).toBeLessThan(text.indexOf("c/1m30"));
+    expect(text).toBe("- 100 mtr // c/1m30");
+  });
+
+  it("TODO su vocabulario de nado cabe delante sin cifras — que es lo que hace segura la etiqueta", () => {
+    // El candado de `formatCue` mira la CADENA, no el campo, y hoy no salta
+    // nunca: los tres vocabularios son enums cerrados y ninguno lleva un
+    // número. Esta prueba verifica esa premisa sobre el vocabulario entero, que
+    // es de lo que depende poner el material delante de la magnitud. El día que
+    // alguien añada un `palas 2`, esto lo dice — y el candado lo recoge.
+    for (const palabra of [...SWIM_STROKES, ...SWIM_MODES, ...SWIM_EQUIPMENT]) {
+      expect(palabra, `«${palabra}» lleva una cifra`).not.toMatch(/\d/);
+    }
+  });
+
+  it("cada palabra suya de nado sale, y sale DELANTE", () => {
+    for (const equipo of SWIM_EQUIPMENT) {
+      const text = swim([{ type: "interval", distance_m: 50, equipment: [equipo] }])!;
+      expect(text.indexOf(equipo)).toBeLessThan(text.indexOf("50 mtr"));
+    }
   });
 
   it("aplana las repeticiones anidadas, que su sintaxis no admite", () => {
@@ -83,7 +135,9 @@ describe("stepsToIcuWorkoutText — carrera", () => {
       },
     ]);
 
-    expect(text).toBe(["24x", "- 800 mtr 85-94% Pace", "- 25s"].join("\n"));
+    expect(text).toBe(
+      ["24x", "- 800 mtr 85-94% Pace", "- 25s 60-75% Pace intensity=rest"].join("\n"),
+    );
   });
 
   it("un continuo por tiempo sale como un paso suelto", () => {
@@ -146,9 +200,9 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
       },
     ]);
     expect(text).toContain("cuesta 5-7%");
-    // Y el descanso sigue SIN objetivo (si no, el Garmin no para el crono).
+    // La cuesta lleva cifras: se queda detrás, no puede ser etiqueta.
     expect(text).toBe(
-      ["10x", "- 1m 112-120% // cuesta 5-7%", "- 1m"].join("\n"),
+      ["10x", "- 1m 112-120% // cuesta 5-7%", "- 1m 75-85% intensity=rest"].join("\n"),
     );
   });
 
@@ -171,11 +225,26 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
 
   it("si el primer paso ya tenía comentario, el contexto se antepone sin pisarlo", () => {
     const text = stepsToIcuWorkoutText({
-      steps: [{ type: "interval", distance_m: 100, target: { zone: "Z3" }, equipment: ["palas"] }],
+      steps: [
+        { type: "interval", distance_m: 100, target: { zone: "Z3" }, send_off_s: 120 },
+      ],
       discipline: "natacion",
       contexto: "piscina de 25",
     });
-    expect(text).toBe("- 100 mtr 85-94% Pace // piscina de 25 palas");
+    expect(text).toBe("- 100 mtr 85-94% Pace // piscina de 25 c/2m");
+  });
+
+  it("el contexto no desplaza la etiqueta del material: cada uno en su sitio", () => {
+    // El material va delante (lo lee el reloj) y el contexto del entreno entero
+    // detrás, que es el único hueco de texto libre que su formato admite.
+    const text = stepsToIcuWorkoutText({
+      steps: [
+        { type: "interval", distance_m: 100, target: { zone: "Z3" }, equipment: ["palas"] },
+      ],
+      discipline: "natacion",
+      contexto: "piscina de 25",
+    });
+    expect(text).toBe("- palas 100 mtr 85-94% Pace // piscina de 25");
   });
 
   it("no repite un contexto que ya estaba escrito en el paso", () => {

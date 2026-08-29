@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   entrenoDeAsignacion,
+  notacionPrincipalDe,
   sesionesPiezaDe,
   type NotacionesPorSesion,
 } from "@/lib/publish/piezas-de-asignacion";
@@ -133,5 +134,37 @@ describe("entrenoDeAsignacion — la celda suelta, que son las 2.716 de hoy", ()
     const libre = celdaSuelta();
     libre.workout = null;
     expect(entrenoDeAsignacion({ assignment: libre })).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La notación del principal, para derivar el contexto                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `contextoDeEjecucion` deriva el «subiendo puerto» RE-PARSEANDO el texto. Hay
+ * que darle el principal a secas: si se le da la descripción ya unificada, se
+ * le está dando a parsear los rótulos («Calentamiento:») y el texto de las
+ * piezas — algo que él nunca escribió de una pieza.
+ */
+describe("notacionPrincipalDe", () => {
+  it("devuelve SOLO el principal, aunque haya calentamiento y vuelta a la calma", () => {
+    const e = entrenoDeAsignacion({
+      assignment: celdaSuelta(),
+      notacionesPorSesion: NOTACIONES,
+    })!;
+    // El entreno tiene las tres partes…
+    expect(e.piezas.length).toBeGreaterThan(1);
+    // …y de aquí sale una sola cadena, la suya, sin rótulo ni pieza alrededor.
+    expect(notacionPrincipalDe(e)).toBe(CELDA);
+    expect(notacionPrincipalDe(e)).not.toContain(CALENTAMIENTO);
+    expect(notacionPrincipalDe(e)).not.toContain("Calentamiento");
+  });
+
+  it("es exactamente lo que recibía antes: `workouts.description`", () => {
+    // La garantía de no-regresión del contexto de ejecución.
+    const asignacion = celdaSuelta();
+    const e = entrenoDeAsignacion({ assignment: asignacion, notacionesPorSesion: NOTACIONES })!;
+    expect(notacionPrincipalDe(e)).toBe(asignacion.workout!.description);
   });
 });

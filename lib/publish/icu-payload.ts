@@ -10,6 +10,7 @@
  * Contrato (verificado en su documentación y foro, agosto 2026):
  *   POST /api/v1/athlete/{id}/events/bulk?upsert=true
  *   Auth básica: usuario `API_KEY`, contraseña = la clave del entrenador.
+ *   O `Bearer` con el token del atleta cuando lo ha dado (ver icu-client.ts).
  *
  * Tres decisiones que explican la forma del payload:
  *
@@ -18,9 +19,7 @@
  *    plan dejaría sesiones fantasma en el calendario del atleta.
  *  - **El `.zwo` viaja en base64**, en `file_contents_base64`. Es el campo que
  *    documentan y el único que su API lee: mandarlo en claro en `file_contents`
- *    se traga la petición sin error y el entreno aterriza SIN estructura. El
- *    contenido sigue siendo el generador que ya teníamos para TrainingPeaks
- *    (`lib/workouts/zwo.ts`) — un solo formato que mantener.
+ *    se traga la petición sin error y el entreno aterriza SIN estructura.
  *  - **La descripción viaja SIEMPRE**, haya `.zwo` o no. El fichero lleva la
  *    estructura al reloj; el texto lleva la voz del entrenador, que es lo que
  *    el atleta lee. Son las dos mitades y no se sustituyen.
@@ -28,38 +27,71 @@
  * Nuestra BD sigue siendo la fuente de verdad: aquí solo se traduce. Si mañana
  * hay que cambiar de destino, se cambia este fichero y nada más.
  *
- * ── PENDIENTE, Y DICHO A PROPÓSITO (2026-08-28) ─────────────────────────────
- * El FICHERO que el entrenador se descarga ya no se compone aquí: lo hace
- * `lib/publish/fichero-entreno.ts`, y desde hoy lleva DOS cosas que esta vía
- * todavía no lleva:
+ * ── EL ENVÍO Y EL FICHERO SON YA LA MISMA COMPOSICIÓN (2026-08-29) ──────────
+ * Hasta el 2026-08-28 esta vía componía por su cuenta y mandaba DOS cosas
+ * distintas de las que él se descarga:
  *
- *   · **su notación entera como descripción** («la notación tal cual»), en vez
- *     del texto que genera `sessionToPlainText`;
- *   · **el calentamiento y la vuelta a la calma UNIFICADOS** dentro del mismo
- *     entreno (los declaran 432 de sus 502 bloques y por aquí no viajan).
+ *   · el texto GENERADO (`sessionToPlainText`) en vez de **su notación**, y
+ *   · el principal a secas, **sin el calentamiento ni la vuelta a la calma**.
  *
- * O sea que hoy el fichero que él baja y lo que le llega al atleta por esta
- * puerta NO dicen exactamente lo mismo. **No se ha cambiado aquí a propósito**:
- * esto publica de verdad contra un tercero y no hay forma de comprobarlo en
- * vivo (el alta OAuth de intervals.icu sigue sin llegar, ver
- * `docs/specs/apis-integracion/conexion-nativa-icu.md` §7). Cambiar a ciegas el
- * texto que ya funciona en producción, para no poder mirarlo después, es
- * exactamente lo que esta casa no hace.
+ * Y no era un caso raro. Medido en su base el 2026-08-29 (solo lectura, sobre
+ * las 2.716 asignaciones con disciplina): **2.150 declaran calentamiento**
+ * (1.039 de carrera, 952 de bici y 159 de nado) y **2.171 vuelta a la calma**.
+ * O sea que el 79% de lo que salía por esta puerta llegaba al atleta amputado
+ * — y nada lo decía. Cero asignaciones usan override, así que la pieza sale
+ * siempre del `default_*_session_id` del bloque.
  *
- * Cuando haya cuenta con la que mirarlo, el cambio es corto y ya está hecho el
- * trabajo difícil: pasarle a `assignmentToIcuEvent` las notaciones de las
- * piezas (`cargarNotacionesDePiezas`) y componer con `entrenoDeAsignacion` +
- * `unificarEntreno` + `ficheroDeEntreno`, que es lo que hace `zwo-export.ts`.
+ * Ahora se compone con las MISMAS piezas que el fichero, en el mismo orden que
+ * `lib/export/zwo-export.ts`:
+ *
+ *   `entrenoDeAsignacion` → `unificarEntreno` → `ficheroDeEntreno`
+ *
+ * y la `description` del evento sale de `fichero.cuerpo` — la misma cadena que
+ * el fichero, sin recomponer nada aquí. Es a propósito: dos composiciones
+ * paralelas para el mismo entreno son la divergencia silenciosa que esta casa
+ * ya ha pagado antes.
+ *
+ * ── LO QUE HAY QUE PASARLE, Y POR QUÉ NO LO LEE ÉL ──────────────────────────
+ * El calentamiento NO viaja dentro de la asignación: el bloque solo guarda un
+ * `default_warmup_session_id`, y sus series viven en `session_segments`. Leerlas
+ * es una consulta, y este módulo es PURO — así que entran por parámetro
+ * (`notacionesPorSesion`), igual que en el export. Quien llama las pide todas
+ * de una vez (`cargarNotacionesDePiezas`), no una por sesión.
+ *
+ * Y `medir` entra también por parámetro por la razón de siempre: sus piezas de
+ * calentamiento no guardan árbol —son texto suelto— y medirlas es
+ * `parseWorkoutDescription`, ~2.900 líneas que no tienen por qué cruzar a
+ * ningún bundle que importe este módulo. Sin `medir`, el calentamiento sigue
+ * viajando ENTERO en la descripción pero no dibuja pasos: se queda corto, nunca
+ * miente.
+ *
+ * ── LA NATACIÓN, Y EL SEPARADOR ─────────────────────────────────────────────
+ * En el formato de intervals.icu su notación y los pasos COMPARTEN UN SOLO
+ * CAMPO (`description`), y una línea `Nx` justo antes de un grupo de pasos crea
+ * una repetición. Medido sobre sus 3.648 textos: 0 empiezan por `- ` pero 3.116
+ * (85%) acaban en una línea que se leería como `Nx`. Por eso entre su texto y
+ * los bloques va el `SEPARADOR` de `fichero-entreno.ts` (encabezado markdown,
+ * que su guía documenta como ignorado al parsear). **La misma solución que el
+ * fichero, no una segunda.**
  */
 
 import {
   buildExportSessionFromAssignment,
   sessionToPlainText,
 } from "@/lib/export/trainingpeaks";
-import { assignmentToZwoInput } from "@/lib/workouts/zwo-assignment";
-import { buildZwo, zwoFilename } from "@/lib/workouts/zwo";
-import { stepsToIcuWorkoutText } from "@/lib/publish/icu-workout-text";
+import {
+  entrenoDeAsignacion,
+  notacionPrincipalDe,
+  type NotacionesPorSesion,
+} from "@/lib/publish/piezas-de-asignacion";
+import {
+  unificarEntreno,
+  type MedirNotacion,
+} from "@/lib/publish/entreno-unificado";
+import { ficheroDeEntreno } from "@/lib/publish/fichero-entreno";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
+import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
+import type { Step } from "@/lib/workouts/structure";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
@@ -81,6 +113,25 @@ export interface IcuEvent {
   file_contents_base64?: string;
   /** Duración estimada en segundos, si la conocemos. */
   moving_time?: number;
+}
+
+/**
+ * Lo que hace falta para componer el entreno ENTERO y no solo el principal.
+ * Ambas son opcionales: sin ellas el evento sale como salía antes (principal a
+ * secas), que es lo correcto para un llamante que no tiene base de datos.
+ */
+export interface OpcionesDeEvento {
+  /**
+   * Series de las sesiones-pieza (calentamiento / vuelta a la calma) que el
+   * bloque declara, ya leídas de `session_segments`. Ver
+   * `lib/publish/notaciones-de-piezas.ts`.
+   */
+  notacionesPorSesion?: NotacionesPorSesion;
+  /**
+   * Cómo medir una notación suelta, por disciplina. En servidor es
+   * `medirNotacion` (`lib/publish/medir-notacion.ts`).
+   */
+  medir?: (discipline: DisciplineCode) => MedirNotacion;
 }
 
 /** Prefijo de nuestros `external_id`, para no chocar con los de otras apps. */
@@ -108,25 +159,56 @@ export function externalIdOf(assignmentId: string): string {
 }
 
 /**
+ * Segundos del entreno unificado, SOLO si se pueden saber sin inventarse nada.
+ *
+ * Devuelve `null` en cuanto un paso no tiene duración —una serie por distancia
+ * (`800 mtr`, todo el nado) no se convierte a tiempo sin una velocidad, que es
+ * el dato absoluto que por doctrina no exportamos. En ese caso el llamante se
+ * queda con `target_duration_seconds` del bloque, que es lo que ya viajaba.
+ *
+ * Existe porque el evento ahora LLEVA el calentamiento: decir 76' de un entreno
+ * cuya descripción enseña 76' más 15' de calentamiento es una cifra que
+ * contradice a lo que el atleta está leyendo.
+ *
+ * Medido sobre sus 2.716 asignaciones el 2026-08-29: **1.665 eventos suben de
+ * duración (25 min de media), 1.051 se quedan igual y NINGUNO baja.** Los que
+ * se quedan igual son, en su mayoría, el nado — donde no hay tiempo que sumar.
+ */
+export function segundosDeLosPasos(pasos: ReadonlyArray<Step>): number | null {
+  let total = 0;
+  for (const paso of pasos) {
+    if (paso.type === "repeat") {
+      const hijos = segundosDeLosPasos(paso.children ?? []);
+      if (hijos === null) return null;
+      total += hijos * (paso.reps ?? 1);
+      continue;
+    }
+    if (paso.duration_s == null || paso.duration_s <= 0) return null;
+    total += paso.duration_s;
+  }
+  return total > 0 ? total : null;
+}
+
+/**
  * Un assignment → evento de intervals.icu. `null` cuando no hay nada que
  * publicar (ni estructura, ni texto, ni descripción libre): un hueco del
  * calendario no debe convertirse en un evento vacío en el reloj del atleta.
+ *
+ * Ver la cabecera para qué lleva la `description` en cada formato. En corto:
+ * SIEMPRE su notación entera —calentamiento, principal y vuelta a la calma—, y
+ * en natación y series por distancia, además, los bloques debajo del separador.
  */
 export function assignmentToIcuEvent(
   assignment: AssignmentRow,
   phaseName: string | null = null,
+  opciones: OpcionesDeEvento = {},
 ): IcuEvent | null {
   const meta = buildExportSessionFromAssignment(assignment, phaseName);
   if (!meta) return null;
 
-  const input = assignmentToZwoInput(assignment);
-  const zwo = input ? buildZwo(input) : null;
+  const { notacionesPorSesion, medir } = opciones;
 
-  // El texto va siempre: es lo que lee el atleta. En modo `library` porque la
-  // fecha ya la lleva el propio evento.
-  const description = sessionToPlainText({ session: meta, mode: "library" }).trim();
-
-  const event: IcuEvent = {
+  const evento: IcuEvent = {
     category: "WORKOUT",
     external_id: externalIdOf(assignment.id),
     start_date_local: `${assignment.scheduled_date}T00:00:00`,
@@ -134,39 +216,56 @@ export function assignmentToIcuEvent(
     name: meta.name,
   };
 
-  if (description) event.description = description;
+  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion });
 
-  if (zwo?.ok && input) {
-    // Camino probado para bici y carrera por tiempo: el `.zwo` tal cual.
-    event.filename = zwoFilename(input.name);
-    event.file_contents_base64 = Buffer.from(zwo.xml, "utf8").toString("base64");
-  } else if (input && input.steps.length > 0) {
-    // Natación y carrera POR DISTANCIA: el `.zwo` no puede con ellas, pero su
-    // mini-lenguaje sí. Es lo único que esta vía hace y TrainingPeaks no.
-    //
-    // Ojo: su `description` ES el entreno — el parser lee ahí los pasos. Así
-    // que la prosa del entrenador cede el sitio a la estructura, y viaja en el
-    // `name`, que desde el cambio del título ya lleva la serie escrita.
-    //
-    // Y con ella se iba el CONTEXTO DE EJECUCIÓN («subiendo puerto»), que no
-    // es prosa de adorno sino cómo se hace el entreno. Por eso viaja aparte,
-    // dentro del propio texto del entreno: `stepsToIcuWorkoutText` lo pega al
-    // primer paso, que es el único hueco de texto libre que su formato admite.
-    const workoutText = stepsToIcuWorkoutText({
-      steps: input.steps,
-      discipline: input.discipline,
+  if (entreno) {
+    const unificado = unificarEntreno({
+      piezas: entreno.piezas,
+      medir: medir?.(entreno.discipline),
+    });
+
+    const fichero = ficheroDeEntreno({
+      titulo: entreno.titulo,
+      descripcion: unificado.descripcion,
+      discipline: entreno.discipline,
+      pasos: unificado.pasos,
+      // El contexto («subiendo puerto») solo cabe en el formato `icu`, pegado
+      // al primer paso; `ficheroDeEntreno` lo ignora cuando sale `.zwo`, donde
+      // su notación entera —contexto incluido— ya va en la `<description>`.
       contexto: contextoDeEjecucion({
-        description: input.description,
-        disciplineCode: input.discipline,
+        description: notacionPrincipalDe(entreno),
+        disciplineCode: entreno.discipline,
       }),
     });
-    if (workoutText) event.description = workoutText;
+
+    if (fichero) {
+      // La MISMA cadena que el fichero que él descarga. El título no se repite:
+      // ya viaja en `name`.
+      if (fichero.cuerpo.trim()) evento.description = fichero.cuerpo;
+
+      if (fichero.formato === "zwo") {
+        evento.filename = fichero.nombre;
+        evento.file_contents_base64 = Buffer.from(fichero.contenido, "utf8").toString(
+          "base64",
+        );
+      }
+
+      const segundos = segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
+      if (segundos && segundos > 0) evento.moving_time = segundos;
+      return evento;
+    }
   }
 
-  const seconds = meta.totalDurationSeconds;
-  if (seconds && seconds > 0) event.moving_time = seconds;
+  // Sin disciplina (fuerza, entrenos libres) o sin nada que componer: el texto
+  // que ya se venía mandando. En modo `library` porque la fecha la lleva el
+  // propio evento.
+  const texto = sessionToPlainText({ session: meta, mode: "library" }).trim();
+  if (texto) evento.description = texto;
 
-  return event;
+  const seconds = meta.totalDurationSeconds;
+  if (seconds && seconds > 0) evento.moving_time = seconds;
+
+  return evento;
 }
 
 /**
@@ -182,11 +281,12 @@ export function assignmentToIcuEvent(
 export function weekToIcuEvents(
   assignments: ReadonlyArray<AssignmentRow>,
   phaseName: string | null = null,
+  opciones: OpcionesDeEvento = {},
 ): IcuEvent[] {
   return assignments
     .slice()
     .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
-    .map((a) => assignmentToIcuEvent(a, phaseName))
+    .map((a) => assignmentToIcuEvent(a, phaseName, opciones))
     .filter((e): e is IcuEvent => e !== null);
 }
 

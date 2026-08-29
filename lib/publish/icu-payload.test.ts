@@ -4,9 +4,12 @@ import {
   assignmentToIcuEvent,
   bulkEventsPath,
   externalIdOf,
+  segundosDeLosPasos,
   toIcuType,
   weekToIcuEvents,
 } from "@/lib/publish/icu-payload";
+import { SEPARADOR } from "@/lib/publish/fichero-entreno";
+import { medirNotacion } from "@/lib/publish/medir-notacion";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /* -------------------------------------------------------------------------- */
@@ -23,6 +26,9 @@ function makeAssignment(input: {
   structure?: unknown;
   custom?: string | null;
   durationS?: number | null;
+  /** `workout_blocks.default_warmup_session_id` — lo declaran 2.150 de sus 2.716. */
+  warmupSessionId?: string | null;
+  cooldownSessionId?: string | null;
 }): AssignmentRow {
   const base = {
     id: input.id,
@@ -51,8 +57,8 @@ function makeAssignment(input: {
             target_duration_seconds: input.durationS ?? null,
             target_volume_meters: null,
             progression_rules: null,
-            default_warmup_session_id: null,
-            default_cooldown_session_id: null,
+            default_warmup_session_id: input.warmupSessionId ?? null,
+            default_cooldown_session_id: input.cooldownSessionId ?? null,
             disc_code: input.disc,
             zone_code: input.zone ?? "Z2",
             obj_code: "",
@@ -278,7 +284,7 @@ describe("assignmentToIcuEvent — el contexto del entrenador no se queda en BD"
     expect(event!.description).toContain("100 mtr");
   });
 
-  it("un entreno sin contexto sale exactamente igual que antes", () => {
+  it("un entreno sin contexto lleva su notación, el separador y los bloques — y nada más", () => {
     const event = assignmentToIcuEvent(
       makeAssignment({
         id: "a-sin",
@@ -298,6 +304,191 @@ describe("assignmentToIcuEvent — el contexto del entrenador no se queda en BD"
         },
       }),
     );
-    expect(event!.description).toBe(["8x", "- 100 mtr 85-94% Pace"].join("\n"));
+    expect(event!.description).toBe(
+      ["8x100 Z3", "", SEPARADOR, "", "8x", "- 100 mtr 85-94% Pace"].join("\n"),
+    );
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* El envío lleva LO MISMO que el fichero (2026-08-29)                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Hasta el 2026-08-28 esta vía mandaba el texto GENERADO en vez de su notación,
+ * y el principal a secas. Lo declaran 2.150 de sus 2.716 asignaciones (medido
+ * en su base, solo lectura), así que el 79% de lo publicado salía amputado.
+ *
+ * El material es SUYO, tal cual está en la base: la celda de nado #2696 con su
+ * calentamiento real (`session_segments` de `f51e191c`), y una de bici.
+ */
+describe("assignmentToIcuEvent — el calentamiento asociado VIAJA, y la notación va intacta", () => {
+  /** Su celda de nado #2696. Comilla doble de segundos, sin espacio antes. */
+  const CELDA_NADO = "10x100Z3 c/1'55\"";
+  /** Su calentamiento de nado real, dos series (dos filas de `session_segments`). */
+  const CALENTAMIENTO_NADO = ["400 Z1", "8x50 Z2 c/1’"];
+  /** Su vuelta a la calma. */
+  const VUELTA_NADO = "200 Z1";
+
+  const WU = "f51e191c-9f29-4039-9196-580a1f4a05dc";
+  const CD = "0d0b3a2a-0000-4000-8000-000000000cd0";
+
+  const notacionesPorSesion = new Map([
+    [WU, CALENTAMIENTO_NADO],
+    [CD, [VUELTA_NADO]],
+  ]);
+
+  const nadoConPiezas = () =>
+    makeAssignment({
+      id: "nado-piezas",
+      date: "2026-07-10",
+      disc: "natacion",
+      zone: "Z3",
+      obj: "Umbral",
+      description: CELDA_NADO,
+      warmupSessionId: WU,
+      cooldownSessionId: CD,
+      structure: {
+        version: 1,
+        steps: [
+          {
+            type: "repeat",
+            reps: 10,
+            children: [{ type: "interval", distance_m: 100, target: { zone: "Z3" }, send_off_s: 115 }],
+          },
+        ],
+      },
+    });
+
+  it("sin las piezas leídas sale como antes: el principal a secas", () => {
+    // Es el fallo que había: nadie le pasaba las notaciones y nada lo decía.
+    const event = assignmentToIcuEvent(nadoConPiezas())!;
+    expect(event.description).not.toContain("400 Z1");
+    expect(event.description).toContain(CELDA_NADO);
+  });
+
+  it("con las piezas leídas bajan LAS TRES PARTES, en orden y bajo su rótulo", () => {
+    const event = assignmentToIcuEvent(nadoConPiezas(), null, {
+      notacionesPorSesion,
+      medir: medirNotacion,
+    })!;
+
+    const texto = event.description!;
+    // Byte a byte: cada notación suya aparece EXACTAMENTE como él la escribió.
+    for (const suyo of [...CALENTAMIENTO_NADO, CELDA_NADO, VUELTA_NADO]) {
+      expect(texto).toContain(suyo);
+    }
+    // Y en el orden de la doctrina: se calienta, se entrena y se suelta.
+    expect(texto.indexOf("400 Z1")).toBeLessThan(texto.indexOf(CELDA_NADO));
+    expect(texto.indexOf(CELDA_NADO)).toBeLessThan(texto.indexOf(VUELTA_NADO));
+    expect(texto).toContain("Calentamiento:");
+    expect(texto).toContain("Vuelta a la calma:");
+    // Las dos series del MISMO calentamiento van bajo UN rótulo, no dos.
+    expect(texto.match(/Calentamiento:/g)).toHaveLength(1);
+  });
+
+  it("el separador va entre SU texto y los bloques, y los bloques van debajo", () => {
+    const texto = assignmentToIcuEvent(nadoConPiezas(), null, {
+      notacionesPorSesion,
+      medir: medirNotacion,
+    })!.description!;
+
+    const corte = texto.indexOf(SEPARADOR);
+    expect(corte).toBeGreaterThan(0);
+    // Arriba, su notación. Abajo, lo que lee su parser.
+    expect(texto.slice(0, corte)).toContain(CELDA_NADO);
+    expect(texto.slice(corte)).toContain("- 100 mtr");
+    // La razón de ser del separador: su última línea de texto NO puede quedar
+    // pegada al primer paso, o `10x100Z3 c/1'55"` se leería como cabecera de
+    // repetición. Entre una cosa y la otra hay una línea que su guía ignora.
+    expect(texto.slice(corte)).not.toContain(VUELTA_NADO);
+  });
+
+  it("el calentamiento MEDIDO dibuja pasos: no solo baja escrito", () => {
+    const conMedida = assignmentToIcuEvent(nadoConPiezas(), null, {
+      notacionesPorSesion,
+      medir: medirNotacion,
+    })!.description!;
+    // 400 m de Z1 del calentamiento, que antes no llegaban al reloj.
+    expect(conMedida).toContain("- 400 mtr");
+
+    // Sin `medir`, la notación sigue bajando entera pero no dibuja: se queda
+    // corto, nunca miente.
+    const sinMedida = assignmentToIcuEvent(nadoConPiezas(), null, {
+      notacionesPorSesion,
+    })!.description!;
+    expect(sinMedida).toContain("400 Z1");
+    expect(sinMedida).not.toContain("- 400 mtr");
+  });
+
+  it("bici: el `.zwo` lleva las tres partes y la descripción es SU notación, no el texto generado", () => {
+    const event = assignmentToIcuEvent(
+      makeAssignment({
+        id: "bici-piezas",
+        date: "2026-07-11",
+        disc: "ciclismo",
+        zone: "Z4",
+        obj: "Umbral",
+        description: "4x8’ PZ4 r’=4’ PZ2",
+        durationS: 3600,
+        warmupSessionId: WU,
+        structure: continuo("Z4", 1920),
+      }),
+      null,
+      { notacionesPorSesion: new Map([[WU, ["15’ Z1 · 3’ Z2"]]]), medir: medirNotacion },
+    )!;
+
+    // Antes aquí venía `sessionToPlainText`, con sus rótulos y su formato. Lo
+    // que él pidió es «la notación tal cual».
+    expect(event.description).toContain("4x8’ PZ4 r’=4’ PZ2");
+    expect(event.description).toContain("15’ Z1 · 3’ Z2");
+    // Y el `.zwo` sigue adjunto, con el calentamiento dentro.
+    expect(event.filename).toMatch(/\.zwo$/);
+    const xml = Buffer.from(event.file_contents_base64!, "base64").toString("utf8");
+    expect(xml).toContain("<workout_file>");
+    expect(xml).toContain("4x8");
+  });
+
+  it("la duración crece con el calentamiento en vez de contradecir a lo que se lee", () => {
+    const sinPiezas = assignmentToIcuEvent(
+      makeAssignment({
+        id: "dur",
+        date: "2026-07-12",
+        disc: "ciclismo",
+        zone: "Z2",
+        description: "60' Z2",
+        durationS: 3600,
+        warmupSessionId: WU,
+        structure: continuo("Z2", 3600),
+      }),
+    )!;
+    expect(sinPiezas.moving_time).toBe(3600);
+
+    const conPiezas = assignmentToIcuEvent(
+      makeAssignment({
+        id: "dur",
+        date: "2026-07-12",
+        disc: "ciclismo",
+        zone: "Z2",
+        description: "60' Z2",
+        durationS: 3600,
+        warmupSessionId: WU,
+        structure: continuo("Z2", 3600),
+      }),
+      null,
+      { notacionesPorSesion: new Map([[WU, ["10' Z1"]]]), medir: medirNotacion },
+    )!;
+    expect(conPiezas.moving_time).toBe(3600 + 600);
+  });
+
+  it("natación: la duración NO se inventa — se queda con la del bloque", () => {
+    // Una serie por distancia no se convierte a tiempo sin una velocidad, que
+    // es el dato absoluto que por doctrina no exportamos.
+    const event = assignmentToIcuEvent(nadoConPiezas(), null, {
+      notacionesPorSesion,
+      medir: medirNotacion,
+    })!;
+    expect(event.moving_time).toBeUndefined();
+    expect(segundosDeLosPasos([{ type: "interval", distance_m: 100 }])).toBeNull();
   });
 });

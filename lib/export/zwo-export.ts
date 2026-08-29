@@ -17,11 +17,17 @@ import "server-only";
  * que es exactamente como salía hasta el 2026-08-28.
  *
  * Reparto de responsabilidades (a propósito):
- *  - `lib/publish/piezas-de-asignacion.ts` — qué tres partes tiene (puro).
- *  - `lib/publish/entreno-unificado.ts`    — las junta en una (puro).
- *  - `lib/publish/fichero-entreno.ts`      — elige formato y escribe (puro).
- *  - `lib/export/zip.ts`                   — empaqueta el lote (puro).
- *  - este módulo                           — lee de la BD y orquesta.
+ *  - `lib/publish/piezas-de-asignacion.ts`  — qué tres partes tiene (puro).
+ *  - `lib/publish/entreno-unificado.ts`     — las junta en una (puro).
+ *  - `lib/publish/fichero-entreno.ts`       — elige formato y escribe (puro).
+ *  - `lib/publish/notaciones-de-piezas.ts`  — lee las series de las piezas (BD).
+ *  - `lib/export/zip.ts`                    — empaqueta el lote (puro).
+ *  - este módulo                            — orquesta.
+ *
+ * La lectura de las piezas vive fuera desde el 2026-08-29: el ENVÍO a
+ * intervals.icu (`publish-icu-actions.ts`) necesita exactamente la misma, y
+ * mientras estuvo escondida aquí el envío no la tenía — por eso mandaba el
+ * principal a secas.
  */
 
 import {
@@ -36,12 +42,15 @@ import {
 import { zwoFilename, type ZwoUnavailableReason } from "@/lib/workouts/zwo";
 import {
   entrenoDeAsignacion,
+  notacionPrincipalDe,
   sesionesPiezaDe,
   type NotacionesPorSesion,
 } from "@/lib/publish/piezas-de-asignacion";
 import { unificarEntreno } from "@/lib/publish/entreno-unificado";
+import { cargarNotacionesDePiezas } from "@/lib/publish/notaciones-de-piezas";
 import { medirNotacion } from "@/lib/publish/medir-notacion";
 import { ficheroDeEntreno, type FicheroDeEntreno } from "@/lib/publish/fichero-entreno";
+import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import { createZip, type ZipEntry } from "@/lib/export/zip";
 import {
   buildIndexCsv,
@@ -110,53 +119,6 @@ function textFilename(name: string): string {
 /* Las sesiones-pieza (calentamiento / vuelta a la calma) del lote             */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Lee las series de las sesiones-pieza que pide un lote, en UNA sola consulta.
- *
- * `import()` diferido a propósito: el cliente de Supabase arrastra
- * `next/headers`, que solo existe dentro de una petición. Cargándolo aquí —y
- * solo cuando de verdad hay piezas que leer— este módulo se puede seguir
- * importando en un test sin montar media petición de Next.
- *
- * Un fallo de lectura NO se sirve como «no hay calentamiento» (P0 de esta
- * casa): se registra y se devuelve el mapa vacío, con lo que el fichero sale
- * con el principal —igual que antes— en vez de mentir en silencio.
- */
-async function cargarNotacionesDePiezas(
-  sessionIds: readonly string[],
-): Promise<NotacionesPorSesion> {
-  const unicos = [...new Set(sessionIds)];
-  if (unicos.length === 0) return new Map();
-
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("session_segments")
-    .select("session_id, position, custom_description, workouts(description)")
-    .in("session_id", unicos)
-    .order("position", { ascending: true });
-
-  if (error) {
-    console.error("[zwo-export] fallo leyendo las sesiones-pieza:", error);
-    return new Map();
-  }
-
-  const porSesion = new Map<string, string[]>();
-  for (const fila of (data ?? []) as Array<{
-    session_id: string;
-    custom_description: string | null;
-    workouts: { description: string | null } | Array<{ description: string | null }> | null;
-  }>) {
-    const embebido = Array.isArray(fila.workouts) ? fila.workouts[0] : fila.workouts;
-    const notacion = (embebido?.description ?? fila.custom_description ?? "").trim();
-    if (!notacion) continue;
-    const previas = porSesion.get(fila.session_id);
-    if (previas) previas.push(notacion);
-    else porSesion.set(fila.session_id, [notacion]);
-  }
-  return porSesion;
-}
-
 /** Las sesiones-pieza que necesita todo un lote, sin repetir. */
 function sesionesPiezaDelLote(items: readonly AssignmentWithPhase[]): string[] {
   return items.flatMap(({ assignment }) => sesionesPiezaDe(assignment));
@@ -185,6 +147,13 @@ function ficheroDeAsignacion(
     descripcion: unificado.descripcion,
     discipline: entreno.discipline,
     pasos: unificado.pasos,
+    // El mismo contexto que lleva el envío a intervals.icu. Va aquí para que el
+    // fichero que él se descarga y lo que le llega al atleta sean la misma
+    // cadena: si esto se pasa en un sitio y no en el otro, vuelven a divergir.
+    contexto: contextoDeEjecucion({
+      description: notacionPrincipalDe(entreno),
+      disciplineCode: entreno.discipline,
+    }),
   });
   return fichero ? { fichero, titulo: entreno.titulo } : null;
 }

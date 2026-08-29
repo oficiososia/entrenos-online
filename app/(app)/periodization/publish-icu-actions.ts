@@ -17,6 +17,9 @@
 import { getCurrentUser } from "@/lib/auth";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import { weekToIcuEvents } from "@/lib/publish/icu-payload";
+import { sesionesPiezaDe } from "@/lib/publish/piezas-de-asignacion";
+import { cargarNotacionesDePiezas } from "@/lib/publish/notaciones-de-piezas";
+import { medirNotacion } from "@/lib/publish/medir-notacion";
 import { publishWeekToIcu } from "@/lib/publish/icu-client";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
@@ -86,7 +89,21 @@ export async function publishWeekToIntervalsIcu(
     };
   }
 
-  const events = weekToIcuEvents(microcycle.assignments, meso.phase?.name ?? null);
+  // El calentamiento y la vuelta a la calma que el bloque declara NO viajan
+  // dentro de la asignación: viven en `session_segments`. Se leen ANTES de
+  // componer —en UNA consulta para toda la semana— o el atleta recibe el
+  // principal a secas, que es lo que le llegaba hasta el 2026-08-28. Lo
+  // declaran 2.150 de sus 2.716 asignaciones.
+  const notacionesPorSesion = await cargarNotacionesDePiezas(
+    microcycle.assignments.flatMap((a) => sesionesPiezaDe(a)),
+  );
+
+  const events = weekToIcuEvents(microcycle.assignments, meso.phase?.name ?? null, {
+    notacionesPorSesion,
+    // En servidor SÍ se mide la notación de las piezas: sus calentamientos no
+    // guardan árbol (son texto suelto), así que sin esto no dibujan un paso.
+    medir: medirNotacion,
+  });
   if (events.length === 0) {
     return { ok: false, message: "Esta semana no tiene nada que publicar." };
   }

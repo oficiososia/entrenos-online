@@ -104,8 +104,11 @@ export function IntegracionesCard({
             : "Falta tu clave de entrenador (INTERVALS_ICU_API_KEY). Se genera en intervals.icu → Ajustes → Developer Settings."}
         </Estado>
         <Estado ok={oauthConfigurado}>
+          {/* Decía «desde su ficha», y su ficha es ESTA app. El atleta conecta
+              desde la SUYA, en Ajustes — aquí no puede autorizar nadie en su
+              nombre. Mandarle a la ficha era mandarle al sitio equivocado. */}
           {oauthConfigurado
-            ? "El OAuth está configurado: cada atleta puede conectar su cuenta desde su ficha."
+            ? "El OAuth está configurado: cada atleta ya puede conectar su cuenta desde Ajustes, en su propia app."
             : "El OAuth no está dado de alta todavía. Sin él, cada atleta tiene que aceptarte como entrenador dentro de intervals.icu y pegar su id en la ficha."}
         </Estado>
       </div>
@@ -115,17 +118,40 @@ export function IntegracionesCard({
           <p className="text-xs leading-snug text-muted-foreground">
             intervals.icu no tiene formulario de alta: se pide por correo a su autor
             con seis datos. El botón te abre ese correo <strong>ya completo</strong> —
-            web, logo, política de privacidad, redirect y tu id. Cuando te contesten con el{" "}
-            <span className="font-mono text-foreground">client_id</span> y el{" "}
-            <span className="font-mono text-foreground">client_secret</span>, van al
-            entorno como{" "}
-            <span className="font-mono text-foreground">INTERVALS_ICU_CLIENT_ID</span>{" "}
-            y{" "}
-            <span className="font-mono text-foreground">
-              INTERVALS_ICU_CLIENT_SECRET
-            </span>
-            .
+            web, logo, política de privacidad, redirect y tu id.
           </p>
+
+          {/* DÓNDE VA CADA COSA, que es lo que faltaba por escribir: son DOS
+              despliegues distintos y el secreto solo puede vivir en uno.
+              Medido el 2026-08-29: hoy no está en ninguno de los dos. */}
+          <div className="flex flex-col gap-1.5 text-xs leading-snug text-muted-foreground">
+            <p>
+              Cuando te contesten, las dos claves van al entorno —y no al mismo
+              sitio, que son dos despliegues:
+            </p>
+            <ul className="ml-4 flex list-disc flex-col gap-1">
+              <li>
+                En la app del <strong>atleta</strong>, las dos:{" "}
+                <span className="font-mono text-foreground">
+                  INTERVALS_ICU_CLIENT_ID
+                </span>{" "}
+                y{" "}
+                <span className="font-mono text-foreground">
+                  INTERVALS_ICU_CLIENT_SECRET
+                </span>
+                . Es la que cambia el código por el token, así que el secreto vive
+                ahí y en ningún otro lado.
+              </li>
+              <li>
+                Aquí, solo{" "}
+                <span className="font-mono text-foreground">
+                  INTERVALS_ICU_CLIENT_ID
+                </span>{" "}
+                — que no es secreto y solo sirve para que esta pantalla sepa que
+                el alta ya está hecha.
+              </li>
+            </ul>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="default" size="sm" render={<a href={mailto} />}>

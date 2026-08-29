@@ -101,6 +101,17 @@ export interface FicheroDeEntreno {
   contenido: string;
   tipoMime: string;
   formato: FormatoDeFichero;
+  /**
+   * El cuerpo del fichero SIN el título: su notación entera, y —en formato
+   * `icu`— el separador y los bloques debajo.
+   *
+   * Se devuelve aparte porque hay un destino que quiere exactamente esto y no
+   * el fichero: la `description` del evento de intervals.icu, cuyo título ya
+   * viaja en el campo `name` del propio evento (`lib/publish/icu-payload.ts`).
+   * Sale de aquí —y no se recompone allí— para que el fichero que él descarga
+   * y lo que le llega al atleta NO PUEDAN divergir: son la misma cadena.
+   */
+  cuerpo: string;
   /** Nº de pasos de primer nivel que dibujan gráfica en el fichero. */
   pasosMedidos: number;
   /**
@@ -145,8 +156,16 @@ export function ficheroDeEntreno(input: {
   /** Los pasos de las tres partes, en orden (`unificarEntreno().pasos`). */
   pasos: Step[];
   definitions?: ZoneDefinitionsByDiscipline;
+  /**
+   * Contexto de ejecución del entreno entero («subiendo puerto»), que no es
+   * prosa de adorno sino CÓMO se hace. Solo tiene sitio en el formato `icu`:
+   * su mini-lenguaje no tiene ranura de texto libre a nivel de entreno, así que
+   * `stepsToIcuWorkoutText` lo pega al comentario del primer paso. En `.zwo` no
+   * hace falta —la `<description>` lleva su notación entera, contexto incluido.
+   */
+  contexto?: string | null;
 }): FicheroDeEntreno | null {
-  const { titulo, discipline, pasos, definitions } = input;
+  const { titulo, discipline, pasos, definitions, contexto } = input;
   const descripcion = (input.descripcion ?? "").trim();
 
   if (!descripcion && pasos.length === 0) return null;
@@ -165,6 +184,9 @@ export function ficheroDeEntreno(input: {
       contenido: zwo.xml,
       tipoMime: MIME_ZWO,
       formato: "zwo",
+      // En `.zwo` el cuerpo ES su notación: la estructura ya va dentro del XML,
+      // así que quien quiera «lo que hay que leer» tiene esto y no el markup.
+      cuerpo: descripcion,
       pasosMedidos: zwo.structuredSteps,
     };
   }
@@ -174,6 +196,7 @@ export function ficheroDeEntreno(input: {
     steps: pasos,
     discipline: discipline as DisciplineKind,
     definitions,
+    contexto,
   });
 
   const cuerpo = bloques
@@ -185,6 +208,7 @@ export function ficheroDeEntreno(input: {
     contenido: `${titulo}\n\n${cuerpo}\n`,
     tipoMime: MIME_TEXTO,
     formato: bloques ? "icu" : "texto",
+    cuerpo,
     // Se cuentan los pasos de primer nivel que el mini-lenguaje SÍ escribe, uno
     // a uno — no `pasos.length`. Un paso sin magnitud (ni distancia ni tiempo)
     // no produce línea, y decir que se midió sería la clase de cifra optimista

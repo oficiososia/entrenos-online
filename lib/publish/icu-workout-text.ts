@@ -18,13 +18,51 @@
  *    cara de todo el formato.
  *  - Distancia: `mtr`, `km`, `yrd`. Usamos `mtr` para no dar lugar a dudas.
  *  - Repeticiones: `Nx` en su propia línea, y debajo los pasos del bloque.
- *  - Descanso: un paso SIN objetivo (`- 30s`). Si le pones target de ritmo
- *    —aunque sea 0%— los Garmin lo cuentan como nado y no paran el crono.
  *  - **No admite repeticiones anidadas**: hay que aplanarlas duplicando.
  *
  * Y la intensidad va como % del umbral, nunca en absoluto: es la misma
  * doctrina que el resto del proyecto — el ritmo o los vatios los resuelve el
  * destino con los umbrales del atleta.
+ *
+ * ── DOS PREMISAS DE ESTE MÓDULO ERAN FALSAS (corregidas el 2026-08-29) ──────
+ * Se fue a leer su foro con las preguntas del nado por delante y volvieron dos
+ * desmentidos, los dos con cita del PROPIO DESARROLLADOR:
+ *
+ *  1. **El descanso NO es «un paso sin objetivo».** Existe una palabra suya,
+ *     `intensity=rest`, y es la que hace que el reloj pare el crono:
+ *
+ *       *«They are not "Rest" periods. The watch displays it as an interval and
+ *       tracks how far I swim during that rest.»* — un usuario, tras QUITARLA
+ *       (forum.intervals.icu/t/71582)
+ *
+ *     Y quitarle el objetivo, que es lo que hacía este módulo a propósito, es
+ *     PEOR que ponérselo: el paso se cae entero del export al reloj.
+ *
+ *       *«The issue is the `- 2m intensity=rest` bit. That gets left out when
+ *       Intervals.icu formats the workout for the Huawei API because it does
+ *       have any target (pace or HR). Add a pace target: `- 2m Z1 Pace
+ *       intensity=rest`. Then it works.»* — david (forum.intervals.icu/t/120529)
+ *
+ *     Así que el descanso sale AHORA con su zona cuando la tiene (el `r=100Z1`
+ *     del entrenador la trae) y siempre con `intensity=rest`.
+ *
+ *  2. **El `//` NO es sintaxis suya**: es texto tolerado que no se convierte en
+ *     nada. El hueco que SÍ se convierte en la etiqueta que el atleta LEE EN EL
+ *     RELOJ va **antes de la magnitud**:
+ *
+ *       *«Any text before the first duration becomes the cue text.»*
+ *       — su guía de sintaxis, §7
+ *
+ *     Por eso el material y el estilo —lo único de su nado que intervals.icu no
+ *     tiene campo para representar, petición abierta y sin contestar en su foro
+ *     (t/130878)— pasan DELANTE: `- palas 100 mtr 94-105% Pace`. Lo que lleva
+ *     cifras se queda detrás, en el `//`, porque un `c/1m30` delante de la
+ *     magnitud lo leería su parser COMO la magnitud.
+ *
+ * NO VERIFICADO EN VIVO: las dos cosas salen de su documentación y de su foro,
+ * no de una publicación nuestra comprobada — no hay cuenta con la que mirarlo
+ * (ver `docs/specs/apis-integracion/conexion-nativa-icu.md` §7). El día que la
+ * haya, ESTO es lo primero que hay que mirar en el reloj.
  */
 
 import {
@@ -81,24 +119,65 @@ function formatTarget(
 }
 
 /**
- * Comentario del paso con lo que su modelo NO sabe representar: estilo,
- * material y la salida cada X de natación. Va como texto —ellos no tienen
- * campos tipados para esto, es una petición abierta en su foro— pero al menos
- * el atleta lo lee en el reloj.
- *
- * El `modifier` del objetivo entra aquí desde el 2026-08-17. Es el texto libre
- * irreductible de ciclismo que el entrenador pega a la zona (`cuesta 5-7%`,
- * `de pie`, `en llano`): decide CÓMO se hace el intervalo. TrainingPeaks ya lo
- * imprimía (`formatTarget` de `trainingpeaks-format.ts`) y esta vía no —medido
- * con su `10x1’ cuesta 5-7% PZ6 r’=1’ PZ2`, que llegaba al reloj como diez
- * minutos sueltos en Z6 sin la cuesta. Va antes que la `note` porque describe
- * el esfuerzo, no una alternativa.
+ * Su palabra para «esto es descanso»: lo que hace que el reloj PARE el crono en
+ * vez de contar los metros del descanso como serie. Ver la cabecera para las
+ * dos citas que lo sostienen.
  */
-function formatComment(step: Step): string {
+const MARCA_DESCANSO = "intensity=rest";
+
+/**
+ * La ETIQUETA que el atleta lee en el reloj. Va DELANTE de la magnitud, que es
+ * el único sitio de su sintaxis que se convierte en texto visible:
+ * *«Any text before the first duration becomes the cue text»* (su guía, §7).
+ *
+ * Lleva exactamente lo que su modelo no sabe representar y define QUÉ se nada:
+ * el modo (patada, arrastre), el estilo y el material. Nada más — y con una
+ * condición dura: **ni una cifra**. Un `c/1m30` delante de la magnitud lo
+ * leería su parser COMO la magnitud del paso, y el entreno saldría con una
+ * duración inventada. Lo que lleva números se queda en el comentario de atrás.
+ */
+function formatCue(step: Step): string {
   const parts: string[] = [];
   if (step.mode && step.mode !== "nado") parts.push(step.mode);
   if (step.stroke && step.stroke !== "crol") parts.push(step.stroke);
   if (step.equipment?.length) parts.push(step.equipment.join("+"));
+  const cue = parts.join(" ").trim();
+  // El candado: con una cifra dentro, esto deja de ser una etiqueta y pasa a
+  // ser un riesgo de que el paso mida otra cosa. Entonces no se pone delante.
+  //
+  // Hoy NO salta nunca —los tres vocabularios son enums cerrados y ninguna de
+  // sus palabras lleva un número, y hay un test que lo verifica sobre el
+  // vocabulario entero— y aun así se queda: es una red para el día que el
+  // vocabulario crezca, y lo que evita es el peor fallo posible de este
+  // formato, que un paso mida algo que nadie prescribió.
+  return cue && !/\d/.test(cue) ? `${cue} ` : "";
+}
+
+/**
+ * Lo que va DETRÁS, en el `//`: la salida cada X, el modificador del objetivo y
+ * la nota. Son las tres cosas que llevan cifras y por tanto no pueden ir de
+ * etiqueta (ver `formatCue`), y las tres que su formato tampoco tipa.
+ *
+ * La `salida cada X` de natación es el caso puro de «no se puede representar»:
+ * intervals.icu **no tiene send-off**. Lo pidieron en su foro en abril de 2024
+ * (t/64938) y el hilo sigue sin una sola respuesta dos años después. Así que el
+ * `C/1'15` del entrenador viaja escrito —aquí y, entero, en su notación encima
+ * del separador— pero el reloj no lo puede ejecutar como ciclo.
+ *
+ * El `modifier` entra aquí desde el 2026-08-17: es el texto libre irreductible
+ * de ciclismo que el entrenador pega a la zona (`cuesta 5-7%`, `de pie`), y
+ * decide CÓMO se hace el intervalo. Va antes que la `note` porque describe el
+ * esfuerzo, no una alternativa.
+ */
+function formatComment(step: Step): string {
+  const parts: string[] = [];
+  // Lo que NO cupo delante por llevar cifras sigue diciéndose aquí.
+  const cue = formatCue(step);
+  if (!cue) {
+    if (step.mode && step.mode !== "nado") parts.push(step.mode);
+    if (step.stroke && step.stroke !== "crol") parts.push(step.stroke);
+    if (step.equipment?.length) parts.push(step.equipment.join("+"));
+  }
   if (step.send_off_s) parts.push(`c/${formatDuration(step.send_off_s)}`);
   const modifier = step.target?.modifier?.trim();
   if (modifier) parts.push(modifier);
@@ -106,7 +185,7 @@ function formatComment(step: Step): string {
   return parts.length > 0 ? ` // ${parts.join(" ")}` : "";
 }
 
-/** Una línea de paso: `- 100 mtr 94-105% Pace // palas c/1m30`. */
+/** Una línea de paso: `- palas 100 mtr 94-105% Pace // c/1m30`. */
 function formatStep(
   step: Step,
   discipline: DisciplineKind,
@@ -122,11 +201,14 @@ function formatStep(
   // Sin magnitud no hay paso posible: su parser necesita duración o distancia.
   if (!magnitude) return null;
 
-  // Los descansos van SIN objetivo a propósito (ver cabecera).
-  const target = step.type === "rest" ? "" : formatTarget(step, discipline, definitions);
+  // El objetivo va TAMBIÉN en los descansos que traen zona (su `r=100Z1` la
+  // trae): sin objetivo, su exportador al reloj se deja el paso fuera entero.
+  const target = formatTarget(step, discipline, definitions);
+  const descanso = step.type === "rest" ? ` ${MARCA_DESCANSO}` : "";
+  const cue = formatCue(step);
   const comment = formatComment(step);
 
-  return `- ${magnitude}${target ? ` ${target}` : ""}${comment}`;
+  return `- ${cue}${magnitude}${target ? ` ${target}` : ""}${descanso}${comment}`;
 }
 
 /**
