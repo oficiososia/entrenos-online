@@ -1777,17 +1777,32 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const primera = columna(0);
     // Sus `2x(5x50 c/1’)r’;200Z1` y `10x50 c/1’` caen en dos filas que la rejilla
-    // resuelve con la MISMA serie, y sin ritmo ninguna de las dos tiene descanso
-    // que enseñar: sus únicos números escritos son la salida (que necesita el
-    // ritmo) y la recuperación ENTRE bloques (que no es de esta coordenada).
+    // resuelve con la MISMA serie, y ahí no hay descanso que enseñar: sus únicos
+    // números escritos son la salida (que necesita el ritmo) y la recuperación
+    // ENTRE bloques (que no es de esta coordenada).
     expect(primera.filter((c) => c.startsWith("5x50Z7 + 6x25Z7"))).toEqual([
       "5x50Z7 + 6x25Z7",
     ]);
-    // Ni una marca de descanso en toda la tabla: aquí no hay nada contado, y un
-    // número cualquiera haría pasar por dato lo que no se sabe.
-    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≈≥]/);
+    // Ninguna SALIDA en toda la tabla: el ciclo `c/` esconde el descanso y sin
+    // el ritmo no se despeja. Un número cualquiera ahí haría pasar por dato lo
+    // que no se sabe.
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/C\//);
 
-    // Y lo que no se sabe se dice, una vez y debajo: ni se estima, ni se calla.
+    /* ── LO QUE CAMBÓ EL 2026-08-29 ────────────────────────────────────
+       Esta celda NO está muda del todo, y decir que lo estaba era el agujero.
+       Sus `2x(3x75 Z7 r’:1’30")` y `2x(1x100 c/4’;6x25/5")` llevan la
+       recuperación escrita EN SEGUNDOS dentro de una serie en metros, que es
+       un número suyo y exacto; lo único que no se podía hacer con él era
+       sumarlo a los metros. Ahora se escribe en SU unidad y con `r=`, sin
+       convertir nada. Ver `RasgosDeFila.descansoOtraUnidad`. */
+    const conTiempo = casillasDeLaTabla()
+      .flat()
+      .filter((c) => /r=\d+('|’|")/.test(c));
+    expect(conTiempo.length).toBeGreaterThan(0);
+    // Y nunca al revés: ni un solo descanso devuelto a metros.
+    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≈≥]\d+ m/);
+
+    // Y lo que sigue sin saberse se dice, una vez y debajo: la salida.
     expect(
       screen.getByText(/el descanso no se puede contar entero/),
     ).toBeTruthy();
@@ -1823,14 +1838,20 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     // La misma fila a dos dosis: al alargarse la repetición de 200 a 250 m, el
     // descanso sube con ella. Un rótulo de fila habría dicho una sola cifra.
     //
-    // Esta celda va SIN ritmo, así que desde el 2026-08-21 no enseña ninguna: su
-    // `3x200Z4 r=15" R=100Z1 4x200Z4 r=15"` tiene el descanso de la serie en
-    // TIEMPO —que sin ritmo no se pasa a metros— y los 100 m escritos van ENTRE
-    // bloques, que ya no cuentan como descanso de la fila. Lo que se enseñaba
-    // antes (`r≥14 m`) era justamente esos 100 m repartidos entre 8 repeticiones.
+    /* ── Y VUELVE A VERSE, DESDE EL 2026-08-29 ─────────────────────────────
+       Esta celda va SIN ritmo. Entre el 2026-08-21 y hoy no enseñaba ninguna
+       recuperación, y el motivo escrito aquí era que su `3x200Z4 r=15" R=100Z1
+       4x200Z4 r=15"` tiene el descanso de la serie en TIEMPO «que sin ritmo no
+       se pasa a metros». Eso era cierto y la conclusión no: para ESCRIBIR su
+       `r=15"` no hace falta pasarlo a metros — se escribe en segundos, que es
+       como lo escribió él. Lo que sigue sin poder calcularse es la densidad,
+       y eso lo sigue diciendo `descansoCompleto`. Ver `descansoOtraUnidad`.
+
+       El descanso SUBE con el trozo también aquí, que era el punto del test:
+       15" sobre 200 m y 20" sobre 250. */
     const fila = casillasDeLaTabla()[2]!;
-    expect(fila[1]).toBe("8x200Z4");
-    expect(fila[2]).toBe("7x250Z4");
+    expect(fila[1]).toBe('8x200Z4 r=15"Z1');
+    expect(fila[2]).toBe('7x250Z4 r=20"Z1');
   });
 
   it("CON el ritmo, ese mismo `r=15\"` vuelve en TIEMPO y no en metros", async () => {
@@ -1854,10 +1875,12 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     for (const c of propuestas) expect(c).not.toMatch(/r[=≈≥]\d+ m/);
   });
 
-  it("en una celda MUDA la casilla se calla y la línea de debajo lo explica", async () => {
-    // Su Z7·N3 no deja contar NI UN descanso. Escribirlo casilla a casilla serían
-    // 4.103 casillas en el catálogo diciendo lo mismo —el muro que él ya cortó
-    // dos veces—, así que las casillas callan y debajo se dice una vez.
+  it("donde él no escribe nada la casilla calla, y donde sí lo escribe —en la otra unidad— lo dice", async () => {
+    /* Su Z7·N3 no deja contar ni un descanso EN METROS: `descansoRelativo` vale
+       0 en todas sus filas y sigue valiendo 0. Pero él sí escribe recuperación
+       ahí —`2x(3x75 Z7 r’:1’45")`, `2x(1x75 c/4’; 2x25/5")`— y la escribe en
+       SEGUNDOS. Hasta el 2026-08-29 la rejilla callaba en las dos situaciones
+       por igual, que es lo que hacía imposible distinguirlas. */
     const v = vistaZ7N3();
     if (!v.matriz.medible) throw new Error("debería ser medible");
     expect(v.matriz.esqueleto.rows.every((r) => r.rasgos.descansoRelativo === 0)).toBe(true);
@@ -1866,8 +1889,18 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
     render(<CellMatrixPanel workoutId={105} />);
 
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
-    for (const fila of casillasDeLaTabla()) for (const c of fila) expect(c).not.toMatch(/r[=≥]/);
-    // Sin ningún `r≥` en pantalla, la línea tampoco lo nombra.
+    const todas = casillasDeLaTabla().flat();
+    // Donde él escribió la recuperación en tiempo, la casilla la escribe: en
+    // segundos, con `r=` —el número es suyo— y con su zona de recuperación.
+    const conDescanso = todas.filter((c) => /r=\d+('|’|")/.test(c));
+    expect(conDescanso.length).toBeGreaterThan(0);
+    for (const c of conDescanso) expect(c).toContain("Z1");
+    // Y donde no hay nada escrito, sigue callando: ni un `r≥` inventado, ni un
+    // descanso devuelto a metros que él no puso.
+    expect(todas.some((c) => /^\d+x\d+Z7$/.test(c))).toBe(true);
+    for (const c of todas) expect(c).not.toMatch(/r[=≈≥]\d+ m/);
+    // La línea de debajo sigue explicando lo que NO se puede contar —la salida
+    // `c/`— y no nombra un `r≥` que ninguna casilla escribe.
     const linea = screen.getByText(/el descanso no se puede contar entero/);
     expect(linea.textContent).not.toContain("r≥");
     expect(linea.textContent).toContain("no lo estima");

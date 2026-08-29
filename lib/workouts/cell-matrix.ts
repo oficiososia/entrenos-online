@@ -326,6 +326,26 @@ export interface MatrixCell {
    */
   descansoSegundos?: number;
   /**
+   * EL DESCANSO POR REPETICIÓN EN **METROS**, para las filas que él escribe en
+   * distancia con el trabajo en tiempo (`5x4’Z4 R=400Z1`). Espejo exacto de
+   * `descansoSegundos`, y existe por la misma razón: la unidad la elige ÉL al
+   * escribir, no la elige la celda.
+   *
+   * ── SU CORPUS NO TIENE NINGUNO, Y SE DICE ─────────────────────────────────
+   * Medido el 2026-08-29 sobre sus 2.989 peldaños: **cero** entrenos con el
+   * trabajo en tiempo y una recuperación en metros de verdad. Los 62 que a
+   * primera vista lo parecían son `rest` de **1 metro** exacto —92 apariciones,
+   * y 1 es el ÚNICO valor que aparece— y son el relleno viejo con el que un
+   * parser antiguo guardaba un descanso SIN número (`r= bajada`, `r’:bajada`):
+   * 52 lo llevan escrito en el texto y los 10 restantes son el `r’=3’/2’` que
+   * ese parser no supo leer. Ver `structure.ts`, DESCANSO ABIERTO.
+   *
+   * Se cubre igual porque el encargo son las CUATRO combinaciones y porque la
+   * simetría cuesta cuatro líneas; pero la población es 0 y decirlo es parte del
+   * dato. Ausente = esta casilla no escribe el descanso en metros.
+   */
+  descansoMetros?: number;
+  /**
    * EN CUÁNTOS BLOQUES SE PARTE ESTA CASILLA. Ausente o 1 = una sola serie, que
    * es lo que fue toda casilla hasta el 2026-08-27.
    *
@@ -555,6 +575,56 @@ export interface RasgosDeFila {
    * `bloques` vale 1: sin recuperación que los separe no hay dos bloques).
    */
   entreBloquesRelativo?: number;
+  /**
+   * LA RECUPERACIÓN QUE ÉL ESCRIBIÓ EN LA **OTRA** UNIDAD, partida por el
+   * volumen — el hermano exacto de `descansoRelativo`, y por el mismo motivo.
+   *
+   * ══════════════════════════════════════════════════════════════════════════
+   * LAS CUATRO COMBINACIONES (2026-08-29): «QUE ENTIENDA TODA SERIE EN
+   * DISTANCIA O TIEMPO Y DESCANSO EN DISTANCIA Y TIEMPO»
+   * ══════════════════════════════════════════════════════════════════════════
+   * `descansoRelativo` solo cuenta lo que está en la unidad del TRABAJO, porque
+   * es lo único que `measureHardness` puede sumar (`crossUnit`). Su notación
+   * cruza las unidades constantemente —`8x500Z4 r=1’` es trabajo en metros con
+   * el descanso en segundos— y ahí ese número salía 0 y la casilla se quedaba
+   * MUDA. Medido el 2026-08-29 sobre sus 2.827 peldaños con casilla: la
+   * combinación «serie en distancia · descanso en tiempo» son 735 peldaños y la
+   * rejilla callaba en **621 (84,5%)**, 611 de ellos de carrera.
+   *
+   * ── NO ES UNA CONVERSIÓN, Y ESO ES TODO EL PUNTO ──────────────────────────
+   * El número se guarda **en su propia unidad** y se devuelve en su propia
+   * unidad: un `r=1’` sigue siendo un minuto y no se traduce a metros ni a la
+   * inversa. Su regla, literal: *«como ya está en metros, el descanso es el que
+   * es»*. `measureHardness` sigue sin sumarlo (`densityReliable` sigue en
+   * false, que es lo honesto: sin ritmo la densidad no se puede calcular) — esto
+   * no toca la DUREZA, solo permite ESCRIBIR lo que él escribió.
+   *
+   * ── POR QUÉ PARTIDO POR EL VOLUMEN Y NO ABSOLUTO ──────────────────────────
+   * Para que la fila signifique lo mismo en todas sus columnas, igual que
+   * `descansoRelativo`. Y porque su corpus dice que su descanso ESCALA con la
+   * pieza: medido sobre sus 720 peldaños de «metros con descanso en tiempo» y
+   * las 74 celdas donde la pregunta se puede contestar (dos piezas distintas o
+   * más), de 5.588 pares ancla→peldaño la regla proporcional acierta mejor en el
+   * **60,8%** contra el 34,6% de dejarlo constante, con un error relativo medio
+   * de 0,389 contra 0,474. Se ve a ojo en su natación·Z6: `50 m → 30"` y
+   * `75 m → 45"` son el mismo 0,60 s/m clavado.
+   *
+   * La unidad es «la otra»: la que NO es la del trabajo. La celda ya sabe cuál
+   * es, así que no hace falta un segundo campo para decirlo.
+   *
+   * ── LA UNIDAD VIAJA CON EL NÚMERO, y no es adorno ─────────────────────────
+   * `descansoRelativo` puede ser un número pelado porque la celda ya sabe en qué
+   * unidad está: la del trabajo. Éste está en la OTRA, y la única forma de que
+   * nadie escriba metros donde van segundos es que el propio rasgo lo diga. La
+   * alternativa —deducirla de la unidad de la celda— es correcta hasta que
+   * alguien construye un esqueleto sin pasarla, y entonces falla en silencio y
+   * en pantalla.
+   *
+   * Ausente = él no escribió ninguna recuperación fuera de la unidad del
+   * trabajo, que es el caso de la mayor parte de bici y de toda su natación con
+   * `r=` en metros.
+   */
+  descansoOtraUnidad?: { valor: number; unidad: "m" | "s" };
 }
 
 /**
@@ -1043,7 +1113,12 @@ export function salidasDeCasilla(
 export function notacionDeDescanso(
   cell: Pick<
     MatrixCell,
-    "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos" | "entreBloques"
+    | "descanso"
+    | "salidas"
+    | "salidasSuyas"
+    | "descansoSegundos"
+    | "descansoMetros"
+    | "entreBloques"
   >,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
@@ -1083,7 +1158,10 @@ function cantidadDeRecuperacion(valor: number, unidad: "m" | "s", zona: string):
 
 /** El descanso de DENTRO de la serie — lo que esta función escribió siempre. */
 function descansoDeLaSerie(
-  cell: Pick<MatrixCell, "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos">,
+  cell: Pick<
+    MatrixCell,
+    "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos" | "descansoMetros"
+  >,
   rasgos: Pick<RasgosDeFila, "descansoCompleto" | "descansoDerivado">,
   unidad: "m" | "s",
   /** `"Z1"` o `""` cuando el trabajo ya va en esa zona. Ver `notacionDeDescanso`. */
@@ -1105,12 +1183,33 @@ function descansoDeLaSerie(
     return lista.map((p) => `C/${p.suya ? "" : "≈"}${notacionDeDosis(p.s, "s")}`).join(" + ");
   }
   const marca = !rasgos.descansoCompleto ? "r≥" : rasgos.descansoDerivado ? "r≈" : "r=";
+  /**
+   * LA MARCA DE UNA RECUPERACIÓN ESCRITA EN LA **OTRA** UNIDAD. Nunca `r≥`.
+   *
+   * `r≥` dice «falta parte de la cuenta: esto es un mínimo», y esa duda es
+   * sobre la cuenta EN LA UNIDAD DEL TRABAJO — la que `measureHardness` no pudo
+   * cerrar (`crossUnit`). Del número que se escribe aquí no hay ninguna duda:
+   * está en la unidad en la que él lo escribió y vale lo que él puso. Poner un
+   * `r≥1’` sobre su `8x500Z4 r=1’` sería llamar mínimo a un dato exacto.
+   *
+   * Lo que sí se conserva es el `r≈`: cuando la cuenta se cerró con el RITMO
+   * del nivel (natación), el número que vuelve ha pasado por él y no es
+   * literalmente suyo. Ver `RasgosDeFila.descansoDerivado`.
+   */
+  const marcaOtraUnidad = rasgos.descansoDerivado ? "r≈" : "r=";
   // La recuperación que él escribió en TIEMPO vuelve en tiempo, aunque el
   // trabajo vaya en metros — y pasa por SU rejilla de valores, que es la que
   // convierte un resto despejado (`4’53"`) en un número que él escribiría.
   // Ver `GRANO_DE_DESCANSO_S`.
   const t = cell.descansoSegundos ?? 0;
-  if (t > 0) return `${marca}${cantidadDeRecuperacion(descansoEnSuRejilla(t), "s", zona)}`;
+  if (t > 0)
+    return `${unidad === "m" ? marcaOtraUnidad : marca}${cantidadDeRecuperacion(descansoEnSuRejilla(t), "s", zona)}`;
+  // Y el espejo: la que escribió en METROS con el trabajo en tiempo. Ver
+  // `MatrixCell.descansoMetros` — no hay ninguno en su catálogo y aun así se
+  // escribe, porque la combinación existe aunque él no la use hoy.
+  const dm = cell.descansoMetros ?? 0;
+  if (dm > 0)
+    return `${unidad === "s" ? marcaOtraUnidad : marca}${cantidadDeRecuperacion(Math.round(dm), "m", zona)}`;
   const d = cell.descanso ?? 0;
   if (!(d > 0)) return null;
   // En METROS no se redondea. Su rejilla ahí existe y está medida —las 330
@@ -1149,6 +1248,7 @@ export function firmaVisibleDeCasilla(
     | "salidas"
     | "salidasSuyas"
     | "descansoSegundos"
+    | "descansoMetros"
     | "bloques"
     | "entreBloques"
   >,
@@ -1314,6 +1414,38 @@ export interface BuildMatrixParams {
    * Ver `MatrixCell.salidas` y `salidasDeCasilla`.
    */
   ritmoSegundosPor100?: number | null;
+  /**
+   * LA RECUPERACIÓN, LLEVADA A LO QUE ÉL ESCRIBE DE VERDAD EN ESTA CELDA.
+   *
+   * Tres funciones, una por unidad, que se aplican al FINAL — después de que la
+   * fila haya calculado su magnitud. La distinción importa: **la magnitud no se
+   * relitiga aquí**. El eje de densidad es doctrina suya y la recuperación
+   * proporcional gana medida contra cualquier banda absoluta (el oráculo de
+   * `_recup-banda-contra-el.ts` la deja en el 44,3% y la proporción saca el
+   * 62,1%). Lo que esto hace es comprobar que el número resultante es un número
+   * que él escribe: en carrera y bici, dentro de sus extremos de esa zona; en
+   * natación, uno de su lista de largos.
+   *
+   * Entra como funciones y no como una tabla a propósito: este módulo no conoce
+   * disciplinas ni zonas —lo dice `salidasDeCasilla` en voz alta— y meterle una
+   * tabla de doctrina indexada por disciplina sería romper eso. Quien las
+   * construye es `lib/workouts/repertorio-de-descanso.ts` (`acotadoDeDescanso`),
+   * que sí sabe de qué celda se trata, y quien las pasa es
+   * `lib/library/matriz-celda.ts`.
+   *
+   * Ausente = la rejilla escribe exactamente lo que escribía. Es lo que hacen
+   * los arneses de eval y los tests que miden otra cosa.
+   */
+  acotarDescanso?: {
+    /** La recuperación en la unidad del TRABAJO (`MatrixCell.descanso`). */
+    readonly enLaUnidadDelTrabajo: (valor: number) => number;
+    /** La escrita en SEGUNDOS (`MatrixCell.descansoSegundos`). */
+    readonly enSegundos: (segundos: number) => number;
+    /** La escrita en METROS (`MatrixCell.descansoMetros`). */
+    readonly enMetros: (metros: number) => number;
+    /** La `R=` entre bloques (`MatrixCell.entreBloques`), en la unidad del trabajo. */
+    readonly entreBloques: (valor: number) => number;
+  };
 }
 
 export const DEFAULT_MAX_REPS = 29;
@@ -1467,6 +1599,13 @@ export function filasDesdeAnclas(
   // hereda: escribir `C/...` copiando el descanso de un peldano que el escribio
   // con `r=` seria ponerle una notacion que no es la de ese numero.
   const comoDeRelleno = mediana?.descansoComo ?? "trabajo";
+  // Y LA RECUPERACIÓN EN LA OTRA UNIDAD, de la MISMA ancla y por el mismo
+  // motivo que `descansoComo`: es su número, y el relleno que copia un descanso
+  // copia el descanso entero. Sin esto, en una celda donde él escribe `8x500Z4
+  // r=1’` —trabajo en metros, descanso en segundos— las filas de relleno
+  // seguirían mudas mientras las ancladas escriben, que es la divergencia dentro
+  // de una misma rejilla que este módulo lleva avisada de punta a punta.
+  const otraUnidadDeRelleno = mediana?.descansoOtraUnidad;
 
   for (const c of [...relleno].filter((x) => x > 0).sort((a, b) => a - b)) {
     const r: RasgosDeFila = {
@@ -1477,6 +1616,7 @@ export function filasDesdeAnclas(
       descansoComo: comoDeRelleno,
       reparto: "uniforme",
       bloques: 1,
+      ...(otraUnidadDeRelleno ? { descansoOtraUnidad: otraUnidadDeRelleno } : {}),
     };
     if (cabe(r)) out.push({ rasgos: r, origen: "relleno" });
   }
@@ -2079,6 +2219,12 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
    * tres partes iguales, y la casilla en blanco lo dice mejor que un `12x1’`
    * colgado de una fila que promete `3x(4x1’)`. */
   const conDescanso = (cell: MatrixCell, fila: RasgosDeFila): MatrixCell | null => {
+    // SU REPERTORIO, o la identidad donde no hay corpus con que acotar. Ver
+    // `BuildMatrixParams.acotarDescanso`: se aplica DESPUÉS de que la fila haya
+    // decidido la magnitud. La `R=` entre bloques lleva la SUYA aparte, porque
+    // es otra marca con otra población y mezclarlas borraría números suyos.
+    const acotar = params.acotarDescanso;
+    const acotarEnSegundos = acotar?.enSegundos ?? ((s: number) => s);
     const bloques = fila.bloques > 0 ? Math.round(fila.bloques) : 1;
     if (bloques > 1 && !divideEnBloques(cell, bloques)) return null;
     const extra: Partial<MatrixCell> = {};
@@ -2087,13 +2233,40 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       // La recuperación entre bloques, devuelta a la unidad de la celda con la
       // MISMA regla que el descanso de la serie: relativa × pieza efectiva.
       const entre = Math.round((fila.entreBloquesRelativo ?? 0) * piezaEfectiva(cell));
-      if (entre > 0) extra.entreBloques = entre;
+      if (entre > 0) extra.entreBloques = acotar ? acotar.entreBloques(entre) : entre;
+    }
+    // ── LA RECUPERACIÓN QUE ÉL ESCRIBIÓ EN LA OTRA UNIDAD ────────────────────
+    // Va ANTES del corte de `descansoRelativo` a propósito: cuando el descanso
+    // cruza la unidad, ese número vale 0 —`measureHardness` no lo puede sumar—
+    // y la casilla se iba muda con el dato delante. Ver
+    // `RasgosDeFila.descansoOtraUnidad`. Se devuelve a SU unidad con la misma
+    // regla que el descanso de la fila (`relativo × pieza`), sin convertir nada.
+    const otra = fila.descansoOtraUnidad;
+    if (otra && otra.valor > 0) {
+      const valor = otra.valor * piezaEfectiva(cell);
+      if (otra.unidad === "s") {
+        // En TIEMPO pasa por su rejilla de valores, igual que cualquier otra
+        // recuperación en segundos. Ver `GRANO_DE_DESCANSO_S`.
+        const segundos = acotarEnSegundos(descansoEnSuRejilla(valor));
+        if (segundos > 0) extra.descansoSegundos = segundos;
+      } else {
+        // En METROS no se redondea, por lo mismo que en `descansoDeLaSerie`:
+        // su rejilla de metros existe pero aplicarla movería la MAGNITUD, y eso
+        // lo dicta el eje de densidad, no la notación. Lo que sí entra es SU
+        // LISTA de largos, que no es una rejilla de valores sino un repertorio:
+        // en natación la pieza no manda sobre el descanso. Ver `acotarDescanso`.
+        const metros = acotar ? acotar.enMetros(Math.round(valor)) : Math.round(valor);
+        if (metros > 0) extra.descansoMetros = metros;
+      }
     }
     if (!(fila.descansoRelativo > 0)) {
       return Object.keys(extra).length > 0 ? { ...cell, ...extra } : cell;
     }
     const descanso = Math.round(fila.descansoRelativo * piezaEfectiva(cell));
-    if (descanso > 0) extra.descanso = descanso;
+    // La MAGNITUD sale de la fila —proporcional a la pieza, doctrina suya— y
+    // aquí sólo se comprueba que el número resultante es uno que él escribe.
+    if (descanso > 0)
+      extra.descanso = acotar ? acotar.enLaUnidadDelTrabajo(descanso) : descanso;
     const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100, {
       salidasSuyas: params.salidasSuyas,
     });
@@ -2115,8 +2288,12 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       ritmo > 0 &&
       descanso > 0
     ) {
+      // Se deshace la conversión sobre el descanso SIN acotar: lo que se acota
+      // en natación son los metros, y este número vuelve en segundos, que ahí
+      // es otra notación suya y otra población. Fuera del agua no hay ritmo y
+      // esta rama no se pisa nunca.
       const segundos = Math.round((fila.descansoRelativo * piezaEfectiva(cell) * ritmo) / 100);
-      if (segundos > 0) extra.descansoSegundos = segundos;
+      if (segundos > 0) extra.descansoSegundos = acotarEnSegundos(segundos);
     }
     return Object.keys(extra).length > 0 ? { ...cell, ...extra } : cell;
   };

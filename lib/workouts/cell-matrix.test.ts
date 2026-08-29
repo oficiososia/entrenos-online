@@ -2009,3 +2009,121 @@ describe("rellenoCompuesto — la forma de dos tamaños no siempre es de la celd
     expect(enFilaCompuesta.every((c) => esCompuesta(c!))).toBe(true);
   });
 });
+
+/* ========================================================================== */
+/* LAS CUATRO COMBINACIONES: serie en distancia o tiempo × descanso en las dos */
+/* ========================================================================== */
+
+describe("las CUATRO combinaciones de serie y descanso (2026-08-29)", () => {
+  const fila = (extra: Partial<RasgosDeFila> = {}): RasgosDeFila => ({
+    continuidad: 1 / 8,
+    descansoRelativo: 0,
+    descansoCompleto: false,
+    reparto: "uniforme",
+    bloques: 1,
+    ...extra,
+  });
+
+  it("1. serie en DISTANCIA con descanso en DISTANCIA — lo de siempre", () => {
+    // `9x200Z6 r=100Z1`: los dos en metros, `measureHardness` los suma y el
+    // descanso sale del eje de la fila.
+    expect(
+      notacionDeDescanso({ descanso: 100 }, fila({ descansoRelativo: 0.5, descansoCompleto: true }), "m", "Z6"),
+    ).toBe("r=100Z1");
+  });
+
+  it("2. serie en DISTANCIA con descanso en TIEMPO — su `8x500Z4 r=1’`", () => {
+    // El caso masivo: 611 peldaños suyos de carrera. El descanso vuelve EN
+    // SEGUNDOS, no traducido a metros, y con `r=` porque el número es suyo:
+    // que la cuenta en metros esté incompleta no lo convierte en un mínimo.
+    expect(notacionDeDescanso({ descansoSegundos: 60 }, fila(), "m", "Z4")).toBe("r=1'Z1");
+  });
+
+  it("3. serie en TIEMPO con descanso en TIEMPO — su `10x2’Z4 r=2’`", () => {
+    expect(
+      notacionDeDescanso({ descanso: 120 }, fila({ descansoRelativo: 1, descansoCompleto: true }), "s", "Z4"),
+    ).toBe("r=2'Z1");
+  });
+
+  it("4. serie en TIEMPO con descanso en DISTANCIA — `5x4’Z4 R=400Z1`", () => {
+    // No hay ninguno en su catálogo (medido: cero), pero la combinación existe
+    // y se escribe en METROS, sin traducir. Ver `MatrixCell.descansoMetros`.
+    expect(notacionDeDescanso({ descansoMetros: 400 }, fila(), "s", "Z4")).toBe("r=400Z1");
+  });
+
+  it("la marca de la OTRA unidad nunca es `r≥`: el número es exacto, no un mínimo", () => {
+    // `r≥` dice «falta parte de la cuenta». La cuenta que falta es la de la
+    // unidad del TRABAJO; del descanso escrito en la otra unidad no falta nada.
+    expect(notacionDeDescanso({ descansoSegundos: 30 }, fila(), "m", "Z6")).toBe("r=30\"Z1");
+    expect(notacionDeDescanso({ descansoMetros: 200 }, fila(), "s", "Z6")).toBe("r=200Z1");
+    // Y en la unidad del trabajo sigue siendo `r≥`, que es lo de siempre.
+    expect(notacionDeDescanso({ descanso: 100 }, fila(), "m", "Z6")).toBe("r≥100Z1");
+  });
+
+  it("pero SÍ conserva el `r≈` cuando la cuenta se cerró con el ritmo del nivel", () => {
+    expect(
+      notacionDeDescanso(
+        { descansoSegundos: 30 },
+        fila({ descansoCompleto: true, descansoDerivado: true }),
+        "m",
+        "Z6",
+      ),
+    ).toBe("r≈30\"Z1");
+  });
+
+  it("el descanso en tiempo pasa por SU rejilla de valores y el de metros no", () => {
+    // 5" por debajo de 2’ (`GRANO_DE_DESCANSO_S`). En metros no se redondea:
+    // aplicar ahí su rejilla movería la MAGNITUD, que la fija el eje de densidad.
+    expect(notacionDeDescanso({ descansoSegundos: 32 }, fila(), "m", "Z4")).toBe("r=30\"Z1");
+    expect(notacionDeDescanso({ descansoMetros: 67 }, fila(), "s", "Z4")).toBe("r=67Z1");
+  });
+
+  it("la `R=` entre bloques sigue detrás en las cuatro", () => {
+    expect(
+      notacionDeDescanso({ descansoSegundos: 60, entreBloques: 180 }, fila({ bloques: 3 }), "m", "Z4"),
+    ).toBe("r=1'Z1 R=180Z1");
+  });
+
+  it("el eje de la fila devuelve el descanso cruzado a su unidad, `relativo × pieza`", () => {
+    // La MISMA regla que el descanso de la fila, sin ninguna conversión entre
+    // metros y segundos: `descansoOtraUnidad` es segundos POR METRO de pieza.
+    // Medido sobre sus 720 peldaños de «metros con descanso en tiempo»: la
+    // regla proporcional acierta en el 60,8% de 5.588 pares contra el 34,6% de
+    // dejarlo constante. Su natación·Z6 lo enseña: 50 m → 30" y 75 m → 45".
+    const sk = buildCellMatrixSkeleton({
+      volumes: [400],
+      quantum: 25,
+      minPiece: 25,
+      maxPiece: 400,
+      filas: [fila({ continuidad: 1 / 8, descansoOtraUnidad: { valor: 0.6, unidad: "s" } })],
+    });
+    const cell = sk.rows[0]!.cells[0]!;
+    expect(cell.piece).toBe(50);
+    expect(cell.descansoSegundos).toBe(30);
+    expect(cell.descansoMetros).toBeUndefined();
+  });
+
+  it("y en el otro sentido escribe METROS, no segundos", () => {
+    const sk = buildCellMatrixSkeleton({
+      volumes: [960],
+      quantum: 30,
+      minPiece: 30,
+      maxPiece: 960,
+      filas: [fila({ continuidad: 1 / 4, descansoOtraUnidad: { valor: 400 / 240, unidad: "m" } })],
+    });
+    const cell = sk.rows[0]!.cells[0]!;
+    expect(cell.piece).toBe(240);
+    expect(cell.descansoMetros).toBe(400);
+    expect(cell.descansoSegundos).toBeUndefined();
+  });
+
+  it("las filas de RELLENO heredan el descanso cruzado del ancla, como heredan el suyo", () => {
+    // Sin esto, en una celda donde él escribe `8x500Z4 r=1’` las filas ancladas
+    // escribirían el descanso y las de relleno seguirían mudas: dos mitades de
+    // la misma rejilla diciendo cosas distintas del mismo eje.
+    const ancla = fila({ continuidad: 1 / 8, descansoOtraUnidad: { valor: 0.12, unidad: "s" } });
+    const filas = filasDesdeAnclas([ancla], [0.5]);
+    const relleno = filas.find((f) => f.origen === "relleno");
+    expect(relleno?.rasgos.descansoOtraUnidad).toEqual({ valor: 0.12, unidad: "s" });
+  });
+});

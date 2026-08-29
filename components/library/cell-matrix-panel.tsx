@@ -931,7 +931,12 @@ function BotonDeColumna({
 export function descansoDeCasilla(
   cell: Pick<
     MatrixCell,
-    "descanso" | "salidas" | "salidasSuyas" | "descansoSegundos" | "entreBloques"
+    | "descanso"
+    | "salidas"
+    | "salidasSuyas"
+    | "descansoSegundos"
+    | "descansoMetros"
+    | "entreBloques"
   >,
   /** ¿El descanso de la fila de esta casilla está contado entero? */
   descansoCompleto: boolean,
@@ -1560,17 +1565,36 @@ function DescansoSinContar({
   nivel: number;
 }) {
   const filas = matriz.esqueleto.rows;
+  const unidadDeLaCelda = matriz.semilla.unidad;
   // Una marca solo se explica si de verdad está pintada en la tabla: explicar
-  // una que no se ve es justificar el sistema, no ayudar a leerlo.
-  const conDescanso = (r: (typeof filas)[number]) =>
-    r.cells.some(
-      (c) =>
-        c !== null &&
-        ((c.descanso ?? 0) > 0 || (c.salidas?.length ?? 0) > 0 || (c.descansoSegundos ?? 0) > 0),
+  // una que no se ve es justificar el sistema, no ayudar a leerlo. Y lo que
+  // está pintado se pregunta a la MISMA función que lo pinta, no a los campos
+  // sueltos: desde el 2026-08-29 una casilla puede llevar `descansoSegundos` y
+  // aun así escribirlo con `r=` —cuando el número es suyo, en la otra unidad—,
+  // así que mirar el campo ya no dice qué marca se ve.
+  const notacion = (r: (typeof filas)[number], c: MatrixCell) =>
+    descansoDeCasilla(
+      c,
+      r.rasgos.descansoCompleto,
+      unidadDeLaCelda,
+      r.rasgos.descansoDerivado ?? false,
+      zona,
     );
+  const conDescanso = (r: (typeof filas)[number]) =>
+    r.cells.some((c) => c !== null && notacion(r, c) !== null);
   const hayDeducido = filas.some((r) => r.rasgos.descansoDerivado === true && conDescanso(r));
-  const hayIncompleto = filas.some((r) => !r.rasgos.descansoCompleto);
-  const haySuelo = filas.some((r) => !r.rasgos.descansoCompleto && conDescanso(r));
+  // LO QUE FALTA, SOLO SI SE VE QUE FALTA. Que la cuenta esté incompleta no
+  // basta: desde que la recuperación que él escribe en la otra unidad SÍ se
+  // escribe, hay celdas con la cuenta incompleta y TODAS sus casillas con su
+  // descanso puesto. Ahí esta línea diría «donde no pone descanso es que no hay
+  // nada contado» sin que falte ninguno — explicaría un hueco que no existe.
+  const hayIncompleto = filas.some(
+    (r) => !r.rasgos.descansoCompleto && r.cells.some((c) => c !== null && notacion(r, c) === null),
+  );
+  // Y el `r≥` se explica solo si alguna casilla lo escribe de verdad.
+  const haySuelo = filas.some((r) =>
+    r.cells.some((c) => c !== null && notacion(r, c)?.startsWith("r≥") === true),
+  );
   if (!hayDeducido && !hayIncompleto) return null;
   // QUÉ MARCA SE EXPLICA: la que de verdad se ve. En natación la casilla escribe
   // la SALIDA (`C/≈1'`) y no un `r≈`, y explicar una marca que no está pintada

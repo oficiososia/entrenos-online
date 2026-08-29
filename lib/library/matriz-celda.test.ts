@@ -2808,3 +2808,146 @@ describe("la serie de dos tamaños solo se propone donde él la escribe", () => 
     expect(m.avisos.some((a) => a.includes("sin haberlo medido"))).toBe(true);
   });
 });
+
+/* ========================================================================== */
+/* LAS CUATRO COMBINACIONES: leer el descanso que cruza la unidad             */
+/* ========================================================================== */
+
+describe("el descanso en la OTRA unidad se lee, se mide y vuelve (2026-08-29)", () => {
+  /** Su carrera por distancia con la recuperación en tiempo: 611 peldaños. */
+  const CELDA_CARRERA_Z4_DIST: PeldanoDeCelda[] = [
+    { id: 1, texto: "8x500Z4 r=1’", structure: null, indice: 0 },
+    { id: 2, texto: "4x1000Z4 r=2’", structure: null, indice: 1 },
+  ];
+
+  it("`measureHardness` sigue diciendo la verdad: no lo suma y la densidad NO es fiable", () => {
+    const st = estructuraDePeldano(CELDA_CARRERA_Z4_DIST[0]!, "carrera", "Z4")!;
+    const m = measureHardness(st, { targetZone: "Z4" });
+    expect(m.unit).toBe("m");
+    // Ni un metro inventado: el descanso está en segundos y ahí se queda.
+    expect(m.recoverySeconds).toBe(0);
+    // Y se dice: sin ritmo con el que convertir, la densidad no se puede medir.
+    expect(m.densityReliable).toBe(false);
+  });
+
+  it("pero `medirPeldanos` SÍ lo lee, en su unidad y partido por el volumen", () => {
+    const [a, b] = medirPeldanos(CELDA_CARRERA_Z4_DIST, "carrera", "Z4");
+    // El eje de la unidad del trabajo sigue en 0: ahí no hay nada que contar.
+    expect(a!.rasgos.descansoRelativo).toBe(0);
+    // 8 repeticiones × 60 s = 480 s sobre 4.000 m → 0,12 s por metro de pieza.
+    expect(a!.rasgos.descansoOtraUnidad).toEqual({ valor: 480 / 4000, unidad: "s" });
+    // Y el suyo de 1.000 m con 2’: 4 × 120 = 480 s sobre 4.000 m. El MISMO
+    // ratio, que es justo lo que hace que los dos sean la misma fila.
+    expect(b!.rasgos.descansoOtraUnidad).toEqual({ valor: 480 / 4000, unidad: "s" });
+  });
+
+  it("y la casilla de su propio peldaño escribe SU número, con `r=` y con Z1", () => {
+    const matriz = construirMatrizCelda({
+      disciplina: "carrera",
+      zona: "Z4",
+      nivel: 1,
+      semilla: CELDA_CARRERA_Z4_DIST[0]!,
+      peldanos: CELDA_CARRERA_Z4_DIST,
+      columnas: 0,
+    });
+    expect(matriz.medible).toBe(true);
+    if (!matriz.medible) return;
+    const suyo = matriz.peldanosUbicados.find((u) => u.id === 1)!;
+    expect(suyo.casilla).not.toBeNull();
+    const fila = matriz.esqueleto.rows[suyo.casilla!.fila - 1]!;
+    const cell = fila.cells[suyo.casilla!.col - 1]!;
+    expect(notacionDeDescanso(cell, fila.rasgos, "m", "Z4")).toBe("r=1'Z1");
+  });
+
+  it("el relleno de 1 m de un `r= bajada` NO se lee como un metro de recuperación", () => {
+    // Un parser viejo guardaba los descansos sin número como `rest` de 1 m
+    // (92 apariciones, y 1 es el único valor). Leerlo sería escribir `r=1Z1`
+    // sobre «la bajada», que es peor que callar.
+    const peldano: PeldanoDeCelda = {
+      id: 1,
+      texto: "4x2’ progresivo PZ5 a PZ6 r= bajada",
+      structure: {
+        steps: [
+          {
+            type: "repeat",
+            reps: 4,
+            children: [
+              { type: "interval", duration_s: 120, target: { zone: "Z6" } },
+              { type: "rest", distance_m: 1 },
+            ],
+          },
+        ],
+      },
+      indice: 0,
+    };
+    const [m] = medirPeldanos([peldano], "ciclismo", "Z6");
+    expect(m!.rasgos.descansoOtraUnidad).toBeUndefined();
+  });
+
+  it("ida y vuelta: lo que la casilla escribe vuelve a entrar por el parser", () => {
+    // La condición del docblock de `notacionDeCasilla`, comprobada en las
+    // CUATRO combinaciones — incluida la que su catálogo no tiene.
+    const casos: Array<[string, "carrera" | "natacion", number, "m" | "s"]> = [
+      ["8x200Z6 r=100Z1", "natacion", 100, "m"], // dist · dist
+      ["8x500Z4 r=1'Z1", "carrera", 60, "s"], // dist · tiempo
+      ["10x2'Z4 r=2'Z1", "carrera", 120, "s"], // tiempo · tiempo
+      ["5x4'Z4 r=400Z1", "carrera", 400, "m"], // tiempo · dist
+    ];
+    for (const [texto, disciplina, valor, unidad] of casos) {
+      const r = parseWorkoutDescription(texto, disciplina);
+      expect(r.ok, texto).toBe(true);
+      const rep = r.structure!.steps[0]!.children!.find((s) => s.type === "rest")!;
+      expect(unidad === "m" ? rep.distance_m : rep.duration_s, texto).toBe(valor);
+      expect(rep.target?.zone, texto).toBe("Z1");
+    }
+  });
+
+  it("y las MARCAS de la app (`r≈`, `r≥`, `C/≈`) también vuelven a entrar", () => {
+    // Son las que la rejilla escribe cuando el número no es literalmente suyo.
+    // La marca se pierde al reparsear —la estructura solo guarda números— y eso
+    // es lo correcto: quien reparsea ya no sabe de dónde salió.
+    for (const texto of ["8x500Z4 r≈1'Z1", "8x500Z4 r≥1'Z1"]) {
+      const r = parseWorkoutDescription(texto, "carrera");
+      expect(r.ok, texto).toBe(true);
+      const rep = r.structure!.steps[0]!.children!.find((s) => s.type === "rest")!;
+      expect(rep.duration_s, texto).toBe(60);
+    }
+    const c = parseWorkoutDescription("10x75Z6 C/≈2'", "natacion");
+    expect(c.ok).toBe(true);
+    expect(c.structure!.steps[0]!.children![0]!.send_off_s).toBe(120);
+  });
+
+  it("lo que se COPIA lleva el descanso cruzado, en su unidad y con su marca", () => {
+    const copia = casillaAEstructura({
+      casilla: { reps: 8, piece: 500, volume: 4000, volumeDeviation: 0, descansoSegundos: 60 },
+      zona: "Z4",
+      unidad: "m",
+      rasgos: { descansoCompleto: false },
+    });
+    expect(copia.ok).toBe(true);
+    if (!copia.ok) return;
+    const rest = copia.estructura.steps[0]!.children!.find((s) => s.type === "rest")!;
+    expect(rest.duration_s).toBe(60);
+    expect(rest.distance_m).toBeUndefined();
+    expect(rest.target?.zone).toBe("Z1");
+    // Y la marca es `r=`, no `r≥`: la cuenta en METROS está incompleta, pero el
+    // segundo que se copia es exactamente el que él escribió.
+    expect(copia.descanso?.marca).toBe("r=");
+    expect(copia.descanso?.suyo).toBe(true);
+  });
+
+  it("y su espejo en metros, para la combinación que su catálogo no tiene", () => {
+    const copia = casillaAEstructura({
+      casilla: { reps: 5, piece: 240, volume: 1200, volumeDeviation: 0, descansoMetros: 400 },
+      zona: "Z4",
+      unidad: "s",
+      rasgos: { descansoCompleto: false },
+    });
+    expect(copia.ok).toBe(true);
+    if (!copia.ok) return;
+    const rest = copia.estructura.steps[0]!.children!.find((s) => s.type === "rest")!;
+    expect(rest.distance_m).toBe(400);
+    expect(rest.duration_s).toBeUndefined();
+    expect(copia.descanso?.notacion).toBe("r=400Z1");
+  });
+});

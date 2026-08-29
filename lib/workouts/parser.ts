@@ -609,8 +609,32 @@ interface Ctx {
  * (P0-1 de la revisión 2026-08-05). El `\b` evita tragar `activación` y
  * compañía: solo la palabra exacta pertenece al descanso.
  */
+/**
+ * LOS SEPARADORES DE UNA RECUPERACION: los DOS suyos (`=` y `:`) y las DOS
+ * marcas que escribe la app (`≈` y `≥`).
+ *
+ * -- POR QUE ENTRAN LAS MARCAS DE LA APP (2026-08-29) ----------------------
+ * La rejilla escribe `r≈30"Z1` (el numero se dedujo del ritmo del NIVEL) y
+ * `r≥33Z1` (falta parte de la cuenta: lo que se ve es un minimo), y el
+ * docblock de `notacionDeCasilla` impone que lo que la rejilla escribe pueda
+ * volver a entrar por el editor. No podia: medido el 2026-08-29 sobre las
+ * casillas de sus 472 celdas medibles, el 78,1% de las que llevan salida y el
+ * 24,7% de las que llevan el descanso en tiempo NO parseaban, y en todas el
+ * motivo era el mismo caracter. Con `r=` identico parsea entero -- el fallo
+ * era la MARCA, no la combinacion.
+ *
+ * La marca es PROCEDENCIA, y la procedencia no cabe en la estructura: ahi solo
+ * hay numeros (ver `casilla-a-estructura.ts`, «las marcas viajan al lado»).
+ * Asi que al volver a entrar se lee el numero y la marca se pierde, que es
+ * exactamente lo que tiene que pasar: quien reparsea un texto ya no sabe de
+ * donde salio, y fingir que si seria peor.
+ *
+ * El no las escribe -- son de la app -- y por eso aceptarlas no puede cambiar
+ * la lectura de ningun peldano suyo: no hay ni un `≈` ni un `≥` en su
+ * catalogo.
+ */
 const RECOVERY_RE =
-  /([rR])['’]?\s*[=:]\s*([^\s+;()]+(?:\s+p?\s*z\s*[1-8])?)(?:\s+(activ[oa])\b)?/gi
+  /([rR])['’]?\s*[=:≈≥]\s*([^\s+;()]+(?:\s+p?\s*z\s*[1-8])?)(?:\s+(activ[oa])\b)?/gi
 
 interface RecoverySplit {
   intra: Step[]
@@ -694,7 +718,13 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
 /* Parseo de "send_off" natación (c/ , C/)                                    */
 /* -------------------------------------------------------------------------- */
 
-const SENDOFF_RE = /[cC]\/\s*([0-9][0-9'’":]*)/
+/**
+ * La salida de natacion, con la marca `≈` de la app admitida detras de la
+ * barra: la rejilla escribe `C/≈2’` cuando el ciclo se dedujo del ritmo del
+ * NIVEL, y eso tenia que poder volver a entrar. Ver `RECOVERY_RE` -- mismo
+ * motivo, misma medida, y la marca se pierde al reparsear por lo mismo.
+ */
+const SENDOFF_RE = /[cC]\/\s*≈?\s*([0-9][0-9'’":]*)/
 
 function extractSendOff(
   fragment: string,
@@ -2043,7 +2073,7 @@ function tryParsePyramid(plusSegs: string[], ctx: Ctx): Step[] | null {
   }
 
   const last = plusSegs[plusSegs.length - 1]
-  const recMatch = last.match(/([rR])['’]?\s*[=:]\s*(.+)$/)
+  const recMatch = last.match(/([rR])['’]?\s*[=:≈≥]\s*(.+)$/)
   let recValue: string | null = null
   let lastEffort = last
   if (recMatch) {
@@ -2121,7 +2151,7 @@ function tryParseSlashSeries(text: string, ctx: Ctx): Step[] | null {
   if (/[cC]\//.test(text) || /[();+]/.test(text)) return null
 
   // La recuperación va al final y su lista también lleva `/`: se recorta ANTES.
-  const recMatch = text.match(/([rR])['’]?\s*[=:]\s*(.+)$/)
+  const recMatch = text.match(/([rR])['’]?\s*[=:≈≥]\s*(.+)$/)
   const head = (recMatch ? text.slice(0, recMatch.index) : text).trim()
   const recValue = recMatch ? recMatch[2].trim() : null
 
@@ -2790,7 +2820,7 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
  * El `$` obliga a quedarse con la ULTIMA: en ese ejemplo hay dos barras y la
  * que manda es la de fuera del grupo, no el `/5"` de dentro.
  */
-const COLA_RECUPERACION = /((?:[rR]['’]?\s*[=:;]|\/)\s*)([0-9][0-9'’":.]*)\s*$/
+const COLA_RECUPERACION = /((?:[rR]['’]?\s*[=:;≈≥]|\/)\s*)([0-9][0-9'’":.]*)\s*$/
 
 /** Una MEDIDA desnuda (`200Z1`, `100 Z1`, `600Z1`) - no prosa. */
 const ALTERNATIVA_MEDIDA = /^[0-9][0-9'’":.]*(?:\s*p?\s*z\s*[1-8])?$/i

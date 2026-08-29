@@ -106,6 +106,7 @@ import {
 } from "@/lib/library/anclas-de-celda";
 import { readComposition, type UnidadDePieza } from "@/lib/workouts/composition";
 import { partesBajoPiso, pisoDescansoDeCelda, salidasBajoPiso } from "@/lib/workouts/piso-descanso";
+import { acotadoDeDescanso } from "@/lib/workouts/repertorio-de-descanso";
 import { measureHardness } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { isValidStructure, type Step, type WorkoutStructure } from "@/lib/workouts/structure";
@@ -1036,6 +1037,57 @@ export function recuperacionEntreBloques(
   return total;
 }
 
+/**
+ * EL RELLENO CON EL QUE UN PARSER VIEJO GUARDABA UN DESCANSO SIN NÚMERO: un
+ * `rest` de **1 metro** dentro de un entreno medido en segundos.
+ *
+ * No es una heurística: es un censo. Medido el 2026-08-29 sobre sus 2.989
+ * peldaños (`scripts/eval/_cuatro-relleno.ts`), en los entrenos cuya unidad de
+ * trabajo son SEGUNDOS el valor `distance_m` de un `rest` aparece **92 veces y
+ * siempre vale 1** — no hay ningún otro número. Los 62 entrenos que lo llevan
+ * son `r= bajada`, `r’:bajada` o `/bajada` (52, con la palabra en su texto) y el
+ * `4x(2’+1’ … r’=3’/2’)r’=5’ PZ1` que aquel parser no supo leer (10).
+ *
+ * Ver `structure.ts`, DESCANSO ABIERTO: el parser de HOY ya no pone ese relleno
+ * —un descanso puede existir sin medida—, pero las estructuras guardadas lo
+ * arrastran y `estructuraDePeldano` prefiere la guardada. Sin este filtro la
+ * casilla escribiría `r=1Z1` sobre «la bajada», que es peor que callar: sería
+ * inventarle un metro de recuperación donde él escribió un puerto entero.
+ */
+const RELLENO_DE_DESCANSO_ABIERTO_M = 1;
+
+/**
+ * LA RECUPERACIÓN QUE ÉL ESCRIBIÓ EN LA **OTRA** UNIDAD, dentro de la serie.
+ * En su propia unidad y sin convertir nada. Ver `RasgosDeFila.descansoOtraUnidad`.
+ *
+ * Es el hermano de `recuperacionEntreBloques` y comparte con él el recorrido
+ * (`descansosDe`) y su criterio de qué descanso es de bloque y cuál de serie:
+ * los de bloque NO entran, exactamente igual que allí se restan. Dos recorridos
+ * con criterios distintos sobre el mismo árbol es como divergen dos partes de
+ * esta pantalla.
+ *
+ * Devuelve `null` cuando no hay ninguna, que es lo normal fuera de la natación
+ * y de la carrera por distancia.
+ */
+function recuperacionEnLaOtraUnidad(
+  steps: readonly Step[],
+  unidad: "m" | "s" | null,
+): { valor: number; unidad: "m" | "s" } | null {
+  if (unidad === null) return null;
+  const otra: "m" | "s" = unidad === "m" ? "s" : "m";
+  let total = 0;
+  for (const { paso, veces, entreBloques } of descansosDe(steps)) {
+    if (entreBloques) continue; // ése ya tiene su eje, y se resta aparte
+    const propia = unidad === "s" ? (paso.duration_s ?? 0) : (paso.distance_m ?? 0);
+    if (propia > 0) continue; // está en la unidad del trabajo: lo cuenta `measureHardness`
+    const cruzada = unidad === "s" ? (paso.distance_m ?? 0) : (paso.duration_s ?? 0);
+    if (!(cruzada > 0)) continue;
+    if (unidad === "s" && cruzada <= RELLENO_DE_DESCANSO_ABIERTO_M) continue;
+    total += cruzada * veces;
+  }
+  return total > 0 ? { valor: total, unidad: otra } : null;
+}
+
 /** Lleva este entreno alguna SALIDA (`c/...`) escrita? */
 function haySalida(lista: readonly Step[]): boolean {
   for (const s of lista) {
@@ -1163,6 +1215,12 @@ export function medirPeldanos(
     // Y CUÁNTAS VECES OCURRE, que desde el 2026-08-27 es un eje. Se cuenta con
     // el mismo criterio con el que se acaba de restar. Ver `bloquesDeEntreno`.
     const bloques = bloquesDeEntreno(structure.steps);
+    // LA QUE ESTÁ EN LA OTRA UNIDAD (2026-08-29). `measureHardness` no la puede
+    // sumar y por eso `descansoRelativo` sale 0 y la casilla se iba MUDA con el
+    // dato delante. Se lee aparte, EN SU UNIDAD, y se parte por el volumen igual
+    // que la otra para que signifique lo mismo en toda la fila. Ver
+    // `RasgosDeFila.descansoOtraUnidad`.
+    const cruzada = recuperacionEnLaOtraUnidad(structure.steps, m.unit);
     out.push({
       id: p.id,
       texto: p.texto,
@@ -1196,6 +1254,22 @@ export function medirPeldanos(
           volumen: m.zoneSeconds,
           continuidad: m.shapeContinuity,
         }),
+        // La misma vara que `descansoRelativo` —partir por el volumen— para que
+        // la casilla la devuelva con la misma regla (`relativo × pieza`). Y la
+        // MISMA guarda: con un solo tramo continuo no hay «entre repeticiones»
+        // que declarar. Ver `descansoRelativoDeMedida`.
+        ...(cruzada
+          ? {
+              descansoOtraUnidad: {
+                valor: descansoRelativoDeMedida({
+                  recuperacion: cruzada.valor,
+                  volumen: m.zoneSeconds,
+                  continuidad: m.shapeContinuity,
+                }),
+                unidad: cruzada.unidad,
+              },
+            }
+          : {}),
       },
     });
   }
@@ -1743,6 +1817,16 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     // `salidasSuyasDeLaCelda`: el ratio de la fila es uno solo y él no usa el
     // mismo para todas las piezas.
     salidasSuyas: salidasDeLaCelda.tabla,
+    // ── QUE EL DESCANSO SEA UN NÚMERO QUE ÉL ESCRIBA (2026-08-29) ──────────
+    // La magnitud sigue siendo la de la fila —proporcional a la pieza, que es
+    // el eje de DENSIDAD y doctrina suya—; esto sólo la lleva a su repertorio
+    // real de esta coordenada. En natación se elige de su lista de largos
+    // ({50, 100, 200} m: ahí el descanso no depende de la pieza, b = −0,002);
+    // en carrera y bici se le ponen el suelo y el techo que él nunca cruza en
+    // esa zona, y por eso desaparece el `r=14’Z1` de su celda de carrera·Z3·N10
+    // cuando su máximo ahí son 4’. Ver `lib/workouts/repertorio-de-descanso.ts`,
+    // que es donde están las cifras y de dónde sale cada una.
+    acotarDescanso: acotadoDeDescanso(disciplina, zona, unidad),
   });
 
   // DÓNDE está la dosis de la semilla. Ya no es «la primera columna»: el eje de
@@ -1787,6 +1871,23 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       volumen: medida.zoneSeconds,
       continuidad: medida.shapeContinuity,
     }),
+    // Y LA QUE ESTÁ EN LA OTRA UNIDAD, también con la misma cuenta (2026-08-29).
+    // Ver `recuperacionEnLaOtraUnidad`.
+    ...(() => {
+      const c = recuperacionEnLaOtraUnidad(structureSemilla.steps, medida.unit);
+      return c
+        ? {
+            descansoOtraUnidad: {
+              valor: descansoRelativoDeMedida({
+                recuperacion: c.valor,
+                volumen: medida.zoneSeconds,
+                continuidad: medida.shapeContinuity,
+              }),
+              unidad: c.unidad,
+            },
+          }
+        : {};
+    })(),
   };
   const semillaEnLaMatriz = ubicarSemilla(esqueleto, rasgosSemilla, colBase);
   if (semillaEnLaMatriz === null) {
@@ -2226,6 +2327,9 @@ function rasgosDeCasilla(row: { rasgos: RasgosDeFila }, cell: MatrixCell): Rasgo
     // comprobable en vez de darla por buena.
     bloques: cell.bloques ?? 1,
     entreBloquesRelativo: row.rasgos.entreBloquesRelativo,
+    // De la FILA, como el descanso relativo y por lo mismo: es el eje de
+    // densidad de la fila, no algo que la casilla decida por su cuenta.
+    descansoOtraUnidad: row.rasgos.descansoOtraUnidad,
   };
 }
 

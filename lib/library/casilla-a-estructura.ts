@@ -181,6 +181,13 @@ export interface CasillaDeRejilla {
    */
   descansoSegundos?: number;
   /**
+   * EL DESCANSO POR REPETICIÓN EN **METROS**, para las filas que él escribe en
+   * distancia con el trabajo en tiempo (`5x4’Z4 R=400Z1`). Espejo de
+   * `MatrixCell.descansoMetros` — y con la misma advertencia: su catálogo no
+   * tiene ninguno, pero la combinación existe.
+   */
+  descansoMetros?: number;
+  /**
    * EN CUÁNTOS BLOQUES se parte esta casilla. Espejo de `MatrixCell.bloques`;
    * ausente o 1 = una sola serie.
    */
@@ -340,6 +347,13 @@ function pasoDeDescanso(
   const segundos = casilla.descansoSegundos ?? 0;
   if (Number.isFinite(segundos) && segundos > 0) {
     return { type: "rest", duration_s: descansoEnSuRejilla(segundos), ...target };
+  }
+  // Y su espejo: el que él escribe en METROS con el trabajo en tiempo. Va en
+  // metros y no se traduce, por lo mismo que el de arriba no se traduce a
+  // metros. Ver `MatrixCell.descansoMetros`.
+  const metros = casilla.descansoMetros ?? 0;
+  if (Number.isFinite(metros) && metros > 0) {
+    return { type: "rest", distance_m: Math.round(metros), ...target };
   }
   const cantidad = casilla.descanso ?? 0;
   if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
@@ -640,9 +654,23 @@ function descansoDeLaCasilla(entrada: EntradaDeCasilla): DescansoDeLaCasilla | n
   if (pasoDeDescanso(casilla, unidad, entrada.zona) === null) return null;
 
   const r = rasgosOSuelo(rasgos);
-  const marca: MarcaDeDescanso = !r.descansoCompleto ? "r≥" : r.descansoDerivado ? "r≈" : "r=";
   const notacion = notacionDeDescanso(casilla, r, unidad, entrada.zona);
   if (notacion === null) return null;
+  // LA MARCA SE LEE DE LA PROPIA NOTACIÓN, no se vuelve a decidir aquí.
+  //
+  // Se decidía aparte —`!descansoCompleto ? "r≥" : ...`— y era una segunda copia
+  // de la misma regla. Dejó de coincidir el 2026-08-29, cuando la recuperación
+  // que él escribe en la OTRA unidad pasó a escribirse con `r=`: la cuenta en la
+  // unidad del trabajo sigue incompleta (`descansoCompleto` false) pero el
+  // número que se copia es exactamente el suyo, así que la notación pone `r=`
+  // y esto ponía `r≥`. El mismo descanso con dos procedencias distintas según a
+  // quién se le pregunte es la divergencia que este módulo lleva avisada de
+  // punta a punta; ahora hay una sola decisión y ésta la lee.
+  const marca: MarcaDeDescanso = notacion.startsWith("r≥")
+    ? "r≥"
+    : notacion.startsWith("r≈")
+      ? "r≈"
+      : "r=";
   return { notacion, marca, suyo: marca === "r=" };
 }
 
