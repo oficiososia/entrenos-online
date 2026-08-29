@@ -10,6 +10,25 @@
 > y (C) el motor de enfasis por fases. Donde haya conflicto con `diseno.md`, manda
 > este documento y las decisiones LOCKED de `parametros-y-variables.md`.
 
+> [!WARNING]
+> **`npm run eval:macro-quality` ya no existe: el GATE entre fases de este plan
+> apunta a un instrumento demolido.** La batería
+> `scripts/eval/macro-quality-battery.ts` cayó el **2026-08-21** en `b4aa91a`
+> (*«caen la batería vieja y los pipelines del wizard — 14.500 líneas, con luz
+> verde del coach»*), y el alias de npm se retiró el **2026-08-29** en
+> `c7b98fd`, cuando ya no quedaba fichero al que apuntar. Afecta a §0 («Estado
+> real del repo», que aún lo da por existente), a la regla de §2 y a las nueve
+> líneas **GATE:** de las fases: hoy **ninguna** se puede ejecutar.
+>
+> **No hay reemplazo decidido** — elegir el gate nuevo es decisión de producto,
+> no de limpieza. Candidato *sin decidir*, anotado sólo para que quien retome
+> esto no empiece de cero: `scripts/eval/build-plans-v2.ts` (viva y trackeada)
+> corre los mismos 12 escenarios con los mismos gates, pero por el camino de
+> producción; se lanza a mano, sin alias de npm — ver
+> [`docs/specs/nucleo-rediseno/diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
+> `plan-quality-battery.ts` sí sigue viva y con alias
+> (`npm run eval:plan-quality-battery`), pero mide otra cosa: no es el gate macro.
+
 ---
 
 ## 0. Estado real del repo (lo que YA existe)

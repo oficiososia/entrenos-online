@@ -247,9 +247,14 @@ lente en biblioteca+natación); los system prompts de `micro/macro/meso` + `refi
 - **F1a (chat):** lente en posturas biblioteca y natación. Aditivo, sin tocar datos.
 - **F1b (wizards):** lente en micro/macro/meso/refine/generate-week-v2 (reemplaza el string).
 **No romper:** el núcleo determinista del micro (rangos TSS, anti-alucinación); el gate mejora-continua.
-**Verificar:** `npm test` (rutas `orchestrate`, `chat`); `npm run eval` + baterías
-`scripts/eval/{plan-quality-battery,macro-quality-battery,copilot-quality-battery}.ts`; **re-correr el
+**Verificar:** `npm test` (rutas `orchestrate`, `chat`); baterías
+`scripts/eval/{plan-quality-battery,copilot-quality-battery}.ts`; **re-correr el
 gate** de `docs/specs/motor-mejora-continua/` (≥90, 0 P0/P1) y comparar contra baseline 89.6.
+> **Ojo:** de las tres baterías que pedía esta línea, `macro-quality-battery.ts`
+> **ya no existe** — cayó el 2026-08-21 en `b4aa91a` y su alias
+> `npm run eval:macro-quality` se retiró el 2026-08-29 en `c7b98fd`, sin
+> reemplazo decidido. Tampoco existe un script `npm run eval` a secas (sólo los
+> `eval:*`). Las otras dos baterías siguen vivas.
 
 ### F2 — RAG como un servicio + citar en todos · `R` (migración aditiva menor) · valor ALTO / riesgo bajo
 **Toca:** `knowledge/retrieve.ts` (facade); `generate-week-v2` (emitir+persistir citas);

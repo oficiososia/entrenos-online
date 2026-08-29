@@ -1,12 +1,31 @@
 # Backlog del motor de distancia (baseline macro v1)
 
+> [!WARNING]
+> **La batería que produjo este baseline ya no existe, y los dos enlaces de
+> aquí abajo están rotos.** `scripts/eval/macro-quality-battery.ts` cayó el
+> **2026-08-21** en `b4aa91a` (*«caen la batería vieja y los pipelines del
+> wizard — 14.500 líneas, con luz verde del coach»*), y el alias
+> `npm run eval:macro-quality` se retiró el **2026-08-29** en `c7b98fd`, cuando
+> ya no quedaba fichero al que apuntar. El reporte
+> `scripts/eval/_macro-quality-report.json` tampoco está: `scripts/eval/_*.json`
+> está en `.gitignore` desde siempre, así que nunca se commiteó.
+>
+> **Las cifras de más abajo siguen siendo el baseline histórico del 2026-06-30 —
+> lo que no se puede hoy es RE-MEDIR** para compararse con ellas, ni cumplir la
+> instrucción de §«Tras cada cambio, re-correr…». **No hay reemplazo decidido**;
+> elegirlo es decisión de producto, no de limpieza. Candidato *sin decidir*:
+> `scripts/eval/build-plans-v2.ts` (viva y trackeada), que corre 12 escenarios
+> por el camino de producción con los mismos gates — ver
+> [`diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
+
 > Lista de trabajo PRIORIZADA derivada de correr
-> [`scripts/eval/macro-quality-battery.ts`](../../../scripts/eval/macro-quality-battery.ts)
+> `scripts/eval/macro-quality-battery.ts` (**demolida**, ver aviso de arriba)
 > contra el motor actual. Rúbrica: [`rubrica-macro.md`](./rubrica-macro.md).
 > Evidencia: [`evidencia.md`](./evidencia.md).
 >
 > Baseline tomado el 2026-06-30, 13 escenarios, juez LLM OFF (deterministas).
-> Reporte completo: `scripts/eval/_macro-quality-report.json`.
+> Reporte completo: `scripts/eval/_macro-quality-report.json` (**no está en el
+> repo**, ver aviso de arriba).
 >
 > Prioridad = severidad de CORRECCIÓN × frecuencia entre escenarios. Las
 > oportunidades de VARIACIÓN van en sección aparte (no son bugs de corrección,

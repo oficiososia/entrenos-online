@@ -53,6 +53,13 @@ playwright-report/
 .qa-shots/
 .qa-zone-override/
 
+# Capturas que escriben los specs de Playwright. El directorio SÍ hace falta
+# —`tmp-import-tp-celda-shots.spec.ts` y `devtest-z1-tope-continuidad.spec.ts`
+# escriben ahí por configuración— pero las imágenes son ARTEFACTOS: se
+# regeneran corriendo el spec, y sin esta regla `git status` arrastra 132
+# PNG (15 MB) de verificaciones ya cerradas como si fueran trabajo pendiente.
+tests/e2e/_shots/
+
 # Playwright auth storageState (contiene cookies de sesión — NUNCA commitear)
 tests/.auth/
 

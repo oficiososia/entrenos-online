@@ -6,10 +6,21 @@
 > (INVARIANTE o DIAL) y **confianza** (constante de alta confianza vs default
 > ajustable de baja confianza).
 >
-> La batería [`scripts/eval/macro-quality-battery.ts`](../../../scripts/eval/macro-quality-battery.ts)
-> implementa los criterios deterministas y añade un juez LLM holístico.
->
 > Versión: v1 (2026-06-30). Cero em-dashes a propósito.
+
+> [!WARNING]
+> **La batería que implementaba esta rúbrica ya no existe.**
+> `scripts/eval/macro-quality-battery.ts` — que ejecutaba los criterios
+> deterministas de aquí abajo y añadía un juez LLM holístico — cayó el
+> **2026-08-21** en `b4aa91a` (*«caen la batería vieja y los pipelines del
+> wizard — 14.500 líneas, con luz verde del coach»*), y su alias
+> `npm run eval:macro-quality` se retiró el **2026-08-29** en `c7b98fd`.
+>
+> **La rúbrica sigue siendo válida como criterio; lo que falta es el
+> instrumento que la corría.** No hay reemplazo decidido: elegirlo es decisión
+> de producto, no de limpieza. Candidato *sin decidir*:
+> `scripts/eval/build-plans-v2.ts` (viva y trackeada) — ver
+> [`diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
 
 ---
 

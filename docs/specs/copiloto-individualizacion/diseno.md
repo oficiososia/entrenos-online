@@ -4,6 +4,22 @@
 > Fecha: 2026-06-30. Ancla: `foundation.md` (leer primero).
 > Referencia de mockup: `mockup/index.html` (se crea en Fase 1).
 
+> [!WARNING]
+> **`npm run eval:macro-quality` ya no existe: el GATE de este documento apunta
+> a un instrumento demolido.** La batería `scripts/eval/macro-quality-battery.ts`
+> cayó el **2026-08-21** en `b4aa91a` (*«caen la batería vieja y los pipelines
+> del wizard — 14.500 líneas, con luz verde del coach»*), y el alias de npm se
+> retiró el **2026-08-29** en `c7b98fd`, cuando ya no quedaba fichero al que
+> apuntar. Afecta al diagrama de §1 y a las siete líneas **Gate:** de §5: hoy
+> **ninguna** de ellas se puede ejecutar.
+>
+> **No hay reemplazo decidido** — elegir el gate nuevo es decisión de producto,
+> no de limpieza. Candidato *sin decidir*, anotado sólo para que quien retome
+> esto no empiece de cero: `scripts/eval/build-plans-v2.ts` (viva y trackeada)
+> corre los mismos 12 escenarios con los mismos gates, pero por el camino de
+> producción; se lanza a mano, sin alias de npm — ver
+> [`docs/specs/nucleo-rediseno/diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
+
 ---
 
 ## 1. Vision del proceso
