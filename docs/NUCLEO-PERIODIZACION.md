@@ -707,18 +707,23 @@ bloque ni su REC de cierre) y el troceado (`idealBlockWeeks` en
 La cabecera del plan pinta ahora el valor RESUELTO con su origen
 (`CicloRecuperacionField`).
 
-### Modalidad — **dos vocabularios incompatibles**
+### Modalidad — **dos vocabularios, UN traductor (desde 2026-08-29)**
 
 | Fuente | Valores |
 |---|---|
 | Ficha del atleta (`lib/schemas.ts:173`) | `triathlon · running_only · cycling_only · swimming_only` — **sin duatlón** |
 | Motor (`discipline-volume.ts:22`) | `triathlon · running · cycling · swimming · duathlon` |
 
-Y **HOY la modalidad del plan no sale de la ficha**: sale del **evento**
-(`resolveModality(linked?.sport, distance)`, `seed-plan-volume-core.ts:334`).
-Sin evento vinculado devuelve `"triathlon"`, así que **a un corredor puro sin
-evento se le siembra un reparto de triatlón**, y el único aviso (`sin_evento`)
-habla de la falta de evento, no de la modalidad asumida. Ver §5, A3.
+Hasta 2026-08-29 **la modalidad del plan no salía de la ficha**: salía del
+**evento**, y sin evento vinculado devolvía `"triathlon"` — **a un corredor puro
+sin evento se le sembraba un reparto de triatlón**, con el único aviso
+(`sin_evento`) hablando de la falta de evento y no de la modalidad asumida.
+
+Hoy **manda la ficha** y la traducción entre los dos vocabularios vive en UN
+sitio, `lib/periodization/modalidad.ts` (`modalidadDeFicha`), que es también
+donde se declara el vocabulario cerrado de la columna (`MODALIDADES_FICHA`, que
+importan los esquemas de zod para no poder divergir del CHECK). La precedencia y
+sus avisos, en §1.6 C4.
 
 ---
 
@@ -782,12 +787,36 @@ nombre es el arreglo del error, y los seeds traen 180+ filas de Z6/Z7/Z8. El
 cuestionario del entrenador (jun-15) ya decía ocho, **seis días antes** que los
 docs que dicen cinco.
 
-### C4 · Modalidad — ficha vs motor → **sin resolver, decide el entrenador**
+### C4 · Modalidad — ficha vs motor → **RESUELTO 2026-08-29: manda la FICHA**
 
-Dos enums que no casan (§1.4) y un tercer hecho: la modalidad efectiva sale del
-**evento**, no de la ficha. **PROPUESTA**: una función de traducción única
-(`running_only ↔ running`), precedencia `evento → ficha → aviso explícito de
-modalidad asumida`. Falta decidir si entra duatlón en la ficha. Ver §5, A3.
+Dos enums que no casan (§1.4) y un tercer hecho: la modalidad efectiva salía del
+**evento**, no de la ficha — y `athletes.modality` no se leía en NINGÚN punto de
+`lib/periodization/*`.
+
+**Veredicto del entrenador**: «la ficha del atleta para toda la información que
+sale, y luego la prueba objetivo». Precedencia **`ficha → evento → aviso`**, al
+revés de lo que proponía este documento:
+
+- **Manda `athletes.modality`.** Un corredor puro sigue siéndolo aunque le
+  enganchen un triatlón.
+- **El evento AFINA donde la ficha no llega**: la ficha no tiene duatlón, así que
+  ficha `triathlon` + evento de duatlón planifica duatlón. Es el único
+  refinamiento, y no es teórico — 2 de los 28 atletas de la base están ahí.
+- **Sin ninguno de los dos** se asume triatlón y se AVISA: `modalidad_asumida`,
+  hermano de `horas_asumidas`/`dias_asumidos`. Cualquier otra divergencia
+  ficha↔evento mantiene la ficha y levanta `modalidad_contradictoria`.
+
+**Traductor ÚNICO y nombrado**: `lib/periodization/modalidad.ts`
+(`modalidadDeFicha` · `resolveModality` · `disciplinesForModality` ·
+`resolverModalidad`). Absorbió los tres diccionarios que vivían sueltos — el
+`as Modality` mentiroso de `lib/ai/tools.ts`, el `sportCodeByModality` escrito
+DOS veces en `workout-selector.ts`, y `getEnduranceDisciplines` (retirado). El
+`as Modality` no era cosmético: dejaba `FALLBACK_WEEKLY_HOURS["running_only"] →
+undefined → .beginner → TypeError` armado para los 6 atletas mono-deporte.
+
+**Queda pendiente** (migración, no hecha): añadir `duathlon` al CHECK de
+`athletes.modality` y a la ficha, para que la modalidad se pueda declarar entera
+sin depender del evento. Ver §5, A3.
 
 ### C5 · «Peldaño» — dos ejes aplastados en uno → **resuelto conceptualmente, no en código**
 
@@ -1479,18 +1508,23 @@ dos semanas antes solamente».
 > durante un mes tiene consecuencias que hoy no tiene. El cambio es de
 > «demasiado, demasiado pronto» a «nada, demasiado tarde».
 
-### A3 · 🔴 BLOQUEANTE — Modalidad: ¿manda la ficha o el evento? ¿Entra duatlón?
+### A3 · ✅ CONTESTADO 2026-08-29 — Modalidad: manda la FICHA
 
 **El problema.** Dos enums que no casan (§1.4) y una precedencia no declarada:
-hoy manda el evento, y sin evento se asume triatlón **en silencio**.
+mandaba el evento, y sin evento se asumía triatlón **en silencio**.
 
-- **¿Quién manda con ficha «solo carrera» y un triatlón vinculado?**
-  Recomendación: **el evento** (entrena para eso), **con un aviso bien visible de
-  la contradicción**.
-- **¿Entra duatlón en la ficha?** El motor lo tiene; la ficha no.
-- **En cualquier caso**: una función de traducción única
-  (`running_only ↔ running`) y un aviso de **modalidad asumida** distinto del de
-  `sin_evento`.
+**Su respuesta**: «la ficha del atleta para toda la información que sale, y
+luego la prueba objetivo» — es decir **ficha → evento → aviso**, lo contrario de
+lo que este documento recomendaba (el evento). Con ficha «solo carrera» y un
+triatlón vinculado gana la ficha, y la contradicción se enseña
+(`modalidad_contradictoria`). Implementado en `lib/periodization/modalidad.ts`;
+detalle y consecuencias en §1.6 C4.
+
+**Lo que sigue abierto**: ¿entra **duatlón** en la ficha? El motor lo tiene y la
+columna no, así que hoy el duatlón solo puede llegar por el evento (es el único
+refinamiento que se le permite). Meterlo en la ficha es una migración del CHECK
+`athletes_modality_check` + la opción en las dos pantallas de ficha; ninguna
+migración de DATOS, porque ningún atleta tendría que cambiar de valor.
 
 ### A4 · «Peldaño»: ¿el motor recorre `variation_index` como dosis o como consolidación?
 

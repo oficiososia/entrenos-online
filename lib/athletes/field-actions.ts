@@ -6,6 +6,7 @@ import { z } from "zod"
 import { getCurrentUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { syncDayAvailabilityWarning } from "@/lib/periodization/plan-warnings"
+import { MODALIDADES_FICHA } from "@/lib/periodization/modalidad"
 
 import {
   ATHLETE_EDITABLE_FIELDS,
@@ -93,9 +94,9 @@ async function resolveDeps(deps: ActionDeps): Promise<{
  */
 const FieldValueSchemas = {
   // Editables por coach + atleta
-  modality: z
-    .enum(["triathlon", "running_only", "cycling_only", "swimming_only"])
-    .nullable(),
+  // Vocabulario desde `MODALIDADES_FICHA` (modalidad.ts), que espeja el CHECK
+  // de la columna — no un enum escrito a mano que pueda divergir de la BD.
+  modality: z.enum(MODALIDADES_FICHA).nullable(),
   includes_gym: z.boolean().nullable(),
   weekly_hours_target: z.number().min(0).max(100).nullable(),
   min_weekly_hours: z.number().min(0).max(100).nullable(),

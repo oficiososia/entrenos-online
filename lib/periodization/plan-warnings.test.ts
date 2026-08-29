@@ -873,6 +873,56 @@ describe("dias_asumidos — hermano de horas_asumidas", () => {
   });
 });
 
+describe("modalidad_asumida / modalidad_contradictoria — la ficha manda y el motor lo dice", () => {
+  // Precedencia ficha → evento → aviso (decisión del entrenador 2026-08-29).
+  // El origen y la contradicción los calcula `resolverModalidad` (modalidad.ts);
+  // aquí solo se comprueba que este canal los CUENTA — que era justo lo que no
+  // pasaba: la modalidad se asumía en silencio.
+  it("modalidad asumida (ni ficha ni evento) → modalidad_asumida", () => {
+    const w = computePlanWarnings({ ...BASE, modalidadOrigen: "asumida" });
+    expect(w.map((x) => x.code)).toContain("modalidad_asumida");
+    const aviso = w.find((x) => x.code === "modalidad_asumida")!;
+    // Dice QUÉ se asumió y QUÉ consecuencia tiene, como sus hermanos.
+    expect(aviso.message).toMatch(/triatlón/i);
+    expect(aviso.message).toMatch(/ficha/i);
+  });
+
+  it("modalidad dictada por la ficha o por el evento → sin aviso", () => {
+    expect(
+      computePlanWarnings({ ...BASE, modalidadOrigen: "ficha" }).map((x) => x.code),
+    ).not.toContain("modalidad_asumida");
+    expect(
+      computePlanWarnings({ ...BASE, modalidadOrigen: "evento" }).map((x) => x.code),
+    ).not.toContain("modalidad_asumida");
+  });
+
+  it("caller que no resolvió la modalidad (undefined) → sin aviso", () => {
+    expect(computePlanWarnings({ ...BASE }).map((x) => x.code)).not.toContain(
+      "modalidad_asumida",
+    );
+  });
+
+  it("ficha y evento en contradicción → modalidad_contradictoria, nombrando a las dos", () => {
+    const w = computePlanWarnings({
+      ...BASE,
+      modalidadOrigen: "ficha",
+      modalidadContradiccion: { ficha: "running", evento: "triathlon" },
+    });
+    const aviso = w.find((x) => x.code === "modalidad_contradictoria");
+    expect(aviso).toBeDefined();
+    expect(aviso!.message).toContain("running");
+    expect(aviso!.message).toContain("triathlon");
+  });
+
+  it("sin contradicción → sin aviso", () => {
+    expect(
+      computePlanWarnings({ ...BASE, modalidadOrigen: "ficha", modalidadContradiccion: null }).map(
+        (x) => x.code,
+      ),
+    ).not.toContain("modalidad_contradictoria");
+  });
+});
+
 // ---------------------------------------------------------------------------
 // REPARTO DEL GIMNASIO — un aviso por cada escalón del orden de cesión
 // ---------------------------------------------------------------------------

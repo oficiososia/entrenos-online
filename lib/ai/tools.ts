@@ -63,7 +63,8 @@ import {
 } from "@/lib/periodization/foto-copilot-helpers"
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
-import { availableDaysOrAssumed, fallbackWeeklyHours, type Modality } from "@/lib/periodization/discipline-volume"
+import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume"
+import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1400,13 +1401,20 @@ const proposeMicrocyclePlan = tool({
     // menos que las 10 de `generate-week-v2` — el mismo atleta recibía tres
     // presupuestos distintos según por dónde entrara, y solo el del motor
     // levantaba el aviso `horas_asumidas`.
+    //
+    // `athlete.modality` habla el vocabulario de la FICHA
+    // (`triathlon|running_only|cycling_only|swimming_only`), NO el del motor
+    // (`triathlon|running|cycling|swimming|duathlon`). El `as Modality | null`
+    // que había aquí se lo hacía creer a `tsc` y dejaba
+    // `FALLBACK_WEEKLY_HOURS["running_only"] → undefined → .beginner →
+    // TypeError` armado para los 6 atletas mono-deporte de la base. Se traduce
+    // con el traductor único (`modalidadDeFicha`) y, si la ficha no lo dice, se
+    // asume la modalidad por defecto explícitamente.
     const hours =
       hours_target ??
       meso.weekly_hours_target ??
       athlete.weekly_hours_target ??
-      fallbackWeeklyHours(
-        (athlete.modality as Modality | null) ?? "triathlon",
-      );
+      fallbackWeeklyHours(modalidadDeFicha(athlete.modality) ?? MODALIDAD_ASUMIDA);
     // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
     // suposición que el motor determinista y con el mismo nombre — antes esto
     // pasaba el valor crudo y un NULL habría llegado a un `.length` aguas abajo.

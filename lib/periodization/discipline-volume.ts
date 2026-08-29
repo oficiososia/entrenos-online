@@ -327,9 +327,40 @@ const FALLBACK_WEEKLY_HOURS: Record<Modality, Record<Tier, number>> = {
  *
  * **PARÁMETRO DE DOCTRINA**: la tabla la calibra el entrenador. Lo que no puede
  * volver a pasar es que haya tres valores conviviendo.
+ *
+ * **NUNCA REVIENTA** (2026-08-29). Aceptaba `Modality` y confiaba en el tipo, y
+ * el tipo MENTÍA: el copiloto de chat le pasaba `athletes.modality as Modality`
+ * — es decir `"running_only"` o `"cycling_only"`, el vocabulario de la FICHA,
+ * que no es el del motor. `FALLBACK_WEEKLY_HOURS["running_only"]` es `undefined`
+ * y `.beginner` sobre `undefined` es un **TypeError**, armado para 6 de los 28
+ * atletas de la base (los 4 `running_only` + los 2 `cycling_only`) y esperando a
+ * que uno de ellos se quedara sin horas declaradas. El cast se ha quitado y todo
+ * el mundo entra ya por `modalidadDeFicha` (modalidad.ts), pero esta función es
+ * la última línea: ante CUALQUIER valor que no esté en la tabla —dato viejo,
+ * columna migrada, modalidad futura— degrada al escalón MÁS PRUDENTE de toda la
+ * tabla (el mínimo, derivado y no escrito a mano, para que recalibrarla no lo
+ * desactive) y **lo dice** por `console.warn`, que es como este motor hace
+ * visibles sus degradaciones (mismo criterio que `resolveLevelN`). El aviso que
+ * ve el COACH es `modalidad_asumida` (plan-warnings.ts), hermano de
+ * `horas_asumidas` y `dias_asumidos`.
  */
-export function fallbackWeeklyHours(modality: Modality): number {
-  return FALLBACK_WEEKLY_HOURS[modality].beginner;
+export function fallbackWeeklyHours(modality: Modality | string | null | undefined): number {
+  // Sin `as Modality`: la tabla se mira como un diccionario de clave ABIERTA,
+  // que es lo que de verdad es al recibir un string cualquiera. El cast era
+  // justo la mentira que dejó pasar el crash.
+  const tabla: Partial<Record<string, Record<Tier, number>>> = FALLBACK_WEEKLY_HOURS;
+  const row = modality != null ? tabla[modality] : undefined;
+  if (row) return row.beginner;
+  const prudente = Math.min(
+    ...Object.values(FALLBACK_WEEKLY_HOURS).map((r) => r.beginner),
+  );
+  console.warn(
+    `[fallbackWeeklyHours] modalidad desconocida (${JSON.stringify(modality)}): no está en FALLBACK_WEEKLY_HOURS. ` +
+      `Se degrada al presupuesto MÁS PRUDENTE de la tabla (${prudente} h/semana) en vez de reventar. ` +
+      `Tradúcela antes con modalidadDeFicha (lib/periodization/modalidad.ts) — el vocabulario de la ficha ` +
+      `(triathlon|running_only|cycling_only|swimming_only) NO es el del motor.`,
+  );
+  return prudente;
 }
 
 /**
@@ -693,7 +724,10 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
     Number.isFinite(input.weekly_hours) &&
     input.weekly_hours > 0
       ? input.weekly_hours
-      : FALLBACK_WEEKLY_HOURS[input.modality].beginner;
+      // Por `fallbackWeeklyHours` y NO por la tabla a pelo: era el SEGUNDO
+      // acceso directo a `FALLBACK_WEEKLY_HOURS[modalidad]`, con el mismo
+      // TypeError esperando dentro. Un solo camino al presupuesto asumido.
+      : fallbackWeeklyHours(input.modality);
   // Macro phase periodization: base ramps, build = peak reference, taper ~50%.
   const scaled = weekly * factor * PHASE_VOLUME_FACTOR[input.phase];
 

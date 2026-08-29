@@ -45,17 +45,17 @@ import {
 import {
   resolveDeclaredLimiter,
   resolveDisciplineLevels,
-  resolveModality,
 } from "@/lib/periodization/seed-plan-volume-core";
+import {
+  disciplinesForModality,
+  resolverModalidad,
+} from "@/lib/periodization/modalidad";
 import { proposeBlockObjectives } from "@/lib/periodization/propose-block-objectives";
 import {
   isMissingColumnError,
   isMissingRelationError,
 } from "@/lib/periodization/validation-queue";
-import {
-  disciplinesForModality,
-  seedDayPreferencesFromCoachPattern,
-} from "@/lib/periodization/coach-week-pattern";
+import { seedDayPreferencesFromCoachPattern } from "@/lib/periodization/coach-week-pattern";
 import {
   buildDuplicatedAssignmentRows,
   type CopyableAssignmentFields,
@@ -304,7 +304,7 @@ export async function createPeriodization(
   // y por tanto no está disponible aquí dentro. Se resuelve fuera, justo
   // después del await conjunto, sin ningún round trip adicional.
   const distanceCtxPromise = (async (): Promise<
-    | { kind: "draft"; band: DistanceBand; modality: Modality }
+    | { kind: "draft"; band: DistanceBand; sport: string | null; distance: string | null }
     | {
         kind: "fallback";
         evs: Array<{
@@ -320,13 +320,15 @@ export async function createPeriodization(
       const draftDistance = data.event_distance ?? null;
       const draftSport = data.event_sport ?? null;
       if (draftDistance || draftSport) {
+        // Devuelve el evento CRUDO: la modalidad ya no se resuelve aquí, porque
+        // desde 2026-08-29 manda la FICHA del atleta y esta rama corre en
+        // PARALELO a su lectura. Se resuelve abajo, después del await conjunto,
+        // igual en las dos ramas (borrador y fallback por eventos).
         return {
           kind: "draft",
           band: distanceToBand(draftDistance),
-          modality: resolveModality(
-            draftSport,
-            (draftDistance ?? "custom") as EventDistance,
-          ),
+          sport: draftSport,
+          distance: draftDistance,
         };
       }
       // Sin borrador (ni distancia ni deporte): camino FALLBACK — consulta
@@ -379,20 +381,30 @@ export async function createPeriodization(
     );
     return {} as Partial<Record<Discipline, number>>;
   });
-  const includesGymPromise = (async (): Promise<boolean> => {
+  // FICHA del atleta: gimnasio + MODALIDAD. La modalidad viaja en la MISMA
+  // consulta que ya se hacía por `includes_gym` — cero round trips nuevos en un
+  // camino que está medido con `timings.mark`.
+  const fichaPromise = (async (): Promise<{
+    includesGym: boolean;
+    modality: string | null;
+  }> => {
     try {
       const { data: athRow } = await supabase
         .from("athletes")
-        .select("includes_gym")
+        .select("includes_gym, modality")
         .eq("id", data.athlete_id)
         .maybeSingle();
-      return (
-        (athRow as { includes_gym: boolean | null } | null)?.includes_gym ??
-        false
-      );
+      const row = athRow as {
+        includes_gym: boolean | null;
+        modality: string | null;
+      } | null;
+      return {
+        includesGym: row?.includes_gym ?? false,
+        modality: row?.modality ?? null,
+      };
     } catch (err) {
-      console.error("[createPeriodization] includes_gym (non-fatal)", err);
-      return false;
+      console.error("[createPeriodization] ficha del atleta (non-fatal)", err);
+      return { includesGym: false, modality: null };
     }
   })();
 
@@ -402,14 +414,14 @@ export async function createPeriodization(
     distanceCtx,
     declaredLimiter,
     disciplineLevels,
-    includesGym,
+    ficha,
   ] = await Promise.all([
     phasesPromise,
     insertPromise,
     distanceCtxPromise,
     declaredLimiterPromise,
     disciplineLevelsPromise,
-    includesGymPromise,
+    fichaPromise,
   ]);
   timings.mark(
     "parallel: phases + insert periodization + context (distance/limiter/levels/gym)",
@@ -433,11 +445,20 @@ export async function createPeriodization(
   // grupo paralelo de arriba) está disponible. Puro, sin I/O: la rama
   // "fallback" solo evalúa selectPlanTargetEvent sobre los `evs` que ya
   // trajo distanceCtxPromise; ningún round trip adicional aquí.
+  //
+  // Y la MODALIDAD ya no nace en un `"triathlon"` fijo: la dicta la ficha del
+  // atleta y el evento solo la afina (`resolverModalidad`, modalidad.ts —
+  // decisión del entrenador 2026-08-29). Antes esta variable arrancaba en
+  // triatlón y solo la movía el evento, así que un corredor puro al que se le
+  // creaba el plan antes de vincularle la carrera nacía con la semana tipo de
+  // un triatleta.
   let planDistanceBand: DistanceBand = "all";
-  let planModality: Modality = "triathlon";
+  let planEventSport: string | null = null;
+  let planEventDistance: string | null = null;
   if (distanceCtx.kind === "draft") {
     planDistanceBand = distanceCtx.band;
-    planModality = distanceCtx.modality;
+    planEventSport = distanceCtx.sport;
+    planEventDistance = distanceCtx.distance;
   } else {
     const evs = distanceCtx.evs;
     const linked = selectPlanTargetEvent(
@@ -447,10 +468,8 @@ export async function createPeriodization(
       data.end_date,
     );
     planDistanceBand = distanceToBand(linked?.distance ?? null);
-    planModality = resolveModality(
-      linked?.sport,
-      (linked?.distance ?? "custom") as EventDistance,
-    );
+    planEventSport = linked?.sport ?? null;
+    planEventDistance = linked?.distance ?? null;
     // TRAZADO (no silencioso): varios eventos de este atleta comparten la
     // MISMA event_date que el elegido pero con DISTINTA distance — ambigüedad
     // real (ver resolve-target-event.ts). selectPlanTargetEvent ya desempató
@@ -467,6 +486,17 @@ export async function createPeriodization(
     }
   }
 
+  // MODALIDAD EFECTIVA del plan: ficha del atleta → evento → asumida. Una sola
+  // resolución para las dos ramas de arriba y para todo lo que cuelga de ella
+  // (objetivos de bloque y semana tipo). El AVISO al coach cuando no la dice
+  // nadie (`modalidad_asumida`) lo emite el motor de la foto, que resuelve con
+  // esta misma función y por tanto no puede contradecir a esto.
+  const planModality: Modality = resolverModalidad({
+    fichaModality: ficha.modality,
+    eventSport: planEventSport,
+    eventDistance: planEventDistance,
+  }).modality;
+
   // Propuesta del copiloto por bloque (idempotente: al crear todo está vacío, así
   // que se propone todo; nunca pisaría un valor ya fijado). Cada mesociclo se
   // identifica por su índice, que coincide con order_index más abajo.
@@ -476,7 +506,7 @@ export async function createPeriodization(
       distanceBand: planDistanceBand,
       modality: planModality,
       declaredLimiter,
-      includesGym,
+      includesGym: ficha.includesGym,
     },
   );
   const proposalByIndex = new Map(proposals.map((p) => [p.key, p]));
