@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
+import { summarizeWorkload } from "@/lib/workouts/progression"
 import { measureHardness } from "@/lib/workouts/hardness"
 import { isValidStructure, type Step } from "@/lib/workouts/structure"
 
@@ -1770,5 +1771,73 @@ describe("UNA MARCA SUYA ENTRE LA MEDIDA Y LA BARRA — `4x50 TOPE /40\"`", () =
     const r = parseWorkoutDescription(`8x50/30" Z6`, "natacion")
     expect(r.status).toBe("parsed")
     expect(r.structure!.steps[0].children![1]).toMatchObject({ type: "rest", duration_s: 30 })
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* LA SEGUNDA PASADA DE RESCATE                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Un segmento que se iba ENTERO a notas se vuelve a mirar antes de rendirse
+ * (`rescatarSegmento`). El porqué está en su docblock; aquí van los casos
+ * reales de su histórico que lo motivaron y los candados que impiden que se
+ * cuenten metros dos veces.
+ *
+ * Medido sobre sus 148 sesiones de nado con total planificado (el patrón oro
+ * es `PlannedDistanceInMeters` de su export de TrainingPeaks):
+ * 321.395 m → 364.343 m. 48 sesiones mejoran, NINGUNA empeora.
+ */
+describe("segunda pasada de rescate: lo que se iba entero a notas", () => {
+  it("una distancia DESNUDA detrás de un desglose es una pieza suya, no cola", () => {
+    // Fila real de su histórico: tres bloques de 12x50 y tres de 600, 3.600 m
+    // planificados. Se leían 1.200. El `600 AL VLM` empieza por una distancia
+    // desnuda y por eso la frontera de bloque de siempre no lo ve.
+    const r = parseWorkoutDescription(
+      `12x50/10". 1 Z1 - 1 PROG Z2 600 AL VLM 12x50/10". 1 Z3 - 1 Z1 600 PA res c3-c5 12x50/10" 1 25M25ESP -1 Z1 600 AL PA VML resp C3`,
+      "natacion",
+    )
+    expect(summarizeWorkload(r.structure!).total_distance_m).toBe(3000)
+  })
+
+  it("lo que TODAVÍA falta, dicho con su número: `res C3-C5` tumba su pieza", () => {
+    // `600 PA res c3-c5` es un 600 suyo con material y patrón de respiración.
+    // La respiración escrita `res C3-C5` no está en el léxico y se lleva por
+    // delante la pieza entera: son los 600 m que faltan para los 3.600 de la
+    // fila de arriba. No se parchea aquí: es vocabulario, no gramática.
+    const r = parseWorkoutDescription(`600 PA res c3-c5`, "natacion")
+    expect(r.status).toBe("unparsed")
+  })
+
+  it("el DESGLOSE no se cuenta dos veces: sus metros ya los lleva la cabecera", () => {
+    // `50Z1 - 25DESC` son los 75 del 4x150 de delante, escritos otra vez. Si el
+    // rescate los salvara, el entreno mediría 650 en vez de 600.
+    const r = parseWorkoutDescription(`4x150/10" 50Z1 - 25DESC`, "natacion")
+    expect(summarizeWorkload(r.structure!).total_distance_m).toBe(600)
+  })
+
+  it("una serie de 2.400 m no puede atragantarse con el ordinal de detrás", () => {
+    // `3x800/30" 1º …` — el `1º` abre el reparto por repetición. La serie mide,
+    // el reparto no se inventa: sale declarado en `flattened`.
+    const r = parseWorkoutDescription(`3x800/30" 1º`, "natacion")
+    expect(summarizeWorkload(r.structure!).total_distance_m).toBe(2400)
+    expect(r.flattened?.some((f) => f.kind === "ordinal-sin-repartir")).toBe(true)
+  })
+
+  it("el texto que no cuaja SIGUE saliendo a notas: no se pierde nada por el camino", () => {
+    const r = parseWorkoutDescription(
+      `12x50/10". 1 Z1 - 1 PROG Z2 600 AL VLM`,
+      "natacion",
+    )
+    expect(r.executionNotes ?? "").toContain("1 Z1 - 1 PROG Z2")
+  })
+
+  it("lo que hoy se lee bien no lo toca: el rescate solo corre sobre un CERO", () => {
+    // Por construcción, no por medición: la rama que lo llama es la que hasta
+    // ahora devolvía siempre cero pasos.
+    for (const texto of [`8x50/30" Z6`, `4x(3x25/5"Z8)/10'`, `800 LOCOMOTOR Z4-Z1`, `3x100Z6 C/2'15 + 12x25Z6 C/45"`]) {
+      const r = parseWorkoutDescription(texto, "natacion")
+      expect(r.status, texto).toBe("parsed")
+    }
   })
 })

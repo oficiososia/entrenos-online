@@ -62,7 +62,7 @@ export type DisciplineCode = "natacion" | "ciclismo" | "carrera"
  */
 export interface FlattenedNote {
   /** Identificador estable de la forma aplanada (para agrupar y medir). */
-  kind: "progresion-sin-origen" | "rampa-sin-medida"
+  kind: "progresion-sin-origen" | "rampa-sin-medida" | "ordinal-sin-repartir"
   /** El texto del entrenador que provocó el aplanado. */
   text: string
   /** Qué se perdió, en una frase. */
@@ -1626,6 +1626,16 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   // ¿empieza por grupo "(...)"?
   if (text.startsWith("(")) {
     const close = findMatchingParen(text, 0)
+    /* PARÉNTESIS QUE ÉL NO CERRÓ: se sigue rindiendo, y es a propósito.
+       Cerrarlo al final del texto da la lectura BUENA en los dos únicos casos
+       de su catálogo — `3x(3x75 c/2:45 Z8 + 600 remadas/técnica/nado Z1`
+       (workouts 565 y 648) sale 2.475 m y 675 en zona, exactamente lo que dice
+       su `structure` guardada, que hoy el reparseo tira a cero. Pero la misma
+       regla convierte un texto TRUNCADO (`3x(2x100Z6`) en un entreno medible
+       de 600 m, que es justo lo que la decisión de 2026-08-2x descartó: no hay
+       señal que distinga un `)` que falta de una entrada a medio escribir.
+       Medido y no aplicado: gana 2 filas (4.950 m) y deja pasar la truncada.
+       Lo decide él. */
     if (close === -1) {
       ctx.degraded = true
       ctx.warnings.push(`Paréntesis sin cerrar: "${segment}"`)
@@ -1904,6 +1914,13 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   } else {
     main = parseLeaf(leafText, ctx)
     if (!main) {
+      /* SEGUNDA PASADA DE RESCATE — ver `rescatarSegmento`. Solo llega aquí
+         un segmento que la regla de siempre ha dejado en CERO pasos, así que
+         nada de lo que hoy se lee bien puede cambiar por esto: si el rescate
+         no encuentra nada, se sigue al camino de siempre. */
+      const rescatado = rescatarSegmento(segment, ctx)
+      if (rescatado) return rescatado
+
       /* No es un paso: es prosa. Antes se devolvía un intervalo falso de 1 m
          "para no perder el texto", y ese metro se sumaba al total del entreno
          — el fantasma que hacía que 2700 m midieran 1. El texto no se pierde:
@@ -2005,6 +2022,28 @@ const BARE_NUMBER_RE = /^\d+(?:\.\d+)?$/
 const BLOCK_START_RE = /^(?:\d+\s*[x×]\s*\d|\d+\s*['"]|\d+\s*p?\s*z\s*[1-8])/i
 
 /**
+ * FRONTERA ANCHA — SOLO para la segunda pasada de rescate (`rescatarSegmento`).
+ *
+ * `BLOCK_START_RE` no reconoce una DISTANCIA DESNUDA (`600 AL VLM`) como
+ * principio de bloque, y con razón: en la notación normal un número suelto
+ * detrás de un espacio suele ser cola del esfuerzo anterior (`75 Z7`,
+ * `4x100 Z1`), y ensanchar la frontera de siempre cambiaría lecturas que hoy
+ * salen bien. Pero cuando un segmento entero se ha ido a notas sin dar NI UN
+ * paso, no hay nada que romper: ahí sí se puede mirar más fino.
+ *
+ * Dos formas más que ésta admite y la de siempre no:
+ *  - `800/20" AL PA Z1` — distancia con su descanso pegado por barra;
+ *  - `600 AL VLM` — distancia desnuda seguida de PALABRA (su material, su
+ *    modo). Se pide múltiplo de 25 y ≥ 100 para que un `-1 Z1` o un `25` de
+ *    un desglose no abra bloque: eso duplicaría metros ya contados.
+ */
+const RESCATE_START_RE =
+  /^(?:\d+\s*[x×]\s*\d|\d+\s*['"]|\d+\s*p?\s*z\s*[1-8]|\d{2,4}\s*\/\s*\d|\d{2,4}(?=\s+[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]))/i
+
+/** Marca ordinal suya: `1º`, `2º.`, `3.` — «la repetición número N». */
+const MARCA_ORDINAL_RE = /(?:^|\s)\d\s*(?:[º°]\s*\.?|\.)(?=\s|$)/g
+
+/**
  * El texto de la izquierda NO cierra un bloque si termina colgando de un
  * operador que todavía espera su valor: `3x` (reps con espacio: `3x 10x100`),
  * `r=`, `c/`, `+`, `-`, `(`… En esos casos el espacio es interno, no frontera.
@@ -2026,7 +2065,7 @@ const DANGLING_TAIL_RE = /[x×+\-(=:/;,]\s*$/i
  *      y ya contiene alguna medida.
  * Respeta los paréntesis: dentro de un grupo no hay frontera de bloque.
  */
-function splitSpaceGluedBlocks(segment: string): string[] {
+function splitSpaceGluedBlocks(segment: string, startRe = BLOCK_START_RE): string[] {
   const out: string[] = []
   let depth = 0
   let start = 0
@@ -2039,7 +2078,7 @@ function splitSpaceGluedBlocks(segment: string): string[] {
     let j = i
     while (j < segment.length && /\s/.test(segment[j]!)) j++
     if (j >= segment.length) break
-    if (!BLOCK_START_RE.test(segment.slice(j))) continue
+    if (!startRe.test(segment.slice(j))) continue
 
     const left = segment.slice(start, i)
     if (!/\d/.test(left) || DANGLING_TAIL_RE.test(left)) continue
@@ -2051,6 +2090,107 @@ function splitSpaceGluedBlocks(segment: string): string[] {
   const tail = segment.slice(start).trim()
   if (tail) out.push(tail)
   return out.length > 0 ? out : [segment]
+}
+
+/**
+ * SEGUNDA PASADA DE RESCATE sobre un segmento que se iba ENTERO a notas.
+ *
+ * EL PORQUÉ. Medido sobre sus 148 sesiones de nado con total planificado: de
+ * los 168.773 m que el parser no leía, la mayor parte NO estaba en notación
+ * exótica sino en **series completas que viajaban dentro de un segmento
+ * descartado**. Su forma dominante es una serie con su desglose pegado y, a
+ * continuación y sin separador, otra pieza entera:
+ *
+ *     12x50/10". 1 Z1 - 1 PROG Z2  600 AL VLM  12x50/10". 1 Z3 - 1 Z1  600 …
+ *
+ * El `600 AL VLM` es una pieza suya de pleno derecho, pero como empieza por
+ * una distancia DESNUDA la frontera de bloque de siempre no la ve, se pega al
+ * desglose de delante, el conjunto no cuaja, y se van los dos a notas.
+ *
+ * LA REGLA DE SEGURIDAD. Esto corre SOLO cuando el segmento no ha dado ni un
+ * paso — es decir, cuando lo que hoy sale de él es exactamente cero. Por
+ * CONSTRUCCIÓN, y no por medición, ninguna lectura que hoy funcione puede
+ * cambiar: o el rescate encuentra algo donde no había nada, o se sigue al
+ * camino de siempre y el texto va a notas igual que antes.
+ *
+ * Dos intentos, del más fiel al menos:
+ *  1. volver a partir con la frontera ANCHA (`RESCATE_START_RE`) y leer los
+ *     trozos por separado — el desglose sigue sin cuajar (y así debe ser: sus
+ *     metros ya los cuenta la cabecera) y la pieza suelta se recupera;
+ *  2. quitar sus marcas ordinales (`1º`, `2.`) y reintentar — `3x800/30" 1º`
+ *     es una serie de 2.400 m que solo se atraganta por el ordinal de detrás.
+ *
+ * Medido sobre sus 148 sesiones de nado: 321.395 m → 364.343 m. 48 sesiones
+ * mejoran, NINGUNA empeora. Un tercer intento medido y NO aplicado está
+ * documentado abajo, donde iría.
+ *
+ * Lo que el rescate NO hace: inventar la distribución del desglose entre las
+ * repeticiones. Eso es modelado de su notación y hace falta que lo dicte él
+ * (ver el informe de los ordinales).
+ */
+function rescatarSegmento(segment: string, ctx: Ctx): Step[] | null {
+  const texto = segment.trim()
+  if (!texto) return null
+
+  /** Lee `trozos` en un ctx aparte; si algo cuaja, vuelca avisos y notas. */
+  const leerTrozos = (trozos: string[]): Step[] | null => {
+    const sub: Ctx = {
+      discipline: ctx.discipline,
+      warnings: [],
+      degraded: false,
+      notes: [],
+      flattened: [],
+    }
+    const pasos: Step[] = []
+    for (const t of trozos) {
+      if (!t.trim() || t.trim().length >= texto.length) continue
+      pasos.push(...parseSegment(t, sub))
+    }
+    if (pasos.length === 0) return null
+    ctx.warnings.push(...sub.warnings)
+    ctx.notes.push(...sub.notes)
+    ctx.flattened.push(...sub.flattened)
+    if (sub.degraded) ctx.degraded = true
+    return pasos
+  }
+
+  // 1. Frontera ancha.
+  const anchos = splitSpaceGluedBlocks(texto, RESCATE_START_RE)
+  if (anchos.length > 1) {
+    const pasos = leerTrozos(anchos)
+    if (pasos) return pasos
+  }
+
+  // 2. Sin sus marcas ordinales.
+  MARCA_ORDINAL_RE.lastIndex = 0
+  if (MARCA_ORDINAL_RE.test(texto)) {
+    const limpio = texto.replace(MARCA_ORDINAL_RE, " ").replace(/\s+/g, " ").trim()
+    const pasos = limpio && limpio.length < texto.length ? leerTrozos([limpio]) : null
+    if (pasos) {
+      ctx.degraded = true
+      ctx.flattened.push({
+        kind: "ordinal-sin-repartir",
+        text: texto,
+        reason:
+          "Marcas ordinales (1º, 2º…) apartadas para poder medir la serie: se conserva el volumen, no el reparto del desglose entre repeticiones.",
+      })
+      return pasos
+    }
+  }
+
+  /* NO HAY TERCER INTENTO, y es una decisión con número.
+        El tercero medido fue «el PREFIJO MÁS LARGO que cuaje»: recortar por la
+        derecha hasta que algo lea. Da **+17.251 m más** sobre su histórico (18
+        sesiones) y arregla un defecto vivo — `2x100Z6 C/2'15 + 4x50Z6 C/1'30 +
+        8x25 Z6 C/45")200Z1`, con un paréntesis que él cerró de más, se lee hoy
+        como 400 m y son 600.
+        Pero arreglarlo MUEVE ese peldaño de coordenada: pasa a una fila de
+        continuidad ≈0,194 con dos tamaños de repetición mezclados, y ahí el
+        generador de casillas no tiene forma que ofrecer. La celda
+        natación·Z6·N2 baja de 10 de 10 entrenos suyos con casilla a 9 de 10.
+        Eso se decide en el generador de casillas, no aquí. Hasta que se decida,
+        el rescate se queda en los dos intentos de arriba: 0 lecturas rotas. */
+  return null
 }
 
 /**
