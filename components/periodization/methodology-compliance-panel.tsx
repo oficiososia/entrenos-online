@@ -77,6 +77,12 @@ const OVERALL_CONFIG = {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * `45min` / `1h` / `1h 30min` — sólo este panel.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
+ */
 function formatDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);

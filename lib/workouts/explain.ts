@@ -26,7 +26,16 @@ export type DisciplineCode = "natacion" | "ciclismo" | "carrera"
 /* Formato de medidas en lenguaje natural                                     */
 /* -------------------------------------------------------------------------- */
 
-/** segundos → "2 min", "1 min 30 s", "45 s". */
+/**
+ * segundos → "2 min", "1 min 30 s", "45 s".
+ *
+ * Esto NO es prosa de pantalla: lo consume `lib/ai/tools.ts` y viaja dentro de
+ * la respuesta a una tool. Por eso su `humanDistance` mantiene el punto inglés
+ * y no pasa por `formatNumber`.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
+ */
 function humanDuration(total: number): string {
   const s = Math.round(total)
   const min = Math.floor(s / 60)

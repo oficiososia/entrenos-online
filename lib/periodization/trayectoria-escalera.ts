@@ -48,6 +48,7 @@
  * se borran en compilación y no arrastran su runtime.
  */
 
+import { formatNumber } from "@/lib/format";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import {
   GENERATED_MARKER,
@@ -225,7 +226,7 @@ export function durezaEnEscalaDelCoach(
 export function formatearDureza(hardness: number | null | undefined): string {
   const v = durezaEnEscalaDelCoach(hardness);
   if (v == null) return "—";
-  return v.toFixed(1).replace(".", ",");
+  return formatNumber(v, 1);
 }
 
 /* -------------------------------------------------------------------------- */

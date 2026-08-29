@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { ActivityLite } from "@/lib/strava/coach-queries";
 import { sportLabel, sportToDiscipline } from "@/lib/strava/discipline";
+import { formatNumber } from "@/lib/format";
 import { VerdictBadge } from "./verdict-badge";
 import {
   computeVerdict,
@@ -43,7 +44,7 @@ function formatHm(secs: number | null | undefined): string {
 
 function formatKm(meters: number | null | undefined): string {
   if (meters == null || !Number.isFinite(meters)) return "—";
-  return `${(meters / 1000).toFixed(1)} km`;
+  return `${formatNumber(meters / 1000, 1)} km`;
 }
 
 export function ActivitiesTable(props: ActivitiesTableProps) {

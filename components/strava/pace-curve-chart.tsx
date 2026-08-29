@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/format";
 import type { AggregatedBestEffort } from "@/lib/strava/best-efforts-aggregate";
 
 /**
@@ -20,7 +21,7 @@ function fmtDistance(m: number): string {
   if (Math.abs(m - 21097.5) < 1) return "HM";
   if (Math.abs(m - 42195) < 1) return "M";
   if (Number.isInteger(km)) return `${km}k`;
-  return `${km.toFixed(1)}k`;
+  return `${formatNumber(km, 1)}k`;
 }
 
 function fmtTime(secsIn: number | null | undefined): string {

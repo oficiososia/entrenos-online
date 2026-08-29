@@ -40,7 +40,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { formatDuration, formatVolume } from "@/lib/format";
+import { formatDuration, formatNumber, formatVolume } from "@/lib/format";
 import {
   bloquesParaLaPieza,
   construirLasTresVariantes,
@@ -332,7 +332,7 @@ function Matriz({
             {resultado.banda.max.toLocaleString("es-ES")} {unidad}, objetivo{" "}
             {resultado.objetivoDelPeldano?.toLocaleString("es-ES") ?? "—"} {unidad}{" "}
             (factor de nivel ×
-            {resultado.factorNivel.toFixed(2).replace(".", ",")})
+            {formatNumber(resultado.factorNivel, 2)})
           </>
         ) : null}
         <button

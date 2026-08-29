@@ -44,8 +44,8 @@ describe("formatProposedValue", () => {
     expect(formatProposedValue(pace(RUN, 240), "carrera")).toBe("4:00 /km");
   });
 
-  it("ciclismo → W/kg", () => {
-    expect(formatProposedValue(bike(4.15), "ciclismo")).toBe("4.15 W/kg");
+  it("ciclismo → W/kg en castellano", () => {
+    expect(formatProposedValue(bike(4.15), "ciclismo")).toBe("4,15 W/kg");
   });
 
   it("valor ausente para su disciplina → null", () => {

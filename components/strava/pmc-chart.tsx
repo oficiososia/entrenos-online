@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/format";
 import type { PmcPoint } from "@/lib/strava/metrics";
 
 /**
@@ -394,16 +395,16 @@ export function PmcChart({
       {variant === "full" && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground">
           <span>
-            CTL <b className="text-foreground">{last.ctl.toFixed(1)}</b>
+            CTL <b className="text-foreground">{formatNumber(last.ctl, 1)}</b>
           </span>
           <span>
-            ATL <b className="text-foreground">{last.atl.toFixed(1)}</b>
+            ATL <b className="text-foreground">{formatNumber(last.atl, 1)}</b>
           </span>
           <span>
             TSB{" "}
             <b className={last.tsb >= 0 ? "text-emerald-600" : "text-red-600"}>
               {last.tsb >= 0 ? "+" : ""}
-              {last.tsb.toFixed(1)}
+              {formatNumber(last.tsb, 1)}
             </b>
           </span>
         </div>

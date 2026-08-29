@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/format";
 import type { MmpPoint } from "@/lib/strava/mmp";
 import { evalPdc, type PdcModel } from "@/lib/strava/power-duration";
 
@@ -32,7 +33,7 @@ const MODEL_SAMPLES = 50;
 function fmtDuration(s: number): string {
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.round(s / 60)}min`;
-  return `${(s / 3600).toFixed(s % 3600 === 0 ? 0 : 1)}h`;
+  return `${formatNumber(s / 3600, s % 3600 === 0 ? 0 : 1)}h`;
 }
 
 interface Props {
@@ -254,7 +255,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
             W&apos; (anaeróbico)
           </div>
           <div className="text-foreground text-base font-semibold tabular-nums">
-            {(model.wPrime / 1000).toFixed(1)}{" "}
+            {formatNumber(model.wPrime / 1000, 1)}{" "}
             <span className="text-muted-foreground text-xs font-medium">
               kJ
             </span>
@@ -277,7 +278,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
             {qualityLabel[model.fitQuality]}
           </span>
           <span className="text-muted-foreground text-[11px]">
-            R² = {model.r2.toFixed(2)}
+            R² = {formatNumber(model.r2, 2)}
           </span>
         </div>
         {/* Todo el texto en una sola expresión: partir el plural en dos líneas

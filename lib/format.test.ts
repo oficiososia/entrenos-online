@@ -77,10 +77,10 @@ describe("formatCyclingPower", () => {
     expect(formatCyclingPower(Number.NaN)).toBe("—");
   });
 
-  it("formatea W/kg con dos decimales", () => {
-    expect(formatCyclingPower(3)).toBe("3.00 W/kg");
-    expect(formatCyclingPower(3.456)).toBe("3.46 W/kg");
-    expect(formatCyclingPower(4.2)).toBe("4.20 W/kg");
+  it("formatea W/kg con dos decimales y COMA decimal", () => {
+    expect(formatCyclingPower(3)).toBe("3,00 W/kg");
+    expect(formatCyclingPower(3.456)).toBe("3,46 W/kg");
+    expect(formatCyclingPower(4.2)).toBe("4,20 W/kg");
   });
 });
 

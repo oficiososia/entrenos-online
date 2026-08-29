@@ -52,7 +52,16 @@ export interface ProposedWorkoutStructure {
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Formats seconds into Spanish human-readable duration string. */
+/**
+ * Segundos → duración corta en castellano (`1'30"`).
+ *
+ * OJO: lo que sale de aquí se PERSISTE en
+ * `workout_assignments.custom_description` y se vuelve a leer. No es prosa de
+ * pantalla: cambiar su forma cambia datos ya guardados.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
+ */
 export function formatDurationShort(seconds: number): string {
   if (seconds <= 0) return "0\"";
   const s = Math.round(seconds);

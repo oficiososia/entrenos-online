@@ -56,7 +56,16 @@ export type DisciplineCode = "natacion" | "ciclismo" | "carrera"
 /* Helpers de formato                                                         */
 /* -------------------------------------------------------------------------- */
 
-/** segundos → notación `M'SS"` / `M'` / `SS"` (ej. 90→`1'30"`, 120→`2'`). */
+/**
+ * segundos → notación `M'SS"` / `M'` / `SS"` (ej. 90→`1'30"`, 120→`2'`).
+ *
+ * Se parece al de `stringify.ts` pero NO es el mismo: el destino de éste es la
+ * exportación a TrainingPeaks, y cambiarlo cambia lo que se pega en su
+ * plataforma.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
+ */
 function formatSeconds(total: number): string {
   const s = Math.round(total)
   const min = Math.floor(s / 60)

@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/format";
 import type { MmpPoint } from "@/lib/strava/mmp";
 
 /**
@@ -33,7 +34,7 @@ function fmtDate(iso: string | null): string {
 function fmtDuration(s: number): string {
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.round(s / 60)}min`;
-  return `${(s / 3600).toFixed(s % 3600 === 0 ? 0 : 1)}h`;
+  return `${formatNumber(s / 3600, s % 3600 === 0 ? 0 : 1)}h`;
 }
 
 export function MmpCurveChart({

@@ -83,6 +83,7 @@
  * `HARDNESS_LADDER_DOCTRINE` y sea sobreescribible por llamada).
  */
 
+import { formatNumber } from "@/lib/format";
 import type { PlanPhase } from "./discipline-volume";
 
 /* -------------------------------------------------------------------------- */
@@ -370,7 +371,7 @@ function usableHardness(h: number | null | undefined): h is number {
 
 /** Redondeo a 3 decimales SOLO para el texto del `rationale` (nunca para decidir). */
 function fmt(n: number): string {
-  return n.toFixed(3).replace(".", ",");
+  return formatNumber(n, 3);
 }
 
 /**

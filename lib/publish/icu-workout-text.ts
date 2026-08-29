@@ -83,6 +83,14 @@ function targetSuffix(discipline: DisciplineKind): string {
  * Duración en su formato: `30s`, `20m`, `1m30`, `1h`. El mixto `1m30` está en
  * su documentación y es como lo escribe un entrenador — mejor que `90s` para
  * lo que el atleta acaba leyendo en el reloj.
+ *
+ * **Aquí `m` significa MINUTOS**, no metros: por eso los metros se escriben
+ * `mtr` en `formatDistance`. Es la razón por la que estos formateadores NO se
+ * pueden fusionar con los de pantalla — el `"800m"` de `formatVolume` querría
+ * decir aquí 800 minutos.
+ *
+ * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
+ * por qué NO se fusionan, está en `lib/format.ts`.
  */
 function formatDuration(seconds: number): string {
   if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600}h`;

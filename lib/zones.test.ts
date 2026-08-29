@@ -123,8 +123,20 @@ describe("formatZoneRange", () => {
     expect(formatZoneRange(range, "natacion" as DisciplineKind)).toBe("1:26–1:36 /100m");
   });
 
-  it("ciclismo → 'W/kg'", () => {
+  it("ciclismo → 'W/kg' con COMA decimal", () => {
     const range = { zoneCode: "Z6", label: "VO2max", low: 4.48, high: 4.8 };
-    expect(formatZoneRange(range, "ciclismo" as DisciplineKind)).toBe("4.48–4.80 W/kg");
+    expect(formatZoneRange(range, "ciclismo" as DisciplineKind)).toBe("4,48–4,80 W/kg");
+  });
+
+  // Cuando el atleta no tiene umbral, `computePaceZone` propaga 0 a los dos
+  // extremos y esto imprimía "—–—": tres rayas que no se leen como "no hay
+  // dato" sino como texto roto.
+  it("sin dato en un extremo → '—' entero, no un rango de rayas", () => {
+    const sinUmbral = { zoneCode: "Z4", label: "Umbral", low: 0, high: 0 };
+    expect(formatZoneRange(sinUmbral, "carrera" as DisciplineKind)).toBe("—");
+    expect(formatZoneRange(sinUmbral, "natacion" as DisciplineKind)).toBe("—");
+    expect(formatZoneRange(sinUmbral, "ciclismo" as DisciplineKind)).toBe("—");
+    const medio = { zoneCode: "Z4", label: "Umbral", low: 250, high: Number.NaN };
+    expect(formatZoneRange(medio, "carrera" as DisciplineKind)).toBe("—");
   });
 });

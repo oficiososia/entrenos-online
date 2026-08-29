@@ -2,6 +2,7 @@ import { Footprints, Bike, Waves } from "lucide-react";
 
 import type { AssignmentForCoach } from "@/lib/strava/coach-queries";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import { VerdictBadge } from "./verdict-badge";
 
 const DAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"];
@@ -35,7 +36,7 @@ function formatHm(secs: number | null | undefined): string {
 
 function formatKm(meters: number | null | undefined): string {
   if (meters == null || !Number.isFinite(meters)) return "—";
-  return `${(meters / 1000).toFixed(1)} km`;
+  return `${formatNumber(meters / 1000, 1)} km`;
 }
 
 function disciplineIcon(code: string | null) {

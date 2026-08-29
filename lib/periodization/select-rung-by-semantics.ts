@@ -139,6 +139,7 @@
  * Decisiones y evidencia en vivo: `motor-lee-semantica.md`.
  */
 
+import { formatNumber } from "@/lib/format";
 import type { PlanPhase } from "./discipline-volume";
 import type { ProgressionSemantics } from "./progression-semantics";
 import {
@@ -302,7 +303,7 @@ function usableHardness(h: number | null | undefined): h is number {
 
 /** Redondeo a 3 decimales SOLO para el texto del `rationale` (nunca para decidir). */
 function fmt(n: number): string {
-  return n.toFixed(3).replace(".", ",");
+  return formatNumber(n, 3);
 }
 
 /**

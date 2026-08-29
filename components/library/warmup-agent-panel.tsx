@@ -57,6 +57,7 @@ import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import type { PropuestasParaBloque } from "@/lib/library/warmup-proposal-for-block";
 import type { PiezaDeCalentamiento } from "@/lib/ai/swim/warmup-piece-source";
 import type { ResultadoEntender } from "@/lib/ai/swim/warmup-understanding";
+import { formatNumber } from "@/lib/format";
 import type { ResultadoEntenderBikeRun } from "@/lib/ai/bike/warmup-understanding";
 import type { ResultadoModificacionBikeRun } from "@/lib/ai/bike/warmup-modification";
 import type {
@@ -116,7 +117,7 @@ const CLAVES = Object.keys(INSTRUCCIONES) as ClaveInstruccion[];
 
 /** Duración legible. Quién la midió se dice en cada sitio donde se enseña. */
 function duracion(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+  return ms < 1000 ? `${ms} ms` : `${formatNumber(ms / 1000, 1)} s`;
 }
 
 /** Metros o segundos, en la unidad que toque. `null` se ESCRIBE, no se calla. */
@@ -414,7 +415,7 @@ function ErrorDeAction({ mensaje }: { mensaje: string }) {
 
 /** Dólares con la precisión que hace falta: 4 decimales, coma decimal. */
 function dolares(usd: number): string {
-  return `$${usd.toFixed(4).replace(".", ",")}`;
+  return `$${formatNumber(usd, 4)}`;
 }
 
 /**

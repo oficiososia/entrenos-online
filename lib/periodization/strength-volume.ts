@@ -258,6 +258,13 @@ export interface StrengthDose extends StrengthRung {
 /**
  * Descanso en la notacion del entrenador: 90 -> `1m30`, 120 -> `2m`,
  * 150 -> `2m30`, 45 -> `45s`. Puro.
+ *
+ * OJO: esto va en el TITULO de la dosis de fuerza, que se guarda en BD y que
+ * relee la regex `isStrengthDoseTitle` para decidir si el sembrado ya estaba.
+ * Cambiar su forma resiembra duplicados.
+ *
+ * Uno de los NUEVE "segundos -> texto" del repo; el indice de los nueve, y
+ * por que NO se fusionan, esta en `lib/format.ts`.
  */
 export function formatStrengthRest(restS: number): string {
   const total = Math.max(0, Math.round(restS));
