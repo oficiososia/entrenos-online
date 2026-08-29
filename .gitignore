@@ -91,3 +91,8 @@ reports/
 # (2.283 suites). Se regenera solo con volver a redirigir, así que se ignora.
 # Para tirar la salida de verdad en Git Bash: `> /dev/null`.
 nul
+
+# Caché incremental de tsc: se regenera sola, nunca debe viajar en git.
+# `scripts/eval/tsconfig.matriz3d.tsbuildinfo` llegó a estar trackeada y
+# listaba rutas de ficheros ya borrados.
+*.tsbuildinfo
