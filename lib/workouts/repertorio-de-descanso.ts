@@ -217,19 +217,143 @@ export const HORQUILLA_DE_DESCANSO_S: Readonly<Record<string, HorquillaDeDescans
   // ciclismo|Z5 — n=2 (un 2’ y un 3’). NO HAY POBLACIÓN: sin entrada, sin acotar.
 };
 
+/**
+ * EL CORTE DE PIEZA: dónde una zona deja de tener UNA horquilla y pasa a tener
+ * DOS, según lo larga que sea la pieza.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * ES DECISIÓN SUYA, Y ES DE UNA SOLA DISCIPLINA
+ * ══════════════════════════════════════════════════════════════════════════
+ * Su decisión del 2026-08-29, literal: *«cáblealo y comprueba si aplica a las
+ * otras. Se cablea en carrera y se mide si al aplicarlo a bici y nado acierta
+ * o falla contra tu corpus. Si falla, se queda solo en carrera.»* Se midió, y
+ * **falla en las dos**: por eso esta tabla tiene una sola entrada.
+ *
+ * Antes de esto, su Z7 de carrera se acotaba con **una** horquilla de `1’` a
+ * `4’` para toda la zona, y eso mete en el mismo saco un `3x20"` y un `3x1’50"`.
+ *
+ * ── LA MEDICIÓN, sobre sus 243 piezas de carrera·Z7 con las dos cosas en tiempo
+ * `scripts/eval/_z7-corte-vara.ts`, `source = 'coach_imported'`, paginado con
+ * `.range()` y contrastado con `count: exact` (3.416 = 3.416).
+ *
+ *     corte    n≤    n>   descanso mediana      salto
+ *      30 s    68   175      2’ →  3’            1,50
+ *      45 s   107   136      2’ →  3’            1,50
+ *    **60 s   168    75      2’ →  4’            2,00**   ← se dobla
+ *      75 s   185    58      2’ →  4’            2,00
+ *      90 s   207    36      2’ →  4’            2,00
+ *
+ * **Y CAMBIA SÓLO EL DESCANSO.** Se comprobaron los tres ejes: las repeticiones
+ * van de 4 a 3 y el volumen de 150 a 300 s, pero eso se DERIVA de que la pieza
+ * es mayor. El régimen que salta es el del descanso, y sólo ése.
+ *
+ * El salto más limpio cae entre **60 y 75 s**, que es además el mayor hueco de
+ * su distribución: **entre 60 s y 75 s no usa ningún valor de pieza**.
+ *
+ * ── QUÉ GANA, con las dos varas de la casa (`_recup-banda-contra-el.ts`) ───
+ * Sobre sus **178 peldaños** de carrera·Z7 que la rejilla coloca y que llevan
+ * recuperación legible:
+ *
+ *     regla                        acierto EXACTO      dentro de SU REPERTORIO
+ *     HOY — una horquilla          79,8 % (142/178)    99,4 % (177/178)
+ *     corte 30" / 45"              80,9 % (144)       100,0 % (178)
+ *     **corte 60"                  82,0 % (146)       100,0 % (178)**
+ *     corte 75"                    81,5 % (145)       100,0 % (178)
+ *     corte 90"                    79,8 % (142)        99,4 % (177)
+ *
+ * **Gana 4 casillas y no pierde ninguna**, y aguanta el control que exige la
+ * casa: FUERA DE MUESTRA —recalibrando las dos horquillas sin la celda que se
+ * predice— da el mismo 82,0 % / 100,0 %. El corte de 90" sí se cae fuera de
+ * muestra (78,7 %), que es la señal de que el pico en 60 no es un artefacto.
+ *
+ * ── POR QUÉ NO ESTÁ EN BICI ───────────────────────────────────────────────
+ * **Porque no se puede trazar.** Sus piezas de ciclismo·Z7 son `40"`, `45"` y
+ * `50"` y nada más (n=150): por encima de 60 s hay **cero**. El único corte con
+ * población a los dos lados es el de 45 s, y ahí las dos horquillas salen
+ * IDÉNTICAS (`1’–3’` y `1’–3’`): sobre sus 89 peldaños medibles el acierto
+ * exacto se queda en **93,3 % con corte y sin corte, gana 0 y pierde 0**. Un
+ * corte que dobla el descanso no tiene nada que doblar ahí.
+ *
+ * ── POR QUÉ NO ESTÁ EN NADO ───────────────────────────────────────────────
+ * **Porque no hay horquilla que partir.** De sus 341 series de natación·Z7,
+ * **cero** escriben la recuperación en metros: ahí la lleva la SALIDA (`c/T`).
+ * Y como predictor de esa salida (n=286), el corte de carrera llevado al agua
+ * acierta el **36,7 %**, mientras que partir por `50 m` frente a `75 m y más`
+ * —que es el largo del vaso, no una decisión de doctrina— acierta el 52,4 %.
+ * Partir su Z7 de nado por duración es partirla por la longitud de la piscina.
+ *
+ * ── ES UN PARÁMETRO DE DOCTRINA: LO CALIBRA ÉL ────────────────────────────
+ * Los tres números —dónde cae el corte y los extremos de cada lado— son cifras
+ * suyas contadas, con su población escrita. `scripts/eval/_z7-corte-vara.ts`
+ * las vuelve a sacar de `workouts`. Si él mueve el corte, se mueve aquí.
+ */
+export interface CorteDePieza {
+  /**
+   * El corte, en SEGUNDOS de pieza. Una pieza de exactamente este tamaño cae en
+   * el lado CORTO — así lo dice su distribución: sus `1’` van con `2’` y los
+   * `1’15` en adelante con `4’`.
+   */
+  readonly piezaS: number;
+  /** El hueco de su distribución donde cae el corte: no usa ningún valor ahí. */
+  readonly hueco: readonly [number, number];
+  /** Su horquilla para las piezas de `piezaS` segundos o menos. */
+  readonly corta: HorquillaDeDescanso;
+  /** Su horquilla para las piezas de más de `piezaS` segundos. */
+  readonly larga: HorquillaDeDescanso;
+}
+
+export const CORTE_DE_PIEZA_S: Readonly<Record<string, CorteDePieza>> = {
+  // carrera·Z7 — el único de las tres disciplinas. Medido sobre 243 piezas suyas.
+  "carrera|Z7": {
+    piezaS: 60,
+    hueco: [60, 75],
+    corta: { suelo: 90, techo: 240, n: 168 }, // 1’30" – 4’
+    larga: { suelo: 180, techo: 240, n: 75 }, //    3’ – 4’
+  },
+  // ciclismo|Z7 — SIN ENTRADA a propósito: sus piezas son 40/45/50 s y por
+  // encima de 60 s no hay ninguna. Ver el docblock de `CorteDePieza`.
+  // natacion|*  — SIN ENTRADA: su recuperación de Z7 va en la salida, no en un
+  // descanso, y las «duraciones» son distancias de piscina.
+};
+
 /** La clave de la tabla para una celda. */
 const clave = (disciplina: DisciplineCode, zona: string): string =>
   `${disciplina}|${(zona ?? "").trim().toUpperCase()}`;
 
 /**
+ * EL CORTE DE UNA CELDA, o `null` donde esa coordenada no tiene ninguno.
+ *
+ * Un `null` significa «esta zona se acota con UNA horquilla», que es lo que
+ * hacía toda la casa antes del 2026-08-29 y lo que sigue haciendo en todas las
+ * coordenadas menos una.
+ */
+export function corteDePieza(
+  disciplina: DisciplineCode,
+  zona: string,
+): CorteDePieza | null {
+  return CORTE_DE_PIEZA_S[clave(disciplina, zona)] ?? null;
+}
+
+/**
  * LA HORQUILLA DE UNA CELDA, o `null` cuando esa zona no tiene corpus con el
  * que acotarla. `null` significa «no se acota», nunca «se acota a cero».
+ *
+ * `piezaS` es el tamaño de la pieza EN SEGUNDOS, y sólo hace algo donde hay
+ * corte (`CORTE_DE_PIEZA_S`). Sin él —o en una celda escrita en metros, donde
+ * la pieza no está en segundos y convertirla exigiría un ritmo que el catálogo
+ * no fija— se devuelve la horquilla de la zona entera, exactamente como antes.
  */
 export function horquillaDeDescanso(
   disciplina: DisciplineCode,
   zona: string,
+  piezaS?: number | null,
 ): HorquillaDeDescanso | null {
   if (disciplina === "natacion") return null; // su descanso ahí va en metros
+  const corte = corteDePieza(disciplina, zona);
+  if (corte && piezaS != null && piezaS > 0) {
+    const lado = piezaS <= corte.piezaS ? corte.corta : corte.larga;
+    if (lado.n >= N_MINIMO_DE_HORQUILLA) return lado;
+  }
   const h = HORQUILLA_DE_DESCANSO_S[clave(disciplina, zona)];
   return h && h.n >= N_MINIMO_DE_HORQUILLA ? h : null;
 }
@@ -277,10 +401,18 @@ export function delRepertorio(valor: number, lista: readonly number[]): number {
  * a aplicar la que toca en cada campo.
  */
 export interface AcotadoDeDescanso {
-  /** La recuperación escrita en la unidad del TRABAJO (`MatrixCell.descanso`). */
-  readonly enLaUnidadDelTrabajo: (valor: number) => number;
+  /**
+   * La recuperación escrita en la unidad del TRABAJO (`MatrixCell.descanso`).
+   *
+   * `piezaS` es el tamaño de la pieza EN SEGUNDOS y sólo lo usan las
+   * coordenadas con corte (`CORTE_DE_PIEZA_S`, hoy sólo carrera·Z7). Se puede
+   * pasar siempre: en una celda escrita en metros se ignora, porque ahí la
+   * pieza no está en segundos y convertirla exigiría un ritmo que el catálogo
+   * no fija a propósito.
+   */
+  readonly enLaUnidadDelTrabajo: (valor: number, piezaS?: number | null) => number;
   /** La escrita en SEGUNDOS (`MatrixCell.descansoSegundos`). */
-  readonly enSegundos: (segundos: number) => number;
+  readonly enSegundos: (segundos: number, piezaS?: number | null) => number;
   /** La escrita en METROS (`MatrixCell.descansoMetros`). */
   readonly enMetros: (metros: number) => number;
   /**
@@ -313,16 +445,23 @@ export function acotadoDeDescanso(
   zona: string,
   unidadDelTrabajo: "m" | "s",
 ): AcotadoDeDescanso {
-  const h = horquillaDeDescanso(disciplina, zona);
   const lista = repertorioDeDescansoM(disciplina);
+  // La pieza sólo se puede leer en segundos cuando el TRABAJO va en segundos.
+  // En una celda en metros no hay corte que aplicar: ver `horquillaDeDescanso`.
+  const conPieza = unidadDelTrabajo === "s";
 
   // En SEGUNDOS: la proporción se conserva y sólo se le ponen sus extremos. El
   // resultado vuelve a pasar por su rejilla de valores porque acotar puede dejar
   // el número justo en un extremo suyo y ésos ya están en la rejilla, pero un
   // valor de dentro sigue siendo el que la fila calculó. Ver `GRANO_DE_DESCANSO_S`.
-  const enSegundos = h
-    ? (s: number): number => descansoEnSuRejilla(Math.min(h.techo, Math.max(h.suelo, s)))
-    : TAL_CUAL;
+  //
+  // La horquilla se pide POR LLAMADA y no una vez, porque donde hay corte de
+  // pieza (`CORTE_DE_PIEZA_S`) no es una sola: es la del lado en el que caiga
+  // esta casilla. Sin corte devuelve siempre la misma y no cambia nada.
+  const enSegundos = (s: number, piezaS?: number | null): number => {
+    const h = horquillaDeDescanso(disciplina, zona, conPieza ? piezaS : null);
+    return h ? descansoEnSuRejilla(Math.min(h.techo, Math.max(h.suelo, s))) : s;
+  };
 
   // En METROS: se ELIGE de su lista. No se acota — se sustituye, porque en
   // natación el tamaño de la pieza no manda sobre el descanso (b = −0,002).

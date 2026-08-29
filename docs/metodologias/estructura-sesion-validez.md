@@ -352,7 +352,7 @@ cubierto:
 | **Z3** | Tempo / "zona gris" | 10-20", piso DURO 10" | 4:1-7:1 | **Baja-moderada — cerrado 2026-08-11** | Maglischo 2012 "Training Zones Revisited" (En-1); ver `umbral-natacion-z4.md` §5 para el desarrollo completo, incluida la discrepancia código (`ZONE_REST_MULTIPLIER.Z3`=1.0) vs. histórico del coach (0.67 medido) |
 | **Z4** | Umbral (≈VT2/MLSS) | 10-25" (100-400m) · 40-45" (600m) | 4:1 a 6:1 | Alta | Nikitakis 2019, Dekerle 2005, Toubekis 2013 (doctrina ya vigente) |
 | **Z5-Z6** | VO2max / sobre-umbral | **largos** (≥1-2min esfuerzo): pasivo si descanso <2-3min, activo ≥3-4min submáx si más largo · **cortos** (15-30s esfuerzo): pasivo ≤15-20s (no habituados) o activo ≥20s (~70% vVO2max) | ~1:1 a 1:2 | **Moderada (NUEVO)** | Buchheit & Laursen 2013 Parte I |
-| **Z7-Z8** | Velocidad / anaeróbico-aláctico | **largo** — ni 3 ni 6 min bastan para resíntesis COMPLETA de PCr (~78-85% a los 3,8-6min, no 100%); si el objetivo es máxima calidad por repe, ratio 1:4 a 1:10; si el objetivo es vía glucolítica (tipo SIT ~30s all-out), descanso ≥4min | 1:4 a 1:10 | **Moderada (NUEVO, extrapolación ciclismo→natación)** | Bogdanis 1995/1996, Buchheit & Laursen 2013 Parte II |
+| **Z7-Z8** | Velocidad / neuromuscular-glucolítico (**no «aláctico»**: ver §3.3) | **largo** — ni 3 ni 6 min bastan para resíntesis COMPLETA de PCr (~78-85% a los 3,8-6min, no 100%); si el objetivo es máxima calidad por repe, ratio 1:4 a 1:10; si el objetivo es vía glucolítica (tipo SIT ~30s all-out), descanso ≥4min | 1:4 a 1:10 | **Moderada (NUEVO, extrapolación ciclismo→natación)** | Bogdanis 1995/1996, Buchheit & Laursen 2013 Parte II |
 
 ### 3.2 Detalle Z5-Z6 (VO2max) — nuevo
 
@@ -366,20 +366,49 @@ mayor ratio trabajo:descanso → menor resíntesis de fosfocreatina + más lacta
 decir, descansos más cortos en esta banda desplazan el estímulo hacia lo glucolítico/láctico, lo
 cual puede ser deseado o no según el objetivo de la sesión.
 
-### 3.3 Detalle Z7-Z8 (velocidad/aláctico) — nuevo, con cautela de extrapolación
+### 3.3 Detalle Z7-Z8 (velocidad / vía de los fosfágenos) — nuevo, con cautela de extrapolación
+
+> [!IMPORTANT]
+> **«Aláctico» se retira de este documento, y no por matiz: está medido como falso.**
+> Hasta el 2026-08-29 esta sección y la tabla de §3.1 llamaban a la banda Z7-Z8
+> «anaeróbico-aláctico». **No existe ningún esfuerzo máximo aláctico, a ninguna
+> duración**, porque la glucólisis no tiene retraso de activación:
+>
+> | medición | fuente |
+> |---|---|
+> | Tras **UN solo sprint de 6 s** la PCr ha caído un **57 %** y el lactato muscular está en **28,6 mmol/kg** de peso seco — el reparto ya es mitad y mitad | **Gaitanos et al. (1993)**, *J Appl Physiol* 75(2):712-719, n=8, **biopsia** |
+> | La fosforilasa de glucógeno pasa del **12 % en reposo al 47 % dentro de los primeros 6 s** | **Parolin et al. (1999)**, *Am J Physiol* 277(5):E890-900, n=6, biopsias a 6/15/30 s |
+> | Lactato muscular **36 mmol/kg** a los 10 s | **Jacobs et al. (1983)**, *J Appl Physiol* 55(2):365-367, n=22 |
+> | «Glycolysis began within 5 s after initiation of contraction» | **Hultman & Sjöholm (1983)**, *J Physiol* 345:525-532, n=9 |
+>
+> Y la crítica al término está publicada y revisada por pares: **Chamari K & Padulo J
+> (2015)**, *Sports Med Open* 1:9, sostienen que en vez de «anaerobic a-lactic pathway»
+> debe decirse **«phosphagens pathway»**, y que llamar a estos esfuerzos «anaerobic
+> a-lactic exercises» es incorrecto.
+>
+> **La sustitución, no el borrado.** Lo que la banda Z7-Z8 nombra de verdad es la
+> **vía de los fosfágenos como vía DOMINANTE al principio del esfuerzo**, nunca
+> exclusiva, y con la glucólisis corriendo desde el primer segundo. En términos
+> de rendimiento la Z7 es **neuromuscular por debajo del corte de pieza y
+> glucolítica por encima** (la decisión del entrenador del 2026-08-29; el corte
+> medido está en `lib/workouts/repertorio-de-descanso.ts`, `CORTE_DE_PIEZA_S`).
+> **«El sistema aláctico dura 10-12 segundos» no tiene ninguna fuente primaria:
+> sólo divulgación.** Si alguien vuelve a escribir «aláctico» aquí, esta caja es
+> el motivo por el que no.
 
 Bogdanis et al. (1995, *J Physiol* 482(Pt2):467-480, n=14; 1996, *J Appl Physiol* 80(3):876-884,
 n=8) — **en ciclismo, no natación; extrapolación indirecta** — miden la cinética de resíntesis de
 fosfocreatina (PCr) tras un esfuerzo máximo de 30 s: semivida ≈56,6 s; a 1,5 min solo 65 %
 recuperado; **a 6 min, todavía solo 85,5 %** (no completo); a 3,8 min, 78,7 %. `[evidencia,
 certeza moderada, cross-modalidad]`. Implicación práctica: la regla de coaching "3-5 min =
-recuperación casi completa" es optimista. Para series verdaderamente alácticas donde se busca
-máxima calidad en CADA repetición (no solo terminar el volumen), ratios trabajo:descanso muy
-bajos (1:4 a 1:10) están mejor fundamentados que formatos densos. Si el objetivo es trabajo
+recuperación casi completa" es optimista. Para series donde se busca **máxima calidad en CADA
+repetición** —es decir, donde interesa que la PCr esté lo más repuesta posible al arrancar la
+siguiente— y no solo terminar el volumen, ratios trabajo:descanso muy bajos (1:4 a 1:10) están
+mejor fundamentados que formatos densos. Si el objetivo es trabajo
 glucolítico deliberado (tipo *sprint interval training*, ~30s all-out), Buchheit & Laursen Parte
 II señala que se necesita descanso ≥4 min para maximizar esa vía — un descanso corto en este
-contexto **limita** deliberadamente la contribución aláctica, lo cual puede ser el objetivo
-correcto según lo que se busque entrenar.
+contexto **limita** deliberadamente la reposición de fosfágenos entre repeticiones, lo cual puede
+ser el objetivo correcto según lo que se busque entrenar.
 
 ---
 
@@ -687,6 +716,25 @@ atleta en solitario.
 - Bogdanis GC, Nevill ME, Boobis LH, Lakomy HK (1996). Contribution of phosphocreatine and
   aerobic metabolism to energy supply during repeated sprint exercise. *J Appl Physiol*
   80(3):876-884. DOI: 10.1152/jappl.1996.80.3.876
+
+**Por qué «aláctico» se retira (§3.3):**
+- Gaitanos GC, Williams C, Boobis LH, Brooks S (1993). Human muscle metabolism during
+  intermittent maximal exercise. *J Appl Physiol* 75(2):712-719. DOI: 10.1152/jappl.1993.75.2.712
+  — n=8, **biopsia**: tras UN sprint de 6 s la PCr ha caído 57 % y el lactato muscular está en
+  28,6 mmol/kg de peso seco.
+- Parolin ML, Chesley A, Matsos MP, Spriet LL, Jones NL, Heigenhauser GJF (1999). Regulation of
+  skeletal muscle glycogen phosphorylase and PDH during maximal intermittent exercise. *Am J
+  Physiol* 277(5):E890-900. DOI: 10.1152/ajpendo.1999.277.5.E890 — n=6, biopsias a 6/15/30 s:
+  la fosforilasa pasa del 12 % al 47 % dentro de los primeros 6 s.
+- Jacobs I, Tesch PA, Bar-Or O, Karlsson J, Dotan R (1983). Lactate in human skeletal muscle
+  after 10 and 30 s of supramaximal exercise. *J Appl Physiol* 55(2):365-367.
+  DOI: 10.1152/jappl.1983.55.2.365 — n=22: 36 mmol/kg a los 10 s.
+- Hultman E, Sjöholm H (1983). Substrate availability. *J Physiol* 345:525-532 — n=9:
+  «Glycolysis began within 5 s after initiation of contraction».
+- Chamari K, Padulo J (2015). "Aerobic" and "Anaerobic" terms used in exercise physiology: a
+  critical terminology reflection. *Sports Med Open* 1:9. DOI: 10.1186/s40798-015-0012-1 —
+  propone **«phosphagens pathway»** en lugar de «anaerobic a-lactic pathway»; y traza la
+  frontera «High Intensity Efforts» → «Endurance Intensive Efforts» en **1 min**.
 
 **Especificidad triatleta:**
 - Millet GP, Candau RB, Barbier B, Busso T, Rouillon JD, Chatard JC (2002). Modelling the

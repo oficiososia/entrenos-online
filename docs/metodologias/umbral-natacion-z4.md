@@ -229,8 +229,18 @@ Notas de dosificación:
   | Z4 | Umbral (MLSS) | 15" | Nikitakis 2019, Dekerle 2005 (doctrina §4 arriba) |
   | Z5 | Sobre-umbral / VO2 bajo | 35" | Buchheit & Laursen 2013 Parte I |
   | Z6 | VO2max | 40" | Buchheit & Laursen 2013 Parte I |
-  | Z7 | Velocidad / aláctico | 35" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
-  | Z8 | Sprint puro / aláctico | 50" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
+  | Z7 | Velocidad / neuromuscular-glucolítico | 35" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
+  | Z8 | Sprint puro / vía de los fosfágenos dominante | 50" (a 25m) | Bogdanis 1995/1996, Buchheit & Laursen Parte II |
+
+  > **«Aláctico» se retiró de esta tabla el 2026-08-29, y no por matiz.** Hasta esa fecha
+  > Z7 y Z8 decían «aláctico». No existe ningún esfuerzo máximo aláctico **a ninguna
+  > duración**: tras UN sprint de 6 s el lactato muscular ya está en **28,6 mmol/kg** de peso
+  > seco y el reparto es mitad y mitad (**Gaitanos et al. 1993**, *J Appl Physiol*
+  > 75(2):712-719, n=8, **biopsia**), y la glucólisis arranca «within 5 s» (**Hultman &
+  > Sjöholm 1983**, *J Physiol* 345:525-532). La crítica al término está publicada:
+  > **Chamari & Padulo (2015)**, *Sports Med Open* 1:9, piden decir **«phosphagens
+  > pathway»**. El desarrollo entero, con las cuatro mediciones, en
+  > `docs/metodologias/estructura-sesion-validez.md` §3.3.
 
   Razón Z5-Z6 (Buchheit & Laursen 2013, *Sports Med* 43(5):313-338, Parte I): el descanso
   debe ser PROPORCIONAL al tiempo de esfuerzo, no arbitrariamente corto — un intervalo largo
@@ -387,7 +397,7 @@ honestidad de la vuelta a la calma, foco técnico del triatleta; añadida 2026-0
 `estructura-sesion-validez.md`, no re-verificada de nuevo aquí — ver ese documento para el
 detalle de certeza/verificación de cada cita).**
 - **Buchheit M, Laursen PB (2013).** High-Intensity Interval Training, Solutions to the Programming Puzzle. Part I: Cardiopulmonary Emphasis. *Sports Med* 43(5):313–338. DOI 10.1007/s40279-013-0029-x. — descanso proporcional al tiempo de esfuerzo en VO2max (Z5-Z6); base de la tabla de descansos §5.
-- **Buchheit M, Laursen PB (2013).** High-Intensity Interval Training, Solutions to the Programming Puzzle. Part II: Anaerobic Energy, Neuromuscular Load and Practical Applications. *Sports Med* 43(10):927–954. DOI 10.1007/s40279-013-0066-5. — ratios 1:4 a 1:10 para calidad máxima en trabajo aláctico (Z7-Z8).
+- **Buchheit M, Laursen PB (2013).** High-Intensity Interval Training, Solutions to the Programming Puzzle. Part II: Anaerobic Energy, Neuromuscular Load and Practical Applications. *Sports Med* 43(10):927–954. DOI 10.1007/s40279-013-0066-5. — ratios 1:4 a 1:10 para calidad máxima por repetición en Z7-Z8, donde la vía de los fosfágenos es la dominante al arrancar (nunca la única: ver el aviso de §5).
 - **Bogdanis GC, Nevill ME, Boobis LH, Lakomy HK, Nevill AM (1995).** Recovery of power output and muscle metabolites following 30 s of maximal sprint cycling. *J Physiol* 482(Pt2):467–480. DOI 10.1113/jphysiol.1995.sp020533. — resíntesis de PCr incompleta (~85,5 %) incluso a 6 min; extrapolación cross-modalidad (ciclismo) a Z7-Z8 de natación.
 - **Bogdanis GC, Nevill ME, Boobis LH, Lakomy HK (1996).** Contribution of phosphocreatine and aerobic metabolism to energy supply during repeated sprint exercise. *J Appl Physiol* 80(3):876–884. DOI 10.1152/jappl.1996.80.3.876.
 - **Neiva HP, Marques MC, Barbosa TM, Izquierdo M, Marinho DA (2015).** Warm-up for sprint swimming: race-pace or aerobic timing? *J Strength Cond Res*. DOI 10.1519/JSC.0000000000001141. — calentamientos de 1800 m rindieron peor que 600-1200 m antes de un 100 libre; base del techo de calentamiento §5.

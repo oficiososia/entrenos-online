@@ -194,7 +194,10 @@ function isRestSensitiveZone(zone: string): boolean {
 const REST_TOLERANCE = 0.7;
 
 /**
- * Descansos demasiado cortos en zonas Z5-Z8 (VO2max/velocidad-aláctico), la
+ * Descansos demasiado cortos en zonas Z5-Z8 (VO2max / velocidad-glucolítico —
+ * NO «aláctico»: la etiqueta se retiró de la casa el 2026-08-29 porque está
+ * medida como falsa a cualquier duración, ver
+ * `docs/metodologias/estructura-sesion-validez.md` §3.3), la
  * generalización NUEVA de la tabla de descansos más allá de Z4
  * (`estructura-sesion-validez.md` §3, A6). Solo mira el patrón MÁS común
  * (`interval` seguido de un `rest` hermano en el mismo array — el que usan

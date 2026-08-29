@@ -41,7 +41,16 @@ La metodología **pirámidal** combina los principios de la periodización clás
 
 ## 3. Distribución de zonas por fase
 
-Sistema de 8 zonas (Z1–Z8): Z1 pasivo, Z2 aeróbico fácil, Z3 sweet spot / umbral bajo, Z4 umbral, Z5 alta intensidad, Z6 máxima, Z7 neuromuscular, Z8 anaeróbico.
+Sistema de 8 zonas (Z1–Z8): Z1 pasivo, Z2 aeróbico fácil, Z3 sweet spot / umbral bajo, Z4 umbral, Z5 alta intensidad, Z6 máxima, Z7 neuromuscular **por debajo del corte de pieza y glucolítica por encima** (ver abajo), Z8 sprint puro.
+
+> **La Z7 son dos cosas, y las separa el corte de pieza — decisión del entrenador,
+> 2026-08-29.** Este documento decía «Z7 neuromuscular» a secas, y eso sólo vale para la
+> mitad corta. El corte está **medido en sus 243 piezas de carrera·Z7 con descanso en
+> tiempo: entre 60 y 75 s dobla el descanso, de 2’ a 4’**, y es el único de los tres ejes
+> que salta (las repeticiones y el volumen se derivan). Vive cableado y con su población
+> en `lib/workouts/repertorio-de-descanso.ts` (`CORTE_DE_PIEZA_S`), no aquí. La tercera
+> etiqueta que circulaba —«aláctica»— **se retira**: ver
+> `docs/metodologias/estructura-sesion-validez.md` §3.3.
 
 ### Pirámidal típica (por fase)
 

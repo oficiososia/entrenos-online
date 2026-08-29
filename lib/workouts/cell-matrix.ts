@@ -1465,10 +1465,18 @@ export interface BuildMatrixParams {
    * los arneses de eval y los tests que miden otra cosa.
    */
   acotarDescanso?: {
-    /** La recuperación en la unidad del TRABAJO (`MatrixCell.descanso`). */
-    readonly enLaUnidadDelTrabajo: (valor: number) => number;
+    /**
+     * La recuperación en la unidad del TRABAJO (`MatrixCell.descanso`).
+     *
+     * El segundo argumento es el TAMAÑO DE LA PIEZA de la casilla. Existe
+     * porque hay coordenadas suyas en las que la horquilla no es una sino DOS,
+     * y la elige la pieza: ver `CORTE_DE_PIEZA_S` en
+     * `lib/workouts/repertorio-de-descanso.ts`. Este módulo sólo entrega el
+     * dato; qué coordenada tiene corte y dónde cae lo sabe el otro.
+     */
+    readonly enLaUnidadDelTrabajo: (valor: number, piezaS?: number | null) => number;
     /** La escrita en SEGUNDOS (`MatrixCell.descansoSegundos`). */
-    readonly enSegundos: (segundos: number) => number;
+    readonly enSegundos: (segundos: number, piezaS?: number | null) => number;
     /** La escrita en METROS (`MatrixCell.descansoMetros`). */
     readonly enMetros: (metros: number) => number;
     /** La `R=` entre bloques (`MatrixCell.entreBloques`), en la unidad del trabajo. */
@@ -2254,6 +2262,14 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     // decidido la magnitud. La `R=` entre bloques lleva la SUYA aparte, porque
     // es otra marca con otra población y mezclarlas borraría números suyos.
     const acotar = params.acotarDescanso;
+    // EL TAMAÑO DE LA PIEZA va al acotado porque hay coordenadas suyas en las
+    // que la horquilla no es una sino DOS, y la elige la pieza (el corte de
+    // `CORTE_DE_PIEZA_S`). Este módulo no sabe de disciplinas ni de zonas —lo
+    // dice `salidasDeCasilla` en voz alta— así que sólo entrega el dato: quién
+    // tiene corte y a partir de qué segundo lo decide `repertorio-de-descanso`.
+    // En una celda escrita en metros esta pieza no está en segundos, y allí el
+    // acotado la ignora por construcción.
+    const piezaDeLaCasilla = piezaEfectiva(cell);
     const acotarEnSegundos = acotar?.enSegundos ?? ((s: number) => s);
     const bloques = fila.bloques > 0 ? Math.round(fila.bloques) : 1;
     if (bloques > 1 && !divideEnBloques(cell, bloques)) return null;
@@ -2277,7 +2293,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       if (otra.unidad === "s") {
         // En TIEMPO pasa por su rejilla de valores, igual que cualquier otra
         // recuperación en segundos. Ver `GRANO_DE_DESCANSO_S`.
-        const segundos = acotarEnSegundos(descansoEnSuRejilla(valor));
+        const segundos = acotarEnSegundos(descansoEnSuRejilla(valor), piezaDeLaCasilla);
         if (segundos > 0) extra.descansoSegundos = segundos;
       } else {
         // En METROS no se redondea, por lo mismo que en `descansoDeLaSerie`:
@@ -2296,7 +2312,9 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     // La MAGNITUD sale de la fila —proporcional a la pieza, doctrina suya— y
     // aquí sólo se comprueba que el número resultante es uno que él escribe.
     if (descanso > 0)
-      extra.descanso = acotar ? acotar.enLaUnidadDelTrabajo(descanso) : descanso;
+      extra.descanso = acotar
+        ? acotar.enLaUnidadDelTrabajo(descanso, piezaDeLaCasilla)
+        : descanso;
     const salidas = salidasDeCasilla(cell, fila, params.ritmoSegundosPor100, {
       salidasSuyas: params.salidasSuyas,
     });
@@ -2323,7 +2341,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       // es otra notación suya y otra población. Fuera del agua no hay ritmo y
       // esta rama no se pisa nunca.
       const segundos = Math.round((fila.descansoRelativo * piezaEfectiva(cell) * ritmo) / 100);
-      if (segundos > 0) extra.descansoSegundos = acotarEnSegundos(segundos);
+      if (segundos > 0) extra.descansoSegundos = acotarEnSegundos(segundos, piezaDeLaCasilla);
     }
     return Object.keys(extra).length > 0 ? { ...cell, ...extra } : cell;
   };

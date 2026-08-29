@@ -628,7 +628,7 @@ sólido del documento.
 
 Sus propios documentos no dicen lo mismo sobre qué es la Z7:
 
-| documento | qué dice |
+| documento | qué DECÍA (todo esto está corregido desde el 2026-08-29 — ver la nota del final de esta sección) |
 |---|---|
 | `docs/metodologias/pyramidal.md` | «Z7 neuromuscular, Z8 anaeróbico» |
 | `docs/metodologias/estructura-sesion-validez.md` §3.3 | «Z7-Z8 · Velocidad / anaeróbico-**aláctico**» |
@@ -650,6 +650,29 @@ literatura del régimen equivocado. **No se ha tocado nada; queda señalado.**
 > [§11](#11-el-corte-de-la-z7-dónde-está-medido). **Pero partir la zona no cierra
 > este conflicto**: sigue sin decidirse qué sistema energético nombra cada mitad
 > ([§15, punto 2](#15-dónde-este-segundo-encargo-estaba-equivocado)).
+
+> [!NOTE]
+> **CERRADO el 2026-08-29 por él: «las dos, y las separa el corte de carrera».**
+> De las tres etiquetas, **«aláctica» se retira** —está medida como falsa a
+> cualquier duración— y las otras dos se reparten por el corte: **por debajo
+> neuromuscular, por encima láctica**. Ya no está sólo señalado: está aplicado.
+> Los sitios que decían «aláctico» y lo que dicen ahora:
+>
+> | fichero | decía | dice |
+> |---|---|---|
+> | `docs/metodologias/estructura-sesion-validez.md` §3.1 y §3.3 | «Velocidad / anaeróbico-aláctico» | «Velocidad / neuromuscular-glucolítico», con las 4 mediciones y las 5 citas en una caja `[!IMPORTANT]` |
+> | `docs/metodologias/umbral-natacion-z4.md` §5 | Z7 «Velocidad / aláctico» · Z8 «Sprint puro / aláctico» | «neuromuscular-glucolítico» · «vía de los fosfágenos dominante», con el aviso |
+> | `docs/metodologias/pyramidal.md` §3 | «Z7 neuromuscular» a secas | «neuromuscular por debajo del corte y glucolítica por encima» |
+> | `docs/investigacion/descanso-entre-repeticiones.md` | «ratios 1:4 a 1:10 para trabajo aláctico» | «para calidad máxima por repetición en Z7-Z8» + el porqué |
+> | `lib/ai/swim/session-validity.ts` · `expert-checks.ts` | «la banda aláctica» · «velocidad-aláctico» | la cinética de PCr sigue entera; la CATEGORÍA se retira, con la cita |
+> | `scripts/issurin-doc.md` · `variacion-distribucion-entre-bloques.md` | «velocidad máxima (aláctica)», de Issurin | se cita sin la etiqueta y se dice por qué: el residual es suyo, el nombre del sistema no |
+>
+> **La cita que lo sostiene, para que nadie lo reponga:** tras UN sprint de 6 s la
+> PCr ha caído un 57 % y el lactato muscular está en **28,6 mmol/kg** de peso seco
+> —el reparto ya es mitad y mitad— (**Gaitanos et al. 1993**, *J Appl Physiol*
+> 75(2):712-719, n=8, **biopsia**); la glucólisis arranca «within 5 s»
+> (**Hultman & Sjöholm 1983**); y **Chamari & Padulo (2015)**, *Sports Med Open*
+> 1:9, piden decir **«phosphagens pathway»**.
 
 ---
 
@@ -1207,12 +1230,16 @@ pathway» debe decirse **«phosphagens pathway»**, y que llamar a estos esfuerz
 «anaerobic a-lactic exercises» es incorrecto.
 
 > [!CAUTION]
-> **`docs/metodologias/estructura-sesion-validez.md` §3.3 llama a la banda Z7-Z8
+> **`docs/metodologias/estructura-sesion-validez.md` §3.3 llamaba a la banda Z7-Z8
 > «velocidad / anaeróbico-aláctico».** No es una simplificación pedagógica
 > discutible: es una categoría que la literatura ha medido que no existe. **Y su
 > Z7 de carrera tiene 204 de 225 piezas de 30 s o más**, donde ni siquiera la
-> versión benévola del término se sostiene. Queda señalado; **no se ha tocado
-> nada** (fuera del alcance de este diseño).
+> versión benévola del término se sostiene.
+>
+> **YA NO lo dice.** Cuando se escribió esto quedaba sólo señalado, fuera del
+> alcance del diseño. El 2026-08-29 él decidió retirar la etiqueta y se retiró de
+> los seis sitios en que aparecía: ver la nota del final de
+> [§5.11](#511-un-conflicto-interno-que-hay-que-resolver-antes-de-cablear-nada).
 
 #### El cruce PCr/glucólisis: entre 6 y 20 s, y la dispersión es real
 
@@ -1285,6 +1312,46 @@ no tiene ninguna fuente primaria**: sólo divulgación.
 en bici ya está hecho. **Antes de partir la Z7 conviene preguntarle si lo que
 quiere no es, en realidad, ordenar el solape Z7/Z8 de carrera** (piezas de 15-30 s
 que hoy están en las dos zonas).
+
+> [!NOTE]
+> **CABLEADO el 2026-08-29, y medido aplicándolo a las otras dos.** Él contestó:
+> *«cáblealo y comprueba si aplica a las otras… si falla, se queda solo en
+> carrera»*. Se hizo, y **falla en las dos**, así que se queda solo en carrera.
+> Vive en `lib/workouts/repertorio-de-descanso.ts` como `CORTE_DE_PIEZA_S`, con
+> su población al lado; el arnés es `scripts/eval/_z7-corte-vara.ts`.
+>
+> Con las dos varas de la casa, sobre sus **178 peldaños** de carrera·Z7 que la
+> rejilla coloca y que llevan recuperación legible:
+>
+> | regla | acierto EXACTO | dentro de SU REPERTORIO |
+> |---|---|---|
+> | HOY — una horquilla `1’–4’` | 79,8 % (142/178) | 99,4 % (177/178) |
+> | corte 30" / 45" | 80,9 % (144) | 100,0 % (178) |
+> | **corte 60"** | **82,0 % (146)** | **100,0 % (178)** |
+> | corte 75" | 81,5 % (145) | 100,0 % (178) |
+> | corte 90" | 79,8 % (142) | 99,4 % (177) |
+>
+> **Gana 4 y no pierde ninguna**, y aguanta fuera de muestra (mismo 82,0 % / 100 %
+> recalibrando sin la celda que se predice; el corte de 90" sí se cae a 78,7 %,
+> que es la señal de que el pico en 60 no es artefacto).
+>
+> **Bici:** el corte **no se puede trazar** — por encima de 60 s hay cero piezas
+> (las suyas son 40/45/50 s, n=150). El único con población a los dos lados es el
+> de 45 s, y ahí las dos horquillas salen idénticas (`1’–3’` y `1’–3’`): sobre sus
+> 89 peldaños medibles, **93,3 % con corte y 93,3 % sin él, gana 0 y pierde 0**.
+>
+> **Nado:** no hay horquilla que partir — de sus **341 series de natación·Z7,
+> cero** escriben la recuperación en metros; ahí la lleva la SALIDA. Y como
+> predictor de esa salida (n=286), el corte de carrera llevado al agua acierta el
+> **36,7 %**, contra el **52,4 %** de partir por `50 m` frente a `75 m y más`, que
+> es el largo del vaso. Confirma [§11.4](#114-natación-no-hay-corte-que-trazar) por
+> otro camino.
+>
+> **Y una corrección a [§9](#9-dónde-el-encargo-estaba-equivocado) punto 1: la
+> cifra de 345 SÍ cuadra con algo contable.** Son sus **345 series hoja de
+> carrera·Z7** (245 con el trabajo en tiempo + 100 en metros), y ya estaban
+> contadas en el repo desde antes: `HORQUILLA_DE_DESCANSO_S["carrera|Z7"]` lleva
+> `n: 345` escrito. No eran «345 marcas de Z7» en general — eran las de carrera.
 
 ---
 

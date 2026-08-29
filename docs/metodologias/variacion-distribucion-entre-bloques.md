@@ -228,7 +228,15 @@ no verificado contra el original]`
 
 La cifra que circula en todo el material de entrenamiento son los **efectos residuales de
 entrenamiento** de Issurin: resistencia aeróbica 30 ± 5 días, fuerza máxima 30 ± 5, resistencia
-anaeróbica glucolítica 18 ± 4, resistencia a la fuerza 15 ± 5, velocidad máxima (aláctica) 5 ± 3.
+anaeróbica glucolítica 18 ± 4, resistencia a la fuerza 15 ± 5, velocidad máxima 5 ± 3.
+
+> **Issurin la llama «velocidad máxima (aláctica)»; aquí se cita sin la etiqueta.** No es
+> maquillaje: «aláctico» está medido como falso a cualquier duración —tras UN sprint de 6 s
+> el lactato muscular ya está en 28,6 mmol/kg de peso seco (**Gaitanos et al. 1993**, *J Appl
+> Physiol* 75(2):712-719, n=8, biopsia)— y **Chamari & Padulo (2015)**, *Sports Med Open* 1:9,
+> piden decir **«vía de los fosfágenos»**. El residual de 5 ± 3 días es de Issurin y no se
+> toca; lo que se retira es el nombre del sistema energético. Ver
+> `docs/metodologias/estructura-sesion-validez.md` §3.3.
 
 > **Cautela de cifra, importante.** Esas duraciones **no se pudieron verificar en una fuente
 > primaria revisada por pares**. El abstract de Issurin (2010) *Sports Med* 40(3):189-206 **no las

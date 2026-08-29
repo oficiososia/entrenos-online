@@ -981,7 +981,11 @@ dónde se acaban.
   — Ya citadas y desarrolladas en `docs/metodologias/estructura-sesion-validez.md` §3.2-3.3
   y `docs/metodologias/umbral-natacion-z4.md` §5. Revisión narrativa (no metaanálisis):
   el descanso debe ser proporcional al tiempo de esfuerzo en VO₂max (2min/2min alcanza
-  VO₂max, 1min/1min no); ratios 1:4 a 1:10 para trabajo aláctico.
+  VO₂max, 1min/1min no); ratios 1:4 a 1:10 para calidad máxima por repetición en Z7-Z8.
+  **Ese trabajo NO es «aláctico»** —etiqueta retirada de la casa el 2026-08-29: tras UN
+  sprint de 6 s el lactato muscular ya está en 28,6 mmol/kg (Gaitanos 1993, biopsia) y
+  Chamari & Padulo (2015) piden decir «phosphagens pathway». Ver
+  `docs/metodologias/estructura-sesion-validez.md` §3.3.
   `[reutilizada de los docs citados, no re-verificada en esta investigación]`.
 
 - **Maglischo EW (2012).** Training Zones Revisited. *J Swimming Research* 19(2). — Zona

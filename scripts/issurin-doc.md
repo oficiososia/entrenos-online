@@ -43,7 +43,15 @@ Cuánto persiste una adaptación tras dejar de entrenarla:
 | Fuerza máxima | **30 ± 5 días** | Acumulación (soporta la transmutación) |
 | Resistencia anaeróbica glucolítica | **18 ± 4 días** | Transmutación (persiste hasta competir) |
 | Fuerza-resistencia / potencia | **15 ± 5 días** | Transmutación tardía |
-| Velocidad máxima / PCr aláctico | **5 ± 3 días** | Realización (se pierde rápido) |
+| Velocidad máxima / vía de los fosfágenos | **5 ± 3 días** | Realización (se pierde rápido) |
+
+> **Esta fila decía «PCr aláctico» hasta el 2026-08-29.** Se sustituye, no se borra: la
+> cualidad y su residual son de Issurin y no se tocan; la etiqueta **«aláctico» sí se
+> retira**, porque no describe ningún esfuerzo máximo a ninguna duración — tras UN sprint
+> de 6 s el lactato muscular ya está en 28,6 mmol/kg de peso seco (**Gaitanos et al. 1993**,
+> *J Appl Physiol* 75(2):712-719, n=8, biopsia) y **Chamari & Padulo (2015)**, *Sports Med
+> Open* 1:9, piden decir **«phosphagens pathway»**. Ver
+> `docs/metodologias/estructura-sesion-validez.md` §3.3.
 
 **Regla:** cualidades con residual largo → primero; residual corto → cerca de la competición (si se entrenaran antes, se perderían antes de competir).
 

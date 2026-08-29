@@ -137,7 +137,19 @@ export const REST_CEILING_S = 60;
  *     Laursen (2013, *Sports Med* I 43(5):313-338 y II 43(10):927-954) para
  *     la banda VO2max (densidad ~1:1 a 1:2), Bogdanis et al. (1995, *J
  *     Physiol* 482:467-480; 1996, *J Appl Physiol* 80:876-884) para la banda
- *     aláctica (resíntesis de PCr incompleta incluso a 6 min).
+ *     de velocidad (resíntesis de PCr incompleta incluso a 6 min).
+ *
+ *     **Esa banda NO es «aláctica».** La etiqueta se retiró de la casa el
+ *     2026-08-29 y no por matiz: está medida como falsa a cualquier duración.
+ *     Tras UN solo sprint de 6 s la PCr ha caído un 57 % y el lactato muscular
+ *     ya está en 28,6 mmol/kg de peso seco — el reparto es mitad y mitad
+ *     (Gaitanos et al. 1993, *J Appl Physiol* 75(2):712-719, n=8, biopsia); la
+ *     glucólisis arranca «within 5 s» (Hultman & Sjöholm 1983, *J Physiol*
+ *     345:525-532). Chamari & Padulo (2015), *Sports Med Open* 1:9, piden decir
+ *     «phosphagens pathway». Lo que Bogdanis mide es la CINÉTICA DE LA PCr, que
+ *     sigue valiendo entera: es el argumento del descanso largo por calidad de
+ *     repetición, no una categoría energética. Ver
+ *     `docs/metodologias/estructura-sesion-validez.md` §3.3.
  * (b) `[evidencia, certeza ALTA — medido]` la práctica REAL del entrenador:
  *     multiplicador implícito = descanso escrito ÷ ancla Z4 de esa distancia,
  *     medido sobre los 370 pares de natación del histórico.

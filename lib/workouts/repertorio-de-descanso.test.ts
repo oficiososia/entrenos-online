@@ -3,11 +3,13 @@ import { describe, it, expect } from "vitest";
 import { buildCellMatrixSkeleton, notacionDeDescanso, type RasgosDeFila } from "@/lib/workouts/cell-matrix";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import {
+  CORTE_DE_PIEZA_S,
   HORQUILLA_DE_DESCANSO_S,
   N_MINIMO_DE_HORQUILLA,
   REPERTORIO_DE_DESCANSO_M,
   HORQUILLA_ENTRE_BLOQUES_M,
   acotadoDeDescanso,
+  corteDePieza,
   delRepertorio,
   horquillaDeDescanso,
   repertorioDeDescansoM,
@@ -173,6 +175,75 @@ describe("la `R=` entre bloques fuera del agua — se acota donde hay corpus", (
    DE PUNTA A PUNTA: la rejilla escribe, y lo escrito vuelve a entrar
    ══════════════════════════════════════════════════════════════════════════ */
 
+describe("el CORTE DE PIEZA: la Z7 de carrera son dos horquillas, no una", () => {
+  it("sólo carrera·Z7 tiene corte — en bici no se puede trazar y en nado no hay qué partir", () => {
+    expect(Object.keys(CORTE_DE_PIEZA_S)).toEqual(["carrera|Z7"]);
+    expect(corteDePieza("ciclismo", "Z7")).toBeNull();
+    expect(corteDePieza("natacion", "Z7")).toBeNull();
+    expect(corteDePieza("carrera", "Z6")).toBeNull();
+  });
+
+  it("el corte está en 60 s y cae en el hueco de su distribución (60–75 s)", () => {
+    const c = corteDePieza("carrera", "Z7")!;
+    expect(c.piezaS).toBe(60);
+    expect(c.hueco[0]).toBeLessThanOrEqual(c.piezaS);
+    expect(c.hueco[1]).toBeGreaterThan(c.piezaS);
+  });
+
+  it("los dos lados se sostienen en población suya, y el largo NO baja del corto", () => {
+    for (const [k, c] of Object.entries(CORTE_DE_PIEZA_S)) {
+      for (const lado of [c.corta, c.larga]) {
+        expect(lado.n, k).toBeGreaterThanOrEqual(N_MINIMO_DE_HORQUILLA);
+        expect(lado.techo, k).toBeGreaterThanOrEqual(lado.suelo);
+      }
+      // El corte existe porque el descanso SUBE al pasar de pieza corta a larga.
+      // Si algún día se recalibra y esto deja de cumplirse, no es un corte.
+      expect(c.larga.suelo, k).toBeGreaterThanOrEqual(c.corta.suelo);
+    }
+  });
+
+  it("una pieza de 1’20 no se acota igual que una de 20\": el suelo sube de 1’30 a 3’", () => {
+    const corta = horquillaDeDescanso("carrera", "Z7", 20)!;
+    const larga = horquillaDeDescanso("carrera", "Z7", 80)!;
+    expect(corta.suelo).toBe(90);
+    expect(larga.suelo).toBe(180);
+    // El corte mismo cae en el lado CORTO: sus `1’` van con `2’`.
+    expect(horquillaDeDescanso("carrera", "Z7", 60)!.suelo).toBe(90);
+    expect(horquillaDeDescanso("carrera", "Z7", 61)!.suelo).toBe(180);
+  });
+
+  it("sin pieza sigue valiendo la horquilla de la zona entera — nada cambia donde no se sabe", () => {
+    expect(horquillaDeDescanso("carrera", "Z7")).toEqual(HORQUILLA_DE_DESCANSO_S["carrera|Z7"]);
+    expect(horquillaDeDescanso("carrera", "Z7", null)).toEqual(
+      HORQUILLA_DE_DESCANSO_S["carrera|Z7"],
+    );
+  });
+
+  it("una zona SIN corte ignora la pieza: bici·Z7 acota igual con 40\" que con 2’", () => {
+    const a = acotadoDeDescanso("ciclismo", "Z7", "s");
+    expect(a.enSegundos(300, 40)).toBe(180);
+    expect(a.enSegundos(300, 120)).toBe(180);
+    expect(a.enSegundos(30, 40)).toBe(60);
+  });
+
+  it("el acotado aplica el corte: un descanso de 1’ sube a 3’ sólo si la pieza pasa del corte", () => {
+    const a = acotadoDeDescanso("carrera", "Z7", "s");
+    expect(a.enSegundos(60, 30)).toBe(90); // pieza corta → su suelo es 1’30
+    expect(a.enSegundos(60, 90)).toBe(180); // pieza larga → su suelo es 3’
+    expect(a.enSegundos(150, 90)).toBe(180); // 2’30 en pieza larga → 3’
+    expect(a.enSegundos(210, 30)).toBe(210); // dentro de la horquilla: no se toca
+    expect(a.enSegundos(600, 90)).toBe(240); // el techo es el mismo a los dos lados
+  });
+
+  it("en una celda escrita en METROS el corte no se aplica: ahí la pieza no está en segundos", () => {
+    // Su carrera·Z7 en metros (`5x200Z7 r=2’`) tiene la pieza en metros. Un 200
+    // interpretado como «200 segundos» cruzaría el corte por accidente.
+    const enMetros = acotadoDeDescanso("carrera", "Z7", "m");
+    expect(enMetros.enSegundos(60, 200)).toBe(60);
+    expect(enMetros.enSegundos(60, 20)).toBe(60);
+  });
+});
+
 const fila = (r: Partial<RasgosDeFila>): RasgosDeFila => ({
   continuidad: 1 / 4,
   descansoRelativo: 2,
@@ -208,6 +279,30 @@ describe("la rejilla, de punta a punta", () => {
     // El apóstrofo que escribe la rejilla es el ASCII de `notacionDeDosis`, no
     // el suyo (U+2019). Aquí se comprueba lo que sale de verdad.
     expect(notacionDeDescanso(b!, con.rows[0]!.rasgos, "s", "Z3")).toBe("r=4'Z1");
+  });
+
+  it("carrera·Z7: la MISMA fila escribe `r=1’30` con pieza de 30\" y `r=3’` con pieza de 1’30", () => {
+    // Misma densidad de fila (descansoRelativo bajo) y mismo acotado: lo único
+    // que cambia es el tamaño de la pieza, y con eso cambia la horquilla.
+    const acotarDescanso = acotadoDeDescanso("carrera", "Z7", "s");
+    const casilla = (volumen: number, continuidad: number) =>
+      buildCellMatrixSkeleton({
+        volumes: [volumen],
+        quantum: 5,
+        minPiece: 15,
+        maxPiece: 120,
+        filas: [fila({ continuidad, descansoRelativo: 0.5 })],
+        acotarDescanso,
+      }).rows[0]?.cells[0] ?? null;
+
+    const corta = casilla(240, 1 / 8); // 8x30"
+    const larga = casilla(360, 1 / 4); // 4x1’30
+    expect(corta).not.toBeNull();
+    expect(larga).not.toBeNull();
+    expect(corta!.volume * corta!.continuity).toBeLessThanOrEqual(60);
+    expect(larga!.volume * larga!.continuity).toBeGreaterThan(60);
+    expect(corta!.descanso).toBe(90); // su suelo por debajo del corte
+    expect(larga!.descanso).toBe(180); // su suelo por encima
   });
 
   it("natación·Z6: el descanso sale de su lista y la `R=` cae en su rango", () => {
