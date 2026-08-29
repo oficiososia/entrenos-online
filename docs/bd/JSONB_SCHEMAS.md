@@ -110,9 +110,25 @@ Misma forma (`ProgressionRules`); la fuente CANÓNICA es hoy `workout_families.s
 
 ## 3. `ai_plan_proposals` — `proposed_assignments`, `input_snapshot`, `score_breakdown`
 
+> [!WARNING]
+> **Esta tabla se ha quedado SIN ESCRITORES.** Los tres pipelines que la llenaban
+> (`lib/orchestrator/{macro,meso,micro}-pipeline.ts`) se demolieron en `b4aa91a`
+> junto con el wizard D4.3, y
+> `supabase/migrations/20260820203000_revoke_orchestrate_rpcs_wizard_retirado.sql`
+> revocó el EXECUTE de las RPC `orchestrate_*` a `authenticated`. No es una
+> suposición: lo dice el propio código vivo en `lib/mcp/plan.ts` y en
+> `lib/methodologies/compliance-gate.ts` («se ha quedado sin escritores»).
+> **Lo de abajo describe filas HISTÓRICAS**, no lo que se escribe hoy.
+>
+> **Dónde vive hoy la forma:** los contratos sobrevivieron como esquemas zod en
+> **`lib/orchestrator/types.ts`** (`MacroOutputSchema`, `MesoOutputSchema`,
+> `MicroOutputSchema`) — esa es la fuente a mirar. El único camino VIVO que
+> materializa es `lib/periodization/materialize-composed-mesocycle.ts`, que usa
+> `orchestrate_meso_commit` (la única RPC no revocada) desde `/objetivos`.
+
 **La forma de `proposed_assignments` depende del MODO** (columna `input_snapshot.mode`):
 
-### 3a. Modo macro (`lib/orchestrator/macro-pipeline.ts:1659-1688`)
+### 3a. Modo macro (forma viva: `MacroOutputSchema` en `lib/orchestrator/types.ts`)
 Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la materializa la RPC
 `orchestrate_macro_materialize` al aceptar):
 
@@ -137,7 +153,7 @@ Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la m
 }
 ```
 
-### 3b. Modo meso (`lib/orchestrator/meso-pipeline.ts:303-327`)
+### 3b. Modo meso (forma viva: `MesoOutputSchema` → `week_slots`, en `lib/orchestrator/types.ts`)
 ```jsonc
 {
   "mesocycle_id": "uuid", "loading_pattern": "3+1", "duration_weeks": 4,
@@ -155,7 +171,7 @@ Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la m
 }
 ```
 
-### 3c. Modo micro (`lib/orchestrator/micro-pipeline.ts:35-41` y `:742`)
+### 3c. Modo micro (forma viva: `MicroOutputSchema` → `assignments`, en `lib/orchestrator/types.ts`)
 ARRAY de asignaciones resueltas (`ResolvedAssignment[]`):
 
 ```jsonc
@@ -170,15 +186,16 @@ ARRAY de asignaciones resueltas (`ResolvedAssignment[]`):
 ]
 ```
 
-### `input_snapshot` (por modo, mismos ficheros)
+### `input_snapshot` (por modo)
 - macro: `{ mode:"macro", periodization_id, periodization_name, start_date, end_date, athlete_id }`
 - meso: `{ mode:"meso", mesocycle_id, periodization_id }`
 - micro: `{ microcycle_id, microcycle_type, target_tss, week_start, methodology_code }`
 
 ### `score_breakdown`
 `Record<string, number>` — desglose por dimensión del `quality_score` (0-100). Claves según el
-scorer del modo (macro: `lib/orchestrator/macro-pipeline.ts` scoreResult.breakdown; micro:
-qualityBreakdown). `score_warnings` es `text[]` (no JSONB) con prefijos tipo
+scorer del modo que la escribió (macro: `scoreResult.breakdown`; micro: `qualityBreakdown`).
+Esos scorers murieron con los pipelines en `b4aa91a`: las claves solo se pueden leer de las
+filas históricas ya guardadas. `score_warnings` es `text[]` (no JSONB) con prefijos tipo
 `[quality:overall:warning]`.
 
 ## 4. `ai_workout_proposals.proposed_workout_structure` + `proposed_workout_meta`

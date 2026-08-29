@@ -50,6 +50,7 @@ import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/meso
 import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
+import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -66,9 +67,20 @@ const MICROCYCLE_TYPES = ["CARGA", "IMPACTO", "AJUSTE", "REC", "RECU"] as const;
 type MicrocycleType = (typeof MICROCYCLE_TYPES)[number];
 
 /**
- * Etiqueta legible + estilo de cada tipo de semana. El código de BD (REC, RECU)
- * es jerga del motor: en la rejilla se lee la palabra del entrenador
- * ("DESCARGA", "RECUPERA") y el código queda en el tooltip y en el picker.
+ * La palabra del entrenador para un tipo de semana, de la fuente única. El
+ * `?? t` no llega a ejecutarse (los cinco códigos están en la tabla) pero
+ * mantiene el tipo en `string` sin una aserción.
+ */
+function etiquetaDeTipo(t: MicrocycleType): string {
+  return microcycleTypeLabel(t) ?? t;
+}
+
+/**
+ * Estilo + descripción de cada tipo de semana. La ETIQUETA ya no vive aquí:
+ * sale de `microcycleTypeLabel` (lib/periodization/microcycle-type-label.ts),
+ * la fuente única de la palabra del entrenador. Esta era su segunda copia, y
+ * era la que hacía que la Foto llamara «DESCARGA» a la semana que el
+ * calendario por día llamaba «REC».
  *
  * Paleta: la MISMA que ya usaba la fila (IMPACTO morado, CARGA rojo, AJUSTE
  * ámbar, REC verde, RECU azul) — no se inventa ninguna. Lo único que cambia es
@@ -82,28 +94,28 @@ const MICROCYCLE_TYPE_META: Record<
   { label: string; description: string; cls: string }
 > = {
   CARGA: {
-    label: "CARGA",
+    label: etiquetaDeTipo("CARGA"),
     description: "Semana de carga: el trabajo de acumulación del bloque.",
     cls: "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200",
   },
   IMPACTO: {
-    label: "IMPACTO",
+    label: etiquetaDeTipo("IMPACTO"),
     description: "Semana pico: la de más carga del bloque.",
     cls: "bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/30 dark:text-purple-200",
   },
   AJUSTE: {
-    label: "AJUSTE",
+    label: etiquetaDeTipo("AJUSTE"),
     description: "Puesta a punto (taper): el volumen baja hacia la competición.",
     cls: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
   },
   REC: {
-    label: "DESCARGA",
+    label: etiquetaDeTipo("REC"),
     description:
       "Descarga (REC): el volumen cae para asimilar el bloque. Cierra el ciclo de carga.",
     cls: "bg-emerald-100 font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-500/60 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-400/50",
   },
   RECU: {
-    label: "RECUPERA",
+    label: etiquetaDeTipo("RECU"),
     description: "Recuperación / transición: semana regenerativa, sin estímulo.",
     cls: "bg-sky-100 font-semibold text-sky-900 ring-1 ring-inset ring-sky-500/60 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-400/50",
   },
@@ -1073,18 +1085,51 @@ function MesocycleObjectiveCell({
  * concretas afectadas se marcan además con `UnavailableCell` más abajo en la
  * tabla, en vez de con el punto vacío normal.
  */
+/**
+ * Qué se quedó sin leer de LA FOTO, dicho para el coach. Mismo criterio que
+ * `ETIQUETA_CONSULTA` en periodization-data-issues-banner.tsx: nada de nombres
+ * de consulta, sino qué parte de la rejilla puede estar mintiendo por omisión.
+ */
+const ETIQUETA_CONSULTA_FOTO: Record<FotoDataIssue["query"], string> = {
+  phases: "las fases de los bloques",
+  disciplines: "las disciplinas",
+  zones: "las zonas",
+  events: "las competiciones del calendario",
+  plan_volume: "las horas y los km planificados",
+  zone_dist: "el nº de sesiones por zona",
+  tests: "los tests de las semanas",
+  zone_targets: "el % objetivo por zona",
+  assignments: "los entrenos ya puestos",
+};
+
+/**
+ * Aviso de lectura fallida DE LA FOTO. Nombra su ámbito y lo que falta.
+ *
+ * Antes decía, palabra por palabra, lo mismo que el banner de página
+ * (`PeriodizationDataIssuesBanner`): "No se han podido cargar todos los datos.
+ * Vuelve a intentarlo." Con las dos lecturas caídas salían dos rectángulos
+ * rojos idénticos apilados y parecían el mismo aviso repetido por un fallo de
+ * render. Son dos lecturas distintas y ahora cada una dice cuál es.
+ */
 function FotoDataIssuesBanner({ issues }: { issues: FotoDataIssue[] }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
 
   if (issues.length === 0) return null;
 
+  // Una consulta puede fallar más de una vez; el coach no necesita saberlo.
+  const faltan = [...new Set(issues.map((i) => ETIQUETA_CONSULTA_FOTO[i.query]))];
+
   return (
     <div className="w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
       <div className="flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
         <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-        No se han podido cargar todos los datos. Vuelve a intentarlo.
+        No hemos podido leer la foto de este plan entera.
       </div>
+      <p className="mt-1 text-xs text-red-800/90 dark:text-red-300/90">
+        Falta por cargar {faltan.join(" y ")}. Las celdas de eso están en blanco
+        porque no se han podido leer — no porque estén vacías.
+      </p>
       <div className="mt-2">
         <Button
           size="sm"
@@ -1217,7 +1262,18 @@ function CalendarDriftBanner({
 
 /* ---------- Fill toolbar (deterministic zone-grid auto-fill) ---------- */
 
-function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
+/**
+ * La barra de «Rellenar foto» / «Regenerar» — el paso DETERMINISTA que
+ * convierte el esqueleto de semanas en un plan con reparto por zona y horas.
+ *
+ * Se exporta a propósito: hasta ahora vivía solo dentro de
+ * `PeriodizationFotoView`, y como la vista no se monta cuando el plan aún no
+ * tiene foto, el botón era inalcanzable justo en el único estado en el que
+ * hace falta — mientras seis sitios distintos de la app le decían al coach
+ * «usa Rellenar foto». Los estados vacíos lo montan ahora directamente, para
+ * OFRECER la acción en vez de nombrarla.
+ */
+export function FotoFillToolbar({ periodizationId }: { periodizationId: string }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   const [confirmOverwrite, setConfirmOverwrite] = React.useState(false);
@@ -1566,14 +1622,23 @@ export function PeriodizationFotoView({
 
   const dataIssues = data.data_issues ?? [];
 
+  // Sin semanas no hay nada que repartir. El texto ya NO manda al «wizard Plan
+  // IA — fases»: esa pantalla se demolió (D4, 2026-08-21) y el enlace mandaba a
+  // ninguna parte. La barra de relleno se monta igualmente: si el plan sí tiene
+  // bloques, es la acción que toca; si no los tiene, la propia acción lo dice
+  // con su mensaje ("La periodización no tiene mesociclos…") en vez de dejar al
+  // coach sin nada que pulsar.
   if (data.weeks.length === 0) {
     return (
       <section className="flex flex-col gap-3">
         <AthleteContextCard data={data} />
         <FotoDataIssuesBanner issues={dataIssues} />
-        <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          No hay microciclos para mostrar todavía. Genera el macrociclo con el
-          wizard Plan IA o edita la periodización para definir su estructura.
+        <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          <p>
+            Este plan todavía no tiene semanas. Añade un bloque desde la pestaña
+            Calendario y vuelve aquí para repartirlo.
+          </p>
+          <FotoFillToolbar periodizationId={data.periodization.id} />
         </div>
       </section>
     );

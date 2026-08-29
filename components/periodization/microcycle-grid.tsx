@@ -183,6 +183,15 @@ export function MicrocycleGrid({
             {feedbackCount}
           </span>
         ) : null}
+        {/* ÚNICA puerta "Generar semana" por semana. La de la cabecera de la
+            página (AiPlanTrigger) era este mismo componente apuntando siempre
+            a la semana en curso, y quedó retirada: duplicaba ésta y, encima,
+            se pulsaba desde pestañas donde el resultado no se ve. La otra
+            puerta que sobrevive es la de LOTE, en la cabecera de cada bloque
+            (generate-meso-weeks-button.tsx), que sí añade algo: elegir varias
+            semanas de una vez. Las dos escriben propuestas PENDIENTES, que se
+            revisan en el panel "Propuestas de IA pendientes" de esta misma
+            pestaña, más arriba. */}
         <GenerateWeekButton
           microcycleId={microcycle.id}
           noMethodology={!methodologyId}

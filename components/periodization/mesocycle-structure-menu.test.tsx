@@ -319,12 +319,27 @@ describe("MesocycleStructureMenu — borrado con la verdad delante", () => {
 });
 
 describe("AddMesocycleButton — añadir al final", () => {
+  /*
+   * El disparador de la barra decía «Añadir mesociclo» y el botón de
+   * confirmar del MISMO diálogo decía «Añadir bloque»: la misma acción con
+   * dos nombres. Unificado a «bloque» (la palabra del entrenador), los dos
+   * botones comparten nombre accesible y ya no se distinguen por texto — se
+   * distinguen por ORDEN DE DOM, que es estable: el diálogo se monta después
+   * del disparador.
+   */
+  const abrirDialogo = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Añadir bloque" }));
+  const confirmar = async () => {
+    const botones = await screen.findAllByRole("button", { name: "Añadir bloque" });
+    fireEvent.click(botones[botones.length - 1]!);
+  };
+
   it("abre el diálogo y envía el payload por defecto (primera fase, 4 semanas, sin modo, al final)", async () => {
     render(<AddMesocycleButton periodizationId="plan-1" phases={PHASES} />);
-    fireEvent.click(screen.getByText("Añadir mesociclo"));
-    expect(await screen.findByText("Añadir bloque")).toBeTruthy();
+    abrirDialogo();
+    expect(await screen.findByRole("heading", { name: "Añadir bloque" })).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Añadir bloque"));
+    await confirmar();
     await waitFor(() => {
       expect(insertMesocycleAfter).toHaveBeenCalledWith({
         periodization_id: "plan-1",
@@ -342,10 +357,10 @@ describe("AddMesocycleButton — añadir al final", () => {
 
   it("semanas inválidas → toast de error y la action no se llama", async () => {
     render(<AddMesocycleButton periodizationId="plan-1" phases={PHASES} />);
-    fireEvent.click(screen.getByText("Añadir mesociclo"));
+    abrirDialogo();
     const weeksInput = await screen.findByLabelText("Semanas");
     fireEvent.change(weeksInput, { target: { value: "0" } });
-    fireEvent.click(screen.getByText("Añadir bloque"));
+    await confirmar();
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("Número de semanas no válido (1-26)."),
@@ -359,8 +374,8 @@ describe("AddMesocycleButton — añadir al final", () => {
       error: "No se puede insertar aquí: los bloques posteriores tienen 2 sesiones completadas o saltadas y desplazarlas reescribiría el historial. Añade el bloque al final.",
     });
     render(<AddMesocycleButton periodizationId="plan-1" phases={PHASES} />);
-    fireEvent.click(screen.getByText("Añadir mesociclo"));
-    fireEvent.click(await screen.findByText("Añadir bloque"));
+    abrirDialogo();
+    await confirmar();
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         expect.stringContaining("desplazarlas reescribiría el historial"),

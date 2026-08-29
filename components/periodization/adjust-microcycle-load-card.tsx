@@ -86,21 +86,38 @@ export function AdjustMicrocycleLoadCard({
   const onAccept = React.useCallback(() => {
     setStatus("accepting");
     void (async () => {
+      let applied = 0;
+      const failures: string[] = [];
       for (const micro of output.proposed) {
-        const typeVal = isValidMicrocycleType(micro.after_type)
-          ? micro.after_type
-          : null;
+        // Un tipo que no reconocemos NO se convierte en `null`: `null` es
+        // "quita el tipo de esta semana", y aceptar una propuesta con un tipo
+        // raro acababa BORRANDO el tipo que la semana ya tenía, en silencio.
+        // Se rechaza esa fila y se dice cuál era.
+        if (!isValidMicrocycleType(micro.after_type)) {
+          failures.push(
+            `semana ${micro.week_start}: tipo «${micro.after_type}» no reconocido`,
+          );
+          continue;
+        }
         const result = await upsertMicrocycleType({
           microcycleId: micro.microcycleId,
-          type: typeVal as ("AJUSTE" | "CARGA" | "REC" | "IMPACTO" | "RECU") | null,
+          type: micro.after_type,
         });
-        if (!result.ok) {
-          toast.error(
-            `Error en semana ${micro.week_start}: ${result.error}`,
-          );
-          setStatus("pending");
-          return;
-        }
+        if (result.ok) applied += 1;
+        else failures.push(`semana ${micro.week_start}: ${result.error}`);
+      }
+
+      // Se intentan TODAS antes de rendirse (abortar a la primera dejaba parte
+      // del lote escrito sin decir dónde). Reintentar es seguro: el tipo es un
+      // valor absoluto, no un incremento.
+      if (failures.length > 0) {
+        toast.error(
+          `${applied} de ${output.proposed.length} semanas aplicadas. Falló: ${failures[0]}${
+            failures.length > 1 ? ` (y ${failures.length - 1} más)` : ""
+          }.`,
+        );
+        setStatus("pending");
+        return;
       }
       toast.success("Tipo de microciclo actualizado.");
       setStatus("accepted");

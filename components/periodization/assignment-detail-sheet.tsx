@@ -27,6 +27,7 @@ import {
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { AUTO_RAMP_SOURCE } from "@/lib/workouts/warmup-ramp";
+import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   resolveScaledWarmupSegments,
   scalingConfigForDiscipline,
@@ -78,7 +79,7 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
-import { formatDuration, formatVolume } from "@/lib/format";
+import { formatBlockTarget, formatDuration, formatVolume } from "@/lib/format";
 import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
 import { EscaleraDeLaCelda } from "@/components/periodization/escalera-de-celda";
 import {
@@ -484,7 +485,25 @@ export function AssignmentDetailSheet({
                         // índice crudo, sin decir de cuántos ni con qué dureza.
                         // Esa información, completa, la da ahora la sección
                         // "Escalera de la celda" del cuerpo del sheet.
-                        `Entrenamiento #${assignment.workout.id}`
+                        //
+                        // Y el título ya NO es `Entrenamiento #1842`: ése era
+                        // `workouts.id`, la clave primaria de la tabla, puesta
+                        // de nombre. El repo ya tenía resuelto este problema
+                        // exacto —«un workout suelto no tiene nombre propio»—
+                        // en `lib/workouts/workout-title.ts`, la fuente ÚNICA
+                        // que titula el `.zwo` y las dos rutas de export:
+                        // disciplina · objetivo · notación. Se usa la misma
+                        // aquí, así que el entreno se llama IGUAL en la ficha
+                        // que en lo que llega a TrainingPeaks. El fallback lo
+                        // elige el llamante (así lo documenta ese módulo): un
+                        // rótulo genérico, nunca el id.
+                        (workoutDisplayTitle({
+                          disciplineCode: block?.disc_code ?? "",
+                          objectiveName: block?.obj_name ?? null,
+                          description: assignment.workout.description,
+                        }) ??
+                          formatBlockTarget(block) ??
+                          "Entreno del catálogo")
                       : isStrength
                         ? "Fuerza"
                         : "Entrenamiento libre"}
@@ -1172,8 +1191,16 @@ function WorkoutBody({
           <Separator />
           <section className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
+              {/* «Bloque» era la peor colisión de vocabulario de esta pantalla
+                  (docs/biblioteca/VOCABULARIO.md, colisión nº 1): esto es UNA
+                  fila de `workout_blocks` —UN nivel—, mientras que el «bloque»
+                  del entrenador es otra cosa (en periodización, el mesociclo;
+                  en la biblioteca, la familia con sus diez niveles). Misma
+                  palabra, dos cosas, y nada avisaba. Se rotula por lo que la
+                  sección ENSEÑA —la dosis objetivo de este entreno— y así
+                  ninguna palabra suya queda usada con el sentido del código. */}
               <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Bloque
+                Dosis objetivo
               </h3>
               {progressionResolved ? (
                 <span
@@ -1192,7 +1219,7 @@ function WorkoutBody({
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Duración objetivo
+                  Duración
                 </span>
                 <span className="font-mono text-base tabular-nums text-foreground">
                   {formatDuration(displayDuration ?? null)}
@@ -1200,7 +1227,7 @@ function WorkoutBody({
               </div>
               <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Volumen objetivo
+                  Volumen
                 </span>
                 <span className="font-mono text-base tabular-nums text-foreground">
                   {formatVolume(displayVolume ?? null)}
@@ -1981,7 +2008,7 @@ function NumField({
 }
 
 const SEGMENT_META: Record<
-  "warmup" | "main" | "cooldown",
+  "warmup" | "main" | "cooldown" | "transition",
   { label: string; icon: React.ReactNode }
 > = {
   warmup: {
@@ -1995,6 +2022,15 @@ const SEGMENT_META: Record<
   cooldown: {
     label: "Vuelta a la calma",
     icon: <Snowflake className="size-4" aria-hidden="true" />,
+  },
+  // La transición T1/T2 tenía su icono decidido (`ArrowRightLeft`, el mismo
+  // que ya usa `BrickTransitionBlock`) y no llegaba a pintarse nunca: la
+  // ternaria que elegía el `kind` tenía las DOS ramas a `"main"`, así que una
+  // transición salía con la diana de "Principal". Existe: 7 segmentos
+  // `transition` en BD (medido 2026-08-29).
+  transition: {
+    label: "Transición",
+    icon: <ArrowRightLeft className="size-4" aria-hidden="true" />,
   },
 };
 
@@ -2053,7 +2089,7 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
         {others.map((s) => (
           <SegmentAccordionItem
             key={s.id}
-            kind={s.segment_kind === "transition" ? "main" : "main"}
+            kind={s.segment_kind === "transition" ? "transition" : "main"}
             label={s.segment_kind === "transition" ? "Transición" : "Libre"}
             segments={[s]}
             defaultOpen={false}
@@ -2180,7 +2216,7 @@ function BrickTransitionBlock({
 }
 
 interface SegmentAccordionItemProps {
-  kind: "warmup" | "main" | "cooldown";
+  kind: "warmup" | "main" | "cooldown" | "transition";
   label?: string;
   segments: SessionSegmentSummary[];
   defaultOpen: boolean;

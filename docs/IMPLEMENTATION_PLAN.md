@@ -118,7 +118,7 @@ create trigger on_auth_user_created
 **Objetivo**: layout privado completo (sidebar + header + área de contenido). Página de Inicio con KPIs reales.
 
 **Tareas**:
-1. **Sidebar** (`components/layout/Sidebar.tsx`) con secciones:
+1. **Sidebar** (`components/layout/sidebar.tsx`) con secciones:
    - Inicio (`/dashboard`)
    - Atletas (`/athletes`)
    - Biblioteca (`/library`)
@@ -127,7 +127,7 @@ create trigger on_auth_user_created
    - Ajustes (`/settings`)
    - Cada item: icono Lucide, label, active state con `bg-muted` y borde acento.
    - Collapsible en mobile (Sheet trigger).
-2. **Header** (`components/layout/Header.tsx`): breadcrumbs derivados de la ruta, search global (placeholder por ahora), avatar dropdown con logout, **toggle de tema**.
+2. **Header** (`components/layout/header.tsx`): breadcrumbs derivados de la ruta, search global (placeholder por ahora), avatar dropdown con logout, **toggle de tema**.
 3. **`app/(app)/layout.tsx`**: grid `[var(--sidebar-width)_1fr]` con header sticky. Sidebar fija desktop, drawer mobile.
 4. **`/dashboard` (Inicio)**:
    - KPI row: nº atletas activos, nº workouts en biblioteca, nº periodizaciones activas, próximas sesiones.

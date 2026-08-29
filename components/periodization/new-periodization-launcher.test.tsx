@@ -90,6 +90,7 @@ function sampleDraft(): PeriodizationDraftHandoff {
     sport: "triathlon",
     distance: "ironman",
     notes: "Poco tiempo entre semana",
+    preferences_text: "Priorizar rodillo entre semana",
     methodology_id: "91a2b3c4-2222-4d5e-8f60-112233445566",
     mesos: [
       {

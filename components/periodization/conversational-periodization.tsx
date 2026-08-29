@@ -1007,10 +1007,10 @@ export function ConversationalPeriodizationSurface({
           event_date: draft.event_date || null,
           event_type: draft.distance || null,
           target_event: draft.event_name || null,
-          coach_note:
-            [draft.notes.trim(), draft.preferences_text.trim()]
-              .filter(Boolean)
-              .join("\n\n") || null,
+          // SOLO las preferencias. `notes` está rotulado en esta misma
+          // pantalla como "la IA no las usa": mandarlas al refinado las metía
+          // en un prompt, contradiciendo su propio rótulo.
+          coach_note: draft.preferences_text.trim() || null,
           initial_proposal: buildInitialProposal(),
         }),
       });
@@ -1071,9 +1071,12 @@ export function ConversationalPeriodizationSurface({
       priority: draft.priority,
       sport: draft.sport,
       distance: draft.distance,
-      notes: [draft.preferences_text.trim(), draft.notes.trim()]
-        .filter(Boolean)
-        .join("\n\n"),
+      // Cada una en SU campo. Antes se concatenaban en `notes` y el escape
+      // hatch deshacía la separación que costó la migración 20260809125251:
+      // lo escrito como preferencia (lo que la IA sí lee) terminaba en la
+      // columna que ningún prompt mira.
+      notes: draft.notes.trim(),
+      preferences_text: draft.preferences_text.trim(),
       methodology_id: draft.methodology_id,
       mesos,
     });

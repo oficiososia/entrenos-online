@@ -512,32 +512,6 @@ export async function savePlanAsTemplate(
 }
 
 /* -------------------------------------------------------------------------- */
-/* createPlanTemplate — alta desde cero (el dominio la da barata)             */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Alta de plantilla desde cero: el payload completo del schema (metadatos +
- * bloques + semana tipo). Es la mitad de persistencia de `savePlanAsTemplate`
- * sin plan origen — existe porque `planTemplateCreateSchema` ya está pensado
- * para "el editor de alta" (ver su docblock) y el coste marginal es mínimo.
- */
-export async function createPlanTemplate(
-  input: PlanTemplateCreateInput,
-): Promise<TemplateActionResult<{ id: string }>> {
-  const parsed = planTemplateCreateSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
-
-  const { id: coachId } = await requireUser();
-  const supabase = await createClient();
-  const phases = await fetchPhaseMaps(supabase);
-  if (!phases) return { ok: false, error: "No se pudo cargar el catálogo de fases." };
-
-  const persisted = await persistTemplate(supabase, coachId, parsed.data, phases.idByCode);
-  if (persisted.ok) revalidatePath("/periodization", "page");
-  return persisted;
-}
-
-/* -------------------------------------------------------------------------- */
 /* applyTemplateToAthlete                                                     */
 /* -------------------------------------------------------------------------- */
 

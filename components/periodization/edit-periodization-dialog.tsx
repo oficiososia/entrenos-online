@@ -96,11 +96,17 @@ function distanceLabel(distance: GoalDistance): string {
 interface EditPeriodizationDialogProps {
   id: string;
   athleteId: string;
+  /**
+   * Lo que el diálogo edita del PLAN. Aquí no hay nada del evento objetivo:
+   * `periodizations.{target_event,event_type,event_date}` son columnas
+   * ELIMINADAS (commit cd6c98e, 2026-06-13 — `athlete_goal_events` es la
+   * fuente única desde entonces), y los dos únicos llamantes ya las pasaban
+   * como `null` fijo. El evento entra y sale por `linkedGoalEvent`.
+   */
   defaultValues: {
     name: string;
     start_date: string;
     end_date: string;
-    target_event: string | null;
     notes: string | null;
     /**
      * Preferencias/restricciones que alimentan el prompt de la IA
@@ -111,8 +117,6 @@ interface EditPeriodizationDialogProps {
      * tocarlos — el campo simplemente sale vacío hasta que la incluyan.
      */
     preferences_text?: string | null;
-    event_type: string | null;
-    event_date: string | null;
     methodology_id?: string | null;
   };
   /** Current goal event linked to this periodization (from athlete_goal_events). */
@@ -159,13 +163,13 @@ export function EditPeriodizationDialog({
   const [deleting, setDeleting] = React.useState(false);
   const [startDate, setStartDate] = React.useState(defaultValues.start_date);
   const [endDate, setEndDate] = React.useState(defaultValues.end_date);
-  // Event fields — prefer the linked goal event, fall back to legacy periodization columns
+  // Campos del evento: SOLO de `athlete_goal_events` (vía `linkedGoalEvent`).
+  // El fallback a las "columnas legacy de periodizations" ya no existe porque
+  // esas columnas no existen desde cd6c98e.
   const [eventDate, setEventDate] = React.useState(
-    linkedGoalEvent?.event_date ?? defaultValues.event_date ?? "",
+    linkedGoalEvent?.event_date ?? "",
   );
-  const [eventName, setEventName] = React.useState(
-    linkedGoalEvent?.name ?? defaultValues.target_event ?? "",
-  );
+  const [eventName, setEventName] = React.useState(linkedGoalEvent?.name ?? "");
   const [eventPriority, setEventPriority] = React.useState<GoalPriority>(
     linkedGoalEvent?.priority ?? "A",
   );
@@ -184,6 +188,21 @@ export function EditPeriodizationDialog({
 
   const eventDateOutOfRange =
     !!eventDate && (eventDate < startDate || eventDate > endDate);
+
+  /**
+   * El evento ENTERO cuelga de su fecha: `athlete_goal_events` la exige, así
+   * que sin fecha no hay fila donde escribir el nombre, la prioridad, el
+   * deporte ni la distancia. Hasta ahora eso pasaba en SILENCIO — se rellenaba
+   * "Prioridad A · Triatlón · Ironman", se pulsaba Guardar, salía "Cambios
+   * guardados." y al reabrir el diálogo estaba todo vacío otra vez. Se dice
+   * antes (aviso bajo la fecha) y se vuelve a decir al guardar.
+   */
+  const eventFieldsFilled =
+    eventName.trim() !== "" ||
+    eventSport !== "" ||
+    eventDistance !== "" ||
+    eventPriority !== (linkedGoalEvent?.priority ?? "A");
+  const eventNeedsDate = eventFieldsFilled && !eventDate;
 
   // When sport changes, clear distance if it no longer applies.
   function handleSportChange(val: string | null) {
@@ -212,7 +231,7 @@ export function EditPeriodizationDialog({
         toast.error(res.error);
         return;
       }
-      // If an event date is set, upsert the goal event in athlete_goal_events
+      // El evento vive en `athlete_goal_events` y su fecha es obligatoria.
       if (eventDate) {
         const evRes = await upsertPeriodizationGoalEvent(id, athleteId, {
           name: eventName || defaultValues.name,
@@ -223,8 +242,18 @@ export function EditPeriodizationDialog({
           notes: null,
         });
         if (!evRes.ok) {
-          toast.error(`Evento guardado en periodización pero no en eventos objetivo: ${evRes.error}`);
+          toast.error(`El plan se guardó, pero el evento objetivo no: ${evRes.error}`);
         }
+      } else if (eventNeedsDate) {
+        // Lo del plan SÍ se guardó; lo del evento, no. Antes esto era el mismo
+        // "Cambios guardados." de siempre y el coach no tenía forma de saber
+        // que nombre/prioridad/deporte/distancia se habían perdido.
+        toast.warning(
+          "El plan se ha guardado. El evento objetivo NO: necesita fecha para poder guardar nombre, prioridad, deporte y distancia.",
+        );
+        router.refresh();
+        setOpen(false);
+        return;
       }
       toast.success("Cambios guardados.");
       router.refresh();
@@ -303,12 +332,18 @@ export function EditPeriodizationDialog({
                 />
               </div>
             </div>
+            {/* EVENTO OBJETIVO. Estos cinco controles NO viajan en el
+                FormData: no hay `name=`. Lo tenían (`target_event`,
+                `event_date`) apuntando a columnas de `periodizations` que ya
+                no existen — se eliminaron en cd6c98e junto con `event_type` —
+                y `updatePeriodization` ni siquiera las leía. El evento se
+                guarda entero por `upsertPeriodizationGoalEvent`, con el estado
+                de React, en `athlete_goal_events`. */}
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ep-event-name">Nombre del evento</Label>
                 <Input
                   id="ep-event-name"
-                  name="target_event"
                   value={eventName}
                   onChange={(e) => setEventName(e.target.value)}
                   placeholder="Ej. Ironman Lanzarote"
@@ -318,7 +353,6 @@ export function EditPeriodizationDialog({
                 <Label htmlFor="ep-event-date">Fecha del evento</Label>
                 <Input
                   id="ep-event-date"
-                  name="event_date"
                   type="date"
                   value={eventDate}
                   onChange={(e) => setEventDate(e.target.value)}
@@ -332,6 +366,12 @@ export function EditPeriodizationDialog({
                 ) : null}
               </div>
             </div>
+            {eventNeedsDate ? (
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
+                Ponle fecha al evento: sin ella no se guardan ni su nombre, ni
+                la prioridad, ni el deporte, ni la distancia.
+              </p>
+            ) : null}
             <div className="grid grid-cols-3 gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ep-event-priority">Prioridad</Label>
@@ -404,8 +444,6 @@ export function EditPeriodizationDialog({
                 </Select>
               </div>
             </div>
-            {/* Hidden inputs so updatePeriodization action still receives event_type */}
-            <input type="hidden" name="event_type" value="" />
             {methodologies.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ep-methodology">Metodología</Label>

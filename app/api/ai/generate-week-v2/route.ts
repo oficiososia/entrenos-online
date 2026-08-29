@@ -186,7 +186,7 @@ export async function POST(req: Request) {
         id, phase_id,
         training_phases ( code, name ),
         periodizations!inner (
-          id, name, athlete_id, methodology_id,
+          id, name, athlete_id, methodology_id, preferences_text,
           athletes!inner (
             id, first_name, last_name, weekly_hours_target, coach_id,
             available_days,
@@ -216,6 +216,14 @@ export async function POST(req: Request) {
       name: string;
       athlete_id: string;
       methodology_id: string | null;
+      /**
+       * Preferencias/restricciones que el coach escribió para ESTE plan
+       * (`periodizations.preferences_text`, migración 20260809125251). La
+       * pantalla las rotula "guían a la IA" y las separa de `notes` ("la IA no
+       * las usa"): esta ruta es donde esa promesa se cumple — viajan al prompt
+       * de cada sesión que el modelo escribe.
+       */
+      preferences_text: string | null;
       athletes: {
         id: string;
         first_name: string;
@@ -241,6 +249,10 @@ export async function POST(req: Request) {
   if (athlete.coach_id !== user.id) {
     return new Response("Forbidden", { status: 403 });
   }
+
+  // Preferencias del coach para ESTE plan, ya saneadas: cadena vacía o solo
+  // espacios cuenta como "no hay" (no se añade una sección vacía al prompt).
+  const coachPreferences = periodization.preferences_text?.trim() || null;
 
   /* ── Stage 1: context, zone targets, week plan ──────────────────────────── */
 
@@ -540,6 +552,17 @@ ${methodologyCtx ? `- Metodología: ${methodologyCtx.methodology_name}\n` : ""}-
 
 Tags válidos (usa 2-4): ${tagCodes.join(", ")}
 `;
+
+        // PREFERENCIAS DEL COACH PARA ESTE PLAN. La pantalla del alta separa
+        // "Preferencias del plan (guían a la IA)" de "Notas del plan (la IA no
+        // las usa)" — la separación costó su propia columna y su migración
+        // (20260809125251) — pero hasta ahora ningún prompt del plan leía la
+        // columna: la promesa era falsa fuera del borrador en memoria del alta.
+        // Aquí se cumple. Solo las preferencias: `notes` sigue sin viajar a
+        // ningún modelo, que es exactamente lo que su rótulo promete.
+        if (coachPreferences) {
+          prompt += `\n=== PREFERENCIAS DEL ENTRENADOR PARA ESTE PLAN ===\n${coachPreferences}\nRespétalas siempre que no contradigan la zona, la duración o el tipo de sesión del slot.\n`;
+        }
 
         if (ragResults && ragResults.length > 0) {
           const context = ragResults.map(r => (r.heading ? `### ${r.heading}\n` : '') + r.content).join('\n\n');

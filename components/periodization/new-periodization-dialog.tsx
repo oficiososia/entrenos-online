@@ -137,6 +137,31 @@ function phaseLabel(code: string): string {
   return PHASE_LABELS[code] ?? code;
 }
 
+/**
+ * Rótulo de una fecha DEL FORMULARIO, que puede estar todavía sin elegir.
+ *
+ * El resumen de la pestaña «Revisión» se construye SIEMPRE, aunque esa pestaña
+ * no esté activa e incluso con el diálogo cerrado: `Tabs.Panel` de Base UI no
+ * monta el panel oculto (`keepMounted` es `false` por defecto), pero los hijos
+ * JSX se evalúan en el render del PADRE, antes de que el panel decida si se
+ * monta. Y al abrir el formulario en blanco `startDate`/`endDate` valen `""`
+ * (el valor inicial de un `<input type="date">` sin tocar); los mesociclos
+ * traspasados por el copiloto pueden traer las suyas vacías por el mismo
+ * motivo (`parseMesos`, en draft-handoff.ts, normaliza a `""` lo que falte).
+ * `formatLongDate("")` lanzaba y se llevaba por delante /periodization ENTERA
+ * al error boundary, sin que nadie hubiese abierto el diálogo siquiera.
+ *
+ * El parser NO se relaja: `parseDate` es estricto a propósito desde la cirugía
+ * del 2026-08-21 para que una fecha corrupta rompa en vez de colarse como
+ * "NaN-NaN-NaN" hasta el plan guardado. Lo que estaba mal era la pregunta —
+ * `""` no es una fecha corrupta, es la AUSENCIA de fecha, y de una fecha que
+ * aún no existe no se pide rótulo. Una fecha no vacía pero malformada sigue
+ * lanzando, que es justo lo que se quiere conservar.
+ */
+export function draftDateLabel(iso: string): string {
+  return iso ? formatLongDate(iso) : "—";
+}
+
 export function NewPeriodizationDialog({
   athletes,
   testAthleteIds = [],
@@ -174,6 +199,17 @@ export function NewPeriodizationDialog({
     (initialValues?.distance as GoalDistance) || "",
   );
   const [notes, setNotes] = React.useState(initialValues?.notes ?? "");
+  /**
+   * Preferencias del plan (`periodizations.preferences_text`, migración
+   * 20260809125251). Este formulario NO tenía el campo, así que crear un plan
+   * por aquí dejaba la columna a null y el coach no tenía dónde escribir lo
+   * único que la IA sí lee del plan — mientras el lienzo conversacional sí lo
+   * distinguía. Se siembra del traspaso ("Prefiero el formulario"), que ahora
+   * lo trae por separado en vez de fundido en `notes`.
+   */
+  const [preferencesText, setPreferencesText] = React.useState(
+    initialValues?.preferences_text ?? "",
+  );
   const [methodologyId, setMethodologyId] = React.useState<string>(
     initialValues?.methodology_id ?? "",
   );
@@ -245,6 +281,7 @@ export function NewPeriodizationDialog({
     setEventSport((initialValues?.sport as GoalSport) || "");
     setEventDistance((initialValues?.distance as GoalDistance) || "");
     setNotes(initialValues?.notes ?? "");
+    setPreferencesText(initialValues?.preferences_text ?? "");
     setMethodologyId(initialValues?.methodology_id ?? "");
     setMesos(initialValues?.mesos ?? []);
     setMesosSource("");
@@ -413,7 +450,9 @@ export function NewPeriodizationDialog({
           event_date: eventDate || null,
           event_type: eventDistance || null,
           target_event: eventName || null,
-          coach_note: notes.trim() || null,
+          // SOLO las preferencias: `notes` es memoria libre del coach que
+          // ningún prompt debe leer (mismo criterio que el lienzo).
+          coach_note: preferencesText.trim() || null,
           initial_proposal: buildInitialProposal(),
         }),
       });
@@ -467,6 +506,7 @@ export function NewPeriodizationDialog({
         start_date: startDate,
         end_date: endDate,
         notes: notes.trim() ? notes.trim() : null,
+        preferences_text: preferencesText.trim() ? preferencesText.trim() : null,
         methodology_id: methodologyId || null,
         // El BORRADOR manda la banda de distancia de la siembra. Sin esto, la
         // carrera se enlaza DESPUÉS de crear (mismo orden que el flujo
@@ -709,8 +749,25 @@ export function NewPeriodizationDialog({
                   onChange={(e) => setEndDate(e.target.value)}
                 />
               </div>
+              {/* Mismos DOS campos y mismos rótulos que el lienzo
+                  conversacional: la distinción preferencias/notas es del
+                  modelo de datos (dos columnas), no de una superficie. */}
               <div className="sm:col-span-2 flex flex-col gap-1.5">
-                <Label htmlFor="np-notes">Notas (opcional)</Label>
+                <Label htmlFor="np-prefs">
+                  Preferencias del plan (guían a la IA)
+                </Label>
+                <Textarea
+                  id="np-prefs"
+                  value={preferencesText}
+                  onChange={(e) => setPreferencesText(e.target.value)}
+                  rows={2}
+                  placeholder="P. ej. poco tiempo entre semana, priorizar rodillo"
+                />
+              </div>
+              <div className="sm:col-span-2 flex flex-col gap-1.5">
+                <Label htmlFor="np-notes">
+                  Notas del plan (opcional — la IA no las usa)
+                </Label>
                 <Textarea
                   id="np-notes"
                   value={notes}
@@ -1043,7 +1100,7 @@ export function NewPeriodizationDialog({
                     aria-hidden="true"
                   />
                   <span className="font-mono tabular-nums">
-                    {formatLongDate(startDate)} - {formatLongDate(endDate)}
+                    {draftDateLabel(startDate)} - {draftDateLabel(endDate)}
                   </span>
                 </p>
                 {eventName ? (
@@ -1062,8 +1119,8 @@ export function NewPeriodizationDialog({
                       {phaseLabel(m.phase_code)}
                     </span>
                     <span className="font-mono tabular-nums text-muted-foreground">
-                      {formatLongDate(m.start_date)} -{" "}
-                      {formatLongDate(m.end_date)}
+                      {draftDateLabel(m.start_date)} -{" "}
+                      {draftDateLabel(m.end_date)}
                     </span>
                   </li>
                 ))}

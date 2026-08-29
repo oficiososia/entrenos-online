@@ -23,7 +23,7 @@
  */
 
 import * as React from "react";
-import { AlertTriangle, CalendarClock, CalendarRange } from "lucide-react";
+import { AlertTriangle, CalendarClock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
@@ -293,29 +293,5 @@ export function HorizonteNota({
         {describirRecuentoSemanas(recuento)}
       </span>
     </p>
-  );
-}
-
-/**
- * Variante mínima para cabeceras estrechas (la Foto): sólo el icono y la frase
- * del horizonte, sin recuento.
- */
-export function HorizonteEtiqueta({
-  horizonte,
-  className,
-}: {
-  horizonte: Horizonte;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 text-[11px] text-muted-foreground",
-        className,
-      )}
-    >
-      <CalendarRange className="size-3.5 shrink-0" aria-hidden="true" />
-      {describirHorizonte(horizonte)}
-    </span>
   );
 }

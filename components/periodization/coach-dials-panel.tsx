@@ -122,7 +122,11 @@ interface CoachDialsPanelProps {
   periodizationId: string;
   /** Semana total del plan, para acotar el rango del formulario de objetivo. */
   totalWeeks: number;
-  /** Envía un texto al chat del copiloto (invoca set_period_objective vía el agente). */
+  /**
+   * Publica un texto en el hilo del copiloto COMO MENSAJE DEL COACH
+   * (`ChatThread.send`) — no es una llamada silenciosa: se ve en la
+   * conversación. Escribe aquí solo lo que él podría haber escrito.
+   */
   onSendToChat: (text: string) => void;
 }
 
@@ -260,8 +264,27 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
       // sin bloquearlo. El clamp de [1, totalWeeks] ya lo hacen los inputs `min/max`.
       const from = Math.min(weekFrom, weekTo);
       const to = Math.max(weekFrom, weekTo);
+      // ESTO SE PUBLICA EN EL HILO CON SU CARA. `onSendToChat` no es una
+      // llamada silenciosa: `ChatThread.send` mete el texto como mensaje del
+      // COACH, así que lo que se escriba aquí aparece en la conversación como
+      // si lo hubiera tecleado él. Lo que había era literalmente
+      // `Usa set_period_objective con discipline="run", week_from=1, …`:
+      // el coach abría su propio hilo y se encontraba diciendo el nombre de
+      // una función y sus parámetros. Misma familia que el interruptor de la
+      // inversa que se retiró más abajo — «le había enseñado nombres internos
+      // que no son de esta casa».
+      //
+      // Ahora se manda SU frase, con la forma que el agente ya espera: la
+      // propia tool documenta que se dispara «cuando el coach dirija una
+      // disciplina concreta con una frase de intención» y pone de ejemplo
+      // "en carrera quiero trabajar resistencia a la fatiga con tiradas
+      // largas". El plan sale del contexto de planificación que ya viaja en
+      // cada POST (`planningContext`), no de un parámetro dictado a mano — y
+      // es exactamente lo que hacen ya las cinco acciones rápidas de
+      // `planning-copilot-panel.tsx`, que nombran la intención y nunca la
+      // herramienta. El mecanismo no cambia: cambia lo que se lee.
       onSendToChat(
-        `Objetivo de periodo para ${opt.label} (semanas ${from}-${to}): "${text}". Usa set_period_objective con discipline="${opt.code}", week_from=${from}, week_to=${to}, free_text="${text}".`,
+        `En ${opt.label.toLowerCase()}, de la semana ${from} a la ${to}, quiero trabajar: ${text}`,
       );
     }
     setTexts({ swim: "", bike: "", run: "" });

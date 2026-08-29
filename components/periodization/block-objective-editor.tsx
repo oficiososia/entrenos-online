@@ -610,8 +610,9 @@ interface DisciplineIntentFieldsProps {
  *    calidad como select compacto · nota como icono-popover · quitar;
  *  - las CABECERAS de columna se pintan UNA vez y llevan los tags "mueve la
  *    foto"/"solo anotación" (la semántica de siempre, sin repetirla por fila);
- *  - el microcopy largo vive UNA vez en un <details> "¿Qué mueve cada
- *    control?" bajo la matriz — ayuda opt-in, no prosa obligatoria;
+ *    ESO es hoy toda la explicación de qué mueve cada control — el <details>
+ *    "¿Qué mueve cada control?" que este docblock prometía nunca llegó a
+ *    escribirse, así que se deja de anunciar;
  *  - la etiqueta legible del énfasis va en title/aria-label de cada escalón
  *    (accesible sin ocupar una línea por fila).
  *
@@ -724,9 +725,9 @@ function DisciplineIntentFields({
                     )}
                   </span>
 
-                  {/* Énfasis: segmentado COMPACTO (la etiqueta legible viaja en
-                      title/aria-label de cada escalón, y la ayuda completa vive
-                      una sola vez en el <details> de abajo). */}
+                  {/* Énfasis: segmentado COMPACTO (la etiqueta legible viaja
+                      en title/aria-label de cada escalón; la semántica —"mueve
+                      la foto"— está en la cabecera de la columna). */}
                   <div
                     role="group"
                     aria-label={`Énfasis de calidad — ${meta.label}`}
@@ -868,10 +869,6 @@ function DisciplineIntentFields({
         </div>
       ) : null}
 
-      {/* Microcopy consolidado: UNA vez, plegado — antes se repetía entero en
-          cada una de las 4 tarjetas. Aquí vive TODO lo que explicaba cada
-          control (qué mueve el énfasis, qué responde la banda, por qué la
-          fuerza no tiene banda). */}
     </div>
   );
 }

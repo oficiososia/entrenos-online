@@ -21,16 +21,14 @@ import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/
 interface PeriodizationEditTriggerProps {
   id: string;
   athleteId: string;
+  /** Ver EditPeriodizationDialogProps.defaultValues (nada del evento vive aquí). */
   defaultValues: {
     name: string;
     start_date: string;
     end_date: string;
-    target_event: string | null;
     notes: string | null;
     /** Ver EditPeriodizationDialogProps.defaultValues.preferences_text. */
     preferences_text?: string | null;
-    event_type: string | null;
-    event_date: string | null;
     methodology_id?: string | null;
   };
   linkedGoalEvent?: {

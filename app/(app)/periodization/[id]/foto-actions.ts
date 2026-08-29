@@ -42,11 +42,25 @@ const microcycleTypeSchema = z.enum(MICROCYCLE_TYPES);
 
 const disciplineCodeSchema = z.string().min(1).max(40);
 
+/**
+ * Campos del volumen planificado de una semana × disciplina.
+ *
+ * Los CUATRO son opcionales, y ausencia y `null` significan cosas DISTINTAS:
+ * ausente = "no lo toques" (la columna se queda como está), `null` = "bórralo".
+ * `upsertPlanVolume` traduce esa diferencia al upsert: solo escribe las
+ * columnas presentes en el payload.
+ *
+ * Por qué importa: la celda de la foto manda siempre la fila entera (edita un
+ * campo sobre los otros tres que ya tenía), pero las tarjetas del copiloto solo
+ * conocen sesiones y horas. Cuando esas mandaban `planned_distance_m: null` y
+ * `notes: null` fijos para "rellenar el hueco", aceptar la propuesta BORRABA
+ * los km y las notas de cada semana tocada.
+ */
 const planVolumePayloadSchema = z.object({
-  planned_distance_m: z.number().int().nonnegative().nullable(),
-  planned_duration_s: z.number().int().nonnegative().nullable(),
-  planned_sessions_count: z.number().int().nonnegative().nullable(),
-  notes: z.string().nullable(),
+  planned_distance_m: z.number().int().nonnegative().nullable().optional(),
+  planned_duration_s: z.number().int().nonnegative().nullable().optional(),
+  planned_sessions_count: z.number().int().nonnegative().nullable().optional(),
+  notes: z.string().nullable().optional(),
 });
 
 const zoneCodeSchema = z.string().regex(/^Z[1-9]$/u, "Código de zona inválido.");
@@ -226,26 +240,37 @@ export async function upsertPlanVolume(input: {
     return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
   }
 
+  const payload = payloadCheck.data;
+  // Solo viajan las columnas PRESENTES en el payload. PostgREST traduce el
+  // upsert a `insert ... on conflict do update set <columnas enviadas>`, asi
+  // que lo que no se manda no se toca: un llamante que solo conoce sesiones y
+  // horas (las tarjetas del copiloto) ya no puede borrar los km ni las notas
+  // que el coach habia escrito en esa semana.
+  const row = {
+    microcycle_id: input.microcycleId,
+    discipline_id: disciplineId,
+    // Edicion inline del coach (celda de la foto o card de propuesta
+    // aceptada) marca la fila como override manual. El motor
+    // (seed_microcycle_plan_volume / fillFotoGridCore) respeta esta marca
+    // y nunca la reescribe, ni en modo overwrite (Fase 4, contrato
+    // SAVED_WEEKS; ver migracion 20260701150000_plan_volume_manual_override.sql).
+    is_manual_override: true,
+    updated_at: new Date().toISOString(),
+    ...(payload.planned_distance_m !== undefined
+      ? { planned_distance_m: payload.planned_distance_m }
+      : {}),
+    ...(payload.planned_duration_s !== undefined
+      ? { planned_duration_s: payload.planned_duration_s }
+      : {}),
+    ...(payload.planned_sessions_count !== undefined
+      ? { planned_sessions_count: payload.planned_sessions_count }
+      : {}),
+    ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
+  };
+
   const { error } = await supabase
     .from("microcycle_plan_volume")
-    .upsert(
-      {
-        microcycle_id: input.microcycleId,
-        discipline_id: disciplineId,
-        planned_distance_m: input.payload.planned_distance_m,
-        planned_duration_s: input.payload.planned_duration_s,
-        planned_sessions_count: input.payload.planned_sessions_count,
-        notes: input.payload.notes,
-        // Edicion inline del coach (celda de la foto o card de propuesta
-        // aceptada) marca la fila como override manual. El motor
-        // (seed_microcycle_plan_volume / fillFotoGridCore) respeta esta marca
-        // y nunca la reescribe, ni en modo overwrite (Fase 4, contrato
-        // SAVED_WEEKS; ver migracion 20260701150000_plan_volume_manual_override.sql).
-        is_manual_override: true,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "microcycle_id,discipline_id" },
-    );
+    .upsert(row, { onConflict: "microcycle_id,discipline_id" });
 
   if (error) {
     console.error("[upsertPlanVolume]", error);

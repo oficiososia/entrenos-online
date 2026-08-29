@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Wrench, Check, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Wrench, Check, Pencil, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -17,10 +17,11 @@ import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
 import {
-  deleteAssignment,
+  rejectGeneratedAssignment,
   acceptGeneratedAssignment,
 } from "@/app/(app)/periodization/actions";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
+import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 
 /* -------------------------------------------------------------------------- */
@@ -63,10 +64,12 @@ interface GeneratedItemCardProps {
   busyAction: "accept" | "discard" | null;
   /**
    * Obj6 completo: true cuando una respuesta anterior de
-   * `acceptGeneratedAssignment` reveló que `generated_status` no existe
-   * todavía en BD (pre-deploy) — hecho de ESQUEMA, no de esta fila, así que
-   * lo decide `ValidationQueuePanel` una vez para TODAS las cards en vez de
-   * dejar que el coach repita el mismo error tarjeta a tarjeta.
+   * `acceptGeneratedAssignment`/`rejectGeneratedAssignment` reveló que
+   * `generated_status` no existe todavía en BD (pre-deploy) — hecho de
+   * ESQUEMA, no de esta fila, así que lo decide `ValidationQueuePanel` una vez
+   * para TODAS las cards en vez de dejar que el coach repita el mismo error
+   * tarjeta a tarjeta. Aceptar y Descartar escriben la MISMA columna, así que
+   * las dos se apagan juntas.
    */
   acceptDisabled: boolean;
   onEdit: () => void;
@@ -173,16 +176,17 @@ function GeneratedItemCard({
         </Button>
 
         <Button
-          variant="destructive"
+          variant="outline"
           size="sm"
           onClick={onDiscard}
-          disabled={busy}
+          disabled={busy || acceptDisabled}
           className="gap-1 text-xs"
+          title="Lo saca de la cola sin borrarlo del plan. Para quitarlo del plan, entra en «Editar» y usa «Eliminar»."
         >
           {busy && busyAction === "discard" ? (
             <Loader2 className="size-3 animate-spin" aria-hidden="true" />
           ) : (
-            <Trash2 className="size-3" aria-hidden="true" />
+            <X className="size-3" aria-hidden="true" />
           )}
           Descartar
         </Button>
@@ -202,6 +206,16 @@ interface ValidationQueuePanelProps {
   athleteLevels: Record<string, number>;
   warmupOptions?: WarmupCooldownOption[];
   cooldownOptions?: WarmupCooldownOption[];
+  /**
+   * Escaleras de las celdas del plan (`block_id -> peldaños`), resueltas UNA
+   * vez en el Server Component (`lib/periodization/fetch-escaleras.ts`). Se
+   * reenvían tal cual a `AssignmentDetailSheet`: sin ellas, el camino
+   * «Por validar → Editar» abre el MISMO sheet que el Calendario pero con la
+   * sección «Escalera de la celda» apagada — el coach ve menos justo cuando
+   * está juzgando si el entreno adaptado sirve, que es cuando más falta hace
+   * saber qué peldaños tenía la celda al lado.
+   */
+  escaleras?: EscalerasPorCelda;
 }
 
 interface MesoGroup {
@@ -218,15 +232,27 @@ interface MesoGroup {
  * primero según el orden ya materializado en `mesocycles`.
  *
  * "Editar" abre el sheet de detalle EXISTENTE (`AssignmentDetailSheet`, el
- * mismo que usa el Calendario), "Descartar" llama a la server action
- * EXISTENTE `deleteAssignment` (borra la asignación) y "Aceptar" llama a
- * `acceptGeneratedAssignment` (Obj6 completo: marca
- * `generated_status='accepted'`, no borra nada) — las tres sacan la fila de
- * la cola. Si `acceptGeneratedAssignment` devuelve el error defensivo
- * `code:"missing_column"` (la migración de `generated_status` no se ha
- * desplegado todavía en este entorno), el toast lo explica y "Aceptar" queda
- * deshabilitado con tooltip para TODAS las cards de la sesión — evita que el
- * coach repita el mismo error tarjeta a tarjeta.
+ * mismo que usa el Calendario), "Aceptar" llama a `acceptGeneratedAssignment`
+ * y "Descartar" a `rejectGeneratedAssignment` — las tres sacan la fila de la
+ * cola sin borrar nada.
+ *
+ * POR QUÉ "DESCARTAR" YA NO BORRA (2026-08-29). Llamaba a `deleteAssignment`:
+ * un DELETE real, inmediato y SIN confirmación — mientras ese mismo borrado,
+ * pedido desde el sheet de detalle, sí abre un diálogo de confirmación. El
+ * botón más destructivo de la pantalla era el único sin red. Y el descarte
+ * suave ya existía y estaba escrito: `rejectGeneratedAssignment`
+ * (app/(app)/periodization/actions.ts) marca `generated_status='rejected'`,
+ * que `isGeneratedPendingAssignment` ya lee como "fuera de la cola" — su
+ * único import en todo el repo era un test. Ahora está cableado: descartar
+ * significa "no lo valido", no "lo borro". Para quitar el entreno del plan
+ * sigue estando "Editar → Eliminar", con su confirmación.
+ *
+ * Si el UPDATE devuelve el error defensivo `code:"missing_column"` (la
+ * migración de `generated_status` no se ha desplegado todavía en este
+ * entorno), el toast lo explica y Aceptar Y Descartar quedan deshabilitados
+ * con tooltip para TODAS las cards de la sesión — escriben la misma columna,
+ * así que fallan a la vez — y evita que el coach repita el mismo error
+ * tarjeta a tarjeta.
  */
 export function ValidationQueuePanel({
   mesocycles,
@@ -234,6 +260,7 @@ export function ValidationQueuePanel({
   athleteLevels,
   warmupOptions = [],
   cooldownOptions = [],
+  escaleras,
 }: ValidationQueuePanelProps) {
   // Ocultado optimista tras "Descartar"/"Aceptar" (ambas actions ya revalidan
   // la página vía revalidatePath, pero esto evita el parpadeo mientras llega).
@@ -308,11 +335,12 @@ export function ValidationQueuePanel({
     setPendingId(id);
     setPendingAction("discard");
     try {
-      const res = await deleteAssignment(id);
+      const res = await rejectGeneratedAssignment(id);
       if (!res.ok) {
         toast.error(res.error);
+        if (res.code === "missing_column") setAcceptUnavailable(true);
       } else {
-        toast.success("Entreno generado descartado del plan.");
+        toast.success("Entreno descartado. Sale de la cola; sigue en el plan.");
         setDiscardedIds((prev) => {
           const next = new Set(prev);
           next.add(id);
@@ -425,6 +453,7 @@ export function ValidationQueuePanel({
         athleteLevels={athleteLevels}
         warmupOptions={warmupOptions}
         cooldownOptions={cooldownOptions}
+        escaleras={escaleras}
       />
     </section>
   );

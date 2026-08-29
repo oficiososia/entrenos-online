@@ -78,3 +78,9 @@ scripts/eval/_*.json
 # corriendo la batería, y commitearlos llenaba el repo de informes de un motor
 # que ya ni existe (16 ficheros eval-d4.3-* del wizard retirado en ce08a82).
 reports/
+
+# `nul` — NO es el dispositivo nulo de Windows aquí. En Git Bash `> nul` crea un
+# FICHERO real en la raíz; el último traía 2,84 MB del reporter JSON de vitest
+# (2.283 suites). Se regenera solo con volver a redirigir, así que se ignora.
+# Para tirar la salida de verdad en Git Bash: `> /dev/null`.
+nul

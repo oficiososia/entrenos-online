@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -114,7 +114,14 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           "Objetivos de los bloques"). */}
       <SetBreadcrumbLabel label="Objetivos de los bloques" />
 
-      <div>
+      {/* Las DOS direcciones del recorrido, no solo la de vuelta. La salida
+          hacia adelante vivía únicamente al fondo de la barra pegajosa del
+          editor de bloques ("Guardar y continuar a la Foto"), que no aparece
+          hasta haber bajado por el brief, el patrón semanal y N tarjetas de
+          bloque: quien no llegaba hasta allí no tenía forma de seguir. Este
+          enlace NAVEGA sin guardar (igual que "Volver al plan", su hermano de
+          siempre); el que guarda y continúa sigue siendo el de la barra. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           variant="ghost"
           size="sm"
@@ -123,6 +130,14 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         >
           <ArrowLeft aria-hidden="true" />
           Volver al plan
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<Link href={`/periodization/${periodization.id}?tab=foto`} />}
+        >
+          Ir a la Foto del plan
+          <ArrowRight aria-hidden="true" />
         </Button>
       </div>
 
@@ -160,12 +175,21 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         </details>
       </header>
 
+      {/* El aviso PEDÍA una acción sin dar el camino ("asigna una metodología
+          (desde el plan)"): ahora lleva al sitio exacto donde se asigna — la
+          pestaña Resumen del plan, cuya tarjeta de metodología abre el diálogo
+          con el selector. */}
       {!periodization.methodology_id ? (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
           Este plan no tiene metodología asignada. Puedes fijar objetivos
-          igualmente, pero{" "}
-          <strong className="font-medium">asigna una metodología</strong> (desde
-          el plan) para que estos objetivos y modos se apliquen al plan.
+          igualmente, pero para que estos objetivos y modos se apliquen al plan{" "}
+          <Link
+            href={`/periodization/${periodization.id}?tab=resumen`}
+            className="font-medium underline underline-offset-2 hover:no-underline"
+          >
+            asígnale una metodología
+          </Link>
+          .
         </p>
       ) : null}
 

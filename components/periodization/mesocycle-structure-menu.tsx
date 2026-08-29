@@ -5,10 +5,17 @@
  * barra de la vista Gantt de /periodization/[id] (hueco #3 de docs/specs/
  * autoria-directa-entrenador/review-3-en-vivo-y-mcp.md §3): menú "⋯" por
  * bloque con Insertar después / Subir / Bajar / Eliminar, y un botón discreto
- * "Añadir mesociclo" al final de la barra. Nada de wizard: un diálogo mínimo
+ * "Añadir bloque" al final de la barra. Nada de wizard: un diálogo mínimo
  * (fase + semanas + modo opcional) y un AlertDialog de borrado que cuenta la
  * VERDAD (conteos reales vía fetchMesocycleDeleteImpact, con su incertidumbre
  * si no se pudo verificar — filosofía fail-closed de 2ccf70d).
+ *
+ * VOCABULARIO (2026-08-29): en pantalla se dice SIEMPRE «bloque», que es la
+ * palabra del entrenador para un mesociclo, y el código sigue diciendo
+ * `mesocycle` (es el nombre de la tabla). El diálogo se titulaba «Añadir
+ * mesociclo» y su propio botón de confirmar decía «Añadir bloque»: la misma
+ * acción con dos nombres a diez centímetros de distancia. Manda «bloque»,
+ * que es lo que dicen ya las otras 18 cadenas visibles de este fichero.
  *
  * Patrón visual: sigue a MesocycleBar (controles diminutos dentro de la
  * barra); patrón de mutación: action → toast → router.refresh() SIEMPRE (bug
@@ -77,7 +84,7 @@ import {
 } from "@/components/ui/select";
 
 /* -------------------------------------------------------------------------- */
-/* Diálogo de inserción (compartido por el menú "⋯" y "Añadir mesociclo")     */
+/* Diálogo de inserción (compartido por el menú "⋯" y "Añadir bloque")        */
 /* -------------------------------------------------------------------------- */
 
 interface InsertMesocycleDialogProps {
@@ -151,7 +158,7 @@ function InsertMesocycleDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Añadir mesociclo</DialogTitle>
+          <DialogTitle>Añadir bloque</DialogTitle>
           <DialogDescription>
             Se insertará {contextLabel}. Los bloques posteriores se desplazan las semanas del
             bloque nuevo (sus sesiones planificadas viajan con ellos).
@@ -496,7 +503,7 @@ export function MesocycleStructureMenu({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Botón "Añadir mesociclo" al final de la barra                              */
+/* Botón "Añadir bloque" al final de la barra                                 */
 /* -------------------------------------------------------------------------- */
 
 export interface AddMesocycleButtonProps {
@@ -511,11 +518,11 @@ export function AddMesocycleButton({ periodizationId, phases }: AddMesocycleButt
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Añadir un mesociclo al final del plan"
+        title="Añadir un bloque al final del plan"
         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <Plus className="size-3" aria-hidden="true" />
-        Añadir mesociclo
+        Añadir bloque
       </button>
       <InsertMesocycleDialog
         open={open}

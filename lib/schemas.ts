@@ -674,11 +674,21 @@ export const periodizationCreateSchema = z.object({
   notes: optionalString,
   /**
    * Preferencias/restricciones en lenguaje natural — DISTINTO de `notes`.
-   * `preferences_text` es lo que alimenta LITERALMENTE el prompt del copiloto
-   * que diseña el plan (lib/ai/periodization-draft-prompt.ts, confirmedLines);
-   * `notes` es memoria libre del coach que la IA nunca lee. Antes de la
-   * columna `periodizations.preferences_text` (migración
-   * 20260809130000_periodization_preferences_text.sql) ambas se concatenaban
+   * `notes` es memoria libre del coach que la IA nunca lee.
+   *
+   * DÓNDE se lee realmente `preferences_text` (la lista entera, para que el
+   * rótulo de pantalla "guían a la IA" no vuelva a prometer de más):
+   *   1. el borrador EN MEMORIA del alta conversacional
+   *      (lib/ai/periodization-draft-prompt.ts, `confirmedLines`), y
+   *   2. el prompt de generación de semana
+   *      (app/api/ai/generate-week-v2/route.ts), que lo lee de la columna
+   *      persistida y lo pasa como restricciones del coach a cada sesión que
+   *      el modelo escribe.
+   * El copiloto de chat NO lo lee: decir "alimenta el prompt del copiloto"
+   * era exagerado.
+   *
+   * Antes de la columna `periodizations.preferences_text` (migración
+   * 20260809125251_periodization_preferences_text.sql) ambas se concatenaban
    * en `notes` y la distinción se perdía. Opcional: quien no lo mande se
    * comporta igual que antes (columna null).
    */

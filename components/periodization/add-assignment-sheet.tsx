@@ -313,7 +313,7 @@ export function AddAssignmentSheet({
           <SheetDescription>{formatLongDate(date)}</SheetDescription>
         </SheetHeader>
 
-        {/* Mode toggle: Workout suelto / Sesión completa */}
+        {/* Mode toggle: Entreno suelto / Sesión completa */}
         <div className="border-b border-border px-4 py-2">
           <div
             role="tablist"
@@ -336,7 +336,7 @@ export function AddAssignmentSheet({
               )}
             >
               <FileIcon className="size-3.5" aria-hidden="true" />
-              Workout suelto
+              Entreno suelto
             </button>
             <button
               role="tab"
@@ -364,7 +364,7 @@ export function AddAssignmentSheet({
             {/* Sub-tabs: Catálogo / Libre */}
             <div
               role="tablist"
-              aria-label="Origen del workout"
+              aria-label="Origen del entreno"
               className="flex items-center gap-1 border-b border-border px-4 py-2"
             >
               <button
@@ -699,9 +699,13 @@ export function AddAssignmentSheet({
                             {s.name}
                           </span>
                           <span className="ml-auto font-mono tabular-nums text-xs text-muted-foreground">
+                            {/* «N seg.» significaba SEGMENTOS y se lee
+                                segundos — justo al lado de un hueco que, si
+                                hay estimación, sí muestra tiempo. Se escribe
+                                entera. */}
                             {s.total_duration_estimate_s
                               ? formatDuration(s.total_duration_estimate_s)
-                              : `${s.segments_count} seg.`}
+                              : `${s.segments_count} ${s.segments_count === 1 ? "segmento" : "segmentos"}`}
                           </span>
                           {pendingId === s.id ? (
                             <Loader2

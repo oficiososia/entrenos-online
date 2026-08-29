@@ -71,7 +71,11 @@ import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments"
 import { resolveComplianceGate } from "@/lib/methodologies/compliance-gate";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
-import { PeriodizationFotoView } from "@/components/periodization/periodization-foto";
+import {
+  FotoFillToolbar,
+  PeriodizationFotoView,
+} from "@/components/periodization/periodization-foto";
+import { AddMesocycleButton } from "@/components/periodization/mesocycle-structure-menu";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
 import { PeriodizationDataIssuesBanner } from "@/components/periodization/periodization-data-issues-banner";
@@ -80,7 +84,6 @@ import { computePlanCockpit } from "@/lib/periodization/plan-cockpit";
 import { ctlUnknownWarning } from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
-import { AiPlanTrigger } from "@/components/periodization/ai-plan-trigger";
 import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
 import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
 import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
@@ -347,16 +350,6 @@ export default async function PeriodizationDetailPage({
 
   const currentMeso = getCurrentPhase(periodization);
 
-  // Current microcycle: the one whose week_start falls on or before today
-  // within the current meso. Falls back to the first microcycle if none found.
-  const currentMicrocycle = currentMeso
-    ? (currentMeso.microcycles.find(
-        (mc) =>
-          mc.week_start <= today &&
-          new Date(mc.week_start).getTime() + 7 * 86_400_000 > new Date(today).getTime(),
-      ) ?? currentMeso.microcycles[0] ?? null)
-    : null;
-
   // Microciclo activo para el copiloto de planificación:
   // 1. El microciclo cuya semana (week_start, week_start+7d) incluye hoy.
   // 2. Si ninguno es activo (periodización futura o ya pasada), el más próximo al futuro.
@@ -608,13 +601,6 @@ export default async function PeriodizationDetailPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {currentMeso && currentMicrocycle && (
-            <AiPlanTrigger
-              microcycleId={currentMicrocycle.id}
-              methodologyId={periodization.methodology_id}
-              assignmentsCount={currentMicrocycle.assignments.length}
-            />
-          )}
           <ZwoExportButton
             type="periodization"
             periodizationId={periodization.id}
@@ -645,11 +631,8 @@ export default async function PeriodizationDetailPage({
               name: periodization.name,
               start_date: periodization.start_date,
               end_date: periodization.end_date,
-              target_event: null,
               notes: periodization.notes,
               preferences_text: periodization.preferences_text,
-              event_type: null,
-              event_date: null,
               methodology_id: periodization.methodology_id,
             }}
             linkedGoalEvent={linkedGoalEvent}
@@ -715,7 +698,6 @@ export default async function PeriodizationDetailPage({
             <PlanCockpitPanel
               cockpit={cockpit}
               pendingValidationCount={pendingValidationCount}
-              warningsCount={planWarnings.length}
               mesocycles={cockpitMesocycles}
               currentMesocycleId={currentMeso?.id ?? null}
             />
@@ -730,11 +712,8 @@ export default async function PeriodizationDetailPage({
                 name: periodization.name,
                 start_date: periodization.start_date,
                 end_date: periodization.end_date,
-                target_event: null,
                 notes: periodization.notes,
                 preferences_text: periodization.preferences_text,
-                event_type: null,
-                event_date: null,
                 methodology_id: periodization.methodology_id,
               }}
               linkedGoalEvent={linkedGoalEvent}
@@ -744,7 +723,11 @@ export default async function PeriodizationDetailPage({
           </>
         }
         foto={
-          foto ? (
+          /* `weeks.length > 0` y no solo `foto`: un plan sin semanas cae al
+             estado vacío de ABAJO, que es el único sitio con la información
+             para ofrecer lo que toca (los bloques y el catálogo de fases los
+             conoce la página, no la vista de la foto). */
+          foto && foto.weeks.length > 0 ? (
             <section
               aria-labelledby="foto-heading"
               className="flex flex-col gap-2"
@@ -784,40 +767,78 @@ export default async function PeriodizationDetailPage({
               </section>
             </section>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Aún no hay foto. Usa Rellenar foto.
-            </p>
+            /* SIN FOTO: el estado vacío OFRECE la acción, no la nombra.
+               Antes esto era un párrafo suelto ("Usa Rellenar foto") y la vista
+               que contiene ese botón no llegaba a montarse: el paso
+               determinista que convierte el esqueleto en plan real era
+               justamente el inalcanzable. Ahora se monta la barra de relleno
+               —o, si el plan ni siquiera tiene bloques, el botón que los
+               crea— porque el plan sin bloques no tiene nada que repartir. */
+            <section
+              aria-labelledby="foto-heading"
+              className="flex flex-col gap-2"
+            >
+              <h2
+                id="foto-heading"
+                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Foto del plan
+              </h2>
+              <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+                {periodization.mesocycles.length === 0 ? (
+                  <>
+                    <p>
+                      Este plan todavía no tiene bloques, así que no hay semanas
+                      que repartir. Crea el primero y vuelve.
+                    </p>
+                    {trainingPhases.length > 0 ? (
+                      <AddMesocycleButton
+                        periodizationId={periodization.id}
+                        phases={trainingPhases}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      Las semanas de este plan todavía no tienen rejilla.
+                      Rellénala y quedará repartida por zona según el % del
+                      método.
+                    </p>
+                    <FotoFillToolbar periodizationId={periodization.id} />
+                  </>
+                )}
+              </div>
+            </section>
           )
         }
         calendario={
           <>
             {periodization.mesocycles.length === 0 ? (
+              /* Sin bloques, la única acción posible es CREAR el primero, y
+                 ahora se ofrece aquí mismo. El texto anterior mandaba al botón
+                 «Editar» de la esquina «para definir la estructura
+                 manualmente», y ese diálogo dice literalmente lo contrario
+                 ("Los mesociclos no se modifican desde aquí"). */
               <Card>
                 <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
                   <p className="text-sm font-medium text-foreground">
-                    Esta periodización no tiene mesociclos todavía.
+                    Esta periodización no tiene bloques todavía.
                   </p>
-                  <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-                    <p>
-                      <span className="font-medium text-foreground">
-                        Opción 1:
-                      </span>{" "}
-                      Abre{" "}
-                      <span className="font-medium">
-                        Objetivos de los bloques
-                      </span>{" "}
-                      (arriba) y luego{" "}
-                      <span className="font-medium">Rellenar foto</span>.
-                    </p>
-                    <p>
-                      <span className="font-medium text-foreground">
-                        Opción 2:
-                      </span>{" "}
-                      Usa el botón{" "}
-                      <span className="font-medium">Editar</span> (esquina
-                      superior derecha) para definir la estructura manualmente.
-                    </p>
-                  </div>
+                  <p className="max-w-md text-xs text-muted-foreground">
+                    Crea el primero y sus semanas se generan con él. Después,
+                    fija su intención en{" "}
+                    <span className="font-medium text-foreground">
+                      Objetivos de los bloques
+                    </span>{" "}
+                    y reparte la foto.
+                  </p>
+                  {trainingPhases.length > 0 ? (
+                    <AddMesocycleButton
+                      periodizationId={periodization.id}
+                      phases={trainingPhases}
+                    />
+                  ) : null}
                 </CardContent>
               </Card>
             ) : (
@@ -887,9 +908,16 @@ export default async function PeriodizationDetailPage({
             athleteLevels={periodization.athlete.levels}
             warmupOptions={warmupOptions}
             cooldownOptions={cooldownOptions}
+            // Las MISMAS escaleras que ya recibe el timeline (se resuelven una
+            // sola vez arriba). Sin ellas, «Por validar → Editar» abre el mismo
+            // sheet que el calendario pero con la sección «Escalera de la
+            // celda» apagada — justo cuando el coach está juzgando si el
+            // entreno adaptado sirve.
+            escaleras={escaleras}
           />
         }
         porValidarCount={pendingValidationCount}
+        propuestasCount={pendingProposals.length}
         avisosCount={planWarnings.length}
         cumplimiento={
           complianceGate.showPanels ? (

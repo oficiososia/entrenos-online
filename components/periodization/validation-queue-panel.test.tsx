@@ -6,7 +6,7 @@
  * generated_status — para el flujo de "Aceptar").
  *
  * Mocks:
- *  - deleteAssignment / acceptGeneratedAssignment → vi.fn()
+ *  - rejectGeneratedAssignment / acceptGeneratedAssignment → vi.fn()
  *  - sonner toast → vi.fn()
  *  - AssignmentDetailSheet → stub (sus propios internals ya son
  *    responsabilidad de ese componente, no de esta cola)
@@ -17,7 +17,8 @@
  * Covers:
  *  1. Empty state cuando no hay generados
  *  2. Agrupa por mesociclo y muestra el conteo
- *  3. "Descartar" llama a deleteAssignment(id) y retira la fila (optimista)
+ *  3. "Descartar" llama a rejectGeneratedAssignment(id) —el descarte SUAVE,
+ *     no el DELETE que llamaba antes— y retira la fila (optimista)
  *  4. "Aceptar" llama a acceptGeneratedAssignment(id) y retira la fila (optimista)
  *  5. "Aceptar" con el error defensivo `code:"missing_column"` (columna sin
  *     desplegar todavía): toast + deshabilita "Aceptar" para TODAS las cards
@@ -41,7 +42,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/app/(app)/periodization/actions", () => ({
-  deleteAssignment: vi.fn().mockResolvedValue({ ok: true }),
+  rejectGeneratedAssignment: vi.fn().mockResolvedValue({ ok: true }),
   acceptGeneratedAssignment: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
@@ -64,7 +65,7 @@ vi.mock("@/components/ui/tooltip", () => ({
 
 import { toast } from "sonner";
 import {
-  deleteAssignment,
+  rejectGeneratedAssignment,
   acceptGeneratedAssignment,
 } from "@/app/(app)/periodization/actions";
 import { ValidationQueuePanel } from "./validation-queue-panel";
@@ -187,7 +188,7 @@ describe("ValidationQueuePanel", () => {
     expect(screen.getByText(/build/i)).toBeTruthy();
   });
 
-  it('"Descartar" llama a deleteAssignment con el id y retira la fila', async () => {
+  it('"Descartar" llama a rejectGeneratedAssignment (NO borra) y retira la fila', async () => {
     const generated = makeAssignment({
       id: "a1",
       custom_description: GENERATED_NOTE,
@@ -202,10 +203,17 @@ describe("ValidationQueuePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /descartar/i }));
 
     await waitFor(() => {
-      expect(deleteAssignment).toHaveBeenCalledWith("a1");
+      expect(rejectGeneratedAssignment).toHaveBeenCalledWith("a1");
     });
+    // Y el toast lo dice: descartar SACA DE LA COLA, no borra del plan. Antes
+    // este botón llamaba a `deleteAssignment` —un DELETE real, sin
+    // confirmación— mientras el mismo borrado pedido desde el sheet sí abre
+    // un diálogo. El mock de actions ya no expone `deleteAssignment`: si
+    // alguien vuelve a cablearlo aquí, el módulo revienta al importarlo.
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining("sigue en el plan"),
+      );
     });
     await waitFor(() => {
       expect(

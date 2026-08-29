@@ -38,6 +38,20 @@ export interface PeriodizationDraftHandoff {
   sport: string;
   distance: string;
   notes: string;
+  /**
+   * Preferencias del plan — VIAJA APARTE de `notes`, no concatenada.
+   *
+   * El lienzo distingue "Preferencias del plan (guían a la IA)" de "Notas del
+   * plan (la IA no las usa)" y cada una tiene su columna
+   * (`periodizations.preferences_text`, migración 20260809125251). El traspaso
+   * las fundía en `notes`, así que pasar por "Prefiero el formulario"
+   * DESHACÍA esa separación: lo que el coach había escrito como preferencia
+   * acababa en la columna que ningún prompt lee.
+   *
+   * Opcional en la práctica: un borrador viejo en sessionStorage sin este
+   * campo se normaliza a "" (ver `parseDraftHandoff`).
+   */
+  preferences_text: string;
   methodology_id: string;
   mesos: HandoffMeso[];
 }
@@ -79,6 +93,7 @@ export function parseDraftHandoff(
     sport: str(raw.sport),
     distance: str(raw.distance),
     notes: str(raw.notes),
+    preferences_text: str(raw.preferences_text),
     methodology_id: str(raw.methodology_id),
     mesos: parseMesos(raw.mesos),
   };

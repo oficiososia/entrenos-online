@@ -91,7 +91,15 @@ export function AdjustPlanVolumeCard({
   const onAccept = React.useCallback(() => {
     setStatus("accepting");
     void (async () => {
-      // Persistir cada cambio por (microcycleId, disciplineCode)
+      // Persistir cada cambio por (microcycleId, disciplineCode).
+      //
+      // SOLO viajan sesiones y horas: esta propuesta no habla de km ni de
+      // notas, así que no los manda. Antes iban `planned_distance_m: null` y
+      // `notes: null` fijos y, como el action hace upsert de la fila, aceptar
+      // BORRABA los km y la nota de cada semana tocada (ver el docblock de
+      // `planVolumePayloadSchema`: ausente = no lo toques, null = bórralo).
+      let applied = 0;
+      const failures: string[] = [];
       for (const micro of output.proposed) {
         for (const change of micro.changes) {
           const result = await upsertPlanVolume({
@@ -102,18 +110,30 @@ export function AdjustPlanVolumeCard({
                 change.after_sessions ?? change.before_sessions ?? null,
               planned_duration_s:
                 change.after_duration_s ?? change.before_duration_s ?? null,
-              planned_distance_m: null,
-              notes: null,
             },
           });
-          if (!result.ok) {
-            toast.error(
-              `Error en ${change.disciplineCode} (sem. ${micro.week_start}): ${result.error}`,
+          if (result.ok) applied += 1;
+          else {
+            failures.push(
+              `${change.disciplineCode} (sem. ${micro.week_start}): ${result.error}`,
             );
-            setStatus("pending");
-            return;
           }
         }
+      }
+
+      // NO se aborta a la primera que falla: abortar dejaba media propuesta
+      // escrita sin decir dónde se había quedado. Se intentan todas, y lo que
+      // falló se nombra. Reintentar es seguro — los valores son ABSOLUTOS (el
+      // "después" de la propuesta), no incrementos, así que volver a pulsar
+      // «Aceptar» reescribe lo mismo en lo que ya se aplicó.
+      if (failures.length > 0) {
+        toast.error(
+          `${applied} de ${applied + failures.length} cambios aplicados. Falló: ${failures[0]}${
+            failures.length > 1 ? ` (y ${failures.length - 1} más)` : ""
+          }. Puedes volver a pulsar «Aceptar» para reintentar los que faltan.`,
+        );
+        setStatus("pending");
+        return;
       }
       toast.success("Volumen actualizado en la foto.");
       setStatus("accepted");

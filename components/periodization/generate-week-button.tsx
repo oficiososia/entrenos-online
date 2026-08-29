@@ -19,10 +19,9 @@ import {
  * week can legitimately have 10-14 sessions. We use 14 as the ceiling so the
  * button stays enabled until the week is truly saturated.
  *
- * Exported so every caller of GenerateWeekButton (microcycle-grid.tsx row,
- * ai-plan-trigger.tsx header — Fase 3 autoría directa) computes
- * "alreadyFull" from the same single source of truth instead of duplicating
- * the magic number.
+ * Exported so every caller of GenerateWeekButton (hoy la fila de
+ * microcycle-grid.tsx y el lote de generate-meso-weeks-button.tsx) computa
+ * "alreadyFull" desde la MISMA fuente en vez de duplicar el número mágico.
  */
 export const FULL_WEEK_THRESHOLD = 14;
 
@@ -100,34 +99,24 @@ interface GenerateWeekButtonProps {
   noMethodology?: boolean;
   /** True when the microcycle already has enough assignments (5+). */
   alreadyFull?: boolean;
-  /** Methodology name shown in the loading message. */
-  methodologyName?: string;
-  /**
-   * false = normal-sized button (used by ai-plan-trigger.tsx in the page
-   * header, next to "Exportar"/"Editar"). true (default) = the compact
-   * row-height style used inline in microcycle-grid.tsx. Same mechanism,
-   * same label — only the chrome adapts to where it's placed.
-   */
-  compact?: boolean;
 }
 
 /**
- * Client component that calls POST /api/ai/generate-week and shows the
- * result via Sonner toasts. After success it does router.refresh() so the
- * AI proposals panel picks up the new pending proposals.
+ * Client component that calls POST /api/ai/generate-week y enseña el resultado
+ * con toasts de Sonner. Al terminar hace router.refresh() para que el panel de
+ * propuestas recoja las nuevas.
  *
- * This is the CANONICAL "generar semana con IA" mechanism (Fase 3 autoría
- * directa, docs/specs/autoria-directa-entrenador/diagnostico.md §2D): both
- * the per-row button (microcycle-grid.tsx) and the header trigger
- * (ai-plan-trigger.tsx) render this same component so they generate and get
- * reviewed identically, via periodization-proposals-panel.tsx.
+ * Es el mecanismo CANÓNICO de "generar semana con IA" (Fase 3 autoría directa,
+ * docs/specs/autoria-directa-entrenador/diagnostico.md §2D). Se pinta SIEMPRE
+ * dentro de la fila de su semana (microcycle-grid.tsx): la variante grande
+ * `compact={false}` existía para la puerta de la cabecera
+ * (`ai-plan-trigger.tsx`), retirada — y con ella la prop, que ya no tenía
+ * quien la pasara.
  */
 export function GenerateWeekButton({
   microcycleId,
   noMethodology = false,
   alreadyFull = false,
-  methodologyName,
-  compact = true,
 }: GenerateWeekButtonProps) {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
@@ -153,11 +142,12 @@ export function GenerateWeekButton({
     setLoading(true);
     setSlowWarning(false);
 
-    // Show an initial informational toast
-    const loadingLabel = methodologyName
-      ? `Diseñando semana con ${methodologyName}… (~10 segundos)`
-      : "Diseñando semana con IA… (~10 segundos)";
-    const loadingToastId = toast.loading(loadingLabel);
+    // Show an initial informational toast. Sin variante "con <metodología>":
+    // esa la elegía una prop `methodologyName` que NINGÚN llamante pasaba, así
+    // que la rama nunca se ejecutó.
+    const loadingToastId = toast.loading(
+      "Diseñando semana con IA… (~10 segundos)",
+    );
 
     // After 15s show a "still thinking" warning on the same toast
     const slowTimer = setTimeout(() => {
@@ -178,9 +168,14 @@ export function GenerateWeekButton({
         return;
       }
 
+      // "Abajo ↓" era mentira: el panel de propuestas
+      // (`periodization-proposals-panel.tsx`, ancla `#propuestas-ia`) va
+      // ENCIMA del timeline, así que el coach miraba justo al lado contrario.
+      // Y se dice lo que pasa mientras tanto: la generación NO toca el
+      // calendario hasta que se acepta.
       const count = result.count ?? 0;
       toast.success(
-        `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Ver propuestas abajo ↓`,
+        `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Revísalas más arriba, en «Propuestas de IA pendientes»: el calendario no cambia hasta que las aceptes.`,
       );
       router.refresh();
     } finally {
@@ -198,16 +193,13 @@ export function GenerateWeekButton({
       size="sm"
       disabled={disabled}
       onClick={handleClick}
-      className={compact ? "h-6 gap-1 px-1.5 text-xs" : "gap-1.5"}
+      className="h-6 gap-1 px-1.5 text-xs"
       aria-label="Generar semana con IA"
     >
       {loading ? (
-        <Loader2
-          className={compact ? "size-3 animate-spin" : "size-3.5 animate-spin"}
-          aria-hidden
-        />
+        <Loader2 className="size-3 animate-spin" aria-hidden />
       ) : (
-        <Sparkles className={compact ? "size-3" : "size-3.5"} aria-hidden />
+        <Sparkles className="size-3" aria-hidden />
       )}
       {loading ? loadingText : "Generar semana"}
     </Button>

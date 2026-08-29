@@ -14,14 +14,20 @@
  * no aborta las demás).
  *
  * Vive en la CABECERA de cada mesociclo (periodization-timeline.tsx, junto
- * al badge de modo) — NO dentro de cada semana (eso sigue siendo
- * GenerateWeekButton/AiPlanTrigger, sin tocar). La revisión de las
- * propuestas generadas es la MISMA de siempre
+ * al badge de modo) — NO dentro de cada semana (eso es GenerateWeekButton,
+ * en la fila de microcycle-grid.tsx). Son las DOS únicas puertas que quedan
+ * a POST /api/ai/generate-week-v2: la de semana y la de lote. La tercera —el
+ * botón de la cabecera de la página, `ai-plan-trigger.tsx`— quedó retirada
+ * por duplicar la de fila apuntando siempre a la semana en curso.
+ *
+ * La revisión de las propuestas generadas es la MISMA de siempre
  * (periodization-proposals-panel.tsx, agrupada por batch_id): cada semana
  * generada aquí recibe su propio batch_id del endpoint, así que aparecen
  * como grupos "Semana del …" separados — exactamente igual que si el coach
  * hubiese pulsado el botón semana a semana, no se inventa otra mecánica de
- * revisión.
+ * revisión. Ese panel vive en la MISMA pestaña "Calendario", por ENCIMA del
+ * timeline: de ahí que tanto el diálogo como el toast final digan "arriba" y
+ * lo llamen por su nombre en pantalla.
  *
  * Diálogo modal (no popover): mientras el lote corre, el backdrop de
  * <Dialog> ya bloquea clicks en el resto de la página (incluidos los
@@ -81,7 +87,7 @@ export interface MesoWeekOption {
 
 export interface MesoWeekSelection extends MesoWeekOption {
   /** true cuando assignmentsCount >= FULL_WEEK_THRESHOLD — la MISMA regla
-   * que `alreadyFull` en GenerateWeekButton/AiPlanTrigger. */
+   * que `alreadyFull` en GenerateWeekButton (el botón por fila). */
   isFull: boolean;
 }
 
@@ -114,6 +120,27 @@ export function estimateBatchDurationLabel(weekCount: number): string {
   const loMin = Math.max(1, Math.round(loSec / 60));
   const hiMin = Math.max(loMin, Math.round(hiSec / 60));
   return loMin === hiMin ? `~${loMin} min` : `~${loMin}-${hiMin} min`;
+}
+
+/**
+ * Pure: el texto del toast final, compartido por el lote inicial y por el
+ * reintento (antes estaba duplicado literal en las dos funciones).
+ *
+ * Dice DÓNDE se revisa y QUÉ pasó de verdad: el endpoint escribe propuestas
+ * en estado `pending`, nunca asignaciones — el calendario del plan no cambia
+ * hasta que el coach las acepta en el panel "Propuestas de IA pendientes"
+ * (misma pestaña "Calendario", por encima del timeline donde vive este
+ * botón). El toast anterior sólo daba el recuento y dejaba al coach buscando
+ * dónde había ido a parar lo que acababa de pedir.
+ */
+export function batchResultMessage(succeeded: number, failed: number): string {
+  const semanas = `${succeeded} semana${succeeded === 1 ? "" : "s"}`;
+  const fallos = `${failed} fallo${failed === 1 ? "" : "s"}`;
+  return (
+    `Propuestas listas para ${semanas}, ${fallos}. ` +
+    "Revísalas más arriba, en «Propuestas de IA pendientes»: hasta que las " +
+    "aceptes, el calendario no cambia."
+  );
 }
 
 export type WeekGenerationStatus =
@@ -225,7 +252,7 @@ function initialRows(weeks: MesoWeekOption[]): RowState[] {
  * llenas) y, al confirmar, genera propuestas de IA para todas las semanas
  * marcadas en un bucle secuencial — MISMO endpoint, MISMO mecanismo de
  * batch_id por semana, MISMA revisión en periodization-proposals-panel.tsx
- * que ya usa el botón por fila (GenerateWeekButton/AiPlanTrigger).
+ * que ya usa el botón por fila (GenerateWeekButton).
  */
 export function GenerateMesoWeeksButton({
   weeks,
@@ -321,9 +348,8 @@ export function GenerateMesoWeeksButton({
 
     setRunning(false);
 
-    const succ = summary.succeeded;
     const fail = summary.failed;
-    const message = `Propuestas listas para ${succ} semana${succ === 1 ? "" : "s"}, ${fail} fallo${fail === 1 ? "" : "s"}.`;
+    const message = batchResultMessage(summary.succeeded, fail);
     if (fail === 0) {
       toast.success(message);
     } else {
@@ -375,9 +401,11 @@ export function GenerateMesoWeeksButton({
     setRunning(false);
     setRetrying(false);
 
-    const succ = baselineSucceeded + summary.succeeded;
     const fail = summary.failed;
-    const message = `Propuestas listas para ${succ} semana${succ === 1 ? "" : "s"}, ${fail} fallo${fail === 1 ? "" : "s"}.`;
+    const message = batchResultMessage(
+      baselineSucceeded + summary.succeeded,
+      fail,
+    );
     if (fail === 0) {
       toast.success(message);
     } else {
@@ -393,7 +421,11 @@ export function GenerateMesoWeeksButton({
       disabled={triggerDisabled}
       title={tooltipText}
       className="h-6 gap-1 px-1.5 text-xs"
-      aria-label="Generar semanas del mesociclo con IA"
+      aria-label={
+        tooltipText
+          ? `Generar semanas del mesociclo con IA. ${tooltipText}`
+          : "Generar semanas del mesociclo con IA"
+      }
     >
       <Sparkles className="size-3" aria-hidden />
       Generar semanas (IA)
@@ -402,15 +434,30 @@ export function GenerateMesoWeeksButton({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={trigger} />
+      {/* DESHABILITADO, el motivo NO se veía. La variante de botón del repo
+          lleva `disabled:pointer-events-none` (components/ui/button.tsx), así
+          que el `title` del propio <Button> nunca llega a mostrarse cuando
+          está gris — justo cuando hace falta. Envuelto en un <span>, el hover
+          sí llega. Sólo se envuelve el caso deshabilitado: sobre un
+          disparador PULSABLE, un envoltorio extra sería una pieza más entre
+          el click y el diálogo sin ganar nada (ahí el `title` del botón ya
+          funciona). El mismo motivo va además en el `aria-label`. */}
+      {triggerDisabled ? (
+        <span title={tooltipText} className="inline-flex">
+          <DialogTrigger render={trigger} />
+        </span>
+      ) : (
+        <DialogTrigger render={trigger} />
+      )}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Generar semanas con IA</DialogTitle>
           <DialogDescription>
             {mesoLabel ? `${mesoLabel} — ` : ""}
             Elige qué semanas de este mesociclo rellena la IA. Cada una genera
-            su propio lote de propuestas, revisable después en el panel de
-            propuestas de abajo.
+            su propio lote de PROPUESTAS: no se escribe nada en el calendario
+            hasta que las aceptes, más arriba, en «Propuestas de IA
+            pendientes».
           </DialogDescription>
         </DialogHeader>
 

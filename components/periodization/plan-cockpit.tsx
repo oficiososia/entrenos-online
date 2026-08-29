@@ -41,10 +41,11 @@ import type {
  *
  * SE QUITÓ el KPI "Avisos": duplicaba la banda ámbar `PlanWarnings`, que se
  * pinta A NIVEL DE PÁGINA justo encima de las pestañas (con los mensajes
- * enteros, no un número) y es visible desde las cinco. Un contador cuyo texto de
- * apoyo era literalmente "Ver el detalle arriba" es un enlace a algo que ya está
- * en pantalla. El prop `warningsCount` se sigue aceptando para no obligar a
- * tocar la página, pero ya no se pinta.
+ * enteros, no un número) y es visible desde las SEIS (Resumen · Foto ·
+ * Calendario · Progresiones · Por validar · Cumplimiento — ver
+ * periodization-detail-tabs.tsx). Un contador cuyo texto de apoyo era
+ * literalmente "Ver el detalle arriba" es un enlace a algo que ya está en
+ * pantalla. Su prop `warningsCount` se retiró con él.
  *
  * Server Component: sin estado. Lo único interactivo es `TabJumpLink` (salto a
  * la pestaña "Por validar" por `replaceState`, sin refetch RSC) y el ancla a los
@@ -269,12 +270,6 @@ interface PlanCockpitPanelProps {
   cockpit: PlanCockpit;
   /** Entrenos GENERADOS pendientes de validar (mismo conteo que el badge). */
   pendingValidationCount: number;
-  /**
-   * Avisos activos del motor. YA NO SE PINTA AQUÍ: la banda `PlanWarnings` vive
-   * a nivel de página, justo encima de las pestañas, con los mensajes enteros.
-   * Se sigue aceptando el prop para no forzar un cambio en la página.
-   */
-  warningsCount?: number;
   mesocycles: readonly CockpitMesocycle[];
   currentMesocycleId: string | null;
 }

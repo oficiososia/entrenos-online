@@ -346,6 +346,48 @@ describe("upsertPlanVolume", () => {
     });
     expect(r.ok).toBe(false);
   });
+
+  /**
+   * Lo que NO se manda, NO se toca. El upsert es de FILA COMPLETA, así que un
+   * llamante que solo conoce sesiones y horas —las tarjetas del copiloto—
+   * borraba los km y la nota de cada semana que tocaba mandando `null` fijo en
+   * esos dos campos. Ausente ≠ null: ausente es "déjalo como está".
+   */
+  it("solo escribe las columnas PRESENTES en el payload (no borra km ni notas)", async () => {
+    const r = await upsertPlanVolume({
+      microcycleId: MICROCYCLE_UUID,
+      disciplineCode: "natacion",
+      payload: { planned_duration_s: 7200, planned_sessions_count: 3 },
+    });
+    expect(r.ok).toBe(true);
+    const op = fx.ops.find((o) => o.table === "microcycle_plan_volume");
+    expect(op).toBeDefined();
+    const values = op!.values as Record<string, unknown>;
+    expect(values.planned_duration_s).toBe(7200);
+    expect(values.planned_sessions_count).toBe(3);
+    expect("planned_distance_m" in values).toBe(false);
+    expect("notes" in values).toBe(false);
+  });
+
+  it("un null EXPLÍCITO sí borra (la celda de la foto vacía su valor)", async () => {
+    const r = await upsertPlanVolume({
+      microcycleId: MICROCYCLE_UUID,
+      disciplineCode: "natacion",
+      payload: {
+        planned_distance_m: null,
+        planned_duration_s: 3600,
+        planned_sessions_count: null,
+        notes: null,
+      },
+    });
+    expect(r.ok).toBe(true);
+    const values = fx.ops.find((o) => o.table === "microcycle_plan_volume")!
+      .values as Record<string, unknown>;
+    expect("planned_distance_m" in values).toBe(true);
+    expect(values.planned_distance_m).toBeNull();
+    expect("notes" in values).toBe(true);
+    expect(values.notes).toBeNull();
+  });
 });
 
 describe("upsertZoneDistribution", () => {

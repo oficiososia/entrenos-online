@@ -122,12 +122,21 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
             modo {output.mode}
           </Badge>
         </div>
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Propuesta desde el objetivo
-        </span>
-        <p className="text-xs italic text-foreground/80">
-          &ldquo;{output.objective}&rdquo;
-        </p>
+        {/* Solo cuando HAY objetivo. La tool `compose_mesocycle` lo trae del
+            texto del coach, pero el disparador de la pantalla de objetivos
+            (compose-mesocycle-trigger.tsx) no tiene ninguno que traer: pintaba
+            el rótulo "Propuesta desde el objetivo" seguido de unas comillas
+            vacías. */}
+        {output.objective.trim() ? (
+          <>
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Propuesta desde el objetivo
+            </span>
+            <p className="text-xs italic text-foreground/80">
+              &ldquo;{output.objective}&rdquo;
+            </p>
+          </>
+        ) : null}
         <span className="text-xs text-muted-foreground">
           banda {output.distance_band} · horas del bloque {hoursPct >= 0 ? "+" : ""}
           {hoursPct}%

@@ -64,13 +64,26 @@ interface PeriodizationDetailTabsProps {
    * Nº de avisos activos del motor (`plan_warnings`), para el badge de la
    * pestaña Foto. El BLOQUE de avisos ya no vive dentro de esta pestaña —
    * subió a nivel de página, bajo la cabecera sticky, para ser visible desde
-   * cualquiera de las cinco. Lo que queda aquí es la señal de que el motor
+   * cualquiera de las SEIS. Lo que queda aquí es la señal de que el motor
    * tiene algo que decir sobre la foto, en el mismo idioma que
    * `porValidarCount`.
    */
   avisosCount?: number;
   /** Wizard de fases IA + (si hay mesos) sugerencias, propuestas, timeline y totales. */
   calendario: React.ReactNode;
+  /**
+   * Nº de propuestas de IA PENDIENTES del plan (las que pinta
+   * `PeriodizationProposalsPanel`, dentro de esta misma pestaña).
+   *
+   * POR QUÉ EXISTE: generar una semana con IA no escribe nada en el
+   * calendario — deja propuestas en `pending` que hay que aceptar, y ese
+   * panel vive AQUÍ, en Calendario. Sin este badge, el coach que generó
+   * desde otra pestaña no tiene ni una señal de que le espera trabajo: el
+   * único aviso era un toast que se desvanece. Mismo idioma que
+   * `porValidarCount` (cola de trabajo → tono primario), no `avisosCount`
+   * (aviso → ámbar).
+   */
+  propuestasCount?: number;
   /**
    * LA PROGRESIÓN a lo largo del plan (`TrayectoriaDelPlanView`): la escalera
    * de cada celda con el peldaño que le toca cada semana. Pestaña propia y no
@@ -94,8 +107,9 @@ interface PeriodizationDetailTabsProps {
 
 /**
  * Client Component que organiza el contenido principal de la pantalla de
- * detalle de periodización en pestañas (Resumen, Foto, Calendario, Por
- * validar, Cumplimiento). Recibe cada bloque ya renderizado en el Server
+ * detalle de periodización en SEIS pestañas (Resumen · Foto · Calendario ·
+ * Progresiones · Por validar · Cumplimiento — el orden y los `value` son los
+ * de `TAB_VALUES`, arriba). Recibe cada bloque ya renderizado en el Server
  * Component como ReactNode, evitando prop drilling de datos server.
  *
  * La cabecera sticky y el copiloto viven FUERA de este componente.
@@ -105,6 +119,7 @@ export function PeriodizationDetailTabs({
   foto,
   avisosCount,
   calendario,
+  propuestasCount,
   progresiones,
   progresionesAvisoCount,
   porValidar,
@@ -161,7 +176,10 @@ export function PeriodizationDetailTabs({
           Foto
           <TabCountBadge count={avisosCount} tone="warn" />
         </TabsTrigger>
-        <TabsTrigger value="calendario">Calendario</TabsTrigger>
+        <TabsTrigger value="calendario" className="gap-1.5">
+          Calendario
+          <TabCountBadge count={propuestasCount} />
+        </TabsTrigger>
         <TabsTrigger value="progresiones" className="gap-1.5">
           Progresiones
           <TabCountBadge count={progresionesAvisoCount} tone="warn" />

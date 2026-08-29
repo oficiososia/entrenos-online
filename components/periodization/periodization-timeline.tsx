@@ -496,12 +496,13 @@ export function PeriodizationTimeline({
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       {m.start_date} → {m.end_date}
                     </span>
+                    {/* Etiqueta del modo, sin más: no lleva `onClick`. El
+                        `title` que tenía mandaba "al panel de
+                        individualización" a hacer justo lo que se hace aquí
+                        mismo, en el menú "⋯" de la barra de mesociclos de
+                        arriba (MesocycleStructureMenu → Modo). */}
                     {m.coach_block_mode ? (
-                      <Badge
-                        variant="secondary"
-                        className="text-xs font-normal"
-                        title="Modo de bloque (editar en el panel de individualización)"
-                      >
+                      <Badge variant="secondary" className="text-xs font-normal">
                         {BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode] ?? m.coach_block_mode}
                       </Badge>
                     ) : null}

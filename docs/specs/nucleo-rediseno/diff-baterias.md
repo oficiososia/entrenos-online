@@ -1,5 +1,12 @@
 # Diff de baterías: la vieja (siembra) vs la v2 (tu camino real)
 
+> [!NOTE]
+> **Documento histórico: la retirada YA se hizo.** `scripts/eval/build-plans.ts`
+> y los pipelines del wizard cayeron en `b4aa91a`. Esto es el registro de la
+> comparación que la justificó, no una tarea pendiente. En «Reproducir», la
+> primera orden (`build-plans.ts`) ya NO se puede ejecutar; solo sigue viva la
+> segunda, `scripts/eval/build-plans-v2.ts`.
+
 > **Para qué es este documento.** Antes de retirar `scripts/eval/build-plans.ts` y los
 > pipelines del wizard (~8.400 líneas), tienes que ver cuánto cambia el plan cuando la
 > batería deja de medir una siembra artificial y pasa a medir EL CAMINO QUE TÚ EJECUTAS:
@@ -240,7 +247,8 @@ son comportamiento visible de tu app hoy, con o sin baterías.
 ### Reproducir
 
 ```
-ITER=v1diff npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/build-plans.ts
+# (retirada en b4aa91a — se conserva por procedencia, ya no ejecuta)
+# ITER=v1diff npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/build-plans.ts
 ITER=01 OLD_ITER=v1diff npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/build-plans-v2.ts
 ```
 

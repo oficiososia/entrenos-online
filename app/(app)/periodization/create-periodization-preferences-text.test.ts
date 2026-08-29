@@ -230,7 +230,7 @@ describe("createPeriodization — notes y preferences_text van a columnas SEPARA
     expect(String(inserted.preferences_text)).not.toContain("Notas del coach");
   });
 
-  it("preferences_text ausente en el payload → columna null (llamantes que no lo mandan, p. ej. el diálogo clásico)", async () => {
+  it("preferences_text ausente en el payload → columna null (llamantes que no lo mandan: scripts, seeds, tests)", async () => {
     const res = await createPeriodization(basePayload({ notes: "Solo notas." }));
     expect(res.ok).toBe(true);
 

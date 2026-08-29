@@ -7,6 +7,7 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 import { buildWeekSchedule, type ZoneCount } from "@/lib/periodization/build-week-schedule";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
+import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { formatBlockTarget } from "@/lib/format";
@@ -232,12 +233,25 @@ export function PlanDayCalendar({
 
       {/* Cabecera de la semana */}
       <div className="flex flex-wrap items-baseline gap-3">
+        {/* La fase se pinta con su nombre en castellano, no con la meta-fase
+            del motor: aquí salía literalmente «Semana 3 · build» porque se
+            imprimía el `PlanPhase` (base/build/peak/taper/…), que es
+            vocabulario interno. `PHASE_TOKENS[...].label` es la etiqueta que
+            ya usan la Foto y la timeline — no hay diccionario nuevo. */}
         <span className="text-sm font-medium">
-          Semana {sel + 1} · {phase} · {week.week_start.slice(5)}
+          Semana {sel + 1} · {PHASE_TOKENS[phase].label} · {week.week_start.slice(5)}
         </span>
-        {week.microcycle_type ? (
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-            {week.microcycle_type}
+        {/* Y el tipo de semana con la palabra del entrenador: este chip
+            pintaba el código crudo (`REC`/`RECU`) mientras la Foto llamaba a
+            esa misma semana `DESCARGA`/`RECUPERA`. Traductor único en
+            `lib/periodization/microcycle-type-label.ts`; el código queda en el
+            tooltip, igual que en la Foto. */}
+        {microcycleTypeLabel(week.microcycle_type) ? (
+          <span
+            className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+            title={`Tipo de semana en el plan (código del motor: ${week.microcycle_type})`}
+          >
+            {microcycleTypeLabel(week.microcycle_type)}
           </span>
         ) : null}
         <span

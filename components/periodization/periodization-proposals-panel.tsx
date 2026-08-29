@@ -85,6 +85,96 @@ function toFullProposalCardData(p: PeriodizationProposal): FullProposalCardData 
 }
 
 /* -------------------------------------------------------------------------- */
+/* Acción masiva: gris con su motivo, nunca desaparecida                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Motivo por el que "Aceptar todo" NO aplica a un grupo sin `batch_id`. La
+ * aceptación en bloque va por lote (RPC `accept_batch_atomic`, ver
+ * app/(app)/chat/proposals-actions.ts), y hay propuestas que nacen SIN lote:
+ * las que crea el copiloto de una en una (`lib/ai/tools.ts`, `batch_id ?? null`)
+ * y las del MCP. Antes el botón simplemente no se pintaba para ellas.
+ */
+const MOTIVO_SIN_LOTE =
+  "Estas propuestas no llegaron en un lote (las creó el copiloto una a una): acéptalas de una en una.";
+
+/** Motivo por el que "Aceptar todo el plan" no aplica: no hay ni un lote que barrer. */
+const MOTIVO_PLAN_SIN_LOTES =
+  "Ninguna propuesta pendiente llegó en un lote, y aceptar en bloque va por lote: acéptalas de una en una.";
+
+/**
+ * "1 semana" / "3 semanas". Los textos del barrido de plan tenían el plural
+ * FIJO ("de N semanas", "las N propuestas") porque el control sólo se pintaba
+ * con ≥2 lotes y nunca podían valer 1. Ahora se pinta siempre que haya algo
+ * pendiente, así que el 1 sí llega a pantalla.
+ */
+function conteo(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+/**
+ * Botón de acción masiva que, cuando NO aplica, se queda GRIS CON SU MOTIVO en
+ * vez de desaparecer.
+ *
+ * Antes, "Aceptar todo" (del lote) y "Aceptar/Rechazar todo el plan" (de la
+ * cabecera) se ocultaban en silencio —el primero sin `batch_id`, los segundos
+ * con menos de dos lotes—, así que el mismo panel enseñaba a veces dos botones
+ * y a veces uno sin decir por qué. Un control que va y viene sin explicación es
+ * peor que uno apagado: no se puede aprender la regla.
+ *
+ * El `title` va en un `<span>` ENVOLVENTE y no en el propio `<Button>`: la
+ * variante de botón del repo lleva `disabled:pointer-events-none`
+ * (components/ui/button.tsx), así que un `title` en el botón deshabilitado no
+ * llega a mostrarse nunca. El span sí recibe el hover. El mismo motivo va
+ * dentro del `aria-label` para quien no ve tooltips.
+ */
+function BulkActionButton({
+  label,
+  ariaLabel,
+  icon,
+  onClick,
+  busy,
+  disabledReason,
+  variant = "default",
+}: {
+  label: string;
+  ariaLabel: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  /** Hay una acción masiva en curso: todos los botones del grupo se apagan. */
+  busy: boolean;
+  /** `null` = el botón aplica. Texto = no aplica, y éste es el porqué. */
+  disabledReason: string | null;
+  variant?: "default" | "ghost";
+}) {
+  const button = (
+    <Button
+      variant={variant}
+      size="sm"
+      disabled={busy || disabledReason !== null}
+      onClick={onClick}
+      className={cn(
+        "h-6 gap-1 px-2 text-xs",
+        variant === "ghost" && "text-muted-foreground",
+      )}
+      aria-label={
+        disabledReason ? `${ariaLabel}. ${disabledReason}` : ariaLabel
+      }
+    >
+      {icon}
+      {label}
+    </Button>
+  );
+
+  if (disabledReason === null) return button;
+  return (
+    <span title={disabledReason} className="inline-flex">
+      {button}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* BatchGroup — a group of proposals sharing a batch_id                        */
 /* -------------------------------------------------------------------------- */
 
@@ -164,37 +254,38 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
         </div>
         {bulkStatus !== "done" ? (
           <div className="flex items-center gap-1.5">
-            <Button
+            <BulkActionButton
               variant="ghost"
-              size="sm"
-              disabled={isBusy}
+              label="Rechazar todo"
+              ariaLabel="Rechazar todas las propuestas del lote"
+              busy={isBusy}
+              disabledReason={null}
               onClick={handleRejectAll}
-              className="h-6 gap-1 px-2 text-xs text-muted-foreground"
-              aria-label="Rechazar todas las propuestas del lote"
-            >
-              {bulkStatus === "rejecting" ? (
-                <Loader2 className="size-3 animate-spin" aria-hidden />
-              ) : (
-                <X className="size-3" aria-hidden />
-              )}
-              Rechazar todo
-            </Button>
-            {batchId ? (
-              <Button
-                size="sm"
-                disabled={isBusy}
-                onClick={handleAcceptAll}
-                className="h-6 gap-1 px-2 text-xs"
-                aria-label="Aceptar todas las propuestas del lote"
-              >
-                {bulkStatus === "accepting" ? (
+              icon={
+                bulkStatus === "rejecting" ? (
+                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                ) : (
+                  <X className="size-3" aria-hidden />
+                )
+              }
+            />
+            {/* Sin `batch_id` este botón ya no desaparece: se queda gris con
+                el motivo (ver MOTIVO_SIN_LOTE). El rechazo sí funciona
+                siempre, porque va por proposal_id. */}
+            <BulkActionButton
+              label="Aceptar todo"
+              ariaLabel="Aceptar todas las propuestas del lote"
+              busy={isBusy}
+              disabledReason={batchId ? null : MOTIVO_SIN_LOTE}
+              onClick={handleAcceptAll}
+              icon={
+                bulkStatus === "accepting" ? (
                   <Loader2 className="size-3 animate-spin" aria-hidden />
                 ) : (
                   <Check className="size-3" aria-hidden />
-                )}
-                Aceptar todo
-              </Button>
-            ) : null}
+                )
+              }
+            />
           </div>
         ) : (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -235,12 +326,25 @@ interface PeriodizationProposalsPanelProps {
 
 /**
  * Panel that shows pending AI workout proposals for a periodization.
- * Proposals are grouped by batch_id. Each batch has "Accept all" / "Reject all"
- * bulk actions, and — when there are 2+ pending batches — the header offers
- * "Aceptar/Rechazar todo el plan": one confirmation (AlertDialog with the real
- * counts) that sweeps EVERY pending batch of the plan in a single server
- * action (sequential accept_batch_atomic per batch, continue-on-error). Gap #6
- * of docs/specs/autoria-directa-entrenador/diagnostico.md §3.
+ *
+ * ES DONDE ACABA "Generar semana con IA": el endpoint
+ * (POST /api/ai/generate-week-v2, y también las herramientas del copiloto)
+ * escribe en `ai_workout_proposals` con `status:'pending'` y NO toca
+ * `workout_assignments` — el calendario del plan no se mueve hasta que el
+ * coach acepta aquí. Ese hecho, que antes sólo vivía en un toast que se
+ * desvanece, ahora se dice en la propia cabecera del panel.
+ *
+ * Proposals are grouped by batch_id. Each batch has "Accept all" / "Reject
+ * all" bulk actions, y la cabecera ofrece "Aceptar/Rechazar todo el plan"
+ * SIEMPRE que haya algo pendiente: una confirmación (AlertDialog con los
+ * conteos reales) que barre TODOS los lotes pendientes del plan en una sola
+ * server action (accept_batch_atomic secuencial por lote, continue-on-error).
+ * Gap #6 of docs/specs/autoria-directa-entrenador/diagnostico.md §3.
+ *
+ * Ningún botón masivo se OCULTA por no aplicar: se queda gris con el motivo
+ * a la vista (ver `BulkActionButton`). Aceptar en bloque va por lote y
+ * rechazar por proposal_id, así que lo que aplica depende de si las
+ * propuestas traen `batch_id` — y eso hay que decirlo, no esconderlo.
  *
  * This is a Client Component because ProposalDispatcher and the bulk-action
  * buttons need client-side interactivity.
@@ -325,9 +429,16 @@ export function PeriodizationProposalsPanel({
   >("idle");
   const planBusy = planAction !== "idle";
 
-  // Solo con ≥2 lotes pendientes: con un único lote, el "Aceptar todo" del
-  // propio batch ya cubre el caso sin añadir ruido a la cabecera.
-  const showPlanControls = planSummary.batchCount >= 2;
+  // Los controles de PLAN se pintan siempre que haya algo pendiente que
+  // barrer, y no sólo con ≥2 lotes como antes: con un lote hacían exactamente
+  // lo mismo que el "Aceptar todo" de ese lote, sí, pero aparecer y
+  // desaparecer sin motivo visible le costaba al coach una regla que no podía
+  // deducir. Lo que sí cambia con los datos es si el de ACEPTAR aplica: barre
+  // por lote, así que sin ni un lote se queda gris con su motivo
+  // (MOTIVO_PLAN_SIN_LOTES). El de RECHAZAR va por proposal_id y siempre
+  // aplica — incluidas las propuestas sin lote.
+  const planAcceptReason =
+    planSummary.batchCount === 0 ? MOTIVO_PLAN_SIN_LOTES : null;
 
   async function handleAcceptPlan() {
     if (planSummary.batchIds.length === 0 || planBusy) return;
@@ -385,8 +496,12 @@ export function PeriodizationProposalsPanel({
 
   return (
     <section
+      // Ancla estable: es el sitio donde se revisa TODO lo que genera la IA
+      // semanal, y vive en la pestaña "Calendario". `scroll-mt` para que la
+      // cabecera sticky de la página no se lo coma al saltar aquí.
+      id="propuestas-ia"
       aria-labelledby="ai-proposals-heading"
-      className="rounded-md border border-border bg-card p-3"
+      className="scroll-mt-24 rounded-md border border-border bg-card p-3"
     >
       {/* Header */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -408,47 +523,66 @@ export function PeriodizationProposalsPanel({
             {visibleCount}
           </Badge>
         ) : null}
-        {showPlanControls ? (
+        {visibleCount > 0 ? (
           <div className="ml-auto flex items-center gap-1.5">
-            <Button
+            <BulkActionButton
               variant="ghost"
-              size="sm"
-              disabled={planBusy}
+              label="Rechazar todo el plan"
+              ariaLabel="Rechazar todas las propuestas pendientes del plan"
+              busy={planBusy}
+              disabledReason={null}
               onClick={() => setPlanConfirm("reject")}
-              className="h-6 gap-1 px-2 text-xs text-muted-foreground"
-              aria-label="Rechazar todas las propuestas pendientes del plan"
-            >
-              {planAction === "rejecting" ? (
-                <Loader2 className="size-3 animate-spin" aria-hidden />
-              ) : (
-                <X className="size-3" aria-hidden />
-              )}
-              Rechazar todo el plan
-            </Button>
-            <Button
-              size="sm"
-              disabled={planBusy}
+              icon={
+                planAction === "rejecting" ? (
+                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                ) : (
+                  <X className="size-3" aria-hidden />
+                )
+              }
+            />
+            <BulkActionButton
+              label="Aceptar todo el plan"
+              ariaLabel="Aceptar todas las propuestas pendientes del plan"
+              busy={planBusy}
+              disabledReason={planAcceptReason}
               onClick={() => setPlanConfirm("accept")}
-              className="h-6 gap-1 px-2 text-xs"
-              aria-label="Aceptar todas las propuestas pendientes del plan"
-            >
-              {planAction === "accepting" ? (
-                <Loader2 className="size-3 animate-spin" aria-hidden />
-              ) : (
-                <Check className="size-3" aria-hidden />
-              )}
-              Aceptar todo el plan
-            </Button>
+              icon={
+                planAction === "accepting" ? (
+                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                ) : (
+                  <Check className="size-3" aria-hidden />
+                )
+              }
+            />
           </div>
         ) : null}
       </div>
 
-      {/* Empty state */}
+      {/* QUÉ ES ESTO, en una línea. La IA no escribe en el calendario: deja
+          propuestas pendientes, y el plan no se mueve hasta que el coach las
+          acepta aquí. Sin esta frase, la única señal de lo que había pasado
+          era un toast que se desvanece. */}
+      {visibleCount > 0 ? (
+        <p className="mb-3 text-xs text-muted-foreground">
+          La IA las <span className="text-foreground">propone</span>: el
+          calendario del plan no cambia hasta que las aceptes. Al aceptar una
+          semana, sus entrenos se colocan en sus días.
+        </p>
+      ) : null}
+
+      {/* Estado vacío. Antes decía «Pulsa **Generar semana**…» con el nombre
+          del botón en negrita y color de primer plano: parecía un botón, no
+          lo era, y no había ninguno que pulsar en este panel. Ahora es texto
+          corriente que NOMBRA los dos controles (entre comillas, como se cita
+          un rótulo) y dice dónde están. Un botón de verdad aquí no es
+          posible: este panel recibe las propuestas del plan entero, no sabe a
+          qué semana pedirle una. */}
       {visibleCount === 0 ? (
         <p className="text-xs text-muted-foreground">
-          Pulsa{" "}
-          <span className="font-medium text-foreground">Generar semana</span>{" "}
-          en un microciclo para que la IA proponga entrenos.
+          Aquí aparecen los entrenos que propone la IA, agrupados por semana.
+          Se piden desde el calendario, más abajo: «Generar semana» en la fila
+          de una semana, o «Generar semanas (IA)» en la cabecera de un
+          mesociclo para varias de una vez.
         </p>
       ) : (
         <div
@@ -488,8 +622,15 @@ export function PeriodizationProposalsPanel({
             <AlertDialogDescription>
               {planConfirm === "reject" ? (
                 <>
-                  Se descartarán las {planSummary.totalPending} propuestas
-                  pendientes del plan
+                  {planSummary.totalPending === 1
+                    ? "Se descartará "
+                    : "Se descartarán "}
+                  {conteo(
+                    planSummary.totalPending,
+                    "propuesta pendiente",
+                    "propuestas pendientes",
+                  )}{" "}
+                  del plan
                   {planSummary.unbatchedCount > 0
                     ? " (incluidas las que no pertenecen a ningún lote)"
                     : ""}
@@ -497,12 +638,19 @@ export function PeriodizationProposalsPanel({
                 </>
               ) : (
                 <>
-                  Se aceptarán las {planSummary.proposalCountInBatches}{" "}
-                  propuestas pendientes de {planSummary.batchCount} semanas.
+                  {planSummary.proposalCountInBatches === 1
+                    ? "Se aceptará "
+                    : "Se aceptarán "}
+                  {conteo(
+                    planSummary.proposalCountInBatches,
+                    "propuesta pendiente",
+                    "propuestas pendientes",
+                  )}{" "}
+                  de {conteo(planSummary.batchCount, "semana", "semanas")}.
                   Cada semana se acepta de forma atómica; si una falla, las
                   demás continúan.
                   {planSummary.unbatchedCount > 0
-                    ? ` ${planSummary.unbatchedCount} propuesta${planSummary.unbatchedCount !== 1 ? "s" : ""} sin lote no se toca${planSummary.unbatchedCount !== 1 ? "n" : ""} — revísala${planSummary.unbatchedCount !== 1 ? "s" : ""} una a una.`
+                    ? ` ${conteo(planSummary.unbatchedCount, "propuesta", "propuestas")} sin lote no se toca${planSummary.unbatchedCount !== 1 ? "n" : ""} — revísala${planSummary.unbatchedCount !== 1 ? "s" : ""} una a una.`
                     : ""}
                 </>
               )}
@@ -521,8 +669,8 @@ export function PeriodizationProposalsPanel({
                 <Loader2 className="size-3.5 animate-spin" aria-hidden />
               ) : null}
               {planConfirm === "reject"
-                ? `Rechazar las ${planSummary.totalPending} propuestas`
-                : `Aceptar las ${planSummary.proposalCountInBatches} propuestas de ${planSummary.batchCount} semanas`}
+                ? `Rechazar ${conteo(planSummary.totalPending, "propuesta", "propuestas")}`
+                : `Aceptar ${conteo(planSummary.proposalCountInBatches, "propuesta", "propuestas")} de ${conteo(planSummary.batchCount, "semana", "semanas")}`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
