@@ -7,13 +7,16 @@
  * que hay hoy**, **lo que se propone** (editable) y **la pieza**, porque un
  * título no se puede aprobar sin ver de qué habla. Y debajo, de dónde sale.
  *
- * ── LO QUE ESTA PANTALLA NO FINGE ───────────────────────────────────────────
- * 111 de las 112 piezas son del catálogo compartido y la política de escritura
- * NO las deja renombrar desde la app (verificado en la migración, no supuesto).
- * Así que esas filas salen con el candado dicho y **sin casilla**: ofrecer un
- * botón que devolvería «guardado» sin cambiar nada sería el error servido como
- * éxito. Se pueden leer, editar y copiar — lo que no se puede es guardarlas
- * mientras la política siga como está.
+ * ── EL CANDADO QUE HUBO AQUÍ ────────────────────────────────────────────────
+ * 111 de las 112 piezas son del catálogo compartido, y hasta el 2026-08-28 la
+ * política de escritura no las dejaba renombrar: salían con candado y sin
+ * casilla, porque ofrecer un botón que devolvería «guardado» sin cambiar nada
+ * habría sido el error servido como éxito.
+ *
+ * Él lo decidió ese día —*«Hay que poder editar el nombre de los
+ * calentamientos»*— y la migración `20260829120000` abrió una puerta que solo
+ * escribe el NOMBRE. Ahora el entrenador sí las puede guardar. El candado sigue
+ * existiendo para quien no sea entrenador, y entonces se dice igual que antes.
  */
 
 import * as React from "react";
@@ -176,11 +179,10 @@ export function TitulosSemanticosDialog({ tipo, disciplina, onClose }: Props) {
                 <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>
                   <strong className="font-semibold tabular-nums">{bloqueadas}</strong>{" "}
-                  de estas piezas son del catálogo compartido, y la política de
-                  escritura no deja renombrarlas desde la app. Se proponen y se
-                  pueden leer y copiar, pero no llevan casilla: un botón que
-                  dijera «guardado» sin cambiar nada sería peor que no tenerlo.
-                  Desbloquearlas pide una política nueva, y eso lo decides tú.
+                  de estas piezas son del catálogo compartido y solo el
+                  entrenador puede renombrarlas. Se proponen y se pueden leer y
+                  copiar, pero no llevan casilla: un botón que dijera «guardado»
+                  sin cambiar nada sería peor que no tenerlo.
                 </span>
               </p>
             ) : null}

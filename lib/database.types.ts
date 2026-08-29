@@ -3816,6 +3816,10 @@ export type Database = {
         }
         Returns: Json
       }
+      renombrar_pieza_de_calentamiento: {
+        Args: { p_nombre: string; p_session_id: string }
+        Returns: string
+      }
       seed_microcycle_plan_volume: {
         Args: {
           p_coach_id: string

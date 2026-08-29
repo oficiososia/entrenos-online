@@ -82,8 +82,15 @@ export type PapelTramo = (typeof PAPELES_TRAMO)[number];
 export const MATERIAL_TOKENS: Readonly<Record<string, string>> = {
   AL: "aletas",
   PA: "palas",
-  PN: "pull (piernas: patada con tabla)",
+  // `PN` es PATADA (piernas), no «pull» — la palabra «pull» significa lo
+  // contrario (brazos) y estaba aquí delante de la aclaración correcta. El
+  // parser lo tiene bien desde el 2026-08-12: *«`PN`/`PS` son PIES (patada), no
+  // pull. Él se corrigió en el dictado y el corpus lo confirma»*.
+  PN: "pies (patada, a menudo con tabla)",
   PS: "pies",
+  // Dictada por él el 2026-08-28: *«`PL` que son pies»*. No estaba en ninguna
+  // de las cuatro copias del glosario.
+  PL: "pies",
   BR: "brazos",
   TUBO: "tubo (snorkel frontal)",
   TABLA: "tabla",
@@ -124,14 +131,21 @@ export const OTROS_TOKENS: Readonly<Record<string, string>> = {
   AER: "aeróbico",
   MAX: "máximo",
   DESL: "deslizamiento",
-  PM: "puño",
-  PMD: "puño mano derecha",
+  PM: "punto muerto",
+  // ERA FALSO: aquí ponía «puño mano derecha». El parser dice desde el
+  // 2026-08-12 que `PMD` es PUNTO MUERTO DOBLE, y él lo confirmó el 2026-08-28
+  // al leer la pantalla: *«`PMD` de punto muerto doble»*. Dos copias del mismo
+  // glosario habían derivado hasta afirmar cosas contrarias, y ésta era la que
+  // se le mandaba al modelo en el prompt. La tabla buena vive ahora en
+  // `@/lib/workouts/vocabulario-natacion`.
+  PMD: "punto muerto doble",
   LAT: "lateral",
 };
 
 /** Vocabulario completo para el prompt. Un solo sitio, dos prompts. */
 export const VOCABULARIO_DEL_ENTRENADOR = `SU VOCABULARIO (no lo traduzcas, no lo "corrijas", no lo normalices):
-- MATERIAL: AL aletas · PA palas · PN pull (patada/piernas) · PS pies · BR brazos · TUBO snorkel frontal · TABLA tabla.
+- MATERIAL: AL aletas · PA palas · PN/PS/PL pies (patada, a menudo con tabla) · BR brazos · TUBO snorkel frontal · TABLA tabla · PULL pull-buoy.
+- EJERCICIOS: PM punto muerto · PMD punto muerto doble · GAMBRILL · VML virajes muy largos · N1BZ nado a un brazo · PUÑOS.
 - ESTILOS: M mariposa · ESP espalda · BZ braza · CR crol · EST estilos. Para él los estilos son VARIEDAD, no técnica: un tramo "1 Z1 - 1 ESP" alterna crol y espalda, no es un ejercicio técnico.
 - RT = ritmo. CL = ciclos de brazada (5CL = 5 ciclos = 10 brazadas, uno por brazo). DESC = descanso/muy suave DENTRO de la serie. PROG (o PORG, su errata) = progresivo. TOPE = a tope. SV = suave. VR = variado.
 - "salidas" = salidas DESDE EL POYETE (el bloque de salida). "salida de pared" o "viraje" NO es poyete: es el impulso del muro.

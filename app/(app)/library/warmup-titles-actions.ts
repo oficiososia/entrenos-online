@@ -15,36 +15,32 @@
  * familia. Medido: la regla vieja sola acierta 0 de 112 aquí, así que darla por
  * buena habría dejado los 112 nombres intactos y esta pantalla vacía.
  *
- * ── Y EL HALLAZGO QUE CAMBIA EL BOTÓN ───────────────────────────────────────
+ * ── EL CANDADO QUE HUBO AQUÍ, Y CÓMO SE ABRIÓ ───────────────────────────────
  * **111 de las 112 piezas son del catálogo compartido (`owner_user_id IS
- * NULL`), y la política de escritura NO las deja renombrar.** Verificado en la
- * migración, no supuesto:
+ * NULL`)**, y hasta el 2026-08-28 la política de escritura no las dejaba
+ * renombrar: `workout_sessions_owner_update` pide `owner_user_id = auth.uid()`
+ * y `NULL = uid` no es TRUE, así que PostgREST devolvía **200 con cero filas**
+ * — el error servido como éxito.
  *
- *   create policy "workout_sessions_owner_update" on public.workout_sessions
- *     for update to authenticated
- *     using (owner_user_id = auth.uid())        ← sin `or owner_user_id is null`
- *     with check (owner_user_id = auth.uid());
- *
- * Y esto no falla de forma ruidosa: PostgREST devuelve **200 con cero filas**,
- * así que un botón «Guardar» ingenuo diría «guardado» y no habría cambiado
- * nada. Es a la vez el botón que ya se sabe que no puede funcionar y el error
- * servido como éxito — los dos defectos que esta pantalla viene a desterrar.
+ * Él lo decidió ese día: *«Hay que poder editar el nombre de los
+ * calentamientos.»* La migración `20260829120000` abre **una sola puerta**:
+ * `renombrar_pieza_de_calentamiento(id, nombre)`, que solo escribe `name`, solo
+ * en piezas de calentamiento compartidas, y solo si quien llama es entrenador.
+ * **Ninguna política se tocó** — el `UPDATE` directo sobre una pieza compartida
+ * sigue devolviendo cero filas, para el entrenador y para el atleta.
  *
  * Por eso aquí:
  *   · Se PROPONE para todas, que es gratis y es lo que él quiere leer.
- *   · Se GUARDA solo lo que el candado deja guardar, y las demás salen
- *     `bloqueada` con el motivo escrito.
- *   · El guardado **cuenta las filas devueltas**: cero filas es un FALLO, no un
- *     éxito silencioso.
- *
- * Desbloquear las 111 pide una política nueva — una MIGRACIÓN, que es decisión
- * suya y no se escribe desde aquí.
+ *   · Se GUARDA por el camino que corresponda: la política de siempre si la
+ *     pieza es suya, la puerta nueva si es del catálogo compartido.
+ *   · El guardado **sigue contando lo que vuelve**: cero filas —o un `null` de
+ *     la función— es un FALLO, no un éxito silencioso.
  */
 
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { getCurrentProfile, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { nombreDeLaPieza } from "@/lib/library/estantes-de-calentamiento";
 import { tituloSemanticoDeCalentamiento } from "@/lib/library/titulo-de-calentamiento";
@@ -70,8 +66,9 @@ export interface TituloPropuesto {
   /** Sus series, para poder juzgar el título con la pieza delante. */
   series: string[];
   /**
-   * `true` = del catálogo compartido: la política de escritura no la deja
-   * renombrar desde la app. Se dice, y el botón no la ofrece.
+   * `true` = no se puede guardar desde aquí. Desde el 2026-08-29 esto solo pasa
+   * si quien mira NO es el entrenador: las piezas del catálogo compartido sí se
+   * pueden renombrar, por la puerta que abrió `20260829120000`.
    */
   bloqueadaPorPermisos: boolean;
 }
@@ -104,6 +101,10 @@ export async function proponerTitulos(
   }
   const { tipo, disciplina } = parsed.data;
   const supabase = await createClient();
+  // Solo el entrenador puede renombrar el catálogo compartido — lo comprueba
+  // también la función en la base, que es donde de verdad se decide.
+  const perfil = await getCurrentProfile();
+  const esEntrenador = perfil?.role === "coach";
 
   const { data: discRows, error: discErr } = await supabase
     .from("disciplines")
@@ -161,7 +162,10 @@ export async function proponerTitulos(
     const series = porSesion.get(f.id) ?? [];
     const nombre = nombreDeLaPieza(f.name, series);
     const d = f.discipline_id == null ? null : discById.get(f.discipline_id);
-    const bloqueada = f.owner_user_id !== user.id;
+    const esCompartida = f.owner_user_id == null;
+    const bloqueada = esCompartida
+      ? !esEntrenador
+      : f.owner_user_id !== user.id;
 
     // UN NOMBRE SUYO NO SE TOCA. Ni se propone otro al lado.
     if (nombre.esSuyo) {
@@ -258,6 +262,7 @@ export async function guardarTitulos(
   let guardados = 0;
 
   for (const t of parsed.data.titulos) {
+    // 1) SI LA PIEZA ES SUYA, entra por la política de siempre.
     const { data, error } = await supabase
       .from("workout_sessions")
       .update({ name: t.titulo })
@@ -268,13 +273,28 @@ export async function guardarTitulos(
       fallos.push({ sessionId: t.sessionId, error: error.message });
       continue;
     }
-    // CERO FILAS NO ES UN ÉXITO. Es el candado de escritura del catálogo
-    // compartido diciendo que no, sin levantar la voz.
-    if (!data || data.length === 0) {
+    if (data && data.length > 0) {
+      guardados += 1;
+      continue;
+    }
+
+    // 2) SI NO, es del catálogo compartido y va por la puerta nueva. Nótese que
+    //    aquí NO se vuelve a decidir quién puede: lo decide la función, en la
+    //    base, mirando `profiles.role`. Esto es solo el camino.
+    const { data: renombrada, error: errPuerta } = await supabase.rpc(
+      "renombrar_pieza_de_calentamiento",
+      { p_session_id: t.sessionId, p_nombre: t.titulo },
+    );
+    if (errPuerta) {
+      fallos.push({ sessionId: t.sessionId, error: errPuerta.message });
+      continue;
+    }
+    // UN `null` NO ES UN ÉXITO. Es la función diciendo que esa fila no es una
+    // pieza de calentamiento del catálogo compartido — sin levantar la voz.
+    if (!renombrada) {
       fallos.push({
         sessionId: t.sessionId,
-        error:
-          "es del catálogo compartido y la política de escritura no deja renombrarla desde la app",
+        error: "no es una pieza de calentamiento del catálogo compartido",
       });
       continue;
     }

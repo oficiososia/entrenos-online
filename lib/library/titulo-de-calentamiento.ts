@@ -1,47 +1,58 @@
 /**
- * EL TÍTULO SEMÁNTICO DE UN CALENTAMIENTO — de qué VA, no cuánto mide.
+ * EL TÍTULO DE UN CALENTAMIENTO — un NOMBRE, no una descripción.
  *
  * Su instrucción (2026-08-20), literal: *«lo que hay guardado creo que es todo
  * legacy: si te fijas, son como partes. Y lo que me gustaría es guardar los
  * títulos semánticos explicando de qué va el calentamiento»*.
  *
- * Lo que hay hoy es aritmética disfrazada de nombre —
- * `Calentamiento natacion · 1200 m en 2 series · 8x100/10" AL M/ESP/BR…` —
- * y encima repetida: la insignia ya dice el volumen y la ficha ya dice las
- * series. Un título tiene que decir su FUNCIÓN: qué prepara, qué técnica
- * trabaja, con qué material y hasta dónde activa.
+ * Y su corrección (2026-08-28), después de ver los primeros: *«hay que permitir
+ * que sean nombres más normales»*. Tenía razón. Lo que salía era esto:
  *
- * ── DE DÓNDE SALE EL VOCABULARIO ────────────────────────────────────────────
- * De SUS 195 series, contadas el 2026-08-20 (`scripts/eval/_panel-cal-vocabulario.ts`).
- * No se inventa ni una palabra: cada término de aquí abajo aparece en su texto
- * con la frecuencia anotada. Es el mismo criterio de `_titulos-propuestos.md`,
- * que compuso los títulos de bloque con su propio vocabulario.
+ *     Natación preparación, técnica de respiración y activación con tubo y progresivos
  *
- * ── LO QUE ME NIEGO A NOMBRAR ───────────────────────────────────────────────
- * Su notación lleva siglas suyas —`AL` (20), `PA` (23), `PN` (12), `BR` (13),
- * `CL` (12), `VR` (5), `BZ`, `PMD`, `TCA`— que **no están documentadas en
- * ningún sitio del repositorio**. Traducirlas a ojo pondría en el título una
- * afirmación que nadie ha comprobado, así que **no se traducen**: se devuelven
- * en `noReconocido` para que él las vea y decida. Es la misma sección
- * «Lo que me niego a nombrar» del precedente de títulos de bloque.
+ * Eso no es un nombre: es un inventario con comas. Un entrenador que busca una
+ * pieza en una lista no lee once palabras — lee dos o tres. Sus propias
+ * familias marcan el tono, y ninguna pasa de cuatro palabras:
  *
- * ── Y EL ROL `drill` NO EXISTE EN LOS DATOS ─────────────────────────────────
- * Medido: de los 195 segmentos, 109 son `warmup`, 25 `preset` y 61 no traen
- * rol. **`drill` aparece CERO veces.** Así que la técnica NO se puede detectar
- * por el rol declarado —hacerlo daría siempre «no hay»— y se detecta por su
- * texto, que es donde él la escribe.
+ *     «Umbral subiendo puerto» · «Minutos de umbral en llano»
+ *     «Natación suave continua» · «Series de 100 en Z3»
+ *
+ * ── LA REGLA, ENTONCES: UNA CABEZA Y COMO MUCHO UNA COLA ────────────────────
+ * La CABEZA es lo más distintivo que tenga la pieza, y solo eso. La COLA es un
+ * único calificador. Nada de enumerar todo lo que lleva dentro: el volumen, las
+ * series y el material completo ya están en la ficha, y repetirlos en el
+ * nombre es justo lo que él pidió quitar.
+ *
+ * Y SE CAE LA DISCIPLINA. El diálogo enseña un estante de una sola disciplina:
+ * 78 de sus 79 piezas de natación empezaban por la palabra «Natación». Una
+ * palabra que llevan todas las filas no distingue ninguna — es la coordenada
+ * otra vez, que es de lo que veníamos huyendo. (Si algún día estas piezas se
+ * listan mezcladas, esto hay que revisarlo: la ficha sí dice la disciplina.)
+ *
+ * ── EL VOCABULARIO NO ES DE ESTE FICHERO ────────────────────────────────────
+ * Antes lo era, y ése era el defecto. Él lo vio desde la pantalla (2026-08-28):
+ *   *«no entiendo por qué dice que no entiendes las siglas: `AL` de aletas,
+ *    `ESP` de espalda, `PMD` de punto muerto doble y `PL` que son pies»*.
+ *
+ * **Tenía toda la razón, y no era ignorancia: era duplicación.** `AL`, `ESP` y
+ * `PMD` estaban traducidas en el parser desde el 2026-08-12 — este módulo
+ * mantenía su propia lista y no se enteraba, así que las declaraba «siglas que
+ * no sé traducir» mientras el parser las leía perfectamente a dos ficheros de
+ * distancia. Ahora hay UN glosario (`@/lib/workouts/vocabulario-natacion`) y
+ * éste lo IMPORTA. Lo que no esté allí es lo único que sale como no reconocido.
  *
  * PURO: sin IO. Ni escribe ni propone escribir; quien guarda es una action
  * detrás de su clic.
  */
 
 import { ACTIVATION_ROLE } from "@/lib/library/piece-series-order";
+import { GLOSARIO, SIGLAS_TRADUCIDAS } from "@/lib/workouts/vocabulario-natacion";
 
 /* ========================================================================== */
-/* Su vocabulario, con la frecuencia medida                                   */
+/* Su vocabulario — DERIVADO del glosario único, no copiado                   */
 /* ========================================================================== */
 
-/** Señales que SÍ se pueden afirmar, con el número de veces que él las escribe. */
+/** Señal que sí se puede afirmar. */
 interface Senal {
   /** Cómo se dice en el título. En su palabra, y con tilde. */
   etiqueta: string;
@@ -49,53 +60,144 @@ interface Senal {
   patron: RegExp;
 }
 
-/** Material. Se nombra por su nombre: él lo escribe así. */
+const LETRA = "A-Za-zÁÉÍÓÚÜÑáéíóúüñ";
+
+/**
+ * Su notación PEGA la sigla al número — `25PN`, `800/20"AL`, `5CL`. Entre el
+ * `5` y la `P` no hay frontera de palabra, así que `\bPN\b` **no las ve** (lo
+ * cazó un test). La frontera que hace falta es «que no haya una LETRA al lado»,
+ * que además evita que `PA` se dispare dentro de `palas`.
+ */
+function pegadaANumeros(sigla: string): RegExp {
+  const esc = sigla.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // MAYÚSCULAS **Y MINÚSCULAS**: él escribe `br tubo pa` y `8x50 ps 500` tal
+  // cual, y exigir mayúscula perdía esas piezas — medido: una de ellas se
+  // llamaba «Progresivos» teniendo pies y técnica dentro.
+  //
+  // La única que NO puede ser insensible es `AL`, porque en minúscula es la
+  // preposición castellana («al terminar el rodaje») y traducirla pondría
+  // «aletas» en el nombre de una pieza que no las lleva.
+  const flags = SOLO_EN_MAYUSCULAS.has(sigla) ? "" : "i";
+  return new RegExp(`(?<![${LETRA}])${esc}(?![${LETRA}])`, flags);
+}
+
+/** Siglas que en minúscula son una palabra castellana: solo valen en mayúscula. */
+const SOLO_EN_MAYUSCULAS = new Set(["AL"]);
+
+/**
+ * LAS SIGLAS DE UNA SOLA LETRA NO ENTRAN EN UN TÍTULO. `M` es mariposa en su
+ * notación **y también metros** (`800 M`), y `N` es nado y también un número
+ * suelto. Traducirlas aquí pondría «mariposa» en el nombre de una pieza que
+ * solo dice cuántos metros mide — una afirmación falsa, y de las caras. El
+ * parser sí puede con ellas porque mira la posición dentro del paso; un título
+ * no tiene ese contexto.
+ */
+const AMBIGUAS = new Set(["M", "N", "S"]);
+
+/** Las siglas del glosario, ya como señales buscables, por clase. */
+function senalesDeClase(clase: "material" | "estilo" | "modo" | "ejercicio"): Senal[] {
+  // Varias siglas dan la misma etiqueta (`AL`/`ALETA`/`ALETAS` → aletas): se
+  // buscan todas, y `encuentra` ya se encarga de no repetir la etiqueta.
+  return GLOSARIO.filter((g) => g.clase === clase && !AMBIGUAS.has(g.sigla)).map(
+    (g) => ({ etiqueta: g.etiqueta, patron: pegadaANumeros(g.sigla) }),
+  );
+}
+
+/**
+ * MATERIAL. Sale del glosario (`AL`→aletas, `TUBO`→tubo, `PA`→palas…) más las
+ * palabras que él escribe enteras y en minúscula dentro de la prosa.
+ */
 const MATERIAL: readonly Senal[] = [
-  { etiqueta: "tubo", patron: /\btubo\b/i }, // 12
-  { etiqueta: "tabla", patron: /\btabla\b/i }, // 4
-  { etiqueta: "palas", patron: /\bpalas\b/i }, // 2
-  { etiqueta: "pull", patron: /\bpull\b/i }, // 3
+  ...senalesDeClase("material"),
+  { etiqueta: "tubo", patron: /\btubo\b/i },
+  { etiqueta: "tabla", patron: /\btabla\b/i },
+  { etiqueta: "palas", patron: /\bpalas\b/i },
+  { etiqueta: "aletas", patron: /\baletas\b/i },
+  { etiqueta: "pull", patron: /\bpull\b/i },
 ];
 
-/** Trabajo técnico. `drill` no existe como rol: la técnica vive en su texto. */
-const TECNICA: readonly Senal[] = [
-  { etiqueta: "técnica", patron: /\bt[eé]cnica\b|\btec\b/i }, // 5 + 2
-  { etiqueta: "puños", patron: /\bpu[ñn]os\b/i }, // 7
-  { etiqueta: "respiración", patron: /\bresp(irando)?\b/i }, // 9 + 2
-  { etiqueta: "ondulatorio", patron: /\bondulatorio\b/i }, // 2
-  { etiqueta: "gambrill", patron: /\bgambrill\b/i }, // 2
+/** ESTILO. `ESP`→espalda, `BZ`→braza, `CR`→crol… Antes no se nombraba ninguno. */
+const ESTILO: readonly Senal[] = [
+  ...senalesDeClase("estilo"),
+  { etiqueta: "espalda", patron: /\bespalda\b/i },
+  { etiqueta: "braza", patron: /\bbraza\b/i },
+  { etiqueta: "mariposa", patron: /\bmariposa\b/i },
+  { etiqueta: "estilos", patron: /\bestilos\b/i },
 ];
+
+/**
+ * EJERCICIO TÉCNICO — lo que de verdad da nombre a un calentamiento suyo.
+ * Del glosario salen los que él ha bautizado (`PMD` → punto muerto doble); las
+ * demás son palabras que escribe enteras y que nunca fueron siglas.
+ */
+const EJERCICIO: readonly Senal[] = [
+  ...senalesDeClase("ejercicio"),
+  { etiqueta: "puños", patron: /\bpu[ñn]os\b/i },
+  { etiqueta: "respiración", patron: /\bresp(irando)?\b/i },
+  { etiqueta: "ondulatorio", patron: /\bondulatorio\b/i },
+  { etiqueta: "gambrill", patron: /\bgambrill\b/i },
+  { etiqueta: "recobro", patron: /\brecobro\b/i },
+];
+
+/**
+ * MODO — cómo se nada ese tramo: `PN`/`PS`/`PL` → pies, `BR`/`PULL` → brazos.
+ * **`PL` es una de las cuatro siglas que él nombró el 2026-08-28**, y hasta hoy
+ * este módulo no la miraba siquiera: el modo estaba en el glosario y el título
+ * lo ignoraba entero.
+ *
+ * `nado` y `técnica` NO entran aquí: «nado» lo es toda pieza de natación (no
+ * separa nada) y la técnica ya tiene su propia señal más abajo.
+ */
+const MODO: readonly Senal[] = senalesDeClase("modo").filter(
+  (s) => s.etiqueta === "pies" || s.etiqueta === "brazos",
+);
+
+/** ¿Hay trabajo técnico declarado, aunque no se sepa de qué? */
+const TECNICA_GENERICA: Senal = {
+  // También en minúscula y pegada al número: él escribe `500 20tec 100 prog`.
+  etiqueta: "técnica",
+  patron: /\bt[eé]cnica\b|(?<![A-Za-z])(tec|tca)(?![A-Za-z])/i,
+};
 
 /** Cómo sube la intensidad. `PROG` es su palabra más repetida del catálogo. */
 const PROGRESIVOS: Senal = {
   etiqueta: "progresivos",
-  // Misma frontera que `SIN_TRADUCCION`: `PROG1-4` y `PROG/15"` son suyos, y
-  // con `\b` el `PROG1` se escapaba.
+  // `PROG1-4` y `PROG/15"` son suyos, y con `\b` el `PROG1` se escapaba.
   patron:
-    /(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(prog(r|resivos?|resivo)?|porg)(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/i, // 51 + 4 + 2 (su errata)
+    /(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(prog(r|resivos?|resivo)?|porg)(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/i,
 };
 
 /** Terreno, solo fuera del agua. */
-const SUBIDA: Senal = { etiqueta: "en subida", patron: /\bsubida\b/i }; // 2
+const SUBIDA: Senal = { etiqueta: "en subida", patron: /\bsubida\b/i };
 
 /**
- * SIGLAS SUYAS QUE NO SÉ TRADUCIR. No se adivinan: se enseñan.
+ * SIGLAS SUYAS QUE SIGUEN SIN TRADUCCIÓN. **Ya no es una lista a mano**: se
+ * cazan todas las tiras en mayúsculas de su notación y se descartan las que el
+ * glosario sí sabe traducir. Así, cuando alguien añada una sigla al glosario,
+ * este módulo deja de declararla desconocida sin tocar una línea de aquí.
  *
- * Están medidas y son frecuentes, así que callarlas del todo escondería que el
- * título se ha compuesto sin la mitad de lo que dice su serie.
+ * La lista viva, con la frecuencia con la que él las escribe, la saca
+ * `scripts/eval/_siglas-sin-traducir.ts`.
  */
+const POSIBLE_SIGLA = new RegExp(`(?<![${LETRA}])([A-ZÁÉÍÓÚÜÑ]{2,6})(?![${LETRA}])`, "g");
+
 /**
- * OJO CON `\b`: su notación PEGA la sigla al número — `25PN`, `5CL`, `10CL`.
- * Entre `5` y `P` no hay frontera de palabra, así que un `\bPN\b` **no las ve**
- * (lo cazó un test: de `400/20"AL 25PN ESP` solo salían `AL` y `ESP`). La
- * frontera que hace falta es «que no haya una LETRA al lado», que además evita
- * que `PA` se dispare dentro de `palas`.
+ * Letras que son ESTRUCTURA, no contenido: la zona (`Z6`, `PZ6`, `RZ6`), el
+ * descanso (`R=100`), la salida (`C/1'30`) y el multiplicador (`8X25`). El
+ * parser las lee; no son siglas que haya que preguntarle.
  */
-const LETRA = "A-Za-zÁÉÍÓÚÜÑáéíóúüñ";
-const SIN_TRADUCCION = new RegExp(
-  `(?<![${LETRA}])(AL|PA|PN|BR|CL|ESP|VR|BZ|PMD|TCA|PS|REM|LAT|CR)(?![${LETRA}])`,
-  "g",
-);
+const NOTACION = /^(P?Z\d?|RZ\d?|R|C|X|CL|RT|DESC|PROG|PORG|REC|RECP|SV|VR|AER|MAX|DESL|POS|PAT|LAT|RESP|TOPE|VML|OK)$/;
+
+function siglasSinTraducir(texto: string): string[] {
+  const out = new Set<string>();
+  for (const m of texto.matchAll(POSIBLE_SIGLA)) {
+    const s = m[1]!;
+    if (NOTACION.test(s)) continue;
+    if (SIGLAS_TRADUCIDAS.has(s)) continue;
+    out.add(s);
+  }
+  return [...out].sort();
+}
 
 /* ========================================================================== */
 /* Entrada                                                                    */
@@ -127,7 +229,7 @@ export interface TituloSemantico {
   porQue: string;
   /** Las señales encontradas, en su vocabulario. */
   senales: string[];
-  /** Siglas suyas presentes que este módulo NO traduce. Se enseñan. */
+  /** Siglas suyas presentes que NADIE en la app traduce todavía. */
   noReconocido: string[];
 }
 
@@ -135,10 +237,16 @@ export interface TituloSemantico {
 /* Las partes: qué hace la pieza                                              */
 /* ========================================================================== */
 
-type Parte = "preparación" | "técnica" | "activación";
+/** Sus papeles medidos (`warmup-checks.ts`), en el orden en que él los escribe. */
+type Parte = "entrada" | "técnica" | "activación";
 
 function encuentra(texto: string, senales: readonly Senal[]): string[] {
-  return senales.filter((s) => s.patron.test(texto)).map((s) => s.etiqueta);
+  const out: string[] = [];
+  for (const s of senales) {
+    if (!s.patron.test(texto)) continue;
+    if (!out.includes(s.etiqueta)) out.push(s.etiqueta);
+  }
+  return out;
 }
 
 /** La zona más alta que toca el texto. `null` = no declara ninguna. */
@@ -151,30 +259,33 @@ function zonaMasAlta(texto: string): number | null {
   return max;
 }
 
+/** «puños y punto muerto doble». Como mucho dos: a la tercera es un inventario. */
+function une(xs: readonly string[]): string {
+  const dos = xs.slice(0, 2);
+  return dos.length === 2 ? `${dos[0]} y ${dos[1]}` : (dos[0] ?? "");
+}
+
+function mayuscula(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /* ========================================================================== */
 /* El título                                                                  */
 /* ========================================================================== */
 
-/** `Natación` en vez de `natacion`: sus 82 nombres sin tilde son del script. */
-const NOMBRE_DE_DISCIPLINA: Readonly<Record<string, string>> = {
-  natacion: "Natación",
-  ciclismo: "Ciclismo",
-  carrera: "Carrera",
-};
-
 /**
- * Compone el título a partir de lo que la pieza HACE.
+ * Compone un NOMBRE a partir de lo que la pieza hace.
  *
  * Reglas de contención, por orden:
  *  1. Si no hay ni una serie con texto → `null`. No hay de qué hablar.
- *  2. Se nombran las PARTES que la pieza tiene (preparación / técnica /
- *     activación), en el orden en que él las escribe.
- *  3. Se añade **como mucho una** señal distintiva (material, foco técnico o
- *     progresivos) y la zona de la activación si llega a Z3. Más de eso deja de
- *     ser un título y vuelve a ser un inventario.
- *  4. **Con una sola parte y sin ninguna señal se devuelve `null`**: «Natación
- *     preparación» no distingue una pieza de las otras 77, y un título que no
- *     distingue es la coordenada otra vez con más letras.
+ *  2. **Una CABEZA**: lo más distintivo que tenga, y solo eso. Por orden de
+ *     cuánto separa — el ejercicio técnico primero (lo escribe poco y es lo que
+ *     hace única a la pieza), luego el estilo, luego los progresivos, y si no
+ *     hay nada de eso, los papeles que la pieza cumple.
+ *  3. **Como mucho UNA cola**: el material, o hasta dónde activa, o el terreno.
+ *  4. **Sin nada que distinguir se devuelve `null`**: «Entrada» no separa una
+ *     pieza de las otras 77, y un título que no distingue es la coordenada otra
+ *     vez con más letras.
  */
 export function tituloSemanticoDeCalentamiento(
   pieza: PiezaParaTitular,
@@ -190,6 +301,7 @@ export function tituloSemanticoDeCalentamiento(
   }
 
   const todo = conTexto.map((s) => s.texto).join(" · ");
+  const enAgua = pieza.discCode === "natacion";
 
   /* ── Las partes ── */
   const partes = new Set<Parte>();
@@ -198,7 +310,6 @@ export function tituloSemanticoDeCalentamiento(
 
   for (const s of conTexto) {
     const esActivacion = s.rol === ACTIVATION_ROLE || esPiezaDeActivacion;
-    const tieneTecnica = encuentra(s.texto, TECNICA).length > 0;
     if (esActivacion) {
       partes.add("activación");
       const z = zonaMasAlta(s.texto);
@@ -207,108 +318,98 @@ export function tituloSemanticoDeCalentamiento(
       }
       continue;
     }
+    const tieneTecnica =
+      encuentra(s.texto, EJERCICIO).length > 0 || TECNICA_GENERICA.patron.test(s.texto);
     if (tieneTecnica) partes.add("técnica");
-    else partes.add("preparación");
+    else partes.add("entrada");
   }
 
-  /* ── Las señales, en orden de fuerza ── */
+  /* ── Las señales ── */
+  const ejercicios = encuentra(todo, EJERCICIO);
+  const estilos = enAgua ? encuentra(todo, ESTILO) : [];
+  const modos = enAgua ? encuentra(todo, MODO) : [];
+  const tecnica = TECNICA_GENERICA.patron.test(todo);
   const material = encuentra(todo, MATERIAL);
-  const tecnica = encuentra(todo, TECNICA);
   const progresivos = PROGRESIVOS.patron.test(todo);
-  const subida = pieza.discCode !== "natacion" && SUBIDA.patron.test(todo);
+  const subida = !enAgua && SUBIDA.patron.test(todo);
+  const zonaQueDistingue =
+    zonaDeActivacion != null && zonaDeActivacion >= 3 ? zonaDeActivacion : null;
 
   const senales: string[] = [
+    ...ejercicios,
+    ...estilos,
+    ...modos,
     ...material,
-    ...tecnica,
     ...(progresivos ? [PROGRESIVOS.etiqueta] : []),
     ...(subida ? [SUBIDA.etiqueta] : []),
   ];
 
-  const noReconocido = [
-    ...new Set(
-      Array.from(todo.matchAll(SIN_TRADUCCION), (m) => m[0]!.toUpperCase()),
-    ),
-  ].sort();
+  const noReconocido = siglasSinTraducir(todo);
 
   /* ── Regla 4: sin nada que distinguir, no hay título ── */
   const hayDistintivo =
+    ejercicios.length > 0 ||
+    estilos.length > 0 ||
+    modos.length > 0 ||
     material.length > 0 ||
-    tecnica.length > 0 ||
     progresivos ||
     subida ||
-    (zonaDeActivacion != null && zonaDeActivacion >= 3);
+    zonaQueDistingue != null;
   if (partes.size <= 1 && !hayDistintivo) {
     return {
       titulo: null,
       porQue:
         "Esta pieza no trae ninguna señal que la distinga de las demás " +
-        "(ni material, ni foco técnico, ni progresivos, ni una activación que llegue a Z3), " +
-        "así que cualquier título sería la coordenada otra vez con más letras.",
+        "(ni material, ni estilo, ni ejercicio técnico, ni progresivos, ni una " +
+        "activación que llegue a Z3), así que cualquier título sería la " +
+        "coordenada otra vez con más letras.",
       senales: [],
       noReconocido,
     };
   }
 
-  /* ── El montaje ── */
-  const ORDEN: Parte[] = ["preparación", "técnica", "activación"];
-  const trozos: string[] = [];
+  /* ── LA CABEZA: lo que NOMBRA el contenido, por orden de cuánto separa ──
+     El ejercicio primero porque lo escribe poco y es lo que hace única a la
+     pieza; luego el estilo; luego el modo. Se cogen los DOS primeros, vengan de
+     la clase que vengan: «Punto muerto doble y puños», «Espalda y pies». */
+  //
+  // Y si con eso solo sale UNA palabra, se rellena la segunda plaza con la
+  // técnica y luego con los progresivos. Sin ese relleno, tres piezas distintas
+  // suyas se llamaban «Pies» a secas y doce «Progresivos» — medido sobre sus 79.
+  const nombran = [...ejercicios, ...estilos, ...modos];
+  if (nombran.length < 2 && tecnica) nombran.push(TECNICA_GENERICA.etiqueta);
+  if (nombran.length < 2 && progresivos) nombran.push(PROGRESIVOS.etiqueta);
 
-  for (const p of ORDEN) {
-    if (!partes.has(p)) continue;
-    if (p === "técnica") {
-      // El foco técnico va pegado a su parte: «técnica de respiración».
-      const foco = tecnica.filter((t) => t !== "técnica")[0];
-      trozos.push(foco ? `técnica de ${foco}` : "técnica");
-      continue;
-    }
-    if (p === "activación") {
-      trozos.push(
-        zonaDeActivacion != null && zonaDeActivacion >= 3
-          ? `activación en Z${zonaDeActivacion}`
-          : "activación",
-      );
-      continue;
-    }
-    trozos.push(p);
+  let cabeza: string;
+  if (nombran.length > 0) cabeza = une(nombran);
+  else {
+    const ORDEN: Parte[] = ["entrada", "técnica", "activación"];
+    cabeza = une(ORDEN.filter((p) => partes.has(p)));
   }
 
-  // HASTA DOS SEÑALES EXTRA, por orden de cuánto separan.
-  //
-  // Con UNA sola, tres piezas distintas suyas salían con el mismo título
-  // («Natación preparación y activación con progresivos») — visto en pantalla.
-  // Un título que no distingue es la coordenada otra vez con más letras, que es
-  // justo de lo que se venía huyendo. El material va primero porque lo escribe
-  // poco y separa mucho (tubo 12, tabla 4, palas 2, pull 3); `progresivos` va
-  // el último porque lo escribe 51 veces y por sí solo casi no separa.
-  //
-  // El foco técnico entra también cuando la técnica NO llegó a ser una parte
-  // (pasa cuando la escribe DENTRO de la serie de activación): la señal está en
-  // su texto y tirarla sería perder lo único que distinguía esa pieza.
-  const focoTecnico = tecnica.filter((t) => t !== "técnica")[0];
-  const tecnicaSuelta = !partes.has("técnica") && tecnica.length > 0;
-  // Los extras se guardan PELADOS y la preposición se pone UNA vez al unirlos:
-  // metiendo el «con»/«y» dentro de cada uno salía «…y activación y técnica con
-  // progresivos», con dos «y» seguidos. Visto en pantalla.
-  const candidatas: string[] = [
-    ...(material[0] ? [material[0]] : []),
-    ...(tecnicaSuelta
-      ? [focoTecnico ? `técnica de ${focoTecnico}` : "técnica"]
-      : []),
-    ...(progresivos ? ["progresivos"] : []),
-  ];
-  const dos = candidatas.slice(0, 2);
-  const conQue = dos.length > 0 ? `con ${dos.join(" y ")}` : null;
-  // El terreno no se une con «con»: él escribe «en subida», no «con subida».
-  const extra = [conQue, subida ? "en subida" : null].filter(Boolean).join(" ") || null;
+  /* ── LAS COLAS: hasta DOS, y por ese orden ──
+     Con UNA sola cola, 16 de sus 67 piezas salían llamándose «Progresivos» a
+     secas — medido, no supuesto. `PROG` lo escribe 51 veces: por sí solo casi
+     no separa, y un título que no distingue es la coordenada otra vez. Con la
+     segunda cola son «Progresivos con tubo en Z7», que sigue siendo un nombre
+     (cinco palabras, como su «Minutos de umbral en llano») y sí separa. */
+  const colas: string[] = [];
+  if (material.length > 0 && cabeza !== une(material)) colas.push(`con ${une(material)}`);
+  if (subida) colas.push("en subida");
+  if (zonaQueDistingue != null) colas.push(`en Z${zonaQueDistingue}`);
 
-  const disciplina =
-    NOMBRE_DE_DISCIPLINA[pieza.discCode] ?? pieza.discNombre.trim();
-  const cuerpo =
-    trozos.length === 1
-      ? trozos[0]!
-      : `${trozos.slice(0, -1).join(", ")} y ${trozos[trozos.length - 1]}`;
-
-  const titulo = [disciplina, cuerpo, extra].filter(Boolean).join(" ");
+  // SEIS PALABRAS ES EL TECHO, y se hace cumplir aquí en vez de confiar en que
+  // salga corto: «Respiración y técnica con tubo en Z8» son siete y vuelve a ser
+  // la frase de la que él se quejó. Las colas se van añadiendo mientras quepan,
+  // y la que no cabe se cae — lo que se pierde está en la ficha, el nombre no.
+  const MAX_PALABRAS = 6;
+  let titulo = cabeza;
+  for (const cola of colas.slice(0, 2)) {
+    const conCola = `${titulo} ${cola}`;
+    if (conCola.split(/\s+/).length > MAX_PALABRAS) break;
+    titulo = conCola;
+  }
+  titulo = mayuscula(titulo);
 
   return {
     titulo,
@@ -334,5 +435,8 @@ export function tituloSemanticoDeCalentamiento(
  * Se pregunta por su texto, que es donde él escribe la técnica.
  */
 export function trabajaTecnica(series: readonly SerieParaTitular[]): boolean {
-  return series.some((s) => encuentra(s.texto, TECNICA).length > 0);
+  return series.some(
+    (s) =>
+      encuentra(s.texto, EJERCICIO).length > 0 || TECNICA_GENERICA.patron.test(s.texto),
+  );
 }

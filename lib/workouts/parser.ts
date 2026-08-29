@@ -26,6 +26,11 @@
 
 import { dominantUnit } from "@/lib/workouts/hardness"
 import {
+  SWIM_MARK_PATTERNS,
+  SWIM_PHRASES,
+  SWIM_VOCAB,
+} from "@/lib/workouts/vocabulario-natacion"
+import {
   isValidStructure,
   type Step,
   type SwimEquipment,
@@ -849,107 +854,16 @@ function extractSwimMidProse(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Vocabulario de natación (traducido por el entrenador, 2026-08-12)          */
+/* Vocabulario de natación — SE IMPORTA, no se declara aquí                    */
 /* -------------------------------------------------------------------------- */
 
-/**
- * SU diccionario, dictado por él. Hasta hoy `extractSwimMidProse` reconocía que
- * estas palabras NO son una medida y las apartaba a `executionNotes` sin
- * interpretarlas — se salvaban los metros, pero el CÓMO se nada acababa en un
- * bolsón de texto. Ahora se traduce a los campos que el modelo YA tenía
- * (`stroke`/`mode`/`equipment` en `structure.ts`), que estaban ahí para el
- * generador de natación y vacíos para todo lo que venía de su histórico.
- *
- * NO cambia ni un metro: es metadato del trozo.
- *
- * Dos apuntes de la traducción, porque son contraintuitivos:
- *  - `PN`/`PS` son PIES (patada), no pull. Él se corrigió en el dictado y el
- *    corpus lo confirma (`PN TABLA`, `PN LAT C6 PAT`).
- *  - `BR` son BRAZOS (el pull); `BR PA` = pull con palas.
- *  - `CL` NO ESTÁ AQUÍ, y es una corrección suya: son CICLOS, no crol. Ver
- *    `SWIM_CYCLE_RE`. Estuvo unas horas traducido como estilo `crol` y era
- *    falso — un `5 CL` marcaba el paso como "nadado a crol" cuando lo que dice
- *    es cada cuántos ciclos cambia el contenido. `CR`/`CROL` sí son crol.
+/*
+ * Esta tabla VIVÍA AQUÍ y se había copiado a otros tres módulos, que acabaron
+ * contradiciéndose entre sí. Ahora vive en `@/lib/workouts/vocabulario-natacion`
+ * y la importan todos — el porqué, con su procedencia, está en ese fichero.
+ * `SWIM_VOCAB`, `SWIM_MARK_PATTERNS` y `SWIM_PHRASES` se usan aquí abajo igual
+ * que antes: lo único que ha cambiado es de dónde vienen.
  */
-const SWIM_VOCAB: Record<
-  string,
-  { stroke?: SwimStroke; mode?: SwimMode; equipment?: SwimEquipment }
-> = {
-  // material
-  AL: { equipment: "aletas" },
-  ALETA: { equipment: "aletas" },
-  ALETAS: { equipment: "aletas" },
-  PA: { equipment: "palas" },
-  PALA: { equipment: "palas" },
-  PALAS: { equipment: "palas" },
-  TUBO: { equipment: "snorkel" },
-  TABLA: { equipment: "tabla" },
-  // modo
-  PN: { mode: "patada" },
-  PS: { mode: "patada" },
-  PIES: { mode: "patada" },
-  BR: { mode: "brazada" },
-  PULL: { mode: "brazada" },
-  N: { mode: "nado" },
-  NADO: { mode: "nado" },
-  TEC: { mode: "tecnica" },
-  TCA: { mode: "tecnica" },
-  // estilo (`CL` NO: son ciclos, ver `SWIM_CYCLE_RE`)
-  CR: { stroke: "crol" },
-  CROL: { stroke: "crol" },
-  M: { stroke: "mariposa" },
-  MARIPOSA: { stroke: "mariposa" },
-  ESP: { stroke: "espalda" },
-  ESPALDA: { stroke: "espalda" },
-  BZ: { stroke: "braza" },
-  BZA: { stroke: "braza" },
-  BRAZA: { stroke: "braza" },
-  EST: { stroke: "estilos" },
-  ESTILOS: { stroke: "estilos" },
-}
-
-/**
- * Marcas suyas que SÍ están traducidas pero que el modelo no tiene dónde
- * guardar (no hay campo para "respiración cada 5" ni para "virajes muy
- * largos"). Se reconocen para que no cuenten como texto sin entender, y se
- * conservan literales en el `note` del paso al que pertenecen — que es donde
- * él puede leerlas — en vez de en el bolsón de `executionNotes` del entreno.
- *
- * Se aplican EN ORDEN: las de varias palabras primero, o `PAT` se comería el
- * `C6 PAT` y `RESP` dejaría `C3-C5` suelto pareciendo dos medidas.
- */
-const SWIM_MARK_PATTERNS: RegExp[] = [
-  /\bRESP\s*C\s*\d(?:\s*[-/]\s*C?\s*\d)*(?!\d)/i, // respiración cada 3 a cada 5
-  /\bC\s*\d+\s*PAT\b/i, // cada 6 patadas
-  /\b\d+\s*POS\b/i, // 4 POS = cuatro posiciones con tabla
-  /\bN1BZ\b/i, // nado a un brazo
-  /\bPU[ÑN]OS\b/i, // puños cerrados
-  /\bVML\b/i, // virajes muy largos
-  /\bGAMBRILL?\b/i, // gambrill: ejercicio de técnica (dictado 2026-08-12; no
-  //                   dijo de qué aspecto, así que NO se le asigna foco)
-  /\bPMD\b/i, // punto muerto doble (va antes que PM, aunque `\bPM\b` no muerde
-  //             en `PMD`: el orden deja la intención escrita)
-  /\bPM\b/i, // punto muerto
-  /\bTOPE\b/i,
-  /\bLAT(?:ERAL)?\b/i,
-  /\bPAT\b/i,
-  /\bSV\b/i,
-]
-
-/**
- * Marcas de VARIAS PALABRAS que sí caben en el modelo. Van antes que los tokens
- * sueltos porque un token no puede ver a su vecino.
- *
- * `MAT CRUZ` / `material cruzado` es **una pala y una aleta, en lados
- * contrarios** (dictado 2026-08-12). El material sí es representable — palas y
- * aletas, las dos en uso —; lo que el modelo no tiene es el "cruzado" (uno de
- * cada, en lados opuestos), así que la marca literal se conserva en el `note`.
- * Quedarse solo con el equipamiento diría que lleva par de palas y par de
- * aletas, que es justo lo contrario de lo que él escribe.
- */
-const SWIM_PHRASES: Array<{ re: RegExp; equipment: SwimEquipment[] }> = [
-  { re: /\bMAT(?:ERIAL)?\.?\s*CRUZ(?:ADO|ADA)?\b/i, equipment: ["palas", "aletas"] },
-]
 
 /** `RT200` / `rt 400` = ritmo objetivo de esa distancia (no es una medida). */
 const SWIM_RT_RE = /\bRT\s*(\d{2,4})\b/i
