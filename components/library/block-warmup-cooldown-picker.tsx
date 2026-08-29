@@ -94,9 +94,16 @@ export interface WarmupCooldownOption {
   /** Nº de series de la pieza — su mecanismo del tamaño. */
   n_series?: number | null;
   /**
+   * Cuántas veces la escribió él (`workout_sessions.historical_uses`).
+   * `null` = no consta — y en las piezas COMPUESTAS ese null es a propósito:
+   * él nunca escribió el conjunto, solo las series que lo forman.
+   */
+  veces_escrita?: number | null;
+  /**
    * Avisos de encaje con ESTE bloque (`lib/library/warmup-picker.ts`): tamaño y
    * regla de zona. Vacío = le pega. La lista ya llega ORDENADA por cercanía al
-   * tamaño que pide el peldaño.
+   * tamaño que pide el peldaño y, a igual cercanía, por las veces que él la
+   * escribió — su desempate, el del reenganche que aprobó el 2026-08-12.
    */
   avisos?: AvisoEncaje[];
 }
@@ -554,22 +561,37 @@ export function BlockWarmupCooldownPicker({
                   <span className="italic text-muted-foreground">Sin calentamiento</span>
                 </SelectItem>
                 {warmupOptions.map((o) => (
+                  /* LA SEÑA, EN SU PROPIA LÍNEA — y por qué no cabía en una.
+                     El desplegable corta en 28rem y sus nombres miden más (95
+                     de 112 repiten dentro el texto de su propia serie), así que
+                     TODO lo que iba detrás —el tamaño, las partes, «sin
+                     medida», las veces que lo escribió, el aviso— caía fuera de
+                     la caja y no se leía NUNCA. Medido en pantalla el
+                     2026-08-29: la fila mide 596 px dentro de una caja de 448.
+                     Truncar el nombre no vale: el `ItemText` de Base UI es
+                     `shrink-0`, y forzarlo desde fuera pediría tocar el
+                     componente compartido. Bajar la seña a su renglón la deja
+                     siempre visible sin tocar nada de nadie. */
                   <SelectItem key={o.id} value={o.id}>
+                   <span className="flex flex-col items-start gap-0.5 py-0.5">
+                    <span className="flex items-center gap-1.5">
                     {o.piece_kind && PIECE_KIND_LABEL[o.piece_kind] ? (
-                      <span className="mr-1.5 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
+                      <span className="rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
                         {PIECE_KIND_LABEL[o.piece_kind]}
                       </span>
                     ) : null}
                     {o.name}
+                    </span>
+                    <span className="flex items-center">
                     {o.total_amount != null ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {formatScaledAmount(o.total_amount, warmupMeasure)}
                         {o.n_series
                           ? ` · ${o.n_series} ${o.n_series === 1 ? "parte" : "partes"}`
                           : ""}
                       </span>
                     ) : o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
                       </span>
                     ) : o.n_series != null ? (
@@ -584,8 +606,20 @@ export function BlockWarmupCooldownPicker({
                          SÍ se contaron sus partes. Sin ese dato no se sabe si
                          falta la medida o falta el recuento, y afirmarlo sería
                          inventar. */
-                      <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-500">
+                      <span className="text-xs text-amber-700 dark:text-amber-500">
                         sin medida
+                      </span>
+                    ) : null}
+                    {/* CUÁNTAS VECES LA ESCRIBIÓ ÉL — y por qué se pinta.
+                        Es el criterio que decide el empate, y con la banda
+                        absoluta de natación el empate es el caso NORMAL: para
+                        un principal cualquiera, cinco piezas quedan a desvío 0.
+                        Si el orden de la lista lo decide este número, tiene que
+                        poder verse; si no, la lista parece ordenada por nada. */}
+                    {o.veces_escrita != null && o.veces_escrita > 0 ? (
+                      <span className="ml-1.5 text-xs text-muted-foreground">
+                        · lo escribiste {o.veces_escrita}
+                        {o.veces_escrita === 1 ? " vez" : " veces"}
                       </span>
                     ) : null}
                     {o.avisos && o.avisos.length > 0 ? (
@@ -596,6 +630,8 @@ export function BlockWarmupCooldownPicker({
                         ⚠
                       </span>
                     ) : null}
+                    </span>
+                   </span>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -742,15 +778,23 @@ export function BlockWarmupCooldownPicker({
                 </SelectItem>
                 {cooldownOptions.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
-                    {o.name}
+                   <span className="flex flex-col items-start gap-0.5 py-0.5">
+                    <span>{o.name}</span>
+                    <span className="flex items-center">
                     {o.total_amount != null ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {formatScaledAmount(o.total_amount, warmupMeasure)}
                         {o.n_series ? ` · ${o.n_series} ser.` : ""}
                       </span>
                     ) : o.total_duration_estimate_s != null ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {Math.round(o.total_duration_estimate_s / 60)}min
+                      </span>
+                    ) : null}
+                    {o.veces_escrita != null && o.veces_escrita > 0 ? (
+                      <span className="ml-1.5 text-xs text-muted-foreground">
+                        · lo escribiste {o.veces_escrita}
+                        {o.veces_escrita === 1 ? " vez" : " veces"}
                       </span>
                     ) : null}
                     {o.avisos && o.avisos.length > 0 ? (
@@ -761,6 +805,8 @@ export function BlockWarmupCooldownPicker({
                         ⚠
                       </span>
                     ) : null}
+                    </span>
+                   </span>
                   </SelectItem>
                 ))}
               </SelectContent>

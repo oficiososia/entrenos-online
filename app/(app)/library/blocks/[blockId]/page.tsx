@@ -90,7 +90,11 @@ import {
   scalingConfigForDiscipline,
   type WarmupMeasureUnit,
 } from "@/lib/library/warmup-cooldown-resolver";
-import { valorarPiezas, type PiezaCandidata } from "@/lib/library/warmup-picker";
+import {
+  contarActivaciones,
+  valorarPiezas,
+  type PiezaCandidata,
+} from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
 import { EscaladoDeLaFamilia } from "@/components/library/family-scaling-rule-trigger";
@@ -323,13 +327,15 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     supabase
       .from("workout_sessions")
       .select(
-        "id, name, piece_kind, total_duration_estimate_s, discipline_id, disciplines(code)",
+        "id, name, piece_kind, total_duration_estimate_s, discipline_id, historical_uses, disciplines(code)",
       )
       .in("piece_kind", ["warmup", "preparation", "activation"])
       .order("name"),
     supabase
       .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, discipline_id, disciplines(code)")
+      .select(
+        "id, name, total_duration_estimate_s, discipline_id, historical_uses, disciplines(code)",
+      )
       .eq("piece_kind", "cooldown")
       .order("name"),
     // §2.1 — segmentos del calentamiento por defecto, para el texto de copiar.
@@ -361,7 +367,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     // llegó a que 340 bloques de bici y carrera compartan una sola.
     supabase
       .from("session_segments")
-      .select("session_id, volume_meters, duration_seconds, swim_role")
+      .select(
+        // `custom_description` entra para poder contar las activaciones con las
+        // TRES señales de `contarActivaciones` y no con una sola — la tercera
+        // lee la zona de SU notación, que es donde vive.
+        "session_id, volume_meters, duration_seconds, swim_role, custom_description",
+      )
       .in("segment_kind", ["warmup", "cooldown"]),
   ]);
 
@@ -818,6 +829,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     name: string;
     piece_kind?: string | null;
     total_duration_estimate_s: number | null;
+    historical_uses: number | null;
     disciplines: { code: string } | Array<{ code: string }> | null;
   };
   function mapWcOption(row: WcRaw): WarmupCooldownOption {
@@ -830,6 +842,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       piece_kind: row.piece_kind ?? null,
       discipline_code: disc?.code ?? "",
       total_duration_estimate_s: row.total_duration_estimate_s,
+      veces_escrita: row.historical_uses,
     };
   }
   const warmupOptionsRaw: WarmupCooldownOption[] = (
@@ -849,19 +862,38 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
      técnico no ordena, cae en cualquier casilla). Ordena por cercanía al
      tamaño que pide este peldaño y anota los avisos de doctrina — la de zona
      incluida: si el principal no es Z1 y la pieza no trae activación, lo dice. */
-  const seriesPorPieza = new Map<string, { total: number; n: number; act: number }>();
+  /* ── LAS ACTIVACIONES SE CUENTAN CON LAS TRES SEÑALES, NO CON UNA ─────────
+     Aquí vivía `if (row.swim_role === 'preset') acc.act += 1`, que es la señal
+     de NATACIÓN por definición: la propia columna lo declara, y fuera del agua
+     se deja a NULL a propósito. `contarActivaciones` existe justo para esto y
+     mira tres —el rol, el `piece_kind === 'activation'` y la zona del texto—,
+     pero esta pantalla no la usaba: la usaba el reparto y no la ficha.
+
+     Cuánto se separaban, medido sobre las 99 piezas el 2026-08-29: **40 daban
+     una cuenta distinta según qué pantalla las mirara** (27 de natación, 8 de
+     14 de carrera, 4 de 6 de ciclismo), y las 40 en la misma dirección — la
+     ficha decía 0 donde el reparto decía 1. Entre ellas, ocho piezas de carrera
+     cuyo `piece_kind` es literalmente `activation`. El aviso «esta pieza no
+     trae serie de activación» salía sobre piezas que sí la traen, y ese aviso
+     es la PRIMERA clave de orden de la lista: una cuenta mal hecha no solo
+     ponía un ⚠ de más, mandaba la pieza al fondo. */
+  const seriesPorPieza = new Map<
+    string,
+    { total: number; n: number; series: Array<{ swimRole: string | null; texto: string | null }> }
+  >();
   for (const row of (candidateSegmentsRes.data ?? []) as Array<{
     session_id: string;
     volume_meters: number | null;
     duration_seconds: number | null;
     swim_role: string | null;
+    custom_description: string | null;
   }>) {
-    const acc = seriesPorPieza.get(row.session_id) ?? { total: 0, n: 0, act: 0 };
+    const acc = seriesPorPieza.get(row.session_id) ?? { total: 0, n: 0, series: [] };
     const amount =
       scaling?.measure === "seconds" ? row.duration_seconds : row.volume_meters;
     acc.total += amount ?? 0;
     acc.n += 1;
-    if (row.swim_role === "preset") acc.act += 1;
+    acc.series.push({ swimRole: row.swim_role, texto: row.custom_description });
     seriesPorPieza.set(row.session_id, acc);
   }
 
@@ -875,7 +907,15 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         disciplineCode: o.discipline_code || null,
         totalAmount: agg && agg.total > 0 ? agg.total : null,
         nSeries: agg?.n ?? 0,
-        nActivaciones: agg?.act ?? 0,
+        nActivaciones: contarActivaciones({
+          pieceKind: o.piece_kind,
+          series: agg?.series ?? [],
+        }),
+        // Su desempate declarado: a igual desvío gana la que él más repite.
+        // Sin este dato el empate lo ganaba el `order("name")` de la query —
+        // y con la banda absoluta de natación el empate es el caso NORMAL,
+        // no el raro (ver `desempate` en `lib/library/warmup-picker.ts`).
+        vecesEscrita: o.veces_escrita ?? null,
       };
     });
     const valoradas = valorarPiezas(

@@ -80,6 +80,12 @@ interface PiezaLeida {
   piece_kind: string | null;
   /** Nulo de verdad: una pieza puede no tener disciplina (las genéricas). */
   discipline_id: number | null;
+  /**
+   * Veces que él la escribió. `null` en las COMPUESTAS a propósito: él nunca
+   * escribió el conjunto. Desempata el reparto — ver `desempate` en
+   * `lib/library/warmup-picker.ts`.
+   */
+  historical_uses: number | null;
 }
 
 export interface CargarRepartoParams {
@@ -146,7 +152,7 @@ export async function cargarReparto(
     leerTodasLasPaginas<PiezaLeida>((desde, hasta) =>
       supabase
         .from("workout_sessions")
-        .select("id, name, piece_kind, discipline_id")
+        .select("id, name, piece_kind, discipline_id, historical_uses")
         .in("piece_kind", kindsPieza as string[])
         .order("name", { ascending: true })
         .order("id", { ascending: true })
@@ -237,6 +243,8 @@ export async function cargarReparto(
       totalMetros: metros > 0 ? metros : null,
       totalSegundos: segundos > 0 ? segundos : null,
       nSeries: series.length,
+      // Su desempate: a igual encaje de banda gana la que él más repite.
+      vecesEscrita: (p.historical_uses as number | null) ?? null,
       nActivaciones: contarActivaciones({
         pieceKind: (p.piece_kind as string | null) ?? null,
         series: series.map((s) => ({

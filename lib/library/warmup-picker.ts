@@ -45,6 +45,15 @@ export interface PiezaCandidata {
   nSeries: number;
   /** Nº de series marcadas como activación (`swim_role === 'preset'`). */
   nActivaciones: number;
+  /**
+   * CUÁNTAS VECES LA ESCRIBIÓ ÉL (`workout_sessions.historical_uses`).
+   * `null`/ausente = no consta, y entonces no desempata (ver `valorarPiezas`).
+   *
+   * Las piezas `compuesto` la tienen a NULL **a propósito**: él nunca escribió
+   * el conjunto, solo las series sueltas que lo forman
+   * (`lib/library/piece-provenance.ts`). Ese NULL es información, no un hueco.
+   */
+  vecesEscrita?: number | null;
 }
 
 /**
@@ -93,11 +102,12 @@ export interface PiezaValorada {
  * Valora una lista de piezas contra un bloque: excluye las de otra disciplina,
  * calcula a cuánto queda cada una del objetivo y anota los avisos de doctrina.
  *
- * Devuelve la lista ORDENADA: primero las que encajan (por desvío ascendente),
- * después las que solo tienen avisos, y al final las excluidas — que se
- * devuelven igualmente, marcadas, para que la UI pueda decidir si las esconde o
- * las enseña en gris. Nunca se borran en silencio: una pieza que desaparece sin
- * explicación es indistinguible de una consulta que falló.
+ * Devuelve la lista ORDENADA: primero las que encajan (por desvío ascendente y,
+ * A IGUAL DESVÍO, por las veces que él la escribió — ver `desempate`), después
+ * las que solo tienen avisos, y al final las excluidas — que se devuelven
+ * igualmente, marcadas, para que la UI pueda decidir si las esconde o las enseña
+ * en gris. Nunca se borran en silencio: una pieza que desaparece sin explicación
+ * es indistinguible de una consulta que falló.
  *
  * ── LA BANDA NO SE PASA: SE DEDUCE ──────────────────────────────────────────
  * Y ese es el arreglo. Antes la banda entraba por el tercer parámetro, así que
@@ -172,10 +182,63 @@ export function valorarPiezas(
   return valoradas.sort((a, b) => {
     if ((a.excluida != null) !== (b.excluida != null)) return a.excluida ? 1 : -1;
     if (a.avisos.length !== b.avisos.length) return a.avisos.length - b.avisos.length;
-    if (a.desvio == null) return b.desvio == null ? 0 : 1;
-    if (b.desvio == null) return -1;
-    return a.desvio - b.desvio;
+    if ((a.desvio == null) !== (b.desvio == null)) return a.desvio == null ? 1 : -1;
+    if (a.desvio != null && b.desvio != null && a.desvio !== b.desvio) {
+      return a.desvio - b.desvio;
+    }
+    return desempate(a.pieza, b.pieza);
   });
+}
+
+/**
+ * EL DESEMPATE — «gana la forma que él MÁS REPITE».
+ *
+ * ── POR QUÉ HACE FALTA UNO, MEDIDO ──────────────────────────────────────────
+ * En natación la banda es ABSOLUTA desde su calibración del 2026-08-16
+ * (1.300-2.100, objetivo 1.600), así que el objetivo NO se mueve con el
+ * principal: medido sobre las filas reales el 2026-08-29 con la zona fija en Z4
+ * y el principal en 400 / 800 / 1.200 / 2.000 / 3.000 / 5.000 m, salen **las
+ * mismas 27 candidatas sin aviso y el mismo desvío 0** en los seis casos. El
+ * empate no es un caso raro: es el caso NORMAL. Para un principal cualquiera,
+ * **5 piezas empatan a desvío 0** (las cinco de 1.600 m).
+ *
+ * Sin desempate, quien ganaba el empate era el ORDEN DEL ARRAY — es decir, el
+ * `order("name")` de la query. Y eso tiene consecuencia: la que salía primera
+ * (`0aa757ee`) él la escribió **una vez**, y en el mismo empate estaba
+ * `510bd620`, que escribió **cuatro**.
+ *
+ * ── LA REGLA ES SUYA, NO SE INVENTA AQUÍ ────────────────────────────────────
+ * Está aprobada por él y escrita en la migración del reenganche
+ * (`20260812181644_reattach_swim_blocks_to_whole_warmups.sql`), literal:
+ *
+ *   «gana la forma que él MÁS REPITE (`historical_uses`), y el desempate es la
+ *    cercanía de tamaño. Por eso 82 bloques caen sobre 3 formas y no sobre 46:
+ *    **repetir lo que él repite es parte de la doctrina, no un atajo**.»
+ *
+ * ⚠️ EL ORDEN NO ES EL DE LA MIGRACIÓN, Y ES A PROPÓSITO. Allí manda
+ * `historical_uses` y el tamaño desempata; aquí manda el TAMAÑO (la banda, su
+ * calibración VIGENTE del 2026-08-16, cuatro días posterior) y `historical_uses`
+ * desempata. Es la lectura conservadora: no toca ni un veredicto de banda, solo
+ * decide entre las que la banda ya declaró igual de buenas. **Invertir los dos
+ * es una pregunta para él**, no una decisión de este módulo.
+ *
+ * Efecto medido sobre los 162 bloques de natación (2026-08-29): cambia la
+ * primera de la lista en 162, y en 142 a una que él escribió MÁS veces; en 20 a
+ * una escrita las mismas veces (ahí decide el nº de series); en NINGUNO a una
+ * escrita menos.
+ *
+ * `nSeries` desempata lo que `vecesEscrita` deja empatado porque el nº de series
+ * ES su mecanismo del tamaño (*«un calentamiento grande se hace añadiendo
+ * series»*, r=0,532): a igual tamaño y misma frecuencia, la de más partes es la
+ * más entera. Y el `id` cierra el orden para que sea TOTAL: una lista que se
+ * reordena sola entre dos refrescos no se puede confiar.
+ */
+function desempate(a: PiezaCandidata, b: PiezaCandidata): number {
+  const va = a.vecesEscrita ?? 0;
+  const vb = b.vecesEscrita ?? 0;
+  if (va !== vb) return vb - va;
+  if (a.nSeries !== b.nSeries) return b.nSeries - a.nSeries;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /**

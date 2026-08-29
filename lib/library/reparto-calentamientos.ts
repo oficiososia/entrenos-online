@@ -113,6 +113,12 @@ export interface PiezaDelReparto {
   nSeries: number;
   /** Ver `contarActivaciones` en `warmup-picker.ts`. */
   nActivaciones: number;
+  /**
+   * Veces que él la escribió (`workout_sessions.historical_uses`). Desempata
+   * cuando la banda declara a varias igual de buenas — ver `desempate` en
+   * `warmup-picker.ts`. `null` = no consta.
+   */
+  vecesEscrita?: number | null;
   /** Sus series, para poder decir CUÁNTO se sirve de verdad. Vacío = no se sabe. */
   series?: readonly SerieDelReparto[];
 }
@@ -262,6 +268,7 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
       totalAmount: tamanoEnLaUnidad(p, measure),
       nSeries: p.nSeries,
       nActivaciones: p.nActivaciones,
+      vecesEscrita: p.vecesEscrita ?? null,
     }));
 
     // La banda ya NO se le pasa al valorador: la deduce él de la coordenada. Así

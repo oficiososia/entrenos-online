@@ -356,3 +356,136 @@ describe("el tipo no deja llamar al valorador a medias", () => {
     ).not.toThrow();
   });
 });
+
+/* ========================================================================== */
+/* EL DESEMPATE — «gana la forma que él MÁS REPITE»                           */
+/* ========================================================================== */
+
+/**
+ * Las CINCO piezas reales de 1.600 m del catálogo de natación
+ * (nlxoxzvtykvjuzbwkubs, leídas el 2026-08-29). Las cinco quedan a desvío 0 del
+ * objetivo de su banda absoluta, así que las cinco empatan — y una de ellas la
+ * escribió cuatro veces y las otras cuatro, una.
+ */
+const LAS_CINCO_DE_1600: PiezaCandidata[] = [
+  { id: "0aa757ee", name: "1600 m · 3 series", disciplineCode: "natacion", totalAmount: 1600, nSeries: 3, nActivaciones: 2, vecesEscrita: 1 },
+  { id: "510bd620", name: "1600 m · 2 series", disciplineCode: "natacion", totalAmount: 1600, nSeries: 2, nActivaciones: 1, vecesEscrita: 4 },
+  { id: "56463fb7", name: "1600 m · 3 series", disciplineCode: "natacion", totalAmount: 1600, nSeries: 3, nActivaciones: 1, vecesEscrita: 1 },
+  { id: "7c4996d1", name: "1600 m · 2 series", disciplineCode: "natacion", totalAmount: 1600, nSeries: 2, nActivaciones: 1, vecesEscrita: 1 },
+  { id: "9804e48d", name: "1600 m · 2 series", disciplineCode: "natacion", totalAmount: 1600, nSeries: 2, nActivaciones: 1, vecesEscrita: 1 },
+];
+
+describe("valorarPiezas — el desempate por lo que él más repite", () => {
+  /**
+   * La razón de que el desempate importe TANTO: con la banda absoluta el
+   * objetivo no se mueve con el principal, así que el empate es el caso normal
+   * y no el raro. Medido en BD el 2026-08-29: mismas candidatas y mismo desvío
+   * para principales de 400 a 5.000 m.
+   */
+  it("con la banda absoluta el desvío del primero no cambia con el principal", () => {
+    const desvios = [400, 800, 1200, 2000, 3000, 5000].map(
+      (main) =>
+        valorarPiezas(LAS_CINCO_DE_1600, {
+          disciplineCode: "natacion",
+          mainAmount: main,
+          mainZone: "Z4",
+        })[0]!.desvio,
+    );
+    expect(desvios).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("a igual desvío gana la que él escribió más veces, no la primera del array", () => {
+    const r = valorarPiezas(LAS_CINCO_DE_1600, {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    });
+    // Las cinco encajan igual de bien…
+    expect(r.slice(0, 5).every((v) => v.desvio === 0)).toBe(true);
+    // …y manda la que él repitió cuatro veces, no la que iba primera.
+    expect(r[0]!.pieza.id).toBe("510bd620");
+  });
+
+  it("el orden no depende del orden de entrada", () => {
+    const alReves = [...LAS_CINCO_DE_1600].reverse();
+    const a = valorarPiezas(LAS_CINCO_DE_1600, {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    }).map((v) => v.pieza.id);
+    const b = valorarPiezas(alReves, {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    }).map((v) => v.pieza.id);
+    expect(b).toEqual(a);
+  });
+
+  it("a igual frecuencia gana la de más series — su mecanismo del tamaño", () => {
+    const r = valorarPiezas(
+      LAS_CINCO_DE_1600.filter((p) => p.vecesEscrita === 1),
+      { disciplineCode: "natacion", mainAmount: 2000, mainZone: "Z4" },
+    );
+    expect(r[0]!.pieza.nSeries).toBe(3);
+  });
+
+  /**
+   * Una COMPUESTA tiene `historical_uses` a NULL a propósito: él nunca escribió
+   * el conjunto. Sin el `?? 0` esa pieza no se podría comparar; con él, queda
+   * por debajo de cualquiera que él sí haya escrito, que es lo que su doctrina
+   * pide.
+   */
+  it("una compuesta (sin frecuencia) no le gana a una suya que sí la tiene", () => {
+    const compuesta: PiezaCandidata = {
+      id: "aaaa0000",
+      name: "COMPUESTO · 1600 m",
+      disciplineCode: "natacion",
+      totalAmount: 1600,
+      nSeries: 5,
+      nActivaciones: 1,
+      vecesEscrita: null,
+    };
+    const r = valorarPiezas([compuesta, ...LAS_CINCO_DE_1600], {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    });
+    expect(r[0]!.pieza.id).toBe("510bd620");
+    expect(r.at(-1)!.pieza.id).toBe("aaaa0000");
+  });
+
+  it("el desempate NUNCA gana a la banda: una fuera de banda sigue detrás", () => {
+    const grandeYMuyEscrita: PiezaCandidata = {
+      id: "zzzz9999",
+      name: "3900 m · 3 series",
+      disciplineCode: "natacion",
+      totalAmount: 3900,
+      nSeries: 3,
+      nActivaciones: 1,
+      vecesEscrita: 99,
+    };
+    const r = valorarPiezas([grandeYMuyEscrita, ...LAS_CINCO_DE_1600], {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    });
+    expect(r[0]!.pieza.id).toBe("510bd620");
+    expect(r.findIndex((v) => v.pieza.id === "zzzz9999")).toBe(5);
+  });
+
+  it("sin `vecesEscrita` en ninguna, el orden sigue siendo estable (por id)", () => {
+    const sinFrecuencia = LAS_CINCO_DE_1600.map(({ vecesEscrita: _ignorado, ...p }) => p);
+    const r = valorarPiezas(sinFrecuencia, {
+      disciplineCode: "natacion",
+      mainAmount: 2000,
+      mainZone: "Z4",
+    });
+    expect(r.map((v) => v.pieza.id)).toEqual([
+      "0aa757ee", // 3 series
+      "56463fb7", // 3 series
+      "510bd620", // 2 series, id menor
+      "7c4996d1",
+      "9804e48d",
+    ]);
+  });
+});
