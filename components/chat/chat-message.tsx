@@ -289,6 +289,57 @@ function ProposeAssignmentPart({
   );
 }
 
+/**
+ * EL SPINNER DE UNA TOOL EN MARCHA — CON EL TIEMPO REAL QUE LLEVA.
+ *
+ * ── EL DEFECTO QUE ESTO ARREGLA (medido, 2026-08-29) ────────────────────────
+ * `grow_cell_matrix` sobre el bloque 511 (carrera·Z2·N10) tardó más de 5
+ * minutos en devolver, sin error — la llamada al modelo (`generateObjectLibre`,
+ * `lib/ai/cell-matrix-generator.ts`) de verdad tarda, y este panel enseñaba
+ * «Ejecutando grow_cell_matrix…» quieto todo ese tiempo. Su lectura, en vivo:
+ * *«se ha quedado pensando»*. NO estaba colgado — solo que nada en pantalla
+ * distinguía «tardando» de «colgado», y esa es la mitad del defecto que un
+ * timeout no arregla (la otra mitad, `CELL_MATRIX_LIBRE_TIMEOUT_MS`, la baja
+ * de 300 s a 90 s en `lib/ai/cell-matrix-generator.ts`).
+ *
+ * Este contador no inventa progreso —no hay un % que enseñar sin streaming
+ * token a token, que es un cambio mucho mayor que una optimización— pero SÍ es
+ * información real: cuánto tiempo lleva, en vivo, sin esperar a que termine.
+ * Un `45s` que sigue subiendo es una respuesta distinta a un spinner mudo.
+ *
+ * Se calla los primeros segundos (`UMBRAL_S`) porque toda tool tarda un
+ * pestañeo y contar «1s» a esa velocidad es ruido, no información.
+ */
+const UMBRAL_ELAPSED_S = 3;
+
+function tiempoTranscurrido(segundos: number): string {
+  if (segundos < 60) return `${segundos}s`;
+  const min = Math.floor(segundos / 60);
+  const seg = segundos % 60;
+  return `${min}'${String(seg).padStart(2, "0")}"`;
+}
+
+function RunningToolIndicator({ toolName }: { toolName: string }) {
+  const [segundos, setSegundos] = React.useState(0);
+  React.useEffect(() => {
+    const inicio = Date.now();
+    const id = setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      Ejecutando <span className="font-mono">{toolName}</span>…
+      {segundos >= UMBRAL_ELAPSED_S ? (
+        <span className="font-mono tabular-nums text-muted-foreground/70">
+          {tiempoTranscurrido(segundos)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function GenericToolPart({
   toolName,
   state,
@@ -310,12 +361,7 @@ function GenericToolPart({
     );
   }
   if (state !== "output-available") {
-    return (
-      <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-        Ejecutando <span className="font-mono">{toolName}</span>…
-      </div>
-    );
+    return <RunningToolIndicator toolName={toolName} />;
   }
   return (
     <details className="rounded-md border border-border bg-card text-xs">
@@ -865,12 +911,7 @@ function toBatchCardData(out: ProposeBatchOutput): ProposalBatchCardData {
 
 function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
   if (part.state === "input-streaming" || part.state === "input-available") {
-    return (
-      <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-        Ejecutando <span className="font-mono">{part.toolName}</span>…
-      </div>
-    );
+    return <RunningToolIndicator toolName={part.toolName} />;
   }
 
   if (part.state === "output-error") {

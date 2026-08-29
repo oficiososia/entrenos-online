@@ -27,6 +27,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { MODEL_KEY_FOR_TASK, modelFor } from "@/lib/ai/model-config";
+import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { Database } from "@/lib/database.types";
@@ -1239,6 +1240,43 @@ export function verificarTandaLibre(
  * dos veces en esta casa. Por eso `uso` devuelve el modelo con el que se llamó:
  * quien mida el coste puede comprobar que es uno de los tarifados.
  */
+/**
+ * PRESUPUESTO de `generateCellMatrixLibre`, en ms.
+ *
+ * ── EL DEFECTO (medido, 2026-08-29) ─────────────────────────────────────────
+ * Esta función se escribió el 2026-08-15 con SU PROPIO `AbortController` a
+ * 300.000 ms (5 min) y SIN tope de reintentos — cuatro días después de que
+ * `lib/ai/generate-object-guarded.ts` (2026-08-11) existiera precisamente para
+ * esta clase de fallo: *«una llamada de natación se colgó '>7 min' antes de
+ * que `generateSwimObject` tuviera timeout»*. El mismo síntoma, sin el mismo
+ * arreglo. Con el SDK en su default (2 reintentos, backoff que respeta
+ * `retry-after` hasta 60 s CADA UNO) un 429 transitorio puede apilar minutos de
+ * espera muerta bajo el mismo `AbortController` — sin devolver error, solo
+ * lento, que es EXACTAMENTE lo que se midió en `grow_cell_matrix` sobre el
+ * bloque 511 (carrera·Z2·N10): más de 5 minutos, sin excepción.
+ *
+ * Perfilado `buildCellMatrixSkeleton`/`construirMatrizCelda` (el esqueleto
+ * puramente aritmético, `lib/workouts/cell-matrix.ts` y
+ * `lib/library/matriz-celda.ts`) sobre ese mismo bloque y sobre una muestra de
+ * 28 celdas reales repartidas por todo el catálogo (natación/ciclismo/carrera,
+ * de 60 a 20.300 unidades de volumen): el máximo medido fue 94,6 ms de principio
+ * a fin, y la peor búsqueda de `mejorCompuesta` (bloque 7, carrera·Z3·N7,
+ * 132.902 pares (p,q) explorados) tardó 15,1 ms. La aritmética no es —hoy— la
+ * causa: la llamada al modelo sí lo es.
+ *
+ * ── EL ARREGLO ──────────────────────────────────────────────────────────────
+ * Adoptar `generateObjectGuarded`, igual que ya hicieron `agent-router.ts`,
+ * `bike/warmup-proposals.ts` y el resto de la casa: tope de UN reintento
+ * (`DEFAULT_GUARDED_MAX_RETRIES`) y un presupuesto de 90 s — el mismo que
+ * `bike/warmup-proposals.ts` usa para una tarea de forma comparable (varias
+ * celdas de texto estructurado, no el schema grande de natación). Es 3,3×
+ * menos que los 300 s de antes y deja margen de sobra sobre lo que tarda una
+ * generación que SÍ termina bien: si el modelo no responde en 90 s, mejor un
+ * error claro e inmediato («inténtalo otra vez») que un spinner mudo cinco
+ * minutos.
+ */
+const CELL_MATRIX_LIBRE_TIMEOUT_MS = 90_000;
+
 export async function generateCellMatrixLibre(
   supabase: Db,
   params: ParametrosLibres,
@@ -1249,52 +1287,48 @@ export async function generateCellMatrixLibre(
     usageMetadata?: Record<string, unknown> | null;
   } = {},
 ): Promise<GeneracionLibre> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 300_000);
   const modelo = opts.modelId ? `openai/${opts.modelId}` : MODEL_KEY_FOR_TASK.workout_ladder;
-  try {
-    const { object, usage } = await generateObject({
+  const { object, usage } = await generateObjectGuarded(
+    {
       model: opts.modelId ? openai(opts.modelId) : modelFor("workout_ladder"),
       schema: LibreOutputSchema,
       system: LIBRE_SYSTEM,
       prompt: promptLibre(params),
-      abortSignal: controller.signal,
-    });
+    },
+    { timeoutMs: opts.timeoutMs ?? CELL_MATRIX_LIBRE_TIMEOUT_MS },
+  );
 
-    await recordAiUsage({
-      task: "workout_ladder",
-      usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
-      supabase,
-      userId: opts.usageUserId ?? undefined,
-      metadata: opts.usageMetadata ?? undefined,
-    });
+  await recordAiUsage({
+    task: "workout_ladder",
+    usage,
+    model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+    supabase,
+    userId: opts.usageUserId ?? undefined,
+    metadata: opts.usageMetadata ?? undefined,
+  });
 
-    const porClave = new Map(object.celdas.map((c) => [`${c.fila}:${c.columna}`, c.texto.trim()]));
-    const escritas: Array<CasillaLibreRequest & { text: string }> = [];
-    let faltantes = 0;
-    for (const req of params.cells) {
-      const text = porClave.get(`${req.row}:${req.col}`);
-      if (!text) {
-        faltantes++;
-        continue;
-      }
-      escritas.push({ ...req, text });
+  const porClave = new Map(object.celdas.map((c) => [`${c.fila}:${c.columna}`, c.texto.trim()]));
+  const escritas: Array<CasillaLibreRequest & { text: string }> = [];
+  let faltantes = 0;
+  for (const req of params.cells) {
+    const text = porClave.get(`${req.row}:${req.col}`);
+    if (!text) {
+      faltantes++;
+      continue;
     }
-
-    return {
-      cells: verificarTandaLibre(escritas, params),
-      rationale: object.rationale,
-      faltantes,
-      uso: {
-        entrada: usage.inputTokens ?? 0,
-        salida: usage.outputTokens ?? 0,
-        modelo,
-      },
-    };
-  } finally {
-    clearTimeout(timer);
+    escritas.push({ ...req, text });
   }
+
+  return {
+    cells: verificarTandaLibre(escritas, params),
+    rationale: object.rationale,
+    faltantes,
+    uso: {
+      entrada: usage.inputTokens ?? 0,
+      salida: usage.outputTokens ?? 0,
+      modelo,
+    },
+  };
 }
 
 export async function generateCellMatrix(
