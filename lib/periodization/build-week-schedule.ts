@@ -4,7 +4,7 @@
  *
  * Flujo: distribución de zonas (microcycle_zone_distribution)
  *   → expande a sesiones individuales
- *   → marca la LARGA (una por disciplina-larga; puede ser Z1 o Z2)
+ *   → marca la LARGA (una por disciplina-larga; PREFIERE Z1 — ver doctrina-z1.ts)
  *   → deriva el OBJETIVO exacto de cada una (coordenada del catálogo)
  *   → las coloca en los DÍAS (scheduler: recuperación, no dos duras/día, larga finde)
  *
@@ -16,6 +16,7 @@
  * muestra el resultado.
  */
 
+import { ORDEN_ZONA_SESION_LARGA } from "./doctrina-z1";
 import { deriveSessionObjective } from "./session-objective";
 import {
   scheduleWeek,
@@ -96,13 +97,25 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
     }
   }
 
-  // 2. Marcar UNA sesión larga por disciplina-larga: prefiere Z2; si solo hay Z1,
-  //    la larga va en Z1 (válido — la tirada larga de Ironman suele ser Z1).
+  // 2. Marcar UNA sesión larga por disciplina-larga.
+  //
+  //    LA LARGA ES Z1 — decisión del entrenador (2026-08-29), y la medición la
+  //    respalda. Antes esto era `aerobic.find(Z2) ?? aerobic[0]`: prefería Z2 y
+  //    solo caía a Z1 si la semana no traía ninguna Z2. En su corpus, mirando
+  //    la sesión MÁS LARGA de cada semana con 2+ sesiones, la Z2 pura no gana
+  //    NI UNA VEZ en 129 semanas (bici 64 · carrera 65); la Z1 es la primera
+  //    entre las que llevan zona escrita (bici 15 de 35 = 43 %, carrera 9 de
+  //    40 = 23 %). El motor prefería justo la zona que nunca gana.
+  //
+  //    El orden es un parámetro de doctrina (`ORDEN_ZONA_SESION_LARGA`), no un
+  //    literal: si él lo recalibra, se cambia allí y no aquí.
   for (const disc of longSet) {
     const aerobic = sessions.filter(
       (s) => s.discipline === disc && (s.zone === "Z1" || s.zone === "Z2") && !s.isLong,
     );
-    const pick = aerobic.find((s) => s.zone === "Z2") ?? aerobic[0];
+    const pick =
+      ORDEN_ZONA_SESION_LARGA.map((z) => aerobic.find((s) => s.zone === z)).find(Boolean) ??
+      aerobic[0];
     if (pick) pick.isLong = true;
   }
 
@@ -119,6 +132,9 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
     s.objectiveCode = obj.objectiveCode;
     s.levelN = obj.levelN;
     s.label = obj.label;
+    // La FUNCIÓN viaja aparte de la coordenada: la coordenada puede degradar en
+    // el catálogo, la función no debe perderse con ella.
+    s.baseFunction = obj.baseFunction;
   }
 
   // 4. Repartir en los días de la semana.

@@ -37,6 +37,27 @@ export interface SessionObjective {
   isLong: boolean;
   /** Etiqueta legible, adaptada a la disciplina. */
   label: string;
+  /**
+   * LA FUNCIÓN DE LA BASE, como CAMPO PROPIO — `null` en las zonas de calidad.
+   *
+   * Decisión del entrenador (2026-08-29): «un regenerativo y una salida larga
+   * no son el mismo entreno aunque los dos digan Z1». Las cuatro funciones ya
+   * se calculaban aquí, pero viajaban SOLO dentro de `objectiveCode`, que es a
+   * la vez la coordenada del catálogo — y como `recuperacion`/`base_aerobica`/
+   * `salida_larga` no existen en la tabla `objectives`, el resolutor caía al
+   * tier 2 («cualquier objetivo de disciplina+zona+nivel») y la función se
+   * perdía EN SILENCIO (`resolve-catalog-workout.ts`).
+   *
+   * Separarla en su propio campo es lo que la salva: `objectiveCode` sigue
+   * siendo la coordenada (y sigue pudiendo degradar), y la función sobrevive
+   * intacta hasta quien la necesita. Hoy la consumen el tope de continuidad y
+   * la elección de la sesión larga (`doctrina-z1.ts`).
+   *
+   * NO es una columna de la matriz, y no puede serlo: la columna es el OBJETIVO
+   * y los cinco objetivos son cabeceras literales de su Excel. La función va al
+   * lado, como parámetro del encargo.
+   */
+  baseFunction: BaseFunction | null;
 }
 
 export interface DeriveObjectiveInput {
@@ -91,6 +112,8 @@ export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObje
   const isLong = !!input.isLong;
 
   // BASE (Z1/Z2) — por función. La LARGA prioriza (puede ser Z1 o Z2).
+  // `baseFunction` va SIEMPRE, además de en `objectiveCode`: es el campo que
+  // sobrevive al degradado del catálogo (ver el docstring de SessionObjective).
   if (isAerobicBaseZone(zone)) {
     if (isLong) {
       return {
@@ -99,12 +122,27 @@ export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObje
         levelN,
         isLong: true,
         label: LONG_LABEL_BY_DISCIPLINE[discipline] ?? "Sesión larga",
+        baseFunction: "salida_larga",
       };
     }
     if (zone === "Z1") {
-      return { zone, objectiveCode: "recuperacion", levelN, isLong: false, label: "Recuperación" };
+      return {
+        zone,
+        objectiveCode: "recuperacion",
+        levelN,
+        isLong: false,
+        label: "Recuperación",
+        baseFunction: "recuperacion",
+      };
     }
-    return { zone, objectiveCode: "base_aerobica", levelN, isLong: false, label: "Base aeróbica" };
+    return {
+      zone,
+      objectiveCode: "base_aerobica",
+      levelN,
+      isLong: false,
+      label: "Base aeróbica",
+      baseFunction: "base_aerobica",
+    };
   }
 
   // CALIDAD (Z3-Z8) — objetivo por fase. En semana REC/RECU se aligera a Activar
@@ -113,5 +151,13 @@ export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObje
   const objectiveCode: QualityObjective =
     microcycleType === "REC" || microcycleType === "RECU" ? "desarrollo_activar" : byPhase;
 
-  return { zone, objectiveCode, levelN, isLong: false, label: QUALITY_LABEL[objectiveCode] };
+  // Calidad: no hay función de base. `null` explícito, no un hueco.
+  return {
+    zone,
+    objectiveCode,
+    levelN,
+    isLong: false,
+    label: QUALITY_LABEL[objectiveCode],
+    baseFunction: null,
+  };
 }

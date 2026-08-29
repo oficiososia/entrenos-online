@@ -56,6 +56,7 @@
  */
 
 import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
+import type { BaseFunction } from "./session-objective";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import type { ProgressionSemantics } from "./progression-semantics";
 
@@ -203,6 +204,20 @@ export interface GenerateOnMissCoord {
   levelId: number | null;
   objectiveId: number | null;
   variationSeed: number;
+  /**
+   * LA FUNCIÓN DE LA BASE (Z1/Z2) del encargo — `null`/ausente en calidad.
+   *
+   * Va SEPARADA de `objectiveId` porque las cuatro funciones NO son objetivos:
+   * no existen en la tabla `objectives` (los cinco objetivos son cabeceras
+   * literales del Excel del entrenador y no se tocan). Antes de esto, un
+   * encargo de Z1 llegaba aquí con `objectiveId: null` y el generador no tenía
+   * forma de saber si le estaban pidiendo un regenerativo o una salida larga
+   * — que es justo lo que él dice que son entrenos distintos.
+   *
+   * Quien la consume hoy: el tope de continuidad (`doctrina-z1.ts`), que
+   * depende de la función y no de la zona sola.
+   */
+  baseFunction?: BaseFunction | null;
 }
 
 /**
@@ -280,6 +295,12 @@ export interface ResolveOnMissOptions {
    * el contenido sale marcado provisional, nunca como asignación normal.
    */
   maxLevelUp?: number;
+  /**
+   * La FUNCIÓN de la base (Z1/Z2) del encargo, que se pasa TAL CUAL al hook de
+   * generación (`GenerateOnMissCoord.baseFunction`). Ausente ⇒ el hook la
+   * recibe ausente: comportamiento idéntico al de siempre.
+   */
+  baseFunction?: BaseFunction | null;
 }
 
 /**
@@ -744,7 +765,7 @@ export async function resolveOrGenerateAsync(
   variationSeed = 0,
   opts: ResolveOnMissOptions = {},
 ): Promise<ResolvedWorkoutAsync | null> {
-  const { generateOnMiss, excludeWorkoutIds, maxZoneNumber, maxLevelUp } = opts;
+  const { generateOnMiss, excludeWorkoutIds, maxZoneNumber, maxLevelUp, baseFunction } = opts;
 
   /** El camino de SIEMPRE, etiquetado. Idéntico byte a byte a `resolveOrGenerate`. */
   const syncPath = (): ResolvedWorkoutAsync | null => {
@@ -803,6 +824,11 @@ export async function resolveOrGenerateAsync(
       levelId,
       objectiveId,
       variationSeed,
+      // La FUNCIÓN del encargo llega entera al generador. Antes se quedaba en
+      // el camino: `objectiveId` es null para toda la base (esos códigos no
+      // existen en `objectives`), así que el hueco de Z1 llegaba sin decir si
+      // era un regenerativo o una salida larga.
+      ...(baseFunction != null ? { baseFunction } : {}),
     });
     // El hook DECLINA con null (disciplina sin generador, falló el LLM, sesión
     // vacía…): caemos al degradado — comportamiento seguro y actual.

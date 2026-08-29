@@ -38,6 +38,7 @@ import {
   checkHardLaw,
   checkMechanic,
   collectWorkDistances,
+  continuousCapFor,
   isLegalRepDistance,
   volumeMatches,
   DEFAULT_HARDNESS_TOLERANCE,
@@ -331,6 +332,46 @@ describe("checkHardLaw", () => {
     const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z4" }, "m")
     expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
     expect(check.violations.some((v) => v.includes("800m"))).toBe(true)
+  })
+
+  /* ---------------------------------------------------------------------- */
+  /* Z1 de NATACIÓN — el hueco por el que entró el «4800m continuo»          */
+  /*                                                                        */
+  /* CONTINUOUS_CAP empieza en Z4, así que `continuousCapFor(...,"Z1",...)`  */
+  /* devolvía null: NINGÚN continuo de Z1 podía violar la ley, midiera 2.400 */
+  /* o 48.000 m. El catálogo tiene hoy un `4800m continuo Z1` en el N10 —    */
+  /* CUATRO VECES el tirón más largo que el entrenador escribe en dos        */
+  /* temporadas (1.200 m, `3x1200`, 2024-08-21). El tope vive ahora en       */
+  /* `doctrina-z1.ts`, indexado por FUNCIÓN, porque él no firma uno único:   */
+  /* «un rodaje suave admite más continuo que una sesión con intención».     */
+  /* ---------------------------------------------------------------------- */
+
+  it("rechaza el 4800m continuo de Z1 nado: es 4x su tirón más largo medido (1.200 m)", () => {
+    const s = nado("1x4800Z1")
+    const m = measureHardness(s, { targetZone: "Z1" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z1" }, "m")
+    expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
+    expect(check.violations.some((v) => v.includes("1200m"))).toBe(true)
+  })
+
+  it("...y su 3x1200 con descanso pasa: el tope es SU máximo observado, no uno más estrecho", () => {
+    // OJO — el descanso va EXPLÍCITO a propósito. `3x1200` a secas (que es como
+    // él lo escribe) se mide como UN tramo continuo de 3.600 m, porque sin
+    // descanso entre repeticiones eso es literalmente lo que es. Su notación
+    // omite el descanso de rutina, así que la ley dura solo puede aplicarse
+    // sobre estructura con el descanso puesto — no sobre su texto crudo.
+    const s = nado("3x1200Z1 r=1'")
+    const m = measureHardness(s, { targetZone: "Z1" })
+    const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z1" }, "m")
+    expect(check.violations).toEqual([])
+  })
+
+  it("bici y carrera NO tienen tope de continuidad en Z1: el continuo largo es su forma normal", () => {
+    // 83 de sus 87 sesiones de Z1 de bici son un número de minutos y nada más;
+    // un tope aquí sería el tope de volumen con otro nombre.
+    expect(continuousCapFor("ciclismo", "Z1", "s")).toBeNull()
+    expect(continuousCapFor("carrera", "Z1", "s")).toBeNull()
+    expect(continuousCapFor("natacion", "Z1", "m")?.cap).toBe(1200)
   })
 
   it("...y la condición PUEDE ser falsa: 800 m clavados pasan (el documento dice ≤ ~800, no < 800)", () => {

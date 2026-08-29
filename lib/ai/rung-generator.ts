@@ -63,6 +63,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
+import { topeContinuidadZ1 } from "@/lib/periodization/doctrina-z1";
+import type { BaseFunction } from "@/lib/periodization/session-objective";
 import {
   measureHardness,
   DEFAULT_HARDNESS_WEIGHTS,
@@ -347,13 +349,29 @@ export interface TopeContinuo {
  * puerto es una propiedad de la CELDA (todos sus peldaños), no del entreno
  * suelto que se esté mirando. Quien tenga una estructura lo deriva con
  * `hasClimbContext`, que también está exportada.
+ *
+ * ── LA Z1 ENTRA POR ARRIBA, Y POR FUNCIÓN (2026-08-29) ─────────────────────
+ * La tabla de aquí empieza en Z4: `continuousCapFor("natacion","Z1","m")`
+ * devolvía `null`, o sea «sin tope», y por ahí se coló el `4800m continuo Z1`
+ * del N10 — **4× el tirón más largo que el entrenador escribe en dos
+ * temporadas** (1.200 m). Su Z1 no lleva un tope único, porque él no firma uno:
+ * «un rodaje suave admite más continuo que una sesión con intención». Por eso
+ * el tope de Z1 vive en `doctrina-z1.ts`, indexado por FUNCIÓN, y se consulta
+ * ANTES que esta tabla. En bici y carrera no hay entrada de Z1 a propósito: el
+ * continuo largo es su forma normal (83/87 y 51/51 de sus sesiones fáciles van
+ * sin partir), y poner un tope ahí sería el tope de volumen con otro nombre.
  */
 export function continuousCapFor(
   disc: DisciplineCode,
   zone: string,
   unit: Unit,
   climbContext = false,
+  baseFunction?: BaseFunction | null,
 ): TopeContinuo | null {
+  if (zone.toUpperCase() === "Z1") {
+    const z1 = topeContinuidadZ1(disc, unit, baseFunction);
+    return z1 ? { cap: z1.cap, fuente: z1.fuente } : null;
+  }
   const entry = CONTINUOUS_CAP[disc]?.[zone.toUpperCase()];
   if (!entry) return null;
   const cap =

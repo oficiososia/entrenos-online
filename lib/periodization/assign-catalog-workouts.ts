@@ -132,7 +132,7 @@
  * Sin `server-only`: SupabaseLike para SSR (acción) y service-role (harness).
  */
 
-import { deriveSessionObjective } from "./session-objective";
+import { deriveSessionObjective, type BaseFunction } from "./session-objective";
 import {
   resolveOrGenerate,
   resolveOrGenerateAsync,
@@ -1809,7 +1809,7 @@ export async function assignCatalogWorkouts(
 
     // Orden canónico de sesiones (el mismo en que se crean) → coordenada + semilla.
     const weekIndex = weekIndexByMicro.get(microId) ?? 0;
-    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number; isLong: boolean }> = [];
+    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number; isLong: boolean; baseFunction: BaseFunction | null }> = [];
     // Contador plano alineado con built.sessions: buildWeekSchedule expande
     // `zoneCounts` (que viene de este MISMO `cells`, mismo orden, mismo conteo
     // por celda — ver zoneCounts arriba) en sesiones 1:1, así que el índice
@@ -1843,7 +1843,13 @@ export async function assignCatalogWorkouts(
         // ver el comentario de más arriba sobre el alineamiento con
         // built.sessions), así que cada sesión de la semana pide una semilla
         // propia. Sigue siendo determinista (mismo plan ⇒ misma semilla).
-        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + sessionIdx * 37, isLong });
+        // LA FUNCIÓN DE LA BASE, tomada de `built.sessions` y no re-derivada:
+        // allí es donde se sabe si ESTA sesión es la larga de la semana. El
+        // `deriveSessionObjective` de arriba se llama una vez por CELDA, antes
+        // de conocer `isLong`, así que nunca podía producir `salida_larga` — la
+        // función se perdía aquí incluso antes de llegar al catálogo.
+        const baseFunction = bs?.baseFunction ?? null;
+        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + sessionIdx * 37, isLong, baseFunction });
         sessionIdx++;
       }
     }
@@ -1920,6 +1926,10 @@ export async function assignCatalogWorkouts(
             : {}),
           minZone: options?.generateOnMissMinZone ?? PATH_B_MIN_ZONE,
           excludeWorkoutIds: usedWorkoutIdsThisWeek,
+          // La función viaja con el encargo hasta el generador (ver
+          // `GenerateOnMissCoord.baseFunction`): un encargo de Z1 llegaba sin
+          // decir si era un regenerativo o una salida larga.
+          ...(o.baseFunction != null ? { baseFunction: o.baseFunction } : {}),
           ...(maxZoneNumber != null ? { maxZoneNumber } : {}),
         },
       );

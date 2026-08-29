@@ -26,6 +26,7 @@
 
 import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 import { esActivacionDeVispera, VISPERA_MAX_SESIONES } from "./doctrina-dia-de-carrera";
+import type { BaseFunction } from "./session-objective";
 
 /** Una sesión a colocar: su disciplina y su zona OBJETIVO (serie principal). */
 export interface PrescribedSession {
@@ -37,6 +38,16 @@ export interface PrescribedSession {
   label?: string;
   /** Coordenada del catálogo (objetivo/función) — clave del entreno real. */
   objectiveCode?: string;
+  /**
+   * LA FUNCIÓN DE LA BASE (Z1/Z2), como parámetro del encargo. Ausente en las
+   * zonas de calidad.
+   *
+   * Viaja SEPARADA de `objectiveCode` a propósito: la coordenada del catálogo
+   * puede degradar (los códigos de base no existen en `objectives`), y cuando
+   * degradaba se llevaba por delante la función — que es lo que distingue un
+   * regenerativo de una salida larga. Ver `SessionObjective.baseFunction`.
+   */
+  baseFunction?: BaseFunction | null;
   /** Nivel del atleta (N1-N10) para la coordenada. */
   levelN?: number;
   /**

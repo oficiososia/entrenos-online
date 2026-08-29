@@ -21,6 +21,7 @@
 
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { topeSesionesDurasPorAgenda } from "./discipline-volume";
+import { DURACION_TIPICA_SESION_AEROBICA } from "./doctrina-z1";
 import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
@@ -734,16 +735,31 @@ const AEROBIC_SESSION_WEIGHT: Record<string, number> = { Z1: 1.6, Z2: 1.0 };
  * declarados tan distintos como 15/40 (threshold) y 35/60 (daniels). Como
  * DIVISOR, el % vuelve a entrar y la identidad se conserva en la referencia.
  *
+ * ── EL 6,2× ESTÁ REFUTADO, Y AUN ASÍ NO SE CAMBIA AQUÍ (2026-08-29) ────────
+ * En su corpus las sesiones de Z1 y de Z2 duran lo mismo (nado 1,08× · carrera
+ * 0,91× · bici 0,67×), así que el 6,2× no describe nada suyo. Pero sustituirlo
+ * por lo medido produciría semanas con MÁS Z2 que Z1 (0,26 : 1) cuando él
+ * escribe 14,4 sesiones de Z1 por cada una de Z2 — seis veces más lejos de su
+ * práctica que el valor de hoy. La avería está en el reparto de TIEMPO
+ * (`REFERENCE_AEROBIC_PCT`), no aquí. El razonamiento entero, con su población
+ * y la aritmética, vive en `doctrina-z1.ts` ·
+ * `DURACION_TIPICA_SESION_AEROBICA`, que es de donde sale ahora esta tabla:
+ * deja de ser una constante mágica derivada de otra y pasa a ser un parámetro
+ * de doctrina con su medición al lado. Solo lo recalibra el entrenador.
+ *
  * `?? 1` es el mismo guard neutro de antes (inalcanzable: la banda "low" solo la
  * producen Z1/Z2). Si se añadiera una tercera zona aeróbica, su duración típica
  * es doctrina y la pone el entrenador.
  */
-const AEROBIC_SESSION_DURATION: Record<string, number> = Object.fromEntries(
-  Object.entries(AEROBIC_SESSION_WEIGHT).map(([zone, w]) => [
-    zone,
-    (REFERENCE_AEROBIC_PCT[zone] ?? w) / w,
-  ]),
-);
+const AEROBIC_SESSION_DURATION: Record<string, number> = {
+  ...Object.fromEntries(
+    Object.entries(AEROBIC_SESSION_WEIGHT).map(([zone, w]) => [
+      zone,
+      (REFERENCE_AEROBIC_PCT[zone] ?? w) / w,
+    ]),
+  ),
+  ...DURACION_TIPICA_SESION_AEROBICA,
+};
 
 /**
  * Peso de SESIONES de una zona aeróbica a partir de su % de TIEMPO declarado.

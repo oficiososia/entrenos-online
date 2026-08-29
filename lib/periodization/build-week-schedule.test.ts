@@ -73,6 +73,49 @@ describe("buildWeekSchedule", () => {
     expect(bikeLong.zone).toBe("Z1");
     expect(bikeLong.objectiveCode).toBe("salida_larga");
   });
+
+  // ── LA LARGA ES Z1 — decisión del entrenador (2026-08-29) ────────────────
+  // Antes esto era al revés (`aerobic.find(Z2) ?? aerobic[0]`) y NINGÚN test lo
+  // sujetaba, así que la preferencia podía volver a darse la vuelta sin que
+  // nada se pusiera rojo. La medición: en 129 semanas suyas (bici 64, carrera
+  // 65) la sesión MÁS LARGA de la semana no es una Z2 pura ni una sola vez; la
+  // Z1 es la primera entre las que llevan zona escrita (bici 15/35 = 43 %).
+  it("teniendo Z1 y Z2, la larga se marca en Z1 — no en Z2", () => {
+    const conLasDos: ZoneCount[] = [
+      { discipline: "ciclismo", zone: "Z1", count: 2 },
+      { discipline: "ciclismo", zone: "Z2", count: 2 },
+      { discipline: "carrera", zone: "Z1", count: 2 },
+      { discipline: "carrera", zone: "Z2", count: 2 },
+    ];
+    const { sessions } = buildWeekSchedule({ zoneCounts: conLasDos, phase: "base", levelN: 6 });
+    const largas = sessions.filter((s) => s.isLong);
+    expect(largas.length).toBe(2);
+    for (const l of largas) expect(l.zone).toBe("Z1");
+  });
+
+  // ── LA FUNCIÓN VIAJA EN EL ENCARGO ──────────────────────────────────────
+  // Las cuatro funciones ya se calculaban y se perdían al bajar al catálogo,
+  // porque viajaban DENTRO de `objectiveCode` (que degrada: esos códigos no
+  // existen en `objectives`). Ahora van en su propio campo y sobreviven.
+  it("cada sesión de base lleva su función; las de calidad la llevan a null", () => {
+    const { sessions } = buildWeekSchedule({ zoneCounts: baseWeek, phase: "base", levelN: 6 });
+
+    const largas = sessions.filter((s) => s.isLong);
+    expect(largas.length).toBeGreaterThan(0);
+    for (const l of largas) expect(l.baseFunction).toBe("salida_larga");
+
+    const z1 = sessions.filter((s) => s.zone === "Z1" && !s.isLong);
+    expect(z1.length).toBeGreaterThan(0);
+    for (const s of z1) expect(s.baseFunction).toBe("recuperacion");
+
+    const z2 = sessions.filter((s) => s.zone === "Z2" && !s.isLong);
+    expect(z2.length).toBeGreaterThan(0);
+    for (const s of z2) expect(s.baseFunction).toBe("base_aerobica");
+
+    const calidad = sessions.filter((s) => s.zone === "Z4" || s.zone === "Z5");
+    expect(calidad.length).toBeGreaterThan(0);
+    for (const s of calidad) expect(s.baseFunction).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
