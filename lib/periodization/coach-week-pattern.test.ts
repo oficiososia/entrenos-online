@@ -2,7 +2,7 @@
  * Tests de coach-week-pattern.ts — la semana tipo del COACH como default
  * reutilizable.
  *
- * Lo PURO (mergeDefaultsIntoPlan, disciplinesForModality) se testea sin mocks:
+ * Lo PURO (mergeDefaultsIntoPlan) se testea sin mocks:
  * es el contrato "propone, no pisa" de la siembra. La parte con DB
  * (fetchCoachWeekPattern, seedDayPreferencesFromCoachPattern) usa un supabase
  * falso mínimo por fixture — mismo estilo que
@@ -15,7 +15,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 import {
-  disciplinesForModality,
   fetchCoachWeekPattern,
   mergeDefaultsIntoPlan,
   seedDayPreferencesFromCoachPattern,
@@ -154,16 +153,6 @@ describe("mergeDefaultsIntoPlan", () => {
     expect(
       mergeDefaultsIntoPlan({ coachDefaults: [], planDisciplines: ["carrera"] }),
     ).toEqual([]);
-  });
-});
-
-describe("disciplinesForModality", () => {
-  it("mapea cada modalidad a sus disciplinas de resistencia", () => {
-    expect(disciplinesForModality("triathlon")).toEqual(["natacion", "ciclismo", "carrera"]);
-    expect(disciplinesForModality("duathlon")).toEqual(["ciclismo", "carrera"]);
-    expect(disciplinesForModality("running")).toEqual(["carrera"]);
-    expect(disciplinesForModality("cycling")).toEqual(["ciclismo"]);
-    expect(disciplinesForModality("swimming")).toEqual(["natacion"]);
   });
 });
 

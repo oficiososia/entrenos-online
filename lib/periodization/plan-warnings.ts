@@ -23,6 +23,7 @@
 import { zoneNum as zoneNumber } from "./resolve-catalog-workout";
 import { formatShortDate, isoDayOfWeek, parseDate } from "./utils";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
+import type { OrigenModalidad } from "./modalidad";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
 import { resolveStartCtl } from "./coach-metrics";
 import {
@@ -36,7 +37,8 @@ export interface PlanWarning {
   /**
    * Código estable (dedupe + estilado): sin_evento | ventana_insuficiente |
    * sin_taper_train_through | volumen_fuera_de_banda | horas_asumidas |
-   * nivel_asumido | limitador_sin_efecto | dial_fuera_doctrina |
+   * nivel_asumido | modalidad_asumida | modalidad_contradictoria |
+   * limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
    * brecha_nivel | bloque_sin_escalera | capa3_fallida |
    * dia_no_disponible_clonado | semanas_materializadas.
@@ -210,6 +212,19 @@ export interface PlanWarningsInput {
    * plan sin atleta resuelto) y no se avisa nada.
    */
   currentCtl?: number | null;
+  /**
+   * `origen` de `resolverModalidad` (modalidad.ts): quién dictó la modalidad
+   * con la que se sembró el plan. `"asumida"` = ni la ficha ni el evento la
+   * decían → aviso `modalidad_asumida`. `undefined` = el caller no la resolvió
+   * (no hay nada que avisar), misma convención que `currentCtl`.
+   */
+  modalidadOrigen?: OrigenModalidad;
+  /**
+   * `contradiccion` de `resolverModalidad`: la ficha dice un deporte y el
+   * evento otro (y no es el refinamiento legítimo del duatlón). `null`/ausente
+   * = sin contradicción.
+   */
+  modalidadContradiccion?: { ficha: string; evento: string } | null;
 }
 
 /**
@@ -305,6 +320,29 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
   if (input.currentCtl !== undefined) {
     const ctlWarn = ctlUnknownWarning(input.currentCtl);
     if (ctlWarn) out.push(ctlWarn);
+  }
+
+  // MODALIDAD — precedencia ficha → evento → aviso (decisión del entrenador
+  // 2026-08-29; `resolverModalidad`, modalidad.ts). Tercer hermano de
+  // `horas_asumidas` y `dias_asumidos`: el motor NECESITA una modalidad para
+  // repartir, así que cuando ni la ficha ni el evento la dicen asume triatlón —
+  // y a partir de hoy lo DICE. Es la suposición más cara de las tres: decide
+  // qué DISCIPLINAS existen en el plan, no cuánto se entrena de ellas.
+  if (input.modalidadOrigen === "asumida") {
+    out.push({
+      code: "modalidad_asumida",
+      message:
+        "Ni la ficha del atleta ni el evento objetivo dicen su modalidad: el motor ha asumido TRIATLÓN y reparte horas entre natación, ciclismo y carrera. Si es un corredor, ciclista o nadador puro, el plan le está sembrando disciplinas que no entrena. Declara la modalidad en su ficha y vuelve a generar.",
+    });
+  }
+  // La ficha dice un deporte y el evento otro. Manda la FICHA (él lo decidió
+  // así), pero el motor no elige por el coach a sus espaldas: se lo enseña.
+  if (input.modalidadContradiccion) {
+    const { ficha, evento } = input.modalidadContradiccion;
+    out.push({
+      code: "modalidad_contradictoria",
+      message: `La ficha del atleta dice "${ficha}" y el evento objetivo es de "${evento}". Manda la FICHA: el plan se ha sembrado como "${ficha}". Si de verdad prepara ese evento, cambia su modalidad en la ficha; si el evento está mal vinculado, corrígelo.`,
+    });
   }
 
   if (input.declaredLevelsCount === 0) {

@@ -28,7 +28,11 @@ import type { MicrocycleZoneTargetRow } from "@/lib/methodologies/queries"
 import { fetchFamilyContext, type FamilyContext } from "@/lib/planning/family-progress"
 import { weeklyEcoLoad, type WeeklyEcoResult } from "@/lib/planning/eco-load"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
-import { getEnduranceDisciplines } from "@/lib/periodization/foto-fill"
+import {
+  disciplinesForModality,
+  modalidadDeFicha,
+  MODALIDAD_ASUMIDA,
+} from "@/lib/periodization/modalidad"
 
 // ---------------------------------------------------------------------------
 // Tipos de entrada/salida
@@ -351,21 +355,18 @@ function clampWeeklyHours(
 }
 
 /**
- * Convierte la modalidad del atleta al sport code que entiende
- * getEnduranceDisciplines, y retorna el Set de disciplinas permitidas.
- * Retorna null cuando no hay modalidad (sin restriccion).
+ * Disciplinas que el atleta entrena segun su modalidad de ficha. Retorna null
+ * cuando la ficha no lo dice o dice algo que no reconocemos (sin restriccion).
+ *
+ * Traducia ficha -> codigo de deporte con un diccionario propio, ESCRITO DOS
+ * VECES en este mismo fichero (aqui y en resolvePlannerDisciplines, 36 lineas
+ * mas abajo) y a un salto de distancia del de verdad. Ahora pasa por el
+ * traductor unico (lib/periodization/modalidad.ts).
  */
 function resolveModalityDisciplines(modality: string | null): Set<string> | null {
-  if (!modality) return null
-  const sportCodeByModality: Record<string, string> = {
-    triathlon:     "triathlon",
-    running_only:  "run",
-    cycling_only:  "bike",
-    swimming_only: "swim",
-  }
-  const sportCode = sportCodeByModality[modality]
-  if (!sportCode) return null
-  return new Set(getEnduranceDisciplines(sportCode))
+  const resuelta = modalidadDeFicha(modality)
+  if (!resuelta) return null
+  return new Set(disciplinesForModality(resuelta))
 }
 
 /**
@@ -385,7 +386,7 @@ const ENDURANCE_DISCIPLINE_CODES: readonly DisciplineCode[] = [
 
 /**
  * Disciplinas ORDENADAS que planWeekStructure usa para asignar una disciplina a
- * cada slot. Deriva de la modalidad del atleta reutilizando getEnduranceDisciplines
+ * cada slot. Deriva de la modalidad del atleta por el traductor unico
  * (misma fuente que el filtro de catalogo), y las estrecha al tipo DisciplineCode
  * que exige el week-planner. Sin modalidad → triatlon completo (las tres).
  *
@@ -393,14 +394,7 @@ const ENDURANCE_DISCIPLINE_CODES: readonly DisciplineCode[] = [
  * lleve su disciplina real y el ECO aplique el factor correcto por disciplina.
  */
 function resolvePlannerDisciplines(modality: string | null): DisciplineCode[] {
-  const sportCodeByModality: Record<string, string> = {
-    triathlon: "triathlon",
-    running_only: "run",
-    cycling_only: "bike",
-    swimming_only: "swim",
-  }
-  const sportCode = modality ? sportCodeByModality[modality] : undefined
-  const codes = getEnduranceDisciplines(sportCode)
+  const codes = disciplinesForModality(modalidadDeFicha(modality) ?? MODALIDAD_ASUMIDA)
   const set = new Set(codes)
   // Preserva el orden canonico (natacion, ciclismo, carrera) filtrando por el set.
   return ENDURANCE_DISCIPLINE_CODES.filter((d) => set.has(d))

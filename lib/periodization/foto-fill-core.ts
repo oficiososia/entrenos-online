@@ -11,9 +11,9 @@
 
 import {
   computeZoneDistribution,
-  getEnduranceDisciplines,
   type FotoFillWeekInput,
 } from "./foto-fill";
+import { disciplinesForModality, resolverModalidad } from "./modalidad";
 import { distanceToBand } from "./zone-emphasis";
 import { composeDisciplineIntentHooks } from "./discipline-intent-bias";
 import {
@@ -420,6 +420,11 @@ export async function fillFotoGridCore(
   let sportCode: string | null = null;
   let linkedDistance: string | null = null;
   let hasEvent = false;
+  // MODALIDAD del plan (ficha → evento → aviso). Se resuelve una sola vez y
+  // gobierna DOS cosas que antes decidía el evento a solas: qué disciplinas
+  // tiene la rejilla (`disciplines`, aquí debajo) y qué avisa el plan
+  // (`modalidad_asumida` / `modalidad_contradictoria`, paso 1c).
+  let fichaModality: string | null = null;
   if (athleteId) {
     const { data: evRows } = await supabase
       .from("athlete_goal_events")
@@ -430,8 +435,24 @@ export async function fillFotoGridCore(
     sportCode = linked?.sport ?? null;
     linkedDistance = linked?.distance ?? null;
     hasEvent = linked != null;
+    const { data: fichaRow } = await supabase
+      .from("athletes")
+      .select("modality")
+      .eq("id", athleteId)
+      .maybeSingle();
+    fichaModality = (fichaRow as { modality: string | null } | null)?.modality ?? null;
   }
-  const disciplines = getEnduranceDisciplines(sportCode);
+  // Las filas de la rejilla salen de la MODALIDAD resuelta, no del deporte del
+  // evento a secas: un corredor puro sin evento vinculado tenía tres filas
+  // (nado/bici/carrera) porque `getEnduranceDisciplines(null)` devolvía las
+  // tres. Misma función que usa el sembrado de volumen (`seedPlanVolumeCore`),
+  // así que la foto y las horas sembradas no pueden discrepar de disciplina.
+  const modalidad = resolverModalidad({
+    fichaModality,
+    eventSport: sportCode,
+    eventDistance: linkedDistance,
+  });
+  const disciplines = disciplinesForModality(modalidad.modality);
 
   // CICLO DE RECUPERACIÓN del atleta (cascada plan→atleta; null = doctrina por
   // fase, HOY bit a bit). Se resuelve UNA vez y alimenta el tipado del paso 3a;
@@ -582,6 +603,11 @@ export async function fillFotoGridCore(
       limiterDisciplines,
       disciplineLevels,
       currentCtl,
+      // La MISMA resolución que gobierna las filas de la rejilla y el sembrado
+      // de horas: el aviso no puede contar una modalidad distinta de la que se
+      // usó para planificar.
+      modalidadOrigen: athleteId ? modalidad.origen : undefined,
+      modalidadContradiccion: modalidad.contradiccion,
     });
 
     // FICHA DEPORTIVA (lesiones + material) — F1 PARCIAL de

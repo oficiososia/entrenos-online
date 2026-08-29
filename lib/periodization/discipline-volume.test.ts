@@ -17,7 +17,6 @@ import {
   type LongSessionInput,
   type EventDistance,
 } from "./discipline-volume";
-import { resolveModality } from "./seed-plan-volume-core";
 
 describe("capSessionsByDays (foto ≤ agenda, P1 it01)", () => {
   it("recorta a días×2 quitando de la disciplina con MÁS sesiones", () => {
@@ -346,51 +345,6 @@ describe("isRunningDistance", () => {
     expect(isRunningDistance("10k")).toBe(true);
     expect(isRunningDistance("ironman")).toBe(false);
     expect(isRunningDistance("olympic")).toBe(false);
-  });
-});
-
-// ── T-1.6 / T-1.7 — New modalities (bug fix: bike/swim no longer fall into triathlon) ──
-
-describe("resolveModality — T-1.7", () => {
-  it("'bike' sport → cycling (regardless of distance)", () => {
-    expect(resolveModality("bike", "ironman")).toBe("cycling");
-    expect(resolveModality("bike", "olympic")).toBe("cycling");
-  });
-
-  it("'swim' sport → swimming", () => {
-    expect(resolveModality("swim", "ironman")).toBe("swimming");
-    expect(resolveModality("swim", "sprint")).toBe("swimming");
-  });
-
-  it("'run' sport → running", () => {
-    expect(resolveModality("run", "marathon")).toBe("running");
-    expect(resolveModality("run", "ironman")).toBe("running");
-  });
-
-  it("'duathlon' sport → duathlon", () => {
-    expect(resolveModality("duathlon", "olympic")).toBe("duathlon");
-    expect(resolveModality("duathlon", "custom")).toBe("duathlon");
-  });
-
-  it("'triathlon' sport → triathlon", () => {
-    expect(resolveModality("triathlon", "ironman")).toBe("triathlon");
-    expect(resolveModality("triathlon", "sprint")).toBe("triathlon");
-  });
-
-  it("null sport + running distance → running (distance fallback)", () => {
-    expect(resolveModality(null, "marathon")).toBe("running");
-    expect(resolveModality(undefined, "half_marathon")).toBe("running");
-    expect(resolveModality(null, "5k")).toBe("running");
-  });
-
-  it("null sport + tri distance → triathlon (distance fallback)", () => {
-    expect(resolveModality(null, "ironman")).toBe("triathlon");
-    expect(resolveModality(null, "olympic")).toBe("triathlon");
-    expect(resolveModality(undefined, "custom")).toBe("triathlon");
-  });
-
-  it("unknown sport string → falls back to distance (triathlon)", () => {
-    expect(resolveModality("cycling_road", "olympic")).toBe("triathlon");
   });
 });
 

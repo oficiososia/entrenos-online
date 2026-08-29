@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MODALIDADES_FICHA } from "@/lib/periodization/modalidad";
+
 // TYPE-ONLY (se borra al compilar): solo alimenta el guard de deriva de los
 // códigos de deporte/distancia del evento objetivo, más abajo.
 import type {
@@ -169,10 +171,11 @@ const modalitySchema = z.preprocess(
     if (v === "" || v === null || v === undefined) return null;
     return v;
   },
-  z
-    .enum(["triathlon", "running_only", "cycling_only", "swimming_only"])
-    .nullable()
-    .optional(),
+  // Vocabulario desde `MODALIDADES_FICHA` (lib/periodization/modalidad.ts), que
+  // espeja el CHECK de la columna: el enum escrito a mano aquí era el tercer
+  // censo de modalidades del repo y podía divergir de la BD sin que nadie lo
+  // viera.
+  z.enum(MODALIDADES_FICHA).nullable().optional(),
 );
 
 // MM — includes_gym. FormData manda "true" | "false" (string).

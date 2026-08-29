@@ -24,7 +24,6 @@ import {
   resolveDisciplineHours,
   resolveLongSessionDuration,
   planPhaseFromTrainingPhaseCode,
-  isRunningDistance,
   computeLimiterVolumeBonus,
   fallbackWeeklyHours,
   topeSesionesDurasPorAgenda,
@@ -50,31 +49,8 @@ import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { selectPlanTargetEvent } from "./resolve-target-event";
+import { resolverModalidad } from "./modalidad";
 import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
-
-/**
- * Resolves the training modality from the athlete's goal event.
- *
- * Sport code has PRIORITY over distance — a 'bike' event never falls into the
- * triathlon branch even if the distance is "ironman". When sport is null/unknown,
- * falls back to the distance-based heuristic (running distances → "running",
- * everything else → "triathlon").
- *
- * sport codes: 'triathlon' | 'run' | 'bike' | 'swim' | 'duathlon'
- * (matching athlete_goal_events.sport values in the DB)
- */
-export function resolveModality(
-  sport: string | null | undefined,
-  distance: EventDistance,
-): Modality {
-  if (sport === "run") return "running";
-  if (sport === "bike") return "cycling";
-  if (sport === "swim") return "swimming";
-  if (sport === "duathlon") return "duathlon";
-  if (sport === "triathlon") return "triathlon";
-  // sport is null, undefined, or an unrecognised code → fall back to distance
-  return isRunningDistance(distance) ? "running" : "triathlon";
-}
 
 const DISCIPLINES: Discipline[] = ["natacion", "ciclismo", "carrera"];
 
@@ -337,7 +313,37 @@ export async function seedPlanVolumeCore(
   // de un evento equivocado del atleta.
   const linked = selectPlanTargetEvent(evRows, periodizationId, planStartDate, planEndDate);
   const distance = (linked?.distance ?? "custom") as EventDistance;
-  const modality: Modality = resolveModality(linked?.sport, distance);
+
+  // FICHA del atleta. Se lee AQUÍ —antes que nada— porque de ella cuelgan las
+  // dos cosas que dimensionan el plan: la MODALIDAD (qué disciplinas se
+  // reparten) y las HORAS (cuántas). Estaba 15 líneas más abajo y por eso la
+  // modalidad se resolvía sin ella.
+  const { data: ath } = await supabase
+    .from("athletes")
+    .select("modality, weekly_hours_target, includes_gym, available_days, max_weekly_hours")
+    .eq("id", athleteId)
+    .maybeSingle();
+  const athRow = ath as {
+    modality: string | null;
+    weekly_hours_target: number | null;
+    includes_gym: boolean | null;
+    available_days: number[] | null;
+    max_weekly_hours: number | null;
+  } | null;
+
+  // MODALIDAD: manda la FICHA, el evento afina (decisión del entrenador
+  // 2026-08-29, `resolverModalidad` en modalidad.ts). Hasta hoy salía SOLO del
+  // evento — `resolveModality(linked?.sport, distance)` — y `athletes.modality`
+  // no se leía en NINGÚN punto de lib/periodization/*: a un corredor puro sin
+  // evento vinculado se le sembraba un reparto de horas de triatlón, en
+  // silencio. El aviso al coach (`modalidad_asumida` / `modalidad_contradictoria`)
+  // lo emite computePlanWarnings desde fillFotoGridCore, que resuelve la misma
+  // modalidad con la misma función y por tanto no puede divergir de esta.
+  const modality: Modality = resolverModalidad({
+    fichaModality: athRow?.modality,
+    eventSport: linked?.sport,
+    eventDistance: linked?.distance,
+  }).modality;
   const weakest = modality === "triathlon" ? await resolveWeakestDiscipline(supabase, athleteId) : null;
 
   // D-A: sesgo del limitador proporcional a la brecha (solo aplica en reparto
@@ -353,17 +359,7 @@ export async function seedPlanVolumeCore(
 
   // Weekly-hours budget: the athlete's own target drives the HOURS dimension
   // (never derived from level; resolveDisciplineHours falls back by tier if null).
-  const { data: ath } = await supabase
-    .from("athletes")
-    .select("weekly_hours_target, includes_gym, available_days, max_weekly_hours")
-    .eq("id", athleteId)
-    .maybeSingle();
-  const athRow = ath as {
-    weekly_hours_target: number | null;
-    includes_gym: boolean | null;
-    available_days: number[] | null;
-    max_weekly_hours: number | null;
-  } | null;
+  // La ficha (`athRow`) ya se leyó arriba, junto con la modalidad.
   let weeklyHours = athRow?.weekly_hours_target ?? null;
   const includesGym = athRow?.includes_gym ?? false;
   // Dial volume_vs_intensity → PRESUPUESTO DE HORAS. Hasta it04 el dial solo

@@ -92,6 +92,151 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("seedPlanVolumeCore — la MODALIDAD sale de la FICHA, no del evento", () => {
+  // Decisión del entrenador 2026-08-29: «la ficha del atleta para toda la
+  // información que sale, y luego la prueba objetivo».
+  //
+  // Antes de esto `athletes.modality` NO se leía en ningún punto de
+  // lib/periodization/*: la modalidad salía solo de `athlete_goal_events.sport`
+  // y, sin evento, `resolveModality(undefined, "custom")` devolvía "triathlon".
+  // A un corredor puro al que aún no se le había vinculado la carrera se le
+  // sembraban horas de NATACIÓN y CICLISMO, en silencio.
+  it("corredor puro SIN evento vinculado: solo siembra carrera (antes sembraba las tres)", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        athlete_goal_events: { data: [], error: null },
+        athletes: {
+          data: {
+            modality: "running_only",
+            weekly_hours_target: 6,
+            includes_gym: false,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    expect(result.ok).toBe(true);
+
+    const rows = (rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number; planned_duration_s: number | null }>;
+    }).p_rows;
+    // 1 = natacion, 2 = ciclismo, 3 = carrera (ver `disciplines` en baseTables).
+    expect(rows.some((r) => r.discipline_id === 3)).toBe(true);
+    expect(rows.filter((r) => r.discipline_id === 1 || r.discipline_id === 2)).toEqual([]);
+  });
+
+  it("ciclista puro SIN evento: solo ciclismo", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        athlete_goal_events: { data: [], error: null },
+        athletes: {
+          data: {
+            modality: "cycling_only",
+            weekly_hours_target: 8,
+            includes_gym: false,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    const rows = (rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number }>;
+    }).p_rows;
+    expect(rows.some((r) => r.discipline_id === 2)).toBe(true);
+    expect(rows.filter((r) => r.discipline_id === 1 || r.discipline_id === 3)).toEqual([]);
+  });
+
+  it("la FICHA gana al evento cuando se contradicen", async () => {
+    // Ficha de corredor + triatlón olímpico vinculado: manda la ficha. El coach
+    // lo ve por el aviso `modalidad_contradictoria` (plan-warnings.ts).
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        athlete_goal_events: {
+          data: [
+            {
+              distance: "olympic",
+              periodization_id: "peri-1",
+              sport: "triathlon",
+              event_date: "2026-05-01",
+            },
+          ],
+          error: null,
+        },
+        athletes: {
+          data: {
+            modality: "running_only",
+            weekly_hours_target: 6,
+            includes_gym: false,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    const rows = (rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number }>;
+    }).p_rows;
+    expect(rows.filter((r) => r.discipline_id === 1 || r.discipline_id === 2)).toEqual([]);
+  });
+
+  it("ficha TRIATLÓN + evento de DUATLÓN: el evento afina (la ficha no sabe decir duatlón)", async () => {
+    // 2 de los 28 atletas de la base están exactamente en este caso. Una regla
+    // «manda la ficha» a secas les habría borrado el duatlón.
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        athlete_goal_events: {
+          data: [
+            {
+              distance: "olympic",
+              periodization_id: "peri-1",
+              sport: "duathlon",
+              event_date: "2026-05-01",
+            },
+          ],
+          error: null,
+        },
+        athletes: {
+          data: {
+            modality: "triathlon",
+            weekly_hours_target: 10,
+            includes_gym: false,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+      }),
+      rpc,
+    });
+
+    await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    const rows = (rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number }>;
+    }).p_rows;
+    expect(rows.some((r) => r.discipline_id === 2)).toBe(true); // ciclismo
+    expect(rows.some((r) => r.discipline_id === 3)).toBe(true); // carrera
+    expect(rows.filter((r) => r.discipline_id === 1)).toEqual([]); // sin natación
+  });
+});
+
 describe("seedPlanVolumeCore — fuerza en mantenimiento (fix motores-duplicados)", () => {
   it("una semana de mantenimiento siembra 1 sesión de gimnasio, no 3 (el máximo de la tabla de base)", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });

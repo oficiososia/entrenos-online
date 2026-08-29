@@ -58,29 +58,12 @@ export const COACH_WEEK_PATTERN_UNAVAILABLE_MESSAGE =
 /* -------------------------------------------------------------------------- */
 
 /**
- * Disciplinas de resistencia que entrena un plan según su modalidad (la que
- * `createPeriodization` ya resuelve con `resolveModality`). Es el criterio de
- * filtro de la siembra: el default de un coach triatleta puede tener pines de
- * las 3 disciplinas, pero un plan SOLO-carrera no debe nacer con el pin de la
- * larga de bici. Mismos códigos que `ENDURANCE_DISCIPLINES` (foto-fill.ts);
- * `getEnduranceDisciplines` de ese módulo no sirve aquí porque habla códigos
- * de DEPORTE ('run'/'bike'…) y en createPeriodization lo fiable en TODOS los
- * caminos (borrador Y fallback por eventos) es la modalidad ya resuelta.
+ * `disciplinesForModality` vivía aquí, con un docblock que ya se disculpaba por
+ * ello ("`getEnduranceDisciplines` de ese módulo no sirve aquí porque habla
+ * códigos de DEPORTE"). Se mudó a `lib/periodization/modalidad.ts` en 2026-08-29
+ * junto con las otras dos traducciones de modalidad, que estaban repartidas por
+ * tres ficheros: un traductor, nombrado, y todos los demás lo llaman.
  */
-export function disciplinesForModality(modality: Modality): readonly string[] {
-  switch (modality) {
-    case "running":
-      return ["carrera"] as const;
-    case "cycling":
-      return ["ciclismo"] as const;
-    case "swimming":
-      return ["natacion"] as const;
-    case "duathlon":
-      return ["ciclismo", "carrera"] as const;
-    case "triathlon":
-      return ["natacion", "ciclismo", "carrera"] as const;
-  }
-}
 
 /**
  * Qué filas sembrar en `periodization_day_preferences` dado el default del
