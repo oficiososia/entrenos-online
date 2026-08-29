@@ -385,10 +385,24 @@ const updateWarmupCooldownSchema = z.object({
  *  c) PERMITIR **SOLO LA ASOCIACIÓN** EN CANÓNICOS. ← esta.
  *
  * Por qué (c) es segura y no una grieta:
- *  · La base de datos YA lo permite. La policy `workout_blocks_write_coach`
- *    (migración 20260603130000) autoriza a cualquier coach a escribir en
- *    CUALQUIER fila de `workout_blocks`, canónica incluida. El veto vivía solo
- *    en este `if` de aplicación, no en RLS: no se está abriendo ningún permiso.
+ *  · ⚠️ **ESTA VIÑETA ERA FALSA Y SE COMPROBÓ EL 2026-08-29.** Decía: «La base
+ *    de datos YA lo permite: la policy `workout_blocks_write_coach` (migración
+ *    20260603130000) autoriza a cualquier coach a escribir en CUALQUIER fila,
+ *    canónica incluida». Esa policy NO EXISTE en producción. Leídas las de
+ *    `workout_blocks`, la única de UPDATE es `workout_blocks_update_own`
+ *    —`owner_user_id = auth.uid()`, con el mismo `with check`—, y a un canónico
+ *    (`owner_user_id IS NULL`) no le deja pasar. La de SELECT sí es `true`, así
+ *    que el bloque se LEE y no se ESCRIBE.
+ *    Consecuencia medida: el veto de aplicación se quitó aquí, el de la base
+ *    nunca se abrió, y como Postgres no da error al negar un UPDATE —deja la
+ *    sentencia en cero filas—, la asociación se contaba como hecha. Los 50
+ *    bloques canónicos de natación que esto venía a desbloquear **siguen sin
+ *    poder recibir calentamiento**; lo único que cambió es que ahora se dice.
+ *    Abrir la policy es decisión suya y no se hace desde aquí: RLS es por FILA,
+ *    de modo que dejar escribir el puntero deja escribir también el contenido
+ *    del bloque canónico, que es justo lo que «canónico» protege. Hace falta
+ *    elegir mecanismo (columnas concretas con `GRANT`, o una función
+ *    `security definer` que solo toque los dos punteros).
  *  · Lo que «canónico» protege es el CONTENIDO del bloque — su estructura, sus
  *    peldaños, su regla de escalado —, que es lo que la propagación reescribe y
  *    lo que comparten todos. `default_warmup_session_id` no es contenido: es un
@@ -467,14 +481,47 @@ export async function updateBlockWarmupCooldown(input: {
     return { ok: true };
   }
 
-  const { error: updErr } = await supabase
+  /* ── EL `select` NO ES DECORATIVO: SIN ÉL, ESTA ACTION MIENTE ──────────────
+     RLS no devuelve error cuando no te deja escribir: deja la sentencia en CERO
+     FILAS y responde 200. Sin pedir de vuelta lo escrito, `updErr` viene a null
+     y esta action contesta «ok» a una escritura que no ha ocurrido.
+
+     No es teórico, está medido (2026-08-29): el reparto de `/library/reparto`
+     escribió 116 bloques de natación, la pantalla dijo «Listo: 116» y **30 no se
+     habían tocado** — los 30 canónicos, entre ellos los 20 de natación·Z4, que
+     son justamente los que nadie discute que necesitan calentamiento. El
+     docblock de arriba da por hecho que la policy `workout_blocks_write_coach`
+     autoriza a cualquier coach a escribir en filas canónicas; en producción esa
+     policy NO EXISTE. La única de UPDATE es `workout_blocks_update_own`, con
+     `owner_user_id = auth.uid()`, que a un canónico (`owner_user_id IS NULL`) no
+     le deja pasar. El veto de aplicación se quitó el 2026-08-17 y el de la base
+     nunca se abrió.
+
+     Abrir esa policy es una decisión suya, no de esta action. Lo que sí es un
+     fallo sin decisión que tomar es CONTARLO COMO HECHO: es el mismo patrón
+     catalogado como P0 en este repositorio —«la consulta falló» mostrado como
+     «no hay datos»— y aquí sale más caro, porque quien lo lee cree que el
+     catálogo ya está enganchado. */
+  const { data: filasEscritas, error: updErr } = await supabase
     .from("workout_blocks")
     .update(updates)
-    .eq("id", blockId);
+    .eq("id", blockId)
+    .select("id");
 
   if (updErr) {
     console.error("[updateBlockWarmupCooldown] update:", updErr);
     return { ok: false, error: "No se pudo guardar el calentamiento/vuelta a la calma." };
+  }
+
+  if (!filasEscritas || filasEscritas.length === 0) {
+    console.error(
+      `[updateBlockWarmupCooldown] 0 filas escritas en el bloque ${blockId} (RLS)`,
+    );
+    return {
+      ok: false,
+      error:
+        "No se ha podido guardar: la base de datos no deja escribir en este bloque. Si es del catálogo compartido, hoy no admite calentamiento.",
+    };
   }
 
   updateTag(`library:blocks:${loaded.userId}`);

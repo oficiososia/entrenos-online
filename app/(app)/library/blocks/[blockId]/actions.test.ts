@@ -59,6 +59,14 @@ interface Fixture {
   blocks: BlockRow[];
   updates: Array<{ id: number; values: Record<string, unknown> }>;
   variationDeletes: number[];
+  /**
+   * Bloques que se LEEN pero no se dejan ESCRIBIR — lo que hace RLS de verdad.
+   * No es un caso inventado: en producción la única policy de UPDATE de
+   * `workout_blocks` es `workout_blocks_update_own` (`owner_user_id =
+   * auth.uid()`), que a un bloque canónico no le deja pasar, mientras que la de
+   * SELECT es `true`. Y Postgres no da error: deja la sentencia en cero filas.
+   */
+  escrituraBloqueada: number[];
 }
 
 function emptyFixture(): Fixture {
@@ -66,6 +74,7 @@ function emptyFixture(): Fixture {
     blocks: [],
     updates: [],
     variationDeletes: [],
+    escrituraBloqueada: [],
   };
 }
 
@@ -86,9 +95,19 @@ function makeSupabase(fx: Fixture) {
         if (pendingUpdate) {
           const block = findBlock();
           if (!block) return { data: null, error: { message: "no rows" } };
+          if (fx.escrituraBloqueada.includes(block.id)) {
+            // RLS: cero filas y NINGÚN error. Es el caso que hacía mentir a la
+            // action.
+            return { data: [], error: null };
+          }
           fx.updates.push({ id: block.id, values: pendingUpdate });
           Object.assign(block, pendingUpdate);
-          return { data: null, error: null };
+          // Devuelve las FILAS ESCRITAS, como hace `.update().select()` de
+          // verdad. `updateBlockWarmupCooldown` las mira porque RLS no da error
+          // al no dejar escribir: deja la sentencia en cero filas y responde
+          // 200. Si aquí se devolviera `null`, el fake diría «no se escribió
+          // nada» en todas las pruebas.
+          return { data: [{ id: block.id }], error: null };
         }
         // SELECT
         const block = findBlock();
@@ -451,6 +470,41 @@ describe("updateBlockWarmupCooldown", () => {
     const res = await updateBlockWarmupCooldown({ blockId: 100 });
     expect(res.ok).toBe(true);
     expect(fixture.updates).toHaveLength(0);
+  });
+
+  /* ── UNA ESCRITURA QUE NO ESCRIBE NO PUEDE CONTESTAR «ok» ────────────────
+     RLS no da error al negar un UPDATE: deja la sentencia en cero filas y
+     responde 200. Medido en producción el 2026-08-29: el reparto escribió 116
+     bloques de natación, la pantalla dijo «Listo: 116» y 30 no se habían
+     tocado —los 30 canónicos, con los 20 de natación·Z4 dentro—. La action los
+     contaba como hechos porque solo miraba `error`. */
+
+  it("devuelve ERROR si la escritura no toca ninguna fila (RLS)", async () => {
+    fixture.blocks.push(ownedBlock());
+    fixture.escrituraBloqueada.push(100);
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+
+    expect(res.ok).toBe(false);
+    expect(fixture.updates).toHaveLength(0);
+  });
+
+  it("el bloque canónico cuya escritura niega RLS no se cuenta como guardado", async () => {
+    // Se LEE (la policy de SELECT es `true`) pero no se ESCRIBE: es exactamente
+    // lo que le pasa hoy a un canónico, `owner_user_id IS NULL`.
+    fixture.blocks.push({ ...ownedBlock(), owner_user_id: null });
+    fixture.escrituraBloqueada.push(100);
+
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/no deja escribir|catálogo compartido/i);
   });
 
   /* ── «Este bloque es el entreno completo» (2026-08-29) ──────────────────

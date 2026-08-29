@@ -31,7 +31,21 @@ export default async function RepartoPage({
   const { filas, fallosDeLectura } = await cargarReparto(supabase, { kind });
   const resumen = resumenDelReparto(filas);
 
-  const sinPieza = filas.filter((f) => f.piezaActual == null).length;
+  /* EL HUECO Y LA DECISIÓN NO SE SUMAN.
+     Las dos se ven igual en la base (`default_warmup_session_id IS NULL`) y son
+     cosas opuestas: una es trabajo pendiente y la otra es doctrina suya ya
+     tomada. Este titular las sumaba —contaba `piezaActual == null` a secas— y en
+     cuanto se marcaron los 50 bloques de Z1 del barrido pasó a decir «100
+     bloques están sin nada» cuando los pendientes de verdad son 50. Es la misma
+     confusión que vino a cerrar `is_whole_workout`, colándose por el único sitio
+     de esta pantalla que no había pasado por ella: el cuerpo (`RepartoPanel`) ya
+     los separaba y el titular de encima no. Ver `lib/library/entreno-completo.ts`. */
+  const sinPieza = filas.filter(
+    (f) => f.piezaActual == null && f.sinPropuesta !== "entreno_completo",
+  ).length;
+  const entrenoCompleto = filas.filter(
+    (f) => f.sinPropuesta === "entreno_completo",
+  ).length;
   const enUso = new Set(
     filas.map((f) => f.piezaActual?.id).filter(Boolean) as string[],
   ).size;
@@ -61,6 +75,16 @@ export default async function RepartoPage({
           ) : (
             <>Marca los que quieras cambiar y guarda de una vez.</>
           )}
+          {/* Aparte, y en su propia frase: no es trabajo pendiente. */}
+          {entrenoCompleto > 0 ? (
+            <>
+              {" "}
+              Otros{" "}
+              <span className="tabular-nums text-foreground">{entrenoCompleto}</span>{" "}
+              {entrenoCompleto === 1 ? "es" : "son"} el entreno completo y no
+              {entrenoCompleto === 1 ? " lleva" : " llevan"} ninguno.
+            </>
+          ) : null}
         </p>
       </header>
 
