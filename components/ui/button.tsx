@@ -59,11 +59,32 @@ function Button({
       ? { ...props, nativeButton: false as const }
       : props
 
+  // OJO: este botón NO se inventa un `data-slot` propio. El `data-slot` lo pone
+  // el primitivo que lo compone (`Dialog.Trigger`, `Sheet.Trigger`,
+  // `AlertDialog.Action`…) y aquí sólo se deja pasar.
+  //
+  // Por qué, que costó dos viajes averiguarlo: este fichero es el ÚNICO de los
+  // primitivos que componen sin `"use client"` (dialog, sheet, alert-dialog y
+  // select sí lo llevan). Al ser un componente de servidor, cuando una página
+  // RSC crea el elemento y lo pasa como prop a un componente de cliente
+  // —`<DictatePieceDialog trigger={<Button/>}/>` en /library— React lo RENDERIZA
+  // en la pasada RSC y congela su salida en el payload. En ese momento el botón
+  // todavía no está compuesto, así que se congelaba `data-slot="button"`; el
+  // cliente hidrata desde ese payload y, como Base UI resuelve
+  // `mergeProps(props, render.props)` dejando ganar a `render.props`, el valor
+  // congelado se imponía al del primitivo. El HTML del servidor, en cambio, se
+  // pinta con el botón YA compuesto y ahí ganaba `dialog-trigger`. De ahí el
+  // desajuste de hidratación: servidor `dialog-trigger` vs cliente `button`.
+  //
+  // Mover el atributo delante o detrás del spread NO lo arregla: se han probado
+  // las dos posiciones (la de antes del 2026-08-09 y la de después) y el síntoma
+  // fue idéntico en ambas. Lo que lo arregla es que no haya dos valores en
+  // disputa. No se le pone `"use client"` porque `buttonVariants` se llama desde
+  // componentes de servidor y pasaría a ser una referencia de cliente.
   return (
     <ButtonPrimitive
       className={cn(buttonVariants({ variant, size, className }))}
       {...finalProps}
-      data-slot="button"
     />
   )
 }
