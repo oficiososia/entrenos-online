@@ -393,6 +393,8 @@ function nivelesConAncla(ancla: number, extra?: Partial<AdaptPreviewData>): Adap
     discipline_label: "Natación",
     zone_code: "Z4",
     block_name: "Z4 · Habilidad · N5",
+    // El ancla es SUYA, no del catálogo compartido: es el caso normal.
+    ancla_canonica: false,
     seed_exists: true,
     levels: Array.from({ length: 10 }, (_, i) => ({
       level_n: i + 1,

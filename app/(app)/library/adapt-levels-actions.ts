@@ -85,6 +85,13 @@ export interface AdaptPreviewData {
   block_name: string;
   /** El coach tiene una semilla en SU nivel (condición para poder adaptar). */
   seed_exists: boolean;
+  /**
+   * No hay semilla SUYA en el nivel ancla, pero sí una CANÓNICA. Ver
+   * `CoordLevels.anclaCanonica`: «no lo tienes» y «no es tuyo» no son lo mismo,
+   * y decir lo primero delante de una rejilla llena es lo que hacía hasta hoy.
+   * `false` siempre que `seed_exists` sea `true`.
+   */
+  ancla_canonica: boolean;
   /** Los 10 niveles ordenados N1..N10 (el preview los pinta de N10 a N1). */
   levels: AdaptLevelPreview[];
   /**
@@ -116,6 +123,38 @@ export interface AdaptResultData extends AdaptPreviewData {
     family_id: string;
     levels_written: number;
     levels_skipped: number;
+    /**
+     * PELDAÑOS QUE HAN CAÍDO SIN NOTACIÓN. El motor los cuenta desde el
+     * 2026-08-18 (`PropagateFamilyResult.peldanosSinNotacion`) y hasta hoy el
+     * diálogo los tiraba: se decía «9 niveles generados» en verde y ni una
+     * palabra de cuántos de esos peldaños habían quedado con la estructura
+     * escrita y el texto EN BLANCO.
+     *
+     * No es un detalle: la propagación escala la estructura y nunca escribe la
+     * notación del peldaño derivado, así que cuando la del ancla deja de ser
+     * cierta para ese nivel el peldaño nace mudo — existe en la base, va al
+     * reloj, y en la rejilla no se pinta ninguna casilla. Un hueco que aparece
+     * sin que nadie lo haya pedido y sin que nadie lo diga.
+     */
+    peldanos_sin_notacion: number;
+    /**
+     * PELDAÑOS QUE LA BAJADA NO HA TOCADO POR TENER CANDADO (`peldano_locked`),
+     * más los que se salvaron porque el escalado salía vacío.
+     *
+     * Sin este número, «9 niveles generados» puede ser un no-op disfrazado de
+     * éxito: en natación·Z2·desarrollo_generico —la única celda con candados
+     * hoy— N1…N9 tienen UN peldaño cada uno y los nueve están bloqueados a
+     * propósito, así que bajar su N10 recorre los nueve niveles, los cuenta como
+     * escritos y no cambia ni una fila. `levelsWritten` cuenta niveles
+     * RECORRIDOS, no peldaños cambiados, y esa distinción no se veía.
+     */
+    peldanos_intactos: number;
+    /**
+     * PELDAÑOS SUYOS CUYO TEXTO YA NO DESCRIBE SU ESTRUCTURA. Tampoco se tocan
+     * (la notación es suya) y tampoco se decían. Son los que hay que ir a
+     * mirar: el texto dice una cantidad y los pasos dicen otra.
+     */
+    notaciones_desfasadas: number;
   };
 }
 
@@ -125,6 +164,37 @@ export interface AdaptResultData extends AdaptPreviewData {
 
 const blockRefSchema = z.object({
   block_id: z.number().int().positive(),
+  /**
+   * EL NIVEL DESDE EL QUE SE BAJA. Ausente = el nivel del autor (comportamiento
+   * histórico, ver `resolveAnchorLevel`).
+   *
+   * ── Por qué hace falta poder decirlo (medido, 2026-08-30) ──────────────────
+   * La rejilla de la celda enuncia su regla de oro en pantalla: *«N10 es el
+   * nivel de referencia»*. El motor, en cambio, no ancla en N10 por decisión
+   * sino **por defecto agotado**: `resolveAnchorLevel` busca la ficha de atleta
+   * del dueño del catálogo y, al no encontrarla, cae al 10 del `catch`-all. Es
+   * verdad hoy por una fila que NO existe.
+   *
+   * El día que ese usuario tenga ficha de atleta, el ancla pasa a ser su nivel
+   * —la única ficha que hoy hay en la base dice **N8 en las tres disciplinas**—
+   * y entonces un botón rotulado «bajar N10» propagaría desde N8 y POR ENCIMA
+   * de N10: lo contrario de lo que promete, y sin que nada cambie de aspecto.
+   * Rellenar el perfil del entrenador es un arco abierto de este proyecto, así
+   * que no es una hipótesis remota.
+   *
+   * Y las reglas de escalado ya calibradas dicen que la referencia es N10, no
+   * el nivel del autor: de las 14 familias con `scaling_rule`, las 2 que están
+   * en modo `relative` llevan **`N10.base = 1`** (con `N8 = 0,72` y
+   * `N8 = 0,806`). Un factor de 1 es la definición de «éste es el nivel
+   * semilla». Anclar en N8 con esas reglas escribiría N8 = 0,72 × (la
+   * estructura del propio N8) — encogerlo en silencio cada vez que se propaga.
+   *
+   * Así que el nivel ancla se puede DECIR, y quien lo dice es la pantalla desde
+   * la que se pulsa (que es la que sabe qué nivel está mirando el entrenador).
+   * No se cambia el valor por defecto: el camino silencioso de
+   * `catalog-cell-actions.ts` sigue igual, y este parámetro solo lo usa el botón.
+   */
+  anchor_level: z.number().int().min(1).max(10).optional(),
 });
 
 export type AdaptBlockRefInput = z.input<typeof blockRefSchema>;
@@ -253,6 +323,21 @@ interface CoordLevels {
   levels: AdaptLevelPreview[];
   /** block_id de la semilla del coach en el nivel ancla (null si no existe). */
   seedBlockId: number | null;
+  /**
+   * EL NIVEL ANCLA EXISTE, PERO ES CANÓNICO (`owner_user_id` nulo), no suyo.
+   *
+   * Sin esta distinción el preview decía «N10 está vacío» delante de una rejilla
+   * que estaba enseñando los peldaños de N10 — dos frases contradictorias en la
+   * misma pantalla. La causa: esta lectura filtra por `owner_user_id` y los
+   * bloques canónicos no llevan dueño, así que no los ve. Medido el 2026-08-30:
+   * **130 de los 502 bloques** son canónicos, y coordenadas enteras lo son (toda
+   * natación·Z2·desarrollo_generico, bloques 398…504).
+   *
+   * NO se convierte en semilla: `propagateFamily` escribiría sobre filas del
+   * catálogo compartido, y eso es otra decisión. Lo que se arregla aquí es la
+   * frase: «no lo tienes» y «no es tuyo» no son lo mismo.
+   */
+  anclaCanonica: boolean;
 }
 
 /**
@@ -310,6 +395,23 @@ async function readCoordLevels(
   const seedBlockId =
     anchorLevelId != null ? (blockByLevelId.get(anchorLevelId)?.id ?? null) : null;
 
+  // ¿HAY UN N-ANCLA CANÓNICO? Solo se pregunta cuando el coach no tiene el suyo:
+  // es la diferencia entre «no lo tienes» y «existe pero no es tuyo», y sin ella
+  // el diálogo decía «vacío» delante de una rejilla llena. Ver `anclaCanonica`.
+  let anclaCanonica = false;
+  if (seedBlockId === null && anchorLevelId != null) {
+    const { data: canonico } = await supabase
+      .from("workout_blocks")
+      .select("id")
+      .eq("discipline_id", coord.discipline_id)
+      .eq("zone_id", coord.zone_id)
+      .eq("objective_id", coord.objective_id)
+      .eq("level_id", anchorLevelId)
+      .is("owner_user_id", null)
+      .limit(1);
+    anclaCanonica = (canonico ?? []).length > 0;
+  }
+
   const out: AdaptLevelPreview[] = levels.map((l) => {
     const block = blockByLevelId.get(l.id);
     return {
@@ -321,7 +423,7 @@ async function readCoordLevels(
     };
   });
 
-  return { levels: out, seedBlockId };
+  return { levels: out, seedBlockId, anclaCanonica };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -411,8 +513,12 @@ export async function getAdaptPreview(
       return { ok: false, error: "No se encontró el entreno o le falta la coordenada." };
     }
 
-    const anchorLevel = await resolveAnchorLevel(supabase, user.id, coord.discipline_id);
-    const { levels, seedBlockId } = await readCoordLevels(
+    // El nivel que diga la pantalla manda; si no lo dice, el del autor.
+    // Ver `blockRefSchema.anchor_level` para por qué se puede decir.
+    const anchorLevel =
+      parsed.data.anchor_level ??
+      (await resolveAnchorLevel(supabase, user.id, coord.discipline_id));
+    const { levels, seedBlockId, anclaCanonica } = await readCoordLevels(
       supabase,
       user.id,
       coord,
@@ -433,6 +539,7 @@ export async function getAdaptPreview(
         zone_code: coord.zone_code,
         block_name: coord.block_name,
         seed_exists: seedBlockId != null,
+        ancla_canonica: anclaCanonica,
         levels,
         pending_deletions: pendingDeletions,
       },
@@ -475,14 +582,26 @@ export async function adaptToAllLevels(
       return { ok: false, error: "No se encontró el entreno o le falta la coordenada." };
     }
 
-    const anchorLevel = await resolveAnchorLevel(supabase, user.id, coord.discipline_id);
+    // Mismo criterio que en el preview: lo que se enseñó es lo que se escribe.
+    // Si el preview ancló en N10 y la escritura anclara en N8, el diálogo
+    // estaría enseñando una bajada y ejecutando otra.
+    const anchorLevel =
+      parsed.data.anchor_level ??
+      (await resolveAnchorLevel(supabase, user.id, coord.discipline_id));
 
     // Localizar la semilla del coach en su nivel (la que se propaga).
     const before = await readCoordLevels(supabase, user.id, coord, anchorLevel);
     if (before.seedBlockId == null) {
+      // «TU nivel» solo es verdad cuando el ancla la resolvió el motor. Si la
+      // pantalla ha dicho desde qué nivel se baja, llamarlo «tu nivel» le
+      // atribuiría una elección que no es suya.
+      const deDondeBaja =
+        parsed.data.anchor_level === undefined
+          ? `a tu nivel N${anchorLevel}`
+          : `en N${anchorLevel}`;
       return {
         ok: false,
-        error: `Todavía no has creado este entreno a tu nivel N${anchorLevel}. Créalo en la hoja del catálogo y luego adáptalo a todos los niveles.`,
+        error: `Todavía no has creado este entreno ${deDondeBaja}. Créalo en la hoja del catálogo y luego bájalo a todos los niveles.`,
       };
     }
 
@@ -543,12 +662,18 @@ export async function adaptToAllLevels(
         zone_code: coord.zone_code,
         block_name: coord.block_name,
         seed_exists: true,
+        ancla_canonica: false,
         levels: after.levels,
         pending_deletions: pendingDeletions,
         family: {
           family_id: familyResult.familyId,
           levels_written: propResult.levelsWritten,
           levels_skipped: propResult.levelsSkipped,
+          // Medido por el motor y hasta hoy tirado aquí. Ver los campos.
+          peldanos_sin_notacion: propResult.peldanosSinNotacion ?? 0,
+          peldanos_intactos:
+            (propResult.peldanosBloqueados ?? 0) + (propResult.peldanosPreservados ?? 0),
+          notaciones_desfasadas: propResult.notacionesDesfasadas?.length ?? 0,
         },
       },
     };

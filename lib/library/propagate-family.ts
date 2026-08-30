@@ -245,6 +245,18 @@ export type PropagateFamilyResult =
        */
       peldanosPreservados?: number
       /**
+       * Peldaños derivados que se han saltado por tener `peldano_locked`.
+       *
+       * El motor ya los respetaba (paso 5e, `continue`), pero no los CONTABA, y
+       * sin la cuenta `levelsWritten` puede felicitar por un no-op: cuenta
+       * niveles RECORRIDOS, no peldaños cambiados. Medido el 2026-08-30, hoy hay
+       * exactamente una celda con candados —natación·Z2·desarrollo_generico, con
+       * UN peldaño por nivel y los nueve de N1…N9 bloqueados—, así que bajar su
+       * N10 recorre nueve niveles, los cuenta como escritos y no cambia una sola
+       * fila. Quien enseñe el resultado tiene que poder decirlo.
+       */
+      peldanosBloqueados?: number
+      /**
        * Peldaños derivados CREADOS sin notación, porque la del ancla ya no
        * describía la estructura escalada de ese nivel y copiarla habría sido
        * escribir una cantidad al lado de otra. El hueco es deliberado y se ve en
@@ -724,6 +736,8 @@ export async function propagateFamily(
   let levelsSkipped = 0
   /** Ver `PropagateFamilyResult.peldanosPreservados`. */
   let peldanosPreservados = 0
+  /** Ver `PropagateFamilyResult.peldanosBloqueados`. */
+  let peldanosBloqueados = 0
   /** Ver `PropagateFamilyResult.peldanosSinNotacion`. */
   let peldanosSinNotacion = 0
   /** Ver `PropagateFamilyResult.notacionesDesfasadas`. */
@@ -797,8 +811,13 @@ export async function propagateFamily(
     for (const cp of peldanos) {
       const existing = derivedPeldanoMap.get(cp.variation_index)
 
-      // peldano_locked → conservar sin tocar
-      if (existing?.peldano_locked) continue
+      // peldano_locked → conservar sin tocar. Se CUENTA, además de
+      // respetarse: sin la cuenta, nueve peldaños intocados se presentan como
+      // «nueve niveles generados». Ver `peldanosBloqueados`.
+      if (existing?.peldano_locked) {
+        peldanosBloqueados++
+        continue
+      }
 
       // Calcular la estructura escalada para este nivel
       // Usamos week=1 como base (el meso-incremento lo maneja el motor, no la familia)
@@ -1060,6 +1079,7 @@ export async function propagateFamily(
     levelsWritten,
     levelsSkipped,
     ...(peldanosPreservados > 0 ? { peldanosPreservados } : {}),
+    ...(peldanosBloqueados > 0 ? { peldanosBloqueados } : {}),
     ...(peldanosSinNotacion > 0 ? { peldanosSinNotacion } : {}),
     ...(notacionesDesfasadas.length > 0 ? { notacionesDesfasadas } : {}),
   }

@@ -21,6 +21,17 @@
  *   3. La regla de la bajada se enuncia arriba, junto al selector, no como nota
  *      al pie: es la regla de oro de la pantalla.
  *
+ * ── Y BAJAR ES UN BOTÓN (él, 2026-08-30) ────────────────────────────────────
+ * *«Que solo se generen en nivel 10, y luego bajar hacia abajo hasta los otros
+ * niveles con otro botón de "bajar a todos los niveles".»*
+ *
+ * El botón vive aquí, pegado a la regla que lo explica, y NO trae un motor
+ * nuevo: abre `AdaptToLevelsDialog`, que es el mismo camino
+ * (`resolveOrCreateFamily` + `propagateFamily`) que ya existía en la ficha del
+ * bloque. Lo único que aporta esta pantalla es DECIR DESDE QUÉ NIVEL se baja —
+ * el que él está mirando— en vez de dejar que el motor lo deduzca de su ficha
+ * de atleta y baje desde N8 por debajo de un rótulo que dice N10.
+ *
  * La lista que había debajo —los diez niveles con su texto, su curva y sus
  * botones— era justo lo que mezclaba. Lo que de verdad se hacía SOLO desde
  * ella (crear un nivel vacío, abrir su ficha, hablar de un peldaño con el
@@ -42,6 +53,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -381,11 +393,49 @@ export function CellLevelsScreen({
             Estaba al pie de la pantalla, en `text-xs` apagado y después de una
             lista de diez filas: la regla que explica POR QUÉ solo se trabaja en
             un nivel, escrita como nota al pie. Sube aquí, pegada al selector
-            que la ejecuta. Sigue siendo una línea: no empuja la rejilla. */}
-        <p className="mb-2 text-sm text-muted-foreground">
-          N{nivelDeReferencia} es el nivel de referencia: al guardarlo, los de
-          debajo se copian de él, salvo los que hayas escrito tú a mano.
-        </p>
+            que la ejecuta. Sigue siendo una línea: no empuja la rejilla.
+
+            ── LO QUE PROMETÍA NO SE CUMPLE CASI NUNCA (medido, 2026-08-30) ──
+            Ponía: «al guardarlo, los de debajo se copian de él, salvo los que
+            hayas escrito tú a mano». Guardar N10 SÍ dispara la propagación
+            (`catalog-cell-actions.ts`), pero de ahí en adelante la frase
+            promete tres cosas que no pasan:
+
+              1. **Casi siempre no escribe nada.** `propagateFamily` ABORTA sin
+                 tocar una fila cuando la familia no tiene regla de escalado
+                 calibrada: 30 de sus 44 familias. Y 114 de los 502 bloques no
+                 están en ninguna familia, así que ni llegan a intentarlo.
+              2. **No se «copian».** La propagación escala la ESTRUCTURA con la
+                 regla de la familia y NUNCA escribe la notación del peldaño
+                 derivado (ver «LA NOTACIÓN ES SUYA» en `propagate-family.ts`).
+                 Lo que baja son pasos para el reloj, no su texto.
+              3. **«Salvo los que hayas escrito tú» solo vale con candado.** Lo
+                 que se respeta es `peldano_locked` (9 peldaños hoy) y
+                 `level_locked` (0 bloques); a los demás les pisa la estructura
+                 y les pone `source: machine_generated`. Hoy hay 110 peldaños
+                 derivados con notación propia y sin candado.
+
+            Callarlo mientras el botón está al lado sería peor que antes: el
+            botón haría visible una promesa falsa. Así que la línea dice que la
+            bajada es un acto suyo —lo que él pidió— y el diálogo enseña lo que
+            de verdad va a pasar ANTES de escribir (incluido «esta familia no
+            tiene regla, así que no escribiría nada»). */}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            N{nivelDeReferencia} es el nivel de referencia: los de debajo salen de él.
+            Bájalos tú y mira antes qué se escribe.
+          </p>
+          {/* Solo cuando hay algo que bajar: sobre un nivel vacío no hay
+              semilla, y un botón que ya se sabe que no puede funcionar sigue
+              siendo un botón. Mismo criterio que `PorQueNoCrece`. */}
+          {filaDelNivel ? (
+            <AdaptToLevelsDialog
+              blockId={filaDelNivel.id}
+              anchorLevel={nivelDeLaMatriz}
+              triggerLabel={`Bajar N${nivelDeLaMatriz} a todos los niveles`}
+            />
+          ) : null}
+        </div>
 
         {/* Las puertas del nivel seleccionado. Solo cuando hay nivel: sobre uno
             vacío no hay ficha que abrir ni entreno del que hablar. */}

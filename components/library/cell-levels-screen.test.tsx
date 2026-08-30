@@ -50,6 +50,17 @@ vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
   clearCatalogCell: (...args: unknown[]) => clearCatalogCell(...args),
 }));
 
+/* BAJAR A TODOS LOS NIVELES — con dobles, porque el camino de verdad escribe en
+   el catálogo. Lo que se comprueba aquí no es lo que escribe (eso es de
+   `propagate-family`), sino DESDE QUÉ NIVEL dice esta pantalla que se baja: es
+   lo único que aporta y es justo lo que estaba mal. */
+const getAdaptPreview = vi.fn();
+const adaptToAllLevels = vi.fn();
+vi.mock("@/app/(app)/library/adapt-levels-actions", () => ({
+  getAdaptPreview: (...args: unknown[]) => getAdaptPreview(...args),
+  adaptToAllLevels: (...args: unknown[]) => adaptToAllLevels(...args),
+}));
+
 import { CellLevelsScreen } from "./cell-levels-screen";
 
 /* -------------------------------------------------------------------------- */
@@ -113,6 +124,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   upsertCatalogCell.mockResolvedValue({ ok: true, data: {} });
   clearCatalogCell.mockResolvedValue({ ok: true });
+  // Se queda colgado a propósito: al diálogo le basta con haber PEDIDO el
+  // preview para lo que estos tests miden, y así ninguno depende de cómo se
+  // pinta el resultado (eso tiene sus propios tests).
+  getAdaptPreview.mockImplementation(() => new Promise(() => {}));
+  adaptToAllLevels.mockImplementation(() => new Promise(() => {}));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -279,6 +295,51 @@ describe("CellLevelsScreen — un nivel vacío se crea aquí mismo", () => {
 
     expect(upsertCatalogCell).not.toHaveBeenCalled();
     expect(avisos.error).toHaveBeenCalled();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Bajar a todos los niveles: un BOTÓN, y desde el nivel que se está mirando   */
+/* -------------------------------------------------------------------------- */
+
+describe("CellLevelsScreen — bajar a todos los niveles", () => {
+  it("hay un botón, y dice desde qué nivel baja", () => {
+    pintar(DIEZ_NIVELES);
+    expect(
+      screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }),
+    ).toBeTruthy();
+  });
+
+  it("SIGUE al selector: el rótulo y el ancla son los del nivel a la vista", () => {
+    pintar(DIEZ_NIVELES);
+
+    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /Bajar N4 a todos los niveles/ }));
+
+    // El ancla NO se deja a que la deduzca el motor: la dice la pantalla, y es
+    // el nivel que él está mirando. Hoy `resolveAnchorLevel` acertaría de
+    // casualidad —cae a 10 porque el dueño del catálogo no tiene ficha de
+    // atleta—, pero la única ficha que hay en la base dice N8 en las tres
+    // disciplinas: el día que la tenga, «bajar N4» propagaría desde N8 y por
+    // encima de N4, que es lo contrario de lo que promete el rótulo.
+    expect(getAdaptPreview).toHaveBeenCalledWith({ block_id: 40, anchor_level: 4 });
+  });
+
+  it("sin nivel escrito no hay botón: no hay semilla que bajar", () => {
+    // N10 vacío: la pantalla abre en el más alto CON contenido (N9), así que
+    // para dejar un nivel sin fila hay que ir a él con el selector.
+    pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
+
+    fireEvent.click(screen.getByRole("button", { name: "7" }));
+    expect(screen.queryByRole("button", { name: /Bajar N\d+ a todos los niveles/ })).toBeNull();
+    expect(getAdaptPreview).not.toHaveBeenCalled();
+  });
+
+  it("abrir la pantalla no baja nada: nada se escribe sin pulsar", () => {
+    pintar(DIEZ_NIVELES);
+    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    expect(getAdaptPreview).not.toHaveBeenCalled();
+    expect(adaptToAllLevels).not.toHaveBeenCalled();
   });
 });
 

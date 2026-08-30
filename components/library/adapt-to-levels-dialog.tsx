@@ -12,8 +12,10 @@
  *
  * El preview es de SOLO LECTURA: para fijar/editar un nivel concreto se usa la
  * hoja del catálogo (que marca `level_locked`), no este diálogo. Mensajería
- * honesta: siempre dice en qué nivel del autor ancla (p.ej. "tu nivel N8 de
- * Natación"), dato que viene del resultado de la action.
+ * honesta: siempre dice DESDE QUÉ NIVEL baja, dato que viene del resultado de
+ * la action. Y distingue quién lo eligió: «tu nivel N8» cuando lo resolvió el
+ * motor mirando su ficha de atleta, «N10» a secas cuando lo ha dicho la
+ * pantalla desde la que se pulsa (ver la prop `anchorLevel`).
  *
  * Estado "blocked" (`code: "no_scaling_rule"`): la familia no tiene regla de
  * escalado calibrada y el motor ABORTA sin escribir nada. No es un fallo
@@ -60,6 +62,7 @@ import {
   type AdaptLevelPreview,
   type AdaptPendingDeletion,
   type AdaptPreviewData,
+  type AdaptResultData,
 } from "@/app/(app)/library/adapt-levels-actions";
 
 type Status = "loading" | "ready" | "empty" | "error" | "blocked";
@@ -67,6 +70,25 @@ type Status = "loading" | "ready" | "empty" | "error" | "blocked";
 interface AdaptToLevelsDialogProps {
   /** ID del bloque desde el que se abre (su coordenada define el entreno). */
   blockId: number;
+  /**
+   * DESDE QUÉ NIVEL SE BAJA. `undefined` = lo resuelve el motor (el nivel del
+   * autor), que es el comportamiento histórico de esta ficha.
+   *
+   * Lo rellena la rejilla de la celda, que sí sabe qué nivel está mirando el
+   * entrenador. Sin él, un botón pulsado desde N10 propagaría desde N8 —y por
+   * encima de N10—, o sea lo contrario de lo que dice su rótulo. El porqué, con
+   * las cifras, está en `adapt-levels-actions.ts::blockRefSchema.anchor_level`.
+   */
+  anchorLevel?: number;
+  /**
+   * El rótulo del botón que abre esto. Por defecto, «Adaptar a todos los
+   * niveles» — el nombre con el que vive en la ficha del bloque.
+   *
+   * La rejilla lo abre con SUS palabras («bajar a todos los niveles»), que son
+   * las que él usó al pedirlo. Es un rótulo, no una acción distinta: detrás hay
+   * un solo camino de escritura, y eso es justo lo que no se puede duplicar.
+   */
+  triggerLabel?: string;
   /**
    * Camino de vuelta al PASO 1 — la regla de escalado de la familia. Desde que
    * la cabecera tiene un solo control (`EscaladoDeLaFamilia`), calibrarla ya no
@@ -79,6 +101,8 @@ interface AdaptToLevelsDialogProps {
 
 export function AdaptToLevelsDialog({
   blockId,
+  anchorLevel,
+  triggerLabel,
   onEditarEscalado,
 }: AdaptToLevelsDialogProps) {
   const router = useRouter();
@@ -92,10 +116,7 @@ export function AdaptToLevelsDialog({
   const [blockedMsg, setBlockedMsg] = React.useState<string | null>(null);
   const [adapting, setAdapting] = React.useState(false);
   // Resultado de la última propagación disparada desde aquí (estado "después").
-  const [family, setFamily] = React.useState<{
-    levels_written: number;
-    levels_skipped: number;
-  } | null>(null);
+  const [family, setFamily] = React.useState<AdaptResultData["family"] | null>(null);
   // El coach ya vio el aviso de pérdida y está en la pantalla de confirmación
   // explícita (solo se entra aquí cuando `data.pending_deletions` NO está vacío).
   const [confirmingLoss, setConfirmingLoss] = React.useState(false);
@@ -105,7 +126,7 @@ export function AdaptToLevelsDialog({
     setErrorMsg(null);
     setBlockedMsg(null);
     setConfirmingLoss(false);
-    const res = await getAdaptPreview({ block_id: blockId });
+    const res = await getAdaptPreview({ block_id: blockId, anchor_level: anchorLevel });
     if (!res.ok) {
       setErrorMsg(res.error);
       setStatus("error");
@@ -113,7 +134,7 @@ export function AdaptToLevelsDialog({
     }
     setData(res.data);
     setStatus(res.data.seed_exists ? "ready" : "empty");
-  }, [blockId]);
+  }, [blockId, anchorLevel]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -126,7 +147,9 @@ export function AdaptToLevelsDialog({
   async function handleAdapt() {
     setAdapting(true);
     try {
-      const res = await adaptToAllLevels({ block_id: blockId });
+      // EL MISMO ANCLA CON EL QUE SE LEYÓ EL PREVIEW. Enseñar una bajada desde
+      // N10 y escribir una desde N8 sería mentir en el paso que sí escribe.
+      const res = await adaptToAllLevels({ block_id: blockId, anchor_level: anchorLevel });
       if (!res.ok) {
         if (res.code === "no_scaling_rule") {
           // No se escribió NADA: la familia no está calibrada. Estado
@@ -161,11 +184,31 @@ export function AdaptToLevelsDialog({
           `No se ha generado ningún nivel: ${nivel(levels_skipped)} están fijados y la bajada los salta. Quítales el candado para que sigan a este nivel.`,
         );
       } else {
-        toast.success(
-          levels_skipped > 0
-            ? `${nivel(levels_written)} generado${levels_written !== 1 ? "s" : ""} · ${nivel(levels_skipped)} sin tocar por estar fijados`
-            : `${nivel(levels_written)} generado${levels_written !== 1 ? "s" : ""}`,
-        );
+        const partes = [`${nivel(levels_written)} generado${levels_written !== 1 ? "s" : ""}`];
+        if (levels_skipped > 0) partes.push(`${nivel(levels_skipped)} sin tocar por estar fijados`);
+        // LO QUE HA CAÍDO MUDO, TAMBIÉN EN EL AVISO. Un «9 niveles generados»
+        // en verde con seis peldaños sin texto dentro es una felicitación por
+        // algo que él va a tener que ir a arreglar a mano.
+        const { peldanos_sin_notacion, notaciones_desfasadas, peldanos_intactos } =
+          res.data.family;
+        if (peldanos_intactos > 0) {
+          partes.push(
+            `${peldanos_intactos} peldaño${peldanos_intactos !== 1 ? "s" : ""} intacto${peldanos_intactos !== 1 ? "s" : ""} (candado)`,
+          );
+        }
+        if (peldanos_sin_notacion > 0) {
+          partes.push(
+            `${peldanos_sin_notacion} peldaño${peldanos_sin_notacion !== 1 ? "s" : ""} sin notación`,
+          );
+        }
+        if (notaciones_desfasadas > 0) {
+          partes.push(
+            `${notaciones_desfasadas} notación${notaciones_desfasadas !== 1 ? "es" : ""} tuya${notaciones_desfasadas !== 1 ? "s" : ""} que ya no cuadra${notaciones_desfasadas !== 1 ? "n" : ""}`,
+          );
+        }
+        const frase = partes.join(" · ");
+        if (peldanos_sin_notacion > 0 || notaciones_desfasadas > 0) toast.warning(frase);
+        else toast.success(frase);
       }
       // Refresca la vista de detalle (la escalera / familia leen del catálogo).
       router.refresh();
@@ -192,10 +235,17 @@ export function AdaptToLevelsDialog({
 
   // base-ui DialogTrigger usa render prop (no asChild); el Button va CON sus
   // children dentro del render, no vacío.
+  const rotulo = triggerLabel ?? "Adaptar a todos los niveles";
+  /**
+   * CÓMO SE NOMBRA EL NIVEL ANCLA. «Tu nivel» solo cuando lo eligió el motor
+   * mirando su ficha de atleta: si el ancla la ha puesto la pantalla, llamarlo
+   * «tuyo» le atribuye una elección que no hizo.
+   */
+  const suyo = anchorLevel === undefined;
   const trigger = (
     <Button variant="outline" size="sm" className="gap-1.5">
       <Layers className="size-4" aria-hidden="true" />
-      Adaptar a todos los niveles
+      {rotulo}
     </Button>
   );
 
@@ -204,13 +254,22 @@ export function AdaptToLevelsDialog({
       <DialogTrigger render={trigger} />
       <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b border-border px-6 py-4">
-          <DialogTitle className="text-base font-semibold leading-snug">
-            Adaptar a todos los niveles
-          </DialogTitle>
+          <DialogTitle className="text-base font-semibold leading-snug">{rotulo}</DialogTitle>
           <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-            {data?.block_name
-              ? `Genera los 10 niveles de "${data.block_name}" desde tu versión.`
-              : "Genera los 10 niveles de este entreno desde tu versión."}
+            {/* DE DÓNDE BAJA, dicho en la primera línea. Cuando el ancla la
+                elige la pantalla, «desde tu versión» no dice cuál es: el
+                entrenador tiene diez y la única que importa es la del nivel que
+                está mirando. */}
+            {(() => {
+              const quien = data?.block_name ? `"${data.block_name}"` : "este entreno";
+              const desde =
+                anchorLevel !== undefined
+                  ? `N${anchorLevel}`
+                  : data
+                    ? `tu N${data.anchor_level}`
+                    : "tu versión";
+              return `Escribe los otros nueve niveles de ${quien} a partir de ${desde}.`;
+            })()}
           </DialogDescription>
         </DialogHeader>
 
@@ -240,14 +299,34 @@ export function AdaptToLevelsDialog({
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
               <Layers className="size-7 text-muted-foreground" aria-hidden="true" />
+              {/* «NO LO TIENES» Y «NO ES TUYO» NO SON LO MISMO. Sin esta rama,
+                  una coordenada del catálogo canónico decía «N10 está vacío»
+                  delante de la rejilla que estaba pintando los peldaños de N10
+                  — dos frases contradictorias en la misma pantalla. Ver
+                  `AdaptPreviewData.ancla_canonica`: son 130 de 502 bloques. */}
               <p className="text-sm font-medium text-foreground">
-                Aún no hay semilla en tu nivel
+                {data.ancla_canonica
+                  ? `N${data.anchor_level} es del catálogo canónico, no tuyo`
+                  : anchorLevel !== undefined
+                    ? `N${data.anchor_level} está vacío`
+                    : "Aún no hay semilla en tu nivel"}
               </p>
               <p className="max-w-sm text-xs text-muted-foreground">
-                Todavía no has creado este entreno a tu nivel{" "}
-                <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
-                {data.discipline_label || data.discipline_code}. Créalo en la hoja del
-                catálogo y vuelve para adaptarlo a todos los niveles.
+                {data.ancla_canonica ? (
+                  <>
+                    El <span className="font-mono font-semibold">N{data.anchor_level}</span> que
+                    ves en la rejilla existe, pero es del catálogo compartido y esta bajada solo
+                    escribe sobre TUS niveles. Hazlo tuyo antes de bajarlo.
+                  </>
+                ) : (
+                  <>
+                    Todavía no has escrito este entreno en{" "}
+                    {anchorLevel === undefined ? "tu nivel " : ""}
+                    <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
+                    {data.discipline_label || data.discipline_code}. Escríbelo primero: sin él
+                    no hay nada que bajar.
+                  </>
+                )}
               </p>
             </div>
             <DialogFooter className="border-t border-border px-6 py-4">
@@ -340,7 +419,7 @@ export function AdaptToLevelsDialog({
                     <>
                       Adaptado · {family.levels_written} nivel
                       {family.levels_written !== 1 ? "es" : ""} generado
-                      {family.levels_written !== 1 ? "s" : ""} desde tu nivel{" "}
+                      {family.levels_written !== 1 ? "s" : ""} desde {suyo ? "tu nivel " : ""}
                       <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
                       {data.discipline_label || data.discipline_code}
                       {family.levels_skipped > 0 ? (
@@ -352,6 +431,43 @@ export function AdaptToLevelsDialog({
                         </>
                       ) : null}
                       .
+                      {/* LO QUE HA CAÍDO MUDO. El motor lo cuenta y hasta hoy
+                          se tiraba: son peldaños que existen, van al reloj y no
+                          se pintan en la rejilla porque no tienen texto. */}
+                      {/* LOS QUE NO SE HAN TOCADO. `levelsWritten` cuenta
+                          niveles RECORRIDOS, no peldaños cambiados: en la única
+                          celda con candados de hoy, bajar recorre nueve niveles
+                          y no cambia una sola fila. */}
+                      {family.peldanos_intactos > 0 ? (
+                        <>
+                          {" "}
+                          {family.peldanos_intactos} peldaño
+                          {family.peldanos_intactos !== 1 ? "s" : ""} no se
+                          {family.peldanos_intactos !== 1 ? " han" : " ha"} tocado por tener
+                          candado.
+                        </>
+                      ) : null}
+                      {family.peldanos_sin_notacion > 0 ? (
+                        <>
+                          {" "}
+                          <strong className="font-semibold text-foreground">
+                            {family.peldanos_sin_notacion} peldaño
+                            {family.peldanos_sin_notacion !== 1 ? "s" : ""} sin notación
+                          </strong>
+                          : la estructura está escrita pero el texto no, porque el de
+                          N{data.anchor_level} ya no era cierto en su nivel. En la rejilla se
+                          verán como huecos hasta que los escribas.
+                        </>
+                      ) : null}
+                      {family.notaciones_desfasadas > 0 ? (
+                        <>
+                          {" "}
+                          Y {family.notaciones_desfasadas} notación
+                          {family.notaciones_desfasadas !== 1 ? "es tuyas" : " tuya"} ha
+                          quedado diciendo una cantidad distinta de la que mide su estructura:
+                          no se ha tocado ninguna, pero conviene mirarlas.
+                        </>
+                      ) : null}
                     </>
                   ) : !data.familia_calibrada ? (
                     /* NO PROMETER LO QUE NO SE VA A HACER. Sin regla de escalado
@@ -366,15 +482,16 @@ export function AdaptToLevelsDialog({
                       <strong className="font-semibold text-foreground">
                         cuánto cambia el entreno de un nivel al siguiente
                       </strong>
-                      , así que adaptar no escribiría nada
+                      , así que bajarlo no escribiría nada
                       {onEditarEscalado ? ": calíbralo aquí abajo" : ""}.
                     </>
                   ) : (
                     <>
-                      Se anclará en tu nivel{" "}
+                      Se anclará en {suyo ? "tu nivel " : ""}
                       <span className="font-mono font-semibold">N{data.anchor_level}</span> de{" "}
-                      {data.discipline_label || data.discipline_code}: tu versión es la semilla
-                      y el resto de niveles se generan por encima y por debajo.
+                      {data.discipline_label || data.discipline_code}: esa es la semilla y el
+                      resto de niveles se escriben por encima y por debajo. Lo que salga queda
+                      marcado como propuesto por la máquina, no como tuyo.
                     </>
                   )}
                 </span>
@@ -387,7 +504,7 @@ export function AdaptToLevelsDialog({
                 <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
                   <AlertTriangle className="mt-px size-4 shrink-0" aria-hidden="true" />
                   <span className="leading-snug">
-                    Adaptar ahora borraría{" "}
+                    Bajarlo ahora borraría{" "}
                     <span className="font-semibold">
                       {data.pending_deletions.length} peldaño
                       {data.pending_deletions.length !== 1 ? "s" : ""}
@@ -402,7 +519,7 @@ export function AdaptToLevelsDialog({
                 {[...data.levels]
                   .sort((a, b) => b.level_n - a.level_n)
                   .map((lvl) => (
-                    <LevelPreviewCard key={lvl.level_n} level={lvl} />
+                    <LevelPreviewCard key={lvl.level_n} level={lvl} anclaSuya={suyo} />
                   ))}
               </div>
             </div>
@@ -455,11 +572,7 @@ export function AdaptToLevelsDialog({
                 ) : (
                   <Sparkles className="size-3.5" aria-hidden="true" />
                 )}
-                {adapting
-                  ? "Adaptando…"
-                  : family
-                    ? "Re-sincronizar"
-                    : "Adaptar a todos los niveles"}
+                {adapting ? "Escribiendo…" : family ? "Re-sincronizar" : rotulo}
               </Button>
               )}
             </DialogFooter>
@@ -520,10 +633,10 @@ function DeletionConfirmView({
             <span className="font-semibold">
               {count} peldaño{count !== 1 ? "s" : ""}
             </span>
-            . Al adaptar tu nivel{" "}
+            . Al bajar{" "}
             <span className="font-mono font-semibold">N{anchorLevel}</span> de{" "}
             {disciplineLabel} al resto de niveles, estos peldaños NO están en
-            tu semilla y se borrarían de sus niveles porque no están fijados.
+            la semilla y se borrarían de sus niveles porque no están fijados.
           </span>
         </div>
 
@@ -582,8 +695,8 @@ function DeletionConfirmView({
             <AlertTriangle className="size-3.5" aria-hidden="true" />
           )}
           {adapting
-            ? "Adaptando…"
-            : `Sí, perder ${count} peldaño${count !== 1 ? "s" : ""} y adaptar`}
+            ? "Escribiendo…"
+            : `Sí, perder ${count} peldaño${count !== 1 ? "s" : ""} y bajar`}
         </Button>
       </DialogFooter>
     </>
@@ -594,7 +707,15 @@ function DeletionConfirmView({
 /* Tarjeta de nivel (solo lectura)                                             */
 /* -------------------------------------------------------------------------- */
 
-function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
+function LevelPreviewCard({
+  level,
+  anclaSuya,
+}: {
+  level: AdaptLevelPreview;
+  /** El ancla la resolvió el motor mirando su ficha de atleta (`true`) o la
+      dijo la pantalla (`false`). Decide si el nivel semilla es «tuyo». */
+  anclaSuya: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -611,7 +732,7 @@ function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
           </span>
           {level.is_anchor ? (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-primary">
-              Tu nivel · semilla
+              {anclaSuya ? "Tu nivel · semilla" : "Semilla · de aquí baja"}
             </span>
           ) : null}
           {level.locked && !level.is_anchor ? (
@@ -632,7 +753,7 @@ function LevelPreviewCard({ level }: { level: AdaptLevelPreview }) {
         <div className="rounded-md border border-dashed border-border/30 bg-background/5 py-3 text-center text-xs text-muted-foreground">
           {level.exists
             ? "Sin peldaños en este nivel."
-            : "Se generará al adaptar a todos los niveles."}
+            : "Se escribirá al bajar."}
         </div>
       ) : (
         <ol className="flex flex-col gap-1.5">

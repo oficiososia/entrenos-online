@@ -72,6 +72,8 @@ function niveles(ancla: number): AdaptPreviewData {
     discipline_label: "Natación",
     zone_code: "Z4",
     block_name: "Z4 · Habilidad",
+    // El ancla es SUYA, no del catálogo compartido: es el caso normal.
+    ancla_canonica: false,
     seed_exists: true,
   familia_calibrada: true,
     levels: Array.from({ length: 10 }, (_, i) => ({
