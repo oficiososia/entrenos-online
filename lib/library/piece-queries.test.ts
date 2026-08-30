@@ -94,6 +94,10 @@ function makeSupabase(f: Fixture) {
         return api;
       },
       order: () => api,
+      // `.range()` es lo que usa la lectura real para acotar los chips de
+      // bloque; el `count` exacto viaja aparte (ver `piece-queries.ts`), así que
+      // el doble tiene que devolver los dos.
+      range: () => api,
       async maybeSingle() {
         if (table === "workout_sessions") {
           return { data: f.session, error: null };
@@ -106,13 +110,15 @@ function makeSupabase(f: Fixture) {
       ) {
         let data: unknown = [];
         if (table === "session_segments") data = f.segments;
+        let count: number | null = null;
         if (table === "workout_blocks") {
           data =
             "default_warmup_session_id" in filters
               ? f.warmupBlocks
               : f.cooldownBlocks;
+          count = (data as Row[]).length;
         }
-        return Promise.resolve({ data, error: null }).then(
+        return Promise.resolve({ data, error: null, count }).then(
           onFulfilled,
           onRejected,
         );
@@ -129,7 +135,7 @@ beforeEach(() => {
 
 describe("fetchPieceDetail", () => {
   it("devuelve las 4 series ORDENADAS por position, vengan como vengan", async () => {
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p).not.toBeNull();
     expect(p!.series.map((s) => s.position)).toEqual([1, 2, 3, 4]);
     expect(p!.series.map((s) => s.text)).toEqual([
@@ -141,40 +147,65 @@ describe("fetchPieceDetail", () => {
   });
 
   it("SUMA los metros de las series (2.000 m), no se queda con una", async () => {
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.totalVolumeMeters).toBe(2000);
     // Ninguna serie declara duración: no se inventa un 0.
     expect(p!.totalDurationSeconds).toBe(null);
   });
 
-  it("una pieza canónica es de solo lectura, aunque el que mira sea el coach", async () => {
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+  // Hasta el 2026-08-30 esta prueba afirmaba lo contrario («es de solo lectura,
+  // aunque el que mira sea el coach») y era verdad: RLS no dejaba escribir una
+  // pieza sin dueño. La decisión suya de ese día abrió la puerta
+  // `guardar_series_de_pieza_compartida`, así que lo que hay que comprobar es
+  // que la ficha ofrece el formulario EXACTAMENTE donde esa puerta va a abrir.
+  it("una pieza compartida SÍ la edita el entrenador (por la puerta, no por RLS)", async () => {
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
+    expect(p!.isCanonical).toBe(true);
+    expect(p!.isOwn).toBe(false);
+    expect(p!.isEditable).toBe(true);
+  });
+
+  it("la misma pieza compartida NO la edita quien no es entrenador", async () => {
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", false);
     expect(p!.isCanonical).toBe(true);
     expect(p!.isEditable).toBe(false);
   });
 
+  // La puerta solo acepta cuatro `piece_kind`. Si la pantalla ofreciera el
+  // formulario para los otros tres, la función devolvería NULL y el coach vería
+  // un error donde debería haber visto «esta no se edita desde aquí».
+  it.each(["main_block", "transition", "full_session"])(
+    "una pieza compartida de tipo %s sigue siendo de solo lectura",
+    async (kind) => {
+      fx.session!.piece_kind = kind;
+      const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
+      expect(p!.isCanonical).toBe(true);
+      expect(p!.isEditable).toBe(false);
+    },
+  );
+
   it("una pieza SUYA sí es editable", async () => {
     fx.session!.owner_user_id = "coach-1";
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.isCanonical).toBe(false);
     expect(p!.isEditable).toBe(true);
   });
 
   it("la pieza de OTRO coach no es editable ni canónica", async () => {
     fx.session!.owner_user_id = "otro-coach";
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.isCanonical).toBe(false);
     expect(p!.isEditable).toBe(false);
   });
 
   it("lee la procedencia de la nota (no hay columna que leer)", async () => {
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.provenance.kind).toBe("historico");
     expect(p!.provenance.synthesized).toBe(false);
   });
 
   it("conserva el rol por serie: la activación es la última", async () => {
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.series.map((s) => s.swimRole)).toEqual([
       "warmup",
       "warmup",
@@ -185,7 +216,7 @@ describe("fetchPieceDetail", () => {
 
   it("un swim_role fuera del vocabulario se descarta en vez de colarse", async () => {
     fx.segments = [seg(1, "300 Z1", 300, "activacion")];
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.series[0]!.swimRole).toBe(null);
   });
 
@@ -197,14 +228,14 @@ describe("fetchPieceDetail", () => {
         description: "4x400 Z4",
       }),
     ];
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.series[1]!.workout).toEqual({ id: 42, description: "4x400 Z4" });
     expect(p!.series[0]!.workout).toBe(null);
   });
 
   it("dice qué bloques la usan — reordenar o quitar series les afecta", async () => {
     fx.cooldownBlocks = [{ id: 999 }];
-    const p = await fetchPieceDetail(SESSION_ID, "coach-1");
+    const p = await fetchPieceDetail(SESSION_ID, "coach-1", true);
     expect(p!.usedByBlocks).toEqual([
       { id: 260, role: "warmup" },
       { id: 261, role: "warmup" },
@@ -214,7 +245,7 @@ describe("fetchPieceDetail", () => {
 
   it("null cuando la pieza no existe o RLS no la deja ver", async () => {
     fx.session = null;
-    expect(await fetchPieceDetail(SESSION_ID, "coach-1")).toBeNull();
+    expect(await fetchPieceDetail(SESSION_ID, "coach-1", true)).toBeNull();
   });
 });
 

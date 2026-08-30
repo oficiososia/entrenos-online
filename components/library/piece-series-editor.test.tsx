@@ -177,14 +177,20 @@ describe("SE VE ENTERO — las 4 series de su calentamiento", () => {
   });
 });
 
-describe("SOLO LECTURA — una pieza canónica no finge un formulario", () => {
+describe("SOLO LECTURA — una pieza que la puerta no abre no finge un formulario", () => {
+  // Desde el 2026-08-30 «canónica» ya NO implica solo lectura: la puerta
+  // `guardar_series_de_pieza_compartida` abre las cuatro clases de pieza para el
+  // entrenador. Lo que sigue sin abrirse son las otras tres (`main_block`,
+  // `transition`, `full_session`), y para ésas el mensaje tiene que seguir
+  // diciendo qué hacer — que es duplicar.
   it("no hay campos de edición, y se explica que se duplique", () => {
     renderEditor({ editable: false, canonical: true });
     expect(screen.queryByLabelText("Metros de la serie 1")).toBeNull();
     expect(screen.queryByRole("button", { name: /Añadir serie/ })).toBeNull();
     expect(
-      screen.getByText(/no deja modificarla\. Duplícala/i),
+      screen.getByText(/no es de las que se editan desde aquí/i),
     ).toBeDefined();
+    expect(screen.getByText(/Duplícala y edita tu copia/i)).toBeDefined();
   });
 
   it("«Duplicar para editar» llama a la acción y navega a la copia", async () => {
@@ -316,5 +322,104 @@ describe("AVISOS DE CONSECUENCIA", () => {
   it("sin bloques que la usen, no se inventa el aviso", () => {
     renderEditor({ usedByCount: 0 });
     expect(screen.queryByText(/bloques del catálogo usan/)).toBeNull();
+  });
+});
+
+/* ========================================================================== */
+/* EL RADIO DE ACCIÓN — a cuántos bloques afecta guardar                      */
+/* ========================================================================== */
+
+describe("A cuántos bloques afecta: la confirmación de dos pasos", () => {
+  /**
+   * Medido el 2026-08-30: 84 de las 112 piezas no las usa ningún bloque, la
+   * mediana de las que sí es 7, y DOS piezas de bici/carrera las usan 309 y 310.
+   * O sea que el mismo botón puede cambiar cero bloques o 310. Lo que se prueba
+   * aquí es que los dos casos NO se comportan igual.
+   */
+  it("sin bloques colgados guarda al primer clic, y manda used_by_count: 0", async () => {
+    renderEditor({ usedByCount: 0 });
+    fireEvent.change(screen.getByLabelText("Nombre de la pieza"), {
+      target: { value: "Otro nombre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+    await vi.waitFor(() => expect(h.saved).toHaveLength(1));
+    expect((h.saved[0] as { used_by_count: number }).used_by_count).toBe(0);
+  });
+
+  it("con 6 bloques el primer clic NO guarda: arma la confirmación y dice cuántos", async () => {
+    renderEditor({ usedByCount: 6 });
+    fireEvent.change(screen.getByLabelText("Nombre de la pieza"), {
+      target: { value: "Otro nombre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+
+    expect(h.saved).toHaveLength(0);
+    expect(
+      screen.getByRole("button", { name: "Sí, cambiar 6 bloques" }),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDefined();
+
+    // El segundo clic sí guarda, con la cuenta dentro.
+    fireEvent.click(screen.getByRole("button", { name: "Sí, cambiar 6 bloques" }));
+    await vi.waitFor(() => expect(h.saved).toHaveLength(1));
+    expect((h.saved[0] as { used_by_count: number }).used_by_count).toBe(6);
+  });
+
+  it("tocar algo después de armar la confirmación la DESARMA", async () => {
+    renderEditor({ usedByCount: 6 });
+    const nombre = screen.getByLabelText("Nombre de la pieza");
+    fireEvent.change(nombre, { target: { value: "Otro nombre" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+    expect(
+      screen.getByRole("button", { name: "Sí, cambiar 6 bloques" }),
+    ).toBeDefined();
+
+    // Lo que se confirmó era el contenido de ese momento, no el de después.
+    fireEvent.change(nombre, { target: { value: "Y otro más" } });
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Sí, cambiar 6 bloques" }),
+      ).toBeNull(),
+    );
+    expect(h.saved).toHaveLength(0);
+  });
+
+  it("cancelar desarma y no escribe nada", async () => {
+    renderEditor({ usedByCount: 310 });
+    fireEvent.change(screen.getByLabelText("Nombre de la pieza"), {
+      target: { value: "Otro nombre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+    expect(
+      screen.getByRole("button", { name: "Sí, cambiar 310 bloques" }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: /Guardar cambios/ })).toBeDefined();
+    expect(h.saved).toHaveLength(0);
+  });
+});
+
+/* ========================================================================== */
+/* La marca de procedencia vive en `notes` — borrarla se avisa                */
+/* ========================================================================== */
+
+describe("La procedencia vive en las notas, y borrarla se dice", () => {
+  const NOTA = '[recompuesto-historico-20260812] Calentamiento REAL del entrenador.';
+
+  it("quitar la marca entre corchetes saca un aviso", () => {
+    renderEditor({ initialNotes: NOTA });
+    expect(screen.queryByText(/marca de procedencia/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Notas de la pieza"), {
+      target: { value: "Calentamiento REAL del entrenador." },
+    });
+    expect(screen.getByText(/marca de procedencia/i)).toBeDefined();
+  });
+
+  it("si la nota no traía marca, no se inventa el aviso", () => {
+    renderEditor({ initialNotes: "una nota cualquiera" });
+    fireEvent.change(screen.getByLabelText("Notas de la pieza"), {
+      target: { value: "otra nota" },
+    });
+    expect(screen.queryByText(/marca de procedencia/i)).toBeNull();
   });
 });

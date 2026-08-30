@@ -13,9 +13,24 @@
  * última o cuando hay tres. Es un aviso amarillo, nunca un bloqueo: el
  * entrenador puede guardar igualmente porque es su decisión.
  *
- * SOLO LECTURA: cuando la pieza es canónica (`owner_user_id IS NULL`) la BD no
- * deja escribirla — se pinta la misma lista sin controles y la ficha ofrece
- * duplicar. No se finge un formulario que la política de RLS va a rechazar.
+ * LAS PIEZAS COMPARTIDAS YA SE EDITAN (2026-08-30). Hasta hoy, una pieza del
+ * catálogo compartido (`owner_user_id IS NULL`) se pintaba sin controles: RLS no
+ * la dejaba escribir y fingir el formulario habría producido un editor que falla
+ * en silencio. Decisión suya, literal: *«Este de solo lectura, quítalo.»* La
+ * escritura va ahora por `guardar_series_de_pieza_compartida` (migración
+ * 20260830183744) y este componente ofrece el formulario — pero **con la cuenta
+ * de bloques delante y una confirmación**, porque las dos cosas no son iguales:
+ *
+ *   · 84 de las 112 piezas no cuelgan de ningún bloque — editarlas no cambia
+ *     nada en ninguna parte;
+ *   · la mediana de las que sí es 7;
+ *   · y DOS piezas de bici/carrera cuelgan de 309 y 310 bloques.
+ *
+ * O sea que el mismo botón puede cambiar cero bloques o 310. Por eso guardar una
+ * pieza que usa algún bloque pide un segundo clic que dice a cuántos afecta, y
+ * el número viaja hasta la base de datos, que rechaza el guardado si ha cambiado
+ * mientras la pantalla estaba abierta. Duplicar sigue estando: es el camino
+ * cuando quiere probar algo sin tocar la que se sirve.
  *
  * REORDENAR CON BOTONES, NO ARRASTRANDO: subir/bajar funciona con teclado y sin
  * dnd-kit. Con 2-5 series (el caso real: sus 46 recompuestas) el arrastre no
@@ -83,9 +98,13 @@ export interface PieceSeriesEditorProps {
   initialName: string;
   initialNotes: string | null;
   initialSeries: EditableSeries[];
-  /** `false` para las piezas canónicas: la BD no deja escribirlas. */
+  /**
+   * `true` si hay camino de escritura: la pieza es suya, o es del catálogo
+   * compartido y la puerta la abre. Lo decide `fetchPieceDetail` con las mismas
+   * condiciones que comprueba la función, no esta capa.
+   */
   editable: boolean;
-  /** Se muestra el botón de duplicar cuando NO es editable. */
+  /** La pieza es del catálogo compartido (`owner_user_id IS NULL`). */
   canonical: boolean;
   disciplineCode: string | null;
   /** Cuántos bloques la usan como calentamiento/vuelta por defecto. */
@@ -136,6 +155,19 @@ export function PieceSeriesEditor({
   const [series, setSeries] = React.useState<EditableSeries[]>(initialSeries);
   const [saving, setSaving] = React.useState(false);
   const [duplicating, setDuplicating] = React.useState(false);
+  /**
+   * Confirmación de dos pasos para las piezas que ya usa algún bloque: el primer
+   * clic dice a cuántos afecta, el segundo guarda. No es un modal a propósito —
+   * el aviso tiene que quedarse leído en la página, no taparla y desaparecer.
+   *
+   * Se guarda la FIRMA del contenido que se confirmó, no un booleano: así, tocar
+   * cualquier cosa después de armar lo desarma solo, sin un efecto que reponga
+   * el estado (lo que se confirmó era el contenido de ese momento, no el de
+   * después). El booleano se DERIVA, que es lo que React quiere.
+   */
+  const [firmaConfirmada, setFirmaConfirmada] = React.useState<string | null>(
+    null,
+  );
 
   const warnings = React.useMemo(
     () => checkSeriesOrder(series.map((s) => ({ swimRole: s.swimRole }))),
@@ -157,6 +189,27 @@ export function PieceSeriesEditor({
     (name !== initialName ||
       notes !== (initialNotes ?? "") ||
       JSON.stringify(series) !== JSON.stringify(initialSeries));
+
+  /** Qué hay escrito ahora mismo, para poder atar la confirmación a ESO. */
+  const firmaActual = React.useMemo(
+    () => JSON.stringify({ name, notes, series }),
+    [name, notes, series],
+  );
+  const confirmando = firmaConfirmada != null && firmaConfirmada === firmaActual;
+
+  /**
+   * LA PROCEDENCIA VIVE EN `notes`, NO EN UNA COLUMNA (decisión suya: hay
+   * trabajo en curso y no se añade columna). La ficha lee la marca `[...]` de
+   * ahí — `[recompuesto-historico-…]` frente a `[compuesto-de-sus-series-…]` —
+   * para poder decir si el calentamiento lo escribió él. El editor pone esas
+   * notas en un campo de texto normal, así que borrar la marca es un clic; y
+   * cuando se borra, la ficha deja de saber de dónde viene la pieza. Se avisa,
+   * no se impide: la nota es suya.
+   */
+  const procedenciaPerdida =
+    editable &&
+    /\[[a-z0-9-]+\]/i.test(initialNotes ?? "") &&
+    !/\[[a-z0-9-]+\]/i.test(notes);
 
   function update(key: string, patch: Partial<EditableSeries>) {
     setSeries((prev) =>
@@ -193,13 +246,19 @@ export function PieceSeriesEditor({
 
   async function handleSave() {
     if (saving) return;
-    if (!name.trim()) {
-      toast.error("La pieza necesita un nombre.");
+    if (name.trim().length < 3) {
+      toast.error("El nombre tiene que medir al menos 3 caracteres.");
       return;
     }
     const empty = series.findIndex((s) => !s.text.trim());
     if (empty >= 0) {
       toast.error(`La serie ${empty + 1} está vacía.`);
+      return;
+    }
+    // Primer clic sobre una pieza que ya usan bloques: se arma la confirmación
+    // y no se escribe nada todavía.
+    if (usedByCount > 0 && !confirmando) {
+      setFirmaConfirmada(firmaActual);
       return;
     }
     setSaving(true);
@@ -215,17 +274,25 @@ export function PieceSeriesEditor({
           duration_seconds: parseMinutesToSeconds(s.durationMin),
           swim_role: s.swimRole,
         })),
+        used_by_count: usedByCount,
       });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
+      // La cuenta de bloques va en el mensaje: guardar una pieza que sirven 310
+      // bloques y una que no sirve ninguno no son la misma acción, y el aviso
+      // posterior es la última oportunidad de darse cuenta.
       toast.success(
-        `Guardado: ${result.series_count} ${result.series_count === 1 ? "serie" : "series"}.`,
+        `Guardado: ${result.series_count} ${result.series_count === 1 ? "serie" : "series"}.` +
+          (usedByCount > 0
+            ? ` Cambiado en ${usedByCount} ${usedByCount === 1 ? "bloque" : "bloques"}.`
+            : ""),
       );
       for (const w of result.warnings) {
         toast.warning(w, { duration: 8000 });
       }
+      setFirmaConfirmada(null);
       router.refresh();
     } catch (err) {
       console.error("[PieceSeriesEditor] guardar:", err);
@@ -264,7 +331,7 @@ export function PieceSeriesEditor({
         <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3">
           <p className="text-sm text-muted-foreground">
             {canonical
-              ? "Esta pieza es del catálogo del sistema: la base de datos no deja modificarla. Duplícala y edita tu copia — el original se queda intacto."
+              ? "Esta pieza es del catálogo compartido y no es de las que se editan desde aquí (solo calentamientos, preparaciones, activaciones y vueltas a la calma). Duplícala y edita tu copia — el original se queda intacto."
               : "Esta pieza no es tuya, así que solo se puede consultar."}
           </p>
           {canonical ? (
@@ -283,6 +350,37 @@ export function PieceSeriesEditor({
               Duplicar para editar
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* ── Editable Y compartida: qué significa eso, y la salida ──────────── */}
+      {editable && canonical ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3">
+          <p className="text-sm text-muted-foreground">
+            Esta pieza es del catálogo compartido: al guardarla la cambias para
+            todo el que la use.{" "}
+            {usedByCount === 0
+              ? "Ahora mismo no la usa ningún bloque, así que hoy no cambia nada servido."
+              : usedByCount === 1
+                ? "La usa 1 bloque."
+                : `La usan ${usedByCount} bloques.`}{" "}
+            Si prefieres probar sin tocarla, duplícala.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="w-fit"
+            onClick={handleDuplicate}
+            disabled={duplicating}
+          >
+            {duplicating ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Copy aria-hidden="true" />
+            )}
+            Duplicar en vez de editar
+          </Button>
         </div>
       ) : null}
 
@@ -521,9 +619,21 @@ export function PieceSeriesEditor({
               <Plus aria-hidden="true" />
               Añadir serie
             </Button>
+            {confirmando ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setFirmaConfirmada(null)}
+                disabled={saving}
+              >
+                Cancelar
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
+              variant={confirmando ? "destructive" : "default"}
               className="ml-auto"
               onClick={handleSave}
               disabled={saving || !dirty}
@@ -533,7 +643,11 @@ export function PieceSeriesEditor({
               ) : (
                 <Save aria-hidden="true" />
               )}
-              {dirty ? "Guardar cambios" : "Sin cambios"}
+              {!dirty
+                ? "Sin cambios"
+                : confirmando
+                  ? `Sí, cambiar ${usedByCount} ${usedByCount === 1 ? "bloque" : "bloques"}`
+                  : "Guardar cambios"}
             </Button>
           </>
         ) : null}
@@ -541,14 +655,29 @@ export function PieceSeriesEditor({
 
       {/* Reordenar o quitar series de una pieza que YA usan bloques del
           catálogo cambia lo que se sirve en esos bloques. Se dice antes, no
-          después. */}
+          después — y con el segundo clic armado se dice más fuerte. */}
       {editable && usedByCount > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          {usedByCount === 1
-            ? "1 bloque del catálogo usa esta pieza"
-            : `${usedByCount} bloques del catálogo usan esta pieza`}
-          : lo que cambies aquí cambia lo que se sirve en{" "}
-          {usedByCount === 1 ? "ese bloque" : "esos bloques"}.
+        <p
+          role={confirmando ? "alert" : undefined}
+          className={
+            confirmando
+              ? "flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm leading-snug text-amber-700 dark:text-amber-400"
+              : "text-xs text-muted-foreground"
+          }
+        >
+          {confirmando ? (
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          ) : null}
+          <span>
+            {usedByCount === 1
+              ? "1 bloque del catálogo usa esta pieza"
+              : `${usedByCount} bloques del catálogo usan esta pieza`}
+            : lo que cambies aquí cambia lo que se sirve en{" "}
+            {usedByCount === 1 ? "ese bloque" : "esos bloques"}.
+            {confirmando
+              ? " Pulsa otra vez para confirmar, o cancela y duplícala."
+              : ""}
+          </span>
         </p>
       ) : null}
 
@@ -565,6 +694,19 @@ export function PieceSeriesEditor({
             rows={3}
             className="text-sm"
           />
+          {procedenciaPerdida ? (
+            <p
+              role="status"
+              className="flex items-start gap-2 text-xs leading-snug text-amber-700 dark:text-amber-400"
+            >
+              <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+              <span>
+                Estas notas llevaban la marca de procedencia entre corchetes, y
+                ya no la llevan: si guardas así, la ficha dejará de saber de
+                dónde sale esta pieza. Es un aviso, no un bloqueo.
+              </span>
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

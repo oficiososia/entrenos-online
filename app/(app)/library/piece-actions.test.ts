@@ -2,8 +2,12 @@
  * Tests de `savePieceSeries` / `duplicatePiece`.
  *
  * Lo que se protege aquí es lo que la interfaz NO puede enseñar por sí sola:
- *  · Que una pieza CANÓNICA (owner NULL) no se escribe — y que se dice por qué,
- *    en vez de dejar que RLS devuelva 0 filas sin error y parezca un guardado.
+ *  · Que una pieza del CATÁLOGO COMPARTIDO (owner NULL) se guarda por la puerta
+ *    `guardar_series_de_pieza_compartida` y **no escribiendo a mano**: si esta
+ *    capa hiciera el DELETE/INSERT por su cuenta, RLS devolvería 0 filas sin
+ *    error y parecería un guardado. Y que la cuenta de bloques que vio la
+ *    pantalla viaja hasta la función, que es lo que impide cambiar 310 bloques
+ *    creyendo que son 3.
  *  · Que el guardado reescribe el conjunto ENTERO con posiciones 1..N (es
  *    borrar-y-reinsertar, obligado por `UNIQUE (session_id, position)`).
  *  · Que si el INSERT falla, las series de antes VUELVEN. Esto es lo caro de
@@ -55,6 +59,12 @@ interface Fixture {
   inserts: Array<{ table: string; values: Row[] }>;
   updates: Array<{ table: string; values: Row }>;
   deletes: Array<{ table: string; filters: Row }>;
+  /** Llamadas a la puerta de las piezas compartidas. */
+  rpcs: Array<{ fn: string; args: Row }>;
+  /** Si está puesto, la puerta responde con este error. */
+  rpcError: string | null;
+  /** La puerta devuelve NULL: la fila no es una pieza compartida de las suyas. */
+  rpcReturnsNull: boolean;
   /**
    * Cuántos INSERT seguidos deben fallar por tabla. Se decrementa en cada
    * intento: así se puede hacer fallar SOLO el primero y comprobar que la
@@ -110,6 +120,9 @@ function emptyFixture(): Fixture {
     inserts: [],
     updates: [],
     deletes: [],
+    rpcs: [],
+    rpcError: null,
+    rpcReturnsNull: false,
     failNextInserts: {},
     nextSessionId: "cccccccc-cccc-4ccc-cccc-cccccccccccc",
   };
@@ -238,7 +251,22 @@ function makeSupabase(f: Fixture) {
     };
     return api;
   }
-  return { from: (t: string) => builder(t) };
+  return {
+    from: (t: string) => builder(t),
+    /**
+     * LA PUERTA `guardar_series_de_pieza_compartida`, doblada. No reimplementa
+     * la función —eso lo comprueba la propia base de datos—: registra la llamada
+     * para poder afirmar QUÉ se le manda, sobre todo `p_bloques_esperados`, que
+     * es la cerradura que impide cambiar 310 bloques creyendo que son 3.
+     */
+    async rpc(fn: string, args: Row) {
+      f.rpcs.push({ fn, args });
+      if (f.rpcError) return { data: null, error: { message: f.rpcError } };
+      if (f.rpcReturnsNull) return { data: null, error: null };
+      const series = (args.p_series as Row[]) ?? [];
+      return { data: series.length, error: null };
+    },
+  };
 }
 
 /** Series realmente insertadas en `session_segments`, aplanadas. */
@@ -270,6 +298,7 @@ describe("savePieceSeries", () => {
 
   it("reescribe el conjunto entero con posiciones 1..N", async () => {
     const r = await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: tresSeries,
@@ -296,20 +325,73 @@ describe("savePieceSeries", () => {
     ).toBe(true);
   });
 
-  it("NO deja editar una pieza canónica, y explica que se duplique", async () => {
+  /* ── La pieza del catálogo COMPARTIDO: por la puerta, no por RLS ────────
+   * Hasta el 2026-08-30 esto se rechazaba aquí mismo («duplícala»). Ya no: se
+   * delega en `guardar_series_de_pieza_compartida`. Lo que hay que proteger
+   * cambia — que la acción NO escriba por su cuenta (ni un DELETE, ni un
+   * INSERT, ni un UPDATE fuera de la función) y que le pase la cuenta de
+   * bloques, que es la cerradura. */
+  it("una pieza compartida se guarda por la puerta, no escribiendo a mano", async () => {
     const r = await savePieceSeries({
+      used_by_count: 6,
       session_id: PIEZA_CANONICA,
-      name: "intento",
+      name: "Calentamiento retocado",
+      notes: "[recompuesto-historico-20260812] suyo",
+      series: tresSeries,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.series_count).toBe(3);
+
+    expect(fx.rpcs).toHaveLength(1);
+    expect(fx.rpcs[0]!.fn).toBe("guardar_series_de_pieza_compartida");
+    expect(fx.rpcs[0]!.args.p_session_id).toBe(PIEZA_CANONICA);
+    // LA CERRADURA: el número que vio la pantalla viaja hasta la función.
+    expect(fx.rpcs[0]!.args.p_bloques_esperados).toBe(6);
+    // La notación se manda BYTE A BYTE, sin normalizar.
+    expect((fx.rpcs[0]!.args.p_series as Row[]).map((x) => x.texto)).toEqual([
+      "300 Z1",
+      "4x100 Z2",
+      '6x25/5" prog 1-3',
+    ]);
+
+    // Y la acción no ha escrito NADA por su cuenta: todo pasa por la puerta.
+    expect(fx.deletes).toHaveLength(0);
+    expect(insertedSegments()).toHaveLength(0);
+    expect(fx.updates).toHaveLength(0);
+    expect(fx.session_segments.filter((s) => s.session_id === PIEZA_CANONICA))
+      .toHaveLength(4);
+  });
+
+  it("si la puerta se niega, su mensaje llega ENTERO (lleva el dato que él necesita)", async () => {
+    fx.rpcError =
+      "Esta pieza la usan ahora 310 bloques (la pantalla decía 3): vuelve a abrirla antes de guardar";
+    const r = await savePieceSeries({
+      used_by_count: 3,
+      session_id: PIEZA_CANONICA,
+      name: "Calentamiento retocado",
+      series: tresSeries,
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("310 bloques");
+    expect(fx.deletes).toHaveLength(0);
+    expect(insertedSegments()).toHaveLength(0);
+  });
+
+  it("si la puerta devuelve NULL (no es una pieza de las suyas), se dice y se ofrece duplicar", async () => {
+    fx.rpcReturnsNull = true;
+    const r = await savePieceSeries({
+      used_by_count: 0,
+      session_id: PIEZA_CANONICA,
+      name: "Calentamiento retocado",
       series: tresSeries,
     });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toMatch(/duplíc/i);
-    // Y no ha tocado NADA: ni borrado ni insertado.
     expect(fx.deletes).toHaveLength(0);
     expect(insertedSegments()).toHaveLength(0);
-    expect(fx.session_segments.filter((s) => s.session_id === PIEZA_CANONICA))
-      .toHaveLength(4);
   });
 
   it("si el INSERT falla, DEVUELVE las series de antes (no deja la pieza vacía)", async () => {
@@ -317,6 +399,7 @@ describe("savePieceSeries", () => {
     fx.failNextInserts.session_segments = 1;
 
     const r = await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: tresSeries,
@@ -337,6 +420,7 @@ describe("savePieceSeries", () => {
   it("si además falla la restauración, lo dice como error GRAVE (no como un fallo normal)", async () => {
     fx.failNextInserts.session_segments = 2;
     const r = await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: tresSeries,
@@ -347,6 +431,7 @@ describe("savePieceSeries", () => {
 
   it("recalcula la duración de la cabecera solo si alguna serie la declara", async () => {
     await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: tresSeries, // solo metros, ninguna duración
@@ -358,6 +443,7 @@ describe("savePieceSeries", () => {
 
     fx = emptyFixture();
     await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: [
@@ -373,6 +459,7 @@ describe("savePieceSeries", () => {
 
   it("devuelve el aviso de doctrina sin bloquear el guardado", async () => {
     const r = await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: [
@@ -394,6 +481,7 @@ describe("savePieceSeries", () => {
 
   it("rechaza una pieza sin ninguna serie", async () => {
     const r = await savePieceSeries({
+      used_by_count: 0,
       session_id: PIEZA_SUYA,
       name: "Mi calentamiento",
       series: [],

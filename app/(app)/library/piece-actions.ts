@@ -6,28 +6,40 @@
  * Contraparte de escritura de `/library/piezas/[sessionId]`
  * (`lib/library/piece-queries.ts` es la lectura).
  *
- * DOS COSAS QUE MANDA LA BASE DE DATOS, NO ESTA CAPA:
+ * DOS CAMINOS DE ESCRITURA, Y LOS ELIGE EL DUEÑO DE LA FILA:
  *
- *  1. **Las piezas canónicas no se editan.** La política
- *     `session_segments_owner_write` es `fn_session_owned_by_user(session_id)` y
- *     `workout_sessions_owner_update` es `owner_user_id = auth.uid()`. Las 51
- *     piezas de varias series que hay hoy (46 recompuestas + 5 compuestas)
- *     tienen `owner_user_id IS NULL`: son de SOLO LECTURA por política, no por
- *     decisión de la interfaz. De ahí `duplicatePiece` — el camino honesto para
- *     que el entrenador pueda modificar una de sus 4 series sin que nadie toque
- *     la de producción.
- *     El guard se comprueba ANTES de escribir y con mensaje propio: si se dejara
- *     fallar a RLS, el UPDATE devolvería 0 filas SIN error y el coach vería
- *     "guardado" sobre algo que no se guardó (el patrón "la consulta falló
- *     mostrado como no hay datos" que este repo ya persigue).
+ *  1. **La pieza es SUYA** (`owner_user_id = auth.uid()`) → se escribe directo:
+ *     `workout_sessions_owner_update` y `session_segments_owner_write` la dejan.
  *
- *  2. **`UNIQUE (session_id, position)`.** Reordenar actualizando posiciones en
- *     sitio choca con ese índice a mitad de camino (mover la 2 a la 1 colisiona
- *     con la 1 que aún existe). Y supabase-js no tiene transacciones ni
- *     UPDATE con expresión (`position = position + 100`). Por eso el guardado es
- *     BORRAR-Y-REINSERTAR el conjunto entero, con la foto previa en memoria y
- *     reinserción si el INSERT falla. Nada apunta a `session_segments.id`
- *     (verificado: cero FKs entrantes), así que regenerar los ids no rompe nada.
+ *  2. **La pieza es del CATÁLOGO COMPARTIDO** (`owner_user_id IS NULL`) → RLS
+ *     dice que no, y desde el 2026-08-30 se pasa por la puerta
+ *     `guardar_series_de_pieza_compartida` (migración 20260830183744), una
+ *     función `security definer` que solo sabe escribir las series de la pieza
+ *     más su nombre, sus notas y su duración estimada. Decisión suya, literal:
+ *     *«Este de solo lectura, quítalo.»*
+ *     Hasta ese día la ficha enseñaba la lista sin controles y ofrecía duplicar,
+ *     porque la única alternativa habría sido un formulario que RLS rechaza
+ *     devolviendo **200 con cero filas** — el error servido como éxito.
+ *     `duplicatePiece` NO desaparece: sigue siendo el camino cuando quiere
+ *     probar algo sin tocar la que usan los bloques.
+ *
+ * A CUÁNTOS BLOQUES AFECTA — la cifra viaja hasta la base de datos. Medido el
+ * 2026-08-30 sobre los 502 bloques: 84 de las 112 piezas no cuelgan de ninguno,
+ * la mediana de las que sí es 7, y **dos piezas de bici/carrera cuelgan de 309 y
+ * 310 bloques**. Como el mismo botón puede cambiar cero bloques o 310, la
+ * pantalla enseña el número y lo manda con el guardado: la función lo compara
+ * con el real y rechaza la llamada si no coinciden. Avisar deja de ser una
+ * promesa pintada y pasa a ser una condición comprobada.
+ *
+ * **`UNIQUE (session_id, position)`.** Reordenar actualizando posiciones en
+ * sitio choca con ese índice a mitad de camino (mover la 2 a la 1 colisiona con
+ * la 1 que aún existe). Y supabase-js no tiene transacciones ni UPDATE con
+ * expresión (`position = position + 100`). Por eso el guardado es
+ * BORRAR-Y-REINSERTAR el conjunto entero. En el camino 1 eso obliga a guardar
+ * una foto previa en memoria de Node y reinsertarla si el INSERT falla; en el
+ * camino 2 no hace falta, porque dentro de la función es UNA transacción de
+ * verdad. Nada apunta a `session_segments.id` (verificado: cero FKs entrantes),
+ * así que regenerar los ids no rompe nada.
  */
 
 import { revalidatePath, updateTag } from "next/cache";
@@ -73,16 +85,28 @@ const seriesSchema = z.object({
 
 const savePieceSeriesSchema = z.object({
   session_id: z.string().uuid("Id de pieza no válido"),
+  // 3..160, las MISMAS cotas que las dos puertas de la base de datos
+  // (`renombrar_pieza_de_calentamiento` y `guardar_series_de_pieza_compartida`).
+  // Antes el mínimo aquí era 1 y allí 3: dos reglas para lo mismo divergen sin
+  // que nadie lo note, y el que perdía era el coach viendo un error del motor
+  // en vez del aviso del formulario.
   name: z
     .string()
     .trim()
-    .min(1, "El nombre es obligatorio")
+    .min(3, "El nombre tiene que medir al menos 3 caracteres")
     .max(160, "El nombre es demasiado largo"),
   notes: z.string().max(4000).nullable().optional(),
   series: z
     .array(seriesSchema)
     .min(1, "Una pieza necesita al menos una serie")
     .max(20, "Veinte series es el techo: eso ya es una sesión, no una pieza"),
+  /**
+   * Cuántos bloques usaban esta pieza SEGÚN LA PANTALLA cuando se abrió. Viaja
+   * hasta la función de la base de datos, que lo compara con el real: si otra
+   * sesión ha colgado o descolgado la pieza mientras tanto, el guardado se
+   * rechaza en vez de cambiar un número de bloques que él no ha visto.
+   */
+  used_by_count: z.number().int().min(0),
 });
 
 export type SavePieceSeriesInput = z.input<typeof savePieceSeriesSchema>;
@@ -114,11 +138,14 @@ export async function savePieceSeries(
       error: parsed.error.issues[0]?.message ?? "Datos no válidos.",
     };
   }
-  const { session_id, name, notes, series } = parsed.data;
+  const { session_id, name, notes, series, used_by_count } = parsed.data;
 
   const supabase = await createClient();
 
-  // ── 1. Guard de propiedad (ver cabecera: no se deja fallar a RLS en silencio).
+  // ── 1. ¿De quién es la pieza? Decide el camino (ver cabecera). El guard se
+  //      comprueba ANTES de escribir y con mensaje propio: si se dejara fallar a
+  //      RLS, el UPDATE devolvería 0 filas SIN error y el coach vería "guardado"
+  //      sobre algo que no se guardó.
   const { data: sess, error: sessErr } = await supabase
     .from("workout_sessions")
     .select("id, owner_user_id, total_duration_estimate_s")
@@ -132,14 +159,64 @@ export async function savePieceSeries(
   if (!sess) {
     return { ok: false, error: "Esa pieza no existe (o no la puedes ver)." };
   }
+
+  const warnings = checkSeriesOrder(
+    series.map((s) => ({ swimRole: s.swim_role ?? null })),
+  ).map((w) => w.message);
+
+  /* ── CAMINO 2 · la pieza es del catálogo compartido ───────────────────────
+   * Todo el guardado ocurre DENTRO de la función: validación, conservación de
+   * los campos que el formulario no manda, borrado, reinserción y cabecera, en
+   * una sola transacción. Aquí no queda nada que orquestar, y por eso este
+   * camino no necesita la foto previa del otro. */
+  if (sess.owner_user_id === null) {
+    const { data: guardadas, error: rpcErr } = await supabase.rpc(
+      "guardar_series_de_pieza_compartida",
+      {
+        p_session_id: session_id,
+        p_nombre: name,
+        p_notas: notes ?? null,
+        p_series: series.map((s) => ({
+          texto: s.text,
+          segment_kind: s.segment_kind,
+          duration_seconds: s.duration_seconds ?? null,
+          volume_meters: s.volume_meters ?? null,
+          swim_role: s.swim_role ?? null,
+        })),
+        p_bloques_esperados: used_by_count,
+      },
+    );
+
+    if (rpcErr) {
+      console.error("[savePieceSeries] puerta de pieza compartida:", rpcErr);
+      // Los mensajes de la función están escritos PARA ÉL y en su idioma
+      // («Esta pieza la usan ahora 6 bloques…»): sustituirlos por un genérico
+      // le quitaría justo el dato que necesita para decidir.
+      return {
+        ok: false,
+        error: rpcErr.message || "No se pudieron guardar las series.",
+      };
+    }
+    // `null` = la fila existe pero no es una pieza del catálogo compartido de
+    // las que esta puerta acepta. No se ha escrito nada, y decirlo importa.
+    if (guardadas == null) {
+      return {
+        ok: false,
+        error:
+          "Esta pieza no es de las que se pueden editar desde aquí. Duplícala y edita tu copia.",
+      };
+    }
+
+    updateTag(`library:templates:${user.id}`);
+    updateTag(`library:sessions:${user.id}`);
+    revalidatePath("/library", "page");
+    revalidatePath(`/library/piezas/${session_id}`, "page");
+    return { ok: true, series_count: guardadas as number, warnings };
+  }
+
+  /* ── CAMINO 1 · la pieza es suya ──────────────────────────────────────── */
   if (sess.owner_user_id !== user.id) {
-    return {
-      ok: false,
-      error:
-        sess.owner_user_id === null
-          ? "Esta pieza es del catálogo del sistema: no se puede editar. Duplícala y edita tu copia."
-          : "Esta pieza no es tuya.",
-    };
+    return { ok: false, error: "Esta pieza no es tuya." };
   }
 
   // ── 2. Foto previa, para poder devolverla si el INSERT falla.
@@ -266,10 +343,6 @@ export async function savePieceSeries(
   updateTag(`library:sessions:${user.id}`);
   revalidatePath("/library", "page");
   revalidatePath(`/library/piezas/${session_id}`, "page");
-
-  const warnings = checkSeriesOrder(
-    series.map((s) => ({ swimRole: s.swim_role ?? null })),
-  ).map((w) => w.message);
 
   return { ok: true, series_count: rows.length, warnings };
 }

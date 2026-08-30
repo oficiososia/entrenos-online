@@ -74,7 +74,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
-import { formatDuration, formatVolume } from "@/lib/format";
 import { AVISO_ENCAJE_LABELS, type AvisoEncaje } from "@/lib/library/warmup-picker";
 import {
   ComponerCalentamiento,
@@ -83,12 +82,24 @@ import {
   type ParteEditable,
 } from "@/components/library/componer-calentamiento";
 import { estadoDeLaMedida } from "@/lib/library/composicion-calentamiento";
+import { isSwimRole } from "@/lib/library/piece-series-order";
+// LA MISMA LISTA QUE LA FICHA DE LA PIEZA. Vivía aquí dentro; se sacó a su
+// propio módulo el 2026-08-30 para que las dos pantallas que contestan «¿qué le
+// llega al atleta?» la contesten con la MISMA vista y no con dos parecidas.
 import {
-  isSwimRole,
-  SWIM_ROLE_LABELS,
-  type SwimRole,
-} from "@/lib/library/piece-series-order";
-import type { MotivoDescarte } from "@/lib/library/warmup-cooldown-resolver";
+  formatScaledAmount,
+  WarmupSeriesList,
+  type WarmupSeriesPreview,
+} from "@/components/library/warmup-series-list";
+
+/**
+ * REEXPORT DE COMPATIBILIDAD. El tipo se mudó a
+ * `components/library/warmup-series-list.tsx` junto con la vista que lo pinta,
+ * y la ficha del bloque lo importa DESDE AQUÍ. Se reexporta en vez de tocar su
+ * import para que la mudanza no obligue a cambiar una pantalla que no cambia:
+ * el sitio del que sale un tipo no es asunto de quien solo lo consume.
+ */
+export type { WarmupSeriesPreview };
 
 export interface WarmupCooldownOption {
   id: string;
@@ -142,42 +153,6 @@ export interface ScaledWarmupPreview {
 const PIECE_KIND_LABEL: Record<string, string> = {
   preparation: "Preparación",
   activation: "Activación",
-};
-
-/**
- * Una SERIE del calentamiento por defecto, tal como se sirve para este bloque.
- * Un calentamiento del entrenador puede tener varias (su 23-12-2025 son cuatro
- * series, 2.000 m); hasta 2026-08-12 el panel solo enseñaba el nombre de la
- * pieza y el contenido no se veía en ninguna parte de esta pantalla.
- */
-export interface WarmupSeriesPreview {
-  position: number;
-  text: string | null;
-  /** Metros (natación) o segundos (bici/carrera). */
-  amount: number | null;
-  /** `preset` = activación (la serie que empalma con el principal). */
-  swimRole: string | null;
-  /**
-   * true si esta serie NO se sirve en este peldaño — porque el principal es Z1
-   * (y Z1 no lleva activación) o porque la pieza se pasa de tamaño para este
-   * bloque. Se pinta tachada en vez de esconderse: una serie que desaparece sin
-   * explicación es indistinguible de un fallo de carga.
-   */
-  descartada?: boolean;
-  /**
-   * POR QUÉ no se sirve. Los tres motivos estaban nombrados en el resolutor
-   * desde el principio (`MotivoDescarte`) y **ninguna pantalla los decía**: la
-   * serie salía tachada con un «No se sirve» que no explicaba nada. Un aviso
-   * que no dice la causa obliga a adivinarla.
-   */
-  motivoDescarte?: MotivoDescarte | null;
-}
-
-/** Los tres motivos del resolutor, dichos en su idioma y de tú. */
-const MOTIVO_DESCARTE_LABEL: Record<MotivoDescarte, string> = {
-  tamano: "Sobra tamaño para este peldaño",
-  zona_sin_activacion: "El principal es Z1, y Z1 no lleva activación",
-  exceso_de_activaciones: "Tercera activación: en dos temporadas no escribiste tres",
 };
 
 interface BlockWarmupCooldownPickerProps {
@@ -247,10 +222,6 @@ function optionsForDiscipline(
 
 const NONE_VALUE = "__none__";
 
-function formatScaledAmount(amount: number, measure: "meters" | "seconds"): string {
-  return measure === "meters" ? formatVolume(amount) : formatDuration(amount);
-}
-
 /**
  * EL CAMINO A EDITAR LA PIEZA (su petición del 2026-08-16: «tienen que salir
  * editables, desde ahí poder llegar a editarlo»).
@@ -308,88 +279,6 @@ function medidaDeLoServido(segments?: WarmupSeriesPreview[]) {
     })),
   );
 }
-
-function WarmupSeriesList({
-  segments,
-  measure,
-}: {
-  segments?: WarmupSeriesPreview[];
-  measure?: "meters" | "seconds";
-}) {
-  if (!segments || segments.length === 0) return null;
-  const unidad = measure ?? "meters";
-  return (
-    <ol className="mt-1 flex flex-col gap-1">
-      {segments.map((s) => (
-        <li
-          key={s.position}
-          className={
-            s.descartada
-              ? "flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/10 px-2 py-1.5 opacity-55"
-              : "flex items-start gap-2 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5"
-          }
-        >
-          <span className="mt-px shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-            {s.position}
-          </span>
-          <span
-            className={
-              s.descartada
-                ? "min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground line-through"
-                : "min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-foreground"
-            }
-          >
-            {s.text ?? "—"}
-          </span>
-          {s.descartada ? (
-            <span
-              className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
-              title={
-                s.motivoDescarte
-                  ? MOTIVO_DESCARTE_LABEL[s.motivoDescarte]
-                  : "No se sirve en este peldaño"
-              }
-            >
-              {s.motivoDescarte
-                ? MOTIVO_DESCARTE_LABEL[s.motivoDescarte]
-                : "No se sirve"}
-            </span>
-          ) : null}
-          {/* EL PAPEL DE CADA PARTE, SEA CUAL SEA. Antes solo se marcaba la
-              activación, así que «técnica» —la palabra que él usó en el
-              encargo— era invisible aunque estuviera puesta. */}
-          {isSwimRole(s.swimRole) ? (
-            <span
-              className={
-                s.swimRole === "preset"
-                  ? "shrink-0 rounded border border-amber-500/40 px-1 text-xs uppercase tracking-wide text-amber-700 dark:text-amber-500"
-                  : "shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
-              }
-            >
-              {SWIM_ROLE_LABELS[s.swimRole as SwimRole]}
-            </span>
-          ) : null}
-          {s.amount != null ? (
-            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-              {formatScaledAmount(s.amount, unidad)}
-            </span>
-          ) : (
-            /* Un hueco de medida se DICE. Callado es indistinguible de un cero,
-               y es lo que hace que 20 de sus 190 calentamientos valgan cero para
-               el sistema sin que se note. */
-            <span
-              className="shrink-0 text-xs text-amber-700 dark:text-amber-500"
-              title="Esta serie no tiene medida guardada, así que para las cuentas del entreno vale cero."
-            >
-              sin medir
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 
 export function BlockWarmupCooldownPicker({
   blockId,
