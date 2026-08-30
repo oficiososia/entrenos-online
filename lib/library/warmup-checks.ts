@@ -153,6 +153,29 @@ export interface BandaResueltaDelPeldano {
  *     derivarlo». Con una banda ABSOLUTA ese mensaje es discutible —1.600 m es
  *     1.600 m mida lo que mida el principal—, pero igualarlas cambia lo que ve
  *     en pantalla y eso lo decide él, no esto.
+ *
+ * ── LO QUE SE MIDIÓ EL 2026-08-29, Y POR QUÉ SIGUE ABIERTO ──────────────────
+ * Su decisión fue **rellenar el dato**, no cambiar esta regla: *«El problema no
+ * es la banda sino que a esos 26 bloques les falta un dato. Se mide de su
+ * contenido y se rellena.»* Al medirlo, la premisa resultó falsa: **esos 26
+ * bloques no tienen contenido del que medir nada**. Son natación·Z5 (ids 53-68 y
+ * 73-82) y en producción tienen CERO `workouts`, cero `workout_variations` y
+ * `structure` a NULL — solo la cabecera del Excel en SEGUNDOS
+ * (`zone_volume_seconds`), que en natación no vale porque la unidad es metros.
+ * Las dos reglas que llenaron ese campo en los bloques que SÍ lo tienen miden de
+ * los peldaños y por eso no alcanzan: `scripts/backfill-zone-volume-meters.ts`
+ * (mediana del `zone_amount` de la espina) los cuenta a los 26 como «sin espina
+ * medible», y `scripts/backfill-block-targets.ts` deriva de la estructura de la
+ * variación base, que aquí no existe.
+ *
+ * Consecuencia VIVA y medida: sin banda, las 49 piezas encajan todas, y el
+ * reparto le colgaría a 12 de esos 26 una pieza por debajo de 1.300 m —al bloque
+ * 59, una de 150 m—. No se ha tocado nada: rellenar no resuelve, y cambiar esta
+ * regla es decisión suya. Las salidas que quedan son suyas, no de aquí:
+ * (a) dejar que la banda absoluta gobierne sin principal —lo que ya hace la rama
+ * de `porZona` de arriba—, (b) no proponer nada donde no hay banda, o
+ * (c) escribirle contenido a esas 26 casillas, que es lo único que hace
+ * «medible» el dato que falta.
  */
 export function bandaDelPeldano(
   coord: CoordenadaDelPeldano,

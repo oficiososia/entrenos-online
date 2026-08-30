@@ -101,6 +101,34 @@ Utilidades de tagging. Definidas DIRECTAMENTE en remoto (sin fichero de migraci�
 firmas en `lib/database.types.ts:2835-2935`. `auto_tag_all_blocks` es mantenimiento
 (recorre todo el catálogo). Sin callers en este repo.
 
+### Las DOS puertas del catálogo compartido (SECURITY DEFINER — una habitación cada una)
+
+RLS es por **FILA**, no por columna: ninguna política de UPDATE puede mirar QUÉ columna
+cambia. Por eso lo compartido (`owner_user_id IS NULL`) no se abre con políticas —
+abrirlas dejaría escribir también el CONTENIDO— sino con funciones que solo saben
+escribir un campo concreto. Las dos comprueban `profiles.role = 'coach'` por dentro,
+llevan `set search_path = public, pg_temp`, y **no tocan ninguna policy ni ningún GRANT
+de tabla**: `workout_sessions_owner_update` y `workout_blocks_update_own` siguen exactamente
+igual de cerradas, y un UPDATE directo del entrenador sobre una fila canónica sigue dando
+cero filas.
+
+#### `renombrar_pieza_de_calentamiento(p_session_id uuid, p_nombre text) → uuid`
+Escribe **solo `workout_sessions.name`**, solo en piezas del catálogo compartido
+(`owner_user_id IS NULL` y `piece_kind IN ('warmup','preparation','activation','cooldown')`).
+`null` = esa fila no es una pieza compartida (NO es un éxito: el llamante lo cuenta como
+fallo). Migración `20260829082524`. Caller: `app/(app)/library/warmup-titles-actions.ts`
+(`guardarTitulos`, segundo camino).
+
+#### `colgar_piezas_en_bloque_canonico(p_block_id int, p_tocar_calentamiento bool, p_calentamiento_id uuid, p_tocar_vuelta bool, p_vuelta_id uuid) → integer`
+Escribe **solo `workout_blocks.default_warmup_session_id` y `default_cooldown_session_id`**
+—los dos punteros—, solo en bloques canónicos. Ni el nombre, ni la zona, ni el nivel, ni
+`structure`, ni `is_whole_workout`. Los dos booleanos distinguen «no toques esto» de «pónlo
+a NULL». Guardas: la pieza tiene que ser del acto correcto (calentamiento vs vuelta a la
+calma) y compartida o del propio coach; un bloque marcado como entreno completo se rechaza
+en vez de desmarcarlo. `null` = esa fila no es canónica (tampoco es un éxito).
+Migración `20260829180205`. Caller: `app/(app)/library/blocks/[blockId]/actions.ts`
+(`updateBlockWarmupCooldown`, rama canónica) — y por él, el reparto de `/library/reparto`.
+
 ## 4. Knowledge / RAG
 
 ### `match_knowledge_chunks(query_embedding vector(1536), match_threshold float = 0.35, match_count int = 6, filter_category text, filter_methodology text, filter_sport text) → table(id, document_id, content, heading, category, methodology_code, sport_code, similarity, document_title, document_edition, document_effective_on)`

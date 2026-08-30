@@ -67,6 +67,14 @@ interface Fixture {
    * SELECT es `true`. Y Postgres no da error: deja la sentencia en cero filas.
    */
   escrituraBloqueada: number[];
+  /** Llamadas a la puerta de los canónicos, con sus argumentos tal cual. */
+  rpcs: Array<{ fn: string; args: Record<string, unknown> }>;
+  /**
+   * Bloques para los que la puerta devuelve `null` — su forma de decir «esa
+   * fila no es un bloque canónico» sin levantar la voz. Un `null` NO es un
+   * éxito, y esto existe para poder probarlo.
+   */
+  puertaDevuelveNull: number[];
 }
 
 function emptyFixture(): Fixture {
@@ -75,6 +83,8 @@ function emptyFixture(): Fixture {
     updates: [],
     variationDeletes: [],
     escrituraBloqueada: [],
+    rpcs: [],
+    puertaDevuelveNull: [],
   };
 }
 
@@ -153,7 +163,38 @@ function makeSupabase(fx: Fixture) {
     };
     return api;
   }
-  return { from: (table: string) => builder(table) };
+
+  /**
+   * LA PUERTA DE LOS CANÓNICOS — `colgar_piezas_en_bloque_canonico`
+   * (migración 20260829180205). Se simula lo que de verdad hace, que es lo
+   * único que esta action necesita saber de ella:
+   *   · escribe SOLO los dos punteros, y solo los que se le piden;
+   *   · en un bloque que no es canónico devuelve `null` sin escribir nada.
+   * Quién puede llamarla lo decide la base mirando `profiles.role`, no esto.
+   */
+  async function rpc(fn: string, args: Record<string, unknown>) {
+    fx.rpcs.push({ fn, args });
+    if (fn !== "colgar_piezas_en_bloque_canonico") {
+      return { data: null, error: { message: `rpc no simulada: ${fn}` } };
+    }
+    const id = args.p_block_id as number;
+    const block = fx.blocks.find((b) => b.id === id) ?? null;
+    if (!block || block.owner_user_id !== null || fx.puertaDevuelveNull.includes(id)) {
+      return { data: null, error: null };
+    }
+    const values: Record<string, unknown> = {};
+    if (args.p_tocar_calentamiento === true) {
+      values.default_warmup_session_id = args.p_calentamiento_id;
+    }
+    if (args.p_tocar_vuelta === true) {
+      values.default_cooldown_session_id = args.p_vuelta_id;
+    }
+    fx.updates.push({ id, values });
+    Object.assign(block, values);
+    return { data: id, error: null };
+  }
+
+  return { from: (table: string) => builder(table), rpc };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -492,11 +533,11 @@ describe("updateBlockWarmupCooldown", () => {
     expect(fixture.updates).toHaveLength(0);
   });
 
-  it("el bloque canónico cuya escritura niega RLS no se cuenta como guardado", async () => {
-    // Se LEE (la policy de SELECT es `true`) pero no se ESCRIBE: es exactamente
-    // lo que le pasa hoy a un canónico, `owner_user_id IS NULL`.
+  it("un `null` de la puerta canónica NO se cuenta como guardado", async () => {
+    // La puerta devuelve `null` cuando esa fila no es un bloque canónico. Es la
+    // misma trampa que el cero-filas de RLS: silencio que parece un éxito.
     fixture.blocks.push({ ...ownedBlock(), owner_user_id: null });
-    fixture.escrituraBloqueada.push(100);
+    fixture.puertaDevuelveNull.push(100);
 
     const res = await updateBlockWarmupCooldown({
       blockId: 100,
@@ -504,7 +545,8 @@ describe("updateBlockWarmupCooldown", () => {
     });
 
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.error).toMatch(/no deja escribir|catálogo compartido/i);
+    if (!res.ok) expect(res.error).toMatch(/catálogo compartido/i);
+    expect(fixture.updates).toHaveLength(0);
   });
 
   /* ── «Este bloque es el entreno completo» (2026-08-29) ──────────────────
@@ -585,10 +627,11 @@ describe("updateBlockWarmupCooldown", () => {
 
   /**
    * ANTES rechazaba los canónicos, y ése era el motivo de que 50 bloques de
-   * natación no pudieran recibir calentamiento (medido en BD el 2026-08-17). La
-   * excepción está acotada a ESTA action y razonada en su docstring: la policy
-   * `workout_blocks_write_coach` ya lo permitía en base de datos, y lo que
-   * «canónico» protege es el contenido del bloque, no un puntero a otra pieza.
+   * natación no pudieran recibir calentamiento (medido en BD el 2026-08-17). El
+   * veto de aplicación se quitó ese día; el de la BASE no se abrió hasta el
+   * 2026-08-29, con `colgar_piezas_en_bloque_canonico`. Por eso estas pruebas
+   * comprueban DOS cosas: que entra, y que entra POR LA PUERTA — no por la
+   * política, que sigue sin dejar escribir un canónico.
    */
   it("SÍ deja colgar el calentamiento de un bloque canónico (owner_user_id null)", async () => {
     fixture.blocks.push(ownedBlock({ owner_user_id: null }));
@@ -598,6 +641,14 @@ describe("updateBlockWarmupCooldown", () => {
     });
     expect(res.ok).toBe(true);
     expect(fixture.updates[0]?.values.default_warmup_session_id).toBe(WU_UUID);
+    expect(fixture.rpcs[0]?.fn).toBe("colgar_piezas_en_bloque_canonico");
+    expect(fixture.rpcs[0]?.args).toMatchObject({
+      p_block_id: 100,
+      p_tocar_calentamiento: true,
+      p_calentamiento_id: WU_UUID,
+      // No se pidió tocar la vuelta a la calma: la puerta no la escribe.
+      p_tocar_vuelta: false,
+    });
   });
 
   it("y la vuelta a la calma también", async () => {
@@ -608,6 +659,59 @@ describe("updateBlockWarmupCooldown", () => {
     });
     expect(res.ok).toBe(true);
     expect(fixture.updates[0]?.values.default_cooldown_session_id).toBe(CD_UUID);
+    expect(fixture.rpcs[0]?.args).toMatchObject({
+      p_tocar_calentamiento: false,
+      p_tocar_vuelta: true,
+      p_vuelta_id: CD_UUID,
+    });
+  });
+
+  it("quitarle la pieza a un canónico (null) también entra por la puerta", async () => {
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: null,
+    });
+    expect(res.ok).toBe(true);
+    // `null` con `p_tocar_*` en true es «quítasela»; sin el booleano sería
+    // indistinguible de «no toques esto».
+    expect(fixture.rpcs[0]?.args).toMatchObject({
+      p_tocar_calentamiento: true,
+      p_calentamiento_id: null,
+    });
+    expect(fixture.updates[0]?.values.default_warmup_session_id).toBeNull();
+  });
+
+  it("la puerta NO escribe `is_whole_workout` en un canónico, y se dice", async () => {
+    // Decir «este bloque es el entreno completo» es cambiar lo que él ha
+    // AFIRMADO del catálogo compartido: no cabe por una puerta de dos punteros.
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await updateBlockWarmupCooldown({ blockId: 100, is_whole_workout: true });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toMatch(/catálogo compartido/i);
+    expect(fixture.rpcs).toHaveLength(0);
+    expect(fixture.updates).toHaveLength(0);
+  });
+
+  it("en un canónico, elegir pieza NO arrastra un `is_whole_workout: false`", async () => {
+    // En un bloque suyo sí se escribe (desmarcar es efecto de elegir pieza).
+    // En un canónico no hay forma de escribirlo, y por eso no se finge que la
+    // haya: la puerta recibe exactamente los dos punteros y nada más.
+    fixture.blocks.push(ownedBlock({ owner_user_id: null }));
+    const res = await updateBlockWarmupCooldown({
+      blockId: 100,
+      default_warmup_session_id: WU_UUID,
+    });
+    expect(res.ok).toBe(true);
+    expect(Object.keys(fixture.rpcs[0]?.args ?? {}).sort()).toEqual([
+      "p_block_id",
+      "p_calentamiento_id",
+      "p_tocar_calentamiento",
+      "p_tocar_vuelta",
+      "p_vuelta_id",
+    ]);
+    expect(fixture.updates[0]?.values.is_whole_workout).toBeUndefined();
   });
 
   it("pero el contenido del canónico sigue intocable", async () => {

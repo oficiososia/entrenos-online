@@ -395,14 +395,20 @@ const updateWarmupCooldownSchema = z.object({
  *    que el bloque se LEE y no se ESCRIBE.
  *    Consecuencia medida: el veto de aplicación se quitó aquí, el de la base
  *    nunca se abrió, y como Postgres no da error al negar un UPDATE —deja la
- *    sentencia en cero filas—, la asociación se contaba como hecha. Los 50
- *    bloques canónicos de natación que esto venía a desbloquear **siguen sin
- *    poder recibir calentamiento**; lo único que cambió es que ahora se dice.
- *    Abrir la policy es decisión suya y no se hace desde aquí: RLS es por FILA,
- *    de modo que dejar escribir el puntero deja escribir también el contenido
- *    del bloque canónico, que es justo lo que «canónico» protege. Hace falta
- *    elegir mecanismo (columnas concretas con `GRANT`, o una función
- *    `security definer` que solo toque los dos punteros).
+ *    sentencia en cero filas—, la asociación se contaba como hecha.
+ *
+ *    ── Y ASÍ SE CERRÓ, EL MISMO DÍA ─────────────────────────────────────────
+ *    Decisión suya, literal: *«Abre solo los dos punteros de calentamiento —una
+ *    función que puede escribir únicamente el calentamiento y la vuelta a la
+ *    calma, y nada más del bloque. Lo canónico sigue protegido.»* La policy NO
+ *    se ha tocado: RLS es por FILA, así que abrirla dejaría escribir también el
+ *    contenido del bloque canónico. Se abre UNA puerta, de una sola habitación
+ *    —`colgar_piezas_en_bloque_canonico`, migración 20260829180205—, con el
+ *    mismo patrón que `renombrar_pieza_de_calentamiento` (20260829082524).
+ *    Por eso esta action tiene DOS caminos: la política de siempre si el bloque
+ *    es suyo, la puerta nueva si es canónico. Y en el canónico solo caben los
+ *    dos punteros: `is_whole_workout` NO, porque cambiar lo que él ha AFIRMADO
+ *    de un bloque compartido no es colgarle una pieza.
  *  · Lo que «canónico» protege es el CONTENIDO del bloque — su estructura, sus
  *    peldaños, su regla de escalado —, que es lo que la propagación reescribe y
  *    lo que comparten todos. `default_warmup_session_id` no es contenido: es un
@@ -454,6 +460,62 @@ export async function updateBlockWarmupCooldown(input: {
   const loaded = await loadOwnedBlock(blockId, { permitirCanonico: true });
   if (!loaded.ok) return { ok: false, error: loaded.error };
   const { supabase } = loaded;
+  const esCanonico = loaded.block.owner_user_id === null;
+
+  /* ── EL CANÓNICO VA POR LA PUERTA, NO POR LA POLÍTICA ──────────────────────
+     `colgar_piezas_en_bloque_canonico` (migración 20260829180205) escribe los
+     DOS punteros y ninguna columna más. Aquí NO se vuelve a decidir quién
+     puede: lo decide la función, en la base, mirando `profiles.role`. Esto es
+     solo el camino. */
+  if (esCanonico) {
+    // `is_whole_workout` no cabe por esta puerta, y por eso tampoco se finge
+    // que quepa: decir «este bloque es el entreno completo» es cambiar lo que
+    // él ha AFIRMADO del catálogo compartido, no colgarle una pieza.
+    if (marcaCompleto !== undefined) {
+      return {
+        ok: false,
+        error:
+          "«Este bloque es el entreno completo» no se puede cambiar en un bloque del catálogo compartido: ahí solo se puede colgar y quitar el calentamiento y la vuelta a la calma.",
+      };
+    }
+    if (
+      parsed.data.default_warmup_session_id === undefined &&
+      parsed.data.default_cooldown_session_id === undefined
+    ) {
+      return { ok: true };
+    }
+
+    const { data: escrito, error: errPuerta } = await supabase.rpc(
+      "colgar_piezas_en_bloque_canonico",
+      {
+        p_block_id: blockId,
+        p_tocar_calentamiento: parsed.data.default_warmup_session_id !== undefined,
+        p_calentamiento_id: parsed.data.default_warmup_session_id ?? null,
+        p_tocar_vuelta: parsed.data.default_cooldown_session_id !== undefined,
+        p_vuelta_id: parsed.data.default_cooldown_session_id ?? null,
+      },
+    );
+    if (errPuerta) {
+      console.error("[updateBlockWarmupCooldown] puerta canónica:", errPuerta);
+      return { ok: false, error: errPuerta.message };
+    }
+    // UN `null` NO ES UN ÉXITO. Es la función diciendo que esa fila no es un
+    // bloque canónico — sin levantar la voz. Mismo criterio que en
+    // `guardarTitulos`: cero filas es un fallo, no un éxito silencioso.
+    if (escrito == null) {
+      console.error(
+        `[updateBlockWarmupCooldown] la puerta canónica no escribió el bloque ${blockId}`,
+      );
+      return {
+        ok: false,
+        error: "No se ha podido guardar: ese bloque no es del catálogo compartido.",
+      };
+    }
+
+    updateTag(`library:blocks:${loaded.userId}`);
+    revalidatePath(pathFor(blockId), "page");
+    return { ok: true };
+  }
 
   const updates: Record<string, unknown> = {};
   if (parsed.data.default_warmup_session_id !== undefined) {
@@ -489,19 +551,11 @@ export async function updateBlockWarmupCooldown(input: {
      No es teórico, está medido (2026-08-29): el reparto de `/library/reparto`
      escribió 116 bloques de natación, la pantalla dijo «Listo: 116» y **30 no se
      habían tocado** — los 30 canónicos, entre ellos los 20 de natación·Z4, que
-     son justamente los que nadie discute que necesitan calentamiento. El
-     docblock de arriba da por hecho que la policy `workout_blocks_write_coach`
-     autoriza a cualquier coach a escribir en filas canónicas; en producción esa
-     policy NO EXISTE. La única de UPDATE es `workout_blocks_update_own`, con
-     `owner_user_id = auth.uid()`, que a un canónico (`owner_user_id IS NULL`) no
-     le deja pasar. El veto de aplicación se quitó el 2026-08-17 y el de la base
-     nunca se abrió.
-
-     Abrir esa policy es una decisión suya, no de esta action. Lo que sí es un
-     fallo sin decisión que tomar es CONTARLO COMO HECHO: es el mismo patrón
-     catalogado como P0 en este repositorio —«la consulta falló» mostrado como
-     «no hay datos»— y aquí sale más caro, porque quien lo lee cree que el
-     catálogo ya está enganchado. */
+     son justamente los que nadie discute que necesitan calentamiento. Esos 30
+     ya entran, por la puerta de arriba; el `select` se queda porque la lección
+     no era de los canónicos sino del patrón: es el mismo P0 catalogado en este
+     repositorio —«la consulta falló» mostrado como «no hay datos»—, y cualquier
+     otra fila que RLS niegue mañana volvería a contarse como hecha sin él. */
   const { data: filasEscritas, error: updErr } = await supabase
     .from("workout_blocks")
     .update(updates)
@@ -519,8 +573,7 @@ export async function updateBlockWarmupCooldown(input: {
     );
     return {
       ok: false,
-      error:
-        "No se ha podido guardar: la base de datos no deja escribir en este bloque. Si es del catálogo compartido, hoy no admite calentamiento.",
+      error: "No se ha podido guardar: la base de datos no deja escribir en este bloque.",
     };
   }
 

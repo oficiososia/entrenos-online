@@ -3873,6 +3873,16 @@ export type Database = {
           unread_count: number
         }[]
       }
+      colgar_piezas_en_bloque_canonico: {
+        Args: {
+          p_block_id: number
+          p_calentamiento_id: string | null
+          p_tocar_calentamiento: boolean
+          p_tocar_vuelta: boolean
+          p_vuelta_id: string | null
+        }
+        Returns: number
+      }
       create_workout_and_assign: {
         Args: { p_proposal_id: string }
         Returns: {
