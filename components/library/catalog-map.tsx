@@ -344,7 +344,20 @@ function MapCell({
 
       {range ? (
         <span className="text-xs tabular-nums text-muted-foreground">{range}</span>
-      ) : null}
+      ) : (
+        /* CALLAR NO ES DESAPARECER. Cuando la celda tiene bloques pero ninguno
+           se deja medir en su propia unidad (26 cascarones de natación·Z5 sin
+           un solo peldaño, medidos el 29-ago), antes se pintaba «12' → 30'»:
+           una medida inventada por la cascada cross-unidad. Ahora se dice que
+           no se sabe, que es dato — y en un mapa que existe para ver dónde
+           falta catálogo, es justo el dato que interesa. */
+        <span
+          className="text-xs italic text-muted-foreground/70"
+          title="Sin volumen medible: ninguno de sus niveles tiene peldaños con unidad medida."
+        >
+          sin medir
+        </span>
+      )}
 
       <LevelDots cell={cell} missing={missing} />
 

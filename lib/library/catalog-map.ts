@@ -22,6 +22,7 @@
 import type { ZoneCode } from "@/components/domain/zone-badge";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
+import { unidadDelBloque } from "@/lib/library/catalog-volume";
 import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
 import {
   SCAFFOLD_LEVELS,
@@ -52,9 +53,15 @@ export interface CatalogMapCell {
   /** Cuántos de los 10 niveles tienen bloque. */
   filledCount: number;
 
-  /** Nivel más bajo con bloque (para el extremo izquierdo del rango). */
+  /**
+   * Extremo izquierdo del arco de volumen: el nivel más bajo **de los que
+   * comparten la unidad dominante de la celda** (ver `buildCatalogMap`). Con
+   * una escalera que no cambia de unidad —lo normal— es el nivel más bajo a
+   * secas; con una que sí, es el más bajo que se mide en la misma vara que el
+   * resto, para que el arco no cruce metros con minutos.
+   */
   low: CatalogSheetRow | null;
-  /** Nivel más alto con bloque (para el extremo derecho del rango). */
+  /** Extremo derecho del arco, con el mismo criterio que `low`. */
   high: CatalogSheetRow | null;
 
   /** Suma de peldaños (variantes con texto) de todos los niveles. */
@@ -186,8 +193,38 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
       }
 
       const present = levelRows.filter((r) => levelIndex(r.level_n) >= 0);
-      const low = present[0] ?? null;
-      const high = present[present.length - 1] ?? null;
+
+      /* ── LOS EXTREMOS DEL ARCO, DENTRO DE UNA SOLA UNIDAD (2026-08-29) ─────
+         `low`/`high` alimentan el arco de volumen del mapa (`cellVolumeRange`),
+         y una escalera puede CAMBIAR de unidad entre niveles: carrera·Z3·
+         activar va de `23x300Z3 r=10"Z1` (metros) en N1 a `20x(1'Z3+3'Z1)`
+         (tiempo) en N10. Tomando el nivel más bajo y el más alto a secas, el
+         arco salía «7.000 m → 80'»: una flecha entre dos ejes distintos.
+
+         Así que los extremos se toman entre los niveles que comparten la unidad
+         DOMINANTE de la celda — el arco mide entonces la escalera en su propia
+         vara, y el nivel que va en otra unidad se lee en la pantalla de la
+         celda, que es donde vive el detalle.
+
+         Si NINGÚN nivel tiene unidad medible se cae a los extremos de siempre:
+         la etiqueta callará por su cuenta (`cellVolumeLabel` devuelve vacío),
+         pero `low`/`high` siguen siendo «el nivel más bajo y el más alto», que
+         es lo que su nombre promete a cualquier otro consumidor. */
+      const conUnidad = present.filter((r) => unidadDelBloque(r) != null);
+      let arco = present;
+      if (conUnidad.length > 0) {
+        const enMetros = conUnidad.filter(
+          (r) => unidadDelBloque(r) === "meters",
+        );
+        const dominante =
+          enMetros.length >= conUnidad.length - enMetros.length
+            ? "meters"
+            : "seconds";
+        arco = conUnidad.filter((r) => unidadDelBloque(r) === dominante);
+      }
+
+      const low = arco[0] ?? null;
+      const high = arco[arco.length - 1] ?? null;
 
       // Nombre y dureza: del canónico hacia abajo (N10 → N1).
       let name: string | null = null;

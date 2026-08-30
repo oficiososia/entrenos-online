@@ -15,8 +15,20 @@ function row(o: {
   peldanos?: string[];
   sources?: Array<string | null>;
   meters?: number | null;
+  /**
+   * `workouts.measure_unit` de cada peldaño — la unidad que el parser MIDIÓ.
+   * Por defecto `"m"`, que es lo que la base guarda para estas filas de nado.
+   *
+   * No es adorno de fixture: desde el 29-ago la etiqueta de volumen sale de
+   * esta columna y no de adivinar entre los cuatro campos numéricos, así que
+   * una fila sin ella es una fila SIN unidad medible y el mapa dice «sin
+   * medir». Es exactamente lo que pasa en producción con los 27 bloques que no
+   * tienen ni un peldaño parseado. `null` aquí sirve para probar ese caso.
+   */
+  unidad?: "s" | "m" | null;
 }): CatalogSheetRow {
   const texts = o.peldanos ?? ["4×100 Z2"];
+  const unidad = o.unidad === undefined ? "m" : o.unidad;
   return {
     id: o.level * 100,
     zone_code: o.zone ?? "Z2",
@@ -34,6 +46,7 @@ function row(o: {
       text,
       source: o.sources ? (o.sources[i] ?? null) : "coach_authored",
       peldano_locked: false,
+      measure_unit: unidad,
     })),
     colgadas: [],
     target_volume_meters: o.meters ?? null,
@@ -94,6 +107,61 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
     const celda = screen.getByRole("link", { name: /Activación larga/ });
     expect(within(celda).getByText("1500 m → 3000 m")).toBeTruthy();
     expect(within(celda).getByText("3/10")).toBeTruthy();
+  });
+
+  /**
+   * LA MENTIRA DE UNIDAD (2026-08-29). El arco salía de una cascada que probaba
+   * segundos y LUEGO metros sin mirar la unidad del bloque, así que una celda
+   * de nado medida en metros se pintaba en minutos — y dos celdas dibujaban una
+   * flecha entre una distancia y un tiempo. Medido: 16 de 55 celdas con
+   * contenido lo hacían.
+   */
+  it("pinta el arco en la unidad que el bloque MIDE, no en la primera que haya", () => {
+    render(
+      <CatalogMap
+        rows={[
+          // Los segundos de zona están poblados (valor sintético N×60), pero
+          // los peldaños son metros: manda la unidad medida.
+          {
+            ...row({ level: 1, name: "Mantener velocidad", meters: 75 }),
+            zone_volume_seconds: 60,
+          },
+          {
+            ...row({ level: 10, meters: 1150 }),
+            zone_volume_seconds: 600,
+          },
+        ]}
+        activeDisc="natacion"
+      />,
+    );
+    const celda = screen.getByRole("link", { name: /Mantener velocidad/ });
+    expect(within(celda).getByText("75 m → 1150 m")).toBeTruthy();
+    expect(within(celda).queryByText("1' → 10'")).toBeNull();
+  });
+
+  it("dice «sin medir» cuando ningún nivel tiene unidad medida, en vez de inventarla", () => {
+    render(
+      <CatalogMap
+        rows={[
+          // Los 26 cascarones de natación·Z5: sin un peldaño parseado, pero con
+          // `zone_volume_seconds` poblado. Antes pintaban «12' → 30'».
+          {
+            ...row({ level: 1, name: "Cascarón", unidad: null }),
+            zone_volume_seconds: 720,
+            target_duration_seconds: 720,
+          },
+          {
+            ...row({ level: 10, unidad: null }),
+            zone_volume_seconds: 1800,
+            target_duration_seconds: 1800,
+          },
+        ]}
+        activeDisc="natacion"
+      />,
+    );
+    const celda = screen.getByRole("link", { name: /Cascarón/ });
+    expect(within(celda).getByText("sin medir")).toBeTruthy();
+    expect(within(celda).queryByText("12' → 30'")).toBeNull();
   });
 
   it("dice DÓNDE faltan peldaños, no solo cuántos", () => {
