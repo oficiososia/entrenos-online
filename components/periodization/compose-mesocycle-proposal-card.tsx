@@ -6,6 +6,7 @@ import { AlertTriangle, Check, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
@@ -157,7 +158,7 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
               {w.type}
             </Badge>
             <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-              ×{w.load_factor.toFixed(2)}
+              ×{formatNumber(w.load_factor, 2)}
             </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
               {sortedZoneEntries(w.targets).map(([zone, pct]) =>

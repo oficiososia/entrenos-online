@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import {
   Tooltip,
   TooltipContent,
@@ -123,49 +124,58 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                 <DeviationCell
                   value={row.target_ctl}
                   groupAverage={data.group_averages.target_ctl}
-                  format={(v) => String(Math.round(v))}
+                  format={(v) => formatNumber(v, 0)}
                   rationale={(v, avg) =>
-                    `CTL objetivo ${Math.round(v)} · media del grupo ${avg != null ? Math.round(avg) : "—"}.`
+                    `CTL objetivo ${formatNumber(v, 0)} · media del grupo ${formatNumber(avg, 0)}.`
                   }
                 />
                 <DeviationCell
                   value={row.emphasis_z2_build_pct}
                   groupAverage={data.group_averages.emphasis_z2_build_pct}
-                  format={(v) => `${v.toFixed(0)}%`}
+                  format={(v) => `${formatNumber(v, 0)}%`}
                   rationale={(v, avg) =>
-                    `${v.toFixed(0)}% del tiempo en Z2 durante build (media del grupo ${avg != null ? `${avg.toFixed(0)}%` : "—"}).`
+                    `${formatNumber(v, 0)}% del tiempo en Z2 durante build (media del grupo ${avg != null ? `${formatNumber(avg, 0)}%` : "—"}).`
                   }
                 />
                 <DeviationCell
                   value={row.horas_swim_avg}
                   groupAverage={data.group_averages.horas_swim_avg}
-                  format={(v) => v.toFixed(1)}
+                  format={(v) => formatNumber(v, 1)}
                   rationale={(v, avg) =>
-                    `${v.toFixed(1)}h/sem natación (media ${avg != null ? avg.toFixed(1) : "—"}h).`
+                    `${formatNumber(v, 1)}h/sem natación (media ${formatNumber(avg, 1)}h).`
                   }
                 />
                 <DeviationCell
                   value={row.horas_bike_avg}
                   groupAverage={data.group_averages.horas_bike_avg}
-                  format={(v) => v.toFixed(1)}
+                  format={(v) => formatNumber(v, 1)}
                   rationale={(v, avg) =>
-                    `${v.toFixed(1)}h/sem ciclismo (media ${avg != null ? avg.toFixed(1) : "—"}h).`
+                    `${formatNumber(v, 1)}h/sem ciclismo (media ${formatNumber(avg, 1)}h).`
                   }
                 />
                 <DeviationCell
                   value={row.horas_run_avg}
                   groupAverage={data.group_averages.horas_run_avg}
-                  format={(v) => v.toFixed(1)}
+                  format={(v) => formatNumber(v, 1)}
                   rationale={(v, avg) =>
-                    `${v.toFixed(1)}h/sem carrera (media ${avg != null ? avg.toFixed(1) : "—"}h).${row.limiter?.startsWith("carrera") ? " Carrera es el limitador, así que se le da más volumen." : ""}`
+                    `${formatNumber(v, 1)}h/sem carrera (media ${formatNumber(avg, 1)}h).${row.limiter?.startsWith("carrera") ? " Carrera es el limitador, así que se le da más volumen." : ""}`
                   }
                 />
                 <DeviationCell
                   value={row.ramp_rate_avg}
                   groupAverage={data.group_averages.ramp_rate_avg}
-                  format={(v) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1))}
+                  format={(v) =>
+                    v > 0 ? `+${formatNumber(v, 1)}` : formatNumber(v, 1)
+                  }
+                  /* El `0.30` del final NO se localiza: es FÓRMULA, no medida.
+                     Con coma, `min(0,30×CTL, 8)` se lee como min de TRES
+                     argumentos (0 · 30×CTL · 8); la coma decimal obligaría a
+                     pasar el separador a `;` e inventar una notación que no
+                     usa nadie. Es además la constante de una decisión LOCKED
+                     del entrenador, y se cita igual que está escrita en la
+                     doctrina. Las dos medidas de la misma frase SÍ llevan coma. */
                   rationale={(v, avg) =>
-                    `Ramp medio ${v.toFixed(1)} CTL/sem (media ${avg != null ? avg.toFixed(1) : "—"}). Gobernado por el cap híbrido D-B: min(0.30×CTL, 8).`
+                    `Ramp medio ${formatNumber(v, 1)} CTL/sem (media ${formatNumber(avg, 1)}). Gobernado por el cap híbrido D-B: min(0.30×CTL, 8).`
                   }
                 />
               </tr>
