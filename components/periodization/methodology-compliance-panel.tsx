@@ -1,6 +1,7 @@
 import * as React from "react";
 import { CheckCircle2, AlertTriangle, XCircle, Activity } from "lucide-react";
 
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MicrocycleCompliance, ZoneCompliance, ZoneCode } from "@/lib/methodologies/compliance";
 
@@ -109,8 +110,24 @@ function formatDuration(seconds: number): string {
 }
 
 function pctToWidth(pct: number): string {
-  // Clamp to 0-100
+  // Clamp to 0-100. Esto es CSS, no prosa: aquí el punto decimal es el correcto
+  // y `formatNumber` no pinta nada — `width: "18,8%"` no es una longitud válida.
   return `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+/**
+ * EL PORCENTAJE QUE LEE EL ENTRENADOR: `23.33` → `"23,33%"`, `18.8` → `"18,8%"`.
+ *
+ * Con `"auto"` porque en la MISMA fila conviven dos precisiones y ninguna fija
+ * las cubre: `target_pct` sale de `microcycle_zone_targets` con dos decimales
+ * (35 filas de 1.000 traen uno) y `plan_pct`/`delta` los redondea
+ * `compliance.ts` a uno. El porqué entero está en `formatNumber`.
+ *
+ * La coma la pone `formatNumber`, que es la fuente ÚNICA del repo: este panel
+ * NO se escribe su propio número. El `%` va pegado, como el resto de la app.
+ */
+function pct(value: number): string {
+  return `${formatNumber(value, "auto")}%`;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,7 +140,7 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
   const StatusIcon = statusConfig.icon;
 
   const deltaStr =
-    zone.delta > 0 ? `+${zone.delta}%` : zone.delta < 0 ? `${zone.delta}%` : "±0%";
+    zone.delta > 0 ? `+${pct(zone.delta)}` : zone.delta < 0 ? pct(zone.delta) : "±0%";
 
   return (
     <div className="flex flex-col gap-1">
@@ -139,7 +156,7 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
         </span>
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {zone.target_pct}% obj / {zone.plan_pct}% plan
+            {pct(zone.target_pct)} obj / {pct(zone.plan_pct)} plan
           </span>
           <span
             className={cn(
@@ -174,7 +191,11 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
         aria-valuenow={zone.plan_pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`${zone.zone_code}: ${zone.plan_pct}% del plan, ${zone.target_pct}% objetivo`}
+        /* `aria-valuenow` es un NÚMERO por contrato ARIA, así que se queda
+           crudo; sin `aria-valuetext` el lector lo cantaría tal cual y diría
+           «dieciocho PUNTO ocho» en una pantalla en castellano. */
+        aria-valuetext={pct(zone.plan_pct)}
+        aria-label={`${zone.zone_code}: ${pct(zone.plan_pct)} del plan, ${pct(zone.target_pct)} objetivo`}
       >
         {/* Target ghost bar (misma zona, translúcida, detrás de la del plan) */}
         <div

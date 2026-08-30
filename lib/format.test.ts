@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   formatDuration,
+  formatNumber,
   formatPace,
   formatCyclingPower,
   formatVolume,
@@ -70,6 +71,44 @@ describe("formatPace", () => {
   it("rellena los segundos con cero a la izquierda", () => {
     expect(formatPace(367, "km")).toBe("6:07 /km");
     expect(formatPace(61, "km")).toBe("1:01 /km");
+  });
+});
+
+describe("formatNumber — decimals: \"auto\"", () => {
+  it("escribe LOS DECIMALES QUE EL NÚMERO TRAE, ni uno más ni uno menos", () => {
+    // Los tres valores reales de una fila del panel de cumplimiento.
+    expect(formatNumber(23.33, "auto")).toBe("23,33"); // target_pct (2)
+    expect(formatNumber(18.8, "auto")).toBe("18,8"); //   plan_pct   (1)
+    expect(formatNumber(-4.5, "auto")).toBe("-4,5"); //   delta      (1)
+  });
+
+  it("un entero se queda entero: NO estrena decimales", () => {
+    expect(formatNumber(0, "auto")).toBe("0");
+    expect(formatNumber(8, "auto")).toBe("8");
+    expect(formatNumber(70, "auto")).toBe("70");
+  });
+
+  it("no arrastra la basura de coma flotante que ningún humano escribió", () => {
+    // `0.02 * 100` es 2.0000000000000004 en IEEE-754. Sin el tope, `String(v)`
+    // devolvería dieciséis decimales inventados.
+    expect(formatNumber(0.02 * 100, "auto")).toBe("2");
+  });
+
+  it("`decimals` numérico sigue mandando sobre lo que traiga el valor", () => {
+    // Quien SABE su precisión la pasa; `"auto"` es solo para cuando no se sabe.
+    expect(formatNumber(23.33, 1)).toBe("23,3");
+    expect(formatNumber(18.8, 2)).toBe("18,80");
+    expect(formatNumber(4.2, 0)).toBe("4");
+  });
+
+  it("mantiene el agrupamiento de millar de `es-ES` en modo auto", () => {
+    expect(formatNumber(21556.5, "auto")).toBe("21.556,5");
+  });
+
+  it("devuelve '—' para nulos/NaN, como en modo numérico", () => {
+    expect(formatNumber(null, "auto")).toBe("—");
+    expect(formatNumber(undefined, "auto")).toBe("—");
+    expect(formatNumber(Number.NaN, "auto")).toBe("—");
   });
 });
 

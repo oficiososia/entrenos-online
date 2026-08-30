@@ -104,16 +104,56 @@ export function formatDuration(seconds: number | null | undefined): string {
  * intervals.icu, `.zwo`, los prompts de `lib/ai/`) escribe el punto inglés a
  * propósito y tiene sus propios formateadores: ver la nota de
  * `formatDuration`.
+ *
+ * ── `decimals: "auto"` — LOS QUE EL NÚMERO TRAIGA (2026-08-30) ───────────────
+ * Cuando en la MISMA fila conviven números de precisiones distintas, no hay un
+ * `decimals` fijo que valga: cualquiera que elijas miente en la mitad de los
+ * casos. El panel de cumplimiento es el caso puro — su fila es
+ * «23,33% obj / 18,8% plan · −4,5%» y ahí conviven tres precisiones:
+ * `target_pct` viene de `microcycle_zone_targets` (**medido: 965 filas con dos
+ * decimales y 35 con uno**), mientras que `plan_pct` y `delta` los calcula
+ * `compliance.ts` con `Math.round(x * 10) / 10`, o sea uno como mucho. Con
+ * `2` fijo, esas 35 estrenarían un decimal que el entrenador no escribió; con
+ * `1` fijo, las otras 965 perderían el que sí escribió.
+ *
+ * **Los decimales se LEEN de `String(value)`, no se calculan.** Calcularlos
+ * (`v % 1`, `v * 100`…) mete ruido de coma flotante: `0.02 * 100` es
+ * `2.0000000000000004` en IEEE-754, y de ahí saldría un tercer decimal que no
+ * escribió nadie. Por eso el tope de `MAX_DECIMALES_AUTO`: si un valor llega ya
+ * contaminado, se corta donde `Intl` corta por defecto en vez de escupir sus
+ * dieciséis dígitos de basura.
+ *
+ * `"auto"` es para eso y sólo para eso. Si sabes la precisión de lo que
+ * escribes —W/kg son dos, la continuidad de la rejilla son tres—, **pásala como
+ * número**: es más explícita y no depende de cómo llegue el dato.
  */
 export function formatNumber(
   value: number | null | undefined,
-  decimals = 0,
+  decimals: number | "auto" = 0,
 ): string {
   if (value == null || !Number.isFinite(value)) return "—";
+  const d = decimals === "auto" ? decimalesQueTrae(value) : decimals;
   return value.toLocaleString("es-ES", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
   });
+}
+
+/**
+ * Tope de `decimals: "auto"`. Es el `maximumFractionDigits` que `Intl` usa por
+ * defecto, así que cortar aquí no inventa un criterio nuevo: reproduce el que
+ * ya aplicaría `toLocaleString` sin opciones.
+ */
+const MAX_DECIMALES_AUTO = 3;
+
+/** Cuántos decimales TRAE escritos un número, leídos de `String(v)`. */
+function decimalesQueTrae(value: number): number {
+  const s = String(value);
+  // Notación exponencial (`1e-7`): no hay decimales que leer en el texto.
+  if (s.includes("e") || s.includes("E")) return MAX_DECIMALES_AUTO;
+  const punto = s.indexOf(".");
+  if (punto === -1) return 0;
+  return Math.min(s.length - punto - 1, MAX_DECIMALES_AUTO);
 }
 
 /**

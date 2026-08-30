@@ -6,6 +6,7 @@
  * TIPOS: `import type` lo borra el compilador.)
  */
 
+import { formatNumber } from "@/lib/format";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
@@ -154,8 +155,16 @@ export function computeMethodologyDivergence(
   if (zones.length === 0) return null;
   zones.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 
+  // `message` es prosa PARA PANTALLA, así que sus números van en castellano:
+  // la coma la pone `formatNumber`, fuente única del repo. Hoy nadie pinta este
+  // aviso todavía —`computeMethodologyDivergence` sólo lo llama su test—, y
+  // justo por eso se localiza ahora: quien lo cablee no tiene por qué acordarse.
   const detail = zones
-    .map((z) => `${z.zone_code} ${z.methodology_pct}% → ${z.plan_pct}%`)
+    .map(
+      (z) =>
+        `${z.zone_code} ${formatNumber(z.methodology_pct, "auto")}% → ` +
+        `${formatNumber(z.plan_pct, "auto")}%`,
+    )
     .join(" · ");
   return {
     zones,
