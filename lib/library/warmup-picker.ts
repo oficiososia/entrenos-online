@@ -85,7 +85,9 @@ export type AvisoEncaje =
   /** El principal es Z1 y la pieza trae activación (se le quitará al servirla). */
   | "activacion_que_sobra"
   /** No llega al objetivo ni entera, y crecer pide añadir series (no agrandarlas). */
-  | "demasiado_pequena";
+  | "demasiado_pequena"
+  /** Se pasa del techo de la banda: al servirla habrá que recortarla. */
+  | "demasiado_grande";
 
 export interface PiezaValorada {
   pieza: PiezaCandidata;
@@ -162,18 +164,36 @@ export function valorarPiezas(
       avisos.push("activacion_que_sobra");
     }
     if (banda != null && total != null && total > 0) {
-      // SOLO se avisa de que se queda CORTA.
+      // LA BANDA TIENE DOS BORDES, Y LOS DOS AVISAN. Decisión suya del
+      // 2026-08-30, literal: *«Tu banda es una banda: si 1.300 es el suelo,
+      // 2.100 es el techo.»*
       //
-      // Que se pase de grande ya NO es un problema de encaje: al servirla, el
-      // escalado de nivel la baja con una de sus dos mecánicas — y con la (b)
-      // (bajar la dosis) hasta una pieza de una sola serie encoge. Medido sobre
-      // los 432 bloques reales: los 245 de bici y carrera que antes se marcaban
-      // como "no encaja" pasaron a encajar en cuanto se restauró la (b).
-      //
-      // Quedarse corta sí es un problema real, porque crecer NO es agrandar las
+      // Quedarse corta es un problema porque crecer NO es agrandar las
       // repeticiones (eso convierte un `6x25` de técnica en un `6x125`): es
       // AÑADIR series, y eso no se puede hacer sin inventar contenido suyo.
       if (total < banda.min) avisos.push("demasiado_pequena");
+
+      // ── POR QUÉ EL TECHO NO ESTABA, Y POR QUÉ ENTRA COMO AVISO ────────────
+      // Aquí decía que pasarse «ya NO es un problema de encaje» porque el
+      // escalado de nivel la baja con su mecánica (b). Es CIERTO —medido el
+      // 2026-08-30 sobre los 80 bloques que hoy cuelgan de una pieza que se
+      // pasa: los 80 se sirven DENTRO de banda después de `ajustarCalentamiento`
+      // (el bloque 136 recibe 1.500 m, no los 3.900 m que dice su puntero)—,
+      // pero contesta a otra pregunta. Que se pueda recortar no dice que
+      // convenga colgarla: una pieza de 3.900 m servida como 1.500 es una pieza
+      // distinta de la que él escribió, y el bloque acaba apuntando a algo que
+      // nunca va a recibir entero.
+      //
+      // Por eso es un AVISO y no un veto, que es la diferencia que importa:
+      //   · la pieza NO se excluye — sigue en el desplegable y él puede
+      //     elegirla (su decisión del 2026-08-17: *«podemos generar varios
+      //     calentamientos: más largos, más cortos, incluso más de 2.100»*, y
+      //     para eso está `DeclaracionDeBanda` en la doctrina);
+      //   · el reparto solo deja de PROPONERLA cuando hay alguna limpia, y si
+      //     no la hay sigue proponiendo la menos mala (`proponerReparto`).
+      // Así no se repite el fallo que arregló restaurar la (b): nada se queda
+      // sin pieza por pasarse de grande.
+      if (total > banda.max) avisos.push("demasiado_grande");
     }
 
     return { pieza, excluida, desvio, desvioRelativo, avisos };
@@ -263,6 +283,7 @@ export const AVISO_ENCAJE_LABELS: Record<AvisoEncaje, string> = {
   activacion_que_sobra:
     "El principal es Z1: la activación de esta pieza no se servirá (Z1 no lleva).",
   demasiado_pequena: "Se queda corta para el tamaño de este peldaño.",
+  demasiado_grande: "Se pasa del techo de tu banda: al servirla habrá que recortarla.",
 };
 
 /**

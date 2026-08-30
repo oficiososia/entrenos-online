@@ -155,14 +155,49 @@ describe("valorarPiezas — la regla de ZONA se aplica de verdad", () => {
 });
 
 describe("valorarPiezas — avisos de tamaño", () => {
-  it("NO avisa de que se pasa: el escalado de nivel la baja al servirla", () => {
-    // Con la mecánica (b) restaurada, pasarse de grande ya no impide encajar.
+  /**
+   * ÉL CERRÓ LA BANDA POR ARRIBA el 2026-08-30: *«si 1.300 es el suelo, 2.100 es
+   * el techo»*. Este test decía lo contrario («NO avisa de que se pasa») y
+   * pasaba sin comprobarlo: solo miraba `demasiado_pequena`.
+   */
+  it("avisa `demasiado_grande` cuando se pasa del techo de la banda", () => {
     const r = valorarPiezas(
-      [CATALOGO_NADO[4]!], // 3900 m contra un objetivo de 400
+      [CATALOGO_NADO[4]!], // 3.900 m contra la banda absoluta [1300, 2100]
       { disciplineCode: "natacion", mainAmount: 75, mainZone: "Z6" },
       SWIM_WARMUP_SCALING,
     );
+    expect(r[0]!.avisos).toContain("demasiado_grande");
     expect(r[0]!.avisos).not.toContain("demasiado_pequena");
+    // AVISO, NO VETO: sigue en la lista y no se excluye. Es la diferencia que
+    // deja intacta su decisión del 2026-08-17 («incluso más de 2.100»).
+    expect(r).toHaveLength(1);
+    expect(r[0]!.excluida).toBeNull();
+  });
+
+  it("dentro de banda no avisa de ninguno de los dos bordes", () => {
+    const r = valorarPiezas(
+      [CATALOGO_NADO[3]!], // 2.000 m, dentro de [1300, 2100]
+      { disciplineCode: "natacion", mainAmount: 800, mainZone: "Z4" },
+      SWIM_WARMUP_SCALING,
+    );
+    expect(r[0]!.avisos).toEqual([]);
+  });
+
+  it("el techo se lee de la banda de ESA coordenada, no de un número escrito aquí", () => {
+    // La misma rampa de 900 s: se pasa en Z2 (banda [0, 600]) y no en Z4
+    // (banda [600, 1200]). Si el techo fuera una constante, las dos darían igual.
+    const enZ2 = valorarPiezas([RAMPA_COMPARTIDA], {
+      disciplineCode: "ciclismo",
+      mainAmount: 3600,
+      mainZone: "Z2",
+    });
+    const enZ4 = valorarPiezas([RAMPA_COMPARTIDA], {
+      disciplineCode: "ciclismo",
+      mainAmount: 1200,
+      mainZone: "Z4",
+    });
+    expect(enZ2[0]!.avisos).toContain("demasiado_grande");
+    expect(enZ4[0]!.avisos).not.toContain("demasiado_grande");
   });
 
   it("avisa `demasiado_pequena` cuando ni entera llega", () => {
@@ -183,7 +218,20 @@ describe("valorarPiezas — avisos de tamaño", () => {
     for (const v of r) {
       expect(v.desvio).toBeNull();
       expect(v.avisos).not.toContain("demasiado_pequena");
+      // Y TAMPOCO el del techo: sin banda no hay ni suelo ni techo que cruzar.
+      // Es justo lo que hace que el reparto tenga que CALLARSE en esos bloques
+      // (`sin_banda_medible`): aquí todas salen limpias.
+      expect(v.avisos).not.toContain("demasiado_grande");
     }
+  });
+
+  it("en la vuelta a la calma tampoco hay techo: el eje de tamaño está apagado", () => {
+    const r = valorarPiezas(
+      [CATALOGO_NADO[4]!], // 3.900 m
+      { disciplineCode: "natacion", mainAmount: 800, mainZone: "Z4", kind: "cooldown" },
+      SWIM_WARMUP_SCALING,
+    );
+    expect(r[0]!.avisos).not.toContain("demasiado_grande");
   });
 });
 

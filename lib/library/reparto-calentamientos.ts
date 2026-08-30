@@ -60,6 +60,7 @@ import {
   type PiezaValorada,
 } from "@/lib/library/warmup-picker";
 import { ajustarCalentamiento } from "@/lib/library/warmup-cooldown-resolver";
+import { bandaDelPeldano } from "@/lib/library/warmup-checks";
 import {
   configDelPeldano,
   scalingConfigForDiscipline,
@@ -141,14 +142,47 @@ export type MotivoDelReparto =
   /** Ninguna encaja del todo: se propone la que menos se aleja, con su aviso. */
   | "la_menos_mala";
 
-/** Por qué este bloque se queda sin propuesta. */
+/**
+ * Por qué este bloque se queda sin propuesta.
+ *
+ * ⚠️ SON MOTIVOS DISTINTOS Y NO SE SUMAN. Un hueco («aún no tiene»), una
+ * decisión suya ya tomada («es el entreno completo») y un dato que falta («no se
+ * puede medir su banda») se ven igual en la base —el puntero a NULL— y son tres
+ * cosas opuestas. Contarlas juntas es lo que hacía decir «100 bloques están sin
+ * nada» cuando los pendientes de verdad eran 50.
+ */
 export type SinPropuesta =
   /** No hay ninguna pieza de esta disciplina en el catálogo. */
   | "catalogo_vacio"
   /** Las hay, pero ninguna dice cuánto mide en la unidad de este bloque. */
   | "ninguna_con_tamano"
   /** El entrenador ha dicho que este bloque ES el entreno completo. No pide. */
-  | "entreno_completo";
+  | "entreno_completo"
+  /**
+   * NO SE PUEDE MEDIR LA BANDA de este peldaño, así que el reparto se calla.
+   *
+   * Su decisión del 2026-08-30, literal: *«Donde no hay banda, que no proponga
+   * nada. Si falta el dato, el reparto se calla en vez de arriesgar.»* Es su
+   * doctrina del 5-ago — mejor sin medir que mal medido.
+   *
+   * QUÉ LO PROVOCA, medido: `bandaDelPeldano` exige `mainAmount > 0`, y hay 26
+   * bloques de natación·Z5 (ids 53-68 y 73-82) que están VACÍOS —cero peldaños,
+   * cero variaciones, `structure` a NULL, solo la cabecera del Excel en
+   * segundos, que en natación no vale—. Sin banda, el valorador no puede marcar
+   * ni `demasiado_pequena` ni `demasiado_grande`: **todas las piezas encajan**,
+   * y el reparto le colgaba a 12 de esos 26 una por debajo de su suelo (al 59,
+   * una de 150 m).
+   *
+   * Rellenar el dato no era salida: las dos reglas que lo llenaron en el resto
+   * miden DE LOS PELDAÑOS (`scripts/backfill-zone-volume-meters.ts` y
+   * `scripts/backfill-block-targets.ts`) y en seco dan cero candidatos aquí.
+   *
+   * CALLAR NO ES FALLAR y por eso tiene motivo propio: no es un hueco (no hay
+   * trabajo que hacer mientras el bloque siga vacío) ni es un entreno completo
+   * (nadie lo ha declarado). Y **no se toca `bandaDelPeldano`** para inventarle
+   * una banda: él eligió callar, no adivinar.
+   */
+  | "sin_banda_medible";
 
 /** Una candidata, lista para pintar en el desplegable de la fila. */
 export interface CandidataDelReparto {
@@ -267,6 +301,8 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
     limpias: CandidataDelReparto[];
     conAviso: CandidataDelReparto[];
     hayDeSuDisciplina: boolean;
+    /** ¿Se pudo medir la banda de este peldaño? Ver `sin_banda_medible`. */
+    tieneBanda: boolean;
   }
 
   const preparados: Preparado[] = bloques.map((bloque) => {
@@ -302,6 +338,18 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
     // desplegable sí (elegirla es suya); proponerla, no.
     const conTamano = candidatas.filter((c) => c.cantidad != null);
 
+    // La MISMA puerta que usa el valorador (`valorarPiezas` la llama con esta
+    // coordenada). No se recalcula la banda: solo se pregunta si la hubo.
+    const tieneBanda =
+      bandaDelPeldano(
+        {
+          disciplineCode: bloque.disciplineCode,
+          mainZone: zonaQueJuzga(kind, bloque.zona),
+          kind,
+        },
+        bloque.mainAmount,
+      ) != null;
+
     return {
       bloque,
       measure,
@@ -309,6 +357,7 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
       limpias: conTamano.filter((c) => c.avisos.length === 0),
       conAviso: conTamano.filter((c) => c.avisos.length > 0),
       hayDeSuDisciplina: deSuDisciplina.length > 0,
+      tieneBanda,
     };
   });
 
@@ -350,6 +399,28 @@ export function proponerReparto(entrada: EntradaDelReparto): FilaDelReparto[] {
         sirve: null,
         motivo: null,
         sinPropuesta: "entreno_completo" as const,
+      };
+    }
+
+    // SIN BANDA NO SE PROPONE NADA — su decisión del 2026-08-30.
+    //
+    // Va DESPUÉS de la marca de entreno completo (esa es una afirmación suya y
+    // manda sobre cualquier medida) y ANTES del pool: sin banda, el valorador no
+    // pudo marcar ni suelo ni techo, así que TODAS las piezas salen «limpias» y
+    // el pool que viene debajo elegiría una de tamaño cualquiera.
+    //
+    // SOLO en calentamiento. En la vuelta a la calma la banda está apagada A
+    // PROPÓSITO (`configDelPeldano`: *«no se sabe, así que no se opina»*), y ahí
+    // `bandaDelPeldano` también devuelve `null` cuando falta el principal:
+    // silenciarla aquí dejaría sin propuesta a bloques a los que el tamaño no se
+    // les juzga por doctrina, que es lo contrario de lo que él pidió.
+    if (kind === "warmup" && !p.tieneBanda) {
+      return {
+        ...base,
+        propuesta: null,
+        sirve: null,
+        motivo: null,
+        sinPropuesta: "sin_banda_medible" as const,
       };
     }
 
@@ -443,6 +514,10 @@ export function resumenDelReparto(filas: readonly FilaDelReparto[]): {
   cambian: number;
   yaLaTienen: number;
   sinPropuesta: number;
+  /** De los `sinPropuesta`, cuántos son decisión suya («es el entreno completo»). */
+  entrenoCompleto: number;
+  /** De los `sinPropuesta`, cuántos se callan por no poder medir la banda. */
+  sinBandaMedible: number;
   canonicos: number;
   conAviso: number;
   piezasDistintas: number;
@@ -450,6 +525,8 @@ export function resumenDelReparto(filas: readonly FilaDelReparto[]): {
   let cambian = 0;
   let yaLaTienen = 0;
   let sinPropuesta = 0;
+  let entrenoCompleto = 0;
+  let sinBandaMedible = 0;
   let canonicos = 0;
   let conAviso = 0;
   const piezas = new Set<string>();
@@ -457,6 +534,10 @@ export function resumenDelReparto(filas: readonly FilaDelReparto[]): {
   for (const f of filas) {
     if (!f.propuesta) {
       sinPropuesta += 1;
+      // Los tres motivos se devuelven DESGLOSADOS, no solo sumados: quien pinta
+      // el titular necesita poder decir «50 pendientes» y no «100 sin nada».
+      if (f.sinPropuesta === "entreno_completo") entrenoCompleto += 1;
+      if (f.sinPropuesta === "sin_banda_medible") sinBandaMedible += 1;
       continue;
     }
     piezas.add(f.propuesta.id);
@@ -474,6 +555,8 @@ export function resumenDelReparto(filas: readonly FilaDelReparto[]): {
     cambian,
     yaLaTienen,
     sinPropuesta,
+    entrenoCompleto,
+    sinBandaMedible,
     canonicos,
     conAviso,
     piezasDistintas: piezas.size,

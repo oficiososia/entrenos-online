@@ -84,16 +84,25 @@ const PIEZA_TEXTO: Record<
 const SIN_PIEZA = "__ninguna__";
 
 /**
- * ¿Esta fila es un HUECO —le falta pieza— o es el entreno completo?
+ * ¿Esta fila es un HUECO —le falta pieza y hay algo que hacer con ella?
  *
- * Las dos se ven igual en la base (`default_warmup_session_id IS NULL`) y son
- * cosas opuestas. Antes de que existiera la marca, este panel contaba a las dos
- * como «bloques que no tienen calentamiento» y les proponía uno; un bloque que
- * el entrenador había declarado sesión entera volvía a salir en la lista de
- * pendientes cada vez que entraba aquí. Ver `lib/library/entreno-completo.ts`.
+ * Un hueco, un entreno completo y un bloque sin banda medible se ven igual en la
+ * base (`default_warmup_session_id IS NULL`) y son tres cosas distintas. Antes
+ * de que existiera la marca de entreno completo, este panel contaba a las dos
+ * primeras como «bloques que no tienen calentamiento» y les proponía uno; un
+ * bloque que el entrenador había declarado sesión entera volvía a salir en la
+ * lista de pendientes cada vez que entraba aquí.
+ *
+ * El tercero entra el 2026-08-30 con la misma regla: tampoco es un pendiente
+ * —no hay nada que ponerle mientras esté vacío— así que sale de esta cuenta y
+ * tiene la suya. Ver `SinPropuesta` en `lib/library/reparto-calentamientos.ts`.
  */
 function esHueco(f: FilaDelReparto): boolean {
-  return f.piezaActual == null && f.sinPropuesta !== "entreno_completo";
+  return (
+    f.piezaActual == null &&
+    f.sinPropuesta !== "entreno_completo" &&
+    f.sinPropuesta !== "sin_banda_medible"
+  );
 }
 
 /**
@@ -147,9 +156,20 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
     return conHueco ?? "natacion";
   });
 
-  /** Pieza elegida por fila. Arranca con la propuesta y él la puede cambiar. */
+  /**
+   * Pieza elegida por fila. Arranca con la propuesta y él la puede cambiar.
+   *
+   * SIN PROPUESTA ARRANCA CON LO QUE YA TIENE, no con «Sin calentamiento».
+   * «No te propongo ninguna» no es «quítasela»: arrancando en `null` la columna
+   * «Le pongo» decía *Sin calentamiento* delante de un bloque que sí tiene una,
+   * y marcar esa fila —cosa que él puede hacer a mano— la habría BORRADO. Son
+   * los 20 bloques de natación·Z5 que arrastran una pieza de 1.200 m y a los que
+   * el reparto se calla por no poder medirles la banda.
+   */
   const [elegida, setElegida] = React.useState<Record<number, string | null>>(() =>
-    Object.fromEntries(filas.map((f) => [f.blockId, f.propuesta?.id ?? null])),
+    Object.fromEntries(
+      filas.map((f) => [f.blockId, f.propuesta?.id ?? f.piezaActual?.id ?? null]),
+    ),
   );
 
   /**
@@ -209,11 +229,28 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
   const completosDeLaDisciplina = deLaDisciplina.filter(
     (f) => f.sinPropuesta === "entreno_completo",
   ).length;
+  /* LOS QUE NO SE PUEDEN MEDIR, EN SU PROPIA CUENTA — ni con los huecos ni con
+     los que ya tienen pieza. Que 20 de ellos arrastren una asignación vieja no
+     los convierte en «repartidos»: el reparto no opina sobre ellos, y meterlos
+     en el «los otros N se reparten M piezas» diría que sí. */
+  const sinBandaDeLaDisciplina = deLaDisciplina.filter(
+    (f) => f.sinPropuesta === "sin_banda_medible",
+  );
+  /** De esos, los que YA arrastran una pieza. No se les quita: solo se dice. */
+  const sinBandaConPieza = sinBandaDeLaDisciplina.filter(
+    (f) => f.piezaActual != null,
+  ).length;
   const conPiezaDeLaDisciplina =
-    deLaDisciplina.length - huecosDeLaDisciplina - completosDeLaDisciplina;
+    deLaDisciplina.length -
+    huecosDeLaDisciplina -
+    completosDeLaDisciplina -
+    sinBandaDeLaDisciplina.length;
   /** Cuántas piezas distintas hay puestas HOY en esta disciplina. 1 = el problema. */
   const piezasPuestasHoy = new Set(
-    deLaDisciplina.map((f) => f.piezaActual?.id).filter(Boolean) as string[],
+    deLaDisciplina
+      .filter((f) => f.sinPropuesta !== "sin_banda_medible")
+      .map((f) => f.piezaActual?.id)
+      .filter(Boolean) as string[],
   ).size;
 
   function marcarTodas(valor: boolean, soloHuecos: boolean) {
@@ -348,6 +385,32 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
           {completosDeLaDisciplina === 1 ? "es" : "son"}{" "}
           <strong className="font-medium text-foreground">el entreno completo</strong>:
           no llevan {texto.pelado} y no te propongo ninguno.
+        </p>
+      ) : null}
+
+      {/* Y la tercera cuenta, en su propia frase y diciendo POR QUÉ. Sin el
+          porqué, «no te propongo nada» se lee como una avería; con él se lee
+          como lo que es: falta el dato del que sale la banda. */}
+      {sinBandaDeLaDisciplina.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          En otros{" "}
+          <span className="tabular-nums text-foreground">
+            {sinBandaDeLaDisciplina.length}
+          </span>{" "}
+          <strong className="font-medium text-foreground">
+            no puedo medir la banda
+          </strong>
+          : no tienen peldaños de los que sacar el tamaño del principal, así que no
+          te propongo {texto.pelado}
+          {sinBandaConPieza > 0 ? (
+            <>
+              . A{" "}
+              <span className="tabular-nums text-foreground">{sinBandaConPieza}</span>{" "}
+              de ellos ya les cuelga una de antes: no se la quito, la dejo como está.
+            </>
+          ) : (
+            "."
+          )}
         </p>
       ) : null}
 
@@ -653,6 +716,21 @@ function FilaReparto({
               <p className="mt-1 text-xs text-muted-foreground">
                 Has marcado este bloque como <strong>el entreno completo</strong>: no
                 lleva {texto.pelado} y el reparto no le propone ninguno.
+              </p>
+            ) : null}
+            {/* La razón ya está a la vista en la ficha del bloque —«Este bloque
+                no tiene peldaños aún.»—: aquí se CONECTA con la consecuencia en
+                vez de inventar otra explicación. Sin banda todas las piezas
+                encajarían, así que callar es lo seguro: mejor sin medir que mal
+                medido. */}
+            {fila.sinPropuesta === "sin_banda_medible" ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Este bloque no tiene peldaños aún, así que{" "}
+                <strong>no se puede medir su banda</strong> y no te propongo{" "}
+                {texto.pelado}
+                {fila.piezaActual != null
+                  ? ". La que tiene puesta se queda: no te la quito."
+                  : ". Escríbele peldaños y vuelve, o elígela tú de la lista."}
               </p>
             ) : null}
             {avisos.length > 0 ? (

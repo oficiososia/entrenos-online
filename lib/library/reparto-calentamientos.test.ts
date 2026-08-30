@@ -356,6 +356,98 @@ describe("resumenDelReparto — el número que se dice antes de guardar", () => 
     });
     expect(resumenDelReparto(filas).sinPropuesta).toBe(1);
   });
+
+  /**
+   * LOS TRES MOTIVOS NO SE SUMAN — es la lección del titular que decía «100
+   * bloques están sin nada» cuando los pendientes eran 50.
+   */
+  it("desglosa los tres motivos de «sin propuesta» en vez de amontonarlos", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [
+        bloqueNado(1), // hueco de verdad: se le propone
+        bloqueNado(2, { esEntrenoCompleto: true }), // decisión suya
+        bloqueNado(3, { mainAmount: null }), // no se puede medir la banda
+        bloqueNado(4, { mainAmount: null }),
+      ],
+      piezas: [nado("a", 1600, 1)],
+    });
+    const r = resumenDelReparto(filas);
+    expect(r.sinPropuesta).toBe(3);
+    expect(r.entrenoCompleto).toBe(1);
+    expect(r.sinBandaMedible).toBe(2);
+    // El pendiente de verdad es UNO, y es el único que cambia.
+    expect(r.cambian).toBe(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* DONDE NO HAY BANDA, NO SE PROPONE NADA (su decisión del 2026-08-30)         */
+/* -------------------------------------------------------------------------- */
+
+describe("proponerReparto — sin banda medible, el reparto se calla", () => {
+  /**
+   * EL FALLO, MEDIDO: `bandaDelPeldano` exige `mainAmount > 0`, así que sin
+   * principal no hay banda; sin banda el valorador no puede marcar ni suelo ni
+   * techo y TODAS las piezas salen limpias. Son los 26 bloques de natación·Z5
+   * vacíos, a 12 de los cuales el reparto les colgaba una por debajo de su
+   * suelo — al 59, una de 150 m.
+   */
+  it("no propone la pieza de 150 m a un bloque sin principal que medir", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(59, { mainAmount: null })],
+      piezas: [nado("150", 150, 1), nado("1600", 1600, 1)],
+    });
+    expect(filas[0]!.propuesta).toBeNull();
+    expect(filas[0]!.sinPropuesta).toBe("sin_banda_medible");
+    expect(filas[0]!.motivo).toBeNull();
+    // La fila SIGUE saliendo y con sus candidatas: callar no es esconder, y
+    // elegirla a mano sigue siendo suyo.
+    expect(filas).toHaveLength(1);
+    expect(filas[0]!.candidatas).toHaveLength(2);
+  });
+
+  it("NO le quita la que ya tiene: solo deja de proponer", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(73, { mainAmount: null, piezaActualId: "1200" })],
+      piezas: [nado("1200", 1200, 1), nado("1600", 1600, 1)],
+    });
+    expect(filas[0]!.propuesta).toBeNull();
+    expect(filas[0]!.piezaActual?.id).toBe("1200");
+  });
+
+  /**
+   * La marca del entrenador manda ANTES que cualquier medida: si él ya ha dicho
+   * que ese bloque ES el entreno completo, el motivo que se enseña es el suyo,
+   * no el del dato que falta.
+   */
+  it("su marca de entreno completo gana al motivo de la banda", () => {
+    const filas = proponerReparto({
+      kind: "warmup",
+      bloques: [bloqueNado(1, { mainAmount: null, esEntrenoCompleto: true })],
+      piezas: [nado("a", 1600, 1)],
+    });
+    expect(filas[0]!.sinPropuesta).toBe("entreno_completo");
+  });
+
+  /**
+   * En la vuelta a la calma la banda está apagada A PROPÓSITO
+   * (`configDelPeldano`: *«no se sabe, así que no se opina»*), y ahí
+   * `bandaDelPeldano` también devuelve `null` sin principal. Silenciarla también
+   * ahí dejaría sin propuesta a bloques a los que el tamaño no se les juzga por
+   * doctrina — lo contrario de lo que él pidió.
+   */
+  it("la vuelta a la calma SÍ se propone aunque no haya principal que medir", () => {
+    const filas = proponerReparto({
+      kind: "cooldown",
+      bloques: [bloqueNado(1, { mainAmount: null })],
+      piezas: [nado("a", 400, 0)],
+    });
+    expect(filas[0]!.sinPropuesta).toBeNull();
+    expect(filas[0]!.propuesta?.id).toBe("a");
+  });
 });
 
 /* -------------------------------------------------------------------------- */

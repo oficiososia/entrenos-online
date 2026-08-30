@@ -57,6 +57,7 @@ const MOTIVO: Readonly<Record<AvisoEncaje, string>> = {
     "el principal es Z2 o más y esta pieza no trae serie de activación",
   activacion_que_sobra: "Z1 no lleva activación, y esta la trae",
   demasiado_pequena: "se queda corta para el objetivo de ese peldaño",
+  demasiado_grande: "se pasa del techo de tu banda y habría que recortarla",
 };
 
 /**

@@ -31,21 +31,24 @@ export default async function RepartoPage({
   const { filas, fallosDeLectura } = await cargarReparto(supabase, { kind });
   const resumen = resumenDelReparto(filas);
 
-  /* EL HUECO Y LA DECISIÓN NO SE SUMAN.
-     Las dos se ven igual en la base (`default_warmup_session_id IS NULL`) y son
-     cosas opuestas: una es trabajo pendiente y la otra es doctrina suya ya
-     tomada. Este titular las sumaba —contaba `piezaActual == null` a secas— y en
-     cuanto se marcaron los 50 bloques de Z1 del barrido pasó a decir «100
-     bloques están sin nada» cuando los pendientes de verdad son 50. Es la misma
-     confusión que vino a cerrar `is_whole_workout`, colándose por el único sitio
-     de esta pantalla que no había pasado por ella: el cuerpo (`RepartoPanel`) ya
-     los separaba y el titular de encima no. Ver `lib/library/entreno-completo.ts`. */
+  /* EL HUECO, LA DECISIÓN Y EL DATO QUE FALTA: TRES CUENTAS, NO UNA.
+     Las tres se ven igual en la base (`default_warmup_session_id IS NULL`) y son
+     cosas distintas: una es trabajo pendiente, otra es doctrina suya ya tomada
+     («es el entreno completo») y la tercera es un bloque cuya banda no se puede
+     medir, donde el reparto se calla a propósito. Este titular sumaba las dos
+     primeras —contaba `piezaActual == null` a secas— y en cuanto se marcaron los
+     50 bloques de Z1 del barrido pasó a decir «100 bloques están sin nada»
+     cuando los pendientes de verdad son 50. La tercera entra el 2026-08-30 por
+     la misma puerta y con la misma regla: cuenta aparte y se dice aparte.
+     Ver `lib/library/entreno-completo.ts` y `SinPropuesta`. */
   const sinPieza = filas.filter(
-    (f) => f.piezaActual == null && f.sinPropuesta !== "entreno_completo",
+    (f) =>
+      f.piezaActual == null &&
+      f.sinPropuesta !== "entreno_completo" &&
+      f.sinPropuesta !== "sin_banda_medible",
   ).length;
-  const entrenoCompleto = filas.filter(
-    (f) => f.sinPropuesta === "entreno_completo",
-  ).length;
+  const entrenoCompleto = resumen.entrenoCompleto;
+  const sinBanda = resumen.sinBandaMedible;
   const enUso = new Set(
     filas.map((f) => f.piezaActual?.id).filter(Boolean) as string[],
   ).size;
@@ -83,6 +86,18 @@ export default async function RepartoPage({
               <span className="tabular-nums text-foreground">{entrenoCompleto}</span>{" "}
               {entrenoCompleto === 1 ? "es" : "son"} el entreno completo y no
               {entrenoCompleto === 1 ? " lleva" : " llevan"} ninguno.
+            </>
+          ) : null}
+          {/* Y la tercera, en la suya: tampoco es trabajo pendiente mientras el
+              bloque siga vacío. Se dice POR QUÉ, no solo que no hay propuesta. */}
+          {sinBanda > 0 ? (
+            <>
+              {" "}
+              Y en{" "}
+              <span className="tabular-nums text-foreground">{sinBanda}</span> no
+              puedo medir la banda:{" "}
+              {sinBanda === 1 ? "no tiene" : "no tienen"} peldaños de los que sacar
+              el tamaño, así que no te propongo nada.
             </>
           ) : null}
         </p>
