@@ -219,10 +219,44 @@ function stringifyRest(step: Step, discipline: DisciplineCode, marker: "r" | "R"
   return `${marker}=${measure}${zone}${califica ? ` ${califica}` : ""}${nota}`
 }
 
-function stringifyRamp(step: Step): string {
-  const from = step.ramp_from?.zone ?? ""
-  const to = step.ramp_to?.zone ?? ""
-  return `progresivo ${from} a ${to}`.trim()
+/**
+ * `8' progresivo PZ3 a PZ6 cuesta 5-7%` — la rampa entera.
+ *
+ * ── LO QUE ESCRIBÍA ANTES, Y POR QUÉ ERA OTRA PRESCRIPCIÓN ───────────────────
+ *
+ * Escribía `progresivo Z3 a Z6` y se dejaba fuera TRES cosas: la duración, la
+ * métrica y la nota. Sus `8’ puerto progresivos PZ3 a PZ6` salían como
+ * `progresivo Z3 a Z6` — sin los ocho minutos y con la potencia convertida en
+ * pulso. Medido el 2026-08-29 sobre sus 59 rampas del catálogo: las 59 perdían
+ * duración Y métrica, cero excepciones. `PZ3` es una zona de VATIOS y `Z3` una
+ * de PULSO (ver `formatTarget`), así que eso no era un detalle de formato: le
+ * enseñaba un entreno distinto del que él escribió, y esto es justo lo que lee
+ * cuando el copiloto le propone una sesión.
+ *
+ * ── POR QUÉ LA NOTA MANDA CUANDO NOMBRA LAS DOS ZONAS ────────────────────────
+ *
+ * El parser deja en `note` la FRASE QUE CONSUMIÓ, no un comentario aparte. Sus
+ * 59 rampas guardan cuatro formas (medidas): `cuesta 5-7%` (28), `progresivo`
+ * (10), `progresivos PZ3 a PZ6` (10), `progresivo PZ5 a PZ6 cuesta 5-7%` (1) y
+ * diez sin nota. Escribir la canónica MÁS la nota duplicaría la frase en las
+ * dos últimas (`progresivo PZ3 a PZ6 progresivos PZ3 a PZ6`), y escribir solo
+ * la nota tumbaría las 28 de `cuesta 5-7%`: `2' cuesta 5-7%` se vuelve a leer
+ * como un INTERVALO y la rampa desaparece entera. De ahí la regla: si su nota
+ * ya nombra las dos zonas es la frase completa y se escribe tal cual; si no, la
+ * canónica lleva las zonas y su nota va detrás.
+ */
+function stringifyRamp(step: Step, discipline: DisciplineCode): string {
+  const medida = formatMeasure(step, discipline)
+  const de = formatTarget(step.ramp_from)
+  const a = formatTarget(step.ramp_to)
+  const canonica = de && a ? `progresivo ${de} a ${a}` : "progresivo"
+  const nota = step.note?.trim()
+  /* ¿Su nota YA es la frase entera? Solo si nombra las dos zonas. */
+  const notaEsLaFrase = Boolean(nota && de && a && nota.includes(de) && nota.includes(a))
+  /* `progresivo`/`progresivos` a secas no añade nada: la canónica ya lo dice. */
+  const resto = !nota || notaEsLaFrase || /^progresivos?$/i.test(nota) ? "" : ` ${nota}`
+  const cuerpo = notaEsLaFrase ? nota : `${canonica}${resto}`
+  return [medida, cuerpo].filter(Boolean).join(" ")
 }
 
 /**
@@ -255,7 +289,7 @@ function stringifyStep(step: Step, discipline: DisciplineCode): string {
     case "rest":
       return stringifyRest(step, discipline, "r")
     case "ramp":
-      return stringifyRamp(step)
+      return stringifyRamp(step, discipline)
     case "repeat":
       return stringifyRepeat(step, discipline)
     default:

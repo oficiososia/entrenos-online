@@ -32,12 +32,29 @@
  * `rest` en structure.ts), así que contar la distancia de descanso haría saltar
  * la alarma por 1-5 metros de residuo en filas que no pierden nada.
  *
- * La RIQUEZA (estilo, modo, material, nota, salida cada) se mide y se reporta
- * en `razones`, pero NO dispara el bloqueo por sí sola. Perder un `note` es
- * pérdida real, pero no se expresa en un número que el entrenador pueda juzgar
- * de un vistazo, y la ruta del copiloto (que guarda estructura ensamblada y
- * cuya descripción es una stringificación) la perdería de forma sistemática:
+ * La RIQUEZA (estilo, modo, material, notas, potencia, salida cada) se mide y se
+ * reporta en `razones`, pero NO dispara el bloqueo por sí sola. Perder un `note`
+ * es pérdida real, pero no se expresa en un número que el entrenador pueda
+ * juzgar de un vistazo, y la ruta del copiloto (que guarda estructura ensamblada
+ * y cuya descripción es una stringificación) la perdería de forma sistemática:
  * bloquear ahí sería ruido constante. Lo cuantitativo es inequívoco.
+ *
+ * ── ESO SE PUSO A PRUEBA EL 2026-08-29, Y AGUANTÓ ─────────────────────────────
+ * La sospecha era la contraria: que salir con `return null` en cuanto los cinco
+ * deltas cuantitativos son cero deja pasar en silencio 111 peldaños suyos que
+ * pierden una nota. Se midió a dónde van a parar esas notas, en vez de dar por
+ * hecho que se evaporan, y de los 119 peldaños afectados **108 la recuperan
+ * entera** en otro sitio: 133 notas en `target.modifier` —que es donde
+ * `structure.ts` dice que viven «de pie» y «cuesta 5-7%»— y 70 en la capa de
+ * `executionNotes`, que el camino de escritura guarda en
+ * `workouts.execution_notes`. Solo 11 faltaban de verdad, y de esas 4 eran la
+ * nota de una rampa, ya arreglada en `stringify.ts`.
+ *
+ * Es decir: bloquear por riqueza habría parado el guardado en 111 peldaños para
+ * avisar de una pérdida que no existe en ~108 de ellos. Lo que sí faltaba era
+ * MEDIR bien —el `modifier` no se contaba en absoluto y la potencia tampoco—,
+ * y contar las notas por slot hacía que el propio aviso mintiera. Eso es lo que
+ * se ha arreglado; el umbral de bloqueo se queda donde estaba, a propósito.
  */
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
@@ -62,7 +79,28 @@ export interface MedidaEstructura {
   conEstilo: number
   conModo: number
   conMaterial: number
+  /**
+   * Pasos con `note`. **No se reporta por separado**: sus palabras cambian de
+   * slot sin perderse, así que lo que se compara es `conCalificador` (nota +
+   * modificador juntos). Ver el porqué ahí.
+   */
   conNota: number
+  /**
+   * Pasos con `target.modifier` — «al 100%», «de pie», «cuesta 5-7%».
+   *
+   * Faltaba, y era un agujero: el guardián no medía el `modifier` EN ABSOLUTO,
+   * así que perder «al 100%» de un peldaño no aparecía ni siquiera en las
+   * `razones` de un guardado que ya se estaba parando por otra cosa. Son 430
+   * peldaños suyos y 72 de la máquina (medido el 2026-08-29).
+   */
+  conModificador: number
+  /**
+   * Objetivos medidos en VATIOS (`metric: "power"`), contando también los dos
+   * extremos de una rampa. `PZ5` es potencia y `Z5` es pulso: cambiar lo uno
+   * por lo otro no encoge nada —ni metros, ni pasos, ni notas— y hasta ahora
+   * pasaba entero por debajo del guardián.
+   */
+  conPotencia: number
   conSendOff: number
 }
 
@@ -77,6 +115,8 @@ const MEDIDA_VACIA: MedidaEstructura = {
   conModo: 0,
   conMaterial: 0,
   conNota: 0,
+  conModificador: 0,
+  conPotencia: 0,
   conSendOff: 0,
 }
 
@@ -98,6 +138,12 @@ export function medirEstructura(
       if (s.equipment?.length) m.conMaterial++
       if (s.note) m.conNota++
       if (s.send_off_s !== undefined) m.conSendOff++
+      /* El modificador y la potencia viven en los TRES objetivos que puede
+         llevar un paso: el suyo y los dos extremos de una rampa. */
+      for (const t of [s.target, s.ramp_from, s.ramp_to]) {
+        if (t?.modifier) m.conModificador++
+        if (t?.metric === "power") m.conPotencia++
+      }
 
       switch (s.type) {
         case "repeat":
@@ -220,13 +266,32 @@ export function perdidaAlGuardar(
     ["conEstilo", "estilo"],
     ["conModo", "modo"],
     ["conMaterial", "material"],
-    ["conNota", "notas"],
+    ["conPotencia", "potencia"],
     ["conSendOff", "salidas"],
   ]
   for (const [k, etiqueta] of riqueza) {
     const d = (a[k] as number) - (b[k] as number)
     if (d > 0) razones.push(`${fmt(d)} de ${etiqueta} menos`)
   }
+  /* ── SUS PALABRAS SE CUENTAN JUNTAS, ESTÉN EN EL SLOT QUE ESTÉN ────────────
+   *
+   * `note` y `target.modifier` son dos cajones para lo MISMO —el texto libre
+   * que él escribe pegado al esfuerzo— y el parser mueve piezas de uno a otro
+   * sin perder nada: `structure.ts` dice que «de pie» y «cuesta 5-7%» son
+   * `modifier`, así que releer un `note:"de pie"` viejo y devolverlo como
+   * `modifier:"de pie"` no es una pérdida, es ponerlo en su sitio.
+   *
+   * Contarlos por separado hacía que el guardián dijera «2 de notas menos» en
+   * un peldaño donde no faltaba ni una palabra. Medido el 2026-08-29 sobre sus
+   * 2.999 peldaños: de las 214 notas que la cuenta por-slot daba por perdidas,
+   * 133 estaban en `target.modifier` y 70 más en la capa de `executionNotes`;
+   * solo 11 faltaban de verdad. Un aviso que se equivoca 19 veces de cada 20
+   * es un aviso que deja de leerse — y ya hay precedente en la app
+   * (`ladder-curve.tsx:290`). Sumados, el mensaje solo aparece cuando de
+   * verdad falta texto suyo. */
+  const dCalificadores =
+    a.conNota + a.conModificador - (b.conNota + b.conModificador)
+  if (dCalificadores > 0) razones.push(`${fmt(dCalificadores)} de notas menos`)
 
   // El resumen lidera con la magnitud que más dice: metros si los hay, si no
   // tiempo, si no la estructura. "Puede perderse información" no es accionable.

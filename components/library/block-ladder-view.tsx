@@ -349,6 +349,45 @@ function renderSteps(steps: Step[]): string {
   return steps.map(renderStep).filter(Boolean).join(" + ");
 }
 
+/**
+ * `PZ5` cuando el objetivo se mide en VATIOS, `Z5` cuando en pulso.
+ *
+ * En su notación de ciclismo son dos prescripciones distintas, y este texto es
+ * el que le dice «lo que hemos entendido»: escribir `Z5` donde él puso `PZ5` no
+ * es abreviar, es decirle que entendimos otra cosa. La misma razón por la que
+ * `stringify.ts` lleva su propio `formatTarget`.
+ */
+function zonaConMetrica(t: Step["target"]): string {
+  if (!t?.zone) return "";
+  return t.metric === "power" ? `P${t.zone}` : t.zone;
+}
+
+function medidaDe(step: Step): string | null {
+  if (step.distance_m != null) return `${step.distance_m}m`;
+  if (step.duration_s != null) return fmtDuration(step.duration_s);
+  return null;
+}
+
+/**
+ * Sus palabras pegadas al esfuerzo — «de pie», «sentado», «al 100%».
+ *
+ * Viven en DOS cajones: `note` (como las guardó el parser viejo) y
+ * `target.modifier` (donde `structure.ts` dice que van y donde las deja el
+ * parser de hoy). Este texto es el que le dice «lo que hemos entendido», así
+ * que leer solo uno de los dos hacía desaparecer de la pantalla justo lo que
+ * distingue un `10"Z7 de pie` de un `10"Z7 sentado`: su peldaño 4 del bloque
+ * 215 se resumía como `3×(2×40"Z7 + 10"Z7 + 30"Z7 …)`, dos esfuerzos que ahí
+ * parecían el mismo. Son 430 peldaños suyos con modificador.
+ */
+function calificadoresDe(step: Step): string {
+  const partes = [step.target?.modifier, step.note].filter(
+    (x): x is string => Boolean(x?.trim()),
+  );
+  // Sin duplicar: tras un re-parseo la misma palabra puede estar en los dos.
+  const unicas = [...new Set(partes.map((x) => x.trim()))];
+  return unicas.length ? ` ${unicas.join(" ")}` : "";
+}
+
 function renderStep(step: Step): string {
   switch (step.type) {
     case "repeat": {
@@ -360,28 +399,32 @@ function renderStep(step: Step): string {
       return `${reps}×(${renderSteps(children)})`;
     }
     case "interval": {
-      const measure =
-        step.distance_m != null
-          ? `${step.distance_m}m`
-          : step.duration_s != null
-            ? fmtDuration(step.duration_s)
-            : "?";
-      const zone = step.target?.zone ?? "";
-      return `${measure}${zone}`;
+      return `${medidaDe(step) ?? "?"}${zonaConMetrica(step.target)}${calificadoresDe(step)}`;
     }
     case "rest": {
-      const measure =
-        step.distance_m != null
-          ? `${step.distance_m}m`
-          : step.duration_s != null
-            ? fmtDuration(step.duration_s)
-            : "?";
-      return `r=${measure}`;
+      /* El descanso abierto («r’: la bajada») se guardó con `distance_m: 1` de
+         relleno; pintarlo como `r=1m` le diría que baja UN metro. Cuando la
+         medida es ese relleno y hay palabra suya, manda la palabra. */
+      const relleno = step.distance_m === 1 && step.duration_s == null;
+      const califica = calificadoresDe(step).trim();
+      if (relleno && califica) return `r=${califica}`;
+      return `r=${medidaDe(step) ?? "?"}${calificadoresDe(step)}`;
     }
     case "ramp": {
-      const from = step.ramp_from?.zone ?? "";
-      const to = step.ramp_to?.zone ?? "";
-      return from && to ? `prog. ${from}→${to}` : "prog.";
+      /* La rampa lleva su DURACIÓN como cualquier otro esfuerzo: sus
+         `8’ progresivos PZ3 a PZ6` se leían aquí como `prog. Z3→Z6` — sin los
+         ocho minutos y con la potencia convertida en pulso. Eran sus 59
+         rampas del catálogo, las 59. */
+      const from = zonaConMetrica(step.ramp_from);
+      const to = zonaConMetrica(step.ramp_to);
+      const medida = medidaDe(step);
+      const cuerpo = from && to ? `prog. ${from}→${to}` : "prog.";
+      /* La nota de la rampa ES la frase que el parser consumió («progresivos
+         PZ3 a PZ6»), así que repetirla detrás de `prog. PZ3→PZ6` sería decir
+         lo mismo dos veces. Solo se añade lo que la frase no dice ya. */
+      const extra = step.note?.trim();
+      const sobra = !extra || /progresiv|prog\b/i.test(extra);
+      return `${medida ? `${medida} ` : ""}${cuerpo}${sobra ? "" : ` ${extra}`}`;
     }
     default:
       return "";

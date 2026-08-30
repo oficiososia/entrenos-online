@@ -284,3 +284,63 @@ describe("mismaEstructura", () => {
     expect(mismaEstructura(a, b)).toBe(false)
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Calificadores: sus palabras cuentan igual estén en `note` o en `modifier`  */
+/* -------------------------------------------------------------------------- */
+
+describe("riqueza: modificador y potencia", () => {
+  it("cuenta el `target.modifier`, que antes era invisible", () => {
+    const m = medirEstructura(
+      st({ type: "interval", duration_s: 30, target: { zone: "Z7", modifier: "al 100%" } }),
+    )
+    expect(m.conModificador).toBe(1)
+  })
+
+  it("cuenta la potencia también en los DOS extremos de una rampa", () => {
+    const m = medirEstructura(
+      st({
+        type: "ramp",
+        ramp_from: { zone: "Z3", metric: "power" },
+        ramp_to: { zone: "Z6", metric: "power" },
+        duration_s: 480,
+      }),
+    )
+    expect(m.conPotencia).toBe(2)
+  })
+
+  it("una nota que pasa a ser MODIFICADOR no es una pérdida", () => {
+    // `structure.ts` dice que «de pie» vive en `modifier`; releer un `note`
+    // viejo y devolverlo ahí es ponerlo en su sitio, no perderlo. Medido:
+    // 133 de las 214 «notas perdidas» del catálogo eran exactamente esto.
+    const conNota = st({ type: "interval", duration_s: 10, target: { zone: "Z7" }, note: "de pie" })
+    const conModificador = st({
+      type: "interval",
+      duration_s: 10,
+      target: { zone: "Z7", modifier: "de pie" },
+    })
+    expect(perdidaAlGuardar(conNota, conModificador)).toBeNull()
+  })
+
+  it("pero si la palabra desaparece de los DOS slots, se dice", () => {
+    const antes = st(
+      { type: "interval", duration_s: 10, target: { zone: "Z7" }, note: "de pie" },
+      { type: "interval", duration_s: 30, target: { zone: "Z7" } },
+    )
+    const despues = st(
+      { type: "interval", duration_s: 10, target: { zone: "Z7" } },
+      { type: "interval", duration_s: 20, target: { zone: "Z7" } },
+    )
+    const p = perdidaAlGuardar(antes, despues)
+    expect(p?.razones).toContain("1 de notas menos")
+  })
+
+  it("la riqueza SIGUE sin bloquear por sí sola", () => {
+    // Medido el 2026-08-29: bloquear por riqueza dispararía 73 avisos nuevos
+    // en su catálogo, de los que 65 (89%) serían falsos — el texto está en
+    // `target.modifier` o en la capa de `executionNotes`.
+    const antes = st({ type: "interval", distance_m: 400, target: { zone: "Z1" }, note: "remadas/técnica/nado" })
+    const despues = st({ type: "interval", distance_m: 400, target: { zone: "Z1" } })
+    expect(perdidaAlGuardar(antes, despues)).toBeNull()
+  })
+})

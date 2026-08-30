@@ -162,3 +162,63 @@ describe("los calificadores vuelven escritos", () => {
     expect(parseWorkoutDescription(escrito, "natacion").status).toBe("parsed")
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* Rampas — la duración y la MÉTRICA son parte de la prescripción             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Antes del 2026-08-29 la rampa se escribía `progresivo Z3 a Z6` y punto: sin
+ * duración y con la potencia convertida en pulso. Sus 59 rampas del catálogo
+ * perdían las dos cosas, las 59. `PZ3` son vatios y `Z3` pulsaciones, así que
+ * eso no era formato: era otro entreno.
+ */
+describe("stringify de rampas", () => {
+  const rampa = (nota: string | undefined, potencia = true): WorkoutStructure => ({
+    version: 1,
+    steps: [
+      {
+        type: "ramp",
+        ramp_from: { zone: "Z3", ...(potencia ? { metric: "power" as const } : {}) },
+        ramp_to: { zone: "Z6", ...(potencia ? { metric: "power" as const } : {}) },
+        duration_s: 480,
+        ...(nota ? { note: nota } : {}),
+      },
+    ],
+  })
+
+  it("escribe la duración y mantiene la P de potencia", () => {
+    expect(stringifyStructure(rampa(undefined), "ciclismo")).toBe("8' progresivo PZ3 a PZ6")
+  })
+
+  it("sin potencia, la zona va desnuda — es pulso", () => {
+    expect(stringifyStructure(rampa(undefined, false), "ciclismo")).toBe("8' progresivo Z3 a Z6")
+  })
+
+  it("su nota manda cuando YA nombra las dos zonas (no se duplica la frase)", () => {
+    // 10 rampas suyas guardan exactamente esta nota.
+    expect(stringifyStructure(rampa("progresivos PZ3 a PZ6"), "ciclismo")).toBe(
+      "8' progresivos PZ3 a PZ6",
+    )
+  })
+
+  it("«cuesta 5-7%» va DETRÁS de la frase canónica, no en su lugar", () => {
+    // 28 rampas suyas guardan solo el modificador. Escribir `8' cuesta 5-7%`
+    // lo volvería a leer como un INTERVALO y la rampa desaparecería entera.
+    expect(stringifyStructure(rampa("cuesta 5-7%"), "ciclismo")).toBe(
+      "8' progresivo PZ3 a PZ6 cuesta 5-7%",
+    )
+  })
+
+  it("«progresivo» a secas no se repite: la canónica ya lo dice", () => {
+    expect(stringifyStructure(rampa("progresivo"), "ciclismo")).toBe("8' progresivo PZ3 a PZ6")
+  })
+
+  it("la ida y vuelta devuelve duración y métrica", () => {
+    const texto = stringifyStructure(rampa("progresivos PZ3 a PZ6"), "ciclismo")
+    const v = parseWorkoutDescription(texto, "ciclismo")
+    const paso = v.structure?.steps[0] as { duration_s?: number; ramp_from?: { metric?: string } }
+    expect(paso?.duration_s).toBe(480)
+    expect(paso?.ramp_from?.metric).toBe("power")
+  })
+})
