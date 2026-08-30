@@ -107,6 +107,19 @@ const NO_SYNC_DAYS = 7;
  * desde ahí por ser "use client"). Mismo valor que el pedido del encargo
  * (">8 semanas"). Brief §5.4: convención de coaching (~6-8 semanas), sin
  * estudio de deriva real de FTP/CSS — nunca presentar como validado.
+ *
+ * ⚠️ DISCREPANCIA VIVA, SIN RESOLVER (anotada 2026-08-30, no tocada).
+ * La decisión **D-G del entrenador** (`docs/specs/copiloto-individualizacion/
+ * parametros-y-variables.md`, LOCKED 2026-06-30) dice **45 días**, no 56:
+ * «aviso a los 45 dias, junto al valor en el panel», y razona que FTP y CSS se
+ * mueven de verdad en 4-6 semanas con carga alta. El código dice 56 en los DOS
+ * sitios donde vive (aquí y en la tarjeta de umbrales), así que hoy un umbral
+ * de 50 días está caducado según la doctrina del coach y fresco según la app:
+ * once días de ventana muda.
+ *
+ * NO se cambia aquí: es un parámetro de doctrina y lo recalibra el entrenador,
+ * no el código. Cuando decida, se mueve en los dos sitios a la vez (misma
+ * lección que `doctrina-carga.ts`) o se le da una fuente única.
  */
 export const THRESHOLD_STALE_DAYS = 56;
 

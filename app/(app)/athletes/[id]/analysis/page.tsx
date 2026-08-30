@@ -33,6 +33,8 @@ import { fitPowerDurationModel } from "@/lib/strava/power-duration";
 import { PmcChart } from "@/components/strava/pmc-chart";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
+import { ProyeccionAtpCard } from "@/components/athletes/proyeccion-atp-card";
+import { fetchProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
 import {
   fetchPmcRange,
   fetchAssignmentsParaTss,
@@ -93,6 +95,7 @@ export default async function AthleteAnalysisPage({
     thresholds,
     pmcPorDisciplina,
     assignmentsTss,
+    proyeccionAtp,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     getAthletePmcForecast(supabase, id, 60, 60),
@@ -108,6 +111,7 @@ export default async function AthleteAnalysisPage({
       fromDate: pmcFromIso,
       toDate: toIso,
     }),
+    fetchProyeccionAtp(supabase, id, toIso),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -246,6 +250,40 @@ export default async function AthleteAnalysisPage({
               resolve-athlete-ctl, threshold-sync…), así que no se retira: se
               queda en lo único que sabe hacer y que el otro no.
           */}
+          {/*
+            LA PREGUNTA QUE EL ENTRENADOR SE HACE CADA VEZ QUE MONTA UN PLAN, y
+            que hasta hoy no se podía tener en la app: «está en CTL 15, la
+            carrera es en 16 semanas y quiere llegar a 60 — ¿cuánto TSS por
+            semana, y esa rampa es segura?». Es el ATP de TrainingPeaks.
+
+            VA AQUÍ Y NO EN `/periodization/nueva` por dónde está el DATO. Esta
+            pestaña es el único sitio donde el CTL de partida se ve junto a la
+            prueba que lo sostiene (los 90 días de serie, los días con carga de
+            cada disciplina) y donde se recalcula: la respuesta y su evidencia
+            en el mismo viewport. En el alta de plan el atleta ni siquiera está
+            elegido cuando la página renderiza —lo pone un desplegable de
+            cliente—, así que allí el CTL sería el número suelto de
+            `athletes.current_ctl`, que es exactamente el que estuvo mal por un
+            factor de 7,9 hasta el 2026-08-29. Una proyección vale lo que vale
+            la procedencia visible de su punto de partida.
+
+            El cálculo vive en `lib/planning/proyeccion-atp.ts`, PURO y sin BD,
+            para que el alta de plan pueda consumirlo mañana sin duplicar una
+            sola cuenta.
+          */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Qué pide su próxima carrera</CardTitle>
+              <CardDescription>
+                Cuánto TSS por semana hace falta para llegar en forma, si esa
+                subida es segura, y cómo se reparten las semanas hasta el día.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ProyeccionAtpCard datos={proyeccionAtp} athleteId={id} />
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Carga por disciplina</CardTitle>
