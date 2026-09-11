@@ -210,6 +210,15 @@ function ZoneRow({
   // Valores iniciales de los inputs según disciplina.
   // Pace: low = más lento (mayor seg) → mostramos low/high como mm:ss.
   // Ciclismo: low/high en W/kg directos.
+  //
+  // EL PUNTO DE ESTOS DOS `.toFixed(2)` NO ES UN DESCUIDO: NO LOS PASES A COMA.
+  // Sólo alimentan el `value` de los `<Input>` de edición, o sea notación de
+  // ENTRADA, no prosa — y `lib/format.ts` dice justo eso de `formatNumber`
+  // («sólo para PANTALLA y prosa»). Lo que el entrenador LEE cuando no está
+  // editando lo escribe `formatZoneRange` más abajo, que sí va por
+  // `formatCyclingPower` → `formatNumber` y sale «3,80 W/kg». Y el parseo de
+  // vuelta (`parseValue`) acepta las dos, así que si él teclea coma tampoco se
+  // rompe nada.
   const initLow = isCycling ? zone.low.toFixed(2) : secondsToMmss(zone.low);
   const initHigh = isCycling ? zone.high.toFixed(2) : secondsToMmss(zone.high);
 
@@ -246,7 +255,8 @@ function ZoneRow({
     if (low === "invalid" || high === "invalid" || low == null || high == null) {
       toast.error(
         isCycling
-          ? "Valores no válidos. Usa decimales en W/kg, p.ej. 3.80."
+          // Con COMA: `parseValue` ya acepta ambas (hace .replace(",", ".")).
+          ? "Valores no válidos. Usa decimales en W/kg, p.ej. 3,80."
           : 'Valores no válidos. Usa el formato "m:ss", p.ej. 4:05.',
       );
       return;

@@ -13,6 +13,7 @@ import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-prog
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
 import { isValidStructure } from "@/lib/workouts/structure";
 import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
 import {
@@ -129,7 +130,9 @@ export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
   const block = a.workout?.block ?? null;
   return zoneDurationsForStructure(
     a.workout?.structure ?? null,
-    block?.target_duration_seconds ?? 0,
+    // Ídem: la duración del plan manda, y el reparto multi-zona se hace sobre
+    // ELLA — si el plan recortó la sesión, el tiempo en zona se recorta igual.
+    segundosDelEntrenoDirecto(a),
     block?.zone_code ?? null,
   );
 }
@@ -217,7 +220,10 @@ export function loadOf(a: AssignmentRow): {
   const block = a.workout?.block ?? null;
   return {
     volume_m: block?.target_volume_meters ?? 0,
-    duration_s: block?.target_duration_seconds ?? 0,
+    // La del PLAN manda sobre la del catálogo (fuente única en
+    // `lib/workouts/assignment-duration.ts`). Sin esto los avisos de progresión
+    // de volumen comparaban semanas medidas con la columna equivocada.
+    duration_s: segundosDelEntrenoDirecto(a),
   };
 }
 

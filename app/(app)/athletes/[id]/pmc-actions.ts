@@ -23,6 +23,7 @@ import { z } from "zod"
 import { requireUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { sportToDiscipline } from "@/lib/strava/discipline"
+import { CTL_WARMUP_DAYS } from "@/lib/strava/metrics"
 import {
   computePmcByDiscipline,
   PMC_DISCIPLINES,
@@ -34,7 +35,12 @@ import {
 /* Constantes                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Ventana default cuando no se especifica rango (90 días hacia atrás). */
+/**
+ * Ventana default cuando no se especifica rango (90 días hacia atrás).
+ *
+ * Es la ventana que se PERSISTE y se pinta, no la que calienta la EWMA: el
+ * arranque va aparte y vale `CTL_WARMUP_DAYS`. Ver la nota de `recomputePmc`.
+ */
 const DEFAULT_LOOKBACK_DAYS = 90
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -126,6 +132,56 @@ function today(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
+/** Tope duro de filas por respuesta de PostgREST. `.limit()` NO lo levanta. */
+const PAGINA_POSTGREST = 1000
+
+/**
+ * Lee TODAS las filas de una consulta, no las primeras mil.
+ *
+ * PostgREST corta en 1.000 filas **sin avisar**: devuelve `error: null` y una
+ * página corta. Aquí eso no daría un error, daría un CTL bajo — que es
+ * justamente el defecto que el arranque largo viene a arreglar, reaparecido
+ * por otra puerta. Con la ventana vieja (90 d) no llegaba a saltar; con el
+ * arranque de `CTL_WARMUP_DAYS` la consulta abarca 270 días, y la de
+ * assignments además NO filtra por atleta en el servidor (lo hace en JS más
+ * abajo), así que barre los de todo el roster del coach.
+ *
+ * Se contrasta con el `count` exacto para que una lectura incompleta se vea en
+ * los logs en vez de pasar por buena.
+ */
+async function leerTodas<T>(
+  etiqueta: string,
+  consulta: (desde: number, hasta: number) => PromiseLike<{
+    data: unknown[] | null
+    error: { message: string } | null
+    count?: number | null
+  }>,
+): Promise<{ filas: T[]; error: string | null }> {
+  const filas: T[] = []
+  let desde = 0
+  let totalEsperado: number | null = null
+  for (;;) {
+    const { data, error, count } = await consulta(
+      desde,
+      desde + PAGINA_POSTGREST - 1,
+    )
+    if (error) return { filas, error: error.message }
+    // Sólo se guarda si el servidor devolvió recuento de verdad: `null` o
+    // ausente significa "no lo sé", y compararlo contra cero inventaría una
+    // alarma.
+    if (totalEsperado == null && typeof count === "number") totalEsperado = count
+    filas.push(...((data ?? []) as T[]))
+    if (!data || data.length < PAGINA_POSTGREST) break
+    desde += PAGINA_POSTGREST
+  }
+  if (totalEsperado != null && filas.length !== totalEsperado) {
+    console.error(
+      `[recomputePmc] ${etiqueta}: lectura incompleta, ${filas.length} de ${totalEsperado} filas`,
+    )
+  }
+  return { filas, error: null }
+}
+
 function addDays(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z")
   d.setUTCDate(d.getUTCDate() + days)
@@ -190,6 +246,33 @@ async function assertCoachOwnsAthlete(
  * Pasos: leer B → leer A (descartando las emparejadas con B) → agrupar por
  * (fecha, discipline_id) solo nat/cic/car → `computePmcByDiscipline` →
  * persistir en `athlete_performance_history`.
+ *
+ * ── EL ARRANQUE NO ES LA VENTANA (2026-09-11) ───────────────────────────────
+ * `computePmcByDiscipline` empieza sus cuatro EWMA en `ctl = 0` en el primer
+ * día que se le pase. Como el CTL tiene tau = 42 d, ese cero tarda en
+ * olvidarse: el primer día del rango sale frío y arrastra a todos los demás.
+ * **El 42 del CTL es su tau, no su ventana** — el CTL no es «la carga de las
+ * últimas seis semanas», es un promedio exponencial de TODO lo hecho.
+ *
+ * Esto calculaba y persistía el MISMO rango, y con el default de 90 días eso
+ * dejaba el CTL en el **88,7%** de lo que vale. Medido con el `computePMC`
+ * real (`scripts/_tmp-verif-ctl.ts`): con carga constante de 30 TSS/día sale
+ * 19,1 pidiendo 42 días, 22,9 con 60, 26,6 con 90 y 29,6 con 180 — o sea el
+ * `1 − e^(−n/42)` de libro, clavado.
+ *
+ * Y no era cosmético: el último día de la serie global se escribe en
+ * `athletes.current_ctl`, que es **lo que lee el motor** para calcular la
+ * rampa hasta la carrera. Un CTL un 11% bajo pide más rampa de la que toca.
+ *
+ * Ahora son DOS rangos, porque son dos preguntas:
+ *   · `[calientaDesde, toDate]` — lo que se CALCULA. Arranca `CTL_WARMUP_DAYS`
+ *     antes, para que al llegar a `fromDate` la EWMA ya esté convergida (1,3%
+ *     de residuo a 180 d; ver la nota de `CTL_WARMUP_DAYS`).
+ *   · `[fromDate, toDate]` — lo que se PERSISTE y se pinta. No cambia, y por
+ *     eso `days_computed` sigue contando los días del rango PEDIDO.
+ *
+ * De propina, el `ramp_rate_7d` del primer día del rango deja de medir el
+ * calentamiento de la EWMA y pasa a medir al atleta.
  */
 export async function recomputePmc(
   input: z.infer<typeof RecomputeInput>,
@@ -210,6 +293,9 @@ export async function recomputePmc(
     return { ok: false, error: "Rango inválido: fromDate > toDate." }
   }
 
+  /** Desde dónde se CALCULA — no desde dónde se persiste. Ver el docblock. */
+  const calientaDesde = addDays(fromDate, -CTL_WARMUP_DAYS)
+
   const user = await requireUser()
   const supabase = await createClient()
 
@@ -220,31 +306,37 @@ export async function recomputePmc(
   //    workout_blocks para obtener discipline_id. También necesitamos validar
   //    que el assignment pertenece al atleta vía microcycle → mesocycle →
   //    periodization → athlete_id.
-  const { data: assignments, error: assignErr } = await supabase
-    .from("workout_assignments")
-    .select(
-      `id,
-       scheduled_date,
-       actual_tss,
-       completed_at,
-       workouts!inner(
-         block_id,
-         workout_blocks!inner(discipline_id)
-       ),
-       microcycles!inner(
-         mesocycles!inner(
-           periodizations!inner(athlete_id)
-         )
-       )`,
-    )
-    .gte("scheduled_date", fromDate)
-    .lte("scheduled_date", toDate)
-    .not("actual_tss", "is", null)
-    .not("completed_at", "is", null)
+  const { filas: assignments, error: assignErr } = await leerTodas<unknown>(
+    "assignments",
+    (desde, hasta) =>
+      supabase
+        .from("workout_assignments")
+        .select(
+          `id,
+           scheduled_date,
+           actual_tss,
+           completed_at,
+           workouts!inner(
+             block_id,
+             workout_blocks!inner(discipline_id)
+           ),
+           microcycles!inner(
+             mesocycles!inner(
+               periodizations!inner(athlete_id)
+             )
+           )`,
+          { count: "exact" },
+        )
+        .gte("scheduled_date", calientaDesde)
+        .lte("scheduled_date", toDate)
+        .not("actual_tss", "is", null)
+        .not("completed_at", "is", null)
+        .range(desde, hasta),
+  )
 
   if (assignErr) {
     console.error("[recomputePmc] assignments error:", assignErr)
-    return { ok: false, error: assignErr.message }
+    return { ok: false, error: assignErr }
   }
 
   // 2. Filtrar por athlete_id (validación defensiva — RLS también lo hace).
@@ -307,17 +399,24 @@ export async function recomputePmc(
   // 3-bis. Fuente A: TSS medido por Strava. Se sabe la disciplina por
   //        `sport_type`, y se descartan las actividades ya emparejadas con un
   //        assignment corregido a mano (la corrección del entrenador manda).
-  const { data: activities, error: actErr } = await supabase
-    .from("strava_activities")
-    .select("start_date_local, sport_type, tss, matched_assignment_id")
-    .eq("athlete_id", athleteId)
-    .gte("start_date_local", `${fromDate}T00:00:00Z`)
-    .lte("start_date_local", `${toDate}T23:59:59.999Z`)
-    .not("tss", "is", null)
+  const { filas: activities, error: actErr } = await leerTodas<unknown>(
+    "strava",
+    (desde, hasta) =>
+      supabase
+        .from("strava_activities")
+        .select("start_date_local, sport_type, tss, matched_assignment_id", {
+          count: "exact",
+        })
+        .eq("athlete_id", athleteId)
+        .gte("start_date_local", `${calientaDesde}T00:00:00Z`)
+        .lte("start_date_local", `${toDate}T23:59:59.999Z`)
+        .not("tss", "is", null)
+        .range(desde, hasta),
+  )
 
   if (actErr) {
     console.error("[recomputePmc] strava error:", actErr)
-    return { ok: false, error: actErr.message }
+    return { ok: false, error: actErr }
   }
 
   type ActRow = {
@@ -353,11 +452,12 @@ export async function recomputePmc(
     bag[did] = (bag[did] ?? 0) + tss
   }
 
-  // 4. Generar TODOS los días del rango (incluso sin actividad — necesario
-  //    para que CTL/ATL decaigan correctamente). Si tssByDay no tiene la
-  //    fecha, se usan {} (TSS=0).
+  // 4. Generar TODOS los días (incluso sin actividad — necesario para que
+  //    CTL/ATL decaigan correctamente). Si tssByDay no tiene la fecha, se usan
+  //    {} (TSS=0). Arranca en `calientaDesde`, no en `fromDate`: los días de
+  //    más son el calentamiento de la EWMA y NO se persisten.
   const days: PmcDayInput[] = []
-  let cursor = fromDate
+  let cursor = calientaDesde
   while (cursor <= toDate) {
     days.push({
       date: cursor,
@@ -371,8 +471,14 @@ export async function recomputePmc(
     return { ok: true, days_computed: 0 }
   }
 
-  // 5. Cálculo PMC (4 series).
-  const snapshots = computePmcByDiscipline({ days })
+  // 5. Cálculo PMC (4 series) sobre TODO, calentamiento incluido…
+  const calculados = computePmcByDiscipline({ days })
+
+  // …y a partir de aquí sólo cuenta el rango pedido: los días anteriores a
+  // `fromDate` existían para que la EWMA llegase caliente, no para pintarse.
+  const snapshots = calculados.filter((s) => s.date >= fromDate)
+  /** Días del rango PEDIDO — lo que el llamante cree haber recalculado. */
+  const diasPersistidos = days.filter((d) => d.date >= fromDate).length
 
   // 6. Upsert en athlete_performance_history.
   //    UNIQUE (athlete_id, snapshot_date, discipline_id) — discipline_id
@@ -456,7 +562,7 @@ export async function recomputePmc(
   revalidatePath(`/athletes/${athleteId}`, "page")
   revalidatePath(`/athletes/${athleteId}/analysis`, "page")
 
-  return { ok: true, days_computed: days.length }
+  return { ok: true, days_computed: diasPersistidos }
 }
 
 /* -------------------------------------------------------------------------- */

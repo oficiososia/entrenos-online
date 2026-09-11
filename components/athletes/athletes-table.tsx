@@ -46,6 +46,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { EmptySearch } from "@/components/empty-states/empty-search";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import {
   deleteAthlete,
   setAthleteActive,
@@ -260,7 +261,7 @@ export function AthletesTable({
                     <span className="font-mono tabular-nums">
                       {row.available_days.length}d
                       {row.weekly_hours_target != null
-                        ? ` · ${row.weekly_hours_target}h`
+                        ? ` · ${formatNumber(row.weekly_hours_target, "auto")}h`
                         : ""}
                     </span>
                   </span>
@@ -340,7 +341,7 @@ export function AthletesTable({
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       {row.available_days.length}d
                       {row.weekly_hours_target != null
-                        ? ` · ${row.weekly_hours_target}h`
+                        ? ` · ${formatNumber(row.weekly_hours_target, "auto")}h`
                         : ""}
                     </span>
                   </TableCell>

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
-import { computePMC } from "@/lib/strava/metrics";
+import { computePMC, CTL_WARMUP_DAYS } from "@/lib/strava/metrics";
 import {
   type CoachGoalEvent,
   nextAEventForAthlete,
@@ -24,17 +24,28 @@ type SC = SupabaseClient<Database>;
 const ROSTER_CAP = 30;
 
 /**
- * Days of activity history to fetch for PMC/EWMA computation.
+ * Historia que se pide para el PMC del roster.
  *
- * Widened from 7 to `RISK_SIGNALS_WINDOW_DAYS` (42 = 6 weeks) for the roster
- * risk signals (review-2-backlog.md candidato #2, "señales de riesgo al
- * roster"): the real-data ACWR needs up to 4 chronic weeks + 1 acute week
- * (`lib/periodization/coach-metrics.ts`). This also improves the precision of
- * the pre-existing `tsbNow`/`ctlNow` (previously only 7 days of EWMA, far
- * from steady-state at tau=42). Still ONE batched query for the whole
- * roster — more rows per athlete, same number of round-trips (not N+1).
+ * ── ERAN DOS VENTANAS EN UNA, Y NO PODÍAN SERLO (2026-08-30) ────────────────
+ * Esto valía `RISK_SIGNALS_WINDOW_DAYS` (42 d), y con ello se hacían DOS cosas
+ * que necesitan cosas distintas:
+ *
+ *   · **Las señales de riesgo** miden ACWR y rampa sobre 4 semanas crónicas +
+ *     1 aguda. 42 d es su ventana CORRECTA y sigue siéndolo: pedir más
+ *     cambiaría a qué atletas se les dispara el camino "real"
+ *     (`MIN_REAL_ACTIVITY_DAYS` cuenta días con carga en lo que se le pase).
+ *   · **El CTL/TSB de la ficha** no tiene ventana. El 42 del CTL es su *tau*,
+ *     no su ventana; recortarlo por la izquierda no contesta otra pregunta,
+ *     contesta la misma peor. Con 42 d el roster enseñaba **7,0** de un atleta
+ *     cuyo CTL vale **19,9** — un 65% de menos. Ver `CTL_WARMUP_DAYS`.
+ *
+ * Ahora se pide una sola vez la historia LARGA (`CTL_WARMUP_DAYS`), el CTL/TSB
+ * sale del final de esa serie ya caliente, y a las señales de riesgo se les
+ * sigue entregando **sólo sus 42 días** — los de siempre, pero con el CTL ya
+ * convergido dentro, así que su rampa deja de medir el calentamiento de la
+ * EWMA y pasa a medir al atleta. Sigue siendo UNA consulta por lote.
  */
-const PMC_DAYS = RISK_SIGNALS_WINDOW_DAYS;
+const PMC_DAYS = CTL_WARMUP_DAYS;
 
 export interface AthleteRosterRow {
   id: string;
@@ -225,7 +236,26 @@ interface AthletePmcSeries {
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
 }
 
-/** One query: TSS data for PMC computation for all athletes. */
+/** Página de PostgREST. El tope duro del servidor es 1.000 filas. */
+const PAGINA_POSTGREST = 1000;
+
+/**
+ * One query: TSS data for PMC computation for all athletes.
+ *
+ * ── PAGINADO, Y NO POR ADORNO (2026-08-30) ──────────────────────────────────
+ * PostgREST corta en 1.000 filas y **no avisa**: devuelve `error: null` y una
+ * página corta. Con la ventana vieja (42 d) el corte no llegaba a saltar —hoy
+ * el proyecto tiene 87 actividades en total, medido— pero la ventana ahora es
+ * `CTL_WARMUP_DAYS` (180 d) y esto lee `strava_activities` de HASTA 30 atletas
+ * a la vez: 30 × ~150 actividades semestrales pasa de mil sin despeinarse. Y
+ * el corte no daría un error, daría CTLs bajos para los atletas que caen al
+ * final del orden — o sea, exactamente el defecto que este cambio viene a
+ * arreglar, reaparecido por otra puerta.
+ *
+ * `.limit()` NO levanta el tope; `.range()` sí. Se contrasta con el `count`
+ * exacto para que una lectura incompleta se vea en los logs en vez de pasar
+ * por buena.
+ */
 async function batchPmc(
   supabase: SC,
   athleteIds: string[],
@@ -235,23 +265,47 @@ async function batchPmc(
   since.setUTCDate(since.getUTCDate() - days);
   const sinceIso = since.toISOString();
 
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select("athlete_id, start_date_local, tss")
-    .in("athlete_id", athleteIds)
-    .gte("start_date_local", sinceIso)
-    .order("start_date_local", { ascending: true });
-
-  const map = new Map<string, AthletePmcSeries>();
-  if (error || !data) return map;
-
-  // Group TSS rows by athlete
-  const byAthlete = new Map<string, Array<{ date: string; tss: number }>>();
-  for (const row of data as {
+  type FilaTss = {
     athlete_id: string;
     start_date_local: string;
     tss: number | null;
-  }[]) {
+  };
+
+  const map = new Map<string, AthletePmcSeries>();
+  const filas: FilaTss[] = [];
+  let desde = 0;
+  let totalEsperado: number | null = null;
+
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("strava_activities")
+      .select("athlete_id, start_date_local, tss", { count: "exact" })
+      .in("athlete_id", athleteIds)
+      .gte("start_date_local", sinceIso)
+      .order("start_date_local", { ascending: true })
+      .range(desde, desde + PAGINA_POSTGREST - 1);
+
+    if (error) {
+      console.error("[roster-queries.batchPmc]", error);
+      return map;
+    }
+    // Sólo se guarda si el servidor devolvió recuento de verdad: `null`/ausente
+    // significa "no lo sé", y compararlo contra cero fabricaría una alarma.
+    if (totalEsperado == null && typeof count === "number") totalEsperado = count;
+    filas.push(...((data ?? []) as FilaTss[]));
+    if (!data || data.length < PAGINA_POSTGREST) break;
+    desde += PAGINA_POSTGREST;
+  }
+
+  if (totalEsperado != null && filas.length !== totalEsperado) {
+    console.error(
+      `[roster-queries.batchPmc] lectura incompleta: ${filas.length} de ${totalEsperado} filas`,
+    );
+  }
+
+  // Group TSS rows by athlete
+  const byAthlete = new Map<string, Array<{ date: string; tss: number }>>();
+  for (const row of filas) {
     if (row.tss == null) continue;
     let arr = byAthlete.get(row.athlete_id);
     if (!arr) {
@@ -280,10 +334,23 @@ async function batchPmc(
     const pmc = computePMC(deduped, days);
     if (pmc.length > 0) {
       const last = pmc[pmc.length - 1];
+      // El CTL/TSB salen del final de la serie LARGA (ya convergida). La serie
+      // que se entrega a las señales de riesgo se recorta a SU ventana: 42 d es
+      // lo que `sampleWeeklyFromDaily` muestrea y lo que cuenta
+      // `MIN_REAL_ACTIVITY_DAYS` — pasarle 180 movería ese umbral y cambiaría
+      // a qué atletas se les dispara el camino "real". Lo que sí cambia, y a
+      // mejor, es que dentro de esos 42 días el CTL ya viene caliente: la rampa
+      // deja de medir el arranque en cero de la EWMA.
+      const ventanaRiesgo = pmc.slice(-RISK_SIGNALS_WINDOW_DAYS);
       map.set(aid, {
         tsb: last.tsb,
         ctl: last.ctl,
-        daily: pmc.map((p) => ({ tss: p.tss, ctl: p.ctl, atl: p.atl, tsb: p.tsb })),
+        daily: ventanaRiesgo.map((p) => ({
+          tss: p.tss,
+          ctl: p.ctl,
+          atl: p.atl,
+          tsb: p.tsb,
+        })),
       });
     }
   }

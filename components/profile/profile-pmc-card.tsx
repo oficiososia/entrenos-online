@@ -6,6 +6,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import type { SelfPmcOutput } from "@/app/(app)/perfil/fetch-self-pmc"
+import { formatNumber } from "@/lib/format"
 
 interface ProfilePmcCardProps {
   pmc: SelfPmcOutput
@@ -189,9 +190,12 @@ function DisciplineBar({
   )
 }
 
+/**
+ * Un decimal salvo enteros, y con COMA. Escribía `.toFixed(1)` — punto inglés
+ * en la ficha que el propio atleta abre. `formatNumber` es la fuente única de
+ * la coma decimal (`lib/format.ts`).
+ */
 function formatPmcNumber(n: number): string {
   if (Number.isNaN(n)) return "—"
-  // Una decimal salvo enteros.
-  if (Number.isInteger(n)) return String(n)
-  return n.toFixed(1)
+  return formatNumber(n, Number.isInteger(n) ? 0 : 1)
 }

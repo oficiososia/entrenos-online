@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatNumber } from "@/lib/format";
 import {
   recomputePmc,
   upsertActualTss,
@@ -141,7 +142,10 @@ export function PmcTssPanel({
 
                 <span className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">
-                    plan {a.planned_tss ?? "—"}
+                    {/* `planned_tss` es numeric(6,1) en BD: un 72,5 salía aquí
+                        como «plan 72.5», con punto inglés. `"auto"` escribe el
+                        decimal sólo cuando el número lo trae. */}
+                    plan {formatNumber(a.planned_tss, "auto")}
                   </span>
                   {editando === a.id ? (
                     <>
@@ -179,7 +183,7 @@ export function PmcTssPanel({
                         }
                       >
                         {a.actual_tss !== null
-                          ? `real ${a.actual_tss}`
+                          ? `real ${formatNumber(a.actual_tss, "auto")}`
                           : "sin TSS real"}
                       </span>
                       <Button

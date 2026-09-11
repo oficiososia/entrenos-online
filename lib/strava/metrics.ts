@@ -208,6 +208,39 @@ export interface PmcPoint {
 const CTL_TAU = 42;
 const ATL_TAU = 7;
 
+/**
+ * CUÁNTA HISTORIA HAY QUE PEDIR PARA QUE EL CTL SIGNIFIQUE ALGO.
+ *
+ * `computePMC` arranca la EWMA en `ctl = 0` en el borde izquierdo de la serie
+ * que le den. Como el CTL tiene tau = 42 d, ese cero tarda en olvidarse: con
+ * `n` días de historia el valor sale a `1 − e^(−n/42)` de lo que vale de
+ * verdad. **El 42 del CTL es su tau, no su ventana**: el CTL no es «la carga
+ * de las últimas 6 semanas», es un promedio exponencial de TODO lo que el
+ * atleta lleva hecho. Recortarlo por la izquierda no contesta otra pregunta:
+ * contesta la misma peor.
+ *
+ * Medido el 2026-08-30 sobre un atleta real (f9c8…, 86 actividades con TSS,
+ * mismo día, mismo motor, misma fuente — sólo cambia la ventana pedida):
+ *
+ *   ventana pedida →  CTL      quién la pedía
+ *      42 d        →   7,0     el roster del dashboard
+ *      60 d        →  10,6     el PMC «Global con proyección»
+ *      90 d        →  15,4     lo que su rótulo decía
+ *     120 d        →  17,9
+ *     180 d        →  19,9     ← converge; 365 d y toda la historia dan lo mismo
+ *
+ * Tres pantallas daban 7, 10,6 y 15,8 del MISMO atleta el MISMO día, y las
+ * tres se quedaban cortas. No eran tres preguntas: era una con tres
+ * calentamientos distintos.
+ *
+ * 180 d = **4·tau + un poco**: el residuo del arranque en cero cae a
+ * `e^(−180/42)` ≈ 1,4%, por debajo del ruido del propio TSS. Más historia no
+ * mueve la cifra (medido arriba) y sí cuesta filas.
+ *
+ * **Quien pida menos de esto, que diga en pantalla que su número está frío.**
+ */
+export const CTL_WARMUP_DAYS = 180;
+
 function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));

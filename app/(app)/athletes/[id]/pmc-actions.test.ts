@@ -9,7 +9,7 @@
  * Total: 12 tests.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 /* -------------------------------------------------------------------------- */
 /* Mocks                                                                       */
@@ -320,6 +320,16 @@ function makeSupabase(fx: Fixture) {
         void _n
         return api
       },
+      // `.range()` — `recomputePmc` pagina sus dos lecturas por encima del tope
+      // de 1.000 filas de PostgREST. El fake devuelve SIEMPRE la página entera
+      // y un `count` coherente con ella, así que el bucle da una vuelta y para:
+      // aquí se prueba la lógica del PMC, no el paginado (que necesitaría un
+      // fake con más de mil filas para decir algo).
+      range(_desde: number, _hasta: number) {
+        void _desde
+        void _hasta
+        return api
+      },
       then(
         onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
         onRejected?: (e: unknown) => unknown,
@@ -336,7 +346,16 @@ function makeSupabase(fx: Fixture) {
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function isoBack(days: number, base = "2026-06-09"): string {
+/**
+ * Fecha `days` días antes de la base. La base es el DÍA EN QUE SE CONGELA EL
+ * RELOJ en el `beforeEach` — no un literal suelto: `recomputePmc` calcula su
+ * ventana por defecto desde `new Date()`, así que si el fixture se fecha
+ * contra un día fijo y el reloj sigue corriendo, las actividades acaban fuera
+ * del rango y las series salen planas. Congelar el reloj ata las dos puntas.
+ */
+const HOY_CONGELADO = "2026-06-09"
+
+function isoBack(days: number, base = HOY_CONGELADO): string {
   const d = new Date(base + "T00:00:00Z")
   d.setUTCDate(d.getUTCDate() - days)
   return d.toISOString().slice(0, 10)
@@ -369,9 +388,17 @@ function makeAssignment(
 }
 
 beforeEach(() => {
+  // Solo `Date`: falsear los temporizadores enteros dejaría colgadas las
+  // promesas del cliente Supabase falso.
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date(`${HOY_CONGELADO}T12:00:00Z`))
   fixture = emptyFixture()
   requireUserMock.mockClear()
   requireUserMock.mockResolvedValue({ id: COACH_ID })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 /* -------------------------------------------------------------------------- */
@@ -588,6 +615,96 @@ describe("recomputePmc — fuente Strava y precedencia de la corrección", () =>
       (u) => u.snapshot_date === d && u.discipline_id === null,
     )
     expect(global!.daily_tss).toBe(0)
+  })
+})
+
+/**
+ * EL ARRANQUE DE LA EWMA — que es lo que hacía que el mismo atleta saliera con
+ * tres CTL distintos el mismo día en tres pantallas.
+ *
+ * `computePmcByDiscipline` empieza en `ctl = 0` en el primer día que se le
+ * pase. Con tau = 42 d, pedir sólo los 90 del rango dejaba el CTL en el 88,7%
+ * de su valor — y ese último día se escribe en `athletes.current_ctl`, que es
+ * lo que el motor lee para calcular la rampa hacia la carrera.
+ */
+describe("recomputePmc — el calentamiento se calcula pero NO se persiste", () => {
+  /** Carga constante de `tss` diarios durante `dias` días hasta hoy. */
+  function cargaConstante(dias: number, tss: number) {
+    for (let i = 0; i < dias; i++) {
+      fixture.activities.push({
+        athlete_id: ATHLETE_OK,
+        start_date_local: `${isoBack(i)}T08:00:00Z`,
+        sport_type: "Ride",
+        tss,
+        matched_assignment_id: null,
+      })
+    }
+  }
+
+  it("no escribe ni un día anterior al rango pedido", async () => {
+    cargaConstante(270, 30)
+    const res = await recomputePmc({ athleteId: ATHLETE_OK })
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    const desde = isoBack(90)
+    const masViejo = fixture.upserts
+      .map((u) => u.snapshot_date)
+      .sort()[0]
+    // Los 180 días de calentamiento existen para la EWMA, no para la tabla.
+    expect(masViejo).toBe(desde)
+    expect(res.days_computed).toBe(91)
+    expect(
+      fixture.upserts.filter((u) => u.discipline_id === null),
+    ).toHaveLength(91)
+  })
+
+  it("el borrado previo NO se lleva por delante el histórico anterior al rango", async () => {
+    cargaConstante(270, 30)
+    // Una fila vieja, fuera del rango pedido: no es de este recálculo y tiene
+    // que sobrevivir. Si el delete usara `calientaDesde` en vez de `fromDate`,
+    // cada recálculo borraría medio año de historial ajeno.
+    fixture.history.push({
+      athlete_id: ATHLETE_OK,
+      snapshot_date: isoBack(200),
+      discipline_id: null,
+      daily_tss: 10,
+      ctl: 5,
+      atl: 5,
+      tsb: 0,
+      ramp_rate_7d: null,
+      source: "computed",
+    })
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    expect(
+      fixture.history.some((h) => h.snapshot_date === isoBack(200)),
+    ).toBe(true)
+  })
+
+  it("el primer día del rango llega CALIENTE: su CTL ya no arranca de cero", async () => {
+    cargaConstante(270, 30)
+    await recomputePmc({ athleteId: ATHLETE_OK })
+
+    const primero = fixture.upserts
+      .filter((u) => u.discipline_id === null)
+      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))[0]
+
+    // Con carga constante de 30 el CTL de equilibrio es 30. Arrancando en cero
+    // el primer día valdría 30/42 ≈ 0,71; con 180 días de arranque tiene que
+    // venir ya pegado al equilibrio.
+    expect(primero.ctl).toBeGreaterThan(25)
+  })
+
+  it("y el último día del rango converge al equilibrio (era 26,6 con el arranque frío)", async () => {
+    cargaConstante(270, 30)
+    await recomputePmc({ athleteId: ATHLETE_OK })
+
+    const ultimo = fixture.upserts
+      .filter((u) => u.discipline_id === null)
+      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
+      .at(-1)!
+    expect(ultimo.ctl).toBeGreaterThan(29)
+    expect(ultimo.ctl).toBeLessThanOrEqual(30)
   })
 })
 

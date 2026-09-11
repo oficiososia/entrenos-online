@@ -113,9 +113,13 @@ describe("formatValue", () => {
     expect(formatValue(1, "recovery_cycle_weeks")).toBe("1 semana");
   });
 
-  it("weekly_hours_target / min / max: muestra con sufijo 'h'", () => {
+  // La coma NO es cosmética: este historial se lee al lado de la ficha, que
+  // escribe «8,5 h». El test fijaba aquí el punto inglés, que es justo el
+  // defecto — ver `formatNumber` en `lib/format.ts`.
+  it("weekly_hours_target / min / max: sufijo 'h' y COMA decimal", () => {
     expect(formatValue(8, "weekly_hours_target")).toBe("8 h");
-    expect(formatValue(8.5, "min_weekly_hours")).toBe("8.5 h");
+    expect(formatValue(8.5, "min_weekly_hours")).toBe("8,5 h");
+    expect(formatValue(9.5, "weekly_hours_target")).toBe("9,5 h");
     expect(formatValue(10, "max_weekly_hours")).toBe("10 h");
   });
 

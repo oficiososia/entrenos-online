@@ -8,12 +8,43 @@ import {
   selectAndSortCatalogPhases,
   annotateSharedZoneTemplates,
 } from "@/lib/methodologies/catalog-phases";
+import type { ContinuityTarget } from "@/lib/periodization/phase-directive";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ZoneTemplate {
   zone_code: string;
   target_pct: number;
+}
+
+/** Las TRES palabras, y ninguna más, que el motor sabe leer. */
+const CONTINUIDADES: readonly ContinuityTarget[] = [
+  "fragmentado",
+  "mixto",
+  "continuo",
+];
+
+/**
+ * El JSONB, filtrado a lo que el motor entiende. Una zona con un valor que
+ * `phase-directive.ts` descartaría (`continuityTargetForZone` devuelve `null`)
+ * no se pinta: enseñarla sugeriría que el motor la obedece cuando la ignora.
+ * `null` si no queda ninguna — así el bloque entero desaparece en vez de
+ * dejar un rótulo sin nada debajo.
+ */
+function normalizaContinuidad(
+  raw: unknown,
+): Record<string, ContinuityTarget> | null {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, ContinuityTarget> = {};
+  for (const [zona, valor] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      typeof valor === "string" &&
+      (CONTINUIDADES as readonly string[]).includes(valor)
+    ) {
+      out[zona] = valor as ContinuityTarget;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 export interface PhaseGuidance {
@@ -27,7 +58,21 @@ export interface PhaseGuidance {
   quality_sessions_per_week: number | null;
   deload_volume_reduction_pct: number | null;
   taper_strategy: string;
-  continuity_target_by_zone: Record<string, number> | null;
+  /**
+   * Zona → CONTINUIDAD objetivo de esa zona en esta fase. **No es un
+   * porcentaje**: es una de las tres palabras de `ContinuityTarget`
+   * (`fragmentado` · `mixto` · `continuo`), o sea CÓMO se parte el trabajo de
+   * esa zona, no CUÁNTO. El cuánto lo dice `zones` (`target_pct`), que es lo
+   * que sí suma 100.
+   *
+   * Este tipo decía `Record<string, number>` y era mentira: la columna es
+   * JSONB con texto (`docs/bd/DATABASE_SCHEMA.md`, y el loader del motor
+   * `lib/periodization/phase-directive.ts` siempre lo tipó bien). La mentira
+   * era justo lo que dejaba pasar por `tsc` que la pantalla pintase
+   * `{valor}%` y midiese anchuras con `Math.max("mixto", 0)` → `NaN`, en
+   * **360 chips** (60 fases × 6 zonas, 7 metodologías) — medido.
+   */
+  continuity_target_by_zone: Record<string, ContinuityTarget> | null;
   /** Zone distribution for this phase, sorted by zone_code */
   zones: ZoneTemplate[];
   /**
@@ -217,8 +262,9 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
       quality_sessions_per_week: g.quality_sessions_per_week ?? null,
       deload_volume_reduction_pct: g.deload_volume_reduction_pct ?? null,
       taper_strategy: g.taper_strategy ?? "",
-      continuity_target_by_zone:
-        (g.continuity_target_by_zone as Record<string, number> | null) ?? null,
+      continuity_target_by_zone: normalizaContinuidad(
+        g.continuity_target_by_zone,
+      ),
       zones: zonesByKey.get(key) ?? [],
       zone_template_phase: templatePhase,
       zone_distance_band: "all",

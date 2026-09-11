@@ -18,7 +18,7 @@ import {
 } from "@/lib/athletes/field-actions";
 import type { AthleteEditableField } from "@/lib/athletes/editable-fields";
 import { formatRelative } from "@/components/athletes/field-origin-badge";
-import { WEEKDAY_LABELS } from "@/lib/format";
+import { WEEKDAY_LABELS, formatNumber } from "@/lib/format";
 
 /* -------------------------------------------------------------------------- */
 /* Props                                                                       */
@@ -283,11 +283,22 @@ export function formatValue(value: unknown, field: string): string {
     case "max_weekly_hours": {
       const n = Number(value);
       if (!Number.isFinite(n)) return String(value);
-      // Mostrar con 1 decimal solo si no es entero.
+      // Con 1 decimal solo si no es entero — y con COMA: esto escribía
+      // `.toFixed(1)`, o sea «9.5 h» en el historial de un campo cuya ficha lo
+      // enseña como «9,5 h». `formatNumber` es la fuente única.
       const rounded = Math.round(n * 10) / 10;
-      return Number.isInteger(rounded)
-        ? `${rounded} h`
-        : `${rounded.toFixed(1)} h`;
+      return `${formatNumber(rounded, Number.isInteger(rounded) ? 0 : 1)} h`;
+    }
+
+    // `athletes.body_weight_kg` es `numeric(5,2)`: un 72,5 caía al `default`,
+    // salía por `String(value)` y se escribía «72.5» — punto inglés en el
+    // historial de un campo cuya ficha (`athlete-thresholds-card`) dice
+    // «con 72,5 kg». El botón de historial de este campo existe en
+    // `athlete-form.tsx`, así que el modal se abre aunque hoy no haya filas.
+    case "body_weight_kg": {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return String(value);
+      return `${formatNumber(n, "auto")} kg`;
     }
 
     default: {

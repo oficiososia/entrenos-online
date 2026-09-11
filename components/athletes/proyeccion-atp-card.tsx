@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { DatosProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
 import type { AvisoProyeccion } from "@/lib/planning/proyeccion-atp";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
+import { formatNumber } from "@/lib/format";
 
 /**
  * Proyección ATP — lo que el entrenador pregunta cada vez que monta un plan:
@@ -74,10 +75,14 @@ const REGIMEN: Record<string, { texto: string; clase: string }> = {
   },
 };
 
+/**
+ * Un número en castellano. Era un `.toFixed(dec).replace(".", ",")` a mano —
+ * uno de los catorce que `formatNumber` (`lib/format.ts`) vino a recoger. La
+ * salida no cambia; lo que cambia es que ya no hay un segundo criterio de coma
+ * decimal viviendo en un componente.
+ */
 function num(n: number, dec = 1): string {
-  return (Math.round(n * 10 ** dec) / 10 ** dec)
-    .toFixed(dec)
-    .replace(".", ",");
+  return formatNumber(n, dec);
 }
 
 /** Hueco: se dice qué falta y dónde se pone, nunca un cero disfrazado. */
@@ -216,20 +221,50 @@ export function ProyeccionAtpCard({
           acento
         />
         {/*
-          El pie NOMBRA la serie a propósito. Justo debajo, en esta misma
-          pestaña, la tarjeta «Global con proyección» dice «CTL actual 10.6»
-          para este mismo atleta y este mismo día. No se contradicen: son dos
-          motores con ventanas de calentamiento distintas —esta serie arranca
-          90 días atrás (`fetchPmcRange`) y aquella 60
-          (`getAthletePmcForecast(…, 60, 60)`)—, y una EWMA de tau 42 días que
-          arranca de cero con 60 días de margen todavía va subiendo. El número
-          que proyecta el plan es ESTE, porque es el que `recomputePmc`
-          persiste en `athletes.current_ctl` y el que lee el motor.
+          El pie NOMBRA LA PROCEDENCIA a propósito, y ahora dice la verdad
+          entera. Este comentario decía antes que la divergencia con «Global
+          con proyección» (10,6 contra 15,8 el mismo día y el mismo atleta) era
+          «dos motores con ventanas de calentamiento distintas» y la daba por
+          buena. No lo era: **no eran dos preguntas, era una con dos
+          calentamientos** — y el tercero, el roster del dashboard, ponía 7,0.
+          Medido el 2026-08-30 sobre este mismo atleta: 42 d → 7,0 · 60 d →
+          10,6 · 90 d → 15,4 · 180 d → 19,9, y de ahí ya no se mueve. Las tres
+          se quedaban cortas.
+
+          Lo que queda, y por qué son DOS cifras y no una:
+            · Los recálculos EN VIVO (este panel de abajo y el roster) usan ya
+              la misma ventana, `CTL_WARMUP_DAYS` — ver su nota en
+              `lib/strava/metrics.ts`. Dan el mismo número.
+            · ESTA cifra es otra cosa y por eso puede diferir: es
+              `athletes.current_ctl`, o sea el PMC GUARDADO —lo que persiste
+              `recomputePmc`— y es el único que suma las correcciones a mano
+              del entrenador al TSS de Strava. Es también el que lee el motor,
+              así que es el que tiene que proyectar el plan.
+          ── EL ARRANQUE EN FRÍO DE ESTA CIFRA, CERRADO (2026-09-11) ─────────
+          Esto quedó pendiente «de decidir con el entrenador, porque cambiarla
+          cambia lo que se ESCRIBE en la tabla». Se ha cerrado, y en contra de
+          esperar: el arranque NO es un parámetro de doctrina que él calibre,
+          es la convergencia numérica de una EWMA. El CTL no tiene ventana —el
+          42 es su tau—, así que un arranque corto no da otra respuesta, da la
+          misma mal. Verificado con el `computePMC` REAL sobre carga constante
+          (`scripts/_tmp-verif-ctl.ts`): 42 d → 63,7% del valor · 60 d → 76,3%
+          · 90 d → 88,7% · 180 d → 98,7%, que es el `1 − e^(−n/42)` de libro.
+
+          `recomputePmc` sigue PERSISTIENDO el mismo rango de 90 días
+          (`DEFAULT_LOOKBACK_DAYS`) — no escribe ni un día más—, pero ahora
+          CALIENTA la EWMA desde `CTL_WARMUP_DAYS` antes. Son dos rangos porque
+          son dos preguntas: cuánto se calcula y cuánto se guarda.
+
+          Lo que el entrenador sí tiene que saber: nada se recalcula solo. Las
+          filas que ya están guardadas no se mueven hasta que él pulse
+          «Recalcular PMC»; a partir de ahí esta cifra sube (~15,8 → ~19,9 en
+          el atleta medido) y con ella la rampa que el motor pide, que hasta
+          hoy se calculaba desde un CTL un 11% bajo.
         */}
         <Cifra
           etiqueta="Forma de hoy"
           valor={num(ctl_actual)}
-          pie="CTL de la serie global de 90 días"
+          pie="del PMC guardado (serie global), no recalculado aquí"
         />
         <Cifra
           etiqueta="Llega a"

@@ -5,6 +5,7 @@ import type {
   PmcRangeOutput,
   PmcSeriesKey,
 } from "@/app/(app)/athletes/[id]/pmc-actions";
+import { formatNumber } from "@/lib/format";
 
 /**
  * PMC por disciplina — cuatro series (global, natación, ciclismo, carrera).
@@ -42,8 +43,15 @@ const DISCIPLINE_ID: Record<PmcSeriesKey, number | null> = {
  */
 const MIN_DIAS_PARA_VEREDICTO = 7;
 
+/**
+ * Un decimal, y con COMA. Esto escribía `.toFixed(1)` — punto inglés— y por eso
+ * la pestaña ponía «15.8» a sesenta píxeles del «15,8» que la tarjeta ATP de
+ * arriba escribe con coma. Nueve cifras en esta pantalla, medidas.
+ * `formatNumber` es la fuente única (`lib/format.ts`); su nota explica por qué
+ * los cuatro dígitos no llevan punto de millar y por qué eso NO se "arregla".
+ */
 function fmt(n: number): string {
-  return (Math.round(n * 10) / 10).toFixed(1);
+  return formatNumber(n, 1);
 }
 
 /** Veredicto de frescura. Solo se llama con cobertura suficiente. */
@@ -166,7 +174,11 @@ function TarjetaSerie({
               </span>
               <span className="text-muted-foreground">
                 {" "}
-                · {cobertura.tss_total} TSS acumulados
+                {/* Entero, así que no hay coma decimal en juego — pero un
+                    acumulado de cinco cifras necesita el punto de millar
+                    («21.556»), y de cuatro NO lo lleva a propósito («1490»):
+                    es el `minimumGroupingDigits` de es-ES. Ver `formatNumber`. */}
+                · {formatNumber(cobertura.tss_total)} TSS acumulados
               </span>
             </p>
           )}
@@ -201,6 +213,10 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
     (k) => k !== "global" && pmc.coverage[k].dias_con_carga === 0,
   );
 
+  // Fecha del ÚLTIMO snapshot guardado: es la que fecha las cifras de arriba.
+  // `pmc.days` viene ordenado ASC por `snapshot_date` desde `fetchPmcRange`.
+  const ultimoSnapshot = pmc.days[pmc.days.length - 1]?.date ?? null;
+
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -224,9 +240,23 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
         </p>
       )}
 
+      {/* PROCEDENCIA. Estas cifras NO se recalculan al abrir la pantalla: son
+          el último snapshot guardado en `athlete_performance_history`. Sin
+          decirlo, un CTL de hace tres semanas se lee como el de hoy — y encima
+          no cuadra con el que «Global con proyección» recalcula en vivo ahí
+          abajo. Que cada panel diga qué está contestando es la diferencia
+          entre dos cifras distintas y dos cifras sospechosas. */}
       <p className="text-xs text-muted-foreground">
-        Línea continua: forma (CTL, 42 d). Línea discontinua roja: fatiga (ATL,
-        7 d). El gimnasio no entra en el PMC.
+        Forma (CTL) y fatiga (ATL) son medias exponenciales de τ=42 d y τ=7 d.
+        El gimnasio no entra en el PMC.
+        {ultimoSnapshot ? (
+          <>
+            {" "}
+            Cifras del <strong className="font-medium">PMC guardado</strong> a{" "}
+            {ultimoSnapshot} — incluyen las correcciones a mano del entrenador.
+            Para refrescarlas, «Recalcular PMC» ahí abajo.
+          </>
+        ) : null}
       </p>
     </div>
   );

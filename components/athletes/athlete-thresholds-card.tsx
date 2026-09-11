@@ -20,6 +20,7 @@ import {
   deriveCyclingWatts,
   deriveCyclingWkg,
 } from "@/lib/athletes/threshold-sync";
+import { formatNumber } from "@/lib/format";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -380,7 +381,10 @@ function CyclingRow({
     if (wkgTrimmed !== "") {
       const n = Number(wkgTrimmed.replace(",", "."));
       if (!Number.isFinite(n) || n <= 0) {
-        toast.error("FTP en W/kg no válido. Usa un decimal, p.ej. 4.0.");
+        // Con COMA: el parser de arriba ya hace .replace(",", "."), así que
+        // la coma es lo que el entrenador puede teclear — el punto inglés en
+        // este aviso le enseñaba la convención equivocada.
+        toast.error("FTP en W/kg no válido. Usa un decimal, p.ej. 4,0.");
         return;
       }
       wkgNum = n;
@@ -487,8 +491,8 @@ function CyclingRow({
           <span className="text-[10px] text-muted-foreground">
             {bodyWeightKg != null
               ? derivedWatts != null
-                ? `≈ ${derivedWatts} W con ${bodyWeightKg} kg (si lo dejas vacío)`
-                : `Convertimos W/kg ⇄ W con ${bodyWeightKg} kg`
+                ? `≈ ${derivedWatts} W con ${formatNumber(bodyWeightKg, "auto")} kg (si lo dejas vacío)`
+                : `Convertimos W/kg ⇄ W con ${formatNumber(bodyWeightKg, "auto")} kg`
               : "Sin peso del atleta: rellena los vatios a mano para el TSS"}
           </span>
         </div>

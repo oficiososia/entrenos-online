@@ -29,6 +29,7 @@ import {
   getAthletePmcForecast,
   getAthleteThresholds,
 } from "@/lib/strava/metrics-sql";
+import { CTL_WARMUP_DAYS } from "@/lib/strava/metrics";
 import { fitPowerDurationModel } from "@/lib/strava/power-duration";
 import { PmcChart } from "@/components/strava/pmc-chart";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
@@ -66,6 +67,9 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Días de plan que proyecta hacia delante «Global con proyección». */
+const PROYECCION_DIAS = 60;
+
 export default async function AthleteAnalysisPage({
   params,
 }: {
@@ -98,7 +102,12 @@ export default async function AthleteAnalysisPage({
     proyeccionAtp,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
-    getAthletePmcForecast(supabase, id, 60, 60),
+    // `CTL_WARMUP_DAYS` y no 60: con 60 días la EWMA todavía está caliente-
+    // ándose y este panel enseñaba **10,6** del mismo atleta que el de al lado
+    // pone en 15,8 — y cuyo CTL, ya convergido, vale 19,9. El rótulo, además,
+    // decía «los últimos 90 días» mientras el código pedía 60. Ver la nota de
+    // `CTL_WARMUP_DAYS` en `lib/strava/metrics.ts` para la medición.
+    getAthletePmcForecast(supabase, id, CTL_WARMUP_DAYS, PROYECCION_DIAS),
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
     fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),
@@ -289,8 +298,16 @@ export default async function AthleteAnalysisPage({
               <CardTitle>Carga por disciplina</CardTitle>
               <CardDescription>
                 Cuatro series independientes (natación, ciclismo, carrera y
-                global) sobre los últimos 90 días. Fuente: TSS medido en Strava
-                más las correcciones a mano del entrenador.
+                global).{" "}
+                <strong className="font-medium text-foreground">
+                  Lee el PMC guardado
+                </strong>{" "}
+                (<code>athlete_performance_history</code>), no lo recalcula:
+                sale del último «Recalcular PMC» de ahí abajo y lleva su fecha.
+                Es la única vista que suma las correcciones a mano del
+                entrenador al TSS medido en Strava — por eso su cifra puede no
+                coincidir con la de «Global con proyección», que recalcula en
+                vivo y sólo desde Strava.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -302,8 +319,15 @@ export default async function AthleteAnalysisPage({
             <CardHeader>
               <CardTitle>Global con proyección</CardTitle>
               <CardDescription>
-                CTL (forma, 42d), ATL (fatiga, 7d) y TSB sobre los últimos 90
-                días, con proyección a 60 días vista en base al plan.
+                CTL (forma, τ=42 d), ATL (fatiga, τ=7 d) y TSB{" "}
+                <strong className="font-medium text-foreground">
+                  recalculados en vivo
+                </strong>{" "}
+                sobre los últimos {CTL_WARMUP_DAYS} días de Strava, con
+                proyección a {PROYECCION_DIAS} días vista según el plan. Los{" "}
+                {CTL_WARMUP_DAYS} días no son la ventana del CTL —el CTL no
+                tiene ventana, el 42 es su tau— sino el arranque que necesita
+                para dejar de valer de menos.
               </CardDescription>
             </CardHeader>
             <CardContent>

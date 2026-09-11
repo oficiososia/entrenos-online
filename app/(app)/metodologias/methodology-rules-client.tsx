@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PHASE_TOKENS } from "@/components/domain/zone-tokens";
+import { formatNumber } from "@/lib/format";
 
 import type {
   MethodologyWithRules,
@@ -173,17 +174,100 @@ function parseWeeklyPattern(pattern: string): DayChip[] | null {
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
+ * LA CONTINUIDAD NO ES UN PORCENTAJE, Y POR ESO NO SE PINTA COMO UNO.
+ *
+ * `methodology_phase_guidance.continuity_target_by_zone` guarda, por zona, UNA
+ * de tres palabras: `fragmentado` · `mixto` · `continuo`. Dice **cómo se parte**
+ * el trabajo de esa zona en esta fase (series cortas, mezcla, o un bloque
+ * seguido), no **cuánto** de él se hace — el cuánto es `zones`/`target_pct`,
+ * que es lo único que suma 100.
+ *
+ * Hasta hoy esto se pasaba a `ZoneDistribution`, que espera porcentajes:
+ * imprimía `mixto%` en la leyenda y calculaba anchuras con
+ * `Math.max("mixto", 0)` → `NaN`, así que la barra salía VACÍA y el
+ * `aria-label` de su `role="img"` llegaba en blanco. Medido: **60 fases de 7
+ * metodologías × 6 zonas = 360 chips**, todos rotos.
+ *
+ * ── POR QUÉ SE QUEDA AQUÍ Y NO SE QUITA ─────────────────────────────────────
+ * Porque el sitio era el correcto y lo que fallaba era la FORMA. La tarjeta de
+ * fase es exactamente donde vive la doctrina de (metodología × fase), y la
+ * continuidad es doctrina de (metodología × fase × zona): justo debajo de la
+ * distribución de intensidad, que responde la otra mitad de la misma pregunta.
+ * Enseña `Z4 · fragmentado` a un palmo de `Z4 · 3%` y se lee entero: cuánto
+ * trabajo y de qué forma.
+ *
+ * ── LO QUE DIBUJA ───────────────────────────────────────────────────────────
+ * La escala es ORDINAL (fragmentado → mixto → continuo), no cardinal: no hay
+ * distancia entre los peldaños, así que no hay nada que medir con una barra.
+ * Cada zona lleva su palabra y una pista de la MISMA anchura para todas —
+ * cuatro trozos, dos, uno— que es un dibujo de la palabra, no una cantidad.
+ * Igual de ancha siempre, precisamente para que no se lea como un reparto.
+ */
+const CONTINUIDAD_TROZOS: Record<string, { trozos: number; ayuda: string }> = {
+  fragmentado: {
+    trozos: 4,
+    ayuda: "el trabajo va en series cortas y repetidas",
+  },
+  mixto: { trozos: 2, ayuda: "trozos largos, pero partidos" },
+  continuo: { trozos: 1, ayuda: "un bloque seguido, sin cortar" },
+};
+
+function ContinuidadPorZona({
+  entradas,
+}: {
+  /** `[zona, palabra]`, ya filtrado a las tres que el motor entiende. */
+  entradas: [string, string][];
+}) {
+  if (entradas.length === 0) return null;
+
+  // Orden por número de zona, no el del JSONB: la fila tiene que leerse en el
+  // mismo sentido que la barra de intensidad que va justo encima.
+  const filas = [...entradas].sort((a, b) =>
+    normalizeZoneCode(a[0]).localeCompare(normalizeZoneCode(b[0]), "es", {
+      numeric: true,
+    }),
+  );
+
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-2">
+      {filas.map(([zona, palabra]) => {
+        const forma = CONTINUIDAD_TROZOS[palabra];
+        const codigo = normalizeZoneCode(zona);
+        return (
+          <li
+            key={zona}
+            className="inline-flex items-center gap-2 text-xs"
+            title={forma ? `${codigo}: ${forma.ayuda}` : undefined}
+          >
+            {/* Pista visual de ANCHURA FIJA — dibuja la palabra, no una cantidad.
+                Decorativa: el texto de al lado lleva el dato. */}
+            <span
+              className="inline-flex h-2 w-10 shrink-0 gap-px overflow-hidden rounded-full"
+              aria-hidden="true"
+            >
+              {Array.from({ length: forma?.trozos ?? 1 }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`h-full flex-1 ${zoneColors(zona).fill}`}
+                />
+              ))}
+            </span>
+            <span className="font-mono font-medium text-foreground">
+              {codigo}
+            </span>
+            <span className="text-muted-foreground">{palabra}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
  * Distribución de intensidad como UNA barra apilada con color por zona,
  * más una leyenda compacta con porcentajes. Sustituye las 8 barras grises.
  */
-function ZoneDistribution({
-  zones,
-  monochrome = false,
-}: {
-  zones: ZoneTemplate[];
-  /** Continuidad por zona usa una sola tonalidad neutra, no el gradiente TID. */
-  monochrome?: boolean;
-}) {
+function ZoneDistribution({ zones }: { zones: ZoneTemplate[] }) {
   const total = zones.reduce((s, z) => s + Math.max(z.target_pct, 0), 0);
   if (total <= 0) return null;
 
@@ -191,7 +275,7 @@ function ZoneDistribution({
   // este resumen lleva el dato real (zona + %), no solo color.
   const summary = zones
     .filter((z) => z.target_pct > 0)
-    .map((z) => `${z.zone_code} ${z.target_pct}%`)
+    .map((z) => `${z.zone_code} ${formatNumber(z.target_pct, "auto")}%`)
     .join(", ");
 
   return (
@@ -201,25 +285,18 @@ function ZoneDistribution({
         aria-label={`Distribución por zona: ${summary}`}
         className="flex h-4 w-full overflow-hidden rounded-full border border-border/60 bg-muted/40"
       >
-        {zones.map((z, i) => {
+        {zones.map((z) => {
           const width = (Math.max(z.target_pct, 0) / total) * 100;
           if (width <= 0) return null;
-          const fill = monochrome ? "bg-foreground/35" : zoneColors(z.zone_code).fill;
-          // En modo monocromo los segmentos comparten color: un divisor fino
-          // y el código de zona los mantienen distinguibles (no solo color).
-          const divider = monochrome && i > 0 ? "border-l border-background/60" : "";
-          const labelColor = monochrome ? "text-foreground" : "text-black/75";
           return (
             <div
               key={z.zone_code}
-              className={`flex h-full items-center justify-center ${fill} ${divider}`}
+              className={`flex h-full items-center justify-center ${zoneColors(z.zone_code).fill}`}
               style={{ width: `${width}%` }}
             >
               {/* Código de zona dentro del segmento si hay sitio — no solo color */}
               {width >= 9 && (
-                <span
-                  className={`px-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums ${labelColor}`}
-                >
+                <span className="px-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-black/75">
                   {normalizeZoneCode(z.zone_code)}
                 </span>
               )}
@@ -228,16 +305,18 @@ function ZoneDistribution({
         })}
       </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
-        {zones.map((z) => {
-          const dot = monochrome ? "bg-foreground/35" : zoneColors(z.zone_code).dot;
-          return (
-            <li key={z.zone_code} className="inline-flex items-center gap-1.5 text-xs">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-              <span className="font-mono font-medium text-foreground">{z.zone_code}</span>
-              <span className="tabular-nums text-muted-foreground">{z.target_pct}%</span>
-            </li>
-          );
-        })}
+        {zones.map((z) => (
+          <li key={z.zone_code} className="inline-flex items-center gap-1.5 text-xs">
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${zoneColors(z.zone_code).dot}`}
+              aria-hidden="true"
+            />
+            <span className="font-mono font-medium text-foreground">{z.zone_code}</span>
+            <span className="tabular-nums text-muted-foreground">
+              {formatNumber(z.target_pct, "auto")}%
+            </span>
+          </li>
+        ))}
       </ul>
     </div>
   );
@@ -464,7 +543,7 @@ function ZonesEditor({
               : "text-amber-600 bg-amber-500/10"
           }`}
         >
-          Suma: {total}%{!sumOk && " — debería ser ~100%"}
+          Suma: {formatNumber(total, "auto")}%{!sumOk && " — debería ser ~100%"}
         </span>
       </div>
       <div className="space-y-2">
@@ -580,13 +659,11 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
         {continuityEntries.length > 0 && (
           <div className="space-y-2">
             <SectionLabel>Continuidad objetivo por zona</SectionLabel>
-            <ZoneDistribution
-              zones={continuityEntries.map(([zone_code, target_pct]) => ({
-                zone_code,
-                target_pct,
-              }))}
-              monochrome
-            />
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Cómo se parte el trabajo de cada zona en esta fase — no cuánto
+              hay de ella, que es la distribución de arriba.
+            </p>
+            <ContinuidadPorZona entradas={continuityEntries} />
           </div>
         )}
 

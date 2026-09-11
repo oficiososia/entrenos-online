@@ -31,7 +31,7 @@ import {
   getWorkoutSummary,
   type WorkoutSummary,
 } from "@/app/(app)/chat/actions";
-import { disciplineLabel } from "@/lib/format";
+import { disciplineLabel, formatNumber } from "@/lib/format";
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 
@@ -115,8 +115,14 @@ function summaryFromAction(w: WorkoutSummary): ProposalWorkoutSummary {
   };
 }
 
+/**
+ * Horas con COMA, y sin el `,0` de los enteros. Escribía
+ * `.toFixed(1).replace(/\.0$/, "")` — punto inglés en el resumen que el
+ * copiloto le enseña antes de aceptar un lote. `formatNumber` es la fuente
+ * única de la coma decimal (`lib/format.ts`).
+ */
 function formatHours(h: number): string {
-  return `${h.toFixed(1).replace(/\.0$/, "")} h`;
+  return `${formatNumber(h, Number.isInteger(h) ? 0 : 1)} h`;
 }
 
 /* -------------------------------------------------------------------------- */
