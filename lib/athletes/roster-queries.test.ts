@@ -52,6 +52,10 @@ function makeBuilder(result: FakeResult, eqCalls: EqCall[] = []) {
     lte: () => builder,
     order: () => builder,
     limit: () => builder,
+    // `.range()` — lo usa `batchPmc` para paginar por encima del tope de 1.000
+    // filas de PostgREST. Sin esta línea el builder no lo tiene y la consulta
+    // revienta con "range is not a function".
+    range: () => builder,
     then(
       onFulfilled?: (v: FakeResult) => unknown,
       onRejected?: (e: unknown) => unknown,

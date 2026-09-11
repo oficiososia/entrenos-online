@@ -19,6 +19,10 @@ import {
   zonasAjenas,
   type PeldanoDeCelda,
 } from "@/lib/library/matriz-celda";
+// Del módulo puro directamente: `matriz-celda` reexporta el censo y la voz por
+// compatibilidad, pero el titular ya nació en `procedencia-de-celda` y es de
+// donde lo importa la pantalla que lo usa.
+import { tituloDeLosPeldanos } from "@/lib/library/procedencia-de-celda";
 import { casillaAEstructura } from "@/lib/library/casilla-a-estructura";
 import { continuousCapFor } from "@/lib/ai/rung-generator";
 import {
@@ -3213,5 +3217,58 @@ describe("procedencia: la rejilla no acredita como suyo lo que no lo es", () => 
     expect(suyo.codigo).toBe("otra_forma");
     expect(suyo.motivo).toContain("Tu «");
     expect(suyo.motivo).toContain("que no escribiste");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* EL TITULAR DE LA SECCIÓN DE PELDAÑOS                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `tituloDeLosPeldanos` corona la sección de peldaños de
+ * `/library/blocks/[blockId]`. Estaba escrito a mano y fijo —«Tus peldaños»—
+ * mientras la rejilla de al lado, con el MISMO dato, ya alternaba con `voz()`.
+ *
+ * Lo medido el 2026-08-29 sobre los 475 bloques con material: **150 tienen
+ * algún peldaño que él no escribió y 122 no tienen ni uno suyo** (los 28
+ * restantes son mezcla). Es decir, ese `<h2>` acreditaba mal en 150 bloques.
+ *
+ * Los tres casos son tres y no dos a propósito: con mezcla ni «tuyos» ni
+ * «propuestos» es cierto por separado, y colapsarlos volvería a mentir en uno
+ * de los dos lados — el mismo razonamiento que ya hace `vozDeCelda`.
+ */
+describe("tituloDeLosPeldanos — el titular dice de quién es el material", () => {
+  const de = (...sources: Array<string | null>) =>
+    procedenciaDeCelda(sources.map((source) => ({ source })));
+
+  it("todo suyo: se queda el nombre que le puso él", () => {
+    expect(tituloDeLosPeldanos(de("coach_authored", "coach_dictated", "coach_imported"))).toBe(
+      "Tus peldaños",
+    );
+    // El vocabulario viejo de BD también es suyo.
+    expect(tituloDeLosPeldanos(de("coach", "voice"))).toBe("Tus peldaños");
+  });
+
+  it("nada suyo: la voz que él aprobó, no una inventada aquí", () => {
+    expect(tituloDeLosPeldanos(de("machine_generated", "machine_composed"))).toBe(
+      "Peldaños propuestos por la IA",
+    );
+    // `coach_approved` es máquina que él dejó pasar: revisado no es escrito.
+    expect(tituloDeLosPeldanos(de("coach_approved"))).toBe("Peldaños propuestos por la IA");
+    // Y no constar tampoco es ser suyo — ésta es la regresión de fondo.
+    expect(tituloDeLosPeldanos(de(null, null))).toBe("Peldaños propuestos por la IA");
+  });
+
+  it("mezcla: dice el reparto en vez de firmarle el conjunto", () => {
+    expect(tituloDeLosPeldanos(de("coach_authored", "machine_generated"))).toBe(
+      "Peldaños: 1 tuyos y 1 propuestos por la IA",
+    );
+    expect(
+      tituloDeLosPeldanos(de("coach_imported", "coach_imported", null)),
+    ).toBe("Peldaños: 2 tuyos y 1 propuestos por la IA");
+  });
+
+  it("sin material no afirma nada de nadie", () => {
+    expect(tituloDeLosPeldanos(de())).toBe("Peldaños");
   });
 });

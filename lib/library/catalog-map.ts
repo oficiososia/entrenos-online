@@ -48,9 +48,14 @@ export interface CatalogMapCell {
    */
   name: string | null;
 
-  /** N1..N10 → ¿hay bloque? Índice 0 = N1, índice 9 = N10. */
+  /**
+   * N1..N10 → ¿hay ENTRENO? Índice 0 = N1, índice 9 = N10.
+   *
+   * **Lleno = la fila existe Y lleva al menos un peldaño con texto**, no solo
+   * que la fila exista. Ver la nota de `buildCatalogMap` sobre los cascarones.
+   */
   filled: boolean[];
-  /** Cuántos de los 10 niveles tienen bloque. */
+  /** Cuántos de los 10 niveles tienen al menos un peldaño. */
   filledCount: number;
 
   /**
@@ -149,6 +154,32 @@ function levelIndex(n: number): number {
  * Agrupa las filas de la hoja (una por zona × objetivo × nivel) en las 40
  * celdas del mapa. Devuelve SIEMPRE las 40, llenas o vacías: el scaffold fijo
  * es lo que hace visibles los huecos, igual que en la hoja vieja.
+ *
+ * ── LLENO ES TENER ENTRENO, NO TENER FILA (2026-08-30) ──────────────────────
+ * Esto marcaba `filled[i]` con que EXISTIERA la fila de `workout_blocks`, sin
+ * mirar si llevaba algo dentro. Y hay filas vacías: un `insert` que reserva la
+ * coordenada y nunca se rellena deja un CASCARÓN — fila sí, cero peldaños.
+ *
+ * El efecto no era cosmético. En natación, `Z5 · Activar y recuperar` y
+ * `Z5 · Mantenimiento` tienen sus diez filas y **cero peldaños las veinte**, y
+ * la barra del mapa lucía `10/10` llena mientras la hoja, dos clics más allá,
+ * ponía «· 0 peldaños» en cada casilla. La pantalla se desmentía sola, y Z5
+ * pasaba por la segunda zona mejor cubierta siendo la más vacía.
+ *
+ * Medido sobre el volcado auditado del catálogo entero —502 bloques, 3.419
+ * entrenos, paginado y contrastado con `count: exact`
+ * (`scripts/eval/_malmedido-dump.ts`)— los cascarones son 27 y **26 de ellos
+ * son de natación, todos en Z5**: los 10 de Z5·Activar, los 10 de
+ * Z5·Mantenimiento y los N1–N6 de Z5·Habilidad. El 27º es ciclismo
+ * Z5·Mantenimiento, que también se queda sin coordenada.
+ *
+ *   niveles       natación  162 → 136   ·  ciclismo 114 → 113  ·  carrera 226 = 226
+ *   coordenadas   natación   17 →  15   ·  ciclismo  15 →  14  ·  carrera  23 =  23
+ *
+ * De aquí sale que un cascarón tampoco pueda ser el extremo del arco de
+ * volumen, ni contar como «escalera plana»: `summarizeLadder([])` devuelve
+ * `isDegenerate: true` con cero peldaños, y de ahí salía un aviso rojo de «sin
+ * variantes» sobre una coordenada que no tiene ninguna escalera que juzgar.
  */
 export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCell[] {
   const byCoord = new Map<string, CatalogSheetRow[]>();
@@ -176,12 +207,16 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
       const provenance: CellProvenance = { total: 0, notCoach: 0, unknown: 0 };
 
       for (const row of levelRows) {
-        const i = levelIndex(row.level_n);
-        if (i >= 0) filled[i] = true;
-
         const summary = summarizeLadder(row.peldanos ?? []);
+        // Un CASCARÓN (fila sin un solo peldaño con texto) no llena su nivel,
+        // no suma en la cobertura y no es una escalera plana: no hay escalera.
+        const tieneEntreno = summary.count > 0;
+
+        const i = levelIndex(row.level_n);
+        if (i >= 0 && tieneEntreno) filled[i] = true;
+
         peldanos += summary.count;
-        if (summary.isDegenerate) flatLevels += 1;
+        if (tieneEntreno && summary.isDegenerate) flatLevels += 1;
         colgadas += row.colgadas?.length ?? 0;
 
         for (const p of row.peldanos ?? []) {
@@ -192,7 +227,14 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
         }
       }
 
-      const present = levelRows.filter((r) => levelIndex(r.level_n) >= 0);
+      /* Los niveles que CUENTAN: dentro del scaffold y con algún peldaño. De
+         aquí salen el arco de volumen, el nombre y la dureza — y por eso un
+         cascarón no puede prestarle ni su nombre ni su extremo a una celda que,
+         según el mapa, no tiene nada en ese nivel. */
+      const present = levelRows.filter(
+        (r) =>
+          levelIndex(r.level_n) >= 0 && summarizeLadder(r.peldanos ?? []).count > 0,
+      );
 
       /* ── LOS EXTREMOS DEL ARCO, DENTRO DE UNA SOLA UNIDAD (2026-08-29) ─────
          `low`/`high` alimentan el arco de volumen del mapa (`cellVolumeRange`),

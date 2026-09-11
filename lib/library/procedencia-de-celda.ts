@@ -92,3 +92,25 @@ export function vozDeCelda(procedencia: ProcedenciaDeCelda): VozDeMaterial {
   const todoSuyo = procedencia.total > 0 && procedencia.propuestos === 0;
   return (suya, ajena) => (todoSuyo ? suya : ajena);
 }
+
+/**
+ * EL TITULAR DE LA SECCIÓN DE PELDAÑOS, según de quién sea el material.
+ *
+ * Vive aquí y no en la página porque es la misma decisión que toma `vozDeCelda`
+ * —¿le hablo de «lo tuyo» o no?— y tenerla en dos sitios es como se acaba con
+ * una pantalla que dice «TUS PELDAÑOS» sobre un peldaño de máquina mientras la
+ * de al lado, con el mismo dato, lo llama «propuesto por la IA».
+ *
+ * Tres casos y no dos: hay bloques MEZCLADOS (28 en el catálogo de hoy, los 28
+ * de carrera), y ahí ni «tuyos» ni «propuestos» son ciertos por separado.
+ *
+ * «Propuesto por la IA» es la redacción que él aprobó el 2026-08-16, la misma
+ * que usan el filtro de origen y el mapa. Los «sin determinar» van con los
+ * propuestos, por la misma regla suya: para revisarlos son lo mismo.
+ */
+export function tituloDeLosPeldanos(procedencia: ProcedenciaDeCelda): string {
+  if (procedencia.total === 0) return "Peldaños";
+  if (procedencia.propuestos === 0) return "Tus peldaños";
+  if (procedencia.suyos === 0) return "Peldaños propuestos por la IA";
+  return `Peldaños: ${procedencia.suyos} tuyos y ${procedencia.propuestos} propuestos por la IA`;
+}

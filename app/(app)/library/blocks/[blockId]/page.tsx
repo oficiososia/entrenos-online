@@ -79,6 +79,10 @@ import {
   rasgoDeLaEscalera,
   tituloDeCoordenada,
 } from "@/lib/library/nombre-de-celda";
+import {
+  procedenciaDeCelda,
+  tituloDeLosPeldanos,
+} from "@/lib/library/procedencia-de-celda";
 
 import { BlockDetailStructureView } from "@/components/library/block-detail-structure-view";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
@@ -1230,7 +1234,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <Link
                   href={`/library/celda/${disc.code}/${zone.code}/${objective.code}`}
                   className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                  title="Abrir la celda entera: los 10 niveles y la matriz de continuidad × volumen"
+                  title="Abrir la coordenada entera: sus 10 niveles y la matriz de continuidad × volumen"
                 >
                   {objective.name}
                 </Link>
@@ -1320,17 +1324,32 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                     cuántos trozos parte cada fila y cuánto volumen lleva cada
                     columna. Explicárselo además al que escribió la doctrina era
                     justificar la rejilla, no ayudarle a elegir. */}
+                {/* «REJILLA DEL NIVEL», no «de la celda». Esta pantalla ES un
+                    nivel (una fila de `workout_blocks`), y su modelo lo dice con
+                    todas las letras: *«un NIVEL (N1…N10), y cada nivel tiene UNA
+                    REJILLA»*. Llamarla «de la celda» usaba su palabra —que para
+                    él es un cuadrito de esta misma rejilla— para nombrar el
+                    contenedor. «Rejilla» y «nivel» son de las pocas que
+                    significan lo mismo a los dos lados
+                    (`docs/biblioteca/VOCABULARIO.md`). */}
                 <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Rejilla de la celda
+                  Rejilla del nivel
                 </h2>
                 <CellMatrixPanel workoutId={firstWorkout.id} />
               </section>
             ) : null}
 
-            {/* TUS PELDAÑOS — el registro de lo que escribió, no la escalera. */}
+            {/* LOS PELDAÑOS — el registro de lo que hay escrito, no la escalera.
+                El titular se lo pone `tituloDeLosPeldanos`, NO una cadena fija:
+                de 475 bloques del catálogo hay 122 cuyo material no lo escribió
+                él, y este `<h2>` los coronaba a todos con «Tus peldaños». El
+                arreglo del 2026-08-29 entró en la rejilla (`voz()`) y se quedó
+                fuera de aquí, así que la misma pantalla acreditaba arriba lo que
+                de lado llamaba «propuesto por la IA». Una sola decisión, un solo
+                sitio. */}
             <section className={firstWorkout ? "mt-6 min-w-0" : "min-w-0"}>
               <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                Tus peldaños
+                {tituloDeLosPeldanos(procedenciaDeCelda(ladderRungs))}
               </h2>
               <BlockLadderView
                 rungs={ladderRungs}

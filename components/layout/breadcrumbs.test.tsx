@@ -132,8 +132,11 @@ describe("Breadcrumbs", () => {
 
     it("traduce el objetivo y la disciplina de la ruta de la celda", () => {
       // Antes se leía «Biblioteca > celda > natacion > Z4 > desarrollo_progresion».
+      // Y el tramo se llamaba «Celda», que es una palabra SUYA con el sentido
+      // del código: la suya es un cuadrito de la rejilla, no los diez niveles de
+      // una zona × objetivo (`docs/biblioteca/VOCABULARIO.md`).
       expect(migajas("/library/celda/natacion/Z4/desarrollo_progresion")).toEqual(
-        ["Biblioteca", "Celda", "Natación", "Z4", "Progresión"],
+        ["Biblioteca", "Coordenada", "Natación", "Z4", "Progresión"],
       );
     });
 

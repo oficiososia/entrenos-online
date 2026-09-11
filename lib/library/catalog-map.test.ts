@@ -278,3 +278,69 @@ describe("buildCatalogMap — procedencia de la celda", () => {
     expect(cell.provenance).toEqual({ total: 3, notCoach: 2, unknown: 1 });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Cascarones: fila sin un solo peldaño                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("buildCatalogMap — un nivel SIN peldaños es un hueco, no un nivel lleno", () => {
+  /* La avería que esto cierra (2026-08-30): `filled[i] = true` con que
+     existiera la fila. Natación·Z5·activar tiene sus 10 filas y CERO peldaños
+     —medido con `count(*)`: 26 cascarones en natación y 1 en ciclismo— y la
+     barra del mapa lucía 10/10 llena mientras la hoja, dos clics más allá,
+     ponía «· 0 peldaños» en cada casilla. */
+
+  it("no marca el nivel ni lo cuenta", () => {
+    const cells = buildCatalogMap([
+      row({ zone: "Z5", level: 1, peldanos: [] }),
+      row({ zone: "Z5", level: 2, peldanos: [] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z5", ACTIVAR))!;
+    expect(cell.filledCount).toBe(0);
+    expect(cell.filled.some(Boolean)).toBe(false);
+    expect(cell.peldanos).toBe(0);
+  });
+
+  it("la coordenada entera de cascarones NO suma en la cobertura", () => {
+    const cells = buildCatalogMap(
+      Array.from({ length: 10 }, (_, i) =>
+        row({ zone: "Z5", level: i + 1, peldanos: [] }),
+      ),
+    );
+    const cobertura = catalogMapCoverage(cells);
+    expect(cobertura.coordsFilled).toBe(0);
+    expect(cobertura.levelsFilled).toBe(0);
+  });
+
+  it("un cascarón entre niveles llenos sale como HUECO de la escalera", () => {
+    const cells = buildCatalogMap([
+      row({ zone: "Z5", level: 1, peldanos: ["1000 Z5"] }),
+      row({ zone: "Z5", level: 2, peldanos: [] }),
+      row({ zone: "Z5", level: 3, peldanos: ["1200 Z5"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z5", ACTIVAR))!;
+    expect(cell.filledCount).toBe(2);
+    expect(formatMissingLevels(missingLevelRanges(cell))).toBe("N2 · N4–N10");
+  });
+
+  it("un cascarón NO es una «escalera plana»: no hay escalera que juzgar", () => {
+    // `summarizeLadder` devuelve `isDegenerate: true` con cero peldaños, y de
+    // ahí salía el aviso rojo «sin variantes» sobre una coordenada vacía.
+    const cells = buildCatalogMap([
+      row({ zone: "Z5", level: 1, peldanos: [] }),
+      row({ zone: "Z5", level: 2, peldanos: ["1000 Z5", "1200 Z5"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z5", ACTIVAR))!;
+    expect(cell.flatLevels).toBe(0);
+  });
+
+  it("el extremo del arco no puede ser un nivel vacío", () => {
+    const cells = buildCatalogMap([
+      row({ zone: "Z5", level: 1, peldanos: ["1000 Z5"], meters: 1000 }),
+      row({ zone: "Z5", level: 9, peldanos: [], meters: null }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z5", ACTIVAR))!;
+    expect(cell.low?.level_n).toBe(1);
+    expect(cell.high?.level_n).toBe(1);
+  });
+});

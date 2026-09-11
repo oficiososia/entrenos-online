@@ -108,11 +108,23 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
                 : "Catálogo"
               : "Biblioteca"}
           </h1>
+          {/* NI «CELDA» NI «BLOQUE» AQUÍ: las dos son SUYAS y significan otra
+              cosa. Este subtítulo llamaba «celda» a una zona × objetivo entera
+              —lo que él llama BLOQUE— y a dos clics de distancia la hoja usa
+              «celdas» bien, para los cuadritos. La misma palabra suya para dos
+              cosas distintas (`docs/biblioteca/VOCABULARIO.md`, colisión 2).
+
+              Se dice «coordenada» y «nivel», que son exactamente las palabras
+              del contador que va JUSTO DEBAJO («15/40 coordenadas · 136/400
+              niveles», `catalog-map.tsx`), así que la frase y el número por fin
+              hablan de lo mismo. Tampoco se dice «bloque», que sí es la suya
+              para esto, porque la pestaña «Bloques» está en esta misma pantalla
+              nombrando otra cosa: UNA fila de `workout_blocks`, un solo nivel. */}
           <p className="mt-0.5 text-sm text-muted-foreground">
             {isSheet
               ? vista === "hoja"
-                ? "Las 400 celdas, zona × objetivo × nivel. Rellena cualquiera."
-                : "Zona × objetivo. Cada celda es una escalera de 10 niveles — ábrela para editarla."
+                ? "Los 400 niveles, zona × objetivo × nivel. Rellena cualquiera."
+                : "Zona × objetivo. Cada coordenada es una escalera de 10 niveles — ábrela para editarla."
               : "Explora y gestiona tus recursos de entrenamiento."}
           </p>
         </div>

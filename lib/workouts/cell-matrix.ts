@@ -2155,7 +2155,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
       // pasó con 1550 m (solo `2x775` y `1x1550`), y la columna acabó
       // repitiendo `2x775` en cuatro filas. Ver `pickStepVolume`.
       avisos.push(
-        `volumen ${v}: solo ${n} forma(s) válida(s) — se deja trocear mal y su columna saldrá casi vacía.`,
+        `volumen ${v}: solo ${n} ${n === 1 ? "forma válida" : "formas válidas"} — se deja trocear mal y su columna saldrá casi vacía.`,
       );
     }
   });
@@ -2533,7 +2533,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
 
   if (rows.length < filas.length) {
     avisos.push(
-      `${rows.length} filas de ${filas.length} pedidas: el resto no llega a tener ni una casilla. ` +
+      `${rows.length} ${rows.length === 1 ? "fila" : "filas"} de ${filas.length} pedidas: el resto no llega a tener ni una casilla. ` +
         `Cuántas SOBREVIVEN lo dicta la geometría; cuántas se PIDEN sale de ` +
         voz(`tus peldaños`, `los peldaños de esta celda`) +
         `.`,

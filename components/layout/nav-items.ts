@@ -55,7 +55,16 @@ export const ROUTE_LABELS: Record<string, string> = {
   // Sin esto la migaja pintaría el segmento crudo "piezas" en minúsculas.
   piezas: "Piezas",
   sessions: "Sesiones",
-  celda: "Celda",
+  /* `/library/celda/[disc]/[zone]/[obj]` — el tramo de URL se llama `celda`
+     porque así se llama en el código, pero la migaja la lee ÉL, y «celda» es
+     una palabra suya con otro significado: la suya es un cuadrito de la
+     rejilla, no las diez filas de una zona × objetivo
+     (`docs/biblioteca/VOCABULARIO.md`). Aquí se dice «Coordenada», que es la
+     palabra que ya usa el contador de esa misma pantalla («15/40 coordenadas»)
+     y que no le pisa ninguna de las suyas. No se dice «Bloque» —que SÍ es la
+     suya para esto— porque la pestaña «Bloques» está en esa misma barra
+     nombrando otra cosa (una fila de `workout_blocks`, un solo nivel). */
+  celda: "Coordenada",
   blocks: "Bloques",
   families: "Familias",
   knowledge: "Base de Conocimiento",
