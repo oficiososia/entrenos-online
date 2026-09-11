@@ -10,7 +10,7 @@ import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
-import { formatBlockTarget } from "@/lib/format";
+import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import {
   PHASE_TOKENS,
   ZONE_SESSION_TINT,
@@ -94,14 +94,15 @@ function assignmentToDayView(a: AssignmentRow): DaySessionView {
   // (`lib/workouts/stringify.ts`): "400Z3" se lee perfecto al borde de la
   // piscina, pero en carrera/ciclismo salía "19000Z3" — sin unidad y repitiendo
   // la zona de la cabecera. Ahora se usa el MISMO criterio que `AssignmentCard`
-  // (`formatBlockTarget`, lib/format.ts): distancia si el bloque la fija, si no
-  // duración. Sin bloque —o con un bloque que no fija objetivo— se cae al texto
-  // libre, que en ese caso SÍ es la única información que existe.
+  // (`formatAssignmentTarget`, lib/workouts/assignment-duration.ts): distancia
+  // si el bloque la fija, si no la duración QUE MANDA —la del PLAN sobre la del
+  // catálogo—. Sin bloque —o con un bloque que no fija objetivo— se cae al
+  // texto libre, que en ese caso SÍ es la única información que existe.
   return {
     discipline: block?.disc_code ?? "",
     zone: block?.zone_code ?? "",
     label:
-      formatBlockTarget(block) ??
+      formatAssignmentTarget(a) ??
       a.workout?.description ??
       a.custom_description ??
       "—",

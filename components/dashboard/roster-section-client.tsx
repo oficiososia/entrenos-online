@@ -81,6 +81,20 @@ export function RosterSectionClient({
             filterCondition={condition}
             unreadByAthlete={unreadByAthlete}
           />
+          {/* PROCEDENCIA DE LAS DOS COLUMNAS DE CARGA. Hasta hoy no la decían, y
+              el mismo atleta salía con CTL 7 aquí y 15,8 en su pestaña PMC — sin
+              que nada en pantalla dijera por qué. Ahora los dos recálculos EN
+              VIVO comparten ventana (`CTL_WARMUP_DAYS`) y dan lo mismo; lo que
+              puede diferir es el PMC GUARDADO de la pestaña, que además suma las
+              correcciones a mano. Que cada sitio diga qué contesta es la mitad
+              del arreglo. */}
+          {rows.length > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              TSB y CTL se recalculan en vivo desde las actividades de Strava.
+              El PMC guardado de cada atleta —el que suma las correcciones a
+              mano del entrenador— vive en su pestaña «Análisis y carga».
+            </p>
+          )}
         </CardContent>
       </Card>
     </>

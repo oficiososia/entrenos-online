@@ -8,6 +8,7 @@
 
 import { formatNumber } from "@/lib/format";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { duracionQueManda } from "@/lib/workouts/assignment-duration";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Friel 8-zone system */
@@ -307,7 +308,10 @@ export function computeMicrocycleCompliance(
     if (a.workout?.workout_blocks) {
       hasBlock = true;
       const b = a.workout.workout_blocks;
-      const dur = a.planned_duration_s ?? b.target_duration_seconds ?? 0;
+      // La regla («la del plan manda») vive en `lib/workouts/assignment-duration.ts`
+      // desde 2026-08-30: la escribía SOLO este módulo y las otras catorce
+      // superficies que miden una asignación sumaban la del catálogo.
+      const dur = duracionQueManda(a.planned_duration_s, b.target_duration_seconds);
       const code = b.zones?.code ?? null;
       if (code && dur > 0) {
         secondsByZone.set(code, (secondsByZone.get(code) ?? 0) + dur);

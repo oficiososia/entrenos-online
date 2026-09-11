@@ -35,6 +35,7 @@ import {
 import { type DisciplineKind } from "@/lib/zones";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
+import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
 
 /** Definición estándar de una zona como fracción del umbral (igual para todos). */
 export interface ZoneDefinition {
@@ -235,6 +236,19 @@ export interface AssignmentLike {
   custom_description: string | null;
   /** TSS planificado; `null`/ausente → celda vacía en el CSV (nunca 0). */
   planned_tss?: number | null;
+  /**
+   * `workout_assignments.planned_duration_s` — la duración que el PLAN fija
+   * para ESTA sesión. MANDA sobre la del catálogo (regla y cifras en
+   * `lib/workouts/assignment-duration.ts`). Se exportaba la del catálogo, así
+   * que lo que llegaba a TrainingPeaks / al `.zwo` / al reloj vía intervals.icu
+   * era la pieza compartida, no lo que el plan prescribe: en 630 de las 2.716
+   * asignaciones de la base son distintas, hasta 4h25 en una sola sesión.
+   *
+   * Opcional, mismo criterio que `planned_tss`: hay construcciones parciales
+   * (tests, factories) que no la traen. Ausente y `null` significan lo mismo:
+   * «hereda la del catálogo».
+   */
+  planned_duration_s?: number | null;
   workout: AssignmentWorkoutLike | null;
   session: AssignmentSessionLike | null;
   /**
@@ -310,7 +324,7 @@ export function buildExportSessionFromAssignment(
       disciplineCode: discCode,
       name: title,
       notes: null,
-      totalDurationSeconds: block?.target_duration_seconds ?? null,
+      totalDurationSeconds: segundosDelEntrenoDirectoONull(assignment),
       plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: objName,
@@ -321,7 +335,10 @@ export function buildExportSessionFromAssignment(
           disciplineCode: discCode || null,
           zoneCode: block?.zone_code ?? null,
           objectiveName: objName,
-          durationSeconds: block?.target_duration_seconds ?? null,
+          // El segmento sintético `main` ES la sesión entera aquí, así que
+          // lleva la duración del plan igual que el total: si no, el .zwo y el
+          // texto pegable dirían una cosa y la cabecera otra.
+          durationSeconds: segundosDelEntrenoDirectoONull(assignment),
           volumeMeters: block?.target_volume_meters ?? null,
         },
       ],

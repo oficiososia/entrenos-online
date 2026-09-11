@@ -13,6 +13,7 @@ import {
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
+import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
@@ -91,10 +92,13 @@ function GeneratedItemCard({
   const zoneCode = block?.zone_code;
   const desc =
     assignment.workout?.description ?? assignment.session?.name ?? "—";
+  // La duración del PLAN manda sobre la del catálogo (fuente única en
+  // `lib/workouts/assignment-duration.ts`): esta cola pinta ASIGNACIONES, no
+  // piezas de biblioteca.
   const target = block
     ? block.target_volume_meters
       ? formatVolume(block.target_volume_meters)
-      : formatDuration(block.target_duration_seconds)
+      : formatDuration(segundosDelEntrenoDirecto(assignment))
     : null;
   // F1 · LESIÓN: además del marcador histórico de contenido generado
   // (hueco de catálogo), reconoce el de RESTRICCIÓN aplicada (tope de zona

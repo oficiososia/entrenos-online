@@ -17,6 +17,7 @@ import {
   type TPWorkoutRow,
   type ZoneDefinitionsByDiscipline,
 } from "@/lib/export/trainingpeaks";
+import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 
@@ -46,10 +47,18 @@ function segmentFromSummary(s: SessionSegmentSummary): ExportSegment {
   };
 }
 
-/** Segmento sintético `main` para un workout suelto (assignment sin sesión). */
+/**
+ * Segmento sintético `main` para un workout suelto (assignment sin sesión).
+ *
+ * `plannedDurationSeconds` es `workout_assignments.planned_duration_s`: la
+ * duración que el PLAN fija para esta sesión, que MANDA sobre la del catálogo
+ * (regla y cifras en `lib/workouts/assignment-duration.ts`). El segmento
+ * sintético ES la sesión entera, así que lleva la misma que el total.
+ */
 function segmentFromWorkout(
   workout: WorkoutSummary,
   fallbackDescription: string | null,
+  plannedDurationSeconds: number | null,
 ): ExportSegment {
   const block = workout.block;
   return {
@@ -58,7 +67,8 @@ function segmentFromWorkout(
     disciplineCode: block?.disc_code ?? null,
     zoneCode: block?.zone_code ?? null,
     objectiveName: block?.obj_name ?? null,
-    durationSeconds: block?.target_duration_seconds ?? null,
+    durationSeconds:
+      plannedDurationSeconds ?? block?.target_duration_seconds ?? null,
     volumeMeters: block?.target_volume_meters ?? null,
   };
 }
@@ -100,7 +110,12 @@ function assignmentToExportSession(
   if (assignment.workout) {
     const w = assignment.workout;
     const discCode = w.block?.disc_code ?? "";
-    const segment = segmentFromWorkout(w, assignment.custom_description);
+    const plannedDurationSeconds = segundosDelEntrenoDirectoONull(assignment);
+    const segment = segmentFromWorkout(
+      w,
+      assignment.custom_description,
+      plannedDurationSeconds,
+    );
     const objName = w.block?.obj_name ?? null;
     const title =
       workoutDisplayTitle({
@@ -113,7 +128,8 @@ function assignmentToExportSession(
       disciplineCode: discCode,
       name: title,
       notes: null,
-      totalDurationSeconds: w.block?.target_duration_seconds ?? null,
+      // La del PLAN sobre la del catálogo — ver `segmentFromWorkout`.
+      totalDurationSeconds: plannedDurationSeconds,
       plannedTss: assignment.planned_tss,
       phaseName,
       objectiveName: objName,

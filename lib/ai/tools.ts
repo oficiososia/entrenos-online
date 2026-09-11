@@ -35,6 +35,7 @@ import {
 } from "@/lib/workouts/parser";
 import { stringifyStructure } from "@/lib/workouts/stringify";
 import { explainStructure } from "@/lib/workouts/explain";
+import { duracionQueManda } from "@/lib/workouts/assignment-duration";
 import { libraryWriteTools } from "@/lib/ai/library-write-tools";
 import { knowledgeTools } from "@/lib/ai/knowledge-tools";
 import { swimTools } from "@/lib/ai/swim-tools";
@@ -568,6 +569,7 @@ const summarizeMicrocycle = tool({
          ),
          workout_assignments (
            id, scheduled_date, scheduled_time, status, custom_description,
+           planned_duration_s,
            workouts (
              id, description, variation_index,
              workout_blocks (
@@ -593,6 +595,9 @@ const summarizeMicrocycle = tool({
       scheduled_time: string | null;
       status: string;
       custom_description: string | null;
+      /** La duración que el PLAN fija para esta sesión; manda sobre la del
+       *  catálogo (`lib/workouts/assignment-duration.ts`). */
+      planned_duration_s: number | null;
       workouts: {
         id: number;
         description: string;
@@ -620,7 +625,13 @@ const summarizeMicrocycle = tool({
 
       const block = a.workouts?.workout_blocks ?? null;
       const disc = block?.disciplines?.code ?? "otros";
-      const duration = block?.target_duration_seconds ?? 0;
+      // La del PLAN manda sobre la del catálogo: este resumen es la entrada del
+      // copiloto, y con la columna del catálogo le contaba al modelo unas horas
+      // que el plan ya había sustituido.
+      const duration = duracionQueManda(
+        a.planned_duration_s,
+        block?.target_duration_seconds,
+      );
 
       if (!totalsByDiscipline[disc]) {
         totalsByDiscipline[disc] = { count: 0, seconds: 0 };
@@ -641,7 +652,10 @@ const summarizeMicrocycle = tool({
               zone: block?.zones?.code ?? null,
               objective: block?.objectives?.code ?? null,
               level: block?.athlete_levels?.n ?? null,
-              target_duration_seconds: block?.target_duration_seconds ?? null,
+              // La duración EFECTIVA de esta sesión, no la de la pieza
+              // compartida del catálogo (ver `duration` arriba).
+              target_duration_seconds:
+                a.planned_duration_s ?? block?.target_duration_seconds ?? null,
               target_volume_meters: block?.target_volume_meters ?? null,
             }
           : null,

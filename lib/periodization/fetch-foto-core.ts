@@ -541,7 +541,7 @@ export async function fetchPeriodizationFotoWithClient(
             // estructura para poder repartir el ECO real por segmento a su
             // disciplina (bici→carrera cuenta la carrera como carrera, no como
             // ciclismo). Una sesión mono-disciplina da lo mismo que antes.
-            `microcycle_id, actual_tss,
+            `microcycle_id, actual_tss, planned_duration_s,
              workout_sessions!workout_assignments_session_id_fkey ( discipline_id, total_duration_estimate_s,
                disciplines ( code ),
                session_segments ( duration_seconds, volume_meters,
@@ -1020,8 +1020,22 @@ export async function fetchPeriodizationFotoWithClient(
             null;
           // Estructura: preferir workouts.structure (variacion); fallback workout_blocks.structure.
           const rawStructure = (a.workouts?.structure ?? a.workouts?.workout_blocks?.structure) as WorkoutStructure | null | undefined;
-          // Duracion real: total_duration_estimate_s de la sesion (para natacion sin duration_s en estructura).
-          const plannedDurationSeconds = a.workout_sessions?.total_duration_estimate_s ?? null;
+          // Duracion real: la que el PLAN fija para ESTA sesión
+          // (`workout_assignments.planned_duration_s`) si la hay — manda sobre
+          // cualquier otra, ver `lib/workouts/assignment-duration.ts` —; si no,
+          // `total_duration_estimate_s` de la sesión (para natación sin
+          // duration_s en la estructura).
+          //
+          // CONSERVADOR A PROPÓSITO: cuando no hay duración de plan NO se cae a
+          // `target_duration_seconds` del bloque. Pasar el objetivo del catálogo
+          // aquí cambiaría el ECO de las 2.716 asignaciones (hoy `null` → se usa
+          // la duración intrínseca de la estructura, más fina), y eso es otra
+          // decisión, no este fallo. Así solo se mueven las 630 que el plan
+          // recortó o alargó.
+          const plannedDurationSeconds =
+            (a as { planned_duration_s?: number | null }).planned_duration_s ??
+            a.workout_sessions?.total_duration_estimate_s ??
+            null;
           ecoSessions.push({ structure: rawStructure, disciplineCode: discCode, plannedDurationSeconds });
         }
         eco_real = weeklyEcoLoad(ecoSessions).totalEco;

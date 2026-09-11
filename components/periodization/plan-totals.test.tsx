@@ -14,6 +14,10 @@ import type {
   SessionSummary,
   WorkoutSummary,
 } from "@/lib/periodization/queries";
+import {
+  assignmentsToComplianceInput,
+  computeMicrocycleCompliance,
+} from "@/lib/methodologies/compliance";
 
 /**
  * Regresión del P0 de datos de los "Totales del plan".
@@ -452,5 +456,78 @@ describe("PlanTotals — lo que ve el entrenador", () => {
     );
     expect(screen.queryByText(/sin duración/)).toBeNull();
     expect(screen.getByText("1 ses")).toBeTruthy();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* LA COLUMNA QUE MANDA — y el empate con el panel de Cumplimiento            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La semana testigo: «IM ancla · batería itv1diff», microciclo del 2-feb-2026.
+ * Sus siete sesiones medidas en tiempo, con las dos columnas tal y como están
+ * en la base. El jueves 5 y el sábado 7 traen duración de PLAN distinta de la
+ * del catálogo; las otras cinco la heredan.
+ *
+ *   catálogo  1.680 + 3.900 + 2.640 + 12.480 + 1.680 + 6.240 + 7.860 = 36.480 s
+ *   plan      1.680 + 3.900 + 2.640 + 10.800 + 1.680 + 4.800 + 7.860 = 33.360 s
+ *
+ * En pantalla, 10h 08' contra 9h 16'. Esa era la contradicción: la rejilla del
+ * calendario sumaba lo primero y el panel de Cumplimiento de al lado lo
+ * segundo. Este test fija que las dos superficies leen la MISMA columna.
+ */
+const SEMANA_2_FEB: Array<{
+  disc: string;
+  catalogo: number;
+  plan?: number;
+}> = [
+  { disc: "ciclismo", catalogo: 1680 },
+  { disc: "ciclismo", catalogo: 3900 },
+  { disc: "carrera", catalogo: 2640 },
+  { disc: "ciclismo", catalogo: 12480, plan: 10800 }, // jueves 5 — 3h28' vs 3h00'
+  { disc: "carrera", catalogo: 1680 },
+  { disc: "carrera", catalogo: 6240, plan: 4800 },
+  { disc: "ciclismo", catalogo: 7860 },
+];
+
+function semanaTestigo(): AssignmentRow[] {
+  return SEMANA_2_FEB.map((s) =>
+    assignment({
+      workout: workout({ discCode: s.disc, durationSeconds: s.catalogo }),
+      planned_duration_s: s.plan ?? null,
+    }),
+  );
+}
+
+describe("la duración del PLAN manda sobre la del catálogo", () => {
+  it("una asignación con `planned_duration_s` no suma la del catálogo", () => {
+    const a = assignment({
+      workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
+      planned_duration_s: 10800,
+    });
+    expect(assignmentLoad(a).duration).toBe(10800);
+  });
+
+  it("sin `planned_duration_s` hereda la del catálogo (sin regresión)", () => {
+    const a = assignment({
+      workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
+    });
+    expect(assignmentLoad(a).duration).toBe(12480);
+  });
+
+  it("los Totales dan lo mismo que el panel de Cumplimiento para la misma semana", () => {
+    const { totals } = computePlanTotals(plan(semanaTestigo()));
+    const sumaDeTotales = totals.ciclismo.duration + totals.carrera.duration;
+
+    // El mismo microciclo, medido por `computeMicrocycleCompliance` — que ya
+    // leía la columna buena y por eso daba 9h 16' cuando la rejilla daba 10h 08'.
+    const compliance = computeMicrocycleCompliance(
+      "mc-1",
+      [],
+      assignmentsToComplianceInput(semanaTestigo()),
+    );
+
+    expect(sumaDeTotales).toBe(33_360); // 9h 16'
+    expect(compliance.total_planned_seconds).toBe(sumaDeTotales);
   });
 });

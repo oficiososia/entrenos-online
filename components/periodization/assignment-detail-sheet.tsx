@@ -79,7 +79,8 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
-import { formatBlockTarget, formatDuration, formatVolume } from "@/lib/format";
+import { formatDuration, formatVolume } from "@/lib/format";
+import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
 import { EscaleraDeLaCelda } from "@/components/periodization/escalera-de-celda";
 import {
@@ -502,7 +503,7 @@ export function AssignmentDetailSheet({
                           objectiveName: block?.obj_name ?? null,
                           description: assignment.workout.description,
                         }) ??
-                          formatBlockTarget(block) ??
+                          formatAssignmentTarget(assignment) ??
                           "Entreno del catálogo")
                       : isStrength
                         ? "Fuerza"
@@ -541,6 +542,7 @@ export function AssignmentDetailSheet({
                         : null
                     }
                     workoutId={assignment.workout?.id ?? null}
+                    plannedDurationS={assignment.planned_duration_s ?? null}
                   />
                 )}
 
@@ -1119,6 +1121,7 @@ function WorkoutBody({
   athleteLevelN,
   escalera = null,
   workoutId = null,
+  plannedDurationS = null,
 }: {
   desc: string;
   block: BlockInfo | null;
@@ -1128,6 +1131,12 @@ function WorkoutBody({
   escalera?: EscaleraDeCelda | null;
   /** El workout servido — el que se destaca dentro de la escalera. */
   workoutId?: number | null;
+  /**
+   * `workout_assignments.planned_duration_s` — la duración que el PLAN fija
+   * para ESTA sesión. MANDA sobre la del catálogo y sobre la resuelta por la
+   * progresión (ver `displayDuration` más abajo).
+   */
+  plannedDurationS?: number | null;
 }) {
   // DÓNDE ESTÁ este entreno en la escalera de su celda. `null` cuando el
   // llamante no trajo las escaleras (prop opcional): la sección no se monta y
@@ -1168,9 +1177,22 @@ function WorkoutBody({
   const isDeload = progressionResolved ? resolved!.is_deload : false;
 
   // Métricas derivadas de la progresión (solo cuando está activa).
-  const displayDuration = progressionResolved
-    ? (block?.progression_rules?.dimension === "duration_s" ? resolved!.computed_value : block?.target_duration_seconds)
-    : block?.target_duration_seconds;
+  //
+  // LA DURACIÓN DEL PLAN VA DELANTE DE LAS DOS. `planned_duration_s` es lo
+  // último que se escribe —el motor la pone DESPUÉS de elegir el peldaño,
+  // cuando recorta o alarga la pieza compartida para este atleta y esta
+  // semana—, así que si está, es la prescripción. Esta ficha es la que se
+  // exporta: aquí decía 3h 28' (catálogo) donde el plan fija 3h 00'.
+  //
+  // Las dos fuentes NO chocan hoy: de las 630 asignaciones con duración de
+  // plan, **0** tienen reglas de progresión en su bloque (medido 2026-08-30).
+  // Si algún día chocan, quién manda es decisión del entrenador; el orden que
+  // se deja escrito aquí es «lo que el plan fijó explícitamente gana».
+  const displayDuration =
+    plannedDurationS ??
+    (progressionResolved
+      ? (block?.progression_rules?.dimension === "duration_s" ? resolved!.computed_value : block?.target_duration_seconds)
+      : block?.target_duration_seconds);
   const displayVolume = progressionResolved
     ? (block?.progression_rules?.dimension === "distance_m" ? resolved!.computed_value : block?.target_volume_meters)
     : block?.target_volume_meters;

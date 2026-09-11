@@ -7,6 +7,7 @@ import {
 import { formatDuration } from "@/lib/format";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
+import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
 
 /**
  * TOTALES DEL PLAN, en horas.
@@ -26,6 +27,23 @@ import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments"
  * por metros.»* Así que la distancia se va de aquí. (Y de paso desaparece el
  * choque con el cambio de `formatVolume` a metros crudos, que habría escrito
  * «141.000 m» — un número que él no escribe en ningún sitio.)
+ *
+ * ── Y QUÉ HORAS SON: LAS ASIGNADAS, NO EL PRESUPUESTO ───────────────────────
+ * Esto suma lo que hay PUESTO en el calendario, sesión a sesión. NO es el
+ * presupuesto del plan —las «horas planeadas» de la Foto—, que es lo que el
+ * coach quiere repartir. Los dos números son legítimos y distintos: en «IM
+ * ancla» el presupuesto son 306h54' y lo asignado 213h07'. Mientras esta
+ * casilla pintaba DISTANCIA no chocaban; desde que las dos hablan de horas, sí,
+ * y el que las lee no tiene por qué saber que miden cosas distintas. El panel
+ * de Cumplimiento ya lo explica en su cabecera (app/(app)/periodization/[id]/
+ * page.tsx) — aquí se dice lo mismo y con las mismas palabras.
+ *
+ * ── DE QUÉ COLUMNA SALEN ────────────────────────────────────────────────────
+ * De `workout_assignments.planned_duration_s` cuando la hay, y solo entonces de
+ * `workout_blocks.target_duration_seconds`. La regla y sus cifras están en
+ * `lib/workouts/assignment-duration.ts`; aquí se leía SIEMPRE la del catálogo,
+ * y por eso esta casilla y el panel de Cumplimiento daban 10h 08' y 9h 16' para
+ * la misma semana.
  *
  * ── PERO LAS HORAS NO ESTÁN COMPLETAS, Y ESO SE DICE ─────────────────────────
  * Medido el 2026-08-29 sobre las 2.716 asignaciones de los 26 planes de la base,
@@ -144,7 +162,11 @@ export function assignmentLoad(a: AssignmentRow): {
   const block = a.workout?.block ?? null;
   return {
     code: block?.disc_code || null,
-    duration: block?.target_duration_seconds ?? 0,
+    // La duración del PLAN manda sobre la del catálogo — fuente única en
+    // `lib/workouts/assignment-duration.ts`, la misma que usa el panel de
+    // Cumplimiento. Aquí se sumaba la del catálogo, y por eso la misma semana
+    // daba 10h 08' en esta rejilla y 9h 16' en el panel de al lado.
+    duration: segundosDelEntrenoDirecto(a),
     volume: block?.target_volume_meters ?? 0,
   };
 }
@@ -211,8 +233,19 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
 
   return (
     <div className="rounded-md border border-border bg-card p-3">
-      <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Totales del plan
+      </p>
+      {/* QUÉ ESTÁ SUMANDO ESTA CASILLA, dicho — mismas palabras que la cabecera
+          del panel de Cumplimiento (app/(app)/periodization/[id]/page.tsx), que
+          es donde esta aclaración ya funcionaba. Sin ella, este total y el
+          presupuesto de la Foto se leen como dos versiones del mismo número: en
+          «IM ancla» son 213h07' contra 306h54' y ninguno está roto. */}
+      <p className="mb-2 max-w-prose text-xs text-muted-foreground">
+        Estas horas salen de las sesiones que tienes puestas en el calendario,
+        no de lo que el atleta haya ejecutado. Tampoco son el presupuesto del
+        plan —eso son las «horas planeadas» de la Foto—, así que las dos cifras
+        no tienen por qué coincidir.
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {items.map((it) => (

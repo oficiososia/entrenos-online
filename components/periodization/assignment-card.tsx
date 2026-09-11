@@ -12,7 +12,8 @@ import {
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
-import { formatBlockTarget, formatDuration } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
+import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
   assignmentDragId,
@@ -70,11 +71,15 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const block = assignment.workout?.block ?? null;
   const desc =
     assignment.workout?.description ?? assignment.custom_description ?? "—";
-  // Distancia si el bloque la fija, si no duración (`formatBlockTarget`,
-  // lib/format.ts — criterio COMPARTIDO con la celda del calendario por día).
+  // Distancia si el bloque la fija, si no la duración QUE MANDA — la del PLAN
+  // sobre la del catálogo (`formatAssignmentTarget`,
+  // lib/workouts/assignment-duration.ts; criterio COMPARTIDO con la celda del
+  // calendario por día). Aquí se llamaba a `formatBlockTarget` con el bloque
+  // suelto, que no puede ver `planned_duration_s` ni queriendo: por eso el
+  // jueves 5-feb de «IM ancla» anunciaba 3h 28' donde el plan fija 3h 00'.
   // El "—" es el marcador propio de esta tarjeta para "hay bloque pero no fija
   // objetivo"; sin bloque no se pinta nada.
-  const target = block ? (formatBlockTarget(block) ?? "—") : null;
+  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : null;
 
   // Fase 0 drag&drop (docs/specs/autoria-directa-entrenador/diagnostico.md § 2C):
   // mover una asignación ya colocada a otro día. `disabled: !draggable` keeps
@@ -303,7 +308,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
   const block = assignment.workout?.block ?? null;
   const desc =
     assignment.workout?.description ?? assignment.custom_description ?? "—";
-  const target = block ? (formatBlockTarget(block) ?? "—") : null;
+  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : null;
   const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
