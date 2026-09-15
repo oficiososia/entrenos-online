@@ -35,9 +35,9 @@ test.describe("@auth-required la Z1 tiene tope de continuidad en nado y no en bi
 
     const tabla = page
       .getByRole("table")
-      .filter({ has: page.getByText(/Rejilla de la celda/) })
+      .filter({ has: page.getByText(/Rejilla del nivel/) })
       .first();
-    await expect(tabla, "la rejilla de la celda debe pintarse").toBeAttached({
+    await expect(tabla, "la rejilla del nivel debe pintarse").toBeAttached({
       timeout: 90_000,
     });
 
@@ -87,7 +87,7 @@ test.describe("@auth-required la Z1 tiene tope de continuidad en nado y no en bi
 
     const tabla = page
       .getByRole("table")
-      .filter({ has: page.getByText(/Rejilla de la celda/) })
+      .filter({ has: page.getByText(/Rejilla del nivel/) })
       .first();
     await expect(tabla).toBeAttached({ timeout: 90_000 });
 

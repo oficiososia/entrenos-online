@@ -389,6 +389,8 @@ function nivelesConAncla(ancla: number, extra?: Partial<AdaptPreviewData>): Adap
     // El caso normal: la familia SÍ está calibrada. Las pruebas que quieran
     // el otro caso lo dicen con `extra`.
     familia_calibrada: true,
+    // Nada suyo en los niveles derivados salvo que la prueba lo diga.
+    peldanos_del_entrenador: 0,
     discipline_code: "natacion",
     discipline_label: "Natación",
     zone_code: "Z4",

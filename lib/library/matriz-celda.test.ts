@@ -1535,7 +1535,8 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     // sí cabía— y por eso tienen su propio aviso. Contarlas aquí haría que esta
     // frase dijera «no cuadra con repeticiones iguales» de casillas que cuadran.
     const repetidas = m.huecos.filter((h) => h.motivo.clase === "repetida").length;
-    expect(huecos[0]!).toContain(`${huecosDe(m.esqueleto.rows) - repetidas} casilla(s)`);
+    const n = huecosDe(m.esqueleto.rows) - repetidas;
+    expect(huecos[0]!).toContain(`${n} ${n === 1 ? "casilla sigue" : "casillas siguen"}`);
   });
 
   it("ya NO retira ninguna casilla por repetida: los bloques las distinguen", () => {
@@ -1548,7 +1549,7 @@ describe("construirMatrizCelda — su celda de natación·Z7·N2, la que decía 
     // al lado (`natación·Z6·mantenimiento·N2`), donde los cinco peldaños van de
     // una tirada y las repeticiones sí vuelven a chocar.
     expect(m.huecos.filter((h) => h.motivo.clase === "repetida")).toEqual([]);
-    expect(m.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(false);
+    expect(m.avisos.some((a) => /se retiran? por repetidas?/.test(a))).toBe(false);
   });
 });
 
@@ -1587,7 +1588,10 @@ describe("colapsarCasillasRepetidas — su celda de natación·Z6·mantenimiento
       const guardiana = matriz.esqueleto.rows[h.motivo.mismaQue!.fila - 1]!.cells[h.col - 1];
       expect(guardiana).not.toBeNull();
     }
-    expect(matriz.avisos.some((a) => a.includes("se retiran por repetidas"))).toBe(true);
+    // Singular y plural: con UNA casilla retirada el aviso dice «se retira por
+    // repetida». Fijar solo el plural hacía que este test pasara por el texto
+    // y no por el mecanismo.
+    expect(matriz.avisos.some((a) => /se retiran? por repetidas?/.test(a))).toBe(true);
   });
 
   it("una casilla con un entreno suyo dentro NO se retira nunca", () => {

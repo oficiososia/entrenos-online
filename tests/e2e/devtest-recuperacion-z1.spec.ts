@@ -38,9 +38,9 @@ test.describe("@auth-required la recuperación de la rejilla es la suya", () => 
     // tiene rótulo visible: él pidió quitar la columna de etiquetas).
     const tabla = page
       .getByRole("table")
-      .filter({ has: page.getByText(/Rejilla de la celda/) })
+      .filter({ has: page.getByText(/Rejilla del nivel/) })
       .first();
-    await expect(tabla, "la rejilla de la celda debe pintarse").toBeAttached({
+    await expect(tabla, "la rejilla del nivel debe pintarse").toBeAttached({
       timeout: 90_000,
     });
 

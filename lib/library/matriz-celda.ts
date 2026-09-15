@@ -1463,7 +1463,7 @@ export function granoDePieza(
   return {
     valor: grano,
     procedencia:
-      `medido: máximo común divisor de las ${nadables.length} repetición(es)${hayPiscina ? " NADABLES" : ""} ` +
+      `medido: máximo común divisor de ${nadables.length === 1 ? "la" : "las"} ${nadables.length} ${nadables.length === 1 ? "repetición" : "repeticiones"}${hayPiscina ? " NADABLES" : ""} ` +
       voz(`que escribes en esta celda`, `que hay en esta celda`) +
       ` (${nadables.map((p) => notacionDeDosis(p, unidad)).join(", ")})` +
       (hayPiscina
@@ -1801,7 +1801,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
     filas: {
       valor: objetivos.length,
       procedencia:
-        `${nAnclas} fila(s) ANCLADAS en ` +
+        `${nAnclas} ${nAnclas === 1 ? "fila ANCLADA" : "filas ANCLADAS"} en ` +
         voz(`tus propios peldaños`, `los peldaños de esta celda`) +
         ` (${anclas.length} peldaños medibles de ` +
         `${entrada.peldanos.length}` +
@@ -2116,7 +2116,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
       ),
     ].sort((a, b) => a - b);
     avisos.push(
-      `${casillasFueraDeVocabulario.length} casilla(s) proponen repeticiones de ` +
+      `${casillasFueraDeVocabulario.length} ${casillasFueraDeVocabulario.length === 1 ? "casilla propone repeticiones" : "casillas proponen repeticiones"} de ` +
         `${piezas.map((p) => notacionDeDosis(p, unidad)).join(", ")}, que ` +
         voz(`no escribes en esta celda (aquí escribes`, `no están en esta celda (aquí hay`) +
         ` ${vocabulario.piezas.map((p) => notacionDeDosis(p, unidad)).join(", ")}). La rejilla solo ` +
@@ -2191,7 +2191,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   const repetidas = colapsarCasillasRepetidas(esqueleto, peldanosUbicados, zona, unidad);
   if (repetidas.size > 0) {
     avisos.push(
-      `${repetidas.size} casilla(s) propuestas se retiran por repetidas: se pintaban EXACTAMENTE igual que otra ` +
+      `${repetidas.size} ${repetidas.size === 1 ? "casilla propuesta se retira" : "casillas propuestas se retiran"} por ${repetidas.size === 1 ? "repetida" : "repetidas"}: se ${repetidas.size === 1 ? "pintaba" : "pintaban"} EXACTAMENTE igual que otra ` +
         `de su misma columna —misma serie y mismo descanso—, así que la rejilla ofrecía el mismo peldaño dos ` +
         `veces. Se queda la fila cuya forma es la más parecida a la casilla, y la otra se declara en blanco con ` +
         `el sitio donde está: no se rellena con una variante inventada, y ` +

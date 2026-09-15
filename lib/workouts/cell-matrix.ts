@@ -2479,12 +2479,12 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
 
   if (descartadas > 0) {
     avisos.push(
-      `${AVISO_COMPUESTA_NO_TUYA} ${descartadas} casilla(s) se quedan en blanco donde la rejilla habría puesto ` +
+      `${AVISO_COMPUESTA_NO_TUYA} ${descartadas} ${descartadas === 1 ? "casilla se queda" : "casillas se quedan"} en blanco donde la rejilla habría puesto ` +
         `una serie de DOS tamaños (${EJEMPLO_COMPUESTA}): en esta celda tú no mezclas tamaños de trozo, y una ` +
         `serie de una cosa y el resto de otra para que cuadren los metros no es un entreno tuyo. Cada hueco dice ` +
         `cuál era la forma descartada` +
         (filasPerdidasPorCompuesta > 0
-          ? `. ${filasPerdidasPorCompuesta} fila(s) se quedan sin ninguna casilla por este motivo y desaparecen ` +
+          ? `. ${filasPerdidasPorCompuesta} ${filasPerdidasPorCompuesta === 1 ? "fila se queda" : "filas se quedan"} sin ninguna casilla por este motivo y ${filasPerdidasPorCompuesta === 1 ? "desaparece" : "desaparecen"} ` +
             `de la rejilla`
           : ``) +
         `.`,
@@ -2493,7 +2493,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
 
   if (compuestas > 0) {
     avisos.push(
-      `${compuestas} casilla(s) se rellenan con una serie de DOS tamaños de repetición (${EJEMPLO_COMPUESTA}): ` +
+      `${compuestas} ${compuestas === 1 ? "casilla se rellena" : "casillas se rellenan"} con una serie de DOS tamaños de repetición (${EJEMPLO_COMPUESTA}): ` +
         `a esa dosis y en esa fila no cabe ninguna serie de repeticiones iguales, y ` +
         voz(`así es como lo escribes tú`, `así es como está escrito en esta celda`) +
         `. ` +
@@ -2524,7 +2524,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
   }
   if (huecos.length > 0) {
     avisos.push(
-      `hueco: ${huecos.length} casilla(s) siguen sin forma (fila · volumen: ${huecos.join(" · ")}). ` +
+      `hueco: ${huecos.length} ${huecos.length === 1 ? "casilla sigue" : "casillas siguen"} sin forma (fila · volumen: ${huecos.join(" · ")}). ` +
         `Ni una serie de repeticiones iguales ni una de dos tamaños reparte ese volumen con esa continuidad con ` +
         `repeticiones de ${params.minPiece} a ${params.maxPiece ?? "el volumen"} en múltiplos de ${params.quantum}. ` +
         `Se declara en blanco: rellenar con la casilla de al lado sería inventarse un entreno.`,
@@ -2549,7 +2549,7 @@ export function buildCellMatrixSkeleton(params: BuildMatrixParams): CellMatrixSk
     const faltan = FILAS_MINIMAS - rows.length;
     const vacias = filas.length - rows.length;
     avisos.push(
-      `${AVISO_SUELO_FILAS} esta celda da ${rows.length} fila(s) y tu mínimo son ${FILAS_MINIMAS}: faltan ` +
+      `${AVISO_SUELO_FILAS} esta celda da ${rows.length} ${rows.length === 1 ? "fila" : "filas"} y tu mínimo son ${FILAS_MINIMAS}: ${faltan === 1 ? "falta" : "faltan"} ` +
         `${faltan}. El eje pidió ${filas.length}` +
         (vacias > 0
           ? ` y ${vacias} se quedaron sin ninguna casilla (con repeticiones de ${params.minPiece} a ` +

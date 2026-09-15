@@ -312,7 +312,9 @@ export function CellMatrixPanel({
       <details className="group">
         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
           De dónde sale esta rejilla
-          {matriz.avisos.length > 0 ? ` · ${matriz.avisos.length} aviso(s)` : ""}
+          {matriz.avisos.length > 0
+            ? ` · ${matriz.avisos.length} ${matriz.avisos.length === 1 ? "aviso" : "avisos"}`
+            : ""}
         </summary>
         <div className="mt-2 space-y-3">
           <Semilla matriz={matriz} nivel={coordenada.nivel} peldanos={peldanos} />
@@ -465,7 +467,7 @@ function Semilla({
           escribió es la firma falsa más visible de esta pantalla. */}
       <p className="text-xs text-muted-foreground">
         {s.suya ? "Partiendo de tu entreno" : "Partiendo de un entreno propuesto por la IA"} · N
-        {nivel} · {peldanos} peldaños en la celda
+        {nivel} · {peldanos} {peldanos === 1 ? "peldaño" : "peldaños"} en la celda
       </p>
       <code className="block break-words font-mono text-xs leading-snug text-foreground">
         {s.texto}
@@ -711,8 +713,14 @@ function Rejilla({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[34rem] border-separate border-spacing-1 text-sm">
+        {/* «REJILLA DEL NIVEL», igual que el encabezado de
+            `blocks/[blockId]/page.tsx`. Este `caption` es el nombre accesible
+            de la tabla y se había quedado diciendo «de la celda»: el mismo
+            rótulo, para la misma cosa, con dos palabras distintas a dos líneas
+            de distancia. Y «celda» es palabra SUYA para el cuadrito, no para
+            el nivel. Ver `docs/biblioteca/VOCABULARIO.md`. */}
         <caption className="sr-only">
-          Rejilla de la celda: cada columna es una dosis y hacia abajo el mismo volumen va más
+          Rejilla del nivel: cada columna es una dosis y hacia abajo el mismo volumen va más
           concentrado. Cada casilla lleva su serie y su descanso.
         </caption>
         <thead>

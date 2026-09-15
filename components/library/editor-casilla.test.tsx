@@ -76,6 +76,7 @@ function niveles(ancla: number): AdaptPreviewData {
     ancla_canonica: false,
     seed_exists: true,
   familia_calibrada: true,
+    peldanos_del_entrenador: 0,
     levels: Array.from({ length: 10 }, (_, i) => ({
       level_n: i + 1,
       peldanos: [],

@@ -988,7 +988,8 @@ describe("buildCellMatrixSkeleton con series de dos tamaños", () => {
     const sk = buildCellMatrixSkeleton(conCompuestas);
     const huecos = sk.avisos.filter((a) => a.startsWith("hueco:"));
     expect(huecos).toHaveLength(1);
-    expect(huecos[0]!).toContain(`${huecosDe(sk)} casilla(s)`);
+    const n = huecosDe(sk);
+    expect(huecos[0]!).toContain(`${n} ${n === 1 ? "casilla sigue" : "casillas siguen"}`);
   });
 });
 
