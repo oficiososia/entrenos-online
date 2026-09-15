@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import {
   convertToModelMessages,
   streamText,
-  stepCountIs,
   createUIMessageStream,
   createUIMessageStreamResponse,
   type UIMessage,
@@ -27,6 +26,16 @@ import {
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import {
+  CHAT_MAX_TOKENS_POR_PASO,
+  CHAT_PRESUPUESTO_TIEMPO_MS,
+  avisoDeCorte,
+  condicionesDeParadaDelChat,
+  contenidoAGuardar,
+  motivoDeCorte,
+  usoAcumuladoDelTurno,
+  type MotivoDeCorte,
+} from "@/lib/ai/chat-presupuesto";
 import {
   routeLibraryAgent,
   isSwimAgentIntent,
@@ -412,24 +421,83 @@ export async function POST(req: Request) {
     activeTools = selectTools("planificacion");
   }
 
+  // Por qué terminó este turno. Lo fijan `execute` (caso normal) y `onAbort`
+  // (cancelado / sin tiempo), y lo lee el `onFinish` del stream de UI para
+  // decidir QUÉ SE GUARDA: nunca un mensaje de cero caracteres.
+  let motivo: MotivoDeCorte = "completo";
+
   const result = streamText({
     model: modelFor("chat"),
     system: systemPrompt,
     messages: modelMessages,
     tools: activeTools,
-    stopWhen: stepCountIs(8),
+    // PRESUPUESTO DEL TURNO (lib/ai/chat-presupuesto.ts, con la procedencia
+    // medida de cada número). Los tres topes cubren averías distintas:
+    //  · `maxOutputTokens` acota UN paso — es el que faltaba el 2026-08-27,
+    //    cuando un ÚNICO paso se fue a los 128.000 tokens de salida (el techo
+    //    del propio gpt-5) y costó $1,29 él solo;
+    //  · `stopWhen` acota el TURNO entero, porque `maxOutputTokens` es por
+    //    paso y con 8 pasos el peor caso se multiplica por 8;
+    //  · `timeout` acota el RELOJ, 60 s por debajo del `maxDuration = 300`
+    //    de arriba para que el corte lo demos nosotros —con un aviso que se
+    //    lee— y no la plataforma, que mata la función en silencio.
+    maxOutputTokens: CHAT_MAX_TOKENS_POR_PASO,
+    stopWhen: condicionesDeParadaDelChat(),
+    timeout: CHAT_PRESUPUESTO_TIEMPO_MS,
+    // El coach pulsa "Detener" y el cliente aborta el fetch DE VERDAD
+    // (components/chat/chat-thread.tsx), pero el servidor no se enteraba: el
+    // modelo seguía generando —y facturando— sin nadie al otro lado. Las dos
+    // llamadas del 27-ago siguieron 25 y 46 minutos después de que su pantalla
+    // se quedara muda.
+    abortSignal: req.signal,
     providerOptions: {
       openai: {
         reasoningEffort: "minimal",
       },
     },
-    onFinish: async ({ totalUsage }) => {
+    onAbort: async ({ steps }) => {
+      // Cancelado por el coach vs. sin tiempo: lo distingue quién abortó.
+      motivo = req.signal.aborted ? "cancelado" : "tiempo";
+      const usage = usoAcumuladoDelTurno(steps);
+      logEvent({
+        event: "chat.turno.cortado",
+        level: "warn",
+        user_id: user.id,
+        conv_id: conversationId,
+        duration_ms: Date.now() - startedAt,
+        status: "aborted",
+        motivo,
+        output_tokens: usage.outputTokens,
+      });
+      // Un turno abortado TAMBIÉN se paga. Sin esto su coste no dejaba rastro
+      // en `ai_usage` y el gasto real quedaba por debajo de lo apuntado.
+      await recordAiUsage({
+        task: "chat",
+        usage,
+        conversationId,
+        durationMs: Date.now() - startedAt,
+        metadata: { motivo, abortado: true },
+        supabase: supabase,
+        userId: user.id,
+      });
+    },
+    onFinish: async ({ totalUsage, finishReason }) => {
       // El modelo y el coste los deriva `recordAiUsage` de la `task`.
       await recordAiUsage({
         task: "chat",
         usage: totalUsage,
         conversationId,
         durationMs: Date.now() - startedAt,
+        // `finish_reason` no se guardaba en ninguna parte, y por eso NADIE
+        // pudo ver que las dos llamadas del 27-ago habían topado contra el
+        // techo del modelo. Ahora el corte queda medido, no deducido.
+        metadata: {
+          finish_reason: finishReason,
+          motivo: motivoDeCorte({
+            finishReason,
+            tokensDeSalida: totalUsage.outputTokens ?? 0,
+          }),
+        },
         // Cast: la interfaz mínima del helper no admite el cliente tipado.
         supabase: supabase,
         userId: user.id,
@@ -467,6 +535,45 @@ export async function POST(req: Request) {
       } catch (err) {
         console.warn(
           "[/api/chat] citation collect error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+
+      // AVISO DE CORTE. Si el turno no terminó entero, el coach tiene que
+      // ENTERARSE: el fallo del 27-ago fueron 46 minutos y cero caracteres, y
+      // un tope que produce silencio es peor que no tener tope.
+      //
+      // Va como parte de TEXTO, no como data part, a propósito: el cliente ya
+      // sabe pintar text-start/text-delta/text-end, así que el aviso se ve en
+      // vivo Y queda dentro del mensaje sin tocar la UI (que la comparten cinco
+      // superficies).
+      try {
+        const razon = await result.finishReason;
+        const uso = await result.totalUsage;
+        motivo = motivoDeCorte({
+          finishReason: razon,
+          tokensDeSalida: uso.outputTokens ?? 0,
+        });
+        const aviso = avisoDeCorte(motivo);
+        if (aviso) {
+          const id = "aviso-de-corte";
+          writer.write({ type: "text-start", id });
+          writer.write({ type: "text-delta", id, delta: `\n\n${aviso}` });
+          writer.write({ type: "text-end", id });
+          logEvent({
+            event: "chat.turno.cortado",
+            level: "warn",
+            user_id: user.id,
+            conv_id: conversationId,
+            duration_ms: Date.now() - startedAt,
+            status: "ok",
+            motivo,
+            output_tokens: uso.outputTokens ?? 0,
+          });
+        }
+      } catch (err) {
+        console.warn(
+          "[/api/chat] aviso de corte:",
           err instanceof Error ? err.message : String(err),
         );
       }
@@ -511,7 +618,10 @@ export async function POST(req: Request) {
         const { error: insertErr } = await supabase.from("ai_messages").insert({
           conversation_id: conversationId,
           role: "assistant",
-          content: text,
+          // NUNCA un mensaje de cero caracteres. Los dos del 27-ago se
+          // guardaron vacíos y el historial se quedó mudo sobre 46 minutos y
+          // $1,29: si no hay texto, se guarda POR QUÉ no lo hay.
+          content: contenidoAGuardar(text, motivo),
           tool_calls: toolParts.length > 0 ? (toolParts as unknown as object) : null,
           agent_id: agentMeta.id,
           agent_name: agentMeta.name,
