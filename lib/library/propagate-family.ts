@@ -10,10 +10,15 @@
  * edición no se propague. Siempre materializa los niveles ≠ ancla — no hay
  * familias parciales (decisión cerrada §10 del spec).
  *
- * Reglas de lock:
+ * Qué se respeta y qué no:
  * - Si un block-nivel tiene `level_locked = true` → se salta ese nivel completo.
  * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
  *   peldaño y no se sobrescribe.
+ * - Si el peldaño derivado es SUYO —notación propia y no generado por máquina,
+ *   ver `esPeldanoDelEntrenador`— se conserva TAMBIÉN, sin necesidad de
+ *   candado. Es su decisión textual: «baja el N10 a los peldaños vacíos y a los
+ *   generados, pero no pisa lo que escribiste tú». Depender del candado no
+ *   servía: hay 9 en toda la base y 0 `level_locked`.
  *
  * LA NOTACIÓN ES SUYA: esta función escala la ESTRUCTURA y NUNCA escribe encima
  * de la `description` de un peldaño derivado. Copiar el texto del ancla al lado
@@ -232,6 +237,51 @@ export interface NotacionDesfasada {
   resumen: string
 }
 
+/**
+ * ¿ESTE PELDAÑO DERIVADO LO ESCRIBIÓ ÉL?
+ *
+ * Su decisión sobre el botón «Bajar a todos los niveles» (2026-09-15), textual:
+ * *«Respetarlos — como ahora al guardar. Baja el N10 a los peldaños vacíos y a
+ * los generados, pero no pisa lo que escribiste tú.»* Traducido a los dos
+ * campos que la fila tiene: se ESCRIBE si el peldaño está vacío **o** lo
+ * escribió la máquina; se RESPETA si tiene notación **y** no es de máquina.
+ *
+ * Hasta hoy lo único que respetaba la propagación era `peldano_locked`, y hay
+ * **9 candados en toda la base** (todos en natación·Z2·desarrollo_generico) y
+ * **cero** `level_locked`. O sea: «lo tuyo» dependía de un candado que
+ * prácticamente nadie tiene puesto. Medido el 2026-09-15 sobre la base real
+ * (`scripts/eval/_bajada-recuento.ts` y `_bajada-dano.ts`):
+ *
+ *   · 119 peldaños derivados viven hoy en las 14 familias calibradas; 9 con
+ *     candado → 110 sin él, y **43 de esos 110 son SUYOS** por esta señal
+ *     (23 `coach_imported` + 20 `unknown`).
+ *   · Pulsando el botón con el código anterior, 32 peldaños suyos se
+ *     reescribían y a **17** les cambiaba de verdad la estructura: su texto
+ *     pasaba a no describir sus propios pasos.
+ *   · Y cada reescritura los marcaba `source: "machine_generated"`, con lo que
+ *     dejaban de ser suyos para siempre — la segunda pasada ya no los habría
+ *     protegido ni con esta señal. Ese lavado es la razón de que el guardia
+ *     vaya ANTES de cualquier escritura.
+ *
+ * POR QUÉ NO BASTA `description` SOLA: protegería 119 de 119 hoy (y 2.047 de
+ * 2.047 cuando él calibre las 30 familias que faltan) — la propagación dejaría
+ * de tocar un solo peldaño existente. Y por qué no basta `source` sola: un
+ * peldaño vacío es un hueco, no una obra suya; rellenarlo es lo que él pidió.
+ *
+ * POR QUÉ `unknown` CUENTA COMO SUYO: son 22 filas, todas en natación·Z4
+ * (`desarrollo_habilidad` y `desarrollo_progresion`), con notación coherente
+ * suya del tipo `475m continuo Z4`. Ante la duda, la fila que no sabe decir
+ * quién la escribió se trata como suya: equivocarse hacia el respeto cuesta 20
+ * peldaños de propagación, y hacia el otro lado cuesta su trabajo.
+ */
+export function esPeldanoDelEntrenador(p: {
+  description?: string | null
+  source?: string | null
+}): boolean {
+  const tieneNotacion = (p.description ?? "").trim().length > 0
+  return tieneNotacion && p.source !== "machine_generated"
+}
+
 export type PropagateFamilyResult =
   | {
       ok: true
@@ -263,6 +313,20 @@ export type PropagateFamilyResult =
        * pantalla: esa notación la escribe él.
        */
       peldanosSinNotacion?: number
+      /**
+       * PELDAÑOS SUYOS QUE NO SE HAN TOCADO — SIN NECESIDAD DE CANDADO.
+       *
+       * Los que `esPeldanoDelEntrenador` reconoce como escritos por él: tienen
+       * notación propia y no los generó la máquina. Antes se reescribía su
+       * estructura (y se los marcaba `machine_generated`) salvo que llevaran
+       * `peldano_locked`, que en toda la base son 9. Ahora se saltan enteros.
+       *
+       * Se CUENTA aparte de `peldanosBloqueados` a propósito: un candado es una
+       * decisión explícita suya y esto no lo es, así que quien enseñe el
+       * resultado tiene que poder decir «no he tocado N cosas tuyas» sin fingir
+       * que él las había protegido.
+       */
+      peldanosDelEntrenador?: number
       /**
        * Peldaños existentes cuya notación (suya, intacta) deja de cuadrar con la
        * estructura recién escalada. Ver `NotacionDesfasada`. Ausente si está vacío.
@@ -740,6 +804,8 @@ export async function propagateFamily(
   let peldanosBloqueados = 0
   /** Ver `PropagateFamilyResult.peldanosSinNotacion`. */
   let peldanosSinNotacion = 0
+  /** Ver `PropagateFamilyResult.peldanosDelEntrenador`. */
+  let peldanosDelEntrenador = 0
   /** Ver `PropagateFamilyResult.notacionesDesfasadas`. */
   const notacionesDesfasadas: NotacionDesfasada[] = []
   let canonicalLinked = false
@@ -774,6 +840,32 @@ export async function propagateFamily(
       continue
     }
 
+    /* LA SEMILLA NUNCA SE DERIVA A SÍ MISMA — red de seguridad del ancla.
+     *
+     * `levelsToDerive` excluye el nivel ANCLA, no el bloque CANÓNICO, y hoy los
+     * dos coinciden solo por un accidente: `resolveAuthorAnchorLevel` busca la
+     * ficha de atleta del dueño del catálogo, no la encuentra, y cae al
+     * `return 10`. Medido el 2026-09-15: hay 28 filas en `athletes` y 61 en
+     * `athlete_discipline_levels` (de N3 a N8), y el dueño del catálogo
+     * (9388b85d…) NO está entre ellas. El día que la tenga —rellenar su perfil
+     * es un arco abierto— el ancla pasaría a ser su nivel y N10, que es donde
+     * vive la semilla, entraría en la lista de niveles a DERIVAR: el motor
+     * reescribiría el entreno original con el valor que la regla dice para N10.
+     *
+     * Y las reglas dicen que la referencia es N10, no el nivel del autor: las 2
+     * familias en modo `relative` llevan `N10.base = 1` (N8 = 0,72 y 0,806), y
+     * las 12 absolutas tienen en N10 su valor máximo. Un factor de 1 es la
+     * definición de «éste es el nivel semilla».
+     *
+     * Qué nivel es el ancla sigue siendo decisión suya. Que la semilla no se
+     * sobrescriba a sí misma, no: eso no lo pide ninguna doctrina. Hoy esta
+     * rama es inerte (ancla = 10 = nivel del canónico).
+     */
+    if (blockInfo.block_id === canonical.id) {
+      levelsSkipped++
+      continue
+    }
+
     // 5b. Si level_locked → saltar
     if (blockInfo.level_locked) {
       levelsSkipped++
@@ -788,7 +880,7 @@ export async function propagateFamily(
     // y si el escalado la deja desfasada (hay que decirlo). Ver el paso 5e.
     const { data: derivedPeldanos } = await supabase
       .from("workouts")
-      .select("id, variation_index, peldano_locked, structure, description")
+      .select("id, variation_index, peldano_locked, structure, description, source")
       .eq("block_id", blockInfo.block_id)
       .not("variation_index", "is", null)
 
@@ -816,6 +908,31 @@ export async function propagateFamily(
       // «nueve niveles generados». Ver `peldanosBloqueados`.
       if (existing?.peldano_locked) {
         peldanosBloqueados++
+        continue
+      }
+
+      /* ── LO SUYO SE RESPETA AUNQUE NO LLEVE CANDADO ──────────────────────
+       *
+       * Su decisión sobre el botón: «baja el N10 a los peldaños vacíos y a los
+       * generados, pero no pisa lo que escribiste tú». Un peldaño derivado con
+       * notación propia que no escribió la máquina ES suyo, y hasta aquí lo
+       * único que lo salvaba era `peldano_locked` — 9 filas en toda la base.
+       *
+       * El guardia va ANTES de escalar y de escribir por dos razones, no una:
+       * la obvia (no se le pisa la estructura) y la que no se ve — el UPDATE de
+       * más abajo marca `source: "machine_generated"`, así que una sola pasada
+       * convertía sus peldaños en «de máquina» y a partir de ahí ninguna señal
+       * podía volver a distinguirlos. Ver `esPeldanoDelEntrenador` para las
+       * cifras de las dos caras.
+       *
+       * Lo que esto NO cubre, dicho aquí para que no se dé por cubierto: el
+       * paso 5d sigue BORRANDO peldaños derivados cuyo `variation_index` ya no
+       * existe en la semilla, sean suyos o no (hoy, 2 peldaños, los dos suyos).
+       * Ahí quien avisa es el diálogo, que los enumera y exige confirmación
+       * aparte — el camino silencioso de `catalog-cell-actions.ts` no.
+       */
+      if (existing && esPeldanoDelEntrenador(existing)) {
+        peldanosDelEntrenador++
         continue
       }
 
@@ -998,14 +1115,28 @@ export async function propagateFamily(
     // si este paso falla).
     await syncBlockLadderMechanic(supabase, blockInfo.block_id)
 
-    // 5f. Actualizar targets y derived_from_canonical_at del block-nivel
+    /* 5f. Targets y `derived_from_canonical_at` del block-nivel.
+     *
+     * UN TARGET QUE NO SE HA CALCULADO NO SE ESCRIBE. `derivedTarget*` se
+     * calcula a partir del peldaño base de ESTE nivel, y ese peldaño puede no
+     * llegar a escribirse: con candado, preservado por escalado vacío, o —desde
+     * hoy— por ser suyo. Cuando eso pasa, las dos variables siguen en `null` y
+     * el UPDATE metía `null` encima de los targets que el bloque YA tenía. No
+     * es teórico: en natación·Z2·desarrollo_generico los nueve niveles
+     * derivados tienen UN peldaño y los nueve están bloqueados, así que bajar
+     * su N10 les vaciaba `target_duration_seconds` y `target_volume_meters` sin
+     * decir nada. Es el mismo principio que "guardar no destruye": escribir
+     * vacío encima de lo lleno nunca es lo que se pedía.
+     */
     await supabase
       .from("workout_blocks")
       .update({
         family_id: familyId,
         derived_from_canonical_at: now,
-        target_duration_seconds: derivedTargetDuration,
-        target_volume_meters: derivedTargetVolume,
+        ...(derivedTargetDuration != null
+          ? { target_duration_seconds: derivedTargetDuration }
+          : {}),
+        ...(derivedTargetVolume != null ? { target_volume_meters: derivedTargetVolume } : {}),
       })
       .eq("id", blockInfo.block_id)
 
@@ -1081,6 +1212,7 @@ export async function propagateFamily(
     ...(peldanosPreservados > 0 ? { peldanosPreservados } : {}),
     ...(peldanosBloqueados > 0 ? { peldanosBloqueados } : {}),
     ...(peldanosSinNotacion > 0 ? { peldanosSinNotacion } : {}),
+    ...(peldanosDelEntrenador > 0 ? { peldanosDelEntrenador } : {}),
     ...(notacionesDesfasadas.length > 0 ? { notacionesDesfasadas } : {}),
   }
 }

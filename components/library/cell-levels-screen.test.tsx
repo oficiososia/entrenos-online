@@ -319,9 +319,11 @@ describe("CellLevelsScreen — bajar a todos los niveles", () => {
     // El ancla NO se deja a que la deduzca el motor: la dice la pantalla, y es
     // el nivel que él está mirando. Hoy `resolveAnchorLevel` acertaría de
     // casualidad —cae a 10 porque el dueño del catálogo no tiene ficha de
-    // atleta—, pero la única ficha que hay en la base dice N8 en las tres
-    // disciplinas: el día que la tenga, «bajar N4» propagaría desde N8 y por
-    // encima de N4, que es lo contrario de lo que promete el rótulo.
+    // atleta—, y ese «hoy» es frágil: medido el 2026-09-15, la base tiene 28
+    // filas en `athletes` y 61 en `athlete_discipline_levels`, de N3 a N8, y lo
+    // único que salva al ancla es que el dueño del catálogo (9388b85d…) no está
+    // entre ellas. El día que lo esté, «bajar N4» propagaría desde su nivel y
+    // por encima de N4, que es lo contrario de lo que promete el rótulo.
     expect(getAdaptPreview).toHaveBeenCalledWith({ block_id: 40, anchor_level: 4 });
   });
 
@@ -370,3 +372,83 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
     });
   }
 });
+
+/* -------------------------------------------------------------------------- */
+/* LA PROMESA DE LA PANTALLA Y LA DEL DIÁLOGO DICEN LO MISMO                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La frase de la rejilla prometía «salvo los que hayas escrito tú a mano» y eso
+ * solo era cierto con `peldano_locked` — 9 filas en toda la base, 0
+ * `level_locked` (medido, `scripts/eval/_bajada-recuento.ts`). Desde el
+ * 2026-09-15 el motor respeta todo lo suyo (`esPeldanoDelEntrenador`), así que
+ * la mitad que faltaba vuelve a la frase Y el diálogo la dice con cifra ANTES
+ * de escribir. Estos tests son el guardarraíl de que las dos digan lo mismo.
+ */
+describe("CellLevelsScreen — la promesa: lo suyo se queda", () => {
+  function preview(extra: Record<string, unknown> = {}) {
+    return {
+      ok: true,
+      data: {
+        familia_calibrada: true,
+        peldanos_del_entrenador: 0,
+        anchor_level: 10,
+        discipline_code: "natacion",
+        discipline_label: "Natación",
+        zone_code: "Z7",
+        block_name: "Z7 · Mantenimiento",
+        seed_exists: true,
+        ancla_canonica: false,
+        levels: Array.from({ length: 10 }, (_, i) => ({
+          level_n: i + 1,
+          peldanos: [],
+          locked: false,
+          is_anchor: i + 1 === 10,
+          exists: true,
+        })),
+        pending_deletions: [],
+        ...extra,
+      },
+    };
+  }
+
+  it("la frase de la rejilla dice que lo suyo se queda", () => {
+    pintar(DIEZ_NIVELES);
+    expect(
+      screen.getByText(/es el nivel de referencia[^]*lo que hayas escrito tú se queda/),
+    ).toBeTruthy();
+  });
+
+  it("el diálogo dice CUÁNTOS peldaños suyos se quedan, antes de pulsar", async () => {
+    getAdaptPreview.mockResolvedValue(preview({ peldanos_del_entrenador: 9 }));
+    pintar(DIEZ_NIVELES);
+    fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
+
+    expect(
+      await screen.findByText(/9 peldaños que escribiste tú/),
+    ).toBeTruthy();
+    expect(screen.getByText(/con candado o sin él/)).toBeTruthy();
+    // Y no ha escrito nada: enseñar no es propagar.
+    expect(adaptToAllLevels).not.toHaveBeenCalled();
+  });
+
+  it("sin nada suyo que proteger, no se inventa la frase", async () => {
+    getAdaptPreview.mockResolvedValue(preview({ peldanos_del_entrenador: 0 }));
+    pintar(DIEZ_NIVELES);
+    fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
+
+    await screen.findByText(/Se anclará en/);
+    expect(screen.queryByText(/que escribiste tú/)).toBeNull();
+  });
+
+  it("familia sin regla: ni promete proteger ni promete escribir", async () => {
+    getAdaptPreview.mockResolvedValue(
+      preview({ familia_calibrada: false, peldanos_del_entrenador: 0 }),
+    );
+    pintar(DIEZ_NIVELES);
+    fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
+
+    expect(await screen.findByText(/bajarlo no escribiría nada/)).toBeTruthy();
+    expect(screen.queryByText(/que escribiste tú/)).toBeNull();
+  });
+})

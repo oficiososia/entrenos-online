@@ -25,7 +25,11 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { extractDisplayName } from "@/lib/library/display-name";
 import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
-import { propagateFamily, previewPropagationDeletions } from "@/lib/library/propagate-family";
+import {
+  propagateFamily,
+  previewPropagationDeletions,
+  esPeldanoDelEntrenador,
+} from "@/lib/library/propagate-family";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
@@ -115,6 +119,16 @@ export interface AdaptPreviewData {
    * el entrenador solo se enteraba DESPUÉS de pulsar.
    */
   familia_calibrada: boolean;
+  /**
+   * PELDAÑOS SUYOS QUE LA BAJADA NO VA A TOCAR, contados ANTES de pulsar.
+   *
+   * La frase de la pantalla prometía «salvo los que hayas escrito tú a mano» y
+   * eso solo era cierto con `peldano_locked` — 9 filas en toda la base. Desde el
+   * 2026-09-15 el motor respeta todo lo suyo (`esPeldanoDelEntrenador`), y el
+   * diálogo lo dice de antemano en vez de dejarlo para el resultado: la promesa
+   * y lo que pasa tienen que poder leerse en la misma pantalla.
+   */
+  peldanos_del_entrenador: number;
 }
 
 export interface AdaptResultData extends AdaptPreviewData {
@@ -149,6 +163,17 @@ export interface AdaptResultData extends AdaptPreviewData {
      * RECORRIDOS, no peldaños cambiados, y esa distinción no se veía.
      */
     peldanos_intactos: number;
+    /**
+     * PELDAÑOS SUYOS QUE LA BAJADA HA RESPETADO SIN QUE ÉL PUSIERA CANDADO.
+     *
+     * Su regla: «baja el N10 a los peldaños vacíos y a los generados, pero no
+     * pisa lo que escribiste tú». Un peldaño derivado con notación propia que no
+     * generó la máquina es suyo, y ahora se salta entero
+     * (`esPeldanoDelEntrenador`). Va SEPARADO de `peldanos_intactos` porque el
+     * candado es una decisión que él tomó y esto no: decir «9 con candado» donde
+     * hay «9 con candado y 34 tuyos sin él» es contar la mitad.
+     */
+    peldanos_del_entrenador: number;
     /**
      * PELDAÑOS SUYOS CUYO TEXTO YA NO DESCRIBE SU ESTRUCTURA. Tampoco se tocan
      * (la notación es suya) y tampoco se decían. Son los que hay que ir a
@@ -488,6 +513,69 @@ async function resolvePendingDeletions(
   }));
 }
 
+/**
+ * CUÁNTOS PELDAÑOS SUYOS VA A RESPETAR LA BAJADA — dry-run, sin escribir.
+ *
+ * Espejo del guardia `esPeldanoDelEntrenador` que `propagateFamily` aplica en su
+ * paso 5e, calculado ANTES de pulsar para que el diálogo pueda prometer lo que
+ * de verdad va a pasar. Cuenta los peldaños que viven en niveles DERIVADOS (≠
+ * ancla), en bloques que no estén `level_locked` (esos se saltan enteros, así
+ * que nada de dentro está en juego) y que la señal reconoce como suyos.
+ *
+ * Sin regla calibrada devuelve 0 y no porque no haya peldaños suyos, sino
+ * porque el motor ABORTA antes de tocar nada: contar «respetaría 34» sobre una
+ * acción que no escribe ni una fila sería otra promesa falsa.
+ */
+async function contarPeldanosDelEntrenador(
+  supabase: SupabaseServer,
+  coord: Pick<BlockCoord, "discipline_id" | "zone_id" | "objective_id">,
+  ownerUserId: string,
+  anchorLevel: number,
+  familiaCalibrada: boolean,
+): Promise<number> {
+  if (!familiaCalibrada) return 0;
+
+  const { data: levelRows } = await supabase
+    .from("athlete_levels")
+    .select("id, n")
+    .lte("n", 10);
+  const derivedLevelIds = (levelRows ?? [])
+    .filter((l) => l.n >= 1 && l.n <= 10 && l.n !== anchorLevel)
+    .map((l) => l.id);
+  if (derivedLevelIds.length === 0) return 0;
+
+  // SIN filtro de dueño, A PROPÓSITO: el motor busca el bloque derivado por
+  // COORDENADA (`upsertDerivedBlock` filtra por discipline+zone+objective+level
+  // y nada más), así que también toca bloques del catálogo compartido. Contar
+  // aquí solo los suyos daría una cifra menor que la que el motor va a
+  // respetar, y este número existe justamente para que la promesa y lo que pasa
+  // coincidan. `ownerUserId` se conserva en la firma porque es lo que hace de
+  // esta cuenta la de ESTE coach cuando la propagación llega por su semilla.
+  void ownerUserId;
+  const { data: blocks } = await supabase
+    .from("workout_blocks")
+    .select("id, level_locked")
+    .eq("discipline_id", coord.discipline_id)
+    .eq("zone_id", coord.zone_id)
+    .eq("objective_id", coord.objective_id)
+    .in("level_id", derivedLevelIds);
+
+  const blockIds = (blocks ?? []).filter((b) => !b.level_locked).map((b) => b.id);
+  if (blockIds.length === 0) return 0;
+
+  const { data: peldanos } = await supabase
+    .from("workouts")
+    .select("description, source, peldano_locked")
+    .in("block_id", blockIds)
+    .not("variation_index", "is", null);
+
+  // Los que ya tienen candado se cuentan aparte (`peldanos_intactos`): meterlos
+  // aquí sería contar dos veces la misma fila.
+  return (peldanos ?? []).filter(
+    (p) => !p.peldano_locked && esPeldanoDelEntrenador(p),
+  ).length;
+}
+
 /* -------------------------------------------------------------------------- */
 /* getAdaptPreview — estado "antes" (lectura, sin propagar)                    */
 /* -------------------------------------------------------------------------- */
@@ -528,11 +616,19 @@ export async function getAdaptPreview(
       resolvePendingDeletions(supabase, coord, user.id, anchorLevel, seedBlockId),
       familyHasScalingRule(supabase, coord, user.id),
     ]);
+    const peldanosDelEntrenador = await contarPeldanosDelEntrenador(
+      supabase,
+      coord,
+      user.id,
+      anchorLevel,
+      familiaCalibrada,
+    );
 
     return {
       ok: true,
       data: {
         familia_calibrada: familiaCalibrada,
+        peldanos_del_entrenador: peldanosDelEntrenador,
         anchor_level: anchorLevel,
         discipline_code: coord.discipline_code,
         discipline_label: coord.discipline_label,
@@ -656,6 +752,10 @@ export async function adaptToAllLevels(
         // Si la propagación ha llegado hasta aquí, la regla existía: sin ella
         // `propagateFamily` habría abortado antes.
         familia_calibrada: true,
+        // El "antes" del preview y el "después" del resultado deben decir la
+        // misma cifra: los peldaños suyos siguen ahí, intactos. Sale del motor,
+        // no de un segundo recuento, para que no puedan divergir.
+        peldanos_del_entrenador: propResult.peldanosDelEntrenador ?? 0,
         anchor_level: anchorLevel,
         discipline_code: coord.discipline_code,
         discipline_label: coord.discipline_label,
@@ -673,6 +773,7 @@ export async function adaptToAllLevels(
           peldanos_sin_notacion: propResult.peldanosSinNotacion ?? 0,
           peldanos_intactos:
             (propResult.peldanosBloqueados ?? 0) + (propResult.peldanosPreservados ?? 0),
+          peldanos_del_entrenador: propResult.peldanosDelEntrenador ?? 0,
           notaciones_desfasadas: propResult.notacionesDesfasadas?.length ?? 0,
         },
       },

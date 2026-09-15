@@ -40,7 +40,11 @@ vi.mock("@/lib/library/variation-cache", () => ({
   generateAllVariations: generateAllVariationsMock,
 }))
 
-import { propagateFamily, previewPropagationDeletions } from "@/lib/library/propagate-family"
+import {
+  propagateFamily,
+  previewPropagationDeletions,
+  esPeldanoDelEntrenador,
+} from "@/lib/library/propagate-family"
 import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
@@ -1146,6 +1150,14 @@ interface PeldanoDerivadoFixture {
   description: string
   structure: unknown
   peldano_locked?: boolean
+  /**
+   * QUIÉN ESCRIBIÓ ESTA FILA. En la base es NOT NULL y solo hay tres valores
+   * (`coach_imported`, `machine_generated`, `unknown`), así que un fixture que
+   * no lo diga se comporta como los dos que NO son de máquina: el motor lo
+   * trata como SUYO y no lo toca (ver `esPeldanoDelEntrenador`). Los tests que
+   * certifican la ESCRITURA lo dicen explícitamente.
+   */
+  source?: string
 }
 
 /**
@@ -1306,8 +1318,8 @@ describe("propagateFamily — la notación del peldaño derivado es SUYA", () =>
         {
           levelN: 1,
           peldanos: [
-            { id: 7001, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4) },
-            { id: 7002, variation_index: 2, description: "2×10' Z4", structure: estructuraReps(4) },
+            { id: 7001, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4), source: "machine_generated" },
+            { id: 7002, variation_index: 2, description: "2×10' Z4", structure: estructuraReps(4), source: "machine_generated" },
           ],
         },
       ],
@@ -1331,7 +1343,7 @@ describe("propagateFamily — la notación del peldaño derivado es SUYA", () =>
           peldanos: [
             // 9 series escritas, 9 series guardadas: hoy cuadra. Al escalar a 4
             // deja de cuadrar — y ese texto es suyo, así que se conserva.
-            { id: 7100, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9) },
+            { id: 7100, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9), source: "machine_generated" },
           ],
         },
       ],
@@ -1358,7 +1370,7 @@ describe("propagateFamily — la notación del peldaño derivado es SUYA", () =>
         {
           levelN: 1,
           peldanos: [
-            { id: 7200, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4) },
+            { id: 7200, variation_index: 1, description: "4×5' Z4", structure: estructuraReps(4), source: "machine_generated" },
           ],
         },
       ],
@@ -1418,5 +1430,268 @@ describe("propagateFamily — la notación del peldaño derivado es SUYA", () =>
     if (!result.ok) return
     expect(updates.find((u) => u.id === 7500)).toBeUndefined()
     expect(result.notacionesDesfasadas).toBeUndefined()
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* LO SUYO SE RESPETA AUNQUE NO LLEVE CANDADO                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su decisión sobre el botón «Bajar a todos los niveles» (2026-09-15):
+ * *«Respetarlos — baja el N10 a los peldaños vacíos y a los generados, pero no
+ * pisa lo que escribiste tú.»*
+ *
+ * Hasta aquí lo único que lo respetaba era `peldano_locked`, y en toda la base
+ * hay 9 candados y 0 `level_locked` (medido, `scripts/eval/_bajada-recuento.ts`).
+ */
+describe("propagateFamily — lo suyo se respeta sin candado", () => {
+  it("peldaño SUYO (notación propia + `coach_imported`) → NO se toca y se cuenta", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            {
+              id: 8001,
+              variation_index: 1,
+              description: "9×5' Z4",
+              structure: estructuraReps(9),
+              source: "coach_imported",
+            },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    // Ni un UPDATE sobre esa fila: ni estructura, ni `source`, ni nada.
+    expect(updates.find((u) => u.id === 8001)).toBeUndefined()
+    expect(result.peldanosDelEntrenador).toBe(1)
+  })
+
+  it("no lo relabela: un peldaño suyo NUNCA sale de la bajada marcado `machine_generated`", async () => {
+    // El lavado silencioso: el UPDATE ponía `source: "machine_generated"`, así
+    // que una sola pasada convertía lo suyo en "de máquina" y a partir de ahí
+    // ninguna señal podía volver a distinguirlo.
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 3,
+          peldanos: [
+            {
+              id: 8002,
+              variation_index: 1,
+              description: "7×5' Z4",
+              structure: estructuraReps(7),
+              source: "coach_imported",
+            },
+          ],
+        },
+      ],
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(updates.some((u) => u.data["source"] === "machine_generated" && u.id === 8002)).toBe(false)
+  })
+
+  it("peldaño GENERADO (`machine_generated`) SÍ se baja: la propagación sigue viva", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            {
+              id: 8003,
+              variation_index: 1,
+              description: "9×5' Z4",
+              structure: estructuraReps(9),
+              source: "machine_generated",
+            },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    const u = updates.find((x) => x.id === 8003)
+    expect(u).toBeDefined()
+    expect(u!.data["structure"]).toBeDefined()
+    expect(result.peldanosDelEntrenador).toBeUndefined()
+  })
+
+  it("peldaño VACÍO se rellena aunque no sea de máquina: un hueco no es obra suya", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 5,
+          peldanos: [
+            {
+              id: 8004,
+              variation_index: 1,
+              description: "",
+              structure: estructuraReps(10),
+              source: "coach_imported",
+            },
+          ],
+        },
+      ],
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    const u = updates.find((x) => x.id === 8004)
+    expect(u).toBeDefined()
+    // N5 conserva las 10 series, así que el texto del ancla vale ahí.
+    expect(u!.data["description"]).toBe("10×5' Z4")
+  })
+
+  it("`unknown` cuenta como suyo: la fila que no sabe decir quién la escribió no se pisa", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 4,
+          peldanos: [
+            {
+              id: 8005,
+              variation_index: 1,
+              description: "475m continuo Z4",
+              structure: estructuraReps(6),
+              source: "unknown",
+            },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(updates.find((u) => u.id === 8005)).toBeUndefined()
+    expect(result.peldanosDelEntrenador).toBe(1)
+  })
+
+  it("lo suyo y lo bloqueado se cuentan POR SEPARADO: el candado lo puso él, esto no", async () => {
+    const { supabase } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            { id: 8006, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9), source: "coach_imported" },
+            { id: 8007, variation_index: 2, description: "4×10' Z4", structure: estructuraReps(4), peldano_locked: true },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.peldanosDelEntrenador).toBe(1)
+    expect(result.peldanosBloqueados).toBe(1)
+  })
+
+  it("un peldaño suyo intacto NO se reporta como notación desfasada: no se ha desfasado nada", async () => {
+    const { supabase } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 2,
+          peldanos: [
+            { id: 8008, variation_index: 1, description: "9×5' Z4", structure: estructuraReps(9), source: "coach_imported" },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.notacionesDesfasadas).toBeUndefined()
+  })
+})
+
+describe("esPeldanoDelEntrenador — la señal, sus dos caras", () => {
+  it("con notación y no generado por máquina → suyo", () => {
+    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "coach_imported" })).toBe(true)
+    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "unknown" })).toBe(true)
+  })
+
+  it("vacío → NO es suyo, aunque `source` no sea de máquina: un hueco es un hueco", () => {
+    expect(esPeldanoDelEntrenador({ description: "", source: "coach_imported" })).toBe(false)
+    expect(esPeldanoDelEntrenador({ description: "   ", source: "coach_imported" })).toBe(false)
+    expect(esPeldanoDelEntrenador({ description: null, source: "coach_imported" })).toBe(false)
+  })
+
+  it("generado por máquina → NO es suyo, aunque tenga texto", () => {
+    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "machine_generated" })).toBe(false)
+  })
+
+  it("sin `source` → se trata como suyo (en la base la columna es NOT NULL)", () => {
+    expect(esPeldanoDelEntrenador({ description: "8x100 Z4" })).toBe(true)
+  })
+})
+
+describe("propagateFamily — un target que no se ha calculado no se escribe", () => {
+  /**
+   * `derivedTarget*` sale del peldaño base del nivel derivado, y ese peldaño
+   * puede no llegar a escribirse (candado, escalado vacío, o —desde el
+   * 2026-09-15— por ser suyo). El UPDATE de 5f metía entonces `null` encima de
+   * los targets que el bloque ya tenía. En natación·Z2·desarrollo_generico,
+   * donde los nueve derivados tienen UN peldaño y los nueve llevan candado,
+   * bajar el N10 les vaciaba los dos targets sin decir nada.
+   */
+  function buildTargetsFake(peldanoDerivado: PeldanoDerivadoFixture) {
+    const updatesBloques: Array<Record<string, unknown>> = []
+    const { supabase } = buildNotacionFake({ derivados: [{ levelN: 2, peldanos: [peldanoDerivado] }] })
+    const original = supabase.from.bind(supabase)
+    const espiado = {
+      from(table: string) {
+        const real = original(table) as Record<string, unknown>
+        if (table !== "workout_blocks") return real
+        return {
+          ...real,
+          update(data: Record<string, unknown>) {
+            updatesBloques.push(data)
+            return (real["update"] as (d: unknown) => unknown)(data)
+          },
+        }
+      },
+    }
+    return { supabase: espiado, updatesBloques }
+  }
+
+  it("peldaño SUYO saltado → el UPDATE del bloque NO lleva los targets", async () => {
+    const { supabase, updatesBloques } = buildTargetsFake({
+      id: 8101,
+      variation_index: 1,
+      description: "9×5' Z4",
+      structure: estructuraReps(9),
+      source: "coach_imported",
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    // El nivel 2 es el único con un peldaño derivado suyo: su UPDATE no puede
+    // llevar los targets, porque nadie los ha calculado.
+    const delBloque = updatesBloques.filter((u) => "derived_from_canonical_at" in u)
+    expect(delBloque.length).toBe(9)
+    const sinTargets = delBloque.filter((u) => !("target_duration_seconds" in u))
+    expect(sinTargets.length).toBe(1)
+    for (const u of sinTargets) expect("target_volume_meters" in u).toBe(false)
+    // Y ninguno escribe `null` encima de lo que hubiera.
+    for (const u of delBloque) {
+      expect(u["target_duration_seconds"] ?? 1).not.toBeNull()
+      expect(u["target_volume_meters"] ?? 1).not.toBeNull()
+    }
+  })
+
+  it("peldaño de máquina escrito → el target SÍ se escribe (no se pierde la función)", async () => {
+    const { supabase, updatesBloques } = buildTargetsFake({
+      id: 8102,
+      variation_index: 1,
+      description: "9×5' Z4",
+      structure: estructuraReps(9),
+      source: "machine_generated",
+    })
+    await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(
+      updatesBloques.some((u) => typeof u["target_duration_seconds"] === "number"),
+    ).toBe(true)
   })
 })

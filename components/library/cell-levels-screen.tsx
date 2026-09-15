@@ -419,11 +419,31 @@ export function CellLevelsScreen({
             botón haría visible una promesa falsa. Así que la línea dice que la
             bajada es un acto suyo —lo que él pidió— y el diálogo enseña lo que
             de verdad va a pasar ANTES de escribir (incluido «esta familia no
-            tiene regla, así que no escribiría nada»). */}
+            tiene regla, así que no escribiría nada»).
+
+            ── LA TERCERA MITAD YA ES VERDAD (2026-09-15) ────────────────────
+            Las tres cifras de arriba se recontaron contra la base
+            (`scripts/eval/_bajada-recuento.ts`, paginado y contrastado con
+            `count: exact`) y salen EXACTAS: 30 de 44 familias sin regla, 114 de
+            502 bloques sin familia, 9 candados y 0 `level_locked`, 110 peldaños
+            derivados con notación y sin candado.
+
+            Lo que ha cambiado es el punto 3: su decisión sobre este botón fue
+            *«respetarlos — baja el N10 a los peldaños vacíos y a los generados,
+            pero no pisa lo que escribiste tú»*, y el motor ya lo hace sin
+            depender del candado (`esPeldanoDelEntrenador` en
+            `lib/library/propagate-family.ts`). Por eso vuelve a la frase la
+            mitad que faltaba: «y lo que hayas escrito tú se queda». Medido: de
+            los 110, 43 son suyos y quedan protegidos; pulsar el botón antes les
+            cambiaba la estructura a 17 de ellos y los marcaba de máquina.
+
+            Los puntos 1 y 2 siguen en pie y por eso la frase NO promete que se
+            «copien»: la bajada escala la estructura, no el texto, y en 30 de 44
+            familias no escribe nada. Eso lo dice el diálogo, con la cifra. */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            N{nivelDeReferencia} es el nivel de referencia: los de debajo salen de él.
-            Bájalos tú y mira antes qué se escribe.
+            N{nivelDeReferencia} es el nivel de referencia: los de debajo salen de él, y
+            lo que hayas escrito tú se queda. Bájalos tú y mira antes qué se escribe.
           </p>
           {/* Solo cuando hay algo que bajar: sobre un nivel vacío no hay
               semilla, y un botón que ya se sabe que no puede funcionar sigue

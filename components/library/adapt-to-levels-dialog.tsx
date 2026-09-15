@@ -189,11 +189,20 @@ export function AdaptToLevelsDialog({
         // LO QUE HA CAÍDO MUDO, TAMBIÉN EN EL AVISO. Un «9 niveles generados»
         // en verde con seis peldaños sin texto dentro es una felicitación por
         // algo que él va a tener que ir a arreglar a mano.
-        const { peldanos_sin_notacion, notaciones_desfasadas, peldanos_intactos } =
-          res.data.family;
+        const {
+          peldanos_sin_notacion,
+          notaciones_desfasadas,
+          peldanos_intactos,
+          peldanos_del_entrenador,
+        } = res.data.family;
         if (peldanos_intactos > 0) {
           partes.push(
             `${peldanos_intactos} peldaño${peldanos_intactos !== 1 ? "s" : ""} intacto${peldanos_intactos !== 1 ? "s" : ""} (candado)`,
+          );
+        }
+        if (peldanos_del_entrenador > 0) {
+          partes.push(
+            `${peldanos_del_entrenador} peldaño${peldanos_del_entrenador !== 1 ? "s" : ""} tuyo${peldanos_del_entrenador !== 1 ? "s" : ""} sin tocar`,
           );
         }
         if (peldanos_sin_notacion > 0) {
@@ -447,6 +456,23 @@ export function AdaptToLevelsDialog({
                           candado.
                         </>
                       ) : null}
+                      {/* LO SUYO, RESPETADO SIN CANDADO. Separado de
+                          `peldanos_intactos` a propósito: el candado lo puso él
+                          y esto no, así que presentarlos juntos le atribuiría
+                          una decisión que no tomó. */}
+                      {family.peldanos_del_entrenador > 0 ? (
+                        <>
+                          {" "}
+                          <strong className="font-semibold text-foreground">
+                            {family.peldanos_del_entrenador} peldaño
+                            {family.peldanos_del_entrenador !== 1 ? "s" : ""} tuyo
+                            {family.peldanos_del_entrenador !== 1 ? "s" : ""}
+                          </strong>{" "}
+                          se {family.peldanos_del_entrenador !== 1 ? "han" : "ha"} quedado como
+                          estaba{family.peldanos_del_entrenador !== 1 ? "n" : ""}: tienen tu
+                          notación y no los generó la máquina, así que la bajada no los toca.
+                        </>
+                      ) : null}
                       {family.peldanos_sin_notacion > 0 ? (
                         <>
                           {" "}
@@ -492,6 +518,24 @@ export function AdaptToLevelsDialog({
                       {data.discipline_label || data.discipline_code}: esa es la semilla y el
                       resto de niveles se escriben por encima y por debajo. Lo que salga queda
                       marcado como propuesto por la máquina, no como tuyo.
+                      {/* LA PROMESA, DICHA ANTES Y CON CIFRA. La pantalla decía
+                          «salvo los que hayas escrito tú a mano» y eso solo era
+                          cierto con candado: hay 9 en toda la base. Desde el
+                          2026-09-15 el motor respeta todo lo suyo, así que el
+                          diálogo puede decir cuánto ANTES de pulsar en vez de
+                          contarlo después. */}
+                      {data.peldanos_del_entrenador > 0 ? (
+                        <>
+                          {" "}
+                          <strong className="font-semibold text-foreground">
+                            {data.peldanos_del_entrenador} peldaño
+                            {data.peldanos_del_entrenador !== 1 ? "s" : ""} que escribiste tú
+                          </strong>{" "}
+                          se queda{data.peldanos_del_entrenador !== 1 ? "n" : ""} como
+                          está{data.peldanos_del_entrenador !== 1 ? "n" : ""}, con candado o sin
+                          él.
+                        </>
+                      ) : null}
                     </>
                   )}
                 </span>
