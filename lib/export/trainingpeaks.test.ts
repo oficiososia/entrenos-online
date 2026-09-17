@@ -463,3 +463,91 @@ describe("buildExportSessionFromAssignment — override de calentamiento/vuelta 
     expect(row.description).not.toContain(GEN_WARMUP);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* La cabecera y el cuerpo no pueden decir duraciones distintas               */
+/* -------------------------------------------------------------------------- */
+
+describe("buildExportSessionFromAssignment — texto conciliado con la duración del plan", () => {
+  /**
+   * Testigo real: jueves 5-feb-2026 de «IM ancla · batería itv1diff». El
+   * catálogo dice 12.480 s y escribe «208' continuo Z2»; el plan fija 10.800 s.
+   * El export mandaba `totalDurationSeconds: 10800` (la buena) junto a
+   * `description: "208' continuo Z2"` (la vieja): al atleta le llegaba una
+   * cabecera de 3h sobre un cuerpo que le pedía 208 minutos.
+   */
+  const imAncla = (planned: number | null): AssignmentLike => ({
+    scheduled_date: "2026-02-05",
+    custom_description: null,
+    planned_tss: 142,
+    planned_duration_s: planned,
+    session: null,
+    workout: {
+      id: 2553,
+      description: "208' continuo Z2",
+      block: {
+        target_duration_seconds: 12480,
+        target_volume_meters: null,
+        disc_code: "ciclismo",
+        zone_code: "Z2",
+        obj_name: "Resistencia",
+      },
+    },
+  });
+
+  it("el cuerpo dice los MISMOS minutos que la cabecera", () => {
+    const session = buildExportSessionFromAssignment(imAncla(10800))!;
+    expect(session.totalDurationSeconds).toBe(10800);
+    expect(session.segments[0]!.description).toBe("180' continuo Z2");
+    const text = sessionToPlainText({ session });
+    expect(text).toContain("180' continuo Z2");
+    expect(text).not.toContain("208'");
+  });
+
+  it("el TÍTULO tampoco puede contradecir a su propia duración", () => {
+    const session = buildExportSessionFromAssignment(imAncla(10800))!;
+    expect(session.name).toContain("180' continuo Z2");
+    expect(session.name).not.toContain("208'");
+  });
+
+  it("la fila CSV: duración y descripción coinciden", () => {
+    const row = sessionToTPRow({
+      session: buildExportSessionFromAssignment(imAncla(10800))!,
+    });
+    expect(row.duration_minutes).toBe(180);
+    expect(row.description).toContain("180' continuo Z2");
+    expect(row.description).not.toContain("208'");
+  });
+
+  it("sin duración de plan el texto del catálogo sale INTACTO", () => {
+    const session = buildExportSessionFromAssignment(imAncla(null))!;
+    expect(session.totalDurationSeconds).toBe(12480);
+    expect(session.segments[0]!.description).toBe("208' continuo Z2");
+  });
+
+  it("SU notación compuesta no se reescribe: sale entera y con el aviso", () => {
+    const suyo = '30\' suaves + 6x40" progresivos + 5\' suaves';
+    const session = buildExportSessionFromAssignment({
+      scheduled_date: "2026-04-25",
+      custom_description: null,
+      planned_duration_s: 900,
+      session: null,
+      workout: {
+        id: 3554,
+        description: suyo,
+        block: {
+          target_duration_seconds: 2340,
+          target_volume_meters: null,
+          disc_code: "carrera",
+          zone_code: "Z1",
+          obj_name: "Rodaje",
+        },
+      },
+    })!;
+    expect(session.segments[0]!.description).toBe(suyo);
+    const text = sessionToPlainText({ session });
+    expect(text).toContain(suyo);
+    // …y el atleta se entera de que el plan fija otra dosis.
+    expect(text).toContain("El plan fija 15'");
+  });
+});

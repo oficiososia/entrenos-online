@@ -36,6 +36,10 @@ import { type DisciplineKind } from "@/lib/zones";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
+import {
+  avisoDeDosisDistinta,
+  prescripcionServida,
+} from "@/lib/workouts/assignment-prescription";
 
 /** Definición estándar de una zona como fracción del umbral (igual para todos). */
 export interface ZoneDefinition {
@@ -313,17 +317,25 @@ export function buildExportSessionFromAssignment(
     const block = w.block;
     const discCode = block?.disc_code ?? "";
     const objName = block?.obj_name ?? null;
+    // EL TEXTO QUE SE SIRVE (`lib/workouts/assignment-prescription.ts`). Poner
+    // aquí `w.description` a pelo mandaba a TrainingPeaks una cabecera de 3h
+    // sobre un cuerpo que pedía 208 minutos — la duración ya salía del plan y
+    // el texto seguía siendo el del catálogo. Va al TÍTULO y al CUERPO: el
+    // título también lleva la descripción (workout-title.ts), así que el
+    // nombre del fichero contradecía a su propia duración.
+    const servida = prescripcionServida(assignment);
+    const textoServido = servida.texto ?? assignment.custom_description;
     const title =
       workoutDisplayTitle({
         disciplineCode: discCode,
         objectiveName: objName,
-        description: w.description ?? assignment.custom_description,
+        description: textoServido,
       }) ?? `Entrenamiento #${w.id}`;
     return {
       day: assignment.scheduled_date,
       disciplineCode: discCode,
       name: title,
-      notes: null,
+      notes: avisoDeDosisDistinta(servida),
       totalDurationSeconds: segundosDelEntrenoDirectoONull(assignment),
       plannedTss: assignment.planned_tss ?? null,
       phaseName,
@@ -331,7 +343,7 @@ export function buildExportSessionFromAssignment(
       segments: [
         {
           kind: "main",
-          description: w.description ?? assignment.custom_description,
+          description: textoServido,
           disciplineCode: discCode || null,
           zoneCode: block?.zone_code ?? null,
           objectiveName: objName,

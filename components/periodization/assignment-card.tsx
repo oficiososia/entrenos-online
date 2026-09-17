@@ -14,6 +14,10 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { formatDuration } from "@/lib/format";
 import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
+import {
+  avisoDeDosisDistinta,
+  prescripcionServida,
+} from "@/lib/workouts/assignment-prescription";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
   assignmentDragId,
@@ -69,8 +73,14 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
 
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
-  const desc =
-    assignment.workout?.description ?? assignment.custom_description ?? "—";
+  // El texto QUE SE SIRVE (`lib/workouts/assignment-prescription.ts`), no el
+  // del catálogo a pelo: cuando el plan recorta o alarga la pieza, la etiqueta
+  // de máquina («208' continuo Z2») se regenera con el número que manda y SU
+  // notación se queda intacta con un aviso. Sin esto la tarjeta decía «3h»
+  // arriba y «208'» abajo — 619 de 630, desvío mediano de 42 minutos.
+  const servida = prescripcionServida(assignment);
+  const desc = servida.texto ?? "—";
+  const avisoDosis = avisoDeDosisDistinta(servida);
   // Distancia si el bloque la fija, si no la duración QUE MANDA — la del PLAN
   // sobre la del catálogo (`formatAssignmentTarget`,
   // lib/workouts/assignment-duration.ts; criterio COMPARTIDO con la celda del
@@ -196,6 +206,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             zoneCode={block?.zone_code}
             target={target}
             desc={desc}
+            avisoDosis={avisoDosis}
             hasFeedback={hasFeedback}
             unread={unread}
           />
@@ -306,8 +317,10 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
 export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow }) {
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
-  const desc =
-    assignment.workout?.description ?? assignment.custom_description ?? "—";
+  // Mismo texto SERVIDO que la tarjeta real: el fantasma del drag no puede
+  // decir otra duración que la tarjeta de la que salió.
+  const servida = prescripcionServida(assignment);
+  const desc = servida.texto ?? "—";
   const target = block ? (formatAssignmentTarget(assignment) ?? "—") : null;
   const hasFeedback = hasAthleteFeedback(assignment);
 
@@ -321,6 +334,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
           zoneCode={block?.zone_code}
           target={target}
           desc={desc}
+          avisoDosis={avisoDeDosisDistinta(servida)}
           hasFeedback={hasFeedback}
         />
       )}
@@ -333,6 +347,11 @@ interface WorkoutCardBodyProps {
   zoneCode: string | undefined;
   target: string | null;
   desc: string;
+  /**
+   * Una línea cuando el plan fija una dosis que SU texto no puede expresar
+   * (`avisoDeDosisDistinta`). `null` en el caso normal.
+   */
+  avisoDosis?: string | null;
   hasFeedback?: boolean;
   /** Mensajes del atleta sin leer en esta asignación (0 = ninguno). */
   unread?: number;
@@ -343,6 +362,7 @@ function WorkoutCardBody({
   zoneCode,
   target,
   desc,
+  avisoDosis,
   hasFeedback,
   unread = 0,
 }: WorkoutCardBodyProps) {
@@ -386,6 +406,16 @@ function WorkoutCardBody({
       <p className="line-clamp-3 font-mono text-xs leading-tight text-foreground">
         {desc}
       </p>
+      {/* SU notación se queda como la escribió, así que aquí hay DOS números y
+          hay que decir cuál manda: el del plan (la regla de
+          `assignment-duration.ts`). Solo aparece cuando el texto no se puede
+          llevar a la dosis del plan sin inventar qué parte encoge — 11 de las
+          630 medidas, todas piezas compuestas suyas. */}
+      {avisoDosis ? (
+        <p className="text-[10px] leading-tight text-amber-600 dark:text-amber-500">
+          {avisoDosis}
+        </p>
+      ) : null}
     </>
   );
 }

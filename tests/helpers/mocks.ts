@@ -215,6 +215,91 @@ export function batchProposalEvents(
   ];
 }
 
+/* -------------------------------------------------------------------------- */
+/* Dobles del STREAM QUE SE CORTA                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * EL STREAM DEL 2026-08-27: una tool anunciada que nunca devuelve.
+ *
+ * El servidor emite `tool-input-start` + `tool-input-available` —el chip
+ * «Ejecutando <tool>…» ya está en pantalla con su contador— y ahí **se corta**:
+ * ni `tool-output-available`, ni `finish`, ni `[DONE]`. Es lo que pasa cuando
+ * la función muere en su `maxDuration` (en producción ni siquiera deja fila en
+ * `ai_usage`), y es lo que dejaba el spinner girando para siempre.
+ *
+ * Con la IA sin crédito este doble es la ÚNICA forma de ejercitar ese camino;
+ * la forma de los eventos es exactamente la del stream real.
+ */
+export function toolSinRespuestaEvents(
+  toolName = "grow_cell_matrix",
+  textoPrevio?: string,
+): object[] {
+  const eventos: object[] = [];
+  if (textoPrevio) {
+    eventos.push(
+      { type: "text-start", id: "txt-1" },
+      { type: "text-delta", id: "txt-1", delta: textoPrevio },
+      { type: "text-end", id: "txt-1" },
+    );
+  }
+  eventos.push(
+    { type: "tool-input-start", toolCallId: "call-colgada", toolName },
+    {
+      type: "tool-input-available",
+      toolCallId: "call-colgada",
+      toolName,
+      input: {},
+    },
+  );
+  // Y NADA MÁS. Ese silencio es el defecto.
+  return eventos;
+}
+
+/**
+ * Intercepta `POST /api/chat` y responde con un stream que **se corta**: sin
+ * `finish` y sin el `[DONE]` que cierra limpiamente. `mockChatStream` siempre
+ * añade ese `[DONE]`, así que hace falta un doble aparte para reproducir un
+ * corte de verdad.
+ */
+export async function mockChatStreamCortado(
+  page: Page,
+  events: ReadonlyArray<object>,
+): Promise<void> {
+  const body = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+  await page.route("**/api/chat", async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+      },
+      body,
+    });
+  });
+}
+
+/**
+ * Intercepta `POST /api/chat` y NO contesta durante `retenerMs`.
+ *
+ * Reproduce el turno que está en marcha: el hilo en `streaming`, el botón
+ * «Detener» disponible. Sirve para probar qué pasa cuando el coach lo pulsa
+ * — que hasta hoy era: nada visible.
+ */
+export async function mockChatStreamColgado(
+  page: Page,
+  retenerMs = 30_000,
+): Promise<void> {
+  await page.route("**/api/chat", async (route: Route) => {
+    await new Promise((resolve) => setTimeout(resolve, retenerMs));
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream; charset=utf-8" },
+      body: "data: [DONE]\n\n",
+    });
+  });
+}
+
 /**
  * Intercepta `POST /api/chat` y responde con un stream SSE pregrabado.
  * Pasa la lista de eventos UIMessageStream (usa los builders de arriba).

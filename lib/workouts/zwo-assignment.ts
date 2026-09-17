@@ -22,6 +22,10 @@ import {
 } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import {
+  estructuraServida,
+  prescripcionServida,
+} from "@/lib/workouts/assignment-prescription";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Entrada de `buildZwo` derivada de un assignment. */
@@ -95,24 +99,30 @@ export function assignmentToZwoInput(
     if (!isDisciplineCode(disc)) return null;
 
     const objName = w.block?.obj_name ?? null;
+    // El texto Y lo medible, ya conciliados con la duración que el PLAN fija
+    // (`lib/workouts/assignment-prescription.ts`). Sin esto el fichero que
+    // llega al reloj pedía los 208 minutos del catálogo mientras la cabecera
+    // del mismo entreno anunciaba 3h: la duración del plan ya se exportaba
+    // bien y el `.zwo` seguía armándose con los pasos del catálogo.
+    const servida = prescripcionServida(assignment);
     // El título lleva la descripción: sin ella, media biblioteca de TP se
     // llamaría "Ciclismo · Desarrollo" (ver lib/workouts/workout-title.ts).
     const name =
       workoutDisplayTitle({
         disciplineCode: disc,
         objectiveName: objName,
-        description: w.description,
+        description: servida.texto,
       }) ?? `Entrenamiento #${w.id}`;
 
-    const valid = isValidStructure(w.structure);
-    const steps = valid ? (w.structure as WorkoutStructure).steps : [];
-    const poolLengthM = valid
-      ? (w.structure as WorkoutStructure).pool_length_m
-      : undefined;
+    const estructura =
+      estructuraServida(assignment, w.structure) ??
+      (isValidStructure(w.structure) ? (w.structure as WorkoutStructure) : null);
+    const steps = estructura?.steps ?? [];
+    const poolLengthM = estructura?.pool_length_m;
 
     return {
       name,
-      description: w.description ?? "",
+      description: servida.texto ?? "",
       discipline: disc,
       steps,
       poolLengthM,

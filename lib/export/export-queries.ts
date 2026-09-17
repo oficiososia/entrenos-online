@@ -18,6 +18,10 @@ import {
   type ZoneDefinitionsByDiscipline,
 } from "@/lib/export/trainingpeaks";
 import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
+import {
+  avisoDeDosisDistinta,
+  prescripcionServida,
+} from "@/lib/workouts/assignment-prescription";
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 
@@ -59,11 +63,15 @@ function segmentFromWorkout(
   workout: WorkoutSummary,
   fallbackDescription: string | null,
   plannedDurationSeconds: number | null,
+  textoServido: string | null,
 ): ExportSegment {
   const block = workout.block;
   return {
     kind: "main",
-    description: workout.description ?? fallbackDescription,
+    // El texto SERVIDO, ya conciliado con `plannedDurationSeconds`
+    // (`lib/workouts/assignment-prescription.ts`): el CSV llevaba la duración
+    // del plan en su columna y el texto del catálogo en la de al lado.
+    description: textoServido ?? workout.description ?? fallbackDescription,
     disciplineCode: block?.disc_code ?? null,
     zoneCode: block?.zone_code ?? null,
     objectiveName: block?.obj_name ?? null,
@@ -111,23 +119,28 @@ function assignmentToExportSession(
     const w = assignment.workout;
     const discCode = w.block?.disc_code ?? "";
     const plannedDurationSeconds = segundosDelEntrenoDirectoONull(assignment);
+    const servida = prescripcionServida(assignment);
     const segment = segmentFromWorkout(
       w,
       assignment.custom_description,
       plannedDurationSeconds,
+      servida.texto,
     );
     const objName = w.block?.obj_name ?? null;
     const title =
       workoutDisplayTitle({
         disciplineCode: discCode,
         objectiveName: objName,
-        description: w.description ?? assignment.custom_description,
+        // El título lleva la descripción, así que también tiene que llevar la
+        // SERVIDA: si no, el nombre del entreno en TrainingPeaks contradice a
+        // su propia columna de duración.
+        description: servida.texto ?? assignment.custom_description,
       }) ?? `Entrenamiento #${w.id}`;
     return {
       day: assignment.scheduled_date,
       disciplineCode: discCode,
       name: title,
-      notes: null,
+      notes: avisoDeDosisDistinta(servida),
       // La del PLAN sobre la del catálogo — ver `segmentFromWorkout`.
       totalDurationSeconds: plannedDurationSeconds,
       plannedTss: assignment.planned_tss,

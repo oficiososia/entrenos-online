@@ -81,6 +81,11 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
+import {
+  avisoDeDosisDistinta,
+  estructuraServida,
+  prescripcionServida,
+} from "@/lib/workouts/assignment-prescription";
 import { resolveBlockFor, type ProgressionRules } from "@/lib/library/block-resolver";
 import { EscaleraDeLaCelda } from "@/components/periodization/escalera-de-celda";
 import {
@@ -372,8 +377,12 @@ export function AssignmentDetailSheet({
 
   const hasSession = assignment?.session != null;
   const block = assignment?.workout?.block ?? null;
-  const desc =
-    assignment?.workout?.description ?? assignment?.custom_description ?? "—";
+  // El texto SERVIDO, el mismo que pinta la tarjeta del calendario
+  // (`lib/workouts/assignment-prescription.ts`): la ficha de detalle es el
+  // desglose de esa tarjeta y no puede decir otra duración que ella.
+  const servida = prescripcionServida(assignment);
+  const desc = servida.texto ?? "—";
+  const avisoDosis = avisoDeDosisDistinta(servida);
   // FUERZA (spec-v3 §2.1): una asignación sin workout ni sesión cuyo título es
   // una dosis de fuerza (`4 x 5 (10) ~80% 1RM`) O que trae `strength_items`. Va
   // ANTES de `isCustom`: antes de v3 caía en la rama «Libre» y se pintaba como
@@ -501,7 +510,10 @@ export function AssignmentDetailSheet({
                         (workoutDisplayTitle({
                           disciplineCode: block?.disc_code ?? "",
                           objectiveName: block?.obj_name ?? null,
-                          description: assignment.workout.description,
+                          // La SERVIDA: el título lleva la notación, así que
+                          // con la del catálogo el encabezado de la ficha
+                          // contradecía a su propia dosis.
+                          description: servida.texto,
                         }) ??
                           formatAssignmentTarget(assignment) ??
                           "Entreno del catálogo")
@@ -529,6 +541,7 @@ export function AssignmentDetailSheet({
                 ) : (
                   <WorkoutBody
                     desc={desc}
+                    avisoDosis={avisoDosis}
                     block={block}
                     weekInMeso={weekInMeso}
                     athleteLevelN={
@@ -943,9 +956,20 @@ function ExportSection({
         </h3>
         {showCopyDual ? (
           <>
+            {/* Lo SERVIDO, no lo del catálogo: este botón es lo que el coach
+                pega en TrainingPeaks, así que tiene que decir lo mismo que la
+                tarjeta, que el CSV y que el `.zwo`. Con `workout.description`
+                a pelo, la vista previa rotulada «es lo que lee tu atleta»
+                enseñaba «208' continuo Z2» debajo de una cabecera de 3h.
+                (`lib/workouts/assignment-prescription.ts`.) */}
             <CopyToTrainingPeaks
-              structure={workout.structure}
-              description={workout.description}
+              structure={
+                estructuraServida(assignment, workout.structure) ??
+                workout.structure
+              }
+              description={
+                prescripcionServida(assignment).texto ?? workout.description
+              }
               disciplineCode={workoutDisc as DisciplineCode}
               warmup={piezas?.calentamiento}
               cooldown={piezas?.vueltaALaCalma}
@@ -1116,6 +1140,7 @@ interface BlockInfo {
 
 function WorkoutBody({
   desc,
+  avisoDosis = null,
   block,
   weekInMeso,
   athleteLevelN,
@@ -1124,6 +1149,11 @@ function WorkoutBody({
   plannedDurationS = null,
 }: {
   desc: string;
+  /**
+   * Una línea cuando el plan fija una dosis que SU texto no puede expresar sin
+   * inventar qué parte encoge (`avisoDeDosisDistinta`). `null` si no aplica.
+   */
+  avisoDosis?: string | null;
   block: BlockInfo | null;
   weekInMeso: number;
   athleteLevelN: number;
@@ -1206,6 +1236,17 @@ function WorkoutBody({
         <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
           {desc}
         </pre>
+        {/* Su notación se sirve como la escribió, así que aquí conviven dos
+            números y hay que decir cuál manda: el del plan (la regla de
+            `lib/workouts/assignment-duration.ts`). Reescribir un «30' suaves +
+            6x40" progresivos + 5' suaves» a 15 minutos exigiría decidir qué
+            parte encoge, y esa decisión es del entrenador. */}
+        {avisoDosis ? (
+          <p className="text-xs text-amber-600 dark:text-amber-500">
+            {avisoDosis} — el plan manda; su reparto dentro de la pieza lo
+            decides tú.
+          </p>
+        ) : null}
       </section>
 
       {block ? (
