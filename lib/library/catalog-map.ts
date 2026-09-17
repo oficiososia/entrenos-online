@@ -113,8 +113,8 @@ export interface CellProvenance {
    * no es lo mismo saber que lo hizo la máquina que no saberlo, pero
    * `notCoach + unknown` cuenta dos veces lo que no consta: `catalog-map.tsx`
    * lo sumaba así y pintaba «22 propuestos por la IA» sobre 11 peldaños en
-   * natación·Z4. Para «cuántos son propuestos» usa `propuestosDe`
-   * (lib/library/filtro-de-origen.ts), que es la lectura única.
+   * natación·Z4. Para «cuántos son propuestos» usa `notCoach` a secas — nunca
+   * `notCoach + unknown`.
    */
   unknown: number;
 }

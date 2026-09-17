@@ -17,10 +17,6 @@ import { LibraryTransitionsGrid } from "@/components/library/library-transitions
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
 import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
-import {
-  parseFiltroDeOrigen,
-  type FiltroDeOrigen,
-} from "@/lib/library/filtro-de-origen";
 import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
 import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
@@ -83,10 +79,6 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       </div>
     );
   }
-
-  // De quién es el material que se mira. Vive en la URL igual que `vista`:
-  // enlazable, sobrevive al refresco y deja el mapa como Server Component.
-  const origen = parseFiltroDeOrigen(raw.origen);
 
   const isSheet = nav.type === "block";
   // El MAPA (zona × objetivo) es la vista por defecto. La hoja de 400 celdas
@@ -153,7 +145,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
       {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}
       {isSheet && (
         <Suspense
-          key={`sheet-${nav.disc}-${vista}-${origen}`}
+          key={`sheet-${nav.disc}-${vista}`}
           fallback={<SheetSkeleton />}
         >
           <SheetPanel
@@ -161,7 +153,6 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             cookieList={cookieList}
             activeDisc={nav.disc}
             vista={vista}
-            origen={origen}
           />
         </Suspense>
       )}
@@ -257,7 +248,6 @@ interface SheetPanelProps {
   cookieList: Array<{ name: string; value: string }>;
   activeDisc: LadderDisc;
   vista: "mapa" | "hoja";
-  origen: FiltroDeOrigen;
 }
 
 async function SheetPanel({
@@ -265,7 +255,6 @@ async function SheetPanel({
   cookieList,
   activeDisc,
   vista,
-  origen,
 }: SheetPanelProps) {
   const { rows, readError } = await getCatalogSheet(userId, activeDisc, cookieList);
   return (
@@ -274,7 +263,7 @@ async function SheetPanel({
       {vista === "hoja" ? (
         <CatalogSheet rows={rows} activeDisc={activeDisc} />
       ) : (
-        <CatalogMap rows={rows} activeDisc={activeDisc} origen={origen} />
+        <CatalogMap rows={rows} activeDisc={activeDisc} />
       )}
     </>
   );
