@@ -12,6 +12,12 @@ import {
   type UiMessage,
 } from "@/components/chat/chat-message";
 import type { ChatStoredMessage } from "@/components/chat/types";
+import {
+  cerrarTurno,
+  estadoAlRehidratar,
+  motivoAlCerrarElStream,
+  type MotivoDeCierre,
+} from "@/lib/chat/cierre-del-turno";
 import type { AgentId } from "@/lib/ai/agent-identity";
 import type { Citation } from "@/lib/knowledge/citation";
 
@@ -107,13 +113,14 @@ function hydrateInitialMessages(stored: ChatStoredMessage[]): UiMessage[] {
         const toolName = rawType.startsWith("tool-")
           ? rawType.slice("tool-".length)
           : (raw.toolName as string | undefined) ?? "tool";
-        const storedState = raw.state as string | undefined;
-        const state: "input-streaming" | "input-available" | "output-available" | "output-error" =
-          storedState === "output-error" ||
-          storedState === "input-available" ||
-          storedState === "input-streaming"
-            ? storedState
-            : "output-available";
+        // UN TURNO GUARDADO NO PUEDE TENER UNA TOOL CORRIENDO. Antes, una tool
+        // persistida en `input-available` se rehidrataba TAL CUAL y volvía a
+        // pintar el spinner —con el contador empezando otra vez desde cero—,
+        // así que el chip eterno sobrevivía a recargar la página. Esa tool
+        // terminó hace días: nadie le va a mandar ya su salida.
+        const state = estadoAlRehidratar(
+          raw.state as string | undefined,
+        ) as Extract<MessagePart, { type: "tool" }>["state"];
         parts.push({
           type: "tool",
           toolName,
@@ -389,6 +396,14 @@ export function ChatThread({
   const [pinnedAgentId, setPinnedAgentId] = React.useState<AgentId | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
+  /**
+   * QUIÉN abortó. Hasta ahora «Detener» y desmontar el panel llamaban los dos
+   * a `abortRef.current.abort()`, el `catch` se los tragaba con un
+   * «Expected on unmount» y el coach no podía distinguir «lo paré yo» de «se
+   * colgó». Son dos cosas distintas: parar deja marca, desmontar no —no queda
+   * nadie mirando a quien enseñársela.
+   */
+  const paradaDelCoachRef = React.useRef(false);
 
   // Índice del mensaje que se está generando: SIEMPRE el último, y solo
   // mientras dure el stream. El "Pensando…" cuelga de él (antes era una fila
@@ -427,6 +442,47 @@ export function ChatThread({
     };
   }, []);
 
+  /**
+   * CIERRA EL TURNO EN PANTALLA. Se llama SIEMPRE que acaba el stream, salga
+   * como salga.
+   *
+   * Es la pieza que faltaba el 2026-08-27: el `for await` terminaba y nadie
+   * tocaba las partes que se habían quedado a medias, así que la tool seguía
+   * en `input-available` —y `renderToolPart` pinta spinner para cualquier
+   * estado no resuelto— hasta que el coach cerraba la pestaña. La decisión de
+   * qué estado y qué texto vive en `lib/chat/cierre-del-turno.ts`, que es puro
+   * y está probado con dobles; aquí solo se aplica.
+   */
+  const cerrarEnPantalla = React.useCallback(
+    (assistantId: string, motivo: MotivoDeCierre | "auto") => {
+      setMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === assistantId);
+        if (idx === -1) return prev;
+        const mensaje = prev[idx];
+        // "auto": el stream acabó sin aviso previo y hay que deducir si se
+        // cortó o terminó entero mirando lo que quedó en pantalla.
+        const real =
+          motivo === "auto" ? motivoAlCerrarElStream(mensaje.parts) : motivo;
+        const { estadosNuevos, aviso } = cerrarTurno(mensaje.parts, real);
+        if (estadosNuevos.size === 0 && aviso === null) return prev;
+
+        const partes: MessagePart[] = mensaje.parts.map((parte, i) => {
+          const nuevo = estadosNuevos.get(i);
+          if (nuevo === undefined) return parte;
+          return { ...parte, state: nuevo } as MessagePart;
+        });
+        if (aviso) {
+          partes.push({ type: "text", text: aviso, state: "done" });
+        }
+
+        const copia = [...prev];
+        copia[idx] = { ...mensaje, parts: partes };
+        return copia;
+      });
+    },
+    [],
+  );
+
   const handleSend = React.useCallback(
     async (text: string) => {
       const trimmed = text.trim();
@@ -455,6 +511,7 @@ export function ChatThread({
 
       const controller = new AbortController();
       abortRef.current = controller;
+      paradaDelCoachRef.current = false;
 
       try {
         const response = await fetch("/api/chat", {
@@ -501,20 +558,43 @@ export function ChatThread({
             return copy;
           });
         }
+
+        // El bucle ha terminado. El motivo lo decide el ESTADO de las partes
+        // (ver `motivoAlCerrarElStream`), no un evento: una tool viva o una
+        // burbuja vacía significan que el stream se cortó —la función muerta
+        // por su `maxDuration`, la red, el proceso—, y ese es justo el caso
+        // que en producción no deja ni una fila en `ai_usage`.
+        cerrarEnPantalla(assistantId, "auto");
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
-          // Expected on unmount.
+          // Abortado. Si lo pulsó el coach, deja marca; si es el desmontaje
+          // del panel, no hay a quién enseñársela y tocar el estado aquí solo
+          // avisaría a React de una actualización sobre un árbol que se va.
+          if (paradaDelCoachRef.current) {
+            cerrarEnPantalla(assistantId, "cancelado");
+          }
         } else {
           const message =
             err instanceof Error ? err.message : "Error desconocido.";
+          // El toast se lo pierde quien no está mirando; la marca en el hilo
+          // sigue ahí mañana. Van los dos.
           toast.error(message);
+          cerrarEnPantalla(assistantId, "error");
         }
       } finally {
         setStreaming(false);
         abortRef.current = null;
+        paradaDelCoachRef.current = false;
       }
     },
-    [conversationId, messages, streaming, getExtraBody, pinnedAgentId],
+    [
+      conversationId,
+      messages,
+      streaming,
+      getExtraBody,
+      pinnedAgentId,
+      cerrarEnPantalla,
+    ],
   );
 
   // Expone la API imperativa (send) al contenedor.
@@ -569,7 +649,12 @@ export function ChatThread({
         conversationId={conversationId}
         disabled={streaming}
         onSubmit={handleSend}
-        onStop={() => abortRef.current?.abort()}
+        onStop={() => {
+          // Se marca ANTES de abortar: el `catch` lee este ref para saber que
+          // la parada es suya y no el desmontaje del panel.
+          paradaDelCoachRef.current = true;
+          abortRef.current?.abort();
+        }}
         streaming={streaming}
         prefill={composerPrefill}
         voiceStartSignal={voiceStartSignal}

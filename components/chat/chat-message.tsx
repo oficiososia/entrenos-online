@@ -1,11 +1,22 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, Loader2, Sparkles, User as UserIcon, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleSlash,
+  Loader2,
+  Sparkles,
+  User as UserIcon,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { formatBlockTarget } from "@/lib/format";
+import {
+  coletillaDeToolCortada,
+  type EstadoDeCierreDeTool,
+} from "@/lib/chat/cierre-del-turno";
 import { Button } from "@/components/ui/button";
 import { AgentAvatar, AgentName } from "@/components/domain/agent-avatar";
 import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
@@ -109,7 +120,18 @@ export type MessagePart =
       type: "tool";
       toolName: string;
       toolCallId: string;
-      state: "input-streaming" | "input-available" | "output-available" | "output-error";
+      /**
+       * Los cuatro primeros los fija el stream (protocolo UIMessageStream); los
+       * dos últimos los pone el CLIENTE al cerrar el turno
+       * (`lib/chat/cierre-del-turno.ts`), porque una tool que se queda a medias
+       * no recibe ningún evento que la cierre: el estado que faltaba.
+       */
+      state:
+        | "input-streaming"
+        | "input-available"
+        | "output-available"
+        | "output-error"
+        | EstadoDeCierreDeTool;
       input?: unknown;
       output?: unknown;
       errorText?: string;
@@ -343,6 +365,40 @@ function RunningToolIndicator({ toolName }: { toolName: string }) {
   );
 }
 
+/**
+ * EL ESTADO QUE FALTABA: la tool que se quedó sin respuesta.
+ *
+ * El 27-ago el chip de arriba giró 46 minutos. No porque se pintara mal, sino
+ * porque el stream cerró sin `tool-output-available` y **nada reconciliaba esa
+ * parte**: el spinner era el estado real, y ese estado no tenía salida. Este
+ * componente es esa salida.
+ *
+ * Deliberadamente NO es rojo: que una respuesta se corte no es un error de la
+ * tool —a menudo es la función del servidor muriéndose en su `maxDuration`, o
+ * el propio coach pulsando «Detener»— y pintarlo de rojo le haría buscar una
+ * avería que no existe. Es un hecho apagado, con un icono quieto: el contraste
+ * con el spinner ES la información.
+ */
+function ToolCortadaIndicator({
+  toolName,
+  estado,
+}: {
+  toolName: string;
+  estado: EstadoDeCierreDeTool;
+}) {
+  return (
+    <div
+      className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground"
+      data-testid="tool-cortada"
+      data-estado={estado}
+    >
+      <CircleSlash className="size-3.5 shrink-0" aria-hidden />
+      <span className="font-mono">{toolName}</span>
+      <span>— {coletillaDeToolCortada(estado)}</span>
+    </div>
+  );
+}
+
 function GenericToolPart({
   toolName,
   state,
@@ -362,6 +418,12 @@ function GenericToolPart({
         {errorText ?? "Error ejecutando la tool."}
       </div>
     );
+  }
+  // Segunda puerta al spinner: aquí llegan las tarjetas que no tienen salida
+  // que pintar. Un estado de cierre NUNCA puede acabar girando, aunque una
+  // tarjeta nueva llame a este helper sin pasar por `renderToolPart`.
+  if (state === "sin-respuesta" || state === "cancelada") {
+    return <ToolCortadaIndicator toolName={toolName} estado={state} />;
   }
   if (state !== "output-available") {
     return <RunningToolIndicator toolName={toolName} />;
@@ -915,6 +977,14 @@ function toBatchCardData(out: ProposeBatchOutput): ProposalBatchCardData {
 function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
   if (part.state === "input-streaming" || part.state === "input-available") {
     return <RunningToolIndicator toolName={part.toolName} />;
+  }
+
+  // Se cortó. Va ANTES del `switch` de tarjetas a propósito: sin respuesta no
+  // hay nada que pintar en una tarjeta, y cada rama del switch cae a
+  // `GenericToolPart`, que para todo lo que no sea `output-available` volvía a
+  // sacar el spinner — el chip eterno reaparecería por la puerta de atrás.
+  if (part.state === "sin-respuesta" || part.state === "cancelada") {
+    return <ToolCortadaIndicator toolName={part.toolName} estado={part.state} />;
   }
 
   if (part.state === "output-error") {
