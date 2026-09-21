@@ -21,6 +21,7 @@ import { describe, it, expect } from "vitest";
 import {
   MCP_ENV_KEYS,
   MIN_TOKEN_LENGTH,
+  describeMcpConfig,
   isAuthorized,
   parseBearer,
   readMcpConfig,
@@ -91,6 +92,47 @@ describe("readMcpConfig", () => {
   it("los espacios sobrantes no cuelan como valor", () => {
     const res = readMcpConfig(env({ [MCP_ENV_KEYS.supabaseUrl]: "   " }));
     expect(res.ok).toBe(false);
+  });
+});
+
+/**
+ * `describeMcpConfig` es lo que pinta la pantalla `/agentes`. Su contrato es
+ * estrecho a propósito: NOMBRES y un booleano. Lo que se fija aquí es que por
+ * ese camino no pueda salir jamás un valor, ni ahora ni cuando alguien lo
+ * amplíe — se comprueba sobre el JSON entero del resultado, no sobre campos.
+ */
+describe("describeMcpConfig", () => {
+  it("con el entorno completo, configurado y sin lista", () => {
+    expect(describeMcpConfig(env())).toEqual({ configurado: true, faltan: [] });
+  });
+
+  it("sin nada, enumera las cuatro que faltan", () => {
+    const estado = describeMcpConfig({});
+    expect(estado.configurado).toBe(false);
+    expect(estado.faltan.sort()).toEqual(
+      [
+        MCP_ENV_KEYS.coach,
+        MCP_ENV_KEYS.supabaseKey,
+        MCP_ENV_KEYS.supabaseUrl,
+        MCP_ENV_KEYS.token,
+      ].sort(),
+    );
+  });
+
+  it("NUNCA devuelve un valor, ni el token ni la clave", () => {
+    const entorno = env();
+    const secretos = Object.values(entorno);
+
+    for (const estado of [describeMcpConfig(entorno), describeMcpConfig({})]) {
+      const serializado = JSON.stringify(estado);
+      for (const secreto of secretos) expect(serializado).not.toContain(secreto);
+    }
+  });
+
+  it("un token corto sale como que falta, sin decir cuánto medía", () => {
+    const estado = describeMcpConfig(env({ [MCP_ENV_KEYS.token]: "corto" }));
+    expect(estado.faltan).toEqual([MCP_ENV_KEYS.token]);
+    expect(JSON.stringify(estado)).not.toContain("corto");
   });
 });
 

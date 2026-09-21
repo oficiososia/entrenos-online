@@ -22,6 +22,26 @@
  *    no las configure, el endpoint sencillamente no existe como superficie
  *    de ataque. Es opt-in por construcción, no por convención.
  *
+ *    **El 503 NO dice qué falta.** Hasta 2026-09-21 el cuerpo publicaba la
+ *    lista de nombres que faltaban, razonado como "los nombres no son
+ *    secretos". Lo son en contexto: un endpoint público, sin autenticar,
+ *    confirmando que existe y enumerando las piezas de configuración de una
+ *    clave que SALTA LA RLS es reconocimiento gratis para quien lo sondea.
+ *    Ahora el cuerpo lleva solo un código estable (`MCP_NOT_CONFIGURED_CODE`)
+ *    y el detalle sale por dos canales que solo alcanza el dueño:
+ *      · el log del servidor (`logEvent` con `status:"no_configurado"` y
+ *        `missing:[...]`) — Vercel runtime logs;
+ *      · `describeMcpConfig()`, que pinta la pantalla `/agentes` con la
+ *        sesión de coach ya autenticada de la app.
+ *    Ese segundo canal existe porque el primero obliga a ir a buscar el log,
+ *    y sobre todo porque la alternativa "devuelve los nombres solo si el
+ *    Bearer es correcto" NO FUNCIONA justo cuando hace falta: si la variable
+ *    que falta es `MCP_API_TOKEN` no hay token esperado contra el que
+ *    comparar, así que ninguna petición podría autorizarse jamás y el
+ *    diagnóstico quedaría invisible para siempre. Medido en producción el
+ *    2026-09-21: faltaban las tres, `MCP_API_TOKEN` entre ellas.
+ *    Los VALORES no salen por ningún canal, tampoco por los dos de arriba.
+ *
  * 3. **Auth V1: un solo coach, un solo token.** La app es de un entrenador
  *    (`AGENTS.md`, `docs/specs/autoria-directa-entrenador/`), así que el V1
  *    no monta OAuth: `Authorization: Bearer <MCP_API_TOKEN>` comparado en
@@ -114,6 +134,39 @@ export function readMcpConfig(
 
   if (missing.length > 0) return { ok: false, missing };
   return { ok: true, config: { supabaseUrl, supabaseKey, apiToken, coachUserId } };
+}
+
+/**
+ * Código ESTABLE del fallo de configuración. Es lo único que el 503 publica
+ * hacia fuera: le sirve a un cliente MCP para distinguir "no configurado" de
+ * "caído" sin decirle a un desconocido qué falta. No lo cambies sin mirar
+ * `docs/bd/MCP.md` §2.3 — es contrato público.
+ */
+export const MCP_NOT_CONFIGURED_CODE = "mcp_no_configurado";
+
+/** Estado de configuración del MCP: NOMBRES y booleano, jamás valores. */
+export interface McpEstadoConfig {
+  configurado: boolean;
+  /** Nombres de las variables que faltan o no valen. Vacío si está configurado. */
+  faltan: string[];
+}
+
+/**
+ * Lo mismo que `readMcpConfig`, pero devolviendo SOLO el diagnóstico.
+ *
+ * Existe como función aparte, y no como un `readMcpConfig().missing` en el
+ * sitio de llamada, precisamente para que la pantalla que lo pinta no llegue
+ * nunca a tener en la mano el objeto con el token y la clave dentro: aquí
+ * entran variables de entorno y sale una lista de nombres, y no hay forma de
+ * sacar un valor por este camino aunque alguien lo intente más adelante.
+ */
+export function describeMcpConfig(
+  env: Record<string, string | undefined> = process.env,
+): McpEstadoConfig {
+  const res = readMcpConfig(env);
+  return res.ok
+    ? { configurado: true, faltan: [] }
+    : { configurado: false, faltan: res.missing };
 }
 
 /* -------------------------------------------------------------------------- */

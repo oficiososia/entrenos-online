@@ -56,6 +56,10 @@ como superficie de ataque.
 | `MCP_SUPABASE_KEY` | Clave de Supabase server-side que usa el MCP (ver §5 — **léelo antes de desplegarlo**). |
 | `NEXT_PUBLIC_SUPABASE_URL` | Ya existe en la app. |
 
+**¿Cuáles faltan?** La pantalla **`/agentes`** lo dice arriba del todo, con tu sesión de
+coach: si la puerta está cerrada, lista los NOMBRES que faltan (nunca los valores, que no
+salen de Vercel). El `503` del endpoint no los publica — ver §5.5.
+
 ### 2.2 Cliente MCP (Claude Code y compatibles)
 
 El fichero `.mcp.json` del repo **no se toca**: este servidor se declara donde el usuario
@@ -99,7 +103,7 @@ Respuestas de error posibles, todas en JSON:
 
 | Código | Significado |
 | --- | --- |
-| `503` | Falta configuración. El cuerpo trae `faltan: [...]` con los NOMBRES de las variables (nunca sus valores). |
+| `503` | Falta configuración. El cuerpo trae **solo** `{"error":..., "codigo":"mcp_no_configurado"}` — ni nombres ni valores. Para saber QUÉ falta: la pantalla `/agentes` con tu sesión de coach, o el log del servidor (`mcp.request` / `status:"no_configurado"` / `missing:[...]`, en Vercel runtime logs). |
 | `401` | Falta el header `Authorization` o el token no coincide. |
 | `403` | `MCP_COACH_USER_ID` no existe o no tiene `role='coach'`. |
 | `405` | `GET`/`DELETE`: no hay sesión MCP que reanudar (serving stateless). |
@@ -261,8 +265,15 @@ Vocabulario cerrado, para que el modelo pueda ramificar sin leer prosa:
    esos filtros siguen ahí.
 5. **Nada sensible se expone.** Los tokens de Strava (`strava_connections`,
    `strava_get_tokens`) no tienen tool; `describe_domain` es un extracto estático, no un
-   volcado de la BD; el `503` publica los NOMBRES de las variables que faltan, nunca sus
-   valores.
+   volcado de la BD; y el `503` **no** enumera las variables que faltan — solo un código
+   estable (`mcp_no_configurado`). Hasta 2026-09-21 sí las publicaba, razonado como "los
+   nombres no son secretos": lo son en contexto, porque un endpoint público y sin
+   autenticar confirmando que existe y enumerando las piezas sin poner de una clave que
+   salta la RLS es reconocimiento gratis. El detalle va por dos canales que solo alcanza
+   el dueño: el log del servidor y la pantalla `/agentes` (sesión de coach ya
+   autenticada). **No** se condiciona al `Authorization: Bearer` porque eso falla justo
+   cuando hace falta: si la variable que falta es `MCP_API_TOKEN` no hay token esperado
+   contra el que comparar y ninguna petición podría autorizarse nunca.
 6. **Sin estado.** Una instancia de servidor por petición: no hay sesión MCP viva que
    secuestrar.
 

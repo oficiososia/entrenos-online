@@ -27,7 +27,9 @@
  * ── SEGURIDAD ─────────────────────────────────────────────────────────────
  * La postura completa, razonada, está en `lib/mcp/config.ts`. Resumen:
  *   · 503 si falta cualquiera de las 4 variables → sin configurar, este
- *     endpoint no existe como superficie de ataque.
+ *     endpoint no existe como superficie de ataque. El cuerpo lleva un CÓDIGO
+ *     estable y NO la lista de lo que falta: el detalle va al log del servidor
+ *     y a `/agentes` (sesión de coach). Ver `lib/mcp/config.ts` punto 2.
  *   · 401 si el `Authorization: Bearer` no coincide con `MCP_API_TOKEN`
  *     (comparación en tiempo constante).
  *   · 403 si `MCP_COACH_USER_ID` no es un perfil con `role='coach'`.
@@ -40,7 +42,12 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { assertCoachProfile, createMcpSupabaseClient } from "@/lib/mcp/client";
-import { MCP_ENV_KEYS, isAuthorized, readMcpConfig } from "@/lib/mcp/config";
+import {
+  MCP_ENV_KEYS,
+  MCP_NOT_CONFIGURED_CODE,
+  isAuthorized,
+  readMcpConfig,
+} from "@/lib/mcp/config";
 import { buildMcpServer } from "@/lib/mcp/server";
 import { logEvent } from "@/lib/logger";
 
@@ -117,19 +124,25 @@ async function handle(request: Request): Promise<Response> {
   /* --- 1. ¿Está configurado? -------------------------------------------- */
   const cfg = readMcpConfig();
   if (!cfg.ok) {
+    // EL DETALLE VA AL LOG, NO A LA RESPUESTA. Este log es el canal del
+    // dueño (Vercel runtime logs): nombres de lo que falta, nunca valores.
     logEvent({
       event: "mcp.request",
       level: "warn",
       status: "no_configurado",
+      codigo: MCP_NOT_CONFIGURED_CODE,
       missing: cfg.missing,
     });
     return json(
       {
         error: "Servidor MCP no configurado.",
-        // Los NOMBRES de las variables no son secretos y son justo lo que hace
-        // falta para arreglarlo; los VALORES no salen nunca de aquí.
-        faltan: cfg.missing,
-        documentacion: "docs/bd/MCP.md",
+        // Un CÓDIGO estable y nada más. Enumerar aquí las variables que faltan
+        // sería decirle a cualquiera que sondee el endpoint qué piezas de la
+        // configuración de una clave que salta la RLS están sin poner. El
+        // porqué completo, y por qué no se puede condicionar al Bearer, en
+        // `lib/mcp/config.ts` punto 2. Para ver QUÉ falta: el log del
+        // servidor, o la pantalla `/agentes` con la sesión de coach.
+        codigo: MCP_NOT_CONFIGURED_CODE,
       },
       503,
     );
@@ -139,7 +152,10 @@ async function handle(request: Request): Promise<Response> {
   if (!isAuthorized(request.headers.get("authorization"), cfg.config.apiToken)) {
     logEvent({ event: "mcp.request", level: "warn", status: "no_autorizado" });
     return json(
-      { error: `No autorizado. Envía Authorization: Bearer <${MCP_ENV_KEYS.token}>.` },
+      // Sin nombrar la variable de entorno: quien llega aquí todavía no ha
+      // probado ser el dueño. El esquema va en `www-authenticate`, que es
+      // donde un cliente MCP lo busca.
+      { error: "No autorizado. Envía la cabecera Authorization: Bearer <token>." },
       401,
       { "www-authenticate": 'Bearer realm="entrenos-mcp"' },
     );
