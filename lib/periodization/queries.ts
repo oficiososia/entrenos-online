@@ -1517,10 +1517,30 @@ function mapWorkoutBlockJoinRow(r: WorkoutBlockJoinRow): SuggestedWorkout | null
  * Suggest workouts for the side panel. Filters by athlete level per
  * discipline if available, otherwise unfiltered. Capped at `limit`.
  * Optionally filters by tag codes (blocks must have ALL specified tags).
+ *
+ * `searchText` Y `zoneCode` SE APLICAN EN LA CONSULTA, no después (2026-09-21).
+ * Antes el texto se filtraba en JS sobre lo que ya había devuelto el `.limit()`:
+ * con 94 entrenos cuya descripción contiene "continuo" en el catálogo, la
+ * búsqueda del quick-add (`limit=20`) devolvía CERO — la interfaz decía
+ * honestamente "no hay coincidencias" sobre una respuesta falsa, y acotar por
+ * disciplina ENSANCHABA el resultado (otra rebanada, más aciertos dentro).
+ * Mismo pecado que el barrido que vio el 29% del catálogo (PostgREST corta y no
+ * avisa): un `.limit()` sin predicado no es una muestra, es una rebanada
+ * arbitraria — la tabla no lleva `ORDER BY`.
+ *
+ * `ilike '%texto%'` y no la FTS de `filter_workouts` a propósito: esto alimenta
+ * un buscador que se teclea letra a letra, y `to_tsvector`/`plainto_tsquery`
+ * no casan palabras a medias ("contin" no encontraría "continuo"). La RPC
+ * tampoco sabe excluir las alternativas colgadas (`variation_index is null`) ni
+ * devuelve `progression_rules`, que esta consulta sí necesita.
  */
 export async function fetchSuggestedWorkouts(args: {
   athleteLevels: Record<string, number>;
   disciplineCode?: string | null;
+  /** Código de zona ("Z1"…"Z8"). Se filtra en la consulta, igual que el texto. */
+  zoneCode?: string | null;
+  /** Texto libre: casa contra `workouts.description` u `objectives.name`. */
+  searchText?: string | null;
   limit?: number;
   tagCodes?: string[];
 }): Promise<SuggestedWorkout[]> {
@@ -1553,10 +1573,14 @@ export async function fetchSuggestedWorkouts(args: {
     return [];
   }
 
-  let q = supabase
-    .from("workouts")
-    .select(
-      `
+  // Una consulta base, construida de cero cada vez: el builder de PostgREST es
+  // MUTABLE (cada `.eq()` acumula sobre el mismo objeto), así que las dos
+  // variantes de la busqueda por texto no pueden compartir instancia.
+  function baseQuery() {
+    let q = supabase
+      .from("workouts")
+      .select(
+        `
       id, variation_index, description,
       workout_blocks!inner (
         id, target_duration_seconds, target_volume_meters, progression_rules,
@@ -1566,34 +1590,72 @@ export async function fetchSuggestedWorkouts(args: {
         athlete_levels!inner ( n )
       )
     `,
-    )
-    // Sugerencias = seleccion automatica: solo la ESPINA del catalogo. Las
-    // alternativas colgadas (variation_index NULL, migracion 20260804193000)
-    // no se sugieren — viven en el popover de su celda hasta promocionarse.
-    .not("variation_index", "is", null)
-    .limit(limit);
+      )
+      // Sugerencias = seleccion automatica: solo la ESPINA del catalogo. Las
+      // alternativas colgadas (variation_index NULL, migracion 20260804193000)
+      // no se sugieren — viven en el popover de su celda hasta promocionarse.
+      .not("variation_index", "is", null)
+      .limit(limit);
 
-  if (args.disciplineCode) {
-    q = q.eq("workout_blocks.disciplines.code", args.disciplineCode);
-    const lvl = args.athleteLevels[args.disciplineCode];
-    if (typeof lvl === "number") {
-      q = q.eq("workout_blocks.athlete_levels.n", lvl);
+    if (args.disciplineCode) {
+      q = q.eq("workout_blocks.disciplines.code", args.disciplineCode);
+      const lvl = args.athleteLevels[args.disciplineCode];
+      if (typeof lvl === "number") {
+        q = q.eq("workout_blocks.athlete_levels.n", lvl);
+      }
     }
+
+    if (args.zoneCode) {
+      q = q.eq("workout_blocks.zones.code", args.zoneCode);
+    }
+
+    if (allowedBlockIds !== null) {
+      q = q.in("workout_blocks.id", allowedBlockIds);
+    }
+
+    return q;
   }
 
-  if (allowedBlockIds !== null) {
-    q = q.in("workout_blocks.id", allowedBlockIds);
+  function mapRows(data: unknown): SuggestedWorkout[] {
+    return (data as WorkoutBlockJoinRow[])
+      .map(mapWorkoutBlockJoinRow)
+      .filter((r): r is SuggestedWorkout => r !== null);
   }
 
-  const { data, error } = await q;
-  if (error || !data) {
-    if (error) console.error("[fetchSuggestedWorkouts]", error);
-    return [];
+  const search = (args.searchText ?? "").trim();
+
+  if (search.length === 0) {
+    const { data, error } = await baseQuery();
+    if (error || !data) {
+      if (error) console.error("[fetchSuggestedWorkouts]", error);
+      return [];
+    }
+    return mapRows(data);
   }
 
-  return (data as unknown as WorkoutBlockJoinRow[])
-    .map(mapWorkoutBlockJoinRow)
-    .filter((r): r is SuggestedWorkout => r !== null);
+  // El texto casa contra DOS columnas de tablas distintas (`workouts.description`
+  // y `objectives.name`, esta al otro lado de dos joins). PostgREST no sabe
+  // expresar ese OR a traves del embed, asi que van dos consultas EN PARALELO y
+  // se funden por id. Lo que NO se hace es traer primero y filtrar despues: cada
+  // una lleva su predicado dentro, y el `.limit()` recorta coincidencias, no
+  // candidatas.
+  const pattern = `%${search}%`;
+  const [byDescription, byObjective] = await Promise.all([
+    baseQuery().ilike("description", pattern),
+    baseQuery().ilike("workout_blocks.objectives.name", pattern),
+  ]);
+
+  if (byDescription.error) console.error("[fetchSuggestedWorkouts] q/description", byDescription.error);
+  if (byObjective.error) console.error("[fetchSuggestedWorkouts] q/obj_name", byObjective.error);
+  // Las dos rotas = no hay resultado que dar. Con una sola rota se devuelve lo
+  // que la otra sí encontró: media respuesta es mejor que un "no hay ninguno"
+  // que el coach leería como "el catálogo no lo tiene".
+  if (byDescription.error && byObjective.error) return [];
+
+  const merged = new Map<number, SuggestedWorkout>();
+  for (const w of mapRows(byDescription.data ?? [])) merged.set(w.id, w);
+  for (const w of mapRows(byObjective.data ?? [])) merged.set(w.id, w);
+  return [...merged.values()].slice(0, limit);
 }
 
 /**

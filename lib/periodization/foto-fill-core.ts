@@ -14,6 +14,7 @@ import {
   type FotoFillWeekInput,
 } from "./foto-fill";
 import { disciplinesForModality, resolverModalidad } from "./modalidad";
+import { selectPlanLinkedEvent } from "./resolve-target-event";
 import { distanceToBand } from "./zone-emphasis";
 import { composeDisciplineIntentHooks } from "./discipline-intent-bias";
 import {
@@ -431,7 +432,15 @@ export async function fillFotoGridCore(
       .select("sport, distance, periodization_id")
       .eq("athlete_id", athleteId);
     const evs = (evRows ?? []) as Array<{ sport: string | null; distance: string | null; periodization_id: string | null }>;
-    const linked = evs.find((e) => e.periodization_id === periodizationId) ?? evs[0] ?? null;
+    // La carrera de este plan es la VINCULADA, y ninguna otra
+    // (selectPlanLinkedEvent — fuente única, ver su docblock). El `?? evs[0]`
+    // que había aquí cogía un evento ARBITRARIO del atleta (la consulta no
+    // lleva `ORDER BY`) y, peor, ponía `hasEvent = true`: un plan SIN evento
+    // objetivo acababa avisando «El plan tiene 8 semanas para un objetivo de
+    // tipo "ironman", por debajo del mínimo razonable (~20)» tomando prestada
+    // la carrera de OTRA periodización. Sin vinculado, `hasEvent` es false y el
+    // motor emite `sin_evento` — que es la verdad, y además accionable.
+    const linked = selectPlanLinkedEvent(evs, periodizationId);
     sportCode = linked?.sport ?? null;
     linkedDistance = linked?.distance ?? null;
     hasEvent = linked != null;

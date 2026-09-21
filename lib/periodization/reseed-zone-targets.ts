@@ -71,8 +71,24 @@ import {
 } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
+/**
+ * Por qué una re-siembra no llegó a sembrar. Lo usa quien la cablea a una
+ * acción del entrenador (`updatePeriodization`) para distinguir "aquí no había
+ * nada que sembrar" (`sin_mesociclos`/`sin_microciclos`: el plan es un
+ * esqueleto sin semanas — no hay avería) de "la siembra se ha roto"
+ * (`sin_plantillas`/`db`: eso SÍ se le cuenta al coach en vez de tragárselo).
+ */
+export type ReseedSkipReason =
+  | "sin_metodologia"
+  | "sin_mesociclos"
+  | "sin_microciclos"
+  | "sin_plantillas"
+  | "db";
+
 export interface ReseedPlanZoneTargetsResult {
   ok: boolean;
+  /** Presente solo cuando `ok` es false — ver `ReseedSkipReason`. */
+  reason?: ReseedSkipReason;
   /**
    * Filas que la re-siembra escribió en microcycle_zone_targets (0 si `ok` es
    * false antes de sembrar). Algunas pueden haber quedado tapadas después por
@@ -119,8 +135,8 @@ export async function reseedPlanZoneTargets(
     .select("id, athlete_id, methodology_id, start_date, end_date")
     .eq("id", periodizationId)
     .maybeSingle();
-  if (perioErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: `periodizations: ${perioErr.message}` };
-  if (!perioRow) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: "Periodización no encontrada." };
+  if (perioErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `periodizations: ${perioErr.message}` };
+  if (!perioRow) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: "Periodización no encontrada." };
 
   const plan = perioRow as {
     id: string;
@@ -135,6 +151,7 @@ export async function reseedPlanZoneTargets(
       reseeded: 0,
       overridesPreserved: 0,
       band: "all",
+      reason: "sin_metodologia",
       error: "El plan no tiene metodología asignada; no hay plantilla de zona con la que re-sembrar.",
     };
   }
@@ -144,7 +161,7 @@ export async function reseedPlanZoneTargets(
     .from("mesocycles")
     .select("id, phase_id, order_index, coach_block_mode, coach_limiter_discipline")
     .eq("periodization_id", periodizationId);
-  if (mesoErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: `mesocycles: ${mesoErr.message}` };
+  if (mesoErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `mesocycles: ${mesoErr.message}` };
   const mesos = (mesoRows ?? []) as Array<{
     id: string;
     phase_id: number;
@@ -154,7 +171,7 @@ export async function reseedPlanZoneTargets(
     coach_limiter_discipline: string | null;
   }>;
   if (mesos.length === 0) {
-    return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: "El plan no tiene mesociclos." };
+    return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "sin_mesociclos", error: "El plan no tiene mesociclos." };
   }
   const mesoIds = mesos.map((m) => m.id);
 
@@ -162,10 +179,10 @@ export async function reseedPlanZoneTargets(
     .from("microcycles")
     .select("id, mesocycle_id")
     .in("mesocycle_id", mesoIds);
-  if (microErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: `microcycles: ${microErr.message}` };
+  if (microErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `microcycles: ${microErr.message}` };
   const micros = (microRows ?? []) as Array<{ id: string; mesocycle_id: string }>;
   if (micros.length === 0) {
-    return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: "El plan no tiene microciclos." };
+    return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "sin_microciclos", error: "El plan no tiene microciclos." };
   }
 
   // 3. training_phases.code por phase_id — mismo shape CRUDO (sin convertir)
@@ -173,7 +190,7 @@ export async function reseedPlanZoneTargets(
   //    a MethodologyPhaseCode (toMethodologyPhaseCode) ocurre DENTRO de
   //    seedMicrocycleZoneTargets, no aquí (ver su JSDoc).
   const { data: phaseRows, error: phaseErr } = await supabase.from("training_phases").select("id, code");
-  if (phaseErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: `training_phases: ${phaseErr.message}` };
+  if (phaseErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `training_phases: ${phaseErr.message}` };
   const phaseCodeById = new Map<number, string>(
     ((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]),
   );
@@ -191,7 +208,7 @@ export async function reseedPlanZoneTargets(
     .from("athlete_goal_events")
     .select("distance, periodization_id, sport, event_date, created_at")
     .eq("athlete_id", plan.athlete_id);
-  if (evErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", error: `athlete_goal_events: ${evErr.message}` };
+  if (evErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `athlete_goal_events: ${evErr.message}` };
   const evs = (evRows ?? []) as Array<GoalEventForTargetSelection & { sport: string | null }>;
   const linked = selectPlanTargetEvent(evs, plan.id, plan.start_date, plan.end_date);
   const band = distanceToBand(linked?.distance ?? null);
@@ -232,7 +249,7 @@ export async function reseedPlanZoneTargets(
     .eq("methodology_id", plan.methodology_id)
     .limit(1);
   if (templateProbeErr) {
-    return { ok: false, reseeded: 0, overridesPreserved: 0, band, error: `zone_templates_precheck: ${templateProbeErr.message}` };
+    return { ok: false, reseeded: 0, overridesPreserved: 0, band, reason: "db", error: `zone_templates_precheck: ${templateProbeErr.message}` };
   }
   if (!templateProbe || templateProbe.length === 0) {
     return {
@@ -240,6 +257,7 @@ export async function reseedPlanZoneTargets(
       reseeded: 0,
       overridesPreserved: 0,
       band,
+      reason: "sin_plantillas",
       error: "La metodología del plan no tiene plantillas de zona (methodology_zone_templates); no se ha borrado nada.",
     };
   }
@@ -265,6 +283,7 @@ export async function reseedPlanZoneTargets(
       reseeded: 0,
       overridesPreserved: 0,
       band,
+      reason: "db",
       error: `overrides_precheck: ${manualErr.message} (no se ha borrado nada)`,
     };
   }
@@ -285,7 +304,7 @@ export async function reseedPlanZoneTargets(
   //    escrito); solo cambia el orden, porque el insert de la función
   //    compartida no admite que se le filtre el payload desde fuera.
   const { error: delErr } = await supabase.from("microcycle_zone_targets").delete().in("microcycle_id", microIds);
-  if (delErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band, error: `delete: ${delErr.message}` };
+  if (delErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band, reason: "db", error: `delete: ${delErr.message}` };
 
   const seed = await seedMicrocycleZoneTargets(
     supabase,
@@ -307,11 +326,12 @@ export async function reseedPlanZoneTargets(
       reseeded: seed.inserted,
       overridesPreserved: restore.restored,
       band,
+      reason: "db",
       error: restore.error ? `${seed.error} | ${restore.error}` : seed.error,
     };
   }
   if (restore.error) {
-    return { ok: false, reseeded: seed.inserted, overridesPreserved: restore.restored, band, error: restore.error };
+    return { ok: false, reseeded: seed.inserted, overridesPreserved: restore.restored, band, reason: "db", error: restore.error };
   }
 
   return { ok: true, reseeded: seed.inserted, overridesPreserved: restore.restored, band };

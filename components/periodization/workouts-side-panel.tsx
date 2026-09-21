@@ -57,11 +57,21 @@ function isDisciplineCode(s: string): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";
 }
 
-/** Builds the fetch URL for the library/workouts API. */
+/** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Builds the fetch URL for the library/workouts API.
+ *
+ * `q` VIAJA al servidor (2026-09-21). Antes este panel pedía 60 filas sin `q` y
+ * filtraba en memoria: buscaba dentro de una rebanada arbitraria del catálogo
+ * (la tabla no lleva `ORDER BY`), no dentro del catálogo.
+ */
 function buildFetchUrl(
   discipline: DisciplineCode | "all",
   athleteLevels: Record<string, number>,
   tagCodes: string[],
+  q: string,
   limit = 60,
 ): string {
   const params = new URLSearchParams({ limit: String(limit) });
@@ -75,13 +85,15 @@ function buildFetchUrl(
   if (tagCodes.length > 0) {
     params.set("tags", tagCodes.join(","));
   }
+  if (q.trim()) params.set("q", q.trim());
   return `/api/library/workouts?${params.toString()}`;
 }
 
 /**
  * Side panel that lazy-loads workouts from /api/library/workouts after the
  * page has rendered, so the server render is never blocked by the catalog
- * fetch. Discipline tabs trigger a new fetch; text search filters in-memory.
+ * fetch. Discipline tabs, tags and the search box all trigger a new fetch —
+ * el filtro vive en la consulta, no sobre lo ya traído.
  */
 export function WorkoutsSidePanel({
   athleteLevels,
@@ -92,6 +104,7 @@ export function WorkoutsSidePanel({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
+  const [debouncedQ, setDebouncedQ] = React.useState("");
   const [selectedTagCodes, setSelectedTagCodes] = React.useState<string[]>([]);
   const [availableTags, setAvailableTags] = React.useState<WorkoutTag[]>([]);
 
@@ -107,13 +120,24 @@ export function WorkoutsSidePanel({
       });
   }, []);
 
-  // Fetch whenever discipline or tag selection changes
+  // Debounce del buscador: cada tecla ya no filtra en memoria, sino que pide.
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // Fetch whenever discipline, tag selection or search text changes
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const url = buildFetchUrl(selectedDiscipline, athleteLevels, selectedTagCodes);
+    const url = buildFetchUrl(
+      selectedDiscipline,
+      athleteLevels,
+      selectedTagCodes,
+      debouncedQ,
+    );
 
     fetch(url)
       .then((res) => {
@@ -137,17 +161,11 @@ export function WorkoutsSidePanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedDiscipline, athleteLevels, selectedTagCodes]);
+  }, [selectedDiscipline, athleteLevels, selectedTagCodes, debouncedQ]);
 
-  const filtered = React.useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return workouts;
-    return workouts.filter(
-      (w) =>
-        w.description.toLowerCase().includes(term) ||
-        w.obj_name.toLowerCase().includes(term),
-    );
-  }, [workouts, q]);
+  // Lo que llega ya viene acotado por la consulta; volver a filtrarlo aquí solo
+  // podría quitar filas que el servidor SÍ considera coincidencias.
+  const filtered = workouts;
 
   return (
     <aside className="flex h-full w-full flex-col gap-2 border-l border-border bg-card p-3 lg:max-w-xs">

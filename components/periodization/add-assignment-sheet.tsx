@@ -93,14 +93,45 @@ function isDisciplineCode(s: string): s is DisciplineCode {
   return s === "natacion" || s === "ciclismo" || s === "carrera";
 }
 
+/**
+ * Las zonas del CATÁLOGO, no las de la rebanada que haya traído el último
+ * fetch. Los chips se sacaban de `fetchedWorkouts`, así que con `limit=60`
+ * sobre miles de entrenos faltaban Z1 y Z5 en pantalla — y el calendario está
+ * lleno de sesiones Z1 que no había forma de filtrar. Como el filtro de zona ya
+ * viaja al servidor, un chip que se pulsa devuelve SUS entrenos aunque ninguno
+ * estuviera en la rebanada anterior.
+ */
+const ZONE_CODES: readonly ZoneCode[] = [
+  "Z1",
+  "Z2",
+  "Z3",
+  "Z4",
+  "Z5",
+  "Z6",
+  "Z7",
+  "Z8",
+];
+
+/** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
+const SEARCH_DEBOUNCE_MS = 300;
+
 function isZoneCode(s: string): s is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s);
+  return (ZONE_CODES as readonly string[]).includes(s);
 }
 
-/** Builds the fetch URL for the library/workouts API. */
+/**
+ * Builds the fetch URL for the library/workouts API.
+ *
+ * `q` y `zone` VIAJAN al servidor (2026-09-21). Antes este sheet —el "Más
+ * opciones…" del quick-add— pedía 60 filas SIN `q` y filtraba en cliente: era
+ * el mismo fallo que el popover, solo que con una rebanada mayor (2 de 94 para
+ * "continuo"). El filtro va en la consulta.
+ */
 function buildFetchUrl(
   discipline: DiscFilter,
   athleteLevels: Record<string, number>,
+  q: string,
+  zone: ZoneCode | "all",
   limit = 60,
 ): string {
   const params = new URLSearchParams({ limit: String(limit) });
@@ -111,6 +142,8 @@ function buildFetchUrl(
   } else {
     params.set("discipline", "all");
   }
+  if (q.trim()) params.set("q", q.trim());
+  if (zone !== "all") params.set("zone", zone);
   return `/api/library/workouts?${params.toString()}`;
 }
 
@@ -131,6 +164,7 @@ export function AddAssignmentSheet({
     "all",
   );
   const [query, setQuery] = React.useState("");
+  const [debouncedQuery, setDebouncedQuery] = React.useState("");
   const [customDesc, setCustomDesc] = React.useState("");
   const [pendingId, setPendingId] = React.useState<
     number | string | "custom" | null
@@ -152,6 +186,7 @@ export function AddAssignmentSheet({
     setWasOpen(open);
     if (!open) {
       setQuery("");
+      setDebouncedQuery("");
       setSelectedDisc("all");
       setSelectedZone("all");
       setCustomDesc("");
@@ -162,8 +197,16 @@ export function AddAssignmentSheet({
     }
   }
 
-  // Fetch workouts when the sheet opens, cambia la disciplina, o el coach pide
-  // reintentar (retryToken) tras un error de red.
+  // Debounce: la búsqueda ya no filtra en memoria, así que cada tecla sería un
+  // viaje al servidor. Mismo margen que el quick-add.
+  React.useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [open, query]);
+
+  // Fetch workouts when the sheet opens, cambia la disciplina, la zona o el
+  // texto buscado, o el coach pide reintentar (retryToken) tras un error de red.
   React.useEffect(() => {
     if (!open || mode !== "workout" || workoutTab !== "catalogo") return;
 
@@ -171,7 +214,7 @@ export function AddAssignmentSheet({
     setWorkoutsLoading(true);
     setWorkoutsError(false);
 
-    fetch(buildFetchUrl(selectedDisc, athleteLevels))
+    fetch(buildFetchUrl(selectedDisc, athleteLevels, debouncedQuery, selectedZone))
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<{ workouts: SuggestedWorkout[] }>;
@@ -194,29 +237,23 @@ export function AddAssignmentSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, workoutTab, selectedDisc, athleteLevels, retryToken]);
+  }, [
+    open,
+    mode,
+    workoutTab,
+    selectedDisc,
+    athleteLevels,
+    debouncedQuery,
+    selectedZone,
+    retryToken,
+  ]);
 
   const sourceWorkouts = fetchedWorkouts;
 
-  const availableZones = React.useMemo(() => {
-    const set = new Set<string>();
-    for (const w of sourceWorkouts) {
-      if (w.zone_code) set.add(w.zone_code);
-    }
-    return [...set].sort();
-  }, [sourceWorkouts]);
-
-  const filteredWorkouts = React.useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return sourceWorkouts.filter((w) => {
-      if (selectedZone !== "all" && w.zone_code !== selectedZone) return false;
-      if (!term) return true;
-      return (
-        w.description.toLowerCase().includes(term) ||
-        w.obj_name.toLowerCase().includes(term)
-      );
-    });
-  }, [sourceWorkouts, selectedZone, query]);
+  // El catálogo llega ya acotado por disciplina, zona y texto (la consulta lo
+  // hace, ver fetchSuggestedWorkouts): volver a filtrarlo aquí solo podría
+  // quitar filas que el servidor SÍ considera coincidencias.
+  const filteredWorkouts = sourceWorkouts;
 
   const filteredSessions = React.useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -419,34 +456,31 @@ export function AddAssignmentSheet({
                   ))}
                 </div>
 
-                {/* Zonas */}
-                {availableZones.length > 0 ? (
-                  <div className="flex flex-wrap gap-1">
+                {/* Zonas — el catálogo entero (ZONE_CODES), no las zonas que
+                    hubiera en la última rebanada traída. */}
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    type="button"
+                    variant={selectedZone === "all" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setSelectedZone("all")}
+                    className="h-6 px-2 text-xs"
+                  >
+                    Todas las zonas
+                  </Button>
+                  {ZONE_CODES.map((z) => (
                     <Button
+                      key={z}
                       type="button"
-                      variant={selectedZone === "all" ? "default" : "outline"}
+                      variant={selectedZone === z ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setSelectedZone("all")}
-                      className="h-6 px-2 text-xs"
+                      onClick={() => setSelectedZone(z)}
+                      className="h-6 px-2 font-mono text-xs"
                     >
-                      Todas las zonas
+                      {z}
                     </Button>
-                    {availableZones.map((z) =>
-                      isZoneCode(z) ? (
-                        <Button
-                          key={z}
-                          type="button"
-                          variant={selectedZone === z ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setSelectedZone(z)}
-                          className="h-6 px-2 font-mono text-xs"
-                        >
-                          {z}
-                        </Button>
-                      ) : null,
-                    )}
-                  </div>
-                ) : null}
+                  ))}
+                </div>
 
                 {/* Buscador */}
                 <div className="relative">

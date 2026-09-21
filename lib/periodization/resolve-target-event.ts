@@ -72,6 +72,50 @@ export interface GoalEventForTargetSelection {
   created_at?: string | null;
 }
 
+/** Forma mínima para saber si una fila pertenece a un plan concreto. */
+export interface GoalEventPlanLink {
+  periodization_id: string | null;
+}
+
+/**
+ * LA CARRERA DE ESTE PLAN — y ninguna otra.
+ *
+ * Fuente ÚNICA de todo lo que la app le AFIRMA al entrenador sobre el evento
+ * objetivo de un plan: cuántas semanas faltan, si la ventana da para un
+ * ironman, si toca trabajo específico. Devuelve `null` cuando el plan no tiene
+ * evento vinculado, y eso es una respuesta, no un hueco que rellenar.
+ *
+ * NO CONFUNDIR con `selectPlanTargetEvent` (abajo), que es su opuesto
+ * deliberado: aquella SIEMBRA (necesita una banda de distancia sí o sí, así que
+ * cae al evento más cercano y, en último extremo, a cualquiera del atleta).
+ * Las dos preguntas son distintas y las dos son legítimas:
+ *
+ *   selectPlanTargetEvent  → "¿con qué forma siembro este bloque?"  (motor)
+ *   selectPlanLinkedEvent  → "¿cuál es la carrera de este plan?"    (pantalla)
+ *
+ * EL BUG QUE ESTO CIERRA (medido 2026-09-21, plan creado SIN evento): tres
+ * paneles daban tres respuestas distintas a la segunda pregunta, y ninguno
+ * decía que se las estaba inventando.
+ *   · Resumen  → "Faltan 8 semanas para [una carrera del atleta, de otro plan]".
+ *   · Sugerencias → "Quedan 0 semanas para la competición y solo 0% del tiempo
+ *     es Z4+", nueve veces, ancladas en un ironman de DOS MESES ANTES de que
+ *     empezara el plan y vinculado a OTRA periodización (`?? find(priority ===
+ *     "A")`).
+ *   · Avisos del motor → "El plan tiene 8 semanas para un objetivo de tipo
+ *     'ironman', por debajo del mínimo razonable (~20)" (`?? evs[0]`, orden
+ *     ARBITRARIO: la consulta no lleva `ORDER BY`).
+ *
+ * Que `athlete_goal_events.periodization_id` sea NULLABLE es justo lo que hace
+ * expresable la distinción: un evento puede ser del atleta y no de este plan.
+ * Eso es doctrina, no un agujero que haya que tapar con un fallback.
+ */
+export function selectPlanLinkedEvent<T extends GoalEventPlanLink>(
+  events: readonly T[],
+  periodizationId: string,
+): T | null {
+  return events.find((e) => e.periodization_id === periodizationId) ?? null;
+}
+
 /**
  * Selecciona el evento objetivo de un plan, en orden de prioridad:
  *

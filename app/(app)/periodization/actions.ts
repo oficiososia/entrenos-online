@@ -57,6 +57,7 @@ import {
   isMissingRelationError,
 } from "@/lib/periodization/validation-queue";
 import { seedDayPreferencesFromCoachPattern } from "@/lib/periodization/coach-week-pattern";
+import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
 import {
   buildDuplicatedAssignmentRows,
   mapDateToTargetWeek,
@@ -857,6 +858,26 @@ export async function updatePeriodization(
   }
 
   const supabase = await createClient();
+
+  // La metodología ANTES de guardar. Se lee aquí, no después, porque el UPDATE
+  // la pisa: sin este valor no hay forma de saber si el coach acaba de
+  // ASIGNARLE una metodología al plan (null → Cejuela) o solo ha cambiado el
+  // nombre teniendo ya una. Un fallo de lectura NO bloquea la edición (es un
+  // dato para decidir un paso secundario), pero sí se anota: con `undefined`
+  // no se re-siembra, y el warning se lo dice al coach en vez de dejarle un
+  // plan a medias en silencio.
+  const { data: beforeRow, error: beforeErr } = await supabase
+    .from("periodizations")
+    .select("methodology_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (beforeErr) {
+    console.error("[updatePeriodization] lectura de methodology_id previa", beforeErr);
+  }
+  const previousMethodologyId: string | null | undefined = beforeErr
+    ? undefined
+    : ((beforeRow as { methodology_id: string | null } | null)?.methodology_id ?? null);
+
   // `.select("id")`: filas realmente actualizadas. Vacío = id inexistente/ajeno
   // (RLS lo oculta) → error claro en vez de un `{ok:true}` que hace que la UI se
   // comporte como si hubiera guardado.
@@ -901,6 +922,71 @@ export async function updatePeriodization(
       ok: false,
       error: "No hemos encontrado esa periodización (o no es tuya).",
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Asignar la metodología DESPUÉS de crear el plan tiene que sembrar sus
+  // objetivos de zona, igual que asignarla EN la creación.
+  //
+  // `createPeriodization` siembra `microcycle_zone_targets` en el mismo acto
+  // (seedMicrocycleZoneTargets, arriba, gateado a `data.methodology_id`). Este
+  // UPDATE escribía `methodology_id` y NO sembraba nada: el plan quedaba con la
+  // cabecera diciendo "METODOLOGÍA Cejuela" y CERO filas de zona, y "Rellenar
+  // foto" respondía «No hay objetivos de zona (%). La periodización necesita
+  // una metodología con plantilla de zonas…» — mandándole a hacer lo que
+  // acababa de hacer, sin salida salvo borrar el plan y rehacerlo (medido
+  // 2026-09-21: mismo atleta/fechas/metodología, 44 filas creándolo CON
+  // metodología vs. 0 asignándola después).
+  //
+  // La pieza ya estaba construida: `reseedPlanZoneTargets` hace exactamente lo
+  // que hace la creación (misma banda de distancia vía selectPlanTargetEvent,
+  // mismo ZoneEmphasisContext, misma seedMicrocycleZoneTargets) y además
+  // preserva las filas `is_manual_override` del entrenador. Aquí solo se
+  // cablea.
+  //
+  // SOLO cuando la metodología CAMBIA, y nunca hacia `null`:
+  //   - Sin ese guardarraíl, cada "Guardar" del formulario (renombrar el plan,
+  //     mover fechas…) borraría y volvería a sembrar el % de zona, llevándose
+  //     por delante lo que dejó un recompute de diales posterior
+  //     (recomputeZoneTargetsForDials — la re-siembra no lo preserva, ver su
+  //     JSDoc). Cambiar DE metodología sí invalida ese recompute: su plantilla
+  //     base es justo la que acaba de cambiar.
+  //   - Hacia `null` no hay plantilla con la que sembrar; se dejan las filas
+  //     donde están en vez de vaciar el plan.
+  // -------------------------------------------------------------------------
+  const nextMethodologyId = parsed.data.methodology_id;
+  if (
+    nextMethodologyId &&
+    previousMethodologyId !== undefined &&
+    nextMethodologyId !== previousMethodologyId
+  ) {
+    try {
+      const reseed = await reseedPlanZoneTargets(supabase, id);
+      if (!reseed.ok) {
+        console.error("[updatePeriodization] reseedPlanZoneTargets", reseed.error);
+        // `sin_mesociclos`/`sin_microciclos` = el plan todavía no tiene semanas:
+        // no hay nada que sembrar y no hay avería que contar. Lo demás SÍ se
+        // cuenta: el plan se guardó, pero la foto no va a poder repartir.
+        if (reseed.reason !== "sin_mesociclos" && reseed.reason !== "sin_microciclos") {
+          revalidatePath(`/periodization/${id}`, "page");
+          revalidatePath("/periodization", "page");
+          return {
+            ok: true,
+            warning:
+              `La metodología quedó guardada, pero no hemos podido repartir el % por zona del plan: ${reseed.error ?? "error desconocido"}`,
+          };
+        }
+      }
+    } catch (err) {
+      console.error("[updatePeriodization] reseedPlanZoneTargets threw", err);
+      revalidatePath(`/periodization/${id}`, "page");
+      revalidatePath("/periodization", "page");
+      return {
+        ok: true,
+        warning:
+          "La metodología quedó guardada, pero no hemos podido repartir el % por zona del plan. Vuelve a guardar la metodología para reintentarlo.",
+      };
+    }
   }
 
   revalidatePath(`/periodization/${id}`, "page");

@@ -9,7 +9,11 @@ import { fetchSuggestedWorkouts } from "@/lib/periodization/queries";
  * Query params:
  *   discipline  — "natacion" | "ciclismo" | "carrera" | "all" (default "all")
  *   level       — numeric athlete level for the given discipline (optional)
- *   q           — free-text search (filters client-side on description/obj_name)
+ *   q           — búsqueda libre sobre description / obj_name. SE APLICA EN LA
+ *                 CONSULTA (ver fetchSuggestedWorkouts), no sobre lo ya traído:
+ *                 filtrar después del `limit` hacía que "continuo" devolviera 0
+ *                 con 94 entrenos en el catálogo que lo contienen.
+ *   zone        — "Z1".."Z8"; también en la consulta, por el mismo motivo
  *   limit       — max results (default 60, max 200)
  *   tags        — CSV of tag codes; blocks must have ALL specified tags
  *
@@ -28,7 +32,10 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const discipline = url.searchParams.get("discipline") ?? "all";
   const levelParam = url.searchParams.get("level");
-  const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
+  // Sin `toLowerCase()`: el predicado es `ilike`, que ya ignora mayúsculas —
+  // bajarlo aquí solo servía al filtro en JS que este endpoint ya no hace.
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  const zone = url.searchParams.get("zone")?.trim() ?? "";
   const limitParam = url.searchParams.get("limit");
   const tagsParam = url.searchParams.get("tags") ?? "";
 
@@ -55,20 +62,11 @@ export async function GET(request: Request): Promise<Response> {
   const workouts = await fetchSuggestedWorkouts({
     athleteLevels,
     disciplineCode: discipline === "all" ? null : discipline,
+    zoneCode: zone === "" || zone === "all" ? null : zone,
+    searchText: q === "" ? null : q,
     limit,
     tagCodes: tagCodes.length > 0 ? tagCodes : undefined,
   });
 
-  // Optional text filter (lightweight, runs in-process — avoids a round-trip
-  // for searches the client already has cached).
-  const filtered =
-    q.length > 0
-      ? workouts.filter(
-          (w) =>
-            w.description.toLowerCase().includes(q) ||
-            w.obj_name.toLowerCase().includes(q),
-        )
-      : workouts;
-
-  return NextResponse.json({ workouts: filtered });
+  return NextResponse.json({ workouts });
 }

@@ -61,6 +61,7 @@ import { PeriodizationVoiceFab } from "@/components/periodization/periodization-
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
+import { selectPlanLinkedEvent } from "@/lib/periodization/resolve-target-event";
 import { fetchUnreadMapForPlan } from "@/lib/messages/queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import {
@@ -276,10 +277,10 @@ export default async function PeriodizationDetailPage({
     }),
   );
 
-  // The goal event linked to this specific periodization (priority A)
-  const linkedGoalEvent = athleteGoalEvents.find(
-    (e) => e.periodization_id === id,
-  ) ?? null;
+  // La carrera de ESTE plan — misma fuente única que los avisos del motor y las
+  // sugerencias del calendario (selectPlanLinkedEvent). `null` es una
+  // respuesta: el plan no tiene evento objetivo.
+  const linkedGoalEvent = selectPlanLinkedEvent(athleteGoalEvents, id);
 
   type WcRow = {
     id: string;

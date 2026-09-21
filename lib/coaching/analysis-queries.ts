@@ -8,6 +8,7 @@ import {
 } from "@/lib/periodization/queries";
 import { fetchCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
+import { selectPlanLinkedEvent } from "@/lib/periodization/resolve-target-event";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
 import { parseDate } from "@/lib/periodization/utils";
@@ -591,10 +592,16 @@ export async function getMicrocycleSuggestions(
   // derivación de tipos del panel usa la MISMA cadencia que sembró el motor.
   const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
   const flat = flattenMicrocycles(p, cicloDeRecuperacion?.semanasDeCarga ?? null);
-  // Fetch goal event linked to this periodization (priority A first, then any)
+  // LA CARRERA DE ESTE PLAN, y ninguna otra (selectPlanLinkedEvent — fuente
+  // única, ver su docblock). El `?? find(priority === "A")` que había aquí
+  // cogía la primera carrera A del ATLETA, de cualquier plan: un plan sin
+  // evento objetivo salía con nueve avisos «Quedan 0 semanas para la
+  // competición y solo 0% del tiempo es Z4+», anclados en un ironman vinculado
+  // a OTRA periodización y fechado DOS MESES ANTES de que empezara este plan.
+  // Sin vinculado, `weeksToEvent` es null y `ruleSpecificity` se calla sola
+  // (principles.ts) — que es lo correcto: no hay carrera de la que estar cerca.
   const allGoalEvents = await fetchGoalEventsByAthlete(supabase, p.athlete.id);
-  const linkedEvent = allGoalEvents.find((e) => e.periodization_id === periodizationId)
-    ?? allGoalEvents.find((e) => e.priority === "A") ?? null;
+  const linkedEvent = selectPlanLinkedEvent(allGoalEvents, periodizationId);
   const eventType = (linkedEvent?.distance ?? null) as EventType;
   const eventDate = linkedEvent?.event_date ?? null;
 

@@ -408,31 +408,49 @@ export function PlanCockpitPanel({
             de verdad significa —dónde estamos del camino— y se lee de un
             vistazo sin traducir un "8 sem" suelto. */}
         {event ? (
-          event.isPast ? (
-            <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">{event.name}</span>{" "}
-              ya se disputó · {formatShortDate(event.eventDate)} · prioridad{" "}
-              {event.priority}
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              <span className="text-foreground">
-                {event.weeks <= 0 ? (
-                  "El evento es esta semana:"
-                ) : (
-                  <>
-                    Falta{event.weeks === 1 ? "" : "n"}{" "}
-                    <span className="font-mono font-semibold tabular-nums">
-                      {event.weeks}
-                    </span>{" "}
-                    semana{event.weeks === 1 ? "" : "s"} para
-                  </>
-                )}{" "}
-                <span className="font-medium">{event.name}</span>
-              </span>{" "}
-              · {formatShortDate(event.eventDate)} · prioridad {event.priority}
-            </p>
-          )
+          <div className="flex flex-col gap-1">
+            {/* El evento de la cabina puede NO ser el de ESTE plan: sin
+                vinculado, `resolveCockpitEvent` cae a la próxima carrera A del
+                ATLETA (plan-cockpit.ts). Es útil —el coach quiere saberlo—,
+                pero se pintaba EXACTAMENTE igual que el evento del plan, así
+                que un plan SIN objetivo leía "Faltan 8 semanas para X" y
+                parecía anclado a la carrera de otra periodización. El dato
+                `isLinked` ya existía; lo que faltaba era decirlo. */}
+            {!event.isLinked ? (
+              <p className="text-sm text-muted-foreground">
+                Este plan{" "}
+                <span className="font-medium text-foreground">
+                  no tiene evento objetivo
+                </span>
+                . Como referencia, la próxima carrera A del atleta:
+              </p>
+            ) : null}
+            {event.isPast ? (
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">{event.name}</span>{" "}
+                ya se disputó · {formatShortDate(event.eventDate)} · prioridad{" "}
+                {event.priority}
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                <span className="text-foreground">
+                  {event.weeks <= 0 ? (
+                    "El evento es esta semana:"
+                  ) : (
+                    <>
+                      Falta{event.weeks === 1 ? "" : "n"}{" "}
+                      <span className="font-mono font-semibold tabular-nums">
+                        {event.weeks}
+                      </span>{" "}
+                      semana{event.weeks === 1 ? "" : "s"} para
+                    </>
+                  )}{" "}
+                  <span className="font-medium">{event.name}</span>
+                </span>{" "}
+                · {formatShortDate(event.eventDate)} · prioridad {event.priority}
+              </p>
+            )}
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">
             Sin evento objetivo vinculado a este plan.
