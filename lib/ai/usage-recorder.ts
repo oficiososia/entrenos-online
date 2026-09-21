@@ -17,14 +17,46 @@
  *    falla, se traga el error y no se registra nada (que es lo correcto: no
  *    hay usuario al que imputar el gasto).
  *
- * 2. **Nunca lanza.** Registrar coste no puede tumbar una generación. Todo va
- *    envuelto en try/catch y como mucho deja un `console.warn`.
+ * 2. **Nunca lanza, pero YA NO CALLA.** Registrar coste no puede tumbar una
+ *    generación, así que todo va envuelto en try/catch. Lo que ha cambiado es
+ *    que un fallo deja una línea `level:"error"` con `event:
+ *    "ai_usage.no_registrado"` y el SQLSTATE, y que el motivo vuelve al
+ *    llamante en `CosteDeLlamada.motivoNoRegistrado`. Ver `rechazoDeLaBase`.
  *
  * 3. **Defensivo con la columna `task`** (patrón 42703 de
  *    `lib/periodization/assign-catalog-workouts.ts`): si la migración
- *    `20260804120000_ai_usage_task_tool.sql` todavía no está aplicada, el
+ *    `20260804154944_ai_usage_task_tool.sql` todavía no está aplicada, el
  *    INSERT reintenta sin `task`/`tool` en vez de perder la fila entera. El
  *    código funciona con y sin migración.
+ *
+ * ── LEE ESTO ANTES DE SACAR CONCLUSIONES DE `ai_usage` ─────────────────────
+ *
+ * **`ai_usage` mide DINERO, no actividad. `ai_usage.tool` NO es el censo de
+ * tools que se han usado, y leerlo como si lo fuera ya produjo un diagnóstico
+ * falso.**
+ *
+ * La unidad de coste es la LLAMADA AL MODELO, y en el chat esa unidad es el
+ * TURNO: `app/api/chat/route.ts` apunta `task:"chat"` sin `tool` porque los
+ * tokens del turno son del turno — un turno que anuncia tres tools no tiene
+ * tres costes que repartir, tiene uno. Por eso ~25 de las 40 tools no dejan
+ * fila nunca: **no gastan tokens propios**. Son tools de base de datos y de
+ * aritmética (`grow_cell_matrix`, `search_workouts`, `get_athlete_profile`…) y
+ * su ausencia aquí es correcta, no un agujero. Las que SÍ llaman al modelo por
+ * su cuenta (`generate_swim_session`, `transform_swim_workout`, el generador
+ * de rejilla en `lib/ai/cell-matrix-generator.ts`…) ya apuntan su propia fila
+ * CON `tool`, que es donde ese desglose tiene sentido.
+ *
+ * ¿Dónde está entonces **qué tools se han llamado**? En
+ * **`ai_messages.tool_calls`** — ése es el registro bueno y el único completo.
+ * Ojo al formato: el nombre vive dentro de cada elemento como
+ * `type: "tool-<nombre>"` (formato AI SDK v5), NO en la columna
+ * `ai_messages.tool_name`, que está a cero filas y es una columna muerta.
+ *
+ * Medido el 2026-09-21: `ai_usage.tool` tiene 4 valores distintos y los cuatro
+ * son etiquetas de harnesses de `scripts/eval/`; `ai_messages.tool_calls`
+ * tiene 17 tools distintas en 77 llamadas. **La intersección es CERO.** Quien
+ * cuente tools en `ai_usage` contará el trabajo de los harnesses y concluirá
+ * que la pantalla no llama a nadie.
  */
 
 import {
@@ -323,6 +355,20 @@ export interface CosteDeLlamada {
   model: string;
   /** `true` solo si la fila aterrizó en `ai_usage`. */
   registrado: boolean;
+  /**
+   * POR QUÉ no se apuntó, cuando `registrado` es `false`. Antes esto no salía
+   * de la función: el fallo moría en un `console.warn` y desde fuera «no había
+   * usuario» y «Postgres rechazó el INSERT» se veían exactamente igual —un
+   * `registrado: false` mudo—, que es como trece días de agosto se quedaron sin
+   * una sola fila sin que nadie se enterara. `undefined` cuando se registró.
+   */
+  motivoNoRegistrado?: {
+    /** `sin_usuario` | `sin_cliente` | `rechazo_bd` | `excepcion` */
+    causa: "sin_usuario" | "sin_cliente" | "rechazo_bd" | "excepcion";
+    /** SQLSTATE de Postgres cuando lo hay (`428C9`, `42703`, `42501`…). */
+    code?: string;
+    mensaje: string;
+  };
 }
 
 /** Coste de una TANDA de llamadas (las propuestas hacen 2-3 en paralelo). */
@@ -385,7 +431,19 @@ export async function recordAiUsage(
       registrado: false,
     };
 
-    if (!supabase || !userId) return coste; // sin usuario no hay a quién imputar el gasto
+    // Sin usuario no hay a quién imputar el gasto. NO es una avería —pasa en
+    // todos los harnesses de `scripts/eval/`— así que se dice, pero en `info`.
+    if (!supabase || !userId) {
+      return {
+        ...coste,
+        motivoNoRegistrado: {
+          causa: supabase ? "sin_usuario" : "sin_cliente",
+          mensaje: supabase
+            ? "No hay usuario al que imputar el gasto (fuera de un request)."
+            : "No hay cliente de Supabase (fuera de un request de Next).",
+        },
+      };
+    }
 
     // `total_tokens` es GENERADA en la BD: mandarla hace que Postgres rechace
     // el INSERT entero (ver stripGeneratedColumns).
@@ -400,22 +458,69 @@ export async function recordAiUsage(
       const { error: retryError } = await supabase
         .from("ai_usage")
         .insert(stripGeneratedColumns(stripNewColumns(row)));
-      if (retryError) {
-        console.warn("[recordAiUsage] insert (fallback) error:", retryError.message);
-        return coste;
-      }
+      if (retryError) return rechazoDeLaBase(coste, retryError, "fallback");
       return { ...coste, registrado: true };
     }
 
-    console.warn("[recordAiUsage] insert error:", error.message);
-    return coste;
+    return rechazoDeLaBase(coste, error, "directo");
   } catch (err) {
-    console.warn(
-      "[recordAiUsage] no se pudo registrar el consumo:",
-      err instanceof Error ? err.message : String(err),
-    );
+    const mensaje = err instanceof Error ? err.message : String(err);
+    logLinea({
+      event: "ai_usage.no_registrado",
+      status: "error",
+      causa: "excepcion",
+      task: input.task,
+      tool: input.tool ?? null,
+      mensaje,
+    });
     return null;
   }
+}
+
+/**
+ * El MISMO formato de línea que `lib/logger.ts` (JSON de una línea, que Vercel
+ * parsea solo), escrito aquí a mano por una razón concreta: `lib/logger.ts`
+ * lleva `import "server-only"` y este módulo NO puede llevarlo —lo importan
+ * módulos puros que corren en los harnesses de `scripts/eval/`, fuera de un
+ * request de Next (decisión 1 de la cabecera)—. Importarlo rompería justo el
+ * caso en el que `recordAiUsage` tiene que degradar a "no registrar" sin
+ * estorbar. Son seis líneas; la alternativa era perder la invariante.
+ */
+function logLinea(record: Record<string, unknown>): void {
+  const linea = JSON.stringify({ level: "error", ts: new Date().toISOString(), ...record });
+  console.error(linea);
+}
+
+/**
+ * UN RECHAZO DE LA BASE SE VE. Antes moría en un `console.warn` suelto, sin
+ * SQLSTATE y sin `event`, así que no había nada que buscar en los logs.
+ *
+ * Lo que costó no tenerlo: del 1 al 13 de agosto de 2026, TRECE días sin una
+ * sola fila en `ai_usage`. La causa era `428C9` —`total_tokens` es una columna
+ * GENERADA y el INSERT la mandaba—, un código que `isMissingColumnError` no
+ * reconoce (busca `42703`), así que ni siquiera se reintentaba. Con el código
+ * en el log se habría diagnosticado en un minuto; sin él se tardaron semanas y
+ * por el camino se dio por buena una lectura falsa del gasto.
+ *
+ * Sigue SIN lanzar —registrar coste no puede tumbar el turno del entrenador—
+ * pero ahora deja rastro en `level:"error"` y devuelve el motivo al llamante.
+ */
+function rechazoDeLaBase(
+  coste: CosteDeLlamada,
+  error: { code?: string | null; message?: string | null },
+  via: "directo" | "fallback",
+): CosteDeLlamada {
+  const code = error.code ?? undefined;
+  const mensaje = error.message ?? "INSERT rechazado sin mensaje.";
+  logLinea({
+    event: "ai_usage.no_registrado",
+    status: "error",
+    causa: "rechazo_bd",
+    via,
+    code: code ?? null,
+    mensaje,
+  });
+  return { ...coste, motivoNoRegistrado: { causa: "rechazo_bd", code, mensaje } };
 }
 
 async function resolveSupabase(): Promise<MinimalSupabase | null> {

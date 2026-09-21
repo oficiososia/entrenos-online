@@ -415,7 +415,16 @@ export default async function UsagePage({ searchParams }: PageProps) {
           <CardDescription>
             Cada línea es una cosa distinta que hace la IA. La voz se factura
             por minuto de audio (Whisper) y los embeddings por tokens de
-            entrada; ninguno de los dos se compara con Sonnet.
+            entrada; ninguno de los dos se compara con Sonnet.{" "}
+            {/* Esta frase existe porque esta pantalla indujo un diagnóstico
+                falso: se contaron las herramientas de aquí y se concluyó que el
+                copiloto casi no llamaba a ninguna. Lo que pasa es que «chat» es
+                UN coste por turno, aunque el turno use tres herramientas. */}
+            <strong>«Chat» es un turno entero</strong>: cuando el copiloto usa
+            herramientas que no piden nada a la IA (buscar en tu biblioteca,
+            leer una ficha, hacer crecer una rejilla) su trabajo no se cobra
+            aparte, va dentro del turno. Esto mide el dinero, no el número de
+            cosas que hace.
             {unclassifiedShare > 0 ? (
               <>
                 {" "}

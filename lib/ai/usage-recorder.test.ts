@@ -302,14 +302,33 @@ function fakeSupabase(errors: (({ code?: string; message?: string }) | null)[]) 
 
 describe("recordAiUsage", () => {
   let warn: ReturnType<typeof vi.spyOn>;
+  // Un fallo de registro se escribe en `console.error` con formato JSON de una
+  // línea, NO en `console.warn`: es la diferencia entre «hay algo que buscar en
+  // los logs» y los trece días de agosto en los que no había nada.
+  let err: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    err = vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
     warn.mockRestore();
+    err.mockRestore();
   });
+
+  /** Las líneas JSON que ha soltado el registro en este test. */
+  function lineas(): Array<Record<string, unknown>> {
+    return (err.mock.calls as unknown[][])
+      .map((c): Record<string, unknown> | null => {
+        try {
+          return JSON.parse(String(c[0])) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })
+      .filter((v): v is Record<string, unknown> => v != null);
+  }
 
   it("inserta la fila con task y tool", async () => {
     const { state, client } = fakeSupabase([null]);
@@ -352,7 +371,7 @@ describe("recordAiUsage", () => {
     const { state, client } = fakeSupabase([{ code: "23503", message: "fk violation" }]);
     const coste = await recordAiUsage({ task: "chat", supabase: client, userId: USER });
     expect(state.rows).toHaveLength(1);
-    expect(warn).toHaveBeenCalled();
+    expect(err).toHaveBeenCalled();
     // El coste es un hecho de la LLAMADA; el registro es otro paso. Que el
     // insert falle no borra lo que se gastó — se devuelve con `registrado`
     // en false para que quien lo enseñe pueda decir que no quedó apuntado.
@@ -413,6 +432,79 @@ describe("recordAiUsage", () => {
     expect(coste).not.toBeNull();
     expect(coste!.registrado).toBe(false);
     expect(coste!.costUsd).toBeGreaterThan(0);
+  });
+
+  /* ──────────────────────────────────────────────────────────────────────────
+   * UN FALLO DE REGISTRO TIENE QUE VERSE
+   *
+   * Del 1 al 13 de agosto de 2026 `ai_usage` no recibio UNA SOLA fila. La causa
+   * era `428C9`: `total_tokens` es una columna GENERADA y el INSERT la mandaba.
+   * `isMissingColumnError` busca `42703`, asi que ni la reconocia ni
+   * reintentaba, y el fallo moria en un `console.warn` sin codigo y sin
+   * `event` - no habia literalmente nada que buscar en los logs. El insert ya
+   * no manda la columna (`stripGeneratedColumns`); esto cubre la OTRA mitad:
+   * que si vuelve a fallar, por lo que sea, se vea.
+   * ────────────────────────────────────────────────────────────────────────── */
+
+  it("un rechazo de la base deja linea con event y SQLSTATE", async () => {
+    const { client } = fakeSupabase([
+      { code: "428C9", message: 'cannot insert a non-DEFAULT value into column "total_tokens"' },
+    ]);
+    const coste = await recordAiUsage({ task: "chat", supabase: client, userId: USER });
+
+    const linea = lineas().find((l) => l.event === "ai_usage.no_registrado");
+    expect(linea, "el fallo tiene que dejar una linea buscable").toBeTruthy();
+    expect(linea!.level).toBe("error");
+    expect(linea!.causa).toBe("rechazo_bd");
+    // El SQLSTATE es lo que convierte semanas de diagnostico en un minuto.
+    expect(linea!.code).toBe("428C9");
+
+    // Y el motivo vuelve al llamante: `registrado:false` a secas no distinguia
+    // "no habia usuario" de "Postgres lo rechazo".
+    expect(coste!.registrado).toBe(false);
+    expect(coste!.motivoNoRegistrado?.causa).toBe("rechazo_bd");
+    expect(coste!.motivoNoRegistrado?.code).toBe("428C9");
+  });
+
+  it("el fallback fallido tambien se ve, y dice que era el fallback", async () => {
+    const { client } = fakeSupabase([
+      { code: "42703", message: "no column" },
+      { code: "42501", message: "new row violates row-level security policy" },
+    ]);
+    const coste = await recordAiUsage({ task: "chat", supabase: client, userId: USER });
+
+    const linea = lineas().find((l) => l.event === "ai_usage.no_registrado");
+    expect(linea).toBeTruthy();
+    expect(linea!.via).toBe("fallback");
+    expect(linea!.code).toBe("42501");
+    expect(coste!.motivoNoRegistrado?.code).toBe("42501");
+  });
+
+  it("SIN usuario NO es una averia: no se registra, no se grita, y se dice por que", async () => {
+    // Es el caso de los harnesses de `scripts/eval/`: no hay a quien imputar el
+    // gasto. Distinguirlo de un rechazo es justo lo que faltaba.
+    // `fakeSupabase` trae un usuario en `auth.getUser()`, asi que aqui hace
+    // falta un cliente que NO lo tenga: es la sesion anonima del harness.
+    const { state, client } = fakeSupabase([null]);
+    const sinSesion = {
+      ...client,
+      auth: { getUser: () => Promise.resolve({ data: { user: null } }) },
+    };
+    const coste = await recordAiUsage({ task: "chat", supabase: sinSesion, userId: null });
+
+    expect(state.rows).toHaveLength(0);
+    expect(coste!.registrado).toBe(false);
+    expect(coste!.motivoNoRegistrado?.causa).toBe("sin_usuario");
+    expect(lineas().some((l) => l.event === "ai_usage.no_registrado")).toBe(false);
+  });
+
+  it("cuando SI se registra no hay motivo ni ruido", async () => {
+    const { state, client } = fakeSupabase([null]);
+    const coste = await recordAiUsage({ task: "chat", supabase: client, userId: USER });
+    expect(state.rows).toHaveLength(1);
+    expect(coste!.registrado).toBe(true);
+    expect(coste!.motivoNoRegistrado).toBeUndefined();
+    expect(err).not.toHaveBeenCalled();
   });
 });
 

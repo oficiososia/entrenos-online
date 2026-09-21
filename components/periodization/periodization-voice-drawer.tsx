@@ -373,6 +373,19 @@ export function PeriodizationVoiceDrawer({
         conversationId: conv.conversation_id,
         messages: requestMessages,
         signal: controller.signal,
+        // EL CONTEXTO VIAJA APARTE, no solo dentro del texto. El preámbulo
+        // `[Contexto]` de arriba lo lee el MODELO; esto lo lee el SERVIDOR, que
+        // es quien decide con ello tres cosas que el texto no puede tocar:
+        // resolver la metodología activa del plan, declararle el atleta al
+        // agente, y dejar abierta la rama que desvía un turno de natación a
+        // Swim Pro. Sin esto el cajón caía en el último `else` de la ruta:
+        // planificación a secas, sin metodología y sin desvío posible.
+        planningContext: {
+          surface: "planning",
+          athleteId,
+          athleteName,
+          periodizationId,
+        },
       });
 
       for await (const ev of stream) {

@@ -378,7 +378,17 @@ export async function POST(req: Request) {
       typeof (libraryContext as { discipline?: unknown }).discipline === "string"
         ? ((libraryContext as { discipline: string }).discipline)
         : null;
-    const agentId = await routeLibraryAgent({ userText: lastUserText, discipline });
+    // ¿Hay REJILLA abierta? El router la necesita para no mandar a Swim Pro un
+    // turno de rejilla de natación: `grow_cell_matrix` solo la tiene el agente
+    // de biblioteca y Swim Pro se quedaba sin la tool que la pantalla acababa
+    // de ofrecer en el chip «Añadir una columna».
+    const hasGrid =
+      (libraryContext as { grid?: unknown } | null)?.grid != null;
+    const agentId = await routeLibraryAgent({
+      userText: lastUserText,
+      discipline,
+      hasGrid,
+    });
     agentMeta = AGENT_META[agentId];
 
     if (agentId === "natacion") {

@@ -613,24 +613,47 @@ const growCellMatrix = tool({
           "columna_a_mano = la dosis la da EL COACH (usa esto cuando diga una cantidad concreta: \"de 15 minutos\", \"de 2.400 m\"). " +
           "fila = progresar una fila existente a lo largo del eje de volumen.",
       ),
+    // ── LOS TRES CAMPOS DE MODO: SIEMPRE CON UN VALOR NEUTRO ────────────────
+    // Cada uno de estos tres solo aplica en UN modo, y en los otros dos el
+    // modelo tiene que poder decir «aquí no hay nada». `.nullable().optional()`
+    // le da DOS formas de decirlo (omitir el campo, o `null`) y —en los
+    // arrays— el `[]` también vale, porque ya no hay `minItems`.
+    //
+    // Aquí había un `.min(1)` sobre `volumenes`, que viajaba como
+    // `"minItems": 1`. Con `modo:"columna"` —que NO usa `volumenes`— el modelo
+    // abría el array para decir «vacío» y el esquema no admitía esa frase:
+    // `{"modo":"columna","sentido":"arriba","block_id":511,"volumenes":[]}`
+    // quedó congelado en `input-streaming` hasta el techo de 128k del modelo,
+    // dos veces, 46 y 25 minutos, $2,58 — el 44,3 % del gasto de la app en toda
+    // su vida. La restricción no protegía nada: el `execute` de abajo YA
+    // comprueba que `volumenes` venga poblado cuando el modo lo pide, y lo dice
+    // con la frase entera en vez de con un "Datos no válidos".
+    //
+    // La regla que sale de ahí, y que `lib/ai/tools-schema.test.ts` cobra a las
+    // 40: una restricción de cardinalidad sobre un campo OPCIONAL prohíbe el
+    // valor neutro justo en los modos donde el campo no aplica. El mínimo va en
+    // el `execute`, que sabe el modo; nunca en el tipo, que no lo sabe.
     sentido: z
       .enum(["arriba", "abajo"])
+      .nullable()
       .optional()
       .describe("Solo con modo=columna: hacia dónde crece el eje. Por defecto, arriba."),
     volumenes: z
       .array(z.number().positive())
-      .min(1)
       .max(4)
+      .nullable()
       .optional()
       .describe(
         "Solo con modo=columna_a_mano: las dosis que ha pedido el coach, EN LA UNIDAD DE LA CELDA " +
           "(metros si la rejilla va en metros; SEGUNDOS si va en tiempo — \"15 minutos\" son 900). " +
-          "La unidad de la celda está en la REJILLA ABIERTA del contexto.",
+          "La unidad de la celda está en la REJILLA ABIERTA del contexto. " +
+          "En los demás modos, omítelo (o manda `null` o `[]`).",
       ),
     fila: z
       .number()
       .int()
       .positive()
+      .nullable()
       .optional()
       .describe("Solo con modo=fila: la fila que se progresa, 1-indexada como se lee en pantalla."),
     confirm: z
@@ -683,7 +706,9 @@ const growCellMatrix = tool({
       }
       peticion = { modo: "columna_a_mano", volumenes };
     } else if (modo === "fila") {
-      if (fila === undefined) {
+      // `== null` y no `=== undefined`: ahora `fila` también puede llegar como
+      // `null`, que es una de las formas que tiene el modelo de decir «vacío».
+      if (fila == null) {
         return { ok: false, error: "Con modo=fila hay que decir qué `fila` se progresa." };
       }
       peticion = { modo: "fila", fila };

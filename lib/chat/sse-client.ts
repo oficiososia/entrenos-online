@@ -13,6 +13,8 @@
  * tener que conocer el reducer interno.
  */
 
+import type { PlanningChatContext } from "@/lib/ai/planning-context";
+
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                              */
 /* -------------------------------------------------------------------------- */
@@ -48,6 +50,17 @@ export interface StreamChatOptions {
   /** Mensajes en formato UI (AI SDK v6). Debe incluir el último mensaje user. */
   messages: UIRequestMessage[];
   signal?: AbortSignal;
+  /**
+   * CONTEXTO DE PLANIFICACIÓN — el mismo que manda `/chat`. Sin él, la ruta
+   * (`app/api/chat/route.ts`) cae en su último `else`: agente de planificación
+   * con `buildPlanningAgentPrompt()` SIN metodología, sin atleta declarado y
+   * sin la rama que desvía a natación (`planningContext != null &&
+   * isSwimAgentIntent(...)`). Es lo que le pasaba al cajón de voz de
+   * periodización en móvil: metía los ids como TEXTO dentro del mensaje —lo
+   * que el modelo puede leer, pero el servidor no— y por eso el turno se
+   * respondía a ciegas.
+   */
+  planningContext?: PlanningChatContext;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -196,6 +209,9 @@ export async function* streamChat(
     body: JSON.stringify({
       conversationId: opts.conversationId,
       messages: opts.messages,
+      // Se omite cuando no hay: `undefined` no viaja en JSON, así que el cuerpo
+      // queda IDÉNTICO al de antes para quien no mande contexto.
+      planningContext: opts.planningContext,
     }),
     signal: opts.signal,
   });

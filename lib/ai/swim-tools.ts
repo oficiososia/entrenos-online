@@ -1285,12 +1285,22 @@ export const editSwimPartTool = tool({
   description:
     "Cambia UNA PARTE de una sesión de natación (la serie principal, el calentamiento, la técnica, la vuelta a la calma…) dejando TODO LO DEMÁS EXACTAMENTE IGUAL. Úsala cuando el coach dice 'cámbiame solo el main', 'otro calentamiento para este entreno', 'regenera la técnica pero deja lo demás' o 'quita el bloque de patada'. Pásale la sesión por segments (los segmentos de la card que acabas de proponer) o por session_text (pegada). El 'deja lo demás' se VERIFICA en código: si alguna otra parte cambiase, se avisa. Si el cambio deja alguna parte descolgada (p.ej. subes el main a Z4 y el calentamiento no prepara esa zona) se AVISA y se propone el arreglo al lado — NUNCA se toca por su cuenta. NO persiste: el coach acepta en la card.",
   inputSchema: z.object({
+    // LA MISMA TRAMPA QUE TUMBÓ `grow_cell_matrix` EL 27-AGO, aquí en su otra
+    // forma: `segments` y `session_text` son las DOS vías de pasar la sesión y
+    // se excluyen. Cuando el coach la pega, `segments` no aplica — y un
+    // `.min(1)` (`"minItems": 1`) le prohibía al modelo abrir el array para
+    // decir «vacío, uso la otra vía». El mínimo no hacía falta ni aquí: el
+    // `execute` ya pregunta `segments && segments.length > 0` y, si no, se va a
+    // `session_text`. El tipo no sabe por qué vía viene la sesión; el `execute` sí.
     segments: z
       .array(liveSegmentSchema)
-      .min(1)
       .max(12)
+      .nullable()
       .optional()
-      .describe("Segmentos de la sesión VIVA (los de la card que acabas de proponer)."),
+      .describe(
+        "Segmentos de la sesión VIVA (los de la card que acabas de proponer). " +
+          "Si la sesión viene pegada en session_text, omítelo (o manda `null` o `[]`).",
+      ),
     session_text: z
       .string()
       .min(5)
