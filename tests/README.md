@@ -65,6 +65,25 @@ Si NO hay credenciales, `setup` genera un storageState vacío válido y los spec
 
 `tests/.auth/` está en `.gitignore` (contiene cookies de sesión).
 
+#### Cómo se valida la sesión pre-grabada (afirmativa, no por descarte)
+
+`tests/helpers/session-probe.ts`, que comparten `auth.setup.ts`, `auth.teardown.ts`
+y el crawl de salud:
+
+1. **Sin navegar** — ¿las cookies `sb-*` guardadas sirven para el `baseURL` del
+   run? Una cookie de dominio `localhost` no viaja a `vercel.app`: descarte
+   inmediato y el setup FALLA diciendo el dominio y el `baseURL`.
+2. **Navegando** — se exige ver una señal que solo existe autenticado
+   (`#app-sidebar` o `[aria-label="Menú de cuenta"]`, que monta
+   `app/(app)/layout.tsx` tras resolver `supabase.auth.getUser()`). Nunca se
+   concluye «hay sesión» por no haber acabado en `/login`.
+
+Por qué: hasta el 2026-09-21 la comprobación era «no acabé en /login», leída en
+el `commit` de la navegación. `/dashboard` responde 200 con un shell (en
+producción cacheado) y el `redirect("/login")` llega DESPUÉS, así que el setup
+daba por buena una sesión BASURA — y el crawl recorrió 22 rutas sin autenticar
+devolviendo 0 hallazgos.
+
 ### Mocks (cómo los `@flow` no gastan dinero)
 
 `tests/helpers/mocks.ts`:

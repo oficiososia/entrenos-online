@@ -2,6 +2,8 @@ import type { Page, BrowserContext } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
+import { AUTH_SIGNAL_SELECTOR, waitForAuthVerdict } from "./session-probe";
+
 /**
  * Helpers de autenticación para tests E2E.
  *
@@ -71,6 +73,9 @@ export async function loginAs(
   page: Page,
   creds: E2ECredentials,
 ): Promise<void> {
+  // Ojo: salir de /login NO prueba que la sesión haya cuajado (el shell de las
+  // rutas protegidas responde 200 y el redirect llega después). Por eso al
+  // final se exige la señal positiva de estar dentro — ver session-probe.ts.
   await page.goto("/login");
   await page.getByLabel(/email/i).fill(creds.email);
   // El form de la app puede no tener input password si está en magic-link only.
@@ -85,6 +90,15 @@ export async function loginAs(
   await passwordInput.fill(creds.password);
   await page.getByRole("button", { name: /entrar|iniciar|login/i }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+
+  const verdict = await waitForAuthVerdict(page, 30_000);
+  if (verdict.status !== "authenticated") {
+    throw new Error(
+      `loginAs: salió de /login pero NO se vio la señal de sesión ` +
+        `(${AUTH_SIGNAL_SELECTOR}). Veredicto: ${verdict.status} — ` +
+        `${verdict.reason} (URL: ${verdict.url})`,
+    );
+  }
 }
 
 /**

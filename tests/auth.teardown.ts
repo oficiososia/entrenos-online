@@ -50,6 +50,12 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
+import {
+  checkStoredCookieDomains,
+  domainMismatchMessage,
+  waitForAuthVerdict,
+} from "./helpers/session-probe";
+
 const BASE_URL = process.env["E2E_BASE_URL"] ?? "http://localhost:3000";
 const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
 const STORAGE_STATE = path.join(AUTH_DIR, "coach.json");
@@ -63,6 +69,20 @@ function hasSbCookies(state: { cookies?: Array<{ name: string }> }): boolean {
 }
 
 teardown("persist refreshed session", async () => {
+  // ── 0) No pisar una sesión de OTRO host ───────────────────────────────────
+  // coach.json es el fichero del trabajo diario (localhost). Si este run fue
+  // contra otro baseURL (E2E_BASE_URL), persistir aquí lo sustituiría por una
+  // sesión que en local no autentica — y el próximo run local saldría a
+  // re-loguear sin saber por qué. Mismo criterio que el guard de auth.setup.ts.
+  const stored = await checkStoredCookieDomains(STORAGE_STATE, BASE_URL);
+  if (stored.hasSbCookies && !stored.matches) {
+    console.warn(
+      `[auth.teardown] ⚠ coach.json guarda una sesión de otro host — NO se toca.\n` +
+        domainMismatchMessage(stored, BASE_URL, STORAGE_STATE),
+    );
+    return;
+  }
+
   // ── 1) Lanzar un browser efímero con el storageState actual ──────────────
   // Usamos directamente chromium (no el `page` inyectado por Playwright) porque
   // el proyecto teardown hereda el storageState del proyecto chromium a través
@@ -94,7 +114,11 @@ teardown("persist refreshed session", async () => {
     let navigationOk = false;
     try {
       await page.goto("/dashboard", {
-        waitUntil: "commit", // solo necesitamos que el server procese la sesión
+        // `domcontentloaded` y no `commit`: con `commit` la página aún no se ha
+        // pronunciado (el shell responde 200 y el redirect a /login llega
+        // después), así que el guard de abajo no podía verlo — el mismo falso
+        // verde que se arregló en auth.setup.ts el 2026-09-21.
+        waitUntil: "domcontentloaded",
         // El dev server compila bajo demanda y hoy responde despacio bajo
         // carga (~90s medidos en vivo para /dashboard — ver tests/e2e/
         // tmp-periodizacion-404-verify.spec.ts). 15s disparaba el aviso de
@@ -127,26 +151,29 @@ teardown("persist refreshed session", async () => {
       }
     }
 
-    // Guard adicional: si SÍ navegamos pero el destino final es /login, la
-    // sesión murió durante el run (o el refresh del propio teardown falló) —
-    // exactamente el mismo criterio que probeStorageState() en auth.setup.ts.
-    // Persistir aquí escribiría un storageState que PARECE válido (puede
-    // conservar cookies sb-* residuales) pero no sirve — el próximo run
-    // fallaría igual, solo que con un diagnóstico más confuso.
-    const landedOnLogin =
-      navigationOk && new URL(page.url()).pathname.startsWith("/login");
-    if (landedOnLogin) {
+    // Guard adicional, AFIRMATIVO: solo persistimos si la navegación de cierre
+    // enseña la señal de estar dentro (mismo criterio que probeStorageState()
+    // en auth.setup.ts). Si la sesión murió durante el run, persistir aquí
+    // escribiría un storageState que PARECE válido (puede conservar cookies
+    // sb-* residuales) pero no sirve — el próximo run fallaría igual, solo que
+    // con un diagnóstico más confuso.
+    const verdict = navigationOk
+      ? await waitForAuthVerdict(page, 30_000)
+      : ({ status: "inconclusive", reason: "no se pudo navegar", url: "" } as const);
+
+    if (navigationOk && verdict.status !== "authenticated") {
       console.warn(
-        "[auth.teardown] ⚠ La navegación de cierre acabó en /login — la sesión " +
-          "murió durante el run. coach.json NO actualizado; el próximo " +
+        `[auth.teardown] ⚠ La navegación de cierre NO enseñó señal de sesión ` +
+          `(${verdict.status}: ${verdict.reason}) — la sesión murió durante el run. ` +
+          "coach.json NO actualizado; el próximo " +
           "'npx playwright test --project=setup' debe re-loguear.",
       );
     }
 
     // Solo capturamos y persistimos el storageState cuando la navegación
-    // llegó a buen puerto Y no acabó en /login.
+    // llegó a buen puerto Y la app confirmó que seguimos dentro.
     freshState =
-      navigationOk && !landedOnLogin
+      verdict.status === "authenticated"
         ? (await context.storageState() as typeof freshState)
         : { cookies: [], origins: [] };
     await context.close();
