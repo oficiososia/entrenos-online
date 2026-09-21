@@ -344,3 +344,78 @@ describe("buildCatalogMap — un nivel SIN peldaños es un hueco, no un nivel ll
     expect(cell.high?.level_n).toBe(1);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* La MUESTRA — su notación, que es lo que el mapa no enseñaba                 */
+/* -------------------------------------------------------------------------- */
+
+describe("buildCatalogMap — la muestra del nivel canónico", () => {
+  it("es el arco del PRIMER al ÚLTIMO peldaño, en su notación cruda", () => {
+    const cells = buildCatalogMap([
+      row({
+        zone: "Z6",
+        level: 10,
+        peldanos: ['14x50/30" Z6', '10x75/45" Z6', '7x200/90"Z6'],
+      }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z6", ACTIVAR))!;
+    expect(cell.muestra?.texto).toBe('14x50/30" Z6 → 7x200/90"Z6');
+    expect(cell.muestra?.nivel).toBe(10);
+    expect(cell.muestra?.peldanos).toBe(3);
+    expect(cell.muestra?.plana).toBe(false);
+  });
+
+  it("sin progresión (un solo peldaño) dice el texto UNA vez, sin flecha", () => {
+    const cells = buildCatalogMap([
+      row({ zone: "Z1", level: 10, peldanos: ["3000m continuo Z1"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z1", ACTIVAR))!;
+    expect(cell.muestra?.texto).toBe("3000m continuo Z1");
+    expect(cell.muestra?.plana).toBe(true);
+  });
+
+  it("con todos los peldaños iguales tampoco dibuja flecha: no progresa", () => {
+    // Es la misma lectura que el aviso «peldaños repetidos». Si se calculara
+    // aparte, la muestra podría pintar `X → X` al lado de un aviso que dice
+    // que la escalera es plana.
+    const cells = buildCatalogMap([
+      row({ zone: "Z1", level: 10, peldanos: ["2000 Z1", "2000 Z1", "2000 Z1"] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z1", ACTIVAR))!;
+    expect(cell.muestra?.texto).toBe("2000 Z1");
+    expect(cell.muestra?.plana).toBe(true);
+  });
+
+  it("sale del nivel MÁS ALTO con contenido, no del más alto a secas", () => {
+    // Misma regla que el nombre y la dureza: un cascarón (N10 sin peldaños) no
+    // le presta nada a la celda, tampoco la muestra.
+    const cells = buildCatalogMap([
+      row({ zone: "Z4", level: 3, peldanos: ["400 Z4"] }),
+      row({ zone: "Z4", level: 7, peldanos: ["800 Z4", "1200 Z4"] }),
+      row({ zone: "Z4", level: 10, peldanos: [] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z4", ACTIVAR))!;
+    expect(cell.muestra?.nivel).toBe(7);
+    expect(cell.muestra?.texto).toBe("800 Z4 → 1200 Z4");
+  });
+
+  it("una coordenada vacía no tiene muestra", () => {
+    const cells = buildCatalogMap([]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z2", HABILIDAD))!;
+    expect(cell.muestra).toBeNull();
+  });
+
+  it("un peldaño de 76 caracteres —el más largo del catálogo— viaja entero", () => {
+    // Medido el 2026-09-21 sobre los 3.416 peldaños: mediana 23 caracteres,
+    // máximo 76. El recorte es cosa de la pantalla (`truncate` + `title`), no
+    // del dato: aquí no se corta nada.
+    const largo =
+      "10’PZ4/bajada; 7’ prog PZ4-PZ5/bajada; 5’PZ5/bajada; 3’PZ6/bajada; 1’all out";
+    expect(largo.length).toBe(76);
+    const cells = buildCatalogMap([
+      row({ zone: "Z6", level: 10, peldanos: [largo] }),
+    ]);
+    const cell = cells.find((c) => c.key === catalogMapKey("Z6", ACTIVAR))!;
+    expect(cell.muestra?.texto).toBe(largo);
+  });
+});

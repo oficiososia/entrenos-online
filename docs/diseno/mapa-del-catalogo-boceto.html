@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa del catálogo — antes y después</title>
+<!--
+  BOCETO del rediseño de la casilla del mapa del catálogo (2026-09-21).
+  Acompaña a `mapa-del-catalogo-densidad.md`.
+
+  TODO EL CONTENIDO ES REAL. Las 15 coordenadas de natación con su nombre, su
+  rango de volumen y sus avisos están copiados de la pantalla en vivo
+  (1900x1010, arnés autenticado); la notación sale de un SELECT sobre
+  `workouts.description` del nivel canónico de cada coordenada. No hay ni un
+  dato inventado — si algo no se pudo leer, no está.
+
+  Fichero suelto y sin dependencias: se abre con doble clic.
+-->
+<style>
+  :root {
+    --fondo: #ffffff; --tinta: #111418; --apagado: #6b7280; --tenue: #9ca3af;
+    --borde: #e5e7eb; --sutil: #f3f4f6; --acento: #6366f1;
+    --rojo: #b91c1c; --ambar: #b45309; --verde: #15803d;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fondo: #0a0a0b; --tinta: #e8eaed; --apagado: #9099a6; --tenue: #6b7280;
+      --borde: #26282c; --sutil: #141518; --acento: #818cf8;
+      --rojo: #f87171; --ambar: #fbbf24; --verde: #4ade80;
+    }
+  }
+  :root[data-theme="dark"] {
+    --fondo: #0a0a0b; --tinta: #e8eaed; --apagado: #9099a6; --tenue: #6b7280;
+    --borde: #26282c; --sutil: #141518; --acento: #818cf8;
+    --rojo: #f87171; --ambar: #fbbf24; --verde: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 16px 72px; background: var(--fondo); color: var(--tinta);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .envoltura { max-width: 1320px; margin: 0 auto; }
+  h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
+  .sub { color: var(--apagado); margin: 0 0 28px; max-width: 70ch; }
+  h2 { font-size: 17px; letter-spacing: -.01em; margin: 40px 0 4px; }
+  h2 .eti { font: 600 11px/1 system-ui; letter-spacing: .08em; text-transform: uppercase;
+            color: var(--fondo); background: var(--tinta); padding: 4px 7px; border-radius: 4px;
+            vertical-align: 2px; margin-right: 8px; }
+  h2.nuevo .eti { background: var(--acento); color: #fff; }
+  .nota { color: var(--apagado); font-size: 13px; margin: 2px 0 14px; max-width: 78ch; }
+
+  /* ── Cifras ── */
+  .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+  .tarjeta { border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; background: var(--sutil); }
+  .tarjeta .k { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--apagado); }
+  .tarjeta .v { font-size: 22px; font-weight: 650; letter-spacing: -.02em; margin-top: 4px; }
+  .tarjeta .v .de { color: var(--tenue); font-weight: 400; }
+  .tarjeta .v .a { color: var(--verde); }
+
+  /* ── Mandos ── */
+  .mandos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 28px 0 0;
+            padding: 12px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--sutil); }
+  .mandos b { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--apagado); margin-right: 4px; }
+  button { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+           border: 1px solid var(--borde); background: var(--fondo); color: var(--apagado); }
+  button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 550; }
+
+  /* ── La rejilla ── */
+  .lienzo { overflow-x: auto; padding-bottom: 4px; }
+  table.mapa { border-collapse: collapse; table-layout: fixed; border: 1px solid var(--borde);
+               border-radius: 8px; overflow: hidden; }
+  table.mapa th, table.mapa td { border: 1px solid var(--borde); padding: 0; vertical-align: top; }
+  table.mapa thead th { background: var(--fondo); padding: 7px 10px; text-align: left;
+                        font-size: 13px; font-weight: 620; }
+  table.mapa thead th.zc { width: 52px; font-size: 11px; font-weight: 500; color: var(--apagado); }
+  table.mapa tbody th { background: var(--sutil); padding: 7px 8px; text-align: left; vertical-align: top; }
+  .zb { display: inline-block; font: 600 11px/1 var(--mono); padding: 3px 6px; border-radius: 4px;
+        background: var(--acento); color: #fff; }
+
+  .celda { display: flex; height: 100%; width: 100%; flex-direction: column; text-decoration: none; color: inherit; }
+  .vacia { display: flex; height: 100%; width: 100%; align-items: center; justify-content: center;
+           gap: 4px; padding: 8px; color: var(--tenue); font-size: 12px; }
+
+  /* ANTES — cuatro renglones */
+  .antes .celda { gap: 8px; padding: 12px; min-height: 84px; }
+  .antes .nom { font-size: 14px; line-height: 1.35; font-weight: 500;
+                display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .antes .nom.falso { font-weight: 400; font-style: italic; color: var(--apagado); }
+  .antes .rng { font-size: 12px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+  .antes .avs { font-size: 12px; line-height: 1.3; }
+  .antes .vacia { padding: 12px; min-height: 56px; }
+
+  /* DESPUÉS — dos renglones */
+  .desp .celda { gap: 3px; padding: 8px; min-height: 44px; }
+  .desp .muestra { font: 12px/16px var(--mono); white-space: nowrap; overflow: hidden;
+                   text-overflow: ellipsis; min-width: 0; width: 100%; }
+  .desp .muestra.plana { color: var(--apagado); }
+  .desp .estado { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
+  .desp .cola { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                font-size: 11px; line-height: 15px; }
+  .desp .vacia { padding: 8px; min-height: 44px; }
+
+  .barra { display: flex; gap: 2px; flex-shrink: 0; }
+  .barra i { width: 6px; height: 10px; border-radius: 1px; background: var(--acento); display: block; }
+  .barra i.off { background: color-mix(in srgb, var(--apagado) 28%, transparent); }
+  .cuenta { font: 600 11px/1 var(--mono); flex-shrink: 0; }
+  .sep { color: var(--tenue); margin: 0 4px; }
+  .rojo { color: var(--rojo); font-weight: 550; }
+  .ambar { color: var(--ambar); font-weight: 550; }
+  .gris { color: var(--apagado); }
+  .num { color: var(--apagado); font-variant-numeric: tabular-nums; }
+
+  .regla { margin-top: 10px; font-size: 12px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+  .pie { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--borde);
+         font-size: 13px; color: var(--apagado); max-width: 80ch; }
+  code { font: 12px var(--mono); background: var(--sutil); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="envoltura">
+
+  <h1>El mapa del catálogo: antes y después</h1>
+  <p class="sub">
+    Natación, las 40 coordenadas. Todo lo que se ve aquí está copiado de la
+    pantalla en vivo y de la base — nombres, rangos, avisos y notación.
+    Cambia el ancho de columna para ver qué se trunca en cada pantalla.
+  </p>
+
+  <div class="cifras">
+    <div class="tarjeta"><div class="k">Alto de la casilla</div>
+      <div class="v"><span class="de">114 px</span> → <span class="a">51 px</span></div></div>
+    <div class="tarjeta"><div class="k">Coordenadas a la vista · 1280</div>
+      <div class="v"><span class="de">15</span> → <span class="a">40</span> <span class="de">de 40</span></div></div>
+    <div class="tarjeta"><div class="k">· 1440</div>
+      <div class="v"><span class="de">20</span> → <span class="a">40</span> <span class="de">de 40</span></div></div>
+    <div class="tarjeta"><div class="k">· 1900</div>
+      <div class="v"><span class="de">30</span> → <span class="a">40</span> <span class="de">de 40</span></div></div>
+    <div class="tarjeta"><div class="k">Peldaños suyos en pantalla</div>
+      <div class="v"><span class="de">0</span> → <span class="a">15</span></div></div>
+  </div>
+
+  <div class="mandos">
+    <b>Ancho de columna</b>
+    <button data-w="187" aria-pressed="false">187 px · pantalla de 1280</button>
+    <button data-w="219" aria-pressed="false">219 px · 1440</button>
+    <button data-w="311" aria-pressed="true">311 px · 1900</button>
+    <span style="flex:1"></span>
+    <b>Tema</b>
+    <button data-t="claro" aria-pressed="false">Claro</button>
+    <button data-t="oscuro" aria-pressed="false">Oscuro</button>
+  </div>
+
+  <h2><span class="eti">Antes</span>Cuatro renglones, 114 px por casilla</h2>
+  <p class="nota">
+    Nombre · rango · los diez puntos · avisos. Las cuatro son cifras que
+    calculamos nosotros. El nombre — la línea más alta, la que fija el alto de
+    la fila entera — es en dos de cada tres casillas la coordenada escrita otra
+    vez, que ya dicen la cabecera de su fila y la de su columna (van en cursiva).
+    La notación del entrenador no aparece por ningún lado.
+  </p>
+  <div class="lienzo"><div id="antes" class="antes"></div></div>
+  <p class="regla" id="reglaAntes"></p>
+
+  <h2 class="nuevo"><span class="eti">Después</span>Dos renglones, 51 px por casilla</h2>
+  <p class="nota">
+    Arriba, la matriz del nivel canónico en su notación: del primer peldaño al
+    último. Abajo, lo mismo de antes comprimido en una línea — los diez puntos
+    (el <code>10/10</code> solo cuando falta algo, porque si no la barra ya lo
+    dice), y después los avisos <em>primero</em>, que son lo que no se puede
+    perder, luego el volumen y por último el nombre si es real. Lo truncado
+    sigue entero en el <code>title</code>.
+  </p>
+  <div class="lienzo"><div id="despues" class="desp"></div></div>
+  <p class="regla" id="reglaDespues"></p>
+
+  <div class="pie">
+    <p><strong>Lo que NO cambia:</strong> las coordenadas vacías siguen
+    diciendo «Vacía» y siguen siendo un enlace — el hueco es información. Las
+    señales de procedencia («propuesto por la IA»), la escalera plana, los
+    peldaños repetidos y los cascarones («sin medir») siguen todas.</p>
+    <p><strong>Y un aviso contra una idea que parece obvia y es falsa:</strong>
+    esconder las casillas vacías no habría dado ni un píxel. Una fila de tabla
+    mide lo que su celda más alta, y las 24 filas de zona de las tres
+    disciplinas tienen todas al menos una coordenada llena. El espacio salió
+    entero de la casilla llena.</p>
+  </div>
+</div>
+
+<script>
+/* ── LOS DATOS ────────────────────────────────────────────────────────────
+   `nom` es el nombre guardado; `real:false` marca los que son la coordenada
+   disfrazada de nombre (`nombreParaMostrar` los descarta). `mu` es la notación
+   del nivel canónico. `llenos` son los niveles con contenido de los 10.        */
+const OBJ = ["Activar", "Habilidad", "Progresión", "Desarrollo", "Mant."];
+const ZONAS = ["Z1","Z2","Z3","Z4","Z5","Z6","Z7","Z8"];
+
+const C = {};
+function set(z, o, d) { C[z + "|" + o] = d; }
+
+set("Z1", 0, { nom: "Natación suave (recuperación)", real: true, rng: "1500 m → 3000 m", llenos: 10,
+  mu: "3000m continuo Z1", plana: true,
+  avs: [["rojo","sin variantes"], ["gris","propuesto por la IA"]] });
+set("Z1", 2, { nom: "Natación largo continuo", real: true, rng: "2400 m → 4800 m", llenos: 10,
+  mu: "4800m continuo Z1", plana: true,
+  avs: [["rojo","sin variantes"], ["gris","propuesto por la IA"]] });
+set("Z2", 3, { nom: "Natación aeróbica base", real: true, rng: "1200 m → 2800 m", llenos: 10,
+  mu: '7x200/20" BR PA Z2 7x200/20" Z2', plana: true,
+  avs: [["rojo","sin variantes"]] });
+set("Z3", 0, { nom: "Z3 · Activar y recuperar", real: false, rng: "600 m → 1400 m", llenos: 10,
+  mu: "14x100Z3 c/1'30\"", plana: true,
+  avs: [["rojo","sin variantes"], ["gris","propuesto por la IA"]] });
+set("Z4", 1, { nom: "Z4 · Habilidad de mantener", real: false, rng: "475 m → 1900 m", llenos: 10,
+  mu: "1900m continuo Z4", plana: true,
+  avs: [["ambar","9 sin variantes"], ["gris","11 peldaños"], ["gris","propuesto por la IA"]] });
+set("Z4", 2, { nom: "Z4 · Progresión a máximo volumen de zona", real: false, rng: "475 m → 1900 m", llenos: 10,
+  mu: "1900m continuo Z4", plana: true,
+  avs: [["ambar","9 sin variantes"], ["gris","11 peldaños"], ["gris","propuesto por la IA"]] });
+set("Z5", 1, { nom: "Z5 · Habilidad de mantener", real: false, rng: "2001 m", llenos: 4,
+  mu: '4x50/15" + 6x200/100Z1 + 12x100/50 Z1. (95%RZ6) → 4x50/15" + 6x400 95%RZ6 r=100Z1',
+  avs: [["gris","40 peldaños"]] });
+set("Z6", 0, { nom: "Z6 · Activar y recuperar", real: false, rng: "850 m → 1500 m", llenos: 10,
+  mu: "3x(10x50Z6 C/1’) R=200Z1 → 3x(5x100Z6 C/1’45)R=200Z1",
+  avs: [["gris","100 peldaños"]] });
+set("Z6", 1, { nom: "Z6 · Habilidad de mantener", real: false, rng: "1250 m → 1800 m", llenos: 10,
+  mu: "3x(200Z6 r=100Z1 + 8x50 Z6 C/1’ )R=200Z1 → 6x300 Z6  r’=2’30 o 100 Z1",
+  avs: [["gris","100 peldaños"]] });
+set("Z6", 2, { nom: "Z6 · Progresión a máximo volumen de zona", real: false, rng: "300 m → 700 m", llenos: 10,
+  mu: '14x50/30" Z6 → 7x200/90"Z6',
+  avs: [["gris","100 peldaños"]] });
+set("Z6", 4, { nom: "Z6 · Mantenimiento", real: false, rng: "75 m → 1150 m", llenos: 10,
+  mu: '6x50Z6 C/1’ R=150Z1 + 12x25Z6 C/30" R=100Z1 + 6x50Z5 C/1’ → 3x(3x100Z6 C/1’45)R=300Z1',
+  avs: [["gris","88 peldaños"], ["gris","58 propuestos por la IA"]] });
+set("Z7", 3, { nom: "Z7 · Desarrollo", real: false, rng: "300 m → 1000 m", llenos: 10,
+  mu: "2x(10x50 c/1’) R’;3’ o 200Z1 → 9x100 Z7 c/4’",
+  avs: [["gris","100 peldaños"]] });
+set("Z7", 4, { nom: "Z7 · Mantenimiento", real: false, rng: "200 m → 500 m", llenos: 10,
+  mu: "2x(5x50 c/1’)r’;200Z1 → 4x100z7 c/4’",
+  avs: [["gris","100 peldaños"]] });
+set("Z8", 3, { nom: "Z8 · Desarrollo", real: false, rng: "300 m → 400 m", llenos: 6,
+  mu: '4x(4x25/5"Z8)/10’ o 600Z1 → 3x(3x75 c/2:45 Z8 + 600 remadas/técnica/nado Z1',
+  avs: [["gris","60 peldaños"]] });
+set("Z8", 4, { nom: "Z8 · Mantenimiento", real: false, rng: "150 m → 200 m", llenos: 6,
+  mu: "8x25 c/1’ → 3x75 c/2:45 Z8",
+  avs: [["gris","18 peldaños"]] });
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+function barra(llenos) {
+  let h = '<span class="barra">';
+  for (let i = 0; i < 10; i++) h += '<i class="' + (i < llenos ? "" : "off") + '"></i>';
+  return h + "</span>";
+}
+const separa = (trozos) => trozos.join('<span class="sep">·</span>');
+
+function tabla(modo) {
+  let h = '<table class="mapa"><thead><tr><th class="zc">Zona</th>';
+  for (const o of OBJ) h += "<th>" + esc(o) + "</th>";
+  h += "</tr></thead><tbody>";
+  for (const z of ZONAS) {
+    h += '<tr><th><span class="zb">' + z + "</span></th>";
+    for (let i = 0; i < 5; i++) {
+      const d = C[z + "|" + i];
+      h += "<td>";
+      if (!d) {
+        h += '<span class="vacia">+ Vacía</span>';
+      } else if (modo === "antes") {
+        const avs = d.avs.map(([t, x]) => '<span class="' + t + '">' + esc(x) + "</span>");
+        h += '<span class="celda">'
+          + '<span class="nom' + (d.real ? "" : " falso") + '">' + esc(d.nom) + "</span>"
+          + '<span class="rng">' + esc(d.rng) + "</span>"
+          + '<span class="rng">' + barra(d.llenos) + ' <span class="cuenta">' + d.llenos + "/10</span></span>"
+          + (avs.length ? '<span class="avs">' + separa(avs) + "</span>" : "")
+          + "</span>";
+      } else {
+        const trozos = d.avs.map(([t, x]) => '<span class="' + t + '">' + esc(x) + "</span>");
+        trozos.push('<span class="num">' + esc(d.rng) + "</span>");
+        if (d.real) trozos.push('<span class="gris">' + esc(d.nom) + "</span>");
+        h += '<span class="celda">'
+          + '<span class="muestra' + (d.plana ? " plana" : "") + '" title="' + esc(d.mu) + '">' + esc(d.mu) + "</span>"
+          + '<span class="estado">' + barra(d.llenos)
+          + (d.llenos === 10 ? "" : ' <span class="cuenta">' + d.llenos + "/10</span>")
+          + '<span class="cola">' + separa(trozos) + "</span></span>"
+          + "</span>";
+      }
+      h += "</td>";
+    }
+    h += "</tr>";
+  }
+  return h + "</tbody></table>";
+}
+
+let ancho = 311;
+
+function pinta() {
+  document.getElementById("antes").innerHTML = tabla("antes");
+  document.getElementById("despues").innerHTML = tabla("despues");
+  for (const t of document.querySelectorAll("table.mapa")) {
+    t.style.width = 52 + ancho * 5 + "px";
+    for (const th of t.querySelectorAll("thead th:not(.zc)")) th.style.width = ancho + "px";
+  }
+  // Se mide lo pintado, no se anuncia de memoria.
+  requestAnimationFrame(() => {
+    for (const [id, sel] of [["reglaAntes", "#antes"], ["reglaDespues", "#despues"]]) {
+      const filas = document.querySelectorAll(sel + " tbody tr");
+      const alturas = [...filas].map((f) => Math.round(f.getBoundingClientRect().height));
+      const alto = Math.max(...alturas);
+      const total = alturas.reduce((a, b) => a + b, 0);
+      document.getElementById(id).textContent =
+        "Medido en este boceto: fila más alta " + alto + " px · las 8 filas suman " + total + " px.";
+    }
+  });
+}
+
+for (const b of document.querySelectorAll("[data-w]")) {
+  b.addEventListener("click", () => {
+    ancho = Number(b.dataset.w);
+    for (const o of document.querySelectorAll("[data-w]")) o.setAttribute("aria-pressed", String(o === b));
+    pinta();
+  });
+}
+for (const b of document.querySelectorAll("[data-t]")) {
+  b.addEventListener("click", () => {
+    document.documentElement.dataset.theme = b.dataset.t === "claro" ? "light" : "dark";
+    for (const o of document.querySelectorAll("[data-t]")) o.setAttribute("aria-pressed", String(o === b));
+  });
+}
+pinta();
+</script>
+</body>
+</html>

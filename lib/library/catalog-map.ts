@@ -86,6 +86,19 @@ export interface CatalogMapCell {
   hardnessSpan: number | null;
 
   /**
+   * LA MUESTRA: la matriz del nivel canónico escrita en SU notación, del
+   * primer peldaño al último. `null` cuando la coordenada no tiene nada.
+   *
+   * Por qué existe: el mapa pintaba cuatro líneas y las cuatro eran cifras
+   * DERIVADAS (nombre, rango, puntos, avisos) mientras los 3.416 peldaños con
+   * su notación escrita no llegaban a la pantalla ni uno. Medido el 2026-09-21
+   * sobre los 3.416 (SELECT, contrastado con `count(*)`): la notación tiene
+   * mediana de 23 caracteres y **máximo 76 en todo el catálogo** — el 83,3 %
+   * no pasa de 40. Nunca hizo falta sitio: hacía falta mirarla.
+   */
+  muestra: CellMuestra | null;
+
+  /**
    * PROCEDENCIA agregada de la celda: cuántos de sus peldaños NO los escribió
    * el entrenador, y cuántos no se sabe de dónde salieron.
    *
@@ -95,6 +108,27 @@ export interface CatalogMapCell {
    * mentiras en cuanto alguien tenga prisa.
    */
   provenance: CellProvenance;
+}
+
+/**
+ * El arco de la matriz de UN nivel, en la notación del entrenador.
+ *
+ * Es el mismo criterio que `ladderArcLine` aplica en la hoja compacta —
+ * primero → último, y el texto una sola vez cuando no hay progresión que
+ * enseñar—, pero sobre los textos CRUDOS: aquí no se recorta el prefijo común
+ * porque la casilla del mapa no tiene un segundo renglón donde ponerlo, y un
+ * arco de colas sin su prefijo (`100… → 200…` habiéndose comido el `3x(`) no
+ * es su notación: es un trozo.
+ */
+export interface CellMuestra {
+  /** `14x50/30" Z6 → 7x200/90"Z6`, o el texto solo si la escalera no progresa. */
+  texto: string;
+  /** Nivel del que sale: el más alto CON CONTENIDO (el canónico de la celda). */
+  nivel: number;
+  /** Peldaños con texto de ese nivel. */
+  peldanos: number;
+  /** No progresa: un solo peldaño, o todos con el mismo texto. */
+  plana: boolean;
 }
 
 export interface CellProvenance {
@@ -136,6 +170,36 @@ export interface CatalogMapCoverage {
 
 export function catalogMapKey(zone: string, objCode: string): string {
   return `${zone}__${objCode}`;
+}
+
+/**
+ * La muestra de un nivel: su matriz del primero al último peldaño.
+ *
+ * `null` cuando el nivel no existe o es un CASCARÓN (fila sin un solo peldaño
+ * con texto) — misma regla que el resto del módulo: un cascarón no presta nada
+ * a la celda, ni nombre, ni extremo del arco, ni muestra.
+ */
+export function muestraDelNivel(row: CatalogSheetRow | null): CellMuestra | null {
+  if (!row) return null;
+  const textos = (row.peldanos ?? [])
+    .map((p) => (p.text ?? "").trim())
+    .filter((t) => t.length > 0);
+  if (textos.length === 0) return null;
+
+  const primero = textos[0]!;
+  const ultimo = textos[textos.length - 1]!;
+  // `isDegenerate` es la MISMA lectura que usa el aviso «sin variantes» de la
+  // casilla: un peldaño, o varios con el texto repetido. Si se calculara aquí
+  // aparte, la muestra podría pintar una flecha sobre una celda que el aviso
+  // de al lado llama plana.
+  const plana = summarizeLadder(row.peldanos ?? []).isDegenerate;
+
+  return {
+    texto: plana || primero === ultimo ? primero : `${primero} → ${ultimo}`,
+    nivel: row.level_n,
+    peldanos: textos.length,
+    plana,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -282,6 +346,14 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
         if (name != null && hardnessSpan != null) break;
       }
 
+      /* LA MUESTRA SALE DEL CANÓNICO, igual que el nombre y la dureza: es el
+         nivel más alto CON CONTENIDO. La doctrina ata los diez niveles al
+         canónico, así que su matriz es la que describe la agrupación entera —
+         y es además el nivel que la pantalla de coordenada abre por defecto,
+         de modo que lo que él ve en el mapa es lo que se va a encontrar al
+         pinchar. */
+      const muestra = muestraDelNivel(present[present.length - 1] ?? null);
+
       cells.push({
         zone,
         objective,
@@ -295,6 +367,7 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
         flatLevels,
         colgadas,
         hardnessSpan,
+        muestra,
         provenance,
       });
     }

@@ -2,9 +2,15 @@
  * CatalogMap — el MAPA del catálogo: zona × objetivo, una pantalla, sin scroll.
  *
  * Sustituye a la rejilla de 40 filas × 10 niveles. El eje de nivel no
- * desaparece: se resume. Cada celda dice el nombre de la pieza, el arco de
- * volumen de la escalera y qué peldaños existen (los 10 puntitos); el detalle
- * nivel a nivel vive en su propia pantalla, `/library/celda/...`.
+ * desaparece: se resume. Cada celda cabe en DOS renglones — arriba la matriz
+ * del nivel canónico en SU notación, abajo qué peldaños existen (los 10
+ * puntitos) con los avisos, el volumen y el nombre; el detalle nivel a nivel
+ * vive en su propia pantalla, `/library/celda/...`.
+ *
+ * Los dos renglones (2026-09-21) son lo que mete las 40 coordenadas en la
+ * pantalla a 1280, 1440 y 1900 px de ancho: la casilla pasa de 114 a ~51 px y
+ * la fila de zona con ella. El porqué, medido, está en el comentario largo de
+ * `MapCell` y en `docs/diseno/mapa-del-catalogo-densidad.md`.
  *
  * Por qué: los 10 niveles enseñaban la misma línea diez veces cambiando un
  * número, porque una escalera es una pieza canónica + una regla de escalado, no
@@ -15,6 +21,7 @@
  * pantalla de la celda.
  */
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
@@ -66,7 +73,7 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
           2026-09-17 a petición del entrenador: *«no tenía mucho sentido»*. No
           se pierde la distinción de origen, que es donde de verdad importaba:
           cada celda sigue diciendo «propuesto por la IA» en su propio aviso
-          —abajo, en `CellFlags`— y eso se lee sin tener que reordenar el mapa
+          —abajo, en `ColaDeEstado`— y eso se lee sin tener que reordenar el mapa
           entero. El filtro solo apagaba al 30% las celdas del otro lado y
           añadía un tercer par de números a esta línea. */}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -176,7 +183,9 @@ function MapCell({
         href={href}
         title={`Vacía — ${cell.zone} ${cell.objective.name}. Abrir para crearla.`}
         className={cn(
-          "flex h-full min-h-[3.5rem] items-center justify-center gap-1 p-3",
+          // `w-full` explícito y sin margen automático: el hijo de un <td> que
+          // se centra con `auto` deja de estirarse y pasa a medir su contenido.
+          "flex h-full w-full min-h-[2.75rem] items-center justify-center gap-1 px-2 py-2",
           "text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground",
           "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
@@ -197,52 +206,112 @@ function MapCell({
   const missing = formatMissingLevels(missingLevelRanges(cell));
   const name = displayName(cell);
 
+  /* ── DOS RENGLONES, Y EL DE ARRIBA ES SUYO (2026-09-21) ───────────────────
+     Aquí había CUATRO renglones apilados —nombre, rango, puntos, avisos— que
+     sumaban 114 px de alto y hacían que en una pantalla de 1280×800 se vieran
+     15 de las 40 coordenadas (3 zonas de 8; 30 de 40 a 1900). Los cuatro eran
+     cifras DERIVADAS, y el nombre —el más alto de los cuatro, el que mandaba
+     en el alto de la fila entera— es en 2 de cada 3 bloques la coordenada
+     escrita otra vez (`Z4 · Habilidad de mantener`), que es exactamente lo que
+     ya dicen la cabecera de su fila y la de su columna. Nombre real: 166 de
+     502 bloques, 33,1 %.
+
+     Mientras tanto los 3.416 peldaños con su notación escrita no llegaban a
+     esta pantalla NI UNO. Medido: mediana 23 caracteres, máximo 76 en todo el
+     catálogo, 83,3 % por debajo de 40. Siempre cupo.
+
+     Así que el renglón de arriba es la MUESTRA —su matriz del nivel canónico,
+     del primer peldaño al último— y todo lo derivado se funde en el de abajo.
+     Con 51 px de fila entran las 40 coordenadas en los tres anchos.
+
+     ── LO QUE NO SE TOCA AL RECORTAR ───────────────────────────────────────
+     Las señales que costaron trabajo siguen TODAS: procedencia («propuesto por
+     la IA», con `notCoach` a secas — ver la nota larga en `CellFlags`),
+     escalera plana, peldaños repetidos, cascarones («sin medir») y los huecos
+     de nivel. Lo que cambia es su sitio, no su existencia: van en el renglón
+     de abajo, **primeras**, para que sean lo último que el truncado se coma.
+
+     ── LO VACÍO SIGUE VIÉNDOSE ────────────────────────────────────────────
+     Una coordenada vacía sigue diciendo «Vacía» y sigue siendo un enlace. Y
+     conviene saber que encogerla NO fue lo que dio el espacio: una fila de
+     tabla mide lo que su celda más alta, y las 24 filas de zona de las tres
+     disciplinas tienen todas al menos una coordenada llena. Las vacías
+     costaban 0 px. El espacio salió entero de esta casilla. */
   return (
     <Link
       href={href}
       className={cn(
-        "flex h-full min-h-[5.25rem] flex-col gap-2 p-3",
+        // `w-full`, no automático: dentro de un <td> una caja flex con margen
+        // automático deja de estirarse y pasa a medir su contenido.
+        "flex h-full w-full min-h-[2.75rem] flex-col gap-[3px] px-2 py-2",
         "transition-colors hover:bg-muted/50",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       )}
     >
+      <Muestra cell={cell} name={name} />
+      <span className="flex w-full min-w-0 items-center gap-1.5">
+        <LevelDots cell={cell} missing={missing} />
+        <ColaDeEstado cell={cell} range={range} name={name} />
+      </span>
+    </Link>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Renglón 1 — SU NOTACIÓN                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El arco de la matriz del nivel canónico, tal y como él lo escribió.
+ *
+ * Mono y en color de primer plano: es lo único de la casilla que no es una
+ * lectura nuestra. Una sola línea con `truncate` — el texto íntegro va al
+ * `title`, que es donde caben los 76 caracteres del peldaño más largo del
+ * catálogo cuando la columna es de 187 px (1280).
+ *
+ * Sin muestra —no debería pasar en una celda llena, pero el tipo lo admite—
+ * cae al nombre, que es lo que se pintaba antes.
+ */
+function Muestra({
+  cell,
+  name,
+}: {
+  cell: CatalogMapCell;
+  name: { text: string; isReal: boolean };
+}) {
+  const m = cell.muestra;
+
+  if (!m) {
+    return (
       <span
-        title={
-          name.isReal
-            ? undefined
-            : "Sin nombre propio todavía — se muestra la coordenada."
-        }
-        className={cn(
-          "line-clamp-2 text-sm leading-snug",
-          name.isReal
-            ? "font-medium text-foreground"
-            : "font-normal italic text-muted-foreground",
-        )}
+        title="Sin peldaños con texto en ningún nivel."
+        className="w-full min-w-0 truncate text-xs italic leading-4 text-muted-foreground"
       >
         {name.text}
       </span>
+    );
+  }
 
-      {range ? (
-        <span className="text-xs tabular-nums text-muted-foreground">{range}</span>
-      ) : (
-        /* CALLAR NO ES DESAPARECER. Cuando la celda tiene bloques pero ninguno
-           se deja medir en su propia unidad (26 cascarones de natación·Z5 sin
-           un solo peldaño, medidos el 29-ago), antes se pintaba «12' → 30'»:
-           una medida inventada por la cascada cross-unidad. Ahora se dice que
-           no se sabe, que es dato — y en un mapa que existe para ver dónde
-           falta catálogo, es justo el dato que interesa. */
-        <span
-          className="text-xs italic text-muted-foreground/70"
-          title="Sin volumen medible: ninguno de sus niveles tiene peldaños con unidad medida."
-        >
-          sin medir
-        </span>
+  const titulo =
+    m.peldanos === 1
+      ? `N${m.nivel}, un solo peldaño: ${m.texto}`
+      : m.plana
+        ? `N${m.nivel}, ${m.peldanos} peldaños con el mismo texto: ${m.texto}`
+        : `N${m.nivel}, ${m.peldanos} peldaños, del primero al último: ${m.texto}`;
+
+  return (
+    <span
+      title={titulo}
+      className={cn(
+        "w-full min-w-0 truncate font-mono text-xs leading-4",
+        // Una escalera que no progresa se pinta apagada — mismo criterio que
+        // `ladder-preview.tsx` en modo compacto: no es contenido que él deba
+        // leer, es trabajo pendiente. Y el aviso de abajo lo dice con palabras.
+        m.plana ? "text-muted-foreground" : "text-foreground",
       )}
-
-      <LevelDots cell={cell} missing={missing} />
-
-      <CellFlags cell={cell} />
-    </Link>
+    >
+      {m.texto}
+    </span>
   );
 }
 
@@ -251,13 +320,19 @@ function MapCell({
 /* -------------------------------------------------------------------------- */
 
 function LevelDots({ cell, missing }: { cell: CatalogMapCell; missing: string }) {
-  const label =
-    missing.length > 0
-      ? `${cell.filledCount} de 10 niveles · faltan ${missing}`
-      : "Los 10 niveles completos";
+  const completa = cell.filledCount === SCAFFOLD_LEVELS.length;
+  const label = completa
+    ? "Los 10 niveles completos"
+    : `${cell.filledCount} de 10 niveles · faltan ${missing}`;
 
+  /* EL NÚMERO, SOLO CUANDO DICE ALGO. Antes ponía `10/10` siempre, al lado de
+     una barra con los diez cuadritos encendidos: la misma información dos
+     veces, y 36 px de los ~170 que tiene una columna a 1280 px. Con la escalera
+     completa la barra ya lo dice y el número se calla; con huecos se pinta
+     resaltado, que es cuando de verdad hay algo que mirar — y en las dos el
+     `title` lo dice con palabras, incluidos QUÉ niveles faltan. */
   return (
-    <span className="mt-auto flex items-center gap-1.5" title={label}>
+    <span className="flex shrink-0 items-center gap-1" title={label}>
       <span className="flex gap-[2px]" role="img" aria-label={label}>
         {SCAFFOLD_LEVELS.map((n, i) => (
           <span
@@ -269,17 +344,11 @@ function LevelDots({ cell, missing }: { cell: CatalogMapCell; missing: string })
           />
         ))}
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          "text-xs tabular-nums",
-          cell.filledCount === SCAFFOLD_LEVELS.length
-            ? "text-muted-foreground"
-            : "font-medium text-foreground",
-        )}
-      >
-        {cell.filledCount}/10
-      </span>
+      {completa ? null : (
+        <span aria-hidden className="text-[11px] font-medium tabular-nums text-foreground">
+          {cell.filledCount}/10
+        </span>
+      )}
     </span>
   );
 }
@@ -303,13 +372,28 @@ const FLAG_TONE_CLASS = {
   info: "text-muted-foreground",
 } as const;
 
-function CellFlags({ cell }: { cell: CatalogMapCell }) {
-  const flags: Array<{
-    key: string;
-    text: string;
-    tone: keyof typeof FLAG_TONE_CLASS;
-    title: string;
-  }> = [];
+interface Aviso {
+  key: string;
+  text: string;
+  tone: keyof typeof FLAG_TONE_CLASS;
+  title: string;
+}
+
+/**
+ * Los avisos que van DELANTE del volumen en la cola — los que cambian lo que
+ * él hace con la celda: dónde falta variedad (`plana`, `floja`) y qué le queda
+ * por revisar (`procedencia`). Los otros dos —cuántos peldaños hay y cuántas
+ * alternativas colgadas— son recuento, y van detrás.
+ *
+ * Importa porque la cola TRUNCA: lo que va primero es lo que sobrevive en una
+ * columna de 187 px. Con `100 peldaños` por delante, el arco de volumen moría
+ * en casi todas las celdas de carrera — y `100 peldaños` es además el trozo
+ * más predecible de la línea (lo dicen las 10 coordenadas completas).
+ */
+const AVISOS_DELANTE = new Set(["plana", "floja", "procedencia"]);
+
+function avisosDeLaCelda(cell: CatalogMapCell): Aviso[] {
+  const flags: Aviso[] = [];
 
   if (cell.flatLevels > 0 && cell.flatLevels === cell.filledCount) {
     // Plano por dos motivos MUY distintos, y decirlos igual confunde: o hay un
@@ -390,23 +474,110 @@ function CellFlags({ cell }: { cell: CatalogMapCell }) {
     });
   }
 
-  if (flags.length === 0) return null;
+  return flags;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Renglón 2 (cola) — avisos · volumen · nombre, en UNA línea que trunca       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Todo lo derivado de la celda, en una sola línea detrás de los diez puntos.
+ *
+ * ── EL ORDEN ES LA PRIORIDAD, Y NO ES ARBITRARIO ───────────────────────────
+ * La línea trunca por la derecha, así que lo que va primero es lo que NUNCA se
+ * pierde. Y lo que no se puede perder son los AVISOS: la procedencia («propuesto
+ * por la IA»), la escalera plana y los peldaños repetidos son las señales que
+ * costaron trabajo y las que le dicen qué le queda por revisar. Detrás va el
+ * rango de volumen, y el último el nombre — que es el que más sitio ocupaba
+ * antes y el que menos aporta (2 de cada 3 son la coordenada repetida).
+ *
+ * El `title` lleva la línea ENTERA en palabras, con la frase larga de cada
+ * aviso, así que nada de lo truncado queda ilegible: es el mismo canal
+ * no-color que documenta `ladder-health-tokens.ts` para el resto de la hoja.
+ */
+function ColaDeEstado({
+  cell,
+  range,
+  name,
+}: {
+  cell: CatalogMapCell;
+  range: string;
+  name: { text: string; isReal: boolean };
+}) {
+  const avisos = avisosDeLaCelda(cell);
+
+  const piezas: ReactNode[] = [];
+  const titulo: string[] = [];
+
+  // El `title` va TAMBIÉN en cada aviso, no solo en la línea entera: al pasar
+  // por encima de «2 propuestos por la IA» se quiere su frase («2 de 4
+  // peldaños…»), no la de toda la cola. El del contenedor es el respaldo para
+  // cuando la línea trunca y el aviso concreto ya no se puede señalar.
+  const pinta = (a: Aviso) => {
+    piezas.push(
+      <span key={a.key} title={a.title} className={FLAG_TONE_CLASS[a.tone]}>
+        {a.text}
+      </span>,
+    );
+    titulo.push(a.title);
+  };
+
+  for (const a of avisos) if (AVISOS_DELANTE.has(a.key)) pinta(a);
+
+  if (range) {
+    piezas.push(
+      <span key="rango" className="tabular-nums text-muted-foreground">
+        {range}
+      </span>,
+    );
+    titulo.push(`Volumen de la escalera: ${range}.`);
+  } else {
+    /* CALLAR NO ES DESAPARECER. Cuando la celda tiene bloques pero ninguno se
+       deja medir en su propia unidad (los 26 cascarones de natación·Z5 sin un
+       solo peldaño, medidos el 29-ago), antes se pintaba «12' → 30'»: una
+       medida inventada por la cascada cross-unidad. Se dice que no se sabe,
+       que es dato — y en un mapa que existe para ver dónde falta catálogo, es
+       justo el dato que interesa. */
+    piezas.push(
+      <span key="sin-medir" className="italic text-muted-foreground/70">
+        sin medir
+      </span>,
+    );
+    titulo.push(
+      "Sin volumen medible: ninguno de sus niveles tiene peldaños con unidad medida.",
+    );
+  }
+
+  // Los recuentos, detrás del volumen: `100 peldaños` no cambia lo que hace
+  // con la celda, y por delante se comía el arco en casi toda carrera.
+  for (const a of avisos) if (!AVISOS_DELANTE.has(a.key)) pinta(a);
+
+  // El nombre, SOLO si es suyo de verdad. El autogenerado (`Z4 ·
+  // desarrollo_habilidad · N3`) ya no se pinta en ningún sitio de la casilla:
+  // la fila dice la zona y la columna dice el objetivo, así que repetirlo era
+  // gastar la línea más alta de la casilla en no decir nada.
+  if (name.isReal) {
+    piezas.push(
+      <span key="nombre" className="text-muted-foreground">
+        {name.text}
+      </span>,
+    );
+    titulo.push(`Nombre: ${name.text}.`);
+  }
 
   return (
-    <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs leading-tight">
-      {flags.flatMap((flag, i) => [
+    <span
+      title={titulo.join(" ")}
+      className="min-w-0 flex-1 truncate text-[11px] leading-[15px]"
+    >
+      {piezas.flatMap((pieza, i) => [
         i > 0 ? (
-          <span
-            key={`${flag.key}-sep`}
-            className="text-muted-foreground"
-            aria-hidden="true"
-          >
+          <span key={`sep-${i}`} className="mx-1 text-muted-foreground/60" aria-hidden="true">
             ·
           </span>
         ) : null,
-        <span key={flag.key} title={flag.title} className={FLAG_TONE_CLASS[flag.tone]}>
-          {flag.text}
-        </span>,
+        pieza,
       ])}
     </span>
   );

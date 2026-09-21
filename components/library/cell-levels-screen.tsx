@@ -315,25 +315,41 @@ export function CellLevelsScreen({
   const { texto: nombreVisible } = nombreParaMostrar(name, zone, objective.code);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* Cabecera --------------------------------------------------------- */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {/* ── CABECERA: UNA SOLA BANDA ───────────────────────────────────────
+          Aquí había DOS franjas horizontales apiladas —el enlace «← Catálogo
+          de Natación» arriba, y debajo la insignia de zona con el título— para
+          decir dónde estás. Y encima de las dos, la migaja de la barra de la
+          app ya lo dice ENTERO: `Biblioteca › Coordenada › Natación › Z6 ›
+          Progresión`. Tres bandas para lo mismo.
+
+          Medido el 2026-09-21 con el arnés: el marco de esta pantalla ocupaba
+          400 px de 800 (50 %) a 1280 y 332 de 1010 (33 %) a 1900, y por debajo
+          solo cabían 3 y 5 filas de matriz. Las filas que quedaban tapadas son
+          justo su notación (`14x50/30" Z6`, `15x50Z6 r≈30"Z1`…), que es lo
+          único de la pantalla que él no puede deducir.
+
+          Así que las dos bandas se funden en una. No se pierde nada: se dicen
+          las mismas palabras, en el mismo orden de lectura, en un renglón. El
+          enlace conserva su texto entero —«Catálogo de Natación»— porque es lo
+          que promete a dónde vuelves. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <Link
+          href={backHref}
+          className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden />
+          Catálogo de {DISC_LABELS[disc]}
+        </Link>
+
+        <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+
+        <ZoneBadge code={zone} />
+        <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-foreground">
+          {objective.name}
+        </h1>
+
         <div className="min-w-0">
-          <Link
-            href={backHref}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden />
-            Catálogo de {DISC_LABELS[disc]}
-          </Link>
-
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <ZoneBadge code={zone} />
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              {objective.name}
-            </h1>
-          </div>
-
           {/* SOLO EL NOMBRE, SI LO HAY.
               Aquí salían además dos cuentas —«10/10 niveles con contenido» y
               «N niveles sin variantes»— que él mandó quitar el 2026-08-17 con
@@ -348,10 +364,12 @@ export function CellLevelsScreen({
               con el código interno y su guion bajo a la vista. La coordenada ya
               está en las insignias de arriba. */}
           {nombreVisible ? (
-            <p className="mt-1 text-sm font-medium text-foreground">{nombreVisible}</p>
+            /* Sin `mt-1`: ya no cuelga debajo del título, va a su lado en el
+               mismo renglón. Y en tono secundario — el titular de la banda es
+               el objetivo, no el nombre del bloque. */
+            <p className="truncate text-sm text-muted-foreground">{nombreVisible}</p>
           ) : null}
         </div>
-
       </div>
 
       {/* ── LA MATRIZ, Y SOLO LA DEL NIVEL SELECCIONADO ────────────────────
@@ -377,16 +395,62 @@ export function CellLevelsScreen({
           rejilla rueda: el selector de nivel y la regla se quedan a la vista,
           que son con lo que él decide qué está mirando. */}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border p-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        {/* ── EL RÓTULO Y LAS PUERTAS DEL NIVEL, EN EL MISMO RENGLÓN ───────
+            Las puertas del nivel seleccionado —«Ficha de N10», «Hablar»,
+            «Vaciar N10»— vivían en una banda propia justo debajo de ésta: dos
+            renglones de 28 px que hablaban los dos del MISMO nivel y lo
+            repetían en el texto («La matriz de N10» arriba, «Ficha de N10» y
+            «Vaciar N10» abajo). Contando el selector, la frase y el botón de
+            bajar, `N10` se decía SEIS veces en 90 px de alto.
+
+            Juntarlas no cambia lo que hacen ni a qué apuntan: siguen siendo
+            del nivel seleccionado y siguen desapareciendo cuando ese nivel
+            está vacío (sobre un nivel sin nada no hay ficha que abrir ni
+            entreno del que hablar). Lo que se gana son 28 px, que a 1280 px es
+            media fila de matriz.
+
+            «Vaciar» se queda separado de las otras dos y pegado al selector,
+            en el grupo de la derecha: es el único destructivo de la fila y no
+            conviene que comparta borde con «Ficha». */}
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             La matriz de N{nivelDeLaMatriz}
           </h2>
-          <SelectorDeNivel
-            niveles={SCAFFOLD_LEVELS}
-            conContenido={byLevel}
-            valor={nivelDeLaMatriz}
-            onChange={setNivelDeLaMatriz}
-          />
+
+          {filaDelNivel ? (
+            <>
+              <Link
+                href={`/library/blocks/${filaDelNivel.id}`}
+                className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                title="Ficha completa del bloque: peldaños, progresión y estructura"
+              >
+                Ficha de N{nivelDeLaMatriz}
+                <ExternalLink className="size-3" aria-hidden />
+              </Link>
+              <TalkAboutControl peldanos={filaDelNivel.peldanos} onTalkAbout={talkAbout} />
+            </>
+          ) : null}
+
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            {filaDelNivel ? (
+              <button
+                type="button"
+                onClick={() => vaciarNivel(nivelDeLaMatriz)}
+                disabled={pending}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                title={`Borra el entreno de N${nivelDeLaMatriz}`}
+              >
+                <Trash2 className="size-3" aria-hidden />
+                Vaciar N{nivelDeLaMatriz}
+              </button>
+            ) : null}
+            <SelectorDeNivel
+              niveles={SCAFFOLD_LEVELS}
+              conContenido={byLevel}
+              valor={nivelDeLaMatriz}
+              onChange={setNivelDeLaMatriz}
+            />
+          </div>
         </div>
 
         {/* ── LA REGLA DE ORO, DONDE SE LEE ──────────────────────────────────
@@ -456,32 +520,6 @@ export function CellLevelsScreen({
             />
           ) : null}
         </div>
-
-        {/* Las puertas del nivel seleccionado. Solo cuando hay nivel: sobre uno
-            vacío no hay ficha que abrir ni entreno del que hablar. */}
-        {filaDelNivel ? (
-          <div className="mb-2 flex flex-wrap items-center gap-3">
-            <Link
-              href={`/library/blocks/${filaDelNivel.id}`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              title="Ficha completa del bloque: peldaños, progresión y estructura"
-            >
-              Ficha de N{nivelDeLaMatriz}
-              <ExternalLink className="size-3" aria-hidden />
-            </Link>
-            <TalkAboutControl peldanos={filaDelNivel.peldanos} onTalkAbout={talkAbout} />
-            <button
-              type="button"
-              onClick={() => vaciarNivel(nivelDeLaMatriz)}
-              disabled={pending}
-              className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
-              title={`Borra el entreno de N${nivelDeLaMatriz}`}
-            >
-              <Trash2 className="size-3" aria-hidden />
-              Vaciar N{nivelDeLaMatriz}
-            </button>
-          </div>
-        ) : null}
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
           {/* ── EL SELECTOR: UNA PROGRESIÓN ENCENDIDA A LA VEZ ───────────────

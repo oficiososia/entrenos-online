@@ -333,3 +333,76 @@ describe("CatalogMap — los «sin determinar» se cuentan UNA vez", () => {
     expect(aviso.getAttribute("title")).toContain("2 de 4 peldaños");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Lo que la casilla enseña: SU notación, y no la coordenada otra vez          */
+/* -------------------------------------------------------------------------- */
+
+describe("CatalogMap — la casilla enseña la notación del entrenador", () => {
+  it("pinta el arco de la matriz del canónico", () => {
+    render(
+      <CatalogMap
+        activeDisc="natacion"
+        rows={[
+          row({
+            zone: "Z6",
+            level: 10,
+            peldanos: ['14x50/30" Z6', '10x75/45" Z6', '7x200/90"Z6'],
+            meters: 700,
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText('14x50/30" Z6 → 7x200/90"Z6')).toBeTruthy();
+  });
+
+  it("NO pinta el nombre autogenerado: la fila y la columna ya lo dicen", () => {
+    // `Z6 · desarrollo_activar · N10` es la coordenada disfrazada de nombre, y
+    // era la línea MÁS ALTA de la casilla — la que fijaba el alto de la fila
+    // entera. 336 de los 502 bloques no tienen nombre real.
+    render(
+      <CatalogMap
+        activeDisc="natacion"
+        rows={[
+          row({
+            zone: "Z6",
+            level: 10,
+            name: `Z6 · ${ACTIVAR} · N10`,
+            peldanos: ["800 Z6"],
+            meters: 800,
+          }),
+        ]}
+      />,
+    );
+    expect(screen.queryByText(/desarrollo_/)).toBeNull();
+    expect(screen.getByText("800 Z6")).toBeTruthy();
+  });
+
+  it("el nombre REAL sí se conserva, en la cola de estado", () => {
+    render(
+      <CatalogMap
+        activeDisc="natacion"
+        rows={[
+          row({
+            zone: "Z1",
+            level: 10,
+            name: "Natación suave (recuperación)",
+            peldanos: ["3000m continuo Z1"],
+            meters: 3000,
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Natación suave (recuperación)")).toBeTruthy();
+  });
+
+  it("con la escalera completa el `10/10` se calla — la barra ya lo dice", () => {
+    const filas = Array.from({ length: 10 }, (_, i) =>
+      row({ zone: "Z7", level: i + 1, peldanos: ["400 Z7"], meters: 400 }),
+    );
+    render(<CatalogMap activeDisc="natacion" rows={filas} />);
+    expect(screen.queryByText("10/10")).toBeNull();
+    // Y con huecos sí se dice, que es cuando hay algo que mirar.
+    expect(screen.getAllByLabelText(/Los 10 niveles completos/).length).toBe(1);
+  });
+});
