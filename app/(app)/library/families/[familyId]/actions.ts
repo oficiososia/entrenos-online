@@ -43,6 +43,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import {
   propagateFamily,
@@ -220,7 +221,7 @@ export async function requestAiFamilyScalingRule(input: {
 }): Promise<SimpleResult> {
   const parsed = requestInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Datos inválidos: " + parsed.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsed.error) };
   }
   const { familyId, mesoWeeks } = parsed.data;
   const meso = mesoWeeks ?? 4;
@@ -361,7 +362,7 @@ export async function requestDefaultFamilyScalingRule(input: {
 }): Promise<DefaultScalingProposalResult> {
   const parsed = defaultProposalInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, reason: "Datos inválidos: " + parsed.error.message };
+    return { ok: false, reason: mensajeDeFormulario(parsed.error) };
   }
   const { familyId } = parsed.data;
 
@@ -424,7 +425,7 @@ export async function acceptFamilyScalingRule(input: {
 }): Promise<FamilyScalingResult> {
   const parsed = acceptInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Datos inválidos: " + parsed.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsed.error) };
   }
   const { familyId, rules } = parsed.data;
 
@@ -515,7 +516,7 @@ export async function rejectFamilyScalingRule(input: {
 }): Promise<SimpleResult> {
   const parsed = rejectInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Datos inválidos: " + parsed.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsed.error) };
   }
   const { familyId } = parsed.data;
 

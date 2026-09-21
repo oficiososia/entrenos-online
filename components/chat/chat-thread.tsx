@@ -20,6 +20,7 @@ import {
 } from "@/lib/chat/cierre-del-turno";
 import type { AgentId } from "@/lib/ai/agent-identity";
 import type { Citation } from "@/lib/knowledge/citation";
+import { mensajeParaElCoach } from "@/lib/errores";
 
 export interface ChatThreadApi {
   /** Envía un mensaje al chat como si lo hubiera escrito el coach. */
@@ -213,8 +214,15 @@ async function* readSseChunks(
       try {
         const parsed = JSON.parse(dataStr) as UIChunk;
         yield parsed;
-      } catch {
-        // ignore malformed events
+      } catch (err) {
+        // Un evento que no parsea se SALTA —seguir leyendo el stream es lo
+        // correcto, un byte roto no tiene por qué tumbar el turno entero—,
+        // pero no en silencio: antes aquí no quedaba ni rastro, así que un
+        // stream que llegara corrupto se veía exactamente igual que uno que
+        // no dijo nada. Si pasa, el cierre del turno ya avisa en pantalla
+        // (`cerrarEnPantalla`); esto deja la causa en la consola para poder
+        // distinguir «no contestó» de «contestó algo ilegible».
+        console.error("[chat] evento SSE ilegible, se salta:", dataStr.slice(0, 200), err);
       }
     }
   }
@@ -353,15 +361,25 @@ function applyChunk(message: UiMessage, chunk: UIChunk): UiMessage {
       upsertToolPart(chunk.toolCallId, (p) => ({
         ...p,
         state: "output-error",
-        errorText: chunk.errorText ?? "Error en la tool.",
+        // Segundo cinturón: el servidor ya traduce (ver el `onError` de
+        // `toUIMessageStream` en app/api/chat/route.ts), pero este texto llega
+        // por la red y no se puede dar por bueno — y «tool» no es una palabra
+        // que el entrenador tenga por qué conocer. La puerta es idempotente:
+        // un texto ya traducido cae en "desconocido" y se queda como está.
+        errorText: chunk.errorText
+          ? mensajeParaElCoach(chunk.errorText)
+          : "No he podido completar ese paso. Vuelve a pedírmelo.",
       }));
       break;
     }
     case "error": {
-      // Surface as a synthetic text part — better than swallowing it.
+      // Se pinta como texto del turno en vez de tragarlo: un error que no se
+      // ve es peor que un error feo.
       parts.push({
         type: "text",
-        text: chunk.errorText ?? "Error en el stream.",
+        text: chunk.errorText
+          ? mensajeParaElCoach(chunk.errorText)
+          : "No he podido responderte: algo ha fallado a mitad. Vuelve a pedírmelo.",
         state: "done",
       });
       break;
@@ -538,11 +556,14 @@ export function ChatThread({
         }
 
         if (!response.ok || !response.body) {
+          // El cuerpo crudo NO se lanza tal cual: cuando la ruta revienta
+          // antes de abrir el stream, lo que hay aquí es el 500 de Next
+          // («Internal Server Error») o el JSON del proveedor. Se traduce, y
+          // el crudo se queda en la consola para diagnosticar.
           const errText = await response.text().catch(() => "");
+          console.error("[chat] respuesta no-ok", response.status, errText);
           throw new Error(
-            errText.length > 0
-              ? errText
-              : `El servidor respondió ${response.status}.`,
+            mensajeParaElCoach(errText.length > 0 ? errText : { status: response.status }),
           );
         }
 
@@ -574,8 +595,10 @@ export function ChatThread({
             cerrarEnPantalla(assistantId, "cancelado");
           }
         } else {
-          const message =
-            err instanceof Error ? err.message : "Error desconocido.";
+          // Los errores que ya pasaron por la puerta (el `throw` de arriba)
+          // salen intactos; los que no —una excepción de red del navegador,
+          // un `TypeError`— se traducen aquí.
+          const message = mensajeParaElCoach(err);
           // El toast se lo pierde quien no está mirando; la marca en el hilo
           // sigue ahí mañana. Van los dos.
           toast.error(message);

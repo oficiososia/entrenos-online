@@ -258,9 +258,15 @@ describe("generateMesoWeeksSequentially", () => {
     expect(generateOne).toHaveBeenCalledTimes(3);
     expect(summary.succeeded).toBe(2);
     expect(summary.failed).toBe(1);
-    expect(summary.results.find((r) => r.weekId === "b")?.error).toBe(
-      "network dead",
-    );
+
+    // Lo que importa del cinturón es que el lote SIGA y que la semana quede
+    // marcada como fallida. El texto ya no es el del error: pasa por la puerta
+    // (`lib/errores.ts`), porque este `catch` es justo por donde se colaría un
+    // `err.message` crudo del SDK hasta la pantalla. Antes esta prueba exigía
+    // que llegara literal —afirmaba el defecto como si fuera el contrato—.
+    const bError = summary.results.find((r) => r.weekId === "b")?.error ?? "";
+    expect(bError).not.toContain("network dead");
+    expect(bError).toContain("No he podido generar esta semana");
   });
 
   it("reports 'generating' then a final status per week via onProgress, in order", async () => {

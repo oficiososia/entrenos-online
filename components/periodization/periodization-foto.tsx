@@ -52,6 +52,9 @@ import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuper
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -812,14 +815,20 @@ function TestCell({
       if (trimmed === "") {
         if (current != null) {
           const r = await deleteMicrocycleTest({ microcycleId });
-          if (!r.ok) toast.error(r.error || "Error");
+          if (!r.ok)
+            toast.error(
+              mensajeParaElCoach(r.error, "No he podido quitar el test de la semana"),
+            );
         }
       } else {
         const r = await upsertMicrocycleTest({
           microcycleId,
           description: trimmed,
         });
-        if (!r.ok) toast.error(r.error || "Error");
+        if (!r.ok)
+          toast.error(
+            mensajeParaElCoach(r.error, "No he podido guardar el test de la semana"),
+          );
       }
     });
   };
@@ -904,7 +913,8 @@ function NotesCell({
         microcycleId,
         note: trimmed === "" ? null : trimmed,
       });
-      if (!r.ok) toast.error(r.error || "Error");
+      if (!r.ok)
+        toast.error(mensajeParaElCoach(r.error, "No he podido guardar la nota de la semana"));
     });
   };
 
@@ -1232,9 +1242,7 @@ function CalendarDriftBanner({
           `Calendario actualizado: ${r.weeks} ${r.weeks === 1 ? "semana" : "semanas"} · ${r.created} sesiones.`,
         );
       } catch (e) {
-        toast.error(
-          e instanceof Error ? e.message : "Error al actualizar el calendario",
-        );
+        toast.error(mensajeParaElCoach(e, "No he podido actualizar el calendario"));
       }
     });
   };
@@ -1325,7 +1333,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
           );
         }
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Error al rellenar la foto");
+        toast.error(mensajeParaElCoach(e, "No he podido rellenar la foto"));
       } finally {
         // Siempre, también tras un fallo: si la Capa 3 se quedó a medias, el
         // desfase que deja es justo lo que hay que enseñar.

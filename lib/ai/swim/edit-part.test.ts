@@ -534,7 +534,14 @@ describe("cortes de seguridad", () => {
       },
     );
     expect(res.status).toBe("parte_no_encontrada");
-    expect(res.question).toMatch(/el modelo no respondió/);
+    // Lo que se prueba ya no es que el motivo crudo llegue a la pregunta —eso
+    // era el fallo: con la cuenta de IA sin saldo, el coach leía el texto de
+    // facturación de OpenAI en inglés—. Se prueba lo contrario: que el motivo
+    // se queda en el registro y que la pregunta dice lo único que a él le
+    // importa, que la sesión sigue intacta.
+    expect(res.question).not.toMatch(/el modelo no respondió/);
+    expect(res.question).toMatch(/No he podido rehacer esa parte/);
+    expect(res.question).toMatch(/La sesión se queda como estaba\.$/);
     expect(res.segments.map((s) => s.text)).toEqual(SESSION.map((s) => s.text));
   });
 

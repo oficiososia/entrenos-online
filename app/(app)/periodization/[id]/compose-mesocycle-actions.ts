@@ -26,6 +26,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import {
   materializeComposedMesocycle,
   type MaterializeComposedMesocycleOptions,
@@ -133,11 +134,11 @@ export async function acceptComposedMesocycle(
 
   const parsedProposal = composeMesocycleResultSchema.safeParse(proposal);
   if (!parsedProposal.success) {
-    return { ok: false, error: parsedProposal.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsedProposal.error) };
   }
   const parsedOptions = acceptOptionsSchema.safeParse(options);
   if (!parsedOptions.success) {
-    return { ok: false, error: parsedOptions.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsedOptions.error) };
   }
 
   const supabase = await createClient();

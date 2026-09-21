@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import {
   normalizeNotation,
@@ -675,10 +676,14 @@ export async function parsePastedSwimWorkout(
         "parsed",
       );
     } catch (err) {
+      // Éste es el camino que más se cruza con la cuenta sin saldo: el pegado
+      // que la notación no entiende cae en el modelo, y si el modelo no
+      // responde el aviso se lo lleva el coach. Iba con el error del proveedor
+      // en inglés pegado detrás; ahora le dice de quién es la pelota.
       warnings.push(
-        `El modelo no pudo interpretar el pegado: ${
-          err instanceof Error ? err.message : "desconocido"
-        }.`,
+        mensajeYRegistro("swim.paste_parse", err, {
+          queIntentaba: "El modelo no pudo interpretar el pegado",
+        }),
       );
     } finally {
       clearTimeout(timer);

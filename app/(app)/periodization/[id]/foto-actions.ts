@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import {
   fillFotoGridCore,
   isMissingManualOverrideColumn,
@@ -147,11 +148,11 @@ export async function upsertMicrocycleType(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   if (input.type !== null) {
     const typeCheck = microcycleTypeSchema.safeParse(input.type);
-    if (!typeCheck.success) return { ok: false, error: typeCheck.error.message };
+    if (!typeCheck.success) return { ok: false, error: mensajeDeFormulario(typeCheck.error) };
   }
 
   const { error } = await supabase
@@ -194,7 +195,7 @@ export async function upsertRecoveryCycleOverride(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const valueCheck = recoveryCycleOverrideSchema.safeParse(input.value);
   if (!valueCheck.success) {
     return { ok: false, error: "El ciclo del plan debe ser un entero de 2 a 8 (o heredar)." };
@@ -227,13 +228,13 @@ export async function upsertPlanVolume(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
-  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  if (!discCheck.success) return { ok: false, error: mensajeDeFormulario(discCheck.error) };
 
   const payloadCheck = planVolumePayloadSchema.safeParse(input.payload);
-  if (!payloadCheck.success) return { ok: false, error: payloadCheck.error.message };
+  if (!payloadCheck.success) return { ok: false, error: mensajeDeFormulario(payloadCheck.error) };
 
   const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
   if (disciplineId === null) {
@@ -312,7 +313,7 @@ export async function applyGlobalVolumeAdjustment(
   input: z.infer<typeof applyGlobalVolumeInputSchema>,
 ): Promise<FotoActionResult> {
   const parsed = applyGlobalVolumeInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.message };
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
 
   await requireUser();
   const supabase = await createClient();
@@ -369,17 +370,17 @@ export async function upsertZoneDistribution(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const zoneCheck = zoneCodeSchema.safeParse(input.zoneCode);
-  if (!zoneCheck.success) return { ok: false, error: zoneCheck.error.message };
+  if (!zoneCheck.success) return { ok: false, error: mensajeDeFormulario(zoneCheck.error) };
 
   const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
-  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  if (!discCheck.success) return { ok: false, error: mensajeDeFormulario(discCheck.error) };
 
   const sessionsCheck = z.number().int().nonnegative().safeParse(input.sessions);
   if (!sessionsCheck.success) {
-    return { ok: false, error: sessionsCheck.error.message };
+    return { ok: false, error: mensajeDeFormulario(sessionsCheck.error) };
   }
 
   const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
@@ -457,10 +458,10 @@ export async function upsertMicrocycleTest(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const descCheck = testDescriptionSchema.safeParse(input.description);
-  if (!descCheck.success) return { ok: false, error: descCheck.error.message };
+  if (!descCheck.success) return { ok: false, error: mensajeDeFormulario(descCheck.error) };
 
   const { error } = await supabase
     .from("microcycle_tests")
@@ -489,7 +490,7 @@ export async function deleteMicrocycleTest(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const { error } = await supabase
     .from("microcycle_tests")
@@ -526,12 +527,12 @@ export async function upsertMicrocycleNote(input: {
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   let noteValue: string | null = null;
   if (input.note !== null) {
     const noteCheck = microcycleNoteSchema.safeParse(input.note);
-    if (!noteCheck.success) return { ok: false, error: noteCheck.error.message };
+    if (!noteCheck.success) return { ok: false, error: mensajeDeFormulario(noteCheck.error) };
     noteValue = noteCheck.data === "" ? null : noteCheck.data;
   }
 
@@ -600,7 +601,7 @@ export async function upsertMicrocycleZoneTargets(input: {
 
   const parsed = upsertZoneTargetsInputSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.message };
+    return { ok: false, error: mensajeDeFormulario(parsed.error) };
   }
 
   const supabase = await createClient();
@@ -693,7 +694,7 @@ export async function setPeriodizationInverse(
   input: z.infer<typeof setInverseInputSchema>,
 ): Promise<FotoActionResult> {
   const parsed = setInverseInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.message };
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
 
   // Reusa la escritura de targets + re-render de upsertMicrocycleZoneTargets
   // (mismo camino que aceptar una propuesta de shape_foto_distribution).
@@ -761,9 +762,9 @@ export async function fillFotoGrid(input: {
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const modeCheck = fillModeSchema.safeParse(input.mode);
-  if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
+  if (!modeCheck.success) return { ok: false, error: mensajeDeFormulario(modeCheck.error) };
 
   const supabase = await createClient();
   // coachId lets the core ALSO seed the HOURS dimension (microcycle_plan_volume)
@@ -835,7 +836,7 @@ export async function resyncCalendarWithFoto(input: {
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const supabase = await createClient();
   const result = await resyncCalendarWithFotoCore(supabase, input.periodizationId, coachId);

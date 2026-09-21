@@ -49,6 +49,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { summarizeWorkload } from "@/lib/workouts/progression";
@@ -523,10 +524,14 @@ export async function transformSwimWorkout(
         },
       );
     } catch (err) {
+      // El crítico experto es otra llamada al modelo: cuando la cuenta se queda
+      // sin saldo, éste es uno de los avisos que se llenaban de inglés aunque
+      // la transformación en sí hubiera salido bien.
       warnings.push(
-        `El crítico experto no pudo revisar la transformación: ${
-          err instanceof Error ? err.message : "desconocido"
-        }.`,
+        mensajeYRegistro("swim.transform_workout_critico", err, {
+          queIntentaba: "El crítico experto no pudo revisar la transformación",
+          contexto: { nivel: params.level_n, metodologia: params.methodologyCode ?? null },
+        }),
       );
     }
   }

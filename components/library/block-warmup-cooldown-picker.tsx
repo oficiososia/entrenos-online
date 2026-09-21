@@ -91,6 +91,9 @@ import {
   WarmupSeriesList,
   type WarmupSeriesPreview,
 } from "@/components/library/warmup-series-list";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /**
  * REEXPORT DE COMPATIBILIDAD. El tipo se mudó a
@@ -404,9 +407,7 @@ export function BlockWarmupCooldownPicker({
       // Una excepción de red dejaba el cambio pintado y sin decir nada.
       setWarmupId(anterior);
       setEsCompleto(anteriorCompleto);
-      toast.error(
-        err instanceof Error ? err.message : "No se ha podido guardar el calentamiento.",
-      );
+      toast.error(mensajeParaElCoach(err, "No se ha podido guardar el calentamiento"));
     } finally {
       setSaving(null);
     }
@@ -433,7 +434,7 @@ export function BlockWarmupCooldownPicker({
       setCooldownId(anterior);
       setEsCompleto(anteriorCompleto);
       toast.error(
-        err instanceof Error ? err.message : "No se ha podido guardar la vuelta a la calma.",
+        mensajeParaElCoach(err, "No se ha podido guardar la vuelta a la calma"),
       );
     } finally {
       setSaving(null);
@@ -469,9 +470,7 @@ export function BlockWarmupCooldownPicker({
       setWarmupId(anterior.wu);
       setCooldownId(anterior.cd);
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "No se ha podido guardar si el bloque es el entreno completo.",
+        mensajeParaElCoach(err, "No se ha podido guardar si el bloque es el entreno completo"),
       );
     } finally {
       setSaving(null);

@@ -7,6 +7,7 @@ import { revalidateTag } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { logEvent } from "@/lib/logger";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import {
   findOrGenerateRung,
   type RungCoordinate,
@@ -92,7 +93,19 @@ async function fetchSeedRung(
     .eq("id", workoutId)
     .maybeSingle();
 
-  if (error) return { error: `No se pudo leer el entreno #${workoutId}: ${error.message}` };
+  // La frase de siempre, pero sin la cola de PostgREST pegada detrás: ese texto
+  // viene en inglés («JSON object requested, multiple rows returned»,
+  // «permission denied for table workouts») y acababa en el globo del chat. El
+  // SQLSTATE y el detalle siguen existiendo — van al registro, no a su cara.
+  if (error) {
+    return {
+      error: mensajeYRegistro("alternativas.leer_entreno", error, {
+        queIntentaba: `No se pudo leer el entreno #${workoutId}`,
+        userId,
+        contexto: { workout_id: workoutId },
+      }),
+    };
+  }
   if (!data) return { error: `El entreno #${workoutId} no existe o no es visible.` };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -210,10 +223,16 @@ async function hangProposal(
     };
   }
 
+  // El aviso lo LEE el entrenador, así que el motivo se lo cuenta la puerta —
+  // no el `error.message` de PostgREST, que llegaba en inglés. El detalle crudo
+  // (SQLSTATE, constraint, hint) queda en el registro, que es donde sirve.
   return {
     persisted: false,
     hanging_workout_id: null,
-    persist_warning: `No se pudo guardar la alternativa (${error?.message ?? "error desconocido"}); te devuelvo la propuesta sin guardar.`,
+    persist_warning: `${mensajeYRegistro("alternativas.colgar_propuesta", error, {
+      queIntentaba: "No se pudo guardar la alternativa",
+      contexto: { block_id: seed.blockId, parent_workout_id: seed.id },
+    })} Te devuelvo la propuesta sin guardar.`,
   };
 }
 
@@ -378,9 +397,17 @@ const generateWorkoutAlternative = tool({
           : "Alternativa generada y medida, pero NO guardada (ver persist_warning).",
       };
     } catch (err) {
-      logEvent({ event: "chat.library.workout_alternative", level: "warn", status: "error" });
+      // Aquí caía el peor de todos: `err.message` A PELO, sin ni siquiera una
+      // frase delante. Cuando la cuenta de OpenAI se quedó sin saldo, el globo
+      // del chat mostraba el texto de facturación en inglés con su enlace, como
+      // si la app se hubiera roto. La puerta dice de quién es la pelota, y el
+      // `logEvent` de `warn` sin detalle que había aquí sobraba: `mensajeYRegistro`
+      // anota el mismo evento en `error` y además con el motivo dentro.
       return {
-        error: err instanceof Error ? err.message : "No se pudo generar la alternativa.",
+        error: mensajeYRegistro("chat.library.workout_alternative", err, {
+          queIntentaba: "No se pudo generar la alternativa",
+          contexto: { workout_id },
+        }),
       };
     }
   },
@@ -487,9 +514,14 @@ const raiseWorkoutVolume = tool({
           .join(" "),
       };
     } catch (err) {
-      logEvent({ event: "chat.library.raise_volume", level: "warn", status: "error" });
+      // Mismo caso que el verbo de al lado: `err.message` crudo, sin prefijo.
+      // El `logEvent` de `warn` que había aquí se retira porque la puerta anota
+      // el mismo evento en `error` y con el detalle técnico dentro.
       return {
-        error: err instanceof Error ? err.message : "No se pudo generar el entreno con ese volumen.",
+        error: mensajeYRegistro("chat.library.raise_volume", err, {
+          queIntentaba: "No se pudo generar el entreno con ese volumen",
+          contexto: { workout_id },
+        }),
       };
     }
   },

@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -242,7 +243,7 @@ export async function POST(req: Request) {
 
   const parsed = InputSchema.safeParse(body);
   if (!parsed.success) {
-    return new Response(parsed.error.message, { status: 400 });
+    return new Response(mensajeDeFormulario(parsed.error), { status: 400 });
   }
 
   const { block_id, meso_weeks } = parsed.data;

@@ -26,6 +26,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import {
   recomputeZoneTargetsForDials,
@@ -280,13 +281,13 @@ export async function previewMesocycleBlockMode(input: {
   await requireUser();
 
   const periodizationIdCheck = UUID.safeParse(input.periodizationId);
-  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+  if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
   const mesocycleIdCheck = UUID.safeParse(input.mesocycleId);
-  if (!mesocycleIdCheck.success) return { ok: false, error: mesocycleIdCheck.error.message };
+  if (!mesocycleIdCheck.success) return { ok: false, error: mensajeDeFormulario(mesocycleIdCheck.error) };
   const modeCheck = blockModeSchema.safeParse(input.mode);
-  if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
+  if (!modeCheck.success) return { ok: false, error: mensajeDeFormulario(modeCheck.error) };
   const limiterCheck = limiterDisciplineSchema.safeParse(input.limiterDiscipline);
-  if (!limiterCheck.success) return { ok: false, error: limiterCheck.error.message };
+  if (!limiterCheck.success) return { ok: false, error: mensajeDeFormulario(limiterCheck.error) };
 
   const supabase = await createClient();
   const dials = await fetchCoachDials(input.periodizationId);
@@ -334,13 +335,13 @@ export async function saveMesocycleBlockMode(input: {
   const { id: coachId } = await requireUser();
 
   const periodizationIdCheck = UUID.safeParse(input.periodizationId);
-  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+  if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
   const mesocycleIdCheck = UUID.safeParse(input.mesocycleId);
-  if (!mesocycleIdCheck.success) return { ok: false, error: mesocycleIdCheck.error.message };
+  if (!mesocycleIdCheck.success) return { ok: false, error: mensajeDeFormulario(mesocycleIdCheck.error) };
   const modeCheck = blockModeSchema.safeParse(input.mode);
-  if (!modeCheck.success) return { ok: false, error: modeCheck.error.message };
+  if (!modeCheck.success) return { ok: false, error: mensajeDeFormulario(modeCheck.error) };
   const limiterCheck = limiterDisciplineSchema.safeParse(input.limiterDiscipline);
-  if (!limiterCheck.success) return { ok: false, error: limiterCheck.error.message };
+  if (!limiterCheck.success) return { ok: false, error: mensajeDeFormulario(limiterCheck.error) };
 
   // Objetivo: solo se persiste cuando el caller lo pasa explícitamente
   // (undefined = "no tocar la columna"). Vacío/espacios se normaliza a null.
@@ -348,7 +349,7 @@ export async function saveMesocycleBlockMode(input: {
   let objectiveValue: string | null = null;
   if (includeObjective) {
     const objectiveCheck = objectiveTextSchema.safeParse(input.objectiveText);
-    if (!objectiveCheck.success) return { ok: false, error: objectiveCheck.error.message };
+    if (!objectiveCheck.success) return { ok: false, error: mensajeDeFormulario(objectiveCheck.error) };
     objectiveValue =
       objectiveCheck.data && objectiveCheck.data.trim().length > 0
         ? objectiveCheck.data.trim()
@@ -504,11 +505,11 @@ export async function saveMesocycleBlockObjective(input: {
   await requireUser();
 
   const periodizationIdCheck = UUID.safeParse(input.periodizationId);
-  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+  if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
   const mesocycleIdCheck = UUID.safeParse(input.mesocycleId);
-  if (!mesocycleIdCheck.success) return { ok: false, error: mesocycleIdCheck.error.message };
+  if (!mesocycleIdCheck.success) return { ok: false, error: mensajeDeFormulario(mesocycleIdCheck.error) };
   const objectiveCheck = objectiveTextSchema.safeParse(input.objectiveText);
-  if (!objectiveCheck.success) return { ok: false, error: objectiveCheck.error.message };
+  if (!objectiveCheck.success) return { ok: false, error: mensajeDeFormulario(objectiveCheck.error) };
 
   const supabase = await createClient();
 
@@ -724,10 +725,10 @@ export async function saveBlockIntents(
   const { id: coachId } = await requireUser();
 
   const periodizationIdCheck = UUID.safeParse(periodizationId);
-  if (!periodizationIdCheck.success) return { ok: false, error: periodizationIdCheck.error.message };
+  if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
 
   const intentsCheck = blockIntentsSchema.safeParse(intents);
-  if (!intentsCheck.success) return { ok: false, error: intentsCheck.error.message };
+  if (!intentsCheck.success) return { ok: false, error: mensajeDeFormulario(intentsCheck.error) };
   const blocks = intentsCheck.data;
 
   // Sin bloques no hay nada que persistir NI nada que recalcular: se sale antes

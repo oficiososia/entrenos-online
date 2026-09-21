@@ -45,6 +45,9 @@ import {
 import { proposeWarmupsForBlock } from "@/app/(app)/library/warmup-proposal-actions";
 import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import type { PropuestasParaBloque } from "@/lib/library/warmup-proposal-for-block";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 interface Props {
   tipo: "warmup" | "cooldown";
@@ -173,7 +176,7 @@ export function GenerarCalentamientoSheet({ tipo, disciplina, onClose }: Props) 
       }
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se ha podido guardar.");
+      toast.error(mensajeParaElCoach(e, "No se ha podido guardar"));
     } finally {
       setGuardando(false);
     }

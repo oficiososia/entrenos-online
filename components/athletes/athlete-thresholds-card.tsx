@@ -21,6 +21,9 @@ import {
   deriveCyclingWkg,
 } from "@/lib/athletes/threshold-sync";
 import { formatNumber } from "@/lib/format";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -673,13 +676,13 @@ function RecomputeTssButton({ athleteId }: { athleteId: string }) {
         method: "POST",
       });
       const j = await r.json();
-      if (!j.ok) throw new Error(j.error ?? "Error");
+      if (!j.ok) throw new Error(j.error ?? "El servidor no ha dicho qué ha fallado.");
       toast.success(
         `TSS recalculado: ${j.updated} actualizadas, ${j.unscored} sin base de cálculo.`,
       );
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      toast.error(mensajeParaElCoach(e, "No he podido recalcular el TSS de este atleta"));
     } finally {
       setRecomputing(false);
     }

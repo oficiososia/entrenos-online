@@ -39,6 +39,9 @@ import {
   proponerTitulos,
   type TituloPropuesto,
 } from "@/app/(app)/library/warmup-titles-actions";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 interface Props {
   tipo: "warmup" | "cooldown";
@@ -122,7 +125,7 @@ export function TitulosSemanticosDialog({ tipo, disciplina, onClose }: Props) {
       }
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se ha podido guardar.");
+      toast.error(mensajeParaElCoach(e, "No se ha podido guardar"));
     } finally {
       setGuardando(false);
     }

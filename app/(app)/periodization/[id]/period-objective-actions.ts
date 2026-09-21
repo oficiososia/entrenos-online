@@ -22,6 +22,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import type { ZoneTargets } from "@/lib/periodization/foto-copilot-helpers";
 import { aplicarDeltaDeObjetivo } from "@/lib/periodization/objetivo-de-periodo";
@@ -219,9 +220,9 @@ export async function acceptPeriodObjective(input: {
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.objectiveId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const planCheck = UUID.safeParse(input.periodizationId);
-  if (!planCheck.success) return { ok: false, error: planCheck.error.message };
+  if (!planCheck.success) return { ok: false, error: mensajeDeFormulario(planCheck.error) };
 
   const supabase = await createClient();
 
@@ -368,7 +369,7 @@ export async function discardPeriodObjective(input: {
 }): Promise<PeriodObjectiveActionResult> {
   await requireUser();
   const idCheck = UUID.safeParse(input.objectiveId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const supabase = await createClient();
   const { error } = await supabase

@@ -294,6 +294,10 @@ describe("parsePastedSwimWorkout — fallback LLM", () => {
       generate,
     });
     expect(out.status).toBe("unparsed");
-    expect(out.warnings.join(" ")).toMatch(/timeout/);
+    // El aviso sigue estando (el fallo no se traga), pero sin el motivo crudo:
+    // ése va al registro. Aquí llegaba en inglés desde el proveedor de IA.
+    const aviso = out.warnings.join(" ");
+    expect(aviso).not.toMatch(/timeout/);
+    expect(aviso).toMatch(/El modelo no pudo interpretar el pegado/);
   });
 });

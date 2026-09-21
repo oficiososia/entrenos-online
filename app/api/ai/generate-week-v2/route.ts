@@ -16,6 +16,7 @@ import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { motorPhaseFromTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { isDeloadWeekType } from "@/lib/periodization/assign-catalog-workouts";
 import { logEvent } from "@/lib/logger";
+import { registrarError } from "@/lib/errores-registro";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
@@ -161,13 +162,31 @@ export async function POST(req: Request) {
   try {
     body = await req.json();
   } catch {
-    return new Response("Invalid JSON", { status: 400 });
+    return Response.json(
+      {
+        error: "json_invalido",
+        message:
+          "La petición ha llegado mal formada. Esto es cosa nuestra, no tuya: " +
+          "refresca la página y vuelve a intentarlo; si sigue igual, avísanos.",
+      },
+      { status: 400 },
+    );
   }
 
   const parsed = InputSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
-      { error: "validation_error", issues: parsed.error.flatten() },
+      {
+        error: "validation_error",
+        // El único campo es el id de la semana, y lo pone la pantalla, no él:
+        // si no cuadra, es un fallo nuestro. `issues` sigue viajando para
+        // diagnosticar, pero el cliente pinta `message` — antes no había
+        // `message` y el toast caía en «Error al generar la semana.»
+        message:
+          "La pantalla ha pedido una semana que no se entiende. Esto es cosa nuestra: " +
+          "refresca la página y vuelve a intentarlo; si sigue igual, avísanos.",
+        issues: parsed.error.flatten(),
+      },
       { status: 400 },
     );
   }
@@ -204,7 +223,15 @@ export async function POST(req: Request) {
     .single();
 
   if (microErr || !microcycle) {
-    return new Response("Not found", { status: 404 });
+    return Response.json(
+      {
+        error: "no_existe",
+        message:
+          "Esa semana ya no está: o se ha borrado, o ha cambiado de sitio desde que " +
+          "abriste esta pantalla. Refresca la página y vuelve a intentarlo.",
+      },
+      { status: 404 },
+    );
   }
 
   type MesoCtx = {
@@ -247,7 +274,14 @@ export async function POST(req: Request) {
   const athlete = periodization.athletes;
 
   if (athlete.coach_id !== user.id) {
-    return new Response("Forbidden", { status: 403 });
+    return Response.json(
+      {
+        error: "sin_permiso",
+        message:
+          "Esa semana es de un atleta que no es tuyo, así que no se puede generar nada en ella.",
+      },
+      { status: 403 },
+    );
   }
 
   // Preferencias del coach para ESTE plan, ya saneadas: cadena vacía o solo
@@ -476,6 +510,13 @@ export async function POST(req: Request) {
   const proposalRows: ProposalRow[] = [];
   let existingCount = 0;
   let newCount = 0;
+  /**
+   * Los slots que la IA NO pudo generar. Se acumulan para DECIRLO: antes el
+   * `catch` de más abajo los rellenaba con un entreno inventado y la cuenta
+   * salía completa, así que un fallo del modelo era indistinguible de un
+   * éxito. Lo que no se cuenta aparte, se acaba contando como bueno.
+   */
+  const fallosDeSlot: Array<{ sesion: string; mensaje: string; familia: string }> = [];
 
   // Load available tag codes for the AI prompt
   const { data: tagRows } = await supabase
@@ -626,36 +667,35 @@ REGLAS CRÍTICAS — NUNCA violar:
           rationale: aiWorkout.rationale,
         });
       } catch (err) {
-        console.error("[generate-week-v2] AI generation error for slot:", slot.session_type, err);
-        // Fallback: use rationale from slot, skip this slot (don't block batch)
-        newCount--;
-        // Still add as a minimal proposal so the batch has something
-        proposalRows.push({
-          kind: "new_suggestion",
-          slot,
-          structure: {
-            blocks: [
-              {
-                duration_s: slot.duration_min.min * 60,
-                zone_code: catalogZone,
-                discipline_code: catalogDisc,
-                notes: `${slot.session_type} — generado con fallback`,
-              },
-            ],
-            description: `${slot.session_type} ${catalogDisc} ${catalogZone}`,
-            name: `${slot.session_type} ${catalogDisc}`,
+        // ⚠️ AQUÍ SE MENTÍA. Este `catch` fabricaba una propuesta de UN SOLO
+        // bloque —con `notes: "… — generado con fallback"`— y la metía en el
+        // lote como si la hubiera escrito la IA. Después hacía `newCount--` y
+        // `newCount++`, o sea: la cuenta NO cambiaba. El entrenador recibía un
+        // toast VERDE diciendo «7 propuestas creadas» y entre ellas había
+        // sesiones inventadas por el manejador de errores.
+        //
+        // Es la misma familia que «Listo: 116» con 30 escrituras que no
+        // ocurrieron: no es que el fallo no se viera, es que se disfrazaba de
+        // éxito. Un entreno inventado por un `catch` es peor que un hueco,
+        // porque el hueco se ve y el entreno falso se prescribe.
+        //
+        // Ahora el slot que falla NO produce propuesta y se cuenta aparte,
+        // para poder decirlo en pantalla.
+        const descrito = registrarError("ai.generate_week_v2.slot", err, {
+          // `user` (el de `requireUser()` al entrar), no `authUser`: ése se
+          // declara más abajo, al ir a insertar.
+          userId: user.id,
+          contexto: {
+            microcycle_id,
+            session_type: slot.session_type,
+            discipline: catalogDisc,
           },
-          meta: {
-            discipline_code: catalogDisc,
-            primary_zone: catalogZone,
-            level_n: slotLevelNForAI,
-            objective_code: "mantenimiento",
-            tags: [],
-            total_duration_s: slot.duration_min.min * 60,
-          },
-          rationale: slot.rationale,
         });
-        newCount++;
+        fallosDeSlot.push({
+          sesion: `${slot.session_type} (${catalogDisc})`,
+          mensaje: descrito.mensaje,
+          familia: descrito.familia,
+        });
       }
     }
   }
@@ -666,7 +706,14 @@ REGLAS CRÍTICAS — NUNCA violar:
     data: { user: authUser },
   } = await supabase.auth.getUser();
   if (!authUser) {
-    return new Response("Unauthorized", { status: 401 });
+    return Response.json(
+      {
+        error: "sesion_caducada",
+        message:
+          "Tu sesión ha caducado. Vuelve a entrar con tu usuario y podrás seguir donde lo dejaste.",
+      },
+      { status: 401 },
+    );
   }
 
   const batchId = crypto.randomUUID();
@@ -700,8 +747,29 @@ REGLAS CRÍTICAS — NUNCA violar:
   });
 
   if (insertRows.length === 0) {
+    // Dos motivos MUY distintos caían aquí con el mismo texto: que la semana
+    // no tuviera nada que generar (normal) y que la IA hubiera fallado en
+    // TODOS los slots (grave). Ahora se distinguen, porque lo que el
+    // entrenador tiene que hacer no es lo mismo.
+    if (fallosDeSlot.length > 0) {
+      return Response.json(
+        {
+          error: "todos_los_slots_fallaron",
+          message:
+            `No se ha podido generar ningún entreno de esta semana (${fallosDeSlot.length} ` +
+            `${fallosDeSlot.length === 1 ? "intento" : "intentos"}). ${fallosDeSlot[0]!.mensaje}`,
+          fallos: fallosDeSlot,
+        },
+        { status: 502 },
+      );
+    }
     return Response.json(
-      { error: "no_slots", message: "No se generaron slots activos para esta semana." },
+      {
+        error: "no_slots",
+        message:
+          "Esta semana no tiene ningún hueco de entreno que rellenar. " +
+          "Revisa los días y las horas del plan antes de volver a pedirlo.",
+      },
       { status: 400 },
     );
   }
@@ -725,7 +793,19 @@ REGLAS CRÍTICAS — NUNCA violar:
       status: "insert_error",
       error: insertError.message,
     });
-    return new Response("Failed to save proposals", { status: 500 });
+    return Response.json(
+      {
+        error: "no_se_guardo",
+        // La IA SÍ generó los entrenos; lo que falló fue guardarlos. Decirlo
+        // importa: no tiene que rehacer el trabajo, tiene que reintentar.
+        message: registrarError("ai.generate_week_v2.insert", insertError, {
+          userId: authUser.id,
+          queIntentaba: "Los entrenos se generaron pero no se han podido guardar",
+          contexto: { microcycle_id, filas: insertRows.length },
+        }).mensaje,
+      },
+      { status: 500 },
+    );
   }
 
   logEvent({
@@ -757,5 +837,11 @@ REGLAS CRÍTICAS — NUNCA violar:
     total_tss_estimate: weekPlan.total_tss_estimate,
     /** false = esta semana no se ha comparado contra ninguna plantilla. */
     has_methodology: Boolean(methodologyCtx),
+    /**
+     * Los slots que la IA no pudo generar. Viaja SIEMPRE (vacío cuando no hay
+     * ninguno) para que el cliente no tenga que adivinar si la cuenta está
+     * completa: `count` son las que hay, `fallos` son las que faltan.
+     */
+    fallos: fallosDeSlot,
   });
 }

@@ -6,6 +6,78 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { mensajeParaElCoach } from "@/lib/errores";
+
+/**
+ * Baja un fichero del servidor SIN navegar fuera de la página.
+ *
+ * Antes los dos botones de export creaban un `<a href=…>` y le daban `click()`.
+ * El comentario decía «enlace temporal con `download`» pero el atributo
+ * `download` NO ESTABA, así que el navegador NAVEGABA a la URL. Cuando el
+ * endpoint respondía bien, el `Content-Disposition: attachment` salvaba la
+ * situación y el fichero bajaba igual; pero cuando respondía 401/404/400, lo
+ * que el entrenador tenía delante era la página entera sustituida por:
+ *
+ *     {"error":"No encontrado."}
+ *
+ * Con `fetch` el error se puede LEER y contar: sigue sin haber navegación, y
+ * un fallo acaba en un aviso en su idioma en vez de en un JSON a pantalla
+ * completa.
+ */
+async function descargar(url: string, queIntentaba: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch (err) {
+    console.error("[export] fetch", url, err);
+    toast.error(mensajeParaElCoach(err, queIntentaba));
+    return;
+  }
+
+  if (!res.ok) {
+    // El cuerpo es JSON (`{"error": "..."}`) o texto. Se lee para el REGISTRO
+    // y para que la puerta pueda clasificarlo; a la pantalla va la frase.
+    const cuerpo = await res.text().catch(() => "");
+    console.error("[export] respuesta no-ok", res.status, cuerpo);
+    let detalle: unknown = { status: res.status, message: cuerpo };
+    try {
+      const json = JSON.parse(cuerpo) as { error?: string };
+      if (typeof json.error === "string") {
+        // Estas rutas ya escriben en español ("No encontrado.", "Falta el
+        // parámetro 'id'."). Lo que fallaba no era el idioma, era el envase:
+        // un JSON a pantalla completa. Se respeta el texto y se pone en un
+        // aviso.
+        detalle = { status: res.status, message: json.error };
+      }
+    } catch {
+      // No era JSON; se queda el texto crudo, que la puerta clasificará.
+    }
+    toast.error(mensajeParaElCoach(detalle, queIntentaba));
+    return;
+  }
+
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  // El nombre lo manda el servidor en `Content-Disposition`; con un blob ese
+  // encabezado ya no llega al navegador, así que se lee aquí.
+  a.download = nombreDeFichero(res) ?? "export";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+/** Saca el nombre del fichero de `Content-Disposition`, si viene. */
+function nombreDeFichero(res: Response): string | null {
+  const cd = res.headers.get("content-disposition");
+  if (!cd) return null;
+  const conComillas = /filename="([^"]+)"/i.exec(cd);
+  if (conComillas?.[1]) return conComillas[1];
+  const sinComillas = /filename=([^;]+)/i.exec(cd);
+  return sinComillas?.[1]?.trim() ?? null;
+}
 
 type ExportType = "periodization" | "microcycle" | "session";
 
@@ -43,8 +115,9 @@ function buildExportUrl(props: CsvExportButtonProps): string {
 }
 
 /**
- * Botón de descarga CSV de TrainingPeaks. Dispara la descarga creando un
- * enlace temporal con `download` (no navega fuera de la página).
+ * Botón de descarga CSV de TrainingPeaks. Baja el fichero con `fetch` + blob
+ * (ver `descargar`): no navega fuera de la página, y un fallo del endpoint
+ * acaba en un aviso y no en un JSON a pantalla completa.
  */
 export function CsvExportButton(props: CsvExportButtonProps) {
   const {
@@ -61,13 +134,7 @@ export function CsvExportButton(props: CsvExportButtonProps) {
   } = props;
 
   function handleClick() {
-    const url = buildExportUrl(props);
-    const a = document.createElement("a");
-    a.href = url;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    void descargar(buildExportUrl(props), "No he podido preparar la hoja de referencia");
   }
 
   const Icon = icon === "download" ? Download : FileSpreadsheet;
@@ -101,7 +168,7 @@ function buildZwoExportUrl(props: CsvExportButtonProps): string {
 
 /**
  * Botón de descarga `.zwo` (o `.zip` en lote) para TrainingPeaks. Mismo patrón
- * que `CsvExportButton` (enlace temporal con `download`), contra el endpoint
+ * que `CsvExportButton` (`fetch` + blob, ver `descargar`), contra el endpoint
  * `.zwo`. En `session` baja un fichero (`.zwo`, o `.txt` si se degrada); en
  * `microcycle`/`periodization` baja un `.zip` con toda la semana/plan.
  */
@@ -116,13 +183,7 @@ export function ZwoExportButton(props: CsvExportButtonProps) {
   } = props;
 
   function handleClick() {
-    const url = buildZwoExportUrl(props);
-    const a = document.createElement("a");
-    a.href = url;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    void descargar(buildZwoExportUrl(props), "No he podido preparar el fichero para TrainingPeaks");
   }
 
   const Icon = icon === "spreadsheet" ? FileDown : Download;

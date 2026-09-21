@@ -23,6 +23,9 @@ import {
 import { type DisciplineCode } from "@/components/domain/discipline-badge";
 import { FamilyLevelsModal } from "@/components/library/family-levels-modal";
 import { saveFamilyFromProposal } from "@/app/(app)/library/family-actions";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -183,8 +186,8 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
         } else {
           toast.error(result.error || "Error al guardar la familia");
         }
-      } catch (err: any) {
-        toast.error(err?.message || "Ocurrió un error inesperado al guardar");
+      } catch (err) {
+        toast.error(mensajeParaElCoach(err, "No he podido guardar la familia"));
       }
     });
   };

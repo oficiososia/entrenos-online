@@ -24,6 +24,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import {
   deleteCoachWeekPatternPin as deleteCore,
   fetchCoachWeekPattern as fetchCore,
@@ -61,11 +62,11 @@ export async function upsertMyCoachWeekPatternPin(input: {
   const user = await requireUser();
 
   const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
-  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  if (!discCheck.success) return { ok: false, error: mensajeDeFormulario(discCheck.error) };
   const slotCheck = slotKindSchema.safeParse(input.slotKind);
-  if (!slotCheck.success) return { ok: false, error: slotCheck.error.message };
+  if (!slotCheck.success) return { ok: false, error: mensajeDeFormulario(slotCheck.error) };
   const dayCheck = dayOfWeekSchema.safeParse(input.dayOfWeek);
-  if (!dayCheck.success) return { ok: false, error: dayCheck.error.message };
+  if (!dayCheck.success) return { ok: false, error: mensajeDeFormulario(dayCheck.error) };
 
   const supabase = await createClient();
   const result = await upsertCore(supabase, {
@@ -92,11 +93,11 @@ export async function deleteMyCoachWeekPatternPin(input: {
   const user = await requireUser();
 
   const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
-  if (!discCheck.success) return { ok: false, error: discCheck.error.message };
+  if (!discCheck.success) return { ok: false, error: mensajeDeFormulario(discCheck.error) };
   const slotCheck = slotKindSchema.safeParse(input.slotKind);
-  if (!slotCheck.success) return { ok: false, error: slotCheck.error.message };
+  if (!slotCheck.success) return { ok: false, error: mensajeDeFormulario(slotCheck.error) };
   const dayCheck = dayOfWeekSchema.optional().safeParse(input.dayOfWeek);
-  if (!dayCheck.success) return { ok: false, error: dayCheck.error.message };
+  if (!dayCheck.success) return { ok: false, error: mensajeDeFormulario(dayCheck.error) };
 
   const supabase = await createClient();
   const result = await deleteCore(supabase, {

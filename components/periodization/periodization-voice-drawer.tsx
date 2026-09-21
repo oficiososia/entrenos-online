@@ -60,6 +60,9 @@ import {
 } from "@/lib/chat/sse-client";
 import { getOrCreateScratchConversation } from "@/app/(app)/periodization/voice-actions";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -401,7 +404,7 @@ export function PeriodizationVoiceDrawer({
       if (err instanceof DOMException && err.name === "AbortError") {
         // Esperado al cerrar.
       } else {
-        const msg = err instanceof Error ? err.message : "Error desconocido.";
+        const msg = mensajeParaElCoach(err, "No he podido procesar lo que has dictado");
         setErrorMsg(msg);
         setStep("error");
       }

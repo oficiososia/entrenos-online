@@ -22,6 +22,9 @@ import {
   computeVerdict,
   type Verdict,
 } from "@/lib/strava/match";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 export interface ActivitiesTableProps {
   athleteId: string;
@@ -65,7 +68,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
           method: "POST",
         });
         const j = await r.json();
-        if (!j.ok) throw new Error(j.error ?? "Error");
+        if (!j.ok) throw new Error(j.error ?? "El servidor no ha dicho qué ha fallado.");
         setMsg({
           kind: "ok",
           text: `Re-emparejadas ${j.repaired} actividades (${j.failed} fallidas).`,
@@ -74,7 +77,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
       } catch (e) {
         setMsg({
           kind: "err",
-          text: e instanceof Error ? e.message : String(e),
+          text: mensajeParaElCoach(e, "No he podido volver a emparejar las actividades"),
         });
       }
     });
@@ -88,7 +91,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
           method: "POST",
         });
         const j = await r.json();
-        if (!j.ok) throw new Error(j.error ?? "Error");
+        if (!j.ok) throw new Error(j.error ?? "El servidor no ha dicho qué ha fallado.");
         setMsg({
           kind: "ok",
           text: `TSS recalculado: ${j.updated} actualizadas, ${j.unscored} sin base.`,
@@ -97,7 +100,7 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
       } catch (e) {
         setMsg({
           kind: "err",
-          text: e instanceof Error ? e.message : String(e),
+          text: mensajeParaElCoach(e, "No he podido recalcular el TSS de este atleta"),
         });
       }
     });

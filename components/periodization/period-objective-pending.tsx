@@ -34,6 +34,9 @@ import {
   fetchPendingPeriodObjectives,
   type PendingPeriodObjective,
 } from "@/app/(app)/periodization/[id]/period-objective-actions";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 const DISCIPLINA: Record<string, string> = {
   swim: "Natación",
@@ -249,14 +252,21 @@ export function PeriodObjectivePending({ periodizationId }: PeriodObjectivePendi
           setError(null);
         } else {
           setPendientes(null);
-          setError(r.error);
+          // También por la puerta: `r.error` viene de la action y puede traer
+          // el mensaje crudo de PostgREST («permission denied for table
+          // period_objectives»). Antes el JSX le pegaba delante una frase en
+          // español y el inglés se quedaba pegado detrás.
+          setError(mensajeParaElCoach(r.error, "No hemos podido leer las propuestas pendientes"));
         }
       })
       .catch((e: unknown) => {
         // Un fallo NO puede acabar pareciendo "no hay propuestas": son cosas
         // distintas y solo una de las dos deja trabajo por hacer.
         setPendientes(null);
-        setError(e instanceof Error ? e.message : String(e));
+        // El «qué intentabas» es el que ya decía la pantalla, palabra por
+        // palabra: ahora viaja DENTRO del mensaje en vez de estar pegado en el
+        // JSX, que era lo que hacía que se dijera dos veces.
+        setError(mensajeParaElCoach(e, "No hemos podido leer las propuestas pendientes"));
       });
   }, [periodizationId]);
 
@@ -285,7 +295,15 @@ export function PeriodObjectivePending({ periodizationId }: PeriodObjectivePendi
 
       {error ? (
         <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-snug text-destructive">
-          No hemos podido leer las propuestas pendientes: {error}
+          {/*
+            Sin prefijo aquí: el texto ya viene con el suyo desde la puerta
+            (`mensajeParaElCoach(e, "No he podido cargar…")`). Cuando se
+            cablearon los dos a la vez salía la frase repetida —«No hemos
+            podido leer las propuestas pendientes: No he podido cargar las
+            propuestas pendientes. …»—, que es el precio de tener el contexto
+            en dos sitios. Manda el de la puerta, que viaja con el mensaje.
+          */}
+          {error}
         </p>
       ) : null}
 

@@ -33,6 +33,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import {
   assembleSwimStructure,
   generateSwimBlock,
@@ -614,7 +615,14 @@ export async function editSwimPart(
       action: params.action,
       slices,
       poolLengthM,
-      question: `No he podido rehacer esa parte: ${err instanceof Error ? err.message : "error desconocido"}. La sesión se queda como estaba.`,
+      // El texto va a `question`, o sea que se lo lee ENTERO en el globo. La
+      // segunda frase es la que de verdad le tranquiliza —no ha perdido nada—,
+      // así que se conserva; lo que se cae es `err.message`, que aquí venía del
+      // generador de natación y por tanto del proveedor de IA (en inglés).
+      question: `${mensajeYRegistro("swim.edit_part", err, {
+        queIntentaba: "No he podido rehacer esa parte",
+        contexto: { accion: params.action, posicion: target.position },
+      })} La sesión se queda como estaba.`,
       warnings: baseWarnings,
     });
   }

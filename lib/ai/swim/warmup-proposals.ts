@@ -37,6 +37,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { stringifyStructure } from "@/lib/workouts/stringify";
 import {
   generateSwimBlock,
@@ -667,10 +668,15 @@ export async function proposeSwimWarmups(
     const outcome = settled[i];
     if (outcome.status === "rejected") {
       const err = outcome.reason;
+      // Las variantes se piden en paralelo y cada una puede caerse por su
+      // cuenta, así que aquí se acumula un aviso por variante fallida. Con la
+      // cuenta sin saldo se caían TODAS, y el coach veía el mismo párrafo de
+      // facturación en inglés repetido tantas veces como variantes pidió.
       warnings.push(
-        `No se pudo generar la variante "${brief.label}": ${
-          err instanceof Error ? err.message : "desconocido"
-        }.`,
+        mensajeYRegistro("swim.warmup_proposals", err, {
+          queIntentaba: `No se pudo generar la variante "${brief.label}"`,
+          contexto: { variante: brief.label },
+        }),
       );
       continue;
     }

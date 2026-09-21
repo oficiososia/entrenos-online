@@ -25,6 +25,7 @@ import {
 } from "@/lib/ai/methodology-context";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
+import { registrarError } from "@/lib/errores-registro";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import {
   CHAT_MAX_TOKENS_POR_PASO,
@@ -525,7 +526,29 @@ export async function POST(req: Request) {
         data: { id: agentMeta.id, name: agentMeta.name },
         transient: true,
       });
-      writer.merge(result.toUIMessageStream());
+      // ⚠️ EL `onError` NO ES OPCIONAL AQUÍ, y por no ponerlo se escapó el
+      // error de OpenAI a la pantalla del entrenador.
+      //
+      // Hay DOS `onError` en esta función y NO cubren lo mismo:
+      //   - el de `createUIMessageStream` (abajo) solo atrapa lo que se lanza
+      //     dentro de este `execute`;
+      //   - éste, el de `toUIMessageStream`, es el del stream DEL MODELO —
+      //     que es por donde entra todo lo de OpenAI.
+      //
+      // Sin él, el SDK usa su default `getErrorMessage`, que devuelve
+      // `error.message` tal cual (inglés) o, para los errores de tool que
+      // ejecuta el proveedor, literalmente `JSON.stringify(error)`
+      // (comprobado en node_modules/ai/dist/index.js:8137). De ahí salía el
+      // globo con el JSON de OpenAI, su enlace de facturación y todo.
+      writer.merge(
+        result.toUIMessageStream({
+          onError: (error) =>
+            registrarError("chat.stream.modelo", error, {
+              userId: user.id,
+              contexto: { conv_id: conversationId },
+            }).mensaje,
+        }),
+      );
 
       // Citas RAG: cuando alguna tool devuelve `citations`, las recolectamos y
       // las emitimos como data part transitoria (señal en vivo para pintar
@@ -669,19 +692,16 @@ export async function POST(req: Request) {
         console.error("[/api/chat] onFinish error:", err);
       }
     },
-    onError: (error) => {
-      logEvent({
-        event: "chat.stream.error",
-        level: "error",
-        user_id: user.id,
-        conv_id: conversationId,
-        duration_ms: Date.now() - startedAt,
-        status: "error",
-        error: error instanceof Error ? error.message : String(error),
-      });
-      console.error("[/api/chat] stream error:", error);
-      return "Ha ocurrido un error con el modelo. Inténtalo de nuevo.";
-    },
+    // Este `onError` cubre lo que se lanza dentro de `execute` (ver el de
+    // `toUIMessageStream`, que cubre el stream del modelo). Antes devolvía
+    // «Ha ocurrido un error con el modelo. Inténtalo de nuevo.»: en español,
+    // sí, pero es justo el mensaje que NO deja decidir — con la IA sin saldo,
+    // «inténtalo de nuevo» manda al entrenador a reintentar para siempre.
+    onError: (error) =>
+      registrarError("chat.stream.error", error, {
+        userId: user.id,
+        contexto: { conv_id: conversationId, duration_ms: Date.now() - startedAt },
+      }).mensaje,
   });
 
   return createUIMessageStreamResponse({ stream: uiStream });

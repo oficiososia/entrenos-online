@@ -64,6 +64,9 @@ import type {
   ClaveInstruccion,
   ResultadoModificacion,
 } from "@/lib/ai/swim/warmup-modification";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* ========================================================================== */
 /* Las cinco instrucciones, en el idioma de la pantalla                       */
@@ -667,10 +670,7 @@ function VerboProponer({
       console.error("[WarmupAgentPanel] proponer:", err);
       setEstado({
         fase: "error",
-        mensaje:
-          err instanceof Error
-            ? err.message
-            : "La llamada a la action no llegó a devolver nada.",
+        mensaje: mensajeParaElCoach(err, "No he podido pedir calentamientos para este peldaño"),
       });
     }
   };
@@ -871,7 +871,7 @@ function PropuestaCard({
       console.error("[WarmupAgentPanel] guardar propuesta:", err);
       setGuardado({
         fase: "error",
-        mensaje: err instanceof Error ? err.message : "El guardado no devolvió respuesta.",
+        mensaje: mensajeParaElCoach(err, "No he podido guardar el calentamiento en la biblioteca"),
       });
     }
   };
@@ -1033,8 +1033,7 @@ function VerboEntender({
       console.error("[WarmupAgentPanel] entender:", err);
       setEstado({
         fase: "error",
-        mensaje:
-          err instanceof Error ? err.message : "La llamada a la action no devolvió nada.",
+        mensaje: mensajeParaElCoach(err, "No he podido leer este calentamiento"),
       });
     }
   };
@@ -1305,8 +1304,7 @@ function VerboModificar({
       console.error("[WarmupAgentPanel] modificar:", err);
       setEstado({
         fase: "error",
-        mensaje:
-          err instanceof Error ? err.message : "La llamada a la action no devolvió nada.",
+        mensaje: mensajeParaElCoach(err, "No he podido modificar este calentamiento"),
       });
     }
   };
@@ -1477,7 +1475,7 @@ function ModificacionVista({
       console.error("[WarmupAgentPanel] guardar modificación:", err);
       setGuardado({
         fase: "error",
-        mensaje: err instanceof Error ? err.message : "El guardado no devolvió respuesta.",
+        mensaje: mensajeParaElCoach(err, "No he podido guardar el calentamiento modificado"),
       });
     }
   };

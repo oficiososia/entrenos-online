@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
+import { registrarError } from "@/lib/errores-registro";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
@@ -65,7 +67,7 @@ export async function POST(req: Request) {
 
   const parsed = InputSchema.safeParse(body);
   if (!parsed.success) {
-    return new Response(parsed.error.message, { status: 400 });
+    return new Response(mensajeDeFormulario(parsed.error), { status: 400 });
   }
 
   const input = parsed.data;
@@ -191,29 +193,50 @@ Recomienda la metodología principal + hasta 2 alternativas para este atleta con
   // 6. Generate suggestion
   // generateObjectGuarded (no generateObject crudo, audit motores-duplicados
   // 2026-08-11): antes sin guarda — un cuelgue aquí dejaba la petición sin
-  // responder nunca; ahora el timeout produce un error (500) en vez de
-  // colgar el request indefinidamente.
-  const { object, usage } = await generateObjectGuarded({
-    model: modelFor("methodology_suggestion"),
-    schema: SuggestionSchema,
-    system: systemPrompt,
-    prompt: userPrompt,
-  });
+  // responder nunca; ahora el timeout produce un error (y desde hoy, un 502
+  // con su frase) en vez de colgar el request indefinidamente.
+  //
+  // Y el try/catch, porque hasta hoy NO lo había: un fallo del modelo —la
+  // cuenta sin saldo, el presupuesto de tiempo agotado— salía como el 500 de
+  // Next, y el entrenador leía «Internal Server Error», en inglés, debajo del
+  // selector de metodología. Ahora pasa por la puerta única, que además lo
+  // anota. Aquí no hace falta distinguir el abort como en `propose-progression`
+  // y `refine-mesocycles`: esos montan su propio AbortController y reciben un
+  // `AbortError`, mientras que `generateObjectGuarded` convierte el suyo en un
+  // Error con el texto del presupuesto, que la puerta ya reconoce como «la IA
+  // ha tardado demasiado».
+  let sugerencia: MethodologySuggestion;
+  try {
+    const { object, usage } = await generateObjectGuarded({
+      model: modelFor("methodology_suggestion"),
+      schema: SuggestionSchema,
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    sugerencia = object;
 
-  await recordAiUsage({
-    task: "methodology_suggestion",
-    usage,
-    metadata: { athlete_id: input.athlete_id },
-    // Cast: la interfaz mínima del helper no admite el cliente tipado.
-    supabase: supabase,
-    userId: user.id,
-  });
+    await recordAiUsage({
+      task: "methodology_suggestion",
+      usage,
+      metadata: { athlete_id: input.athlete_id },
+      // Cast: la interfaz mínima del helper no admite el cliente tipado.
+      supabase: supabase,
+      userId: user.id,
+    });
+  } catch (err: unknown) {
+    const { mensaje } = registrarError("ai.suggest_methodology", err, {
+      queIntentaba: "No he podido sugerirte una metodología",
+      userId: user.id,
+      contexto: { athlete_id: input.athlete_id },
+    });
+    return Response.json({ error: "ia", message: mensaje }, { status: 502 });
+  }
 
   // Fallback safety: if primary code is somehow invalid, replace it
   const validCodes = new Set<string>(METHODOLOGY_CODES);
-  if (!validCodes.has(object.primary.methodology_code)) {
-    object.primary.methodology_code = "polarized_80_20";
+  if (!validCodes.has(sugerencia.primary.methodology_code)) {
+    sugerencia.primary.methodology_code = "polarized_80_20";
   }
 
-  return Response.json(object);
+  return Response.json(sugerencia);
 }

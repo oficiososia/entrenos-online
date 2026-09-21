@@ -145,7 +145,12 @@ describe("qué se ve cuando no hay nada", () => {
     vi.mocked(fetchPendingPeriodObjectives).mockRejectedValue(new Error("sesión caducada"));
     render(<PeriodObjectivePending periodizationId={PLAN} />);
     await waitFor(() => {
-      expect(screen.getByText(/sesión caducada/u)).toBeTruthy();
+      // El texto ya no es el de la excepción: pasa por la puerta
+      // (`lib/errores.ts`), que reconoce la sesión caducada y añade lo único
+      // que aquí hace falta — volver a entrar. Lo que esta prueba guarda
+      // sigue siendo lo mismo que guardaba antes: que el fallo SE VE.
+      expect(screen.getByText(/sesión ha caducado/u)).toBeTruthy();
+      expect(screen.getByText(/Vuelve a entrar/u)).toBeTruthy();
     });
   });
 });

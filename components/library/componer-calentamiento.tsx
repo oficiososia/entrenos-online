@@ -77,6 +77,9 @@ import {
   type ParteDeCalentamiento,
 } from "@/lib/library/composicion-calentamiento";
 import type { WarmupMeasureUnit } from "@/lib/library/warmup-doctrine";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -340,9 +343,7 @@ export function ComponerCalentamiento({
         );
       onCerrar();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "No se ha podido guardar.",
-      );
+      toast.error(mensajeParaElCoach(err, "No se ha podido guardar"));
     } finally {
       setGuardando(false);
     }

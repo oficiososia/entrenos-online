@@ -23,6 +23,7 @@ import {
   type SwimBlockParams,
 } from "@/lib/ai/swim-generator";
 import { modelFor } from "@/lib/ai/model-config";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { parsePastedSwimWorkout } from "@/lib/ai/swim/paste-parse";
 import {
@@ -157,9 +158,9 @@ export const generateSwimSessionTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido generar la sesión de natación: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.generate_swim_session", err, {
+          queIntentaba: "No hemos podido generar la sesión de natación",
+        }),
       };
     }
 
@@ -309,9 +310,9 @@ export const varySwimSessionTool = tool({
       );
     } catch (err) {
       return {
-        error: `No hemos podido generar la variación: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.vary_swim_session", err, {
+          queIntentaba: "No hemos podido generar la variación",
+        }),
       };
     }
 
@@ -431,9 +432,9 @@ export const generateSwimBlockTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido generar el bloque de natación: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.generate_swim_block", err, {
+          queIntentaba: "No hemos podido generar el bloque de natación",
+        }),
       };
     }
 
@@ -578,9 +579,9 @@ export const varySwimBlockTool = tool({
       );
     } catch (err) {
       return {
-        error: `No hemos podido generar la variante del bloque: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.vary_swim_block", err, {
+          queIntentaba: "No hemos podido generar la variante del bloque",
+        }),
       };
     }
 
@@ -672,9 +673,9 @@ export const generateSwimLadderTool = tool({
       );
     } catch (err) {
       return {
-        error: `No hemos podido generar la escalera de natación: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.generate_swim_ladder", err, {
+          queIntentaba: "No hemos podido generar la escalera de natación",
+        }),
       };
     }
 
@@ -831,9 +832,9 @@ export const transformSwimWorkoutTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido transformar el entreno: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.transform_swim_workout", err, {
+          queIntentaba: "No hemos podido transformar el entreno",
+        }),
       };
     }
 
@@ -1028,9 +1029,11 @@ export const proposeSwimWarmupsTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido proponer ${
-          kind === "warmup" ? "los calentamientos" : "las vueltas a la calma"
-        }: ${err instanceof Error ? err.message : "desconocido"}`,
+        error: mensajeYRegistro("swim.propose_swim_warmups", err, {
+          queIntentaba: `No hemos podido proponer ${
+            kind === "warmup" ? "los calentamientos" : "las vueltas a la calma"
+          }`,
+        }),
       };
     }
 
@@ -1209,9 +1212,9 @@ export const generateSwimTechniqueBlockTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido montar el bloque de técnica: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.generate_swim_technique_block", err, {
+          queIntentaba: "No hemos podido montar el bloque de técnica",
+        }),
       };
     }
 
@@ -1421,9 +1424,9 @@ export const editSwimPartTool = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido cambiar esa parte: ${
-          err instanceof Error ? err.message : "desconocido"
-        }`,
+        error: mensajeYRegistro("swim.edit_swim_part", err, {
+          queIntentaba: "No hemos podido cambiar esa parte",
+        }),
       };
     }
 

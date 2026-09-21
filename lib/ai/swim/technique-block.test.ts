@@ -394,7 +394,13 @@ describe("citas", () => {
       },
     );
     expect(res.status).toBe("ok");
-    expect(res.warnings.join(" ")).toMatch(/pgvector caído/);
+    // «Se dice», sí, pero en su idioma: el nombre de la pieza que se cayó
+    // (pgvector) no le dice nada al entrenador y va al registro. Lo que él lee
+    // es que no hay citas y que el bloque sale igual.
+    const aviso = res.warnings.join(" ");
+    expect(aviso).not.toMatch(/pgvector/);
+    expect(aviso).toMatch(/El conocimiento de referencia no respondió/);
+    expect(aviso).toMatch(/sin citas/);
   });
 });
 

@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import {
   recomputeZoneTargetsForDials,
@@ -120,9 +121,9 @@ export async function previewCoachDials(input: {
   await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const dialsCheck = dialValuesSchema.safeParse(input.dials);
-  if (!dialsCheck.success) return { ok: false, error: dialsCheck.error.message };
+  if (!dialsCheck.success) return { ok: false, error: mensajeDeFormulario(dialsCheck.error) };
 
   const supabase = await createClient();
   const result = await recomputeZoneTargetsForDials(supabase, input.periodizationId, dialsCheck.data);
@@ -175,9 +176,9 @@ export async function saveCoachDials(input: {
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const dialsCheck = dialValuesSchema.safeParse(input.dials);
-  if (!dialsCheck.success) return { ok: false, error: dialsCheck.error.message };
+  if (!dialsCheck.success) return { ok: false, error: mensajeDeFormulario(dialsCheck.error) };
 
   const supabase = await createClient();
 
@@ -288,7 +289,7 @@ export async function revertCoachDials(periodizationId: string): Promise<DialAct
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const supabase = await createClient();
 

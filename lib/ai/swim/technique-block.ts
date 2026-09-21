@@ -43,6 +43,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import type { Database } from "@/lib/database.types";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
@@ -592,10 +593,16 @@ export async function generateSwimTechniqueBlock(
       methodology: params.methodologyCode,
     });
   } catch (err) {
+    // La consecuencia —el bloque sale igual, sin citas— se dice al final y no
+    // entre paréntesis: la frase de la puerta son varias oraciones y metida en
+    // un inciso quedaba ilegible. El motivo crudo iba aquí en inglés (la
+    // búsqueda pide un embedding al proveedor, así que era el mismo error de
+    // saldo) y ahora va al registro.
     warnings.push(
-      `El conocimiento de referencia no respondió (${
-        err instanceof Error ? err.message : "desconocido"
-      }): el bloque sale igual, pero sin citas.`,
+      `${mensajeYRegistro("swim.technique_block_rag", err, {
+        queIntentaba: "El conocimiento de referencia no respondió",
+        contexto: { metodologia: params.methodologyCode ?? null },
+      })} El bloque sale igual, pero sin citas.`,
     );
   }
   const citations = buildCitations(ragChunks);

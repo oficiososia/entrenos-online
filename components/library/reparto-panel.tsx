@@ -48,6 +48,9 @@ import type {
   TipoDePieza,
 } from "@/lib/library/reparto-calentamientos";
 import { aplicarReparto } from "@/app/(app)/library/reparto-actions";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* ========================================================================== */
 /* Vocabulario de pantalla                                                    */
@@ -292,9 +295,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
       setConfirmando(false);
       router.refresh();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "No se ha podido guardar el reparto.",
-      );
+      toast.error(mensajeParaElCoach(err, "No se ha podido guardar el reparto"));
     } finally {
       setGuardando(false);
     }

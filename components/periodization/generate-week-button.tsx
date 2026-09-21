@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { mensajeParaElCoach } from "@/lib/errores";
 import {
   Tooltip,
   TooltipContent,
@@ -27,12 +28,27 @@ export const FULL_WEEK_THRESHOLD = 14;
 
 /** Result of a single POST /api/ai/generate-week-v2 call, normalized so the
  * caller never has to deal with thrown exceptions or raw Response objects. */
+/** Un entreno de la semana que la IA no pudo generar, y por qué. */
+export interface FalloDeSlot {
+  /** Qué sesión era, en palabras del coach: "larga (ciclismo)". */
+  sesion: string;
+  /** El texto ya traducido por `lib/errores.ts`. Listo para pintar. */
+  mensaje: string;
+}
+
 export interface GenerateWeekResult {
   ok: boolean;
   /** Number of proposals created. Only meaningful when ok === true. */
   count?: number;
   /** Human-readable Spanish message ready to show in a toast. Only meaningful when ok === false. */
   error?: string;
+  /**
+   * Los entrenos que NO se generaron, aunque la petición fuera bien. Va
+   * SEPARADO de `count` a propósito: el servidor rellenaba el hueco con una
+   * sesión inventada y la cuenta salía redonda, así que una semana a medias
+   * se veía exactamente igual que una completa.
+   */
+  fallos?: FalloDeSlot[];
 }
 
 /**
@@ -61,30 +77,43 @@ export async function requestGenerateWeek(
     });
 
     if (!res.ok) {
-      let message = "Error al generar la semana.";
+      // La ruta manda SIEMPRE `message` en español, ya pasado por la puerta
+      // (`lib/errores.ts`) cuando el fallo viene del modelo. Antes aquí se
+      // traducían a mano cinco respuestas en inglés ("Not found", "Forbidden",
+      // "Unauthorized"…) y las tres se aplastaban en un mismo «Error al
+      // generar la semana.» — que no deja decidir si hay que volver a entrar,
+      // si la semana ya no existe o si el atleta no es suyo.
+      let message: string | null = null;
       try {
         const json = await res.json();
-        if (json?.message) {
-          message = json.message;
-        } else if (res.status === 502) {
-          message = "La IA no pudo generar la semana. Inténtalo de nuevo.";
-        } else if (res.status === 500) {
-          message = "Error interno al guardar las propuestas. Inténtalo de nuevo.";
-        }
-      } catch {
-        // ignore parse errors
+        if (typeof json?.message === "string") message = json.message;
+      } catch (err) {
+        console.error("[generate-week] cuerpo de error ilegible", res.status, err);
       }
-      return { ok: false, error: message };
+      return {
+        ok: false,
+        // El respaldo pasa por la puerta para no inventar aquí una sexta forma
+        // de nombrar un fallo.
+        error: message ?? mensajeParaElCoach({ status: res.status }, "No he podido generar la semana"),
+      };
     }
 
     const json = await res.json();
     const count: number = json.count ?? 0;
-    return { ok: true, count };
+    // `fallos` son los entrenos que la IA NO pudo generar. Viajan aparte de
+    // `count` a propósito: antes el servidor rellenaba el hueco con una sesión
+    // inventada y la cuenta salía redonda, así que el coach no tenía forma de
+    // saber que parte de «su» semana la había escrito un manejador de errores.
+    const fallos: FalloDeSlot[] = Array.isArray(json.fallos) ? json.fallos : [];
+    return { ok: true, count, fallos };
   } catch (err) {
     console.error("[requestGenerateWeek]", err);
     return {
       ok: false,
-      error: "Error de red al generar la semana. Revisa tu conexión.",
+      // Aquí caen los fallos del propio navegador (red caída, petición
+      // abortada). Por la puerta para que un abort no se anuncie como un
+      // problema de conexión, que era lo que decía esta frase fija.
+      error: mensajeParaElCoach(err, "No he podido generar la semana"),
     };
   }
 }
@@ -174,9 +203,23 @@ export function GenerateWeekButton({
       // Y se dice lo que pasa mientras tanto: la generación NO toca el
       // calendario hasta que se acepta.
       const count = result.count ?? 0;
-      toast.success(
-        `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}. Revísalas más arriba, en «Propuestas de IA pendientes»: el calendario no cambia hasta que las aceptes.`,
-      );
+      const fallos = result.fallos ?? [];
+      const donde =
+        "Revísalas más arriba, en «Propuestas de IA pendientes»: el calendario no cambia hasta que las aceptes.";
+      const cuantas = `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}`;
+
+      if (fallos.length > 0) {
+        // Ni verde ni rojo: la semana está a medias y eso es lo que hay que
+        // decir. Un toast verde con la cuenta redonda es exactamente lo que
+        // ocultaba que había entrenos inventados dentro del lote.
+        toast.warning(
+          `${cuantas}, pero ${fallos.length} no ${fallos.length === 1 ? "se ha podido generar" : "se han podido generar"}: ` +
+            `${fallos.map((f) => f.sesion).join(", ")}. ${fallos[0]!.mensaje} ${donde}`,
+          { duration: 12_000 },
+        );
+      } else {
+        toast.success(`${cuantas}. ${donde}`);
+      }
       router.refresh();
     } finally {
       clearTimeout(slowTimer);

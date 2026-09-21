@@ -31,6 +31,7 @@ import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
 import {
   SEASON_BRIEF_MAX_LENGTH,
@@ -77,7 +78,7 @@ export async function interpretSeasonBrief(input: {
   await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: idCheck.error.message };
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const briefCheck = briefSchema.safeParse(input.brief);
   if (!briefCheck.success) {
     return { ok: false, error: briefCheck.error.issues[0]?.message ?? "Relato no válido." };

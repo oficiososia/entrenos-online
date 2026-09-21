@@ -22,6 +22,9 @@ import {
 } from "@/components/ui/dialog";
 import { saveFamilyFromProposal } from "@/app/(app)/library/family-actions";
 import type { ProposeFamilyOutput } from "@/components/library/family-proposal-card";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 /* -------------------------------------------------------------------------- */
 /* Subcomponente interno — se monta SOLO cuando el modal está abierto          */
@@ -110,9 +113,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
         toast.error(result.error);
       }
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : "Error al guardar la familia.",
-      );
+      toast.error(mensajeParaElCoach(err, "No he podido guardar la familia"));
     } finally {
       setSaving(false);
     }

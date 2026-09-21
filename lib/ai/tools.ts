@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
@@ -1006,8 +1007,19 @@ const proposeAssignment = tool({
               : null,
         });
       } catch (err) {
+        // Todos los `catch` de este fichero seguían el mismo molde: una frase
+        // buena en español y, pegada detrás, `err.message` CRUDO. El prefijo se
+        // conserva tal cual (es lo que el entrenador necesita saber que se quedó
+        // sin hacer); lo que desaparece es la cola en inglés, que con la cuenta
+        // de OpenAI sin saldo era literalmente el texto de facturación con su
+        // enlace. Ese detalle no se pierde: `mensajeYRegistro` lo manda al
+        // registro, donde sirve para diagnosticar, y no a su pantalla.
         return {
-          error: `No hemos podido crear la sesión: ${err instanceof Error ? err.message : "desconocido"}`,
+          error: mensajeYRegistro("tools.propose_assignment", err, {
+            queIntentaba: "No hemos podido crear la sesión",
+            userId: user.id,
+            contexto: { workout_id },
+          }),
         };
       }
 
@@ -1038,8 +1050,16 @@ const proposeAssignment = tool({
         .single();
 
       if (insertErr || !inserted) {
+        // Ojo al caso sin error: si el insert devuelve cero filas, `insertErr`
+        // es null y la puerta recibe `null`. Lo clasifica como "desconocido",
+        // que es justo la respuesta honesta —no se guardó y no sabemos por qué—
+        // en vez del «: desconocido» que había antes y no decía nada.
         return {
-          error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+          error: mensajeYRegistro("tools.propose_assignment", insertErr, {
+            queIntentaba: "No hemos podido crear la propuesta",
+            userId: user.id,
+            contexto: { workout_id, con_sesion: true },
+          }),
         };
       }
 
@@ -1073,7 +1093,11 @@ const proposeAssignment = tool({
 
     if (insertErr || !inserted) {
       return {
-        error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+        error: mensajeYRegistro("tools.propose_assignment", insertErr, {
+          queIntentaba: "No hemos podido crear la propuesta",
+          userId: user.id,
+          contexto: { workout_id, con_sesion: false },
+        }),
       };
     }
 
@@ -1272,7 +1296,13 @@ const cancelProposalsInBatch = tool({
       .select("id");
 
     if (error) {
-      return { error: `No hemos podido cancelar: ${error.message}`, cancelled: 0 };
+      return {
+        error: mensajeYRegistro("tools.cancel_proposals_in_batch", error, {
+          queIntentaba: "No hemos podido cancelar",
+          contexto: { batch_id },
+        }),
+        cancelled: 0,
+      };
     }
     return { cancelled: (data ?? []).length };
   },
@@ -1596,7 +1626,11 @@ const proposeMicrocyclePlan = tool({
             .single();
           if (insErr || !ins) {
             return {
-              error: `No hemos podido insertar las propuestas: ${insErr?.message ?? "desconocido"}`,
+              error: mensajeYRegistro("tools.propose_microcycle_plan", insErr, {
+                queIntentaba: "No hemos podido insertar las propuestas",
+                userId: user.id,
+                contexto: { microcycle_id, batch_id, workout_id: workoutId, rama: "bloque_suelto" },
+              }),
             };
           }
           outRows.push({
@@ -1645,7 +1679,11 @@ const proposeMicrocyclePlan = tool({
           }
         } catch (err) {
           return {
-            error: `No hemos podido crear una sesión del plan: ${err instanceof Error ? err.message : "desconocido"}`,
+            error: mensajeYRegistro("tools.propose_microcycle_plan", err, {
+              queIntentaba: "No hemos podido crear una sesión del plan",
+              userId: user.id,
+              contexto: { microcycle_id, batch_id, workout_id: workoutId },
+            }),
           };
         }
 
@@ -1667,7 +1705,11 @@ const proposeMicrocyclePlan = tool({
           .single();
         if (insErr || !ins) {
           return {
-            error: `No hemos podido insertar las propuestas: ${insErr?.message ?? "desconocido"}`,
+            error: mensajeYRegistro("tools.propose_microcycle_plan", insErr, {
+              queIntentaba: "No hemos podido insertar las propuestas",
+              userId: user.id,
+              contexto: { microcycle_id, batch_id, workout_id: workoutId, rama: "sesion" },
+            }),
           };
         }
         outRows.push({
@@ -1703,7 +1745,11 @@ const proposeMicrocyclePlan = tool({
 
       if (insertErr || !inserted) {
         return {
-          error: `No hemos podido insertar las propuestas: ${insertErr?.message ?? "desconocido"}`,
+          error: mensajeYRegistro("tools.propose_microcycle_plan", insertErr, {
+            queIntentaba: "No hemos podido insertar las propuestas",
+            userId: user.id,
+            contexto: { microcycle_id, batch_id, filas: insertRows.length, rama: "insert_unico" },
+          }),
         };
       }
       for (const row of inserted) {
@@ -1859,7 +1905,11 @@ const proposeSession = tool({
       });
     } catch (err) {
       return {
-        error: `No hemos podido crear la sesión: ${err instanceof Error ? err.message : "desconocido"}`,
+        error: mensajeYRegistro("tools.propose_session", err, {
+          queIntentaba: "No hemos podido crear la sesión",
+          userId: user.id,
+          contexto: { discipline, main_workout_id: resolvedMain },
+        }),
       };
     }
 
@@ -1891,7 +1941,11 @@ const proposeSession = tool({
 
     if (insertErr || !inserted) {
       return {
-        error: `No hemos podido crear la propuesta: ${insertErr?.message ?? "desconocido"}`,
+        error: mensajeYRegistro("tools.propose_session", insertErr, {
+          queIntentaba: "No hemos podido crear la propuesta",
+          userId: user.id,
+          contexto: { discipline, main_workout_id: resolvedMain },
+        }),
       };
     }
 
@@ -2036,7 +2090,10 @@ const progressWorkout = tool({
       }
     } catch (err) {
       return {
-        error: `No hemos podido aplicar la progresión: ${err instanceof Error ? err.message : "desconocido"}`,
+        error: mensajeYRegistro("tools.progress_workout", err, {
+          queIntentaba: "No hemos podido aplicar la progresión",
+          contexto: { workout_id, operation, amount },
+        }),
       };
     }
 

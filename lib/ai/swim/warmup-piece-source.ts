@@ -20,6 +20,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { mensajeYRegistro } from "@/lib/errores-registro";
 
 type Db = SupabaseClient<Database>;
 
@@ -63,7 +64,19 @@ export async function cargarPiezaDeCalentamiento(
     .maybeSingle();
 
   if (error) {
-    return { pieza: null, error: `La consulta de la pieza ${pieceId} falló: ${error.message}` };
+    // Este fichero ya distinguía «la consulta falló» de «no hay datos», que es
+    // media batalla; la otra media es que el motivo se lea. Iba con el texto de
+    // PostgREST en inglés pegado detrás y ese `error` sube tal cual al panel del
+    // agente de calentamientos (`warmup-agent-actions.ts` → `{ ok:false, error }`).
+    // El fichero sigue siendo de servidor: lo único que lo mira desde el cliente
+    // es `import type`, que se borra al compilar.
+    return {
+      pieza: null,
+      error: mensajeYRegistro("calentamientos.cargar_pieza", error, {
+        queIntentaba: `La consulta de la pieza ${pieceId} falló`,
+        contexto: { piece_id: pieceId },
+      }),
+    };
   }
   if (!data) {
     return { pieza: null, error: `No existe la pieza ${pieceId}.` };

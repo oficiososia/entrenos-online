@@ -54,6 +54,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { mensajeParaElCoach } from "@/lib/errores";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -203,7 +204,10 @@ export async function generateMesoWeeksSequentially(
       progress = {
         weekId,
         status: "error",
-        error: err instanceof Error ? err.message : "Error desconocido.",
+        // Por la puerta: este cinturón es justo el sitio donde se colaría un
+        // error crudo del SDK si `generateOne` cambiara, y el lote pinta este
+        // texto semana a semana.
+        error: mensajeParaElCoach(err, "No he podido generar esta semana"),
       };
     }
 

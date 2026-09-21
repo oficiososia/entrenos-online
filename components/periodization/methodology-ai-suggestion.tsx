@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { mensajeParaElCoach } from "@/lib/errores";
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { MethodologySuggestion } from "@/app/api/ai/suggest-methodology/route";
 
@@ -90,14 +91,34 @@ export function MethodologyAiSuggestion({
         }),
       });
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || `Error ${res.status}`);
+        // El cuerpo de un fallo viene de dos formas: texto plano cuando no pasa
+        // la validación, y `{ error, message }` cuando falla la IA. Antes se
+        // pintaba crudo lo que llegara, así que el JSON del segundo caso
+        // acababa en pantalla — justo lo que se ha quitado de en medio.
+        const crudo = await res.text();
+        let aviso = crudo;
+        try {
+          const cuerpo = JSON.parse(crudo) as { message?: unknown };
+          if (typeof cuerpo?.message === "string" && cuerpo.message) {
+            aviso = cuerpo.message;
+          }
+        } catch {
+          // No era JSON: el texto plano YA es la frase para el entrenador.
+        }
+        // Se pinta directamente, sin volver a pasar por la puerta: el texto ya
+        // salió de ella en el servidor y traducir dos veces lo degradaría.
+        setErrorMsg(aviso || "No he podido sugerirte una metodología. Vuelve a intentarlo.");
+        setStatus("error");
+        return;
       }
       const data = (await res.json()) as MethodologySuggestion;
       setSuggestion(data);
       setStatus("loaded");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Error desconocido");
+      // Aquí solo caen los fallos del propio navegador (se cayó la red a mitad,
+      // la respuesta no era el JSON prometido): esos sí vienen en inglés y los
+      // traduce la puerta.
+      setErrorMsg(mensajeParaElCoach(err, "No he podido sugerirte una metodología"));
       setStatus("error");
     }
   }

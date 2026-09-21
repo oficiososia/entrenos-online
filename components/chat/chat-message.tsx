@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import { mensajeParaElCoach } from "@/lib/errores";
 import { formatBlockTarget } from "@/lib/format";
 import {
   coletillaDeToolCortada,
@@ -415,7 +416,17 @@ function GenericToolPart({
     return (
       <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
         <span className="font-medium">{label}: </span>
-        {errorText ?? "Error ejecutando la tool."}
+        {/*
+          Tercer cinturón. El servidor traduce y `chat-thread` vuelve a pasar
+          por la puerta, pero este componente también pinta partes REHIDRATADAS
+          de la base: los turnos guardados antes de este arreglo llevan dentro
+          el texto crudo de OpenAI, y sin esto seguirían enseñándolo cada vez
+          que el entrenador abriera esa conversación. La puerta es idempotente,
+          así que traducir de más no estropea lo ya traducido.
+        */}
+        {errorText
+          ? mensajeParaElCoach(errorText)
+          : "No he podido completar ese paso. Vuelve a pedírmelo."}
       </div>
     );
   }
