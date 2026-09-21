@@ -15,6 +15,40 @@
  * comparan proporciones y se enseñan LAS DOS cuentas, para que se vea si lo
  * que se movió fue el numerador o el denominador.
  *
+ * ── …PERO LA PROPORCIÓN SOLA TAMBIÉN MIENTE: LAS DOS TIENEN QUE ESTAR DE
+ *    ACUERDO ──────────────────────────────────────────────────────────────────
+ * Medido el 2026-09-21, y costó 26 empujes seguidos en rojo — el último verde
+ * fue el 29-ago. Una fracción sobre un censo que ENCOGE sube sola:
+ *
+ *     doctrina sin enchufar   4 de 1438  →  4 de 1421      0,2782% → 0,2815%
+ *
+ * Las mismas CUATRO piezas, ni una más. Nadie escribió doctrina nueva: se
+ * retiró código, el suelo bajó, y la misma cuenta pasó a ocupar una fracción
+ * infinitesimalmente mayor. El comparador lo llamaba `empeora` con un delta de
+ * +0,0033 puntos —que el informe ni siquiera podía pintar: sale «+0.0»— y
+ * tumbaba el build. Tres semanas empujando sin red por un artefacto de
+ * redondeo, y el motor de salud dejó de proteger justo por gritar de más.
+ *
+ * Lo que NO se hizo, y por qué: subir un umbral. Un umbral generoso tapa este
+ * caso y de paso tapa las regresiones pequeñas de verdad; y no distingue «se
+ * movió el suelo» de «se movió poquito a peor», que es justo lo que hay que
+ * distinguir. Mueve el problema, no lo resuelve. Y además no vale igual para
+ * todas: el censo de la biblioteca se mide sobre UNA población de 1, donde
+ * cualquier umbral en puntos o se lo come todo o no hace nada.
+ *
+ * La regla que sí lo resuelve: **hay DOS lecturas del mismo hecho —la
+ * proporción y la cuenta absoluta de lo malo— y solo se juzga cuando las dos
+ * dicen lo mismo.** `empeora` exige que la proporción suba por el lado malo Y
+ * que haya MÁS de lo malo que antes. Si solo se movió el suelo, o si las dos
+ * lecturas se contradicen, sale `cambia`: se enseña con sus muestras, se dice
+ * cuál de las dos se movió, y no dispara nada. Lo mismo por el otro lado: un
+ * porcentaje que baja porque el censo creció NO es una `mejora`, es el mismo
+ * problema con otra cara, y decirle «mejora» sería mentirle.
+ *
+ * Lo que esto NO relaja: la cuenta de lo malo sube un solo punto y, si la
+ * proporción acompaña, sigue saliendo `empeora` y sigue tumbando el build.
+ * No hay umbral nuevo; la tolerancia sigue siendo 0 por defecto.
+ *
  * ── «No pude medirlo» tiene su propia dirección ─────────────────────────────
  * `rota` no es `empeora` ni es `igual`: es su propio estado, y sube por encima
  * de todo en el orden. Un error se ve como error, jamás como «no hay datos».
@@ -27,12 +61,13 @@
  * grite ahí es un motor que grita cada vez que alguien trabaja, y a la tercera
  * nadie lo mira.
  *
- * Tres piezas lo evitan, y las tres están aquí:
+ * Cuatro piezas lo evitan, y las cuatro están aquí:
  *   · `mejora` y `empeora` son direcciones DISTINTAS, y solo `empeora` avisa.
  *   · `mejor: "contexto"` marca las medidas donde moverse no es ni bueno ni
  *     malo: salen como `cambia`, se ven, y no disparan nada.
  *   · `poblacionMovida` avisa cuando el que se movió fue el SUELO, para poder
  *     separar «el número cambió» de «cambió sobre qué se cuenta».
+ *   · `cuentaDeLoMalo` es la segunda lectura, y sin su acuerdo no hay veredicto.
  * Y cada pasada guarda su `commit`, así que un salto se puede atribuir.
  *
  * Módulo PURO. Sin base de datos, sin red, sin reloj.
@@ -63,6 +98,19 @@ export type Direccion =
   | "cambia"
   | "igual";
 
+/**
+ * Por qué una medida sale `cambia`, que no es lo mismo en los dos casos y el
+ * informe tiene que poder decirlo con sus palabras.
+ */
+export type PorQueSeMueve =
+  /** La medida es de contexto (`mejor: "contexto"`): moverse no es ni bueno ni malo. */
+  | "es-de-contexto"
+  /**
+   * El porcentaje se movió, la CUENTA de lo malo no — o se movió al revés que
+   * el porcentaje. Se movió el suelo, no la medida. No se juzga.
+   */
+  | "se-movio-el-suelo";
+
 export interface Cambio {
   claveComprobacion: string;
   tituloComprobacion: string;
@@ -75,6 +123,16 @@ export interface Cambio {
   antes: Medida | null;
   /** Diferencia de proporción en PUNTOS PORCENTUALES. `null` si falta un lado. */
   deltaPuntos: number | null;
+  /**
+   * La SEGUNDA lectura: cuántas piezas malas hay ahora de más (o de menos) que
+   * en la línea base, en unidades, no en porcentaje. `null` si falta un lado o
+   * si la medida es de contexto (que no tiene lado malo).
+   *
+   * Es la que separa «hay más de lo malo» de «lo malo cabe en menos sitio».
+   */
+  deltaCuenta: number | null;
+  /** Solo cuando `direccion === "cambia"`: cuál de los dos casos es. */
+  porQueSeMueve: PorQueSeMueve | null;
   /**
    * El SUELO se ha movido: la población de esta pasada no es la de la anterior.
    *
@@ -96,30 +154,75 @@ function limpio(x: number): number {
 }
 
 /**
+ * CUÁNTAS PIEZAS MALAS HAY. En unidades, no en porcentaje.
+ *
+ * No siempre es el numerador: depende de hacia dónde está la mejora. Si menos
+ * es mejor, lo malo es `n` (las 4 piezas de doctrina sin enchufar). Si MÁS es
+ * mejor, lo malo es lo que falta (`poblacion − n`): en «el listón del
+ * generador», 60 de 100 casillas pasando significa 40 malas, y si mañana entran
+ * 200 casillas nuevas que tampoco pasan, lo malo ha crecido de verdad aunque el
+ * numerador no se haya movido.
+ *
+ * `null` en las de contexto: no tienen lado malo, por eso no se juzgan.
+ */
+export function cuentaDeLoMalo(m: Medida): number | null {
+  if (m.mejor === "contexto") return null;
+  return m.mejor === "menos" ? m.n : m.poblacion.n - m.n;
+}
+
+export interface Comparacion {
+  direccion: Direccion;
+  deltaPuntos: number | null;
+  deltaCuenta: number | null;
+  porQueSeMueve: PorQueSeMueve | null;
+}
+
+/**
  * Compara UNA medida contra su línea base.
  *
  * `tolerancia` va en puntos porcentuales y por defecto es 0: cualquier
  * movimiento en la dirección mala es empeorar. Se pone a propósito en el lado
- * estricto — un umbral generoso es cómo una regresión pasa de largo.
+ * estricto — un umbral generoso es cómo una regresión pasa de largo. Por eso el
+ * artefacto del denominador NO se arregla con un umbral, sino exigiendo que la
+ * CUENTA de lo malo diga lo mismo que la proporción (ver la cabecera).
  */
-export function compararMedida(
-  ahora: Medida,
-  antes: Medida | null,
-): { direccion: Direccion; deltaPuntos: number | null } {
-  if (!antes) return { direccion: "nueva", deltaPuntos: null };
+export function compararMedida(ahora: Medida, antes: Medida | null): Comparacion {
+  const nada = { deltaPuntos: null, deltaCuenta: null, porQueSeMueve: null };
+  if (!antes) return { direccion: "nueva", ...nada };
   const pa = proporcion(ahora);
   const pb = proporcion(antes);
   // Población a cero: no se ha mirado nada. Eso es no poder medir, no un cero.
-  if (pa === null || pb === null) return { direccion: "rota", deltaPuntos: null };
+  if (pa === null || pb === null) return { direccion: "rota", ...nada };
+
   const delta = limpio((pa - pb) * 100);
+  const malosAhora = cuentaDeLoMalo(ahora);
+  const malosAntes = cuentaDeLoMalo(antes);
+  const deltaCuenta =
+    malosAhora === null || malosAntes === null ? null : malosAhora - malosAntes;
+  const base = { deltaPuntos: delta, deltaCuenta, porQueSeMueve: null };
+
   const tol = ahora.tolerancia ?? 0;
-  if (Math.abs(delta) <= tol) return { direccion: "igual", deltaPuntos: delta };
+  if (Math.abs(delta) <= tol) return { direccion: "igual", ...base };
   // Una medida de contexto se mueve y ya está: ni mejora ni empeora, y sobre
   // todo no dispara la alarma. Ver `Mejor` en tipos.ts para el caso real.
-  if (ahora.mejor === "contexto") return { direccion: "cambia", deltaPuntos: delta };
+  if (ahora.mejor === "contexto") {
+    return { direccion: "cambia", ...base, porQueSeMueve: "es-de-contexto" };
+  }
+
+  // LAS DOS LECTURAS. La proporción dice si lo malo pesa más; la cuenta dice si
+  // hay más de lo malo. Un veredicto necesita las dos: con solo la proporción,
+  // encoger el censo «empeora» sin que nadie haya roto nada, y crecerlo
+  // «mejora» sin que nadie haya arreglado nada.
   const subeEsMalo = ahora.mejor === "menos";
-  const sube = delta > 0;
-  return { direccion: sube === subeEsMalo ? "empeora" : "mejora", deltaPuntos: delta };
+  const laProporcionEmpeora = (delta > 0) === subeEsMalo;
+  const hayMasDeLoMalo = (deltaCuenta ?? 0) > 0;
+  const hayMenosDeLoMalo = (deltaCuenta ?? 0) < 0;
+
+  if (laProporcionEmpeora && hayMasDeLoMalo) return { direccion: "empeora", ...base };
+  if (!laProporcionEmpeora && hayMenosDeLoMalo) return { direccion: "mejora", ...base };
+  // Desacuerdo, o la cuenta quieta: lo que se movió es el SUELO. Se enseña con
+  // sus muestras y no se juzga.
+  return { direccion: "cambia", ...base, porQueSeMueve: "se-movio-el-suelo" };
 }
 
 /** ¿Se ha movido el denominador entre las dos pasadas? */
@@ -138,6 +241,8 @@ function fraseDe(
   ahora: Medida | null,
   antes: Medida | null,
   deltaPuntos: number | null,
+  deltaCuenta: number | null,
+  porQueSeMueve: PorQueSeMueve | null,
 ): string {
   if (direccion === "rota") return "no se pudo medir — y eso no es que esté bien";
   if (!ahora) return "sin medida";
@@ -157,8 +262,31 @@ function fraseDe(
     : "";
   if (direccion === "igual") return `sigue igual: ${cuenta} (${hasta})${suelo}`;
   const signo = (deltaPuntos ?? 0) > 0 ? "+" : "";
+  const pct = `de ${desde} a ${hasta} (${signo}${(deltaPuntos ?? 0).toFixed(1)} puntos)`;
+
+  // El caso del denominador: el porcentaje se movió y lo malo NO. Decirlo con
+  // el verbo «empeora» fue lo que tuvo el build 26 empujes en rojo, así que la
+  // frase tiene que dejar claro cuál de las dos lecturas se movió.
+  if (direccion === "cambia" && porQueSeMueve === "se-movio-el-suelo") {
+    const malosAhora = cuentaDeLoMalo(ahora);
+    const malosAntes = antes ? cuentaDeLoMalo(antes) : null;
+    if (deltaCuenta === 0) {
+      return (
+        `se mueve el SUELO, no la cuenta: siguen siendo ${malosAhora} — ` +
+        `el porcentaje va ${pct} porque cambió el denominador, no porque haya más. ` +
+        `${cuenta}${suelo}`
+      );
+    }
+    const haciaDonde = (deltaCuenta ?? 0) > 0 ? "más" : "menos";
+    return (
+      `se mueve, y las dos lecturas NO dicen lo mismo: hay ${haciaDonde} de lo malo ` +
+      `(${malosAntes} → ${malosAhora}) mientras el porcentaje va ${pct}. ` +
+      `Se enseña y no se juzga. ${cuenta}${suelo}`
+    );
+  }
+
   const verbo = VERBO[direccion] ?? direccion;
-  return `${verbo}: de ${desde} a ${hasta} (${signo}${(deltaPuntos ?? 0).toFixed(1)} puntos) — ${cuenta}${suelo}`;
+  return `${verbo}: ${pct} — ${cuenta}${suelo}`;
 }
 
 /**
@@ -187,8 +315,12 @@ export function compararPasadas(ahora: Pasada, base: Pasada | null): Cambio[] {
         ahora: null,
         antes: null,
         deltaPuntos: null,
+        deltaCuenta: null,
+        porQueSeMueve: null,
         poblacionMovida: false,
-        frase: r.fallo ? `no se pudo medir: ${r.fallo}` : fraseDe("rota", null, null, null),
+        frase: r.fallo
+          ? `no se pudo medir: ${r.fallo}`
+          : fraseDe("rota", null, null, null, null, null),
       });
       continue;
     }
@@ -201,6 +333,7 @@ export function compararPasadas(ahora: Pasada, base: Pasada | null): Cambio[] {
       const comparado = compararMedida(m, previa);
       // Estaba rota y ahora mide: eso se dice, no se disfraza de «nueva».
       const direccion: Direccion = prev?.estado === "rota" ? "se-arregla" : comparado.direccion;
+      const porQueSeMueve = direccion === "cambia" ? comparado.porQueSeMueve : null;
       cambios.push({
         claveComprobacion: r.clave,
         tituloComprobacion: r.titulo,
@@ -210,8 +343,17 @@ export function compararPasadas(ahora: Pasada, base: Pasada | null): Cambio[] {
         ahora: m,
         antes: previa,
         deltaPuntos: comparado.deltaPuntos,
+        deltaCuenta: comparado.deltaCuenta,
+        porQueSeMueve,
         poblacionMovida: poblacionSeMovio(m, previa),
-        frase: fraseDe(direccion, m, previa, comparado.deltaPuntos),
+        frase: fraseDe(
+          direccion,
+          m,
+          previa,
+          comparado.deltaPuntos,
+          comparado.deltaCuenta,
+          porQueSeMueve,
+        ),
       });
     }
   }
@@ -244,8 +386,9 @@ export function porGravedad(cambios: readonly Cambio[]): Cambio[] {
  * `inventario:biblioteca:check` sale con 1 cuando el censo está desfasado.
  *
  * Lo que NO avisa, a propósito: `mejora` (alguien lo arregló), `cambia` (una
- * medida de contexto que se ha movido) y `nueva`. Que arreglar algo ponga esto
- * en rojo sería la forma más rápida de que dejara de mirarse.
+ * medida de contexto, o una a la que se le movió el SUELO y no la cuenta) y
+ * `nueva`. Que arreglar algo —o retirar código— ponga esto en rojo sería la
+ * forma más rápida de que dejara de mirarse, y ya pasó: 26 empujes seguidos.
  */
 export function hayQueAvisar(cambios: readonly Cambio[]): boolean {
   return cambios.some((c) => c.direccion === "empeora" || c.direccion === "rota");

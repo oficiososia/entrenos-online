@@ -1,5 +1,5 @@
 /**
- * QUE EL AVISO NO MIENTA — las cuatro formas en que una comprobación
+ * QUE EL AVISO NO MIENTA — las cinco formas en que una comprobación
  * automática se estropea, fijadas aquí para que no vuelvan.
  *
  *  1. **Avisar del valor y no del cambio.** Un 37% que ayer era 37% no es una
@@ -12,6 +12,10 @@
  *     semana repetido dentro del propio medidor: una comprobación que revienta
  *     tiene que salir ROTA, no a cero y no desaparecida.
  *  4. **Perder la población.** Un número sin denominador no es una medida.
+ *  5. **Juzgar con UNA sola lectura.** Una fracción sobre un censo que encoge
+ *     sube sola. El 2026-09-21 eso llevaba 26 empujes tumbando el build por
+ *     +0,0033 puntos con las MISMAS 4 piezas malas de siempre. Un veredicto
+ *     necesita que la proporción y la cuenta de lo malo digan lo mismo.
  *
  * Módulo puro: sin base, sin red, sin reloj.
  */
@@ -110,10 +114,17 @@ describe("crecer no es empeorar", () => {
     expect(compararMedida(hoy, ayer).direccion).toBe("igual");
   });
 
-  it("con población nueva y numerador quieto, mejora", () => {
+  it("con población nueva y numerador quieto NO es mejora: es el suelo", () => {
+    // Antes esto salía «mejora». Es el MISMO artefacto del denominador que tuvo
+    // el build 26 empujes en rojo, solo que por el lado bonito: 100 piezas
+    // malas siguen siendo 100 piezas malas aunque ahora quepan en un censo
+    // mayor. Llamarlo mejora es decirle que alguien arregló algo.
     const ayer = medida({ n: 100, poblacion: 1000 });
     const hoy = medida({ n: 100, poblacion: 1500 });
-    expect(compararMedida(hoy, ayer).direccion).toBe("mejora");
+    const r = compararMedida(hoy, ayer);
+    expect(r.direccion).toBe("cambia");
+    expect(r.porQueSeMueve).toBe("se-movio-el-suelo");
+    expect(r.deltaCuenta).toBe(0);
   });
 
   it("la tolerancia va en puntos porcentuales y por defecto es cero", () => {
@@ -122,6 +133,93 @@ describe("crecer no es empeorar", () => {
     expect(compararMedida(casi, ayer).direccion).toBe("empeora");
     const conHolgura = medida({ n: 101, poblacion: 1000, tolerancia: 2 });
     expect(compararMedida(conHolgura, ayer).direccion).toBe("igual");
+  });
+});
+
+describe("un suelo que encoge no es una regresión", () => {
+  // EL CASO REAL, con sus números: `doctrina-sin-enchufar` en la línea base del
+  // 2026-08-29 (4 de 1438) contra la pasada del 2026-09-21 (4 de 1421). Cuatro
+  // piezas antes y cuatro después; lo que se movió fue el censo, porque se
+  // retiró código. El comparador lo llamaba EMPEORA con +0,0033 puntos y salía
+  // con código 1: 26 empujes seguidos en rojo, incluidos los cron diarios.
+  const ANTES = medida({ n: 4, poblacion: 1438, titulo: "Doctrina tuya escrita y sin enchufar" });
+  const HOY = medida({
+    n: 4,
+    poblacion: 1421,
+    titulo: "Doctrina tuya escrita y sin enchufar",
+    muestras: ["lib/library/warmup-doctrine.ts#ACTIVACION_REPS_POR_NIVEL"],
+  });
+
+  it("la misma cuenta sobre un censo menor NO empeora", () => {
+    const r = compararMedida(HOY, ANTES);
+    expect(r.direccion).toBe("cambia");
+    expect(r.porQueSeMueve).toBe("se-movio-el-suelo");
+    // La proporción SÍ subió — por eso hacía falta la segunda lectura.
+    expect(r.deltaPuntos).toBeGreaterThan(0);
+    expect(r.deltaCuenta).toBe(0);
+  });
+
+  it("y por tanto el guion no tiene por qué salir con código 1", () => {
+    const cambios = compararPasadas(
+      pasada([medido("deriva-del-censo", [HOY])]),
+      pasada([medido("deriva-del-censo", [ANTES])]),
+    );
+    expect(hayQueAvisar(cambios)).toBe(false);
+    expect(cambios[0]!.frase).toContain("se mueve el SUELO, no la cuenta");
+    expect(cambios[0]!.frase).toContain("1438");
+    expect(cambios[0]!.frase).toContain("1421");
+  });
+
+  it("pero UNA pieza mala más sí tumba el build, aunque el censo siga encogiendo", () => {
+    // La prueba en la otra dirección: si alguien escribe una quinta pieza de
+    // doctrina y no la enchufa, las dos lecturas coinciden y esto tiene que
+    // ponerse rojo. El arreglo NO puede ser una amnistía.
+    const cinco = medida({ n: 5, poblacion: 1421 });
+    const r = compararMedida(cinco, ANTES);
+    expect(r.direccion).toBe("empeora");
+    expect(r.deltaCuenta).toBe(1);
+    expect(hayQueAvisar(compararPasadas(pasada([medido("d", [cinco])]), pasada([medido("d", [ANTES])])))).toBe(
+      true,
+    );
+  });
+
+  it("con `mejor: mas`, lo malo es lo que FALTA — y crecer el censo sin cubrirlo empeora", () => {
+    // El listón del generador: 60 de 100 casillas pasan (40 malas). Entran 100
+    // casillas nuevas y ninguna pasa: 140 malas. El numerador no se ha movido,
+    // pero hay 100 casillas más sin cubrir. Eso SÍ es empeorar.
+    const ayer = medida({ n: 60, poblacion: 100, mejor: "mas" });
+    const hoy = medida({ n: 60, poblacion: 200, mejor: "mas" });
+    const r = compararMedida(hoy, ayer);
+    expect(r.direccion).toBe("empeora");
+    expect(r.deltaCuenta).toBe(100);
+  });
+
+  it("con `mejor: mas`, si lo que falta no crece, el porcentaje solo es el suelo", () => {
+    // 60 de 100 (40 malas) → 30 de 70 (40 malas). El porcentaje se desploma del
+    // 60% al 42,9%, pero no hay ni una casilla más sin cubrir.
+    const ayer = medida({ n: 60, poblacion: 100, mejor: "mas" });
+    const hoy = medida({ n: 30, poblacion: 70, mejor: "mas" });
+    const r = compararMedida(hoy, ayer);
+    expect(r.direccion).toBe("cambia");
+    expect(r.deltaCuenta).toBe(0);
+  });
+
+  it("si las dos lecturas se contradicen, se enseña y no se juzga", () => {
+    // Arreglar 10 problemas de 1438 y quedarte 4 sobre un censo de 200 hace
+    // subir el porcentaje. Llamar a eso «empeora» sería exactamente «arreglar
+    // algo parece romperlo».
+    const r = compararMedida(medida({ n: 4, poblacion: 200 }), medida({ n: 14, poblacion: 1438 }));
+    expect(r.direccion).toBe("cambia");
+    expect(r.porQueSeMueve).toBe("se-movio-el-suelo");
+    expect(r.deltaCuenta).toBe(-10);
+  });
+
+  it("el delta minúsculo que lo destapó sigue siendo un delta, no un cero", () => {
+    // No se ha subido ningún umbral: la tolerancia sigue en 0 y el delta se
+    // mide igual que siempre. Lo que ha cambiado es QUIÉN decide, no el listón.
+    const r = compararMedida(HOY, ANTES);
+    expect(r.deltaPuntos).toBeCloseTo(0.0033, 4);
+    expect(HOY.tolerancia).toBeUndefined();
   });
 });
 

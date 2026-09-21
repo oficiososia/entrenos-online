@@ -42,14 +42,18 @@ export function informeDeConsola(pasada: Pasada, cambios: readonly Cambio[]): st
   L.push("=".repeat(96));
   L.push(
     `${r.empeora} empeoran · ${r.rota} sin poder medir · ${r.mejora} mejoran · ` +
-      `${r.cambia} se mueven (contexto) · ${r.igual} igual · ${r.nueva} nuevas`,
+      `${r.cambia} se mueven (no se juzgan) · ${r.igual} igual · ${r.nueva} nuevas`,
   );
   L.push("");
 
   for (const c of porGravedad(cambios)) {
     L.push(`${MARCA[c.direccion].padEnd(11)} ${c.titulo}`);
     L.push(`            ${c.frase}`);
-    if (c.direccion === "empeora" || c.direccion === "rota" || c.direccion === "nueva") {
+    // `cambia` también enseña sus muestras. No es un adorno: las 4 piezas de
+    // doctrina sin enchufar dejaron de ser `empeora` el 2026-09-21 —era el
+    // suelo el que se movía, no ellas— y perder aquí sus nombres sería taparlas.
+    // Dejan de tumbar el build; NO dejan de estar señaladas.
+    if (c.direccion !== "mejora" && c.direccion !== "igual" && c.direccion !== "se-arregla") {
       for (const m of (c.ahora?.muestras ?? []).slice(0, 5)) L.push(`              · ${m}`);
     }
   }
@@ -114,7 +118,7 @@ export function informeMd(
   L.push("");
   L.push(
     `**${r.empeora} empeoran · ${r.rota} no se pudieron medir · ${r.mejora} mejoran · ` +
-      `${r.cambia} se mueven (contexto) · ${r.igual} siguen igual · ${r.nueva} nuevas.**`,
+      `${r.cambia} se mueven (no se juzgan) · ${r.igual} siguen igual · ${r.nueva} nuevas.**`,
   );
   L.push("");
 
@@ -137,6 +141,34 @@ export function informeMd(
       L.push("");
       for (const m of (c.ahora?.muestras ?? []).slice(0, 10)) L.push(`- \`${m}\``);
       if ((c.ahora?.muestras ?? []).length > 0) L.push("");
+    }
+  }
+
+  // SEÑALADO NO ES LO MISMO QUE ROTO, y las dos cosas tienen que verse.
+  //
+  // Las 4 piezas de doctrina escrita y sin enchufar llevaban desde el 29-ago
+  // tumbando el build sin que hubiera aparecido ni una quinta: lo que se movía
+  // era el censo. Al dejar de ser `empeora` corrían el riesgo de desaparecer
+  // del informe, que es justo cómo un problema conocido se convierte en un
+  // problema olvidado. Aquí siguen, con nombre y apellidos, sin poner nada rojo.
+  const señalados = ordenados.filter(
+    (c) => c.direccion === "cambia" && (c.ahora?.muestras ?? []).length > 0,
+  );
+  if (señalados.length > 0) {
+    L.push("## Sigue señalado, aunque no sea una regresión");
+    L.push("");
+    L.push(
+      "Se mueve el porcentaje y **no** la cuenta de lo que está mal — o las dos lecturas " +
+        "se contradicen. Se enseña para que no se olvide; no hace fallar nada.",
+    );
+    L.push("");
+    for (const c of señalados) {
+      L.push(`### ${c.titulo}`);
+      L.push("");
+      L.push(c.frase);
+      L.push("");
+      for (const m of (c.ahora?.muestras ?? []).slice(0, 10)) L.push(`- \`${m}\``);
+      L.push("");
     }
   }
 
