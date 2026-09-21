@@ -124,6 +124,40 @@ describe("fetchProyeccionAtp — los huecos NO se disfrazan de datos", () => {
     expect(r.estado).toBe("evento_pasado");
     if (r.estado === "evento_pasado") expect(r.evento.fecha).toBe("2026-05-10");
   });
+
+  /**
+   * EL DEGENERADO, que la tarjeta imprimía sin marcar.
+   *
+   * Con `current_ctl = 0,25` (el hilo que dejaba una sola corrección de TSS)
+   * la tarjeta anunciaba «Tiene que entrenar 0 TSS por semana», «Llega a 0» y
+   * «Rampa segura −0,03/sem», sin un solo aviso. Todo lo de esta tarjeta es
+   * proporcional al ancla, así que con un ancla minúscula el redondeo se lo
+   * come todo — y las frases quedan, con cara de medidas.
+   */
+  it("un CTL que desploma la cuenta ⇒ «ctl_no_sostiene», no cuatro ceros", async () => {
+    const r = await fetchProyeccionAtp(
+      mockSupabase({
+        atleta: { ...ATLETA, current_ctl: 0.254174 },
+        eventos: [EVENTO],
+      }),
+      "a1",
+      HOY,
+    );
+    expect(r.estado).toBe("ctl_no_sostiene");
+    if (r.estado === "ctl_no_sostiene") {
+      expect(r.ctl_actual).toBeCloseTo(0.25, 2);
+      expect(r.evento.nombre).toBe(EVENTO.name);
+    }
+  });
+
+  it("y el atleta real sigue proyectando («ok»): la red no atrapa a los sanos", async () => {
+    const r = await fetchProyeccionAtp(
+      mockSupabase({ atleta: ATLETA, eventos: [EVENTO] }),
+      "a1",
+      HOY,
+    );
+    expect(r.estado).toBe("ok");
+  });
 });
 
 describe("fetchProyeccionAtp — elección del evento", () => {

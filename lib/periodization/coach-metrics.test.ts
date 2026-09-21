@@ -8,6 +8,7 @@ import {
   resolveStartCtl,
   LONG_SESSION_SHARE_DEFAULT,
 } from "./coach-metrics";
+import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
   it("un CTL positivo es un ancla conocida", () => {
@@ -23,6 +24,70 @@ describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
   it("NaN / Infinity = sin dato (nunca se propaga a la proyección)", () => {
     expect(resolveStartCtl(Number.NaN).known).toBe(false);
     expect(resolveStartCtl(Number.POSITIVE_INFINITY).known).toBe(false);
+  });
+
+  /**
+   * EL HILO QUE ABRÍA LA COMPUERTA ENTERA (2026-09-21).
+   *
+   * Medido pulsando producción: el aviso `ctl_desconocido` manda al coach a
+   * corregir el TSS de una sesión; corrigiendo UNA (TSS 52) de un atleta sin
+   * historial, `recomputePmc` persistía `current_ctl = 0,254174` y la Foto
+   * pasaba de 24 semanas de «·» a publicar TSB de −81,6 y rampas de +27,7.
+   * O sea: seguir el itinerario del aviso producía exactamente los números
+   * que el aviso dice estar evitando — y encima apagaba el aviso.
+   */
+  describe("un CTL sin respaldo NO es un ancla", () => {
+    it("el hilo de una sola sesión no ancla nada (era known: true)", () => {
+      expect(resolveStartCtl(0.254174, { diasConCarga: 1 })).toEqual({
+        known: false,
+        reason: "respaldo_insuficiente",
+      });
+    });
+
+    it("y el daño que evita es del mismo orden que el del cero", () => {
+      // La compuerta no es cosmética: proyectar el plan real (≈2.000 de carga
+      // semanal) sobre ese hilo da lo mismo que proyectarlo sobre cero.
+      const weeks = Array.from({ length: 5 }, () => ({ weeklyLoad: 2000 }));
+      const desdeElHilo = projectWeeklyPmc(0.254174, null, weeks);
+      expect(Math.min(...desdeElHilo.map((p) => p.tsb))).toBeLessThan(-80);
+      const rampas = computeRampSeries(desdeElHilo, "triathlon")
+        .map((r) => r.deltaCtl)
+        .filter((d): d is number => d != null);
+      expect(Math.max(...rampas)).toBeGreaterThan(25);
+    });
+
+    it("el atleta REAL sí ancla: 15,79 con 33 días de carga de 91", () => {
+      // Medido en la base el 2026-09-21. El criterio tiene que dejar pasar
+      // esto o no sirve: una compuerta que cierra siempre no es una compuerta.
+      expect(resolveStartCtl(15.7858, { diasConCarga: 33 })).toEqual({
+        known: true,
+        ctl: 15.7858,
+      });
+    });
+
+    it("el umbral es el MISMO que el del veredicto de frescura, no otro", () => {
+      const justo = MIN_DIAS_CON_CARGA_PARA_VEREDICTO;
+      expect(resolveStartCtl(20, { diasConCarga: justo }).known).toBe(true);
+      expect(resolveStartCtl(20, { diasConCarga: justo - 1 })).toEqual({
+        known: false,
+        reason: "respaldo_insuficiente",
+      });
+    });
+
+    it("sin respaldo consultado manda la invariante de la columna (no se inventa)", () => {
+      // `undefined`/`null` = el caller no pudo mirar la serie. No se cierra la
+      // compuerta por las bravas: quien escribe la columna ya aplicó este
+      // mismo criterio (`recomputePmc` paso 7 y `resolveAthleteCtl`).
+      expect(resolveStartCtl(0.254174)).toEqual({ known: true, ctl: 0.254174 });
+      expect(resolveStartCtl(0.254174, null)).toEqual({
+        known: true,
+        ctl: 0.254174,
+      });
+    });
+
+    it("un respaldo con basura tampoco abre la compuerta", () => {
+      expect(resolveStartCtl(20, { diasConCarga: Number.NaN }).known).toBe(false);
+    });
   });
 
   it("0 (y negativos) = centinela de 'no hay dato', NO un CTL medido", () => {

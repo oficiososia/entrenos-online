@@ -25,7 +25,8 @@ import { formatShortDate, isoDayOfWeek, parseDate } from "./utils";
 import { computeGapNormalizado, type Discipline } from "./discipline-volume";
 import type { OrigenModalidad } from "./modalidad";
 import { INTENT_DISCIPLINE_META } from "./discipline-intent";
-import { resolveStartCtl } from "./coach-metrics";
+import { resolveStartCtl, type StartCtlRespaldo } from "./coach-metrics";
+import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 import {
   INTENSIDAD_MINIMA_PCT_1RM,
   SEPARACION_MINIMA_H,
@@ -150,13 +151,29 @@ export function replaceWarning<T extends { code: string; message: string }>(
  *
  * Devuelve `null` cuando el CTL sí es conocido (nada que avisar). Pura.
  */
-export function ctlUnknownWarning(currentCtl: number | null | undefined): PlanWarning | null {
-  const startCtl = resolveStartCtl(currentCtl);
+export function ctlUnknownWarning(
+  currentCtl: number | null | undefined,
+  respaldo?: StartCtlRespaldo | null,
+): PlanWarning | null {
+  const startCtl = resolveStartCtl(currentCtl, respaldo);
   if (startCtl.known) return null;
-  const origen =
-    startCtl.reason === "sin_dato"
-      ? "no hay ningún CTL registrado para este atleta"
-      : "el CTL registrado es 0, que es el valor que deja el motor cuando no encuentra historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
+  // Un `switch` y no un ternario: son TRES razones desde 2026-09-21 y la
+  // tercera («hay número, pero sale de casi nada») no se parece a las otras
+  // dos. Con el ternario, un CTL de 0,254 habría dicho «el CTL registrado es
+  // 0», que es mentira y además la mentira cómoda.
+  let origen: string;
+  switch (startCtl.reason) {
+    case "sin_dato":
+      origen = "no hay ningún CTL registrado para este atleta";
+      break;
+    case "cero_centinela":
+      origen =
+        "el CTL registrado es 0, que es el valor que deja el motor cuando no encuentra historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
+      break;
+    case "respaldo_insuficiente":
+      origen = `hay un CTL registrado pero sale de menos de ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga: es una media exponencial de 42 días alimentada con casi nada, así que describe el hueco, no al atleta`;
+      break;
+  }
   return {
     code: CTL_UNKNOWN_WARNING_CODE,
     message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Para llenarlas: en la ficha del atleta pulsa «Análisis y carga», ve a la pestaña «PMC» y, en «Recálculo y TSS real», corrige el TSS de sus sesiones y pulsa «Recalcular PMC» — de ese historial sale su CTL. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,

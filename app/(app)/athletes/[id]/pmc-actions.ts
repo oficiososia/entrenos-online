@@ -24,8 +24,10 @@ import { requireUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { sportToDiscipline } from "@/lib/strava/discipline"
 import { CTL_WARMUP_DAYS } from "@/lib/strava/metrics"
+import { resolveStartCtl } from "@/lib/periodization/coach-metrics"
 import {
   computePmcByDiscipline,
+  MIN_DIAS_CON_CARGA_PARA_VEREDICTO,
   PMC_DISCIPLINES,
   type DisciplineKey,
   type PmcDayInput,
@@ -63,7 +65,18 @@ const FetchInput = z.object({
 
 const UpsertActualInput = z.object({
   assignmentId: z.string().uuid(),
-  actualTss: z.number().min(0).max(2000),
+  /**
+   * TSS real corregido a mano, o `null` para QUITAR la corrección.
+   *
+   * El `null` no es un adorno: sin él no había forma de deshacer nada. El
+   * panel mandaba `Number("")` → `0`, así que vaciar el campo GUARDABA un
+   * `actual_tss = 0` y además marcaba la sesión como completada — una
+   * corrección que dice «esta sesión costó cero» y que solo se podía revertir
+   * por SQL. Y un 0 no es inocente aguas abajo: entra en el PMC como un día
+   * con carga 0 que DESCARTA la actividad de Strava emparejada (paso 2 de
+   * `recomputePmc`), así que borra medición real.
+   */
+  actualTss: z.number().min(0).max(2000).nullable(),
   markCompleted: z.boolean().optional().default(true),
 })
 
@@ -537,22 +550,56 @@ export async function recomputePmc(
   //    salida peor que el anterior porque parece que sí hiciste algo.
   //
   //    Solo la serie GLOBAL (`discipline_id === null`) y solo su último día:
-  //    es la definición de "CTL actual". Y solo si es > 0, por la MISMA razón
-  //    que `resolveAthleteCtl` se niega a persistir un cero — un CTL 0 es
-  //    indistinguible de "no hay dato" y congelaría el cálculo para siempre.
+  //    es la definición de "CTL actual".
+  //
+  //    ── POR QUÉ NO BASTA CON «> 0» (2026-09-21) ────────────────────────────
+  //    Esto escribía cualquier número positivo, por la MISMA razón que
+  //    `resolveAthleteCtl` se niega a persistir un cero: un 0 es
+  //    indistinguible de "no hay dato". Correcto e insuficiente. Un tester
+  //    corrigió UNA sesión (TSS 52) de un atleta sin historial y aquí se
+  //    persistió **0,254174**: igual de falso que el cero, pero además APAGA
+  //    el aviso `ctl_desconocido` y ABRE la compuerta de la proyección. La
+  //    Foto pasó de 24 semanas vacías a publicar `TSB −81,6 · −116,5 · −134,2`
+  //    y `RAMP +27,7 · +29,4 · +26,1` — literalmente los números que el aviso
+  //    dice estar evitando. El itinerario del aviso producía lo que el aviso
+  //    prometía evitar.
+  //
+  //    La compuerta es la MISMA función que leen los consumidores
+  //    (`resolveStartCtl`), y el criterio el MISMO que ya usa la tarjeta del
+  //    PMC por disciplina para negarse a dar un veredicto de frescura:
+  //    `MIN_DIAS_CON_CARGA_PARA_VEREDICTO` días con carga. No hay un cuarto
+  //    umbral, ni un suelo sobre el valor (el valor no dice de cuántos días
+  //    sale: 0,25 puede ser un hilo o un atleta que apenas entrena).
+  //
+  //    Los días se cuentan sobre la serie CALCULADA (calentamiento incluido),
+  //    no sobre la persistida: el calentamiento también alimentó la EWMA, así
+  //    que es la evidencia real detrás del número — y así un recálculo de
+  //    rango estrecho no puede borrar el CTL de un atleta que sí entrena.
+  //
+  //    Y cuando NO llega, se escribe NULL en vez de dejar lo que hubiera: la
+  //    columna es la invariante de la que se fían todos los lectores («o NULL,
+  //    o un ancla respaldada»), y dejar ahí un valor viejo la rompería igual.
   //
   //    No es fatal: si el UPDATE falla, el PMC ya está escrito y la pantalla de
   //    carga es correcta; se registra y se sigue.
+  const globales = calculados.filter((s) => s.discipline_id == null)
+  const diasConCarga = globales.filter((s) => s.daily_tss > 0).length
   const ultimoGlobal = snapshots
     .filter((s) => s.discipline_id == null)
     .reduce<(typeof snapshots)[number] | null>(
       (acc, s) => (acc == null || s.date > acc.date ? s : acc),
       null,
     )
-  if (ultimoGlobal != null && Number.isFinite(ultimoGlobal.ctl) && ultimoGlobal.ctl > 0) {
+  if (ultimoGlobal != null) {
+    const ancla = resolveStartCtl(ultimoGlobal.ctl, { diasConCarga })
+    if (!ancla.known) {
+      console.warn(
+        `[recomputePmc] atleta ${athleteId}: CTL ${ultimoGlobal.ctl} con ${diasConCarga} días de carga (mínimo ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO}) — no ancla ninguna proyección, se deja current_ctl en NULL (${ancla.reason})`,
+      )
+    }
     const { error: ctlErr } = await supabase
       .from("athletes")
-      .update({ current_ctl: ultimoGlobal.ctl })
+      .update({ current_ctl: ancla.known ? ancla.ctl : null })
       .eq("id", athleteId)
     if (ctlErr) {
       console.error("[recomputePmc] no se pudo refrescar athletes.current_ctl:", ctlErr)
@@ -763,6 +810,20 @@ export async function fetchAssignmentsParaTss(
  * Setea `actual_tss` (y opcionalmente `completed_at = now()`) en un
  * workout_assignment. Después dispara `recomputePmc` desde la fecha de ese
  * assignment hasta hoy (mínimo 90 días hacia atrás para tener contexto EWMA).
+ *
+ * ── Y LA DESHACE: `actualTss: null` QUITA la corrección (2026-09-21) ────────
+ * Hasta hoy esto solo sabía escribir. «Corregir» con el campo vacío guardaba
+ * `actual_tss = 0` y marcaba la sesión como completada, y no existía ningún
+ * control en la interfaz para volver atrás: el tester tuvo que revertirlo por
+ * SQL, y ESE fue el hallazgo — una escritura del entrenador sin salida.
+ *
+ * Quitar la corrección devuelve las dos cosas que la corrección puso:
+ * `actual_tss = NULL` (la sesión vuelve a tomar su TSS de Strava, fuente A de
+ * `recomputePmc`) y `completed_at = NULL` (la marca de completada la puso este
+ * mismo camino: es el ÚNICO escritor de esa columna en todo el repo —
+ * comprobado por `grep` y contra la base, 0 filas con `completed_at`).
+ * Y SIEMPRE recalcula el PMC: si no, la serie se quedaría con la corrección
+ * que se acaba de retirar.
  */
 export async function upsertActualTss(
   input: UpsertActualTssInput,
@@ -823,10 +884,13 @@ export async function upsertActualTss(
   if (!own.ok) return { ok: false, error: own.error }
 
   // 3. Update actual_tss + (opcional) completed_at.
-  const update: { actual_tss: number; completed_at?: string } = {
+  const quitar = actualTss === null
+  const update: { actual_tss: number | null; completed_at?: string | null } = {
     actual_tss: actualTss,
   }
-  if (markCompleted) {
+  if (quitar) {
+    update.completed_at = null
+  } else if (markCompleted) {
     update.completed_at = new Date().toISOString()
   }
 
@@ -841,9 +905,10 @@ export async function upsertActualTss(
   }
 
   // 4. Recompute desde la fecha del assignment hasta hoy (con lookback 90d
-  //    para tener historia EWMA suficiente).
+  //    para tener historia EWMA suficiente). Al QUITAR se recalcula siempre:
+  //    dejar la serie con la corrección retirada sería peor que no quitarla.
   let pmcRecomputed = false
-  if (markCompleted) {
+  if (markCompleted || quitar) {
     const todayIso = today()
     const fromDate = addDays(a.scheduled_date, -DEFAULT_LOOKBACK_DAYS)
     const res = await recomputePmc({

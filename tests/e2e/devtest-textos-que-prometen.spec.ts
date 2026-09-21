@@ -19,6 +19,15 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  *      lado: hay que ANDAR el camino.
  *   3. Otro texto decía «Eventos objetivo» cuando la tarjeta se llama
  *      «Próximos eventos».
+ *   4. (2026-09-21) La tarjeta ATP decía «Ponlo en Periodizaciones → Próximos
+ *      eventos» y el enlace llevaba a la FICHA del atleta. El `href` estaba
+ *      bien; las PALABRAS no: `/periodization` se titula «Periodizaciones» y
+ *      allí no hay ninguna tarjeta con ese nombre. Es el bug 2 otra vez —el
+ *      nombre existe pero designa otro sitio— en el tramo RAÍZ de una miga.
+ *      **Este fichero no lo cazaba** y el porqué está en `pantallasDelMenu`:
+ *      andaba las migas PULSÁNDOLAS, así que medía el destino y nunca el
+ *      texto, y el barrido solo pregunta «¿existe este nombre en algún sitio?».
+ *      Desde hoy el tramo raíz se comprueba contra el menú ANTES de pulsar.
  *
  * ── CÓMO DESCUBRE LOS TEXTOS (no es una lista a mano) ───────────────────────
  * La app tiene una convención para nombrar un sitio dentro de una frase, y en
@@ -96,6 +105,54 @@ function sufijos(tramo: string): string[] {
 }
 
 /**
+ * LA PANTALLA DE LA BARRA LATERAL de la que cuelga cada ruta: rótulo → href.
+ *
+ * ── POR QUÉ ESTO ES NUEVO, Y QUÉ SE LE ESCAPABA AL GUARDIÁN (2026-09-21) ────
+ * La tarjeta ATP decía «Ponlo en Periodizaciones → Próximos eventos» y mandaba
+ * a un sitio que NO existe: `/periodization` se titula, en su `h1`,
+ * «Periodizaciones», y allí no hay ninguna tarjeta «Próximos eventos». El
+ * destino bueno es la FICHA del atleta. El guardián no lo cazaba, y el motivo
+ * es instructivo: la andadura de migas **pulsa el enlace**, así que medía el
+ * `href` —que siempre estuvo bien— y nunca las PALABRAS. Y el barrido tampoco,
+ * porque los dos tramos existen como rótulo en alguna parte de la app: su
+ * pregunta es «¿existe este nombre?», no «¿designa ESTE sitio?».
+ *
+ * O sea: la avería de «pestaña Carga» otra vez —el nombre existe pero designa
+ * otro sitio—, y esta vez en el tramo RAÍZ de una miga de pan.
+ *
+ * La regla que la caza, y que no depende de visitar media app: **el tramo raíz
+ * de una miga tiene que nombrar una pantalla de la barra lateral de la que
+ * CUELGUE el destino del enlace.** Es lo que una miga de pan promete por
+ * definición — «empieza aquí y baja» —, y se comprueba con el rótulo del
+ * propio menú y el `pathname` del destino, sin cargar ninguna página más.
+ *   · «Periodizaciones → Próximos eventos» → ninguna entrada del menú se llama
+ *     así (la entrada es «Periodización») y el destino es `/athletes/…`:
+ *     HALLAZGO.
+ *   · «Atletas → Periodizaciones → Próximos eventos» → «Atletas» es `/athletes`
+ *     y el destino cuelga de ahí: correcto.
+ */
+async function pantallasDelMenu(page: Page): Promise<Array<{ rotulo: string; href: string }>> {
+  return await page.evaluate(() => {
+    const out: Array<{ rotulo: string; href: string }> = [];
+    const menus = document.querySelectorAll('nav[aria-label="Navegación principal"]');
+    for (const menu of Array.from(menus)) {
+      for (const a of Array.from(menu.querySelectorAll("a[href]"))) {
+        const href = a.getAttribute("href") ?? "";
+        const rotulo = ((a as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
+        if (href.startsWith("/") && rotulo) out.push({ rotulo, href });
+      }
+    }
+    return out;
+  });
+}
+
+/** `/athletes/abc?tab=x` cuelga de `/athletes`; `/periodization` no. */
+function cuelgaDe(destino: string, raiz: string): boolean {
+  const ruta = destino.split("?")[0]!.split("#")[0]!;
+  return ruta === raiz || ruta.startsWith(`${raiz}/`);
+}
+
+/**
  * Palabras entrecomilladas que NO nombran un control: citas de vocabulario o
  * de productos de fuera. Cada una con su por qué — la lista es una decisión,
  * no un cajón de sastre, y un nombre nuevo que caiga aquí sin razón escrita es
@@ -127,6 +184,10 @@ const MIENTEN_HOY = new Map<string, string>([
   [
     "Recalcular",
     "components/athletes/pmc-por-disciplina.tsx:186 — «Pulsa «Recalcular»» pero el botón se llama «Recalcular PMC», y en la app hay ADEMÁS un «Recalcular TSS»: el rótulo exacto no existe y el aproximado es ambiguo",
+  ],
+  [
+    "Chat",
+    "app/(app)/usage/page.tsx:423 — «Chat» es un turno entero»: nombra la TAREA cuya fila de la tabla se llama «Chat del copiloto» (lib/ai/usage-labels.ts), y la entrada del menú es «Chat IA». El rótulo exacto «Chat» no existe en ninguna parte. Anterior a 2026-09-21",
   ],
 ]);
 
@@ -379,7 +440,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     expect(ultimo.clase, "el aviso debe terminar mandando pulsar algo").toBe("boton");
   });
 
-  test("la tarjeta ATP: «Periodizaciones → Próximos eventos» llega al campo «CTL objetivo»", async ({
+  test("la tarjeta ATP: su miga de pan llega de verdad al campo «CTL objetivo»", async ({
     page,
   }) => {
     test.setTimeout(300_000);
@@ -495,8 +556,42 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
       // y a la tarjeta que nombra.
       for (const miga of conMiga) {
         promesas.push(miga);
-        const [pestana, region] = miga.split(MIGA).map((s) => s.trim());
-        await atp.getByRole("link", { name: exacto(miga) }).first().click();
+        // La miga puede tener MÁS de dos tramos («Atletas → Periodizaciones →
+        // Próximos eventos»): el ÚLTIMO nombra la tarjeta, el anterior la
+        // pestaña, y el primero la pantalla de la que cuelga todo. Antes se
+        // desestructuraban dos a secas y un tercer tramo se perdía en silencio.
+        const tramos = miga.split(MIGA).map((s) => s.trim());
+        const region = tramos.at(-1)!;
+        const pestana = tramos.at(-2)!;
+        const raiz = tramos[0]!;
+
+        const enlace = atp.getByRole("link", { name: exacto(miga) }).first();
+
+        // ── LAS PALABRAS, NO SÓLO EL `href` ─────────────────────────────────
+        // El tramo raíz tiene que nombrar una pantalla del menú de la que
+        // cuelgue el destino. Esto se mide ANTES de pulsar: es exactamente lo
+        // que hace el entrenador que LEE el texto en vez de pulsarlo.
+        const destino = (await enlace.getAttribute("href")) ?? "";
+        const menu = await pantallasDelMenu(page);
+        const candidatas = menu.filter((m) =>
+          sufijos(raiz).some((s) => s === m.rotulo),
+        );
+        expect(
+          candidatas.length,
+          `la miga «${miga}» arranca en «${raiz}» y NINGUNA entrada del menú se llama así. ` +
+            `El menú tiene: ${menu.map((m) => m.rotulo).join(", ")}. ` +
+            `Un tramo raíz que no nombra una pantalla manda a leer el texto a un sitio que no existe, ` +
+            `aunque el enlace lleve bien (destino real: ${destino})`,
+        ).toBeGreaterThan(0);
+        expect(
+          candidatas.some((m) => cuelgaDe(destino, m.href)),
+          `la miga «${miga}» dice empezar en «${raiz}» (${candidatas
+            .map((m) => m.href)
+            .join(", ")}) pero el enlace lleva a ${destino}, que NO cuelga de ahí. ` +
+            `El que lo LEE acaba en la pantalla equivocada buscando «${region}»`,
+        ).toBe(true);
+
+        await enlace.click();
         await page.waitForLoadState("domcontentloaded");
         await page.waitForTimeout(3_500);
 
@@ -507,7 +602,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
           "el destino de la miga debe ser una pantalla con pestañas",
         ).toBeVisible({ timeout: 30_000 });
         let abierta = "";
-        for (const cand of sufijos(pestana!)) {
+        for (const cand of sufijos(pestana)) {
           const tab = page.getByRole("tab", { name: exacto(cand) });
           if ((await tab.count()) !== 1) continue;
           const st =
@@ -531,7 +626,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
           "el panel al que lleva la miga debe traer alguna tarjeta",
         ).toBeVisible({ timeout: 30_000 });
         let dentro = "";
-        for (const cand of sufijos(region!)) {
+        for (const cand of sufijos(region)) {
           if ((await tarjeta(abierto, cand).count()) === 1) {
             dentro = cand;
             break;

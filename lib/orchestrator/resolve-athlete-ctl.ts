@@ -17,6 +17,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computePMC } from "@/lib/strava/metrics";
+import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
+import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 /** Days of Strava history to pull when computing CTL on-demand. */
 const CTL_HISTORY_DAYS = 90;
@@ -108,15 +110,24 @@ export async function resolveAthleteCtl(
 
     const ctl = Math.round(pmc[pmc.length - 1]!.ctl);
 
-    // NO PERSISTIR UN CERO. Un CTL calculado de 0 (actividades sin TSS, o solo
-    // el punto ancla de hoy) es indistinguible de "no hay dato": si se escribe
-    // en `athletes.current_ctl`, el 0 deja de parecer un fallback y pasa por un
-    // CTL medido en todo lo que lo lea después. Los consumidores de la
-    // proyección ya lo tratan como desconocido (`resolveStartCtl`,
-    // lib/periodization/coach-metrics.ts); dejar la columna en NULL mantiene esa
-    // lectura sin depender de esa convención. Se sigue devolviendo 0 para no
-    // cambiar el contrato de esta función con los pipelines.
-    if (ctl > 0) {
+    // NO PERSISTIR UN CTL QUE NO ANCLA NADA. Un CTL calculado de 0 (actividades
+    // sin TSS, o solo el punto ancla de hoy) es indistinguible de "no hay
+    // dato": si se escribe en `athletes.current_ctl`, el 0 deja de parecer un
+    // fallback y pasa por un CTL medido en todo lo que lo lea después.
+    //
+    // Desde 2026-09-21 la compuerta es la MISMA que la del otro escritor
+    // (`recomputePmc`, paso 7) y la misma que leen los consumidores:
+    // `resolveStartCtl` con el respaldo de la serie. El `> 0` pelado dejaba
+    // pasar cualquier hilo — medido: un CTL de 0,254 salido de UNA sesión
+    // abría la proyección entera de la Foto y apagaba su aviso.
+    //
+    // `dateMap` ya tiene la serie diaria de la que sale el número, así que los
+    // días con carga se cuentan aquí sin una consulta más. Se sigue
+    // devolviendo el CTL calculado (no null) para no cambiar el contrato de
+    // esta función con los pipelines: lo que cambia es qué se GUARDA.
+    const diasConCarga = [...dateMap.values()].filter((t) => Number(t) > 0).length;
+    const ancla = resolveStartCtl(ctl, { diasConCarga });
+    if (ancla.known) {
       // Persist so subsequent calls are cheap.
       const { error: updateError } = await supabase
         .from("athletes")
@@ -132,7 +143,7 @@ export async function resolveAthleteCtl(
       }
     } else {
       console.warn(
-        `[resolveAthleteCtl] athlete ${athleteId}: CTL calculado = 0 (sin TSS utilizable en ${CTL_HISTORY_DAYS} días) — no se persiste para no confundir "sin dato" con "CTL cero"`,
+        `[resolveAthleteCtl] athlete ${athleteId}: CTL ${ctl} con ${diasConCarga} días de carga en ${CTL_HISTORY_DAYS} (mínimo ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO}) — no se persiste (${ancla.reason}): no confundir "sin dato" con un ancla de verdad`,
       );
     }
 

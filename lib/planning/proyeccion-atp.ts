@@ -181,6 +181,23 @@ export interface ProyeccionAtp {
    */
   ventana_insuficiente: boolean;
 
+  /**
+   * LA CUENTA SE HA DESPLOMADO y sus cifras no describen ningún plan.
+   *
+   * No es un umbral sobre el CTL de partida: es el resultado mirándose a sí
+   * mismo. Todo lo de esta tarjeta es proporcional al ancla —el objetivo por
+   * defecto es `CTL × 1,10`, el cap es `min(0,30·CTL, 8)`— así que con un
+   * ancla minúscula el redondeo se lo come todo y la tarjeta publica frases
+   * que son aritmética, no entrenamiento. Medido con `ctl_actual = 0,25`:
+   * «Tiene que entrenar **0 TSS** por semana», «Llega a **0**», «Rampa segura
+   * **−0,03/sem**», y ni un aviso.
+   *
+   * La condición es la degeneración en sí, no su causa: un objetivo que
+   * redondea a 0 o una carga semanal de 0 TSS no son un plan bajo ninguna
+   * doctrina. Quien lo consume debe pintar un HUECO, no las cifras.
+   */
+  degenerada: boolean;
+
   /** Avisos en el idioma del entrenador, ya ordenados por gravedad. */
   avisos: AvisoProyeccion[];
 }
@@ -416,11 +433,13 @@ export function computeProyeccionAtp(
   const ORDEN = { critico: 0, aviso: 1, info: 2 } as const;
   avisos.sort((a, b) => ORDEN[a.gravedad] - ORDEN[b.gravedad]);
 
+  const tss_semanal = Math.round(inverso.tss_semanal_promedio);
+
   return {
     regimen,
     ctl_objetivo: ctlObjetivo,
     objetivo_procedencia,
-    tss_semanal: Math.round(inverso.tss_semanal_promedio),
+    tss_semanal,
     tss_diario: Math.round(inverso.tss_diario_promedio),
     rampa_pedida: rampaPedida == null ? null : redondea(rampaPedida, 2),
     rampa_aplicada: redondea(rampaAplicada, 2),
@@ -434,6 +453,7 @@ export function computeProyeccionAtp(
     semanas_rec,
     ventana,
     ventana_insuficiente,
+    degenerada: ctlObjetivo <= 0 || tss_semanal <= 0,
     avisos,
   };
 }

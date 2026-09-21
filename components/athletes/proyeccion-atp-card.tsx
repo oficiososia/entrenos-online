@@ -20,6 +20,31 @@ import { formatNumber } from "@/lib/format";
  * como «lo has fijado tú» o «default de doctrina», nunca a secas.
  */
 
+/**
+ * EL CAMINO AL CAMPO «CTL objetivo», escrito una vez y usado en los tres sitios
+ * que lo prometen.
+ *
+ * ── LA AVERÍA QUE CIERRA (2026-09-21) ───────────────────────────────────────
+ * Decía «Periodizaciones → Próximos eventos», y el primer tramo nombra una
+ * pantalla que EXISTE y que NO es esta: `/periodization` se titula, en su `h1`,
+ * «Periodizaciones», y allí no hay ninguna tarjeta «Próximos eventos» (hay
+ * «Nueva periodización», «Comparar atletas» y «Plantillas»). El coach que lee
+ * el texto —en vez de pulsar el enlace— acaba en la pantalla equivocada
+ * buscando una tarjeta que no está.
+ *
+ * Es la avería de «pestaña Carga» otra vez: el nombre existe, pero designa
+ * OTRO sitio. Por eso el enlace funcionando no basta como prueba, y por eso el
+ * guardián `tests/e2e/devtest-textos-que-prometen.spec.ts` no la cazaba:
+ * andaba la miga PULSÁNDOLA, así que medía el `href`, nunca las palabras.
+ *
+ * El camino verificado pulsando es: Atletas → [ficha del atleta] → pestaña
+ * «Periodizaciones» → tarjeta «Próximos eventos» → «Añadir evento» (o
+ * «Editar») → campo «CTL objetivo». La miga arranca ahora en «Atletas», que
+ * es la pantalla de la que CUELGA el destino (`/athletes/<id>?tab=…`), no una
+ * pantalla distinta con el mismo nombre.
+ */
+const RUTA_EVENTOS = "Atletas → Periodizaciones → Próximos eventos";
+
 /** Etiqueta y color de cada tipo de semana. */
 const MICROCICLO: Record<
   MicrocycleType,
@@ -160,6 +185,21 @@ export function ProyeccionAtpCard({
 
   const perfil = `/athletes/${athleteId}?tab=periodization`;
 
+  if (datos.estado === "ctl_no_sostiene") {
+    return (
+      <Hueco titulo="Su CTL no sostiene una proyección">
+        Hay un CTL registrado ({num(datos.ctl_actual)}) y hay carrera (
+        <span className="font-medium text-foreground">{datos.evento.nombre}</span>
+        , {datos.evento.fecha}), pero la cuenta se
+        desploma: todo lo de esta tarjeta es proporcional al CTL de partida, y
+        con ese número el objetivo y la carga semanal redondean a cero. No es
+        que no tenga que entrenar — es que ese CTL describe el hueco de
+        medición, no al atleta. Recomponlo más abajo, en «Recálculo y TSS
+        real», corrigiendo el TSS de sus sesiones y pulsando «Recalcular PMC».
+      </Hueco>
+    );
+  }
+
   if (datos.estado === "sin_evento") {
     return (
       <Hueco titulo="Sin evento al que apuntar">
@@ -168,9 +208,10 @@ export function ProyeccionAtpCard({
           {num(datos.ctl_actual)}
         </span>{" "}
         de CTL, pero no hay ninguna carrera futura en su ficha: sin fecha no hay
-        semanas, y sin semanas no hay rampa que calcular. Añádela en{" "}
+        semanas, y sin semanas no hay rampa que calcular. Añádela en la ficha
+        del atleta:{" "}
         <Link href={perfil} className="font-medium text-foreground underline">
-          Periodizaciones → Próximos eventos
+          {RUTA_EVENTOS}
         </Link>
         .
       </Hueco>
@@ -180,10 +221,18 @@ export function ProyeccionAtpCard({
   if (datos.estado === "evento_pasado") {
     return (
       <Hueco titulo="Su última carrera ya pasó">
-        El evento más reciente de su ficha es «{datos.evento.nombre}» del{" "}
-        {datos.evento.fecha}. Añade el siguiente en{" "}
+        {/* El nombre del evento va en NEGRITA, no entre «…»: en esta app las
+            comillas angulares son la convención para nombrar un CONTROL, y
+            usarlas para un dato de la base convierte el nombre del evento del
+            entrenador en una promesa de sitio. El guardián de textos lo cazó
+            en cuanto todos los eventos pasaron a estar en el pasado y esta
+            rama se volvió la normal. La cabecera de esta misma tarjeta ya lo
+            escribía así. */}
+        El evento más reciente de su ficha es{" "}
+        <span className="font-medium text-foreground">{datos.evento.nombre}</span>{" "}
+        del {datos.evento.fecha}. Añade el siguiente en la ficha del atleta:{" "}
         <Link href={perfil} className="font-medium text-foreground underline">
-          Periodizaciones → Próximos eventos
+          {RUTA_EVENTOS}
         </Link>{" "}
         y esta tarjeta proyecta el plan hasta él.
       </Hueco>
@@ -401,8 +450,14 @@ export function ProyeccionAtpCard({
               {a.clave === "sin_objetivo" ? (
                 <>
                   {" "}
+                  {/* El «Ponlo en» va FUERA del enlace: dentro, el rótulo del
+                      enlace deja de ser una miga de pan limpia y pasa a ser
+                      una frase, que es justo lo que confunde al que lo lee (y
+                      lo que hacía que el tramo raíz fuese «Ponlo en
+                      Periodizaciones»). El enlace nombra el CAMINO y nada más. */}
+                  Ponlo en la ficha del atleta:{" "}
                   <Link href={perfil} className="font-medium underline">
-                    Ponlo en Periodizaciones → Próximos eventos
+                    {RUTA_EVENTOS}
                   </Link>
                   .
                 </>

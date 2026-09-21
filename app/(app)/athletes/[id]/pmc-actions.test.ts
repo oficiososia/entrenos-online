@@ -708,6 +708,91 @@ describe("recomputePmc — el calentamiento se calcula pero NO se persiste", () 
   })
 })
 
+/**
+ * PASO 7 — LA COMPUERTA DE `athletes.current_ctl`.
+ *
+ * Esta columna es la invariante de la que se fían TODOS los lectores (la Foto,
+ * la tarjeta ATP, el roster, el motor): «o NULL, o un ancla respaldada». El
+ * `> 0` de antes la rompía — un tester corrigió UNA sesión de TSS 52 en un
+ * atleta sin historial, aquí se persistió 0,254174 y la Foto se puso a
+ * publicar TSB de −81,6 y rampas de +27,7 como si fueran medidos.
+ */
+describe("recomputePmc — el CTL que se PERSISTE tiene que sostener una proyección", () => {
+  /** El update a `athletes` de este recálculo, si lo hubo. */
+  function ctlPersistido(): unknown {
+    return fixture.updates.find(
+      (u) => u.table === "athletes" && u.id === ATHLETE_OK,
+    )?.values.current_ctl
+  }
+
+  function sesionDeStrava(diasAtras: number, tss: number) {
+    fixture.activities.push({
+      athlete_id: ATHLETE_OK,
+      start_date_local: `${isoBack(diasAtras)}T08:00:00Z`,
+      sport_type: "Ride",
+      tss,
+      matched_assignment_id: null,
+    })
+  }
+
+  it("UNA sesión suelta deja la columna en NULL, no en 0,25", async () => {
+    // El repro exacto del tester: una corrección de TSS 52 y nada más.
+    sesionDeStrava(60, 52)
+    const res = await recomputePmc({ athleteId: ATHLETE_OK })
+    expect(res.ok).toBe(true)
+
+    // La serie SÍ se escribe (la pantalla de carga es correcta); lo que no se
+    // escribe es un ancla que no ancla.
+    expect(fixture.upserts.length).toBeGreaterThan(0)
+    expect(ctlPersistido()).toBeNull()
+  })
+
+  it("seis días con carga tampoco: el criterio es el del veredicto de frescura", async () => {
+    for (let i = 0; i < 6; i++) sesionDeStrava(10 + i, 80)
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    expect(ctlPersistido()).toBeNull()
+  })
+
+  it("siete sí, y se persiste el CTL del último día de la serie global", async () => {
+    for (let i = 0; i < 7; i++) sesionDeStrava(10 + i, 80)
+    await recomputePmc({ athleteId: ATHLETE_OK })
+
+    const ultimo = fixture.upserts
+      .filter((u) => u.discipline_id === null)
+      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
+      .at(-1)!
+    expect(ctlPersistido()).toBe(ultimo.ctl)
+    expect(ctlPersistido()).toBeGreaterThan(0)
+  })
+
+  it("y BORRA un CTL viejo cuando el respaldo ya no llega (no lo deja a medias)", async () => {
+    // Un valor anterior en la columna no sobrevive a un recálculo que ya no lo
+    // sostiene: dejarlo rompería la invariante igual que haberlo escrito.
+    sesionDeStrava(60, 52)
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const upd = fixture.updates.find(
+      (u) => u.table === "athletes" && u.id === ATHLETE_OK,
+    )
+    expect(upd, "el UPDATE tiene que ocurrir, no omitirse").toBeDefined()
+    expect(upd?.values.current_ctl).toBeNull()
+  })
+
+  it("los días de carga se cuentan sobre la serie CALCULADA, calentamiento incluido", async () => {
+    // Siete días de carga, todos ellos ANTES del rango que se persiste: son
+    // calentamiento de la EWMA, pero alimentaron el número igual. Si se
+    // contaran solo los persistidos, un recálculo de rango estrecho borraría
+    // el CTL de un atleta que sí entrena.
+    for (let i = 0; i < 7; i++) sesionDeStrava(100 + i, 90)
+    const res = await recomputePmc({
+      athleteId: ATHLETE_OK,
+      fromDate: isoBack(10),
+      toDate: isoBack(0),
+    })
+    expect(res.ok).toBe(true)
+    expect(ctlPersistido()).toBeGreaterThan(0)
+  })
+})
+
 describe("fetchPmcRange — cobertura (distinguir descansado de no medido)", () => {
   function hist(
     date: string,
@@ -910,5 +995,63 @@ describe("upsertActualTss", () => {
       actualTss: -10,
     })
     expect(res.ok).toBe(false)
+  })
+
+  /**
+   * QUITAR LA CORRECCIÓN — la salida que no existía.
+   *
+   * «Corregir» con el campo vacío guardaba `actual_tss = 0` Y marcaba la
+   * sesión como completada, y no había ningún control para deshacerlo: el
+   * tester tuvo que revertirlo por SQL. Un 0 no es neutro aguas abajo —
+   * `recomputePmc` descarta la actividad de Strava emparejada con una sesión
+   * corregida, así que un cero por accidente BORRA medición real.
+   */
+  describe("quitar la corrección (actualTss: null)", () => {
+    it("devuelve actual_tss y completed_at a NULL", async () => {
+      fixture.assignments.push(
+        makeAssignment(ASSIGN_OK_1, "2026-06-01", 2, 95, ATHLETE_OK),
+      )
+      const res = await upsertActualTss({
+        assignmentId: ASSIGN_OK_1,
+        actualTss: null,
+      })
+      expect(res.ok).toBe(true)
+
+      const upd = fixture.updates.find(
+        (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_1,
+      )
+      expect(upd?.values.actual_tss).toBeNull()
+      // La marca de completada la puso esta misma acción: se va con ella.
+      expect(upd?.values.completed_at).toBeNull()
+    })
+
+    it("recalcula el PMC aunque markCompleted sea false", async () => {
+      // Si no, la serie se quedaría con la corrección recién retirada dentro.
+      fixture.assignments.push(
+        makeAssignment(ASSIGN_OK_2, "2026-06-01", 2, 95, ATHLETE_OK),
+      )
+      const res = await upsertActualTss({
+        assignmentId: ASSIGN_OK_2,
+        actualTss: null,
+        markCompleted: false,
+      })
+      expect(res.ok).toBe(true)
+      if (!res.ok) return
+      expect(res.pmc_recomputed).toBe(true)
+    })
+
+    it("un 0 ESCRITO a mano sigue siendo un dato, no un borrado", async () => {
+      // La sesión que se empezó y se abandonó existe. Lo que deja de existir
+      // es el cero por accidente (el `Number("")` del panel).
+      fixture.assignments.push(
+        makeAssignment(ASSIGN_OK_3, "2026-06-01", 2, 95, ATHLETE_OK),
+      )
+      await upsertActualTss({ assignmentId: ASSIGN_OK_3, actualTss: 0 })
+      const upd = fixture.updates.find(
+        (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_3,
+      )
+      expect(upd?.values.actual_tss).toBe(0)
+      expect(typeof upd?.values.completed_at).toBe("string")
+    })
   })
 })

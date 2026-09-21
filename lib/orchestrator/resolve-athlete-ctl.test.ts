@@ -128,10 +128,15 @@ describe("resolveAthleteCtl", () => {
   });
 
   it("computes CTL on-demand when cachedCtl is null and persists result", async () => {
-    const activityRows = [
-      { start_date_local: "2026-05-01T06:00:00Z", tss: 100 },
-      { start_date_local: "2026-05-03T07:00:00Z", tss: 80 },
-    ];
+    // Ocho días con carga: el fixture representa a un atleta CON historial, y
+    // desde 2026-09-21 eso hay que decirlo con días, no con dos filas. La
+    // compuerta de `resolveStartCtl` exige `MIN_DIAS_CON_CARGA_PARA_VEREDICTO`
+    // días de carga detrás del número antes de escribirlo en la columna — ver
+    // el test hermano de aquí abajo, que es el que mide el caso contrario.
+    const activityRows = Array.from({ length: 8 }, (_, i) => ({
+      start_date_local: `2026-05-0${i + 1}T06:00:00Z`,
+      tss: 100 - i,
+    }));
 
     mockComputePMC.mockReturnValue([
       { date: "2026-05-01", tss: 100, ctl: 2.3, atl: 13.5, tsb: -11.2 },
@@ -155,6 +160,37 @@ describe("resolveAthleteCtl", () => {
     expect(fromSpy).toHaveBeenCalledWith("strava_activities");
     // Verify athletes was updated (persist)
     expect(fromSpy).toHaveBeenCalledWith("athletes");
+  });
+
+  it("no persiste un CTL que sale de dos sesiones sueltas", async () => {
+    // El `> 0` de antes escribía cualquier cosa. Un CTL respaldado por dos
+    // días de carga no ancla una proyección de 24 semanas, y la columna
+    // `athletes.current_ctl` es la invariante de la que se fían todos los
+    // lectores: o NULL, o un ancla de verdad. Mismo criterio y misma función
+    // (`resolveStartCtl`) que aplica el otro escritor, `recomputePmc`.
+    mockComputePMC.mockReturnValue([
+      { date: "2026-06-13", tss: 0, ctl: 37.5, atl: 10.2, tsb: 27.3 },
+    ]);
+
+    const supabase = makeFakeSupabase({
+      activityRows: [
+        { start_date_local: "2026-05-01T06:00:00Z", tss: 100 },
+        { start_date_local: "2026-05-03T07:00:00Z", tss: 80 },
+      ],
+    });
+    const fromSpy = vi.spyOn(supabase, "from");
+
+    const result = await resolveAthleteCtl(
+      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      ATHLETE_ID,
+      null,
+    );
+
+    // El contrato con los pipelines NO cambia: se sigue devolviendo lo
+    // calculado. Lo que cambia es qué se GUARDA.
+    expect(result).toBe(38);
+    expect(fromSpy).toHaveBeenCalledWith("strava_activities");
+    expect(fromSpy).not.toHaveBeenCalledWith("athletes");
   });
 
   it("returns 0 and does not throw when strava_activities query fails", async () => {

@@ -60,17 +60,42 @@ export function PmcTssPanel({
     });
   }
 
-  function guardarTss(assignmentId: string) {
-    const n = Number(valor);
-    if (!Number.isFinite(n) || n < 0 || n > 2000) {
-      setMsg({ ok: false, text: "El TSS debe ser un número entre 0 y 2000." });
+  /**
+   * Guarda el TSS real, o lo QUITA cuando el campo se deja vacío.
+   *
+   * El vacío ERA un cero. `Number("")` vale 0 y `Number.isFinite(0)` es true,
+   * así que vaciar el campo y pulsar «Guardar» escribía `actual_tss = 0` y
+   * marcaba la sesión como completada: una corrección que afirma «esta sesión
+   * costó cero», indistinguible de un cero deliberado y sin ningún control en
+   * la interfaz para deshacerla (el tester tuvo que revertirla por SQL). Ahora
+   * el vacío significa lo que significa en cualquier formulario: «no hay dato
+   * aquí» → se retira la corrección.
+   *
+   * Un 0 SÍ sigue siendo escribible, escribiendo el 0: es un dato legítimo
+   * (una sesión que se empezó y se abandonó). Lo que deja de existir es el
+   * cero por accidente.
+   */
+  // `entrada` se pasa explícita (y no se lee `valor` del closure) porque
+  // «Quitar corrección» tiene que poder vaciar y guardar en el mismo gesto: un
+  // `setValor("")` seguido de `guardarTss()` leería el `valor` del render
+  // ANTERIOR — el estado de React no ha cambiado todavía— y guardaría el
+  // número que se pretendía borrar.
+  function guardarTss(assignmentId: string, entrada: string = valor) {
+    const crudo = entrada.trim();
+    const quitar = crudo === "";
+    const n = Number(crudo);
+    if (!quitar && (!Number.isFinite(n) || n < 0 || n > 2000)) {
+      setMsg({
+        ok: false,
+        text: "El TSS debe ser un número entre 0 y 2000. Déjalo vacío para quitar la corrección.",
+      });
       return;
     }
     setMsg(null);
     startTransition(async () => {
       const res = await upsertActualTss({
         assignmentId,
-        actualTss: n,
+        actualTss: quitar ? null : n,
         markCompleted: true,
       });
       if (res.ok) {
@@ -78,9 +103,11 @@ export function PmcTssPanel({
         setValor("");
         setMsg({
           ok: true,
-          text: res.pmc_recomputed
-            ? "TSS real guardado y PMC recalculado."
-            : "TSS real guardado.",
+          text: quitar
+            ? "Corrección quitada: la sesión vuelve a su TSS de Strava y ya no está marcada como completada. PMC recalculado."
+            : res.pmc_recomputed
+              ? "TSS real guardado y PMC recalculado."
+              : "TSS real guardado.",
         });
         router.refresh();
       } else {
@@ -115,7 +142,15 @@ export function PmcTssPanel({
         <h4 className="text-sm font-semibold">TSS real por sesión</h4>
         <p className="mt-1 text-xs text-muted-foreground">
           Lo que no se corrige aquí se toma de Strava. Al guardar un TSS real la
-          sesión se marca como completada y el PMC se recalcula.
+          sesión se marca como completada y el PMC se recalcula. Para deshacerlo,
+          deja el TSS vacío al guardar: la sesión vuelve a su TSS de Strava y
+          deja de estar marcada como completada.
+          {/* Aquí NO se nombra el botón de quitar entre «…»: solo existe en las
+              sesiones que YA tienen corrección, así que prometerlo en un texto
+              fijo sería nombrar un control que la mayoría de las veces no está
+              — la avería que guarda `devtest-textos-que-prometen`, y que ese
+              guardián cazó al escribir esta misma frase. Lo que se promete es
+              el camino que SIEMPRE está: vaciar el campo. */}
         </p>
 
         {assignments.length === 0 ? (
@@ -152,9 +187,9 @@ export function PmcTssPanel({
                       <Input
                         value={valor}
                         onChange={(e) => setValor(e.target.value)}
-                        placeholder="TSS real"
+                        placeholder="vacío = quitar"
                         inputMode="numeric"
-                        className="h-8 w-24"
+                        className="h-8 w-28"
                         aria-label={`TSS real de la sesión del ${a.scheduled_date}`}
                       />
                       <Button
@@ -198,6 +233,22 @@ export function PmcTssPanel({
                       >
                         {a.actual_tss !== null ? "Cambiar" : "Corregir"}
                       </Button>
+                      {/* La salida EXPLÍCITA, a la vista y no escondida detrás
+                          de «Cambiar»: una escritura del entrenador sin botón
+                          para deshacerla es la avería, y una salida que hay que
+                          descubrir entrando a editar es la misma avería con un
+                          clic de propina. Solo aparece cuando hay algo que
+                          quitar, así que la fila normal no se ensucia. */}
+                      {a.actual_tss !== null ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => guardarTss(a.id, "")}
+                          disabled={pending}
+                        >
+                          Quitar corrección
+                        </Button>
+                      ) : null}
                     </>
                   )}
                 </span>

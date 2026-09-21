@@ -21,6 +21,7 @@
  */
 
 import { modalidadDeFicha, resolveModality } from "@/lib/periodization/modalidad";
+import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import type { EventDistance, EventPriority } from "./event-windows";
 import {
   computeProyeccionAtp,
@@ -77,6 +78,18 @@ export type DatosProyeccionAtp =
   | { estado: "error"; mensaje: string }
   /** El atleta no tiene CTL: nadie ha calculado su PMC todavía. */
   | { estado: "sin_ctl" }
+  /**
+   * Hay CTL y hay evento, pero la cuenta se desploma: con un ancla minúscula
+   * todo lo de esta tarjeta (objetivo, rampa, TSS) redondea a cero. Se dice
+   * como hueco, con su nombre — no se pintan las cifras. Ver `degenerada` en
+   * `proyeccion-atp.ts`.
+   */
+  | {
+      estado: "ctl_no_sostiene";
+      ctl_actual: number;
+      evento: EventoResumen;
+      semanas: number;
+    }
   /** Hay CTL pero no hay ningún evento futuro al que apuntar. */
   | { estado: "sin_evento"; ctl_actual: number }
   /** Todos sus eventos ya pasaron. */
@@ -167,12 +180,20 @@ export async function fetchProyeccionAtp(
   const atleta = atletaRes.data as FilaAtleta | null;
   if (!atleta) return { estado: "error", mensaje: "Atleta no encontrado." };
 
-  const ctlActual = Number(atleta.current_ctl);
-  // CTL 0 es indistinguible de «nadie lo ha medido» — mismo criterio que
-  // `recomputePmc`, que se niega a persistir un cero por esa razón.
-  if (!Number.isFinite(ctlActual) || ctlActual <= 0) {
+  // EL ANCLA, con el criterio de TODOS: esto tenía su propia copia del
+  // `!Number.isFinite(ctl) || ctl <= 0`, o sea un cuarto diccionario suelto
+  // que podía divergir del que aplica la Foto. Ahora pregunta a
+  // `resolveStartCtl`, que es el único sitio donde se decide si hay ancla.
+  //
+  // Aquí se le pasa el valor pelado, sin respaldo: la garantía de que un
+  // número > 0 de esta columna sale de días de carga suficientes la sostienen
+  // sus dos ESCRITORES (`recomputePmc` paso 7 y `resolveAthleteCtl`), que
+  // aplican esta misma función antes de escribir y dejan NULL si no llega.
+  const ancla = resolveStartCtl(atleta.current_ctl);
+  if (!ancla.known) {
     return { estado: "sin_ctl" };
   }
+  const ctlActual = ancla.ctl;
 
   const filas = (eventosRes.data ?? []) as FilaEvento[];
 
@@ -227,6 +248,15 @@ export async function fetchProyeccionAtp(
     edad_atleta: edadEn(atleta.birthdate, hoy),
     semanas_de_carga_por_ciclo: atleta.recovery_cycle_weeks,
   });
+
+  // LA CUENTA NO SE SOSTIENE. Segunda red, después del ancla: un CTL que pasó
+  // la compuerta puede aun así desplomar la proyección (todo es proporcional a
+  // él). Medido con 0,25: «0 TSS por semana», «Llega a 0», «Rampa segura
+  // −0,03/sem» — y ni un aviso. Se devuelve como hueco con nombre propio en
+  // vez de dejar que la tarjeta publique esas cifras.
+  if (proyeccion.degenerada) {
+    return { estado: "ctl_no_sostiene", ctl_actual: ctlActual, evento, semanas };
+  }
 
   return {
     estado: "ok",

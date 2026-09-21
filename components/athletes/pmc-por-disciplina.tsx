@@ -6,6 +6,7 @@ import type {
   PmcSeriesKey,
 } from "@/app/(app)/athletes/[id]/pmc-actions";
 import { formatNumber } from "@/lib/format";
+import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 /**
  * PMC por disciplina — cuatro series (global, natación, ciclismo, carrera).
@@ -40,8 +41,15 @@ const DISCIPLINE_ID: Record<PmcSeriesKey, number | null> = {
  * Mínimo de días con carga para que una curva EWMA signifique algo. Por debajo
  * de esto la serie existe pero es una anécdota: se muestra el aviso y el dato
  * crudo, nunca un veredicto de frescura.
+ *
+ * Esto era un `const` local con el 7 dentro. Desde 2026-09-21 el MISMO criterio
+ * decide si el último punto de esta curva —que es lo que se escribe en
+ * `athletes.current_ctl`— puede ANCLAR la proyección de un plan
+ * (`resolveStartCtl`), así que el número se mudó a `lib/planning/pmc.ts` y aquí
+ * se importa: dos copias del mismo umbral en dos ficheros es exactamente el
+ * diccionario suelto que este repo no admite.
  */
-const MIN_DIAS_PARA_VEREDICTO = 7;
+const MIN_DIAS_PARA_VEREDICTO = MIN_DIAS_CON_CARGA_PARA_VEREDICTO;
 
 /**
  * Un decimal, y con COMA. Esto escribía `.toFixed(1)` — punto inglés— y por eso

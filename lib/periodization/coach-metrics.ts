@@ -18,6 +18,7 @@
 
 import { rampCapPerWeek, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
 import { ALPHA_ATL, ALPHA_CTL } from "@/lib/planning/doctrina-carga";
+import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 /* -------------------------------------------------------------------------- */
 /* CTL de partida: "desconocido" NO es "cero"                                 */
@@ -62,20 +63,72 @@ export type StartCtlUnknownReason =
   /** `athletes.current_ctl` es NULL / no numerico: nunca se calculo. */
   | "sin_dato"
   /** Es `<= 0`: el centinela de los caminos degradados, no un CTL real. */
-  | "cero_centinela";
+  | "cero_centinela"
+  /**
+   * Hay un numero > 0, pero la serie de la que sale no tiene dias de carga
+   * suficientes para sostenerlo (`MIN_DIAS_CON_CARGA_PARA_VEREDICTO`).
+   * Ver `StartCtlRespaldo`.
+   */
+  | "respaldo_insuficiente";
 
 export type StartCtl =
   | { known: true; ctl: number }
   | { known: false; reason: StartCtlUnknownReason };
 
 /**
- * Resuelve el ancla de la proyeccion a partir del valor crudo de
- * `athletes.current_ctl`. Pura. Ver la nota de arriba para el porque de tratar
- * el 0 como "desconocido".
+ * QUE HAY DETRAS del numero: la materia prima de la serie de PMC que lo
+ * produjo. Sin esto, `resolveStartCtl` solo podia mirar el signo.
+ *
+ * ── POR QUE EL 0 NO ERA LA UNICA COMPUERTA QUE FALTABA (2026-09-21) ─────────
+ * La guarda anterior rechazaba `null` y `<= 0`, asi que **cualquier hilo > 0
+ * abria la compuerta entera**. Medido pulsando produccion: corregir UNA sesion
+ * (TSS 52) de un atleta sin historial dejaba `current_ctl = 0,254174`, y con
+ * ese hilo la Foto pasaba de 24 semanas de `·` a publicar `TSB PROYECTADO
+ * −81,6 · −116,5 · −134,2 …` y `RAMP +27,7 · +29,4 · +26,1 …` — exactamente
+ * los "numeros imposibles que pareceran medidos" que el propio aviso
+ * `ctl_desconocido` dice estar evitando. Seguir sus instrucciones producia lo
+ * que sus instrucciones prometian evitar, y encima el 0,254 APAGABA el aviso.
+ *
+ * No se arregla con un suelo sobre el valor: **el valor no dice de cuantos
+ * dias sale**. Un CTL de 0,25 puede ser un hilo de una sesion o un atleta que
+ * casi no entrena, y la aritmetica no los distingue. Lo que los distingue es
+ * la materia prima, que es justo lo que esta interfaz ya sabe medir en otro
+ * sitio: la tarjeta del PMC por disciplina se niega a dar un veredicto de
+ * frescura por debajo de `MIN_DIAS_CON_CARGA_PARA_VEREDICTO` dias con carga
+ * ("la curva existe pero no sostiene un veredicto"). Es el MISMO criterio, y
+ * aqui se REUSA en vez de inventar un cuarto: proyectar 24 semanas es una
+ * afirmacion mas fuerte que decir si hoy esta fresco.
+ *
+ * `null`/`undefined` = el caller NO pudo consultar el respaldo. Entonces manda
+ * la INVARIANTE DE LA COLUMNA: los dos escritores de `athletes.current_ctl`
+ * (`recomputePmc`, paso 7, y `resolveAthleteCtl`) aplican esta misma funcion
+ * con su respaldo antes de escribir, y dejan NULL cuando no llega. Un caller
+ * sin respaldo hereda esa garantia; no la sustituye.
  */
-export function resolveStartCtl(raw: number | null | undefined): StartCtl {
+export interface StartCtlRespaldo {
+  /** Dias con carga (TSS > 0) de la serie GLOBAL que produjo el CTL. */
+  diasConCarga: number;
+}
+
+/**
+ * Resuelve el ancla de la proyeccion a partir del valor crudo de
+ * `athletes.current_ctl` y, si el caller la tiene, de la materia prima que hay
+ * detras. Pura. Ver la nota de arriba para el porque de tratar el 0 como
+ * "desconocido" y la de `StartCtlRespaldo` para el porque del respaldo.
+ */
+export function resolveStartCtl(
+  raw: number | null | undefined,
+  respaldo?: StartCtlRespaldo | null,
+): StartCtl {
   if (raw == null || !Number.isFinite(raw)) return { known: false, reason: "sin_dato" };
   if (raw <= 0) return { known: false, reason: "cero_centinela" };
+  if (
+    respaldo != null &&
+    (!Number.isFinite(respaldo.diasConCarga) ||
+      respaldo.diasConCarga < MIN_DIAS_CON_CARGA_PARA_VEREDICTO)
+  ) {
+    return { known: false, reason: "respaldo_insuficiente" };
+  }
   return { known: true, ctl: raw };
 }
 
