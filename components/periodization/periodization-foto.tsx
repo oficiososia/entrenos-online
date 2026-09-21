@@ -1537,6 +1537,27 @@ export interface PeriodizationFotoViewProps {
   horizonte?: Horizonte | null;
   /** `estadoDeSemana(...)` por `microcycle_id`, derivado en la pagina. */
   estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
+  /**
+   * SESIONES QUE HAY DE VERDAD en el calendario de cada semana
+   * (`workout_assignments`), por `microcycle_id`. Viene de la MISMA variable
+   * que alimenta al "Calendario por día" un palmo más abajo en esta pantalla
+   * (`assignmentsByMicrocycle` en la página), y por eso los dos números no
+   * pueden separarse.
+   *
+   * POR QUÉ HACE FALTA. La foto es el PRESUPUESTO del entrenador: `sesiones
+   * totales` sale de `microcycle_plan_volume.planned_sessions_count`, que él
+   * escribe y que nada recalcula cuando se añade, se mueve, se borra o se
+   * DUPLICA un entreno — ningún escritor del calendario toca las tablas de la
+   * foto. Resultado medido: duplicar 9 sesiones sobre una semana de descarga
+   * dejaba la foto diciendo «6» mientras el calendario de la MISMA pantalla
+   * decía «Real 9 sesiones». Dos cifras contradictorias de la misma semana, sin
+   * una marca.
+   *
+   * Lo que se hace con esto es ENSEÑAR el desacuerdo, no taparlo y no
+   * recalcular nada: el presupuesto es suyo y no se pisa. Ver la nota al pie de
+   * la tabla.
+   */
+  sesionesRealesPorMicrociclo?: Record<string, number>;
 }
 
 export function PeriodizationFotoView({
@@ -1544,6 +1565,7 @@ export function PeriodizationFotoView({
   onActiveMicrocycleChange,
   horizonte,
   estadosPorMicrociclo,
+  sesionesRealesPorMicrociclo,
 }: PeriodizationFotoViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -1662,6 +1684,7 @@ export function PeriodizationFotoView({
         onActiveMicrocycleChange={handleActiveMicrocycleChange}
         horizonte={horizonte}
         estadosPorMicrociclo={estadosPorMicrociclo}
+        sesionesRealesPorMicrociclo={sesionesRealesPorMicrociclo}
       />
     </section>
   );
@@ -1696,6 +1719,20 @@ const CELL_OVERRIDE_CLS =
   "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200";
 const CELL_OVERRIDE_DOT_CLS =
   "pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 dark:bg-amber-400";
+/**
+ * CUARTO ESTADO: la foto y el calendario NO dicen lo mismo de esa semana.
+ *
+ * No es un error ni una celda editada a mano — es que el calendario ha
+ * adelantado a la foto y nada los reconcilia: la foto la escribe el entrenador
+ * (`microcycle_plan_volume`, con su `is_manual_override`) y NINGÚN escritor del
+ * calendario la toca (duplicar, mover, borrar, aceptar: todos escriben
+ * `workout_assignments` y ninguno vuelve). Por eso se MARCA y no se corrige: el
+ * presupuesto es suyo y quién manda lo decide él.
+ *
+ * Deliberadamente distinto del ámbar de "editado a mano" y del rojo de error.
+ */
+const CELL_DESACUERDO_CLS =
+  "bg-sky-100/70 text-sky-900 dark:bg-sky-900/25 dark:text-sky-200";
 function FotoTable({
   data,
   isPending,
@@ -1703,6 +1740,7 @@ function FotoTable({
   onActiveMicrocycleChange,
   horizonte,
   estadosPorMicrociclo,
+  sesionesRealesPorMicrociclo,
 }: {
   data: PeriodizationFoto;
   isPending: boolean;
@@ -1710,6 +1748,7 @@ function FotoTable({
   onActiveMicrocycleChange?: (microcycleId: string) => void;
   horizonte?: Horizonte | null;
   estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
+  sesionesRealesPorMicrociclo?: Record<string, number>;
 }) {
   const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
   // Toggle sesión↔tiempo de las filas de zona (§DISEÑO EXACTO punto 3).
@@ -1718,6 +1757,14 @@ function FotoTable({
   const [zoneMetric, setZoneMetric] = React.useState<ZoneMetric>("sesiones");
   const weeks = data.weeks;
   const disciplines = data.disciplines;
+  /** Semanas donde la foto y el calendario no dicen lo mismo (ver la nota al pie). */
+  const semanasEnDesacuerdo = sesionesRealesPorMicrociclo
+    ? weeks.filter((w) => {
+        const v = w.coach_metrics.sessions_total;
+        const real = sesionesRealesPorMicrociclo[w.microcycle_id];
+        return v != null && real != null && real !== v;
+      }).length
+    : 0;
 
   // Bugfix (Foto vacía por timeout silencioso): qué FILAS mostrar como "no
   // disponible" (UnavailableCell) en vez del punto vacío normal. Una consulta
@@ -2491,11 +2538,22 @@ function FotoTable({
             })}
           </tr>
 
-          {/* Sesiones totales */}
+          {/* Sesiones totales — PRESUPUESTADAS, y lo que hay de verdad cuando
+              no coinciden. La foto no se recalcula sola: ningún escritor del
+              calendario (duplicar, mover, borrar, aceptar) toca
+              `microcycle_plan_volume`. Antes esto se pintaba como un dato
+              cerrado y la MISMA pantalla decía otra cosa un palmo más abajo. */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td className={ROW_LABEL_CLS}>Sesiones totales</td>
+            <td
+              className={ROW_LABEL_CLS}
+              title="Las que presupuestaste en la foto. Si el calendario de esa semana tiene otro número, se enseña al lado."
+            >
+              Sesiones totales
+            </td>
             {weeks.map((w, idx) => {
               const v = w.coach_metrics.sessions_total;
+              const real = sesionesRealesPorMicrociclo?.[w.microcycle_id];
+              const desacuerdo = v != null && real != null && real !== v;
               return (
                 <td
                   key={w.microcycle_id}
@@ -2503,10 +2561,27 @@ function FotoTable({
                     CELL_CLS,
                     "text-center font-mono text-xs tabular-nums",
                     isBlockStart(idx) && BLOCK_START_CLS,
+                    desacuerdo && CELL_DESACUERDO_CLS,
                   )}
+                  title={
+                    desacuerdo
+                      ? `Presupuestaste ${v} sesión${v === 1 ? "" : "es"} y el calendario de esa semana tiene ${real}. La foto es tu presupuesto y no se recalcula al duplicar, mover o borrar entrenos: decide tú cuál de los dos números cambias.`
+                      : undefined
+                  }
                 >
                   {v != null ? (
-                    <span className="font-medium text-foreground">{v}</span>
+                    desacuerdo ? (
+                      <span className="font-medium">
+                        {v}
+                        <span aria-hidden> · </span>
+                        <span className="font-semibold">{real}</span>
+                        <span className="sr-only">
+                          {` presupuestadas, ${real} en el calendario`}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="font-medium text-foreground">{v}</span>
+                    )
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
                   )}
@@ -2594,6 +2669,33 @@ function FotoTable({
           })}
         </tbody>
       </table>
+      {semanasEnDesacuerdo > 0 ? (
+        /**
+         * LA NOTA QUE CIERRA LA CONTRADICCIÓN. Sin ella, la foto decía «6» y el
+         * «Calendario por día» de la MISMA pantalla decía «Real 9 sesiones»,
+         * las dos como hechos y sin una marca. No se recalcula nada a
+         * propósito: la foto es el presupuesto que escribió el entrenador
+         * (`is_manual_override`), y el tipo de semana lo fijó él — recalcularlo
+         * porque el calendario cambió sería pisarle el plan para cuadrar una
+         * cuenta. Lo que sí se puede hacer sin inventar nada es DECIRLO.
+         *
+         * Y no se levanta el banner de desfase que ya existe: ese compara
+         * `max(zone_distribution.updated_at)` contra `max(created_at)` de las
+         * filas del MOTOR (`calendar-drift.ts`), o sea "la foto se movió y el
+         * calendario no" — justo al revés que esto. Además las filas duplicadas
+         * nacen con `is_manual_override: true` y quedan fuera de ese conjunto,
+         * y su botón de arreglo (`resyncCalendarWithFoto`) RE-DERIVA el
+         * calendario DESDE la foto: ofrecerlo aquí sería ofrecerle un botón que
+         * borra la semana que acaba de duplicar.
+         */
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">
+          En {semanasEnDesacuerdo} semana{semanasEnDesacuerdo === 1 ? "" : "s"} el
+          calendario no tiene las sesiones que presupuestaste en la foto (marcadas
+          «presupuestadas · reales»). La foto no se recalcula al duplicar, mover o
+          borrar entrenos: ni las horas, ni el ECO, ni el ACWR, ni el tipo de semana,
+          que lo fijaste tú. Decide cuál de los dos números cambias.
+        </p>
+      ) : null}
     </div>
   );
 }

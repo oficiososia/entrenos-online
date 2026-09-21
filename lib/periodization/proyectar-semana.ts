@@ -141,6 +141,34 @@ export const AVISO_MEDIA_PROGRESION =
 /* -------------------------------------------------------------------------- */
 
 /**
+ * CUÁNTOS pasos semanales separan la semana destino de la semana base — el
+ * número que convierte la meseta en rampa.
+ *
+ * El motor no lo necesita: al sembrar, el cursor de cada familia arrastra el
+ * objetivo de dureza de la semana ANTERIOR, así que un paso por semana ya
+ * acumula (`assignCatalogWorkouts` guarda `weekTargetHardness`). Proyectar no
+ * tiene cursor — las tres semanas de carga se proyectan desde la MISMA semana
+ * base, y con un solo paso las tres aterrizaban en el mismo peldaño.
+ *
+ * `weekInBlock − 1` es exactamente el contrato de la pantalla: semana 1 = su
+ * peldaño exacto (cero pasos), semana 2 = un paso, semana 3 = dos pasos. En
+ * descarga da igual: manda la garantía de descarga, que baja desde el ancla.
+ *
+ * Se ACOTA a las semanas de CARGA del ciclo (en un 3+1, a 2) para que un
+ * mesociclo más largo de la cuenta —o un tipado de semanas a medias— no pida un
+ * objetivo fuera de la ventana de la fase. Mismo criterio que
+ * `strengthDoseForStep`: acotar a los extremos, nunca ciclar.
+ */
+export function pasosDesdeElAncla(semana: SemanaDestino): number {
+  const cargas = Number.isFinite(semana.loadWeeksInBlock)
+    ? Math.floor(semana.loadWeeksInBlock)
+    : 1;
+  const tope = Math.max(1, cargas - 1);
+  const crudo = Number.isFinite(semana.weekInBlock) ? Math.floor(semana.weekInBlock) - 1 : 0;
+  return Math.max(0, Math.min(tope, crudo));
+}
+
+/**
  * Qué peldaño le toca a `workoutId` en la semana `semana`, arrancando del
  * peldaño que puso ÉL.
  *
@@ -231,6 +259,14 @@ export function proyectarFila(args: {
     // única línea que separa este módulo de una siembra normal.
     previousVariationIndex: block.variationIndex ?? null,
     previousTargetHardness: null,
+    // LA ARITMÉTICA DEL 3+1. El motor no necesita decir esto porque su cursor
+    // arrastra el objetivo de la semana anterior y un paso por semana acumula
+    // la rampa solo. Aquí NO hay cursor: cada semana destino se proyecta desde
+    // la MISMA semana base, así que la distancia al ancla hay que declararla o
+    // las semanas 2 y 3 del bloque caen las dos en `ancla + un paso` — una
+    // MESETA donde el diseño pide una rampa (propuesta §3.2). Semana 1 = cero
+    // pasos = su peldaño exacto.
+    stepsFromAnchor: pasosDesdeElAncla(semana),
     occurrence: args.occurrence ?? 0,
     cellHardnessSpan: block.hardnessSpan ?? null,
     semantics: block.progressionSemantics ?? null,
@@ -405,6 +441,23 @@ export interface ResumenPrevioDeProyeccion {
   /** Semanas de CARGA del ciclo de la semana destino (3 en un 3+1). */
   semanasDeCarga: number;
   esDescarga: boolean;
+  /**
+   * Pasos de escalera que separan la semana destino de la semana base
+   * (`pasosDesdeElAncla`). 0 = su peldaño exacto. Se enseña porque es LA
+   * aritmética que el 3+1 promete, y enseñarla es la única forma de que un
+   * "semana 2 y semana 3 dan lo mismo" se vea antes de escribirlo.
+   */
+  pasosDesdeLaBase: number;
+  /** Sesiones de gimnasio NUESTRAS (sin workout, sin sesión, con título de dosis). */
+  sesionesDeFuerza: number;
+  /**
+   * La dosis de gimnasio que se va a ESCRIBIR — `4 x 5 (10) ~80% 1RM. R:2m30`.
+   * `null` si esa semana no lleva gimnasio nuestro. En su sistema la dosis va en
+   * el título, así que esto es literalmente lo que va a aparecer en pantalla, y
+   * decirlo ANTES es la diferencia entre "se re-deriva su dosis" y pisarle sin
+   * avisar las series, las repeticiones, el %1RM y el descanso que escribió él.
+   */
+  tituloDeFuerza: string | null;
   /** La limitación que hay que enseñar, no esconder (`AVISO_MEDIA_PROGRESION`). */
   aviso: string;
 }
@@ -479,6 +532,13 @@ export interface ItemDeFuerza {
   note: string | null;
 }
 
+/**
+ * Régimen del ejercicio del catálogo (`strength_exercises.regimen`). Solo
+ * `carga` se prescribe en series × repeticiones × %1RM, que es la única forma
+ * que la escalera del entrenador sabe hablar.
+ */
+export type RegimenDeEjercicio = "carga" | "reps" | "tiempo" | "contactos";
+
 /** La fuerza de una semana ya re-dosificada: los ejercicios y el título. */
 export interface FuerzaRedosificada {
   items: ItemDeFuerza[];
@@ -486,6 +546,36 @@ export interface FuerzaRedosificada {
   titulo: string;
   /** Peldaño realmente aplicado (ya acotado). */
   paso: number;
+  /**
+   * Ejercicios marcados `principal` a los que la escalera NO se les pudo
+   * aplicar porque no se prescriben en series × repeticiones × %1RM (una
+   * plancha no tiene repeticiones). Viajan INTACTOS, y el número está aquí para
+   * poder decirlo: un salto en silencio es la misma avería que escribir mal.
+   */
+  principalesSinEscalera: number;
+}
+
+/**
+ * ¿Puede este ítem tomar la escalera del entrenador? La escalera es
+ * `series × repeticiones @ %1RM, R:descanso` — cuatro números que solo
+ * significan algo juntos y solo en régimen `carga`. Es LA MISMA invariante que
+ * el motor ya exige (`buildStrengthSession`, lib/strength/session-plan.ts:
+ * `const isPrincipal = pattern === principalPattern && exercise.regimen ===
+ * "carga"`), escrita aquí porque este camino recibe filas que NO escribió el
+ * motor.
+ *
+ * Sin régimen conocido se cae a la forma del DATO: un ítem con `duration_s` se
+ * prescribe por tiempo, y escribirle `reps` lo deja con los dos campos puestos
+ * —violando `strength_item_reps_xor_duration`— y tumba el INSERT ENTERO del
+ * lote, que es el gimnasio de toda la semana.
+ */
+function tomaLaEscalera(
+  it: ItemDeFuerza,
+  regimen: RegimenDeEjercicio | undefined,
+): boolean {
+  if (!it.principal) return false;
+  if (regimen != null) return regimen === "carga";
+  return it.duration_s == null;
 }
 
 /**
@@ -500,6 +590,17 @@ export interface FuerzaRedosificada {
  * independientes del paso). Re-dosificar los accesorios sería inventarles una
  * progresión que su doctrina no tiene.
  *
+ * Y UN `principal` QUE NO PUEDE TOMARLA VIAJA INTACTO. La escalera son cuatro
+ * números que solo significan algo juntos y solo en régimen `carga`; una
+ * plancha frontal no tiene repeticiones ni %1RM. El motor nunca marca principal
+ * a un movimiento de tiempo (`session-plan.ts` lo exige), pero el CRUD del
+ * coach sí lo aceptaba, y escribirle `reps` encima de su `duration_s` dejaba la
+ * fila con los dos campos puestos: `strength_item_reps_xor_duration` rechazaba
+ * el INSERT, que es UN SOLO LOTE, y la semana destino nacía con el título de
+ * dosis correcto y CERO ejercicios — incluidas las sesiones sanas. Por eso la
+ * guarda vive aquí ADEMÁS de en el CRUD: el CRUD impide que nazcan filas así,
+ * esto impide que las que YA existen se lleven por delante el gimnasio entero.
+ *
  * Por qué re-derivar y no copiar (propuesta §4): duplicar la semana 1 sobre la
  * semana 3 entregaba `3×8 @65 %` donde la escalera pedía `4×5 @80 %`, y ahí se
  * quedaba para siempre — `assignStrengthSessions` NUNCA reescribe un
@@ -510,23 +611,38 @@ export interface FuerzaRedosificada {
 export function redosificarFuerza(
   items: readonly ItemDeFuerza[],
   weekInBlockDestino: number,
+  /**
+   * `exercise_id → strength_exercises.regimen`, si el caller lo sabe. Lo que
+   * decide es si un `principal` puede tomar la escalera; sin el mapa se decide
+   * por la forma del dato (ver `tomaLaEscalera`), que cubre el caso FATAL.
+   */
+  regimenPorEjercicio?: ReadonlyMap<number, RegimenDeEjercicio>,
 ): FuerzaRedosificada {
   const paso = pasoDeFuerzaDeLaSemana(weekInBlockDestino);
   const dosis = strengthDoseForStep(paso);
   const rung = STRENGTH_LADDER[dosis.stepIndex]!;
+  let principalesSinEscalera = 0;
+  const out = items.map((it) => {
+    if (tomaLaEscalera(it, regimenPorEjercicio?.get(it.exercise_id))) {
+      return {
+        ...it,
+        sets: rung.sets,
+        reps: rung.reps,
+        // La escalera es de CARGA: al escribir repeticiones hay que RETIRAR la
+        // duración en el mismo paso, o la fila queda con las dos y el CHECK
+        // `strength_item_reps_xor_duration` tumba el lote entero.
+        duration_s: null,
+        pct_1rm: rung.pct1rm,
+        rest_s: rung.restS,
+      };
+    }
+    if (it.principal) principalesSinEscalera += 1;
+    return { ...it };
+  });
   return {
     paso: dosis.stepIndex,
     titulo: dosis.title,
-    items: items.map((it) =>
-      it.principal
-        ? {
-            ...it,
-            sets: rung.sets,
-            reps: rung.reps,
-            pct_1rm: rung.pct1rm,
-            rest_s: rung.restS,
-          }
-        : { ...it },
-    ),
+    items: out,
+    principalesSinEscalera,
   };
 }

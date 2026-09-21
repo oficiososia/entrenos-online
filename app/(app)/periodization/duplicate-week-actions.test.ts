@@ -76,6 +76,8 @@ interface Fx {
   sourceAssignments: AssignmentSeed[];
   /** `strength_session_items` colgando de las filas origen. */
   strengthItems: Array<Record<string, unknown>>;
+  /** `strength_exercises`: el régimen de cada ejercicio del catálogo. */
+  strengthExercises: Array<{ id: number; regimen: string }>;
   /** Índice del catálogo en el shape crudo que lee `loadCatalogIndex`. */
   catalog: Array<Record<string, unknown>>;
   insertedRows: Array<Record<string, unknown>>;
@@ -156,6 +158,11 @@ function makeFixture(): Fx {
       },
     ],
     strengthItems: [],
+    strengthExercises: [
+      { id: 1, regimen: "carga" }, // sentadilla
+      { id: 2, regimen: "carga" }, // accesorio con carga
+      { id: 30, regimen: "tiempo" }, // plancha frontal
+    ],
     catalog: [],
     insertedRows: [],
     insertsByTable: [],
@@ -223,6 +230,9 @@ function makeSupabase(fixture: Fx) {
       }
       if (table === "workouts") return fixture.catalog;
       if (table === "strength_session_items") return fixture.strengthItems;
+      // El RÉGIMEN de cada ejercicio: lo que decide si un `principal` puede
+      // tomar la escalera (solo `carga` se prescribe en series × reps @ %1RM).
+      if (table === "strength_exercises") return fixture.strengthExercises;
       return [];
     }
 
@@ -241,6 +251,26 @@ function makeSupabase(fixture: Fx) {
 
     async function exec(): Promise<{ data: unknown; error: unknown }> {
       if (pendingInsert !== null) {
+        // EL CHECK DE VERDAD, aquí dentro. `strength_item_reps_xor_duration`
+        // (migración 20260807065810) rechaza una fila con `reps` Y `duration_s`,
+        // o sin ninguno de los dos — y como el INSERT de los ejercicios es UN
+        // SOLO LOTE, una fila mala tumba el lote entero y la semana nace sin
+        // gimnasio. Un fake que no lo imponga no puede ver ese fallo.
+        if (table === "strength_session_items") {
+          const mala = pendingInsert.find(
+            (r) => (r.reps == null) === (r.duration_s == null),
+          );
+          if (mala) {
+            return {
+              data: null,
+              error: {
+                code: "23514",
+                message:
+                  'new row for relation "strength_session_items" violates check constraint "strength_item_reps_xor_duration"',
+              },
+            };
+          }
+        }
         const idx = insertCallCount++;
         const err = fixture.insertErrors[idx] ?? null;
         if (!err) {
@@ -913,5 +943,228 @@ describe("previewDuplicateWeekProgression — qué va a pasar, sin escribir nada
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toMatch(/ya pasó/);
+  });
+});
+
+/* ========================================================================== */
+/* LOS FALLOS DEL RECORRIDO ADVERSARIO                                        */
+/* ========================================================================== */
+
+/**
+ * FALLO 1 — «DUPLICAR Y PROGRESAR» BORRABA EL GIMNASIO DE LA SEMANA ENTERA,
+ * EN SILENCIO.
+ *
+ * `redosificarFuerza` escribía la dosis del peldaño sobre CUALQUIER fila
+ * marcada `principal` y nunca limpiaba `duration_s`. Con un principal de
+ * régimen `tiempo` (Plancha frontal, Plancha lateral, Pallof press) la fila
+ * salía con `reps` Y `duration_s` y violaba
+ * `strength_item_reps_xor_duration`. Como el INSERT de los ejercicios es UN
+ * SOLO LOTE, se caía ENTERO: la semana destino nacía con el título de dosis
+ * correcto y CERO ejercicios, **incluidas las sesiones sanas**. Y el camino es
+ * NO FATAL a propósito, así que el toast seguía diciendo "N entrenos copiados"
+ * sin una palabra del gimnasio.
+ *
+ * Medido por el tester: origen con Remo 5×3@92%, Sentadilla goblet 2×15@50% y
+ * Plancha frontal 3×45"; con el interruptor APAGADO llegan las tres filas, con
+ * ENCENDIDO no llega ninguna.
+ */
+describe("duplicateMicrocycleAssignments — un principal de TIEMPO no puede vaciar la semana", () => {
+  /** El martes: sesión de gimnasio con la plancha marcada PRINCIPAL. */
+  const FILA_CON_PLANCHA: AssignmentSeed = {
+    id: "src-plancha",
+    scheduled_date: "2026-07-07",
+    scheduled_time: null,
+    workout_id: null,
+    session_id: null,
+    custom_description: "3 x 8 (20) ~65% 1RM. R:1m30",
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+  };
+
+  /** El jueves: otra sesión de gimnasio, esta SANA. */
+  const FILA_SANA: AssignmentSeed = {
+    ...FILA_CON_PLANCHA,
+    id: "src-sana",
+    scheduled_date: "2026-07-09",
+  };
+
+  const ITEMS = [
+    {
+      assignment_id: "src-plancha",
+      exercise_id: 30, // régimen `tiempo`
+      ord: 1,
+      sets: 3,
+      reps: null,
+      duration_s: 45,
+      pct_1rm: null,
+      rest_s: 60,
+      principal: true,
+      note: "plancha frontal",
+    },
+    {
+      assignment_id: "src-sana",
+      exercise_id: 1, // régimen `carga`
+      ord: 1,
+      sets: 3,
+      reps: 8,
+      duration_s: null,
+      pct_1rm: 65,
+      rest_s: 90,
+      principal: true,
+      note: "sentadilla",
+    },
+  ];
+
+  it("la semana destino NO se queda sin gimnasio: llegan las dos sesiones", async () => {
+    fx.sourceAssignments = [FILA_CON_PLANCHA, FILA_SANA];
+    fx.strengthItems = ITEMS;
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, {
+      progresar: true,
+    });
+
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Antes del arreglo: 0. El lote entero se caía por UNA fila mala.
+    expect(r.data?.ejerciciosDeFuerza).toBe(2);
+    expect(insertadoEn("strength_session_items")).toHaveLength(2);
+  });
+
+  it("la plancha conserva sus segundos y NO recibe repeticiones ni %1RM", async () => {
+    fx.sourceAssignments = [FILA_CON_PLANCHA, FILA_SANA];
+    fx.strengthItems = ITEMS;
+    fx.catalog = CATALOGO;
+
+    await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, { progresar: true });
+
+    const items = insertadoEn("strength_session_items");
+    const plancha = items.find((i) => i.exercise_id === 30)!;
+    expect(plancha).toMatchObject({
+      sets: 3,
+      reps: null,
+      duration_s: 45,
+      pct_1rm: null,
+      rest_s: 60,
+      note: "plancha frontal",
+    });
+  });
+
+  it("y la sesión SANA sí progresa: el arreglo no apaga la escalera", async () => {
+    fx.sourceAssignments = [FILA_CON_PLANCHA, FILA_SANA];
+    fx.strengthItems = ITEMS;
+    fx.catalog = CATALOGO;
+
+    await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, { progresar: true });
+
+    const sentadilla = insertadoEn("strength_session_items").find(
+      (i) => i.exercise_id === 1,
+    )!;
+    expect(sentadilla).toMatchObject({ sets: 4, reps: 5, pct_1rm: 80, rest_s: 150 });
+  });
+});
+
+/**
+ * FALLO 5 (el añadido) — EL PORTERO DEL TÍTULO Y EL DE LOS ÍTEMS ERAN DISTINTOS.
+ *
+ * El TÍTULO solo se re-derivaba si pasaba `isStrengthDoseTitle`, pero la
+ * re-dosificación de los ÍTEMS no comprobaba nada: se aplicaba a cualquier
+ * asignación con `strength_session_items`. Una sesión con título propio del
+ * entrenador conservaba su título y veía cambiada la dosis por debajo — dos
+ * criterios distintos para la misma decisión, y el coach leyendo un título que
+ * ya no describe lo que hay dentro.
+ */
+describe("duplicateMicrocycleAssignments — la dosis solo se re-deriva donde el TÍTULO dice que es nuestra", () => {
+  const FILA_TITULO_SUYO: AssignmentSeed = {
+    id: "src-suya",
+    scheduled_date: "2026-07-07",
+    scheduled_time: null,
+    workout_id: null,
+    session_id: null,
+    custom_description: "Fuerza específica de pretemporada — ojo a la técnica",
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+  };
+
+  const ITEMS_SUYOS = [
+    {
+      assignment_id: "src-suya",
+      exercise_id: 1,
+      ord: 1,
+      sets: 5,
+      reps: 3,
+      duration_s: null,
+      pct_1rm: 92,
+      rest_s: 240,
+      principal: true,
+      note: "remo",
+    },
+  ];
+
+  it("una sesión con título SUYO conserva título Y dosis", async () => {
+    fx.sourceAssignments = [FILA_TITULO_SUYO];
+    fx.strengthItems = ITEMS_SUYOS;
+    fx.catalog = CATALOGO;
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, THIRD_MC, {
+      progresar: true,
+    });
+    expect(r.ok).toBe(true);
+
+    // El título ya se respetaba.
+    expect(insertadoEn("workout_assignments")[0]!.custom_description).toBe(
+      "Fuerza específica de pretemporada — ojo a la técnica",
+    );
+    // Y ahora la dosis también: sus 5×3 @92% R:4m siguen siendo suyos.
+    expect(insertadoEn("strength_session_items")[0]).toMatchObject({
+      sets: 5,
+      reps: 3,
+      pct_1rm: 92,
+      rest_s: 240,
+    });
+  });
+});
+
+/**
+ * DIVERGENCIA RESUMEN ↔ ESCRITURA. El resumen filtraba por `minDate` ANTES de
+ * proyectar y la escritura proyectaba TODAS y filtraba DESPUÉS; y la semilla de
+ * la proyección es POSICIONAL (`weekInBlock + i*37`). Dos conjuntos distintos
+ * con una semilla posicional son dos peldaños distintos: hoy es lunes y
+ * `minDate` no recorta, pero cualquier otro día de la semana en curso el
+ * resumen podía prometer un peldaño y escribirse otro sin que nada fallara.
+ */
+describe("previewDuplicateWeekProgression ↔ duplicateMicrocycleAssignments — lo prometido es lo escrito", () => {
+  /**
+   * Tres entrenos de catálogo, el primero en LUNES: pegando sobre la semana EN
+   * CURSO un miércoles, el lunes se cae — y con él se desplazaba el índice de
+   * todos los demás en una de las dos pasadas y no en la otra.
+   */
+  const TRES: AssignmentSeed[] = [
+    { ...FILA_DE_CATALOGO, id: "src-lun", scheduled_date: "2026-07-06", workout_id: 1002 },
+    { ...FILA_DE_CATALOGO, id: "src-mie", scheduled_date: "2026-07-08", workout_id: 1002 },
+    { ...FILA_DE_CATALOGO, id: "src-vie", scheduled_date: "2026-07-10", workout_id: 1002 },
+  ];
+
+  it("en la semana EN CURSO, el peldaño prometido es el que se escribe", async () => {
+    // Miércoles de la semana destino: el lunes ya pasó y no se copia.
+    vi.setSystemTime(new Date("2026-07-15T09:00:00"));
+    fx.sourceAssignments = TRES;
+    fx.catalog = CATALOGO;
+
+    const previo = await previewDuplicateWeekProgression(SOURCE_MC, TARGET_MC);
+    expect(previo.ok).toBe(true);
+    if (!previo.ok) return;
+    const prometidos = previo.data!.lineas.map((l) => l.peldanoDestino);
+
+    const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC, {
+      progresar: true,
+    });
+    expect(r.ok).toBe(true);
+
+    const escritos = insertadoEn("workout_assignments").map((a) =>
+      CATALOGO.findIndex((c) => c.id === a.workout_id) + 1,
+    );
+    expect(prometidos).toHaveLength(2); // el lunes no entra en ninguna de las dos
+    expect(escritos).toEqual(prometidos);
   });
 });

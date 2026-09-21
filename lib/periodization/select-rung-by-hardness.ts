@@ -279,6 +279,26 @@ export interface RungSelectionInput<T extends RungLike> {
   loadWeeksInBlock: number;
   /** Posición 1-based de la semana dentro de su mesociclo (informativa). */
   weekInBlock?: number;
+  /**
+   * CUÁNTOS pasos semanales separan esta semana del ancla. Por defecto **1**,
+   * que es el motor de siempre y no se toca: al sembrar, el cursor de la
+   * familia arrastra el objetivo de la semana ANTERIOR
+   * (`assignCatalogWorkouts` guarda `weekTargetHardness`), así que un paso por
+   * semana YA acumula la rampa y multiplicar aquí la contaría dos veces.
+   *
+   * Lo pasa el caller que NO tiene cursor: "duplicar y progresar"
+   * (`proyectarFila`) proyecta la MISMA semana base sobre cada semana destino,
+   * así que su ancla es siempre h(P₀) y la distancia hay que decirla —
+   * `weekInBlock − 1`. Sin esto las semanas 2 y 3 del bloque aterrizan en el
+   * MISMO peldaño: una meseta donde el diseño pide una rampa
+   * (docs/specs/semana-base-progresiones/propuesta.md §3.2).
+   *
+   * **0 es el caso literal "su peldaño exacto"**: el objetivo ES el ancla y, si
+   * el peldaño anclado cabe en la ventana de la fase, se entrega ESE y no un
+   * hermano que mida lo mismo (la pantalla lo promete con esas palabras). Si la
+   * fase no lo admite, manda el techo y se declara `techo-fase`.
+   */
+  stepsFromAnchor?: number;
   /** Peldaño que esta familia entregó la última vez. null = estrena. */
   previousVariationIndex: number | null;
   /**
@@ -337,9 +357,19 @@ export function stepLadderByIndex<T extends RungLike>(
   previousVariationIndex: number | null,
   deload: boolean,
   occurrence = 0,
+  /**
+   * CUÁNTOS peldaños separan esta semana del ancla. **1 por defecto** — el paso
+   * de siempre, y el motor no cambia: al sembrar, el cursor de la familia ya
+   * arrastra el peldaño de la semana anterior y un paso por semana acumula la
+   * rampa solo. Lo pasa el caller SIN cursor ("duplicar y progresar", que
+   * proyecta la misma semana base sobre cada destino): 0 = su peldaño exacto,
+   * 2 = dos peldaños por encima del suyo. Ver `stepsFromAnchor`.
+   */
+  steps = 1,
 ): LadderRungStep<T> | null {
   const sorted = sortedRungs(rungs);
   if (sorted.length === 0) return null;
+  const pasos = Math.max(0, Number.isFinite(steps) ? Math.floor(steps) : 1);
 
   let baseIdx: number;
   if (previousVariationIndex == null) {
@@ -350,13 +380,25 @@ export function stepLadderByIndex<T extends RungLike>(
       .map((r, i) => ({ r, i }))
       .filter((x) => x.r.variationIndex! < previousVariationIndex);
     baseIdx = below.length > 0 ? below[below.length - 1]!.i : 0;
-  } else {
-    // El más bajo ESTRICTAMENTE por encima del anterior; si no hay, el tope.
+  } else if (pasos === 0) {
+    // Cero pasos = SU peldaño, tal cual. Si el anterior ya no está en la
+    // escalera se cae al inmediatamente superior, que es lo mejor que hay.
+    const atIdx = sorted.findIndex((r) => r.variationIndex === previousVariationIndex);
     const aboveIdx = sorted.findIndex((r) => r.variationIndex! > previousVariationIndex);
-    baseIdx = aboveIdx >= 0 ? aboveIdx : sorted.length - 1;
+    baseIdx = atIdx >= 0 ? atIdx : aboveIdx >= 0 ? aboveIdx : sorted.length - 1;
+  } else {
+    // El más bajo ESTRICTAMENTE por encima del anterior, más los pasos que
+    // falten; si no hay ninguno por encima, el tope.
+    const aboveIdx = sorted.findIndex((r) => r.variationIndex! > previousVariationIndex);
+    baseIdx = aboveIdx >= 0 ? Math.min(aboveIdx + pasos - 1, sorted.length - 1) : sorted.length - 1;
   }
 
-  const offsetIdx = Math.min(baseIdx + Math.max(0, occurrence), sorted.length - 1);
+  // La repetición dentro de la semana AFLOJA en descarga y aprieta en carga: si
+  // en descarga se desplazara hacia arriba desharía el peldaño que la descarga
+  // acaba de bajar (misma avería que en el paso por dureza, justo debajo).
+  const offsetIdx = deload
+    ? Math.max(baseIdx - Math.max(0, occurrence), 0)
+    : Math.min(baseIdx + Math.max(0, occurrence), sorted.length - 1);
   return { rung: sorted[offsetIdx]!, weekVariationIndex: sorted[baseIdx]!.variationIndex! };
 }
 
@@ -399,7 +441,15 @@ export function selectRungByHardness<T extends RungLike>(
 
   /** Salida en modo ÍNDICE (celda sin dureza utilizable), con su porqué. */
   const byIndex = (reason: RungSelectionReason, rationale: string): RungSelection<T> | null => {
-    const step = stepLadderByIndex(sorted, input.previousVariationIndex, input.deload, occurrence);
+    const step = stepLadderByIndex(
+      sorted,
+      input.previousVariationIndex,
+      input.deload,
+      occurrence,
+      // La meseta también existía aquí: una celda sin dureza medida o plana
+      // avanzaba UN índice fuera cual fuera la semana del bloque.
+      input.stepsFromAnchor,
+    );
     if (!step) return null;
     return {
       rung: step.rung,
@@ -484,6 +534,18 @@ export function selectRungByHardness<T extends RungLike>(
       ? input.previousTargetHardness
       : prevHardness;
 
+  // CUÁNTOS pasos hay del ancla a esta semana. 1 = el motor de siempre (el
+  // cursor ya acumula). Se acota a las semanas de CARGA del bloque para que un
+  // mesociclo más largo de la cuenta no se salga de la ventana — mismo criterio
+  // que `strengthDoseForStep`, que acota en vez de ciclar.
+  const steps = Math.max(
+    0,
+    Math.min(
+      loadWeeks - 1 > 0 ? loadWeeks - 1 : 1,
+      Number.isFinite(input.stepsFromAnchor) ? Math.floor(input.stepsFromAnchor!) : 1,
+    ),
+  );
+
   let reason: RungSelectionReason;
   let rawTarget: number;
   if (anchor == null) {
@@ -493,7 +555,7 @@ export function selectRungByHardness<T extends RungLike>(
     rawTarget = anchor - step * d.deloadDropSteps;
     reason = "descarga";
   } else {
-    rawTarget = anchor + step;
+    rawTarget = anchor + step * steps;
     reason = "progresa";
   }
   const target = Math.min(windowCeil, Math.max(windowFloor, rawTarget));
@@ -521,6 +583,16 @@ export function selectRungByHardness<T extends RungLike>(
   };
 
   let base = pick(window);
+
+  // PASO CERO = SU PELDAÑO, LITERAL. Cuando el caller declara que esta semana
+  // está a cero pasos del ancla (semana 1 de "duplicar y progresar"), lo
+  // prometido es "su peldaño exacto", no "uno que mida lo mismo": si el peldaño
+  // anclado cabe en la ventana se entrega ESE, sin que el desempate "hacia
+  // arriba" de `pick` lo cambie por un hermano de dureza idéntica. Si la fase no
+  // lo admite manda el techo, que es lo que ya dice `reason`.
+  if (steps === 0 && !input.deload && prevRung && window.includes(prevRung)) {
+    base = prevRung;
+  }
 
   // GARANTÍA DE DESCARGA (§2.6, R5): en semana de descarga la dureza BAJA de
   // verdad. Si hay algún peldaño permitido estrictamente por debajo del de la
@@ -554,8 +626,19 @@ export function selectRungByHardness<T extends RungLike>(
   }
 
   // ── Desplazamiento por REPETICIÓN dentro de la semana (variedad, no escalón).
+  //
+  // EN DESCARGA LA REPETICIÓN AFLOJA, NO APRIETA. El desplazamiento siempre iba
+  // HACIA ARRIBA, y eso deshacía la garantía de descarga justo encima: dos
+  // sesiones idénticas en la misma semana de descarga daban una que bajaba y
+  // otra que se quedaba donde estaba, bajo una cabecera que prometía que bajan
+  // las dos. La garantía se aplicaba al peldaño BASE y la entrega la desandaba.
+  // En una semana de descarga la variedad va hacia abajo, que es la única
+  // dirección que la respeta por construcción: todo peldaño ≤ base es ≤ base,
+  // y base ya es estrictamente menos duro que el de la semana pasada.
   const baseIdx = window.indexOf(base);
-  const delivered = window[Math.min(baseIdx + occurrence, window.length - 1)]!;
+  const delivered = input.deload
+    ? window[Math.max(baseIdx - occurrence, 0)]!
+    : window[Math.min(baseIdx + occurrence, window.length - 1)]!;
 
   const usedTopRung = base.workoutId === topRung.workoutId;
   const deviation = delivered.hardness! - target;
@@ -589,7 +672,8 @@ export function selectRungByHardness<T extends RungLike>(
     usedTopRung,
     measuredRungs,
     rationale:
-      `${reason}: objetivo de dureza ${fmt(target)} (paso ${fmt(step)} = recorrido ${fmt(spanForStep)} / ${loadWeeks} semana(s) de carga)` +
-      `${phaseNote} → peldaño ${delivered.variationIndex} con dureza ${fmt(delivered.hardness!)} (${devNote})`,
+      `${reason}: objetivo de dureza ${fmt(target)} (paso ${fmt(step)} = recorrido ${fmt(spanForStep)} / ${loadWeeks} semana(s) de carga` +
+      (input.deload || steps === 1 ? "" : ` × ${steps} paso(s) desde el ancla`) +
+      `)${phaseNote} → peldaño ${delivered.variationIndex} con dureza ${fmt(delivered.hardness!)} (${devNote})`,
   };
 }

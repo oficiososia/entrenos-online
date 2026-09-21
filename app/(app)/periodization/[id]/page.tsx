@@ -450,6 +450,25 @@ export default async function PeriodizationDetailPage({
     }
   }
 
+  /**
+   * CUÁNTAS SESIONES HAY DE VERDAD esa semana — la MISMA cuenta que pinta el
+   * "Calendario por día" («Real N sesiones»), derivada de la misma variable
+   * para que los dos números de la pantalla no puedan separarse.
+   *
+   * La Foto presupuesta (`microcycle_plan_volume.planned_sessions_count`, que
+   * escribe el entrenador) y NADIE la recalcula cuando el calendario cambia:
+   * duplicar, mover, borrar o aceptar un entreno escriben `workout_assignments`
+   * y no vuelven a tocar las tablas de la foto. Medido: duplicar 9 sesiones
+   * sobre una semana de descarga dejaba la Foto diciendo «6» y el Calendario
+   * por día «Real 9 sesiones» en la misma pestaña, las dos como hechos. La Foto
+   * lo MARCA ahora en vez de afirmarlo; no se recalcula nada, porque el
+   * presupuesto —y el tipo de semana— son suyos.
+   */
+  const sesionesRealesPorMicrociclo: Record<string, number> = {};
+  for (const [id, filas] of Object.entries(assignmentsByMicrocycle)) {
+    sesionesRealesPorMicrociclo[id] = filas.length;
+  }
+
   // Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de planificacion-3-capas:
   // conteo de entrenos GENERADOS (adaptados de zona adyacente) pendientes de
   // validar, para el badge de la pestaña "Por validar".
@@ -781,6 +800,7 @@ export default async function PeriodizationDetailPage({
                 data={foto}
                 horizonte={horizonte}
                 estadosPorMicrociclo={estadosPorMicrociclo}
+                sesionesRealesPorMicrociclo={sesionesRealesPorMicrociclo}
               />
               <section
                 aria-labelledby="cal-dia-heading"

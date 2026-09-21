@@ -213,6 +213,32 @@ function coerceForRegimen(
   return { ok: true, reps: fields.reps, duration_s: null, pct_1rm: null };
 }
 
+/**
+ * ¿Puede este ejercicio ser el PRINCIPAL? Solo el régimen `carga`.
+ *
+ * `principal` no es una etiqueta decorativa: significa "el que toma la escalera
+ * MEDIDA del entrenador" (así lo dice el comentario de la columna en la
+ * migración), y esa escalera son `series × repeticiones @ %1RM, R:descanso` —
+ * cuatro números que una plancha no tiene. El motor ya lo exige
+ * (`buildStrengthSession`: `isPrincipal = … && exercise.regimen === "carga"`);
+ * este editor era el ÚNICO escritor que no, y la casilla estaba disponible para
+ * cualquier régimen.
+ *
+ * Lo que costaba dejarlo abierto: "duplicar y progresar" re-dosifica al
+ * principal con la escalera, y si el principal es de tiempo la fila sale con
+ * `reps` Y `duration_s`, viola `strength_item_reps_xor_duration`, y como el
+ * INSERT de los ejercicios es UN SOLO LOTE la semana destino se queda sin
+ * gimnasio ENTERO, en silencio. La invariante se cierra en los dos sitios: aquí
+ * para que no nazcan filas así, y en `redosificarFuerza` para que las que ya
+ * existen en producción no tumben nada.
+ */
+function principalAllowedFor(regimen: StrengthRegimen): boolean {
+  return regimen === "carga";
+}
+
+const PRINCIPAL_SOLO_CARGA =
+  "El movimiento principal es el que toma la escalera de series y %1RM, así que tiene que ser un ejercicio de carga. Este no lo es.";
+
 /* -------------------------------------------------------------------------- */
 /* listStrengthExercises — catálogo para el selector de "añadir ejercicio"     */
 /* -------------------------------------------------------------------------- */
@@ -305,6 +331,10 @@ async function addStrengthItemImpl(
 
   const dose = coerceForRegimen(reg.regimen, parsed.data);
   if (!dose.ok) return dose;
+
+  if (parsed.data.principal === true && !principalAllowedFor(reg.regimen)) {
+    return { ok: false, error: PRINCIPAL_SOLO_CARGA };
+  }
 
   // `ord` por defecto = max(ord) + 1 dentro de la asignación.
   let ord = parsed.data.ord ?? null;
@@ -430,7 +460,14 @@ async function updateStrengthItemImpl(
   if (parsed.data.sets !== undefined) updates.sets = parsed.data.sets;
   if (parsed.data.rest_s !== undefined) updates.rest_s = parsed.data.rest_s;
   if ("note" in parsed.data) updates.note = parsed.data.note ?? null;
-  if (parsed.data.principal !== undefined) updates.principal = parsed.data.principal;
+  if (parsed.data.principal !== undefined) {
+    // MISMA invariante que al añadir: principal = el que toma la escalera, y la
+    // escalera solo sabe hablar en series × repeticiones @ %1RM.
+    if (parsed.data.principal === true && !principalAllowedFor(regimen)) {
+      return { ok: false, error: PRINCIPAL_SOLO_CARGA };
+    }
+    updates.principal = parsed.data.principal;
+  }
 
   const { error } = await supabase
     .from("strength_session_items")

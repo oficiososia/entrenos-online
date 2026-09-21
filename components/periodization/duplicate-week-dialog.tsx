@@ -254,8 +254,18 @@ export function DuplicateWeekDialog({
               <span className="text-xs font-medium text-foreground">
                 Reemplazar entrenos existentes del destino
               </span>
-              <span className="text-xs text-muted-foreground">
-                Desactivado: añade sin tocar lo que ya haya esa semana.
+              {/* El texto sigue al ESTADO. Es la opción destructiva del
+                  diálogo y se quedaba describiendo el estado apagado con el
+                  interruptor encendido: quien lo activaba seguía leyendo que
+                  no se toca nada. */}
+              <span
+                className={
+                  replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"
+                }
+              >
+                {replace
+                  ? "Activado: BORRA antes los entrenos planificados del destino (los que el atleta ya hizo no se tocan)."
+                  : "Desactivado: añade sin tocar lo que ya haya esa semana."}
               </span>
             </div>
             <Switch checked={replace} onCheckedChange={setReplace} size="sm" disabled={pending} />
@@ -361,9 +371,25 @@ function ResumenDeLaProyeccion({
   if (!resumen) return null;
 
   const { resumen: r } = resumen;
+
+  /**
+   * LA CABECERA DESCRIBE LA SEMANA Y LA ARITMÉTICA; QUIÉN SUBE Y QUIÉN NO LO
+   * DICE LA LÍNEA DE ABAJO, con las cuentas reales. Antes la cabecera prometía
+   * en negrita «los entrenos bajan de peldaño» y dos líneas después se leía
+   * «1 baja · 1 se queda en el suyo»: la pantalla se desmentía a sí misma. Una
+   * descarga NO puede bajar a un entreno que ya está en el peldaño más bajo de
+   * su casilla, así que la regla se enuncia CON su excepción o no se enuncia.
+   */
   const semana = resumen.esDescarga
-    ? `Semana ${resumen.semanaDelBloque} del bloque — DESCARGA: los entrenos bajan de peldaño.`
-    : `Semana ${resumen.semanaDelBloque} del bloque, de carga — el paso se reparte entre las ${resumen.semanasDeCarga} semana${resumen.semanasDeCarga === 1 ? "" : "s"} de carga de su ciclo.`;
+    ? `Semana ${resumen.semanaDelBloque} del bloque · DESCARGA — el objetivo baja un paso desde el peldaño que pusiste tú; el que ya esté en el más bajo de su casilla se queda donde está.`
+    : `Semana ${resumen.semanaDelBloque} del bloque · CARGA — ${
+        resumen.pasosDesdeLaBase === 0
+          ? "su peldaño EXACTO: cero pasos desde la semana base"
+          : `${resumen.pasosDesdeLaBase} paso${resumen.pasosDesdeLaBase === 1 ? "" : "s"} desde la semana base`
+      }, de ${resumen.semanasDeCarga} semana${resumen.semanasDeCarga === 1 ? "" : "s"} de carga en el ciclo.`;
+
+  // De las filas "fuera de catálogo", las que son gimnasio NUESTRO y las que no.
+  const textoLibre = Math.max(0, r.fueraDeCatalogo - resumen.sesionesDeFuerza);
 
   const detalle: string[] = [];
   if (r.sinEscaleraPorDiseno > 0) {
@@ -376,9 +402,26 @@ function ResumenDeLaProyeccion({
       `${r.sinEscaleraPorCarencia} sin más peldaños en su casilla del catálogo — esa progresión no da más de sí.`,
     );
   }
-  if (r.fueraDeCatalogo > 0) {
+  if (resumen.sesionesDeFuerza > 0 && resumen.tituloDeFuerza) {
+    // LO QUE SE PISA, DICHO ANTES. "Se re-deriva su dosis" no decía que se
+    // sobrescriben las series, las repeticiones, el %1RM y el descanso que
+    // escribió ÉL a mano. Y se enseña la dosis exacta, que en su sistema ES el
+    // título de la sesión.
     detalle.push(
-      `${r.fueraDeCatalogo} de fuerza o texto libre — la fuerza sí avanza: se re-deriva su dosis para esa semana.`,
+      `${resumen.sesionesDeFuerza} de gimnasio — se REESCRIBE la dosis del movimiento principal a «${resumen.tituloDeFuerza}»: series, repeticiones, %1RM y descanso, también si los pusiste tú. Los accesorios, el orden y las notas se conservan.`,
+    );
+    if (resumen.esDescarga) {
+      // Y por qué el gimnasio puede salir MÁS duro bajo una cabecera de
+      // descarga: es doctrina, no un descuadre (en REC baja la FRECUENCIA del
+      // gimnasio, no la dosis — `strengthSessionsForPhase`).
+      detalle.push(
+        "En descarga el gimnasio NO baja de dosis: lo que recorta la descarga es la FRECUENCIA (una sesión menos), no el peso. Por eso su dosis puede salir más dura que la de la semana base aunque los entrenos bajen.",
+      );
+    }
+  }
+  if (textoLibre > 0) {
+    detalle.push(
+      `${textoLibre} de texto libre o sesión de biblioteca — se ${textoLibre === 1 ? "copia" : "copian"} tal cual, sin tocar la dosis.`,
     );
   }
   if (r.sinCelda > 0) {

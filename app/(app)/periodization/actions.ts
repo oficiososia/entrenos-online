@@ -77,6 +77,7 @@ import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-prog
 import { fetchCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import {
   aplicarProyeccion,
+  pasosDesdeElAncla,
   proyectarSemana,
   redosificarFuerza,
   resumirProyeccion,
@@ -84,6 +85,7 @@ import {
   AVISO_MEDIA_PROGRESION,
   type ItemDeFuerza,
   type ProyeccionDeFila,
+  type RegimenDeEjercicio,
   type ResumenPrevioDeProyeccion,
   type SemanaDestino,
 } from "@/lib/periodization/proyectar-semana";
@@ -1841,7 +1843,15 @@ export async function duplicateMicrocycleAssignments(
     .select(
       "id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_tss",
     )
-    .eq("microcycle_id", sourceMicrocycleId);
+    .eq("microcycle_id", sourceMicrocycleId)
+    // ORDEN FIJO, y el MISMO que el resumen previo. La semilla de la
+    // proyección es POSICIONAL (`weekInBlock + i*37`), así que el orden de
+    // filas decide qué peldaño sale de un desempate de rotación. Sin `ORDER BY`
+    // ese orden lo elige PostgREST, y el resumen podía prometer un peldaño y
+    // escribirse otro sin que nada fallara. `previewDuplicateWeekProgression`
+    // ordena IGUAL; si cambia uno, cambia el otro.
+    .order("scheduled_date", { ascending: true })
+    .order("id", { ascending: true });
 
   if (fetchErr) {
     console.error(
@@ -1863,6 +1873,17 @@ export async function duplicateMicrocycleAssignments(
   let semanaDestino: SemanaDestino | null = null;
   let progresados = 0;
   if (opts?.progresar) {
+    // LA GUARDA DEL DÍA, ANTES DE PROYECTAR — no después. `buildDuplicated
+    // AssignmentRows` ya descarta las filas que aterrizarían ANTES de hoy, pero
+    // lo hacía DESPUÉS de proyectar, mientras el resumen previo las descartaba
+    // ANTES. Dos conjuntos distintos con una semilla posicional son dos
+    // peldaños distintos: hoy es lunes y `minDate` no recorta, pero cualquier
+    // otro día de la semana en curso el resumen prometía un peldaño y se
+    // escribía otro, sin que nada fallara.
+    assignments = assignments.filter(
+      (a) =>
+        mapDateToTargetWeek(source.week_start, target.week_start, a.scheduled_date) >= minDate,
+    );
     const plan = await planificarProyeccion(
       supabase,
       periodizationId,
@@ -2067,6 +2088,51 @@ async function duplicarEjerciciosDeFuerza(
   );
   if (idNuevoPorOrigen.size === 0) return 0;
 
+  /**
+   * EL MISMO PORTERO QUE EL TÍTULO. La dosis de fuerza vive en el TÍTULO, y el
+   * título solo se re-deriva cuando la fila es una sesión de gimnasio NUESTRA
+   * (sin workout, sin sesión de biblioteca y con título de dosis). Los ítems no
+   * comprobaban nada, así que una sesión con título propio del coach conservaba
+   * su título y veía cambiada la dosis por debajo: dos criterios distintos para
+   * la misma decisión. Se mira sobre la fila DESTINO, que ya lleva el título
+   * re-derivado — el conjunto que pasa el portero es exactamente el mismo.
+   */
+  const conDosisNuestra = new Set(
+    plan
+      .filter(
+        (p) =>
+          p.row.workout_id == null &&
+          p.row.session_id == null &&
+          isStrengthDoseTitle(p.row.custom_description),
+      )
+      .map((p) => p.sourceId),
+  );
+
+  /**
+   * El RÉGIMEN de cada ejercicio (`carga` / `reps` / `tiempo` / `contactos`):
+   * lo que decide si un `principal` puede tomar la escalera. Sin él,
+   * `redosificarFuerza` cae a la forma del dato, que cubre el caso fatal pero
+   * no impide escribirle un %1RM a un ejercicio que va por repeticiones. NO
+   * FATAL como todo este camino: si la lectura falla se sigue sin el mapa.
+   */
+  const regimenPorEjercicio = new Map<number, RegimenDeEjercicio>();
+  {
+    const ids = [...new Set(items.map((it) => it.exercise_id))];
+    const { data: exRows, error: exErr } = await supabase
+      .from("strength_exercises")
+      .select("id, regimen")
+      .in("id", ids);
+    if (exErr) {
+      console.error(
+        "[duplicateMicrocycleAssignments] leer el régimen de los ejercicios (no fatal)",
+        exErr,
+      );
+    }
+    for (const r of (exRows ?? []) as Array<{ id: number; regimen: RegimenDeEjercicio }>) {
+      regimenPorEjercicio.set(r.id, r.regimen);
+    }
+  }
+
   const porOrigen = new Map<string, ItemDeFuerza[]>();
   for (const it of items) {
     const arr = porOrigen.get(it.assignment_id);
@@ -2086,14 +2152,24 @@ async function duplicarEjerciciosDeFuerza(
   }
 
   const filas: Array<ItemDeFuerza & { assignment_id: string }> = [];
+  let sinEscalera = 0;
   for (const [sourceId, propios] of porOrigen) {
     const nuevoId = idNuevoPorOrigen.get(sourceId);
     if (!nuevoId) continue;
-    const finales =
-      weekInBlockDestino == null
-        ? propios
-        : redosificarFuerza(propios, weekInBlockDestino).items;
+    let finales: ItemDeFuerza[] = propios;
+    if (weekInBlockDestino != null && conDosisNuestra.has(sourceId)) {
+      const re = redosificarFuerza(propios, weekInBlockDestino, regimenPorEjercicio);
+      finales = re.items;
+      sinEscalera += re.principalesSinEscalera;
+    }
     for (const it of finales) filas.push({ ...it, assignment_id: nuevoId });
+  }
+  if (sinEscalera > 0) {
+    // Un salto en silencio es la misma avería que escribir mal: si un
+    // "principal" no pudo tomar la escalera, queda dicho.
+    console.warn(
+      `[duplicateMicrocycleAssignments] ${sinEscalera} movimiento(s) marcados principal no se prescriben en series × repeticiones @ %1RM (plancha y compañía): viajan con la dosis que escribió el coach, sin escalera`,
+    );
   }
   if (filas.length === 0) return 0;
 
@@ -2184,7 +2260,12 @@ export async function previewDuplicateWeekProgression(
 
   const { data: sourceAssignments, error: fetchErr } = await supabase
     .from("workout_assignments")
-    .select("id, scheduled_date, workout_id")
+    .select("id, scheduled_date, workout_id, session_id, custom_description")
+    // MISMO ORDEN que `duplicateMicrocycleAssignments`: la semilla es
+    // posicional, así que prometer y escribir tienen que recorrer las filas en
+    // el mismo orden o el resumen miente sin fallar.
+    .order("scheduled_date", { ascending: true })
+    .order("id", { ascending: true })
     .eq("microcycle_id", sourceMicrocycleId);
   if (fetchErr) {
     console.error("[previewDuplicateWeekProgression] fetch source assignments", fetchErr);
@@ -2198,10 +2279,21 @@ export async function previewDuplicateWeekProgression(
     id: string;
     scheduled_date: string;
     workout_id: number | null;
+    session_id: string | null;
+    custom_description: string | null;
   }>).filter(
     (a) =>
       mapDateToTargetWeek(source.week_start, target.week_start, a.scheduled_date) >= minDate,
   );
+
+  // CUÁNTAS sesiones de gimnasio NUESTRAS hay — el mismo portero que decide a
+  // quién se le re-deriva la dosis al escribir. Sin esto el resumen hablaba de
+  // "fuerza o texto libre" en un mismo saco y no podía decir qué dosis va a
+  // escribir ni a quién se la va a pisar.
+  const sesionesDeFuerza = filas.filter(
+    (a) =>
+      a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description),
+  ).length;
 
   const plan = await planificarProyeccion(
     supabase,
@@ -2230,6 +2322,12 @@ export async function previewDuplicateWeekProgression(
       semanaDelBloque: plan.semana.weekInBlock,
       semanasDeCarga: plan.semana.loadWeeksInBlock,
       esDescarga: plan.semana.deload,
+      pasosDesdeLaBase: pasosDesdeElAncla(plan.semana),
+      sesionesDeFuerza,
+      // La dosis EXACTA que se va a escribir, para que él la vea ANTES y no
+      // después: en su sistema la dosis de gimnasio ES el título.
+      tituloDeFuerza:
+        sesionesDeFuerza > 0 ? tituloDeDosisDeFuerza(plan.semana.weekInBlock) : null,
       aviso: AVISO_MEDIA_PROGRESION,
     },
   };

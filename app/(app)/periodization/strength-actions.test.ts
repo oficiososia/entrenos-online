@@ -421,3 +421,102 @@ describe("reorderStrengthItems", () => {
     expect(res.ok).toBe(false);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* LA INVARIANTE DEL `principal`                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `principal` no es una etiqueta decorativa: significa "el que toma la escalera
+ * MEDIDA del entrenador" (así lo dice el comentario de la columna en la
+ * migración), y esa escalera son `series × repeticiones @ %1RM, R:descanso` —
+ * cuatro números que una plancha no tiene. El motor ya lo exigía
+ * (`buildStrengthSession`: `isPrincipal = … && exercise.regimen === "carga"`);
+ * este editor era el ÚNICO escritor que no lo comprobaba, y la casilla estaba
+ * disponible para cualquier régimen.
+ *
+ * Lo que costaba dejarlo abierto: "duplicar y progresar" re-dosifica al
+ * principal con la escalera, y un principal de tiempo salía con `reps` Y
+ * `duration_s`, violaba `strength_item_reps_xor_duration` y —como el INSERT de
+ * los ejercicios es un SOLO LOTE— la semana destino se quedaba sin gimnasio
+ * ENTERO, en silencio. La invariante se cierra en los dos sitios: aquí para que
+ * no nazcan filas así, y en `redosificarFuerza` para que las que ya existen en
+ * producción no tumben nada.
+ */
+describe("la invariante del `principal`: solo un ejercicio de CARGA la toma", () => {
+  it("añadir una PLANCHA marcada principal se rechaza", async () => {
+    const { items } = makeFake();
+    const res = await addStrengthItem(ASSIGNMENT_ID, {
+      exercise_id: 3, // tiempo
+      sets: 3,
+      duration_s: 45,
+      rest_s: 60,
+      principal: true,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/ejercicio de carga/i);
+    expect(items).toHaveLength(0);
+  });
+
+  it("añadir un ejercicio por REPETICIONES marcado principal se rechaza", async () => {
+    makeFake();
+    const res = await addStrengthItem(ASSIGNMENT_ID, {
+      exercise_id: 2, // reps
+      sets: 3,
+      reps: 15,
+      rest_s: 60,
+      principal: true,
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it("la misma plancha SIN marcar principal entra sin problema", async () => {
+    const { items } = makeFake();
+    const res = await addStrengthItem(ASSIGNMENT_ID, {
+      exercise_id: 3,
+      sets: 3,
+      duration_s: 45,
+      rest_s: 60,
+    });
+    expect(res.ok).toBe(true);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.principal).toBe(false);
+  });
+
+  it("un ejercicio de CARGA sí puede ser principal", async () => {
+    const { items } = makeFake();
+    const res = await addStrengthItem(ASSIGNMENT_ID, {
+      exercise_id: 1, // carga
+      sets: 4,
+      reps: 5,
+      pct_1rm: 80,
+      rest_s: 150,
+      principal: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(items[0]!.principal).toBe(true);
+  });
+
+  it("ASCENDER una plancha existente a principal se rechaza y no la toca", async () => {
+    const { items } = makeFake({
+      items: [
+        { id: 12, assignment_id: ASSIGNMENT_ID, exercise_id: 3, ord: 1, sets: 3, reps: null, duration_s: 45, pct_1rm: null, rest_s: 60, principal: false, note: null },
+      ],
+    });
+    const res = await updateStrengthItem(12, { principal: true });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/ejercicio de carga/i);
+    expect(items.find((i) => i.id === 12)!.principal).toBe(false);
+  });
+
+  it("DEGRADAR a no-principal siempre se puede, sea del régimen que sea", async () => {
+    const { items } = makeFake({
+      items: [
+        { id: 13, assignment_id: ASSIGNMENT_ID, exercise_id: 3, ord: 1, sets: 3, reps: null, duration_s: 45, pct_1rm: null, rest_s: 60, principal: true, note: null },
+      ],
+    });
+    const res = await updateStrengthItem(13, { principal: false });
+    expect(res.ok).toBe(true);
+    expect(items.find((i) => i.id === 13)!.principal).toBe(false);
+  });
+});
