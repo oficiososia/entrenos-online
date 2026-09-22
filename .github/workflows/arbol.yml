@@ -107,10 +107,26 @@ jobs:
       # entero antes de instalar nada. Aquí además coincide con producción:
       # `vercel.json` declara `"installCommand": "npm install"`.
       - run: npm install --no-audit --no-fund
-      # Sin `env:`. Medido: el build entero pasa con CERO variables. Si algún
-      # día hiciera falta alguna, va aquí con un valor de pega — NUNCA un
-      # secreto de verdad: esto compila, no habla con la base.
+      # NINGÚN secreto, y no es una omisión: está medido. El build entero pasa
+      # con CERO variables de entorno de la app, porque los clientes de
+      # Supabase se construyen dentro de funciones y no al cargar el módulo.
+      # Si algún día hiciera falta una, va aquí con un valor DE PEGA — nunca
+      # una credencial: esto compila, no habla con la base.
+      #
+      # `--max-old-space-size` Y EL PORQUÉ. El primer intento se cayó aquí:
+      #     ✓ Compiled successfully in 34.6s      ← Turbopack, bien
+      #       Running TypeScript ...
+      #     FATAL ERROR: Ineffective mark-compacts near heap limit
+      # O sea: el grafo de módulos —lo que caza el fallo de septiembre— ya
+      # había pasado; lo que reventó fue el chequeo de tipos contra el tope de
+      # montón por defecto de Node (~2 GB). En local no pasa porque Node
+      # dimensiona el montón según la RAM de la máquina, y en Vercel tampoco
+      # porque su contenedor de build tiene más memoria. El runner de un repo
+      # PRIVADO es de 2 núcleos y 7 GB, así que 5 GB deja aire para la memoria
+      # nativa de Turbopack, que va por fuera del montón de V8.
       - name: next build
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
         run: npx next build
       # Si el build se cae, lo último que se lee en el log es la traducción:
       # «Module not found» no dice qué hacer; el barrido sí. Cuesta 4 s.
