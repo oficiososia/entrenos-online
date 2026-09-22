@@ -1,0 +1,119 @@
+# EL ÁRBOL COMMITEADO — la única comprobación del repo que mira lo que mira
+# Vercel.
+#
+# ── Qué pasó, y por qué NADA lo vio ──────────────────────────────────────────
+# El 22-sep producción estuvo CINCO HORAS caída, cuatro despliegues en ERROR:
+#
+#     Module not found: Can't resolve '@/components/library/quick-prompts'
+#
+# Dos ficheros existían sólo en el disco, sin trackear, y sus consumidores sí
+# estaban commiteados. Durante esas cinco horas TODO estaba verde:
+#
+#     tsc --noEmit        limpio      ← lee el disco
+#     vitest run          8.902 ✓     ← lee el disco
+#     next build (local)  exit 0      ← lee el disco
+#     crawl del arnés     0 hallazgos ← lee el disco
+#     CI (salud.yml)      SUCCESS     ← mide la biblioteca, no el build
+#
+# Y esa última línea no es una suposición: el run de `salud` sobre el commit
+# roto `bb801df` está en verde en el historial de Actions.
+#
+# No fue descuido de nadie. Es que TODAS nuestras comprobaciones miran el
+# disco, y en el disco los ficheros estaban. Vercel no ve el disco: clona el
+# árbol commiteado. La única señal fue un correo.
+#
+# ── Por qué DOS trabajos y no uno ───────────────────────────────────────────
+# Miden lo mismo con precios y alcances distintos, y ninguno tapa al otro.
+#
+#   · `imports` es INSTANTÁNEO (3,8 s medidos, cero instalación) y es el único
+#     que dice QUÉ HACER: «este fichero existe en tu disco pero no está en git
+#     — haz `git add`». El build sólo sabe decir «Module not found», que es el
+#     mensaje que ya tuvimos y que no ayudó. Además barre los 1.586 ficheros
+#     de código del árbol, también `scripts/` y `tests/`, que el empaquetador
+#     ni toca.
+#
+#   · `build` es el ORÁCULO: hace exactamente lo que hace Vercel, así que caza
+#     por construcción todo lo que el barrido no sabe nombrar —CSS, fuentes
+#     locales, `public/`, config, errores de tipos—. Se midió antes de ponerlo
+#     aquí, sobre el árbol EXPORTADO con `git archive` y SIN NINGUNA variable
+#     de entorno:
+#         5fadff6 (arreglado) → exit 0 en 44 s
+#         bb801df (roto)      → exit 1 en 12,7 s con el «Module not found»
+#     exacto de producción. O sea: la objeción de «necesita secretos» es
+#     FALSA, medida. Los clientes de Supabase se construyen dentro de
+#     funciones, no en el módulo, así que el build no necesita credenciales.
+#
+# LO QUE ESTO NO PRUEBA, dicho: que el build pase sin variables NO prueba que
+# las rutas que las usan funcionen. Eso es runtime, y esto es compilación.
+#
+# ── Lo que casi se cuela, y es lo importante de todo el fichero ─────────────
+# `git ls-files` lee el ÍNDICE. El barrido usa `git ls-tree -r <ref>`, que lee
+# el COMMIT. No es lo mismo: con un commit construido en índice aislado
+# (GIT_INDEX_FILE) el índice y el commit no coinciden y salen falsos
+# positivos. Está explicado y defendido en el propio guion.
+#
+# ── Por qué NO vive en `lib/salud/` ─────────────────────────────────────────
+# El motor de salud mide CALIDAD DEL DOMINIO —la biblioteca, la rejilla, la
+# dureza—: números que derivan, con histórico en `docs/salud/pasadas.json` y
+# una pantalla para el entrenador. Esto no es eso. Es binario y absoluto: o el
+# árbol se construye o no. Y hay una razón dura, no de gusto: el gate de salud
+# es `--check`, que falla cuando algo ha EMPEORADO contra la línea base. Un
+# rompe-build no puede tolerar una línea base distinta de cero: tiene que
+# fallar la primera vez y todas.
+
+name: arbol
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: arbol-${{ github.ref }}
+  # En un PR sí se cancela lo viejo: sólo importa el último empujón. En `main`
+  # NO, porque cada commit de `main` se despliega y queremos el veredicto de
+  # cada uno, no sólo el del último.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ── El barrido. Sin instalar nada: sólo git y node. 3,8 s medidos. ─────────
+  imports:
+    name: imports que no están commiteados
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Una sola fuente para la versión, igual que en `salud.yml`.
+          node-version-file: .nvmrc
+          # Sin `cache: npm` a propósito: este trabajo NO instala dependencias.
+      - name: ¿el árbol commiteado puede resolver sus propios imports?
+        run: node scripts/ci/imports-huerfanos.mjs
+
+  # ── El oráculo: lo mismo que hace Vercel. ~90 s. ───────────────────────────
+  build:
+    name: next build sobre el árbol commiteado
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # `npm install` y NO `npm ci`, por la misma razón larga que está escrita
+      # en `salud.yml`: el lockfile se escribe en Windows y sale incompleto
+      # para Linux (los fallbacks wasm32-wasi), y `npm ci` valida el lockfile
+      # entero antes de instalar nada. Aquí además coincide con producción:
+      # `vercel.json` declara `"installCommand": "npm install"`.
+      - run: npm install --no-audit --no-fund
+      # Sin `env:`. Medido: el build entero pasa con CERO variables. Si algún
+      # día hiciera falta alguna, va aquí con un valor de pega — NUNCA un
+      # secreto de verdad: esto compila, no habla con la base.
+      - name: next build
+        run: npx next build
+      # Si el build se cae, lo último que se lee en el log es la traducción:
+      # «Module not found» no dice qué hacer; el barrido sí. Cuesta 4 s.
+      - name: traducir el fallo a algo accionable
+        if: failure()
+        run: node scripts/ci/imports-huerfanos.mjs
