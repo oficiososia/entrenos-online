@@ -52,6 +52,14 @@ export interface PhysiologySnapshot {
   threshold_pace_s_per_km: number | null;
   css_swim_s_per_100m: number | null;
   updated_at: string | null;
+  /**
+   * `true` = no se pudieron LEER los umbrales. Los seis campos salen a `null`
+   * igual que en un atleta recién creado, y sin esta marca la tarjeta decía
+   * «Sin estos valores no podemos calcular el TSS» — una frase que da por
+   * hecho que el entrenador no los ha metido. Opcional para no romper a quien
+   * construya el snapshot sin ella; ausente = no hubo fallo.
+   */
+  readError?: boolean;
 }
 
 interface AthleteThresholdsCardProps {
@@ -170,7 +178,25 @@ export function AthleteThresholdsCard({
       <HeartRateRow athleteId={athleteId} physiology={physiology} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
-        {missing.length > 0 ? (
+        {physiology.readError ? (
+          /* NO se puede afirmar que falten: no se han podido leer. Decir
+             «mete estos valores» sobre umbrales que quizá ya están medidos es
+             mandarle a rehacer trabajo hecho. */
+          <p
+            data-testid="physiology-read-error"
+            className="flex min-w-0 flex-1 items-start gap-1.5 text-xs text-red-700 dark:text-red-300"
+          >
+            <TriangleAlert
+              className="mt-0.5 size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              No se han podido leer los umbrales de este atleta.{" "}
+              <strong>No significa que falten</strong> — si los ves en blanco,
+              no los vuelvas a meter hasta recargar.
+            </span>
+          </p>
+        ) : missing.length > 0 ? (
           <p
             data-testid="missing-physiology-warning"
             className="flex min-w-0 flex-1 items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400"

@@ -42,7 +42,7 @@ export interface PlanWarning {
    * limitador_sin_efecto | dial_fuera_doctrina |
    * contenido_generado | calendario_ajustado | ctl_desconocido |
    * brecha_nivel | bloque_sin_escalera | entreno_repetido | capa3_fallida |
-   * dia_no_disponible_clonado | semanas_materializadas.
+   * dia_no_disponible_clonado | copia_incompleta | semanas_materializadas.
    *
    * REPARTO DEL GIMNASIO (doctrina del entrenador 2026-08-16, uno por cada
    * escalón del orden de cesión — ver `reparto-gimnasio.ts`):
@@ -928,6 +928,63 @@ export function catalogAssignmentFailedWarning(
   return {
     code: "capa3_fallida",
     message: `La rejilla y las horas SÍ se guardaron, pero ${parts.join("; y ")}. El calendario de este plan puede tener menos entrenos concretos de los que esperas (o los mismos de antes de "Rellenar foto"). Revísalo y vuelve a pulsar "Rellenar foto" o "Regenerar" para reintentarlo.`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* COPIA INCOMPLETA (clonar a otro atleta · instanciar una plantilla)          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Una parte del plan que NO llegó a la copia, con el porqué ya traducido.
+ *
+ * `parte` se escribe en el idioma del entrenador y nombra lo que él ve en
+ * pantalla ("la semana tipo", "las zonas que habías fijado a mano"), no la
+ * tabla. `motivo` sale SIEMPRE de la puerta única (`registrarError`), así que
+ * nunca lleva SQLSTATE ni inglés.
+ */
+export interface ParteNoCopiada {
+  parte: string;
+  motivo: string;
+}
+
+/**
+ * Aviso de COPIA INCOMPLETA — hermano exacto de `capa3_fallida` y con la misma
+ * razón de existir.
+ *
+ * EL BUG QUE ESTO CIERRA: `clonePeriodizationToAthlete` y
+ * `applyTemplateToAthlete` declaran NO FATAL todo lo que viene después de la
+ * estructura ("el plan ya es usable con lo insertado") y devuelven `ok: true`
+ * a secas. El criterio no es falso —el plan clonado con su estructura SÍ se
+ * puede abrir y editar— pero la conclusión sí lo era: el diálogo pintaba un
+ * toast VERDE ("Plan clonado a Marta.") mientras la semana tipo, las zonas que
+ * el entrenador había fijado A MANO, las horas, el detalle de gimnasio o la
+ * adaptación al nivel del atleta destino se habían quedado por el camino, cada
+ * una con su `console.error(... "(non-fatal)")` que solo existe en los logs de
+ * Vercel. Es la familia del «Listo: 116» sobre 30 escrituras que no ocurrieron.
+ *
+ * Un toast se va en cuatro segundos y el entrenador abre el plan DESPUÉS, así
+ * que la señal no puede vivir solo ahí: este aviso va a `plan_warnings` y sigue
+ * en la página del plan hasta que él lo resuelve — el mismo canal que ya usan
+ * `capa3_fallida`, `brecha_nivel` y `dia_no_disponible_clonado`.
+ *
+ * Puro. `null` si no faltó nada (el camino normal, que sigue siendo un toast
+ * verde y ninguna fila en `plan_warnings`).
+ */
+export function partialCopyWarning(
+  partes: readonly ParteNoCopiada[],
+  origen: "clon" | "plantilla",
+): PlanWarning | null {
+  if (partes.length === 0) return null;
+  const queSeHizo =
+    origen === "clon"
+      ? "La estructura del plan (mesociclos, semanas y sesiones) SÍ se copió"
+      : "El plan SÍ se creó desde la plantilla (mesociclos, semanas y sesiones)";
+  const lista = partes.map((p) => `${p.parte} (${p.motivo})`).join("; ");
+  const plural = partes.length !== 1;
+  return {
+    code: "copia_incompleta",
+    message: `${queSeHizo}, pero ${partes.length} ${plural ? "partes no llegaron" : "parte no llegó"}: ${lista}. Revisa ${plural ? "esas partes" : "esa parte"} antes de dar el plan por bueno: lo que falta NO se rellena solo. Las HORAS se recuperan con "Rellenar foto"; el % de ZONA no, porque ese botón necesita las zonas ya puestas y se niega sin ellas ("No hay objetivos de zona") — si es eso lo que falta, borra esta copia y vuelve a hacerla. La semana tipo y el detalle de gimnasio se ponen a mano.`,
   };
 }
 

@@ -38,6 +38,9 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    // `warning` es el toast de la copia INCOMPLETA: sin él en el doble, el
+    // camino con partes perdidas peta con "toast.warning is not a function".
+    warning: vi.fn(),
   },
 }));
 
@@ -273,7 +276,7 @@ describe("ClonePeriodizationDialog", () => {
   });
 
   it("on confirm, calls clonePeriodizationToAthlete with (sourceId, chosenAthleteId, date) and navigates to the new plan", async () => {
-    cloneMock.mockResolvedValue({ ok: true, data: { id: "new-plan-id" } });
+    cloneMock.mockResolvedValue({ ok: true, data: { id: "new-plan-id", partesNoCopiadas: [] } });
 
     render(
       <ClonePeriodizationDialog
@@ -297,6 +300,43 @@ describe("ClonePeriodizationDialog", () => {
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Ana García"));
+  });
+
+  it("una copia con partes perdidas NO pinta verde: avisa, las nombra, y navega igual", async () => {
+    // El plan existe (por eso se navega), pero el toast ya no puede decir
+    // "Plan clonado." a secas — era la mentira exacta de esta pantalla.
+    cloneMock.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "new-plan-id",
+        partesNoCopiadas: [
+          { parte: "las zonas que habías fijado a mano", motivo: "No tienes permiso para esta operación." },
+          { parte: "el detalle de gimnasio (ejercicios, series y cargas)", motivo: "La base de datos ha rechazado el dato." },
+        ],
+      },
+    });
+
+    render(
+      <ClonePeriodizationDialog
+        sourcePeriodizationId={SOURCE_PLAN_ID}
+        sourcePeriodizationName="Ironman Vitoria 2027"
+        sourceAthleteId={SOURCE_ATHLETE_ID}
+        athletes={ATHLETES}
+        testAthleteIds={[TEST_ATHLETE_ID]}
+      />,
+    );
+    openTrigger();
+    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clonar" }));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+    const texto = (toast.warning as unknown as { mock: { calls: string[][] } }).mock.calls[0]![0]!;
+    expect(texto).toContain("2 partes no se copiaron");
+    expect(texto).toContain("las zonas que habías fijado a mano");
+    expect(texto).toContain("el detalle de gimnasio");
+    expect(toast.success).not.toHaveBeenCalled();
+    // El plan SÍ existe: se sigue entrando en él (ahí está el aviso persistido).
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
   });
 
   it("shows an error toast and does NOT navigate when the action fails", async () => {

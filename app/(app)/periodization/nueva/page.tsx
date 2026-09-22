@@ -26,13 +26,14 @@ export default async function NewConversationalPeriodizationPage({
 }) {
   await requireUser();
 
-  const [{ athlete }, athletes, methodologies, trainingPhases] =
+  const [{ athlete }, atletas, methodologies, trainingPhases] =
     await Promise.all([
       searchParams,
       fetchCoachAthletes(),
       fetchMethodologies(),
       fetchTrainingPhases(),
     ]);
+  const athletes = atletas.rows;
 
   const defaultAthleteId = Array.isArray(athlete) ? athlete[0] : athlete;
 

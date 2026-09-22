@@ -61,6 +61,12 @@ import { isMissingRelationError } from "@/lib/periodization/validation-queue";
 import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
+import {
+  appendPlanWarning,
+  partialCopyWarning,
+  type ParteNoCopiada,
+} from "@/lib/periodization/plan-warnings";
+import { registrarError } from "@/lib/errores-registro";
 import { createPeriodization } from "./actions";
 
 /* -------------------------------------------------------------------------- */
@@ -70,6 +76,17 @@ import { createPeriodization } from "./actions";
 export type TemplateActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string };
+
+/**
+ * Lo que las DOS acciones de escritura devuelven junto al id: qué partes NO
+ * llegaron. Va siempre (vacío en el camino normal) por el mismo motivo que en
+ * el clon — un campo opcional se olvida, uno obligatorio hay que mirarlo.
+ * Ver `partialCopyWarning` (lib/periodization/plan-warnings.ts).
+ */
+export interface TemplateWriteResult {
+  id: string;
+  partesNoCopiadas: ParteNoCopiada[];
+}
 
 /** Bloque de plantilla tal y como lo consume la UI (phase_id ya resuelto a code). */
 export interface PlanTemplateBlockItem {
@@ -384,12 +401,27 @@ export async function planTemplatesFeatureAvailable(): Promise<boolean> {
 export async function savePlanAsTemplate(
   periodizationId: string,
   input: { name: string; notes?: string | null },
-): Promise<TemplateActionResult<{ id: string }>> {
+): Promise<TemplateActionResult<TemplateWriteResult>> {
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return { ok: false, error: "Periodización no válida." };
 
   const { id: coachId } = await requireUser();
   const supabase = await createClient();
+
+  /**
+   * Lo que no llegó a la PLANTILLA. Aquí duele el doble: una plantilla nace
+   * para usarse muchas veces, así que una pérdida silenciosa al guardarla se
+   * multiplica por cada plan que salga de ella después.
+   */
+  const partesNoCopiadas: ParteNoCopiada[] = [];
+  function anota(parte: string, evento: string, error: unknown, contexto?: Record<string, unknown>): void {
+    const { mensaje } = registrarError(evento, error, {
+      userId: coachId,
+      queIntentaba: `Guardar ${parte} en la plantilla`,
+      contexto: { source_periodization_id: periodizationId, ...(contexto ?? {}) },
+    });
+    partesNoCopiadas.push({ parte, motivo: mensaje });
+  }
 
   // 1. Plan origen (RLS periodizations_owner ya exige propiedad vía athlete_id).
   const { data: planRow, error: planErr } = await supabase
@@ -445,8 +477,11 @@ export async function savePlanAsTemplate(
       .from("periodization_day_preferences")
       .select("discipline_id, slot_kind, day_of_week")
       .eq("periodization_id", periodizationId);
+    // Ojo al matiz: "el plan no tiene patrón" y "no he podido leer el patrón"
+    // producían exactamente la misma plantilla (sin semana tipo) y el mismo
+    // `ok: true`. Solo la primera es correcta.
     if (dpErr && !isMissingRelationError(dpErr)) {
-      console.error("[savePlanAsTemplate] fetch day preferences (non-fatal)", dpErr);
+      anota("la semana tipo del plan", "periodizacion.plantilla.leer_semana_tipo", dpErr);
     }
     dayPreferences = (dpRows ?? []) as PlanTemplateWeekPatternItem[];
   }
@@ -461,7 +496,10 @@ export async function savePlanAsTemplate(
       .select("distance, periodization_id, sport, event_date, created_at")
       .eq("athlete_id", plan.athlete_id);
     if (evErr) {
-      console.error("[savePlanAsTemplate] fetch goal events (non-fatal)", evErr);
+      // Sin distancia del evento A la plantilla pierde `target_event_type`, y
+      // con él la banda de zonas y el anclaje "que termine en el evento" de
+      // cada plan que se instancie después.
+      anota("la distancia del evento A (el tipo de prueba de la plantilla)", "periodizacion.plantilla.leer_evento", evErr);
     }
     const evs = (evRows ?? []) as Array<{
       distance: string | null;
@@ -507,8 +545,12 @@ export async function savePlanAsTemplate(
   if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
 
   const persisted = await persistTemplate(supabase, coachId, parsed.data, phases.idByCode);
-  if (persisted.ok) revalidatePath("/periodization", "page");
-  return persisted;
+  if (!persisted.ok) return persisted;
+  revalidatePath("/periodization", "page");
+  // Una plantilla no tiene `plan_warnings` donde dejar constancia (no es un
+  // plan), así que aquí el resultado es el ÚNICO canal — razón de más para que
+  // el campo viaje siempre y el diálogo no pueda pintar verde sin mirarlo.
+  return { ok: true, data: { id: persisted.data.id, partesNoCopiadas } };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -538,12 +580,16 @@ export async function savePlanAsTemplate(
  *     fill-empty), como el clon. Los targets numéricos nunca viajan en la
  *     plantilla.
  *
- * Los pasos 2-5 son NO FATALES (criterio clone: el plan ya es usable).
+ * Los pasos 2-5 son NO FATALES (criterio clone: el plan ya es usable), pero
+ * NO son mudos: lo que falle viaja en `partesNoCopiadas` y queda persistido
+ * como aviso `copia_incompleta` en el plan. Un plan instanciado sin los modos
+ * de bloque de la plantilla no es "la plantilla con un detalle menos": es otro
+ * plan con el mismo nombre.
  */
 export async function applyTemplateToAthlete(
   templateId: string,
   input: { athleteId: string; anchor: { kind: "start" | "event_end"; date: string } },
-): Promise<TemplateActionResult<{ id: string }>> {
+): Promise<TemplateActionResult<TemplateWriteResult>> {
   const idCheck = planTemplateIdSchema.safeParse(templateId);
   if (!idCheck.success) return { ok: false, error: "Plantilla no válida." };
   const athleteCheck = UUID.safeParse(input.athleteId);
@@ -553,6 +599,17 @@ export async function applyTemplateToAthlete(
 
   const { id: coachId } = await requireUser();
   const supabase = await createClient();
+
+  /** Lo que la plantilla declaraba y el plan nuevo NO recibió. Ver el clon. */
+  const partesNoCopiadas: ParteNoCopiada[] = [];
+  function anota(parte: string, evento: string, error: unknown, contexto?: Record<string, unknown>): void {
+    const { mensaje } = registrarError(evento, error, {
+      userId: coachId,
+      queIntentaba: `Aplicar ${parte} al plan nuevo`,
+      contexto: { template_id: templateId, target_athlete_id: input.athleteId, ...(contexto ?? {}) },
+    });
+    partesNoCopiadas.push({ parte, motivo: mensaje });
+  }
 
   // 1. Plantilla (RLS plan_templates_owner: la de otro coach no aparece).
   const { data: tplRow, error: tplErr } = await supabase
@@ -594,7 +651,7 @@ export async function applyTemplateToAthlete(
       .select("discipline_id, slot_kind, day_of_week")
       .eq("template_id", templateId);
     if (wpErr) {
-      console.error("[applyTemplateToAthlete] fetch week pattern (non-fatal)", wpErr);
+      anota("la semana tipo de la plantilla", "periodizacion.plantilla.leer_semana_tipo_destino", wpErr);
     }
     patternRows = (wpRows ?? []) as PlanTemplateWeekPatternItem[];
   }
@@ -669,7 +726,7 @@ export async function applyTemplateToAthlete(
   }
 
   // ------------------------------------------------------------------
-  // A partir de aquí NO FATAL: el plan ya existe y es usable (criterio
+  // A partir de aquí NO FATAL pero NUNCA mudo (criterio
   // clone-periodization-actions.ts).
   // ------------------------------------------------------------------
 
@@ -692,9 +749,14 @@ export async function applyTemplateToAthlete(
       .eq("periodization_id", newPeriodizationId)
       .eq("order_index", m.order_index);
     if (updErr) {
-      console.error(
-        `[applyTemplateToAthlete] update extras meso #${m.order_index} (non-fatal)`,
+      // Los modos de bloque SON la plantilla: sin ellos el plan se queda con
+      // lo que propuso el copiloto dentro de `createPeriodization`, que puede
+      // ser razonable pero NO es lo que él guardó.
+      anota(
+        `el modo y los objetivos del bloque #${m.order_index + 1}`,
+        "periodizacion.plantilla.aplicar_extras",
         updErr,
+        { order_index: m.order_index },
       );
     } else if (extras.coach_block_mode) {
       anyModeApplied = true;
@@ -710,10 +772,18 @@ export async function applyTemplateToAthlete(
     try {
       const reseed = await reseedPlanZoneTargets(supabase, newPeriodizationId);
       if (!reseed.ok) {
-        console.error("[applyTemplateToAthlete] reseed zonas (non-fatal)", reseed.error);
+        anota(
+          "el % de zona alineado con los modos de bloque de la plantilla (las zonas siguen las del modo PROPUESTO, no las del tuyo)",
+          "periodizacion.plantilla.resembrar_zonas",
+          reseed.error,
+        );
       }
     } catch (err) {
-      console.error("[applyTemplateToAthlete] reseed zonas threw (non-fatal)", err);
+      anota(
+        "el % de zona alineado con los modos de bloque de la plantilla (las zonas siguen las del modo PROPUESTO, no las del tuyo)",
+        "periodizacion.plantilla.resembrar_zonas",
+        err,
+      );
     }
   }
 
@@ -726,19 +796,41 @@ export async function applyTemplateToAthlete(
       .from("periodization_day_preferences")
       .delete()
       .eq("periodization_id", newPeriodizationId);
-    if (delErr && !isMissingRelationError(delErr)) {
-      console.error("[applyTemplateToAthlete] clear day preferences (non-fatal)", delErr);
-    }
-    const { error: dpErr } = await supabase.from("periodization_day_preferences").insert(
-      draft.day_preferences.map((p) => ({
-        periodization_id: newPeriodizationId,
-        discipline_id: p.discipline_id,
-        slot_kind: p.slot_kind,
-        day_of_week: p.day_of_week,
-      })),
-    );
-    if (dpErr && !isMissingRelationError(dpErr)) {
-      console.error("[applyTemplateToAthlete] insert day preferences (non-fatal)", dpErr);
+    const borradoImposible = Boolean(delErr) && !isMissingRelationError(delErr);
+
+    if (borradoImposible) {
+      // NO se inserta encima. La clave única es (plan, disciplina, slot, día),
+      // así que insertar sobre un patrón que no se ha podido vaciar deja la
+      // UNIÓN de dos patrones distintos —el default sembrado y el de la
+      // plantilla— y eso no es la semana tipo de nadie. Mejor conservar el
+      // default entero y decir que la plantilla no mandó.
+      anota(
+        "la semana tipo de la plantilla (el plan conserva la semana tipo por defecto)",
+        "periodizacion.plantilla.limpiar_semana_tipo",
+        delErr,
+      );
+    } else {
+      const { error: dpErr } = await supabase.from("periodization_day_preferences").insert(
+        draft.day_preferences.map((p) => ({
+          periodization_id: newPeriodizationId,
+          discipline_id: p.discipline_id,
+          slot_kind: p.slot_kind,
+          day_of_week: p.day_of_week,
+        })),
+      );
+      if (dpErr && !isMissingRelationError(dpErr)) {
+        // ESTE es el único sitio de las dos acciones donde el fallo deja el
+        // plan PEOR que si no se hubiera intentado: el borrado ya se llevó el
+        // patrón por defecto y el insert no ha puesto el de la plantilla, así
+        // que el plan se queda SIN semana tipo. Se dice tal cual, con lo que
+        // hay que hacer.
+        anota(
+          "la semana tipo (el plan se ha quedado SIN semana tipo: ponla en “Semana tipo” antes de rellenar la foto)",
+          "periodizacion.plantilla.escribir_semana_tipo",
+          dpErr,
+          { filas: draft.day_preferences.length },
+        );
+      }
     }
   }
 
@@ -751,15 +843,33 @@ export async function applyTemplateToAthlete(
       "fill-empty",
     );
     if (!seedVolume.ok) {
-      console.error("[applyTemplateToAthlete] seedPlanVolumeCore (non-fatal)", seedVolume.error);
+      anota(
+        "las horas por disciplina (la Foto se queda sin horas)",
+        "periodizacion.plantilla.sembrar_horas",
+        seedVolume.error,
+      );
     }
   } catch (err) {
-    console.error("[applyTemplateToAthlete] seedPlanVolumeCore threw (non-fatal)", err);
+    anota("las horas por disciplina (la Foto se queda sin horas)", "periodizacion.plantilla.sembrar_horas", err);
+  }
+
+  // Lo que falte queda PERSISTIDO en el plan, igual que en el clon: el toast
+  // se va y él abre el plan después.
+  const incompleto = partialCopyWarning(partesNoCopiadas, "plantilla");
+  if (incompleto) {
+    const warnErr = await appendPlanWarning(supabase, newPeriodizationId, incompleto);
+    if (warnErr) {
+      registrarError("periodizacion.plantilla.aviso_copia_incompleta", warnErr, {
+        userId: coachId,
+        queIntentaba: "Dejar constancia en el plan de lo que la plantilla no pudo aplicar",
+        contexto: { periodization_id: newPeriodizationId, partes: partesNoCopiadas.length },
+      });
+    }
   }
 
   revalidatePath("/periodization", "page");
   revalidatePath(`/athletes/${input.athleteId}`, "page");
-  return { ok: true, data: { id: newPeriodizationId } };
+  return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas } };
 }
 
 /* -------------------------------------------------------------------------- */

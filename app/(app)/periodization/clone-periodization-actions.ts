@@ -97,10 +97,23 @@ import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import { computeGapNormalizado } from "@/lib/periodization/discipline-volume";
 import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
-import { levelGapWarning, clonedDayAvailabilityWarning, appendPlanWarning } from "@/lib/periodization/plan-warnings";
+import {
+  levelGapWarning,
+  clonedDayAvailabilityWarning,
+  appendPlanWarning,
+  partialCopyWarning,
+  type ParteNoCopiada,
+} from "@/lib/periodization/plan-warnings";
+import { registrarError } from "@/lib/errores-registro";
 
+/**
+ * `partesNoCopiadas` es la mitad honesta del `ok: true`: el plan existe, pero
+ * NO necesariamente entero. Va SIEMPRE (vacío en el camino normal) para que
+ * quien pinte el resultado no pueda ignorarlo por olvido — el diálogo mira su
+ * longitud y elige toast verde o toast de aviso. Ver `partialCopyWarning`.
+ */
 export type CloneActionResult =
-  | { ok: true; data: { id: string } }
+  | { ok: true; data: { id: string; partesNoCopiadas: ParteNoCopiada[] } }
   | { ok: false; error: string };
 
 const UUID = z.string().uuid({ message: "ID inválido." });
@@ -130,6 +143,23 @@ const dateOnlySchema = z
  * overrides manuales, reescalado) los fallos son NO FATALES — el plan ya es
  * usable con lo insertado, exactamente el mismo criterio que
  * `createPeriodization` aplica a su propio auto-seed de zona.
+ *
+ * PERO "no fatal" NO ES "no ha pasado nada", y durante un tiempo aquí
+ * significó exactamente eso: dieciocho `console.error(… "(non-fatal)")` que
+ * solo existían en los logs de Vercel, y un `return { ok: true, data: { id } }`
+ * a secas que el diálogo convertía en un toast VERDE ("Plan clonado a Marta.")
+ * aunque se hubieran quedado por el camino la semana tipo, las zonas que él
+ * había fijado A MANO, las horas, el gimnasio o la adaptación de nivel. Un
+ * plan clonado al que le falta la adaptación de nivel no está incompleto: está
+ * MAL — lleva las sesiones del atleta origen.
+ *
+ * Hoy cada una de esas pérdidas pasa por `anota(...)`: el detalle técnico va
+ * al registro por la puerta única (`registrarError`, lib/errores-registro.ts)
+ * y la pérdida sale por DOS caminos que no dependen el uno del otro —
+ * `partesNoCopiadas` en el resultado (toast de aviso, no verde) y una fila
+ * `copia_incompleta` en `plan_warnings` que sigue ahí cuando abra el plan
+ * mañana. El `ok: true` sigue siendo cierto (el plan existe y se puede
+ * trabajar); lo que ya no puede es callar QUÉ le falta.
  */
 export async function clonePeriodizationToAthlete(
   sourceId: string,
@@ -145,6 +175,28 @@ export async function clonePeriodizationToAthlete(
 
   const { id: coachId } = await requireUser();
   const supabase = await createClient();
+
+  /**
+   * Lo que no llegó a la copia. Cada `console.error(… "(non-fatal)")` de este
+   * fichero pasó a `anota(...)`: el detalle técnico sigue yendo al registro
+   * (por la puerta única, `registrarError`), pero además la pérdida sale a la
+   * superficie — antes moría en los logs de Vercel y el coach leía un toast
+   * verde sobre un plan al que le faltaban piezas.
+   */
+  const partesNoCopiadas: ParteNoCopiada[] = [];
+
+  /**
+   * Registra el fallo Y lo apunta como parte perdida. `parte` es lo que el
+   * entrenador ve en pantalla, no la tabla.
+   */
+  function anota(parte: string, evento: string, error: unknown, contexto?: Record<string, unknown>): void {
+    const { mensaje } = registrarError(evento, error, {
+      userId: coachId,
+      queIntentaba: `Copiar ${parte} al plan clonado`,
+      contexto: { source_periodization_id: sourceId, target_athlete_id: targetAthleteId, ...(contexto ?? {}) },
+    });
+    partesNoCopiadas.push({ parte, motivo: mensaje });
+  }
 
   // 1. Plan origen. RLS ya exige propiedad vía athlete_id; si el coach no lo
   // posee, esta consulta no devuelve nada (indistinguible de "no existe",
@@ -245,8 +297,13 @@ export async function clonePeriodizationToAthlete(
       .from("periodization_day_preferences")
       .select("discipline_id, slot_kind, day_of_week")
       .eq("periodization_id", sourceId);
+    // Un fallo de LECTURA aquí era la pérdida más traicionera del fichero: el
+    // array se quedaba vacío, el INSERT de más abajo ni se intentaba, y la
+    // copia salía sin semana tipo sin que fallara nada. "Tabla no desplegada"
+    // (42P01) sí es accesorio de verdad y sigue callado: la feature entera no
+    // existe todavía en esa BD, no hay nada que perder.
     if (dpErr && !isMissingRelationError(dpErr)) {
-      console.error("[clonePeriodizationToAthlete] fetch day preferences (non-fatal)", dpErr);
+      anota("la semana tipo (qué día va cada disciplina)", "periodizacion.clonar.leer_semana_tipo", dpErr);
     }
     sourceDayPreferences = (dpRows ?? []) as SourceDayPreferenceRow[];
   }
@@ -271,11 +328,16 @@ export async function clonePeriodizationToAthlete(
         .in("microcycle_id", sourceMicroIds)
         .eq("is_manual_override", true),
     ]);
+    // Estos dos son DECISIONES SUYAS (is_manual_override=true), no cálculo del
+    // motor: si la lectura falla, la copia no solo se queda sin ellas — el
+    // reseed automático de más abajo rellena esas semanas con lo que calcula el
+    // motor, así que el plan NO sale con un hueco visible sino con otros
+    // números encima. Por eso no puede callarse.
     if (zoneRes.error) {
-      console.error("[clonePeriodizationToAthlete] fetch zone overrides (non-fatal)", zoneRes.error);
+      anota("las zonas que habías fijado a mano", "periodizacion.clonar.leer_zonas_manuales", zoneRes.error);
     }
     if (volRes.error) {
-      console.error("[clonePeriodizationToAthlete] fetch plan-volume overrides (non-fatal)", volRes.error);
+      anota("las horas que habías fijado a mano", "periodizacion.clonar.leer_horas_manuales", volRes.error);
     }
     sourceZoneOverrides = (zoneRes.data ?? []) as SourceZoneTargetOverrideRow[];
     sourcePlanVolumeOverrides = (volRes.data ?? []) as SourcePlanVolumeOverrideRow[];
@@ -291,7 +353,7 @@ export async function clonePeriodizationToAthlete(
       .select("mesocycle_id, discipline_code, intent_text, quality_emphasis, quality_band")
       .in("mesocycle_id", sourceMesoIds);
     if (mdiErr && !isMissingRelationError(mdiErr)) {
-      console.error("[clonePeriodizationToAthlete] fetch mesocycle_discipline_intent (non-fatal)", mdiErr);
+      anota("la intención declarada por disciplina y bloque", "periodizacion.clonar.leer_intencion", mdiErr);
     }
     sourceDisciplineIntents = (mdiRows ?? []) as SourceDisciplineIntentRow[];
   }
@@ -312,7 +374,7 @@ export async function clonePeriodizationToAthlete(
         sourceAssignments.map((a) => a.id),
       );
     if (siErr && !isMissingRelationError(siErr)) {
-      console.error("[clonePeriodizationToAthlete] fetch strength_session_items (non-fatal)", siErr);
+      anota("el detalle de gimnasio (ejercicios, series y cargas)", "periodizacion.clonar.leer_fuerza", siErr);
     }
     sourceStrengthItems = (siRows ?? []) as SourceStrengthItemRow[];
   }
@@ -508,6 +570,12 @@ export async function clonePeriodizationToAthlete(
   // A partir de aquí, NO FATAL: el plan YA es usable con lo insertado. Lo
   // que sigue (patrón semanal, overrides manuales, reescalado) enriquece o
   // afina — un fallo se registra pero nunca deshace la clonación.
+  //
+  // "No deshace" no es "no se cuenta": todo lo que falle de aquí en adelante
+  // entra en `partesNoCopiadas` y acaba en el resultado Y en `plan_warnings`.
+  // Deshacer sería peor que avisar (borrar un plan entero con su estructura
+  // correcta porque no se pudo sembrar una tabla de horas que "Rellenar foto"
+  // regenera en un clic), pero callar es lo único que no vale.
   // ---------------------------------------------------------------------
 
   if (sourceDayPreferences.length > 0) {
@@ -516,7 +584,9 @@ export async function clonePeriodizationToAthlete(
       .from("periodization_day_preferences")
       .insert(dpRows);
     if (dpInsertErr) {
-      console.error("[clonePeriodizationToAthlete] insert day preferences (non-fatal)", dpInsertErr);
+      anota("la semana tipo (qué día va cada disciplina)", "periodizacion.clonar.escribir_semana_tipo", dpInsertErr, {
+        filas: dpRows.length,
+      });
     }
   }
 
@@ -529,9 +599,11 @@ export async function clonePeriodizationToAthlete(
         .from("mesocycle_discipline_intent")
         .insert(intentRows);
       if (intentInsertErr) {
-        console.error(
-          "[clonePeriodizationToAthlete] insert mesocycle_discipline_intent (non-fatal)",
+        anota(
+          "la intención declarada por disciplina y bloque",
+          "periodizacion.clonar.escribir_intencion",
           intentInsertErr,
+          { filas: intentRows.length },
         );
       }
     }
@@ -552,9 +624,15 @@ export async function clonePeriodizationToAthlete(
         .from("microcycle_zone_targets")
         .insert(zoneRows);
       if (zoneInsertErr) {
-        console.error(
-          "[clonePeriodizationToAthlete] insert manual zone-target overrides (non-fatal)",
+        // Y ADEMÁS: al no entrar en `microsWithManualZoneOverride`, esas
+        // semanas SÍ pasan por el reseed de más abajo, así que se quedan con
+        // el % que calcula el motor. No es un hueco que se vea: son otros
+        // números en el sitio de los suyos. De ahí el "revísalas" del aviso.
+        anota(
+          "las zonas que habías fijado a mano (esas semanas llevan ahora el % que calcula el motor)",
+          "periodizacion.clonar.escribir_zonas_manuales",
           zoneInsertErr,
+          { filas: zoneRows.length },
         );
       } else {
         for (const r of zoneRows) microsWithManualZoneOverride.add(r.microcycle_id);
@@ -569,9 +647,11 @@ export async function clonePeriodizationToAthlete(
         .from("microcycle_plan_volume")
         .insert(volRows);
       if (volInsertErr) {
-        console.error(
-          "[clonePeriodizationToAthlete] insert manual plan-volume overrides (non-fatal)",
+        anota(
+          "las horas que habías fijado a mano",
+          "periodizacion.clonar.escribir_horas_manuales",
           volInsertErr,
+          { filas: volRows.length },
         );
       }
     }
@@ -589,9 +669,11 @@ export async function clonePeriodizationToAthlete(
         .from("strength_session_items")
         .insert(strengthItemRows);
       if (strengthInsertErr) {
-        console.error(
-          "[clonePeriodizationToAthlete] insert strength_session_items (non-fatal)",
+        anota(
+          "el detalle de gimnasio (ejercicios, series y cargas)",
+          "periodizacion.clonar.escribir_fuerza",
           strengthInsertErr,
+          { filas: strengthItemRows.length },
         );
       }
     }
@@ -611,7 +693,16 @@ export async function clonePeriodizationToAthlete(
     if (dayWarning) {
       const warnErr = await appendPlanWarning(supabase, newPeriodizationId, dayWarning);
       if (warnErr) {
-        console.error("[clonePeriodizationToAthlete] append day-availability warning (non-fatal)", warnErr);
+        // El aviso ES el canal de honestidad: si él se pierde, la sesión en un
+        // día imposible se vuelve invisible. Por eso su fallo también se
+        // cuenta como parte perdida — y viaja en el resultado, que es el único
+        // camino que no depende de `plan_warnings`.
+        anota(
+          `el aviso de que ${unavailableCount} ${unavailableCount === 1 ? "sesión cae" : "sesiones caen"} en días en que el atleta no entrena`,
+          "periodizacion.clonar.aviso_dias",
+          warnErr,
+          { sesiones: unavailableCount },
+        );
       }
     }
   }
@@ -685,14 +776,20 @@ export async function clonePeriodizationToAthlete(
           newMesoIdToBlockMode,
         );
         if (seedZones.error) {
-          console.error(
-            "[clonePeriodizationToAthlete] seedMicrocycleZoneTargets (non-fatal)",
+          anota(
+            "el % de zona de las semanas (la Foto se queda sin zonas)",
+            "periodizacion.clonar.sembrar_zonas",
             seedZones.error,
+            { semanas: microsNeedingZoneSeed.length },
           );
         }
       }
     } catch (err) {
-      console.error("[clonePeriodizationToAthlete] zone reseed threw (non-fatal)", err);
+      anota(
+        "el % de zona de las semanas (la Foto se queda sin zonas)",
+        "periodizacion.clonar.sembrar_zonas",
+        err,
+      );
     }
   }
 
@@ -703,10 +800,14 @@ export async function clonePeriodizationToAthlete(
   try {
     const seedVolume = await seedPlanVolumeCore(supabase, newPeriodizationId, coachId, "fill-empty");
     if (!seedVolume.ok) {
-      console.error("[clonePeriodizationToAthlete] seedPlanVolumeCore (non-fatal)", seedVolume.error);
+      anota(
+        "las horas por disciplina (la Foto se queda sin horas)",
+        "periodizacion.clonar.sembrar_horas",
+        seedVolume.error,
+      );
     }
   } catch (err) {
-    console.error("[clonePeriodizationToAthlete] seedPlanVolumeCore threw (non-fatal)", err);
+    anota("las horas por disciplina (la Foto se queda sin horas)", "periodizacion.clonar.sembrar_horas", err);
   }
 
   // ---------------------------------------------------------------------
@@ -782,17 +883,33 @@ export async function clonePeriodizationToAthlete(
         nByLevelId,
       });
 
+      // Un grupo que falla deja esas sesiones con el entreno del atleta ORIGEN
+      // —es decir, AL NIVEL DEL OTRO— y eso no es un hueco: es contenido
+      // equivocado que se lee como bueno. Se cuentan todas y se dicen juntas
+      // (una línea por grupo llenaría el aviso de ruido).
+      let sesionesSinAdaptar = 0;
+      let ultimoFalloDeNivel: unknown = null;
       for (const group of groupLevelAdaptationUpdates(adaptation.updates)) {
         const { error: updErr } = await supabase
           .from("workout_assignments")
           .update({ workout_id: group.newWorkoutId })
           .in("id", group.assignmentIds);
         if (updErr) {
+          sesionesSinAdaptar += group.assignmentIds.length;
+          ultimoFalloDeNivel = updErr;
           console.error(
-            `[clonePeriodizationToAthlete] level adaptation: update a workout_id=${group.newWorkoutId} (non-fatal)`,
+            `[clonePeriodizationToAthlete] level adaptation: update a workout_id=${group.newWorkoutId}`,
             updErr,
           );
         }
+      }
+      if (sesionesSinAdaptar > 0) {
+        anota(
+          `la adaptación al nivel del atleta destino en ${sesionesSinAdaptar} ${sesionesSinAdaptar === 1 ? "sesión, que conserva el entreno" : "sesiones, que conservan el entreno"} del atleta origen`,
+          "periodizacion.clonar.adaptar_nivel",
+          ultimoFalloDeNivel,
+          { sesiones: sesionesSinAdaptar },
+        );
       }
 
       if (adaptation.gaps.length > 0) {
@@ -800,7 +917,11 @@ export async function clonePeriodizationToAthlete(
         if (gapWarning) {
           const warnErr = await appendPlanWarning(supabase, newPeriodizationId, gapWarning);
           if (warnErr) {
-            console.error("[clonePeriodizationToAthlete] append level-gap warning (non-fatal)", warnErr);
+            anota(
+              "el aviso de las coordenadas sin equivalente al nivel del atleta destino",
+              "periodizacion.clonar.aviso_brecha_nivel",
+              warnErr,
+            );
           }
         }
       }
@@ -816,10 +937,37 @@ export async function clonePeriodizationToAthlete(
       );
     }
   } catch (err) {
-    console.error("[clonePeriodizationToAthlete] adaptación de nivel threw (non-fatal)", err);
+    // El peor de los 18: si esto salta ANTES de los updates, TODO el plan
+    // clonado se queda con los entrenos del atleta origen — un N4 recibiendo
+    // las sesiones de un N7 sin que nada lo diga.
+    anota(
+      "la adaptación al nivel del atleta destino (las sesiones conservan el entreno del atleta origen)",
+      "periodizacion.clonar.adaptar_nivel",
+      err,
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // LO QUE FALTA SE DICE, Y SE DICE DOS VECES. El toast del diálogo se va en
+  // cuatro segundos y él abre el plan después: por eso además del resultado
+  // (`partesNoCopiadas`, que el diálogo convierte en aviso) la pérdida queda
+  // PERSISTIDA en `plan_warnings` y sigue en la página del plan. Mismo canal
+  // que `capa3_fallida`. Si NI SIQUIERA el aviso se puede guardar, el
+  // resultado lo sigue llevando — que es justo por qué viaja por los dos.
+  // ---------------------------------------------------------------------
+  const incompleto = partialCopyWarning(partesNoCopiadas, "clon");
+  if (incompleto) {
+    const warnErr = await appendPlanWarning(supabase, newPeriodizationId, incompleto);
+    if (warnErr) {
+      registrarError("periodizacion.clonar.aviso_copia_incompleta", warnErr, {
+        userId: coachId,
+        queIntentaba: "Dejar constancia en el plan de lo que no se pudo copiar",
+        contexto: { periodization_id: newPeriodizationId, partes: partesNoCopiadas.length },
+      });
+    }
   }
 
   revalidatePath("/periodization", "page");
   revalidatePath(`/athletes/${targetAthleteId}`, "page");
-  return { ok: true, data: { id: newPeriodizationId } };
+  return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas } };
 }

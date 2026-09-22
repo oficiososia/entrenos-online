@@ -43,6 +43,7 @@ import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { altaOauthHecha } from "@/lib/intervals/oauth";
 import { frasePorCadena } from "@/lib/intervals/platforms";
@@ -84,7 +85,7 @@ export default async function AthleteProfilePage({
     disciplines,
     levelIdToN,
     thresholds,
-    periodizations,
+    periodizacionesRes,
     athleteZones,
     physiology,
     goalEvents,
@@ -99,15 +100,25 @@ export default async function AthleteProfilePage({
     fetchLevelThresholds(),
     fetchPeriodizationsByAthlete(id),
     getAthleteZones(id),
+    /* UMBRALES DEL ATLETA. El `error` se tiraba al destructurar, así que un
+       fallo de lectura dejaba los seis campos a `null` y la ficha decía «Sin
+       estos valores no podemos calcular el TSS» — que es lo que se le dice a
+       un atleta RECIÉN CREADO. Para uno que ya tiene sus umbrales medidos,
+       eso no es un hueco: es la app diciéndole que su trabajo de calibración
+       no existe, y encima proponiéndole rehacerlo.
+       `maybeSingle()` ya devuelve `data: null` sin error cuando no hay fila
+       —que ES la respuesta «todavía no tiene umbrales»—, así que un `error`
+       aquí es siempre un fallo de verdad y se declara. */
     (async (): Promise<PhysiologySnapshot> => {
       const supabase = await createClient();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("athlete_physiology")
         .select(
           "ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m, updated_at",
         )
         .eq("athlete_id", id)
         .maybeSingle();
+      if (error) console.error("[athlete_physiology]", error);
       return {
         ftp_watts: data?.ftp_watts ?? null,
         threshold_hr: data?.threshold_hr ?? null,
@@ -115,6 +126,7 @@ export default async function AthleteProfilePage({
         threshold_pace_s_per_km: data?.threshold_pace_s_per_km ?? null,
         css_swim_s_per_100m: data?.css_swim_s_per_100m ?? null,
         updated_at: data?.updated_at ?? null,
+        readError: error != null,
       };
     })(),
     (async () => {
@@ -134,6 +146,7 @@ export default async function AthleteProfilePage({
     fetchIcuLinkStatus(id),
   ]);
 
+  const periodizations = periodizacionesRes.rows;
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
 
   if (!athlete) {
@@ -590,10 +603,18 @@ export default async function AthleteProfilePage({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
-                <span className="font-mono tabular-nums text-foreground">
-                  {periodizations.length}
-                </span>{" "}
-                periodizaciones para este atleta
+                {periodizacionesRes.readError ? (
+                  <span className="text-red-700 dark:text-red-300">
+                    No se pudo contar sus periodizaciones
+                  </span>
+                ) : (
+                  <>
+                    <span className="font-mono tabular-nums text-foreground">
+                      {periodizations.length}
+                    </span>{" "}
+                    periodizaciones para este atleta
+                  </>
+                )}
               </p>
               <Button
                 variant="outline"
@@ -608,7 +629,22 @@ export default async function AthleteProfilePage({
                 Nueva periodización
               </Button>
             </div>
-            {periodizations.length === 0 ? (
+            {/* «Sin periodizaciones todavía» SOLO cuando el vacío está
+                confirmado. Con la lectura caída ese cartel —y su «crea un
+                plan para empezar»— se lo dice a un atleta que quizá tiene el
+                plan en marcha; es la misma avería que la lista de
+                /periodization, un nivel más abajo. */}
+            {periodizacionesRes.readError ? (
+              <ReadErrorBanner
+                titulo="No se pudieron leer sus periodizaciones"
+                queNoConcluir={
+                  <>
+                    <strong>No significa que no tenga plan</strong> — no se
+                    pudo confirmar. No le crees uno nuevo hasta reintentar.
+                  </>
+                }
+              />
+            ) : periodizations.length === 0 ? (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <CalendarRange

@@ -53,7 +53,7 @@ export default async function NewSessionPage() {
   // Los atletas de la batería (`is_test`) no aparecen en el modal "Guardar y
   // asignar": aquí no hay nada preseleccionado, así que no hay riesgo de
   // romper una asignación existente y tampoco hace falta interruptor.
-  const athletes = hideTestAthletes(allAthletes, (a) => a.id, testAthleteIds)
+  const athletes = hideTestAthletes(allAthletes.rows, (a) => a.id, testAthleteIds)
 
   // Construir zonesByDiscipline a partir de los datos cargados.
   const allDisciplines = (disciplineRows ?? []).filter(

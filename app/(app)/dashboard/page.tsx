@@ -25,6 +25,7 @@ import {
   countTestAthletes,
   fetchCoachRoster,
 } from "@/lib/athletes/roster-queries";
+import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 
@@ -167,6 +168,48 @@ function LibrarySkeleton() {
 
 /* ------------------------------------------------------ async data sections */
 
+/**
+ * Sesiones planificadas en los próximos 7 días.
+ *
+ * Vivía DUPLICADA literalmente en `StatsAndGreeting` y en `loadLibraryStats`,
+ * y las dos copias tiraban el `error` al destructurar (`const { count } = …`),
+ * así que un fallo de lectura salía por pantalla como **«0 sesiones
+ * planificadas en los próximos 7 días»** — el mismo número que ve un
+ * entrenador que de verdad no tiene nada planificado. Es la avería de
+ * audit/errores-tragados-como-vacio en su forma más cara: no es una lista
+ * vacía, es un CONTADOR que miente, y encima en la primera pantalla que abre.
+ *
+ * Ahora propaga (`throwOnQueryError`), igual que sus dos compañeras de tanda
+ * (`countCoachAthletes`/`countCoachPeriodizations`). No hace falta ningún
+ * aviso nuevo: las dos secciones ya tienen su `try`/`catch` con
+ * `DashboardSectionErrorBanner`, y esto sencillamente deja de esquivarlo.
+ *
+ * `head: true` la deja sin cuerpo, así que un fallo puede llegar con el
+ * mensaje VACÍO — por eso el `status` va al `throwOnQueryError`, que es quien
+ * sabe traducir eso a «Supabase RECHAZÓ la sesión» (ver
+ * lib/athletes/query-errors.ts).
+ */
+async function countUpcomingAssignments(
+  supabase: LibrarySupabase,
+): Promise<number> {
+  const today = new Date().toISOString().slice(0, 10);
+  const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const { count, error, status } = await supabase
+    .from("workout_assignments")
+    .select(
+      "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
+      { count: "exact", head: true },
+    )
+    .gte("scheduled_date", today)
+    .lte("scheduled_date", plus7);
+
+  throwOnQueryError("countUpcomingAssignments", error, {
+    tabla: "workout_assignments",
+    status,
+  });
+  return count ?? 0;
+}
+
 async function StatsAndGreeting({
   userId,
   includeTest,
@@ -183,19 +226,7 @@ async function StatsAndGreeting({
     [totalAthletes, totalPeriodizations, upcomingCount] = await Promise.all([
       countCoachAthletes(supabase, userId, { includeTest }),
       countCoachPeriodizations(supabase, { includeTest }),
-      (async () => {
-        const today = new Date().toISOString().slice(0, 10);
-        const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-        const { count } = await supabase
-          .from("workout_assignments")
-          .select(
-            "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
-            { count: "exact", head: true },
-          )
-          .gte("scheduled_date", today)
-          .lte("scheduled_date", plus7);
-        return count ?? 0;
-      })(),
+      countUpcomingAssignments(supabase),
     ]);
   } catch (err) {
     // `countCoachAthletes`/`countCoachPeriodizations` ahora PROPAGAN un error
@@ -301,10 +332,22 @@ type LibrarySupabase = Awaited<ReturnType<typeof createClient>>;
  * Las 7 consultas del resumen de biblioteca, extraídas a su propia función
  * para que `libraryData` (abajo) tenga un tipo INFERIDO por TypeScript en vez
  * de duplicado a mano — evita que una anotación manual se desincronice del
- * `select(...)` real. `countCoachAthletes`/`countCoachPeriodizations` pueden
- * PROPAGAR un error genuino (ver lib/athletes/roster-queries.ts); el resto
- * son consultas Supabase planas que no lanzan (su fallback es `?? []`/`?? 0`
- * más abajo, sin cambios de comportamiento).
+ * `select(...)` real.
+ *
+ * LAS SIETE PROPAGAN, y hasta hoy solo lo hacían dos. El arreglo de agosto
+ * endureció `countCoachAthletes`/`countCoachPeriodizations` (viven en
+ * lib/athletes/roster-queries.ts) y dejó a sus cinco compañeras de tanda
+ * tirando el `error` al destructurar, con el fallback `?? []`/`?? 0` haciendo
+ * de tapadera. El resultado era peor que no haber arreglado nada: con la
+ * lectura de `workout_blocks` caída, esta sección pintaba el resumen del
+ * catálogo ENTERO a cero —«0 entrenos», la rejilla de cobertura vacía— y el
+ * aviso de la sección no saltaba, porque nadie había lanzado. Un catálogo de
+ * 502 bloques enseñado como catálogo vacío es exactamente la avería que ese
+ * arreglo venía a desterrar.
+ *
+ * No hay aviso nuevo: el `try`/`catch` de `LibrarySection` y su
+ * `DashboardSectionErrorBanner` ya estaban puestos ahí abajo esperando una
+ * excepción que nunca llegaba.
  */
 async function loadLibraryStats(
   supabase: LibrarySupabase,
@@ -312,12 +355,12 @@ async function loadLibraryStats(
   includeTest: boolean,
 ) {
   const [
-    { count: workoutsCount },
+    workoutsRes,
     totalAthletes,
     totalPeriodizations,
-    { data: disciplinesData },
-    { data: objectivesData },
-    { data: blockStats },
+    disciplinesRes,
+    objectivesRes,
+    blockStatsRes,
     upcomingCount,
   ] = await Promise.all([
     supabase.from("workouts").select("id", { count: "exact", head: true }),
@@ -328,25 +371,45 @@ async function loadLibraryStats(
       .select("id, code, name, order_index")
       .order("order_index", { ascending: true }),
     supabase.from("objectives").select("id, code, parent_code"),
+    /* SIN `.range()` A PROPÓSITO, y con fecha de caducidad: hoy son 502
+       bloques y PostgREST corta en 1.000 sin avisar (ver
+       `leerTodasLasPaginas`, lib/library/queries.ts). Cuando esta cifra se
+       acerque al tope, esta consulta empieza a MENTIR por abajo en silencio
+       —que es el primo hermano de lo que este fichero acaba de arreglar— y
+       hay que paginarla. No se pagina ya porque una hoja de 502 filas por
+       carga del dashboard no lo justifica todavía. */
     supabase
       .from("workout_blocks")
       .select(
         "id, discipline_id, level_id, objective_id, zone_id, workouts(id)",
       ),
-    (async () => {
-      const today = new Date().toISOString().slice(0, 10);
-      const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-      const { count } = await supabase
-        .from("workout_assignments")
-        .select(
-          "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
-          { count: "exact", head: true },
-        )
-        .gte("scheduled_date", today)
-        .lte("scheduled_date", plus7);
-      return count ?? 0;
-    })(),
+    countUpcomingAssignments(supabase),
   ]);
+
+  // Una a una, con su tabla y su `status`: es el `status` lo único que queda
+  // cuando PostgREST responde sin cuerpo (`head: true`), y por eso
+  // `throwOnQueryError` lo exige.
+  throwOnQueryError("loadLibraryStats workouts", workoutsRes.error, {
+    tabla: "workouts",
+    status: workoutsRes.status,
+  });
+  throwOnQueryError("loadLibraryStats disciplines", disciplinesRes.error, {
+    tabla: "disciplines",
+    status: disciplinesRes.status,
+  });
+  throwOnQueryError("loadLibraryStats objectives", objectivesRes.error, {
+    tabla: "objectives",
+    status: objectivesRes.status,
+  });
+  throwOnQueryError("loadLibraryStats workout_blocks", blockStatsRes.error, {
+    tabla: "workout_blocks",
+    status: blockStatsRes.status,
+  });
+
+  const { count: workoutsCount } = workoutsRes;
+  const { data: disciplinesData } = disciplinesRes;
+  const { data: objectivesData } = objectivesRes;
+  const { data: blockStats } = blockStatsRes;
 
   return {
     workoutsCount,

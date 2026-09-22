@@ -30,6 +30,7 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -262,7 +263,7 @@ describe("PlanTemplateApplyDialog", () => {
   });
 
   it("confirmar llama a applyTemplateToAthlete con (templateId, {athleteId, anchor}) y navega al plan nuevo", async () => {
-    applyMock.mockResolvedValue({ ok: true, data: { id: "new-plan-id" } });
+    applyMock.mockResolvedValue({ ok: true, data: { id: "new-plan-id", partesNoCopiadas: [] } });
 
     renderDialog();
     openTrigger();
@@ -277,6 +278,30 @@ describe("PlanTemplateApplyDialog", () => {
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Ana García"));
+  });
+
+  it("una instanciación con partes perdidas avisa en vez de felicitar", async () => {
+    applyMock.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "new-plan-id",
+        partesNoCopiadas: [
+          { parte: "el modo y los objetivos del bloque #2", motivo: "No tienes permiso para esta operación." },
+        ],
+      },
+    });
+
+    renderDialog();
+    openTrigger();
+    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
+    fireEvent.click(screen.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+    const texto = (toast.warning as unknown as { mock: { calls: string[][] } }).mock.calls[0]![0]!;
+    expect(texto).toContain("1 parte no se aplicó");
+    expect(texto).toContain("el modo y los objetivos del bloque #2");
+    expect(toast.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
   });
 
   it("si la action falla, muestra el error y NO navega", async () => {

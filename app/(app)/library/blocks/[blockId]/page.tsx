@@ -116,7 +116,7 @@ import {
 } from "@/components/library/block-warmup-cooldown-picker";
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
-import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
 
 interface BlockDetailPageProps {
@@ -224,7 +224,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   if (blockErr) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-10">
-        <CatalogReadErrorBanner
+        <ReadErrorBanner
           titulo={`No se ha podido leer el bloque #${blockId}`}
           queFallo={[`La consulta del bloque falló: ${blockErr.message}`]}
         />
@@ -1294,7 +1294,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             consulta de los peldaños, la escalera de abajo dirá «no tiene
             peldaños aún» y eso sería mentira. */}
         {lecturasFallidas.length > 0 ? (
-          <CatalogReadErrorBanner
+          <ReadErrorBanner
             titulo="Parte de esta pantalla no se ha podido leer"
             queFallo={lecturasFallidas}
           />

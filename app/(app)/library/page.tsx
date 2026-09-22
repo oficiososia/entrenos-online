@@ -16,7 +16,7 @@ import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid"
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
-import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
 import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
@@ -230,7 +230,7 @@ async function GimnasioPanel() {
   const result = await getGymCatalogSnapshot();
   if (!result.ok) {
     return (
-      <CatalogReadErrorBanner
+      <ReadErrorBanner
         titulo="No hemos podido leer el catálogo de gimnasio"
         queFallo={[result.error]}
       />
@@ -259,7 +259,7 @@ async function SheetPanel({
   const { rows, readError } = await getCatalogSheet(userId, activeDisc, cookieList);
   return (
     <>
-      {readError ? <CatalogReadErrorBanner /> : null}
+      {readError ? <ReadErrorBanner /> : null}
       {vista === "hoja" ? (
         <CatalogSheet rows={rows} activeDisc={activeDisc} />
       ) : (

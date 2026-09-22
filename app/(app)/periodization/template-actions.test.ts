@@ -68,7 +68,7 @@ interface PgErr {
 
 interface OpLog {
   table: string;
-  kind: "select" | "insert" | "update" | "delete";
+  kind: "select" | "insert" | "update" | "delete" | "upsert";
   values?: unknown;
   filters: Array<{ col: string; op: "eq" | "in"; val: unknown }>;
 }
@@ -78,6 +78,8 @@ interface Fx {
   tables: Record<string, Array<Record<string, unknown>>>;
   selectErrors: Record<string, PgErr | null>;
   insertErrors: Record<string, PgErr | null>;
+  /** `plan_warnings` entra por `upsert` (appendPlanWarning), no por insert. */
+  upsertErrors: Record<string, PgErr | null>;
   updateErrors: Record<string, PgErr | null>;
   deleteErrors: Record<string, PgErr | null>;
   /** id devuelto por `.insert().select("id").single()` por tabla. */
@@ -101,6 +103,7 @@ function makeFixture(over: Partial<Fx> = {}): Fx {
     tables: { training_phases: PHASE_CATALOG.map((p) => ({ ...p })) },
     selectErrors: {},
     insertErrors: {},
+    upsertErrors: {},
     updateErrors: {},
     deleteErrors: {},
     insertedIdByTable: { plan_templates: TEMPLATE_ID },
@@ -146,6 +149,9 @@ function makeSupabase(fixture: Fx) {
           }
           return { data: null, error: null };
         }
+        if (op.kind === "upsert") {
+          return { data: null, error: fixture.upsertErrors[table] ?? null };
+        }
         if (op.kind === "update") {
           return { data: null, error: fixture.updateErrors[table] ?? null };
         }
@@ -175,6 +181,12 @@ function makeSupabase(fixture: Fx) {
         },
         update(values: unknown) {
           op.kind = "update";
+          op.values = values;
+          return api;
+        },
+        upsert(values: unknown, _opts?: unknown) {
+          void _opts;
+          op.kind = "upsert";
           op.values = values;
           return api;
         },
@@ -398,13 +410,31 @@ describe("planTemplatesFeatureAvailable", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("savePlanAsTemplate", () => {
+  it("si la semana tipo del plan no se puede LEER, la plantilla se guarda pero lo dice (antes: idéntico a 'el plan no tenía patrón')", async () => {
+    seedSourcePlan(fx);
+    fx.selectErrors.periodization_day_preferences = {
+      code: "42501",
+      message: "permission denied for table periodization_day_preferences",
+    };
+
+    const res = await savePlanAsTemplate(PLAN_ID, { name: "IM 20 semanas" });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.partesNoCopiadas.some((p) => p.parte.includes("semana tipo"))).toBe(true);
+    expect(res.data.partesNoCopiadas[0]!.motivo).not.toContain("permission denied");
+  });
+
   it("convierte el plan a relativo y persiste los TRES inserts (cabecera, bloques, semana tipo)", async () => {
     seedSourcePlan(fx);
     const res = await savePlanAsTemplate(PLAN_ID, {
       name: "IM 20 semanas",
       notes: "Para atletas con base sólida",
     });
-    expect(res).toEqual({ ok: true, data: { id: TEMPLATE_ID } });
+    // `partesNoCopiadas: []` no es decoración: el campo viaja SIEMPRE para que
+    // el diálogo no pueda pintar verde sin mirarlo, y el camino feliz tiene que
+    // demostrar que en él está vacío.
+    expect(res).toEqual({ ok: true, data: { id: TEMPLATE_ID, partesNoCopiadas: [] } });
 
     const tplInsert = fx.ops.find((o) => o.kind === "insert" && o.table === "plan_templates");
     expect(tplInsert?.values).toEqual({
@@ -504,7 +534,7 @@ describe("applyTemplateToAthlete", () => {
       athleteId: ATHLETE_ID,
       anchor: { kind: "event_end", date: "2026-09-27" },
     });
-    expect(res).toEqual({ ok: true, data: { id: NEW_PLAN_ID } });
+    expect(res).toEqual({ ok: true, data: { id: NEW_PLAN_ID, partesNoCopiadas: [] } });
 
     // 1. createPeriodization recibe el núcleo del borrador (el zod de creación
     // descarta las claves extra de DraftMesocycle).
@@ -673,6 +703,89 @@ describe("applyTemplateToAthlete", () => {
       anchor: { kind: "start", date: "2026-09-07" },
     });
     expect(res).toEqual({ ok: false, error: "No se encontró la plantilla." });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* LO QUE NO LLEGÓ SE DICE (antes: `console.error` + toast verde)      */
+  /* ------------------------------------------------------------------ */
+
+  it("si los extras del bloque no se pueden escribir, el plan se crea PERO el resultado lo dice y queda avisado en el plan", async () => {
+    seedTemplate(fx);
+    fx.updateErrors.mesocycles = { code: "42501", message: "permission denied for table mesocycles" };
+
+    const res = await applyTemplateToAthlete(TEMPLATE_ID, {
+      athleteId: ATHLETE_ID,
+      anchor: { kind: "start", date: "2026-09-07" },
+    });
+
+    // El plan SÍ nace — deshacerlo sería peor — pero `ok: true` ya no puede ir solo.
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.id).toBe(NEW_PLAN_ID);
+    expect(res.data.partesNoCopiadas.length).toBeGreaterThan(0);
+    expect(res.data.partesNoCopiadas[0]!.parte).toContain("bloque");
+    // Y el motivo está TRADUCIDO: nada de SQLSTATE ni inglés en su cara.
+    expect(res.data.partesNoCopiadas[0]!.motivo).not.toContain("permission denied");
+
+    // Además queda PERSISTIDO en el plan: el toast se va, el aviso no.
+    const aviso = fx.ops.find((o) => o.kind === "upsert" && o.table === "plan_warnings");
+    expect(aviso).toBeDefined();
+    expect((aviso!.values as { code: string }).code).toBe("copia_incompleta");
+    expect((aviso!.values as { periodization_id: string }).periodization_id).toBe(NEW_PLAN_ID);
+  });
+
+  it("si el BORRADO de la semana tipo falla, NO se inserta encima (evita la unión de dos patrones) y se avisa", async () => {
+    seedTemplate(fx);
+    fx.deleteErrors.periodization_day_preferences = {
+      code: "42501",
+      message: "permission denied",
+    };
+
+    const res = await applyTemplateToAthlete(TEMPLATE_ID, {
+      athleteId: ATHLETE_ID,
+      anchor: { kind: "start", date: "2026-09-07" },
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const inserts = fx.ops.filter(
+      (o) => o.kind === "insert" && o.table === "periodization_day_preferences",
+    );
+    expect(inserts).toHaveLength(0);
+    expect(
+      res.data.partesNoCopiadas.some((p) => p.parte.includes("conserva la semana tipo por defecto")),
+    ).toBe(true);
+  });
+
+  it("borrado OK + inserción KO deja el plan SIN semana tipo: el aviso lo dice con esas palabras", async () => {
+    seedTemplate(fx);
+    fx.insertErrors.periodization_day_preferences = {
+      code: "23503",
+      message: "insert or update violates foreign key constraint",
+    };
+
+    const res = await applyTemplateToAthlete(TEMPLATE_ID, {
+      athleteId: ATHLETE_ID,
+      anchor: { kind: "start", date: "2026-09-07" },
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    // Es el ÚNICO caso en que el intento deja el plan PEOR que si no se hubiera
+    // hecho (el borrado ya se llevó el patrón sembrado por defecto).
+    expect(res.data.partesNoCopiadas.some((p) => p.parte.includes("SIN semana tipo"))).toBe(true);
+  });
+
+  it("el camino feliz NO escribe aviso ni ensucia el toast", async () => {
+    seedTemplate(fx);
+    const res = await applyTemplateToAthlete(TEMPLATE_ID, {
+      athleteId: ATHLETE_ID,
+      anchor: { kind: "start", date: "2026-09-07" },
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.partesNoCopiadas).toEqual([]);
+    expect(fx.ops.some((o) => o.kind === "upsert" && o.table === "plan_warnings")).toBe(false);
   });
 });
 

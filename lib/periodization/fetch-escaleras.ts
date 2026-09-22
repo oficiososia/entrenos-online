@@ -85,15 +85,48 @@ export function agruparEscaleras(
 }
 
 /**
- * Escaleras de las celdas indicadas. Degrada con gracia: un fallo de lectura
- * devuelve el mapa vacío (la vista dice "no he podido leer la escalera", que es
- * distinto de "no hay escalera") en vez de tumbar la página del plan — mismo
- * criterio que las consultas secundarias de `fetchPeriodizationById`.
+ * Resultado de `fetchEscalerasDeCeldas`.
+ *
+ * ── POR QUÉ ESTO NO PODÍA SEGUIR SIENDO UN `Map` A SECAS ──────────────────
+ *
+ * Esta función degradaba «con gracia»: si un lote fallaba, `continue`, y las
+ * celdas de ese lote salían del mapa. La cabecera de este fichero decía que la
+ * vista entonces diría «no he podido leer la escalera, que es distinto de no
+ * hay escalera». **No lo decía.** Medido el 2026-09-22 leyendo el consumidor
+ * (`app/(app)/periodization/[id]/page.tsx`): lo que hace con este mapa es
+ * contar las celdas sin peldaños y REESCRIBIR con esa cuenta el aviso del
+ * motor «N sesiones de carga usan bloques SIN escalera».
+ *
+ * O sea que aquí el fallo de lectura no se quedaba en un hueco: se convertía
+ * en una AFIRMACIÓN sobre su doctrina, dicha con el aplomo de un aviso del
+ * motor. Es un grado peor que la avería que persigue
+ * audit/errores-tragados-como-vacio — una lista vacía le deja la duda; un
+ * aviso que afirma se la quita.
+ *
+ * `incompleta` existe para que el consumidor pueda hacer lo único honesto:
+ * NO recalcular nada y dejar el aviso que el motor escribió con datos
+ * completos.
+ */
+export interface EscalerasResult {
+  escaleras: EscalerasPorCelda;
+  /**
+   * `true` = faltan peldaños por un motivo técnico (un lote falló, o uno tocó
+   * el tope de 1.000 filas de PostgREST y pudo venir cortado). No significa
+   * «estas celdas no tienen escalera»: significa que no se puede afirmar nada
+   * sobre ellas.
+   */
+  incompleta: boolean;
+}
+
+/**
+ * Escaleras de las celdas indicadas. Un fallo de lectura no tumba la página
+ * del plan —mismo criterio que las consultas secundarias de
+ * `fetchPeriodizationById`— pero sí se declara en `incompleta`.
  */
 export async function fetchEscalerasDeCeldas(
   blockIds: readonly number[],
-): Promise<EscalerasPorCelda> {
-  if (blockIds.length === 0) return new Map();
+): Promise<EscalerasResult> {
+  if (blockIds.length === 0) return { escaleras: new Map(), incompleta: false };
   const supabase = await createClient();
 
   const lotes: number[][] = [];
@@ -113,9 +146,13 @@ export async function fetchEscalerasDeCeldas(
   );
 
   const filas: FilaDePeldano[] = [];
+  let incompleta = false;
   for (const r of resultados) {
     if (r.error) {
       console.error("[fetchEscalerasDeCeldas]", r.error);
+      // Las celdas de este lote salen del mapa. Sin marcarlo, el consumidor
+      // las contaría como "sin escalera" y lo AFIRMARÍA en un aviso.
+      incompleta = true;
       continue;
     }
     const datos = (r.data ?? []) as unknown as FilaDePeldano[];
@@ -123,9 +160,12 @@ export async function fetchEscalerasDeCeldas(
       console.error(
         `[fetchEscalerasDeCeldas] un lote devolvió ${datos.length} filas: PostgREST corta en ${TOPE_POSTGREST} y la escalera puede venir truncada — baja CELDAS_POR_LOTE`,
       );
+      // El tope de PostgREST NO da error: devuelve mil filas tan contento. Es
+      // el primo silencioso de un lote caído y cuenta igual de incompleto.
+      incompleta = true;
     }
     filas.push(...datos);
   }
 
-  return agruparEscaleras(filas);
+  return { escaleras: agruparEscaleras(filas), incompleta };
 }

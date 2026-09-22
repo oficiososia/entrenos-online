@@ -42,10 +42,11 @@ export default async function PeriodizationComparePage({
   const includeTest = parseIncludeTestAthletes(raw);
   const supabase = await createClient();
 
-  const [allPeriodizations, testAthleteIds] = await Promise.all([
+  const [planes, testAthleteIds] = await Promise.all([
     fetchPeriodizationsByCoach(),
     fetchTestAthleteIds(supabase, user.id),
   ]);
+  const allPeriodizations = planes.rows;
 
   // Los planes de la batería no ensucian el picker, pero un plan YA elegido en
   // `?ids=` se sigue viendo (si no, desaparecería de la comparación abierta).

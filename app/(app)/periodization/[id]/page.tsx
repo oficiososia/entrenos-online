@@ -170,7 +170,7 @@ export default async function PeriodizationDetailPage({
     trainingPhases,
     planTemplatesAvailable,
     unreadByAssignment,
-    escaleras,
+    escalerasRes,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -227,6 +227,7 @@ export default async function PeriodizationDetailPage({
   // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
   // toca cada semana. Puro sobre lo que ya está cargado (mesociclos +
   // escaleras), sin una sola consulta extra.
+  const { escaleras, incompleta: escalerasIncompletas } = escalerasRes;
   const trayectoria = construirTrayectoriaDelPlan({
     mesocycles: periodization.mesocycles,
     escaleras,
@@ -267,15 +268,26 @@ export default async function PeriodizationDetailPage({
   // al leer arregla también los 25 planes que ya lo tienen guardado, sin
   // obligar a regenerar ninguno. `entreno_repetido` NO se toca: ese sigue
   // siendo del motor, que es el único que sabe si hubo repetición.
+  //
+  // CON UNA SALVEDAD (2026-09-22): si la lectura de las escaleras vino
+  // INCOMPLETA —un lote falló, o tocó el tope de 1.000 filas de PostgREST—,
+  // aquí NO se recalcula nada. Las celdas que faltan del mapa se contarían
+  // como «sin escalera» y este `replaceWarning` las afirmaría en la cabecera:
+  // un fallo de lectura convertido en un dictamen sobre su doctrina, firmado
+  // por el motor. Se deja el aviso persistido, que al menos se escribió con
+  // datos completos, y el fallo consta en el log
+  // (`[fetchEscalerasDeCeldas]`). Ver `EscalerasResult`.
   const sesionesPorEstado = contarSesionesPorEstado(trayectoria);
-  planWarnings = replaceWarning(
-    planWarnings,
-    NO_LADDER_WARNING_CODE,
-    noLadderBlockWarning({
-      noLadderCount: sesionesPorEstado.planasPorCarencia,
-      noLadderByDesignCount: sesionesPorEstado.planasPorDiseno,
-    }),
-  );
+  if (!escalerasIncompletas) {
+    planWarnings = replaceWarning(
+      planWarnings,
+      NO_LADDER_WARNING_CODE,
+      noLadderBlockWarning({
+        noLadderCount: sesionesPorEstado.planasPorCarencia,
+        noLadderByDesignCount: sesionesPorEstado.planasPorDiseno,
+      }),
+    );
+  }
 
   // La carrera de ESTE plan — misma fuente única que los avisos del motor y las
   // sugerencias del calendario (selectPlanLinkedEvent). `null` es una
@@ -674,7 +686,7 @@ export default async function PeriodizationDetailPage({
             sourcePeriodizationId={periodization.id}
             sourcePeriodizationName={periodization.name}
             sourceAthleteId={periodization.athlete.id}
-            athletes={coachAthletes}
+            athletes={coachAthletes.rows}
             testAthleteIds={includeTestAthletes ? [] : Array.from(testAthleteIds)}
           />
           <EditPeriodizationDialog

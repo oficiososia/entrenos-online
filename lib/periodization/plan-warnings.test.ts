@@ -4,6 +4,7 @@ import {
   appendPlanWarning,
   calendarCoverageGapDetail,
   catalogAssignmentFailedWarning,
+  partialCopyWarning,
   clonedDayAvailabilityWarning,
   computePlanWarnings,
   dayAvailabilityChangedWarning,
@@ -1096,5 +1097,79 @@ describe("avisos del reparto del gimnasio — su condición PUEDE ser falsa", ()
       currentCtl: null,
     }).map((w) => w.code);
     for (const c of nuevos) expect(existentes).not.toContain(c);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// partialCopyWarning — COPIA INCOMPLETA (clonar a otro atleta · plantilla)
+// ---------------------------------------------------------------------------
+// El bug que cierra: `clonePeriodizationToAthlete` y `applyTemplateToAthlete`
+// declaraban NO FATAL todo lo posterior a la estructura y devolvían `ok: true`
+// a secas; cada pérdida moría en un `console.error(… "(non-fatal)")` que solo
+// existe en los logs de Vercel, mientras el diálogo pintaba un toast VERDE.
+
+describe("partialCopyWarning (copia incompleta: clon o plantilla)", () => {
+  it("sin partes perdidas → sin aviso (el camino normal no ensucia el plan)", () => {
+    expect(partialCopyWarning([], "clon")).toBeNull();
+    expect(partialCopyWarning([], "plantilla")).toBeNull();
+  });
+
+  it("nombra CADA parte con su motivo y dice qué se salvó", () => {
+    const w = partialCopyWarning(
+      [
+        { parte: "la semana tipo", motivo: "No tienes permiso para esta operación." },
+        { parte: "el detalle de gimnasio", motivo: "La base de datos ha rechazado el dato." },
+      ],
+      "clon",
+    );
+    expect(w?.code).toBe("copia_incompleta");
+    expect(w?.message).toContain("la semana tipo");
+    expect(w?.message).toContain("el detalle de gimnasio");
+    expect(w?.message).toContain("No tienes permiso para esta operación.");
+    expect(w?.message).toContain("2 partes no llegaron");
+    // Y dice lo que SÍ se copió: sin eso el aviso se lee como "no se ha hecho nada".
+    expect(w?.message).toContain("estructura del plan");
+  });
+
+  it("una sola parte va en singular", () => {
+    const w = partialCopyWarning([{ parte: "las horas", motivo: "se agotó el tiempo" }], "clon");
+    expect(w?.message).toContain("1 parte no llegó");
+    expect(w?.message).not.toContain("partes no llegaron");
+  });
+
+  it("distingue el origen: clonar dice 'se copió' y la plantilla dice 'se creó desde la plantilla'", () => {
+    const partes = [{ parte: "las horas", motivo: "x" }];
+    expect(partialCopyWarning(partes, "clon")!.message).toContain("SÍ se copió");
+    expect(partialCopyWarning(partes, "plantilla")!.message).toContain("desde la plantilla");
+  });
+
+  it("dice qué se recupera solo y qué hay que rehacer a mano (un aviso sin salida no sirve)", () => {
+    const w = partialCopyWarning([{ parte: "las horas", motivo: "x" }], "clon");
+    expect(w?.message).toContain("Rellenar foto");
+    expect(w?.message).toContain("a mano");
+  });
+
+  it("NO promete que «Rellenar foto» recupere el % de zona — verificado: ese botón se niega sin zonas", () => {
+    // `fillFotoGridCore` LEE `microcycle_zone_targets` y aborta con "No hay
+    // objetivos de zona (%)" si la tabla está vacía para el plan: no las
+    // siembra. Mandarle ahí cuando lo que falta son las zonas sería mandarle a
+    // un botón que se niega — la misma clase de mentira que este aviso existe
+    // para cerrar, solo que en el remedio.
+    const w = partialCopyWarning([{ parte: "el % de zona", motivo: "x" }], "clon");
+    expect(w?.message).toContain("No hay objetivos de zona");
+    expect(w?.message).toContain("vuelve a hacerla");
+  });
+
+  it("su código no choca con ninguno de los que ya emite el motor", () => {
+    const existentes = computePlanWarnings({
+      ...BASE,
+      hasEvent: false,
+      distance: null,
+      weeklyHoursTarget: null,
+      declaredLevelsCount: 0,
+      availableDays: null,
+      currentCtl: null,
+    }).map((w) => w.code);
+    expect(existentes).not.toContain("copia_incompleta");
   });
 });

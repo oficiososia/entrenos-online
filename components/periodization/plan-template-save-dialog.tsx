@@ -63,7 +63,19 @@ export function PlanTemplateSaveDialog({
         toast.error(res.error);
         return;
       }
-      toast.success(`Plantilla «${name.trim()}» guardada. La tienes en Periodizaciones.`);
+      const { partesNoCopiadas } = res.data;
+      if (partesNoCopiadas.length > 0) {
+        // Una plantilla incompleta se multiplica: cada plan que salga de ella
+        // nacerá igual de incompleto. Y aquí no hay plan donde persistir el
+        // aviso, así que este toast es el único sitio donde se dice.
+        toast.warning(
+          `Plantilla «${name.trim()}» guardada, pero ${partesNoCopiadas.length} ${
+            partesNoCopiadas.length === 1 ? "parte no entró" : "partes no entraron"
+          }: ${partesNoCopiadas.map((p) => `${p.parte} (${p.motivo})`).join("; ")}`,
+        );
+      } else {
+        toast.success(`Plantilla «${name.trim()}» guardada. La tienes en Periodizaciones.`);
+      }
       setOpen(false);
       // El listado /periodization ya se revalidó en la action; el refresh
       // actualiza esta ruta por si el coach vuelve atrás con el router.

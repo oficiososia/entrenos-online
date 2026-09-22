@@ -458,15 +458,43 @@ interface RawListRow {
   }>;
 }
 
+/**
+ * Resultado de `fetchPeriodizationsByCoach`. Misma forma que
+ * `CatalogSheetResult` (lib/library/queries.ts) — el patrón de la casa, no uno
+ * nuevo.
+ */
+export interface PeriodizationListResult {
+  rows: PeriodizationListRow[];
+  /**
+   * `true` = la lectura falló de verdad. `rows` queda `[]`, pero ese `[]` NO
+   * significa «no tienes planes»: significa «no se pudo leer», y la pantalla
+   * tiene que pintar el aviso en lugar del estado vacío.
+   *
+   * Aquí estaba la avería que nombra el encargo: esta función devolvía `[]` a
+   * secas ante un error y `/periodization` lo pintaba como «Sin
+   * periodizaciones activas — crea la primera», con el contador a 0 al lado.
+   * Para un entrenador con 26 planes vivos eso no es un hueco: es la pantalla
+   * diciéndole que su trabajo no existe.
+   */
+  readError: boolean;
+  /**
+   * Cuántos planes hay DE VERDAD (`count: exact`, que PostgREST devuelve en la
+   * misma respuesta y no cuesta un viaje extra), contra los 100 que pide el
+   * `.limit`. Sirve para lo mismo que el `.range()` de la biblioteca: un tope
+   * que recorta en silencio es la otra cara de esta misma avería — la lista se
+   * vería corta y completa a la vez. Hoy son 26; si esto llega a 100, hay que
+   * paginar con `leerTodasLasPaginas` (lib/library/queries.ts).
+   */
+  total: number | null;
+}
+
 /** Lists every periodization the current coach has access to (RLS-scoped). */
-export async function fetchPeriodizationsByCoach(): Promise<
-  PeriodizationListRow[]
-> {
+export async function fetchPeriodizationsByCoach(): Promise<PeriodizationListResult> {
   const supabase = await createClient();
   const phases = await fetchTrainingPhases();
   const phaseById = new Map(phases.map((p) => [p.id, p] as const));
 
-  const { data, error } = await supabase
+  const { data, error, count } = await supabase
     .from("periodizations")
     .select(
       `
@@ -474,13 +502,14 @@ export async function fetchPeriodizationsByCoach(): Promise<
       athletes!inner ( id, first_name, last_name, weekly_hours_target ),
       mesocycles ( start_date, end_date, phase_id, weekly_hours_target )
     `,
+      { count: "exact" },
     )
     .limit(100)
     .order("start_date", { ascending: false });
 
   if (error || !data) {
     if (error) console.error("[fetchPeriodizationsByCoach]", error);
-    return [];
+    return { rows: [], readError: true, total: null };
   }
 
   const today = todayIso();
@@ -519,7 +548,7 @@ export async function fetchPeriodizationsByCoach(): Promise<
       };
     });
 
-  return rows;
+  return { rows, readError: false, total: count ?? null };
 }
 
 // ---------------------------------------------------------------------------
@@ -1379,10 +1408,17 @@ const fetchLevelIdToNMap = cache(
   },
 );
 
-/** Periodizations belonging to a single athlete (used in athlete profile). */
+/**
+ * Periodizations belonging to a single athlete (used in athlete profile).
+ *
+ * Devuelve `readError` por la misma razón que su hermana de la lista: la ficha
+ * del atleta pinta «Sin periodizaciones todavía. Crea un plan para empezar» en
+ * cuanto esto sale vacío, y ese cartel, dicho sobre un atleta que SÍ tiene
+ * plan, es de los que le hacen crear uno duplicado.
+ */
 export async function fetchPeriodizationsByAthlete(
   athleteId: string,
-): Promise<PeriodizationListRow[]> {
+): Promise<PeriodizationListResult> {
   const supabase = await createClient();
   const phases = await fetchTrainingPhases();
   const phaseById = new Map(phases.map((p) => [p.id, p] as const));
@@ -1402,11 +1438,11 @@ export async function fetchPeriodizationsByAthlete(
 
   if (error || !data) {
     if (error) console.error("[fetchPeriodizationsByAthlete]", error);
-    return [];
+    return { rows: [], readError: true, total: null };
   }
 
   const today = todayIso();
-  return (data as unknown as RawListRow[])
+  const rows = (data as unknown as RawListRow[])
     .filter((r) => r.athletes != null)
     .map<PeriodizationListRow>((r) => {
       let current = r.mesocycles.find(
@@ -1438,20 +1474,35 @@ export async function fetchPeriodizationsByAthlete(
           null,
       };
     });
+
+  return { rows, readError: false, total: rows.length };
 }
 
 /** Athletes belonging to the current coach (for selects). */
-export async function fetchCoachAthletes(): Promise<
-  Array<{ id: string; first_name: string; last_name: string }>
-> {
+export interface CoachAthletesResult {
+  rows: Array<{ id: string; first_name: string; last_name: string }>;
+  /**
+   * `true` = no se pudo leer. Un `[]` aquí deja los selectores de atleta
+   * vacíos en «Nueva periodización», «Nueva sesión» y el diálogo de clonar —
+   * que es indistinguible de «no tienes atletas», y encima le bloquea el paso
+   * sin decirle por qué. Ni siquiera hacía `console.error`: el fallo no
+   * dejaba rastro en ningún sitio.
+   */
+  readError: boolean;
+}
+
+export async function fetchCoachAthletes(): Promise<CoachAthletesResult> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("athletes")
     .select("id, first_name, last_name")
     .eq("is_active", true)
     .order("first_name", { ascending: true });
-  if (error || !data) return [];
-  return data;
+  if (error || !data) {
+    if (error) console.error("[fetchCoachAthletes]", error);
+    return { rows: [], readError: true };
+  }
+  return { rows: data, readError: false };
 }
 
 export interface SuggestedWorkout {

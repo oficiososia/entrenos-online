@@ -49,6 +49,10 @@ const WARNING_TITLES: Record<string, string> = {
   capa3_fallida: "Calendario de sesiones no generado",
   restriccion_ficha_no_disponible: "Ficha del atleta no disponible",
   dia_no_disponible_clonado: "Día no disponible tras clonar",
+  // Clonar a otro atleta / instanciar una plantilla dejó partes por el camino.
+  // Hermano de `capa3_fallida`: el plan existe, pero no entero — y antes esto
+  // solo vivía en un `console.error` mientras el diálogo pintaba verde.
+  copia_incompleta: "Copia incompleta",
   dias_disponibles_cambiados: "Días disponibles cambiados",
   // HORIZONTE (R2 · paso 3): la única entrada de esta lista que NO avisa de una
   // degradación, sino de algo que la app HIZO sola al abrir el plan

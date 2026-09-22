@@ -173,11 +173,24 @@ export function PlanTemplateApplyDialog({
         return;
       }
       const athlete = targetOptions.find((a) => a.id === athleteId);
-      toast.success(
-        athlete
-          ? `Plan creado para ${athlete.first_name} ${athlete.last_name} desde «${template.name}».`
-          : `Plan creado desde «${template.name}».`,
-      );
+      const paraQuien = athlete
+        ? `para ${athlete.first_name} ${athlete.last_name} `
+        : "";
+      const { partesNoCopiadas } = res.data;
+      if (partesNoCopiadas.length > 0) {
+        // Mismo criterio que el clon: el plan existe, pero no es la plantilla
+        // entera y eso se dice aquí y en el aviso del propio plan.
+        toast.warning(
+          `Plan creado ${paraQuien}desde «${template.name}», pero ${partesNoCopiadas.length} ${
+            partesNoCopiadas.length === 1 ? "parte no se aplicó" : "partes no se aplicaron"
+          }: ${partesNoCopiadas
+            .slice(0, 2)
+            .map((p) => p.parte)
+            .join("; ")}${partesNoCopiadas.length > 2 ? "…" : ""}. Lo tienes detallado en el aviso del plan.`,
+        );
+      } else {
+        toast.success(`Plan creado ${paraQuien}desde «${template.name}».`);
+      }
       setOpen(false);
       router.push(`/periodization/${res.data.id}`);
     });

@@ -147,17 +147,28 @@ export async function fetchGoalEventsByAthlete(
  * migración 20260603120000). Selecciona SOLO las cuatro columnas que necesita
  * el emparejamiento plan↔carrera (`selectPlanAEvent`, plan-list-rows.ts).
  */
-export async function fetchCoachAGoalEvents(
-  supabase: SupabaseClient<Database>,
-): Promise<
-  Array<{
+export interface CoachAGoalEventsResult {
+  events: Array<{
     id: string;
     athlete_id: string;
     periodization_id: string | null;
     event_date: string;
     name: string;
-  }>
-> {
+  }>;
+  /**
+   * `true` = no se pudo leer. Un `[]` aquí vacía la columna «Evento A» de
+   * TODOS los planes de la lista a la vez, y una columna en blanco se lee
+   * como «estos planes no apuntan a ninguna carrera» — que en su doctrina es
+   * una afirmación gorda: la carrera A es lo que ordena la periodización
+   * entera. Por eso entra en el aviso de la pantalla en vez de degradar
+   * callando.
+   */
+  readError: boolean;
+}
+
+export async function fetchCoachAGoalEvents(
+  supabase: SupabaseClient<Database>,
+): Promise<CoachAGoalEventsResult> {
   const { data, error } = await supabase
     .from("athlete_goal_events")
     .select("id, athlete_id, periodization_id, event_date, name")
@@ -166,10 +177,10 @@ export async function fetchCoachAGoalEvents(
 
   if (error || !data) {
     if (error) console.error("[fetchCoachAGoalEvents]", error);
-    return [];
+    return { events: [], readError: true };
   }
 
-  return data.map((row) => ({
+  const events = data.map((row) => ({
     id: row.id,
     athlete_id: row.athlete_id,
     periodization_id:
@@ -177,6 +188,8 @@ export async function fetchCoachAGoalEvents(
     event_date: row.event_date,
     name: row.name,
   }));
+
+  return { events, readError: false };
 }
 
 export function nextAEventForAthlete(

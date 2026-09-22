@@ -111,11 +111,26 @@ export function ClonePeriodizationDialog({
         return;
       }
       const athleteName = targetOptions.find((a) => a.id === targetAthleteId);
-      toast.success(
-        athleteName
-          ? `Plan clonado a ${athleteName.first_name} ${athleteName.last_name}.`
-          : "Plan clonado.",
-      );
+      const aQuien = athleteName
+        ? `a ${athleteName.first_name} ${athleteName.last_name}`
+        : "";
+      const { partesNoCopiadas } = res.data;
+      if (partesNoCopiadas.length > 0) {
+        // Verde sobre un plan al que le faltan piezas es la mentira que este
+        // diálogo contaba. El aviso además queda EN EL PLAN (`plan_warnings`),
+        // así que este toast puede ser corto: su trabajo es que no se vaya de
+        // aquí creyendo que está todo.
+        toast.warning(
+          `Plan clonado ${aQuien}, pero ${partesNoCopiadas.length} ${
+            partesNoCopiadas.length === 1 ? "parte no se copió" : "partes no se copiaron"
+          }: ${partesNoCopiadas
+            .slice(0, 2)
+            .map((p) => p.parte)
+            .join("; ")}${partesNoCopiadas.length > 2 ? "…" : ""}. Lo tienes detallado en el aviso del plan.`,
+        );
+      } else {
+        toast.success(aQuien ? `Plan clonado ${aQuien}.` : "Plan clonado.");
+      }
       setOpen(false);
       router.push(`/periodization/${res.data.id}`);
     });

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { getCatalogSheet } from "@/lib/library/queries";
 import { CellLevelsScreen } from "@/components/library/cell-levels-screen";
-import { CatalogReadErrorBanner } from "@/components/library/catalog-read-error-banner";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import {
   SCAFFOLD_OBJECTIVES,
   SCAFFOLD_ZONE_CODES,
@@ -54,7 +54,7 @@ export default async function CatalogCellPage({ params }: CellPageProps) {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden px-4 py-4 sm:px-6">
-      {readError ? <CatalogReadErrorBanner /> : null}
+      {readError ? <ReadErrorBanner /> : null}
       <CellLevelsScreen
         disc={disc as LadderDisc}
         zone={zone as ZoneCode}

@@ -7,6 +7,7 @@ import { NewPeriodizationLauncher } from "@/components/periodization/new-periodi
 import { PlanTemplateSection } from "@/components/periodization/plan-template-section";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { EmptyPeriodizations } from "@/components/empty-states/empty-periodizations";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import {
   fetchCoachAthletes,
   fetchPeriodizationsByCoach,
@@ -44,12 +45,12 @@ export default async function PeriodizationIndexPage({
   // una consulta plana para todos los planes, y el emparejamiento
   // plan↔carrera se resuelve en memoria (`buildPlanListGroups`).
   const [
-    allRows,
-    allAthletes,
+    planes,
+    atletas,
     methodologies,
     trainingPhases,
     testAthleteIds,
-    aEvents,
+    eventosA,
     // L1 plantillas: null = tabla sin desplegar (42P01) → la sección y la vía
     // "Desde plantilla" desaparecen enteras (fail-soft), la página no rompe.
     planTemplates,
@@ -62,6 +63,28 @@ export default async function PeriodizationIndexPage({
     fetchCoachAGoalEvents(supabase),
     listMyPlanTemplates(),
   ]);
+
+  const allRows = planes.rows;
+  const allAthletes = atletas.rows;
+  const aEvents = eventosA.events;
+
+  /* UN SOLO AVISO, CON LA LISTA DENTRO. Cuando la base de datos se cae fallan
+     las tres lecturas a la vez; tres avisos apilados no informan de nada y
+     encima queman el aviso para la próxima —ya pasó con el de fiabilidad de
+     niveles, que hubo que retirar—. Así que se juntan aquí y `ReadErrorBanner`
+     las pinta como líneas de uno solo.
+
+     Las otras cuatro lecturas de la tanda se quedan fuera A PROPÓSITO:
+     `fetchMethodologies` y `fetchTrainingPhases` son catálogos de referencia
+     (9 y 6 filas) que solo rellenan desplegables del lanzador, `planTemplates`
+     ya distingue "sin desplegar" de "vacía" por su cuenta, y
+     `fetchTestAthleteIds` propaga. Avisar de las siete sería justo el ruido
+     que este aviso necesita no tener. */
+  const lecturasCaidas = [
+    planes.readError ? "Tus periodizaciones" : null,
+    eventosA.readError ? "Las carreras objetivo (columna «Evento A»)" : null,
+    atletas.readError ? "Tus atletas (el selector de «Nueva periodización»)" : null,
+  ].filter((x): x is string => x !== null);
 
   // El filtro se aplica aquí (no en `fetchPeriodizationsByCoach`) porque esa
   // query es compartida y no debe conocer la política de visibilidad.
@@ -78,12 +101,23 @@ export default async function PeriodizationIndexPage({
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Periodizaciones
           </h1>
-          {/* Los contadores cuentan lo que se VE (rows/groups ya filtrados). */}
+          {/* Los contadores cuentan lo que se VE (rows/groups ya filtrados).
+              Con la lectura caída no se cuenta NADA: un «0 periodizaciones»
+              es un número inventado, y un número inventado se cree más que
+              una lista vacía. */}
           <p className="text-sm text-muted-foreground">
-            <span className="font-mono tabular-nums text-foreground">
-              {rows.length.toLocaleString("es-ES")}
-            </span>{" "}
-            periodizaciones · {groups.length} atletas con plan
+            {planes.readError ? (
+              <span className="text-red-700 dark:text-red-300">
+                No se pudo contar tus periodizaciones
+              </span>
+            ) : (
+              <>
+                <span className="font-mono tabular-nums text-foreground">
+                  {rows.length.toLocaleString("es-ES")}
+                </span>{" "}
+                periodizaciones · {groups.length} atletas con plan
+              </>
+            )}
           </p>
           <TestAthletesToggle
             id="periodization-show-test"
@@ -102,8 +136,29 @@ export default async function PeriodizationIndexPage({
         />
       </div>
 
+      {lecturasCaidas.length > 0 ? (
+        <ReadErrorBanner
+          titulo="No se pudo leer esta pantalla entera"
+          queNoConcluir={
+            <>
+              Si la ves vacía o incompleta,{" "}
+              <strong>no significa que no tengas planes</strong> — no se pudo
+              confirmar. No crees un plan nuevo ni des por perdido el que
+              esperabas hasta reintentar.
+            </>
+          }
+          queFallo={lecturasCaidas}
+        />
+      ) : null}
+
+      {/* El estado vacío SOLO cuando el vacío está confirmado. Ésta era la
+          avería: con la lectura caída, esta misma rama pintaba «Sin
+          periodizaciones activas — crea la primera» a un entrenador con 26
+          planes vivos. */}
       {rows.length === 0 ? (
-        <EmptyPeriodizations createHref="/periodization/nueva" />
+        planes.readError ? null : (
+          <EmptyPeriodizations createHref="/periodization/nueva" />
+        )
       ) : (
         <PeriodizationListTable groups={groups} />
       )}
