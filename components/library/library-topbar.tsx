@@ -12,7 +12,6 @@ import {
   Bike,
   Activity,
   Shuffle,
-  Wrench,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -64,8 +63,8 @@ const DISC_PILLS: DiscPill[] = [
  * – Lado izquierdo: pestañas de tipo (Bloques / Calentamientos / Vueltas a la
  *   calma / Sesiones / Transiciones).
  * – Centro: separador + pills de disciplina (Natación / Bici / Carrera).
- * – Lado derecho: CTA de nuevo elemento, seguido del icono de "Migrar
- *   familias" (herramienta puntual, ver comentario junto a ese `<Link>`).
+ * – Lado derecho: CTA de nuevo elemento (la llave de «Migrar familias» salió
+ *   de aquí el 11-oct; ver el comentario al final del componente).
  *
  * Lee `type` y `disc` de los search-params; los defaults son "block" y "natacion".
  */
@@ -167,45 +166,11 @@ export function LibraryTopbar() {
           su pie, en vez de ofrecer un botón que se sabe que no funciona. */}
       {discActual !== "gimnasio" ? <LibraryNewCta /> : null}
 
-      {/* ── Herramienta puntual: migración retroactiva de familias ──
-          Vivía en el nav lateral de biblioteca (retirado — ver
-          library-sidebar.tsx en el historial); este topbar persistente es su
-          único punto de entrada real hoy fuera de escribir la URL a mano.
-          Icono solo (sin label visible) + `title` + `aria-label`: mismo
-          patrón que ThemeToggle (layout/theme-toggle.tsx) para un utility
-          button de esta fila.
-          POSICIÓN — a propósito DESPUÉS de "Nuevo", no antes: esta fila ya
-          iba muy justa de ancho a 1280px (portátil típico) incluso ANTES de
-          tocar nada (medido en vivo quitando esta pieza por completo — sigue
-          sin sobrar nada). Poniendo el link ANTES de "Nuevo" el que se caía a
-          una 2ª línea, desalineado, era el CTA primario — el peor sitio para
-          perder una línea. Puesto DESPUÉS, si algo tiene que ceder ante poco
-          ancho es este icono suelto (uso puntual) — "Nuevo" no se mueve nunca
-          respecto a como estaba, porque nada nuevo se antepone a él en el
-          flujo. Sin badge de recuento: el contador exigiría una query extra
-          en CADA carga de biblioteca por un enlace que se visita rara vez —
-          el total ya vive en la propia página de destino. */}
-      {/* Tampoco en gimnasio: las familias son de las disciplinas con escalera
-          (zona × objetivo × 10 niveles), y gimnasio no tiene ninguna. Es el
-          mismo error que el de "Nuevo", más pequeño. */}
-      {discActual !== "gimnasio" ? (
-        <>
-          <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-          <Link
-            href="/library/admin/migrate-families"
-            title="Migrar familias — agrupa bloques sin familia asignada"
-            aria-label="Migrar familias — agrupa bloques sin familia asignada"
-            className={cn(
-              "flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors duration-100",
-              "hover:bg-muted hover:text-foreground",
-              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-            )}
-          >
-            <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="sr-only">Migrar familias</span>
-          </Link>
-        </>
-      ) : null}
+      {/* La llave de «Migrar familias» vivía aquí. Salió el 11-oct: es una
+          herramienta de una sola vez, no del día a día. La pantalla
+          (/library/admin/migrate-families) sigue accesible SOLO por la
+          dirección hasta que se apliquen las familias pendientes, y entonces
+          se borra. */}
     </div>
   );
 }
