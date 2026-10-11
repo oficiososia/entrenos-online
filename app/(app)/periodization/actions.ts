@@ -78,6 +78,7 @@ import {
   type PrevisualizacionSemana,
   type ResultadoDuplicado,
 } from "@/lib/periodization/duplicar-semanas";
+import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
 
 export type ActionResult<T = void> =
   | {
@@ -1570,13 +1571,21 @@ export async function duplicateMicrocycleAssignments(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
   opts?: { replace?: boolean; progresar?: boolean; reemplazarLoMio?: boolean },
-): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId">>> {
+): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId"> & { loteId: string | null }>> {
   const supabase = await createClient();
-  const r = await duplicarSemanas(supabase, sourceMicrocycleId, targets, opts ?? {});
-  if (!r.ok) return { ok: false, error: r.error };
+  const pegar = () => duplicarSemanas(supabase, sourceMicrocycleId, targets, opts ?? {});
+  // DESHACER (lotes-deshacer.ts): se registra lo que crea y lo que borra.
+  const plan = await planDeLaSemana(supabase, sourceMicrocycleId);
+  const { resultado: r, loteId } = plan
+    ? await conLote(supabase, { periodizationId: plan, tipo: "duplicar" }, pegar)
+    : { resultado: await pegar(), loteId: null };
+  if (!r.ok) {
+    if (plan) revalidatePath(`/periodization/${plan}`, "page");
+    return { ok: false, error: r.error };
+  }
   const { periodizationId, ...data } = r.data;
   revalidatePath(`/periodization/${periodizationId}`, "page");
-  return { ok: true, data };
+  return { ok: true, data: { ...data, loteId } };
 }
 
 /**

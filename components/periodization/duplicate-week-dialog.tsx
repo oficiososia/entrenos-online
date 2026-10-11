@@ -42,6 +42,7 @@ import {
   previewDuplicateWeeks,
 } from "@/app/(app)/periodization/actions";
 import type { PrevisualizacionSemana } from "@/lib/periodization/duplicar-semanas";
+import { toastConDeshacer } from "./toast-con-deshacer";
 import type { ResumenPrevioDeProyeccion } from "@/lib/periodization/proyectar-semana";
 
 /** Semana del plan candidata a destino — subconjunto de MicrocycleRow. */
@@ -196,7 +197,7 @@ export function DuplicateWeekDialog({
           `En ${sumadas.length === 1 ? "1 semana" : `${sumadas.length} semanas`} se sumaron a lo que ya había.`,
         );
       }
-      toast.success(partes.join(" "));
+      toastConDeshacer(partes.join(" "), d.loteId, () => router.refresh());
       setOpen(false);
       reset();
       router.refresh();

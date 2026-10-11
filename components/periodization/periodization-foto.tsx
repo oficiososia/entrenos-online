@@ -4,6 +4,7 @@ import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { toastConDeshacer } from "./toast-con-deshacer";
 import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
@@ -1362,12 +1363,17 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
           // coach marcó a mano se nombran aparte en vez de esconderse en el
           // total (foto-fill-core: `zoneOverridesPreserved`).
           const preserved = r.zoneOverridesPreserved ?? 0;
-          toast.success(
+          toastConDeshacer(
             `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.` +
               (preserved > 0
                 ? ` ${preserved} celda${preserved === 1 ? "" : "s"} editada${preserved === 1 ? "" : "s"} a mano intacta${preserved === 1 ? "" : "s"}.`
                 : "") +
               suyas,
+            r.loteId,
+            () => {
+              router.refresh();
+              setDriftKey((k) => k + 1);
+            },
           );
         }
       } catch (e) {

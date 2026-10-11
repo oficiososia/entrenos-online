@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { completarSemana } from "@/app/(app)/periodization/[id]/foto-actions";
+import { toastConDeshacer } from "./toast-con-deshacer";
 
 export function CompletarSemanaButton({
   periodizationId,
@@ -34,10 +35,12 @@ export function CompletarSemanaButton({
       }
       const n = r.assignmentsCreated ?? 0;
       const f = r.strengthAssignmentsCreated ?? 0;
-      toast.success(
+      toastConDeshacer(
         n + f === 0
           ? "No había huecos que completar: esta semana ya cubre lo que pide la Foto, o no quedan días libres."
           : `He puesto ${n + f} entreno${n + f === 1 ? "" : "s"} en los días libres. Lo tuyo no se ha tocado.`,
+        r.loteId,
+        () => router.refresh(),
       );
       router.refresh();
     });
