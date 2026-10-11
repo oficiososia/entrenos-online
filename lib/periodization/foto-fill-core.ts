@@ -1144,6 +1144,11 @@ export async function fillFotoGridCore(
    * Capa 3 (ver schedulerAdjustedWarning).
    */
   let schedulerAdjustments: SchedulerAdjustments | null = null;
+  /**
+   * HORIZONTE: semanas que esta pasada deja como INTENCIÓN a propósito (fuera
+   * del horizonte y sin calendario previo). `null` con el horizonte apagado.
+   */
+  let semanasComoIntencion: Set<string> | null = null;
   try {
     // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
     // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
@@ -1157,6 +1162,9 @@ export async function fillFotoGridCore(
     // como el del caller, el horizonte solo puede reducir el alcance, nunca
     // ampliarlo.
     const horizonteSet = await resolverHorizonteDelCalendario(supabase, microRows, microIds);
+    // Lo que el horizonte deja como INTENCIÓN a propósito: el seguro de
+    // cobertura de más abajo no lo puede contar como hueco de calendario.
+    if (horizonteSet) semanasComoIntencion = new Set(microIds.filter((id) => !horizonteSet.has(id)));
     const acotados = [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
     // GUARDA DEL PASADO (J8): las semanas VIVIDAS se filtran ANTES de
     // intersectar — la guarda vive en el alcance, no en el borde. Ver
@@ -1317,7 +1325,21 @@ export async function fillFotoGridCore(
     // (comportamiento idéntico a antes de F1).
     // GUARDA DEL PASADO: mismo «hoy» también para la fuerza (recorre el plan
     // entero por su cuenta — sin esto resembraba gym en semanas ya vividas).
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints, today);
+    // ALCANCE: el MISMO que el de la resistencia. Antes la fuerza recorría el
+    // plan entero por libre: con el horizonte encendido escribía gimnasio en
+    // las 52 semanas, y esas semanas entraban luego por el suelo del
+    // horizonte (horizonte-encendido.test.ts). Si la resistencia falló, el
+    // alcance calculado aquí arriba (la fuerza aplica su propia guarda de las
+    // semanas del entrenador).
+    const alcanceFuerza = assigned.ok ? assigned.alcanceEscrito : calendarMicrocycleIds;
+    const strength = await assignStrengthSessions(
+      supabase,
+      periodizationId,
+      weekSchedules,
+      engineConstraints,
+      today,
+      alcanceFuerza,
+    );
     if (strength.ok) {
       strengthAssignmentsCreated = strength.created;
       // La fuerza junto a una dura es la regla CON evidencia (Robineau 2016);
@@ -1386,6 +1408,9 @@ export async function fillFotoGridCore(
     try {
       const gridSessionsByMicro = new Map<string, number>();
       for (const r of rowsToWrite) {
+        // HORIZONTE: una semana que se quedó como intención A PROPÓSITO no es
+        // un hueco — no tener calendario es justo lo que se pidió.
+        if (semanasComoIntencion?.has(r.microcycle_id)) continue;
         gridSessionsByMicro.set(
           r.microcycle_id,
           (gridSessionsByMicro.get(r.microcycle_id) ?? 0) + r.planned_sessions_count,

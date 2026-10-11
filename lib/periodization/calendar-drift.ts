@@ -530,7 +530,16 @@ export async function derivarCalendarioDeSemanas(
     // `engineConstraints` también aquí (como en fillFotoGridCore): es lo que
     // hace que `sin_fuerza` se IMPONGA y no solo se avise. Y el mismo «hoy»:
     // la fuerza tiene su propia guarda del pasado.
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints, today);
+    // ALCANCE: la fuerza va donde acaba de escribir la resistencia, no por el
+    // plan entero (la materialización del horizonte la sacaba del horizonte).
+    const strength = await assignStrengthSessions(
+      supabase,
+      periodizationId,
+      weekSchedules,
+      engineConstraints,
+      today,
+      assigned.alcanceEscrito,
+    );
     if (strength.ok) strengthCreated = strength.created;
     else console.error("[resyncCalendarWithFotoCore] assignStrengthSessions", strength.error);
   } catch (err) {

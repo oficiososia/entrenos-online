@@ -147,6 +147,13 @@ export type StrengthAssignResult =
  * validar» con fechas de febrero). Ni semana vivida ni día vivido de la
  * semana en curso reciben fuerza; `today` se inyecta SOLO para tests y en
  * producción vale `todayIso()`.
+ *
+ * ALCANCE (`alcance`): las semanas en las que esta pasada puede escribir
+ * fuerza — los callers pasan el MISMO alcance que acaba de escribir la
+ * resistencia (`AssignResult.alcanceEscrito`). Ausente = el plan entero (lo
+ * de siempre). Sin él, con el horizonte encendido la fuerza se escribía en las
+ * semanas que el horizonte dejaba como intención, y esas entraban después por
+ * su suelo: el plan se materializaba entero por la puerta de atrás.
  */
 export async function assignStrengthSessions(
   supabase: SupabaseLike,
@@ -154,7 +161,9 @@ export async function assignStrengthSessions(
   weekSchedules?: readonly WeekSchedule[],
   constraints?: Pick<EngineConstraints, "noStrength">,
   today: string = todayIso(),
+  alcance?: readonly string[],
 ): Promise<StrengthAssignResult> {
+  const enAlcance = alcance ? new Set(alcance) : null;
   const noBreaches = (): PlacementBreaches => ({
     twoHardSameDay: 0,
     overCapacity: 0,
@@ -332,7 +341,9 @@ export async function assignStrengthSessions(
   //     se puede leer, no se coloca nada — a ciegas sería sumarse encima.
   const delEntrenador = await cargarSemanasDelEntrenador(
     supabase,
-    micros.filter((m) => (gymSessionsByMicro.get(m.id) ?? 0) > 0).map((m) => m.id),
+    micros
+      .filter((m) => (gymSessionsByMicro.get(m.id) ?? 0) > 0 && (!enAlcance || enAlcance.has(m.id)))
+      .map((m) => m.id),
   );
   if (!delEntrenador.ok) return { ok: false, error: delEntrenador.error };
   let semanasDelEntrenadorExcluidas = 0;
@@ -375,6 +386,9 @@ export async function assignStrengthSessions(
   for (const micro of micros) {
     const nGym = gymSessionsByMicro.get(micro.id) ?? 0;
     if (nGym <= 0) continue;
+    // ALCANCE (§ del docblock): fuera de lo que esta pasada escribe, ni se
+    // coloca ni se cuenta.
+    if (enAlcance && !enAlcance.has(micro.id)) continue;
     // GUARDA DEL PASADO (§ del docblock): una semana VIVIDA es historia — la
     // fuerza no se resiembra ahí jamás, ni cuenta como semana con fuerza.
     if (isWeekLived(micro.week_start, today)) {
