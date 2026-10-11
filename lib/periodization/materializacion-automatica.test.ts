@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
   decidirSemanasAMaterializar,
+  detectarSemanasDelHorizonte,
   materializarSemanasDelHorizonte,
   type SemanaMaterializable,
 } from "./materializacion-automatica";
@@ -492,5 +493,46 @@ describe("semanasMaterializadasWarning", () => {
   it("singular con una sola semana", () => {
     const w = semanasMaterializadasWarning(["2026-01-05"])!;
     expect(w.message).toContain("la semana del 5 ene");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Funciona-3 — AVISA al abrir; solo escribe a petición                        */
+/* -------------------------------------------------------------------------- */
+
+describe("detectarSemanasDelHorizonte — al abrir solo se AVISA", () => {
+  it("dice qué semanas están vacías y NO escribe nada: ni sello, ni motor, ni aviso", async () => {
+    enciende();
+    const tables = makeTables();
+    const { client } = makeFakeSupabase(tables);
+
+    const r = await detectarSemanasDelHorizonte(client, PLAN, { today: HOY });
+
+    expect(r.motivo).toBeNull();
+    expect([...r.ids].sort()).toEqual(["mc2", "mc3"]);
+    expect(derivarMock).not.toHaveBeenCalled();
+    expect(tables.microcycles!.every((m) => m.materialized_at == null)).toBe(true);
+    expect(tables.plan_warnings).toHaveLength(0);
+  });
+
+  it("apagado, nada que avisar", async () => {
+    const { client } = makeFakeSupabase(makeTables());
+    const r = await detectarSemanasDelHorizonte(client, PLAN, { today: HOY });
+    expect(r).toEqual({ ids: [], weekStarts: [], motivo: "apagado" });
+  });
+});
+
+describe("materializarSemanasDelHorizonte — `soloEstas`: lo que él vio en el aviso", () => {
+  it("rellena SOLO las semanas pedidas que sigan siendo candidatas", async () => {
+    enciende();
+    const tables = makeTables();
+    const { client } = makeFakeSupabase(tables);
+
+    // Pide mc3 y una que no es candidata (mc5, fuera del horizonte).
+    const r = await materializarSemanasDelHorizonte(client, PLAN, COACH, { today: HOY, soloEstas: ["mc3", "mc5"] });
+
+    expect(r.materializadas).toEqual(["mc3"]);
+    const [, , , ids] = derivarMock.mock.calls[0]!;
+    expect([...(ids as readonly string[])]).toEqual(["mc3"]);
   });
 });

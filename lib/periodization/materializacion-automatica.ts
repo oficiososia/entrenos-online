@@ -1,6 +1,18 @@
 /**
- * materializacion-automatica.ts — PASO 3 de R2: que la semana entrante se
- * materialice SOLA, sin que el entrenador pulse nada.
+ * materializacion-automatica.ts — PASO 3 de R2: que la semana entrante del
+ * horizonte se rellene, AVISANDO antes.
+ *
+ * ── DESDE FUNCIONA-3: AVISA, Y SOLO ESCRIBE SI ÉL LO PIDE ───────────────────
+ * «Que avise automático, pero que no se haga automático sin aviso» (el
+ * dueño). Al abrir el plan solo corre `detectarSemanasDelHorizonte`, que LEE;
+ * la pantalla (components/periodization/materializacion-al-abrir.tsx) lo
+ * convierte en un aviso «Las semanas del … están vacías — Rellenar · Ahora no»
+ * y únicamente «Rellenar» llama a `materializarSemanasDelHorizonte`, con las
+ * semanas que él vio (`soloEstas`) y envuelto en el lote de «Deshacer»
+ * (lotes-deshacer.ts). La guarda de las semanas del entrenador sigue en el
+ * motor. Lo que sigue describe el diseño original («sin que pulse nada»): sus
+ * razones (por qué no es un cron, el sello como testigo) siguen valiendo para
+ * el clic.
  *
  * Con el horizonte encendido (`doctrina-horizonte.ts`) el motor deja de escribir
  * el plan entero el día 1: solo escribe el calendario de las semanas DENTRO del
@@ -254,6 +266,120 @@ export type MaterializacionSupabase = SeedSupabaseLike;
  * @param today Se inyecta para poder testear sin congelar el reloj.
  * @param env   Para poder probar el interruptor sin tocar `process.env` global.
  */
+/** Lo que el aviso necesita: qué semanas del horizonte están por rellenar. */
+export interface SemanasPorRellenar {
+  ids: string[];
+  /** `week_start` de esas semanas, en el mismo orden. */
+  weekStarts: string[];
+  /** `null` si hay candidatas; si no, por qué no las hay. */
+  motivo: MotivoSinMaterializar | null;
+}
+
+const NINGUNA = (motivo: MotivoSinMaterializar): SemanasPorRellenar => ({ ids: [], weekStarts: [], motivo });
+
+/**
+ * QUÉ SEMANAS DEL HORIZONTE ESTÁN POR RELLENAR — SOLO LEE, nunca escribe.
+ *
+ * «Que avise automático, pero que no se haga automático sin aviso» (el dueño,
+ * Funciona-3): al abrir el plan, esto es lo ÚNICO que corre. La pantalla lo
+ * convierte en un aviso («Las semanas del 19 y 26 oct están vacías — Rellenar ·
+ * Ahora no») y solo al pulsar «Rellenar» se llama a
+ * `materializarSemanasDelHorizonte`. Mismas tres condiciones de siempre
+ * (`decidirSemanasAMaterializar`). NUNCA LANZA.
+ */
+export async function detectarSemanasDelHorizonte(
+  supabase: MaterializacionSupabase,
+  periodizationId: string,
+  opciones?: { today?: string; env?: Record<string, string | undefined> },
+): Promise<SemanasPorRellenar> {
+  if (!(await horizonteActivoDelPlan(supabase, periodizationId, opciones?.env ?? process.env))) {
+    return NINGUNA("apagado");
+  }
+  const today = opciones?.today ?? todayIso();
+  try {
+    const decision = await decidirDesdeLaBD(supabase, periodizationId, today);
+    if ("motivo" in decision) return NINGUNA(decision.motivo);
+    if (decision.aMaterializar.length === 0) return NINGUNA("sin_candidatas");
+    return { ids: decision.aMaterializar, weekStarts: decision.weekStarts, motivo: null };
+  } catch (err) {
+    console.error("[detectarSemanasDelHorizonte] excepción:", err);
+    return NINGUNA("error");
+  }
+}
+
+/** Pasos 1-4 de siempre: semanas del plan → horizonte → recuento → decisión. Solo lee. */
+async function decidirDesdeLaBD(
+  supabase: MaterializacionSupabase,
+  periodizationId: string,
+  today: string,
+): Promise<DecisionMaterializacion | { motivo: MotivoSinMaterializar }> {
+  const horizonte = resolverHorizonte();
+
+  // 1. Las semanas del plan. Dos consultas encadenadas (mesociclos → semanas)
+  //    en vez de un join filtrado, igual que `fillFotoGridCore`.
+  const { data: mesos, error: mesoErr } = await supabase
+    .from("mesocycles")
+    .select("id")
+    .eq("periodization_id", periodizationId);
+  if (mesoErr) {
+    console.error("[materializacion] mesocycles:", mesoErr.message);
+    return { motivo: "error" };
+  }
+  const mesoIds = ((mesos ?? []) as Array<{ id: string }>).map((m) => m.id);
+  if (mesoIds.length === 0) return { motivo: "sin_candidatas" };
+
+  const { data: micros, error: microErr } = await supabase
+    .from("microcycles")
+    .select("id, week_start, materialized_at")
+    .in("mesocycle_id", mesoIds);
+  if (microErr) {
+    console.error("[materializacion] microcycles:", microErr.message);
+    return { motivo: "error" };
+  }
+  const microRows = ((micros ?? []) as Array<{
+    id: string;
+    week_start: string;
+    materialized_at: string | null;
+  }>).filter((m) => m.id != null && m.week_start != null);
+
+  // 2. PREFILTRO POR FECHA (puro) antes de contar entrenos: dos o tres semanas,
+  //    lejos del tope de 1.000 filas de PostgREST.
+  const enHorizonte = microRows.filter((m) =>
+    estaDentroDelHorizonte(m.week_start, horizonte.semanas, today),
+  );
+  if (enHorizonte.length === 0) return { motivo: "sin_candidatas" };
+  // Las ya selladas no se deciden ni se cuentan: el motor ya pasó.
+  const sinSello = enHorizonte.filter((m) => m.materialized_at == null);
+  if (sinSello.length === 0) return { motivo: "sin_candidatas" };
+
+  // 3. ¿Tienen entrenos? Cualquier asignación cuenta, sea del motor o del
+  //    coach. Sin recuento, nada: asumir «vacío» sería sembrar encima de lo suyo.
+  const { data: asigs, error: asigErr } = await supabase
+    .from("workout_assignments")
+    .select("microcycle_id")
+    .in("microcycle_id", sinSello.map((m) => m.id));
+  if (asigErr) {
+    console.error("[materializacion] workout_assignments:", asigErr.message);
+    return { motivo: "error" };
+  }
+  const entrenosPorSemana = new Map<string, number>();
+  for (const r of (asigs ?? []) as Array<{ microcycle_id: string | null }>) {
+    if (r.microcycle_id == null) continue;
+    entrenosPorSemana.set(r.microcycle_id, (entrenosPorSemana.get(r.microcycle_id) ?? 0) + 1);
+  }
+
+  // 4. LA DECISIÓN (pura).
+  return decidirSemanasAMaterializar(
+    sinSello.map((m) => ({
+      id: m.id,
+      week_start: m.week_start,
+      materialized_at: m.materialized_at,
+      entrenos: entrenosPorSemana.get(m.id) ?? 0,
+    })),
+    { horizonte, today },
+  );
+}
+
 export async function materializarSemanasDelHorizonte(
   supabase: MaterializacionSupabase,
   periodizationId: string,
@@ -261,6 +387,13 @@ export async function materializarSemanasDelHorizonte(
   opciones?: {
     today?: string;
     env?: Record<string, string | undefined>;
+    /**
+     * Las semanas que el entrenador ha pedido rellenar desde el aviso. Se
+     * INTERSECTAN con las candidatas de ahora: una semana que ya no está vacía
+     * (o ya no está en el horizonte) no se toca aunque viniera en la petición.
+     * Ausente = todas las candidatas.
+     */
+    soloEstas?: readonly string[];
   },
 ): Promise<ResultadoMaterializacion> {
   // 0. EL INTERRUPTOR. Apagado (el default) esto no existe: ni una escritura, y
@@ -275,76 +408,12 @@ export async function materializarSemanasDelHorizonte(
 
   try {
     const horizonte = resolverHorizonte();
-
-    // 1. Las semanas del plan. Dos consultas encadenadas (mesociclos → semanas)
-    //    en vez de un join filtrado, igual que `fillFotoGridCore`.
-    const { data: mesos, error: mesoErr } = await supabase
-      .from("mesocycles")
-      .select("id")
-      .eq("periodization_id", periodizationId);
-    if (mesoErr) {
-      console.error("[materializarSemanasDelHorizonte] mesocycles:", mesoErr.message);
-      return NADA("error");
-    }
-    const mesoIds = ((mesos ?? []) as Array<{ id: string }>).map((m) => m.id);
-    if (mesoIds.length === 0) return NADA("sin_candidatas");
-
-    const { data: micros, error: microErr } = await supabase
-      .from("microcycles")
-      .select("id, week_start, materialized_at")
-      .in("mesocycle_id", mesoIds);
-    if (microErr) {
-      console.error("[materializarSemanasDelHorizonte] microcycles:", microErr.message);
-      return NADA("error");
-    }
-    const microRows = ((micros ?? []) as Array<{
-      id: string;
-      week_start: string;
-      materialized_at: string | null;
-    }>).filter((m) => m.id != null && m.week_start != null);
-
-    // 2. PREFILTRO POR FECHA (puro) antes de contar entrenos. Solo las semanas
-    //    dentro del horizonte necesitan recuento, y son dos o tres: así la
-    //    consulta de asignaciones es diminuta y no se acerca al tope de 1.000
-    //    filas de PostgREST, que en un plan largo sí falsearía el recuento.
-    const enHorizonte = microRows.filter((m) =>
-      estaDentroDelHorizonte(m.week_start, horizonte.semanas, today),
-    );
-    if (enHorizonte.length === 0) return NADA("sin_candidatas");
-
-    // Se descartan aquí las ya selladas: si el motor ya pasó, no hay nada que
-    // decidir y tampoco hace falta contar sus entrenos.
-    const sinSello = enHorizonte.filter((m) => m.materialized_at == null);
-    if (sinSello.length === 0) return NADA("sin_candidatas");
-
-    // 3. ¿Tienen entrenos? Cualquier asignación cuenta, sea del motor o del
-    //    coach: lo que se protege es que haya ALGO escrito, venga de donde venga.
-    const { data: asigs, error: asigErr } = await supabase
-      .from("workout_assignments")
-      .select("microcycle_id")
-      .in("microcycle_id", sinSello.map((m) => m.id));
-    if (asigErr) {
-      // Sin recuento no se puede saber qué está vacío, y asumir "vacío" sería
-      // sembrar encima del trabajo del coach. Se prefiere no hacer nada.
-      console.error("[materializarSemanasDelHorizonte] workout_assignments:", asigErr.message);
-      return NADA("error");
-    }
-    const entrenosPorSemana = new Map<string, number>();
-    for (const r of (asigs ?? []) as Array<{ microcycle_id: string | null }>) {
-      if (r.microcycle_id == null) continue;
-      entrenosPorSemana.set(r.microcycle_id, (entrenosPorSemana.get(r.microcycle_id) ?? 0) + 1);
-    }
-
-    // 4. LA DECISIÓN (pura).
-    const decision = decidirSemanasAMaterializar(
-      sinSello.map((m) => ({
-        id: m.id,
-        week_start: m.week_start,
-        materialized_at: m.materialized_at,
-        entrenos: entrenosPorSemana.get(m.id) ?? 0,
-      })),
-      { horizonte, today },
-    );
+    const decidida = await decidirDesdeLaBD(supabase, periodizationId, today);
+    if ("motivo" in decidida) return NADA(decidida.motivo);
+    const pedidas = opciones?.soloEstas ? new Set(opciones.soloEstas) : null;
+    const decision = pedidas
+      ? { ...decidida, aMaterializar: decidida.aMaterializar.filter((id) => pedidas.has(id)) }
+      : decidida;
     if (decision.aMaterializar.length === 0) return NADA("sin_candidatas");
 
     // 5. EL TESTIGO. Reclamo atómico del sello: quien recibe filas, materializa.

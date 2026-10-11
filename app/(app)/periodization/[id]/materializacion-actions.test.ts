@@ -1,16 +1,19 @@
 /**
- * materializacion-actions.test.ts — el DISPARO al abrir el plan.
+ * materializacion-actions.test.ts — el horizonte AVISA al abrir y solo ESCRIBE
+ * al pulsar «Rellenar» (Funciona-3).
  *
- * Lo que se fija aquí es el CONTRATO de la acción, que es el que sostiene «la
- * materialización es un extra y jamás puede tumbar la página»:
- *   · nunca lanza — ni con el núcleo reventando, ni sin sesión;
- *   · solo revalida cuando de verdad se ha escrito algo;
+ * Lo que se fija:
+ *   · al abrir solo se DETECTA: la acción del aviso no llama nunca a la que
+ *     escribe (antes `materializarAlAbrir` escribía sola);
+ *   · «Rellenar» escribe SOLO las semanas que él vio (`soloEstas`);
+ *   · el aviso nunca lanza, ni con el núcleo reventando ni sin sesión;
  *   · un id que no es un UUID no llega al núcleo.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const PLAN = "33333333-3333-4333-8333-333333333333";
+const MC = "44444444-4444-4444-8444-444444444444";
 
 const requireUserMock = vi.fn(async () => ({ id: "coach-1" }));
 vi.mock("@/lib/auth", () => ({ requireUser: () => requireUserMock() }));
@@ -24,60 +27,77 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ from: () => ({}), rpc: async () => ({}) }),
 }));
 
+const detectarMock = vi.fn();
 const materializarMock = vi.fn();
 vi.mock("@/lib/periodization/materializacion-automatica", () => ({
+  detectarSemanasDelHorizonte: (...args: unknown[]) => detectarMock(...args),
   materializarSemanasDelHorizonte: (...args: unknown[]) => materializarMock(...args),
 }));
 
-import { materializarAlAbrir } from "./materializacion-actions";
+// Sin tabla de lotes en este cliente falso: la pasada corre sin «Deshacer».
+vi.mock("@/lib/periodization/lotes-deshacer", () => ({
+  conLote: async (_s: unknown, _a: unknown, pasada: () => Promise<unknown>) => ({
+    resultado: await pasada(),
+    loteId: null,
+  }),
+}));
 
-const NADA = { materializadas: [], weekStarts: [], created: 0, motivo: "sin_candidatas" };
+import {
+  rellenarSemanasDelHorizonte,
+  semanasDelHorizontePorRellenar,
+} from "./materializacion-actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
   requireUserMock.mockResolvedValue({ id: "coach-1" });
-  materializarMock.mockResolvedValue(NADA);
+  detectarMock.mockResolvedValue({ ids: [MC], weekStarts: ["2026-10-19"], motivo: null });
+  materializarMock.mockResolvedValue({
+    materializadas: [MC],
+    weekStarts: ["2026-10-19"],
+    created: 6,
+    motivo: null,
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("materializarAlAbrir", () => {
-  it("devuelve las semanas y revalida cuando se ha materializado algo", async () => {
-    materializarMock.mockResolvedValue({
-      materializadas: ["mc2"],
-      weekStarts: ["2026-01-05"],
-      created: 6,
-      motivo: null,
+describe("al abrir el plan: SOLO avisa", () => {
+  it("devuelve las semanas vacías del horizonte y NO escribe nada", async () => {
+    await expect(semanasDelHorizontePorRellenar(PLAN)).resolves.toEqual({
+      ids: [MC],
+      weekStarts: ["2026-10-19"],
     });
-
-    await expect(materializarAlAbrir(PLAN)).resolves.toEqual({
-      weekStarts: ["2026-01-05"],
-      created: 6,
-    });
-    expect(revalidatePathMock).toHaveBeenCalledWith(`/periodization/${PLAN}`, "page");
-  });
-
-  it("NO revalida cuando no se ha tocado nada — el caso normal", async () => {
-    await expect(materializarAlAbrir(PLAN)).resolves.toEqual({ weekStarts: [], created: 0 });
+    expect(materializarMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it("un id que no es UUID no llega al núcleo", async () => {
-    await expect(materializarAlAbrir("no-soy-un-uuid")).resolves.toEqual({
-      weekStarts: [],
-      created: 0,
-    });
-    expect(materializarMock).not.toHaveBeenCalled();
+    await expect(semanasDelHorizontePorRellenar("no-soy-un-uuid")).resolves.toEqual({ ids: [], weekStarts: [] });
+    expect(detectarMock).not.toHaveBeenCalled();
   });
 
-  it("si el núcleo LANZA, la acción no propaga: la página se sigue viendo", async () => {
-    materializarMock.mockRejectedValue(new Error("boom"));
-    await expect(materializarAlAbrir(PLAN)).resolves.toEqual({ weekStarts: [], created: 0 });
-    expect(revalidatePathMock).not.toHaveBeenCalled();
+  it("si el núcleo LANZA, no propaga: la página se sigue viendo", async () => {
+    detectarMock.mockRejectedValue(new Error("boom"));
+    await expect(semanasDelHorizontePorRellenar(PLAN)).resolves.toEqual({ ids: [], weekStarts: [] });
   });
 
   it("sin sesión tampoco propaga", async () => {
     requireUserMock.mockRejectedValue(new Error("no auth"));
-    await expect(materializarAlAbrir(PLAN)).resolves.toEqual({ weekStarts: [], created: 0 });
+    await expect(semanasDelHorizontePorRellenar(PLAN)).resolves.toEqual({ ids: [], weekStarts: [] });
+    expect(detectarMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("«Rellenar»: escribe solo lo que él vio", () => {
+  it("pasa las semanas pedidas como `soloEstas` y revalida", async () => {
+    const r = await rellenarSemanasDelHorizonte(PLAN, [MC]);
+    expect(r).toEqual({ ok: true, weekStarts: ["2026-10-19"], created: 6, loteId: null });
+    expect(materializarMock).toHaveBeenCalledWith(expect.anything(), PLAN, "coach-1", { soloEstas: [MC] });
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/periodization/${PLAN}`, "page");
+  });
+
+  it("sin semanas válidas no escribe", async () => {
+    const r = await rellenarSemanasDelHorizonte(PLAN, ["x"]);
+    expect(r.ok).toBe(false);
     expect(materializarMock).not.toHaveBeenCalled();
   });
 });

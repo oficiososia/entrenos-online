@@ -1,24 +1,19 @@
 "use server";
 
 /**
- * materializacion-actions.ts — EL DISPARO de la materialización automática del
- * horizonte (R2 · paso 3).
+ * materializacion-actions.ts — el horizonte AVISA al abrir el plan y solo
+ * ESCRIBE cuando el entrenador pulsa «Rellenar» (Funciona-3: «que avise
+ * automático, pero que no se haga automático sin aviso»).
  *
- * Acción fina, como el resto de `app/`: valida, resuelve la sesión y delega en
- * `lib/periodization/materializacion-automatica.ts`, donde está todo el porqué
- * (incluida la explicación larga de POR QUÉ ESTO NO ES UN CRON — resumen: un
- * cron no tiene sesión, la clave de servicio está prohibida en el runtime por
- * `lib/supabase/no-service-role-in-runtime.test.ts`, y el motor no cabe en una
- * función SQL).
+ *  · `semanasDelHorizontePorRellenar` — SOLO LEE. La llama
+ *    `MaterializacionAlAbrir` (components/periodization/materializacion-al-abrir.tsx)
+ *    tras pintar la página, para enseñar el aviso.
+ *  · `rellenarSemanasDelHorizonte` — ESCRIBE, a petición, solo las semanas que
+ *    él vio y que sigan vacías, con la guarda de las semanas del entrenador del
+ *    motor y registrado para «Deshacer» (lotes-deshacer.ts).
  *
- * QUIÉN LA LLAMA Y CUÁNDO: `MaterializacionAlAbrir`
- * (components/periodization/materializacion-al-abrir.tsx), un componente de
- * cliente que la dispara en un efecto DESPUÉS de pintar la página. A propósito
- * NO se llama desde el render del Server Component: materializar arranca el
- * motor entero (catálogo, niveles, ficha, fuerza) y meterlo en el camino del
- * render dejaría al entrenador mirando una pantalla en blanco varios segundos
- * cada vez que abre un plan. Tras el render, el plan ya está en pantalla y lo
- * único que ocurre después es que aparecen los entrenos nuevos.
+ * Acciones finas: el porqué (incluido por qué esto no es un cron) está en
+ * lib/periodization/materializacion-automatica.ts.
  */
 
 import { revalidatePath } from "next/cache";
@@ -26,49 +21,64 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { materializarSemanasDelHorizonte } from "@/lib/periodization/materializacion-automatica";
+import {
+  detectarSemanasDelHorizonte,
+  materializarSemanasDelHorizonte,
+} from "@/lib/periodization/materializacion-automatica";
+import { conLote } from "@/lib/periodization/lotes-deshacer";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 
-/** Lo que el banner necesita para decir qué pasó. Nunca un error. */
-export interface MaterializacionAlAbrirResult {
-  /** `week_start` de las semanas que ESTA apertura ha materializado. */
+/** Lo que el aviso necesita. Nunca un error: ante un fallo, «nada que avisar». */
+export interface SemanasDelHorizonte {
+  ids: string[];
   weekStarts: string[];
-  /** Sesiones escritas. */
-  created: number;
 }
 
-const NADA: MaterializacionAlAbrirResult = { weekStarts: [], created: 0 };
+const NADA: SemanasDelHorizonte = { ids: [], weekStarts: [] };
 
 /**
- * Materializa las semanas que acaban de entrar en el horizonte de ESTE plan.
- *
- * NUNCA LANZA y nunca devuelve error: si algo falla, devuelve "no se hizo nada"
- * y el fallo queda en el log del servidor. El plan ya está pintado cuando esto
- * corre — que la materialización se caiga no puede quitarle la página al coach.
- *
- * Con el horizonte APAGADO (el default) el núcleo corta antes de la primera
- * consulta, así que esta acción es una llamada vacía.
+ * Qué semanas del horizonte están vacías y por rellenar. **NO ESCRIBE.**
+ * NUNCA LANZA: el plan ya está pintado y un fallo aquí solo quita el aviso.
  */
-export async function materializarAlAbrir(
+export async function semanasDelHorizontePorRellenar(
   periodizationId: string,
-): Promise<MaterializacionAlAbrirResult> {
+): Promise<SemanasDelHorizonte> {
   try {
-    const { id: coachId } = await requireUser();
+    await requireUser();
     const idCheck = UUID.safeParse(periodizationId);
     if (!idCheck.success) return NADA;
-
     const supabase = await createClient();
-    const r = await materializarSemanasDelHorizonte(supabase, idCheck.data, coachId);
-    if (r.materializadas.length === 0) return NADA;
-
-    // Los entrenos nuevos tienen que verse. `revalidatePath` marca la caché; el
-    // `router.refresh()` del componente es lo que refresca ESTA página ya
-    // montada (mismo par que el resto de mutaciones de periodización).
-    revalidatePath(`/periodization/${idCheck.data}`, "page");
-    return { weekStarts: r.weekStarts, created: r.created };
+    const r = await detectarSemanasDelHorizonte(supabase, idCheck.data);
+    return { ids: r.ids, weekStarts: r.weekStarts };
   } catch (err) {
-    console.error("[materializarAlAbrir]", err);
+    console.error("[semanasDelHorizontePorRellenar]", err);
     return NADA;
   }
+}
+
+export type RellenarHorizonteResult =
+  | { ok: true; weekStarts: string[]; created: number; loteId: string | null }
+  | { ok: false; error: string };
+
+/** Rellena, a petición suya, las semanas del horizonte que vio en el aviso. */
+export async function rellenarSemanasDelHorizonte(
+  periodizationId: string,
+  semanaIds: readonly string[],
+): Promise<RellenarHorizonteResult> {
+  const { id: coachId } = await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return { ok: false, error: "Plan no válido." };
+  const ids = z.array(UUID).min(1).max(12).safeParse([...semanaIds]);
+  if (!ids.success) return { ok: false, error: "Semanas no válidas." };
+
+  const supabase = await createClient();
+  const { resultado: r, loteId } = await conLote(
+    supabase,
+    { periodizationId: idCheck.data, tipo: "horizonte" },
+    () => materializarSemanasDelHorizonte(supabase, idCheck.data, coachId, { soloEstas: ids.data }),
+  );
+  if (r.motivo === "error") return { ok: false, error: "No he podido rellenar esas semanas." };
+  if (r.materializadas.length > 0) revalidatePath(`/periodization/${idCheck.data}`, "page");
+  return { ok: true, weekStarts: r.weekStarts, created: r.created, loteId };
 }
