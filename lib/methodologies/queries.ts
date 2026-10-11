@@ -1,3 +1,9 @@
+/**
+ * Consultas de metodologías (`fetchMethodologies`, `fetchMicrocycleZoneTargets`) y fuente única de los códigos
+ * de metodología (`METHODOLOGY_CODES`, `MethodologyCode`).
+ * Lo llaman app/(app)/periodization/page.tsx, app/(app)/periodization/nueva/page.tsx, app/(app)/periodization/[id]/page.tsx
+ * y app/api/ai/generate-week-v2/route.ts.
+ */
 import "server-only";
 
 import { cache } from "react";

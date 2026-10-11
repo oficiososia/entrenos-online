@@ -1,3 +1,9 @@
+/**
+ * Traduce un código de fase de entrenamiento (training_phases.code o texto libre heredado) a la fase de 4 valores
+ * de las plantillas de zona de metodología (`toMethodologyPhaseCode`), delegando en lib/periodization/phase-map.ts.
+ * Lo llaman app/api/ai/generate-week-v2/route.ts, app/(app)/metodologias/methodology-rules-actions.ts,
+ * lib/methodologies/seed-zone-targets.ts y lib/periodization/coach-dial-recompute.ts.
+ */
 import {
   fourPhaseFromMotorPhase,
   motorPhaseFromTrainingPhaseCodeOrNull,

@@ -1,3 +1,8 @@
+/**
+ * Resuelve un nombre, alias o código de metodología al `MethodologyCode` canónico, o a null si no lo reconoce.
+ * Es puro (sin I/O) y evita que el filtro del RAG degrade en silencio a conocimiento agnóstico.
+ * Lo llama lib/knowledge/search.ts.
+ */
 import { METHODOLOGY_CODES, type MethodologyCode } from "./queries";
 
 /**
