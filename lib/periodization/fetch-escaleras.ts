@@ -1,3 +1,8 @@
+/**
+ * Carga las escaleras de todas las celdas que usa un plan en pocas consultas, troceadas por lotes
+ * (`fetchEscalerasDeCeldas`), y las agrupa de forma pura (`agruparEscaleras`).
+ * Lo llama app/(app)/periodization/[id]/page.tsx.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

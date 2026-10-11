@@ -30,7 +30,7 @@
  * prescripciones tras quitar las 63 filas `GRUPO` —sesiones del club escritas
  * por el ATLETA, en otra notación— y los 140 autotítulos del reloj sin texto.
  * Reproducible: `scripts/eval/_z1-continuidad-por-funcion.ts` y
- * `scripts/eval/_z1-tension-z1-z2.ts`.
+ * `scripts/eval/_z1-tension-z1-z2.ts` (archivo 2026-10-11-scripts-temporales).
  */
 
 import type { BaseFunction } from "./session-objective";

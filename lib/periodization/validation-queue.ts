@@ -1,3 +1,10 @@
+/**
+ * Lógica pura de la cola de validación del entrenador (`isGeneratedPendingAssignment`, `countGeneratedPending`)
+ * y detección de columna o relación ausente en errores de PostgREST.
+ * Lo llaman app/(app)/periodization/actions.ts, app/(app)/periodization/clone-periodization-actions.ts
+ * y app/(app)/library/gym-catalog-actions.ts.
+ * Es módulo plano (sin use client) porque un Server Component llamaba a estas funciones desde un módulo de cliente y fallaba.
+ */
 import type { PostgrestError } from "@supabase/supabase-js";
 
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";

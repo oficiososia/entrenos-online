@@ -1,3 +1,9 @@
+/**
+ * Consultas server-only de periodización: listas y detalle de periodizaciones, mesociclos, microciclos,
+ * asignaciones y sesiones, con los tipos de fila que consumen las pantallas.
+ * Lo llaman app/(app)/periodization/page.tsx, app/(app)/periodization/nueva/page.tsx, app/(app)/periodization/comparar/page.tsx
+ * y app/(app)/athletes/[id]/page.tsx.
+ */
 import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";

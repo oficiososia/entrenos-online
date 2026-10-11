@@ -1,3 +1,9 @@
+/**
+ * Lógica pura de clonar una periodización a otro atleta: reancla fechas del plan y construye las filas
+ * de mesociclos, microciclos, asignaciones y datos asociados que se insertan.
+ * Lo llaman app/(app)/periodization/clone-periodization-actions.ts (que toca la BD) y app/(app)/periodization/actions.ts.
+ * Es módulo plano, sin server-only, para poder testearlo sin Supabase.
+ */
 import { addDays, formatDate, getISOWeekStart, isoDayOfWeek, parseDate } from "./utils";
 import { dayOffsetInWeek, type CopyableAssignmentFields } from "./duplicate-week";
 

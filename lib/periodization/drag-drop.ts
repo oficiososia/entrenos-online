@@ -1,3 +1,9 @@
+/**
+ * Lógica pura del arrastrar y soltar del calendario de periodización: ids de arrastre, tipos de datos
+ * y resolución del movimiento de una asignación a otro día (`resolveAssignmentMove`).
+ * Lo llaman components/periodization/periodization-timeline.tsx y components/periodization/assignment-card.tsx.
+ * Es módulo plano (sin use client ni server-only) para poder importarlo desde cliente y tests.
+ */
 import type { AssignmentRow, SuggestedWorkout } from "@/lib/periodization/queries";
 
 /**
