@@ -1,131 +1,150 @@
-# Estructura del proyecto — canon a mantener siempre
+# Estructura del proyecto — el mapa real y dónde va un fichero nuevo
 
-> Convención canónica de organización de `entrenos-online` (Next.js App Router +
-> Supabase, app del coach de triatlón). **Mantener esta estructura siempre**;
-> cualquier fichero nuevo va donde dice este documento.
+> Mapa de `entrenos-online` (Next.js App Router + Supabase, la app del entrenador
+> de triatlón) **tal como está a 2026-10-11**, escrito contra `git ls-files` y no
+> contra la intención. `AGENTS.md` manda leer esto antes de crear un fichero:
+> la tabla [Dónde va un fichero nuevo](#dónde-va-un-fichero-nuevo) es la parte
+> que se usa a diario; la sección [Deuda conocida](#deuda-conocida) dice qué
+> partes del árbol **no** cumplen todavía la regla, para que nadie copie el mal
+> ejemplo creyendo que es el canon.
 >
-> ⚠️ **El árbol de abajo es el OBJETIVO, no el mapa de lo que hay hoy.**
-> `AGENTS.md` manda leer este fichero antes de crear nada, así que conviene
-> saber qué parte es real: ver [Estado de adopción](#estado-de-adopción) al
-> final, que lista carpeta por carpeta lo que existe y lo que no. El plan de
-> migración por lotes que se citaba aquí (`docs/refactor/code-structure-proposal.md`)
-> **nunca llegó a existir en el repo** — el enlace llevaba roto desde el
-> principio.
+> Hasta el 2026-10-11 este documento dibujaba un árbol OBJETIVO
+> (`lib/ai/{planning,library,shared,voice,methodology}/`, `components/copilot/`,
+> `scripts/{sql,seed}/`…) que nunca se construyó. Se reescribió desde el código;
+> el objetivo que sigue en pie está en [Hacia dónde](#hacia-dónde).
 
-## Principio rector
+## La regla
 
-**Organizar por DOMINIO de producto, no por tipo técnico.** Tres reglas duras:
+**Organizar por DOMINIO de producto, no por tipo técnico.**
 
-1. **`app/` = solo routing.** Páginas finas; las server actions locales de una
-   ruta viven junto a ella (`*-actions.ts`) pero **delegan** en `lib/`. Cero
-   lógica de negocio en `app/` ni en componentes.
-2. **`lib/` = la lógica, agrupada por dominio.** Dentro de cada dominio, la
-   **lógica pura** (testeable sin DB/LLM) va **separada** de los ficheros
-   `"use server"` (un `"use server"` exige que TODO export sea async → los
-   helpers puros NO pueden vivir ahí). Tests colocados (`*.test.ts` al lado).
-3. **`components/` espeja los dominios de `lib/`** + `ui/` (primitivos) +
-   `layout/` (shell).
+1. **`app/` enruta.** Páginas y, junto a cada ruta, sus server actions
+   (`*-actions.ts` / `actions.ts`), que validan el borde y **delegan** en `lib/`.
+2. **`lib/` decide, agrupado por dominio.** Dentro de cada dominio, la lógica
+   **pura** (testeable sin BD ni LLM) va separada de los ficheros
+   `"use server"` — un `"use server"` exige que TODO export sea `async`, así que
+   un helper puro no puede vivir ahí. Tests colocados (`x.test.ts` junto a `x.ts`).
+3. **`components/` espeja los dominios** + `ui/` (primitivos) + `layout/` (shell).
 
-## Árbol canónico
+Convenciones: ficheros **kebab-case**, una responsabilidad por fichero, imports
+por alias **`@/…`** (nunca rutas relativas profundas), y **cabecera de módulo**
+en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 
-```
-app/
-  (app)/<ruta>/        page.tsx + actions.ts (finas, delegan a lib/)
-  (auth)/              login · register · logout
-  api/                 chat · voice · ai   (endpoints, sin lógica de negocio)
+## El árbol, carpeta por carpeta
 
-lib/
-  ai/                  ── EL COPILOTO / motor de IA ──
-    swim/              generator · tools · agent-prompt · workout-split · assemblers
-    bike/              MISMO contrato que swim/ (el trío de calentamiento)
-                       (carrera NO tiene carpeta: usa bike/ con la disciplina como parámetro)   ← multideporte
-    planning/          week-planner · workout-matcher · agent-prompt · context · conversation
-    library/           agent-prompt · context · conversation · write-tools · catalog-generators
-    methodology/       context · prompt
-    voice/             voice · voice.types
-    shared/            model-config · pricing · agent-router · agent-tools · tools · sessions-helper
-  knowledge/           ── RAG ──  search · chunker · ingest · embeddings · citation · slug
-  library/             ── CATÁLOGO / PIEZAS ──  catalog-cell-core · catalog-scaffold · propagate-family · version-lineage · queries · matriz-celda · warmup-*
-  workouts/            ── MODELO DE DATO COMPARTIDO ──  structure · parser · progression · trainingpeaks-format · reparse-laps
-  planning/            ── PERIODIZACIÓN ──  ctl · pmc · tss · zonas · event-windows
-  periodization/  orchestrator/  methodologies/  athletes/  strava/  sessions/
-  shared/ (raíz lib/)  auth · logger · rate-limit · utils · format · zones · schemas · supabase/ · database.types
+### Raíz
 
-components/
-  copilot/             chat-thread · chat-message · swim-session-card · citations
-  library/             catalog-sheet · block-* · dictate-piece · copy-to-trainingpeaks
-                       (censo completo y al día: docs/biblioteca/INVENTARIO.md)
-  voice/  periodization/  athletes/  sessions/  strava/  settings/  dashboard/
-  ui/                  primitivos (wrappers de Base UI)
-  layout/              sidebar · header · page-header
-
-scripts/   ci/ · docs/ · eval/ · seed-*/verify-*/backfill-* sueltos — solo HERRAMIENTAS
-           con su `npm run`; lo puntual no se versiona, se archiva (scripts/README.md)
-supabase/migrations/   (intocable — no mover)
-docs/      arquitectura · specs/ · refactor/ · research/
-tests/     e2e/ · helpers/
-```
-
-## Por qué esta y no otra
-
-- **`lib/ai/{swim,bike}/`** es la clave de futuro: el motor de natación es la
-  **plantilla por disciplina**; multideporte = añadir carpetas hermanas, no
-  tocar las existentes. Hoy `lib/ai/` está plano y mezcla 6 sub-dominios (~39
-  ficheros) → es el mayor punto de dolor.
-- **`lib/workouts/` = el núcleo compartido** (estructura, parser, formateadores):
-  lo usan todos, no depende de nadie. Regla: si algo del modelo de entreno lo
-  usan ≥2 dominios, vive aquí.
-- **`lib/ai/shared/`** deja explícito qué es infra transversal de IA
-  (model-config, router, pricing) vs específico de un agente.
-- **`components/copilot/`** unifica chat + card + popup + citas (hoy repartidos).
-
-## Convenciones permanentes
-
-- Ficheros **kebab-case**, **una responsabilidad** por fichero, **test colocado**.
-- **Nada de lógica de negocio** en `app/` ni en componentes: componente → action
-  → `lib/`.
-- **Imports por alias `@/…`**; nunca rutas relativas profundas. (Esto hace barato
-  reorganizar: un find-replace por ruta cubre todos los call-sites.)
-- **Pura vs `"use server"`**: las funciones puras nunca dentro de un fichero
-  `"use server"`.
-- Un **dominio nuevo** (deporte, integración) = una carpeta en `lib/<dominio>` +
-  `components/<dominio>`, espejadas. Para un deporte nuevo: `lib/ai/<deporte>/`
-  siguiendo el contrato de `swim/`.
-
-## NO mover (rompería Next o el pipeline de tipos)
-
-- Rutas de `app/` (App Router resuelve por path) y sus server actions colocados.
-- `supabase/migrations/`, `lib/database.types.ts` (generado), `lib/supabase/`.
-
-## Estado de adopción
-
-La estructura es el **objetivo**. Migración por lotes verificados (`tsc → eslint →
-vitest → next build` entre lotes), empezando por limpiar la raíz/`scripts/` y
-subdividir `lib/ai/` por dominio. `components/` se deja como está (ya separado por
-feature). `lib/library/` y partir `lib/ai/tools.ts` se posponen hasta después de
-multideporte (que reescribirá esa superficie).
-
-**Qué es real hoy** (medido 2026-08-15 — comprobar antes de fiarse del árbol):
-
-| Prometido arriba | Estado |
+| Fichero | Qué es |
 |---|---|
-| `lib/ai/swim/` | ✅ existe |
-| `lib/ai/messages/` | ✅ existe (no está en el árbol de arriba) |
-| `lib/ai/planning/`, `lib/ai/library/`, `lib/ai/shared/`, `lib/ai/voice/`, `lib/ai/methodology/` | ❌ **no existen** — `lib/ai/` sigue plano |
-| `lib/ai/bike/` | ✅ **existe** desde el 16-17 ago (esta fila decía lo contrario y era falsa). `bike/` tiene el trío completo —`warmup-proposals` · `warmup-understanding` · `warmup-modification`— y es la plantilla por disciplina: mismo contrato que `swim/`, con la unidad cambiada a segundos. Los importan `warmup-agent-actions.ts`, `warmup-agent-panel.tsx`, `warmup-proposal-for-block.ts`, `matriz-celda.ts` y `lib/mcp/workouts.ts`. **`lib/ai/run/` NO existe**: carrera importa `bike/` directamente y la disciplina entra como parámetro (`DisciplinaTiempo = "ciclismo" | "carrera"`). Hubo un `run/warmup-proposals.ts` que solo reexportaba `bike/` y no lo importaba nadie; se retiró el 2026-10-11. No es un descuido — la cabecera de `lib/ai/bike/warmup-proposals.ts` razona que la doctrina de bici y carrera es la misma medida y que duplicar el generador crearía dos versiones de una regla que divergirían |
-| `lib/knowledge/`, `lib/library/`, `lib/workouts/`, `lib/planning/`, `lib/periodization/`, `lib/orchestrator/`, `lib/methodologies/`, `lib/athletes/`, `lib/strava/`, `lib/sessions/` | ✅ existen |
-| `lib/coaching/`, `lib/mcp/`, `lib/messages/`, `lib/publish/`, `lib/search/`, `lib/strength/`, `lib/schemas/`, `lib/auth/`, `lib/chat/`, `lib/export/` | ✅ existen (no están en el árbol de arriba) |
-| `lib/intervals/` + `components/intervals/` | ✅ existen desde el 21-ago (integración con intervals.icu, el puente al reloj). Convive con `lib/publish/icu-*`, que es lo que TRADUCE el plan a su formato: aquí vive la CONEXIÓN (credenciales, plataformas enlazadas, estado), allí la publicación. El OAuth **no** está aquí sino en la app del atleta — el porqué, en [`docs/specs/apis-integracion/conexion-nativa-icu.md`](specs/apis-integracion/conexion-nativa-icu.md) |
-| `components/copilot/` | ❌ **no existe** — hoy es `components/chat/` (+ `components/library/`, `components/messages/`). `floating-copilot` salió de esa fila del árbol: el componente se borró en `f7dc5c6` («codigo muerto fuera», junto a `floating-copilot-position.ts` y `library-sidebar.tsx`) |
-| `docs/refactor/` | ❌ **no existe**; el plan de migración por lotes nunca se escribió |
+| `proxy.ts` | El middleware de esta versión de Next (se llama `proxy`): refresca la sesión de Supabase vía `lib/supabase/middleware.ts` |
+| `next.config.ts` · `vercel.json` · `tsconfig.json` · `vitest.config.ts` · `playwright.config.ts` · `eslint.config.mjs` | Configuración. `vitest.config.ts` aliasa `server-only` a `lib/__stubs__/server-only.ts` |
+| `AGENTS.md` (+ `CLAUDE.md`, que solo lo incluye) · `README.md` | Instrucciones para agentes y la entrada del repo |
+| `design-system/entrenos-online/MASTER.md` | El sistema visual |
+| `.github/workflows/` | CI |
 
-Es decir: de las **7** sub-carpetas de dominio que el árbol promete bajo
-`lib/ai/` (`swim` · `bike` · `planning` · `library` · `methodology` ·
-`voice` · `shared`), **hay 2** —carrera no tiene carpeta propia: usa
-`bike/`—, más `messages/` que el árbol no promete. Y `lib/` tiene
-10 dominios reales que el árbol no menciona. Quien venga a colocar un fichero
-nuevo debe mirar esta tabla, no solo el dibujo.
+### `app/` — rutas
 
-> Esta cuenta decía «de las 6 … hay 1» y era falsa: se quedó sin actualizar
-> cuando la fila de `bike/`/`run/` sí se corrigió. Recontada a mano contra
-> `ls lib/ai/*/` el 2026-08-18, y otra vez el 2026-10-11 al retirar `run/`.
+| Carpeta | Qué contiene |
+|---|---|
+| `app/(app)/` | La app autenticada del entrenador, una carpeta por pantalla: `athletes/`, `periodization/`, `library/`, `chat/`, `knowledge/`, `metodologias/`, `mensajes/`, `sessions/`, `dashboard/`, `perfil/`, `settings/`, `usage/`, `agentes/`, `dev/` (página de diseño). Cada una con `page.tsx` y sus actions al lado |
+| `app/(auth)/` | `login/`, `register/`, `forgot-password/`, `logout/` (este último es un `route.ts`) |
+| `app/(legal)/` | `privacy/`, `terms/` |
+| `app/api/` | Endpoints HTTP: `chat/` (el copiloto, streaming), `ai/` (`generate-week-v2`, `refine-mesocycles`, `suggest-methodology`, `propose-progression`, `regenerate-block-structure`), `voice/transcribe/`, `mcp/` (servidor MCP de dominio), `coach/` (`recompute-tss`, `repair`), `export/trainingpeaks/` (+ `zwo/`), `library/` (`recent-workouts`, `tags`, `workouts`), `search/` |
+| `app/` (raíz) | `layout.tsx`, `page.tsx`, `error.tsx`, `not-found.tsx`, `globals.css` |
+
+### `lib/` — la lógica, por dominio
+
+| Carpeta | Qué contiene |
+|---|---|
+| `lib/periodization/` | **El núcleo de periodización** (88 módulos): alta del plan y macro por defecto, la Foto (`foto-fill-core.ts`, `fetch-foto-core.ts`), el motor determinista que coloca entrenos del catálogo (`assign-catalog-workouts.ts`, `select-rung-by-{hardness,semantics}.ts`), las doctrinas (`doctrina-*.ts`, `block-modes.ts`, `zone-emphasis.ts`, `microcycle-type-factors.ts`), el PATH B de generación (`path-b-*.ts`, `generate-on-miss-*.ts`) y las consultas (`queries.ts`). Ver [`NUCLEO-PERIODIZACION.md`](NUCLEO-PERIODIZACION.md) |
+| `lib/planning/` | Carga y calendario puros: PMC/CTL (`pmc.ts`, `ctl-objetivo.ts`, `proyeccion-atp.ts`), TSS (`tss-inverse.ts`, `eco-load.ts`), ventanas de evento y taper (`event-windows.ts`), reparto de zonas (`zone-distribution.ts`), selección de entreno del motor semanal (`workout-selector.ts`), `doctrina-carga.ts`, `family-progress.ts`, `peak-weeks.ts` |
+| `lib/orchestrator/` | Lo que quedó del orquestador de agosto: contexto y CTL del atleta (`resolve-athlete-context.ts`, `resolve-athlete-ctl.ts`), `peldano-selection.ts`, `db-helpers.ts`, `types.ts`. Los pipelines macro/meso/micro se retiraron en `b4aa91a` |
+| `lib/methodologies/` | Metodologías: consultas, mapeo de fases, propuesta de estructura de fases (`propose-structure.ts`), siembra de objetivos de zona (`seed-zone-targets.ts`), cumplimiento |
+| `lib/library/` | **El catálogo** (61 módulos): celdas, casillas y escaleras (`catalog-*.ts`, `matriz-celda.ts`, `anclas-de-celda.ts`, `peldanos-*.ts`), familias y propagación (`propagate-family.ts`), linaje (`version-lineage.ts`), calentamientos (`warmup-*.ts`, `composicion-calentamiento.ts`), consultas (`queries.ts`, `piece-queries.ts`). Censo generado en [`biblioteca/INVENTARIO.md`](biblioteca/INVENTARIO.md) |
+| `lib/workouts/` | **El modelo de entreno compartido**: `structure.ts`, `parser.ts`, `stringify.ts`, `codigos.ts` (códigos de disciplina/zona), dureza (`hardness*.ts`), progresión y escalado (`progression.ts`, `escalado-nivel.ts`, `level-volume.ts`), descansos (`descanso-derivado.ts`, `repertorio-de-descanso.ts`, `piso-descanso.ts`), formatos de fuera (`trainingpeaks-format.ts`, `import-trainingpeaks.ts`, `tp-*.ts`, `zwo*.ts`). Regla: si algo del modelo de entreno lo usan ≥2 dominios, vive aquí |
+| `lib/ai/` | **La IA.** Subcarpetas por disciplina: `swim/` (calentamientos, revisión experta, transformaciones, técnica, pegado — 19 módulos), `bike/` (el trío de calentamiento: `warmup-proposals` · `warmup-understanding` · `warmup-modification`; carrera lo usa con la disciplina como parámetro, no hay `run/`), `messages/` (borrador de respuesta al atleta). Y **39 módulos planos**: el copiloto (`tools.ts`, `agent-router.ts`, `agent-tools.ts`, `agent-identity.ts`, `*-agent-prompt.ts`, `*-context.ts`, `*-conversation.ts`, `chat-presupuesto.ts`), los generadores (`swim-generator.ts`, `rung-generator.ts`, `cell-matrix-generator.ts`, `catalog-generators.ts`, `week-planner.ts`, `season-brief.ts`), la voz (`voice*.ts`) y la infraestructura (`model-config.ts`, `pricing.ts`, `usage-recorder.ts`, `generate-object-guarded.ts`). Ver [`ARQUITECTURA-copiloto.md`](ARQUITECTURA-copiloto.md) |
+| `lib/knowledge/` | El RAG: troceo (`chunker.ts`), embeddings (`embedder.ts`), ingesta, búsqueda, citas y anclas (`citation.ts`, `slug.ts`) |
+| `lib/athletes/` | Ficha, roster, zonas y umbrales (con sus propuestas), lesiones, foto |
+| `lib/strength/` | Fuerza: catálogo de ejercicios, plan de sesión, pantalla de gimnasio |
+| `lib/strava/` | Métricas de actividades: PMC, MMP/curva de potencia, zonas, emparejado con asignaciones |
+| `lib/intervals/` | La CONEXIÓN con intervals.icu (credenciales, plataformas, roster) |
+| `lib/publish/` | La PUBLICACIÓN del plan hacia intervals.icu y ficheros de entreno (traduce el plan a su formato) |
+| `lib/export/` | Exportación CSV/ZWO/TrainingPeaks |
+| `lib/messages/` | Mensajería entrenador↔atleta |
+| `lib/mcp/` | El servidor MCP de dominio (`app/api/mcp/`): lectura + propuesta |
+| `lib/salud/` | El motor de `npm run salud` y sus comprobaciones (`comprobaciones/`) |
+| `lib/coaching/` · `lib/sessions/` · `lib/search/` · `lib/chat/` · `lib/auth/` · `lib/schemas/` | Dominios pequeños: análisis del entrenador, sesiones, buscador global, cliente SSE del chat, formulario de logout, esquemas zod de propuestas/plantillas/sesiones |
+| `lib/supabase/` | Clientes de Supabase (servidor, navegador, middleware). **No mover** |
+| `lib/__stubs__/` | Stub de `server-only` para Vitest |
+| `lib/*.ts` (raíz) | Transversal: `auth.ts`, `schemas.ts` (zod de formularios), `errores.ts` + `errores-registro.ts` (la puerta única de los fallos), `logger.ts`, `rate-limit.ts`, `format.ts`, `zones.ts`, `utils.ts`, y `database.types.ts` (**generado**, no se edita) |
+
+### `components/` — espejo de los dominios
+
+| Carpeta | Qué contiene |
+|---|---|
+| `periodization/` · `library/` · `athletes/` · `sessions/` · `strava/` · `intervals/` · `messages/` · `voice/` · `export/` · `publish/` · `profile/` · `settings/` · `dashboard/` · `usage/` | La UI de cada dominio |
+| `chat/` | El hilo del copiloto y sus tarjetas (lo usan `/chat` y los paneles de copiloto de biblioteca y planificación) |
+| `domain/` | Piezas de vocabulario reutilizables: badges de zona/disciplina/nivel, avatares, `workout-card` |
+| `workouts/` | El editor de pasos de un entreno |
+| `empty-states/` · `errores/` · `auth/` · `providers/` | Estados vacíos, banner de error de lectura, formularios de acceso, tema |
+| `ui/` | Primitivos (wrappers de Base UI) |
+| `layout/` | El shell: sidebar, header, breadcrumbs, paleta de comandos |
+
+### Fuera del código de la app
+
+| Carpeta | Qué contiene y su regla |
+|---|---|
+| `scripts/` | Solo **herramientas que se vuelven a usar**, cada una con su `npm run`; lo puntual no se versiona, se archiva. Las reglas y la lista, en [`scripts/README.md`](../scripts/README.md). La app no importa nada de aquí |
+| `supabase/migrations/` | Las migraciones. **Intocable**: no se mueve ni se renombra |
+| `tests/` | `e2e/` (Playwright), `helpers/`, `auth.setup.ts`/`auth.teardown.ts`. Los tests unitarios NO van aquí: van colocados junto a su fichero |
+| `docs/` | Documentación: índice en [`docs/README.md`](README.md). Canon en la raíz de `docs/` (este fichero, el copiloto, el núcleo), y carpetas `bd/`, `biblioteca/`, `diseno/`, `metodologias/`, `investigacion/`, `research/`, `salud/`, `specs/`, `ui-review/`, `_archivo/` |
+
+## Dónde va un fichero nuevo
+
+| Vas a escribir… | Va en |
+|---|---|
+| Una pantalla nueva | `app/(app)/<ruta>/page.tsx` |
+| Una server action de esa pantalla | `app/(app)/<ruta>/<tema>-actions.ts`, **fina**: valida, llama a `lib/`, revalida |
+| La regla de negocio que esa action necesita | `lib/<dominio>/<tema>.ts` (puro) — y si toca BD, un `<tema>-queries.ts` o `*-core.ts` aparte que reciba el cliente de Supabase |
+| Un endpoint HTTP (streaming, fetch desde cliente, webhook) | `app/api/<dominio>/<nombre>/route.ts`, delegando en `lib/` |
+| Algo del modelo de entreno que usan ≥2 dominios (parser, estructura, códigos, formatos) | `lib/workouts/` |
+| Una tool del copiloto | En `lib/ai/` junto a su familia (`tools.ts`, `swim-tools.ts`, `library-write-tools.ts`, `knowledge-tools.ts`, `alternative-tools.ts`) **y** su nombre en el conjunto del agente en `lib/ai/agent-tools.ts` (si no, `/agentes` miente) |
+| IA específica de una disciplina | `lib/ai/<disciplina>/` siguiendo el contrato de `swim/` y `bike/` |
+| Un modelo o cambio de modelo | Solo `lib/ai/model-config.ts` |
+| Un componente de un dominio | `components/<dominio>/`; si es vocabulario compartido (badge, avatar), `components/domain/`; si es un primitivo, `components/ui/` |
+| Un test unitario | Al lado: `x.test.ts` |
+| Un test de extremo a extremo | `tests/e2e/` |
+| Una herramienta de línea de comandos | `scripts/` con su `npm run` y su línea en `scripts/README.md`; una sonda de un día, no se versiona |
+| Un cambio de esquema | `supabase/migrations/` + regenerar `lib/database.types.ts` + tocar `docs/bd/` |
+| Un documento de diseño de un arco | `docs/specs/<arco>/`; cuando se cierra, a `docs/_archivo/` |
+
+## Deuda conocida
+
+Partes del árbol que hoy **no** cumplen la regla. No son el ejemplo a seguir:
+
+- **Las actions no son finas.** 69 ficheros `*actions*.ts` en `app/` suman
+  ~28.800 líneas; `app/(app)/periodization/actions.ts` sola pasa de 2.300
+  (`createPeriodization` orquesta unas 600 líneas de siembra) y
+  `athletes/actions.ts`, `chat/proposals-actions.ts`,
+  `library/new-piece-actions.ts` y `periodization/[id]/foto-actions.ts` también
+  llevan lógica propia. Sus cabeceras dicen cuál. Al tocar una, se extrae a
+  `lib/` lo que se toque; no se añade lógica nueva ahí.
+- **`lib/ai/` está mayormente plano** (39 módulos en la raíz frente a 3
+  subcarpetas). Las agrupaciones del apartado anterior son de lectura, no de
+  carpeta.
+- **`lib/` importa de `app/`** en al menos un sitio:
+  `lib/ai/library-write-tools.ts` importa actions de `app/(app)/library/` y
+  `app/(app)/sessions/`. La dependencia debería ir al revés.
+
+## Hacia dónde
+
+Lo que sigue en pie del árbol objetivo, sin fecha: subdividir `lib/ai/` por
+agente (`planning/`, `library/`, `shared/` para router, modelos y precios),
+adelgazar las actions grandes moviendo su lógica a `lib/<dominio>/`, y dar la
+vuelta a la dependencia `lib/ai` → `app/`. Cada movimiento es un lote propio
+verificado (`tsc → eslint → vitest → next build`), y este documento se
+actualiza en el mismo commit.
+
+## NO mover
+
+- Rutas de `app/` (App Router resuelve por path) y sus actions colocadas.
+- `supabase/migrations/`, `lib/database.types.ts` (generado), `lib/supabase/`.
