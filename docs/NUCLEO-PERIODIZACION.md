@@ -11,10 +11,23 @@
 > ni el plan de obra del rediseño (eso es
 > [`specs/nucleo-rediseno/diseno.md`](specs/nucleo-rediseno/diseno.md)).
 >
-> **Fecha**: 2026-08-20 · **Base**: rama `main`, commit `4620b91`.
+> **Fecha**: revisado **a 2026-10-11** sobre `main` (`1e5f3d7`). Escrito el
+> 2026-08-20 sobre `4620b91`, justo antes de que se demoliera el asistente de
+> fases (`ce08a82`, `b4aa91a`).
 > **Origen**: auditoría de cuatro frentes sobre `docs/` y sobre las 38.434 líneas
 > de `lib/periodization/` + `lib/orchestrator/` + `lib/planning/`, verificada
 > contra el código y contra la base de datos viva.
+>
+> **Qué cambió en la revisión del 2026-10-11.** §0.2 se reescribió desde el
+> código (los motores, la Foto, los dos interruptores). Lo que describía código
+> borrado —el wizard, `macro-pipeline.ts`, `micro-pipeline.ts`, el motor 3— sale
+> del presente y queda en [Retirado](#retirado). Se corrigieron las afirmaciones
+> que el código ya contradice (modalidad, días de descanso, PATH B, `run/`). La
+> doctrina —§1, §2, §3 y §5, que son del entrenador— se conserva.
+> **Ojo con los `fichero:línea`**: se midieron el 2026-08-20 y las líneas han
+> derivado desde entonces (los ficheros crecieron); las de esta revisión que se
+> volvieron a medir llevan el número nuevo. Ante la duda, busca el **símbolo**
+> citado, no la línea.
 >
 > **Este documento es la vara.** Cualquier cosa que se construya después del
 > núcleo —una pantalla, un agente, una exportación— se mide contra §1 (¿usa las
@@ -40,30 +53,55 @@ parámetros de doctrina los calibra el entrenador, no el código.** Donde hace
 falta un número que él no ha dado, aquí hay una propuesta marcada, nunca un
 valor presentado como si fuera suyo.
 
-### 0.2 Los dos motores, dicho de entrada
+### 0.2 El núcleo HOY, dicho de entrada
 
-Nada de lo que sigue se entiende sin esto, y **no estaba escrito en ningún
-sitio**:
+Nada de lo que sigue se entiende sin esto. Medido contra el código a 2026-10-11.
 
-- **HOY** hay **dos caminos** que producen plan, no uno.
-  1. **El determinista** — el que llena el calendario del coach. Sin LLM en
-     ningún punto: `createPeriodization`
-     (`app/(app)/periodization/actions.ts:185`) → `seedMicrocycleZoneTargets`
-     (`lib/methodologies/seed-zone-targets.ts:196`) → `fillFotoGridCore`
-     (`lib/periodization/foto-fill-core.ts:206`) → `assignCatalogWorkouts`
-     (`lib/periodization/assign-catalog-workouts.ts:1078`).
-  2. **El de propuestas con IA** — el wizard macro/meso/micro
-     (`app/api/ai/orchestrate/`), que **no escribe el plan**: escribe en
-     `ai_plan_proposals` y solo se materializa si el coach acepta.
-- **HOY** hay además **tres criterios distintos de «qué entreno va aquí»**
-  conviviendo (§4.2): peldaño por dureza/semántica, `selectPeldano` del motor
-  de generación semanal, y elección directa del LLM en el micro-pipeline.
-- **La decisión ya tomada** (`specs/nucleo-rediseno/diseno.md` §7): se retira el
-  wizard y se colapsan los motores a uno, preservando la única capacidad que el
-  motor 2 tiene y el 1 no (generar la sesión que falta, no adaptar la vecina).
+**Un solo camino crea un plan.** El asistente de fases (wizard macro/meso/micro,
+`app/api/ai/orchestrate/`) se retiró el 2026-08-20; ver [Retirado](#retirado).
 
-**Este documento describe la ontología del camino determinista**, que es el que
-manda y el que va a quedar. Donde el otro camino usa otro vocabulario, se dice.
+1. **Alta** — `createPeriodization` (`app/(app)/periodization/actions.ts:240`):
+   estructura de mesociclos (`lib/methodologies/propose-structure.ts`, o
+   `lib/periodization/build-default-macro.ts` sin metodología; el taper sale de
+   `taperWeeksForEvent`), objetivos de bloque (`proposeBlockObjectives`) y
+   objetivos de zona (`seedMicrocycleZoneTargets`,
+   `lib/methodologies/seed-zone-targets.ts`). El único punto con LLM en el alta
+   es opcional: refinar la estructura (`POST /api/ai/refine-mesocycles`) y
+   sugerir metodología (`POST /api/ai/suggest-methodology`).
+2. **La Foto** — `fillFotoGridCore` (`lib/periodization/foto-fill-core.ts`, la
+   lanzan «Rellenar foto»/«Regenerar» desde `foto-actions.ts` y los guardados
+   de diales, modo de bloque y objetivo de periodo): horas por disciplina y
+   semana (`seedPlanVolumeCore`), sesiones por zona (`computeZoneDistribution`)
+   y, al final, el calendario.
+3. **El calendario** — `assignCatalogWorkouts`
+   (`lib/periodization/assign-catalog-workouts.ts`): resuelve cada slot a una
+   coordenada del catálogo, elige el peldaño (`select-rung-by-semantics.ts` /
+   `select-rung-by-hardness.ts`) y el día (`session-scheduler.ts`). Sin LLM. La
+   fuerza la coloca `assign-strength-sessions.ts`.
+
+**Dos motores eligen entreno, no tres.** El de arriba (motor 1, el que escribe
+`workout_assignments`) y la **generación semanal con IA** (motor 2,
+`POST /api/ai/generate-week-v2`: `lib/ai/week-planner.ts` +
+`lib/planning/workout-selector.ts` → `lib/orchestrator/peldano-selection.ts`),
+que **no escribe el plan**: deja propuestas en `ai_workout_proposals` que el
+coach acepta. Lo lanzan los botones de generar semana/mesociclo de la vista del
+plan. El copiloto de planificación propone por su lado con tools
+(`propose_assignment`, `compose_mesocycle`…), siempre como propuesta. Ver §4.2.
+
+**Dos interruptores, apagados en el código.** Las dos capacidades nuevas del
+motor 1 están construidas y cableadas detrás de variables de entorno, y con
+ellas apagadas el plan sale bit a bit como antes:
+
+| Interruptor | Variable | Qué hace encendido |
+|---|---|---|
+| **PATH B** (`path-b-config.ts`, `path-b-wiring.ts`, `generate-on-miss-production.ts`) | `MOTOR_PATH_B_GENERAR` | Cuando una `(disciplina, zona)` no tiene catálogo, GENERA la sesión en su zona (natación con `generateSwimSession`; bici/carrera con `findOrGenerateRung`, que declina si la zona entera está vacía) en vez de adaptar la vecina. Con presupuesto de generaciones por pasada |
+| **Horizonte de materialización** (`doctrina-horizonte.ts`, `horizonte-materializacion.ts`, `materializacion-automatica.ts`) | `MOTOR_HORIZONTE_MATERIALIZACION` | Escribe entrenos solo en las semanas dentro del horizonte (2 por defecto, cascada plan → atleta) y materializa la semana entrante al abrir el plan, sin cron |
+
+El valor de esas variables en producción **no se ve desde el repo**: antes de
+afirmar que algo «está encendido», se mira en Vercel.
+
+**Este documento describe la ontología del motor 1**, que es el que manda.
+Donde el motor 2 usa otro vocabulario o otra doctrina, se dice.
 
 ### 0.3 Qué archiva este documento
 
@@ -135,9 +173,10 @@ metodología y —normalmente— un evento objetivo al final.
   (los docs de mayo lo dan por hecho). El evento vive en `athlete_goal_events`
   con prioridad A/B/C y distancia, y se resuelve en
   `lib/periodization/resolve-target-event.ts`.
-- `methodology_id` es nullable: **HOY** un plan puede existir sin metodología, y
-  el camino de IA rellena con `"polarized_80_20"` en silencio
-  (`lib/orchestrator/macro-pipeline.ts:1010`).
+- `methodology_id` es nullable: **HOY** un plan puede existir sin metodología
+  (el alta usa entonces `buildAnchoredDefaultMacro`). El relleno silencioso con
+  `"polarized_80_20"` que hacía el camino de IA murió con `macro-pipeline.ts`
+  (`b4aa91a`).
 
 ### Mesociclo (`mesocycles`) — «bloque», en su boca
 
@@ -279,7 +318,7 @@ estuviera en pico.
 Las **4 legacy siguen vivas en la misma columna** que las 6, «for backward
 compat», y lo dice la propia migración
 (`20260620200000_methodology_phase_directives.sql:1-28`). El traductor en ese
-sentido es `fromMetaPhase` (`propose-structure.ts:122`), que va de la meta-fase
+sentido es `fromMetaPhase` (`propose-structure.ts:131`), que va de la meta-fase
 de 4 al `training_phases.code` real por coincidencia de subcadena.
 
 > **Y hay una SEGUNDA colapsación, distinta, y es correcta.**
@@ -308,7 +347,7 @@ uno de los dos juegos como «el único» — miente por omisión.
   fase**), `deload_volume_reduction_pct`, `taper_strategy`,
   `continuity_target_by_zone`.
 
-**Valores.** **NUEVE códigos**, no seis (`lib/methodologies/queries.ts:12`):
+**Valores.** **NUEVE códigos**, no seis (`lib/methodologies/queries.ts:18`):
 `polarized_80_20`, `threshold_sweet_spot`, `pyramidal`, `friel`, `block_issurin`,
 `linear_matveyev`, `cejuela`, `daniels_vdot`, `pfitzinger`.
 
@@ -324,7 +363,7 @@ zonas ancladas a VT1/VT2, distribución y periodización de esa escuela.
   agente que siga el doc rechazaría una metodología del producto.
 - **La metodología NO fija el taper.** Lo fija prioridad × distancia × longitud
   del plan (§3, escalón E2).
-- `RATIOS` (`propose-structure.ts:72`) son las proporciones de fase por
+- `RATIOS` (`propose-structure.ts:81`) son las proporciones de fase por
   metodología, y su campo `race` es **fallback**: con evento y distancia
   conocidos manda `taperWeeksForEvent`.
 - No hay ninguna vía de **alta** de metodología desde la app. Entran por
@@ -351,7 +390,11 @@ de plantillas de zona **sin filtrar por banda** devuelve las 24 filas de las tre
 bandas y gana una arbitrariamente. Ese es exactamente el bug que la RPC
 `orchestrate_macro_materialize` arrastraba
 (`20260812072301_…sql:381-390`): un Ironman recibía Z5=3% y Z6=2% cuando su
-doctrina dice cero en ambas. Se cierra por retirada, no por arreglo.
+doctrina dice cero en ambas. Se cerró por retirada, no por arreglo: su único
+llamante era el asistente de fases (`ce08a82`). La RPC sigue definida en la BD
+con EXECUTE revocado (`20260820203000_revoke_orchestrate_rpcs_wizard_retirado.sql`),
+y su envoltorio `callMacroMaterialize` (`lib/orchestrator/db-helpers.ts`) sigue
+en el árbol **sin consumidor** a 2026-10-11.
 
 ### Modo de bloque (`mesocycles.coach_block_mode`)
 
@@ -459,7 +502,7 @@ catálogo es **referencia de dosis, no prescripción de ritmo**.
 - **Zona ≠ macro-Z1 de Cejuela.** En la taxonomía Cejuela, Z1 y Z2 juntas son
   «la base aeróbica». `session-objective.ts` lo trata así:
   `isAerobicBaseZone(zone)` es `Z1 || Z2`.
-- **Zona dura ≠ Z5+.** `isHardZone` (`session-scheduler.ts:113`) corta en **Z4**.
+- **Zona dura ≠ Z5+.** `isHardZone` (`session-scheduler.ts:143`) corta en **Z4**.
   El suelo del 2% corta en Z1/Z2. Tres cortes distintos sobre el mismo eje, cada
   uno con su razón; ninguno es «la zona alta».
 
@@ -481,7 +524,7 @@ catálogo es **referencia de dosis, no prescripción de ritmo**.
 el match del catálogo es jerárquico (§1.3, «coordenada»).
 
 **Cuál toca en cada fase** — `QUALITY_OBJECTIVE_BY_PHASE`
-(`session-objective.ts:63`): base→progresión, build→genérico, peak→habilidad,
+(`session-objective.ts:83`): base→progresión, build→genérico, peak→habilidad,
 taper→activar, maintenance/transition→mantenimiento. Está marcado
 **[heurística]** en el propio fichero: **el coach lo calibra** (§5, A8).
 
@@ -561,9 +604,9 @@ entre sí**) y `workout_blocks.level_id` (el nivel de la celda).
 
 | Sitio | Nivel asumido cuando no hay dato |
 |---|---|
-| `assign-catalog-workouts.ts:1114` | **6** |
+| `assign-catalog-workouts.ts:1348` | **6** |
 | `lib/orchestrator/resolve-athlete-context.ts:77,93,99` | **5** |
-| El aviso que el coach lee (`plan-warnings.ts:298`) | dice **«N5»** |
+| El aviso que el coach lee (`plan-warnings.ts:425`) | dice **«N5»** |
 
 Y agregan distinto: uno hace **media redondeada** de las tres disciplinas, el
 otro **mínimo**. El aviso nombra el valor que el motor de calendario **no usa**.
@@ -645,7 +688,7 @@ prioridad.
 
 **Dos formas, y no son la misma.**
 - **Declarado** — lo dice el coach en la ficha
-  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts:239-274`), y se propaga
+  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts:229`), y se propaga
   como `coach_limiter_discipline` por bloque.
 - **Medido** — la brecha entre niveles por disciplina
   (`computeGapNormalizado`), que alimenta `computeLimiterVolumeBonus`
@@ -665,30 +708,31 @@ limitador solo mueve **frecuencia**. Eso era verdad en junio.
 | Dato | ¿Entra en el motor determinista? | Dónde |
 |---|---|---|
 | `weekly_hours_target` | **Sí** — es el presupuesto | `seed-plan-volume-core.ts:351-361` |
-| `max_weekly_hours` | **Sí** — techo duro, re-escala todo el reparto | `:503-506` |
-| `min_weekly_hours` | **NO** en el determinista; **sí** en el motor LLM | `workout-selector.ts:185,335` |
-| `available_days` | **Sí** | `:392`, `assign-catalog-workouts.ts:1120-1122` |
+| `max_weekly_hours` | **Sí** — techo duro, re-escala todo el reparto | `seed-plan-volume-core.ts:541-542` |
+| `min_weekly_hours` | **NO** en el determinista; **sí** en el motor LLM | `workout-selector.ts:339` |
+| `available_days` | **Sí** | `:392`, `assign-catalog-workouts.ts:1349-1358` |
 | `includes_gym` | **Sí** | `:362` → `doctrina-gimnasio.ts:220` |
 | `performance_limiter_*` | **Sí** | `:252-274` |
 | `athlete_discipline_levels` | **Sí** — nivel real por disciplina | `:207-235` |
 | `athlete_injuries.restrictions` | **Sí** | `foto-fill-core.ts:451` |
 | `equipment_profile` (días de piscina) | **Sí** | `assign-strength-sessions.ts:223,239` |
-| `current_ctl` | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts:343,353` |
-| `birthdate` (edad) | **Solo** camino LLM | `macro-pipeline.ts:1486` |
+| `current_ctl` | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts:519-534` |
+| `birthdate` (edad) | **NO** — la leía el macro-pipeline retirado; hoy solo el copiloto y la proyección ATP | `lib/ai/tools.ts`, `lib/planning/fetch-proyeccion-atp.ts` |
 | **`recovery_cycle_weeks`** | **Sí** desde 2026-08-21 — cadencia de descargas Y troceado | `ciclo-de-recuperacion.ts` → `mesocycle-progression.ts` + `build-default-macro.ts` |
 | **`current_fitness_level`** | **NO** — y se pinta | `:291` |
-| **`athletes.modality`** | **NO** en el determinista; **sí** en el LLM | `tools.ts:1502` |
+| **`athletes.modality`** | **Sí** desde 2026-08-29 — manda la ficha | `lib/periodization/modalidad.ts` → `seed-plan-volume-core.ts`, `foto-fill-core.ts` (§1.6 C4) |
 | **`athlete_physiology` entera** | **NO** — cero lectores en `lib/periodization/` | — |
 
-Las tres filas en negrita que dicen NO son **la parte que miente**: la pantalla
+Las filas en negrita que dicen NO son **la parte que miente**: la pantalla
 certifica un dato que no mueve ni un minuto. §5 y §3.10 tratan cada una.
-(`recovery_cycle_weeks` estuvo en esta lista hasta el 2026-08-21 — ya no.)
+(`recovery_cycle_weeks` estuvo en esta lista hasta el 2026-08-21 y
+`athletes.modality` hasta el 2026-08-29 — ya no.)
 
 ### Ciclo de recuperación (`athletes.recovery_cycle_weeks`)
 
 **Qué es.** Cada cuántas semanas descarga este atleta. Validado 2-8, editable
 por coach y atleta, pintado en la cabecera del plan, leído por el copiloto de
-chat (`lib/ai/tools.ts:370`), por el MCP — **y por el motor, desde 2026-08-21**.
+chat (`lib/ai/tools.ts:384`), por el MCP — **y por el motor, desde 2026-08-21**.
 
 **Semántica (decisión del entrenador, 2026-08-21, cerró A1):** **N = semanas de
 CARGA antes de la descarga** — «3» es el patrón `3+1` (ciclo de 4 semanas), el
@@ -775,7 +819,7 @@ Resuelto en §1.2. En corto:
 - **Traductor 3, legítimo y distinto**: `workout-selector.ts::mapToWeekPlannerPhase`
   colapsa `taper → peak`, porque razona sobre el **patrón de la semana**, no
   sobre el reparto de zonas.
-- **Traductor inverso**: `fromMetaPhase` (`propose-structure.ts:122`), de las 4
+- **Traductor inverso**: `fromMetaPhase` (`propose-structure.ts:131`), de las 4
   legacy al `training_phases.code` real.
 - **Prohibido**: escribir un cuarto diccionario español↔inglés en cualquier sitio.
 
@@ -874,7 +918,8 @@ que uno que no existe.
 > `fichero:línea`— o la marca **🔴 NADIE**, que significa que el sistema puede
 > violarla sin que salte nada.
 >
-> Recuento: **32 invariantes · 19 comprobadas · 4 parciales · 9 sin comprobar.**
+> Recuento (2026-08-20): **32 invariantes · 19 comprobadas · 4 parciales · 9 sin
+> comprobar.** A 2026-10-11, E6 pasó a comprobada por construcción: **20 · 4 · 8**.
 
 ## 2.A · Estructura del plan
 
@@ -882,24 +927,24 @@ que uno que no existe.
 |---|---|---|
 | **A1** | Todo microciclo pertenece a un mesociclo, y todo mesociclo a un macrociclo | ✅ FK + CASCADE en BD |
 | **A2** | `week_start` es siempre lunes ISO y único por mesociclo | ✅ UNIQUE en BD + `getISOWeekStart` (`utils.ts`) |
-| **A3** | Los mesociclos cubren `[start_date, end_date]` sin solapes ni huecos, con `order_index` contiguo | ⚠️ **parcial**: garantizado al construir (`propose-structure.ts:390`) y al insertar/borrar (`mesocycle-structure.ts`); ningún chequeo global lo re-verifica |
+| **A3** | Los mesociclos cubren `[start_date, end_date]` sin solapes ni huecos, con `order_index` contiguo | ⚠️ **parcial**: garantizado al construir (`propose-structure.ts:442`) y al insertar/borrar (`mesocycle-structure.ts`); ningún chequeo global lo re-verifica |
 | **A4** | La suma de semanas de los mesociclos = semanas del plan | ⚠️ **parcial**: por construcción, no re-verificado tras editar |
-| **A5** | El taper **nunca** deja menos de `MIN_LOAD_WEEKS` de carga | ✅ `event-windows.ts:349-351` (`while (weeks > 0 && plan_weeks - weeks < MIN_LOAD_WEEKS) weeks--`) |
-| **A6** | Prioridad C ⇒ **cero** semanas de taper (train-through) | ✅ `event-windows.ts:329` + aviso `sin_taper_train_through` |
-| **A7** | Todo mesociclo de carga cierra con descarga, **salvo** el que precede a un taper | ✅ por construcción, `singlePeakBlockSlots` (`mesocycle-progression.ts:118`), con la excepción explícita `endsInImpact` |
-| **A8** | No más de N semanas de carga consecutivas | 🔴 **NADIE**. `MAX_CONSECUTIVE_LOAD_WEEKS` (`macro-pipeline.ts:592`) está **declarada, marcada `// DEFAULT-AJUSTABLE`, y no la lee nadie** |
-| **A9** | La ventana hasta el evento A basta para preparar la distancia | ✅ aviso `ventana_insuficiente` (`plan-warnings.ts:220`) |
+| **A5** | El taper **nunca** deja menos de `MIN_LOAD_WEEKS` de carga | ✅ `event-windows.ts:352` (`while (weeks > 0 && plan_weeks - weeks < MIN_LOAD_WEEKS) weeks--`) |
+| **A6** | Prioridad C ⇒ **cero** semanas de taper (train-through) | ✅ `event-windows.ts:331` + aviso `sin_taper_train_through` |
+| **A7** | Todo mesociclo de carga cierra con descarga, **salvo** el que precede a un taper | ✅ por construcción, `singlePeakBlockSlots` (`mesocycle-progression.ts:119`), con la excepción explícita `endsInImpact` |
+| **A8** | No más de N semanas de carga consecutivas | 🔴 **NADIE**. La única constante que lo nombraba, `MAX_CONSECUTIVE_LOAD_WEEKS`, vivía en `macro-pipeline.ts` **declarada y sin lector**, y se fue con él (`b4aa91a`). Hoy no hay ni la constante |
+| **A9** | La ventana hasta el evento A basta para preparar la distancia | ✅ aviso `ventana_insuficiente` (`plan-warnings.ts:324`) |
 
 ## 2.B · Volumen
 
 | # | Invariante | Se comprueba en |
 |---|---|---|
 | **B1** | El volumen de una semana es **una sola fórmula**: `weekly_hours × PHASE_VOLUME_FACTOR[fase] × TRI_TIME_SHARE[distancia][fase][disc] × hoursFactor(semana)` | ✅ fuente única en `seed-plan-volume-core.ts` (factores en `discipline-volume.ts:371` y `mesocycle-progression.ts`) |
-| **B2** | Ninguna semana supera `max_weekly_hours`; si se pasa, **se re-escala todo el reparto**, no se recorta una disciplina | ✅ `seed-plan-volume-core.ts:503-506` |
-| **B3** | Ninguna semana baja de `min_weekly_hours` | 🔴 **NADIE en el determinista**. El motor LLM **sí** lo respeta (`workout-selector.ts:335`, `clampWeeklyHours`) y hasta emite un warning. **Dos motores con dos doctrinas** |
+| **B2** | Ninguna semana supera `max_weekly_hours`; si se pasa, **se re-escala todo el reparto**, no se recorta una disciplina | ✅ `seed-plan-volume-core.ts:541-542` |
+| **B3** | Ninguna semana baja de `min_weekly_hours` | 🔴 **NADIE en el determinista**. El motor LLM **sí** lo respeta (`workout-selector.ts:339`, `clampWeeklyHours`) y hasta emite un warning. **Dos motores con dos doctrinas** |
 | **B4** | Las sesiones prescritas caben en la agenda: `sesiones ≤ días_disponibles × maxPerDay` (`maxPerDay = 1` en taper) | ✅ `capSessionsByDays` (`discipline-volume.ts:87`), aplicado dentro del reparto de gimnasio (`seed-plan-volume-core.ts:548-556`) |
-| **B5** | La media de las semanas de trabajo de un mesociclo = 1,0 del presupuesto (re-anclaje) | ✅ por construcción, `mesocycleWeekPlan` (`mesocycle-progression.ts:177`) |
-| **B6** | Una semana `REC` recorta **volumen**, no calidad; el recorte cae en el aeróbico | ✅ dos mecanismos que se componen: `MICROCYCLE_TYPE_FACTORS.REC = 0,67` y `QUALITY_FRACTION_BY_TYPE` (`foto-fill.ts:507`) |
+| **B5** | La media de las semanas de trabajo de un mesociclo = 1,0 del presupuesto (re-anclaje) | ✅ por construcción, `mesocycleWeekPlan` (`mesocycle-progression.ts:267`) |
+| **B6** | Una semana `REC` recorta **volumen**, no calidad; el recorte cae en el aeróbico | ✅ dos mecanismos que se componen: `MICROCYCLE_TYPE_FACTORS.REC = 0,67` y `QUALITY_FRACTION_BY_TYPE` (`foto-fill.ts:497`) |
 | **B7** | Cada fila de `TRI_TIME_SHARE` suma 1 | ⚠️ **parcial**: cierto en la tabla (`discipline-volume.ts:239`), ningún chequeo en runtime |
 | **B8** | El tipo de semana y su factor de volumen **nunca** se desincronizan | ✅ los dos derivan de `mesocycleWeekPlan`; es el motivo por el que ese módulo existe |
 
@@ -910,11 +955,11 @@ que uno que no existe.
 | **C1** | Los `%` de zona de un microciclo **suman exactamente 100** (enteros, método del resto mayor) | ✅ `renormalizeTo100` (`foto-copilot-helpers.ts:57`), usado por `applyZoneEmphasis` y por `aplicarDeltaDeObjetivo` |
 | **C2** | El suelo del 2% aplica **solo** a las zonas aeróbicas (Z1/Z2) **que ya estaban > 0** | ✅ `ZONE_FLOOR_PCT` + `isAerobicFloorZone` (`zone-emphasis.ts:70,88`) — fuente única |
 | **C3** | Nunca un plan sin base aeróbica | ✅ corolario de C2 |
-| **C4** | Las zonas de **calidad** pueden quedar en ~0. Una fase base —o el pico de un Ironman— **no** recibe VO2 que nadie prescribió | ✅ C2 lo garantiza. **Violado** por la RPC del wizard (`…guard_orchestrate_meso_commit…sql:381-390`, siembra sin filtrar `distance_band`); se cierra por retirada |
+| **C4** | Las zonas de **calidad** pueden quedar en ~0. Una fase base —o el pico de un Ironman— **no** recibe VO2 que nadie prescribió | ✅ C2 lo garantiza. La violaba la RPC del wizard (`…guard_orchestrate_meso_commit…sql:381-390`, siembra sin filtrar `distance_band`); cerrada por retirada del wizard (`ce08a82`) |
 | **C5** | Un `zone_code` siempre está en `Z1..Z8` | ✅ CHECK en BD + `ZONE_CODES` |
 | **C6** | Una fila con `is_manual_override = true` **no la reescribe ninguna pasada** | ✅ `microcycle_zone_targets` (`reseed-zone-targets.ts:52-60`), `microcycle_zone_distribution` (`foto-fill-core.ts`), `microcycle_plan_volume` |
 | **C7** | Un objetivo de periodo aceptado **sustituye**, nunca multiplica | ✅ `objetivo-de-periodo.ts` (cuenta única), doctrina en `zone-emphasis.ts:24-30` |
-| **C8** | Las plantillas de zona se consultan **siempre** con `(methodology_id, phase_code, distance_band)` | 🔴 **NADIE lo impone**. Dos consultas lo violaban: la RPC citada y `micro-pipeline.ts:225-234` (que además omite `phase_code`, colapsando las 4 fases). Ambas mueren con la retirada del wizard, pero **nada impide escribir la tercera** |
+| **C8** | Las plantillas de zona se consultan **siempre** con `(methodology_id, phase_code, distance_band)` | 🔴 **NADIE lo impone**. Dos consultas lo violaban: la RPC citada y el `micro-pipeline.ts` del wizard (que además omitía `phase_code`, colapsando las 4 fases). Las dos murieron con la retirada del wizard (`ce08a82`, `b4aa91a`), pero **nada impide escribir la tercera** |
 
 ## 2.D · Contenido y peldaño
 
@@ -923,17 +968,17 @@ que uno que no existe.
 | **D1** | Una coordenada `(disciplina × zona × objetivo × nivel)` identifica **una** celda | ✅ UNIQUE en `workout_blocks` |
 | **D2** | El motor **nunca inventa una zona**: sin celda, adapta la vecina y lo marca `generated_status='pending'` | ✅ `resolve-catalog-workout.ts:260-284` + aviso `contenido_generado` |
 | **D3** | Dos días de la misma semana no llevan el mismo entreno | ✅ `excludeWorkoutIds`; si agota todos los tiers reintenta sin exclusión y marca `repeated:true` |
-| **D4** | Regenerar media periodización da **exactamente** los mismos entrenos que regenerarla entera (**idempotencia**) | ✅ por diseño: `weekIndexByMicro` es global sobre todo el plan (`assign-catalog-workouts.ts:1199`), y el módulo **no lee ni escribe `athlete_family_progress`** (`:77-96`, con los tres motivos escritos) |
+| **D4** | Regenerar media periodización da **exactamente** los mismos entrenos que regenerarla entera (**idempotencia**) | ✅ por diseño: `weekIndexByMicro` es global sobre todo el plan (`assign-catalog-workouts.ts:1462`), y el módulo **no lee ni escribe `athlete_family_progress`** (`:77-96`, con los tres motivos escritos) |
 | **D5** | Los peldaños de una celda tienen el **mismo volumen en zona**; lo que cambia es la forma | **DOCTRINA**, medida (iso en 8-9 de cada 10). 🔴 **el motor no lo comprueba al elegir** |
 | **D6** | Ley dura de la escalera: tope de tramo continuo por zona×disciplina; **<30 repeticiones siempre**; descanso acoplado a la longitud de la repetición | **DOCTRINA** medida (`doctrina-escalera.md` §2). 🔴 **NADIE la comprueba en el núcleo de periodización** — vive en el generador de biblioteca |
 | **D7** | Una escalera **termina con freno** el 82% de las veces. Un plan cuya escalera acaba en máximo es sospechoso por defecto | **DOCTRINA** medida. 🔴 **NADIE** |
-| **D8** | El peldaño **no depende del atleta** | ✅ hecho verificable: `RungSelectionInput` (`select-rung-by-hardness.ts:267`) y `SemanticRungInput` (`select-rung-by-semantics.ts:258`) **no tienen un solo campo de atleta**. Es la invariante que R3 quiere romper **a propósito** |
+| **D8** | El peldaño **no depende del atleta** | ✅ hecho verificable: `RungSelectionInput` (`select-rung-by-hardness.ts:268`) y `SemanticRungInput` (`select-rung-by-semantics.ts:259`) **no tienen un solo campo de atleta**. Es la invariante que R3 quiere romper **a propósito** |
 | **D9** | El peldaño es **zona-relativo** y nunca lleva ritmo embebido | **DOCTRINA** (decisión del coach 2026-08-01). ✅ respetado en la exportación (`lib/export/trainingpeaks.ts:19-24`) |
 
 ## 2.E · Colocación en el calendario
 
 Las cinco reglas de separación viven **en un solo sitio**,
-`countPlacementBreaches` (`session-scheduler.ts:183`), que es pura, testeada y
+`countPlacementBreaches` (`session-scheduler.ts:213`), que es pura, testeada y
 **no juzga: cuenta**.
 
 | # | Invariante | Se comprueba en |
@@ -943,8 +988,8 @@ Las cinco reglas de separación viven **en un solo sitio**,
 | **E3** | ≤2 sesiones/día (1 en taper) | ⚠️ ídem |
 | **E4** | Fuerza no comparte día con una dura de resistencia | ⚠️ ídem. **[evidencia: Robineau 2016]**. **Sin opción de configuración** |
 | **E5** | Nada fuera de los días permitidos (agenda del atleta, días de piscina) | ⚠️ ídem |
-| **E6** | ≥2 días de descanso y ≤5 días de entreno por semana | 🔴 **NADIE**. `respetaDiasDeDescanso` y `MAX_DIAS_ENTRENO_SEMANA` (`doctrina-gimnasio.ts:400-409`) están **declaradas y sin ningún llamador** |
-| **E7** | Al **mover, asignar o duplicar a mano**, E1-E5 se siguen cumpliendo | 🔴 **NADIE**. `grep` de `countPlacementBreaches` en `app/` y `components/` devuelve **una línea, y es un comentario** (`weekly-pattern-grid.tsx:9`). `moveAssignment` (`actions.ts:1251`) hace UPDATE ciego y responde `toast.success("Entrenamiento movido.")` |
+| **E6** | ≥2 días de descanso y ≤5 días de entreno por semana | ✅ **por construcción** (verificado a 2026-10-11): `diasEfectivosDeEntreno` (`doctrina-gimnasio.ts:446`) capa los días declarados a `MAX_DIAS_ENTRENO_SEMANA` al dimensionar la semana (`seed-plan-volume-core.ts:401`, `reparto-gimnasio.ts:225`) y `plan-warnings.ts` avisa cuando recorta. (Hasta entonces la constante estaba declarada sin llamador.) No se re-verifica tras editar a mano: eso es E7 |
+| **E7** | Al **mover, asignar o duplicar a mano**, E1-E5 se siguen cumpliendo | 🔴 **NADIE**. `grep` de `countPlacementBreaches` en `app/` y `components/` devuelve **una línea, y es un comentario** (`weekly-pattern-grid.tsx:9`). `moveAssignment` (`actions.ts:1493`) hace UPDATE ciego y responde `toast.success("Entrenamiento movido.")` |
 | **E8** | Los **pines del coach** mandan sobre las heurísticas del scheduler | ✅ `toPinnedDays` (`day-preferences.ts:100`) se aplica **antes** |
 | **E9** | Las reglas que auditan y las que generan son **las mismas** | ⚠️ hoy sí, porque las dos leen los mismos defaults. **Frágil**: cuando E7 se cablee, tiene que haber **un solo resolutor** o el producto se contradirá solo |
 
@@ -952,11 +997,11 @@ Las cinco reglas de separación viven **en un solo sitio**,
 
 | # | Invariante | Se comprueba en |
 |---|---|---|
-| **F1** | El motor **solo borra filas que puede demostrar que sembró** | ✅ `isEngineSeededAssignment` (`assign-catalog-workouts.ts:275`), nueve condiciones. Su docblock declara la regla **no negociable**: nunca se estrecha |
-| **F2** | El alcance de una pasada **se intersecta, nunca se amplía** | ✅ dos veces: `foto-fill-core.ts:920-924` y `scopeIds` (`assign-catalog-workouts.ts:1185-1187`) |
+| **F1** | El motor **solo borra filas que puede demostrar que sembró** | ✅ `isEngineSeededAssignment` (`assign-catalog-workouts.ts:334`), nueve condiciones. Su docblock declara la regla **no negociable**: nunca se estrecha |
+| **F2** | El alcance de una pasada **se intersecta, nunca se amplía** | ✅ dos veces: `foto-fill-core.ts:920-924` y `scopeIds` (`assign-catalog-workouts.ts:1432`) |
 | **F3** | **Nada escribe una semana ya vivida** | 🔴 **NADIE**. Lo único que protege es `.eq("status","planned")` (`:982`), y esa es **otra pregunta**: `status` responde «¿lo hizo el atleta?», `week_start` responde «¿pasó la semana?». El atleta que desaparece dos semanas deja sesiones `planned` intactas que «Regenerar» reescribe — borrando justo el histórico que R3 necesita |
 | **F4** | Una fila con RPE, feedback o `actual_tss` **no se puede recommitear** | ✅ guarda SQL (`20260812072301_guard_orchestrate_meso_commit_protected_data.sql:124-134`) |
-| **F5** | **El motor propone, no pisa** | **DOCTRINA**, escrita en tres sitios (`calendar-drift.ts:56-65`, `day-preferences.ts:39-40`, `ai_plan_proposals.coach_decision`). ⚠️ **no hay un mecanismo único que la imponga**: se cumple caso a caso |
+| **F5** | **El motor propone, no pisa** | **DOCTRINA**, escrita en tres sitios (`calendar-drift.ts:56-65`, `day-preferences.ts:39-40`, `ai_plan_proposals.coach_decision`, tabla que se quedó sin escritores al retirarse el wizard). ⚠️ **no hay un mecanismo único que la imponga**: se cumple caso a caso |
 | **F6** | Guardar un pin, un modo de bloque o un objetivo **no regenera nada por sí solo** | ⚠️ **falso hoy para dos de los tres**: `mesocycle-mode-actions.ts` y `period-objective-actions.ts` disparan `fillFotoGridCore` tras guardar. Solo el pin respeta la regla |
 
 ## 2.G · Honestidad (las invariantes sobre lo que el producto DICE)
@@ -964,29 +1009,30 @@ Las cinco reglas de separación viven **en un solo sitio**,
 | # | Invariante | Estado |
 |---|---|---|
 | **G1** | Todo default que cambia el plan es visible para el coach | 🔴 **NADIE**. De ~44 defaults censados, **4 avisan** |
-| **G2** | El default se aplica **al USAR, nunca al leer**; el origen del dato viaja con él | 🔴 **violado** en `lib/athletes/queries.ts:317,499` (`availableDaysOrAssumed` al leer ⇒ la ficha **no puede** pintar «sin declarar»). ✅ **respetado** en `lib/periodization/queries.ts:1242`. Hay precedente correcto en casa |
-| **G3** | Un aviso dice **el valor que el motor usó** | 🔴 **violado**: `plan-warnings.ts:298` dice «N5»; el motor de calendario usa 6 |
-| **G4** | Un aviso persistido es **recomputable** desde la BD | 🔴 **violado**: `calendario_ajustado` se calcula solo dentro de la generación (`foto-fill-core.ts:1050-1056`). Un plan generado limpio y destrozado a mano después muestra **cero avisos** |
+| **G2** | El default se aplica **al USAR, nunca al leer**; el origen del dato viaja con él | 🔴 **violado** en `lib/athletes/queries.ts:330,512` (`availableDaysOrAssumed` al leer ⇒ la ficha **no puede** pintar «sin declarar»). ✅ **respetado** en `lib/periodization/queries.ts:1298`. Hay precedente correcto en casa |
+| **G3** | Un aviso dice **el valor que el motor usó** | 🔴 **violado**: `plan-warnings.ts:425` dice «N5»; el motor de calendario usa 6 |
+| **G4** | Un aviso persistido es **recomputable** desde la BD | 🔴 **violado**: `calendario_ajustado` se calcula solo dentro de la generación (`foto-fill-core.ts:1305`). Un plan generado limpio y destrozado a mano después muestra **cero avisos** |
 | **G5** | Un campo que la pantalla enseña, el motor lo usa | 🔴 **violado** por `min_weekly_hours` y `current_fitness_level` — pintados en la cabecera del plan. (`recovery_cycle_weeks` salió de esta lista el 2026-08-21: cableado, y la cabecera pinta el valor resuelto con su origen) |
 | **G6** | Ninguna pantalla certifica un dato calculado que caduque solo | ⚠️ es la razón por la que el estado temporal de una semana debe **derivarse** y solo persistirse un **sello** (`materialized_at`) |
 
-### 2.H · Las nueve que nadie comprueba, juntas
+### 2.H · Las que nadie comprueba, juntas
 
-Para que no se pierdan entre tablas:
+Para que no se pierdan entre tablas (eran nueve el 2026-08-20; E6 salió de la
+lista al cablearse `diasEfectivosDeEntreno`):
 
 1. **A8** — semanas de carga consecutivas sin tope efectivo.
 2. **B3** — `min_weekly_hours` ignorado por el motor determinista.
 3. **C8** — nada obliga a filtrar las plantillas de zona por `distance_band`.
 4. **D5/D6/D7** — la ley dura de la escalera (volumen iso, <30 reps, tope de
    tramo continuo, freno final) no la valida el núcleo.
-5. **E6** — días mínimos de descanso: constante declarada, sin llamador.
-6. **E7** — **mover un entreno a mano no valida nada.** La función auditora
-   existe y ningún componente la importa.
-7. **F3** — nada protege una semana ya vivida.
-8. **G1** — los ~44 defaults silenciosos.
-9. **G4** — el aviso de colocación es una foto congelada del pasado.
+5. **E7** — **mover un entreno a mano no valida nada.** La función auditora
+   existe y ningún componente la importa (recomprobado a 2026-10-11:
+   `countPlacementBreaches` solo tiene llamadores en `lib/periodization/`).
+6. **F3** — nada protege una semana ya vivida.
+7. **G1** — los ~44 defaults silenciosos.
+8. **G4** — el aviso de colocación es una foto congelada del pasado.
 
-**De las nueve, la que más duele es E7**, porque la pieza que falta **no es
+**De todas, la que más duele es E7**, porque la pieza que falta **no es
 lógica de dominio** —ya está escrita y testeada— sino su **llamada** desde
 `moveAssignment` / `assignWorkout` / `duplicateMicrocycleAssignments`. Y hay una
 ironía: mover a mano marca `is_manual_override: true`, lo que impide que
@@ -1023,13 +1069,13 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | `athlete_goal_events` (fecha, prioridad A/B/C, distancia, deporte), `athletes.modality` |
 | **Decide** | `distance` (`sprint…custom`), `Modality`, `DistanceBand` (`long \| short \| all`) |
 | **Doctrina** | La especificidad se define por banda: en larga lo específico es Z3-Z4; en corta, Z5+ |
-| **Dónde** | `selectPlanTargetEvent` (`resolve-target-event.ts`) → `resolveModality` (`seed-plan-volume-core.ts:60-71`) → `distanceToBand` (`zone-emphasis.ts:110`) |
+| **Dónde** | `selectPlanTargetEvent` (`resolve-target-event.ts`) → `resolverModalidad` (`modalidad.ts:178`, llamada desde `seed-plan-volume-core.ts`) → `distanceToBand` (`zone-emphasis.ts:110`) |
 | **Queda libre** | Nada. Es determinista |
-| **Dato del atleta que entra aquí** | Su evento. **Y aquí se pierde `athletes.modality`**: manda el deporte del evento; sin evento se asume triatlón en silencio |
+| **Dato del atleta que entra aquí** | Su evento **y su modalidad**: desde 2026-08-29 manda `athletes.modality`, el evento solo afina (duatlón) y sin ninguno se asume triatlón **avisando** (`modalidad_asumida`) |
 
-> **Este es el primer punto donde R1 se gana o se pierde.** Un corredor puro sin
-> evento vinculado sale de E0 marcado como triatleta, y todos los escalones
-> siguientes heredan el error.
+> **Este es el primer punto donde R1 se gana o se pierde.** Hasta el 2026-08-29
+> un corredor puro sin evento vinculado salía de E0 marcado como triatleta y
+> todos los escalones siguientes heredaban el error; lo cerró C4 (§1.6).
 
 ### E1 · Ventana → **cuántas semanas hay**
 
@@ -1038,7 +1084,7 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | `start_date`, `end_date`, fecha del evento |
 | **Decide** | Semanas del plan; si la ventana basta para la distancia |
 | **Doctrina** | Hay un mínimo de preparación por distancia |
-| **Dónde** | `enumerateWeekStarts` (`utils.ts`), aviso `ventana_insuficiente` (`plan-warnings.ts:220`) |
+| **Dónde** | `enumerateWeekStarts` (`utils.ts`), aviso `ventana_insuficiente` (`plan-warnings.ts:324`) |
 | **Queda libre** | El coach elige las fechas |
 
 ### E2 · Taper → **cuántas semanas se reservan al final**
@@ -1047,8 +1093,8 @@ que es la única capa capaz de detectarlo.**
 |---|---|
 | **Entra** | prioridad × distancia × semanas del plan |
 | **Decide** | 0, 1, 2 o 3 semanas de descarga final |
-| **Doctrina** | Días base por distancia: sprint 7 · olympic 7 · 70.3 y media maratón 10 · ironman, maratón y ultra 14 · 5k **5** · 10k 7 (`event-windows.ts:114`). 3ª semana **solo** si la ventana es larga **y** el evento es de fondo. **Prioridad C ⇒ 0**. **Nunca a costa de la carga mínima** |
-| **Dónde** | `taperWeeksForEvent` (`event-windows.ts:321-354`) |
+| **Doctrina** | Días base por distancia: sprint 7 · olympic 7 · 70.3 y media maratón 10 · ironman, maratón y ultra 14 · 5k **5** · 10k 7 (`event-windows.ts:117`). 3ª semana **solo** si la ventana es larga **y** el evento es de fondo. **Prioridad C ⇒ 0**. **Nunca a costa de la carga mínima** |
+| **Dónde** | `taperWeeksForEvent` (`event-windows.ts:323-356`) |
 | **Queda libre** | Nada |
 
 > **La metodología NO manda aquí.** Decisión del coach de 2026-08-10, documentada
@@ -1062,8 +1108,8 @@ que es la única capa capaz de detectarlo.**
 |---|---|
 | **Entra** | Semanas libres tras E2, metodología, fases disponibles |
 | **Decide** | Cuántos mesociclos, con qué fase cada uno, de qué duración |
-| **Doctrina** | `RATIOS[metodología]` (`propose-structure.ts:72`) reparte `base/build/peak` sobre lo que deja el taper. Ejemplo: friel `{0,60 / 0,25 / 0,08}`, threshold `{0,30 / 0,45 / 0,17}` |
-| **Dónde** | `buildMesocycleStructure` (`propose-structure.ts:668`) → `proposeMesocycleStructure` (`:390`); sin metodología, `buildAnchoredDefaultMacro` (`build-default-macro.ts:287`) |
+| **Doctrina** | `RATIOS[metodología]` (`propose-structure.ts:81`) reparte `base/build/peak` sobre lo que deja el taper. Ejemplo: friel `{0,60 / 0,25 / 0,08}`, threshold `{0,30 / 0,45 / 0,17}` |
+| **Dónde** | `buildMesocycleStructure` (`propose-structure.ts:734`) → `proposeMesocycleStructure` (`:442`); sin metodología, `buildAnchoredDefaultMacro` (`build-default-macro.ts:354`) |
 | **Queda libre** | **Mucho.** El coach puede refinar la estructura con IA (`POST /api/ai/refine-mesocycles`, el **único** punto donde entra un LLM en el alta), insertar/borrar/reordenar mesociclos, o cambiar sus fechas |
 | **Dato del atleta** | `recovery_cycle_weeks` (desde 2026-08-21, ver el aviso de abajo). Fuera de eso, **este escalón no sabe nada de la persona salvo su evento** |
 
@@ -1099,7 +1145,7 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | Nº de semanas del mesociclo, fase, si le sigue un taper, y el **ciclo de recuperación del atleta** (cascada plan→atleta, 2026-08-21) |
 | **Decide** | `microcycle_type` de cada semana + su `hoursFactor` |
 | **Doctrina** | Mesos ≤5 semanas (**el caso real**): rampa **0,82 → 1,18** → un solo IMPACTO (el penúltimo) → REC de cierre. *«El penúltimo microciclo es el de mayor carga y el bloque cierra con descarga»* (Cejuela). Mesos ≥6: tileado por patrón. Taper: descenso lineal 1,0 → 0,6 |
-| **Dónde** | `mesocycleWeekPlan` (`mesocycle-progression.ts:177`), consumido por `foto-fill-core.ts` (tipo) y por los sembradores (factor) — **los dos derivan de aquí, por eso nunca se desincronizan** |
+| **Dónde** | `mesocycleWeekPlan` (`mesocycle-progression.ts:267`), consumido por `foto-fill-core.ts` (tipo) y por los sembradores (factor) — **los dos derivan de aquí, por eso nunca se desincronizan** |
 | **Queda libre** | El coach puede pisar el tipo de cualquier semana |
 | **Dato del atleta** | `recovery_cycle_weeks` (cascada plan→atleta, `ciclo-de-recuperacion.ts`): con N, ciclos de N cargas + REC en TODAS las fases de carga; sin él, la fase decide (HOY bit a bit). **Muerde desde 2026-08-21** — este escalón decía «Ninguno» |
 
@@ -1126,7 +1172,7 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | `methodology_zone_templates[metodología][fase][banda]`, modo de bloque, diales, sesgo de limitador, intención por disciplina, objetivos de periodo aceptados, tipo de semana |
 | **Decide** | `microcycle_zone_targets` (% por zona) y `microcycle_zone_distribution` (sesiones por zona × disciplina) |
 | **Doctrina** | Orden de aplicación fijo (`zone-emphasis.ts:16-22`): plantilla base → factor de secuencia de fase (**pirámide en base → polariza cerca del evento**) → diales → sesgo de limitador → normaliza a 100 con suelo aeróbico. **La dirección está en Filipas 2022; las magnitudes son heurística de ingeniería, y ningún rationale puede citar a Filipas como fuente del %** |
-| **Dónde** | `seedMicrocycleZoneTargets` (`seed-zone-targets.ts:196`) para los targets; `computeZoneDistribution` (`foto-fill.ts:1119`) para las sesiones |
+| **Dónde** | `seedMicrocycleZoneTargets` (`seed-zone-targets.ts:196`) para los targets; `computeZoneDistribution` (`foto-fill.ts:1124`) para las sesiones |
 | **Queda libre** | Edición de celda (`is_manual_override`), objetivos de periodo, el copiloto de la foto |
 | **Dato del atleta** | Limitador (sesgo de zona), nivel (vía la brecha) |
 
@@ -1142,7 +1188,7 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 | **Doctrina** | Z1/Z2 por **función** (recuperación / base / **larga** / técnica), donde la larga prioriza y es ortogonal a la zona. Z3-Z8 por **objetivo de fase** (`QUALITY_OBJECTIVE_BY_PHASE`, marcado **[heurística]**). En semana REC/RECU, la calidad se aligera a `desarrollo_activar` |
 | **Dónde** | `deriveSessionObjective` (`session-objective.ts`) |
 | **Queda libre** | Nada automático |
-| **Dato del atleta** | **El nivel por disciplina** — y aquí es donde se asume 6 si falta (`assign-catalog-workouts.ts:1114`), **en silencio** |
+| **Dato del atleta** | **El nivel por disciplina** — y aquí es donde se asume 6 si falta (`assign-catalog-workouts.ts:1348`), **en silencio** |
 
 ### E9 · Peldaño y día → **el entreno exacto, en su día**
 
@@ -1151,7 +1197,7 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 | **Entra** | La celda resuelta, sus peldaños con dureza y `variation_index`, la semántica de progresión, la posición en el bloque (semana n de N), el tipo de semana, la continuidad que pide la fase, los pines del coach, los días disponibles, los días de piscina, las restricciones de lesión |
 | **Decide** | `workout_id` (o `session_id`) + `scheduled_date` |
 | **Doctrina** | **Peldaño**: bifurca por `progression_semantics` — `hacia_continuo` recorre la rampa por dureza; `rotacion` rota formas sin que la subida y bajada de dureza sea un error. Sin semántica, rampa por dureza. La continuidad objetivo la pide `methodology_phase_guidance.continuity_target_by_zone`. **Día**: los pines primero, luego las cinco reglas de separación (§2.E) |
-| **Dónde** | `selectRungBySemantics` (`select-rung-by-semantics.ts:571`) / `selectRungByHardness` (`:388`); `buildWeekSchedule` → `scheduleWeek` (`session-scheduler.ts:344`) |
+| **Dónde** | `selectRungBySemantics` (`select-rung-by-semantics.ts:581`) / `selectRungByHardness` (`select-rung-by-hardness.ts:431`); `buildWeekSchedule` → `scheduleWeek` (`session-scheduler.ts:374`) |
 | **Queda libre** | Todo, a mano — **y sin ninguna validación** (invariante E7) |
 | **Dato del atleta** | Días disponibles, días de piscina, restricciones de lesión. 🔴 **Nada sobre lo que hizo o dejó de hacer** |
 
@@ -1164,7 +1210,7 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 
 | Dato del atleta | Escalón | Qué mueve | Si falta |
 |---|---|---|---|
-| Evento (fecha, prioridad, distancia, deporte) | **E0, E2** | Modalidad, banda, taper | Se asume triatlón + `custom`; avisa `sin_evento` |
+| Evento (fecha, prioridad, distancia, deporte) | **E0, E2** | Banda, taper; afina la modalidad (duatlón) | Distancia `custom`; avisa `sin_evento` |
 | `weekly_hours_target` | **E6** | El presupuesto entero | Fallback por modalidad; avisa `horas_asumidas` |
 | `max_weekly_hours` | **E6** | Techo duro, re-escala | Sin techo |
 | `min_weekly_hours` | 🔴 **ninguno** (solo el motor LLM) | — | — |
@@ -1175,10 +1221,10 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 | `equipment_profile` (piscina) | **E9** | Días permitidos de nado | Sin restricción |
 | `athlete_injuries.restrictions` | **E6, E9** | Excluye disciplinas, topa zonas, fija días | Sin restricción; avisa `restriccion_adaptada` |
 | `current_ctl` | **E3** (cap de rampa), display | Techo de progresión | Avisa `ctl_desconocido` |
-| `birthdate` | solo camino LLM | Prompt | — |
+| `birthdate` | 🔴 **ninguno** (lo leía el macro-pipeline retirado) | Nada en el motor | — |
 | **`recovery_cycle_weeks`** | ✅ **E3 y E5** desde 2026-08-21 | Troceado compatible + cadencia de descargas | Cabecera con origen (`CicloRecuperacionField`) |
 | **`current_fitness_level`** | 🔴 **ninguno** | Nada | — |
-| **`athletes.modality`** | 🔴 **ninguno** en el determinista | Nada | — |
+| **`athletes.modality`** | ✅ **E0** desde 2026-08-29 | Disciplinas del plan y su reparto | Triatlón, avisa `modalidad_asumida` |
 | **`athlete_physiology`** (FTP, FCmáx, CSS…) | 🔴 **ninguno** — y es correcto | Nada | Pertenece a **prescripción**, no a periodización (§4.7) |
 | **Lo que el atleta HIZO** (RPE, `status`, `actual_tss`) | 🔴 **ninguno** | Nada | Es R3 |
 
@@ -1192,14 +1238,14 @@ Tres cosas, en este orden de gravedad:
    un dato que falta: es una pantalla que miente.** (El tercero de esta lista,
    «Ciclo recu», dejó de mentir el 2026-08-21: se cableó y pinta el valor
    resuelto con su origen.)
-2. **Los dos motores individualizan distinto.** `min_weekly_hours` y
-   `athletes.modality` **sí están cableados**, pero solo en el camino LLM. Eso es
-   peor que un campo muerto, porque el mismo atleta recibe dos criterios según
-   por dónde entres. Y refuerza la decisión de colapsar los motores a uno.
+2. **Los dos motores individualizan distinto.** `min_weekly_hours` **sí está
+   cableado**, pero solo en el motor 2 (`generate-week-v2`). Eso es peor que un
+   campo muerto, porque el mismo atleta recibe dos criterios según por dónde
+   entres. (`athletes.modality` estaba en el mismo caso hasta el 2026-08-29.)
 3. **El default se aplica al leer.** `availableDaysOrAssumed` en
-   `lib/athletes/queries.ts:317,499` destruye la distinción declarado/asumido
+   `lib/athletes/queries.ts:330,512` destruye la distinción declarado/asumido
    **antes** de que llegue a nadie. La regla correcta —y hay precedente en casa,
-   `lib/periodization/queries.ts:1242`— es: **una `queries.ts` devuelve la
+   `lib/periodization/queries.ts:1298`— es: **una `queries.ts` devuelve la
    columna; un motor devuelve una decisión; el default es una decisión.**
 
 **PROPUESTA estructural** (de `specs/nucleo-rediseno/diseno.md` §6): un **libro
@@ -1219,10 +1265,13 @@ Dicho explícitamente, porque varios documentos lo dan por hecho:
 - **Cualquier modelo de parón, enfermedad o viaje.** No hay entidad, ni código,
   ni código de aviso.
 - **Bloque de retorno progresivo** y umbral «no llego al evento A».
-- **El horizonte temporal.** No hay **ni un solo filtro por fecha** en el camino
-  de generación de entrenos: `grep todayIso|new Date()` en
-  `assign-catalog-workouts.ts` da **cero**. El motor que crea las sesiones **no
-  sabe qué día es hoy**, y una pasada escribe las 38 o 52 semanas de golpe.
+- **El horizonte temporal — salvo con su interruptor.** `assign-catalog-workouts.ts`
+  sigue sin saber qué día es hoy. El horizonte (R2) se construyó **por fuera**,
+  calculando qué microciclos le pasa `fillFotoGridCore`
+  (`doctrina-horizonte.ts`, `horizonte-materializacion.ts`,
+  `materializacion-automatica.ts`), y está **apagado en el código** salvo que
+  `MOTOR_HORIZONTE_MATERIALIZACION` lo encienda (§0.2). Apagado, una pasada
+  escribe las 38 o 52 semanas de golpe, como el 2026-08-20.
 - **El cumplimiento del atleta.** Ni el peldaño ni la ondulación reciben un solo
   campo de atleta.
 
@@ -1275,37 +1324,39 @@ workout_families   el entreno lógico; ata los 10 niveles      ← eje NIVEL
    núcleo, pero el núcleo lo hereda: si la estructura cambia, la dureza cambia, y
    el peldaño que el motor elige cambia sin que nadie lo haya decidido.
 
-## 4.2 · Los tres motores de selección de entreno — la deuda real
+## 4.2 · Los motores de selección de entreno — la deuda real
 
-**HOY** conviven tres criterios para «qué entreno va en esta semana», con **tres
-tablas de destino distintas** y ~4.700 líneas de lógica paralela:
+**HOY** (2026-10-11) conviven **dos** criterios para «qué entreno va en esta
+semana», con dos tablas de destino distintas. Eran tres el 2026-08-20; el
+tercero, el micro-pipeline del wizard (`POST /api/ai/orchestrate` `mode=micro`,
+el LLM elegía del catálogo y escribía en `ai_plan_proposals`), se retiró entero
+en `ce08a82`/`b4aa91a` — era duplicación pura con dos bugs propios (candidatos
+sin filtrar fase ni banda; juez contra una sola distribución por plan).
 
 | # | Camino | Selector | Escribe en |
 |---|---|---|---|
-| 1 | `fillFotoGrid` (determinista, **el principal**) | `select-rung-by-hardness` / `-by-semantics` | `workout_assignments` |
-| 2 | `POST /api/ai/generate-week-v2` | `workout-selector` → `peldano-selection` | `ai_workout_proposals` |
-| 3 | `POST /api/ai/orchestrate` `mode=micro` | El LLM elige del catálogo | `ai_plan_proposals` |
+| 1 | `fillFotoGridCore` → `assignCatalogWorkouts` (determinista, **el principal**) | `select-rung-by-hardness` / `-by-semantics` | `workout_assignments` |
+| 2 | `POST /api/ai/generate-week-v2` | `lib/ai/week-planner.ts` + `lib/planning/workout-selector.ts` → `lib/orchestrator/peldano-selection.ts`, y el LLM para lo que falta | `ai_workout_proposals` (el coach acepta) |
 
-**Qué tiene cada uno que los otros no:**
+**Qué tiene cada uno que el otro no:**
 
 - **Motor 1**: la escalera por peldaño, la idempotencia, la doctrina de celda.
-- **Motor 2**: **capacidad única real** — *genera* un entreno nuevo con LLM
-  cuando el catálogo no tiene la coordenada (el motor 1 solo *adapta el vecino*);
-  RAG anclado al deporte; y lee/avanza `athlete_family_progress`, el peldaño
-  **alcanzado** por el atleta.
-- **Motor 3**: **duplicación pura**, y con dos bugs propios (consulta de
-  candidatos sin filtrar fase ni banda; juez que compara contra una sola
-  distribución por plan).
+- **Motor 2**: *genera* un entreno nuevo con LLM cuando el catálogo no tiene la
+  coordenada, con RAG anclado al deporte; y lee `athlete_family_progress` (el
+  peldaño **alcanzado** por el atleta, vía `lib/planning/family-progress.ts`),
+  que avanza al aceptar la propuesta (`updateFamilyProgress` en
+  `app/(app)/chat/proposals-actions.ts`).
 
-**La decisión tomada**: motor 3 se retira entero; motor 2 se **parte** —se
-retiran sus tres piezas duplicadas y se preserva la generación con LLM— y esa
-capacidad se enchufa en el motor 1 por un camino **que ya existe construido y
-testeado y que nadie llama**: `resolveOrGenerateAsync`
-(`resolve-catalog-workout.ts:481`) + `swim-generate-hook.ts`.
-
-> **El colapso de los motores y el módulo huérfano son el mismo problema.** El
-> motor 2 existe, en buena parte, porque el PATH B del motor 1 nunca se cableó.
-> Colapsar bien es **enchufarlo**, no borrarlo.
+**La decisión tomada** (`specs/nucleo-rediseno/diseno.md` §7): motor 3 fuera
+—hecho—; del motor 2 se preserva la generación con LLM y se enchufa en el motor
+1. **Ese enchufe ya está construido**: es el PATH B (§0.2) —
+`resolveOrGenerateAsync` (`resolve-catalog-workout.ts:758`) con el hook de
+`generate-on-miss-production.ts`, cableado por `path-b-wiring.ts` en los dos
+llamantes de `assignCatalogWorkouts`—, **apagado** detrás de
+`MOTOR_PATH_B_GENERAR`. Mientras siga apagado, el motor 2 sigue siendo el único
+camino que genera, y sigue vivo: lo lanzan los botones de generar semana y
+mesociclo de la vista del plan. Retirarlo exige antes encender el PATH B con el
+visto bueno del entrenador.
 
 **Tensión que hay que nombrar**: el motor 2 lee `athlete_family_progress` y el
 motor 1 **deliberadamente no**, porque es lo que le da la idempotencia (D4). No
@@ -1326,9 +1377,11 @@ fijo: es **función del bloque principal**.
 
 **Dónde vive.** `lib/ai/swim/` y `lib/ai/bike/` tienen el trío completo
 (`warmup-proposals` · `warmup-understanding` · `warmup-modification`);
-`lib/ai/run/` es un **reexport de `bike/`** con un solo fichero, porque la
-doctrina de calentamiento de bici y carrera es la misma medida y la disciplina
-entra como parámetro.
+carrera **no tiene carpeta**: usa `bike/` directamente, porque la doctrina de
+calentamiento de bici y carrera es la misma medida y la disciplina entra como
+parámetro (`DisciplinaTiempo = "ciclismo" | "carrera"`; el porqué, en la
+cabecera de `lib/ai/bike/warmup-proposals.ts`). El reexport `lib/ai/run/` que
+hubo no lo importaba nadie y se retiró el 2026-10-11.
 
 **Regla de frontera con el núcleo.** El calentamiento **no consume presupuesto de
 zona**: no altera `microcycle_zone_targets`. Si algún día se contabilizara,
@@ -1384,8 +1437,9 @@ no falla: produce algo plausible y equivocado.
 3. **El RAG se sella por deporte y por metodología.** `sport_scope` en
    `knowledge_documents` y `methodology_code` en el conocimiento específico. Sin
    el sello, doctrina de un deporte contamina a otro; el motor 2 lo hace bien
-   (`sportCodeForCatalogDiscipline`), el motor 1 **no consulta el RAG en
-   absoluto**.
+   (`sportCodeForCatalogDiscipline`). El motor 1 **no consulta el RAG** salvo a
+   través del PATH B encendido, cuyo generador ancla el RAG al deporte y a la
+   metodología del plan (`path-b-wiring.ts`).
 4. **Un doc mal calibrado en el RAG es peor que ninguno.** Precedente: durante
    dos meses el copiloto citó «Friel 10/40/35/15» y «no hay método por defecto»
    con autoridad de metodología interna. La retirada de ese documento
@@ -1453,9 +1507,10 @@ frecuente, y necesita una guarda que falle en voz alta.
 # §5 · LAS AMBIGÜEDADES QUE SOLO PUEDE ZANJAR EL ENTRENADOR
 
 > Cada una lleva las opciones y una recomendación. La recomendación es
-> **PROPUESTA**, no doctrina. Las tres primeras son bloqueantes: sin respuesta se
+> **PROPUESTA**, no doctrina. Las tres primeras eran bloqueantes: sin respuesta se
 > cablea mal, y recablear después cambia la forma de todos los planes.
-> (A1 quedó **respondida y cableada** el 2026-08-21 — ver su apartado.)
+> (A1 quedó **respondida y cableada** el 2026-08-21, A3 el 2026-08-29, y A2 está
+> construida detrás de su interruptor — ver cada apartado.)
 
 ### A1 · ✅ RESUELTO Y CABLEADO (2026-08-21) — «ciclo de recuperación 3» = 3+1
 
@@ -1481,9 +1536,17 @@ por mutación). El override por plan (`recovery_cycle_weeks_override`) estrenó
 escritor (`upsertRecoveryCycleOverride`) y migración de regularización
 (`20260821192307`).
 
-### A2 · 🔴 BLOQUEANTE — El horizonte: ¿cuántas semanas de entrenos por delante?
+### A2 · ✅ CONSTRUIDO, APAGADO EN EL CÓDIGO — El horizonte: ¿cuántas semanas de entrenos por delante?
 
-**El problema.** HOY se escriben las 38 o 52 semanas el día 1. Tú pediste «una o
+> **Estado a 2026-10-11.** Construido detrás de `MOTOR_HORIZONTE_MATERIALIZACION`
+> (§0.2): **2 semanas** como decisión suya (`doctrina-horizonte.ts`, con override
+> por atleta y por plan), materialización **automática** de la semana entrante al
+> abrir el plan (`materializacion-automatica.ts`; su cabecera explica por qué no
+> puede ser un cron) en vez del banner manual que se recomendaba abajo, y la
+> semana con plan sin entrenos se llama **«Prevista»**. El razonamiento original
+> sigue debajo porque explica el riesgo que el interruptor protege.
+
+**El problema.** Se escribían las 38 o 52 semanas el día 1. Tú pediste «una o
 dos semanas antes solamente».
 
 - **¿Cuántas?** Recomendación: **2**, entendido como **la semana en curso + la
@@ -1562,7 +1625,7 @@ descarga o en un taper sería justo lo contrario de lo que el mínimo quiere dec
 
 ### A8 · El objetivo de calidad por fase: ¿es tuyo?
 
-`QUALITY_OBJECTIVE_BY_PHASE` (`session-objective.ts:63`) dice base→Progresión,
+`QUALITY_OBJECTIVE_BY_PHASE` (`session-objective.ts:83`) dice base→Progresión,
 build→Desarrollo, pico→Habilidad, taper→Activar, y está marcado **[heurística]**
 en el propio código. Es una de las tablas que más cambia el entreno que sale y
 **no la has calibrado tú**.
@@ -1618,16 +1681,17 @@ para ti. Lo que no puede seguir es **parecer que la usa**.
 | `periodization-codification-guide.md` | Legacy muerto (~5%) | ídem. `CoachingEngine`, `load_methodology` y `generate_phase_plan` no existen |
 | `periodization-comparison-table.md` | Legacy muerto; **conservar la bibliografía** (L336-344) | ídem, y mover a `docs/research/` |
 
-**Antes de archivarlos**: cortar el puntero de `docs/bd/DATABASE_SCHEMA.md:3-5`,
-que hoy avala dos de ellos como documentación viva.
+**Hecho el 2026-08-21**: los cinco están en [`_archivo/`](_archivo/README.md), y
+antes se cortó el puntero de `docs/bd/DATABASE_SCHEMA.md` que avalaba dos de
+ellos como documentación viva (§0.3).
 
 ## Apéndice B · Dónde vive cada concepto, en una tabla
 
 | Concepto | Fichero canónico | Tabla |
 |---|---|---|
 | Fases y sus traducciones | `lib/periodization/phase-map.ts` | `training_phases` |
-| Proporciones por metodología | `lib/methodologies/propose-structure.ts:72` | `training_methodologies` |
-| Taper | `lib/planning/event-windows.ts:321` | `athlete_goal_events` |
+| Proporciones por metodología | `lib/methodologies/propose-structure.ts:81` | `training_methodologies` |
+| Taper | `lib/planning/event-windows.ts:323` | `athlete_goal_events` |
 | Tipo de semana y ondulación | `lib/periodization/mesocycle-progression.ts` | `microcycles.microcycle_type` |
 | Factores de tipo de semana | `lib/periodization/microcycle-type-factors.ts:39` | — |
 | Horas por disciplina | `lib/periodization/discipline-volume.ts:239,371` | `microcycle_plan_volume` |
@@ -1642,10 +1706,28 @@ que hoy avala dos de ellos como documentación viva.
 | Dureza | `lib/workouts/hardness.ts` | `workouts.hardness` |
 | Matriz de la celda | `lib/workouts/cell-matrix.ts` | — |
 | Escalado entre niveles | `lib/library/default-scaling-rule.ts` | `workout_families.scaling_rule` |
-| Reglas de colocación | `lib/periodization/session-scheduler.ts:183` | — |
+| Reglas de colocación | `lib/periodization/session-scheduler.ts:213` | — |
 | Días pinchados | `lib/periodization/day-preferences.ts` | `periodization_day_preferences` |
 | Gimnasio | `lib/periodization/doctrina-gimnasio.ts` + `reparto-gimnasio.ts` | `strength_session_items` |
 | Avisos | `lib/periodization/plan-warnings.ts` | `plan_warnings` |
-| Estado temporal del plan | `lib/periodization/plan-temporal-state.ts:72` | — |
+| Estado temporal del plan | `lib/periodization/plan-temporal-state.ts:74` | — |
+| Horizonte de materialización | `lib/periodization/doctrina-horizonte.ts` + `horizonte-materializacion.ts` | — |
+| Generación cuando falta catálogo (PATH B) | `lib/periodization/path-b-config.ts` + `generate-on-miss-production.ts` | — |
+| Modalidad | `lib/periodization/modalidad.ts` | `athletes.modality` |
+| Ciclo de recuperación | `lib/periodization/ciclo-de-recuperacion.ts` | `athletes.recovery_cycle_weeks` |
 | Vocabulario para agentes | `lib/mcp/domain.ts` | — |
 | Doctrina de escalera | `docs/specs/autoria-directa-entrenador/doctrina-escalera.md` | — |
+
+---
+
+## Retirado
+
+Lo que este documento describía en presente el 2026-08-20 y ya no existe. Se
+deja aquí, corto, para que quien lea un commit, una migración o un comentario
+viejo sepa qué era.
+
+| Qué | Cuándo y dónde | Qué lo sustituye |
+|---|---|---|
+| **El asistente de fases** — wizard macro/meso/micro con IA (`app/api/ai/orchestrate/`, `app/(app)/periodization/[id]/ai-proposal-actions.ts`, `AiPhaseWizard`), que escribía en `ai_plan_proposals` y se materializaba al aceptar (`acceptAiProposal`) | `ce08a82`, 2026-08-20 — «fuera el asistente de fases: un solo camino para crear un plan» | El alta determinista de §0.2, con `refine-mesocycles` y `suggest-methodology` como únicas ayudas de IA |
+| **Los pipelines del wizard** — `lib/orchestrator/macro-pipeline.ts`, `meso-pipeline.ts`, `micro-pipeline.ts`, sus prompts (`lib/orchestrator/prompts/`) y la batería vieja (`scripts/eval/macro-quality-battery.ts`) | `b4aa91a`, 2026-08-21 — 14.500 líneas, con luz verde del coach | Nada: eran el motor 3 (§4.2). Con ellos se fueron el relleno silencioso de `polarized_80_20`, la lectura de `birthdate`, `MAX_CONSECUTIVE_LOAD_WEEKS` y la consulta de plantillas sin `phase_code` (C8) |
+| Restos en el árbol | — | `lib/orchestrator/` conserva `db-helpers.ts` (de cuyas tres llamadas a RPC solo `callMesoCommit` tiene consumidor, `materialize-composed-mesocycle.ts`), `peldano-selection.ts` y la resolución de contexto y CTL del atleta (`resolve-athlete-*.ts`), que usan el motor 1, el motor 2 y `refine-mesocycles`. La tabla `ai_plan_proposals` sigue en la BD sin escritor en la app, y las RPC `orchestrate_macro_materialize`, `orchestrate_macro_commit` y `orchestrate_micro_commit` siguen definidas pero con EXECUTE revocado a `authenticated` (`20260820203000_revoke_orchestrate_rpcs_wizard_retirado.sql`): `callMacroMaterialize` y `callMicroCommit` fallarían si alguien las llamara |
