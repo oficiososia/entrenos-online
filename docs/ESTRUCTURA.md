@@ -59,7 +59,8 @@ components/
   ui/                  primitivos (wrappers de Base UI)
   layout/              sidebar · header · page-header
 
-scripts/   sql/ · seed/ · eval/ · docs/      (no mezclar .ts/.sql/.md sueltos)
+scripts/   ci/ · docs/ · eval/ · seed-*/verify-*/backfill-* sueltos — solo HERRAMIENTAS
+           con su `npm run`; lo puntual no se versiona, se archiva (scripts/README.md)
 supabase/migrations/   (intocable — no mover)
 docs/      arquitectura · specs/ · refactor/ · research/
 tests/     e2e/ · helpers/

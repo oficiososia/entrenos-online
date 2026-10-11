@@ -1,0 +1,117 @@
+# `scripts/`
+
+Herramientas de línea de comandos que se **vuelven a usar**: siembras del RAG,
+baterías de evaluación, comprobaciones contra la base real y los censos que
+generan documentos. Nada de aquí lo importa la aplicación.
+
+## La regla
+
+**Un script puntual no se versiona.** Una sonda de un día, una medición que
+respalda una decisión, el generador de una migración ya aplicada o un snapshot
+de rollback se trabajan en local (`scripts/eval/_*` y `scripts/tmp-*` están
+fuera del `tsc` raíz para eso) y, cuando dejan de servir, **se archivan con
+manifiesto**, no se commitean.
+
+Si el código cita un script como prueba de una medida («medido con
+`scripts/eval/_x.ts`»), la cita se queda y lleva al lado dónde está archivado,
+p. ej. `(archivo 2026-10-11-scripts-versionados)`.
+
+Lo que entra en el repo tiene que ser una herramienta: con su `npm run`, sin
+`_` delante (para que el `tsc` raíz la vigile) y con una línea aquí abajo.
+
+## Dónde está lo archivado
+
+Fuera del repo, en `Desktop/entrenos-archivo/`:
+
+| archivo | qué guarda |
+|---|---|
+| `2026-10-11-scripts-temporales.tar.gz` + `.manifiesto.txt` | las sondas que nunca llegaron a git |
+| `2026-10-11-scripts-versionados.tar.gz` + `.manifiesto.md` | los 323 ficheros versionados que salieron el 2026-10-11, con su último commit y quién los cita |
+
+Restaurar uno: `tar -xzf <archivo>.tar.gz <ruta>` desde la raíz del repo. Los
+versionados también siguen en el historial: `git show f9e85e0:<ruta>`.
+
+Los informes de diseño que antes vivían como `scripts/eval/_*.md` y que el
+código cita están en [`docs/diseno/`](../docs/diseno/).
+
+## Qué hay
+
+```
+scripts/
+  ci/                     imports-huerfanos.mjs (CI: nada commiteado importa algo sin commitear)
+  docs/                   documentos que siembra seed-knowledge-base.ts en el RAG
+  *-doc.md                metodologías que siembran los seed-*-doc.ts
+  seed-*.ts · enrich-*    siembras del RAG
+  verify-* · backfill-* · reparse-* · detector-* · mapa-* · cleanup-*   mantenimiento contra la base
+  eval/                   baterías, integraciones y censos
+    shims/                sustitutos de auth/next/supabase-server para correr server actions fuera de Next
+    tsconfig.json         evals que solo necesitan el shim de supabase
+    tsconfig.v2.json      evals que llaman a server actions (auth, next/cache, next/navigation)
+```
+
+Las salidas que generan las baterías van a `reports/` o a `scripts/eval/_*.json`,
+que no se versionan.
+
+## Los `npm run`
+
+Los que llevan `.env.local` lo cargan con `dotenvx`. Los que **escriben** en la
+base van en seco por defecto; donde no, se dice.
+
+### Salud y censos
+
+| script | qué hace |
+|---|---|
+| `salud` · `salud:check` | todas las comprobaciones de salud; escribe `docs/salud/SALUD.md` (`:check` sale con 1 si algo empeora o no se pudo medir) |
+| `salud:codigo` · `salud:codigo:check` | solo las comprobaciones de código, sin base de datos |
+| `salud:precio` | dice qué cuesta cada comprobación y no corre nada |
+| `inventario:biblioteca` · `:check` | regenera `docs/biblioteca/INVENTARIO.md` / falla si está desactualizado |
+| `imports:check` | ningún fichero commiteado importa algo sin commitear (lo corre CI) |
+
+### Evaluaciones
+
+| script | qué hace |
+|---|---|
+| `eval:integration` | integración determinista de materializar/commit de planes |
+| `eval:integration:planner` | integración determinista del planificador |
+| `eval:integration:catalogo` | la ruta de escritura del catálogo contra la base; la deja limpia |
+| `eval:plan-quality-battery` | calidad de los planes semanales generados |
+| `eval:build-plans` | batería v2 del camino de producción de planes (atletas «(batería v2)») |
+| `eval:coach-qa` | preguntas de entrenador al copiloto |
+| `eval:natacion` | genera sesiones de natación y las vuelca para el agente `entrenador-juez` (usa `.env.test` y `.env.local`; gasta) |
+| `eval:calentamiento-agente` | el agente de calentamientos contra el modelo real (`-- --recon` gratis; gasta) → `reports/eval/` |
+| `eval:calentamientos` | propuestas de calentamiento en las tres disciplinas (`-- --recon` gratis; gasta) → `reports/eval/` |
+| `eval:variantes-agente` | las tres variantes del agente (`-- --recon` gratis; gasta) → `reports/eval/` |
+| `ia:smoke` | comprueba que los IDs de modelo responden (1 token cada uno) |
+
+### Dureza
+
+| script | qué hace |
+|---|---|
+| `dureza:verificar` | recalcula la dureza desde `structure` y la compara con lo persistido (solo lectura) |
+| `dureza:backfill` | **ensayo** del backfill de métricas de dureza (`--dry-run` fijo). Para escribir hay que llamarlo a mano: lee el aviso de su cabecera antes |
+| `dureza:validar` | ¿reproduce la dureza el orden de sus escaleras? (Spearman por bloque) |
+| `dureza:volcar -- <ruta.json>` | vuelca el catálogo a un JSON local (paso previo de `dureza:foto`) |
+| `dureza:foto -- <catalogo.json> <salida.json> [--diff=<antes.json>]` | foto antes/después del catálogo al tocar parser o dureza |
+
+### Catálogo e importación
+
+| script | qué hace |
+|---|---|
+| `catalogo:celda -- <disciplina> <zona> <objetivo> <nivel>` | una celda entera, en crudo |
+| `catalogo:procedencia -- <ids…>` | de dónde salió un bloque: dueño, familia, `source`, fechas |
+| `catalogo:drift-semantica` | detector de deriva de `progression_semantics` (solo lectura) |
+| `catalogo:reparsear` | re-deriva `structure` desde `description` (en seco; `-- --apply` escribe, salta las `manual`) |
+| `parser:mapa` | el catálogo contra el parser: lo que Guardar destruiría, patrones que faltan |
+| `tp:pasada-en-seco -- <fichero.csv\|.zip>` | pasada en seco de un export de TrainingPeaks (nuevos / pisan / idénticos) |
+| `tp:auditar-titulos -- <ruta.csv…>` | audita un export de TP: texto byte a byte, coordenada por título |
+| `demo:limpiar` | basura de test de la cuenta demo (en seco; `-- --apply` borra) |
+| `intervals:verificar` | clave de intervals.icu y aceptación del atleta antes de «Al reloj» (solo lectura) |
+
+### RAG
+
+| script | qué hace |
+|---|---|
+| `seed:knowledge` | siembra los documentos de `DOCS` de `seed-knowledge-base.ts` |
+| `seed:knowledge:cejuela` · `:carrera` · `:periodizacion` · `:triatlon` | las metodologías que no están en `DOCS` (Cejuela; Daniels y Pfitzinger; Issurin y Matveyev; triatlón) |
+| `seed:knowledge:enriquecer` | añade «Números clave citados» a tres metodologías; **se pierde** si se vuelve a correr `seed:knowledge` y hay que repetirlo |
+| `seed:reglamentos` | FETRI y World Triathlon en modo normativo (lee `.reglamentos/`, que no se versiona) |
