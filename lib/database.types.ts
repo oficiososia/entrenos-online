@@ -3019,10 +3019,12 @@ export type Database = {
       workout_assignments: {
         Row: {
           actual_tss: number | null
+          actual_tss_source: string | null
           athlete_feedback: string | null
           athlete_feeling: string | null
           athlete_rpe: number | null
           completed_at: string | null
+          completed_by: string | null
           created_at: string
           custom_description: string | null
           generated_status: string | null
@@ -3041,10 +3043,12 @@ export type Database = {
         }
         Insert: {
           actual_tss?: number | null
+          actual_tss_source?: string | null
           athlete_feedback?: string | null
           athlete_feeling?: string | null
           athlete_rpe?: number | null
           completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           custom_description?: string | null
           generated_status?: string | null
@@ -3063,10 +3067,12 @@ export type Database = {
         }
         Update: {
           actual_tss?: number | null
+          actual_tss_source?: string | null
           athlete_feedback?: string | null
           athlete_feeling?: string | null
           athlete_rpe?: number | null
           completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           custom_description?: string | null
           generated_status?: string | null

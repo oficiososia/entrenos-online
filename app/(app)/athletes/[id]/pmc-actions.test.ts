@@ -63,8 +63,11 @@ interface AthleteRow {
 interface AssignmentRow {
   id: string
   scheduled_date: string
+  status: string
   actual_tss: number | null
+  actual_tss_source: "coach" | "strava" | null
   completed_at: string | null
+  completed_by: "athlete" | "coach" | "strava" | null
   /** Embedded shape esperado por las queries de las actions. */
   workouts: {
     block_id: number
@@ -367,14 +370,21 @@ function makeAssignment(
   disciplineId: number,
   tss: number,
   athleteId = ATHLETE_OK,
-  opts: { completed?: boolean } = {},
+  opts: {
+    completed?: boolean
+    source?: "coach" | "strava"
+    completedBy?: "athlete" | "coach" | "strava"
+  } = {},
 ): AssignmentRow {
+  const hecho = opts.completed !== false
   return {
     id,
     scheduled_date: date,
-    actual_tss: opts.completed === false ? null : tss,
-    completed_at:
-      opts.completed === false ? null : "2026-06-08T10:00:00Z",
+    status: hecho ? "completed" : "planned",
+    actual_tss: hecho ? tss : null,
+    actual_tss_source: hecho ? (opts.source ?? "coach") : null,
+    completed_at: hecho ? "2026-06-08T10:00:00Z" : null,
+    completed_by: hecho ? (opts.completedBy ?? "coach") : null,
     workouts: {
       block_id: 100,
       workout_blocks: { discipline_id: disciplineId },
@@ -576,6 +586,26 @@ describe("recomputePmc — fuente Strava y precedencia de la corrección", () =>
     )
     // 120 (la corrección), NO 220 (la suma de ambas fuentes).
     expect(cic!.daily_tss).toBe(120)
+  })
+
+  it("el TSS que copia el EMPAREJADO no es una corrección: la actividad cuenta en SU fecha", async () => {
+    // Emparejada a mano a la sesión del día anterior: el emparejado copió su
+    // TSS a la asignación (`actual_tss_source = 'strava'`, 20261011110100).
+    const planificada = isoBack(2)
+    const hecha = isoBack(1)
+    fixture.assignments.push(
+      makeAssignment(ASSIGN_OK_1, planificada, 2, 100, ATHLETE_OK, {
+        source: "strava",
+        completedBy: "strava",
+      }),
+    )
+    fixture.activities.push(act(hecha, "Ride", 100, ASSIGN_OK_1))
+
+    await recomputePmc({ athleteId: ATHLETE_OK })
+    const dia = (d: string) =>
+      fixture.upserts.find((u) => u.snapshot_date === d && u.discipline_id === 2)
+    expect(dia(hecha)!.daily_tss).toBe(100)
+    expect(dia(planificada)!.daily_tss).toBe(0)
   })
 
   it("una actividad NO emparejada sí suma junto a la corregida", async () => {
@@ -919,7 +949,7 @@ describe("fetchPmcRange", () => {
 })
 
 describe("upsertActualTss", () => {
-  it("setea actual_tss + completed_at y dispara recompute", async () => {
+  it("corrige el TSS (origen: el entrenador), da la sesión por HECHA con status y dispara recompute", async () => {
     fixture.assignments.push(
       makeAssignment(ASSIGN_OK_1, "2026-06-01", 2, 0, ATHLETE_OK, {
         completed: false,
@@ -933,13 +963,17 @@ describe("upsertActualTss", () => {
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.pmc_recomputed).toBe(true)
-    // El update debe haber tocado actual_tss + completed_at.
+    // «Hecho» es el status: completed_at lo pone el trigger en la base, y
+    // antes esto ponía SOLO completed_at (el cumplimiento, que lee status, no
+    // se enteraba).
     const upd = fixture.updates.find(
       (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_1,
     )
     expect(upd).toBeDefined()
     expect(upd?.values.actual_tss).toBe(95)
-    expect(typeof upd?.values.completed_at).toBe("string")
+    expect(upd?.values.actual_tss_source).toBe("coach")
+    expect(upd?.values.status).toBe("completed")
+    expect(upd?.values.completed_at).toBeUndefined()
     // El recompute debe haber generado upserts en history.
     expect(fixture.upserts.length).toBeGreaterThan(0)
   })
@@ -962,7 +996,7 @@ describe("upsertActualTss", () => {
       (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_2,
     )
     expect(upd?.values.actual_tss).toBe(70)
-    expect(upd?.values.completed_at).toBeUndefined()
+    expect(upd?.values.status).toBeUndefined()
     expect(fixture.upserts.length).toBe(0)
   })
 
@@ -1007,7 +1041,7 @@ describe("upsertActualTss", () => {
    * corregida, así que un cero por accidente BORRA medición real.
    */
   describe("quitar la corrección (actualTss: null)", () => {
-    it("devuelve actual_tss y completed_at a NULL", async () => {
+    it("devuelve actual_tss a NULL y, si el «hecho» lo puso el entrenador, la sesión vuelve a planificada", async () => {
       fixture.assignments.push(
         makeAssignment(ASSIGN_OK_1, "2026-06-01", 2, 95, ATHLETE_OK),
       )
@@ -1021,8 +1055,25 @@ describe("upsertActualTss", () => {
         (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_1,
       )
       expect(upd?.values.actual_tss).toBeNull()
-      // La marca de completada la puso esta misma acción: se va con ella.
-      expect(upd?.values.completed_at).toBeNull()
+      expect(upd?.values.actual_tss_source).toBeNull()
+      // La marca de completada la puso el entrenador: se va con su corrección.
+      expect(upd?.values.status).toBe("planned")
+    })
+
+    it("si la sesión la marcó HECHA el atleta, quitar la corrección NO la deshace", async () => {
+      fixture.assignments.push(
+        makeAssignment(ASSIGN_OK_1, "2026-06-01", 2, 95, ATHLETE_OK, {
+          completedBy: "athlete",
+        }),
+      )
+      await upsertActualTss({ assignmentId: ASSIGN_OK_1, actualTss: null })
+
+      const upd = fixture.updates.find(
+        (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_1,
+      )
+      expect(upd?.values.actual_tss).toBeNull()
+      expect(upd?.values.status).toBeUndefined()
+      expect(upd?.values.completed_at).toBeUndefined()
     })
 
     it("recalcula el PMC aunque markCompleted sea false", async () => {
@@ -1051,7 +1102,7 @@ describe("upsertActualTss", () => {
         (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_3,
       )
       expect(upd?.values.actual_tss).toBe(0)
-      expect(typeof upd?.values.completed_at).toBe("string")
+      expect(upd?.values.actual_tss_source).toBe("coach")
     })
   })
 })

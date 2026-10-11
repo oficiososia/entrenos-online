@@ -217,9 +217,11 @@ export function PmcTssPanel({
                             : "text-xs text-muted-foreground"
                         }
                       >
-                        {a.actual_tss !== null
-                          ? `real ${formatNumber(a.actual_tss, "auto")}`
-                          : "sin TSS real"}
+                        {a.actual_tss === null
+                          ? "sin TSS real"
+                          : a.actual_tss_source === "strava"
+                            ? `real ${formatNumber(a.actual_tss, "auto")} · Strava`
+                            : `corregido ${formatNumber(a.actual_tss, "auto")}`}
                       </span>
                       <Button
                         size="sm"
@@ -239,7 +241,9 @@ export function PmcTssPanel({
                           descubrir entrando a editar es la misma avería con un
                           clic de propina. Solo aparece cuando hay algo que
                           quitar, así que la fila normal no se ensucia. */}
-                      {a.actual_tss !== null ? (
+                      {/* Solo se quita lo que puso el entrenador: el TSS de
+                          Strava sale de la actividad emparejada y vuelve solo. */}
+                      {a.actual_tss !== null && a.actual_tss_source !== "strava" ? (
                         <Button
                           size="sm"
                           variant="ghost"

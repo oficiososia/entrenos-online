@@ -251,10 +251,14 @@ async function assertCoachOwnsAthlete(
  *      tiene datos: el `actual_tss` de los assignments está vacío en todo el
  *      producto porque nadie ha marcado nunca una sesión como completada.
  *      Cablear solo la fuente B daría cuatro curvas planas a cero.
- *   B. `workout_assignments.actual_tss` (completados) — la CORRECCIÓN A MANO
- *      del entrenador vía `upsertActualTss`. Manda sobre A: si un assignment
- *      corregido tiene una actividad de Strava emparejada, esa actividad se
- *      descarta para no contar la misma sesión dos veces.
+ *   B. `workout_assignments.actual_tss` con `actual_tss_source = 'coach'`
+ *      (completados) — la CORRECCIÓN A MANO del entrenador vía
+ *      `upsertActualTss`. Manda sobre A: si un assignment corregido tiene una
+ *      actividad de Strava emparejada, esa actividad se descarta para no contar
+ *      la misma sesión dos veces. El `actual_tss` que pone el EMPAREJADO
+ *      (`actual_tss_source = 'strava'`, migración 20261011110100) NO es una
+ *      corrección: es la copia del TSS de sus actividades, que ya cuentan por A
+ *      en su fecha real.
  *
  * Pasos: leer B → leer A (descartando las emparejadas con B) → agrupar por
  * (fecha, discipline_id) solo nat/cic/car → `computePmcByDiscipline` →
@@ -344,6 +348,7 @@ export async function recomputePmc(
         .lte("scheduled_date", toDate)
         .not("actual_tss", "is", null)
         .not("completed_at", "is", null)
+        .eq("actual_tss_source", "coach")
         .range(desde, hasta),
   )
 
@@ -733,6 +738,8 @@ export interface AssignmentTssRow {
   discipline_id: number | null
   planned_tss: number | null
   actual_tss: number | null
+  /** De dónde sale `actual_tss`: corrección del entrenador o copia de Strava. */
+  actual_tss_source: "coach" | "strava" | null
   completed: boolean
 }
 
@@ -758,7 +765,7 @@ export async function fetchAssignmentsParaTss(
   const { data, error } = await supabase
     .from("workout_assignments")
     .select(
-      `id, scheduled_date, planned_tss, actual_tss, completed_at,
+      `id, scheduled_date, planned_tss, actual_tss, actual_tss_source, completed_at,
        workouts(workout_blocks(discipline_id)),
        microcycles!inner(
          mesocycles!inner(periodizations!inner(athlete_id))
@@ -780,6 +787,7 @@ export async function fetchAssignmentsParaTss(
     scheduled_date: string
     planned_tss: number | null
     actual_tss: number | null
+    actual_tss_source: string | null
     completed_at: string | null
     workouts:
       | { workout_blocks: { discipline_id: number } | { discipline_id: number }[] | null }
@@ -797,6 +805,10 @@ export async function fetchAssignmentsParaTss(
       discipline_id: block?.discipline_id ?? null,
       planned_tss: r.planned_tss !== null ? Number(r.planned_tss) : null,
       actual_tss: r.actual_tss !== null ? Number(r.actual_tss) : null,
+      actual_tss_source:
+        r.actual_tss_source === "coach" || r.actual_tss_source === "strava"
+          ? r.actual_tss_source
+          : null,
       completed: r.completed_at !== null,
     }
   })
@@ -807,23 +819,23 @@ export async function fetchAssignmentsParaTss(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Setea `actual_tss` (y opcionalmente `completed_at = now()`) en un
- * workout_assignment. Después dispara `recomputePmc` desde la fecha de ese
- * assignment hasta hoy (mínimo 90 días hacia atrás para tener contexto EWMA).
+ * Corrige a mano el TSS real de un workout_assignment (`actual_tss`, con
+ * `actual_tss_source = 'coach'`) y, si se pide, lo da por HECHO
+ * (`status = 'completed'`; `completed_at` lo pone el trigger
+ * `workout_assignments_hecho_coherente`, migración 20261011110100). Después
+ * dispara `recomputePmc` desde la fecha de ese assignment hasta hoy.
+ *
+ * «Hecho» es UNA cosa: status y completed_at van juntos. Antes esto ponía solo
+ * `completed_at` y la app del atleta solo `status`: el PMC no veía lo que el
+ * atleta marcaba y el cumplimiento no veía lo que corregía el entrenador.
  *
  * ── Y LA DESHACE: `actualTss: null` QUITA la corrección (2026-09-21) ────────
- * Hasta hoy esto solo sabía escribir. «Corregir» con el campo vacío guardaba
- * `actual_tss = 0` y marcaba la sesión como completada, y no existía ningún
- * control en la interfaz para volver atrás: el tester tuvo que revertirlo por
- * SQL, y ESE fue el hallazgo — una escritura del entrenador sin salida.
- *
- * Quitar la corrección devuelve las dos cosas que la corrección puso:
- * `actual_tss = NULL` (la sesión vuelve a tomar su TSS de Strava, fuente A de
- * `recomputePmc`) y `completed_at = NULL` (la marca de completada la puso este
- * mismo camino: es el ÚNICO escritor de esa columna en todo el repo —
- * comprobado por `grep` y contra la base, 0 filas con `completed_at`).
- * Y SIEMPRE recalcula el PMC: si no, la serie se quedaría con la corrección
- * que se acaba de retirar.
+ * Quitar devuelve el TSS a lo que diga Strava (si la sesión tiene una
+ * actividad emparejada, el trigger vuelve a poner su TSS; si no, queda
+ * vacío). El «hecho» solo se deshace si lo había puesto el ENTRENADOR
+ * (`completed_by = 'coach'`): si lo marcó el atleta o lo emparejó Strava, la
+ * sesión sigue hecha —quitar una corrección de carga no dice que no se
+ * entrenara—. Y SIEMPRE recalcula el PMC.
  */
 export async function upsertActualTss(
   input: UpsertActualTssInput,
@@ -846,6 +858,8 @@ export async function upsertActualTss(
     .select(
       `id,
        scheduled_date,
+       status,
+       completed_by,
        microcycles!inner(
          mesocycles!inner(
            periodizations!inner(athlete_id)
@@ -861,6 +875,8 @@ export async function upsertActualTss(
   type AssignRow = {
     id: string
     scheduled_date: string
+    status: string
+    completed_by: string | null
     microcycles:
       | { mesocycles: { periodizations: { athlete_id: string } } }
       | { mesocycles: { periodizations: { athlete_id: string } } }[]
@@ -883,15 +899,22 @@ export async function upsertActualTss(
   const own = await assertCoachOwnsAthlete(supabase, athleteId, user.id)
   if (!own.ok) return { ok: false, error: own.error }
 
-  // 3. Update actual_tss + (opcional) completed_at.
+  // 3. Update actual_tss (+ su origen) y, si toca, el «hecho».
   const quitar = actualTss === null
-  const update: { actual_tss: number | null; completed_at?: string | null } = {
+  const update: {
+    actual_tss: number | null
+    actual_tss_source: "coach" | null
+    status?: "completed" | "planned"
+  } = {
     actual_tss: actualTss,
+    actual_tss_source: quitar ? null : "coach",
   }
   if (quitar) {
-    update.completed_at = null
-  } else if (markCompleted) {
-    update.completed_at = new Date().toISOString()
+    if (a.status === "completed" && a.completed_by === "coach") {
+      update.status = "planned"
+    }
+  } else if (markCompleted && a.status !== "completed") {
+    update.status = "completed"
   }
 
   const { error: updErr } = await supabase
