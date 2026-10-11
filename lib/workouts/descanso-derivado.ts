@@ -1,4 +1,9 @@
 /**
+ * Sin consumidor en producción a 2026-10-11: se conserva porque es método medido
+ * (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de
+ * TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite
+ * su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`.
+ *
  * EL DESCANSO QUE ÉL NO ESCRIBIÓ CON UN NÚMERO, DESPEJADO DE SUS DATOS.
  *
  * El entrenador escribe recuperaciones que no son una cifra: `r’:bajada`,

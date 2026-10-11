@@ -105,12 +105,12 @@ Ningún fichero de `app/`, `components/` ni `lib/` los importa: solo los tocan s
 
 | Módulo | Qué es (cabecera del fichero) | Exports | Quién lo importa |
 |---|---|---:|---|
-| `lib/library/columna-nado-z6-mantenimiento.ts` | La columna `natación × Z6 × mantenimiento` — peldaños propuestos para N1–N7. | 2 | 1 test |
+| `lib/library/columna-nado-z6-mantenimiento.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es el registro verificable de los 70 peldaños sembrados el 2026-08-10 en los bloques 135–141 (su script de siembra está archivado) y su test les pasa la ley dura en cada `npm test`; si alguien los toca en la base, aquí está contra qué comparar. | 2 | 1 test |
 | `lib/library/entreno-completo.ts` | «EL BLOQUE ES EL ENTRENAMIENTO COMPLETO» — los tres estados del montaje. | 5 | 1 test |
 | `lib/library/fetch-my-blocks.ts` | Fetcher para los bloques propios del coach autenticado (workout_blocks con `owner_user_id = auth.uid()`). El catálogo canónico (filas con owner_user_id NULL) se mantiene fuera de este resultado. | 3 | 1 test |
 | `lib/library/hueco-sin-rellenar.ts` | LOS HUECOS QUE LA SIEMBRA DEJÓ CON PINTA DE ENTRENO. | 3 | 1 test |
-| `lib/library/nado-z6-ladder-law.ts` | Ley dura de una escalera de nado Z6, verificable sobre el texto. | 7 | 1 test |
-| `lib/workouts/descanso-derivado.ts` | EL DESCANSO QUE ÉL NO ESCRIBIÓ CON UN NÚMERO, DESPEJADO DE SUS DATOS. | 6 | 2 tests |
+| `lib/library/nado-z6-ladder-law.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en quien genere o valide escaleras de nado Z6. | 7 | 1 test |
+| `lib/workouts/descanso-derivado.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es método medido (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`. | 6 | 2 tests |
 | `lib/workouts/parser-catalogo-235-fixture.ts` | Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_status='partial'` (catálogo en vivo, Supabase nlxoxzvtykvjuzbwkubs, capturadas 2026-08-10 durante la ampliación de gramática del parser). NO son casos sintéticos — son el texto exacto del entrenador, con el `zone_amount` que ya tiene guardado como referencia (medido en `measure_unit`, escopado a la zona de SU celda del… | 2 | 1 test |
 
 ### Exports sueltos sin enchufar (36)
@@ -365,9 +365,9 @@ F5 — Agrupación retroactiva de workout_blocks en familias candidatas.
 
 #### `lib/library/columna-nado-z6-mantenimiento.ts`
 
-La columna `natación × Z6 × mantenimiento` — peldaños propuestos para N1–N7.
+Sin consumidor en producción a 2026-10-11: se conserva porque es el registro verificable de los 70 peldaños sembrados el 2026-08-10 en los bloques 135–141 (su script de siembra está archivado) y su test les pasa la ley dura en cada `npm test`; si alguien los toca en la base, aquí está contra qué comparar.
 
-<sub>194 líneas · 2 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>199 líneas · 2 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -694,9 +694,9 @@ LA MATRIZ DE UNA CELDA, VISTA DESDE EL CATÁLOGO — el puente que faltaba.
 
 #### `lib/library/nado-z6-ladder-law.ts`
 
-Ley dura de una escalera de nado Z6, verificable sobre el texto.
+Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en quien genere o valide escaleras de nado Z6.
 
-<sub>171 líneas · 7 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>176 líneas · 7 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1547,9 +1547,9 @@ EL CONTEXTO DE EJECUCIÓN de un entreno, para que llegue al atleta.
 
 #### `lib/workouts/descanso-derivado.ts`
 
-EL DESCANSO QUE ÉL NO ESCRIBIÓ CON UN NÚMERO, DESPEJADO DE SUS DATOS.
+Sin consumidor en producción a 2026-10-11: se conserva porque es método medido (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`.
 
-<sub>235 líneas · 6 exports · llamantes: 0 de app, 2 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>240 líneas · 6 exports · llamantes: 0 de app, 2 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|

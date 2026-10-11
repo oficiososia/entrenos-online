@@ -1,4 +1,9 @@
 /**
+ * Sin consumidor en producción a 2026-10-11: se conserva porque es el registro
+ * verificable de los 70 peldaños sembrados el 2026-08-10 en los bloques 135–141
+ * (su script de siembra está archivado) y su test les pasa la ley dura en cada
+ * `npm test`; si alguien los toca en la base, aquí está contra qué comparar.
+ *
  * La columna `natación × Z6 × mantenimiento` — peldaños propuestos para N1–N7.
  *
  * CONTEXTO. La familia "Mantenimiento · Natación Z6" tiene los diez niveles

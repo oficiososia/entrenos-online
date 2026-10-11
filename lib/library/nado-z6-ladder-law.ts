@@ -1,4 +1,9 @@
 /**
+ * Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina
+ * medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy
+ * solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en
+ * quien genere o valide escaleras de nado Z6.
+ *
  * Ley dura de una escalera de nado Z6, verificable sobre el texto.
  *
  * Recoge lo que la doctrina declara medido y lo que el molde de la columna

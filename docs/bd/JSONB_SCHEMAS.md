@@ -120,15 +120,17 @@ Misma forma (`ProgressionRules`); la fuente CANÓNICA es hoy `workout_families.s
 > `lib/methodologies/compliance-gate.ts` («se ha quedado sin escritores»).
 > **Lo de abajo describe filas HISTÓRICAS**, no lo que se escribe hoy.
 >
-> **Dónde vive hoy la forma:** los contratos sobrevivieron como esquemas zod en
-> **`lib/orchestrator/types.ts`** (`MacroOutputSchema`, `MesoOutputSchema`,
-> `MicroOutputSchema`) — esa es la fuente a mirar. El único camino VIVO que
+> **Dónde vive hoy la forma:** aquí abajo. Los contratos sobrevivieron como esquemas zod
+> en `lib/orchestrator/types.ts` (`MacroOutputSchema`, `MesoOutputSchema`,
+> `MicroOutputSchema`) hasta el 2026-10-11, cuando se borró por no tener ya ningún
+> lector; el fichero sigue en el historial (`git show ca957b7:lib/orchestrator/types.ts`).
+> El único camino VIVO que
 > materializa es `lib/periodization/materialize-composed-mesocycle.ts`, que usa
 > `orchestrate_meso_commit` (la única RPC no revocada) desde `/objetivos`.
 
 **La forma de `proposed_assignments` depende del MODO** (columna `input_snapshot.mode`):
 
-### 3a. Modo macro (forma viva: `MacroOutputSchema` en `lib/orchestrator/types.ts`)
+### 3a. Modo macro (forma: `MacroOutputSchema`, histórico en `lib/orchestrator/types.ts`)
 Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la materializa la RPC
 `orchestrate_macro_materialize` al aceptar):
 
@@ -153,7 +155,7 @@ Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la m
 }
 ```
 
-### 3b. Modo meso (forma viva: `MesoOutputSchema` → `week_slots`, en `lib/orchestrator/types.ts`)
+### 3b. Modo meso (forma: `MesoOutputSchema` → `week_slots`, histórico en `lib/orchestrator/types.ts`)
 ```jsonc
 {
   "mesocycle_id": "uuid", "loading_pattern": "3+1", "duration_weeks": 4,
@@ -171,7 +173,7 @@ Objeto con la estructura de mesociclos propuesta (AÚN no materializada — la m
 }
 ```
 
-### 3c. Modo micro (forma viva: `MicroOutputSchema` → `assignments`, en `lib/orchestrator/types.ts`)
+### 3c. Modo micro (forma: `MicroOutputSchema` → `assignments`, histórico en `lib/orchestrator/types.ts`)
 ARRAY de asignaciones resueltas (`ResolvedAssignment[]`):
 
 ```jsonc
