@@ -542,7 +542,7 @@ razón necesita matizarse:
 ### 7.1 Principio: dos ejes de peso MUY distinto
 
 Igual que el proyecto ya separa **estructura de periodización** (eje 1) de **contenido del
-entreno** (eje 2, `docs/specs/motor-mejora-continua/rubrica.md`), dentro del contenido de UNA
+entreno** (eje 2, `docs/_archivo/specs/motor-mejora-continua/rubrica.md`), dentro del contenido de UNA
 sesión hay que separar:
 
 - **Eje A — VALIDEZ ESTRUCTURAL** (certeza alta-moderada, §1 y §3): debe pesar fuerte y puede

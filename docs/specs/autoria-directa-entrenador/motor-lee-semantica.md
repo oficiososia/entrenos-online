@@ -2,7 +2,7 @@
 
 > **Estado**: implementado y verificado en vivo contra BD el 2026-08-06.
 > Ayer se sembró `workout_blocks.progression_semantics` en las 322 celdas con
-> ≥8 peldaños ([`semantica-catalogo-completo.md`](semantica-catalogo-completo.md)),
+> ≥8 peldaños ([`semantica-catalogo-completo.md`](../../_archivo/specs/autoria-directa-entrenador/semantica-catalogo-completo.md)),
 > y el motor no la usaba: elegía peldaño por RAMPA DE DUREZA en todas, incluidas
 > las 57 que son ROTACIÓN. Esto lo cierra.
 > Contrato del jsonb: [`semantica-progresiones-piloto.md`](semantica-progresiones-piloto.md) §1.

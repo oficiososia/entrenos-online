@@ -3,7 +3,7 @@
 > **Estado**: sembrado en BD el 2026-08-05 con `origen='agente'` en el 100 % de las
 > celdas — el lápiz rojo del coach corrige encima (ese es el circuito pactado).
 > Contrato y estilo: los del piloto
-> ([`semantica-progresiones-piloto.md`](semantica-progresiones-piloto.md)) — las 45
+> ([`semantica-progresiones-piloto.md`](../../../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md)) — las 45
 > celdas del piloto van sembradas **tal cual** (con la señal recalculada a hoy), las
 > 16 de los cierres Z3 con la semántica de sus docs
 > ([activar](cierre-columna-z3-activar.md) §5, [mantenimiento](cierre-columna-z3-mantenimiento.md) §5),
@@ -175,7 +175,7 @@ Z7 cuya dureza colapsó a null (197–200, 205–210) **no se tocaron**: su
 
 ## 8. Re-lectura post-zona-de-celda (53 celdas, 2026-08-06)
 
-El P0-5 ([`zona-de-celda-en-la-medida.md`](zona-de-celda-en-la-medida.md)) hizo
+El P0-5 ([`zona-de-celda-en-la-medida.md`](../../../specs/autoria-directa-entrenador/zona-de-celda-en-la-medida.md)) hizo
 que **columnas que se sembraron ciegas tuvieran señal por primera vez**: nado Z7
 pasa de 40/200 a 200/200 medidos y bici Z8 de 0/200 a 200/200. Re-leídas las 53
 celdas con drift >0,3 (menos b546, ver abajo) más 9 de higiene de flags que el

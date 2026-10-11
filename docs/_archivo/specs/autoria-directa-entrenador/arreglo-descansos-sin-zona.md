@@ -1,6 +1,6 @@
 # Arreglo del P0-1 — el descanso sin zona ya no suelda repeticiones
 
-> Cierra el **P0-1** de [`revision-catalogo-2026-08-05.md`](revision-catalogo-2026-08-05.md):
+> Cierra el **P0-1** de [`revision-catalogo-2026-08-05.md`](../../../specs/autoria-directa-entrenador/revision-catalogo-2026-08-05.md):
 > cuando el descanso no llevaba etiqueta de zona (send-off `c/…` de nado, `R=`/`R'` de
 > carrera/bici con texto alrededor), la medida fundía las repeticiones en una sola pieza,
 > la continuidad se iba a 1,000 y la BD afirmaba cosas fisiológicamente imposibles

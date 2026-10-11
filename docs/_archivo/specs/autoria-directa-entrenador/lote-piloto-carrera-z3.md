@@ -5,7 +5,7 @@
 > de escribir este lote). Cero INSERT/UPDATE ejecutados — este fichero ES el
 > lote para revisión. Fuente de verdad para el "toque": las descripciones de
 > texto (no el `structure` jsonb, ver duda 1). Doctrina:
-> [`doctrina-escalera.md`](doctrina-escalera.md) · Informe previo:
+> [`doctrina-escalera.md`](../../../specs/autoria-directa-entrenador/doctrina-escalera.md) · Informe previo:
 > [`informe-peldanos-unicos.md`](informe-peldanos-unicos.md) §4.1-4.2.
 
 ## Identificación verificada por SQL

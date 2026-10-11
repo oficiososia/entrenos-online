@@ -2,7 +2,7 @@
 
 > Origen: sesión 2026-07-31. El enfoque "el motor determinista decide todo y el
 > LLM rellena huecos con esposas" no converge en calidad. Evidencia dura en
-> `docs/specs/eje2-contenido/ab-mini-vs-gpt5.md` y `ab-modelos-5.6.md` (A/B con
+> `docs/_archivo/specs/eje2-contenido/ab-mini-vs-gpt5.md` y `ab-modelos-5.6.md` (A/B con
 > gpt-5.6-sol): un modelo frontera comete LOS MISMOS errores que mini porque
 > obedece un contrato equivocado. Este documento invierte la asignación de
 > autoridad.

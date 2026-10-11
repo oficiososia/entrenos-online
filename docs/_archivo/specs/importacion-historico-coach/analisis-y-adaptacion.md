@@ -9,7 +9,7 @@
 >
 > **Estado**: análisis cerrado, implementación NO empezada.
 > **Fecha**: julio 2026.
-> **Documento hermano**: [`docs/specs/trainingpeaks-export/importacion.md`](../trainingpeaks-export/importacion.md)
+> **Documento hermano**: [`docs/specs/trainingpeaks-export/importacion.md`](../../../specs/trainingpeaks-export/importacion.md)
 > cubre la **viabilidad** de importar desde TrainingPeaks (vías legales, API,
 > export manual). Este documento asume que los datos YA están descargados y
 > cubre la **mecánica** de meterlos en nuestro catálogo.

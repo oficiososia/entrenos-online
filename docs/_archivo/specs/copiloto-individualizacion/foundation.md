@@ -4,7 +4,7 @@
 > Consolida tres frentes: evidencia científica con citas, benchmarking de producto/UX de las
 > plataformas líderes y herramientas premium de edición/voz, y auditoría del sistema actual.
 > Sirve de ancla para `sdd-explore` / `sdd-propose`. No duplica specs vivos; los referencia:
-> `docs/specs/copiloto-foto/spec.md`, `docs/specs/alta-conversacional-periodizacion/spec.md`,
+> `docs/_archivo/specs/copiloto-foto/spec.md`, `docs/specs/alta-conversacional-periodizacion/spec.md`,
 > `docs/metodologias/z1-base-clasificacion.md`, `docs/ARQUITECTURA-copiloto.md`.
 
 ---

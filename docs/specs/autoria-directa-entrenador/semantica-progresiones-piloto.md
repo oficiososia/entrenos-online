@@ -10,7 +10,7 @@
 >
 > Lo único falso era «Nada de esto está escrito en la BD»: **se sembró el 2026-08-05**. Las
 > 45 celdas de este piloto entraron tal cual, dentro de las 322 de
-> [`semantica-catalogo-completo.md`](semantica-catalogo-completo.md).
+> [`semantica-catalogo-completo.md`](../../_archivo/specs/autoria-directa-entrenador/semantica-catalogo-completo.md).
 
 > **Estado el 2026-08-04, tal como se escribió**: propuesta del agente, pendiente de
 > bendición del coach. Piloto sobre carrera Z3 (zona 9), nado Z6 (zona 16) y contraste

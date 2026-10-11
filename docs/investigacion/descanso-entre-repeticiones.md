@@ -90,7 +90,7 @@ ejecución, y `lib/workouts/contexto-ejecucion.ts` existe precisamente porque si
 atleta recibía `6x8’` en Z4 sin enterarse de que era en un puerto.
 
 Esto **ya estaba diagnosticado en casa** y ya se decidió no inventarlo:
-`docs/specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md` §«Los 13 que NO»
+`docs/_archivo/specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md` §«Los 13 que NO»
 las lista como las 8 filas de b21 y dice literalmente: «*No hay token de descanso en el
 texto. El descanso real es la bajada del puerto, pero no está escrito […] Necesita
 re-notación del coach*». Este documento no contradice esa decisión: la fundamenta.
@@ -1003,7 +1003,7 @@ dónde se acaban.
 - `docs/specs/autoria-directa-entrenador/doctrina-escalera.md` §2 — ley 1 (topes de tramo
   continuo, incluida «60' en puerto / 2' en llano») y ley 3 (acoplamiento del descanso en
   régimen corto).
-- `docs/specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md` — el diagnóstico
+- `docs/_archivo/specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md` — el diagnóstico
   previo de estas 8 filas y la decisión de no inventarlas.
 - `docs/metodologias/umbral-natacion-z4.md` §5 y `lib/ai/swim/session-validity.ts` — la
   doctrina de descanso de natación, ya calibrada y fuera del alcance de este documento.

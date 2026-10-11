@@ -10,7 +10,7 @@
 > - `docs/metodologias/cejuela.md` es el documento canonico de la metodologia (zonas, ECO, TID, fuentes).
 >   Todas las fuentes de aqui salen de alli y se han **re-verificado** contra PubMed/PMC (ver §6).
 > - `docs/metodologias/z1-base-clasificacion.md` fija la regla funcion×volumen para Z1/Z2 (macro-Z1).
-> - `docs/specs/copiloto-individualizacion/veracidad-datos.md` es el ledger de veracidad del motor;
+> - `docs/_archivo/specs/copiloto-individualizacion/veracidad-datos.md` es el ledger de veracidad del motor;
 >   este documento **cierra su ROJO #3** (`zone_templates_distance`, cita "Laursen 2002" mal atribuida).
 > - `foundation.md` y `parametros-y-variables.md` definen el vector de perfil y los parametros; aqui
 >   solo se añade la capa doctrinal Cejuela por encima de esos parametros.

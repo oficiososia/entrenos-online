@@ -8,7 +8,7 @@
 > de ≥8 peldaños; 28 bloques muestreados por zona×disciplina, block_ids citados).
 > Redactado 2026-07-31 tras el A/B de modelos que demostró que el techo de
 > calidad era el contrato del generador, no el modelo
-> (`docs/specs/eje2-contenido/ab-mini-vs-gpt5.md`).
+> (`docs/_archivo/specs/eje2-contenido/ab-mini-vs-gpt5.md`).
 >
 > **Decisión del coach que encuadra todo**: la progresión NO es solo reglas —
 > hay "toque" (cambia distancias, sube distancia bajando repes…). Por eso la

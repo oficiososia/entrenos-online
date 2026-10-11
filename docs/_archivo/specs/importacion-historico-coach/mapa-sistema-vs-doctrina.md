@@ -1,7 +1,7 @@
 # Mapa del sistema contra la doctrina real del entrenador
 
 > Resultado de barrer **todo el sistema** contra los 14 principios de
-> [`metodologia-destilada.md`](./metodologia-destilada.md), en tres frentes:
+> [`metodologia-destilada.md`](../../../specs/importacion-historico-coach/metodologia-destilada.md), en tres frentes:
 > motor de periodización y foto · generación de contenido · prompts del copiloto.
 > Es un **diagnóstico**, no un plan de implementación.
 

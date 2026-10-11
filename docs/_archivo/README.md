@@ -116,3 +116,91 @@ decisiones, en [`../biblioteca/README.md`](../biblioteca/README.md).
 Un único commit en toda su vida (`e714965`) y congelado en el 2026-05-27: nunca
 registró nada de lo que vino después. El historial real está en `git log`, donde
 los mensajes de commit explican el porqué de cada cambio.
+
+## Archivados el 2026-10-11 — limpieza de la documentación (lote 4a)
+
+Un censo de los 283 `.md` versionados contrastó cada referencia de cada documento
+con el árbol real (`git ls-files` y un índice de los símbolos del código). Lo que
+aquí entra es **informe o spec de un trabajo ya hecho o ya superado**: auditorías
+fechadas, veredictos de baterías, A/B de modelos, specs SDD implementadas.
+Conservan su subruta de `docs/` (p. ej. `docs/specs/x/y.md` →
+`docs/_archivo/specs/x/y.md`), así que una ruta vieja se encuentra con solo
+anteponer `_archivo/`.
+
+**No se archivó nada que cite por ruta el código vivo** (`app/`, `lib/`,
+`components/`): esos comentarios dicen «el porqué de esto está en tal doc», y
+mover el doc los dejaría apuntando al vacío. Siguen en su sitio —aunque el censo
+los diera por históricos— hasta que alguien actualice esos comentarios en el
+mismo paso. Tampoco se movieron los tres mapas de `docs/ui-review/` (06-08), que
+regeneran en esa carpeta `scripts/mapa-parser-catalogo.ts`,
+`scripts/mapa-prosa-esqueleto.ts` y `scripts/detector-drift-semantica.ts`.
+
+| Documento | Último commit | Qué decidía o medía |
+|---|---|---|
+| [`SESSIONS_KPIS.md`](SESSIONS_KPIS.md) | 2026-05-27 | Cómo medir los KPIs de las sesiones compuestas (G1–G6): tiempo hasta guardar, reutilización… Nunca se instrumentó. |
+| [`biblioteca-entrenamientos-propuesta.md`](biblioteca-entrenamientos-propuesta.md) | 2026-08-21 | Visión de producto de junio para rediseñar la biblioteca. Se construyó (mapa y hoja); su diagnóstico describe la app de junio. |
+| [`biblioteca-ux-rediseno.md`](biblioteca-ux-rediseno.md) | 2026-08-21 | Modelo de 3 ejes de la UX de la biblioteca (matriz de cobertura, pantalla de familia con escalera). Construido; el «qué se elimina» no ocurrió. |
+| [`simplificacion-builder-propuesta.md`](simplificacion-builder-propuesta.md) | 2026-08-29 | Propuesta de junio para simplificar el constructor de sesiones. Su §9 «convenciones verificadas» tiene tres hechos ya falsos. |
+| [`specs/auditoria-interfaz-entrenador.md`](specs/auditoria-interfaz-entrenador.md) | 2026-07-13 | Auditoría de bugs P0–P2 de la interfaz del coach (13-jul) por lectura de código; superada por las revisiones de agosto. |
+| [`specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md`](specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md) | 2026-08-05 | Cierre del P0-1 de la revisión del catálogo: el descanso sin zona soldaba las repeticiones en una pieza. 88 de 101 peldaños curados. |
+| [`specs/autoria-directa-entrenador/auditoria-ui-copiloto-progresiones.md`](specs/autoria-directa-entrenador/auditoria-ui-copiloto-progresiones.md) | 2026-08-04 | Diagnóstico en vivo (4-ago) de la UI del copiloto de biblioteca y de las progresiones; el copiloto flotante que audita ya no existe. |
+| [`specs/autoria-directa-entrenador/cierre-columna-z3-activar.md`](specs/autoria-directa-entrenador/cierre-columna-z3-activar.md) | 2026-08-04 | Cierre de la columna carrera Z3 · activar y recuperar (bloques 1–9) usando la foto del coach como molde. Lo sembró `scripts/seed-columna-z3-activar.ts`. |
+| [`specs/autoria-directa-entrenador/cierre-columna-z3-mantenimiento.md`](specs/autoria-directa-entrenador/cierre-columna-z3-mantenimiento.md) | 2026-08-04 | La misma receta para carrera Z3 · mantenimiento (bloques 11–17 y 19). Lo sembró `scripts/seed-columna-z3-mantenimiento.ts`. |
+| [`specs/autoria-directa-entrenador/informe-peldanos-unicos.md`](specs/autoria-directa-entrenador/informe-peldanos-unicos.md) | 2026-08-24 | Foto del 1-ago de los peldaños únicos y parciales del catálogo (411 bloques en 45 columnas). Cifras superadas por los cierres posteriores. |
+| [`specs/autoria-directa-entrenador/lote-piloto-carrera-z3.md`](specs/autoria-directa-entrenador/lote-piloto-carrera-z3.md) | 2026-08-01 | Lote piloto del agente peldañista para carrera Z3, para revisión del coach; cero escrituras. |
+| [`specs/autoria-directa-entrenador/lote-tanda2-carrera-z8.md`](specs/autoria-directa-entrenador/lote-tanda2-carrera-z8.md) | 2026-08-01 | Tanda 2 del peldañista (carrera Z8 · mantenimiento); la v1 se descartó por escalera invertida. |
+| [`specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`](specs/autoria-directa-entrenador/mapa-procesos-entrenador.md) | 2026-08-24 | Guion de la Review 2.0: el mapa de cómo trabaja el entrenador real. La sesión ya se celebró. |
+| [`specs/autoria-directa-entrenador/reimportacion-carrera.md`](specs/autoria-directa-entrenador/reimportacion-carrera.md) | 2026-08-03 | Ejecución en BD (3-ago) de las tres decisiones del coach para reimportar carrera desde su Excel. |
+| [`specs/autoria-directa-entrenador/semantica-catalogo-completo.md`](specs/autoria-directa-entrenador/semantica-catalogo-completo.md) | 2026-08-06 | Siembra de la semántica de progresiones en las 322 celdas del catálogo (5-ago, `origen='agente'`). |
+| [`specs/calentamientos-coach/rodaje-z1-progresivos.md`](specs/calentamientos-coach/rodaje-z1-progresivos.md) | 2026-08-24 | La forma de sesión «rodaje Z1 con progresivos», confirmada por el coach y sembrada como familia nueva. |
+| [`specs/copiloto-foto/spec.md`](specs/copiloto-foto/spec.md) | 2026-06-30 | Propuesta de junio del copiloto que da forma a la foto (macro + meso) por voz o chat. Implementado. |
+| [`specs/copiloto-individualizacion/foundation.md`](specs/copiloto-individualizacion/foundation.md) | 2026-06-30 | Brief fundacional (evidencia, benchmarking y auditoría) del copiloto de individualización, 30-jun. |
+| [`specs/copiloto-individualizacion/objetivos-v2-freetext.md`](specs/copiloto-individualizacion/objetivos-v2-freetext.md) | 2026-07-01 | Rediseño de los objetivos por periodo a texto libre por disciplina, en lugar del catálogo cerrado de 7. |
+| [`specs/copiloto-individualizacion/revision-mockup.md`](specs/copiloto-individualizacion/revision-mockup.md) | 2026-06-30 | Revisión experta (UX, entrenador, producto) del mockup del copiloto de individualización. |
+| [`specs/copiloto-individualizacion/v2-fields.md`](specs/copiloto-individualizacion/v2-fields.md) | 2026-07-02 | Campos reservados para una V2 del copiloto de individualización; nunca se crearon. |
+| [`specs/copiloto-individualizacion/veracidad-datos.md`](specs/copiloto-individualizacion/veracidad-datos.md) | 2026-07-01 | Auditoría pre-implementación de cada número del motor de individualización contra su fuente (verificado · heurística · inventado). |
+| [`specs/copiloto-planificacion/01-proposal.md`](specs/copiloto-planificacion/01-proposal.md) | 2026-06-24 | Spec SDD del panel de chat del copiloto en `/periodization/[id]` — propuesta. Implementado (`lib/ai/planning-conversation.ts`). |
+| [`specs/copiloto-planificacion/02-spec.md`](specs/copiloto-planificacion/02-spec.md) | 2026-06-24 | La misma spec — contratos y esquemas. |
+| [`specs/copiloto-planificacion/03-design.md`](specs/copiloto-planificacion/03-design.md) | 2026-06-24 | La misma spec — diseño técnico. |
+| [`specs/copiloto-planificacion/04-tasks.md`](specs/copiloto-planificacion/04-tasks.md) | 2026-06-24 | La misma spec — desglose de tareas. |
+| [`specs/deporte-multideporte/research/current-model.md`](specs/deporte-multideporte/research/current-model.md) | 2026-06-24 | Foto de junio del modelo de deporte y disciplina en el código; base de la spec multideporte. |
+| [`specs/eje2-contenido/ab-mini-vs-gpt5.md`](specs/eje2-contenido/ab-mini-vs-gpt5.md) | 2026-07-31 | A/B gpt-5-mini contra gpt-5.6-sol en los generadores de catálogo (columna + escalera). |
+| [`specs/eje2-contenido/ab-modelos-5.6.md`](specs/eje2-contenido/ab-modelos-5.6.md) | 2026-07-31 | A/B gpt-5 contra GPT-5.6 en el generador de natación Z4. Lo vuelca `scripts/eval/swim-model-ab.ts`. |
+| [`specs/eje2-contenido/ab-swim-effort.md`](specs/eje2-contenido/ab-swim-effort.md) | 2026-08-09 | A/B del esfuerzo de razonamiento (low contra medium) del generador de natación. Lo vuelca `scripts/eval/swim-effort-ab.ts`. |
+| [`specs/eje2-contenido/ab-variation-mini-vs-nano.md`](specs/eje2-contenido/ab-variation-mini-vs-nano.md) | 2026-08-10 | A/B gpt-5-mini contra gpt-5-nano para `workout_variation`. Lo vuelca `scripts/eval/dump-generations.ts`. |
+| [`specs/eje2-contenido/lote-z4-natacion.md`](specs/eje2-contenido/lote-z4-natacion.md) | 2026-07-15 | Lote de 8 sesiones de umbral Z4 de natación para revisión del coach. Sus datos siguen en `docs/specs/eje2-contenido/lote-z4-natacion.json`. |
+| [`specs/eje2-contenido/veredicto-lote-z4.md`](specs/eje2-contenido/veredicto-lote-z4.md) | 2026-07-14 | Veredicto del juez sobre ese lote: no usable tal cual (1 P0 + 2 P1), pero el diseño era separable. |
+| [`specs/importacion-historico-coach/analisis-y-adaptacion.md`](specs/importacion-historico-coach/analisis-y-adaptacion.md) | 2026-07-22 | Mapeo campo a campo del histórico TrainingPeaks/FIT del coach a nuestro modelo, y plan de importación por fases. |
+| [`specs/importacion-historico-coach/etiquetado-40-objetivos.md`](specs/importacion-historico-coach/etiquetado-40-objetivos.md) | 2026-08-14 | Criterio y lista reconstruible de los 40 entrenos del histórico que había que etiquetar con objetivo. |
+| [`specs/importacion-historico-coach/mapa-sistema-vs-doctrina.md`](specs/importacion-historico-coach/mapa-sistema-vs-doctrina.md) | 2026-07-22 | Diagnóstico del sistema entero contra los 14 principios de la metodología destilada del coach. |
+| [`specs/library-ui-redesign/archive-report.md`](specs/library-ui-redesign/archive-report.md) | 2026-08-18 | Informe de cierre del rediseño «two-pane» de la biblioteca; dos de sus «Completed» se revirtieron. |
+| [`specs/library-ui-redesign/design.md`](specs/library-ui-redesign/design.md) | 2026-08-18 | Diseño de esa navegación con barra lateral, que ya no es la de la app. |
+| [`specs/motor-distancia-ironman/backlog.md`](specs/motor-distancia-ironman/backlog.md) | 2026-08-29 | Backlog del baseline macro v1 del motor de distancia, medido con la batería `macro-quality` que cayó el 21-ago. |
+| [`specs/motor-distancia-ironman/rubrica-macro.md`](specs/motor-distancia-ironman/rubrica-macro.md) | 2026-08-29 | Rúbrica de calidad MACRO (v1) con la que puntuaba esa batería. |
+| [`specs/motor-mejora-continua/iteracion-01-veredicto.md`](specs/motor-mejora-continua/iteracion-01-veredicto.md) | 2026-07-13 | Bucle de mejora continua del motor macro/meso/micro (demolido el 20-21 ago): veredicto del juez, it01, rúbrica v1, 12 planes. |
+| [`specs/motor-mejora-continua/iteracion-02-veredicto.md`](specs/motor-mejora-continua/iteracion-02-veredicto.md) | 2026-07-13 | Ídem, it02 (rúbrica v1). |
+| [`specs/motor-mejora-continua/iteracion-03-veredicto.md`](specs/motor-mejora-continua/iteracion-03-veredicto.md) | 2026-07-13 | Ídem, it03 (rúbrica v1). |
+| [`specs/motor-mejora-continua/iteracion-04-veredicto.md`](specs/motor-mejora-continua/iteracion-04-veredicto.md) | 2026-07-13 | Ídem, it04: fixes en `build-default-macro`, avisos del plan y `foto-fill-core`. |
+| [`specs/motor-mejora-continua/iteracion-05-veredicto.md`](specs/motor-mejora-continua/iteracion-05-veredicto.md) | 2026-07-13 | Ídem, it05: fixes en `resolve-catalog-workout` y `createCatalogAssignments`. |
+| [`specs/motor-mejora-continua/iteracion-06-veredicto.md`](specs/motor-mejora-continua/iteracion-06-veredicto.md) | 2026-07-13 | Ídem, it06: tres fixes, incluido `fetch-foto-core`. |
+| [`specs/motor-mejora-continua/iteracion-07-veredicto.md`](specs/motor-mejora-continua/iteracion-07-veredicto.md) | 2026-07-13 | Ídem, it07: fix único en `createCatalogAssignments`. |
+| [`specs/motor-mejora-continua/iteracion-11-veredicto.md`](specs/motor-mejora-continua/iteracion-11-veredicto.md) | 2026-07-13 | Ídem, it11: primera medición agregada por SQL sobre los 12 planes. |
+| [`specs/motor-mejora-continua/iteracion-12-veredicto.md`](specs/motor-mejora-continua/iteracion-12-veredicto.md) | 2026-07-13 | Ídem, it12: corrige el P0 y el P1 de it11. |
+| [`specs/motor-mejora-continua/iteracion-13-veredicto.md`](specs/motor-mejora-continua/iteracion-13-veredicto.md) | 2026-07-13 | Ídem, it13: revisión adversarial del refactor de `assignDays`. |
+| [`specs/motor-mejora-continua/iteracion-14-veredicto.md`](specs/motor-mejora-continua/iteracion-14-veredicto.md) | 2026-07-13 | Ídem, it14: re-puntúa it13 con la rúbrica v2 de dos ejes (91,3/100). |
+| [`specs/motor-mejora-continua/iteracion-15-veredicto.md`](specs/motor-mejora-continua/iteracion-15-veredicto.md) | 2026-07-14 | Ídem, it15: tras atacar el P1 de D3 y el realismo de la sesión larga. |
+| [`specs/motor-mejora-continua/iteracion-16-veredicto.md`](specs/motor-mejora-continua/iteracion-16-veredicto.md) | 2026-07-14 | Ídem, it16: 94,4/100 y 0 P0/P1, la primera iteración limpia. |
+| [`specs/motor-mejora-continua/iteracion-17-veredicto.md`](specs/motor-mejora-continua/iteracion-17-veredicto.md) | 2026-07-14 | Ídem, it17: añade el escenario `oly-modo-calidad` (modos de bloque). |
+| [`specs/motor-mejora-continua/juez.md`](specs/motor-mejora-continua/juez.md) | 2026-07-13 | Briefing versionado (v2) del agente juez de ese bucle. |
+| [`specs/motor-mejora-continua/rubrica.md`](specs/motor-mejora-continua/rubrica.md) | 2026-07-14 | Rúbrica v2 del bucle: la estructura de la periodización se puntúa separada del contenido de los entrenos. |
+| [`specs/planificador-familias-metodologia/01-proposal.md`](specs/planificador-familias-metodologia/01-proposal.md) | 2026-06-24 | Spec SDD del planificador consciente de familias, peldaños y metodología — propuesta. Implementado en lo esencial (`lib/planning/workout-selector.ts`, `lib/orchestrator/peldano-selection.ts`). |
+| [`specs/planificador-familias-metodologia/02-spec.md`](specs/planificador-familias-metodologia/02-spec.md) | 2026-06-24 | La misma spec — contratos y criterios de aceptación. |
+| [`specs/planificador-familias-metodologia/03-design.md`](specs/planificador-familias-metodologia/03-design.md) | 2026-06-24 | La misma spec — diseño técnico. |
+| [`specs/planificador-familias-metodologia/04-tasks.md`](specs/planificador-familias-metodologia/04-tasks.md) | 2026-06-24 | La misma spec — desglose de tareas. |
+| [`specs/review-diseno-entrenador.md`](specs/review-diseno-entrenador.md) | 2026-07-18 | Revisión de calidad visual de la interfaz del coach (18-jul: ¿producto premium o dashboard genérico?). Solo proponía. |
+| [`specs/trainingpeaks-export/verificacion-en-vivo.md`](specs/trainingpeaks-export/verificacion-en-vivo.md) | 2026-08-10 | Guion de 20 minutos para que el coach verificase en su cuenta de TrainingPeaks tres puntos del pegado; el checklist quedó sin marcar. |
+| [`ui-review/01-dashboard-atletas.md`](ui-review/01-dashboard-atletas.md) | 2026-08-09 | Revisión de UI en vivo (9-ago): dashboard y atletas. Sus P0/P1 se cerraron (ver `docs/ui-review/README.md`). |
+| [`ui-review/02-biblioteca.md`](ui-review/02-biblioteca.md) | 2026-08-21 | Ídem: biblioteca, catálogo y copiloto de biblioteca. |
+| [`ui-review/03-periodizacion.md`](ui-review/03-periodizacion.md) | 2026-08-09 | Ídem: periodización (lista, nueva, calendario, foto, mesociclo). |
+| [`ui-review/04-chat-agentes-metodologias.md`](ui-review/04-chat-agentes-metodologias.md) | 2026-08-09 | Ídem: chat, agentes, metodologías y base de conocimiento. |
+| [`ui-review/05-transversal.md`](ui-review/05-transversal.md) | 2026-08-09 | Ídem: navegación, layout, `/usage`, `/settings` y estados globales. |

@@ -6,10 +6,10 @@
 > escalera bendecida en julio (bloque 8) y N10 está a medio cerrar (doctrina en
 > obras, ver §4). El coach autorizó cerrar la columna **usando lo que ya hay
 > como molde** (respuesta a Q1 de
-> [`semantica-progresiones-piloto.md`](semantica-progresiones-piloto.md),
+> [`semantica-progresiones-piloto.md`](../../../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md),
 > 2026-08-04). Este doc propone los peldaños 1–9 de los 8 niveles huérfanos
 > (72 entrenos), calcados del N8 y verificados con código; la siembra la hace
-> [`scripts/seed-columna-z3-activar.ts`](../../../scripts/seed-columna-z3-activar.ts)
+> [`scripts/seed-columna-z3-activar.ts`](../../../../scripts/seed-columna-z3-activar.ts)
 > (dry-run por defecto). **Nada de esto pisa material del coach**: las fotos
 > del peldaño 10 no se tocan y el coach corrige en la UI.
 >

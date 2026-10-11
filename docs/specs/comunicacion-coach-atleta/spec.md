@@ -2,7 +2,7 @@
 
 > **Fecha:** 2026-08-02. **Estado:** spec v2 de diseño — **sustituye íntegramente a la v1**
 > (2026-07-19). Solo documento: sin código, sin migraciones aplicadas.
-> **Prioridad:** gap **#1** de `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`
+> **Prioridad:** gap **#1** de `docs/_archivo/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`
 > (§7.2) · candidato **#5** de `review-2-backlog.md` (§2/§4) · **#1 de la cola
 > restante** de `review-3-en-vivo-y-mcp.md` (§3) — el único item del TOP 5 de la
 > Review 2.0 que sigue sin hacer.
@@ -724,7 +724,7 @@ verificar `main` antes de tocar.
 
 ## 8. Referencias
 
-- `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md` — D2/D3/D8 (§1), gap #1 (§7.2), jornadas 2 y 8 (§7.1).
+- `docs/_archivo/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md` — D2/D3/D8 (§1), gap #1 (§7.2), jornadas 2 y 8 (§7.1).
 - `docs/specs/autoria-directa-entrenador/review-2-backlog.md` — candidatos #5 y #6; #2b (rango propio del atleta).
 - `docs/specs/autoria-directa-entrenador/review-3-en-vivo-y-mcp.md` — §3 (#1: *"merece diseño propio — arrancarlo como spec"*), §2.3, §4.3.
 - `docs/specs/app-atleta/mapa-y-divergencias.md` — §3 (quién escribe qué), §4.1-4.3 (correcciones a la v1), §5 (P1 #3 y #4).

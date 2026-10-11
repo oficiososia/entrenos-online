@@ -9,7 +9,7 @@
 >
 > **Estado**: análisis cerrado sobre datos reales. No toca código.
 > **Fecha**: julio 2026.
-> **Documento hermano**: [`analisis-y-adaptacion.md`](./analisis-y-adaptacion.md)
+> **Documento hermano**: [`analisis-y-adaptacion.md`](../../_archivo/specs/importacion-historico-coach/analisis-y-adaptacion.md)
 > cubre el **mapeo campo a campo** de esos datos a nuestro modelo (`Step`,
 > parser, plan de importación por fases). Este cubre **el método del entrenador**.
 

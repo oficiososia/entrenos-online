@@ -1,16 +1,21 @@
 # Revisión de UI — índice y backlog consolidado
 
+> Revisado 2026-10-11: las cinco revisiones por pantalla (01-05) se archivaron en
+> [`../_archivo/ui-review/`](../_archivo/ui-review/); aquí quedan este índice y los tres
+> mapas (06-08) que regeneran `scripts/mapa-parser-catalogo.ts`,
+> `scripts/mapa-prosa-esqueleto.ts` y `scripts/detector-drift-semantica.ts`.
+
 Revisión completa de la app del coach (2026-08-09), pilotada **en vivo** (Playwright
 autenticado) + contraste de código. Cada doc de sección tiene el **inventario de
 controles** (qué hace cada botón, con `handler:línea`) + hallazgos priorizados.
 Este índice consolida el backlog y su estado.
 
 ## Secciones (referencia de controles)
-- [`01-dashboard-atletas.md`](01-dashboard-atletas.md) — Dashboard, /athletes (lista), ficha del atleta (tabs, niveles, lesiones, material, feedback)
-- [`02-biblioteca.md`](02-biblioteca.md) — Biblioteca/Catálogo (hoja, tabs, builders, copiloto de biblioteca)
-- [`03-periodizacion.md`](03-periodizacion.md) — /periodization (lista, nueva, [id]: calendario, foto, mesociclo, sheet, copiloto)
-- [`04-chat-agentes-metodologias.md`](04-chat-agentes-metodologias.md) — /chat (cards, RAG), /agentes, /metodologias, base de conocimiento
-- [`05-transversal.md`](05-transversal.md) — navegación, layout, /usage, /settings, estados globales
+- [`01-dashboard-atletas.md`](../_archivo/ui-review/01-dashboard-atletas.md) — Dashboard, /athletes (lista), ficha del atleta (tabs, niveles, lesiones, material, feedback)
+- [`02-biblioteca.md`](../_archivo/ui-review/02-biblioteca.md) — Biblioteca/Catálogo (hoja, tabs, builders, copiloto de biblioteca)
+- [`03-periodizacion.md`](../_archivo/ui-review/03-periodizacion.md) — /periodization (lista, nueva, [id]: calendario, foto, mesociclo, sheet, copiloto)
+- [`04-chat-agentes-metodologias.md`](../_archivo/ui-review/04-chat-agentes-metodologias.md) — /chat (cards, RAG), /agentes, /metodologias, base de conocimiento
+- [`05-transversal.md`](../_archivo/ui-review/05-transversal.md) — navegación, layout, /usage, /settings, estados globales
 
 **Veredicto general:** UI sólida y **no genérica** — carga sin 5xx, se ve premium en el
 núcleo (hoja del catálogo tipo Excel, copiloto anclado con RAG citado, la escalera y la

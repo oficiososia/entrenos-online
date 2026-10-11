@@ -16,12 +16,12 @@
 > elegirlo es decisión de producto, no de limpieza. Candidato *sin decidir*:
 > `scripts/eval/build-plans-v2.ts` (viva y trackeada), que corre 12 escenarios
 > por el camino de producción con los mismos gates — ver
-> [`diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
+> [`diff-baterias.md`](../../../specs/nucleo-rediseno/diff-baterias.md).
 
 > Lista de trabajo PRIORIZADA derivada de correr
 > `scripts/eval/macro-quality-battery.ts` (**demolida**, ver aviso de arriba)
 > contra el motor actual. Rúbrica: [`rubrica-macro.md`](./rubrica-macro.md).
-> Evidencia: [`evidencia.md`](./evidencia.md).
+> Evidencia: [`evidencia.md`](../../../specs/motor-distancia-ironman/evidencia.md).
 >
 > Baseline tomado el 2026-06-30, 13 escenarios, juez LLM OFF (deterministas).
 > Reporte completo: `scripts/eval/_macro-quality-report.json` (**no está en el
