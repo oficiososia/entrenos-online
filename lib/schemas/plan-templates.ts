@@ -1,3 +1,11 @@
+/**
+ * Esquemas zod de las server actions de plantillas de periodización (crear,
+ * actualizar, reemplazar bloques y patrón semanal). Es la carpeta `lib/schemas/`,
+ * distinta del fichero `lib/schemas.ts` (acceso, atletas, periodizaciones,
+ * asignaciones y perfil).
+ *
+ * Lo llama `app/(app)/periodization/template-actions.ts`.
+ */
 import { z } from "zod";
 
 import { MAX_QUALITY_PINS_PER_DISCIPLINE, SLOT_KINDS } from "@/lib/periodization/day-preferences";

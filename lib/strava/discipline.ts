@@ -1,3 +1,10 @@
+/**
+ * Traduce el `sport_type` de Strava a la disciplina interna
+ * (`sportToDiscipline`) y a una etiqueta legible (`sportLabel`).
+ *
+ * Lo llaman `lib/strava/coach-queries.ts`, `lib/strava/metrics.ts` y
+ * `components/strava/activities-table.tsx`.
+ */
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 
 /**

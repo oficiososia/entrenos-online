@@ -1,3 +1,11 @@
+/**
+ * Esquemas zod de ids de propuestas y lotes de IA, y topes de los barridos de
+ * plan. Está en la carpeta `lib/schemas/`, distinta del fichero
+ * `lib/schemas.ts` (acceso, atletas, periodizaciones, asignaciones y perfil).
+ *
+ * Lo llaman `app/(app)/chat/proposals-actions.ts` y los componentes
+ * `components/chat/proposal-card.tsx` y `components/chat/proposal-batch-card.tsx`.
+ */
 import { z } from "zod";
 
 /**

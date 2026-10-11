@@ -1,3 +1,9 @@
+/**
+ * `backfillTssForAthlete`: recalcula y guarda el TSS y el IF de las actividades
+ * de un atleta que aún no lo tienen.
+ *
+ * Lo llama `app/api/coach/recompute-tss/[athleteId]/route.ts`.
+ */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";

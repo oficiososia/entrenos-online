@@ -1,3 +1,7 @@
+/**
+ * Cliente de Supabase para el servidor, con la sesión del usuario en cookies.
+ * Lo usan, entre muchos, `lib/auth.ts` y `app/api/library/tags/route.ts`.
+ */
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 

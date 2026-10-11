@@ -1,3 +1,13 @@
+/**
+ * Esquemas zod de los formularios y server actions de acceso, atletas (ficha,
+ * nivel, umbrales, zonas), periodizaciones, mesociclos, asignaciones y perfil,
+ * más `firstZodMessage`. Los esquemas de propuestas de IA y de plantillas de
+ * periodización viven en la carpeta `lib/schemas/` (`proposals.ts` y
+ * `plan-templates.ts`), no aquí.
+ *
+ * Lo llaman `app/(auth)/login/actions.ts`, `app/(app)/settings/actions.ts` y
+ * `app/(app)/sessions/actions.ts`.
+ */
 import { z } from "zod";
 
 import { MODALIDADES_FICHA } from "@/lib/periodization/modalidad";

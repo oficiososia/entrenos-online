@@ -1,3 +1,10 @@
+/**
+ * `getZoneDefinitions`: lee la tabla `zone_definitions` (% estándar por zona,
+ * iguales para todos los atletas) indexada por disciplina y código de zona.
+ *
+ * Lo llaman `lib/export/export-queries.ts` y
+ * `app/(app)/library/warmup-session-time-actions.ts`.
+ */
 import "server-only";
 
 import { cache } from "react";

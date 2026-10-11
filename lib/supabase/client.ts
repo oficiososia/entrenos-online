@@ -1,3 +1,7 @@
+/**
+ * Cliente de Supabase para el navegador (anon key). Lo usa
+ * `components/messages/use-messages-realtime.ts`.
+ */
 import { createBrowserClient } from "@supabase/ssr";
 
 export function createClient() {
