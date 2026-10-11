@@ -1003,6 +1003,7 @@ Las cinco reglas de separación viven **en un solo sitio**,
 | **F4** | Una fila con RPE, feedback o `actual_tss` **no se puede recommitear** | ✅ guarda SQL (`20260812072301_guard_orchestrate_meso_commit_protected_data.sql:124-134`) |
 | **F5** | **El motor propone, no pisa** | **DOCTRINA**, escrita en tres sitios (`calendar-drift.ts:56-65`, `day-preferences.ts:39-40`, `ai_plan_proposals.coach_decision`, tabla que se quedó sin escritores al retirarse el wizard). ⚠️ **no hay un mecanismo único que la imponga**: se cumple caso a caso |
 | **F6** | Guardar un pin, un modo de bloque o un objetivo **no regenera nada por sí solo** | ⚠️ **falso hoy para dos de los tres**: `mesocycle-mode-actions.ts` y `period-objective-actions.ts` disparan `fillFotoGridCore` tras guardar. Solo el pin respeta la regla |
+| **F7** | **El motor no se suma encima de una semana del entrenador**: toda semana con algún entreno suyo (`is_manual_override`, salvo la fuerza que siembra el propio motor) queda fuera entera y la pasada lo cuenta | ✅ desde 2026-10-11: `cargarSemanasDelEntrenador` (`semanas-del-entrenador.ts`) dentro de `assignCatalogWorkouts` y `assignStrengthSessions` — el embudo de Rellenar/Regenerar, diales, carácter de bloque, objetivo de periodo, resync y horizonte. El resultado trae `semanasDelEntrenadorExcluidas` y los toasts lo dicen («No he tocado 2 semanas tuyas»). Antes: 6 entrenos suyos + «Rellenar» = 15 filas (`foto-fill-semanas-del-entrenador.test.ts`) |
 
 ## 2.G · Honestidad (las invariantes sobre lo que el producto DICE)
 

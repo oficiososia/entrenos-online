@@ -47,6 +47,7 @@ import {
   revertCoachDials,
   type DialPreviewResult,
 } from "@/app/(app)/periodization/[id]/dial-actions";
+import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del-entrenador";
 import {
   fetchActivePeriodObjectives,
   removePeriodObjective,
@@ -217,7 +218,10 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     void saveCoachDials({ periodizationId, dials: draftDials }).then((result) => {
       setSaving(false);
       if (result.ok) {
-        toast.success("Diales aplicados. La foto se ha recalculado.");
+        toast.success(
+          "Diales aplicados. La foto se ha recalculado." +
+            fraseSemanasDelEntrenador(result.semanasDelEntrenadorExcluidas, result.semanasDelEntrenadorWeekStarts),
+        );
         setSavedDials(draftDials);
         setPreview(null);
         router.refresh();
@@ -237,7 +241,10 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
     void revertCoachDials(periodizationId).then((result) => {
       setReverting(false);
       if (result.ok) {
-        toast.success("Diales como estaban.");
+        toast.success(
+          "Diales como estaban." +
+            fraseSemanasDelEntrenador(result.semanasDelEntrenadorExcluidas, result.semanasDelEntrenadorWeekStarts),
+        );
         setSavedDials(ZERO_DIALS);
         setDraftDials(ZERO_DIALS);
         setPreview(null);

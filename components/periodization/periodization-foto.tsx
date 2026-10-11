@@ -1,5 +1,6 @@
 "use client";
 
+import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del-entrenador";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -1316,9 +1317,15 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
         // re-renderizar la página actual con datos frescos, sin esperar a
         // un F5 manual.
         router.refresh();
+        // Lo que el motor NO tocó porque era del entrenador se dice SIEMPRE
+        // (semanas-del-entrenador.ts): automático sin rastro sería una sorpresa.
+        const suyas = fraseSemanasDelEntrenador(
+          r.semanasDelEntrenadorExcluidas,
+          r.semanasDelEntrenadorWeekStarts,
+        );
         if (r.filledMicrocycles === 0) {
           toast.info(
-            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla.",
+            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla." + suyas,
           );
         } else {
           // El recuento de celdas es el de las REALMENTE escritas; las que el
@@ -1329,7 +1336,8 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
             `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.` +
               (preserved > 0
                 ? ` ${preserved} celda${preserved === 1 ? "" : "s"} editada${preserved === 1 ? "" : "s"} a mano intacta${preserved === 1 ? "" : "s"}.`
-                : ""),
+                : "") +
+              suyas,
           );
         }
       } catch (e) {

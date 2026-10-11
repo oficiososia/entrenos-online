@@ -35,6 +35,7 @@
  */
 
 import * as React from "react";
+import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del-entrenador";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -480,9 +481,10 @@ export function MesocycleModeEditor({
       setSaving(false);
       if (result.ok) {
         toast.success(
-          withObjective
+          (withObjective
             ? "Bloque guardado. La foto se ha recalculado."
-            : "Modo de bloque aplicado. La foto se ha recalculado.",
+            : "Modo de bloque aplicado. La foto se ha recalculado.") +
+            fraseSemanasDelEntrenador(result.semanasDelEntrenadorExcluidas, result.semanasDelEntrenadorWeekStarts),
         );
         setPreview(null);
         onSaved();

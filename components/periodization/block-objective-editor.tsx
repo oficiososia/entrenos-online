@@ -92,6 +92,7 @@ import {
   type LimiterDisciplineOption,
   type MesocycleModeOption,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
+import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del-entrenador";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
 /** Escalón del énfasis: símbolo compacto + etiqueta legible (la larga va debajo). */
@@ -398,9 +399,10 @@ export function BlockObjectiveEditor({
     setSaving(false);
     if (result.ok) {
       toast.success(
-        payload.length === 1
+        (payload.length === 1
           ? "Bloque guardado. La foto se ha recalculado."
-          : `${payload.length} bloques guardados. La foto se ha recalculado.`,
+          : `${payload.length} bloques guardados. La foto se ha recalculado.`) +
+          fraseSemanasDelEntrenador(result.semanasDelEntrenadorExcluidas, result.semanasDelEntrenadorWeekStarts),
       );
       setBaseline(drafts);
       return true;

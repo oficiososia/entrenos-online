@@ -778,7 +778,11 @@ describe("assignCatalogWorkouts — (a) el trabajo de la IA sobrevive al rellena
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(deletedIds).not.toContain("ia-micro-commit");
-    expect(result.preserved).toBe(1);
+    // Desde SEMANAS DEL ENTRENADOR la protección es más ancha que la fila: la
+    // semana entera sale del alcance (ni se lee para borrar ni se escribe en
+    // ella), así que ya no cuenta como «preservada» sino como semana suya.
+    expect(result.semanasDelEntrenadorExcluidas).toBe(1);
+    expect(result.preserved).toBe(0);
     expect(result.deleted).toBe(0);
   });
 
@@ -891,7 +895,8 @@ describe("assignCatalogWorkouts — (c) una movida de día sobrevive", () => {
     const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
 
     expect(deletedIds).toEqual([]);
-    expect(result.ok && result.preserved).toBe(1);
+    // La semana de la fila movida es ya del entrenador: fuera del alcance entera.
+    expect(result.ok && result.semanasDelEntrenadorExcluidas).toBe(1);
   });
 });
 
@@ -1045,6 +1050,9 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       // congelado antes del fixture no hay semanas vividas que excluir — el
       // alcance vacío aquí lo pide el caller, no la guarda.
       semanasVividasExcluidas: 0,
+      semanasDelEntrenadorExcluidas: 0,
+      semanasDelEntrenadorIds: [],
+      alcanceEscrito: [],
       diasVividosExcluidos: 0,
       weekSchedules: [],
       levelGaps: [],

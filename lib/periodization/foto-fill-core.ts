@@ -102,6 +102,14 @@ export type FillFotoResult =
        * dejó intactos (ni borró ni escribió). Ver AssignResult.
        */
       diasVividosExcluidos?: number;
+      /**
+       * SEMANAS DEL ENTRENADOR (semanas-del-entrenador.ts): semanas que el
+       * motor NO tocó porque ya tenían algún entreno suyo. Es el «salté N
+       * semanas tuyas» del toast. `undefined` = la Capa 3 no llegó a correr.
+       */
+      semanasDelEntrenadorExcluidas?: number;
+      /** `week_start` de esas semanas, ordenados, para poder nombrarlas. */
+      semanasDelEntrenadorWeekStarts?: string[];
     }
   | { ok: false; error: string };
 
@@ -1087,6 +1095,9 @@ export async function fillFotoGridCore(
   /** GUARDA DEL PASADO — ver FillFotoResult. `undefined` = Capa 3 no corrió. */
   let semanasVividasExcluidas: number | undefined;
   let diasVividosExcluidos: number | undefined;
+  /** SEMANAS DEL ENTRENADOR — ver FillFotoResult. */
+  let semanasDelEntrenadorExcluidas: number | undefined;
+  let semanasDelEntrenadorWeekStarts: string[] | undefined;
   // Motivos de fallo de Capa 3 (calendario / fuerza) — ver
   // catalogAssignmentFailedWarning (plan-warnings.ts). Antes un `ok: false` de
   // assignCatalogWorkouts/assignStrengthSessions, o una excepción cualquiera,
@@ -1168,6 +1179,16 @@ export async function fillFotoGridCore(
       semanasVividasExcluidas =
         alcance.semanasVividasExcluidas + (assigned.semanasVividasExcluidas ?? 0);
       diasVividosExcluidos = assigned.diasVividosExcluidos ?? 0;
+      // SEMANAS DEL ENTRENADOR: el motor las dejó fuera enteras; se devuelven
+      // con fecha para que la pantalla diga cuáles («salté 2 semanas tuyas»).
+      semanasDelEntrenadorExcluidas = assigned.semanasDelEntrenadorExcluidas ?? 0;
+      {
+        const weekStartById = new Map(microRows.map((m) => [m.id, m.week_start] as const));
+        semanasDelEntrenadorWeekStarts = (assigned.semanasDelEntrenadorIds ?? [])
+          .map((id) => weekStartById.get(id))
+          .filter((w): w is string => w != null)
+          .sort();
+      }
       weekSchedules = assigned.weekSchedules;
       // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
       // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
@@ -1405,5 +1426,7 @@ export async function fillFotoGridCore(
     strengthAssignmentsCreated,
     semanasVividasExcluidas,
     diasVividosExcluidos,
+    semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts,
   };
 }
