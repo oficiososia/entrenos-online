@@ -22,7 +22,7 @@
 12. [Guía de texto para el motor IA](#12-guía-de-texto-para-el-motor-ia--obligatorio) — OBLIGATORIO
 13. [Principios y reglas propias](#13-principios-y-reglas-propias--muy-valioso) — MUY VALIOSO
 14. [Plantilla compacta en blanco](#14-plantilla-compacta-en-blanco)
-15. [Checklist de completitud](#15-checklist-de-completitud-firma-antes-de-enviar)
+15. [Checklist de completitud](#15-checklist-de-completitud--firma-antes-de-enviar)
 
 ---
 
