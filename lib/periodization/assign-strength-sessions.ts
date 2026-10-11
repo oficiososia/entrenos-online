@@ -48,6 +48,7 @@ import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import { shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
+import { diasOcupados } from "./completar-semana";
 import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
   countPlacementBreaches,
@@ -162,6 +163,12 @@ export async function assignStrengthSessions(
   constraints?: Pick<EngineConstraints, "noStrength">,
   today: string = todayIso(),
   alcance?: readonly string[],
+  /**
+   * «COMPLETAR ESTA SEMANA» (completar-semana.ts): esta semana entra aunque
+   * sea del entrenador, la fuerza no se coloca en días que ya tienen algo y
+   * solo se pone la que falta (la que ya hay descuenta).
+   */
+  completarSemanaId?: string,
 ): Promise<StrengthAssignResult> {
   const enAlcance = alcance ? new Set(alcance) : null;
   const noBreaches = (): PlacementBreaches => ({
@@ -348,6 +355,24 @@ export async function assignStrengthSessions(
   if (!delEntrenador.ok) return { ok: false, error: delEntrenador.error };
   let semanasDelEntrenadorExcluidas = 0;
 
+  // 6c. COMPLETAR: los días de esa semana que ya tienen algo (cualquier fila,
+  //     cualquier estado). Si no se pueden leer, no se coloca fuerza en ella.
+  let diasOcupadosCompletar: Set<number> | null = null;
+  if (completarSemanaId) {
+    const micro = micros.find((m) => m.id === completarSemanaId);
+    const { data: ya, error: yaErr } = await supabase
+      .from("workout_assignments")
+      .select("scheduled_date")
+      .eq("microcycle_id", completarSemanaId);
+    if (yaErr) return { ok: false, error: yaErr.message };
+    if (micro) {
+      diasOcupadosCompletar = diasOcupados(
+        micro.week_start,
+        (ya ?? []) as Array<{ scheduled_date: string }>,
+      );
+    }
+  }
+
   // 7. Filas.
   const schedByMicro = new Map<string, StrengthPlacementDay[]>();
   for (const w of weekSchedules ?? []) schedByMicro.set(w.microcycle_id, w.days);
@@ -395,7 +420,8 @@ export async function assignStrengthSessions(
       semanasVividasExcluidas += 1;
       continue;
     }
-    if (delEntrenador.ids.has(micro.id)) {
+    const completandoEsta = completarSemanaId === micro.id && diasOcupadosCompletar != null;
+    if (delEntrenador.ids.has(micro.id) && !completandoEsta) {
       semanasDelEntrenadorExcluidas += 1;
       continue;
     }
@@ -427,12 +453,14 @@ export async function assignStrengthSessions(
       reserva && (reserva.diasReservados.length > 0 || reserva.diasBlindados.length > 0)
         ? new Set([...reserva.diasReservados, ...reserva.diasBlindados])
         : null;
-    const weekDays = diasVetadosPorCarrera
+    const weekDays = (diasVetadosPorCarrera
       ? availableDays.filter((d) => !diasVetadosPorCarrera.has(d))
-      : availableDays;
+      : availableDays
+    ).filter((d) => !completandoEsta || !diasOcupadosCompletar!.has(d));
     const days = placeStrengthSessions(
       enduranceDays,
-      nGym,
+      // Completar: solo la que falta; la que ya puso él descuenta.
+      completandoEsta ? nGym - already : nGym,
       weekDays,
       maxSessionsPerDay,
     );
@@ -512,6 +540,12 @@ export async function assignStrengthSessions(
         continue;
       }
       const key = `${micro.id}|${scheduledDate}`;
+      // Completar: un día que ya tiene algo no recibe fuerza aunque el
+      // colocador desborde a él.
+      if (completandoEsta && diasOcupadosCompletar!.has(day)) {
+        skipped += 1;
+        continue;
+      }
       if (alreadyPlaced.has(key)) {
         skipped += 1;
         continue;

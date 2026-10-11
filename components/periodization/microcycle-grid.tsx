@@ -24,7 +24,8 @@ import {
 } from "./duplicate-week-dialog";
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
-import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import { isWeekLived, type EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import { CompletarSemanaButton } from "./completar-semana-button";
 import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
 import {
   EstadoSemanaBadge,
@@ -197,6 +198,11 @@ export function MicrocycleGrid({
           noMethodology={!methodologyId}
           alreadyFull={microcycle.assignments.length >= FULL_WEEK_THRESHOLD}
         />
+        {/* «Completar semana»: solo en una semana que ya tiene algo y no ha
+            pasado — la vacía la rellena «Rellenar» y la vivida no se toca. */}
+        {microcycle.assignments.length > 0 && !isWeekLived(microcycle.week_start) ? (
+          <CompletarSemanaButton periodizationId={periodizationId} microcycleId={microcycle.id} />
+        ) : null}
         <DuplicateWeekDialog
           sourceMicrocycleId={microcycle.id}
           sourceWeekStart={microcycle.week_start}

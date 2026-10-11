@@ -183,6 +183,8 @@ import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
+import { descontarSesionesExistentes, diasOcupados } from "./completar-semana";
+import { dayOffsetInWeek } from "./duplicate-week";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
@@ -1284,6 +1286,17 @@ export interface AssignCatalogOptions {
    * Solo tiene efecto si hay hook.
    */
   maxGeneratedSessions?: number;
+  /**
+   * «COMPLETAR ESTA SEMANA» (completar-semana.ts): la ÚNICA excepción a la
+   * guarda de las semanas del entrenador, y solo para esta semana, a petición
+   * suya. Con ella la pasada se acota a esta semana y:
+   *   · no borra NADA (ni lo suyo ni lo que sembró el motor antes);
+   *   · no escribe en los días que ya tienen algo;
+   *   · descuenta de la rejilla de la semana las sesiones que ya hay, para no
+   *     sumar carga encima de la suya.
+   * Ausente = el comportamiento de siempre.
+   */
+  completarSemanaId?: string;
 }
 
 /**
@@ -1449,7 +1462,10 @@ export async function assignCatalogWorkouts(
   // ALCANCE (§P0 de la cabecera): los microciclos que ESTA ejecución regenera.
   // Se intersecta con los del plan para que un id ajeno/viejo no pueda colar un
   // borrado fuera de la periodización.
-  const inScope = options?.microcycleIds != null ? new Set(options.microcycleIds) : null;
+  const completarId = options?.completarSemanaId ?? null;
+  const inScope = completarId != null
+    ? new Set([completarId])
+    : options?.microcycleIds != null ? new Set(options.microcycleIds) : null;
   const scopeRequested = inScope ? microIds.filter((id) => inScope.has(id)) : microIds;
   // GUARDA DEL PASADO (§ de la cabecera, J8): las semanas VIVIDAS salen del
   // alcance SIEMPRE — aunque el caller las pida por `microcycleIds`. Es
@@ -1471,7 +1487,8 @@ export async function assignCatalogWorkouts(
   if (!delEntrenador.ok) {
     return { ok: false, error: `No he podido comprobar qué semanas tienen entrenos tuyos: ${delEntrenador.error}` };
   }
-  const scopeIds = scopeVivos.filter((id) => !delEntrenador.ids.has(id));
+  // «Completar esta semana» es la excepción pedida por él: su semana entra.
+  const scopeIds = scopeVivos.filter((id) => !delEntrenador.ids.has(id) || id === completarId);
   const semanasDelEntrenadorExcluidas = scopeVivos.length - scopeIds.length;
   if (scopeIds.length === 0) {
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
@@ -1570,7 +1587,8 @@ export async function assignCatalogWorkouts(
    */
   const diasVividosSet = new Set<string>();
   for (const row of existing.rows) {
-    if (!isEngineSeededAssignment(row)) {
+    // COMPLETAR: nada se borra, tampoco lo que sembró el motor en otra pasada.
+    if (completarId != null || !isEngineSeededAssignment(row)) {
       survivors.push(row);
       continue;
     }
@@ -1611,6 +1629,28 @@ export async function assignCatalogWorkouts(
       survivorWorkoutIdsByMicro.set(r.microcycle_id, set);
     }
     set.add(r.workout_id);
+  }
+
+  // COMPLETAR: lo que ya hay en la semana (cualquier estado) — qué días están
+  // ocupados y qué sesiones descuentan de la rejilla. Si no se puede leer, no
+  // se escribe: completar a ciegas sería sumarse encima de lo suyo.
+  let completarOcupados: Set<number> | null = null;
+  let completarExistentes: Array<{ discipline_id: number | null; zone_id: number | null }> = [];
+  if (completarId != null && scopeIds.includes(completarId)) {
+    const { data: ya, error: yaErr } = await supabase
+      .from("workout_assignments")
+      .select("scheduled_date, workout_id")
+      .eq("microcycle_id", completarId);
+    if (yaErr) return { ok: false, error: `No he podido leer lo que ya hay en la semana: ${yaErr.message}` };
+    const filasYa = (ya ?? []) as Array<{ scheduled_date: string; workout_id: number | null }>;
+    completarOcupados = diasOcupados(microById.get(completarId)!.week_start, filasYa);
+    const porWorkout = new Map(index.map((r) => [r.workoutId, r] as const));
+    completarExistentes = filasYa
+      .filter((f) => f.workout_id != null)
+      .map((f) => {
+        const b = porWorkout.get(f.workout_id!);
+        return { discipline_id: b?.disciplineId ?? null, zone_id: b?.zoneId ?? null };
+      });
   }
 
   // Duración/sesiones por (microciclo, disciplina) → peso por sesión.
@@ -1773,7 +1813,11 @@ export async function assignCatalogWorkouts(
   );
 
   for (const microId of microIdsChrono) {
-    const cells = cellsByMicro.get(microId)!;
+    let cells = cellsByMicro.get(microId)!;
+    const completandoEsta = completarId === microId && completarOcupados != null;
+    if (completandoEsta) {
+      cells = descontarSesionesExistentes(cells, completarExistentes).casillas;
+    }
     const micro = microById.get(microId);
     if (!micro) continue;
     // Fuera del ALCANCE la semana se RECORRE igual (para que el cursor de la
@@ -1818,7 +1862,9 @@ export async function assignCatalogWorkouts(
     let weekAvailableDays = diasReservadosSemana
       ? availableDays.filter((d) => !diasReservadosSemana.has(d))
       : availableDays;
-    if (diasReservadosSemana && weekAvailableDays.length === 0) {
+    // COMPLETAR: los días que ya tienen algo no reciben nada nuevo.
+    if (completandoEsta) weekAvailableDays = weekAvailableDays.filter((d) => !completarOcupados!.has(d));
+    if (diasReservadosSemana && weekAvailableDays.length === 0 && !completandoEsta) {
       // Caso extremo: TODOS los días declarados del atleta caen en carrera
       // (p.ej. solo entrena el domingo y el domingo compite). El innegociable
       // es no escribir encima del día del evento, así que la semana se abre a
@@ -2406,6 +2452,15 @@ export async function assignCatalogWorkouts(
   // de actions.ts). El scheduler reparte la semana entera; lo que caiga en
   // días vividos simplemente no se materializa, y se cuenta.
   const rowsDelPlan = rows.filter((r) => {
+    // COMPLETAR: aunque el scheduler desborde a un día ocupado, ahí no se
+    // escribe. Lo suyo manda; la sesión que no cabe, no entra.
+    if (
+      completarOcupados != null &&
+      r.microcycle_id === completarId &&
+      completarOcupados.has(dayOffsetInWeek(microById.get(r.microcycle_id)!.week_start, r.scheduled_date) + 1)
+    ) {
+      return false;
+    }
     if (!isDateLived(r.scheduled_date, today)) return true;
     diasVividosSet.add(r.scheduled_date);
     return false;

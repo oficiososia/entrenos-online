@@ -828,6 +828,31 @@ export async function fillFotoGrid(input: {
   return result;
 }
 
+/**
+ * «COMPLETAR ESTA SEMANA» — la máquina rellena SOLO los días libres de una
+ * semana que el entrenador ha empezado, descontando lo que ya hay y sin borrar
+ * nada (lib/periodization/completar-semana.ts). Es la única pasada que entra en
+ * una semana con entrenos suyos, y solo porque él lo pide para esa semana.
+ * Sin LLM: el mismo motor determinista que «Rellenar».
+ */
+export async function completarSemana(input: {
+  periodizationId: string;
+  microcycleId: string;
+}): Promise<FillFotoResult> {
+  const { id: coachId } = await requireUser();
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
+  const mcCheck = UUID.safeParse(input.microcycleId);
+  if (!mcCheck.success) return { ok: false, error: mensajeDeFormulario(mcCheck.error) };
+
+  const supabase = await createClient();
+  const result = await fillFotoGridCore(supabase, idCheck.data, "fill-empty", coachId, {
+    completarSemanaId: mcCheck.data,
+  });
+  if (result.ok) revalidatePath(`/periodization/${idCheck.data}`, "page");
+  return result;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Desfase foto ↔ calendario — DETECTAR y (solo si el coach acepta) RE-DERIVAR */
 /* Ver lib/periodization/calendar-drift.ts para el porqué y la señal exacta.   */
