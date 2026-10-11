@@ -78,6 +78,9 @@ export async function backfillTssForAthlete(
   let unscored = 0;
   let blocked = 0;
 
+  // Fase 1 — cálculo puro, sin tocar la red. Cada fila sale con su TSS listo o
+  // se contabiliza como "sin base" aquí mismo.
+  const jobs: { id: number; tss: number; ifFactor: number | null }[] = [];
   for (const r of rows) {
     const input: ActivityForTss = {
       sportType: r.sport_type,
@@ -94,20 +97,54 @@ export async function backfillTssForAthlete(
       skipped++;
       continue;
     }
-    const { data: touched, error: upErr } = await supabase
-      .from("strava_activities")
-      .update({ tss: result.tss, if_factor: result.ifFactor })
-      .eq("id", r.id)
-      .select("id");
-    if (upErr) {
-      console.error("[metrics-backfill] update", r.id, upErr);
+    jobs.push({ id: r.id, tss: result.tss, ifFactor: result.ifFactor });
+  }
+
+  // Fase 2 — los UPDATE, en tandas (traído de entrenos-atleta, 413be85).
+  //
+  // Cada actividad necesita su propio UPDATE (el TSS es distinto en cada fila,
+  // no hay forma de expresarlo con un solo `where`), pero NO necesitan ir en
+  // serie: son independientes entre sí y ninguna lee lo que escribe otra.
+  // Encadenadas con `await`, un atleta con 54 actividades pagaba 54 viajes de
+  // ida y vuelta seguidos — y con `forceAll` (lo que ocurre justo después de
+  // que el atleta cambie sus umbrales en /zonas) son TODAS, cada vez.
+  //
+  // El tope de concurrencia existe para no abrir 54 conexiones a la vez contra
+  // el pooler de Supabase: 8 en vuelo es suficiente para que el tiempo lo
+  // marque la latencia y no la suma, sin convertir un guardado en una tormenta.
+  const CONCURRENCY = 8;
+  type UpdateOutcome = { id: number; touched: number; error: unknown };
+  const outcomes: UpdateOutcome[] = [];
+  for (let i = 0; i < jobs.length; i += CONCURRENCY) {
+    const batch = jobs.slice(i, i + CONCURRENCY);
+    const settled = await Promise.all(
+      batch.map(async (j) => {
+        const { data: touched, error: upErr } = await supabase
+          .from("strava_activities")
+          .update({ tss: j.tss, if_factor: j.ifFactor })
+          .eq("id", j.id)
+          .select("id");
+        return { id: j.id, touched: touched?.length ?? 0, error: upErr };
+      }),
+    );
+    outcomes.push(...settled);
+  }
+
+  // Fase 3 — el recuento se hace EN ORDEN, sobre los resultados ya resueltos.
+  // Así los contadores y —sobre todo— el aviso de `blocked`, que se emite una
+  // sola vez y nombra una actividad concreta, salen igual que cuando esto era
+  // un bucle secuencial. El paralelismo cambia cuándo viajan las peticiones,
+  // no qué se cuenta ni qué se registra.
+  for (const o of outcomes) {
+    if (o.error) {
+      console.error("[metrics-backfill] update", o.id, o.error);
       skipped++;
-    } else if ((touched?.length ?? 0) === 0) {
+    } else if (o.touched === 0) {
       // Se avisa una sola vez: la causa es sistémica, no de esta fila, y si no
       // el log se llena con una línea por actividad.
       if (blocked === 0) {
         console.error(
-          `[metrics-backfill] el UPDATE de tss/if_factor no tocó ninguna fila (actividad ${r.id}, atleta ${athleteId}). ` +
+          `[metrics-backfill] el UPDATE de tss/if_factor no tocó ninguna fila (actividad ${o.id}, atleta ${athleteId}). ` +
             "PostgREST no da error porque RLS devuelve 204 con cero filas: nada de lo calculado se está guardando. " +
             "Revisa la política de UPDATE y el grant de columna de strava_activities.",
         );
