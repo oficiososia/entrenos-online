@@ -2,7 +2,7 @@
  * Tests de las server actions de la FICHA DEPORTIVA (F0).
  *
  * Patrón "fluent fake" de los hermanos (`lib/athletes/field-actions.test.ts`,
- * `app/(app)/chat/proposals-actions.test.ts`): se mockean `next/cache`,
+ * `app/(app)/periodization/proposals-actions.test.ts`): se mockean `next/cache`,
  * `@/lib/auth` y `@/lib/supabase/server`, y el fake de Supabase devuelve lo
  * que le digamos por tabla.
  *

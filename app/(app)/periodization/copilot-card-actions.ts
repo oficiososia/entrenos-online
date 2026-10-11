@@ -1,116 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
+/**
+ * Acciones de las tarjetas que pinta el copiloto (hoy solo en la biblioteca):
+ * aceptar una asignación propuesta y leer el resumen de un entreno.
+ *
+ * Vivían en `app/(app)/chat/actions.ts`, junto a crear/renombrar/borrar
+ * conversaciones del chat general. El chat general (`/chat`) se retiró el
+ * 11-oct (sin uso desde el 8-ago); esas tres salieron con él y estas dos se
+ * quedan aquí porque escriben en la periodización.
+ */
 export type ActionResult<T = undefined> =
   | (T extends undefined ? { ok: true } : { ok: true } & T)
   | { ok: false; error: string };
-
-const renameSchema = z.object({
-  id: z.string().uuid(),
-  title: z
-    .string()
-    .trim()
-    .min(1, "El título no puede estar vacío")
-    .max(120, "El título es demasiado largo"),
-});
-
-const idSchema = z.object({ id: z.string().uuid() });
-
-/* -------------------------------------------------------------------------- */
-/* createConversation                                                          */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Creates a new conversation owned by the current user and redirects the
- * browser to `/chat/[id]`. Throws (via redirect) on success; returns an
- * `ActionResult` only on failure.
- */
-export async function createConversation(): Promise<ActionResult> {
-  const user = await requireUser();
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("ai_conversations")
-    .insert({ user_id: user.id, surface: "chat" })
-    .select("id")
-    .single();
-
-  if (error || !data) {
-    console.error("[createConversation]", error);
-    return {
-      ok: false,
-      error: "No hemos podido crear la conversación.",
-    };
-  }
-
-  revalidatePath("/chat", "page");
-  redirect(`/chat/${data.id}`);
-}
-
-/* -------------------------------------------------------------------------- */
-/* renameConversation                                                          */
-/* -------------------------------------------------------------------------- */
-
-export async function renameConversation(
-  id: string,
-  title: string,
-): Promise<ActionResult> {
-  await requireUser();
-  const parsed = renameSchema.safeParse({ id, title });
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? "Datos no válidos.",
-    };
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("ai_conversations")
-    .update({ title: parsed.data.title })
-    .eq("id", parsed.data.id);
-
-  if (error) {
-    console.error("[renameConversation]", error);
-    return { ok: false, error: "No hemos podido renombrar la conversación." };
-  }
-
-  revalidatePath("/chat", "page");
-  revalidatePath(`/chat/${parsed.data.id}`, "page");
-  return { ok: true };
-}
-
-/* -------------------------------------------------------------------------- */
-/* deleteConversation                                                          */
-/* -------------------------------------------------------------------------- */
-
-export async function deleteConversation(id: string): Promise<ActionResult> {
-  await requireUser();
-  const parsed = idSchema.safeParse({ id });
-  if (!parsed.success) {
-    return { ok: false, error: "ID no válido." };
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("ai_conversations")
-    .delete()
-    .eq("id", parsed.data.id);
-
-  if (error) {
-    console.error("[deleteConversation]", error);
-    return { ok: false, error: "No hemos podido borrar la conversación." };
-  }
-
-  revalidatePath("/chat", "page");
-  return { ok: true };
-}
 
 /* -------------------------------------------------------------------------- */
 /* acceptAssignment                                                            */

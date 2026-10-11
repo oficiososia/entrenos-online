@@ -436,6 +436,9 @@ export async function POST(req: Request) {
   // (cancelado / sin tiempo), y lo lee el `onFinish` del stream de UI para
   // decidir QUÉ SE GUARDA: nunca un mensaje de cero caracteres.
   let motivo: MotivoDeCorte = "completo";
+  // Lo que se le dijo del fallo del modelo, ya traducido. Se guarda con el
+  // mensaje en vez del genérico «error del modelo» (ver `contenidoAGuardar`).
+  let mensajeDelError: string | null = null;
 
   const result = streamText({
     model: modelFor("chat"),
@@ -542,11 +545,13 @@ export async function POST(req: Request) {
       // globo con el JSON de OpenAI, su enlace de facturación y todo.
       writer.merge(
         result.toUIMessageStream({
-          onError: (error) =>
-            registrarError("chat.stream.modelo", error, {
+          onError: (error) => {
+            mensajeDelError = registrarError("chat.stream.modelo", error, {
               userId: user.id,
               contexto: { conv_id: conversationId },
-            }).mensaje,
+            }).mensaje;
+            return mensajeDelError;
+          },
         }),
       );
 
@@ -587,7 +592,11 @@ export async function POST(req: Request) {
           finishReason: razon,
           tokensDeSalida: uso.outputTokens ?? 0,
         });
-        const aviso = avisoDeCorte(motivo);
+        // Si el fallo ya salió en pantalla traducido (el globo de error del
+        // `onError` de arriba), no se le añade debajo el genérico «error del
+        // modelo»: sería decir lo mismo peor.
+        const aviso =
+          motivo === "error" && mensajeDelError ? null : avisoDeCorte(motivo);
         if (aviso) {
           const id = "aviso-de-corte";
           writer.write({ type: "text-start", id });
@@ -654,7 +663,7 @@ export async function POST(req: Request) {
           // NUNCA un mensaje de cero caracteres. Los dos del 27-ago se
           // guardaron vacíos y el historial se quedó mudo sobre 46 minutos y
           // $1,29: si no hay texto, se guarda POR QUÉ no lo hay.
-          content: contenidoAGuardar(text, motivo),
+          content: contenidoAGuardar(text, motivo, mensajeDelError),
           tool_calls: toolParts.length > 0 ? (toolParts as unknown as object) : null,
           agent_id: agentMeta.id,
           agent_name: agentMeta.name,

@@ -23,7 +23,7 @@
  *     encontraría como catálogo real (`source:'catalog'`) y daría OTRO plan.
  *     Un motor determinista dejaría de serlo por un efecto secundario.
  *  3. **El mecanismo ya existe y el coach ya lo conoce.** `acceptAsCustom`
- *     (app/(app)/chat/proposals-actions.ts) escribe EXACTAMENTE esta forma
+ *     (app/(app)/periodization/proposals-actions.ts) escribe EXACTAMENTE esta forma
  *     —`workout_id: null` + la sesión en `custom_description`— para una
  *     propuesta de IA aceptada. Y `generated_status:'pending'` es la cola
  *     "Por validar" que ya tiene panel, contador y acciones de aceptar/rechazar

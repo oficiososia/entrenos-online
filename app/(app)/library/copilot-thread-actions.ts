@@ -9,7 +9,7 @@ import {
   type LibraryConversation,
   type LibraryThreadSummary,
 } from "@/lib/ai/library-conversation";
-import type { ActionResult } from "@/app/(app)/chat/actions";
+import type { ActionResult } from "@/app/(app)/periodization/copilot-card-actions";
 
 /**
  * Actions del selector de hilos del copiloto de biblioteca. Comparten la lógica

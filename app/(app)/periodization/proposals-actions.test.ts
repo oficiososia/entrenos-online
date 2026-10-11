@@ -334,8 +334,8 @@ describe("rejectProposalsBulk", () => {
       args: ["status", "pending"],
     });
 
-    // Revalida chat + detalle del plan (misma pareja que rejectProposal).
-    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/chat", "page");
+    // Revalida el detalle del plan (como rejectProposal); /chat ya no existe.
+    expect(vi.mocked(revalidatePath)).not.toHaveBeenCalledWith("/chat", "page");
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(
       `/periodization/${PERIO}`,
       "page",

@@ -73,6 +73,17 @@ function errorPostgrest(code: string, message: string, details = "", hint = "") 
 describe("la IA sin crédito (insufficient_quota)", () => {
   const error = errorDeOpenAI(CUERPO_SIN_CREDITO, 429);
 
+  it("también con el texto de las cuentas de prepago («no credits remaining»)", () => {
+    // Lo que devuelve OpenAI hoy (sonda del 11-oct), envuelto en el RetryError
+    // del SDK tras sus reintentos: el copiloto lo pintaba como «error del modelo».
+    const prepago = new Error(
+      "Failed after 3 attempts. Last error: You have no credits remaining. " +
+        "Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",
+    );
+    expect(clasificarError(prepago)).toBe("ia-sin-credito");
+    expect(describirParaElCoach(prepago).mensaje).toMatch(/sin saldo/i);
+  });
+
   it("se reconoce como falta de saldo y no como saturación", () => {
     // Los dos llegan con status 429: si se mirara solo el status, el
     // entrenador leería «espera un minuto» y esperaría para siempre.

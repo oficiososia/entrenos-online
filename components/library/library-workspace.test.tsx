@@ -2,8 +2,9 @@
  * El contenedor del copiloto de la biblioteca tras el rediseño: en desktop el
  * panel abre ANCLADO como columna lateral derecha (nunca un popup flotante que
  * tape la celda de la que se habla — encargo del coach, auditoría P1-H/P1-I),
- * con el FAB como conmutador, Escape para cerrar y el abierto persistido; en
- * móvil sigue siendo la Sheet deslizante de siempre.
+ * con un botón para abrirlo que desaparece con el panel abierto (no pisa la
+ * tabla), Escape y «Ocultar» para cerrar, y SIEMPRE cerrado al llegar — el
+ * copiloto es a petición (11-oct); en móvil sigue siendo la Sheet deslizante.
  *
  * Se prueba con RTL porque el panel no siempre se puede pinchar en el navegador
  * de este entorno; lo que importa es el CONTRATO del contenedor (anclado, no
@@ -59,8 +60,8 @@ function stubMatchMedia(matches: boolean) {
   })) as unknown as typeof window.matchMedia;
 }
 
+/** Clave con la que el panel recordaba estar abierto (ya no se lee). */
 const OPEN_KEY = "library-copilot-popup-open-v1";
-const OBSOLETE_POS_KEY = "library-copilot-popup-pos-v1";
 
 function workspace() {
   return (
@@ -106,7 +107,10 @@ describe("LibraryWorkspace — panel anclado en desktop", () => {
     const panel = aside();
     expect(panel?.hidden).toBe(false);
     expect(within(panel as HTMLElement).getByTestId("copilot-panel")).toBeDefined();
-    expect(fab.getAttribute("aria-expanded")).toBe("true");
+    // Con el panel abierto el botón flotante se va: no pisa la tabla.
+    expect(
+      screen.queryByRole("button", { name: "Abrir copiloto de la biblioteca" }),
+    ).toBeNull();
 
     // …y NADA de popup: sin role=dialog, sin posición inline (left/top del
     // arrastre), sin fixed. La rejilla sigue montada al lado.
@@ -116,43 +120,34 @@ describe("LibraryWorkspace — panel anclado en desktop", () => {
     expect(screen.getByTestId("grid")).toBeDefined();
   });
 
-  it("el FAB conmuta, Escape cierra y el botón de ocultar del panel también", () => {
+  it("abre con el botón; Escape y el «Ocultar» del panel lo cierran", () => {
     render(workspace());
-    const fab = screen.getByRole("button", {
-      name: "Abrir copiloto de la biblioteca",
-    });
+    const abrir = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Abrir copiloto de la biblioteca" }),
+      );
 
-    // Abrir y cerrar con el FAB.
-    fireEvent.click(fab);
-    expect(aside()?.hidden).toBe(false);
-    fireEvent.click(fab);
-    expect(aside()?.hidden).toBe(true);
-
-    // Abrir y cerrar con Escape.
-    fireEvent.click(fab);
+    // Abrir con el botón y cerrar con Escape.
+    abrir();
     expect(aside()?.hidden).toBe(false);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(aside()?.hidden).toBe(true);
 
     // Abrir y cerrar desde el propio panel (onCollapse).
-    fireEvent.click(fab);
+    abrir();
     fireEvent.click(screen.getByTestId("panel-collapse"));
     expect(aside()?.hidden).toBe(true);
   });
 
-  it("el abierto persiste en la clave de siempre; la clave de posición obsoleta no rompe", () => {
+  it("NO se abre solo: un «abierto» recordado de antes no lo reabre", () => {
+    // La clave que antes lo reabría al volver a la biblioteca.
     localStorage.setItem(OPEN_KEY, "true");
-    // Restos de la era popup (incluso corruptos) se ignoran sin fallar.
-    localStorage.setItem(OBSOLETE_POS_KEY, "{json roto");
 
     render(workspace());
-    expect(aside()?.hidden).toBe(false);
-
-    fireEvent.keyDown(window, { key: "Escape" });
     expect(aside()?.hidden).toBe(true);
-    expect(localStorage.getItem(OPEN_KEY)).toBe("false");
-    // La posición ni se lee ni se reescribe.
-    expect(localStorage.getItem(OBSOLETE_POS_KEY)).toBe("{json roto");
+    expect(
+      screen.getByRole("button", { name: "Abrir copiloto de la biblioteca" }),
+    ).toBeDefined();
   });
 
   it("?about= abre el panel anclado; la MISMA señal no lo re-fuerza, una nueva sí", () => {

@@ -217,7 +217,15 @@ export function motivoDeCorte(opts: {
  * La pantalla le TUTEA (norma de la app). Y dice SIEMPRE qué hacer: un aviso
  * que solo constata el corte lo deja igual de parado que el silencio.
  */
-export function avisoDeCorte(motivo: MotivoDeCorte): string | null {
+export function avisoDeCorte(
+  motivo: MotivoDeCorte,
+  /**
+   * Lo que ya se le dijo del fallo, traducido (`registrarError(...).mensaje`).
+   * Si se conoce, el aviso de `error` es ESE — «la IA se ha quedado sin
+   * saldo» — y no el genérico «error del modelo», que no dice qué hacer.
+   */
+  mensajeDelError?: string | null,
+): string | null {
   switch (motivo) {
     case "completo":
       return null;
@@ -243,8 +251,9 @@ export function avisoDeCorte(motivo: MotivoDeCorte): string | null {
       return "Has parado la respuesta. Lo que había llegado se queda aquí.";
     case "error":
       return (
+        mensajeDelError?.trim() ||
         "Se ha cortado por un error del modelo. Lo que ves está incompleto: " +
-        "vuelve a pedírmelo."
+          "vuelve a pedírmelo."
       );
   }
 }
@@ -260,9 +269,16 @@ export function avisoDeCorte(motivo: MotivoDeCorte): string | null {
 export function contenidoAGuardar(
   texto: string,
   motivo: MotivoDeCorte,
+  mensajeDelError?: string | null,
 ): string {
-  const limpio = texto.trim();
-  const aviso = avisoDeCorte(motivo);
+  // El aviso ya viaja EN VIVO como parte de texto del turno (ver
+  // `app/api/chat/route.ts`), así que llega aquí dentro de `texto`. Se quita
+  // antes de volver a ponerlo: si no, se guardaba DOS veces — los tres
+  // «Se ha cortado por un error del modelo» de la biblioteca (21-sep) están
+  // duplicados en la base por esto.
+  const avisoEnVivo = avisoDeCorte(motivo);
+  const limpio = (avisoEnVivo ? texto.split(avisoEnVivo).join("") : texto).trim();
+  const aviso = avisoDeCorte(motivo, mensajeDelError);
   if (limpio.length > 0) return aviso ? `${limpio}\n\n${aviso}` : limpio;
   if (aviso) return aviso;
   return "(He trabajado con las herramientas y no he añadido texto.)";

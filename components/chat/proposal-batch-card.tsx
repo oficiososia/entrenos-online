@@ -26,11 +26,11 @@ import {
   acceptProposalBatch,
   rejectProposal,
   undoProposalAcceptance,
-} from "@/app/(app)/chat/proposals-actions";
+} from "@/app/(app)/periodization/proposals-actions";
 import {
   getWorkoutSummary,
   type WorkoutSummary,
-} from "@/app/(app)/chat/actions";
+} from "@/app/(app)/periodization/copilot-card-actions";
 import { disciplineLabel, formatNumber } from "@/lib/format";
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";

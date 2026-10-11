@@ -26,7 +26,7 @@ import {
   acceptAllProposalBatches,
   rejectProposal,
   rejectProposalsBulk,
-} from "@/app/(app)/chat/proposals-actions";
+} from "@/app/(app)/periodization/proposals-actions";
 import { summarizePendingPlanProposals } from "@/lib/periodization/plan-proposals-bulk";
 import type { PeriodizationProposal } from "@/lib/periodization/queries";
 import type {
@@ -91,7 +91,7 @@ function toFullProposalCardData(p: PeriodizationProposal): FullProposalCardData 
 /**
  * Motivo por el que "Aceptar todo" NO aplica a un grupo sin `batch_id`. La
  * aceptación en bloque va por lote (RPC `accept_batch_atomic`, ver
- * app/(app)/chat/proposals-actions.ts), y hay propuestas que nacen SIN lote:
+ * app/(app)/periodization/proposals-actions.ts), y hay propuestas que nacen SIN lote:
  * las que crea el copiloto de una en una (`lib/ai/tools.ts`, `batch_id ?? null`)
  * y las del MCP. Antes el botón simplemente no se pintaba para ellas.
  */

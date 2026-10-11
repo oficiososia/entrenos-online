@@ -2,8 +2,14 @@
 
 /**
  * coach-dials-panel.tsx - Fase 5: seccion de diales + objetivos activos +
- * ESTADO de la periodizacion inversa, dentro del panel unificado del copiloto
- * (planning-copilot-panel.tsx).
+ * ESTADO de la periodizacion inversa. Vivia dentro del panel del copiloto de
+ * planificacion; desde el 11-oct (el copiloto queda solo en la biblioteca) es
+ * la tarjeta «Individualización» de la pestaña Resumen del plan.
+ *
+ * El formulario «Asignar objetivo» que habia aqui publicaba la frase en el
+ * hilo del copiloto para que el agente propusiera el objetivo: sin hilo no
+ * tiene a quien hablar y sale (0 objetivos de periodo aceptados en la base a
+ * 11-oct). La lista de objetivos activos se queda, con su «Quitar».
  *
  * La inversa aqui solo se LEE. Su control (proponer -> ver que cambia ->
  * confirmar) vive en la barra de la Foto (plan-tuning-toolbar.tsx), que es
@@ -31,14 +37,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
-import { Textarea } from "@/components/ui/textarea";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   fetchCoachDials,
@@ -86,12 +90,6 @@ const DISCIPLINE_OPTIONS: Array<{ code: "swim" | "bike" | "run"; label: string }
   { code: "run", label: "Carrera" },
 ];
 
-const SUGGESTED_CHIPS: Record<"swim" | "bike" | "run", string[]> = {
-  swim: ["Técnica y aeróbico, nada de series duras", "Series de umbral"],
-  bike: ["Subir el umbral", "Meter algo de VO2max"],
-  run: ["Resistencia a la fatiga, tiradas largas", "Velocidad y economía"],
-};
-
 /**
  * Traduce el valor crudo del dial (-1..1) a una posición CUALITATIVA legible
  * para el coach, en vez del decimal de ingeniería `value.toFixed(2)` (P1.3
@@ -117,17 +115,9 @@ function dialQualitativeLabel(value: number): string {
 
 interface CoachDialsPanelProps {
   periodizationId: string;
-  /** Semana total del plan, para acotar el rango del formulario de objetivo. */
-  totalWeeks: number;
-  /**
-   * Publica un texto en el hilo del copiloto COMO MENSAJE DEL COACH
-   * (`ChatThread.send`) — no es una llamada silenciosa: se ve en la
-   * conversación. Escribe aquí solo lo que él podría haber escrito.
-   */
-  onSendToChat: (text: string) => void;
 }
 
-export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: CoachDialsPanelProps) {
+export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
   const router = useRouter();
   const [savedDials, setSavedDials] = React.useState<DialValues>(ZERO_DIALS);
   const [draftDials, setDraftDials] = React.useState<DialValues>(ZERO_DIALS);
@@ -137,15 +127,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
   const [reverting, setReverting] = React.useState(false);
   const [inverse, setInverse] = React.useState(false);
   const [objectives, setObjectives] = React.useState<PeriodObjectiveListItem[]>([]);
-  const [objectiveFormOpen, setObjectiveFormOpen] = React.useState(false);
-  const [weekFrom, setWeekFrom] = React.useState(1);
-  const [weekTo, setWeekTo] = React.useState(Math.min(4, Math.max(1, totalWeeks)));
-  const [texts, setTexts] = React.useState<Record<"swim" | "bike" | "run", string>>({
-    swim: "",
-    bike: "",
-    run: "",
-  });
-
   const loadObjectives = React.useCallback(() => {
     void fetchActivePeriodObjectives(periodizationId).then(setObjectives);
   }, [periodizationId]);
@@ -247,49 +228,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
       }
     });
   }, [periodizationId, router]);
-
-  const onGenerateObjectiveProposals = React.useCallback(() => {
-    const pending = DISCIPLINE_OPTIONS.filter((opt) => texts[opt.code].trim().length > 0);
-    if (pending.length === 0) {
-      // No hay nada que enviar: aviso honesto en vez de no-op silencioso.
-      toast.info("Escribe al menos un objetivo antes de generar propuestas.");
-      return;
-    }
-    for (const opt of pending) {
-      const text = texts[opt.code].trim();
-      // weekFrom ≤ weekTo garantizado: si el coach invirtió el rango lo corregimos
-      // sin bloquearlo. El clamp de [1, totalWeeks] ya lo hacen los inputs `min/max`.
-      const from = Math.min(weekFrom, weekTo);
-      const to = Math.max(weekFrom, weekTo);
-      // ESTO SE PUBLICA EN EL HILO CON SU CARA. `onSendToChat` no es una
-      // llamada silenciosa: `ChatThread.send` mete el texto como mensaje del
-      // COACH, así que lo que se escriba aquí aparece en la conversación como
-      // si lo hubiera tecleado él. Lo que había era literalmente
-      // `Usa set_period_objective con discipline="run", week_from=1, …`:
-      // el coach abría su propio hilo y se encontraba diciendo el nombre de
-      // una función y sus parámetros. Misma familia que el interruptor de la
-      // inversa que se retiró más abajo — «le había enseñado nombres internos
-      // que no son de esta casa».
-      //
-      // Ahora se manda SU frase, con la forma que el agente ya espera: la
-      // propia tool documenta que se dispara «cuando el coach dirija una
-      // disciplina concreta con una frase de intención» y pone de ejemplo
-      // "en carrera quiero trabajar resistencia a la fatiga con tiradas
-      // largas". El plan sale del contexto de planificación que ya viaja en
-      // cada POST (`planningContext`), no de un parámetro dictado a mano — y
-      // es exactamente lo que hacen ya las cinco acciones rápidas de
-      // `planning-copilot-panel.tsx`, que nombran la intención y nunca la
-      // herramienta. El mecanismo no cambia: cambia lo que se lee.
-      onSendToChat(
-        `En ${opt.label.toLowerCase()}, de la semana ${from} a la ${to}, quiero trabajar: ${text}`,
-      );
-    }
-    setTexts({ swim: "", bike: "", run: "" });
-    setObjectiveFormOpen(false);
-    // El coach ve las cards de propuesta en el hilo; refrescamos la lista de
-    // activos por si ya habia aceptado algo en otra pestaña mientras tanto.
-    loadObjectives();
-  }, [texts, weekFrom, weekTo, onSendToChat, loadObjectives]);
 
   const onRemoveObjective = React.useCallback(
     (id: string) => {
@@ -467,15 +405,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Objetivos activos
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-6 gap-1 px-1.5 text-xs"
-            onClick={() => setObjectiveFormOpen((v) => !v)}
-          >
-            <Sparkles className="size-3" aria-hidden />
-            Asignar objetivo
-          </Button>
         </div>
 
         {objectives.length === 0 ? (
@@ -507,86 +436,6 @@ export function CoachDialsPanel({ periodizationId, totalWeeks, onSendToChat }: C
             ))}
           </ul>
         )}
-
-        {objectiveFormOpen ? (
-          <div className="flex flex-col gap-2 rounded-md border border-border/60 p-2">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Semanas</span>
-              <input
-                type="number"
-                min={1}
-                max={totalWeeks}
-                value={weekFrom}
-                onChange={(e) =>
-                  setWeekFrom(
-                    Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
-                  )
-                }
-                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-xs tabular-nums"
-              />
-              <span aria-hidden>–</span>
-              <input
-                type="number"
-                min={1}
-                max={totalWeeks}
-                value={weekTo}
-                onChange={(e) =>
-                  setWeekTo(
-                    Math.min(totalWeeks, Math.max(1, Number(e.target.value) || 1)),
-                  )
-                }
-                className="w-14 rounded border border-input bg-transparent px-1.5 py-0.5 text-xs tabular-nums"
-              />
-            </div>
-
-            {DISCIPLINE_OPTIONS.map((opt) => (
-              <div key={opt.code} className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-foreground">{opt.label}</span>
-                <Textarea
-                  value={texts[opt.code]}
-                  onChange={(e) => setTexts((t) => ({ ...t, [opt.code]: e.target.value }))}
-                  placeholder="Deja en blanco para mantener el énfasis base…"
-                  className="min-h-10 text-xs"
-                  maxLength={280}
-                />
-                <div className="flex flex-wrap gap-1">
-                  {SUGGESTED_CHIPS[opt.code].map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      className="rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted"
-                      onClick={() => setTexts((t) => ({ ...t, [opt.code]: chip }))}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 text-xs"
-                onClick={() => {
-                  setTexts({ swim: "", bike: "", run: "" });
-                  setObjectiveFormOpen(false);
-                }}
-              >
-                Cancelar
-              </Button>
-              <Button size="sm" className="h-6 text-xs" onClick={onGenerateObjectiveProposals}>
-                Generar propuestas
-              </Button>
-            </div>
-            {objectives.length > 0 ? (
-              <Badge variant="secondary" className="w-fit text-xs font-normal">
-                Nuevo objetivo sustituye al activo si se solapa
-              </Badge>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     </div>
   );
