@@ -150,3 +150,103 @@ export async function cargarSemanasDelEntrenador(
   if (!sinColumna.ok) return { ok: false, error: sinColumna.error.message ?? "No se pudo leer el calendario." };
   return { ok: true, ids };
 }
+
+/** Una semana del plan, para elegir desde dónde rellenar. */
+export interface SemanaParaRellenar {
+  id: string;
+  /** Lunes ISO, `YYYY-MM-DD`. */
+  week_start: string;
+}
+
+/**
+ * «RELLENAR DESDE LA SEMANA X» — la semana que se propone por defecto: la
+ * PRIMERA que ni está ya vivida ni tiene entrenos del entrenador. PURA.
+ *
+ * Es el flujo del dueño: rellena a mano las semanas 1-2 (y quizá duplica la
+ * 3-4) y quiere que la máquina siga a partir de ahí. Una semana suya más
+ * adelante (la 7, p.ej.) no mueve el punto de partida: la guarda del motor la
+ * salta igual y el resultado lo dice. `null` = no queda ninguna semana que
+ * proponer (todo vivido o todo suyo).
+ */
+export function semanaPorDefectoParaRellenar(
+  semanas: readonly SemanaParaRellenar[],
+  delEntrenador: ReadonlySet<string>,
+  esVivida: (weekStart: string) => boolean,
+): string | null {
+  const ordenadas = [...semanas].sort((a, b) => a.week_start.localeCompare(b.week_start));
+  for (const s of ordenadas) {
+    if (esVivida(s.week_start)) continue;
+    if (delEntrenador.has(s.id)) continue;
+    return s.week_start;
+  }
+  return null;
+}
+
+/** Una opción del selector «Rellenar desde la semana…» de la Foto. */
+export interface OpcionRellenarDesde {
+  /** Lunes ISO de la semana; es lo que viaja a `desdeWeekStart`. */
+  weekStart: string;
+  /** Nº de semana en el plan (1 = la primera). */
+  numero: number;
+  /** Tiene entrenos del entrenador: el motor la saltará aunque caiga en el tramo. */
+  delEntrenador: boolean;
+  /** Ya pasó: el motor no la toca (guarda del pasado). */
+  vivida: boolean;
+}
+
+export interface OpcionesRellenarDesde {
+  semanas: OpcionRellenarDesde[];
+  /** La propuesta por defecto (`semanaPorDefectoParaRellenar`). `null` = ninguna. */
+  porDefecto: string | null;
+}
+
+/**
+ * Lo que necesita el selector «desde la semana…» de la barra de la Foto: las
+ * semanas del plan, cuáles son del entrenador o ya vividas, y la propuesta por
+ * defecto. NUNCA lanza: ante cualquier fallo devuelve `null` y la barra se
+ * queda como siempre (rellenar el plan entero, con la guarda del motor
+ * protegiendo igual las semanas del entrenador).
+ */
+export async function cargarOpcionesRellenarDesde(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  esVivida: (weekStart: string) => boolean,
+): Promise<OpcionesRellenarDesde | null> {
+  try {
+    const { data: mesos, error: mesoErr } = await supabase
+      .from("mesocycles")
+      .select("id")
+      .eq("periodization_id", periodizationId);
+    if (mesoErr) return null;
+    const mesoIds = ((mesos ?? []) as Array<{ id: string }>).map((m) => m.id);
+    if (mesoIds.length === 0) return { semanas: [], porDefecto: null };
+
+    const { data: micros, error: microErr } = await supabase
+      .from("microcycles")
+      .select("id, week_start")
+      .in("mesocycle_id", mesoIds);
+    if (microErr) return null;
+    const semanas = ((micros ?? []) as SemanaParaRellenar[])
+      .filter((m) => m.id != null && m.week_start != null)
+      .sort((a, b) => a.week_start.localeCompare(b.week_start) || a.id.localeCompare(b.id));
+
+    const delEntrenador = await cargarSemanasDelEntrenador(
+      supabase,
+      semanas.map((s) => s.id),
+    );
+    if (!delEntrenador.ok) return null;
+
+    return {
+      semanas: semanas.map((s, i) => ({
+        weekStart: s.week_start,
+        numero: i + 1,
+        delEntrenador: delEntrenador.ids.has(s.id),
+        vivida: esVivida(s.week_start),
+      })),
+      porDefecto: semanaPorDefectoParaRellenar(semanas, delEntrenador.ids, esVivida),
+    };
+  } catch (err) {
+    console.error("[cargarOpcionesRellenarDesde]", err);
+    return null;
+  }
+}

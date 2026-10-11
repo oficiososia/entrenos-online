@@ -315,3 +315,78 @@ describe("assignCatalogWorkouts — la guarda vive en el motor (todos los camino
     expect((tables.workout_assignments ?? []).length).toBe(antes);
   });
 });
+
+describe("«Rellenar desde la semana X» (FillFotoOptions.desdeWeekStart)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(HOY);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const semanasCon = (tables: FakeTables, tabla: string) => {
+    const ids = new Set((tables[tabla] ?? []).map((r) => String(r.microcycle_id)));
+    return MICRO_IDS.filter((id) => ids.has(id));
+  };
+
+  it("desde la semana 3: las semanas 1-2 se quedan SIN tocar — ni rejilla ni calendario", async () => {
+    const tables = makeTables();
+    const result = await fillFotoGridCore(makeFakeSupabase(tables), "P1", "fill-empty", undefined, {
+      desdeWeekStart: WEEK_STARTS[2],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.filledMicrocycles).toBe(5);
+    expect(semanasCon(tables, "workout_assignments")).toEqual(["mc3", "mc4", "mc5", "mc6", "mc7"]);
+    expect(semanasCon(tables, "microcycle_zone_distribution")).toEqual(["mc3", "mc4", "mc5", "mc6", "mc7"]);
+  });
+
+  it("la rejilla del tramo es IDÉNTICA a la que saldría rellenando el plan entero (trocear la escritura no cambia los valores)", async () => {
+    const entero = makeTables();
+    await fillFotoGridCore(makeFakeSupabase(entero), "P1", "fill-empty");
+    const tramo = makeTables();
+    await fillFotoGridCore(makeFakeSupabase(tramo), "P1", "fill-empty", undefined, {
+      desdeWeekStart: WEEK_STARTS[2],
+    });
+
+    const firma = (t: FakeTables) =>
+      (t.microcycle_zone_distribution ?? [])
+        .filter((r) => !["mc1", "mc2"].includes(String(r.microcycle_id)))
+        .map((r) => `${r.microcycle_id}|${r.zone_id}|${r.discipline_id}|${r.planned_sessions_count}`)
+        .sort();
+    expect(firma(tramo)).toEqual(firma(entero));
+  });
+
+  it("«Regenerar» desde la semana 5 no borra la rejilla ni el calendario de las anteriores", async () => {
+    const tables = makeTables();
+    await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
+    const anteriores = (t: FakeTables, tabla: string) =>
+      (t[tabla] ?? []).filter((r) => ["mc1", "mc2", "mc3", "mc4"].includes(String(r.microcycle_id)));
+    // El fake no pone `id` al insertar (la BD sí): sin él, el borrado por id
+    // del motor (`.in("id", …)`) casaría con todas las filas sin id.
+    (tables.workout_assignments ?? []).forEach((r, i) => {
+      r.id ??= `wa-${i}`;
+    });
+    // Se marcan las filas de las semanas 1-4: si la pasada las borrara y
+    // recreara (aunque fueran iguales), volverían SIN la marca.
+    for (const r of anteriores(tables, "workout_assignments")) r.__marca = true;
+    for (const r of anteriores(tables, "microcycle_zone_distribution")) r.__marca = true;
+    const nCal = anteriores(tables, "workout_assignments").length;
+    const nRej = anteriores(tables, "microcycle_zone_distribution").length;
+    expect(nCal).toBeGreaterThan(0);
+
+    const result = await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite", undefined, {
+      desdeWeekStart: WEEK_STARTS[4],
+    });
+    expect(result.ok).toBe(true);
+
+    const cal = anteriores(tables, "workout_assignments");
+    const rej = anteriores(tables, "microcycle_zone_distribution");
+    expect(cal).toHaveLength(nCal);
+    expect(cal.every((r) => r.__marca === true)).toBe(true);
+    expect(rej).toHaveLength(nRej);
+    expect(rej.every((r) => r.__marca === true)).toBe(true);
+  });
+});

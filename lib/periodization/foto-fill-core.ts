@@ -144,6 +144,20 @@ export interface FillFotoOptions {
    */
   calendarMicrocycleIds?: readonly string[];
   /**
+   * «RELLENAR DESDE LA SEMANA X» — `week_start` (`YYYY-MM-DD`, un lunes) de la
+   * primera semana que esta pasada puede ESCRIBIR. Las anteriores no se tocan:
+   * ni su rejilla ni su calendario. Ausente = todo el plan (lo de siempre).
+   *
+   * A diferencia de `calendarMicrocycleIds`, acota TAMBIÉN la rejilla: quien
+   * pide «desde la semana 3» espera que las semanas 1-2 (las que hizo a mano)
+   * se queden como están, también en la Foto. Trocear la ESCRITURA no cambia
+   * los valores: `computeZoneDistribution` sigue viendo el plan entero (la
+   * semilla de su rotación es la posición GLOBAL de la semana) y solo se
+   * escriben las filas del tramo. Los recomputos deterministas de horas, TSS y
+   * tipado siguen siendo de todo el plan (en «Rellenar» solo rellenan huecos).
+   */
+  desdeWeekStart?: string;
+  /**
    * GUARDA DEL PASADO (J8): «hoy» en `YYYY-MM-DD`, inyectable SOLO para tests
    * (mismo patrón que `weekTemporalState`). En producción se omite y vale
    * `todayIso()`. NO es un opt-out — solo mueve el reloj. Acota el CALENDARIO,
@@ -888,6 +902,21 @@ export async function fillFotoGridCore(
       return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
     }
   }
+  // 5a. «DESDE LA SEMANA X»: lo anterior al tramo pedido no se escribe —
+  //     ni rejilla ni calendario (ver FillFotoOptions.desdeWeekStart). El
+  //     CÁLCULO de la rejilla sigue viendo las mismas semanas que sin el
+  //     tramo (`computeSet`): `computeZoneDistribution` usa la posición de la
+  //     semana en su entrada como semilla de sus rotaciones, así que trocear
+  //     la entrada cambiaría los valores; se trocea solo la ESCRITURA.
+  const computeSet = new Set(microIdsToFill);
+  const desde = options?.desdeWeekStart;
+  if (desde) {
+    const weekStartById = new Map(microRows.map((m) => [m.id, m.week_start] as const));
+    microIdsToFill = microIdsToFill.filter((id) => (weekStartById.get(id) ?? "") >= desde);
+    if (microIdsToFill.length === 0) {
+      return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
+    }
+  }
   const fillSet = new Set(microIdsToFill);
 
   // 5b. INTENCIÓN POR DISCIPLINA (Fase 2c,
@@ -978,7 +1007,7 @@ export async function fillFotoGridCore(
 
   // 6. Compute the deterministic grid.
   const weeks: FotoFillWeekInput[] = microRows
-    .filter((m) => fillSet.has(m.id))
+    .filter((m) => computeSet.has(m.id))
     .map((m) => ({
       microcycle_id: m.id,
       microcycle_type: m.microcycle_type,
@@ -1015,6 +1044,8 @@ export async function fillFotoGridCore(
     updated_at: string;
   }> = [];
   for (const c of cells) {
+    // «Desde la semana X»: se calcula con todas, se escribe solo el tramo.
+    if (!fillSet.has(c.microcycle_id)) continue;
     const discId = disciplineIdByCode.get(c.discipline_code);
     if (discId == null) continue;
     const zoneId = zoneIdByCodeDisc.get(`${c.zone_code}|${discId}`);

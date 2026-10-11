@@ -10,6 +10,7 @@ import {
   esFilaDelEntrenador,
   esFuerzaDelMotor,
   semanasConFilasDelEntrenador,
+  semanaPorDefectoParaRellenar,
   type FilaParaAutoria,
 } from "./semanas-del-entrenador";
 import { fraseSemanasDelEntrenador } from "./aviso-semanas-del-entrenador";
@@ -84,5 +85,31 @@ describe("fraseSemanasDelEntrenador", () => {
     expect(fraseSemanasDelEntrenador(5, ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02"])).toBe(
       " No he tocado 5 semanas tuyas: ya tenían entrenos que pusiste tú.",
     );
+  });
+});
+
+describe("semanaPorDefectoParaRellenar", () => {
+  const semanas = [
+    { id: "mc3", week_start: "2026-01-19" },
+    { id: "mc1", week_start: "2026-01-05" },
+    { id: "mc2", week_start: "2026-01-12" },
+    { id: "mc4", week_start: "2026-01-26" },
+  ];
+  const nada = () => false;
+
+  it("la primera semana sin entrenos suyos (en orden de fechas, no de llegada)", () => {
+    expect(semanaPorDefectoParaRellenar(semanas, new Set(["mc1", "mc2"]), nada)).toBe("2026-01-19");
+  });
+
+  it("una semana suya más adelante no mueve el punto de partida", () => {
+    expect(semanaPorDefectoParaRellenar(semanas, new Set(["mc1", "mc4"]), nada)).toBe("2026-01-12");
+  });
+
+  it("salta lo ya vivido", () => {
+    expect(semanaPorDefectoParaRellenar(semanas, new Set(), (w) => w < "2026-01-19")).toBe("2026-01-19");
+  });
+
+  it("todo suyo o vivido → null", () => {
+    expect(semanaPorDefectoParaRellenar(semanas, new Set(["mc1", "mc2", "mc3", "mc4"]), nada)).toBeNull();
   });
 });
