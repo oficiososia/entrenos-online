@@ -1,3 +1,10 @@
+/**
+ * Resuelve la ficha de atleta (`athletes.id`) del usuario autenticado, para las
+ * pantallas de la app del propio atleta.
+ *
+ * Lo llaman `app/(app)/layout.tsx`, `app/(app)/perfil/page.tsx` y
+ * `app/(app)/perfil/messages-actions.ts`.
+ */
 import "server-only"
 
 import { cache } from "react"

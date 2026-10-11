@@ -1,3 +1,11 @@
+/**
+ * `getAthleteZones`: lee los umbrales del atleta (o los de su nivel) y devuelve
+ * sus zonas calculadas por disciplina; el cálculo puro está en `lib/zones`.
+ *
+ * Lo llaman `app/(app)/periodization/[id]/page.tsx`,
+ * `components/periodization/add-assignment-sheet.tsx` y
+ * `lib/athletes/zone-lookup.ts`.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

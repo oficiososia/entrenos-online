@@ -1,3 +1,9 @@
+/**
+ * Carga del roster del coach: filas de atletas con CTL/TSB y señales de riesgo,
+ * recuentos (atletas, de prueba, periodizaciones) y opciones para selectores.
+ *
+ * Lo llaman `app/(app)/dashboard/page.tsx` y `lib/athletes/queries.ts`.
+ */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";

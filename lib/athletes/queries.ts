@@ -1,3 +1,11 @@
+/**
+ * Consultas de atletas del lado del coach: listado con filtros, ficha por id,
+ * nombre, disciplinas, niveles y umbrales por nivel. La carga del roster con
+ * métricas vive aparte, en `lib/athletes/roster-queries.ts`.
+ *
+ * Lo llaman `app/(app)/athletes/page.tsx`, `app/(app)/athletes/[id]/page.tsx` y
+ * `app/(app)/athletes/[id]/layout.tsx`.
+ */
 import "server-only";
 
 import { cache } from "react";

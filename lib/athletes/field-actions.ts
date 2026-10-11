@@ -1,5 +1,15 @@
 "use server"
 
+/**
+ * Server actions de edición campo a campo de la ficha del atleta: escribir un
+ * campo (`upsertAthleteField`, vía la RPC atómica `upsert_athlete_field_atomic`),
+ * leer el atleta con el origen de cada campo (coach o atleta) y su historial de
+ * cambios.
+ *
+ * Lo llaman `app/(app)/perfil/page.tsx`, `components/profile/profile-form.tsx` y
+ * `app/(app)/periodization/conversational-actions.ts`.
+ */
+
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
