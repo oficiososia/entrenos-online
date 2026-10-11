@@ -6,17 +6,22 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Estructura del código (canon)
 
-Organiza por **dominio**, no por tipo. `app/` = solo routing (actions finas que
-delegan en `lib/`); `lib/` = lógica por dominio (pura separada de `"use server"`,
-test colocado); `components/` espeja los dominios + `ui/` + `layout/`. La IA vive
-en `lib/ai/<dominio>/`: `swim/` y `bike/`, cada una con el trío completo
-(`warmup-proposals` · `warmup-understanding` · `warmup-modification`). No hay
-`run/`: carrera usa `bike/` directamente, porque la doctrina de calentamiento
-de bici y carrera es la misma medida y la disciplina entra como parámetro
-(`DisciplinaTiempo = "ciclismo" | "carrera"`) — el porqué está en la cabecera
-de `lib/ai/bike/warmup-proposals.ts`;
-el modelo de entreno compartido en `lib/workouts/`. Imports por alias `@/…`.
+Organiza por **dominio**, no por tipo. `app/` enruta: páginas y, junto a cada
+ruta, sus actions, que **deberían** ser finas y delegar en `lib/` — **hoy no lo
+son** (69 ficheros de actions, ~28.800 líneas; `periodization/actions.ts` pasa
+de 2.300): es deuda conocida, no el ejemplo a copiar; lo nuevo va a `lib/`.
+`lib/` = lógica por dominio (pura separada de `"use server"`, test colocado,
+cabecera de módulo que dice qué hace y quién lo llama); `components/` espeja
+los dominios + `ui/` + `layout/`. El núcleo de periodización vive en
+`lib/periodization/` + `lib/planning/`; el modelo de entreno compartido en
+`lib/workouts/`. La IA vive en `lib/ai/`: por disciplina en `swim/` y `bike/`
+(el trío `warmup-proposals` · `warmup-understanding` · `warmup-modification`;
+no hay `run/`: carrera usa `bike/` con la disciplina como parámetro, el porqué
+en la cabecera de `lib/ai/bike/warmup-proposals.ts`), y el copiloto, los
+generadores y `model-config.ts` siguen planos en la raíz de `lib/ai/`.
+Imports por alias `@/…`.
 
 **Antes de crear un fichero nuevo, mira dónde va en
 [`docs/ESTRUCTURA.md`](docs/ESTRUCTURA.md).** Arquitectura del copiloto en
-[`docs/ARQUITECTURA-copiloto.md`](docs/ARQUITECTURA-copiloto.md).
+[`docs/ARQUITECTURA-copiloto.md`](docs/ARQUITECTURA-copiloto.md); el núcleo de
+periodización en [`docs/NUCLEO-PERIODIZACION.md`](docs/NUCLEO-PERIODIZACION.md).
