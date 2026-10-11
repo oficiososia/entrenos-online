@@ -1,3 +1,12 @@
+/**
+ * POST /api/chat: ruta de streaming del copiloto. Valida el mensaje, enruta al agente
+ * (orquestador o agente fijado por el entrenador), selecciona sus tools, hace
+ * `streamText` y persiste mensajes, citas y uso de IA. Declara `maxDuration` de 300 s
+ * porque aloja las tools de natación, que son lentas.
+ *
+ * Lo llaman por fetch lib/chat/sse-client.ts y components/chat/chat-thread.tsx.
+ */
+
 import { NextResponse } from "next/server";
 import {
   convertToModelMessages,

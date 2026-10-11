@@ -1,3 +1,10 @@
+/**
+ * POST /api/coach/repair/[athleteId]: relanza el emparejado automático de actividades
+ * de Strava con asignaciones sobre las actividades no manuales del atleta.
+ *
+ * Lo llama por fetch components/strava/activities-table.tsx.
+ */
+
 import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/auth";

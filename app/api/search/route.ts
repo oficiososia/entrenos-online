@@ -1,3 +1,11 @@
+/**
+ * GET /api/search: búsqueda global de atletas, periodizaciones y bloques del catálogo
+ * para la paleta de comandos. Endpoint fino sobre lib/search/global-search.ts; usa la
+ * sesión del entrenador, así que la RLS acota los resultados.
+ *
+ * Lo llama por fetch components/layout/command-palette.tsx.
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

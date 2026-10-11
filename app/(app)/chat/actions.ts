@@ -1,5 +1,15 @@
 "use server";
 
+/**
+ * Server actions del chat: crear, renombrar y borrar conversaciones, aceptar una
+ * asignación propuesta en el chat (acceptAssignment) y leer el resumen de un
+ * entreno (getWorkoutSummary). Expone también el tipo `ActionResult` que reutiliza
+ * app/(app)/library/copilot-thread-actions.ts.
+ *
+ * Las llaman components/chat/ (chat-header, new-conversation-button,
+ * chat-message, proposal-batch-card).
+ */
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";

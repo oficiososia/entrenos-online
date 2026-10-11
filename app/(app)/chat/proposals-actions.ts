@@ -1,5 +1,19 @@
 "use server";
 
+/**
+ * Server actions del ciclo de vida de las propuestas de IA (`ai_workout_proposals`),
+ * en cuatro grupos: aceptar o rechazar una (acceptProposal, rejectProposal); aceptar
+ * o rechazar en lote (acceptProposalBatch, acceptAllProposalBatches,
+ * rejectProposalsBulk); deshacer una aceptación (undoProposalAcceptance); y
+ * propuestas de entreno nuevo o a medida (acceptNewWorkoutProposal, acceptAsCustom).
+ *
+ * Contiene lógica propia de derivación de avances de familia al aceptar un lote
+ * (deriveProgressAdvances) que no está en lib/, aunque se apoya en
+ * lib/planning/family-progress.
+ * Las llaman components/chat/ (proposal-card, proposal-batch-card,
+ * new-workout-suggestion-card) y components/periodization/periodization-proposals-panel.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth";

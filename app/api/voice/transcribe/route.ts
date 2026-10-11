@@ -1,3 +1,11 @@
+/**
+ * POST /api/voice/transcribe: recibe un audio, lo transcribe con `transcribeAudio`
+ * (lib/ai/voice), registra el uso de IA y guarda la transcripción en
+ * `ai_voice_transcripts` si la tabla existe. Declara `maxDuration` de 60 s.
+ *
+ * Lo llama por fetch components/voice/use-voice-recorder.ts.
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

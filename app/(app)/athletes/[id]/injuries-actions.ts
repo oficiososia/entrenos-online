@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server actions de la ficha del atleta para lesiones (crear, editar, resolver,
+ * borrar), perfil de equipamiento y años de experiencia. Valida con zod y escribe
+ * por Supabase con la sesión del entrenador.
+ *
+ * Las llaman components/athletes/athlete-injuries-card.tsx y
+ * components/athletes/athlete-equipment-card.tsx. Test colocado: injuries-actions.test.ts.
+ */
+
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 

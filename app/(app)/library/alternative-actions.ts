@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server actions para las alternativas de un peldaño del catálogo: promoverla a
+ * principal, descartarla y moverla de nivel (promoteAlternative, discardAlternative,
+ * moveAlternativeToLevel). Invalidan la caché de la biblioteca con `updateTag`.
+ *
+ * Las llama components/library/catalog-sheet.tsx.
+ */
+
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 

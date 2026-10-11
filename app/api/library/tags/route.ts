@@ -1,3 +1,10 @@
+/**
+ * GET /api/library/tags: devuelve todas las etiquetas de entrenos ordenadas por
+ * dimensión y nombre, para los filtros del panel de entrenos.
+ *
+ * Lo llama por fetch components/periodization/workouts-side-panel.tsx.
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

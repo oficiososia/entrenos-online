@@ -1,3 +1,11 @@
+/**
+ * GET /api/library/recent-workouts: devuelve los entrenos asignados más recientes de
+ * una periodización (`periodizationId`, `limit`) con `fetchRecentAssignedWorkouts`,
+ * sin tocar el catálogo entero.
+ *
+ * Lo llama por fetch components/periodization/quick-add-popover.tsx (sección «Recientes»).
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

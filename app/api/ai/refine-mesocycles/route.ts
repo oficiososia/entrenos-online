@@ -1,3 +1,12 @@
+/**
+ * POST /api/ai/refine-mesocycles: pide a la IA que refine la estructura de mesociclos
+ * de una periodización a partir del atleta, la metodología y las notas del entrenador.
+ * Con límite de ritmo por usuario. Exporta el tipo `RefineMesocyclesOutput`.
+ *
+ * Sigue en uso: lo llaman por fetch components/periodization/new-periodization-dialog.tsx
+ * y conversational-periodization.tsx; mesocycle-refine-card.tsx importa su tipo.
+ */
+
 import { generateObject } from "ai";
 import { z } from "zod";
 

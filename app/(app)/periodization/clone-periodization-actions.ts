@@ -21,7 +21,7 @@
  * "atleta-plantilla" ficticio:
  *
  *   1. El coach crea un atleta cualquiera (p.ej. "PLANTILLA — IM base 24 sem")
- *      y lo marca `is_test = true` (hoy solo vía BD/scripts/eval/build-plans.ts
+ *      y lo marca `is_test = true` (hoy solo vía BD/scripts/eval/build-plans.ts (archivo 2026-10-11-scripts-versionados)
  *      — el formulario de alta de atleta no tiene un checkbox para esto
  *      todavía; ver "Falta" más abajo).
  *   2. Le construye una periodización real y corriente con el editor de

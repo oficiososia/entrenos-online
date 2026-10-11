@@ -1,5 +1,16 @@
 "use server";
 
+/**
+ * Server actions de edición de la matriz del catálogo: guardar o vaciar una casilla
+ * (upsertCatalogCell, clearCatalogCell y sus versiones por lote), fijar la escalera
+ * (setCatalogLadder) y bloquear niveles o peldaños (toggleLevelLock,
+ * togglePeldanoLock). Invalidan la caché de la biblioteca con `updateTag`.
+ *
+ * Las llaman components/library/catalog-sheet.tsx, cell-levels-screen.tsx y
+ * editor-casilla.tsx; también las importan lib/ai/library-write-tools.ts y
+ * app/(app)/library/family-actions.ts.
+ */
+
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 

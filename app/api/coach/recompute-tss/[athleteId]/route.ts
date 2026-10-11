@@ -1,3 +1,11 @@
+/**
+ * POST /api/coach/recompute-tss/[athleteId]: recalcula TSS e IF de todas las
+ * actividades de Strava del atleta con `backfillTssForAthlete` (lib/strava).
+ *
+ * Lo llaman por fetch components/athletes/athlete-thresholds-card.tsx (tras editar
+ * umbrales) y components/strava/activities-table.tsx.
+ */
+
 import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/auth";

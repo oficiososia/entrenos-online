@@ -1,3 +1,11 @@
+/**
+ * GET /api/export/trainingpeaks: descarga la exportación de una periodización, un
+ * microciclo o una sesión (`type`) en el formato de TrainingPeaks, delegando en
+ * lib/export.
+ *
+ * Lo llama components/export/export-buttons.tsx (URL con query string).
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

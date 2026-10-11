@@ -1,5 +1,18 @@
 "use server";
 
+/**
+ * Server actions para crear una pieza nueva en la biblioteca: createPiece (una pieza
+ * con su serie y estructura), createLadderPiece (una pieza dentro de una escalera) y
+ * getAuthorAnchorLevel (nivel ancla del autor).
+ *
+ * Contiene lógica propia de composición de la pieza (esquemas de estructura y
+ * progresión, zona primaria, texto de la estructura, inserción de workout y bloques)
+ * que no está en lib/; delega solo en lib/library (block-resolver, catalog-cell-core,
+ * catalog-scaffold, piece-detection).
+ * Las llaman components/library/ (new-piece-form, main-block-editor,
+ * main-block-post-create) y lib/ai/library-write-tools.ts.
+ */
+
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 

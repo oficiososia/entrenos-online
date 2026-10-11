@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action que guarda como bloque reutilizable del catálogo un tramo de una
+ * sesión (createBlockFromSegment): parsea el texto del segmento y crea el workout
+ * con su bloque.
+ *
+ * La llama components/library/save-block-dialog.tsx.
+ */
+
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 

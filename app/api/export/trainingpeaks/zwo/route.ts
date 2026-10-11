@@ -1,3 +1,11 @@
+/**
+ * GET /api/export/trainingpeaks/zwo: descarga en formato `.zwo` (o `.txt` si no hay
+ * estructura) una sesión, o un `.zip` de un microciclo o una periodización, delegando
+ * en lib/export/zwo-export.
+ *
+ * Lo llama components/export/export-buttons.tsx (URL con query string).
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

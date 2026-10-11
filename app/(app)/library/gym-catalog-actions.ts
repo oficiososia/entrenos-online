@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server actions del catálogo de gimnasio (`strength_exercises`): listar ejercicios,
+ * obtener la instantánea con usos y atletas (getGymCatalogSnapshot), editar un
+ * ejercicio y subir o quitar su medio (imagen o vídeo).
+ *
+ * Las llaman app/(app)/library/page.tsx y components/library/ (gym-catalog-view,
+ * gym-exercise-sheet, gym-session-preview). Test colocado: gym-catalog-actions.test.ts.
+ */
+
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
