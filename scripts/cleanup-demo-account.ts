@@ -53,6 +53,7 @@ const TEST_NAME_PATTERNS: RegExp[] = [
   /^EVAL-/i, // any eval-harness plan (run.ts / fixtures prefix "EVAL-")
   /plan-quality-battery/i,
   /macro-quality-battery/i,
+  /^\[DEMO\]/i, // demo del atleta de pruebas (scripts/demo-atleta.ts)
 ];
 
 /** Synthetic years that flag a plan as SUSPECT (reported, NOT auto-deleted). */

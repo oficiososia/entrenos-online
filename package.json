@@ -46,6 +46,7 @@
     "tp:auditar-titulos": "npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/importacion-titulo-auditoria.ts",
     "tp:pasada-en-seco": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/tp-pasada-en-seco.ts",
     "demo:limpiar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/cleanup-demo-account.ts",
+    "demo:atleta": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/demo-atleta.ts",
     "intervals:verificar": "node scripts/verify-intervals-icu.mjs",
     "seed:knowledge:enriquecer": "npx tsx scripts/enrich-methodology-docs.ts",
     "seed:knowledge:cejuela": "npx tsx scripts/seed-cejuela-doc.ts",
