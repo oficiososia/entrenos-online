@@ -1,4 +1,11 @@
 /**
+ * NO es `scripts/eval/swim-quality-battery.ts`: aquel es el arnés EN VIVO (LLM y
+ * Supabase reales) que lanza el agente `entrenador-juez` con `npm run
+ * eval:natacion`; este es el instrumento PURO de la rúbrica, sin consumidor en
+ * producción a 2026-10-11 (lo usan sus tests y `swim-generator.test.ts`). Hasta
+ * el 2026-10-11 los dos se llamaban igual; se renombró este para que no se
+ * confundan. El arnés no lo usa a propósito: cambiaría lo que lee el juez.
+ *
  * Batería de calidad de sesiones de natación — RÚBRICA DE DOS EJES (F1b,
  * `docs/metodologias/estructura-sesion-validez.md` §7). PURA: sin LLM, sin
  * I/O — envuelve `expert-checks.ts` y añade un descriptor NUEVO, y produce un

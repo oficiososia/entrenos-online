@@ -7,7 +7,7 @@ import {
   RIQUEZA_ISSUE_IDS,
   type QualityBatteryCase,
   type QualityBatterySession,
-} from "./swim-quality-battery";
+} from "./session-quality-rubric";
 import type { ExpertCheckContext } from "./expert-checks";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 

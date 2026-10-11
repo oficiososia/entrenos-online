@@ -79,7 +79,7 @@ import {
   containsCooldownOversell,
 } from "@/lib/ai/swim/session-validity"
 import { buildBrokenSet, mainPatternForLevel } from "@/lib/ai/swim/main-patterns"
-import { buildSessionQualityReport } from "@/lib/ai/swim/swim-quality-battery"
+import { buildSessionQualityReport } from "@/lib/ai/swim/session-quality-rubric"
 import { volumeRangeForLevel } from "@/lib/ai/swim/expert-checks"
 
 /* Helper: recoge todos los pasos interval (recursivo). */
@@ -1976,7 +1976,7 @@ describe("enforceVolumeRange (volumen dentro de rango, §1)", () => {
     expect(after).toBeLessThanOrEqual(max)
 
     // Sigue siendo UN repeat con 2 intervals hijos (roto) — mismo criterio
-    // estructural que usa `detectMainShape` de swim-quality-battery.ts.
+    // estructural que usa `detectMainShape` de `lib/ai/swim/session-quality-rubric.ts`.
     const top = fixed.steps.find((s) => s.type === "repeat")
     expect(top).toBeDefined()
     const intervalChildren = (top?.children ?? []).filter((c) => c.type === "interval")

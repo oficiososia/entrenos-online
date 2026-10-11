@@ -1076,7 +1076,7 @@ function volumeBeforeZone(structure: WorkoutStructure, zone: string): number {
   return vol;
 }
 
-/** ¿`step` (o algún descendiente) toca `zone`? Mismo criterio que `stepTouchesZone` de `swim-quality-battery.ts` (no importable aquí por la misma razón de capas). */
+/** ¿`step` (o algún descendiente) toca `zone`? Mismo criterio que `stepTouchesZone` de `lib/ai/swim/session-quality-rubric.ts` (no importable aquí por la misma razón de capas). */
 function stepTouchesZone(step: Step, zone: string): boolean {
   if (step.type === "interval") return step.target?.zone === zone;
   if (step.type === "repeat" && step.children) return step.children.some((c) => stepTouchesZone(c, zone));

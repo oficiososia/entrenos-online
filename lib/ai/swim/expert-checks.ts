@@ -17,7 +17,7 @@
  * F1b (`docs/metodologias/estructura-sesion-validez.md`, rúbrica de DOS EJES
  * §7): este fichero implementa el Eje A — VALIDEZ ESTRUCTURAL (puede
  * penalizar, con evidencia). El Eje B — RIQUEZA/COMPLEJIDAD (descriptivo,
- * NUNCA bloquea) vive en `swim-quality-battery.ts`, que envuelve
+ * NUNCA bloquea) vive en `session-quality-rubric.ts`, que envuelve
  * `runExpertChecks` y separa el informe en `validez`/`riqueza` para que
  * Claude (el orquestador) dé el veredicto cualitativo — este módulo NUNCA es
  * el veredicto final, solo el instrumento. Los checks NUEVOS de este fichero
@@ -88,7 +88,7 @@ export interface ExpertCheckContext {
 }
 
 /* ========================================================================== */
-/* Helpers de recorrido de estructura (mismos que swim-quality-battery.ts)     */
+/* Helpers de recorrido de estructura (mismos que scripts/eval/swim-quality-battery.ts) */
 /* ========================================================================== */
 
 function zoneVolume(structure: WorkoutStructure, zone: string): number {
@@ -105,14 +105,14 @@ function zoneVolume(structure: WorkoutStructure, zone: string): number {
   return total;
 }
 
-/** Exportado para reuso en `swim-quality-battery.ts` (descriptor de riqueza, Eje B). */
+/** Exportado para reuso en `session-quality-rubric.ts` (descriptor de riqueza, Eje B). */
 export interface StructMeta {
   strokes: Set<string>;
   modes: Set<string>;
   equip: Set<string>;
 }
 
-/** Exportado para reuso en `swim-quality-battery.ts` (descriptor de riqueza, Eje B). */
+/** Exportado para reuso en `session-quality-rubric.ts` (descriptor de riqueza, Eje B). */
 export function collectFromStructure(structure: WorkoutStructure): StructMeta {
   const strokes = new Set<string>();
   const modes = new Set<string>();
