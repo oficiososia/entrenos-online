@@ -203,14 +203,14 @@ export default async function UsagePage({ searchParams }: PageProps) {
             </h2>
             <p className="max-w-md text-sm text-muted-foreground">
               Aún no has hecho consultas a la IA. Vuelve aquí tras usar el
-              chat o el dictado para ver tu consumo.
+              copiloto de la biblioteca o el dictado para ver tu consumo.
             </p>
             <div className="mt-2 flex gap-2">
               <Link
-                href="/chat"
+                href="/library"
                 className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
               >
-                Ir al chat IA
+                Ir a la biblioteca
               </Link>
             </div>
           </CardContent>

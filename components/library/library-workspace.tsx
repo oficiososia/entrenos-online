@@ -15,16 +15,6 @@ import {
 } from "@/app/(app)/library/copilot-thread-actions";
 import { toast } from "sonner";
 
-/**
- * Clave persistida del estado abierto/cerrado del copiloto. Se CONSERVA de la
- * era popup para no perder la preferencia ya guardada de cada coach.
- *
- * La clave hermana "library-copilot-popup-pos-v1" (posición x/y del popup
- * arrastrable) queda OBSOLETA con el panel anclado: no se lee ni se escribe;
- * si existe en el navegador simplemente se ignora.
- */
-const OPEN_STORAGE_KEY = "library-copilot-popup-open-v1";
-
 interface LibraryWorkspaceProps {
   children: React.ReactNode;
   conversationId: string;
@@ -46,14 +36,6 @@ function useIsDesktop(): boolean {
   return isDesktop;
 }
 
-function readStoredOpen(): boolean {
-  try {
-    return localStorage.getItem(OPEN_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
 function CopilotFallback() {
   return (
     <div className="flex h-full items-center justify-center bg-card/30 text-muted-foreground">
@@ -66,10 +48,15 @@ function CopilotFallback() {
  * Biblioteca: el catálogo (children) es el contenido principal y el copiloto
  * (chat + voz) es un ASISTENTE. En desktop vive ANCLADO como columna lateral
  * derecha a alto completo — nunca flota sobre la rejilla, así jamás tapa la
- * celda de la que se está hablando. Un FAB abajo a la derecha de la rejilla lo
- * abre/cierra (también Escape y el botón de ocultar del propio panel), y el
- * estado abierto persiste en localStorage. En móvil sigue siendo un panel
- * deslizante (Sheet).
+ * celda de la que se está hablando. En móvil es un panel deslizante (Sheet).
+ *
+ * A PETICIÓN (decisión del dueño, 11-oct): el panel arranca SIEMPRE cerrado y
+ * solo se abre con su botón o con un gesto explícito sobre un entreno
+ * («Mejorar con IA» → ?improve, «Hablar de este entreno» → ?about). Antes se
+ * reabría solo al volver a la biblioteca porque recordaba el último estado en
+ * localStorage. El botón flotante solo está con el panel CERRADO: abierto, el
+ * panel ya trae su propio «Ocultar» (y Escape), y el botón dejaba de pisar la
+ * tabla.
  *
  * Este componente sigue siendo el dueño del estado de hilo activo y de los
  * handlers (seleccionar/crear hilo); el contenedor solo cambia la PRESENTACIÓN
@@ -95,27 +82,8 @@ export function LibraryWorkspace({
       ? `improve:${improveParam}`
       : null;
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  // SSR y primer render de cliente: cerrado. localStorage se lee al montar.
+  // Siempre cerrado al llegar: el copiloto es a petición.
   const [desktopOpen, setDesktopOpen] = React.useState(false);
-  const [hydrated, setHydrated] = React.useState(false);
-
-  /* ------------------- Persistencia del abierto/cerrado ------------------- */
-  React.useEffect(() => {
-    // `prev ||`: si una señal de apertura (?about / ?improve) ya abrió el panel
-    // durante el primer render, un "cerrado" guardado no debe pisarla.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hidratación SSR-safe desde localStorage
-    setDesktopOpen((prev) => prev || readStoredOpen());
-    setHydrated(true);
-  }, []);
-
-  React.useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(OPEN_STORAGE_KEY, String(desktopOpen));
-    } catch {
-      // ignore — localStorage no disponible (modo incógnito, etc.)
-    }
-  }, [desktopOpen, hydrated]);
 
   /* ---------------------------- Cerrar con Esc ---------------------------- */
   // Solo el panel anclado de desktop: la Sheet móvil ya cierra con Esc sola.
@@ -253,23 +221,22 @@ export function LibraryWorkspace({
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
 
-        {/* FAB conmutador: vive en la esquina de la REJILLA (no del viewport),
-            así nunca tapa el panel y sigue a mano cuando este está abierto. */}
-        <button
-          type="button"
-          onClick={() => setDesktopOpen((o) => !o)}
-          aria-expanded={desktopOpen}
-          aria-controls="library-copilot-aside"
-          aria-label={
-            desktopOpen
-              ? "Cerrar copiloto de la biblioteca"
-              : "Abrir copiloto de la biblioteca"
-          }
-          className="absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          <Sparkles className="size-4" aria-hidden />
-          Copiloto
-        </button>
+        {/* Botón de abrir: vive en la esquina de la REJILLA (no del viewport)
+            y solo con el panel cerrado — abierto, se cierra desde el propio
+            panel («Ocultar copiloto») o con Escape, y no pisa la tabla. */}
+        {!desktopOpen ? (
+          <button
+            type="button"
+            onClick={() => setDesktopOpen(true)}
+            aria-expanded={false}
+            aria-controls="library-copilot-aside"
+            aria-label="Abrir copiloto de la biblioteca"
+            className="absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <Sparkles className="size-4" aria-hidden />
+            Copiloto
+          </button>
+        ) : null}
       </div>
 
       {/* Columna anclada del copiloto: alto útil completo, ancho acotado.

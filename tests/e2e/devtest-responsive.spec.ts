@@ -23,7 +23,6 @@ const ROUTES = [
   "/library",
   "/periodization",
   "/periodization/nueva",
-  "/chat",
   "/agentes",
   "/metodologias",
   "/knowledge",

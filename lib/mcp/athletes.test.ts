@@ -248,7 +248,6 @@ describe("getAthleteContext", () => {
     min_weekly_hours: 8,
     max_weekly_hours: 12,
     includes_gym: true,
-    years_training: 4,
     body_weight_kg: 58,
     gender: "F",
     menstrual_cycle_tracking: false,
@@ -362,5 +361,25 @@ describe("getAthleteContext", () => {
     if ("error" in res) return;
     expect(res.umbrales[0]).toMatchObject({ disciplina: "natacion", ritmo_umbral_s: 95 });
     expect(res.overrides_zona[0]).toMatchObject({ disciplina: "ciclismo", zona: "Z4" });
+  });
+
+  it("los años van POR DISCIPLINA y solo los declarados (sin global, sin ceros inventados)", async () => {
+    const { supabase } = makeSupabase({
+      ...CATALOGOS,
+      athletes: { data: FICHA, error: null },
+      athlete_discipline_levels: {
+        data: [
+          { athlete_id: "ath-1", discipline_id: 1, level_id: 7, years_experience: 12 },
+          { athlete_id: "ath-1", discipline_id: 3, level_id: 5, years_experience: null },
+        ],
+        error: null,
+      },
+    });
+
+    const res = await getAthleteContext(supabase, COACH, "ath-1", HOY);
+    expect("error" in res).toBe(false);
+    if ("error" in res) return;
+    expect(res.anios_por_disciplina).toEqual({ natacion: 12 });
+    expect(res).not.toHaveProperty("anios_entrenando");
   });
 });

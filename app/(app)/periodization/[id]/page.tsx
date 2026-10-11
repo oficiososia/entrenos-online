@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarRange, Target, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarRange, ChevronDown, Sliders, Target, User } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -22,19 +22,14 @@ import {
 } from "@/lib/athletes/test-visibility";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import {
-  addDays,
   daysBetween,
-  formatDate,
   formatLongDate,
   formatShortDate,
-  getISOWeekStart,
   parseDate,
   todayIso,
-  weeksBetween,
 } from "@/lib/periodization/utils";
 import {
   estadoDeSemana,
-  planTemporalState,
   type EstadoDeSemana,
   type EstadoSemana,
 } from "@/lib/periodization/plan-temporal-state";
@@ -57,7 +52,6 @@ import { ClonePeriodizationDialog } from "@/components/periodization/clone-perio
 import { PlanTemplateSaveDialog } from "@/components/periodization/plan-template-save-dialog";
 import { planTemplatesFeatureAvailable } from "@/app/(app)/periodization/template-actions";
 import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
-import { PeriodizationVoiceFab } from "@/components/periodization/periodization-voice-fab";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
@@ -91,9 +85,7 @@ import {
 } from "@/lib/periodization/plan-warnings";
 import { fetchPeriodizationFoto } from "@/lib/periodization/fetch-foto";
 import { createClient } from "@/lib/supabase/server";
-import { getOrCreatePlanningConversation } from "@/lib/ai/planning-conversation";
-import { PlanningCopilotPanel } from "@/components/periodization/planning-copilot-panel";
-import { PlanningPageShell } from "@/components/periodization/planning-page-shell";
+import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
 import { PeriodizationDetailTabs } from "@/components/periodization/periodization-detail-tabs";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 import { countGeneratedPending } from "@/lib/periodization/validation-queue";
@@ -125,14 +117,7 @@ export default async function PeriodizationDetailPage({
   }
 
   const today = todayIso();
-  const startMs = parseDate(periodization.start_date).getTime();
-  const endMs = parseDate(periodization.end_date).getTime();
-  const todayMs = parseDate(today).getTime();
   const totalDays = daysBetween(
-    parseDate(periodization.start_date),
-    parseDate(periodization.end_date),
-  );
-  const totalWeeks = weeksBetween(
     parseDate(periodization.start_date),
     parseDate(periodization.end_date),
   );
@@ -396,48 +381,6 @@ export default async function PeriodizationDetailPage({
 
   const currentMeso = getCurrentPhase(periodization);
 
-  // Microciclo activo para el copiloto de planificación:
-  // 1. El microciclo cuya semana (week_start, week_start+7d) incluye hoy.
-  // 2. Si ninguno es activo (periodización futura o ya pasada), el más próximo al futuro.
-  // MicrocycleRow solo tiene week_start (sin week_end); derivamos el fin como +7 días.
-  const allMicrocycles = periodization.mesocycles.flatMap((m) => m.microcycles);
-  const activeMicrocycle =
-    allMicrocycles.find(
-      (mc) =>
-        mc.week_start <= today &&
-        new Date(mc.week_start).getTime() + 7 * 86_400_000 >
-          new Date(today).getTime(),
-    ) ??
-    allMicrocycles
-      .filter((mc) => mc.week_start >= today)
-      .sort((a, b) => a.week_start.localeCompare(b.week_start))[0];
-
-  // F3 (docs/specs/review-interactiva-entrenador.md): rango de fechas legible
-  // del microciclo activo, para los starters del copiloto de planificación.
-  // `undefined` si el plan no tiene microciclos — el empty state cae a "esta
-  // semana" en ese caso, en vez de mostrar una fecha stale.
-  const activeWeekRangeLabel = activeMicrocycle
-    ? `${formatShortDate(activeMicrocycle.week_start)} al ${formatShortDate(
-        formatDate(addDays(parseDate(activeMicrocycle.week_start), 6)),
-      )}`
-    : undefined;
-
-  // Hallazgo #6 (Review 2.0): estado temporal del plan (activo / terminado /
-  // aún no empezado) para los starters del copiloto y su CONTEXTO DE
-  // PLANIFICACIÓN. En un plan terminado, "¿Cómo va la semana?" era una
-  // pregunta condenada a fallar.
-  const planState = planTemporalState(
-    { start_date: periodization.start_date, end_date: periodization.end_date },
-    today,
-  );
-
-  // Conversación del copiloto de planificación (creada si no existe).
-  const { conversationId: copilotConversationId, initialMessages: copilotMessages } =
-    await getOrCreatePlanningConversation(id);
-
-  const athleteName =
-    `${periodization.athlete.first_name} ${periodization.athlete.last_name}`.trim();
-
   // Individualización del calendario por día: nivel representativo (media de los
   // niveles por disciplina del atleta) + días entrenables reales, en vez de los
   // valores por defecto (N6 / 7 días). Ver PlanDayCalendar.
@@ -492,8 +435,8 @@ export default async function PeriodizationDetailPage({
   // lib/methodologies/compliance-gate.ts para el porqué (el gate viejo,
   // `mesocycles.length > 0 && methodology_id`, bloqueaba con un mensaje
   // genérico incluso cuando el plan ya tenía metodología + mesociclos
-  // reales). Reusa `allMicrocycles` (ya calculado arriba para
-  // `activeMicrocycle`).
+  // reales).
+  const allMicrocycles = periodization.mesocycles.flatMap((m) => m.microcycles);
   const complianceGate = resolveComplianceGate({
     hasMethodology: !!periodization.methodology_id,
     hasMicrocycles: allMicrocycles.length > 0,
@@ -583,25 +526,6 @@ export default async function PeriodizationDetailPage({
   }));
 
   return (
-    <PlanningPageShell
-      copilotPanel={
-        <PlanningCopilotPanel
-          conversationId={copilotConversationId}
-          initialMessages={copilotMessages}
-          athleteId={periodization.athlete.id}
-          athleteName={athleteName}
-          athleteFirstName={periodization.athlete.first_name}
-          periodizationId={periodization.id}
-          initialMicrocycleId={activeMicrocycle?.id}
-          activeWeekRangeLabel={activeWeekRangeLabel}
-          planStatus={planState.status}
-          planStartLabel={formatLongDate(periodization.start_date)}
-          planEndLabel={formatLongDate(periodization.end_date)}
-          currentPhase={currentMeso?.phase.code}
-          totalWeeks={totalWeeks}
-        />
-      }
-    >
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
       {/* Migaja del header: la resuelve `app/(app)/periodization/[id]/layout.tsx`
           (nombre legible del plan en vez del uuid crudo de la URL — Hallazgo
@@ -785,6 +709,29 @@ export default async function PeriodizationDetailPage({
               methodologies={methodologies}
               activeMethodologyName={activeMethodology?.name ?? null}
             />
+
+            {/* Individualización: los diales de todo el plan, el modo de cada
+                bloque y los objetivos activos. Vivía dentro del copiloto de
+                planificación; el copiloto quedó solo en la biblioteca (11-oct)
+                y esto, que no es un chat, se queda aquí, plegado. */}
+            <details className="group rounded-lg border border-border bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-foreground">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Sliders className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  Individualización
+                  <span className="font-normal text-muted-foreground">
+                    · modo de bloque y diales
+                  </span>
+                </span>
+                <ChevronDown
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="border-t border-border">
+                <CoachDialsPanel periodizationId={periodization.id} />
+              </div>
+            </details>
           </>
         }
         foto={
@@ -1047,24 +994,6 @@ export default async function PeriodizationDetailPage({
         }
       />
 
-      <PeriodizationVoiceFab
-        periodizationId={periodization.id}
-        athleteId={periodization.athlete.id}
-        athleteName={`${periodization.athlete.first_name} ${periodization.athlete.last_name}`.trim()}
-        athleteZones={athleteZones}
-        currentWeekStart={(() => {
-          // Lunes ISO de hoy si cae dentro de la periodización, si no el
-          // primer microciclo del periodo (o el último si ya pasó).
-          if (todayMs >= startMs && todayMs <= endMs) {
-            return formatDate(getISOWeekStart(parseDate(today)));
-          }
-          if (todayMs < startMs) {
-            return formatDate(getISOWeekStart(parseDate(periodization.start_date)));
-          }
-          return formatDate(getISOWeekStart(parseDate(periodization.end_date)));
-        })()}
-      />
     </div>
-    </PlanningPageShell>
   );
 }

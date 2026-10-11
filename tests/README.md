@@ -48,10 +48,8 @@ npm run test:watch     # modo watch
 | `auth.spec.ts` | Redirect sin sesión, copy /login, logout |
 | `library.spec.ts` | Total global, toggles content type, group-by, filtro disciplina, dialog nuevo workout |
 | `periodization.spec.ts` | Lista, detalle con timeline, botón `+` abre sheet |
-| `chat.spec.ts` | Empty state + starter prompts, prefill composer, mensaje real (`@ai-required`) |
 | `sessions-builder.spec.ts` | `/sessions/new` con 3 slots, validación al guardar vacío |
 | `usage-viewer.spec.ts` | `/usage` renderiza, toggle de rango cambia URL |
-| **`ai-flows.spec.ts`** | **Los 5 escenarios IA+voz**, en versión `@flow` (mock, gratis) y `@ai-required` (real, caro) |
 
 ### Estrategia de auth (Opción A — login vía UI)
 

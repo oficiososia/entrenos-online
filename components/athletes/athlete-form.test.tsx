@@ -141,3 +141,33 @@ describe("AthleteForm — texto sin jerga", () => {
     expect(container.textContent).not.toContain("Cada N semanas");
   });
 });
+
+describe("AthleteForm — un botón «Historial» por campo, junto a SU etiqueta", () => {
+  it("cada «Historial» va solo en su fila, nunca se amontonan", () => {
+    render(
+      <AthleteForm
+        mode="edit"
+        formId="test-form"
+        athleteId="00000000-0000-0000-0000-000000000001"
+        defaultValues={{ first_name: "Ana", last_name: "Pérez", gender: "female" }}
+      />,
+    );
+
+    const botones = screen.getAllByRole("button", { name: /historial/i });
+    expect(botones.length).toBeGreaterThan(0);
+    for (const boton of botones) {
+      // La fila de la etiqueta tiene dos hijos: la etiqueta y su grupo de
+      // metadatos; en ese grupo hay UN botón — antes había hasta cuatro.
+      const grupo = boton.parentElement!;
+      expect(
+        grupo.querySelectorAll("button").length,
+        `fila con varios «Historial»: ${grupo.parentElement?.textContent}`,
+      ).toBe(1);
+    }
+  });
+
+  it("en alta no hay historial que enseñar", () => {
+    render(<AthleteForm mode="create" formId="test-form" defaultValues={{}} />);
+    expect(screen.queryByRole("button", { name: /historial/i })).toBeNull();
+  });
+});

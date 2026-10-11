@@ -16,6 +16,7 @@ import { updateAthlete } from "@/app/(app)/athletes/actions";
 
 import {
   AthleteForm,
+  type AthleteExperience,
   type AthleteFieldOrigins,
   type AthleteFormValues,
 } from "./athlete-form";
@@ -26,6 +27,8 @@ interface AthleteEditCardProps {
   photoUrl?: string | null;
   /** BD.4 — origen del último cambio por campo, para los badges en el form. */
   fieldOrigins?: AthleteFieldOrigins;
+  /** Años por disciplina — se guardan con el mismo «Guardar cambios». */
+  experience?: AthleteExperience;
 }
 
 /**
@@ -45,6 +48,7 @@ export function AthleteEditCard({
   defaultValues,
   photoUrl,
   fieldOrigins,
+  experience,
 }: AthleteEditCardProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
@@ -90,6 +94,7 @@ export function AthleteEditCard({
             athleteId={athleteId}
             photoUrl={photoUrl ?? null}
             fieldOrigins={fieldOrigins}
+            experience={experience}
           />
 
           {error ? (

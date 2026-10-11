@@ -50,7 +50,6 @@ import {
 import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
-import { reportActiveMicrocycle } from "@/lib/periodization/planning-copilot-bus";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
@@ -1529,11 +1528,9 @@ export interface PeriodizationFotoViewProps {
   /**
    * Llamado con el `microcycle_id` de la semana actualmente más visible en
    * el scroll horizontal de la tabla (Fase 4, §3.2 diseno.md:
-   * IntersectionObserver en las columnas de microciclo → activeMicrocycleId
-   * del copiloto). Opcional: además de este callback (útil en tests), la
-   * vista SIEMPRE emite `reportActiveMicrocycle` por el bus de eventos,
-   * porque esta página server no puede pasar una función cliente hasta aquí
-   * a través de PeriodizationDetailTabs.
+   * IntersectionObserver en las columnas de microciclo). Opcional. Antes la
+   * vista emitía además el microciclo visible por un bus de eventos para el
+   * copiloto de planificación, que salió de esta pantalla el 11-oct.
    */
   onActiveMicrocycleChange?: (microcycleId: string) => void;
   /**
@@ -1629,7 +1626,6 @@ export function PeriodizationFotoView({
 
   const handleActiveMicrocycleChange = React.useCallback(
     (microcycleId: string) => {
-      reportActiveMicrocycle(microcycleId);
       onActiveMicrocycleChange?.(microcycleId);
     },
     [onActiveMicrocycleChange],

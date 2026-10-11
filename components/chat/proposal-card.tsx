@@ -33,7 +33,7 @@ import {
   acceptProposal,
   rejectProposal,
   undoProposalAcceptance,
-} from "@/app/(app)/chat/proposals-actions";
+} from "@/app/(app)/periodization/proposals-actions";
 import { UNDO_WINDOW_SECONDS } from "@/lib/schemas/proposals";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import { formatAthleteZoneRange } from "@/lib/athletes/zone-lookup";

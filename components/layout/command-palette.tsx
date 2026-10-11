@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Library,
   LogOut,
-  MessagesSquare,
   Monitor,
   Moon,
   Plus,
@@ -65,7 +64,6 @@ const NAV_ITEMS: Array<{
   { label: "Ir a Atletas", href: "/athletes", icon: Users },
   { label: "Ir a Biblioteca", href: "/library", icon: Library },
   { label: "Ir a Periodización", href: "/periodization", icon: CalendarRange },
-  { label: "Ir a Chat IA", href: "/chat", icon: MessagesSquare },
   { label: "Ir a Ajustes", href: "/settings", icon: Settings },
 ];
 

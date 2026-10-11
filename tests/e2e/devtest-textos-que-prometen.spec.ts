@@ -665,7 +665,6 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
       "/periodization",
       "/periodization/nueva",
       "/periodization/comparar",
-      "/chat",
       "/agentes",
       "/metodologias",
       "/knowledge",

@@ -28,7 +28,7 @@ import {
   acceptNewWorkoutProposal,
   acceptAsCustom,
   rejectProposal,
-} from "@/app/(app)/chat/proposals-actions";
+} from "@/app/(app)/periodization/proposals-actions";
 import { formatScheduledDate } from "@/components/chat/proposal-card";
 import type {
   ProposedWorkoutStructure,

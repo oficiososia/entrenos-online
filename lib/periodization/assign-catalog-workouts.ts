@@ -22,7 +22,7 @@
  * — es decir, el plan ENTERO en CADA pasada, sin mirar de quién era cada fila.
  * Como TODO lo que se planifica nace con `status='planned'`, ese borrado se
  * llevaba por delante las propuestas de IA aceptadas
- * (app/(app)/chat/proposals-actions.ts), los entrenos y sesiones asignados a
+ * (app/(app)/periodization/proposals-actions.ts), los entrenos y sesiones asignados a
  * mano (app/(app)/periodization/actions.ts · assignWorkout/assignSession), la
  * fuerza (assign-strength-sessions.ts), las semanas duplicadas
  * (duplicate-week.ts) y la cola "Por validar" ya revisada. Y no lo disparaba

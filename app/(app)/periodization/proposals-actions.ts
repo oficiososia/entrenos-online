@@ -373,8 +373,7 @@ export async function rejectProposal(
     return { ok: false, error: "Propuesta no disponible." };
   }
 
-  // Revalidate chat page and the periodization page (for the proposals panel).
-  revalidatePath("/chat", "page");
+  // Revalida la página del plan (panel de propuestas).
   const periodizationIdForReject = await getPeriodizationIdForProposal(parsed.data);
   revalidatePeriodization(periodizationIdForReject);
 
@@ -654,7 +653,6 @@ export async function rejectProposalsBulk(
 
   const rejectedCount = data?.length ?? 0;
 
-  revalidatePath("/chat", "page");
   for (const id of periodizationIds) {
     revalidatePeriodization(id);
   }

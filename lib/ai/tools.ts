@@ -302,11 +302,11 @@ const getAthleteProfile = tool({
         `id, first_name, last_name, email, birthdate, notes, constraints_notes,
          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
-         gender, menstrual_cycle_tracking, years_training, body_weight_kg,
+         gender, menstrual_cycle_tracking, body_weight_kg,
          performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
          current_ctl, recovery_cycle_weeks,
          athlete_discipline_levels (
-           discipline_id, level_id,
+           discipline_id, level_id, years_experience,
            disciplines ( code, name ),
            athlete_levels ( n )
          )`,
@@ -318,12 +318,24 @@ const getAthleteProfile = tool({
       return { error: "Atleta no encontrado." };
     }
 
-    const levels = (
-      data.athlete_discipline_levels as unknown as Array<{
-        disciplines: { code: string; name: string } | null;
-        athlete_levels: { n: number } | null;
-      }>
-    )
+    const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
+      years_experience: number | null;
+      disciplines: { code: string; name: string } | null;
+      athlete_levels: { n: number } | null;
+    }>;
+
+    // Años de experiencia POR DISCIPLINA — la única forma en que la ficha pide
+    // los años (el global `years_training` salió de la interfaz el 11-oct).
+    // Solo los declarados: un hueco es «no lo sé», nunca 0.
+    const yearsExperienceByDiscipline: Record<string, number> = {};
+    for (const adl of disciplineLevels) {
+      const code = adl.disciplines?.code;
+      if (code && adl.years_experience != null) {
+        yearsExperienceByDiscipline[code] = adl.years_experience;
+      }
+    }
+
+    const levels = disciplineLevels
       .map((adl) => ({
         discipline: adl.disciplines?.code ?? null,
         discipline_name: adl.disciplines?.name ?? null,
@@ -378,7 +390,7 @@ const getAthleteProfile = tool({
         },
         gender: data.gender,
         menstrual_cycle_tracking: data.menstrual_cycle_tracking,
-        years_training: data.years_training,
+        years_experience_by_discipline: yearsExperienceByDiscipline,
         body_weight_kg: data.body_weight_kg,
         current_ctl: data.current_ctl,
         recovery_cycle_weeks: data.recovery_cycle_weeks,

@@ -25,8 +25,9 @@ import {
 import { isFichaNotDeployedError } from "@/lib/athletes/injuries-queries";
 
 /**
- * Server actions de la FICHA DEPORTIVA (F0): lesiones, material/entorno y
- * años de experiencia por disciplina.
+ * Server actions de la FICHA DEPORTIVA (F0): lesiones y material/entorno.
+ * Los años de experiencia por disciplina se guardan con la ficha
+ * (`updateAthlete` en `../actions.ts`).
  *
  * Patrón de las vecinas (`goal-events-actions.ts`, `physiology-actions.ts`):
  * la RLS es la que manda (coach dueño vía `athletes.coach_id`), aquí se valida
@@ -386,71 +387,6 @@ export async function saveAthleteEquipmentProfile(
     }
     console.error("[saveAthleteEquipmentProfile]", error);
     return { ok: false, error: "No hemos podido guardar el material." };
-  }
-
-  revalidateAthlete(athleteId);
-  return { ok: true };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Experiencia por disciplina                                                  */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Años de experiencia del atleta EN una disciplina.
- *
- * Vive en `athlete_discipline_levels` porque esa tabla ya tiene la PK exacta
- * (atleta × disciplina). Consecuencia: la fila tiene que EXISTIR — es decir,
- * el nivel de esa disciplina tiene que estar declarado. Si no lo está se dice
- * con todas las letras en vez de crear una fila con un nivel inventado.
- */
-export async function saveAthleteYearsExperience(
-  athleteId: string,
-  disciplineId: number,
-  years: number | null,
-): Promise<FichaActionResult> {
-  const parsed = z
-    .object({
-      athleteId: z.string().uuid(),
-      disciplineId: z.number().int().positive(),
-      years: z.number().int().min(0).max(80).nullable(),
-    })
-    .safeParse({ athleteId, disciplineId, years });
-  if (!parsed.success) {
-    return { ok: false, error: "Años de experiencia no válidos (0-80)." };
-  }
-
-  const user = await requireUser();
-  const supabase = await createClient();
-
-  const ownershipErr = await assertOwnership(supabase, athleteId, user.id);
-  if (ownershipErr) return { ok: false, error: ownershipErr };
-
-  const { data, error } = await supabase
-    .from("athlete_discipline_levels")
-    .update({ years_experience: parsed.data.years })
-    .eq("athlete_id", athleteId)
-    .eq("discipline_id", disciplineId)
-    .select("discipline_id");
-
-  if (error) {
-    if (isFichaNotDeployedError(error)) {
-      return {
-        ok: false,
-        error:
-          "Los años de experiencia por disciplina todavía no están disponibles en esta base de datos (falta aplicar su migración).",
-      };
-    }
-    console.error("[saveAthleteYearsExperience]", error);
-    return { ok: false, error: "No hemos podido guardar la experiencia." };
-  }
-
-  if (!data || (data as unknown[]).length === 0) {
-    return {
-      ok: false,
-      error:
-        "Declara antes el nivel de esa disciplina (bloque «Niveles por disciplina»): los años de experiencia cuelgan de esa fila.",
-    };
   }
 
   revalidateAthlete(athleteId);

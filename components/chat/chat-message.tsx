@@ -24,7 +24,7 @@ import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
 import { ZoneBadge } from "@/components/domain/zone-badge";
-import { acceptAssignment } from "@/app/(app)/chat/actions";
+import { acceptAssignment } from "@/app/(app)/periodization/copilot-card-actions";
 import type {
   ProposeAssignmentOutput,
   SearchWorkoutsOutput,
@@ -1445,7 +1445,11 @@ export function ChatMessage({
                   : "pensando…"
                 : (identity.tagline ?? undefined)
             }
-            className="pt-0.5"
+            // `max-w-full`: la columna es `items-start`, así que sin tope la
+            // firma medía lo que su texto y el lema («Diseña y revisa
+            // contenido reutilizable del catálogo.») sacaba el hilo de ancho
+            // con scroll horizontal en el panel de la biblioteca.
+            className="max-w-full pt-0.5"
           />
         ) : null}
         {!isUser && thinking && !hasContent ? (

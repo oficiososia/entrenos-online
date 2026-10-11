@@ -2,7 +2,7 @@
  * Tests de las server actions de la FICHA DEPORTIVA (F0).
  *
  * Patrón "fluent fake" de los hermanos (`lib/athletes/field-actions.test.ts`,
- * `app/(app)/chat/proposals-actions.test.ts`): se mockean `next/cache`,
+ * `app/(app)/periodization/proposals-actions.test.ts`): se mockean `next/cache`,
  * `@/lib/auth` y `@/lib/supabase/server`, y el fake de Supabase devuelve lo
  * que le digamos por tabla.
  *
@@ -131,7 +131,6 @@ import {
   deleteAthleteInjury,
   resolveAthleteInjury,
   saveAthleteEquipmentProfile,
-  saveAthleteYearsExperience,
   updateAthleteInjury,
 } from "./injuries-actions";
 
@@ -346,31 +345,3 @@ describe("saveAthleteEquipmentProfile", () => {
   });
 });
 
-/* -------------------------------------------------------------------------- */
-/* Experiencia por disciplina                                                  */
-/* -------------------------------------------------------------------------- */
-
-describe("saveAthleteYearsExperience", () => {
-  it("guarda los años sobre la fila de nivel existente", async () => {
-    const r = await saveAthleteYearsExperience(ATH, 3, 12);
-    expect(r.ok).toBe(true);
-    expect(lastWrite("athlete_discipline_levels")?.payload).toEqual({ years_experience: 12 });
-  });
-
-  it("null limpia el dato", async () => {
-    const r = await saveAthleteYearsExperience(ATH, 3, null);
-    expect(r.ok).toBe(true);
-    expect(lastWrite("athlete_discipline_levels")?.payload).toEqual({ years_experience: null });
-  });
-
-  it("sin nivel declarado en esa disciplina, lo dice en vez de inventar una fila", async () => {
-    const r = await saveAthleteYearsExperience(ATH, 1, 5);
-    expect(r.ok).toBe(false);
-    expect((r as { error: string }).error).toContain("Declara antes el nivel");
-  });
-
-  it("rechaza años fuera de 0-80", async () => {
-    expect((await saveAthleteYearsExperience(ATH, 3, 200)).ok).toBe(false);
-    expect((await saveAthleteYearsExperience(ATH, 3, -1)).ok).toBe(false);
-  });
-});

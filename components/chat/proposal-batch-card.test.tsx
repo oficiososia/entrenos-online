@@ -30,7 +30,7 @@ vi.mock("sonner", () => ({
   },
 }));
 
-vi.mock("@/app/(app)/chat/proposals-actions", () => ({
+vi.mock("@/app/(app)/periodization/proposals-actions", () => ({
   acceptProposal: vi.fn(),
   rejectProposal: vi.fn(),
   undoProposalAcceptance: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock("@/app/(app)/chat/proposals-actions", () => ({
   acceptAsCustom: vi.fn(),
 }));
 
-vi.mock("@/app/(app)/chat/actions", () => ({
+vi.mock("@/app/(app)/periodization/copilot-card-actions", () => ({
   getWorkoutSummary: vi.fn(),
 }));
 
@@ -48,8 +48,8 @@ import type { ProposalBatchCardData } from "@/components/chat/proposal-batch-car
 import {
   acceptProposal,
   acceptProposalBatch,
-} from "@/app/(app)/chat/proposals-actions";
-import { getWorkoutSummary } from "@/app/(app)/chat/actions";
+} from "@/app/(app)/periodization/proposals-actions";
+import { getWorkoutSummary } from "@/app/(app)/periodization/copilot-card-actions";
 
 const mockAcceptProposal = vi.mocked(acceptProposal);
 const mockAcceptBatch = vi.mocked(acceptProposalBatch);

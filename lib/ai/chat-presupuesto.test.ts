@@ -157,6 +157,31 @@ describe("contenidoAGuardar", () => {
   it("sin texto y con corte, se guarda el aviso", () => {
     expect(contenidoAGuardar("", "tiempo")).toBe(avisoDeCorte("tiempo"));
   });
+  // Los tres «error del modelo» de la biblioteca (21-sep) están guardados DOS
+  // veces: el aviso ya venía dentro del texto del turno (se escribe en vivo
+  // como parte de texto) y se volvía a añadir al guardar.
+  it.each(motivos.filter((m) => m !== "completo"))(
+    "el aviso que llegó en vivo no se guarda dos veces (motivo %s)",
+    (motivo) => {
+      const aviso = avisoDeCorte(motivo)!;
+      const guardado = contenidoAGuardar(`Algo.
+
+${aviso}`, motivo);
+      expect(guardado.split(aviso).length - 1).toBe(1);
+      expect(contenidoAGuardar(`
+
+${aviso}`, motivo)).toBe(aviso);
+    },
+  );
+
+  it("con el fallo ya traducido, se guarda ESO y no el genérico «error del modelo»", () => {
+    const sinSaldo = "La inteligencia artificial se ha quedado sin saldo.";
+    const generico = avisoDeCorte("error")!;
+    const guardado = contenidoAGuardar(`
+
+${generico}`, "error", sinSaldo);
+    expect(guardado).toBe(sinSaldo);
+  });
 });
 
 describe("avisoDeCorte", () => {

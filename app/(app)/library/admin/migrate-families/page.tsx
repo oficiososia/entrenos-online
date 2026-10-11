@@ -9,6 +9,14 @@ export const metadata = {
   title: "Migración de familias · Biblioteca",
 }
 
+/**
+ * Herramienta de UNA SOLA VEZ, fuera del flujo diario: desde el 11-oct no la
+ * enlaza nada (salió la llave de la barra de la biblioteca) y solo se llega por
+ * la dirección. Decisión del dueño: «terminarla juntos y retirarla». Las
+ * propuestas pendientes (carrera 98 bloques, natación 16) se revisan con él
+ * fuera de esta pantalla; CUANDO SE APLIQUEN, esta ruta se borra entera junto a
+ * `family-migration-client.tsx` y `proposeFamilyMigration`/`confirmFamilyMigration`.
+ */
 export default async function FamilyMigrationPage() {
   await requireUser()
   const { total, byDiscipline } = await fetchBlocksWithoutFamilyCount()

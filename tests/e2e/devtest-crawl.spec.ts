@@ -45,7 +45,6 @@ const STATIC_ROUTES = [
   "/periodization",
   "/periodization/nueva",
   "/periodization/comparar",
-  "/chat",
   "/agentes",
   "/metodologias",
   "/knowledge",
@@ -194,9 +193,6 @@ test.describe("@devtest @auth-required crawl de salud", () => {
       await visit(plan);
       await visit(`${plan}/objetivos`);
     }
-
-    const thread = await firstHref("/chat", /^\/chat\/[0-9a-f-]{36}$/);
-    if (thread) await visit(thread);
 
     const doc = await firstHref("/knowledge", /^\/knowledge\/[0-9a-f-]{36}$/);
     if (doc) await visit(doc);

@@ -470,11 +470,16 @@ export function LibraryCopilotPanel({
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {/* `min-w-0 shrink` pisa el `shrink-0` del Badge: sin eso el chip
+              no encogía y se metía debajo del botón de ocultar. */}
           <Badge
             variant="secondary"
-            className="hidden truncate font-normal sm:inline-flex"
+            className="hidden min-w-0 shrink justify-start font-normal sm:inline-flex"
+            title={`${discLabel} · ${viewLabel}`}
           >
-            {discLabel} · {viewLabel}
+            <span className="truncate">
+              {discLabel} · {viewLabel}
+            </span>
           </Badge>
         </div>
         <Button

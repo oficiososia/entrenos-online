@@ -303,7 +303,12 @@ export interface AthleteContext {
     maximo: number | null;
   };
   incluye_gimnasio: boolean;
-  anios_entrenando: number | null;
+  /**
+   * Años de experiencia por disciplina (solo los declarados). Sustituye al
+   * antiguo `anios_entrenando` global: la ficha ya solo pide los años por
+   * disciplina.
+   */
+  anios_por_disciplina: Record<string, number>;
   peso_kg: number | null;
   genero: string | null;
   ciclo_menstrual_seguimiento: boolean;
@@ -337,7 +342,7 @@ export async function getAthleteContext(
   const { data: athlete, error } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, years_training, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes, constraints_notes, current_ctl",
+      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes, constraints_notes, current_ctl",
     )
     .eq("id", athleteId)
     .eq("coach_id", coachId)
@@ -359,7 +364,7 @@ export async function getAthleteContext(
 
   const avisos: string[] = [];
 
-  const [levels, pmc, thresholdsRes, overridesRes, eventsRes, injuriesRes] =
+  const [levels, pmc, thresholdsRes, overridesRes, eventsRes, injuriesRes, yearsRes] =
     await Promise.all([
       fetchLevelsByAthlete(supabase, [athleteId], catalogs),
       fetchLatestPmc(supabase, [athleteId], hoy),
@@ -392,11 +397,18 @@ export async function getAthleteContext(
         .eq("athlete_id", athleteId)
         .in("status", ["activa", "recuperandose"])
         .limit(20),
+      supabase
+        .from("athlete_discipline_levels")
+        .select("discipline_id, years_experience")
+        .eq("athlete_id", athleteId),
     ]);
 
   if (thresholdsRes.error) avisos.push("No se han podido leer los umbrales.");
   if (overridesRes.error) avisos.push("No se han podido leer los overrides de zona.");
   if (eventsRes.error) avisos.push("No se han podido leer los eventos objetivo.");
+  if (yearsRes.error) {
+    avisos.push("No se han podido leer los años de experiencia por disciplina.");
+  }
 
   let lesiones: InjuryItem[] | null = null;
   if (injuriesRes.error) {
@@ -416,6 +428,17 @@ export async function getAthleteContext(
     }));
   }
 
+  const aniosPorDisciplina: Record<string, number> = {};
+  for (const row of (yearsRes.data ?? []) as Array<{
+    discipline_id: number;
+    years_experience: number | null;
+  }>) {
+    const disc = catalogs.disciplineCodeById.get(row.discipline_id);
+    if (disc && row.years_experience != null) {
+      aniosPorDisciplina[disc] = row.years_experience;
+    }
+  }
+
   const snap = pmc.get(athleteId);
   const code = (id: number) => catalogs.disciplineCodeById.get(id) ?? String(id);
 
@@ -432,7 +455,7 @@ export async function getAthleteContext(
       maximo: athlete.max_weekly_hours,
     },
     incluye_gimnasio: athlete.includes_gym,
-    anios_entrenando: athlete.years_training,
+    anios_por_disciplina: aniosPorDisciplina,
     peso_kg: athlete.body_weight_kg,
     genero: athlete.gender,
     ciclo_menstrual_seguimiento: athlete.menstrual_cycle_tracking,

@@ -409,10 +409,20 @@ function pareceEscritoParaElCoach(texto: string): boolean {
   return (funcionales?.length ?? 0) >= 3;
 }
 
-/** ¿Es el 429 de «no te queda crédito» y no el de «vas muy rápido»? */
+/**
+ * ¿Es el 429 de «no te queda crédito» y no el de «vas muy rápido»?
+ *
+ * OpenAI lo dice de DOS formas: la clásica (`insufficient_quota`, «exceeded
+ * your current quota») y la de las cuentas de prepago, que es la que llega hoy
+ * («You have no credits remaining. Add credits to continue…», medido el
+ * 11-oct). Sin la segunda, el copiloto se quedaba en «error del modelo» y el
+ * entrenador no sabía que bastaba con recargar.
+ */
 function esSinCredito(leido: ErrorLeido): boolean {
   return (
     leido.buscable.includes("insufficient_quota") ||
+    leido.buscable.includes("no credits remaining") ||
+    leido.buscable.includes("add credits to continue") ||
     leido.buscable.includes("exceeded your current quota") ||
     leido.buscable.includes("billing_hard_limit_reached") ||
     leido.buscable.includes("check your plan and billing")

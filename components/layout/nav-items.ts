@@ -5,7 +5,6 @@ import {
   Library,
   LineChart,
   MessageCircle,
-  MessagesSquare,
   Settings,
   Users,
   BookOpen,
@@ -32,7 +31,6 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/knowledge", label: "Base de Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
   { href: "/metodologias", label: "Metodologías", icon: FlaskConical, roles: ["coach", "admin"] },
   { href: "/agentes", label: "Agentes", icon: Bot, roles: ["coach", "admin"] },
-  { href: "/chat", label: "Chat IA", icon: MessagesSquare },
 ];
 
 export const SECONDARY_NAV_ITEMS: NavItem[] = [
@@ -46,7 +44,6 @@ export const ROUTE_LABELS: Record<string, string> = {
   mensajes: "Mensajes",
   library: "Biblioteca",
   periodization: "Periodización",
-  chat: "Chat IA",
   usage: "Consumo IA",
   settings: "Ajustes",
   admin: "Admin",
