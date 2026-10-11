@@ -174,7 +174,7 @@ export function ClonePeriodizationDialog({
       />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Clonar periodización a otro atleta</DialogTitle>
+          <DialogTitle>Clonar periodización a otros atletas</DialogTitle>
           <DialogDescription>
             Copia toda la estructura de &ldquo;{sourcePeriodizationName}&rdquo; (mesociclos,
             semanas y entrenos) a un plan nuevo, re-anclada a la fecha que elijas.

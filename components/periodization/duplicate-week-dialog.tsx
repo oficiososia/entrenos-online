@@ -391,7 +391,13 @@ export function DuplicateWeekDialog({
             size="sm"
             variant={necesitaConfirmar ? "destructive" : "default"}
             onClick={handleConfirm}
-            disabled={pending || destinos.length === 0 || (necesitaConfirmar && !confirmoLoMio)}
+            disabled={
+              pending ||
+              destinos.length === 0 ||
+              // El resumen ya dice que no se puede (p.ej. todas las semanas ya pasaron).
+              vigente?.error != null ||
+              (necesitaConfirmar && !confirmoLoMio)
+            }
           >
             {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
             {pending
