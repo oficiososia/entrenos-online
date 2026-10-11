@@ -36,11 +36,24 @@
  *   --hoy=AAAA-MM-DD   ancla la ventana a otro día (por defecto, hoy en Madrid).
  *   --volcar-estructuras=<ruta.json>  escribe las `structure` elegidas en un
  *                  JSON (para validarlas contra el esquema de la app del atleta).
+ *   --semana-real  la semana del lunes 2026-10-05 deja de ser inventada: es la
+ *                  semana REAL que el entrenador tiene en TrainingPeaks
+ *                  (`SEMANA_REAL`), toda hecha. Cada sesión busca primero su
+ *                  workout en la biblioteca (`casarConBiblioteca`); si no hay
+ *                  uno equivalente va «a medida» como la crea la app (texto en
+ *                  `custom_description`, `assignWorkout`/add-assignment-sheet),
+ *                  y la fuerza va por su camino propio (título de dosis +
+ *                  `strength_session_items`, como `assignStrengthSessions`).
+ *                  Sin demo, `--apply` la crea con esa semana dentro; con la
+ *                  demo ya creada, `--apply` SUSTITUYE solo esa semana (borra
+ *                  sus asignaciones y vuelve a escribirlas: se puede repetir).
  *
  *   npm run demo:atleta                       # ensayo en seco
  *   npm run demo:atleta -- --apply            # crear
  *   npm run demo:atleta -- --clean            # limpiar
  *   npm run demo:atleta -- --clean --apply    # rehacer
+ *   npm run demo:atleta -- --semana-real              # ensayo con la semana real
+ *   npm run demo:atleta -- --semana-real --apply      # crear / sustituir la semana
  *
  * Determinista: la elección de workouts y de estados sale de un PRNG sembrado
  * con el atleta y la fecha de inicio, así que el ensayo enseña lo mismo que
@@ -59,6 +72,8 @@ import {
   getISOWeekStart,
   parseDate,
 } from "@/lib/periodization/utils";
+import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
+import { buildStrengthSession } from "@/lib/strength/session-plan";
 import { isValidStructure } from "@/lib/workouts/structure";
 
 // ─── Config ─────────────────────────────────────────────────────────────────
@@ -73,6 +88,7 @@ const APPLY = process.argv.includes("--apply");
 const CLEAN = process.argv.includes("--clean");
 const HOY_ARG = argValue("--hoy");
 const DUMP_PATH = argValue("--volcar-estructuras");
+const SEMANA_REAL_ON = process.argv.includes("--semana-real");
 
 const WEEKS_BEFORE = 3;
 const WEEKS_AFTER = 5;
@@ -581,6 +597,450 @@ function fmtWorkout(wk: LibWorkout): string {
   return `#${wk.id} ${wk.zone} ${size.padStart(11)}  ${desc}${nuevos}`;
 }
 
+// ─── Semana real (--semana-real) ────────────────────────────────────────────
+
+/** Lunes de la semana real; la demo tiene que cubrirla. */
+const SEMANA_REAL_LUNES = "2026-10-05";
+
+type TssKind = "TSS" | "rTSS" | "hrTSS";
+
+/** Cifras de TrainingPeaks. Lo que no viene, no se rellena. */
+interface Cifras {
+  dur_s?: number;
+  dist_m?: number;
+  tss?: number;
+  tssKind?: TssKind;
+  /** Intensity Factor. */
+  if_?: number;
+}
+
+interface SesionReal {
+  date: string;
+  /** Hora para ORDENAR los días con varias sesiones; null en los de una sola. */
+  time: string | null;
+  disc: Disc | "gimnasio";
+  /** El título tal cual lo tiene él en TrainingPeaks. */
+  title: string;
+  plan: Cifras;
+  done: Cifras;
+  /** Qué buscar en la biblioteca. Ausente = no hay nada que buscar (natación: sesiones enteras de técnica). */
+  busca?: { zones: string[]; re: RegExp; dur_s?: number };
+  /** Fuerza: título de dosis en el formato de la app y qué sesión de la semana es. */
+  fuerza?: {
+    titulo: string;
+    sessionIdx: number;
+    descansoPrincipalS?: number;
+    extra?: Array<{ code: string; sets: number; reps: number; rest_s: number }>;
+  };
+}
+
+const h = (hh: number, mm = 0, ss = 0): number => hh * 3600 + mm * 60 + ss;
+
+/**
+ * La semana del 5 al 11 de octubre de 2026 tal cual está en TrainingPeaks
+ * (dictada por el dueño). Orden del día: mañana carrera, mediodía fuerza, tarde
+ * natación — la hora solo existe para ordenar.
+ *
+ * Dos decisiones que no son de los datos:
+ *  - Donde TP da UNA sola cifra sin decir si es plan o hecho (bici del jueves,
+ *    natación) se toma como HECHO; el plan solo se escribe cuando TP lo da.
+ *  - Los «…» de las nataciones del miércoles, jueves y viernes son cortes del
+ *    texto que llegó aquí, no de TP: se guardan así y hay que completarlos.
+ */
+const SEMANA_REAL: SesionReal[] = [
+  {
+    date: "2026-10-05", time: "07:30", disc: "carrera", title: "Rodaje 30'",
+    plan: { dur_s: h(0, 30), dist_m: 6550, tss: 25, tssKind: "rTSS", if_: 0.71 },
+    done: { dur_s: h(0, 30, 59), dist_m: 6330, tss: 26, tssKind: "rTSS", if_: 0.69 },
+    busca: { zones: ["Z1", "Z2"], re: /continuo/i, dur_s: h(0, 30) },
+  },
+  {
+    date: "2026-10-05", time: "14:00", disc: "gimnasio", title: "3×8 (20) ~65% 1RM · R 1'30",
+    plan: { dur_s: h(0, 45), tss: 30, tssKind: "TSS" },
+    done: {},
+    fuerza: { titulo: "3 x 8 (20) ~65% 1RM. R:1m30", sessionIdx: 0 },
+  },
+  {
+    date: "2026-10-05", time: "19:30", disc: "natacion",
+    title: "2× [8×75/15\" 1-Z1 1-M/BZ/ESP]; 8×25/10\" 1-PN OND 1-PN PROG; 200/20\" TUBO pa",
+    plan: {},
+    done: { dur_s: h(0, 36, 18), dist_m: 2000, tss: 22, tssKind: "TSS", if_: 0.72 },
+  },
+  {
+    date: "2026-10-06", time: null, disc: "ciclismo", title: "Bici 1:30",
+    plan: { dur_s: h(1, 30), tss: 60, tssKind: "TSS", if_: 0.63 },
+    done: { dur_s: h(1, 30), tss: 60, tssKind: "TSS", if_: 0.63 },
+    busca: { zones: ["Z1", "Z2"], re: /continuo/i, dur_s: h(1, 30) },
+  },
+  {
+    date: "2026-10-07", time: "07:30", disc: "carrera", title: "16'Z1 · 4×40\" PROG · 10×1'Z5/1'Z1 · 10'Z1",
+    plan: { dur_s: h(0, 54), dist_m: 11200, tss: 45, tssKind: "rTSS", if_: 0.67 },
+    done: { dur_s: h(0, 51, 52), dist_m: 11700, tss: 53, tssKind: "rTSS", if_: 0.75 },
+    // El principal: en su biblioteca el bloque es la serie, y el calentamiento y
+    // la vuelta a la calma los pone el bloque por defecto.
+    busca: { zones: ["Z5"], re: /10\s*x\s*1\s*[’'′]\s*Z5\s*r\s*=\s*1\s*[’'′]\s*Z1/i },
+  },
+  {
+    date: "2026-10-07", time: "19:30", disc: "natacion",
+    title: "6×50/10\" PROG 1-3 (Z1-Z2); 6×100/10\" br pa tubo (25 RE…)",
+    plan: {},
+    done: { dur_s: h(0, 34, 51), dist_m: 2100, tss: 28, tssKind: "TSS", if_: 0.78 },
+  },
+  {
+    date: "2026-10-08", time: "07:30", disc: "ciclismo", title: "RODILLO 4×17' fáciles",
+    plan: {},
+    done: { dur_s: h(1, 20), tss: 49, tssKind: "TSS", if_: 0.61 },
+    busca: { zones: ["Z1", "Z2"], re: /continuo/i, dur_s: h(1, 20) },
+  },
+  {
+    date: "2026-10-08", time: "19:30", disc: "natacion", title: "12×50/10\" 12,5 X-37,5 Z1 …",
+    plan: {},
+    done: { dur_s: h(0, 33, 24), dist_m: 2000, tss: 26, tssKind: "TSS" },
+  },
+  {
+    date: "2026-10-09", time: "07:30", disc: "carrera", title: "Rodaje 30'",
+    plan: { dur_s: h(0, 30), dist_m: 6550, tss: 25, tssKind: "rTSS", if_: 0.71 },
+    done: { dur_s: h(0, 30, 18), dist_m: 6460, tss: 27, tssKind: "rTSS", if_: 0.7 },
+    busca: { zones: ["Z1", "Z2"], re: /continuo/i, dur_s: h(0, 30) },
+  },
+  {
+    date: "2026-10-09", time: "14:00", disc: "gimnasio", title: "3×8 (20) ~65% 1RM · R 20\"/3'00 · Dominadas",
+    plan: { dur_s: h(0, 45), tss: 30, tssKind: "TSS" },
+    done: {},
+    fuerza: {
+      titulo: "3 x 8 (20) ~65% 1RM. R:20s/3m · Dominadas",
+      sessionIdx: 1,
+      descansoPrincipalS: 180,
+      extra: [{ code: "dominada", sets: 3, reps: 8, rest_s: 180 }],
+    },
+  },
+  {
+    date: "2026-10-09", time: "19:30", disc: "natacion",
+    title: "4×150/10\" pa AL Z1; 2× [4×75/10\" 25Z1-25PN ESP-25Z1]; 4×25/10\" PROG 1-4; 2× [4×25/30\" SU…]",
+    plan: {},
+    done: { dur_s: h(0, 33, 58), dist_m: 2000, tss: 25, tssKind: "TSS", if_: 0.77 },
+  },
+  {
+    date: "2026-10-10", time: null, disc: "ciclismo", title: "Cycling",
+    plan: { dur_s: h(2, 15), tss: 90, tssKind: "hrTSS", if_: 0.63 },
+    done: { dur_s: h(2), dist_m: 65400, tss: 100, tssKind: "hrTSS", if_: 0.67 },
+    busca: { zones: ["Z1", "Z2"], re: /continuo/i, dur_s: h(2, 15) },
+  },
+  // Domingo 11: descanso, solo métricas — no hay fila que escribir.
+];
+
+/** Tolerancia de duración al casar con la biblioteca (±10 %). */
+const TOLERANCIA_DURACION = 0.1;
+
+interface StrengthItemRow {
+  exercise_id: number;
+  code: string;
+  ord: number;
+  sets: number;
+  reps: number | null;
+  duration_s: number | null;
+  pct_1rm: number | null;
+  rest_s: number;
+  principal: boolean;
+  note: string | null;
+}
+
+interface SesionResuelta {
+  s: SesionReal;
+  workout: LibWorkout | null;
+  candidatos: number;
+  custom: string | null;
+  items: StrengthItemRow[];
+}
+
+/**
+ * Busca el workout de la biblioteca (del entrenador + catálogo base) que case
+ * con la sesión: misma disciplina, zona permitida, texto que case y, si la
+ * sesión fija duración, la del workout a ±10 %. Desempate: duración más
+ * cercana, zona en el orden pedido, el del entrenador antes que el base, id.
+ */
+function casarConBiblioteca(pool: LibWorkout[], s: SesionReal): { workout: LibWorkout | null; candidatos: number } {
+  const b = s.busca;
+  if (!b || s.disc === "gimnasio") return { workout: null, candidatos: 0 };
+  const cands = pool
+    .filter((p) => p.disc === s.disc && b.zones.includes(p.zone) && b.re.test(p.description))
+    .map((p) => ({ p, dur: structureSize(p.structure).s }))
+    .filter(({ dur }) => b.dur_s === undefined || Math.abs(dur - b.dur_s) <= b.dur_s * TOLERANCIA_DURACION);
+  cands.sort(
+    (x, y) =>
+      (b.dur_s === undefined ? 0 : Math.abs(x.dur - b.dur_s) - Math.abs(y.dur - b.dur_s)) ||
+      b.zones.indexOf(x.p.zone) - b.zones.indexOf(y.p.zone) ||
+      (x.p.owner === y.p.owner ? 0 : x.p.owner === "entrenador" ? -1 : 1) ||
+      x.p.id - y.p.id,
+  );
+  return { workout: cands[0]?.p ?? null, candidatos: cands.length };
+}
+
+/**
+ * Ejercicios de una sesión de fuerza, por el MISMO constructor que usa
+ * `assignStrengthSessions` (`buildStrengthSession`).
+ *
+ * Fase `mxs` y peldaño 0 a propósito: es la combinación cuyo principal sale
+ * EXACTAMENTE con la dosis que él escribió (3×8 @65 %, R 1'30). La fase que el
+ * motor derivaría de la demo (base, primer mesociclo → `aa`) daría 3×15 @40 %,
+ * que contradice su título. Lo que su título añade y el constructor no pone
+ * (el descanso de 3' y las dominadas del viernes) se aplica encima y se marca.
+ */
+function itemsDeFuerza(f: NonNullable<SesionReal["fuerza"]>, exIdByCode: Map<string, number>): StrengthItemRow[] {
+  const base = buildStrengthSession("mxs", { stepIndex: 0, sessionIndexInWeek: f.sessionIdx });
+  const out: StrengthItemRow[] = [];
+  for (const it of base) {
+    const id = exIdByCode.get(it.exerciseCode);
+    if (id == null) throw new Error(`strength_exercises no tiene el código ${it.exerciseCode}`);
+    const cambiaDescanso = it.principal && f.descansoPrincipalS !== undefined;
+    out.push({
+      exercise_id: id,
+      code: it.exerciseCode,
+      ord: it.ord,
+      sets: it.sets,
+      reps: it.reps,
+      duration_s: it.durationS,
+      pct_1rm: it.pct1rm,
+      rest_s: cambiaDescanso ? f.descansoPrincipalS! : it.restS,
+      principal: it.principal,
+      note: cambiaDescanso ? "Descanso del título del entrenador en TrainingPeaks." : null,
+    });
+  }
+  for (const e of f.extra ?? []) {
+    if (out.some((o) => o.code === e.code)) continue;
+    const id = exIdByCode.get(e.code);
+    if (id == null) throw new Error(`strength_exercises no tiene el código ${e.code}`);
+    out.push({
+      exercise_id: id,
+      code: e.code,
+      ord: Math.max(0, ...out.map((o) => o.ord)) + 1,
+      sets: e.sets,
+      reps: e.reps,
+      duration_s: null,
+      pct_1rm: null,
+      rest_s: e.rest_s,
+      principal: false,
+      note: "Del título del entrenador en TrainingPeaks.",
+    });
+  }
+  return out;
+}
+
+const NOMBRE_DISC: Record<Disc, string> = { natacion: "Natación", ciclismo: "Bici", carrera: "Carrera" };
+
+/**
+ * Texto «a medida»: su título, precedido de la disciplina y la distancia. Una
+ * asignación a medida no tiene columna de disciplina ni de distancia, y la app
+ * del atleta la titula «Entreno»: si el texto no lo dice, no lo dice nadie.
+ */
+function textoAMedida(s: SesionReal): string {
+  if (s.disc === "gimnasio") return s.title;
+  const dist = s.done.dist_m ?? s.plan.dist_m;
+  return `${NOMBRE_DISC[s.disc]}${dist !== undefined ? ` ${dist} m` : ""} · ${s.title}`;
+}
+
+function resolverSemanaReal(pool: LibWorkout[], exIdByCode: Map<string, number>): SesionResuelta[] {
+  return SEMANA_REAL.map((s) => {
+    if (s.fuerza) {
+      if (!isStrengthDoseTitle(s.fuerza.titulo)) {
+        throw new Error(`«${s.fuerza.titulo}» no lo reconoce la app como fuerza (isStrengthDoseTitle)`);
+      }
+      return { s, workout: null, candidatos: 0, custom: s.fuerza.titulo, items: itemsDeFuerza(s.fuerza, exIdByCode) };
+    }
+    const { workout, candidatos } = casarConBiblioteca(pool, s);
+    return { s, workout, candidatos, custom: workout ? null : textoAMedida(s), items: [] };
+  });
+}
+
+/** `AAAA-MM-DDTHH:MM:00±hh:mm` en hora de Madrid ese día. */
+function madridIso(date: string, time: string): string {
+  const tz =
+    new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", timeZoneName: "shortOffset" })
+      .formatToParts(new Date(`${date}T12:00:00Z`))
+      .find((p) => p.type === "timeZoneName")?.value ?? "GMT+1";
+  const m = /GMT([+-])(\d+)(?::(\d+))?/.exec(tz);
+  const off = m ? `${m[1]}${m[2].padStart(2, "0")}:${m[3] ?? "00"}` : "+01:00";
+  return `${date}T${time}:00${off}`;
+}
+
+function filaDeSesion(r: SesionResuelta, microcycleId: string) {
+  const s = r.s;
+  return {
+    microcycle_id: microcycleId,
+    scheduled_date: s.date,
+    scheduled_time: s.time ? `${s.time}:00` : null,
+    workout_id: r.workout?.id ?? null,
+    custom_description: r.custom,
+    status: "completed",
+    // Hecho = status + completed_at, juntos. Sin hora, el mediodía (no cambia de día en ninguna zona).
+    completed_at: madridIso(s.date, s.time ?? "12:00"),
+    actual_tss: s.done.tss ?? null,
+    planned_tss: s.plan.tss ?? null,
+    planned_duration_s: s.plan.dur_s ?? null,
+    // Autoría directa del entrenador, como `assignWorkout`.
+    is_manual_override: true,
+  };
+}
+
+const fmtHms = (s: number): string =>
+  `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+const fmtNum = (n: number, d: number): string => n.toFixed(d).replace(".", ",");
+
+function fmtCifras(c: Cifras): string {
+  const p: string[] = [];
+  if (c.dur_s !== undefined) p.push(fmtHms(c.dur_s));
+  if (c.dist_m !== undefined) p.push(c.dist_m >= 5000 ? `${fmtNum(c.dist_m / 1000, 2)} km` : `${c.dist_m} m`);
+  if (c.tss !== undefined) p.push(`${c.tss} ${c.tssKind ?? "TSS"}`);
+  if (c.if_ !== undefined) p.push(`IF ${fmtNum(c.if_, 2)}`);
+  return p.length ? p.join(" · ") : "—";
+}
+
+/** Qué de las cifras de TP NO tiene dónde guardarse en `workout_assignments`. */
+function sinColumna(c: Cifras, lado: "plan" | "hecho"): string[] {
+  const out: string[] = [];
+  if (lado === "hecho" && c.dur_s !== undefined) out.push("duración");
+  if (c.dist_m !== undefined) out.push("distancia");
+  if (c.if_ !== undefined) out.push("IF");
+  if (c.tssKind && c.tssKind !== "TSS" && c.tss !== undefined) out.push(`tipo ${c.tssKind}`);
+  return out;
+}
+
+function imprimirSemanaReal(res: SesionResuelta[]): void {
+  console.log(`\n── SEMANA REAL ${SEMANA_REAL_LUNES} → ${formatDate(addDays(parseDate(SEMANA_REAL_LUNES), 6))} (TrainingPeaks) ──────────`);
+  const porDia = new Map<string, SesionResuelta[]>();
+  for (const r of res) porDia.set(r.s.date, [...(porDia.get(r.s.date) ?? []), r]);
+  for (let d = 0; d < 7; d++) {
+    const date = formatDate(addDays(parseDate(SEMANA_REAL_LUNES), d));
+    const del = (porDia.get(date) ?? []).sort((a, b) => (a.s.time ?? "").localeCompare(b.s.time ?? ""));
+    if (del.length === 0) {
+      console.log(`\n${date} ${DOW[d]}  descanso — sin fila (las métricas del día no tienen tabla)`);
+      continue;
+    }
+    del.forEach((r, i) => {
+      const s = r.s;
+      const fila = filaDeSesion(r, "<microciclo>");
+      console.log(`\n${date} ${DOW[d]} ${i + 1}/${del.length} ${(s.time ?? "--:--")} ${s.disc.padEnd(9)} «${s.title}»`);
+      const planCols = [
+        fila.planned_duration_s !== null ? `planned_duration_s=${fila.planned_duration_s}` : "",
+        fila.planned_tss !== null ? `planned_tss=${fila.planned_tss}` : "",
+      ].filter(Boolean);
+      const planFuera = sinColumna(s.plan, "plan");
+      console.log(
+        `     plan   ${fmtCifras(s.plan).padEnd(42)} → ${planCols.join(", ") || "nada"}${planFuera.length ? `  (sin columna: ${planFuera.join(", ")})` : ""}`,
+      );
+      const doneFuera = sinColumna(s.done, "hecho");
+      console.log(
+        `     hecho  ${fmtCifras(s.done).padEnd(42)} → completed, completed_at=${fila.completed_at}` +
+          `${fila.actual_tss !== null ? `, actual_tss=${fila.actual_tss}` : ""}${doneFuera.length ? `  (sin columna: ${doneFuera.join(", ")})` : ""}`,
+      );
+      if (r.workout) {
+        console.log(`     BIBLIOTECA (${r.workout.owner}; ${r.candidatos} candidato(s)): ${fmtWorkout(r.workout)}`);
+      } else if (s.fuerza) {
+        console.log(`     FUERZA: custom_description «${r.custom}» + ${r.items.length} ejercicios en strength_session_items`);
+        for (const it of r.items) {
+          const dosis = it.reps !== null ? `${it.sets}×${it.reps}` : `${it.sets}×${it.duration_s}"`;
+          console.log(
+            `        ${it.ord}. ${it.code.padEnd(22)} ${dosis.padEnd(6)} ${it.pct_1rm !== null ? `@${it.pct_1rm}%` : "    "} R ${it.rest_s}s${it.principal ? "  PRINCIPAL" : ""}${it.note ? `  — ${it.note}` : ""}`,
+          );
+        }
+      } else {
+        console.log(
+          `     A MEDIDA (custom_description, sin workout${s.busca ? "; nada de la biblioteca casa" : "; su biblioteca no tiene sesiones de técnica de nado enteras"}): «${r.custom}»`,
+        );
+        console.log(`        ✗ la app no sabrá que es ${s.disc}: una asignación a medida no tiene disciplina`);
+      }
+    });
+  }
+  const casadas = res.filter((r) => r.workout).length;
+  const fuerza = res.filter((r) => r.s.fuerza).length;
+  console.log(
+    `\nSemana real: ${res.length} sesiones, todas completed — ${casadas} con workout de la biblioteca, ` +
+      `${fuerza} de fuerza, ${res.length - casadas - fuerza} a medida.`,
+  );
+}
+
+async function insertarSemanaReal(sb: Sb, microcycleId: string, res: SesionResuelta[]): Promise<void> {
+  const clave = (date: string, time: string | null) => `${date}|${time ? time.slice(0, 5) : ""}`;
+  const claves = new Set(res.map((r) => clave(r.s.date, r.s.time)));
+  if (claves.size !== res.length) throw new Error("Dos sesiones reales con el mismo día y hora: no se pueden correlacionar.");
+  const { data: created, error } = await sb
+    .from("workout_assignments")
+    .insert(res.map((r) => filaDeSesion(r, microcycleId)))
+    .select("id, scheduled_date, scheduled_time");
+  if (error || !created) throw new Error(`insert semana real: ${error?.message}`);
+  const idByClave = new Map(created.map((c) => [clave(c.scheduled_date, c.scheduled_time), c.id]));
+  const items = res.flatMap((r) =>
+    r.items.map((it) => ({
+      assignment_id: idByClave.get(clave(r.s.date, r.s.time))!,
+      exercise_id: it.exercise_id,
+      ord: it.ord,
+      sets: it.sets,
+      reps: it.reps,
+      duration_s: it.duration_s,
+      pct_1rm: it.pct_1rm,
+      rest_s: it.rest_s,
+      principal: it.principal,
+      note: it.note,
+    })),
+  );
+  if (items.some((i) => !i.assignment_id)) throw new Error("Una sesión de fuerza no volvió del insert.");
+  if (items.length > 0) {
+    const { error: iErr } = await sb.from("strength_session_items").insert(items);
+    if (iErr) throw new Error(`insert strength_session_items: ${iErr.message}`);
+  }
+  console.log(`   semana real: ${created.length} asignaciones completed, ${items.length} ejercicios de fuerza`);
+}
+
+/** Microciclo de la semana real dentro de la demo ya creada, con lo que tiene colgado. */
+async function semanaRealEnDemo(
+  sb: Sb,
+  tree: DemoTree,
+): Promise<{ microId: string; assignmentIds: string[]; paired: number[] }> {
+  let microId: string | null = null;
+  for (const ids of chunk(tree.microIds)) {
+    const { data, error } = await sb.from("microcycles").select("id").in("id", ids).eq("week_start", SEMANA_REAL_LUNES);
+    if (error) throw new Error(`microcycles: ${error.message}`);
+    microId = microId ?? data?.[0]?.id ?? null;
+  }
+  if (!microId) {
+    throw new Error(
+      `La demo existente no tiene la semana del ${SEMANA_REAL_LUNES}. Rehazla con --clean --apply --semana-real.`,
+    );
+  }
+  const { data: as, error: aErr } = await sb.from("workout_assignments").select("id").eq("microcycle_id", microId);
+  if (aErr) throw new Error(`workout_assignments: ${aErr.message}`);
+  const assignmentIds = (as ?? []).map((a) => a.id);
+  const { data: acts, error: sErr } = assignmentIds.length
+    ? await sb.from("strava_activities").select("id").eq("athlete_id", ATHLETE_ID).in("matched_assignment_id", assignmentIds)
+    : { data: [], error: null };
+  if (sErr) throw new Error(`strava_activities: ${sErr.message}`);
+  return { microId, assignmentIds, paired: (acts ?? []).map((a) => a.id) };
+}
+
+/** Sustituye la semana real en una demo ya creada: desempareja, borra lo de esa semana y escribe la real. */
+async function sustituirSemanaReal(sb: Sb, tree: DemoTree, res: SesionResuelta[]): Promise<void> {
+  const w = await semanaRealEnDemo(sb, tree);
+  console.log(
+    `\nSUSTITUYENDO la semana ${SEMANA_REAL_LUNES} de la demo: ${w.assignmentIds.length} asignaciones fuera, ` +
+      `${w.paired.length} actividades de Strava desemparejadas (no se borran)…`,
+  );
+  if (w.paired.length > 0) {
+    const { error } = await sb
+      .from("strava_activities")
+      .update({ matched_assignment_id: null, manual_pair: false })
+      .in("id", w.paired)
+      .eq("athlete_id", ATHLETE_ID);
+    if (error) throw new Error(`desemparejar: ${error.message}`);
+  }
+  if (w.assignmentIds.length > 0) {
+    const { error: iErr } = await sb.from("strength_session_items").delete().in("assignment_id", w.assignmentIds);
+    if (iErr && !isMissingTable(iErr)) throw new Error(`delete strength_session_items: ${iErr.message}`);
+    const { error: aErr } = await sb.from("workout_assignments").delete().in("id", w.assignmentIds);
+    if (aErr) throw new Error(`delete workout_assignments: ${aErr.message}`);
+  }
+  await insertarSemanaReal(sb, w.microId, res);
+}
+
 // ─── Main ───────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
@@ -590,7 +1050,9 @@ async function main(): Promise<void> {
 
   const mode = APPLY && CLEAN ? "REHACER (--clean --apply)" : APPLY ? "APLICAR (--apply)" : CLEAN ? "LIMPIAR (--clean)" : "ENSAYO EN SECO";
   console.log("=".repeat(78));
-  console.log(`demo-atleta — ${mode} — hoy=${today}${HOY_ARG ? " (forzado)" : ""}`);
+  console.log(
+    `demo-atleta — ${mode}${SEMANA_REAL_ON ? ` + SEMANA REAL ${SEMANA_REAL_LUNES}` : ""} — hoy=${today}${HOY_ARG ? " (forzado)" : ""}`,
+  );
   console.log("=".repeat(78));
 
   const { data: athlete, error: aErr } = await sb
@@ -639,6 +1101,34 @@ async function main(): Promise<void> {
   const plan = buildPlan(today, pool, activities);
   console.log(`Actividades de Strava del atleta en la ventana pasada (${plan.start} → ayer): ${activities.length}`);
 
+  // ── Semana real: sustituye a la inventada de esa semana ──────────────────
+  // Se genera la demo entera y DESPUÉS se quita la semana: así el resto de la
+  // demo sale idéntico con o sin el flag (el PRNG consume lo mismo).
+  let semanaReal: SesionResuelta[] | null = null;
+  const semanaRealIdx = plan.weeks.indexOf(SEMANA_REAL_LUNES);
+  if (SEMANA_REAL_ON) {
+    if (semanaRealIdx < 0) {
+      throw new Error(
+        `La ventana de la demo (${plan.start} → ${plan.end}) no cubre la semana del ${SEMANA_REAL_LUNES}. Ajusta --hoy.`,
+      );
+    }
+    plan.items = plan.items.filter((i) => i.week !== semanaRealIdx);
+    const { data: exRows, error: exErr } = await sb.from("strength_exercises").select("id, code");
+    if (exErr) throw new Error(`strength_exercises: ${exErr.message}`);
+    semanaReal = resolverSemanaReal(pool, new Map((exRows ?? []).map((e) => [e.code, e.id])));
+    const finSemana = formatDate(addDays(parseDate(SEMANA_REAL_LUNES), 7));
+    const enSemana = activities.filter((a) => {
+      const d = new Date(a.start_date_local).toISOString().slice(0, 10);
+      return d >= SEMANA_REAL_LUNES && d < finSemana;
+    });
+    if (enSemana.length > 0) {
+      console.log(
+        `Strava en la semana real: ${enSemana.length} actividad(es) — NO se emparejan (el hecho y el TSS los da TP): ` +
+          enSemana.map((a) => `#${a.id} ${a.sport_type}`).join(", "),
+      );
+    }
+  }
+
   console.log(`\nPeriodización: "${DEMO_NAME}"  ${plan.start} → ${plan.end}  (${plan.weeks.length} semanas)`);
   console.log(`  mesociclo 0  base         ${plan.weeks[0]} → ${formatDate(addDays(parseDate(plan.weeks[3]), 6))}  (3+1, semana 4 = REC)`);
   console.log(`  mesociclo 1  específico   ${plan.weeks[4]} → ${plan.end}`);
@@ -648,6 +1138,13 @@ async function main(): Promise<void> {
     const its = plan.items.filter((i) => i.week === w);
     const c = (s: string) => its.filter((i) => i.status === s).length;
     const tipo = w === 3 ? "REC" : "CARGA";
+    if (semanaReal && w === semanaRealIdx) {
+      const n = semanaReal.length;
+      console.log(
+        `${ws}  ${tipo.padEnd(5)} ${String(n).padStart(2)}  ${String(n).padStart(9)} ${"0".padStart(7)} ${"0".padStart(7)}  ${"0".padStart(11)}   ← SEMANA REAL (TrainingPeaks)`,
+      );
+      return;
+    }
     console.log(
       `${ws}  ${tipo.padEnd(5)} ${String(its.length).padStart(2)}  ${String(c("completed")).padStart(9)} ${String(c("skipped")).padStart(7)} ${String(c("planned")).padStart(7)}  ${String(its.filter((i) => i.activity).length).padStart(11)}`,
     );
@@ -658,7 +1155,8 @@ async function main(): Promise<void> {
     `TOTAL ${plan.items.length} asignaciones; días pasados ${past.length}: ${pastDone} completed ` +
       `(${past.length ? Math.round((100 * pastDone) / past.length) : 0}%), ` +
       `${past.filter((i) => i.status === "skipped").length} skipped, ${past.filter((i) => i.status === "planned").length} planned; ` +
-      `futuras ${plan.items.length - past.length} planned`,
+      `futuras ${plan.items.length - past.length} planned` +
+      (semanaReal ? `; más ${semanaReal.length} de la semana real, todas completed` : ""),
   );
 
   console.log("\nDetalle:");
@@ -693,8 +1191,22 @@ async function main(): Promise<void> {
   console.log(`Emparejamientos Strava previstos: ${emparejadas.length}`);
   for (const i of emparejadas) console.log(`   ${i.date} ${i.disc} ↔ #${i.activity!.id} «${i.activity!.name ?? ""}»`);
 
+  if (semanaReal) {
+    imprimirSemanaReal(semanaReal);
+    const invalidas = semanaReal.filter((r) => r.workout && !isValidStructure(r.workout.structure));
+    if (invalidas.length > 0) throw new Error("Hay structure inválidas en la semana real.");
+    if (!CLEAN && tree.periodizationIds.length > 0) {
+      const w = await semanaRealEnDemo(sb, tree);
+      console.log(
+        `\nLa demo YA existe: --apply SUSTITUIRÍA solo esta semana — borraría sus ${w.assignmentIds.length} asignaciones ` +
+          `(y sus ejercicios de fuerza), desemparejaría ${w.paired.length} actividad(es) de Strava y escribiría las ${semanaReal.length} reales.`,
+      );
+    }
+  }
+
   if (DUMP_PATH) {
     const uniq = new Map(plan.items.map((i) => [i.workout.id, i.workout.structure]));
+    for (const r of semanaReal ?? []) if (r.workout) uniq.set(r.workout.id, r.workout.structure);
     writeFileSync(DUMP_PATH, JSON.stringify([...uniq].map(([id, structure]) => ({ id, structure })), null, 2));
     console.log(`\nStructures volcadas en ${DUMP_PATH} (${uniq.size}).`);
   }
@@ -702,7 +1214,7 @@ async function main(): Promise<void> {
   if (!APPLY) {
     console.log("\n" + "=".repeat(78));
     console.log("ENSAYO EN SECO: no se ha escrito nada.");
-    console.log("Crear:   npm run demo:atleta -- --apply");
+    console.log(`Crear:   npm run demo:atleta -- ${SEMANA_REAL_ON ? "--semana-real " : ""}--apply`);
     console.log("Limpiar: npm run demo:atleta -- --clean      Rehacer: npm run demo:atleta -- --clean --apply");
     console.log("=".repeat(78));
     return;
@@ -711,6 +1223,11 @@ async function main(): Promise<void> {
   // ── Aplicar ──────────────────────────────────────────────────────────────
   const existing = CLEAN ? { periodizationIds: [] as string[] } : tree;
   if (existing.periodizationIds.length > 0) {
+    if (semanaReal) {
+      await sustituirSemanaReal(sb, tree, semanaReal);
+      console.log("\nHecho. Entra en la app del atleta con su login para verlo.");
+      return;
+    }
     console.log("\nYa hay una periodización [DEMO] para este atleta: no se duplica. Usa --clean --apply para rehacerla.");
     return;
   }
@@ -791,6 +1308,7 @@ async function main(): Promise<void> {
       .select("id, scheduled_date, workout_id");
     if (waErr || !created) throw new Error(`insert workout_assignments: ${waErr?.message}`);
     console.log(`   periodización ${per.id}: 2 mesociclos, ${micros.length} microciclos, ${created.length} asignaciones`);
+    if (semanaReal) await insertarSemanaReal(sb, microByWeek.get(SEMANA_REAL_LUNES)!, semanaReal);
 
     // Emparejar con el mecanismo real (la RPC del trigger), solo actividades libres.
     let ok = 0;

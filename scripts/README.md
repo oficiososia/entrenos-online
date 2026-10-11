@@ -104,7 +104,7 @@ base van en seco por defecto; donde no, se dice.
 | `tp:pasada-en-seco -- <fichero.csv\|.zip>` | pasada en seco de un export de TrainingPeaks (nuevos / pisan / idénticos) |
 | `tp:auditar-titulos -- <ruta.csv…>` | audita un export de TP: texto byte a byte, coordenada por título |
 | `demo:limpiar` | basura de test de la cuenta demo (en seco; `-- --apply` borra; incluye los planes `[DEMO]`) |
-| `demo:atleta` | puebla al atleta de pruebas (`f9c80290…`) con un plan `[DEMO]` de 9 semanas (−3/+5) y asignaciones reales de la biblioteca de su entrenador, para ver la app del atleta. En seco por defecto; `-- --apply` crea (no duplica), `-- --clean` borra solo lo que cuelga de sus planes `[DEMO]` y deshace los emparejados con Strava, `-- --clean --apply` rehace. `-- --hoy=AAAA-MM-DD` mueve la ventana; `-- --volcar-estructuras=<ruta>` saca las `structure` elegidas. No toca objetivos ni borra actividades |
+| `demo:atleta` | puebla al atleta de pruebas (`f9c80290…`) con un plan `[DEMO]` de 9 semanas (−3/+5) y asignaciones reales de la biblioteca de su entrenador, para ver la app del atleta. En seco por defecto; `-- --apply` crea (no duplica), `-- --clean` borra solo lo que cuelga de sus planes `[DEMO]` y deshace los emparejados con Strava, `-- --clean --apply` rehace. `-- --hoy=AAAA-MM-DD` mueve la ventana; `-- --volcar-estructuras=<ruta>` saca las `structure` elegidas; `-- --semana-real` cambia la semana del 2026-10-05 por la real de TrainingPeaks, toda hecha (biblioteca si casa, a medida si no, fuerza con sus ejercicios) y con la demo ya creada sustituye solo esa semana. No toca objetivos ni borra actividades |
 | `intervals:verificar` | clave de intervals.icu y aceptación del atleta antes de «Al reloj» (solo lectura) |
 
 ### RAG
