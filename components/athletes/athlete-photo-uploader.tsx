@@ -99,71 +99,63 @@ export function AthletePhotoUploader({
     });
   }
 
+  // Una fila compacta: el avatar al MISMO tamaño que en la cabecera de la
+  // ficha (`size="lg"`), su etiqueta y los botones. Antes se forzaba a 96 px
+  // con `className="size-24"` dentro de un círculo recortado, pero el
+  // `data-[size=lg]:size-10` del Avatar gana en especificidad: el avatar se
+  // quedaba en 40 px con iniciales de 24 px y el círculo se las comía.
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card/50 p-3">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        Foto de perfil
-      </span>
-      <div className="flex items-center gap-4">
-        <div className="relative">
-          <div className="size-24 overflow-hidden rounded-full">
-            <AthleteAvatar
-              firstName={firstName}
-              lastName={lastName}
-              size="lg"
-              photoUrl={displayedUrl}
-              className="size-24 [&_[data-slot=avatar-fallback]]:text-2xl"
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="relative">
+        <AthleteAvatar
+          firstName={firstName}
+          lastName={lastName}
+          size="lg"
+          photoUrl={displayedUrl}
+        />
+        {isPending ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-background/70">
+            <Loader2
+              className="size-4 animate-spin text-foreground"
+              aria-hidden="true"
             />
           </div>
-          {isPending ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-background/70">
-              <Loader2
-                className="size-5 animate-spin text-foreground"
-                aria-hidden="true"
-              />
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPTED_MIME}
-            className="sr-only"
-            onChange={handleFileChange}
-            disabled={isPending}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handlePick}
-              disabled={isPending}
-            >
-              <Upload aria-hidden="true" />
-              {photoUrl ? "Cambiar foto" : "Subir foto"}
-            </Button>
-            {photoUrl ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleRemove}
-                disabled={isPending}
-                className="text-destructive hover:text-destructive"
-              >
-                <Trash2 aria-hidden="true" />
-                Quitar foto
-              </Button>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            JPG, PNG, WEBP o AVIF. Máx 5 MB.
-          </p>
-        </div>
+        ) : null}
       </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={ACCEPTED_MIME}
+        className="sr-only"
+        onChange={handleFileChange}
+        disabled={isPending}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={handlePick}
+        disabled={isPending}
+      >
+        <Upload aria-hidden="true" />
+        {photoUrl ? "Cambiar foto" : "Subir foto"}
+      </Button>
+      {photoUrl ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={handleRemove}
+          disabled={isPending}
+          className="text-destructive hover:text-destructive"
+        >
+          <Trash2 aria-hidden="true" />
+          Quitar foto
+        </Button>
+      ) : null}
+      <p className="text-xs text-muted-foreground">
+        JPG, PNG, WEBP o AVIF. Máx 5 MB.
+      </p>
     </div>
   );
 }
@@ -183,23 +175,17 @@ export function AthletePhotoPlaceholder({
   lastName,
 }: AthletePhotoPlaceholderProps) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card/50 p-3">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        Foto de perfil
-      </span>
-      <div className="flex items-center gap-4">
-        <div className="size-24 overflow-hidden rounded-full opacity-60">
-          <AthleteAvatar
-            firstName={firstName || "·"}
-            lastName={lastName || "·"}
-            size="lg"
-            className="size-24 [&_[data-slot=avatar-fallback]]:text-2xl"
-          />
-        </div>
-        <p className="max-w-xs text-xs text-muted-foreground">
-          Guarda primero el atleta y luego sube su foto desde el perfil.
-        </p>
+    <div className="flex items-center gap-3">
+      <div className="opacity-60">
+        <AthleteAvatar
+          firstName={firstName || "·"}
+          lastName={lastName || "·"}
+          size="lg"
+        />
       </div>
+      <p className="text-xs text-muted-foreground">
+        Guarda primero el atleta y luego sube su foto desde el perfil.
+      </p>
     </div>
   );
 }

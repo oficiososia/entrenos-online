@@ -281,13 +281,15 @@ export function AthleteForm({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <FieldHeader
+            origin={fieldOrigins?.birthdate}
+            showHistory={showHistory}
+            athleteId={athleteId}
+            field="birthdate"
+            label="Fecha de nacimiento"
+          >
             <Label htmlFor={`${formId}-birthdate`}>Fecha de nacimiento</Label>
-            <div className="flex items-center gap-1.5">
-              <FieldOriginBadge origin={fieldOrigins?.birthdate} />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="birthdate" label="Fecha de nacimiento" />
-            </div>
-          </div>
+          </FieldHeader>
           <Input
             id={`${formId}-birthdate`}
             name="birthdate"
@@ -344,17 +346,17 @@ export function AthleteForm({
 
       {/* ---------------------- Modalidad ---------------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <FieldHeader
+          origin={fieldOrigins?.modality}
+          showHistory={showHistory}
+          athleteId={athleteId}
+          field="modality"
+          label="Modalidad"
+        >
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Modalidad del atleta
           </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FieldOriginBadge origin={fieldOrigins?.modality} />
-            <FieldOriginBadge origin={fieldOrigins?.includes_gym} />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="modality" label="Modalidad" />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="includes_gym" label="Entrenamiento de fuerza" />
-          </div>
-        </div>
+        </FieldHeader>
 
         <input type="hidden" name="modality" value={modality} />
         <div
@@ -374,20 +376,28 @@ export function AthleteForm({
           ))}
         </div>
 
-        <label className="mt-1 flex items-center gap-2 text-sm text-foreground">
-          {/* Mantenemos un checkbox nativo: el repo no tiene componente Checkbox
-              en components/ui (sólo Switch). El value lo escribimos a un hidden
-              field para que el FormData siempre lleve "true"/"false". */}
-          <input
-            type="checkbox"
-            checked={includesGym}
-            onChange={(e) => setIncludesGym(e.currentTarget.checked)}
-            disabled={disabled}
-            aria-label="Incluye entrenamiento de fuerza"
-            className="h-4 w-4 rounded border-border accent-foreground"
-          />
-          <span>Incluye entrenamiento de fuerza / gimnasio</span>
-        </label>
+        <FieldHeader
+          origin={fieldOrigins?.includes_gym}
+          showHistory={showHistory}
+          athleteId={athleteId}
+          field="includes_gym"
+          label="Entrenamiento de fuerza"
+        >
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            {/* Mantenemos un checkbox nativo: el repo no tiene componente Checkbox
+                en components/ui (sólo Switch). El value lo escribimos a un hidden
+                field para que el FormData siempre lleve "true"/"false". */}
+            <input
+              type="checkbox"
+              checked={includesGym}
+              onChange={(e) => setIncludesGym(e.currentTarget.checked)}
+              disabled={disabled}
+              aria-label="Incluye entrenamiento de fuerza"
+              className="h-4 w-4 rounded border-border accent-foreground"
+            />
+            <span>Incluye entrenamiento de fuerza / gimnasio</span>
+          </label>
+        </FieldHeader>
         <input
           type="hidden"
           name="includes_gym"
@@ -397,22 +407,20 @@ export function AthleteForm({
 
       {/* ---------------------- Preferencias de entrenamiento ---------------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Preferencias de entrenamiento (atleta)
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FieldOriginBadge origin={fieldOrigins?.available_days} />
-            <FieldOriginBadge origin={fieldOrigins?.weekly_hours_target} />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="available_days" label="Días disponibles" />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="weekly_hours_target"
-              label="Horas/semana objetivo"
-            />
-          </div>
-        </div>
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Preferencias de entrenamiento (atleta)
+        </span>
 
         <div className="flex flex-col gap-1.5">
-          <Label>Días disponibles</Label>
+          <FieldHeader
+            origin={fieldOrigins?.available_days}
+            showHistory={showHistory}
+            athleteId={athleteId}
+            field="available_days"
+            label="Días disponibles"
+          >
+            <Label>Días disponibles</Label>
+          </FieldHeader>
           <div
             className="flex flex-wrap gap-1.5"
             role="group"
@@ -453,9 +461,17 @@ export function AthleteForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-weekly_hours_target`}>
-              Horas/semana objetivo
-            </Label>
+            <FieldHeader
+              origin={fieldOrigins?.weekly_hours_target}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="weekly_hours_target"
+              label="Horas/semana objetivo"
+            >
+              <Label htmlFor={`${formId}-weekly_hours_target`}>
+                Horas/semana objetivo
+              </Label>
+            </FieldHeader>
             <Input
               id={`${formId}-weekly_hours_target`}
               name="weekly_hours_target"
@@ -472,9 +488,11 @@ export function AthleteForm({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-intervals_icu_athlete_id`}>
-              Id de intervals.icu
-            </Label>
+            <div className="flex min-h-7 items-center">
+              <Label htmlFor={`${formId}-intervals_icu_athlete_id`}>
+                Id de intervals.icu
+              </Label>
+            </div>
             <Input
               id={`${formId}-intervals_icu_athlete_id`}
               name="intervals_icu_athlete_id"
@@ -508,33 +526,21 @@ export function AthleteForm({
 
       {/* ------------- ATP — curva de volumen y recuperación ------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Curva de volumen y recuperación
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FieldOriginBadge origin={fieldOrigins?.current_fitness_level} />
-            <FieldOriginBadge origin={fieldOrigins?.recovery_cycle_weeks} />
-            <FieldOriginBadge origin={fieldOrigins?.min_weekly_hours} />
-            <FieldOriginBadge origin={fieldOrigins?.max_weekly_hours} />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="current_fitness_level"
-              label="Nivel de forma actual"
-            />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="recovery_cycle_weeks"
-              label="Ciclo de recuperación"
-            />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="min_weekly_hours"
-              label="Semana más fácil (horas)"
-            />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="max_weekly_hours"
-              label="Semana más difícil (horas)"
-            />
-          </div>
-        </div>
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Curva de volumen y recuperación
+        </span>
 
         {/* current_fitness_level */}
         <div className="flex flex-col gap-1.5">
-          <Label>Nivel de forma actual</Label>
+          <FieldHeader
+            origin={fieldOrigins?.current_fitness_level}
+            showHistory={showHistory}
+            athleteId={athleteId}
+            field="current_fitness_level"
+            label="Nivel de forma actual"
+          >
+            <Label>Nivel de forma actual</Label>
+          </FieldHeader>
           <input
             type="hidden"
             name="current_fitness_level"
@@ -571,7 +577,15 @@ export function AthleteForm({
 
         {/* recovery_cycle_weeks */}
         <div className="flex flex-col gap-1.5">
-          <Label>Ciclo de recuperación</Label>
+          <FieldHeader
+            origin={fieldOrigins?.recovery_cycle_weeks}
+            showHistory={showHistory}
+            athleteId={athleteId}
+            field="recovery_cycle_weeks"
+            label="Ciclo de recuperación"
+          >
+            <Label>Ciclo de recuperación</Label>
+          </FieldHeader>
           <input
             type="hidden"
             name="recovery_cycle_weeks"
@@ -609,9 +623,17 @@ export function AthleteForm({
         {/* min / max weekly hours */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-min_weekly_hours`}>
-              Semana más fácil (horas)
-            </Label>
+            <FieldHeader
+              origin={fieldOrigins?.min_weekly_hours}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="min_weekly_hours"
+              label="Semana más fácil (horas)"
+            >
+              <Label htmlFor={`${formId}-min_weekly_hours`}>
+                Semana más fácil (horas)
+              </Label>
+            </FieldHeader>
             <Input
               id={`${formId}-min_weekly_hours`}
               name="min_weekly_hours"
@@ -633,9 +655,17 @@ export function AthleteForm({
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-max_weekly_hours`}>
-              Semana más difícil (horas)
-            </Label>
+            <FieldHeader
+              origin={fieldOrigins?.max_weekly_hours}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="max_weekly_hours"
+              label="Semana más difícil (horas)"
+            >
+              <Label htmlFor={`${formId}-max_weekly_hours`}>
+                Semana más difícil (horas)
+              </Label>
+            </FieldHeader>
             <Input
               id={`${formId}-max_weekly_hours`}
               name="max_weekly_hours"
@@ -670,23 +700,23 @@ export function AthleteForm({
 
       {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Perfil para individualización
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FieldOriginBadge origin={fieldOrigins?.years_training} />
-            <FieldOriginBadge origin={fieldOrigins?.body_weight_kg} />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="years_training" label="Años de entrenamiento" />
-            <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="body_weight_kg" label="Peso corporal" />
-          </div>
-        </div>
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Perfil para individualización
+        </span>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-years_training`}>
-              Años de entrenamiento
-            </Label>
+            <FieldHeader
+              origin={fieldOrigins?.years_training}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="years_training"
+              label="Años de entrenamiento"
+            >
+              <Label htmlFor={`${formId}-years_training`}>
+                Años de entrenamiento
+              </Label>
+            </FieldHeader>
             <Input
               id={`${formId}-years_training`}
               name="years_training"
@@ -702,9 +732,17 @@ export function AthleteForm({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-body_weight_kg`}>
-              Peso corporal (kg)
-            </Label>
+            <FieldHeader
+              origin={fieldOrigins?.body_weight_kg}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="body_weight_kg"
+              label="Peso corporal"
+            >
+              <Label htmlFor={`${formId}-body_weight_kg`}>
+                Peso corporal (kg)
+              </Label>
+            </FieldHeader>
             <Input
               id={`${formId}-body_weight_kg`}
               name="body_weight_kg"
@@ -723,28 +761,20 @@ export function AthleteForm({
 
         {/* D-A — limitador declarado por el coach, por disciplina */}
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">
-              Limitador de rendimiento por disciplina
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_swim} />
-              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_bike} />
-              <FieldOriginBadge origin={fieldOrigins?.performance_limiter_run} />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_swim"
-                label="Limitador natación"
-              />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_bike"
-                label="Limitador ciclismo"
-              />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="performance_limiter_run"
-                label="Limitador carrera"
-              />
-            </div>
-          </div>
+          <span className="text-xs font-medium text-foreground">
+            Limitador de rendimiento por disciplina
+          </span>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <DisciplineBadge code="natacion" size="sm" />
+              <FieldHeader
+                origin={fieldOrigins?.performance_limiter_swim}
+                showHistory={showHistory}
+                athleteId={athleteId}
+                field="performance_limiter_swim"
+                label="Limitador natación"
+              >
+                <DisciplineBadge code="natacion" size="sm" />
+              </FieldHeader>
               <PerformanceLimiterSelect
                 name="performance_limiter_swim"
                 value={limiterSwim}
@@ -753,7 +783,15 @@ export function AthleteForm({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <DisciplineBadge code="ciclismo" size="sm" />
+              <FieldHeader
+                origin={fieldOrigins?.performance_limiter_bike}
+                showHistory={showHistory}
+                athleteId={athleteId}
+                field="performance_limiter_bike"
+                label="Limitador ciclismo"
+              >
+                <DisciplineBadge code="ciclismo" size="sm" />
+              </FieldHeader>
               <PerformanceLimiterSelect
                 name="performance_limiter_bike"
                 value={limiterBike}
@@ -762,7 +800,15 @@ export function AthleteForm({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <DisciplineBadge code="carrera" size="sm" />
+              <FieldHeader
+                origin={fieldOrigins?.performance_limiter_run}
+                showHistory={showHistory}
+                athleteId={athleteId}
+                field="performance_limiter_run"
+                label="Limitador carrera"
+              >
+                <DisciplineBadge code="carrera" size="sm" />
+              </FieldHeader>
               <PerformanceLimiterSelect
                 name="performance_limiter_run"
                 value={limiterRun}
@@ -775,19 +821,17 @@ export function AthleteForm({
 
         {/* D-F — género y seguimiento de ciclo menstrual (V1: solo captura) */}
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <FieldHeader
+            origin={fieldOrigins?.gender}
+            showHistory={showHistory}
+            athleteId={athleteId}
+            field="gender"
+            label="Género"
+          >
             <span className="text-xs font-medium text-foreground">
               Género
             </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <FieldOriginBadge origin={fieldOrigins?.gender} />
-              <FieldOriginBadge origin={fieldOrigins?.menstrual_cycle_tracking} />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="gender" label="Género" />
-              <HistoryBtn showHistory={showHistory} athleteId={athleteId} field="menstrual_cycle_tracking"
-                label="Seguimiento de ciclo menstrual"
-              />
-            </div>
-          </div>
+          </FieldHeader>
           <div className="max-w-xs">
             <GenderSelect
               name="gender"
@@ -797,19 +841,27 @@ export function AthleteForm({
             />
           </div>
           {gender === "female" ? (
-            <label className="mt-1 flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={menstrualCycleTracking}
-                onChange={(e) =>
-                  setMenstrualCycleTracking(e.currentTarget.checked)
-                }
-                disabled={disabled}
-                aria-label="Seguimiento de ciclo menstrual"
-                className="h-4 w-4 rounded border-border accent-foreground"
-              />
-              <span>Hacer seguimiento del ciclo menstrual</span>
-            </label>
+            <FieldHeader
+              origin={fieldOrigins?.menstrual_cycle_tracking}
+              showHistory={showHistory}
+              athleteId={athleteId}
+              field="menstrual_cycle_tracking"
+              label="Seguimiento de ciclo menstrual"
+            >
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={menstrualCycleTracking}
+                  onChange={(e) =>
+                    setMenstrualCycleTracking(e.currentTarget.checked)
+                  }
+                  disabled={disabled}
+                  aria-label="Seguimiento de ciclo menstrual"
+                  className="h-4 w-4 rounded border-border accent-foreground"
+                />
+                <span>Hacer seguimiento del ciclo menstrual</span>
+              </label>
+            </FieldHeader>
           ) : null}
           <input
             type="hidden"
@@ -887,6 +939,43 @@ function HistoryBtn({ field, label, showHistory, athleteId }: HistoryBtnProps) {
       field={field}
       fieldLabelEs={label}
     />
+  );
+}
+
+interface FieldHeaderProps extends HistoryBtnProps {
+  /** La etiqueta del campo (un `<Label>`, una insignia de disciplina…). */
+  children: React.ReactNode;
+  origin?: FieldOriginInfo | null;
+}
+
+/**
+ * Fila de etiqueta de UN campo: la etiqueta a la izquierda y, a su derecha,
+ * quién lo rellenó y su botón «Historial». Antes los botones de varios campos
+ * se amontonaban en la cabecera del bloque (dos, tres, cuatro «Historial»
+ * seguidos) y no se sabía cuál era de qué campo: aquí cada uno va pegado a la
+ * etiqueta del suyo.
+ */
+function FieldHeader({
+  children,
+  origin,
+  field,
+  label,
+  showHistory,
+  athleteId,
+}: FieldHeaderProps) {
+  return (
+    <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      {children}
+      <div className="flex items-center gap-1.5">
+        <FieldOriginBadge origin={origin} />
+        <HistoryBtn
+          showHistory={showHistory}
+          athleteId={athleteId}
+          field={field}
+          label={label}
+        />
+      </div>
+    </div>
   );
 }
 
