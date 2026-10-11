@@ -25,7 +25,7 @@
  * `collectFamilyRungs` filtra `familyId === … && levelId === …`
  * (assign-catalog-workouts.ts), o sea que la escalera del motor es de NIVEL
  * FIJO. Y las progresiones MEDIDAS del entrenador (355 secuencias,
- * scripts/eval/_diseno-progresiones.md §2) usan DOS ejes:
+ * docs/diseno/diseno-progresiones.md §2) usan DOS ejes:
  *   · la FILA (mismo nivel, peldaño a peldaño) mueve la forma y el reloj,
  *   · la COLUMNA (mismo peldaño, nivel a nivel) mueve el VOLUMEN — sube el
  *     59,1 % de las transiciones, mediana +10,0 %.

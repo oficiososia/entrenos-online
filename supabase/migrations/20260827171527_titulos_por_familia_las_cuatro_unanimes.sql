@@ -13,7 +13,7 @@
 --   llano; los otros 80 dicen `cuesta 3-4%` o `cuesta 5-7%`.
 -- Y hay dos que fallan en direcciones opuestas: carrera·Z3 dice «Minutos» y
 -- N1-N9 van en METROS; carrera·Z4·mantenimiento vale en N1 y falla en N10.
--- La lista de los 27 con su notación al lado: scripts/eval/_titulos-propuestos.md §8.
+-- La lista de los 27 con su notación al lado: docs/diseno/titulos-propuestos.md §8.
 --
 -- ── LO QUE NO SE APLICA DE LA PROPUESTA, Y POR QUÉ IMPORTA ──────────────────
 --

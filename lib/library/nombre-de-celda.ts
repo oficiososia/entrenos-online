@@ -10,7 +10,7 @@
  * descartaba y la pantalla de la celda la pintaba tal cual: dos sitios diciendo
  * cosas distintas del mismo bloque. Vive aquí para que sea una.
  *
- * (Los títulos de verdad están propuestos en `scripts/eval/_titulos-propuestos.md`
+ * (Los títulos de verdad están propuestos en `docs/diseno/titulos-propuestos.md`
  * y esperan su visto bueno. Mientras tanto, mejor no enseñar un código que
  * enseñar un nombre inventado.)
  */
@@ -93,7 +93,7 @@ export function nombreParaMostrar(
  *
  * Nada de esto se escribe en la base: es una lectura. Los títulos DE VERDAD, los
  * que él escribiría uno a uno, están propuestos en
- * `scripts/eval/_titulos-propuestos.md` y esperan su visto bueno; hasta
+ * `docs/diseno/titulos-propuestos.md` y esperan su visto bueno; hasta
  * entonces, una frase derivada de sus propios datos es mejor que un número de
  * fila, y mucho mejor que un nombre inventado.
  */

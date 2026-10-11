@@ -9,7 +9,7 @@
 -- 0 → 300 s): la base creia que no descansaban. La dureza se queda saturada, y
 -- eso deja entrenos de 1 minuto de trabajo y 5 de descanso puntuando dureza
 -- maxima. No lo empeora — ya estaba asi — pero es el mejor ejemplo de por que
--- la vara de dureza no ordena entre niveles. Ver scripts/eval/_dureza-eco-o-tss.md.
+-- la vara de dureza no ordena entre niveles. Ver docs/diseno/dureza-eco-o-tss.md.
 -- ============================================================================
 
 -- ===========================================================================

@@ -17,7 +17,7 @@
  *
  * Lo que se pierde: la pantalla desplegada solo ve los números tras un
  * despliegue (la tarea programada commitea → Vercel despliega). Ese retraso de
- * un par de minutos está documentado en `scripts/eval/_diseno-salud.md`.
+ * un par de minutos está documentado en `docs/diseno/diseno-salud.md`.
  *
  * Módulo de NODO (usa `fs`): lo importan el guion y el lado servidor de la
  * pantalla, nunca un componente de cliente.

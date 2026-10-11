@@ -157,32 +157,30 @@ Repasado el 2026-08-21 comprobando cada afirmación contra el código.
 
 ---
 
-## Los informes de investigación (`scripts/eval/_*.md`)
+## Los informes de investigación (antes `scripts/eval/_*.md`)
 
-Repasados los 31, uno a uno, el **2026-08-24**. Aquí solo va lo que no se ve abriéndolos.
+Repasados los 31, uno a uno, el **2026-08-24**. El **2026-10-11** salieron de `scripts/`:
 
-**Siete de ellos NO se escriben a mano: los genera un script y se sobrescriben enteros en
-cada pasada.** Son `_calentamiento-agente.md`, `_calentamientos-propuestos.md`,
-`_matriz-composicion.md`, `_rejilla-3d-vivo.md`, `_rejilla-celda-v2.md`,
-`_series-cal-vivo.md` y `_variantes-agente.md`.
+- **Los nueve que siguen vivos están en [`docs/diseno/`](../diseno/)**, sin el `_` delante:
+  los ocho que cita el código —`calidad-casillas.md`, `diseno-progresiones.md`,
+  `diseno-salud.md`, `dureza-eco-o-tss.md`, `literatura-calentamiento-variantes.md`,
+  `matriz-composicion.md`, `rejilla-celda-z3.md`, `titulos-propuestos.md`— y
+  `rejilla-tres-disciplinas.md`, que nadie cita pero guarda cinco defectos abiertos y una
+  tabla de doctrina que no caduca. Ya están en git: el agujero de «el código apunta a
+  documentos que no existen en un clon limpio» queda cerrado para estos.
+- **El resto se archivó** con su manifiesto en
+  `entrenos-archivo/2026-10-11-scripts-versionados.tar.gz` (fuera del repo; ver
+  [`scripts/README.md`](../../scripts/README.md)).
 
 > [!WARNING]
-> **No les pongas avisos ni correcciones: la siguiente pasada se los come.** Es el mismo
-> pacto que el de [`INVENTARIO.md`](./INVENTARIO.md), pero aquí no está escrito en el propio
-> fichero, así que no avisa. Si algo de uno de ellos hay que corregir, se corrige **en el
-> script que lo escribe**, no en el `.md`.
+> `docs/diseno/matriz-composicion.md` era **generado** (lo escribía
+> `scripts/eval/matriz-composicion.ts`, archivado). Desde que su generador salió es un
+> documento fijo, y `lib/ai/cell-matrix-generator.ts` cita afirmaciones suyas **por número
+> de línea**: si alguien lo edita, que no mueva líneas.
 >
-> Y hay una mina ya armada: `lib/ai/cell-matrix-generator.ts` cita **por número de línea**
-> afirmaciones de `_matriz-composicion.md` para desmentirlas. En cuanto alguien vuelva a
-> correr `matriz-composicion.ts`, esas líneas se mueven y el comentario deja de tener
-> sentido.
-
-**Cuatro informes que cita código de producción NO están en git** —
-`_titulos-propuestos.md`, `_matriz-composicion.md`, `_rejilla-celda-z3.md` y
-`_diseno-progresiones.md`. En un clon limpio, el código apunta a documentos que no existen.
-Es el mismo descuido que ya rompió el repo cuatro veces esta semana (`f009219`, `fd74f19`,
-`a19cacc`, `70f646e`), esta vez en la dirección contraria: no falta el módulo, falta lo que
-el módulo dice que leas.
+> Los informes que escriben las herramientas que siguen en `scripts/`
+> (`eval:calentamiento-agente`, `eval:calentamientos`, `eval:variantes-agente`) van ahora a
+> `reports/`, que no se versiona: cada pasada los rehace enteros.
 
 **La cifra «113 entrenos con dureza máxima» no la sostiene ningún documento.** Nació en el
 mensaje de `9674cf7` y no aparece en el cuerpo de ninguno, ni siquiera en el que ese commit

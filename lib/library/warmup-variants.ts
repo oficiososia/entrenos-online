@@ -528,7 +528,7 @@ export function declararEleccion(args: {
  *     que no ordena el foco técnico (`warmup-picker.ts`).
  *
  * Así que el reparto lo tiene que dictar él —o salir del informe de literatura
- * en marcha (`scripts/eval/_literatura-calentamiento-variantes.md`)—, y hasta
+ * en marcha (`docs/diseno/literatura-calentamiento-variantes.md`)—, y hasta
  * entonces quien elige recibe las tres CON su criterio y decide a la vista.
  */
 export const CRITERIO_DE_ELECCION = {

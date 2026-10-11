@@ -9,7 +9,7 @@
  * el orden del click. Siempre que entra aparecen sombreadas»*.
  *
  * El diseño entero, con las medidas que lo sostienen, está en
- * `scripts/eval/_diseno-progresiones.md`. Aquí solo la frontera: valida, lee o
+ * `docs/diseno/diseno-progresiones.md`. Aquí solo la frontera: valida, lee o
  * escribe, y delega la aritmética en `lib/library/progresiones-de-celda.ts`.
  *
  * ── LA TABLA EXISTE, Y ESTO GUARDA ──────────────────────────────────────────

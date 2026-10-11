@@ -61,7 +61,7 @@ it("el escalón por defecto es +10%, el techo de la banda más segura de Frandse
 
 /**
  * Los casos vienen de la primera tirada REAL del motor
- * (scripts/eval/_rejilla-celda-z3.md, Terra, 2026-08-14): cada `it` de la
+ * (docs/diseno/rejilla-celda-z3.md, Terra, 2026-08-14): cada `it` de la
  * primera sección reproduce un fallo concreto que salió allí y comprueba que
  * el esqueleto determinista ya no puede producirlo.
  */

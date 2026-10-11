@@ -13,7 +13,7 @@
  *   Mismo volumen en toda la fila; lo que cambia es la FORMA.
  *
  * ── Por qué esto es CÓDIGO y no un prompt ───────────────────────────────────
- * La primera tirada del motor (Terra, 2026-08-14, scripts/eval/_rejilla-celda-z3.md)
+ * La primera tirada del motor (Terra, 2026-08-14, docs/diseno/rejilla-celda-z3.md)
  * pedía la matriz entera al LLM y salieron cuatro fallos, TODOS aritméticos:
  *   · `28x50Z3` — 28 repeticiones de 50 m en una zona de tempo.
  *   · Dos peldaños IDÉNTICOS (`1x1000Z3 continuo` y `1000Z3 continuo`) para

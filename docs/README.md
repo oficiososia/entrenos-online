@@ -19,7 +19,7 @@
 |---|---|
 | [`bd/`](bd/) | Esquema por dominios, esquemas JSONB, referencia de RPCs y el servidor MCP de dominio ([`MCP.md`](bd/MCP.md)). |
 | [`biblioteca/`](biblioteca/) | El dominio de biblioteca: decisiones (`README.md`), su vocabulario contra el del código (`VOCABULARIO.md`) y el censo [`INVENTARIO.md`](biblioteca/INVENTARIO.md), que **se genera** con `npm run inventario:biblioteca` — no se edita a mano. |
-| [`diseno/`](diseno/) | Diseños medidos sobre el corpus del entrenador antes de construir: la Z1 de rodajes fáciles, la Z7 de descanso corto, el mapa del catálogo por densidad. |
+| [`diseno/`](diseno/) | Diseños medidos sobre el corpus del entrenador antes de construir: la Z1 de rodajes fáciles, la Z7 de descanso corto, el mapa del catálogo por densidad. Y los informes de diseño que cita el código (progresiones, títulos, calidad de casillas, dureza ECO/TSS, calentamiento por variantes, salud…), que vivían en `scripts/eval/_*.md` hasta el 2026-10-11, más una propuesta SQL que espera el visto bueno del entrenador. |
 | [`metodologias/`](metodologias/) | La doctrina por escuela (Cejuela, Friel, polarizado, piramidal, umbral…) y las reglas transversales: cuantificación de dureza, estructura y validez de la sesión, reparto de intensidad por disciplina, monitorización de carga, clasificación de Z1. **Esto sí se siembra en el RAG.** |
 | [`investigacion/`](investigacion/) · [`research/`](research/) | Evidencia y literatura de apoyo: descanso entre repeticiones, progresión, zonas aeróbicas por disciplina, patrones de disrupción. No caduca con el código. |
 | [`salud/`](salud/) | [`SALUD.md`](salud/SALUD.md), la última pasada de `npm run salud` (**generado**) con su histórico (`pasadas.json`) y el boceto de la pantalla (`lienzo/`). |

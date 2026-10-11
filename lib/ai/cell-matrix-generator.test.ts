@@ -96,7 +96,7 @@ describe("la coordenada de FILA se ejecuta en el camino de composiciones", () =>
   });
 
   it("la MISMA casilla en dos filas distintas ya no sale limpia de las dos", () => {
-    // Es el fallo literal de `scripts/eval/_matriz-composicion.md`: el mismo
+    // Es el fallo literal de `docs/diseno/matriz-composicion.md`: el mismo
     // texto colocado en dos filas y las dos declaradas «sin fallo».
     const celdas = [
       {

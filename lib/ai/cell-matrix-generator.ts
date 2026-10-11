@@ -459,7 +459,7 @@ export interface CompositionCellRequest {
    * Es **obligatoria** por la misma razón por la que `volume` lo es: sin ella
    * `verifyCompositionText` no puede comprobar la invariante de la FILA, y sin
    * esa comprobación la verificación miente. Lo hizo: el informe guardado
-   * `scripts/eval/_matriz-composicion.md` declara «0 con fallo innegociable» en
+   * `docs/diseno/matriz-composicion.md` declara «0 con fallo innegociable» en
    * sus tres matrices y, remedido el 2026-08-15, **8 de sus 49 casillas están
    * fuera de la fila que las encabeza** (hasta un 50%: un `1x800·1x800` de
    * continuidad 0,500 sentado en la fila 1,000) y **8 más forman 4 pares
@@ -890,7 +890,7 @@ export function verifyCompositionMatrix(
  * `repeticiones × trozo` — y por eso salen los `24x25`.
  *
  * Medido sobre sus peldaños de natación Z6 contra las 21.419 casillas de la
- * rejilla (`scripts/eval/_calidad-casillas.md`):
+ * rejilla (`docs/diseno/calidad-casillas.md`):
  *
  * |                        | sus peldaños        | las casillas |
  * |------------------------|---------------------|--------------|

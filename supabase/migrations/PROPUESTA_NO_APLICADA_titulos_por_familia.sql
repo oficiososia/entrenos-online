@@ -6,7 +6,7 @@
 -- 502 bloques eso es una nota de migración compartida. El bloque 512 muestra
 -- 1294 caracteres que empiezan por "CORREGIDO 2026-08-12 --".
 -- Diagnóstico completo y justificación de cada título:
---   scripts/eval/_titulos-propuestos.md
+--   docs/diseno/titulos-propuestos.md
 --
 -- Esta migración NO se ha ejecutado. Antes de aplicarla hacen falta dos cosas:
 --   (1) que el entrenador valide los títulos uno a uno;
@@ -82,7 +82,7 @@ begin;
 
 -- ----------------------------------------------------------------------------
 -- 1. Títulos por familia (44 filas en workout_families; 4 quedan fuera a
---    propósito por no tener notación que leer — ver §5 de _titulos-propuestos.md)
+--    propósito por no tener notación que leer — ver §5 de docs/diseno/titulos-propuestos.md)
 -- ----------------------------------------------------------------------------
 
 with titulos (disc, zona, obj, titulo) as (values
@@ -226,7 +226,7 @@ rollback;  -- ← PROPUESTA. Cambiar a `commit;` sólo tras validar los títulos
 -- 4.5 Las 12 familias implícitas: 114 bloques sin `family_id` que forman 12
 --     grupos limpios de coordenada (10 bloques cada uno, salvo uno de 8 y otro
 --     de 6). Necesitan su fila en `workout_families` para tener dónde colgar el
---     título. Van listadas en scripts/eval/_titulos-propuestos.md (#32, #33,
+--     título. Van listadas en docs/diseno/titulos-propuestos.md (#32, #33,
 --     #47-#56). No se crean aquí: crear familias toca `scaling_rule` y
 --     `canonical_block_id`, y eso es decisión de doctrina, no de nombres.
 -- ============================================================================

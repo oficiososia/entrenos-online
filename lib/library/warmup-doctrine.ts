@@ -353,7 +353,7 @@ export interface BandaPorZona {
  *     cuatro casos. Con [600, 1.200] pasa a **0% por debajo · 79,6% dentro ·
  *     20,4% por encima**.
  *  2. **LA LITERATURA — y aquí hay que ser exacto sobre qué sostiene y qué no.**
- *     Lo que hay verificado en el repo (`_literatura-calentamiento-variantes.md`,
+ *     Lo que hay verificado en el repo (`docs/diseno/literatura-calentamiento-variantes.md`,
  *     48 refs con PMID) NO contiene ninguna frase de «10-20' en bici y carrera»:
  *     ese informe es de natación, fase, fatiga, nivel y techo. Las citas de
  *     bici/carrera de este fichero (Burnley 2005, Ingham 2013, Alves 2023,
@@ -468,7 +468,7 @@ export function bandaPorZonaBiciCarrera(mainZone: string | null | undefined): Ba
  * rango. SUYO de recalibrar con sus datos.
  *
  * ── ⚠️ REVISIÓN DE LA LITERATURA (2026-08-19): LA MAGNITUD NO TIENE RESPALDO ─
- * `scripts/eval/_literatura-calentamiento-variantes.md` §3. **El número NO se
+ * `docs/diseno/literatura-calentamiento-variantes.md` §3. **El número NO se
  * toca aquí** —es doctrina suya y la calibra él—, pero su procedencia cambia y
  * hay que decirlo:
  *
@@ -537,7 +537,7 @@ export function minutosDeCalentamiento(
  * en el DENOMINADOR que sí pide la literatura.
  *
  * ── ⚠️ EL DENOMINADOR ES LA VARIANTE **MEDIA**, NO LA PIEZA QUE SE ESCRIBE ───
- * `_literatura-calentamiento-variantes.md` §4. Lo que fatiga NO es el volumen
+ * `docs/diseno/literatura-calentamiento-variantes.md` §4. Lo que fatiga NO es el volumen
  * aeróbico: es la INTENSIDAD. El estudio limpio del campo (Tomaras & MacIntosh
  * 2011, ciclistas de pista, fatiga contráctil medida por estimulación eléctrica:
  * par evocado 86,5% frente a 94,6%, −6,7% de potencia pico —

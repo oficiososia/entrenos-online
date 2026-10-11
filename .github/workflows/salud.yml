@@ -37,7 +37,7 @@
 # configurado. Para encenderlo hacen falta dos secretos del repo:
 #   · NEXT_PUBLIC_SUPABASE_URL
 #   · SUPABASE_SERVICE_ROLE_KEY   ← es la clave de servicio. Ver la pregunta
-#     abierta en `scripts/eval/_diseno-salud.md`: guardarla en GitHub tiene un
+#     abierta en `docs/diseno/diseno-salud.md`: guardarla en GitHub tiene un
 #     coste de seguridad que él tiene que aceptar antes.
 #
 # NINGÚN trabajo de aquí llama al modelo. La clase `modelo` cuesta dinero y no

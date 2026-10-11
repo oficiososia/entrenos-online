@@ -7,7 +7,7 @@
  * peldaños. Si te fijas, todo son series de 25 en lo generado por IA.»* (él,
  * 2026-08-21)
  *
- * El diagnóstico de `scripts/eval/_calidad-casillas.md` señala la causa: **la
+ * El diagnóstico de `docs/diseno/calidad-casillas.md` señala la causa: **la
  * forma no la pone el modelo, la pone la aritmética** (`validShapes` enumera
  * `repeticiones × trozo`), y al modelo su prompt le PROHÍBE tocarla. Soltarle
  * la forma es la mitad del arreglo. La otra mitad es ésta: **soltarla sin

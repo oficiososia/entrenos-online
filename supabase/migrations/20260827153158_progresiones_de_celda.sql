@@ -18,7 +18,7 @@
 --   «El conjunto de [celdas] ordenadas por otro agente hace una progresión.»
 --
 -- El diseño entero, con las medidas que lo sostienen, está en
--- `scripts/eval/_diseno-progresiones.md`.
+-- `docs/diseno/diseno-progresiones.md`.
 --
 -- ── VOCABULARIO, que aquí está cruzado ──────────────────────────────────────
 -- Su «celda» es lo que el código llama CASILLA (un cuadro de la rejilla).
@@ -140,7 +140,7 @@ create table if not exists public.cell_progression_steps (
 -- OJO — NO HAY `unique (progression_id, workout_id)` Y ES A PROPÓSITO.
 -- Si un mismo peldaño puede repetirse dentro de una progresión es una REGLA DE
 -- CONTEO SUYA, no un criterio de quien escribe esto. Se deja permisivo y se le
--- pregunta (scripts/eval/_diseno-progresiones.md §8.1). Si contesta que no,
+-- pregunta (docs/diseno/diseno-progresiones.md §8.1). Si contesta que no,
 -- la restricción se añade en una migración de una línea:
 --   alter table public.cell_progression_steps
 --     add constraint cell_progression_steps_peldano_unico
@@ -239,6 +239,6 @@ commit;
 -- escribe encima, y por eso allí el cartel de confirmación es más duro.
 --
 -- ── LO QUE FALTA DECIDIR ANTES DE APLICARLA ─────────────────────────────────
--- Las cinco preguntas de `scripts/eval/_diseno-progresiones.md` §8. La 1
+-- Las cinco preguntas de `docs/diseno/diseno-progresiones.md` §8. La 1
 -- (¿puede repetirse un peldaño?) es la única que cambia ESTE fichero.
 -- ============================================================================
