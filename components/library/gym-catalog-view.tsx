@@ -44,7 +44,7 @@
  */
 
 import * as React from "react";
-import { AlertTriangle, Camera, Info, Search, SlidersHorizontal, X } from "lucide-react";
+import { Camera, Info, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -615,7 +615,6 @@ function FilaEjercicio({
 }) {
   const ex = fila.ex;
   const noEntra = fila.papel.kind === "no-entra";
-  const esElegido = fila.papel.kind === "principal" || fila.papel.kind === "accesorio";
 
   return (
     <li>

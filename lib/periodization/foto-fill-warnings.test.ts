@@ -22,7 +22,6 @@ import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 
 import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
 
-type Row = Record<string, unknown>;
 type Tables = FakeTables;
 
 /**

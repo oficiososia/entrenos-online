@@ -134,7 +134,6 @@
 
 import { deriveSessionObjective, type BaseFunction } from "./session-objective";
 import {
-  resolveOrGenerate,
   resolveOrGenerateAsync,
   zoneNum,
   type CatalogBlockRow,
@@ -171,7 +170,6 @@ import {
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
-import { stepLadderByIndex } from "./select-rung-by-hardness";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";

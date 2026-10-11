@@ -105,11 +105,6 @@ function isZone(s: string): s is ZoneCode {
   return KNOWN_ZONES.has(s as ZoneCode)
 }
 
-interface GroupKey {
-  discipline: string
-  zone: string
-}
-
 interface Group {
   key: string
   discipline: string

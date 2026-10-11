@@ -140,11 +140,6 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
     levels: levels,
   }), [proposal, discipline, zone, objectiveCode, levels]);
 
-  // Order N10 down to N1
-  const sortedLevels = React.useMemo(() => {
-    return [...levels].sort((a, b) => b.level_n - a.level_n);
-  }, [levels]);
-
   // Obtener resumen: usar el nivel N10 dinámico (o proposal.summary si no hay cambios/niveles)
   const summaryText = React.useMemo(() => {
     const n10 = levels.find((l) => l.level_n === 10);

@@ -957,14 +957,6 @@ describe("ciclismo·Z4·N10 (block 21) — TODOS sus peldaños en la rejilla", (
     peldanos: CELDA_BICI_PUERTO,
   });
 
-  /** La casilla que ocupa un peldaño, escrita como se lee. `null` si no cabe. */
-  function formaEn(id: number): string | null {
-    if (!matriz.medible) throw new Error("debería ser medible");
-    const u = matriz.peldanosUbicados.find((x) => x.id === id)!;
-    if (u.casilla === null) return null;
-    const c = matriz.esqueleto.rows[u.casilla.fila - 1]!.cells[u.casilla.col - 1]!;
-    return `${c.reps}x${c.piece}`;
-  }
   function ubicado(id: number) {
     if (!matriz.medible) throw new Error("debería ser medible");
     return matriz.peldanosUbicados.find((x) => x.id === id)!;

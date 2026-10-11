@@ -546,7 +546,7 @@ describe("computeZoneDistribution - cobertura mínima", () => {
 // ─── opener en el taper (race-week, P2 it02) ────────────────────────────────
 
 describe("computeZoneDistribution - opener en el taper", () => {
-  const taperWk = (sessions: number): FotoFillWeekInput => ({
+  const taperWk = (): FotoFillWeekInput => ({
     microcycle_id: "mc",
     microcycle_type: "AJUSTE",
     phase: "taper",
@@ -562,7 +562,7 @@ describe("computeZoneDistribution - opener en el taper", () => {
     cells.filter((c) => c.discipline_code === disc && /^Z[3-8]$/.test(c.zone_code)).reduce((a, c) => a + c.sessions, 0);
 
   it("una semana de taper con 2 sesiones lleva ≥1 opener de calidad (no llega a competir sin ritmo)", () => {
-    const cells = computeZoneDistribution([taperWk(2)], {
+    const cells = computeZoneDistribution([taperWk()], {
       disciplines: ["carrera"],
       baselineWeeklySessions: { carrera: 2 },
     });
@@ -570,7 +570,7 @@ describe("computeZoneDistribution - opener en el taper", () => {
   });
 
   it("con 1 SOLA sesión de taper, esa sesión ES el opener (no queda Z2 — regresión H4 it04)", () => {
-    const cells = computeZoneDistribution([taperWk(1)], {
+    const cells = computeZoneDistribution([taperWk()], {
       disciplines: ["natacion"],
       baselineWeeklySessions: { natacion: 1 },
     });
@@ -578,7 +578,7 @@ describe("computeZoneDistribution - opener en el taper", () => {
   });
 
   it("el opener NO aparece en una REC de bloque (solo en taper)", () => {
-    const recWk: FotoFillWeekInput = { ...taperWk(2), microcycle_type: "REC", phase: "peak" };
+    const recWk: FotoFillWeekInput = { ...taperWk(), microcycle_type: "REC", phase: "peak" };
     const cells = computeZoneDistribution([recWk], {
       disciplines: ["carrera"],
       baselineWeeklySessions: { carrera: 2 },

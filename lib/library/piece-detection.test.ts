@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { inferPieceTags, type WorkoutStructure, type PieceKind } from "./piece-detection";
+import { inferPieceTags, type WorkoutStructure } from "./piece-detection";
 
 // Helper: create a simple structure.
 function s(blocks: WorkoutStructure["blocks"], description = ""): WorkoutStructure {

@@ -725,7 +725,6 @@ function VerboProponer({
 function PropuestasVista({
   datos,
   blockId,
-  esNatacion,
   readOnly,
 }: {
   datos: PropuestasParaBloque;
@@ -981,7 +980,6 @@ function VerboEntender({
   pieceId,
   nombre,
   disciplineCode,
-  measure,
   mainZone,
   mainAmount,
   levelN,
@@ -1235,7 +1233,6 @@ function LecturaVista({
 function VerboModificar({
   pieceId,
   disciplineCode,
-  measure,
   mainZone,
   mainAmount,
   levelN,
@@ -1254,7 +1251,6 @@ function VerboModificar({
   blockId: number;
   readOnly: boolean;
 }) {
-  const esNatacion = disciplineCode === "natacion";
   const [clave, setClave] = React.useState<ClaveInstruccion>("menos_tiempo");
   const [argumento, setArgumento] = React.useState("");
   const [estado, setEstado] = React.useState<

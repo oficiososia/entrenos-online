@@ -218,10 +218,6 @@ export function NewWorkoutSuggestionCard({
     status === "creating" ||
     status === "assigning_custom" ||
     status === "rejecting";
-  const isDone =
-    status === "created" ||
-    status === "assigned_custom" ||
-    status === "rejected";
 
   const onCreateAndAssign = React.useCallback(() => {
     setStatus("creating");

@@ -433,7 +433,6 @@ export async function seedPlanVolumeCore(
     .in("mesocycle_id", mesoIds);
   const microRows = (micros ?? []) as Array<{ id: string; mesocycle_id: string; microcycle_type: string | null; week_start: string | null }>;
   if (microRows.length === 0) return { ok: false, error: "La periodización no tiene microciclos." };
-  const microIds = microRows.map((m) => m.id);
 
   // AVISO del recorte de días (J3) — al canal de siempre, UNA vez por plan.
   // Se emite desde aquí (y no desde fillFotoGridCore) para que TODOS los

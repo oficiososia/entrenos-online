@@ -13,7 +13,6 @@ import {
 // fourth group must start with [89abAB]. These UUIDs satisfy those constraints.
 const VALID_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const VALID_UUID_2 = "b2c3d4e5-f6a7-8901-bcde-f12345678901";
-const VALID_UUID_3 = "c3d4e5f6-a7b8-1012-8def-123456789012";
 
 const validGoalEvent = {
   id: VALID_UUID,

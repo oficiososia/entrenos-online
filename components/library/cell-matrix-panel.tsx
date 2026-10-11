@@ -82,7 +82,6 @@ import {
   notacionDeVolumen,
   piezaEfectiva,
   type MatrixCell,
-  type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";

@@ -15,7 +15,6 @@ import {
   periodizationUpdateSchema,
 } from "@/lib/schemas";
 import {
-  addDays,
   enumerateWeekStarts,
   formatDate,
   getISOWeekStart,
@@ -41,7 +40,6 @@ import {
   planPhaseFromTrainingPhaseCode,
   type Discipline,
   type Modality,
-  type EventDistance,
 } from "@/lib/periodization/discipline-volume";
 import {
   resolveDeclaredLimiter,
