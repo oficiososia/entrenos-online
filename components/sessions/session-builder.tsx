@@ -62,6 +62,7 @@ import {
   type SegmentKind,
 } from "./session-builder-types"
 import type { CatalogDimensions } from "@/components/library/save-block-dialog"
+import { isDisciplineCode } from "@/lib/workouts/codigos"
 
 interface SessionBuilderProps {
   disciplines: Array<{
@@ -77,10 +78,6 @@ interface SessionBuilderProps {
    */
   catalog: CatalogDimensions
   athletes: Array<{ id: string; first_name: string; last_name: string }>
-}
-
-function isDisciplineCode(s: string): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera"
 }
 
 /** Duración efectiva de un SegmentItem (override > workout default > null). */

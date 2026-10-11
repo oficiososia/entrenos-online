@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -27,6 +27,7 @@ import {
   saveAthleteEquipmentProfile,
   saveAthleteYearsExperience,
 } from "@/app/(app)/athletes/[id]/injuries-actions";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /**
  * Card «Material, entorno y experiencia» de la ficha del atleta (F0 de
@@ -65,10 +66,6 @@ interface AthleteEquipmentCardProps {
 }
 
 const POOL_CLEAR = "__none__";
-
-function isDisciplineCode(c: string): c is DisciplineCode {
-  return c === "natacion" || c === "ciclismo" || c === "carrera";
-}
 
 export function AthleteEquipmentCard({
   athleteId,

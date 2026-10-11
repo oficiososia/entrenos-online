@@ -49,7 +49,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   fetchMesocyclesForModePicker,
   previewMesocycleBlockMode,
@@ -61,6 +61,7 @@ import {
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
 import { ComposeMesocycleTrigger } from "@/components/periodization/compose-mesocycle-trigger";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /**
  * Etiqueta (label) + descripción corta (hint) de cada modo, para el selector
@@ -125,10 +126,6 @@ const LIMITER_OPTIONS: Array<{ code: LimiterDisciplineOption; label: string }> =
 export const LIMITER_LABELS = Object.fromEntries(
   LIMITER_OPTIONS.map((o) => [o.code, o.label]),
 ) as Record<LimiterDisciplineOption, string>;
-
-function isZoneCode(code: string): code is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
-}
 
 function formatShort(iso: string): string {
   const [, m, d] = iso.split("-");

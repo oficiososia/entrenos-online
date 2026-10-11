@@ -5,13 +5,11 @@ import { cn } from "@/lib/utils";
 import { formatDuration } from "@/lib/format";
 import { EmptyState } from "@/components/empty-states/empty-state";
 import { EmptySearch } from "@/components/empty-states/empty-search";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 
 import type { TransitionCardData } from "@/lib/library/types";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /**
  * Grid de la pestaña "Transiciones" (bricks) — docs/specs/biblioteca-transiciones/design.md.
@@ -27,15 +25,6 @@ interface LibraryTransitionsGridProps {
   total: number;
   hasActiveFilters: boolean;
   clearHref: string;
-}
-
-const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-function isDisciplineCode(value: string): value is DisciplineCode {
-  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
 
 // EL DESTINO YA EXISTE (2026-08-14): `/library/piezas/[sessionId]`. Lo que

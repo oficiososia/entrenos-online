@@ -10,12 +10,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { updateAthleteLevel } from "@/app/(app)/athletes/actions";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 interface DisciplineLite {
   id: number;
@@ -32,10 +30,6 @@ interface AthleteLevelsEditorProps {
 
 const LEVEL_OPTIONS = Array.from({ length: 10 }, (_, i) => i + 1);
 const CLEAR_VALUE = "__clear__";
-
-function isDisciplineCode(c: string): c is DisciplineCode {
-  return c === "natacion" || c === "ciclismo" || c === "carrera";
-}
 
 export function AthleteLevelsEditor({
   athleteId,

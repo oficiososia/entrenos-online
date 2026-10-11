@@ -71,9 +71,9 @@
  */
 
 import { formatDuration } from "@/lib/format";
-import type { DisciplineCode } from "@/lib/workouts/parser";
 import { reescalarDuraciones } from "@/lib/workouts/rescale-notation";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Formas mínimas — `Pick` estructural, igual que `AsignacionMedible`          */
@@ -112,10 +112,6 @@ export interface PrescripcionServida {
   segundosDelPlan: number | null;
   /** Segundos que respalda el texto SERVIDO (los del catálogo si es intacto). */
   segundosDelTexto: number | null;
-}
-
-function esDisciplina(c: string | null | undefined): c is DisciplineCode {
-  return c === "natacion" || c === "ciclismo" || c === "carrera";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -163,7 +159,7 @@ export function prescripcionServida(
   const r = reescalarDuraciones(
     delCatalogo,
     plan / catalogo,
-    esDisciplina(disc) ? disc : "ciclismo",
+    isDisciplineCode(disc) ? disc : "ciclismo",
   );
 
   // El `r.segundos === plan` NO es redundante: si el redondeo a minutos dejara

@@ -17,6 +17,7 @@ import {
   RISK_SIGNALS_WINDOW_DAYS,
   type RiskSignal,
 } from "@/lib/periodization/risk-signals";
+import { todayIso } from "@/lib/periodization/utils";
 
 type SC = SupabaseClient<Database>;
 
@@ -64,12 +65,6 @@ export interface AthleteRosterRow {
   riskSignals: RiskSignal[];
   /** `riskSignalsScore(riskSignals)` — clave de orden por defecto del roster. */
   riskScore: number;
-}
-
-function todayIso(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** Returns ISO date for Monday of the current week (UTC). */

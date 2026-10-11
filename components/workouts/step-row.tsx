@@ -26,6 +26,7 @@ import {
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge"
 import type { Step, Target } from "@/lib/workouts/structure"
 import type { DisciplineCode } from "@/components/sessions/session-builder-types"
+import { isZoneCode } from "@/lib/workouts/codigos"
 
 /* -------------------------------------------------------------------------- */
 /* Constantes y helpers de formato local                                      */
@@ -41,10 +42,6 @@ export const ZONE_CODES: ZoneCode[] = [
   "Z7",
   "Z8",
 ]
-
-function isZoneCode(s: string): s is ZoneCode {
-  return (ZONE_CODES as string[]).includes(s)
-}
 
 /** mm:ss → segundos. Acepta "90", "1:30", "1:30". */
 export function parseMmss(raw: string): number | null {

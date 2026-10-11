@@ -19,7 +19,7 @@ import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { disciplineLabel } from "@/lib/format";
 import { formatZoneRange, type ZoneRange, type ZoneSource } from "@/lib/zones";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
@@ -28,6 +28,7 @@ import {
   upsertZoneOverride,
 } from "@/app/(app)/athletes/actions";
 import { cn } from "@/lib/utils";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 interface DisciplineMeta {
   id: number;
@@ -41,10 +42,6 @@ interface AthleteZonesTableProps {
   disciplines: DisciplineMeta[];
   /** Zonas ya calculadas + cascada por Z-back (`getAthleteZones`). */
   zonesByDiscipline: AthleteDisciplineZones[];
-}
-
-function isZoneCode(s: string): s is ZoneCode {
-  return /^Z[1-8]$/.test(s);
 }
 
 /* -------------------------------------------------------------------------- */

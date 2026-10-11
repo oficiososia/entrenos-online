@@ -64,13 +64,10 @@ import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposa
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import { formatCyclingPower, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
-}
-
-function isDisciplineCode(c: string): c is DisciplineCode {
-  return c === "natacion" || c === "ciclismo" || c === "carrera";
 }
 
 

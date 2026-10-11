@@ -68,6 +68,7 @@ import {
 } from "@/lib/periodization/plan-warnings";
 import { registrarError } from "@/lib/errores-registro";
 import { createPeriodization } from "./actions";
+import { firstZodMessage } from "@/lib/schemas";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos del resultado (mismo idioma que CloneActionResult)                   */
@@ -136,10 +137,6 @@ const anchorSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha de anclaje no válida (YYYY-MM-DD)."),
 });
-
-function firstZodMessage(err: { issues: { message: string }[] }): string {
-  return err.issues[0]?.message ?? "Datos no válidos.";
-}
 
 interface PhaseMaps {
   idByCode: Map<string, number>;
@@ -542,7 +539,7 @@ export async function savePlanAsTemplate(
 
   // 7. Validación completa (nombre 1-80, bloques 1-12, semana tipo) + persistir.
   const parsed = planTemplateCreateSchema.safeParse(converted.template);
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error, "Datos no válidos.") };
 
   const persisted = await persistTemplate(supabase, coachId, parsed.data, phases.idByCode);
   if (!persisted.ok) return persisted;
@@ -595,7 +592,7 @@ export async function applyTemplateToAthlete(
   const athleteCheck = UUID.safeParse(input.athleteId);
   if (!athleteCheck.success) return { ok: false, error: "Atleta destino no válido." };
   const anchorCheck = anchorSchema.safeParse(input.anchor);
-  if (!anchorCheck.success) return { ok: false, error: firstZodMessage(anchorCheck.error) };
+  if (!anchorCheck.success) return { ok: false, error: firstZodMessage(anchorCheck.error, "Datos no válidos.") };
 
   const { id: coachId } = await requireUser();
   const supabase = await createClient();

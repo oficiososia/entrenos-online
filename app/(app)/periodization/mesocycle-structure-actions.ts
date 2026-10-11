@@ -68,6 +68,7 @@ import {
 } from "@/lib/periodization/seed-plan-volume-core";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import type { ActionResult } from "./actions";
+import { firstZodMessage } from "@/lib/schemas";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers compartidos (no exportados — "use server" solo exporta async fns)  */
@@ -333,10 +334,6 @@ function microsByMesoMap(micros: MicroRow[]): Map<string, MicroRow[]> {
   return map;
 }
 
-function firstZodMessage(err: { issues: { message: string }[] }): string {
-  return err.issues[0]?.message ?? "Datos no válidos.";
-}
-
 function revalidateStructure(periodizationId: string): void {
   revalidatePath(`/periodization/${periodizationId}`, "page");
   revalidatePath("/periodization", "page");
@@ -367,7 +364,7 @@ export async function insertMesocycleAfter(payload: {
   coach_block_mode?: BlockMode | null;
 }): Promise<ActionResult<{ mesocycle_id: string }>> {
   const parsed = insertMesocycleInputSchema.safeParse(payload);
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error, "Datos no válidos.") };
   const input = parsed.data;
 
   const supabase = await createClient();
@@ -569,7 +566,7 @@ export async function fetchMesocycleDeleteImpact(
   mesocycleId: string,
 ): Promise<ActionResult<MesocycleDeleteImpact>> {
   const parsed = deleteMesocycleInputSchema.safeParse({ mesocycle_id: mesocycleId });
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error, "Datos no válidos.") };
 
   const supabase = await createClient();
   const { data: meso, error: mesoErr } = await supabase
@@ -655,7 +652,7 @@ export async function deleteMesocycleStructural(payload: {
   mesocycle_id: string;
 }): Promise<ActionResult<{ closedGap: boolean; gapNote: string | null }>> {
   const parsed = deleteMesocycleInputSchema.safeParse(payload);
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error, "Datos no válidos.") };
   const { mesocycle_id: mesocycleId } = parsed.data;
 
   const supabase = await createClient();
@@ -732,7 +729,7 @@ export async function swapMesocycleOrder(payload: {
   direction: "up" | "down";
 }): Promise<ActionResult> {
   const parsed = swapMesocycleInputSchema.safeParse(payload);
-  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error, "Datos no válidos.") };
   const input = parsed.data;
 
   const supabase = await createClient();

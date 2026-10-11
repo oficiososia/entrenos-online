@@ -20,10 +20,10 @@ import {
 } from "@/lib/chat/cierre-del-turno";
 import { Button } from "@/components/ui/button";
 import { AgentAvatar, AgentName } from "@/components/domain/agent-avatar";
-import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { acceptAssignment } from "@/app/(app)/chat/actions";
 import type {
   ProposeAssignmentOutput,
@@ -92,24 +92,7 @@ import {
 } from "@/components/chat/swim-edit-part-card";
 import { type Citation, citationHref } from "@/lib/knowledge/citation";
 import { objectiveLabel } from "@/lib/library/types";
-
-const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-
-function asDisciplineCode(code: string | null): DisciplineCode | null {
-  return code && KNOWN_DISC.has(code as DisciplineCode)
-    ? (code as DisciplineCode)
-    : null;
-}
-
-function asZoneCode(code: string | null): ZoneCode | null {
-  if (!code) return null;
-  if (/^Z[1-8]$/.test(code)) return code as ZoneCode;
-  return null;
-}
+import { asDisciplineCode, asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Message parts model                                                         */

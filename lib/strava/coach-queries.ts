@@ -28,14 +28,7 @@ import {
   type AggregatedBestEffort,
   type BestEffortRow,
 } from "./best-efforts-aggregate";
-
-const DISCIPLINES: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
-
-function asDiscipline(code: string | null | undefined): DisciplineCode | null {
-  return code && (DISCIPLINES as string[]).includes(code)
-    ? (code as DisciplineCode)
-    : null;
-}
+import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 export interface ActivityLite {
   id: number;
@@ -181,8 +174,8 @@ export async function fetchAthleteAssignmentsRange(
 
   return raws.map<AssignmentForCoach>((r) => {
     const discipline =
-      asDiscipline(r.workouts?.workout_blocks?.disciplines?.code) ??
-      asDiscipline(r.workout_sessions?.disciplines?.code);
+      asDisciplineCode(r.workouts?.workout_blocks?.disciplines?.code) ??
+      asDisciplineCode(r.workout_sessions?.disciplines?.code);
     const title =
       r.workout_sessions?.name ??
       (discipline

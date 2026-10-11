@@ -20,11 +20,7 @@ import { formatDuration, formatVolume } from "@/lib/format"
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge"
 import { SEGMENT_KIND_META } from "@/components/sessions/segment-kind-meta"
 import type { SessionSegmentSummary } from "@/lib/periodization/queries"
-
-const ZONE_CODES = new Set(["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"])
-function isZoneCode(s: string | null | undefined): s is ZoneCode {
-  return !!s && ZONE_CODES.has(s)
-}
+import { isZoneCode } from "@/lib/workouts/codigos"
 
 export interface SessionBlocksSummaryProps {
   /** Segmentos de la sesión. Se reordenan por `position` defensivamente. */

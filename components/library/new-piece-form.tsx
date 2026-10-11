@@ -29,10 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 
 import { createPiece } from "@/app/(app)/library/new-piece-actions";
 import {
@@ -53,6 +50,7 @@ import {
   SWIM_ROLE_LABELS,
   type SwimRole,
 } from "@/lib/library/piece-series-order";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -63,15 +61,6 @@ export interface NewPieceCatalog {
 }
 
 export type PieceTab = "warmup" | "main_block" | "cooldown" | "import_tp";
-
-const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-function isDisciplineCode(value: string): value is DisciplineCode {
-  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
-}
 
 const NOTATION_DISCIPLINE_CODES = new Set<NotationDisciplineCode>([
   "natacion",

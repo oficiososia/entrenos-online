@@ -7,11 +7,12 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   acceptPeriodObjective,
   discardPeriodObjective,
 } from "@/app/(app)/periodization/[id]/period-objective-actions";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types — espejan el output de la tool set_period_objective (lib/ai/tools)    */
@@ -68,12 +69,6 @@ const CONFIDENCE_CLASS: Record<string, string> = {
   moderada: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   baja: "border-destructive/30 bg-destructive/10 text-destructive",
 };
-
-const ALL_ZONES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
-
-function isZoneCode(code: string): code is ZoneCode {
-  return (ALL_ZONES as string[]).includes(code);
-}
 
 /* -------------------------------------------------------------------------- */
 /* Fila antes->después de una zona                                             */

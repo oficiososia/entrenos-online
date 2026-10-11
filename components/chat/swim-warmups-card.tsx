@@ -17,11 +17,12 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   saveWarmupsToLibrary,
   resolveBlockIdForWorkout,
 } from "@/app/(app)/library/warmup-save-actions";
+import { asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por propose_swim_warmups)                            */
@@ -60,11 +61,6 @@ const KIND_SINGULAR: Record<SwimWarmupsCardData["kind"], string> = {
   warmup: "calentamiento",
   cooldown: "vuelta a la calma",
 };
-
-function asZoneCode(code: string | null | undefined): ZoneCode | null {
-  if (!code) return null;
-  return /^Z[1-8]$/.test(code) ? (code as ZoneCode) : null;
-}
 
 /* -------------------------------------------------------------------------- */
 /* Component                                                                   */

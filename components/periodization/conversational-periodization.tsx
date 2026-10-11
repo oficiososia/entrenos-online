@@ -105,9 +105,7 @@ import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
 import { useVoiceRecorder } from "@/components/voice/use-voice-recorder";
-import {
-  PHASE_CODES,
-} from "@/lib/periodization/utils";
+import { PHASE_CODES, todayIso } from "@/lib/periodization/utils";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
 import { MesocycleRefineCard } from "@/components/periodization/mesocycle-refine-card";
 import type { RefineMesocyclesOutput } from "@/app/api/ai/refine-mesocycles/route";
@@ -189,15 +187,6 @@ const PHASE_LABELS: Record<string, string> = {
   pre_competicion: "Pre-Competición",
   competicion: "Competición",
 };
-
-function todayIso(): string {
-  // yyyy-mm-dd en hora local (consistente con inputs type="date").
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
 
 interface MesoToCreate {
   phase_code: string;

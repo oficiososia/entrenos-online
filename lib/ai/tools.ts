@@ -78,6 +78,7 @@ import {
   pickLastMicrocycle,
   type PlanTemporalStatus,
 } from "@/lib/periodization/plan-temporal-state"
+import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 const PLAN_RATE_MAX = 5;
 const PLAN_RATE_WINDOW_MS = 60_000;
@@ -769,14 +770,6 @@ async function fetchWorkoutSummary(
     target_duration_seconds: block?.target_duration_seconds ?? null,
     target_volume_meters: block?.target_volume_meters ?? null,
   };
-}
-
-/** Disciplinas válidas para parser/stringify/explicación. */
-function asDisciplineCode(code: string | null): DisciplineCode | null {
-  if (code === "natacion" || code === "ciclismo" || code === "carrera") {
-    return code;
-  }
-  return null;
 }
 
 /** Distancia mínima de redondeo por disciplina al escalar (m). */

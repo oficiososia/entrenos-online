@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { applyGlobalVolumeAdjustment } from "@/app/(app)/periodization/[id]/foto-actions";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos - espejan el output de la tool adjust_global_volume (lib/ai/tools)   */
@@ -67,12 +68,6 @@ function fmtSeconds(s: number | null): string {
 
 function signStr(n: number): string {
   return n >= 0 ? `+${n}` : String(n);
-}
-
-type DisciplineCode = "natacion" | "ciclismo" | "carrera";
-
-function isDisciplineCode(code: string): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
 const SCOPE_LABEL: Record<GlobalVolumeAdjustOutput["scope"], string> = {

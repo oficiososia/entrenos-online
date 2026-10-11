@@ -134,6 +134,7 @@ import {
   postMessageAsCoach,
 } from "@/app/(app)/periodization/messages-actions";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
@@ -157,22 +158,6 @@ interface AssignmentDetailSheetProps {
    * pinta exactamente como antes, sin la sección de escalera.
    */
   escaleras?: EscalerasPorCelda;
-}
-
-function isDisciplineCode(s: string | undefined): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-function isZoneCode(s: string | undefined): s is ZoneCode {
-  return (
-    s === "Z1" ||
-    s === "Z2" ||
-    s === "Z3" ||
-    s === "Z4" ||
-    s === "Z5" ||
-    s === "Z6" ||
-    s === "Z7" ||
-    s === "Z8"
-  );
 }
 
 /**

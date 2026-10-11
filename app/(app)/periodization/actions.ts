@@ -13,6 +13,7 @@ import {
   microcycleTargetTssSchema,
   periodizationCreateSchema,
   periodizationUpdateSchema,
+  firstZodMessage,
 } from "@/lib/schemas";
 import {
   enumerateWeekStarts,
@@ -126,10 +127,6 @@ export type ActionResult<T = void> =
        */
       perdida?: { resumen: string };
     };
-
-function firstZodMessage(err: { issues: { message: string }[] }): string {
-  return err.issues[0]?.message ?? "Datos del formulario no válidos.";
-}
 
 // ---------------------------------------------------------------------------
 // createPeriodization

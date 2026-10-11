@@ -95,6 +95,7 @@ import {
   type ParteDeLaSesion,
   type TiempoDeLaSesion,
 } from "@/lib/library/tiempo-de-la-sesion";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* ========================================================================== */
 /* Lo que devuelve                                                            */
@@ -174,10 +175,6 @@ type Embed<T> = T | T[] | null | undefined;
 function pick<T>(e: Embed<T>): T | null {
   if (e === null || e === undefined) return null;
   return Array.isArray(e) ? (e[0] ?? null) : e;
-}
-
-function esDisciplina(code: string | null | undefined): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
 /**
@@ -480,7 +477,7 @@ export async function comoQuedaLaSesion(
   };
 
   const disciplina = pick(b.disciplines)?.code ?? null;
-  if (!esDisciplina(disciplina)) {
+  if (!isDisciplineCode(disciplina)) {
     return {
       ok: false,
       error:

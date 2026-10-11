@@ -20,9 +20,9 @@ import {
 } from "@/lib/library/hanging-alternatives";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { measureHardness } from "@/lib/workouts/hardness";
-import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import type { Json } from "@/lib/database.types";
+import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 /**
  * LOS DOS VERBOS del copiloto sobre un entreno CONCRETO del catálogo
@@ -70,10 +70,6 @@ function pick<T>(e: T | T[] | null | undefined): T | null {
   return Array.isArray(e) ? (e[0] ?? null) : e;
 }
 
-function asDiscipline(code: string | null | undefined): DisciplineCode | null {
-  return code === "natacion" || code === "ciclismo" || code === "carrera" ? code : null;
-}
-
 /**
  * Carga el peldaño semilla con su coordenada completa. Mismo criterio de
  * visibilidad que `getWorkoutAbout`: canónicos (owner null) + los del propio
@@ -116,7 +112,7 @@ async function fetchSeedRung(
     return { error: `El entreno #${workoutId} no existe o no es visible.` };
   }
 
-  const discipline = asDiscipline(pick<{ code: string }>(block.disciplines)?.code);
+  const discipline = asDisciplineCode(pick<{ code: string }>(block.disciplines)?.code);
   const zone = pick<{ code: string }>(block.zones)?.code ?? null;
   const objective = pick<{ code: string }>(block.objectives)?.code ?? null;
   const levelN = pick<{ n: number }>(block.athlete_levels)?.n ?? null;

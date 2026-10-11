@@ -60,10 +60,7 @@ import {
 
 import { getCurrentProfile, requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import {
   fetchFamiliasQueUsanLaPieza,
@@ -82,14 +79,10 @@ import {
   PieceSeriesEditor,
   type EditableSeries,
 } from "@/components/library/piece-series-editor";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 interface PieceDetailPageProps {
   params: Promise<{ sessionId: string }>;
-}
-
-const KNOWN_DISC = new Set<DisciplineCode>(["natacion", "ciclismo", "carrera"]);
-function isDisciplineCode(v: string | null): v is DisciplineCode {
-  return v != null && KNOWN_DISC.has(v as DisciplineCode);
 }
 
 const UUID_RE =

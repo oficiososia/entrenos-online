@@ -18,7 +18,8 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
+import { asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por edit_swim_part)                                   */
@@ -77,11 +78,6 @@ export interface SwimEditPartCardData {
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
-
-function asZoneCode(code: string | null | undefined): ZoneCode | null {
-  if (!code) return null;
-  return /^Z[1-8]$/.test(code) ? (code as ZoneCode) : null;
-}
 
 const ROLE_LABEL: Record<string, string> = {
   warmup: "Calentamiento",

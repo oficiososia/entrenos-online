@@ -37,6 +37,7 @@ import {
 } from "@/lib/library/matriz-celda";
 import { NIVELES } from "@/lib/workouts/cell-matrix";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -147,10 +148,6 @@ interface FilaSemilla {
     objectives: Embed<{ code: string; name: string }>;
     athlete_levels: Embed<{ n: number }>;
   }>;
-}
-
-function esDisciplina(code: string | null | undefined): DisciplineCode | null {
-  return code === "natacion" || code === "ciclismo" || code === "carrera" ? code : null;
 }
 
 /**
@@ -299,7 +296,7 @@ export async function proponerMatrizCelda(
     return { ok: false, error: "Ese entreno no es tuyo." };
   }
 
-  const disciplina = esDisciplina(pick(bloque?.disciplines)?.code);
+  const disciplina = asDisciplineCode(pick(bloque?.disciplines)?.code);
   const zona = pick(bloque?.zones)?.code ?? null;
   const objetivo = pick(bloque?.objectives);
   const nivel = pick(bloque?.athlete_levels)?.n ?? null;

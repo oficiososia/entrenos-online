@@ -13,6 +13,7 @@ import {
   validateAtpVolumeBand,
   zoneOverrideResetSchema,
   zoneOverrideSchema,
+  firstZodMessage,
 } from "@/lib/schemas";
 import { registrarError } from "@/lib/errores-registro";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
@@ -23,10 +24,6 @@ import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };
-
-function firstZodMessage(error: { issues: { message: string }[] }): string {
-  return error.issues[0]?.message ?? "Datos del formulario no válidos.";
-}
 
 interface DisciplineLite {
   id: number;

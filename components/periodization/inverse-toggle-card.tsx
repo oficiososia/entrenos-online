@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { setPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types - espejan el output de la tool set_inverse (lib/ai/tools)            */
@@ -38,12 +39,6 @@ interface InverseToggleCardProps {
 /* -------------------------------------------------------------------------- */
 /* Parseo del summary (mismo formato que shape_foto_distribution)             */
 /* -------------------------------------------------------------------------- */
-
-const ALL_ZONES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
-
-function isZoneCode(code: string): code is ZoneCode {
-  return (ALL_ZONES as string[]).includes(code);
-}
 
 interface ZoneDelta {
   zone: ZoneCode;

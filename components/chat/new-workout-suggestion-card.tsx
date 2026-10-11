@@ -36,6 +36,7 @@ import type {
   ProposedBlock,
 } from "@/lib/workouts/structure-to-description";
 import { formatDurationShort } from "@/lib/workouts/structure-to-description";
+import { asDisciplineCode, asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -68,26 +69,6 @@ type ActionStatus =
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
-
-const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-
-function asDisciplineCode(
-  code: string | null | undefined,
-): DisciplineCode | null {
-  return code && KNOWN_DISC.has(code as DisciplineCode)
-    ? (code as DisciplineCode)
-    : null;
-}
-
-function asZoneCode(code: string | null | undefined): ZoneCode | null {
-  if (!code) return null;
-  if (/^Z[1-8]$/.test(code)) return code as ZoneCode;
-  return null;
-}
 
 function disciplineAccentClass(code: DisciplineCode | null): string {
   switch (code) {

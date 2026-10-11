@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { upsertMicrocycleZoneTargets } from "@/app/(app)/periodization/[id]/foto-actions";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types — espejan el output de la tool shape_foto_distribution (lib/ai/tools) */
@@ -54,12 +55,6 @@ const OPERATION_LABEL: Record<string, string> = {
 
 function operationLabel(op: string): string {
   return OPERATION_LABEL[op] ?? op.replace(/_/g, " ");
-}
-
-const ALL_ZONES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
-
-function isZoneCode(code: string): code is ZoneCode {
-  return (ALL_ZONES as string[]).includes(code);
 }
 
 /* -------------------------------------------------------------------------- */

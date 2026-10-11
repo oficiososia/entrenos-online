@@ -74,6 +74,7 @@ import {
   nombreDeLaPieza,
   type PiezaDelEstante,
 } from "@/lib/library/estantes-de-calentamiento";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 interface Props {
   pieza: PiezaDelEstante;
@@ -88,10 +89,6 @@ const DISCIPLINAS: ReadonlyArray<{ code: Disciplina; nombre: string }> = [
   { code: "ciclismo", nombre: "Bici" },
   { code: "carrera", nombre: "Carrera" },
 ];
-
-function esDisciplina(code: string): code is Disciplina {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
-}
 
 /** Cómo se nombra cada parte en pantalla. Nunca la clave interna. */
 const NOMBRE_DE_PARTE: Readonly<Record<ClaveDeParte, string>> = {
@@ -116,7 +113,7 @@ export function ComoQuedaLaSesionDialog({
   // La disciplina de la pieza cuando la declara. Las piezas sin disciplina
   // (`multidisciplina`) salen en los tres estantes, así que no se puede
   // adivinar delante de qué van: se pregunta.
-  const deLaPieza = esDisciplina(pieza.discCode) ? pieza.discCode : null;
+  const deLaPieza = isDisciplineCode(pieza.discCode) ? pieza.discCode : null;
   const [disciplina, setDisciplina] = React.useState<Disciplina | null>(deLaPieza);
 
   const [peldanos, setPeldanos] = React.useState<PeldanoParaGenerar[] | null>(null);

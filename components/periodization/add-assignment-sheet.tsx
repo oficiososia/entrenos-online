@@ -46,6 +46,7 @@ import {
   assignSession,
   assignWorkout,
 } from "@/app/(app)/periodization/actions";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface AddAssignmentSheetProps {
   open: boolean;
@@ -89,10 +90,6 @@ const DISCIPLINE_TABS: Array<{
   },
 ];
 
-function isDisciplineCode(s: string): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-
 /**
  * Las zonas del CATÁLOGO, no las de la rebanada que haya traído el último
  * fetch. Los chips se sacaban de `fetchedWorkouts`, así que con `limit=60`
@@ -114,10 +111,6 @@ const ZONE_CODES: readonly ZoneCode[] = [
 
 /** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
 const SEARCH_DEBOUNCE_MS = 300;
-
-function isZoneCode(s: string): s is ZoneCode {
-  return (ZONE_CODES as readonly string[]).includes(s);
-}
 
 /**
  * Builds the fetch URL for the library/workouts API.

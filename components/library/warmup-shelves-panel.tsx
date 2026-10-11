@@ -44,10 +44,7 @@ import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import {
   etiquetaDeRol,
   lecturasDelEstante,
@@ -65,6 +62,7 @@ import { TresVariantesDialog } from "@/components/library/tres-variantes-dialog"
 import { GenerarCalentamientoSheet } from "@/components/library/generar-calentamiento-sheet";
 import { ComoQuedaLaSesionDialog } from "@/components/library/como-queda-la-sesion-dialog";
 import { TitulosSemanticosDialog } from "@/components/library/titulos-semanticos-dialog";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* ========================================================================== */
 /* Props                                                                      */
@@ -83,11 +81,6 @@ export interface WarmupShelvesPanelProps {
    */
   banda: { min: number; max: number; objetivo: number } | null;
   unidad: "m" | "s";
-}
-
-const KNOWN_DISC = new Set<DisciplineCode>(["natacion", "ciclismo", "carrera"]);
-function esDisciplina(v: string): v is DisciplineCode {
-  return KNOWN_DISC.has(v as DisciplineCode);
 }
 
 function acento(code: string): string {
@@ -149,7 +142,7 @@ function Ficha({
     >
       {/* ── Cabecera: lo que la pieza ES, en una línea ── */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {esDisciplina(pieza.discCode) ? (
+        {isDisciplineCode(pieza.discCode) ? (
           <DisciplineBadge code={pieza.discCode} size="sm" showLabel={false} />
         ) : null}
         {/* La cuenta de series SIEMPRE, también cuando es una: «1 serie» es

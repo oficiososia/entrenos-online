@@ -18,6 +18,7 @@ import {
   fetchPeriodizationsByAthleteId,
   type PeriodizationOption,
 } from "@/lib/periodization/queries"
+import { firstZodMessage } from "@/lib/schemas"
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -42,10 +43,6 @@ export async function getPeriodizationsForAthlete(
     console.error("[getPeriodizationsForAthlete]", err)
     return []
   }
-}
-
-function firstZodMessage(err: { issues: { message: string }[] }): string {
-  return err.issues[0]?.message ?? "Datos del formulario no válidos."
 }
 
 /* -------------------------------------------------------------------------- */

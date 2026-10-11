@@ -32,10 +32,7 @@
 import Link from "next/link";
 import { Layers } from "lucide-react";
 
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import {
   WarmupSeriesList,
   type WarmupSeriesPreview,
@@ -47,6 +44,7 @@ import {
   type TramoDePeldanos,
 } from "@/lib/library/peldanos-de-una-pieza";
 import { objectiveLabel } from "@/lib/library/types";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /** Una familia de la que cuelga la pieza, con sus tramos ya calculados. */
 export interface FamiliaConTramos {
@@ -89,11 +87,6 @@ export interface PiecePeldanosProps {
    * distinto de esconderlas.
    */
   familiasNoMostradas?: number;
-}
-
-const DISCIPLINAS = new Set<DisciplineCode>(["natacion", "ciclismo", "carrera"]);
-function esDisciplina(v: string): v is DisciplineCode {
-  return DISCIPLINAS.has(v as DisciplineCode);
 }
 
 /** Metros nadando, tiempo fuera del agua. */
@@ -285,7 +278,7 @@ function FamiliaBloque({
     <article className="rounded-lg border bg-card px-4 py-3">
       {/* ── La coordenada de la familia: disciplina · zona · objetivo ────── */}
       <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        {esDisciplina(familia.disciplina) ? (
+        {isDisciplineCode(familia.disciplina) ? (
           <DisciplineBadge code={familia.disciplina} size="sm" />
         ) : (
           <span className="text-xs text-muted-foreground">

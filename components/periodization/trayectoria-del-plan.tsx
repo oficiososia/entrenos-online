@@ -1,9 +1,6 @@
 import * as React from "react";
 
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { disciplineLabel } from "@/lib/format";
@@ -15,6 +12,7 @@ import {
   type TrayectoriaDeCelda,
   type TrayectoriaDelPlan,
 } from "@/lib/periodization/trayectoria-escalera";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /**
  * trayectoria-del-plan.tsx — LA PROGRESIÓN, A LO LARGO DEL PLAN.
@@ -45,10 +43,6 @@ import {
  *
  * Sin `"use client"`: es pintura pura y se renderiza en el servidor.
  */
-
-function esDisciplina(code: string): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
-}
 
 function esZona(code: string | null): code is ZoneCode {
   return (
@@ -265,7 +259,7 @@ export function TrayectoriaDelPlanView({
       {grupos.map((g) => (
         <section key={g.disciplina} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            {esDisciplina(g.disciplina) ? (
+            {isDisciplineCode(g.disciplina) ? (
               <DisciplineBadge code={g.disciplina} size="sm" />
             ) : null}
             <h3 className="text-sm font-medium text-foreground">

@@ -27,6 +27,7 @@ import {
   prescripcionServida,
 } from "@/lib/workouts/assignment-prescription";
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /** Entrada de `buildZwo` derivada de un assignment. */
 export interface AssignmentZwoInput {
@@ -36,12 +37,6 @@ export interface AssignmentZwoInput {
   /** Pasos de `structure` EN ORDEN (aplanados a través de los segmentos). */
   steps: Step[];
   poolLengthM?: number;
-}
-
-function isDisciplineCode(
-  code: string | null | undefined,
-): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
 /**

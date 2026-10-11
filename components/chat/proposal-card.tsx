@@ -26,12 +26,9 @@ import {
   MEDIDA_MINIMA_CREIBLE_S,
 } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   acceptProposal,
   rejectProposal,
@@ -49,6 +46,7 @@ import type {
   ProposedWorkoutStructure,
   ProposedMeta,
 } from "@/lib/workouts/structure-to-description";
+import { asDisciplineCode, asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -131,24 +129,6 @@ export type ProposalStatus =
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
-
-const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-
-function asDisciplineCode(code: string | null | undefined): DisciplineCode | null {
-  return code && KNOWN_DISC.has(code as DisciplineCode)
-    ? (code as DisciplineCode)
-    : null;
-}
-
-function asZoneCode(code: string | null | undefined): ZoneCode | null {
-  if (!code) return null;
-  if (/^Z[1-8]$/.test(code)) return code as ZoneCode;
-  return null;
-}
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("es-ES", {
   weekday: "long",

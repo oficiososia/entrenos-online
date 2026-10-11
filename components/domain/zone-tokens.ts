@@ -24,6 +24,8 @@ import {
   type PlanPhase,
 } from "@/lib/periodization/discipline-volume";
 
+import { isZoneCode } from "@/lib/workouts/codigos";
+
 import type { ZoneCode } from "./zone-badge";
 
 export type { ZoneCode };
@@ -84,10 +86,8 @@ export const ZONE_SOLID: Record<ZoneCode, string> = {
   Z8: "bg-zone-z8",
 };
 
-/** `zones.code` llega de BD como `string`; esto evita un cast ciego. */
-export function isZoneCode(code: string): code is ZoneCode {
-  return Object.prototype.hasOwnProperty.call(ZONE_ROW_TINT, code);
-}
+/** `zones.code` llega de BD como `string`; la guarda vive en `lib/workouts/codigos.ts`. */
+export { isZoneCode };
 
 /**
  * Normaliza el código de zona que traen las asignaciones/bloques (`"Z4"`,

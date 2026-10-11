@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { NotationInput, type NotationDisciplineCode } from "@/components/library/notation-input";
 import {
@@ -32,6 +32,7 @@ import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { createPiece } from "@/app/(app)/library/new-piece-actions";
 import type { MainBlockCreatedInfo } from "@/components/library/main-block-editor";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Props                                                                       */
@@ -42,10 +43,6 @@ interface MainBlockPostCreateProps {
   warmupOptions: WarmupCooldownOption[];
   cooldownOptions: WarmupCooldownOption[];
   onCreateAnother: () => void;
-}
-
-function isZoneCode(v: string): v is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(v);
 }
 
 /* -------------------------------------------------------------------------- */

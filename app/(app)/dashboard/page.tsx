@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { DisciplineBadge, type DisciplineCode } from "@/components/domain/discipline-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { EmptyLibrary } from "@/components/empty-states/empty-library";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
@@ -28,6 +28,7 @@ import {
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /* ----------------------------------------------------------------- helpers */
 
@@ -59,16 +60,6 @@ function Kpi({ label, value, sublabel }: KpiProps) {
       </CardContent>
     </Card>
   );
-}
-
-const KNOWN_DISCIPLINE_CODES: ReadonlySet<DisciplineCode> = new Set([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-
-function isDisciplineCode(value: string): value is DisciplineCode {
-  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
 }
 
 /**

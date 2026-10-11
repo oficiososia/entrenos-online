@@ -7,11 +7,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
 import { formatShortDate } from "@/lib/periodization/utils";
@@ -24,6 +21,7 @@ import {
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Detección del estado "generado, pendiente de validar"                      */
@@ -37,22 +35,6 @@ import type { WarmupCooldownOption } from "@/components/library/block-warmup-coo
 // `lib/periodization/validation-queue.ts` (sin "use client"/"server-only",
 // importable desde ambos lados); este módulo solo re-usa
 // `isGeneratedPendingAssignment` para el filtro de `groups` de abajo.
-
-function isDisciplineCode(s: string | undefined): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-function isZoneCode(s: string | undefined): s is ZoneCode {
-  return (
-    s === "Z1" ||
-    s === "Z2" ||
-    s === "Z3" ||
-    s === "Z4" ||
-    s === "Z5" ||
-    s === "Z6" ||
-    s === "Z7" ||
-    s === "Z8"
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /* GeneratedItemCard                                                           */

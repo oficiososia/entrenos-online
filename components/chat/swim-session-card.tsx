@@ -40,7 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   SCAFFOLD_OBJECTIVES,
   SCAFFOLD_LEVELS,
@@ -51,6 +51,7 @@ import {
   applySwimVariation,
   saveSwimSessionToLibrary,
 } from "@/app/(app)/library/swim-catalog-actions";
+import { asZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por generate_swim_session / vary_swim_session)        */
@@ -120,11 +121,6 @@ export interface SwimSessionCardData {
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
-
-function asZoneCode(code: string | null | undefined): ZoneCode | null {
-  if (!code) return null;
-  return /^Z[1-8]$/.test(code) ? (code as ZoneCode) : null;
-}
 
 const ROLE_LABEL: Record<string, string> = {
   warmup: "Calentamiento",

@@ -7,11 +7,8 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { formatDuration } from "@/lib/format";
 import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import {
@@ -47,20 +44,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useTimeline } from "./timeline-context";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface AssignmentCardProps {
   assignment: AssignmentRow;
   draggable?: boolean;
-}
-
-function isDisciplineCode(s: string | undefined): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-
-const ZONE_CODES = new Set(["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]);
-/** Mismo guard que `session-blocks-summary.tsx`: `zone_code` llega como string. */
-function isZoneCode(s: string | null | undefined): s is ZoneCode {
-  return !!s && ZONE_CODES.has(s);
 }
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {

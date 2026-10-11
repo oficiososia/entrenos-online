@@ -39,6 +39,7 @@ import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import type { PiezaDelEntreno, ParteDelEntreno } from "@/lib/publish/entreno-unificado";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 /** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
 export type NotacionesPorSesion = ReadonlyMap<string, readonly string[]>;
@@ -50,10 +51,6 @@ export interface EntrenoDeAsignacion {
   piezas: PiezaDelEntreno[];
   /** Las sesiones-pieza que se han usado (para saber si faltó leer alguna). */
   sesionesUsadas: string[];
-}
-
-function esDisciplina(code: string | null | undefined): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
 /**
@@ -117,7 +114,7 @@ export function entrenoDeAsignacion(input: {
   /* ---------------------------------------------------------------------- */
   if (assignment.session) {
     const session = assignment.session;
-    if (!esDisciplina(session.discipline.code)) return null;
+    if (!isDisciplineCode(session.discipline.code)) return null;
 
     // `effectiveSegments` aplica el override SUSTITUYENDO (nunca añadiendo), y
     // ya devuelve los segmentos en orden global.
@@ -152,7 +149,7 @@ export function entrenoDeAsignacion(input: {
   const w = assignment.workout;
   if (!w) return null;
   const bloque = w.block;
-  if (!esDisciplina(bloque?.disc_code)) return null;
+  if (!isDisciplineCode(bloque?.disc_code)) return null;
 
   const titulo =
     workoutDisplayTitle({

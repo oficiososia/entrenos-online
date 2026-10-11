@@ -15,6 +15,7 @@ import {
 import { SessionBlocksSummary } from "@/components/sessions/session-blocks-summary";
 
 import type { SessionsByDiscipline, SessionCardData } from "@/lib/library/types";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 interface LibrarySessionsGridProps {
   byDiscipline: SessionsByDiscipline[];
@@ -23,14 +24,6 @@ interface LibrarySessionsGridProps {
   clearHref: string;
 }
 
-const KNOWN_DISCIPLINE_CODES = new Set<DisciplineCode>([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-function isDisciplineCode(value: string): value is DisciplineCode {
-  return KNOWN_DISCIPLINE_CODES.has(value as DisciplineCode);
-}
 function disciplineAccentClass(code: string): string {
   switch (code) {
     case "natacion":

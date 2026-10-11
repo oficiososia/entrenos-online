@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { acceptComposedMesocycle } from "@/app/(app)/periodization/[id]/compose-mesocycle-actions";
 import type { ComposeMesocycleResult } from "@/lib/periodization/compose-mesocycle";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos — espejan el output de la tool compose_mesocycle (lib/ai/tools.ts)    */
@@ -63,12 +64,6 @@ const TYPE_CLASS: Record<string, string> = {
   RECU: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   AJUSTE: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
 };
-
-const ALL_ZONES: ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
-
-function isZoneCode(code: string): code is ZoneCode {
-  return (ALL_ZONES as string[]).includes(code);
-}
 
 function sortedZoneEntries(t: Record<string, number>): Array<[string, number]> {
   return Object.entries(t).sort(([a], [b]) => a.localeCompare(b));

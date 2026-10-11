@@ -61,11 +61,8 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import {
@@ -118,28 +115,10 @@ import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
-}
-
-const KNOWN_DISC = new Set<DisciplineCode>(["natacion", "ciclismo", "carrera"]);
-const KNOWN_ZONES = new Set<ZoneCode>([
-  "Z1",
-  "Z2",
-  "Z3",
-  "Z4",
-  "Z5",
-  "Z6",
-  "Z7",
-  "Z8",
-]);
-
-function isDisciplineCode(v: string): v is DisciplineCode {
-  return KNOWN_DISC.has(v as DisciplineCode);
-}
-function isZoneCode(v: string): v is ZoneCode {
-  return KNOWN_ZONES.has(v as ZoneCode);
 }
 
 type ProposalSource = "coach" | "ai" | "imported" | null;

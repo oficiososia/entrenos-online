@@ -62,6 +62,7 @@ import {
   resolveAthleteInjury,
   updateAthleteInjury,
 } from "@/app/(app)/athletes/[id]/injuries-actions";
+import { todayIso } from "@/lib/periodization/utils";
 
 /**
  * Card «Lesiones y restricciones» de la ficha del atleta (F0 de
@@ -106,12 +107,6 @@ function formatDate(iso: string | null): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
   return `${Number(m[3])} ${MONTHS_SHORT[Number(m[2]) - 1]} ${m[1]}`;
-}
-
-function todayIso(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function AthleteInjuriesCard({

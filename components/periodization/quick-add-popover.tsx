@@ -16,13 +16,14 @@ import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
 import { useTimeline } from "./timeline-context";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 /**
  * quick-add-popover.tsx — Fase 2 de "autoría directa del entrenador"
@@ -93,14 +94,6 @@ const DISCIPLINE_CHIPS: Array<{
 const RESULTS_LIMIT = 20;
 const RECENT_LIMIT = 6;
 const SEARCH_DEBOUNCE_MS = 300;
-
-function isDisciplineCode(s: string): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
-
-function isZoneCode(s: string): s is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s);
-}
 
 /** Mismo origen que WorkoutsSidePanel/AddAssignmentSheet — añade `q` (ya soportado por la ruta, sin usar hasta ahora). */
 function buildSearchUrl(

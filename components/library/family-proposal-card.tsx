@@ -20,12 +20,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { type DisciplineCode } from "@/components/domain/discipline-badge";
 import { FamilyLevelsModal } from "@/components/library/family-levels-modal";
 import { saveFamilyFromProposal } from "@/app/(app)/library/family-actions";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -40,16 +40,6 @@ export interface ProposeFamilyOutput {
   objective_code: string;
   levels: Array<{ level_n: number; peldanos: string[] }>;
   summary: string;
-}
-
-const KNOWN_DISC: ReadonlySet<DisciplineCode> = new Set([
-  "natacion",
-  "ciclismo",
-  "carrera",
-]);
-
-function asDisciplineCode(code: string): DisciplineCode | null {
-  return KNOWN_DISC.has(code as DisciplineCode) ? (code as DisciplineCode) : null;
 }
 
 const OBJECTIVE_OPTIONS = [

@@ -42,7 +42,6 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   pieceToTrainingPeaks,
-  type DisciplineCode,
   type PieceSegment,
   type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
@@ -53,6 +52,7 @@ import {
   type OrigenDePieza,
 } from "@/lib/library/warmup-cooldown-resolver";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -94,10 +94,6 @@ type Embed<T> = T | T[] | null | undefined;
 function pick<T>(e: Embed<T>): T | null {
   if (e === null || e === undefined) return null;
   return Array.isArray(e) ? (e[0] ?? null) : e;
-}
-
-function esDisciplina(code: string | null | undefined): code is DisciplineCode {
-  return code === "natacion" || code === "ciclismo" || code === "carrera";
 }
 
 /** Una fila de `session_segments` con su workout embebido, si lo tiene. */
@@ -204,7 +200,7 @@ export async function componerSesionParaCopiar(
   );
 
   const disciplina = pick(bloque?.disciplines)?.code;
-  const contexto = esDisciplina(disciplina)
+  const contexto = isDisciplineCode(disciplina)
     ? contextoDeEjecucion({
         description: entrenoRes.data.description,
         executionNotes: entrenoRes.data.execution_notes,
@@ -230,7 +226,7 @@ export async function componerSesionParaCopiar(
 
   // Sin disciplina no se puede formatear ninguna pieza (fuerza, libre): se
   // devuelve el contexto y nada más, que es la verdad de lo que hay.
-  if (!esDisciplina(disciplina)) return { ok: true, data: vacio };
+  if (!isDisciplineCode(disciplina)) return { ok: true, data: vacio };
 
   const [calRes, vueltaRes] = await Promise.all([
     resolucion.warmup_session_id

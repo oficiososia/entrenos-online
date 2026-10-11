@@ -9,7 +9,7 @@ import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import { Button } from "@/components/ui/button";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
@@ -19,6 +19,7 @@ import {
   WorkoutFilters,
   type WorkoutTag,
 } from "@/components/library/workout-filters";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface WorkoutsSidePanelProps {
   athleteLevels: Record<string, number>;
@@ -48,14 +49,6 @@ const DISCIPLINE_TABS: Array<{
     icon: <Footprints className="size-3" aria-hidden="true" />,
   },
 ];
-
-function isZoneCode(s: string): s is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s);
-}
-
-function isDisciplineCode(s: string): s is DisciplineCode {
-  return s === "natacion" || s === "ciclismo" || s === "carrera";
-}
 
 /** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
 const SEARCH_DEBOUNCE_MS = 300;

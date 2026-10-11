@@ -5,15 +5,11 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
-import { profileUpdateSchema } from "@/lib/schemas";
+import { profileUpdateSchema, firstZodMessage } from "@/lib/schemas";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };
-
-function firstZodMessage(error: { issues: { message: string }[] }): string {
-  return error.issues[0]?.message ?? "Datos del formulario no válidos.";
-}
 
 const voiceProviderSchema = z.enum(["server", "browser"]);
 export type VoiceProvider = z.infer<typeof voiceProviderSchema>;

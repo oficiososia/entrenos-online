@@ -39,7 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   fetchCoachDials,
   previewCoachDials,
@@ -55,6 +55,7 @@ import {
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { DIAL_NAMES, type DialName, type DialValues } from "@/lib/periodization/zone-emphasis";
 import { MesocycleModePanel } from "@/components/periodization/mesocycle-mode-panel";
+import { isZoneCode } from "@/lib/workouts/codigos";
 
 const DIAL_META: Record<DialName, { label: string; lowLabel: string; highLabel: string; hint: string }> = {
   volume_vs_intensity: {
@@ -90,10 +91,6 @@ const SUGGESTED_CHIPS: Record<"swim" | "bike" | "run", string[]> = {
   bike: ["Subir el umbral", "Meter algo de VO2max"],
   run: ["Resistencia a la fatiga, tiradas largas", "Velocidad y economía"],
 };
-
-function isZoneCode(code: string): code is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(code);
-}
 
 /**
  * Traduce el valor crudo del dial (-1..1) a una posición CUALITATIVA legible

@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge"
+import { ZoneBadge } from "@/components/domain/zone-badge"
 import { formatDuration, formatVolume } from "@/lib/format"
 import type { SuggestedWorkout } from "@/lib/periodization/queries"
 import { formatSessionDuration } from "@/lib/sessions/duration"
@@ -45,6 +45,7 @@ import {
 } from "@/lib/workouts/parser"
 import type { Step } from "@/lib/workouts/structure"
 import { SEGMENT_KIND_META } from "@/components/sessions/segment-kind-meta"
+import { isZoneCode } from "@/lib/workouts/codigos"
 
 /* -------------------------------------------------------------------------- */
 /* Metadata por tipo de segmento                                               */
@@ -61,10 +62,6 @@ const SEGMENT_KIND_OPTIONS: SegmentKind[] = [
   "cooldown",
   "free",
 ]
-
-function isZoneCode(s: string): s is ZoneCode {
-  return ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"].includes(s)
-}
 
 /* -------------------------------------------------------------------------- */
 /* Props                                                                       */

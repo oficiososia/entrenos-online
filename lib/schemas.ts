@@ -815,3 +815,11 @@ export const profileUpdateSchema = z.object({
     .min(2, "El nombre debe tener al menos 2 caracteres")
     .max(80, "El nombre es demasiado largo"),
 });
+
+/** Primer mensaje de un error de Zod para la pantalla; `fallback` si no trae ninguno. */
+export function firstZodMessage(
+  err: { issues: { message: string }[] },
+  fallback = "Datos del formulario no válidos.",
+): string {
+  return err.issues[0]?.message ?? fallback;
+}
