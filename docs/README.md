@@ -11,21 +11,38 @@
 | [`ESTRUCTURA.md`](ESTRUCTURA.md) | El canon de organización del repo: dónde vive cada cosa y por qué. |
 | [`ARQUITECTURA-copiloto.md`](ARQUITECTURA-copiloto.md) | Cómo está montado el copiloto de IA. |
 | [`bd/DATABASE_SCHEMA.md`](bd/DATABASE_SCHEMA.md) | El esquema por dominios. Ojo: la fuente más fiel es `lib/database.types.ts`. |
+| [`biblioteca/README.md`](biblioteca/README.md) | Las decisiones del dominio de biblioteca, con su procedencia. Y antes de usar una palabra del entrenador, [`biblioteca/VOCABULARIO.md`](biblioteca/VOCABULARIO.md): su «celda» es la «casilla» del código. |
 
-## Por tema
+## Qué hay en cada carpeta
 
-- **`metodologias/`** — la doctrina por escuela (Cejuela, Friel, polarizado, piramidal, umbral…) y las reglas transversales: cuantificación de dureza, reparto de intensidad por disciplina, monitorización de carga, clasificación de Z1. **Esto sí se siembra en el RAG.**
-- **`bd/`** — esquema, esquemas JSONB, referencia de RPCs y el servidor MCP de dominio.
-- **`specs/`** — el diseño de cada arco de trabajo, uno por carpeta. Lo abierto vive aquí; lo cerrado se archiva.
-- **`ui-review/`** — la revisión de interfaz por pantallas.
-- **`research/`** e **`investigacion/`** — investigación de apoyo (zonas aeróbicas por disciplina, descanso entre repeticiones, patrones de disrupción).
-- **`audit/`** — auditorías puntuales, como la convención de nomenclatura de entrenos.
+| Carpeta | Qué guarda |
+|---|---|
+| [`bd/`](bd/) | Esquema por dominios, esquemas JSONB, referencia de RPCs y el servidor MCP de dominio ([`MCP.md`](bd/MCP.md)). |
+| [`biblioteca/`](biblioteca/) | El dominio de biblioteca: decisiones (`README.md`), su vocabulario contra el del código (`VOCABULARIO.md`) y el censo [`INVENTARIO.md`](biblioteca/INVENTARIO.md), que **se genera** con `npm run inventario:biblioteca` — no se edita a mano. |
+| [`diseno/`](diseno/) | Diseños medidos sobre el corpus del entrenador antes de construir: la Z1 de rodajes fáciles, la Z7 de descanso corto, el mapa del catálogo por densidad. |
+| [`metodologias/`](metodologias/) | La doctrina por escuela (Cejuela, Friel, polarizado, piramidal, umbral…) y las reglas transversales: cuantificación de dureza, estructura y validez de la sesión, reparto de intensidad por disciplina, monitorización de carga, clasificación de Z1. **Esto sí se siembra en el RAG.** |
+| [`investigacion/`](investigacion/) · [`research/`](research/) | Evidencia y literatura de apoyo: descanso entre repeticiones, progresión, zonas aeróbicas por disciplina, patrones de disrupción. No caduca con el código. |
+| [`salud/`](salud/) | [`SALUD.md`](salud/SALUD.md), la última pasada de `npm run salud` (**generado**) con su histórico (`pasadas.json`) y el boceto de la pantalla (`lienzo/`). |
+| [`specs/`](specs/) | El diseño de cada arco de trabajo, una carpeta por arco. Lo abierto vive aquí; lo cerrado se archiva. Algunas carpetas solo conservan datos (`eje2-contenido/`, `motor-mejora-continua/` guardan JSON): sus informes están en `_archivo/specs/`. |
+| [`ui-review/`](ui-review/) | El índice y backlog de la revisión de interfaz de agosto, y tres mapas que regeneran scripts (parser contra catálogo, prosa contra esqueleto, deriva semántica). Las revisiones por pantalla están archivadas. |
+| [`_archivo/`](_archivo/) | Lo histórico — ver abajo. |
+
+En la raíz quedan además [`DEPLOY.md`](DEPLOY.md) (desplegar en Vercel y sus
+variables de entorno), [`REPARTO-disciplinas-investigacion.md`](REPARTO-disciplinas-investigacion.md),
+[`CREAR-METODOLOGIA-cuestionario-entrenador.md`](CREAR-METODOLOGIA-cuestionario-entrenador.md)
+(cuestionario para el entrenador),
+[`bloque-motor-progresion-diseno.md`](bloque-motor-progresion-diseno.md) e
+[`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — este último es el plan de mayo, ya
+ejecutado; sigue aquí solo porque lo cita código vivo.
 
 ## `_archivo/`
 
-Documentación **retirada**. No la uses como referencia: se conserva porque cuenta
-de dónde viene el sistema, no cómo funciona hoy. Cada tanda lleva escrito por qué
-se retiró y qué la sustituye — ver [`_archivo/README.md`](_archivo/README.md).
+Documentación **retirada**: informes fechados, veredictos de baterías, A/B de
+modelos y specs cuyo trabajo ya se hizo o se abandonó. No la uses como referencia
+del presente: se conserva porque cuenta de dónde viene el sistema. Cada documento
+conserva su subruta (`docs/specs/x/y.md` → `docs/_archivo/specs/x/y.md`), y
+[`_archivo/README.md`](_archivo/README.md) lleva por tanda —y desde el 2026-10-11, por
+documento— qué decidía, por qué se retiró y qué lo sustituye.
 
 ## Cómo se mantiene esto
 
@@ -39,7 +56,10 @@ mientras el motor se había reescrito entero:
 2. **Cortar los punteros antes de archivar.** Archivar un documento sin quitar
    los enlaces que lo avalan no sirve de nada: cualquiera que siga el enlace
    vuelve a leerlo. Pasó de verdad — `bd/DATABASE_SCHEMA.md` avalaba dos
-   documentos muertos como referencia complementaria viva.
+   documentos muertos como referencia complementaria viva. Vale también al revés:
+   si un comentario de `app/`, `lib/` o `components/` cita el doc por su ruta, se
+   archiva en el mismo paso que se actualiza ese comentario, no antes (la limpieza
+   del 2026-10-11 dejó 24 en su sitio por eso; la lista está en `_archivo/README.md`).
 
 Y una lección de método: **la fecha ordena, pero no decide.** Un documento del
 15 de junio acertaba donde los del 21 fallaban. Antes de retirar algo por

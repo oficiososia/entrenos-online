@@ -222,3 +222,37 @@ nueve no: su trabajo se hizo de otra forma o se abandonó.
 | [`specs/unificacion-agentes/plan.md`](specs/unificacion-agentes/plan.md) | 2026-08-29 | Propuesta (13-jul) de unificar los agentes de chat y los wizards de un turno en un runtime único. **Abandonado: su premisa cayó** — el paradigma «wizard» era el asistente de fases y los pipelines `lib/orchestrator/{macro,meso,micro}-pipeline.ts`, retirados en `ce08a82` y `b4aa91a` (20-21 ago); 18 de sus referencias apuntan a ese código |
 | [`specs/autoria-directa-entrenador/sembrar-columna-desde-n10.md`](specs/autoria-directa-entrenador/sembrar-columna-desde-n10.md) | 2026-08-24 | Sembrar una columna del catálogo desde la foto N10 (9 peldaños de IA, 81 de aritmética). **Abandonado su plan de obra**: la siembra de columna se resolvió por la rejilla (`65e35b1`, `4cd5bb9`, `4a953ef`); `plantPhoto`, `generateWitnessLadder`, `ladder-invariants.ts` y `find-sibling-mould.ts` nunca existieron. Él mismo lo declaraba superado en su §7. Sus invariantes de escalera siguen valiendo como doctrina |
 | [`specs/calentamientos-coach/plan.md`](specs/calentamientos-coach/plan.md) | 2026-08-24 | Propuesta automática de calentamiento por tipo de sesión. **Fase 1 implementada; Fase 2 (`warmup_associations`) abandonada**: ganó la vía del motor (`warmup-ramp.ts`, `warmup-picker.ts`, `warmup-doctrine.ts`), como ya decía su aviso del 2026-08-24. Conserva los rituales de calentamiento medidos en el histórico del entrenador |
+
+### Los que NO se archivaron aunque el censo los diera por históricos
+
+Los cita por ruta un comentario de código vivo. Para archivarlos hay que
+actualizar esos comentarios en el mismo paso. Entre paréntesis, quién los cita.
+
+- `docs/IMPLEMENTATION_PLAN.md` (`app/(app)/dev/layout.tsx`)
+- `docs/specs/alta-conversacional-periodizacion/spec.md` (`conversational-actions.ts`, `conversational-periodization.tsx`, `new-periodization-launcher.tsx`, `lib/periodization/conversational-draft.ts`)
+- `docs/specs/app-atleta/mapa-y-divergencias.md` (`assignment-detail-sheet.tsx`, `lib/periodization/utils.test.ts`)
+- `docs/specs/autoria-directa-entrenador/auditoria-plantillas-ui.md` (la familia `clone-periodization*`, 5 ficheros)
+- `docs/specs/autoria-directa-entrenador/cierre-columna-nado-z6-mantenimiento.md` (`lib/library/columna-nado-z6-mantenimiento.ts`)
+- `docs/specs/autoria-directa-entrenador/diagnostico.md` (20 ficheros de `app/`, `components/periodization/`, `lib/periodization/`, `lib/search/`)
+- `docs/specs/autoria-directa-entrenador/diff-excel-vs-bd.md` (`lib/periodization/doctrina-z1.ts`)
+- `docs/specs/autoria-directa-entrenador/review-2-backlog.md` (`components/periodization/mesocycle-bar.test.tsx`)
+- `docs/specs/autoria-directa-entrenador/review-3-en-vivo-y-mcp.md` (`edit-assignment-actions.ts`, `app/api/mcp/route.ts`, `lib/mcp/contract.ts`, `lib/periodization/mesocycle-structure.ts`)
+- `docs/specs/autoria-directa-entrenador/revision-catalogo-2026-08-05.md` (`lib/workouts/hardness.test.ts`)
+- `docs/specs/autoria-directa-entrenador/semantica-progresiones-piloto.md` (`lib/periodization/clone-level-adaptation.ts`, `progression-semantics.ts`)
+- `docs/specs/autoria-directa-entrenador/zona-de-celda-en-la-medida.md` (`lib/workouts/hardness.ts` y su test)
+- `docs/specs/copiloto-individualizacion/parametros-y-variables.md` (`lib/planning/ctl-objetivo.ts`)
+- `docs/specs/copiloto-individualizacion/pre-implementacion-gate.md` (`lib/ai/swim/expert-review.ts`, `expert-review-rubric.ts`)
+- `docs/specs/gaps-ui-objetivos.md` (8 ficheros, entre ellos `validation-queue.ts` y `periodization/[id]/page.tsx`)
+- `docs/specs/gym-fuerza/spec.md` (`lib/periodization/strength-volume.ts`)
+- `docs/specs/intencion-mesociclo/fase2-disciplinas-y-fuerza.md` (8 ficheros, entre ellos `discipline-intent.ts` y `foto-fill-core.ts`)
+- `docs/specs/intencion-mesociclo/fase2-materializar-compose.md` (`compose-mesocycle.ts`, `materialize-composed-mesocycle.ts`)
+- `docs/specs/intencion-mesociclo/plan.md` (`objetivos/page.tsx`, `periodization/[id]/page.tsx`, `block-objective-editor.tsx`)
+- `docs/specs/nucleo-rediseno/diff-baterias.md` (`foto-fill-idempotencia.test.ts`, `mesocycle-progression.test.ts`)
+- `docs/specs/nucleo-rediseno/veredicto-juez.md` (`lib/periodization/doctrina-dia-de-carrera.ts`)
+- `docs/specs/planificacion-3-capas/arquitectura.md` (6 ficheros de la cola de validación)
+- `docs/specs/prueba-realismo-planificador.md` (`lib/periodization/discipline-volume.ts`)
+- `docs/specs/review-interactiva-entrenador.md` (`periodization/[id]/page.tsx`, `test-athletes-toggle.tsx`, `planning-chat-empty-state.tsx`, `roster-queries.test.ts`)
+
+Y `docs/ui-review/` conserva su `README.md` (los comentarios de
+`components/library/block-ladder-view.tsx` y `copy-to-trainingpeaks.tsx` citan la
+carpeta como criterio) y los mapas 06-08 que regeneran sus scripts.
