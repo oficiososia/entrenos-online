@@ -1,3 +1,8 @@
+/**
+ * Tools del copiloto sobre un entreno concreto del catálogo: `generate_workout_alternative` y
+ * `raise_workout_volume` (export `alternativeTools`).
+ * Las monta lib/ai/tools.ts dentro de `chatTools`; el router las da a biblioteca y natación (ALTERNATIVE_TOOLS en lib/ai/agent-tools.ts).
+ */
 import "server-only";
 
 import { tool } from "ai";

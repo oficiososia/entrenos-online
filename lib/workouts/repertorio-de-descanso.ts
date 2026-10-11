@@ -4,7 +4,7 @@
  * La MAGNITUD del descanso la decide el eje de densidad de la fila —doctrina
  * suya, medida y ganadora: la recuperación PROPORCIONAL a la pieza acierta el
  * número exacto en carrera y bici mejor que cualquier banda absoluta, y un
- * oráculo lo demostró (`scripts/eval/_recup-banda-contra-el.ts`: el techo de
+ * oráculo lo demostró (`scripts/eval/_recup-banda-contra-el.ts` (archivo 2026-10-11-scripts-temporales): el techo de
  * cualquier función de zona × disciplina × tamaño de pieza es el 44,3%, y la
  * proporción saca el 62,1%). **Aquí no se sustituye esa cuenta.** Aquí se
  * comprueba una sola cosa después: que el número que sale es un número que él
@@ -23,7 +23,7 @@
  *
  * ── ES UN PARÁMETRO DE DOCTRINA: LO CALIBRA ÉL ────────────────────────────
  * Las dos tablas son cifras suyas contadas, no constantes de ingeniería. Cada
- * una lleva su población escrita al lado, y `scripts/eval/_recup-horquilla-desde-la-base.ts`
+ * una lleva su población escrita al lado, y `scripts/eval/_recup-horquilla-desde-la-base.ts` (archivo 2026-10-11-scripts-temporales)
  * las vuelve a sacar de `workouts` cuando haga falta comprobarlas. Si él cambia
  * de repertorio, se cambian aquí — el código no las recalibra solo.
  */

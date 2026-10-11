@@ -1,5 +1,19 @@
 "use server";
 
+/**
+ * Server actions de la «foto» del plan (la vista de objetivos y reparto), en
+ * grupos: tipo y ciclo de recuperación de microciclos; volumen del plan y ajuste
+ * global; distribución de zonas y objetivos por zona; tests y notas del microciclo;
+ * modo inverso; rellenado de la rejilla (fillFotoGrid); y deriva del calendario
+ * respecto a la foto (fetchCalendarDrift, resyncCalendarWithFoto).
+ *
+ * Delega buena parte en lib/periodization (calendar-drift, foto-fill-core,
+ * foto-copilot-helpers); contiene lógica propia de resolución de ids de disciplina y
+ * zona y de revalidación por microciclo que no está en lib/.
+ * Las llaman components/periodization/ (periodization-foto, coach-dials-panel,
+ * inverse-toggle-card, adjust-plan-volume-card, entre otros). Test colocado: foto-actions.test.ts.
+ */
+
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 

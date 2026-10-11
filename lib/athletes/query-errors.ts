@@ -1,3 +1,9 @@
+/**
+ * `describeQueryError` y `throwOnQueryError`: convierten un error de PostgREST
+ * en una excepción con mensaje útil (el porqué, abajo).
+ *
+ * Lo llaman `lib/athletes/queries.ts` y `lib/athletes/roster-queries.ts`.
+ */
 import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";

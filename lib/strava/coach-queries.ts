@@ -1,3 +1,12 @@
+/**
+ * Lecturas del coach sobre la actividad de Strava de un atleta: asignaciones de
+ * un rango con sus actividades emparejadas y veredicto, actividades recientes,
+ * zonas agregadas, curva de potencia máxima (MMP) y mejores esfuerzos.
+ *
+ * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y, para los tipos,
+ * `components/strava/activities-table.tsx` y
+ * `components/strava/compliance-calendar.tsx`.
+ */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";

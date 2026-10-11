@@ -1,3 +1,13 @@
+/**
+ * Registro único de tools del copiloto (`chatTools`). Define aquí las de consulta (metodología activa, catálogo,
+ * atletas, periodización, microciclo, asignaciones y objetivos del mesociclo), las de propuesta y ajuste del plan
+ * (propose_*, adjust_*, set_period_objective, set_inverse, compose_mesocycle, cancel_proposals_in_batch,
+ * shape_foto_distribution) y las de entreno (explain, progress, generate_variation, modify_workout).
+ * El resto llega por spread desde libraryWriteTools, knowledgeTools, swimTools y alternativeTools.
+ * Lo monta app/api/chat/route.ts, que filtra por agente con `selectTools` y `agentToolNames` (lib/ai/agent-router.ts);
+ * lo leen también los tests lib/ai/tools-schema.test.ts y lib/ai/agent-router.test.ts.
+ * Los modelos que usan las tools se configuran en lib/ai/model-config.ts.
+ */
 import "server-only";
 
 import { tool } from "ai";

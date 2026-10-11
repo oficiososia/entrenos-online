@@ -1,3 +1,9 @@
+/**
+ * Lectura de eventos objetivo de un atleta desde el lado entrenador (`fetchGoalEventsByAthlete`,
+ * `fetchCoachAGoalEvents`, `nextAEventForAthlete`) y tipos de prioridad, deporte y distancia.
+ * Lo llaman app/(app)/athletes/[id]/page.tsx, app/(app)/periodization/page.tsx, app/(app)/periodization/[id]/page.tsx
+ * y lib/ai/periodization-draft-prompt.ts.
+ */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";

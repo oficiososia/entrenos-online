@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server action que guarda la FC umbral y la FC máxima del atleta en
+ * `athlete_physiology` con un upsert parcial (solo esas dos columnas). Existe
+ * aparte de `upsertAthleteThreshold` (athletes/actions.ts) porque el resto de la
+ * fila lo alimenta ese espejo de `athlete_thresholds` y un guardado de fila completa lo pisaría.
+ *
+ * Lo llama components/athletes/athlete-thresholds-card.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth";

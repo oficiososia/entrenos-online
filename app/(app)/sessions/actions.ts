@@ -1,5 +1,13 @@
 "use server"
 
+/**
+ * Server actions del constructor de sesiones: listar las periodizaciones de un
+ * atleta (getPeriodizationsForAthlete), crear una sesión con sus segmentos
+ * (createSession) y crearla y asignarla a una fecha (createAndAssignSession).
+ *
+ * Las llaman components/sessions/session-builder.tsx y lib/ai/library-write-tools.ts.
+ */
+
 import { revalidatePath } from "next/cache"
 
 import { createClient } from "@/lib/supabase/server"

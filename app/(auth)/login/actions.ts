@@ -1,5 +1,12 @@
 "use server";
 
+/**
+ * Server action de inicio de sesión (signIn): valida las credenciales con zod, entra
+ * con Supabase Auth y redirige; devuelve `{ error }` si falla.
+ *
+ * La llama components/auth/login-form.tsx.
+ */
+
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";

@@ -1,3 +1,10 @@
+/**
+ * Familia de tools de natación del copiloto (export `swimTools`): generar y variar sesiones y bloques,
+ * escaleras, transformar un entreno pegado, propuesta de calentamientos, bloque de técnica y editar una parte.
+ * Las monta lib/ai/tools.ts dentro de `chatTools` y app/api/chat/route.ts las filtra por agente con
+ * `agentToolNames`; las usa el agente de natación (NATACION_TOOLS en lib/ai/agent-tools.ts).
+ * Los modelos que usan los generadores se configuran en lib/ai/model-config.ts.
+ */
 import "server-only";
 
 import { tool } from "ai";

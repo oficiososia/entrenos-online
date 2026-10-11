@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server actions del gestor de la base de conocimiento (RAG): listar documentos,
+ * guardar uno (trocea el markdown y calcula los embeddings), borrarlo y leer su
+ * markdown, más la lista de metodologías para el selector.
+ *
+ * Las importan las páginas de app/(app)/knowledge/ (page, new, [id], [id]/edit) y
+ * los clientes knowledge-client.tsx y editor-client.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";

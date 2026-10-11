@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action que calcula hasta 4 sugerencias proactivas para el copiloto de
+ * la biblioteca a partir del catálogo real de una disciplina (bloques sin
+ * estructura y huecos de cobertura por zona). Ante cualquier fallo devuelve [].
+ *
+ * La llama components/library/library-copilot-panel.tsx.
+ */
+
 import { cookies } from "next/headers";
 
 import { requireUser } from "@/lib/auth";

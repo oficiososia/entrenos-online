@@ -1,5 +1,11 @@
 "use server";
 
+/**
+ * Server action de ingesta de documentos largos o libros en el RAG: trocea, calcula embeddings y reindexa
+ * los chunks de forma idempotente por título (`ingestLongDocumentAction`).
+ * Lo llama app/(app)/knowledge/import-book-dialog.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";

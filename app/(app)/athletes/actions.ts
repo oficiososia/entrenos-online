@@ -1,5 +1,20 @@
 "use server";
 
+/**
+ * Server actions de atletas, en cinco grupos: alta y edición de la ficha
+ * (createAthlete, updateAthlete); niveles por disciplina (updateAthleteLevel);
+ * umbrales fisiológicos y sus propuestas (upsertAthleteThreshold,
+ * adoptThresholdProposal, discardThresholdProposal); overrides de zonas
+ * (upsertZoneOverride, resetZoneOverride); y ciclo de vida (setAthleteActive,
+ * foto, deleteAthlete).
+ *
+ * Contiene lógica propia de lectura y validación de formularios, subida de foto a
+ * Storage y resolución del estado de propuestas de umbral que no está en lib/;
+ * lo demás delega en lib/athletes, lib/zones y lib/schemas.
+ * Las llaman components/athletes/ (athletes-table, athlete-edit-card,
+ * new-athlete-dialog, athlete-thresholds-card, athlete-zones-table, entre otros).
+ */
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 

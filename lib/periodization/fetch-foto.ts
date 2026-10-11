@@ -1,3 +1,8 @@
+/**
+ * Wrapper server-only con caché por petición de `fetchPeriodizationFoto`; el núcleo puro está en fetch-foto-core.ts
+ * para testearlo sin server-only.
+ * Lo llama app/(app)/periodization/[id]/page.tsx.
+ */
 import "server-only";
 
 import { cache } from "react";

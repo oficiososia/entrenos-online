@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server actions del selector de hilos del copiloto de biblioteca: listar, crear y
+ * cargar hilos (superficie `library`). Delegan en lib/ai/library-conversation.ts;
+ * renombrar y borrar un hilo se hace con las actions del chat general.
+ *
+ * Las llama components/library/library-workspace.tsx.
+ */
+
 import { z } from "zod";
 
 import {

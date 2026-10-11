@@ -1,5 +1,15 @@
 "use server";
 
+/**
+ * Server actions de natación hacia la biblioteca: guardar un bloque generado
+ * (saveSwimBlockToCatalog), aplicar una variación (applySwimVariation), guardar una
+ * sesión completa (saveSwimSessionToLibrary) y guardar o estructurar un entreno
+ * dictado por voz (saveDictatedWorkoutToCatalog, structureDictatedWorkout).
+ *
+ * Las llaman components/chat/swim-session-card.tsx y components/library/
+ * (expert-review-button, dictate-piece-dialog).
+ */
+
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 

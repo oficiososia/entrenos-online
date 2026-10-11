@@ -1,3 +1,12 @@
+/**
+ * Lecturas de la ficha deportiva del atleta (lesiones, material, años de
+ * experiencia) y carga de las restricciones que consume el motor al generar.
+ * Falla en blando si la migración de la ficha no está aplicada (detalle abajo).
+ *
+ * Lo llaman `app/(app)/athletes/[id]/page.tsx`,
+ * `app/(app)/athletes/[id]/injuries-actions.ts` y
+ * `lib/periodization/calendar-drift.ts`.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

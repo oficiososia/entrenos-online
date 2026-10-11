@@ -1,3 +1,11 @@
+/**
+ * Carga periodizaciones, microciclos o sesiones sueltas y las convierte en
+ * filas y CSV de exportación a TrainingPeaks (`getPeriodizationExport`,
+ * `getMicrocycleExport`, `getSessionExport`); el formato está en
+ * `lib/export/trainingpeaks`.
+ *
+ * Lo llama `app/api/export/trainingpeaks/route.ts`.
+ */
 import "server-only";
 
 import {

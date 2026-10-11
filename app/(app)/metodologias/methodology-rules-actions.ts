@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action de lectura para la pantalla de metodologías (getMethodologyRulesAction):
+ * devuelve cada metodología con sus plantillas de zona, guía por fase y referencias
+ * de conocimiento. Define los tipos que consume la pantalla.
+ *
+ * La llaman app/(app)/metodologias/page.tsx y methodology-rules-client.tsx.
+ */
+
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";

@@ -17,9 +17,9 @@
  *      "riesgo overreaching" a partir de 7.
  *   3. `tss-inverse.ts` (PROMPT)     — `is_safe` con **7**, texto de aviso con
  *      **8**: en la banda 7 < r ≤ 8 marcaba `is_safe:false` y NO daba motivo, y
- *      el prompt del macro imprimía "Es seguro: NO — ramp rate excesivo" sin
+ *      el prompt del macro (retirado en `b4aa91a`) imprimía "Es seguro: NO — ramp rate excesivo" sin
  *      una sola frase que lo explicara.
- *   4. `scripts/eval/macro-quality-battery.ts` (C8) — FAIL por encima de 8.
+ *   4. `scripts/eval/macro-quality-battery.ts` (C8, retirada en `b4aa91a`) — FAIL por encima de 8.
  *   5. `coach-metrics.ts` — el único que ya leía el cap del motor.
  *
  * MEDIDO: `rampCapPerWeek` devuelve 7,5 con CTL 25 y 8,0 con CTL ≥ 26,7 — o

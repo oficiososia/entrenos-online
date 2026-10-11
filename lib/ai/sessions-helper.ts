@@ -1,3 +1,9 @@
+/**
+ * Crea sesiones completas (`workout_sessions` con sus `session_segments`) a partir de un entreno principal,
+ * añadiendo calentamiento y vuelta a la calma (`createSessionFromMain`), y sesiones brick de varias piernas
+ * (`createBrickSessionFromMains`).
+ * Lo llama lib/ai/tools.ts (tools de propuesta de sesión).
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

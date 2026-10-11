@@ -1,3 +1,12 @@
+/**
+ * GET /api/library/workouts: busca entrenos del catálogo con filtros de disciplina,
+ * nivel, texto, zona y etiquetas (`fetchSuggestedWorkouts`). Se carga en diferido
+ * para sacarlo del render de servidor de /periodization/[id].
+ *
+ * Lo llaman por fetch components/periodization/ (workouts-side-panel, quick-add-popover,
+ * add-assignment-sheet).
+ */
+
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";

@@ -1,3 +1,11 @@
+/**
+ * Carga de una periodización y cálculo de las sugerencias de coaching por
+ * microciclo (`getMicrocycleSuggestions`), con sus helpers de carga y de tipo
+ * de microciclo. Las reglas puras están en `lib/coaching/principles`.
+ *
+ * Lo llaman `app/(app)/periodization/[id]/page.tsx` y
+ * `components/periodization/coaching-suggestions.tsx`.
+ */
 import "server-only";
 
 import {

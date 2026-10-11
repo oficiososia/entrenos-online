@@ -1,3 +1,10 @@
+/**
+ * Consultas server-only de la biblioteca: navegación y catálogo (`fetchLibraryCatalog`, `parseLibraryNav`),
+ * plantillas de calentamiento y vuelta a la calma, sesiones del entrenador y utilidades de lectura paginada
+ * (`leerTodasLasPaginas`). Reexporta los tipos puros de lib/library/types.ts.
+ * Lo llaman, entre otros, app/(app)/library/celda/[disc]/[zone]/[obj]/page.tsx, app/(app)/library/blocks/[blockId]/layout.tsx
+ * y app/(app)/library/copilot-cell-actions.ts.
+ */
 import "server-only";
 
 import { cache } from "react";

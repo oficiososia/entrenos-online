@@ -1,3 +1,10 @@
+/**
+ * Lee las propuestas de umbral pendientes del atleta
+ * (`fetchPendingThresholdProposals`); la lógica pura está en
+ * `lib/athletes/threshold-proposals.ts`.
+ *
+ * Lo llama `app/(app)/athletes/[id]/page.tsx`.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

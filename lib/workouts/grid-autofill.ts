@@ -13,7 +13,7 @@
  *
  * ## La regla que decide todo: los dos ejes NO son simétricos
  *
- * Medido sobre su catálogo (ver `scripts/tmp-medir-autofill-2d.ts`): a lo largo
+ * Medido sobre su catálogo (ver `scripts/tmp-medir-autofill-2d.ts` (archivo 2026-10-11-scripts-temporales)): a lo largo
  * del eje NIVEL la forma se conserva y solo se mueven números, que es
  * exactamente lo que una gramática de números sabe hacer. A lo largo del eje
  * VARIACIÓN la forma CAMBIA — `2x(3x50 c/2')`, `6x50 c/2'`, `2x(3x75 r':1'45")`

@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server actions de escritura de la pantalla de metodologías: actualizar la
+ * metodología, la guía de una fase y las plantillas de zona (updateMethodologyAction,
+ * updatePhaseGuidanceAction, updateZoneTemplatesAction). La lectura está en
+ * methodology-rules-actions.ts.
+ *
+ * Las llama app/(app)/metodologias/methodology-rules-client.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";

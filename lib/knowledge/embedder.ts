@@ -1,3 +1,7 @@
+/**
+ * Embeddings del RAG con un modelo de OpenAI (`embedText`, `embedBatch`), con timeout propio y registro de uso.
+ * Lo llaman lib/knowledge/search.ts (consulta), lib/knowledge/ingest.ts y app/(app)/knowledge/knowledge-actions.ts (indexado).
+ */
 import { embed, embedMany } from 'ai'
 import { openai } from '@ai-sdk/openai'
 

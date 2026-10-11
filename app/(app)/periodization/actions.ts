@@ -1,5 +1,23 @@
 "use server";
 
+/**
+ * Server actions de periodizaciones, en cuatro grupos: crear, editar y borrar un plan
+ * (createPeriodization, updatePeriodization, deletePeriodization); mesociclos y
+ * microciclos (updateMesocycle, updateMicrocycleTargetTss); asignaciones
+ * (assignWorkout, assignSession, updateAssignment, deleteAssignment,
+ * acceptGeneratedAssignment, rejectGeneratedAssignment, moveAssignment);
+ * y duplicación de una semana con progresión (duplicateMicrocycleAssignments,
+ * previewDuplicateWeekProgression).
+ *
+ * Contiene lógica propia que no está en lib/: la orquestación de createPeriodization
+ * (unas 600 líneas de siembra y contexto del atleta) y, en la duplicación de semana, la
+ * resolución de la semana destino, la proyección de entrenos y la copia de ejercicios
+ * de fuerza; también moveAssignment. El resto delega en lib/periodization.
+ * Las llaman components/periodization/ (new-periodization-dialog, periodization-timeline,
+ * assignment-detail-sheet, duplicate-week-dialog, entre otros) y los hermanos
+ * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
+ */
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 

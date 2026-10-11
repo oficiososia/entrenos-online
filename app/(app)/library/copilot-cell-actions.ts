@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server action que resuelve la casilla `/library/celda/[disc]/[zone]/[obj]` que
+ * ve el entrenador (getCellContext), con sus niveles y ids, como contexto del
+ * copiloto de biblioteca. Usa la misma fuente que pinta la pantalla
+ * (getCatalogSheet y buildCatalogMap). Devuelve null si la coordenada no es válida.
+ *
+ * La llama components/library/library-copilot-panel.tsx.
+ */
+
 import { cookies } from "next/headers";
 
 import { requireUser } from "@/lib/auth";

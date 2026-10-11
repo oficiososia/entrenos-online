@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action que resuelve el entreno que el entrenador tiene abierto en la
+ * biblioteca (getWorkoutAbout) como contexto para el copiloto, para que pueda
+ * referirse a «este entreno» sin buscarlo ni inventar el id.
+ *
+ * La llama components/library/library-copilot-panel.tsx.
+ */
+
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { LibraryAboutWorkout } from "@/lib/ai/library-context";

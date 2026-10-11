@@ -11,13 +11,13 @@
  * chat hasta esta action (NO se relee de ai_plan_proposals ni se vuelve a
  * llamar al modelo), se valida con zod, se persiste, y se revalida la página.
  *
- * COEXISTENCIA CON macro_materialize (spec §5): esta vía es ADITIVA (añade UN
- * mesociclo con zone-targets marcados is_manual_override) y ortogonal a
- * macro_materialize (que REEMPLAZA el macrociclo entero y siembra HORAS en
- * microcycle_plan_volume). Para que el bloque compuesto salga COMPLETO en la
- * Foto (zonas-override + horas por disciplina), tras materializar se llama a
- * `seedPlanVolumeCore` de forma NO FATAL (mismo helper que usa acceptAiProposal
- * para el modo macro): si falla, sólo se avisa en warnings — nunca bloquea el
+ * Esta vía es ADITIVA: añade UN mesociclo con zone-targets marcados
+ * is_manual_override, sin reemplazar el macrociclo. (Nació junto a
+ * macro_materialize/acceptAiProposal del asistente de fases, que reemplazaba el
+ * macro entero; ese camino se retiró en `ce08a82`/`b4aa91a`, 20-21 ago 2026.)
+ * Para que el bloque compuesto salga COMPLETO en la Foto (zonas-override +
+ * horas por disciplina), tras materializar se llama a `seedPlanVolumeCore` de
+ * forma NO FATAL: si falla, sólo se avisa en warnings — nunca bloquea el
  * accept.
  */
 

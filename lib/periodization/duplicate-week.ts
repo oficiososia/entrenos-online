@@ -1,3 +1,9 @@
+/**
+ * Lógica pura de duplicar una semana: mapea cada asignación al mismo día de la semana destino
+ * (`buildDuplicatedAssignmentRows`, `mapDateToTargetWeek`).
+ * Lo llaman app/(app)/periodization/actions.ts y lib/periodization/clone-periodization.ts.
+ * Es módulo plano, sin server-only, para testearlo sin Supabase.
+ */
 import { addDays, formatDate, parseDate } from "./utils";
 
 /**

@@ -1,5 +1,12 @@
 "use server";
 
+/**
+ * Server action que guarda las notas privadas del entrenador sobre un atleta
+ * (`athletes.coach_notes`), filtrando por `coach_id` del usuario autenticado.
+ *
+ * Lo llama components/athletes/coach-notes-card.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";

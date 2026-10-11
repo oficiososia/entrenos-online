@@ -1,3 +1,8 @@
+/**
+ * Capa fina de I/O de la vista de comparación entre atletas (`fetchCompareTable`): reúne las fotos de cada
+ * periodización y las agrega con compare-core.ts.
+ * Lo llama app/(app)/periodization/comparar/page.tsx.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

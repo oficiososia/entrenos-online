@@ -3,7 +3,7 @@
  * fase/metodologia/distancia + limitador->zona + diales del coach + score de
  * distribucion.
  *
- * Rompe la homogeneizacion (D1 de scripts/eval/macro-quality-battery.ts: hoy
+ * Rompe la homogeneizacion (D1 de scripts/eval/macro-quality-battery.ts, retirada en b4aa91a: hoy
  * dos metodologias pueden dar un plan casi identico, par minimo ~0.000)
  * introduciendo una capa de MODULACION sobre los % base de
  * methodology_zone_templates, en vez de leerlos tal cual.

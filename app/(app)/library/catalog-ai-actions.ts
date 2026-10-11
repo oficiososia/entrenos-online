@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server actions que piden a la IA una propuesta para el catálogo: una columna
+ * (proposeCatalogColumn) o una escalera completa (proposeCatalogLadder). Solo
+ * proponen; no escriben en la base de datos.
+ *
+ * Las llama components/library/catalog-sheet.tsx.
+ */
+
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";

@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action que devuelve (o crea) la conversación de IA dedicada al drawer de
+ * voz de una periodización (getOrCreateScratchConversation), reutilizando por título
+ * para no acumular filas en `ai_conversations`.
+ *
+ * La llama components/periodization/periodization-voice-drawer.tsx.
+ */
+
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";

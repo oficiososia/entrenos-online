@@ -1,5 +1,14 @@
 "use server";
 
+/**
+ * Server actions de los ejercicios de fuerza de una asignación de gimnasio
+ * (`strength_session_items`): listar el catálogo de ejercicios, añadir, editar,
+ * borrar y reordenar.
+ *
+ * Las llama components/periodization/assignment-detail-sheet.tsx. Test colocado:
+ * strength-actions.test.ts.
+ */
+
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";

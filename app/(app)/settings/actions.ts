@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server actions de ajustes: actualizar el perfil del entrenador (updateProfile) y
+ * su proveedor de voz (updateVoiceProvider), ambos sobre `profiles`.
+ *
+ * Las llaman components/settings/profile-form.tsx y voice-provider-card.tsx; el tipo
+ * VoiceProvider lo importa app/(app)/settings/page.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 

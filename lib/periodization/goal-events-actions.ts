@@ -1,5 +1,12 @@
 "use server";
 
+/**
+ * Server actions del entrenador para crear, editar, borrar y upsertar eventos objetivo de un atleta
+ * (`createCoachGoalEvent`, `updateCoachGoalEvent`, `upsertPeriodizationGoalEvent`, `deleteCoachGoalEvent`).
+ * Las llaman components/athletes/athlete-goal-events-card.tsx y components/periodization/new-periodization-dialog.tsx,
+ * edit-periodization-dialog.tsx y conversational-periodization.tsx.
+ */
+
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth";

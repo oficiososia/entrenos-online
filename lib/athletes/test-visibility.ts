@@ -1,7 +1,7 @@
 /**
  * Visibilidad de los atletas de prueba (`athletes.is_test`) en la interfaz.
  *
- * La batería de evaluación (`scripts/eval/build-plans.ts`) siembra atletas
+ * La batería de evaluación (`scripts/eval/build-plans.ts` (archivo 2026-10-11-scripts-versionados)) siembra atletas
  * sintéticos marcados `is_test = true` (migración
  * `supabase/migrations/20260717120000_athletes_is_test.sql`). El criterio de
  * producto es SIEMPRE el mismo, lo aplique quien lo aplique:

@@ -1,3 +1,8 @@
+/**
+ * Lectura de la pestaña Transiciones de la biblioteca: sesiones con algún segmento de tipo transición
+ * (`getTransitionSessionsRaw`, `getTransitionSessions`).
+ * Lo llama app/(app)/library/page.tsx.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

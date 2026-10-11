@@ -1,3 +1,11 @@
+/**
+ * Capa con base de datos de las métricas de `lib/strava/metrics.ts` (que es
+ * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), curva PMC
+ * (`getAthletePMC`) y previsión del PMC (`getAthletePmcForecast`).
+ *
+ * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y
+ * `lib/strava/metrics-backfill.ts`.
+ */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";

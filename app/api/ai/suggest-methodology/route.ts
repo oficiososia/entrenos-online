@@ -1,3 +1,12 @@
+/**
+ * POST /api/ai/suggest-methodology: sugiere una metodología de entrenamiento para un
+ * atleta y evento (código, razonamiento y horas semanales estimadas) con
+ * `generateObjectGuarded`. Exporta el tipo `MethodologySuggestion`.
+ *
+ * Lo llama por fetch components/periodization/methodology-ai-suggestion.tsx (montado
+ * en new-periodization-dialog.tsx).
+ */
+
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";

@@ -3,7 +3,7 @@
  * entreno de la semana base cuando esa semana se proyecta sobre otra semana
  * del plan.
  *
- * Contexto (docs/specs/semana-base-progresiones/propuesta.md §2, §3.2): el
+ * Contexto (la propuesta «semana base con progresiones», que nunca se versionó en docs/): el
  * entrenador planifica hoy COPIANDO Y PEGANDO semanas en TrainingPeaks y
  * cambiándolas a mano. Duplicar ya existe (`duplicate-week.ts`) pero copia
  * IDÉNTICO: el `workout_id` viaja tal cual, ni un peldaño de diferencia. Lo

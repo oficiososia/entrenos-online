@@ -1,3 +1,10 @@
+/**
+ * Orquestador del copiloto: decide qué agente (biblioteca, planificación o natación) responde cada turno,
+ * con heurísticas léxicas baratas y, si el turno es ambiguo, un clasificador rápido (modelo en lib/ai/model-config.ts).
+ * También compone el toolset de cada agente (`agentToolNames`) a partir de lib/ai/agent-tools.ts.
+ * Lo llaman app/api/chat/route.ts (enrutado y selección de tools) y app/(app)/agentes/page.tsx (pinta el toolset).
+ * Es server-only; el registro de agentes vive en lib/ai/agent-identity.ts y se reexporta aquí.
+ */
 import "server-only";
 
 import { z } from "zod";

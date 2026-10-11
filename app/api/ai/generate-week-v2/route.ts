@@ -1,3 +1,14 @@
+/**
+ * POST /api/ai/generate-week-v2: genera los entrenos de un microciclo (`microcycle_id`)
+ * planificando la estructura de la semana, seleccionando entrenos del catálogo y
+ * pidiendo a la IA los que faltan; guarda el resultado como propuestas en
+ * `ai_workout_proposals` para revisarlas. Con límite de ritmo por usuario.
+ *
+ * Sigue en uso: lo llaman por fetch components/periodization/generate-week-button.tsx
+ * (montado en microcycle-grid.tsx) y generate-meso-weeks-button.tsx (montado en
+ * periodization-timeline.tsx). Test colocado: route.test.ts.
+ */
+
 import "server-only";
 
 import { z } from "zod";

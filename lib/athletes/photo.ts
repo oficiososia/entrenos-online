@@ -1,3 +1,10 @@
+/**
+ * Construye la URL pública de la foto de un atleta (bucket `athlete-photos`).
+ *
+ * Su único consumidor es `lib/athletes/queries.ts` (y su test); está en fichero
+ * propio porque solo depende del cliente de Storage, no de las queries de
+ * atletas.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

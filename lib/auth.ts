@@ -1,3 +1,11 @@
+/**
+ * Sesión del lado servidor: usuario actual, su perfil y `requireUser`
+ * (redirige a `/login` si no hay sesión). Memoizado por request con
+ * `React.cache`.
+ *
+ * Lo llaman, entre muchos, `lib/athletes/current-athlete.ts` y
+ * `lib/athletes/field-actions.ts`.
+ */
 import "server-only";
 
 import { cache } from "react";

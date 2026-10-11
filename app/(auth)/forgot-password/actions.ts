@@ -1,5 +1,13 @@
 "use server";
 
+/**
+ * Server action de «olvidé mi contraseña» (requestPasswordReset): valida el email con
+ * zod y llama a Supabase Auth. Devuelve un estado de tres valores para poder
+ * alimentar `useActionState`.
+ *
+ * La llama components/auth/forgot-password-form.tsx.
+ */
+
 import { createClient } from "@/lib/supabase/server";
 import { forgotPasswordSchema } from "@/lib/schemas";
 

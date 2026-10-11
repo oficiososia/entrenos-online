@@ -1,3 +1,9 @@
+/**
+ * `updateSession`: refresca el token de sesión de Supabase en cada petición y
+ * escribe las cookies actualizadas en la respuesta.
+ *
+ * Lo llama `proxy.ts`, en la raíz del repo.
+ */
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
