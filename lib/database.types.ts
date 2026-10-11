@@ -768,63 +768,6 @@ export type Database = {
         }
         Relationships: []
       }
-      athlete_performance_history: {
-        Row: {
-          athlete_id: string
-          atl: number
-          computed_at: string
-          ctl: number
-          daily_tss: number
-          discipline_id: number | null
-          id: number
-          ramp_rate_7d: number | null
-          snapshot_date: string
-          source: string
-          tsb: number
-        }
-        Insert: {
-          athlete_id: string
-          atl?: number
-          computed_at?: string
-          ctl?: number
-          daily_tss?: number
-          discipline_id?: number | null
-          id?: number
-          ramp_rate_7d?: number | null
-          snapshot_date: string
-          source?: string
-          tsb?: number
-        }
-        Update: {
-          athlete_id?: string
-          atl?: number
-          computed_at?: string
-          ctl?: number
-          daily_tss?: number
-          discipline_id?: number | null
-          id?: number
-          ramp_rate_7d?: number | null
-          snapshot_date?: string
-          source?: string
-          tsb?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "athlete_performance_history_athlete_id_fkey"
-            columns: ["athlete_id"]
-            isOneToOne: false
-            referencedRelation: "athletes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "athlete_performance_history_discipline_id_fkey"
-            columns: ["discipline_id"]
-            isOneToOne: false
-            referencedRelation: "disciplines"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       athlete_physiology: {
         Row: {
           athlete_id: string
@@ -1010,7 +953,6 @@ export type Database = {
           coach_notes: string | null
           constraints_notes: string | null
           created_at: string
-          current_ctl: number | null
           current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null
@@ -1044,7 +986,6 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
-          current_ctl?: number | null
           current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
@@ -1078,7 +1019,6 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
-          current_ctl?: number | null
           current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
@@ -3019,10 +2959,12 @@ export type Database = {
       workout_assignments: {
         Row: {
           actual_tss: number | null
+          actual_tss_source: string | null
           athlete_feedback: string | null
           athlete_feeling: string | null
           athlete_rpe: number | null
           completed_at: string | null
+          completed_by: string | null
           created_at: string
           custom_description: string | null
           generated_status: string | null
@@ -3041,10 +2983,12 @@ export type Database = {
         }
         Insert: {
           actual_tss?: number | null
+          actual_tss_source?: string | null
           athlete_feedback?: string | null
           athlete_feeling?: string | null
           athlete_rpe?: number | null
           completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           custom_description?: string | null
           generated_status?: string | null
@@ -3063,10 +3007,12 @@ export type Database = {
         }
         Update: {
           actual_tss?: number | null
+          actual_tss_source?: string | null
           athlete_feedback?: string | null
           athlete_feeling?: string | null
           athlete_rpe?: number | null
           completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           custom_description?: string | null
           generated_status?: string | null
@@ -3804,7 +3750,6 @@ export type Database = {
           coach_notes: string | null
           constraints_notes: string | null
           created_at: string
-          current_ctl: number | null
           current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null

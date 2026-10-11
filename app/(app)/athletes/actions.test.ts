@@ -37,6 +37,26 @@ vi.mock("@/lib/auth", () => ({
   requireUser: vi.fn(async () => ({ id: "coach-1" })),
 }));
 
+const { backfillMock } = vi.hoisted(() => ({
+  backfillMock: vi.fn<
+    (...args: unknown[]) => Promise<{
+      updated: number;
+      skipped: number;
+      unscored: number;
+      blocked: number;
+    }>
+  >(async () => ({
+    updated: 7,
+    skipped: 1,
+    unscored: 1,
+    blocked: 0,
+  })),
+}));
+
+vi.mock("@/lib/strava/metrics-backfill", () => ({
+  backfillTssForAthlete: backfillMock,
+}));
+
 vi.mock("@/lib/athletes/field-actions", () => ({
   upsertAthleteField: vi.fn(async () => ({ ok: true })),
   fetchAthleteWithFieldOrigins: vi.fn(async () => null),
@@ -122,6 +142,7 @@ const RUN = 3;
 beforeEach(() => {
   fixture = emptyFixture();
   revalidatePathMock.mockClear();
+  backfillMock.mockClear();
 });
 
 /* -------------------------------------------------------------------------- */
@@ -285,5 +306,62 @@ describe("upsertAthleteThreshold — write-path unificado", () => {
     expect(res.ok).toBe(false);
     expect(fixture.thresholdsUpserts).toHaveLength(0);
     expect(fixture.physiologyUpserts).toHaveLength(0);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* El TSS se recalcula al guardar — el aviso ya no miente                      */
+/* -------------------------------------------------------------------------- */
+
+describe("upsertAthleteThreshold — recalcula el TSS con el umbral nuevo", () => {
+  it("si el espejo escribe, recalcula el TSS de TODAS las actividades y lo cuenta", async () => {
+    const res = await upsertAthleteThreshold({
+      athleteId: ATHLETE,
+      disciplineId: RUN,
+      thresholdPaceSeconds: 220,
+      thresholdCyclingDecimal: null,
+    });
+
+    expect(backfillMock).toHaveBeenCalledTimes(1);
+    expect(backfillMock.mock.calls[0]?.[1]).toBe(ATHLETE);
+    expect(backfillMock.mock.calls[0]?.[2]).toEqual({ forceAll: true });
+    expect(res).toEqual({
+      ok: true,
+      data: {
+        tss: { estado: "recalculado", actualizadas: 7, sinBase: 1, bloqueadas: 0 },
+      },
+    });
+  });
+
+  it("ciclismo sin peso: el espejo no escribe, NO recalcula y dice por qué", async () => {
+    fixture.bodyWeightKg = null;
+
+    const res = await upsertAthleteThreshold({
+      athleteId: ATHLETE,
+      disciplineId: BIKE,
+      thresholdPaceSeconds: null,
+      thresholdCyclingDecimal: 4.2,
+    });
+
+    expect(backfillMock).not.toHaveBeenCalled();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data?.tss.estado).toBe("sin_cambio");
+  });
+
+  it("si el recálculo revienta, el umbral sigue guardado y se dice que el TSS no", async () => {
+    backfillMock.mockRejectedValueOnce(new Error("red caída"));
+
+    const res = await upsertAthleteThreshold({
+      athleteId: ATHLETE,
+      disciplineId: RUN,
+      thresholdPaceSeconds: 220,
+      thresholdCyclingDecimal: null,
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data?.tss).toEqual({ estado: "fallido", motivo: "red caída" });
+    expect(fixture.thresholdsUpserts).toHaveLength(1);
   });
 });

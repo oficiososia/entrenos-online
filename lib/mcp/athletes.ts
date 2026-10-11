@@ -13,6 +13,7 @@
  */
 
 import { untyped, type McpSupabase } from "@/lib/mcp/client";
+import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 import {
   clampLimit,
   dbError,
@@ -114,43 +115,29 @@ function toGoalEvent(
 }
 
 /**
- * Última foto del PMC (ctl/atl/tsb) de cada atleta. Se pide SOLO la fila
- * global (`discipline_id IS NULL`, ver DATABASE_SCHEMA §2: hay 4 filas al día
- * por atleta) y se acota a los últimos 30 días — más viejo que eso no
- * describe el estado de hoy y conviene que el modelo lo sepa (`fecha` viaja
- * en la respuesta).
+ * El PMC de HOY (ctl/tsb) de cada atleta, calculado al vuelo con la MISMA
+ * función que la ficha del entrenador, su motor y la app del atleta
+ * (`getAthletePmcCompleto`, lib/strava/metrics-sql.ts). Antes se leía la
+ * última fila de `athlete_performance_history`, que solo se escribía al pulsar
+ * «Recalcular PMC» y llevaba congelada desde el 29-ago.
+ *
+ * Los ids llegan ya filtrados por `coach_id` (la clave del MCP salta la RLS;
+ * la propiedad la impone el caller). Sin carga, el atleta no entra en el mapa:
+ * `ctl: null` («sin medir»), no un 0.
  */
 async function fetchLatestPmc(
   supabase: McpSupabase,
   athleteIds: string[],
-  hoy: string,
 ): Promise<Map<string, { ctl: number; tsb: number; fecha: string }>> {
   const out = new Map<string, { ctl: number; tsb: number; fecha: string }>();
-  if (athleteIds.length === 0) return out;
-
-  const desde = new Date(new Date(`${hoy}T00:00:00Z`).getTime() - 30 * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-
-  const { data, error } = await supabase
-    .from("athlete_performance_history")
-    .select("athlete_id, snapshot_date, ctl, tsb")
-    .in("athlete_id", athleteIds)
-    .is("discipline_id", null)
-    .gte("snapshot_date", desde)
-    .order("snapshot_date", { ascending: false })
-    .limit(athleteIds.length * 31);
-  if (error || !data) return out;
-
-  // Viene ordenado descendente: la PRIMERA fila de cada atleta es la más nueva.
-  for (const row of data) {
-    if (out.has(row.athlete_id)) continue;
-    out.set(row.athlete_id, {
-      ctl: row.ctl,
-      tsb: row.tsb,
-      fecha: row.snapshot_date,
-    });
-  }
+  await Promise.all(
+    athleteIds.map(async (id) => {
+      const pmc = await getAthletePmcCompleto(supabase, id);
+      const ultimo = pmc?.global.at(-1);
+      if (!pmc || !ultimo || !pmc.global.some((p) => p.tss > 0)) return;
+      out.set(id, { ctl: ultimo.ctl, tsb: ultimo.tsb, fecha: ultimo.date });
+    }),
+  );
   return out;
 }
 
@@ -191,7 +178,7 @@ export async function listAthletes(
   let query = supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, modality, weekly_hours_target, current_ctl, is_active, is_test",
+      "id, first_name, last_name, modality, weekly_hours_target, is_active, is_test",
     )
     // Filtro de propiedad EXPLÍCITO — no confiamos solo en la RLS (ver config.ts).
     .eq("coach_id", coachId);
@@ -213,7 +200,7 @@ export async function listAthletes(
 
   const [levels, pmc, eventsRes] = await Promise.all([
     fetchLevelsByAthlete(supabase, ids, catalogs),
-    fetchLatestPmc(supabase, ids, hoy),
+    fetchLatestPmc(supabase, ids),
     ids.length === 0
       ? Promise.resolve({ data: [], error: null })
       : supabase
@@ -248,9 +235,7 @@ export async function listAthletes(
       niveles: levels.get(a.id) ?? {},
       horas_semana_objetivo: a.weekly_hours_target,
       evento_a: eventoA.get(a.id) ?? null,
-      // `current_ctl` es el valor que mantiene el coach en la ficha; el PMC
-      // diario manda cuando existe porque es el calculado con los datos reales.
-      ctl: snap?.ctl ?? a.current_ctl ?? null,
+      ctl: snap?.ctl ?? null,
       tsb: snap?.tsb ?? null,
       pmc_fecha: snap?.fecha ?? null,
     };
@@ -342,7 +327,7 @@ export async function getAthleteContext(
   const { data: athlete, error } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes, constraints_notes, current_ctl",
+      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes, constraints_notes",
     )
     .eq("id", athleteId)
     .eq("coach_id", coachId)
@@ -367,7 +352,7 @@ export async function getAthleteContext(
   const [levels, pmc, thresholdsRes, overridesRes, eventsRes, injuriesRes, yearsRes] =
     await Promise.all([
       fetchLevelsByAthlete(supabase, [athleteId], catalogs),
-      fetchLatestPmc(supabase, [athleteId], hoy),
+      fetchLatestPmc(supabase, [athleteId]),
       supabase
         .from("athlete_thresholds")
         .select(
@@ -480,7 +465,7 @@ export async function getAthleteContext(
       valor_alto: o.high_value,
     })),
     eventos: (eventsRes.data ?? []).map((e) => toGoalEvent(e, hoy)),
-    ctl: snap?.ctl ?? athlete.current_ctl ?? null,
+    ctl: snap?.ctl ?? null,
     tsb: snap?.tsb ?? null,
     pmc_fecha: snap?.fecha ?? null,
     lesiones_activas: lesiones,

@@ -8,17 +8,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ---------------------------------------------------------------------------
-// Mock resolve-athlete-ctl so CTL is predictable (tested independently)
+// El CTL de hoy (al vuelo) se prueba aparte: aquí se fija su valor.
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/orchestrator/resolve-athlete-ctl", () => ({
-  resolveAthleteCtl: vi.fn(),
+vi.mock("@/lib/periodization/ctl-de-hoy", () => ({
+  ctlAnclaDeHoy: vi.fn(),
 }));
 
-import { resolveAthleteCtl } from "@/lib/orchestrator/resolve-athlete-ctl";
+import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { resolveAthleteContext, resolveLevelN } from "./resolve-athlete-context";
 
-const mockResolveCtl = vi.mocked(resolveAthleteCtl);
+const mockResolveCtl = vi.mocked(ctlAnclaDeHoy);
 
 // ---------------------------------------------------------------------------
 // Supabase fake helpers
@@ -187,53 +187,24 @@ describe("resolveAthleteContext", () => {
     const result = await resolveAthleteContext(
       supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
       ATHLETE_ID,
-      null,
     );
 
     expect(result.level_n).toBe(2);
     expect(result.ctl_actual).toBe(72);
-    expect(mockResolveCtl).toHaveBeenCalledWith(
-      expect.anything(),
-      ATHLETE_ID,
-      null,
-    );
+    expect(mockResolveCtl).toHaveBeenCalledWith(expect.anything(), ATHLETE_ID);
   });
 
-  it("passes cached CTL to resolveAthleteCtl", async () => {
-    mockResolveCtl.mockResolvedValue(45);
+  it("sin ancla, ctl_actual es null — no un 0 que la IA leería como CTL medido", async () => {
+    mockResolveCtl.mockResolvedValue(null);
 
-    const supabase = makeFakeSupabase({
-      disciplineLevelRows: [],
-    });
+    const supabase = makeFakeSupabase({ disciplineLevelRows: [] });
 
     const result = await resolveAthleteContext(
       supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
       ATHLETE_ID,
-      45,
-    );
-
-    expect(result.ctl_actual).toBe(45);
-    expect(mockResolveCtl).toHaveBeenCalledWith(
-      expect.anything(),
-      ATHLETE_ID,
-      45,
-    );
-  });
-
-  it("defaults level_n to 5 when no discipline levels configured", async () => {
-    mockResolveCtl.mockResolvedValue(30);
-
-    const supabase = makeFakeSupabase({
-      disciplineLevelRows: [],
-    });
-
-    const result = await resolveAthleteContext(
-      supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
-      ATHLETE_ID,
-      null,
     );
 
     expect(result.level_n).toBe(5);
-    expect(result.ctl_actual).toBe(30);
+    expect(result.ctl_actual).toBeNull();
   });
 });

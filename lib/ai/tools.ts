@@ -8,6 +8,7 @@
  * lo leen también los tests lib/ai/tools-schema.test.ts y lib/ai/agent-router.test.ts.
  * Los modelos que usan las tools se configuran en lib/ai/model-config.ts.
  */
+import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import "server-only";
 
 import { tool } from "ai";
@@ -304,7 +305,7 @@ const getAthleteProfile = tool({
          modality, includes_gym, is_active,
          gender, menstrual_cycle_tracking, body_weight_kg,
          performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
-         current_ctl, recovery_cycle_weeks,
+         recovery_cycle_weeks,
          athlete_discipline_levels (
            discipline_id, level_id, years_experience,
            disciplines ( code, name ),
@@ -317,6 +318,11 @@ const getAthleteProfile = tool({
     if (error || !data) {
       return { error: "Atleta no encontrado." };
     }
+
+    // El CTL de HOY, al vuelo (ya no hay columna guardada: se quedó congelada
+    // el 29-ago y la IA citaba aquel número como el de hoy). `null` = sin
+    // carga que lo sostenga.
+    const ctlDeHoy = await ctlAnclaDeHoy(supabase, athlete_id);
 
     const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
       years_experience: number | null;
@@ -392,7 +398,7 @@ const getAthleteProfile = tool({
         menstrual_cycle_tracking: data.menstrual_cycle_tracking,
         years_experience_by_discipline: yearsExperienceByDiscipline,
         body_weight_kg: data.body_weight_kg,
-        current_ctl: data.current_ctl,
+        current_ctl: ctlDeHoy,
         recovery_cycle_weeks: data.recovery_cycle_weeks,
         priority_a_event: priorityAEvent
           ? {

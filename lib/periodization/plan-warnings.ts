@@ -120,23 +120,21 @@ export function replaceWarning<T extends { code: string; message: string }>(
  * Decía «conecta al atleta con Strava… o introduce su CTL actual a mano en su
  * ficha», y se lee en las SEIS pestañas del plan. Comprobado en el repo y en la
  * base: no hay ni un control para conectar Strava en toda la app del coach
- * (`components/strava/` son gráficas y tablas, ni un botón de alta), y no hay
- * ningún campo de «CTL actual» en la ficha — `athletes.current_ctl` solo lo
- * escribe `resolveAthleteCtl`, que necesita filas en `strava_activities` que
- * ninguna pantalla del coach produce. Empujar hacia Strava además es el camino
+ * (`components/strava/` son gráficas y tablas, ni un botón de alta), y no
+ * había ningún campo de «CTL actual» en la ficha — `athletes.current_ctl` solo
+ * lo escribía `resolveAthleteCtl` (los dos, retirados el 2026-10-11). Empujar hacia Strava además es el camino
  * equivocado: su licencia §5.3 prohíbe usar sus datos con IA/RAG, que es medio
  * producto.
  *
- * La salida que SÍ existe es el PMC del atleta: botón «Análisis y carga» de su
- * ficha → pestaña «PMC» → tarjeta «Recálculo y TSS real» → escribir el TSS real
- * de las sesiones (`upsertActualTss`) y pulsar «Recalcular PMC»
- * (`recomputePmc`). Los nombres son los que la pantalla pinta HOY, comprobados
- * conduciéndola: la primera versión de este aviso decía «pestaña Carga» y la
- * pestaña Carga es la de tiempo en zonas, no la del recálculo. A eso apunta
- * ahora el aviso, y para que la instrucción no sea otro callejón se cerró el
- * último tramo: `recomputePmc` persiste además el CTL global resultante en
- * `athletes.current_ctl`, que es lo que este aviso lee. Antes construía la
- * serie y el plan seguía diciendo que no había CTL.
+ * La salida que SÍ existe es la CARGA del atleta: el CTL de partida se
+ * calcula AL VUELO (`ctlAnclaDeHoy`, lib/periodization/ctl-de-hoy.ts) desde
+ * sus actividades con TSS y las correcciones del entrenador. Hasta el
+ * 2026-10-11 este aviso mandaba a pulsar «Recalcular PMC», que escribía
+ * `athletes.current_ctl`; ese botón y esa columna están retirados (el número
+ * guardado se quedó congelado el 29-ago y el motor lo leía como el de hoy).
+ * Ahora basta con que haya carga: si el atleta no la tiene, el entrenador
+ * puede escribir el TSS real de sus sesiones en «Análisis y carga» → «PMC» →
+ * «TSS real» y el CTL sale solo, sin pulsar nada más.
  *
  * Un aviso que manda a un sitio que no existe no es un texto flojo: es una
  * pantalla que miente sobre lo que la app sabe hacer.
@@ -145,8 +143,9 @@ export function replaceWarning<T extends { code: string; message: string }>(
  * porque hay dos momentos en que hace falta:
  *   1. al GENERAR/regenerar la foto → se persiste en `plan_warnings`;
  *   2. al LEER un plan ya generado → la página lo deriva del `current_ctl` que
- *      ya trae la foto, para que el coach no tenga que regenerar el plan para
- *      enterarse de por qué faltan esas dos filas.
+ *      ya trae la foto (el CTL de hoy, calculado al vuelo), para que el coach
+ *      no tenga que regenerar el plan para enterarse de por qué faltan esas
+ *      dos filas.
  * Ambos usan el MISMO código, así que la página deduplica por `code`.
  *
  * Devuelve `null` cuando el CTL sí es conocido (nada que avisar). Pura.
@@ -164,19 +163,19 @@ export function ctlUnknownWarning(
   let origen: string;
   switch (startCtl.reason) {
     case "sin_dato":
-      origen = "no hay ningún CTL registrado para este atleta";
+      origen = "no tiene carga registrada con la que calcularlo (ni actividades con TSS ni TSS corregidos)";
       break;
     case "cero_centinela":
       origen =
-        "el CTL registrado es 0, que es el valor que deja el motor cuando no encuentra historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
+        "su CTL calculado es 0, que es lo que sale cuando no hay historial con el que calcularlo (no un CTL real: un atleta en activo nunca tiene CTL 0)";
       break;
     case "respaldo_insuficiente":
-      origen = `hay un CTL registrado pero sale de menos de ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga: es una media exponencial de 42 días alimentada con casi nada, así que describe el hueco, no al atleta`;
+      origen = `su CTL sale de menos de ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga: es una media exponencial de 42 días alimentada con casi nada, así que describe el hueco, no al atleta`;
       break;
   }
   return {
     code: CTL_UNKNOWN_WARNING_CODE,
-    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Para llenarlas: en la ficha del atleta pulsa «Análisis y carga», ve a la pestaña «PMC» y, en «Recálculo y TSS real», corrige el TSS de sus sesiones y pulsa «Recalcular PMC» — de ese historial sale su CTL. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,
+    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Se llenan solas en cuanto el atleta tenga al menos ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga registrada; si sabes lo que costaron sus sesiones, escribe su TSS real en la ficha del atleta → «Análisis y carga» → pestaña «PMC» → «TSS real», y el CTL sale solo. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,
   };
 }
 
@@ -279,8 +278,8 @@ export interface PlanWarningsInput {
    */
   disciplineLevels?: Partial<Record<Discipline, number>> | null;
   /**
-   * `athletes.current_ctl` crudo (sin normalizar): ancla de la proyección de
-   * carga. `null`/`0` = sin dato → aviso `ctl_desconocido` (ver
+   * El CTL de hoy (calculado al vuelo, `ctlAnclaDeHoy`): ancla de la
+   * proyección de carga. `null`/`0` = sin dato → aviso `ctl_desconocido` (ver
    * `ctlUnknownWarning`). `undefined` = el caller no pudo consultarlo (p.ej.
    * plan sin atleta resuelto) y no se avisa nada.
    */

@@ -176,9 +176,10 @@ export function ProyeccionAtpCard({
   if (datos.estado === "sin_ctl") {
     return (
       <Hueco titulo="Sin CTL de partida">
-        Toda esta cuenta arranca del CTL de hoy y este atleta no lo tiene
-        calculado. Constrúyelo más abajo, en «Recálculo y TSS real», con el
-        botón «Recalcular PMC».
+        Toda esta cuenta arranca del CTL de hoy y este atleta no tiene carga
+        suficiente para calcularlo. Sale solo de sus actividades con TSS, o del
+        TSS real de sus sesiones, que puedes escribir más abajo, en «TSS
+        real».
       </Hueco>
     );
   }
@@ -188,14 +189,15 @@ export function ProyeccionAtpCard({
   if (datos.estado === "ctl_no_sostiene") {
     return (
       <Hueco titulo="Su CTL no sostiene una proyección">
-        Hay un CTL registrado ({num(datos.ctl_actual)}) y hay carrera (
+        Hay un CTL calculado ({num(datos.ctl_actual)}) y hay carrera (
         <span className="font-medium text-foreground">{datos.evento.nombre}</span>
         , {datos.evento.fecha}), pero la cuenta se
         desploma: todo lo de esta tarjeta es proporcional al CTL de partida, y
         con ese número el objetivo y la carga semanal redondean a cero. No es
         que no tenga que entrenar — es que ese CTL describe el hueco de
-        medición, no al atleta. Recomponlo más abajo, en «Recálculo y TSS
-        real», corrigiendo el TSS de sus sesiones y pulsando «Recalcular PMC».
+        medición, no al atleta. Se recompone solo en cuanto haya más carga
+        registrada; si sabes lo que costaron sus sesiones, escríbelo más abajo,
+        en «TSS real».
       </Hueco>
     );
   }
@@ -280,40 +282,21 @@ export function ProyeccionAtpCard({
           10,6 · 90 d → 15,4 · 180 d → 19,9, y de ahí ya no se mueve. Las tres
           se quedaban cortas.
 
-          Lo que queda, y por qué son DOS cifras y no una:
-            · Los recálculos EN VIVO (este panel de abajo y el roster) usan ya
-              la misma ventana, `CTL_WARMUP_DAYS` — ver su nota en
-              `lib/strava/metrics.ts`. Dan el mismo número.
-            · ESTA cifra es otra cosa y por eso puede diferir: es
-              `athletes.current_ctl`, o sea el PMC GUARDADO —lo que persiste
-              `recomputePmc`— y es el único que suma las correcciones a mano
-              del entrenador al TSS de Strava. Es también el que lee el motor,
-              así que es el que tiene que proyectar el plan.
-          ── EL ARRANQUE EN FRÍO DE ESTA CIFRA, CERRADO (2026-09-11) ─────────
-          Esto quedó pendiente «de decidir con el entrenador, porque cambiarla
-          cambia lo que se ESCRIBE en la tabla». Se ha cerrado, y en contra de
-          esperar: el arranque NO es un parámetro de doctrina que él calibre,
-          es la convergencia numérica de una EWMA. El CTL no tiene ventana —el
-          42 es su tau—, así que un arranque corto no da otra respuesta, da la
-          misma mal. Verificado con el `computePMC` REAL sobre carga constante
-          (`scripts/_tmp-verif-ctl.ts`): 42 d → 63,7% del valor · 60 d → 76,3%
-          · 90 d → 88,7% · 180 d → 98,7%, que es el `1 − e^(−n/42)` de libro.
-
-          `recomputePmc` sigue PERSISTIENDO el mismo rango de 90 días
-          (`DEFAULT_LOOKBACK_DAYS`) — no escribe ni un día más—, pero ahora
-          CALIENTA la EWMA desde `CTL_WARMUP_DAYS` antes. Son dos rangos porque
-          son dos preguntas: cuánto se calcula y cuánto se guarda.
-
-          Lo que el entrenador sí tiene que saber: nada se recalcula solo. Las
-          filas que ya están guardadas no se mueven hasta que él pulse
-          «Recalcular PMC»; a partir de ahí esta cifra sube (~15,8 → ~19,9 en
-          el atleta medido) y con ella la rampa que el motor pide, que hasta
-          hoy se calculaba desde un CTL un 11% bajo.
+          ── Y YA ES UNA SOLA CIFRA (2026-10-11) ───────────────────────────
+          Esta cifra era `athletes.current_ctl`, el PMC GUARDADO que escribía
+          `recomputePmc` al pulsar «Recalcular PMC», y por eso podía diferir de
+          la de «Global con proyección». La última escritura fue el 29-ago y el
+          motor la seguía leyendo como «el CTL de hoy». Ahora sale del MISMO
+          cálculo al vuelo que todas las demás (`ctlAnclaDeHoy` →
+          `getCtlDeHoy`, lib/strava/metrics-sql.ts: Strava + correcciones del
+          entrenador, arranque único `PMC_ARRANQUE_DIAS`), así que es el mismo
+          número que el PMC de abajo, el motor y la app del atleta. Nada que
+          recalcular a mano.
         */}
         <Cifra
           etiqueta="Forma de hoy"
           valor={num(ctl_actual)}
-          pie="del PMC guardado (serie global), no recalculado aquí"
+          pie="CTL global de hoy, calculado al abrir la pantalla"
         />
         <Cifra
           etiqueta="Llega a"

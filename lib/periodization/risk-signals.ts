@@ -23,7 +23,7 @@
  *      que el plan decía.
  *   2. Si NO hay suficiente REAL pero sí hay carga PLANEADA reciente
  *      (`microcycles.target_tss`, al menos `MIN_PLANNED_WEEKS` semanas no
- *      nulas) y un `current_ctl` ancla CONOCIDO (`resolveStartCtl`: ni `null`
+ *      nulas) y un CTL de hoy ancla CONOCIDO (`resolveStartCtl`: ni `null`
  *      ni el centinela `0`) → se usa PLANEADO (source: "planned"), etiquetado
  *      explícitamente como tal en el detalle del chip (nunca se presenta como
  *      si fuera real).
@@ -163,7 +163,7 @@ export interface RealSignalInput {
 
 /** Serie semanal PLANEADA (de `microcycles.target_tss`), en orden cronológico,
  * solo semanas con `week_start <= hoy`. `currentCtl` es el ancla
- * (`athletes.current_ctl` CRUDO, mismo campo que usa la Foto): se normaliza
+ * (el CTL de hoy, el mismo que usa la Foto: `ctlAnclaDeHoy`): se normaliza
  * aquí con `resolveStartCtl`, que trata `null` y `0` como "sin dato". */
 export interface PlannedSignalInput {
   weeklyTargetTss: Array<number | null>;
@@ -310,8 +310,8 @@ function resolvePmc(
   }
 
   // El camino PLANEADO necesita un ANCLA real. `currentCtl != null` no basta:
-  // `athletes.current_ctl` vale 0 en todo atleta cuyo CTL nunca se pudo
-  // calcular (centinela de `resolveAthleteCtl`), y proyectar el TSS del plan
+  // un CTL de 0 es el de un atleta sin carga con la que calcularlo, no un
+  // CTL medido, y proyectar el TSS del plan
   // sobre ese cero fabricaba chips de "TSB muy bajo" y "Rampa alta" para
   // atletas de los que sencillamente no se sabe nada — el mismo −167 que salía
   // en la Foto, aquí disfrazado de señal de riesgo. `resolveStartCtl` distingue

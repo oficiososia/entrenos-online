@@ -219,16 +219,13 @@ export interface AssignmentRow {
    * propósito (mismo patrón que lib/strava/zones.ts). */
   athlete_feeling: string | null;
   /**
-   * NOTA (verificado antes de implementar): `workout_assignments` NO tiene
-   * una columna "fecha del feedback" fiable. `completed_at` existe pero la
-   * escribe EXCLUSIVAMENTE `upsertActualTss`
-   * (app/(app)/athletes/[id]/pmc-actions.ts) cuando el COACH marca
-   * actual_tss — la RPC `athlete_log_assignment` que usa el atleta
-   * (`entrenos-atleta`) para status/rpe/feeling/feedback nunca la toca.
-   * Mostrarla como "cuándo dejó el feedback el atleta" sería engañoso (puede
-   * ser null con feedback presente, o traer una fecha del coach sin relación
-   * con cuándo el atleta escribió su nota). Por eso NO se selecciona aquí ni
-   * se muestra en assignment-detail-sheet.tsx junto al feedback.
+   * NOTA: `workout_assignments` NO tiene una columna "fecha del feedback"
+   * fiable. `completed_at` es CUÁNDO SE HIZO la sesión (desde 20261011110100
+   * va siempre con `status = 'completed'`: la fecha de la actividad de Strava
+   * emparejada, o el momento en que el atleta o el entrenador la marcaron),
+   * no cuándo el atleta escribió su nota —que puede dejar feedback sin
+   * marcarla, o marcarla días después—. Por eso NO se selecciona aquí ni se
+   * muestra en assignment-detail-sheet.tsx junto al feedback.
    */
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;

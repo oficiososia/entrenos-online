@@ -25,12 +25,10 @@ import { generateTextGuarded } from "@/lib/ai/generate-object-guarded";
 import type { CitedAssignment } from "@/lib/messages/citation";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { formatAthleteFeeling, formatAthleteRpe } from "@/lib/periodization/utils";
+import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 
 /** Cuántos mensajes recientes del hilo entran en el prompt. */
 const THREAD_CONTEXT_MESSAGES = 12;
-
-/** Ventana de PMC: más viejo que esto no describe el estado de HOY. */
-const PMC_LOOKBACK_DAYS = 30;
 
 export interface DraftContext {
   athleteName: string;
@@ -141,41 +139,30 @@ export interface DraftSupabaseLike {
 }
 
 /**
- * Última foto del PMC global del atleta (`discipline_id IS NULL` — hay 4 filas
- * al día por atleta, una global y una por disciplina).
+ * El PMC global de HOY del atleta, calculado al vuelo con la misma función que
+ * la ficha, el motor y la app del atleta (`getAthletePmcCompleto`). Antes se
+ * leía la última fila de `athlete_performance_history`, que se escribía solo
+ * al pulsar «Recalcular PMC»: el borrador citaba una forma de hace semanas.
  *
- * Fail-soft: `null` ante cualquier error. Un borrador sin contexto de carga
- * sigue siendo útil; una excepción deja al coach mirando un spinner.
+ * Fail-soft: `null` ante cualquier error o sin carga. Un borrador sin contexto
+ * de carga sigue siendo útil; una excepción deja al coach mirando un spinner.
  */
 async function fetchLoad(
   supabase: DraftSupabaseLike,
   athleteId: string,
 ): Promise<DraftContext["load"]> {
-  const since = new Date(Date.now() - PMC_LOOKBACK_DAYS * 86400000)
-    .toISOString()
-    .slice(0, 10);
-
-  const { data, error } = await supabase
-    .from("athlete_performance_history")
-    .select("snapshot_date, ctl, tsb")
-    .eq("athlete_id", athleteId)
-    .is("discipline_id", null)
-    .gte("snapshot_date", since)
-    .order("snapshot_date", { ascending: false })
-    .limit(1);
-
-  if (error) {
-    console.error("[draftCoachReply] pmc", error);
+  try {
+    const pmc = await getAthletePmcCompleto(
+      supabase as unknown as Parameters<typeof getAthletePmcCompleto>[0],
+      athleteId,
+    );
+    const hoy = pmc?.global.at(-1);
+    if (!pmc || !hoy || !pmc.global.some((p) => p.tss > 0)) return null;
+    return { ctl: hoy.ctl, tsb: hoy.tsb, date: hoy.date };
+  } catch (e) {
+    console.error("[draftCoachReply] pmc", e);
     return null;
   }
-
-  const row = (data ?? [])[0] as
-    | { snapshot_date?: unknown; ctl?: unknown; tsb?: unknown }
-    | undefined;
-  if (!row || typeof row.ctl !== "number" || typeof row.tsb !== "number") {
-    return null;
-  }
-  return { ctl: row.ctl, tsb: row.tsb, date: String(row.snapshot_date ?? "") };
 }
 
 /** Recorta el hilo a la ventana de contexto (los más RECIENTES). */

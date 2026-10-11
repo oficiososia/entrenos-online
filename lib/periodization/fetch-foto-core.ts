@@ -12,6 +12,7 @@ import {
   type CicloDeRecuperacion,
 } from "./ciclo-de-recuperacion";
 import { modulateZoneTargetsByType } from "./foto-fill";
+import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
@@ -58,7 +59,11 @@ export type PeriodizationFoto = {
       max_weekly_hours: number | null;
       current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
-      /** athletes.current_ctl: ancla de la proyeccion PMC (Fase 7, coach-metrics.ts). */
+      /**
+       * El CTL de HOY como ancla de la proyeccion PMC (Fase 7,
+       * coach-metrics.ts): calculado al vuelo (`ctlAnclaDeHoy`), `null` si no
+       * sostiene una proyeccion. Ya NO es la columna `athletes.current_ctl`.
+       */
       current_ctl: number | null;
     };
   };
@@ -185,7 +190,7 @@ export type PeriodizationFoto = {
      * `revision-mockup.md` P1.2 marca como ausentes. Todas se derivan en
      * `lib/periodization/coach-metrics.ts` (puro, testeado) a partir de la
      * carga PLANEADA (ECO si existe, si no TSS: misma moneda que el toggle
-     * ECO/TSS de la tabla) y de `athletes.current_ctl`. Ver `v2-fields.md`
+     * ECO/TSS de la tabla) y del CTL de hoy (`ctlAnclaDeHoy`). Ver `v2-fields.md`
      * para las limitaciones declaradas (no hay `current_atl` persistido ni
      * modelo de sesion discreta para el long-ride/long-run).
      */
@@ -353,7 +358,7 @@ export async function fetchPeriodizationFotoWithClient(
       athletes!inner (
         id, first_name, last_name, weekly_hours_target,
         min_weekly_hours, max_weekly_hours, current_fitness_level,
-        recovery_cycle_weeks, current_ctl
+        recovery_cycle_weeks
       )
       `,
     )
@@ -380,7 +385,6 @@ export async function fetchPeriodizationFotoWithClient(
       max_weekly_hours: number | null;
       current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
-      current_ctl: number | null;
     } | null;
     mesocycles: Array<{
       id: string;
@@ -400,6 +404,10 @@ export async function fetchPeriodizationFotoWithClient(
   }
   const raw0 = periodData as unknown as Omit<RawPeriodization, "mesocycles">;
   if (!raw0.athletes) return null;
+
+  // El CTL de HOY, calculado al vuelo (antes: `athletes.current_ctl`, que se
+  // quedó congelado el 29-ago). Va en paralelo con el resto de lecturas.
+  const ctlDeHoyPromise = ctlAnclaDeHoy(supabase, raw0.athletes.id);
 
   interface RawMesocycleRow {
     id: string;
@@ -1093,6 +1101,8 @@ export async function fetchPeriodizationFotoWithClient(
     }
   }
 
+  const ctlDeHoy = await ctlDeHoyPromise;
+
   // ---------------------------------------------------------------------
   // Fase 7 (cierre): filas nuevas del coach: post-proceso sobre la serie
   // COMPLETA y ordenada de `weeks` (PMC/ramp/ACWR son series temporales,
@@ -1112,7 +1122,7 @@ export async function fetchPeriodizationFotoWithClient(
     // rampa quedan vacias (la UI ya pinta "·" con null) y el motor lo AVISA en
     // `plan_warnings` (codigo `ctl_desconocido`, ver ./plan-warnings.ts).
     // Mejor no mostrar un dato que mostrar uno inventado.
-    const startCtl = resolveStartCtl(raw.athletes.current_ctl);
+    const startCtl = resolveStartCtl(ctlDeHoy);
     // ACWR NO depende del ancla (es carga aguda vs. cronica de la propia serie
     // PLANEADA), asi que se sigue calculando: solo se silencia lo que de verdad
     // arranca de un CTL desconocido.
@@ -1177,7 +1187,7 @@ export async function fetchPeriodizationFotoWithClient(
         max_weekly_hours: raw.athletes.max_weekly_hours,
         current_fitness_level: raw.athletes.current_fitness_level,
         recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks,
-        current_ctl: raw.athletes.current_ctl,
+        current_ctl: ctlDeHoy,
       },
     },
     weeks,

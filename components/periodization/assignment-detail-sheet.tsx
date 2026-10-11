@@ -719,7 +719,7 @@ export function AssignmentDetailSheet({
  * Deliberadamente NO muestra fecha: no hay columna fiable para "cuándo dejó
  * el feedback el atleta" — ver la nota larga en
  * `lib/periodization/queries.ts` (`AssignmentRow.athlete_feeling`) sobre por
- * qué `completed_at` no sirve para esto (lo escribe el COACH, no el atleta).
+ * qué `completed_at` no sirve para esto (es cuándo se HIZO, no cuándo escribió).
  */
 function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
   const rpeLabel = formatAthleteRpe(assignment.athlete_rpe);

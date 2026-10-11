@@ -1,0 +1,270 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+import {
+  getAthletePMC,
+  getAthletePmcCompleto,
+  getAthletePmcForecast,
+  getCtlDeHoy,
+} from "@/lib/strava/metrics-sql";
+import { PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
+
+/**
+ * EL CTL DE HOY ES UNO (2026-10-11). Este fichero y `metrics-sql.ts` son el
+ * MISMO en las dos apps (entrenos-online y entrenos-atleta, ESPEJO idéntico):
+ * lo que se fija aquí es lo que ven el motor del entrenador, su ficha y la app
+ * del atleta.
+ *
+ *   · La EWMA arranca SIEMPRE `PMC_ARRANQUE_DIAS` antes de hoy, pida quien
+ *     pida: el CTL de hoy no depende de cuántos días se pinten.
+ *   · La carga suma Strava Y las correcciones a mano del entrenador (antes la
+ *     app del atleta solo veía Strava, y el CTL del entrenador era otro).
+ *
+ * Con una carga constante de 30 TSS/día durante 270 días, el CTL de
+ * equilibrio es 30: es la cifra contra la que se mide.
+ */
+
+const ATLETA = "11111111-2222-3333-4444-555555555555";
+const HOY = "2026-06-09";
+const TSS_DIARIO = 30;
+
+function isoBack(days: number): string {
+  const d = new Date(`${HOY}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Una actividad diaria de bici de 30 TSS durante 270 días hasta hoy. */
+const ACTIVIDADES = Array.from({ length: 270 }, (_, i) => ({
+  athlete_id: ATLETA,
+  start_date_local: `${isoBack(269 - i)}T08:00:00Z`,
+  sport_type: "Ride",
+  tss: TSS_DIARIO,
+  matched_assignment_id: null as string | null,
+}));
+
+interface Llamada {
+  tabla: string;
+  eqs: Array<[string, unknown]>;
+  gte: string | null;
+}
+
+/**
+ * Cliente falso. `strava_activities` RESPETA el `.gte()` (sin eso el test no
+ * vería el arranque). `workout_assignments` distingue las dos lecturas: la de
+ * correcciones (filtra `actual_tss_source = 'coach'`) y la del forecast.
+ */
+function clienteFalso(opts: {
+  actividades?: typeof ACTIVIDADES;
+  correcciones?: unknown[];
+  futuras?: unknown[];
+  falla?: string;
+} = {}) {
+  const llamadas: Llamada[] = [];
+  function from(tabla: string) {
+    const ll: Llamada = { tabla, eqs: [], gte: null };
+    llamadas.push(ll);
+    const api = {
+      select: () => api,
+      in: () => api,
+      not: () => api,
+      lte: () => api,
+      order: () => api,
+      range: () => api,
+      eq(col: string, val: unknown) {
+        ll.eqs.push([col, val]);
+        return api;
+      },
+      gte(col: string, val: string) {
+        if (col === "start_date_local" || col === "scheduled_date") ll.gte = val;
+        return api;
+      },
+      maybeSingle: async () => ({ data: null, error: null }),
+      then(
+        onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
+        onRejected?: (e: unknown) => unknown,
+      ) {
+        if (opts.falla === tabla) {
+          return Promise.resolve({ data: null, error: { message: "timeout" } }).then(
+            onFulfilled,
+            onRejected,
+          );
+        }
+        const esCorreccion = ll.eqs.some(([c]) => c === "actual_tss_source");
+        const data =
+          tabla === "strava_activities"
+            ? (opts.actividades ?? ACTIVIDADES).filter(
+                (a) => ll.gte === null || a.start_date_local >= ll.gte,
+              )
+            : tabla === "workout_assignments"
+              ? esCorreccion
+                ? (opts.correcciones ?? [])
+                : (opts.futuras ?? [])
+              : [];
+        return Promise.resolve({ data, error: null }).then(onFulfilled, onRejected);
+      },
+    };
+    return api;
+  }
+  return {
+    supabase: { from } as unknown as SupabaseClient<Database>,
+    llamadas,
+  };
+}
+
+/** Una corrección a mano del entrenador, con el embebido que da PostgREST. */
+function correccion(id: string, fecha: string, disciplina: number, tss: number) {
+  return {
+    id,
+    scheduled_date: fecha,
+    actual_tss: tss,
+    workouts: { workout_blocks: { discipline_id: disciplina } },
+    microcycles: { mesocycles: { periodizations: { athlete_id: ATLETA } } },
+  };
+}
+
+beforeEach(() => {
+  // Solo `Date`: falsear los temporizadores dejaría colgadas las promesas.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${HOY}T12:00:00Z`));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("getAthletePMC — el arranque es UNO, se pinte lo que se pinte", () => {
+  it("pinta 28 días pero lee desde el arranque único", async () => {
+    const { supabase, llamadas } = clienteFalso();
+    const puntos = await getAthletePMC(supabase, ATLETA, 28);
+
+    expect(puntos).toHaveLength(28);
+    expect(puntos.at(-1)!.date).toBe(HOY);
+    const strava = llamadas.find((l) => l.tabla === "strava_activities")!;
+    expect(strava.gte!.slice(0, 10)).toBe(isoBack(PMC_ARRANQUE_DIAS));
+  });
+
+  it("el CTL de hoy es el MISMO pidiendo 28, 90 o 365 días (antes dependía de la ventana)", async () => {
+    const ctlCon = async (dias: number) =>
+      (await getAthletePMC(clienteFalso().supabase, ATLETA, dias)).at(-1)!.ctl;
+    const [a, b, c] = await Promise.all([ctlCon(28), ctlCon(90), ctlCon(365)]);
+    expect(a).toBe(b);
+    expect(b).toBe(c);
+    // Y converge: 270 días de 30 TSS → por encima de 29.
+    expect(a).toBeGreaterThan(29);
+    expect(a).toBeLessThanOrEqual(TSS_DIARIO);
+  });
+
+  it("sin ninguna carga devuelve [] (no una serie de ceros que parezca descanso)", async () => {
+    const puntos = await getAthletePMC(clienteFalso({ actividades: [] }).supabase, ATLETA, 28);
+    expect(puntos).toEqual([]);
+  });
+});
+
+describe("la carga suma las correcciones del entrenador", () => {
+  it("una corrección a mano cuenta en su día y MANDA sobre la actividad emparejada", async () => {
+    const ayer = isoBack(1);
+    const actividades = [
+      { ...ACTIVIDADES[0], start_date_local: `${ayer}T08:00:00Z`, tss: 100, matched_assignment_id: "as-1" },
+      { ...ACTIVIDADES[0], start_date_local: `${ayer}T18:00:00Z`, sport_type: "Run", tss: 40 },
+    ];
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades, correcciones: [correccion("as-1", ayer, 2, 130)] }).supabase,
+      ATLETA,
+    );
+    const dia = (serie: { date: string; tss: number }[]) => serie.find((p) => p.date === ayer)!.tss;
+    // Bici: 130 (la corrección), no 230. Carrera: 40. Global: 170.
+    expect(dia(pmc!.porDisciplina[2])).toBe(130);
+    expect(dia(pmc!.porDisciplina[3])).toBe(40);
+    expect(dia(pmc!.global)).toBe(170);
+  });
+
+  it("la lectura de correcciones pide SOLO las del entrenador (no la copia de Strava)", async () => {
+    const { supabase, llamadas } = clienteFalso();
+    await getAthletePmcCompleto(supabase, ATLETA);
+    const cor = llamadas.find(
+      (l) => l.tabla === "workout_assignments" && l.eqs.some(([c]) => c === "actual_tss_source"),
+    )!;
+    expect(cor.eqs).toContainEqual(["actual_tss_source", "coach"]);
+  });
+});
+
+describe("getCtlDeHoy — el que leen el motor y la IA", () => {
+  it("es el último punto de la serie global, con sus días de carga", async () => {
+    const { supabase } = clienteFalso();
+    const hoy = await getCtlDeHoy(supabase, ATLETA);
+    const serie = await getAthletePMC(supabase, ATLETA, 1);
+    expect(hoy).toEqual({ ctl: serie[0].ctl, diasConCarga: 270, fecha: HOY });
+  });
+
+  it("si la lectura falla devuelve null — «no lo sé», no un CTL de cero", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getCtlDeHoy(clienteFalso({ falla: "strava_activities" }).supabase, ATLETA)).toBeNull();
+      expect(await getCtlDeHoy(clienteFalso({ falla: "workout_assignments" }).supabase, ATLETA)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("getAthletePmcForecast — la PMC de /strava (90 días + 60 de proyección)", () => {
+  it("el histórico son 90 días visibles, calentados, y el CTL converge", async () => {
+    const { supabase } = clienteFalso();
+    const { historical } = await getAthletePmcForecast(supabase, ATLETA, 90, 60);
+
+    expect(historical).toHaveLength(90);
+    expect(historical.at(-1)!.ctl).toBeGreaterThan(29);
+  });
+});
+
+describe("getAthletePmcForecast — la estructura que vive solo en el bloque", () => {
+  // Con las familias de bloques del entrenador, `workouts.structure` puede
+  // venir vacía y la estructura estar en `workout_blocks.structure`.
+  const MANANA = (() => {
+    const d = new Date(`${HOY}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  })();
+  const fila = (estructuraWorkout: unknown, estructuraBloque: unknown) => ({
+    id: "a1",
+    scheduled_date: MANANA,
+    workouts: {
+      structure: estructuraWorkout,
+      workout_blocks: { structure: estructuraBloque, disciplines: { code: "ciclismo" } },
+    },
+    workout_sessions: null,
+  });
+  const hora = { version: 1, steps: [{ type: "interval", duration_s: 3600, target: { zone: "Z4" } }] };
+  const media = { version: 1, steps: [{ type: "interval", duration_s: 1800, target: { zone: "Z4" } }] };
+  const tssDeManana = (r: { forecast: { date: string; tss: number }[] }) =>
+    r.forecast.find((p) => p.date === MANANA)?.tss ?? 0;
+
+  it("si la del entreno no vale, usa la del bloque", async () => {
+    const r = await getAthletePmcForecast(
+      clienteFalso({ futuras: [fila(null, hora)] }).supabase,
+      ATLETA,
+      90,
+      60,
+    );
+    expect(tssDeManana(r)).toBeGreaterThan(0);
+  });
+
+  it("si la del entreno vale, manda ella (el bloque no se suma encima)", async () => {
+    const soloEntreno = await getAthletePmcForecast(
+      clienteFalso({ futuras: [fila(media, null)] }).supabase,
+      ATLETA,
+      90,
+      60,
+    );
+    const conBloque = await getAthletePmcForecast(
+      clienteFalso({ futuras: [fila(media, hora)] }).supabase,
+      ATLETA,
+      90,
+      60,
+    );
+    expect(tssDeManana(soloEntreno)).toBeGreaterThan(0);
+    expect(tssDeManana(conBloque)).toBe(tssDeManana(soloEntreno));
+  });
+});
