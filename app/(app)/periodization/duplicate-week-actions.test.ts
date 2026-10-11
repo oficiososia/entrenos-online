@@ -381,8 +381,20 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import {
   duplicateMicrocycleAssignments,
-  previewDuplicateWeekProgression,
+  previewDuplicateWeeks,
 } from "./actions";
+
+/**
+ * El resumen previo de UNA semana destino con «Progresar», en la forma que
+ * tenía antes de que el diálogo pudiera pegar en varias: `data` es la
+ * proyección de esa semana. El resumen multi-semana se prueba aparte
+ * (lib/periodization/duplicar-semanas.test.ts).
+ */
+async function previewDuplicateWeekProgression(source: string, target: string) {
+  const r = await previewDuplicateWeeks(source, [target], { progresar: true });
+  if (!r.ok) return r;
+  return { ok: true as const, data: r.data!.semanas[0]!.proyeccion! };
+}
 
 /* -------------------------------------------------------------------------- */
 /* Tests                                                                       */

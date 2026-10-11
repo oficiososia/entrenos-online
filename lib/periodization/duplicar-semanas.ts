@@ -1,0 +1,836 @@
+/**
+ * duplicar-semanas.ts — «Duplicar semana» a UNA o a VARIAS semanas seguidas,
+ * con «Progresar los entrenos» acumulado y sin borrar nunca lo del
+ * entrenador sin que lo pida dos veces.
+ *
+ * Lo llama la server action `duplicateMicrocycleAssignments`
+ * (app/(app)/periodization/actions.ts), que solo resuelve la sesión y
+ * revalida; aquí vive todo lo demás, con el cliente inyectado para poder
+ * probarlo sin BD. El resumen previo (`previsualizarDuplicado`) repite las
+ * MISMAS guardas y la MISMA proyección, para que lo prometido sea lo escrito.
+ *
+ * ── LO QUE CAMBIA RESPECTO DE «UNA SEMANA CADA VEZ» ─────────────────────────
+ *  1. VARIAS SEMANAS DE UNA VEZ. El entrenador planifica copiando una semana y
+ *     pegándola varias veces seguidas; antes eran N diálogos. Ahora el destino
+ *     es una lista (las N semanas que siguen a la primera elegida).
+ *  2. PROGRESIÓN ACUMULADA. Con «Progresar», semana+1 sube 1 peldaño,
+ *     semana+2 sube 2… desde el peldaño que puso ÉL
+ *     (`pasosRelativosDesdeLaBase`, duplicate-week.ts). El techo lo pone la
+ *     escalera de la familia; la descarga baja con su garantía de siempre.
+ *  3. «REEMPLAZAR» YA NO BORRA LO SUYO SIN AVISAR. Una semana destino con algo
+ *     que puso él (`semanas-del-entrenador.ts`: `is_manual_override`, salvo la
+ *     fuerza que siembra el motor) se SALTA con «Reemplazar» y se dice cuál.
+ *     Borrar también lo suyo es otra opción, `reemplazarLoMio`, que la pantalla
+ *     solo envía tras una confirmación explícita. Sin «Reemplazar» se añade
+ *     encima como siempre (no borra nada) y se cuenta lo que ya había.
+ *
+ * ── LO QUE NO CAMBIA ────────────────────────────────────────────────────────
+ * Mapeo por día de semana (`buildDuplicatedAssignmentRows`), guarda del pasado
+ * (semana vivida = no se toca; en la semana en curso solo desde hoy), la fuerza
+ * re-dosificada con sus ejercicios, el reintento sin columnas nuevas (42703) y
+ * `is_manual_override: true` en lo pegado: es autoría suya.
+ */
+
+import { isWeekLived } from "./plan-temporal-state";
+import { todayIso } from "./utils";
+import {
+  buildDuplicatedAssignmentRows,
+  mapDateToTargetWeek,
+  pasosRelativosDesdeLaBase,
+  type CopyableAssignmentFields,
+  type DuplicatedAssignmentRow,
+  type SemanaDelPlanParaDuplicar,
+} from "./duplicate-week";
+import { assignmentNaturalKey, correlateInsertedRows } from "./clone-periodization";
+import {
+  isDeloadWeekType,
+  loadCatalogIndex,
+  mesocycleWeekPositions,
+} from "./assign-catalog-workouts";
+import type { CatalogBlockRow } from "./resolve-catalog-workout";
+import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
+import {
+  aplicarProyeccion,
+  pasosDesdeElAncla,
+  proyectarSemana,
+  redosificarFuerza,
+  resumirProyeccion,
+  tituloDeDosisDeFuerza,
+  AVISO_MEDIA_PROGRESION,
+  type ItemDeFuerza,
+  type RegimenDeEjercicio,
+  type ResumenPrevioDeProyeccion,
+  type SemanaDestino,
+} from "./proyectar-semana";
+import { isStrengthDoseTitle } from "./strength-volume";
+import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
+import { isMissingColumnError } from "./validation-queue";
+
+export interface SupabaseLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+}
+
+/** Tope de semanas por pegado: un trimestre. Más es casi siempre un error de dedo. */
+export const MAX_SEMANAS_DUPLICAR = 12;
+
+export interface OpcionesDuplicado {
+  /** Borrar antes lo planificado del destino (desde hoy). */
+  replace?: boolean;
+  /** Cada copia avanza al peldaño que le toca a su semana (acumulado). */
+  progresar?: boolean;
+  /**
+   * Con `replace`, borrar TAMBIÉN lo que puso él. La pantalla solo lo envía
+   * tras una confirmación explícita. Sin esto, sus semanas se saltan.
+   */
+  reemplazarLoMio?: boolean;
+  /** «Hoy» `YYYY-MM-DD`, SOLO para tests. En producción, `todayIso()`. */
+  today?: string;
+}
+
+export type EstadoSemanaDuplicada =
+  /** Se pegó (puede que 0 filas si todas caían en días ya vividos). */
+  | "copiada"
+  /** Tenía entrenos suyos y se pidió «Reemplazar» sin «también lo mío». */
+  | "saltada_tuya"
+  /** Ya pasó: historia, no plan. */
+  | "saltada_vivida";
+
+export interface InformeSemanaDuplicada {
+  microcycleId: string;
+  weekStart: string;
+  estado: EstadoSemanaDuplicada;
+  copiados: number;
+  progresados: number;
+  /** Filas planificadas que se borraron antes de pegar. */
+  borrados: number;
+  /** De esas, cuántas eran SUYAS (solo con `reemplazarLoMio`). */
+  borradosTuyos: number;
+  /** Sin «Reemplazar»: filas que ya había y se quedan (lo pegado se suma). */
+  yaHabia: number;
+}
+
+export interface ResultadoDuplicado {
+  periodizationId: string;
+  copied: number;
+  progresados: number;
+  ejerciciosDeFuerza: number;
+  semanas: InformeSemanaDuplicada[];
+}
+
+export type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
+
+const MSG_VIVIDA =
+  "Esa semana ya pasó: no se puede sobrescribir lo que el atleta ya ha vivido. Duplica sobre una semana en curso o futura.";
+
+/* -------------------------------------------------------------------------- */
+/* Lecturas compartidas por el pegado y el resumen previo                      */
+/* -------------------------------------------------------------------------- */
+
+interface SemanaLeida {
+  id: string;
+  week_start: string;
+  periodization_id: string | null;
+}
+
+/** Normaliza el destino: lista sin repetidos, sin la origen, con tope. */
+function normalizarDestinos(
+  sourceId: string,
+  destinos: string | readonly string[],
+): Resultado<string[]> {
+  const lista = [...new Set(typeof destinos === "string" ? [destinos] : destinos)].filter(
+    (d) => typeof d === "string" && d.length > 0,
+  );
+  if (lista.length === 0) return { ok: false, error: "Elige al menos una semana destino." };
+  if (lista.includes(sourceId)) {
+    return { ok: false, error: "Elige una semana destino distinta de la semana origen." };
+  }
+  if (lista.length > MAX_SEMANAS_DUPLICAR) {
+    return {
+      ok: false,
+      error: `Como mucho ${MAX_SEMANAS_DUPLICAR} semanas de una vez.`,
+    };
+  }
+  return { ok: true, data: lista };
+}
+
+/**
+ * Lee origen y destinos y comprueba que son del MISMO plan. RLS ya oculta lo
+ * ajeno (si falta alguno, «no encontrada»); que caigan en la misma
+ * periodización no lo cubre RLS y se comprueba aquí.
+ */
+async function leerSemanas(
+  supabase: SupabaseLike,
+  sourceId: string,
+  destinos: readonly string[],
+): Promise<Resultado<{ source: SemanaLeida; targets: SemanaLeida[]; periodizationId: string }>> {
+  const { data, error } = await supabase
+    .from("microcycles")
+    .select("id, week_start, mesocycles ( periodization_id )")
+    .in("id", [sourceId, ...destinos]);
+  if (error) {
+    console.error("[duplicarSemanas] leer microcycles", error);
+    return { ok: false, error: "No hemos podido leer las semanas." };
+  }
+  const filas = ((data ?? []) as Array<{
+    id: string;
+    week_start: string;
+    mesocycles: { periodization_id: string } | null;
+  }>).map((r) => ({
+    id: r.id,
+    week_start: r.week_start,
+    periodization_id: r.mesocycles?.periodization_id ?? null,
+  }));
+  const source = filas.find((r) => r.id === sourceId);
+  const targets = destinos.map((d) => filas.find((r) => r.id === d));
+  if (!source || targets.some((t) => t == null)) {
+    return { ok: false, error: "Semana origen o destino no encontrada." };
+  }
+  const periodizationId = source.periodization_id;
+  if (!periodizationId || targets.some((t) => t!.periodization_id !== periodizationId)) {
+    return { ok: false, error: "Origen y destino deben pertenecer a la misma periodización." };
+  }
+  return {
+    ok: true,
+    data: {
+      source,
+      targets: (targets as SemanaLeida[]).sort((a, b) => a.week_start.localeCompare(b.week_start)),
+      periodizationId,
+    },
+  };
+}
+
+/**
+ * La ESTRUCTURA del plan que hace falta para proyectar: posición de cada
+ * semana en su bloque, si es descarga y su fase — con el mismo criterio que
+ * el motor (tipo persistido; si es NULL, el derivado por
+ * `resolveWeekPlansByMicrocycle`). Una sola lectura para todos los destinos.
+ * `null` si el plan no se puede leer: el caller no escribe a ciegas.
+ */
+async function cargarEstructuraDelPlan(
+  supabase: SupabaseLike,
+  periodizationId: string,
+): Promise<{
+  semanas: SemanaDelPlanParaDuplicar[];
+  destino: (targetId: string, sourceWeekStart: string) => SemanaDestino | null;
+} | null> {
+  const { data: mesoRows } = await supabase
+    .from("mesocycles")
+    .select("id, phase_id")
+    .eq("periodization_id", periodizationId);
+  const mesos = (mesoRows ?? []) as Array<{ id: string; phase_id: number }>;
+  if (mesos.length === 0) return null;
+
+  const { data: microRows } = await supabase
+    .from("microcycles")
+    .select("id, mesocycle_id, week_start, microcycle_type")
+    .in(
+      "mesocycle_id",
+      mesos.map((m) => m.id),
+    );
+  const micros = (microRows ?? []) as Array<{
+    id: string;
+    mesocycle_id: string;
+    week_start: string;
+    microcycle_type: string | null;
+  }>;
+  if (micros.length === 0) return null;
+
+  const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
+  const phaseCodeById = new Map<number, string>(
+    ((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]),
+  );
+  const phaseByMeso = new Map(
+    mesos.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? "base"] as const),
+  );
+
+  const deloadByMicro = new Map<string, boolean>();
+  for (const m of micros) deloadByMicro.set(m.id, isDeloadWeekType(m.microcycle_type));
+  try {
+    const ciclo = await fetchCicloDeRecuperacion(supabase, periodizationId);
+    const plans = resolveWeekPlansByMicrocycle(
+      mesos.map((m) => ({ id: m.id, phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(m.id)) })),
+      micros.map((m) => ({ id: m.id, mesocycle_id: m.mesocycle_id, week_start: m.week_start })),
+      { cicloSemanasDeCarga: ciclo?.semanasDeCarga ?? null },
+    );
+    for (const m of micros) {
+      if (m.microcycle_type != null) continue; // el persistido SIEMPRE manda
+      const derived = plans.get(m.id)?.type;
+      if (derived) deloadByMicro.set(m.id, isDeloadWeekType(derived));
+    }
+  } catch (err) {
+    console.error("[duplicarSemanas] derivar el tipo de las semanas", err);
+  }
+
+  const posiciones = mesocycleWeekPositions(micros, deloadByMicro);
+  const semanas: SemanaDelPlanParaDuplicar[] = micros
+    .map((m) => ({ id: m.id, week_start: m.week_start, deload: deloadByMicro.get(m.id) === true }))
+    .sort((a, b) => a.week_start.localeCompare(b.week_start));
+  const microById = new Map(micros.map((m) => [m.id, m] as const));
+
+  return {
+    semanas,
+    destino: (targetId, sourceWeekStart) => {
+      const target = microById.get(targetId);
+      const pos = posiciones.get(targetId);
+      if (!target || !pos) return null;
+      return {
+        deload: deloadByMicro.get(targetId) === true,
+        phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(target.mesocycle_id)),
+        loadWeeksInBlock: pos.loadWeeks,
+        weekInBlock: pos.weekInBlock,
+        pasosDesdeLaBase: pasosRelativosDesdeLaBase(semanas, sourceWeekStart, target.week_start),
+      };
+    },
+  };
+}
+
+/** Índice del catálogo con el `loadCatalogIndex` del motor (paginado: tope de 1.000). */
+async function cargarIndiceDelCatalogo(supabase: SupabaseLike): Promise<CatalogBlockRow[]> {
+  const { data: zonesRows } = await supabase.from("zones").select("id, code");
+  const zoneCodeById = new Map<number, string>();
+  for (const z of (zonesRows ?? []) as Array<{ id: number; code: string }>) {
+    zoneCodeById.set(z.id, z.code);
+  }
+  return loadCatalogIndex(supabase, zoneCodeById);
+}
+
+/**
+ * Las filas de la semana ORIGEN. ORDEN FIJO (fecha, id) y el MISMO en el
+ * pegado y en el resumen: la semilla de la proyección es POSICIONAL, así que
+ * sin `ORDER BY` el resumen podía prometer un peldaño y escribirse otro.
+ */
+async function leerFilasOrigen(
+  supabase: SupabaseLike,
+  sourceId: string,
+): Promise<Resultado<CopyableAssignmentFields[]>> {
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select(
+      "id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_tss",
+    )
+    .eq("microcycle_id", sourceId)
+    .order("scheduled_date", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    console.error("[duplicarSemanas] leer la semana origen", error);
+    return { ok: false, error: "No hemos podido leer los entrenos de la semana origen." };
+  }
+  return { ok: true, data: (data ?? []) as CopyableAssignmentFields[] };
+}
+
+/** Lo que ya hay en cada semana destino: total, y lo borrable (planned, desde hoy). */
+async function leerOcupacionDestinos(
+  supabase: SupabaseLike,
+  destinos: readonly string[],
+  minDate: string,
+): Promise<Resultado<Map<string, { total: number; borrables: number }>>> {
+  const out = new Map<string, { total: number; borrables: number }>();
+  for (const d of destinos) out.set(d, { total: 0, borrables: 0 });
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select("microcycle_id, status, scheduled_date")
+    .in("microcycle_id", [...destinos]);
+  if (error) {
+    console.error("[duplicarSemanas] leer las semanas destino", error);
+    return { ok: false, error: "No hemos podido leer lo que ya hay en las semanas destino." };
+  }
+  for (const r of (data ?? []) as Array<{ microcycle_id: string; status: string; scheduled_date: string }>) {
+    const o = out.get(r.microcycle_id);
+    if (!o) continue;
+    o.total += 1;
+    if (r.status === "planned" && r.scheduled_date >= minDate) o.borrables += 1;
+  }
+  return { ok: true, data: out };
+}
+
+/**
+ * Proyecta las filas origen sobre UNA semana destino: filtra los días que en
+ * el destino ya pasaron (ANTES de proyectar: la semilla es posicional, ver
+ * `leerFilasOrigen`), cambia el peldaño y re-deriva la dosis de fuerza.
+ */
+function proyectarSobre(
+  filas: readonly CopyableAssignmentFields[],
+  source: SemanaLeida,
+  target: SemanaLeida,
+  minDate: string,
+  semana: SemanaDestino,
+  index: readonly CatalogBlockRow[],
+): { filas: CopyableAssignmentFields[]; progresados: number; proyeccion: ReturnType<typeof proyectarSemana> } {
+  const vigentes = filas.filter(
+    (a) => mapDateToTargetWeek(source.week_start, target.week_start, a.scheduled_date) >= minDate,
+  );
+  const proyeccion = proyectarSemana({ filas: vigentes, index, semana });
+  const progresados = proyeccion.filter((p) => p.cambia).length;
+  const tituloFuerza = tituloDeDosisDeFuerza(semana.weekInBlock);
+  const proyectadas = aplicarProyeccion(vigentes, proyeccion).map((a) =>
+    a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description)
+      ? { ...a, custom_description: tituloFuerza }
+      : a,
+  );
+  return { filas: proyectadas, progresados, proyeccion };
+}
+
+/* -------------------------------------------------------------------------- */
+/* El pegado                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Duplica las asignaciones de `sourceId` en cada semana de `destinos` (una o
+ * varias), mapeando por día de semana. Ver la cabecera del módulo para qué se
+ * salta, qué se borra y cómo se progresa.
+ *
+ * Si una semana falla a mitad (insert), las anteriores YA están escritas: se
+ * devuelve el error diciendo cuántas semanas entraron, nunca un «ok» a medias.
+ */
+export async function duplicarSemanas(
+  supabase: SupabaseLike,
+  sourceId: string,
+  destinos: string | readonly string[],
+  opts: OpcionesDuplicado = {},
+): Promise<Resultado<ResultadoDuplicado>> {
+  const norm = normalizarDestinos(sourceId, destinos);
+  if (!norm.ok) return norm;
+
+  const leidas = await leerSemanas(supabase, sourceId, norm.data);
+  if (!leidas.ok) return leidas;
+  const { source, targets, periodizationId } = leidas.data;
+
+  const today = opts.today ?? todayIso();
+  /** En la semana EN CURSO, hoy todavía es plan y ayer ya es historia. */
+  const minDate = today;
+
+  const vivas = targets.filter((t) => !isWeekLived(t.week_start, today));
+  if (vivas.length === 0) return { ok: false, error: MSG_VIVIDA };
+
+  const origen = await leerFilasOrigen(supabase, sourceId);
+  if (!origen.ok) return origen;
+
+  // De quién es cada semana destino. Si no se puede saber, no se escribe: con
+  // «Reemplazar» sería borrar a ciegas.
+  const suyas = await cargarSemanasDelEntrenador(
+    supabase,
+    vivas.map((t) => t.id),
+  );
+  if (!suyas.ok) {
+    return { ok: false, error: `No he podido comprobar qué semanas tienen entrenos tuyos: ${suyas.error}` };
+  }
+  const ocupacion = await leerOcupacionDestinos(
+    supabase,
+    vivas.map((t) => t.id),
+    minDate,
+  );
+  if (!ocupacion.ok) return ocupacion;
+
+  // Progresar: estructura e índice UNA vez para todos los destinos.
+  let estructura: Awaited<ReturnType<typeof cargarEstructuraDelPlan>> = null;
+  let index: CatalogBlockRow[] = [];
+  if (opts.progresar) {
+    estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
+    index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
+    if (!estructura || index.length === 0) {
+      return {
+        ok: false,
+        error:
+          "No hemos podido leer la escalera del catálogo para progresar los entrenos. Duplica sin progresar o inténtalo de nuevo.",
+      };
+    }
+  }
+
+  const informe: InformeSemanaDuplicada[] = [];
+  let copied = 0;
+  let progresados = 0;
+  let ejerciciosDeFuerza = 0;
+
+  for (const target of targets) {
+    const base: InformeSemanaDuplicada = {
+      microcycleId: target.id,
+      weekStart: target.week_start,
+      estado: "copiada",
+      copiados: 0,
+      progresados: 0,
+      borrados: 0,
+      borradosTuyos: 0,
+      yaHabia: 0,
+    };
+    if (isWeekLived(target.week_start, today)) {
+      informe.push({ ...base, estado: "saltada_vivida" });
+      continue;
+    }
+    const esSuya = suyas.ids.has(target.id);
+    const occ = ocupacion.data.get(target.id) ?? { total: 0, borrables: 0 };
+    if (opts.replace && esSuya && !opts.reemplazarLoMio) {
+      informe.push({ ...base, estado: "saltada_tuya" });
+      continue;
+    }
+
+    // 1. Qué se escribe.
+    let filas = origen.data;
+    let semanaDestino: SemanaDestino | null = null;
+    let subieron = 0;
+    if (opts.progresar && estructura) {
+      semanaDestino = estructura.destino(target.id, source.week_start);
+      if (!semanaDestino) {
+        return { ok: false, error: "No hemos podido situar la semana destino en su bloque para progresar." };
+      }
+      const p = proyectarSobre(filas, source, target, minDate, semanaDestino, index);
+      filas = p.filas;
+      subieron = p.progresados;
+    }
+    const rowsToInsert = buildDuplicatedAssignmentRows({
+      sourceWeekStart: source.week_start,
+      targetWeekStart: target.week_start,
+      targetMicrocycleId: target.id,
+      assignments: filas,
+      minDate,
+    });
+
+    // 2. Reemplazar: lo planificado desde hoy. En una semana SUYA solo se llega
+    //    aquí con `reemplazarLoMio` (confirmado en pantalla).
+    let borrados = 0;
+    if (opts.replace) {
+      const { error: delErr } = await supabase
+        .from("workout_assignments")
+        .delete()
+        .eq("microcycle_id", target.id)
+        .eq("status", "planned")
+        // La otra mitad de la guarda del pasado: en la semana en curso los días
+        // ya vividos NO se borran aunque sigan `planned`.
+        .gte("scheduled_date", minDate);
+      if (delErr) {
+        console.error("[duplicarSemanas] borrar el destino", delErr);
+        return {
+          ok: false,
+          error: errorAMitad("No hemos podido reemplazar los entrenos existentes del destino.", informe),
+        };
+      }
+      borrados = occ.borrables;
+    }
+
+    // 3. Pegar.
+    if (rowsToInsert.length > 0) {
+      const insertadas = await insertarCopias(supabase, rowsToInsert.map((p) => p.row));
+      if (!insertadas.ok) {
+        return { ok: false, error: errorAMitad("No hemos podido duplicar los entrenos.", informe) };
+      }
+      ejerciciosDeFuerza += await duplicarEjerciciosDeFuerza(
+        supabase,
+        rowsToInsert,
+        insertadas.data,
+        // El paso de fuerza de la semana destino, SOLO si se pidió progresar.
+        semanaDestino?.weekInBlock ?? null,
+      );
+    }
+
+    copied += rowsToInsert.length;
+    progresados += subieron;
+    informe.push({
+      ...base,
+      copiados: rowsToInsert.length,
+      progresados: subieron,
+      borrados,
+      borradosTuyos: opts.replace && esSuya ? borrados : 0,
+      yaHabia: opts.replace ? 0 : occ.total,
+    });
+  }
+
+  return { ok: true, data: { periodizationId, copied, progresados, ejerciciosDeFuerza, semanas: informe } };
+}
+
+/** «No hemos podido… (ya se pegaron 2 semanas: 13 jul, 20 jul).» */
+function errorAMitad(msg: string, informe: readonly InformeSemanaDuplicada[]): string {
+  const hechas = informe.filter((s) => s.estado === "copiada");
+  if (hechas.length === 0) return msg;
+  return `${msg} Antes de fallar se pegaron ${hechas.length} semana${hechas.length === 1 ? "" : "s"} (${hechas
+    .map((s) => s.weekStart)
+    .join(", ")}).`;
+}
+
+/** Fila devuelta por el `INSERT … SELECT` de las copias. */
+interface InsertedAssignmentRow {
+  id: string;
+  microcycle_id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  workout_id: number | null;
+  session_id: string | null;
+  custom_description: string | null;
+  override_warmup_session_id: string | null;
+  override_cooldown_session_id: string | null;
+}
+
+/**
+ * Las columnas que se piden de vuelta para correlacionar origen → copia: las
+ * de `assignmentNaturalKey`, ninguna de las columnas nuevas, así que pedirlas
+ * no depende de la migración. Mismo contrato que el clonado.
+ */
+const CORRELATION_SELECT =
+  "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id";
+
+/**
+ * INSERT con `generated_status: null` + `is_manual_override: true` (pegar es
+ * autoría suya: ni «pendiente de validar» ni algo que «Rellenar» pueda borrar
+ * y recrear). Si la BD no tiene esas columnas todavía (42703), se reintenta
+ * sin ellas — mismo patrón que el motor.
+ */
+async function insertarCopias(
+  supabase: SupabaseLike,
+  rows: readonly DuplicatedAssignmentRow[],
+): Promise<Resultado<InsertedAssignmentRow[]>> {
+  const first = await supabase
+    .from("workout_assignments")
+    .insert(rows.map((r) => ({ ...r, generated_status: null, is_manual_override: true })))
+    .select(CORRELATION_SELECT);
+  let error = first.error;
+  let data = first.data;
+  if (error && isMissingColumnError(error)) {
+    console.warn(
+      "[duplicarSemanas] workout_assignments.generated_status o is_manual_override no existe todavía (migración sin aplicar) — reintentando sin esos campos",
+    );
+    const retry = await supabase.from("workout_assignments").insert([...rows]).select(CORRELATION_SELECT);
+    error = retry.error;
+    data = retry.data;
+  }
+  if (error) {
+    console.error("[duplicarSemanas] insert", error);
+    return { ok: false, error: "insert" };
+  }
+  return { ok: true, data: (data ?? []) as InsertedAssignmentRow[] };
+}
+
+/**
+ * Recuelga los `strength_session_items` de la semana ORIGEN en las copias.
+ *
+ * NO FATAL en todos sus pasos (mismo criterio que el clonado): la semana ya
+ * está pegada cuando esto corre, y perder los ejercicios es estrictamente
+ * mejor que tumbar el pegado. Devuelve cuántos ítems se escribieron.
+ *
+ * Si `weekInBlockDestino` no es `null`, la dosis del movimiento PRINCIPAL se
+ * RE-DERIVA para esa semana (`redosificarFuerza`), y SOLO en las sesiones de
+ * gimnasio NUESTRAS (sin workout, sin sesión, con título de dosis) — el mismo
+ * portero que el título: una sesión con título propio del entrenador conserva
+ * título y dosis.
+ */
+async function duplicarEjerciciosDeFuerza(
+  supabase: SupabaseLike,
+  plan: ReadonlyArray<{ sourceId: string; row: DuplicatedAssignmentRow }>,
+  inserted: readonly InsertedAssignmentRow[],
+  weekInBlockDestino: number | null,
+): Promise<number> {
+  if (plan.length === 0 || inserted.length === 0) return 0;
+
+  const { data: itemRows, error: itemsErr } = await supabase
+    .from("strength_session_items")
+    .select("assignment_id, exercise_id, ord, sets, reps, duration_s, pct_1rm, rest_s, principal, note")
+    .in(
+      "assignment_id",
+      plan.map((p) => p.sourceId),
+    );
+  if (itemsErr) {
+    console.error("[duplicarSemanas] leer strength_session_items (no fatal)", itemsErr);
+    return 0;
+  }
+  const items = (itemRows ?? []) as Array<ItemDeFuerza & { assignment_id: string }>;
+  if (items.length === 0) return 0;
+
+  const idNuevoPorOrigen = correlateInsertedRows(
+    plan.map((p) => ({ sourceId: p.sourceId, key: assignmentNaturalKey(p.row) })),
+    inserted,
+    (r) => assignmentNaturalKey(r),
+    (r) => r.id,
+  );
+  if (idNuevoPorOrigen.size === 0) return 0;
+
+  const conDosisNuestra = new Set(
+    plan
+      .filter(
+        (p) =>
+          p.row.workout_id == null &&
+          p.row.session_id == null &&
+          isStrengthDoseTitle(p.row.custom_description),
+      )
+      .map((p) => p.sourceId),
+  );
+
+  // El RÉGIMEN de cada ejercicio decide si un `principal` puede tomar la
+  // escalera (solo `carga`). NO FATAL: sin el mapa se decide por la forma del dato.
+  const regimenPorEjercicio = new Map<number, RegimenDeEjercicio>();
+  {
+    const ids = [...new Set(items.map((it) => it.exercise_id))];
+    const { data: exRows, error: exErr } = await supabase
+      .from("strength_exercises")
+      .select("id, regimen")
+      .in("id", ids);
+    if (exErr) console.error("[duplicarSemanas] leer el régimen de los ejercicios (no fatal)", exErr);
+    for (const r of (exRows ?? []) as Array<{ id: number; regimen: RegimenDeEjercicio }>) {
+      regimenPorEjercicio.set(r.id, r.regimen);
+    }
+  }
+
+  const porOrigen = new Map<string, ItemDeFuerza[]>();
+  for (const it of items) {
+    const item: ItemDeFuerza = {
+      exercise_id: it.exercise_id,
+      ord: it.ord,
+      sets: it.sets,
+      reps: it.reps,
+      duration_s: it.duration_s,
+      pct_1rm: it.pct_1rm,
+      rest_s: it.rest_s,
+      principal: it.principal,
+      note: it.note,
+    };
+    const arr = porOrigen.get(it.assignment_id);
+    if (arr) arr.push(item);
+    else porOrigen.set(it.assignment_id, [item]);
+  }
+
+  const filas: Array<ItemDeFuerza & { assignment_id: string }> = [];
+  let sinEscalera = 0;
+  for (const [sourceId, propios] of porOrigen) {
+    const nuevoId = idNuevoPorOrigen.get(sourceId);
+    if (!nuevoId) continue;
+    let finales: ItemDeFuerza[] = propios;
+    if (weekInBlockDestino != null && conDosisNuestra.has(sourceId)) {
+      const re = redosificarFuerza(propios, weekInBlockDestino, regimenPorEjercicio);
+      finales = re.items;
+      sinEscalera += re.principalesSinEscalera;
+    }
+    for (const it of finales) filas.push({ ...it, assignment_id: nuevoId });
+  }
+  if (sinEscalera > 0) {
+    console.warn(
+      `[duplicarSemanas] ${sinEscalera} movimiento(s) marcados principal no se prescriben en series × repeticiones @ %1RM: viajan con la dosis que escribió el entrenador, sin escalera`,
+    );
+  }
+  if (filas.length === 0) return 0;
+
+  let escritos = 0;
+  for (let i = 0; i < filas.length; i += 500) {
+    const lote = filas.slice(i, i + 500);
+    const { error } = await supabase.from("strength_session_items").insert(lote);
+    if (error) {
+      console.error("[duplicarSemanas] insertar strength_session_items (no fatal)", error);
+      return escritos;
+    }
+    escritos += lote.length;
+  }
+  return escritos;
+}
+
+/* -------------------------------------------------------------------------- */
+/* El resumen previo — QUÉ VA A PASAR, antes de escribir                       */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que el diálogo enseña de UNA semana destino antes de pegar. */
+export interface PrevisualizacionSemana {
+  microcycleId: string;
+  weekStart: string;
+  vivida: boolean;
+  /** Tiene entrenos que puso el entrenador. */
+  delEntrenador: boolean;
+  /** Filas que ya hay en la semana (cualquier estado). */
+  existentes: number;
+  /** Las que «Reemplazar» borraría (planificadas, desde hoy). */
+  borrables: number;
+  /** La proyección de peldaños, solo si se pidió progresar. */
+  proyeccion: ResumenPrevioDeProyeccion | null;
+}
+
+/**
+ * Qué pasaría al pegar `sourceId` en `destinos`. **NO ESCRIBE NADA.** Repite
+ * las guardas del pegado (mismo plan, semanas vividas, semanas suyas) y, con
+ * `progresar`, la MISMA proyección y en el MISMO orden, para que el resumen
+ * nunca prometa un peldaño distinto del que se escribe.
+ */
+export async function previsualizarDuplicado(
+  supabase: SupabaseLike,
+  sourceId: string,
+  destinos: string | readonly string[],
+  opts: { progresar?: boolean; today?: string } = {},
+): Promise<Resultado<{ semanas: PrevisualizacionSemana[] }>> {
+  const norm = normalizarDestinos(sourceId, destinos);
+  if (!norm.ok) return norm;
+  const leidas = await leerSemanas(supabase, sourceId, norm.data);
+  if (!leidas.ok) return leidas;
+  const { source, targets, periodizationId } = leidas.data;
+
+  const today = opts.today ?? todayIso();
+  const minDate = today;
+  const vivas = targets.filter((t) => !isWeekLived(t.week_start, today));
+  if (vivas.length === 0) return { ok: false, error: MSG_VIVIDA };
+
+  const suyas = await cargarSemanasDelEntrenador(
+    supabase,
+    vivas.map((t) => t.id),
+  );
+  if (!suyas.ok) return { ok: false, error: "No he podido comprobar qué semanas tienen entrenos tuyos." };
+  const ocupacion = await leerOcupacionDestinos(
+    supabase,
+    vivas.map((t) => t.id),
+    minDate,
+  );
+  if (!ocupacion.ok) return ocupacion;
+
+  let filasOrigen: CopyableAssignmentFields[] = [];
+  let estructura: Awaited<ReturnType<typeof cargarEstructuraDelPlan>> = null;
+  let index: CatalogBlockRow[] = [];
+  if (opts.progresar) {
+    const origen = await leerFilasOrigen(supabase, sourceId);
+    if (!origen.ok) return origen;
+    filasOrigen = origen.data;
+    estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
+    index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
+    if (!estructura || index.length === 0) {
+      return { ok: false, error: "No hemos podido leer la escalera del catálogo para esas semanas." };
+    }
+  }
+
+  const semanas: PrevisualizacionSemana[] = targets.map((t) => {
+    const vivida = isWeekLived(t.week_start, today);
+    const occ = ocupacion.data.get(t.id) ?? { total: 0, borrables: 0 };
+    let proyeccion: ResumenPrevioDeProyeccion | null = null;
+    if (!vivida && estructura) {
+      const semana = estructura.destino(t.id, source.week_start);
+      if (semana) {
+        const p = proyectarSobre(filasOrigen, source, t, minDate, semana, index);
+        const vigentes = filasOrigen.filter(
+          (a) => mapDateToTargetWeek(source.week_start, t.week_start, a.scheduled_date) >= minDate,
+        );
+        const sesionesDeFuerza = vigentes.filter(
+          (a) => a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description),
+        ).length;
+        proyeccion = {
+          resumen: resumirProyeccion(p.proyeccion),
+          lineas: p.proyeccion.map((x) => ({
+            motivo: x.motivo,
+            peldanoOrigen: x.peldanoOrigen,
+            peldanoDestino: x.peldanoDestino,
+            totalPeldanos: x.totalPeldanos,
+            zona: x.zona,
+          })),
+          semanaDelBloque: semana.weekInBlock,
+          semanasDeCarga: semana.loadWeeksInBlock,
+          esDescarga: semana.deload,
+          pasosDesdeLaBase: pasosDesdeElAncla(semana),
+          sesionesDeFuerza,
+          tituloDeFuerza: sesionesDeFuerza > 0 ? tituloDeDosisDeFuerza(semana.weekInBlock) : null,
+          aviso: AVISO_MEDIA_PROGRESION,
+        };
+      }
+    }
+    return {
+      microcycleId: t.id,
+      weekStart: t.week_start,
+      vivida,
+      delEntrenador: !vivida && suyas.ids.has(t.id),
+      existentes: occ.total,
+      borrables: occ.borrables,
+      proyeccion,
+    };
+  });
+
+  return { ok: true, data: { semanas } };
+}

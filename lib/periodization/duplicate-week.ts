@@ -16,7 +16,7 @@ import { addDays, formatDate, parseDate } from "./utils";
  * Mismo patrón que lib/periodization/drag-drop.ts: módulo PLANO (sin
  * "use client" ni "server-only"), importable tanto desde el test (vitest,
  * sin Supabase) como desde la server action
- * (app/(app)/periodization/actions.ts:duplicateMicrocycleAssignments) que sí
+ * (lib/periodization/duplicar-semanas.ts, detrás de la acción duplicateMicrocycleAssignments) que sí
  * toca la BD — esta última decide además el manejo defensivo de la columna
  * `generated_status` (mismo patrón que
  * lib/periodization/assign-catalog-workouts.ts:toInsertRow), que
@@ -197,4 +197,64 @@ export function buildDuplicatedAssignmentRows(args: {
       return { sourceId: a.id, row };
     })
     .filter((p) => minDate == null || p.row.scheduled_date >= minDate);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Duplicar a VARIAS semanas seguidas                                          */
+/* -------------------------------------------------------------------------- */
+
+/** Una semana del plan, con lo justo para elegir destinos y contar pasos. */
+export interface SemanaDelPlanParaDuplicar {
+  id: string;
+  /** Lunes ISO, `YYYY-MM-DD`. */
+  week_start: string;
+  /** ¿Es semana de descarga? (REC/RECU/AJUSTE, persistido o derivado.) */
+  deload: boolean;
+}
+
+/**
+ * Las `n` semanas del plan que empiezan en `primeraId`, en orden cronológico.
+ * PURA. Si el plan se acaba antes, devuelve las que haya (nunca inventa
+ * semanas). `primeraId` desconocida → `[]`.
+ */
+export function semanasSeguidas(
+  semanas: readonly Pick<SemanaDelPlanParaDuplicar, "id" | "week_start">[],
+  primeraId: string,
+  n: number,
+): string[] {
+  const ordenadas = [...semanas].sort(
+    (a, b) => a.week_start.localeCompare(b.week_start) || a.id.localeCompare(b.id),
+  );
+  const i = ordenadas.findIndex((s) => s.id === primeraId);
+  if (i < 0) return [];
+  const cuantas = Math.max(1, Math.floor(Number.isFinite(n) ? n : 1));
+  return ordenadas.slice(i, i + cuantas).map((s) => s.id);
+}
+
+/**
+ * PELDAÑOS QUE SUBE la semana destino respecto de la semana base, cuando se
+ * pega en varias semanas seguidas con «Progresar los entrenos». PURA.
+ *
+ * El contrato que pidió el entrenador: semana+1 sube 1 peldaño, semana+2 sube
+ * 2… — ACUMULADO desde la semana que él escribió, no reiniciado por bloque.
+ * Se cuentan las semanas de CARGA que hay entre la base (excluida) y el
+ * destino (incluido): una descarga en medio no suma paso (en la descarga manda
+ * su propia garantía, que BAJA desde el peldaño de la base) y la semana que
+ * sigue a la descarga retoma la cuenta donde iba. El TECHO no se decide aquí:
+ * lo pone la escalera (`stepLadderByIndex` acota al último peldaño de la
+ * familia; la rampa por dureza, a la ventana de la fase).
+ *
+ * Un destino ANTERIOR a la base (pegar hacia atrás) son 0 pasos: su peldaño
+ * exacto. Es el mismo número para una sola semana que para doce, así que pegar
+ * de una en una o todas de golpe da lo mismo.
+ */
+export function pasosRelativosDesdeLaBase(
+  semanas: readonly SemanaDelPlanParaDuplicar[],
+  sourceWeekStart: string,
+  targetWeekStart: string,
+): number {
+  if (targetWeekStart <= sourceWeekStart) return 0;
+  return semanas.filter(
+    (s) => s.week_start > sourceWeekStart && s.week_start <= targetWeekStart && !s.deload,
+  ).length;
 }

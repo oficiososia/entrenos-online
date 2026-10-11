@@ -76,6 +76,14 @@ export interface SemanaDestino {
   loadWeeksInBlock: number;
   /** Posición 1-based de la semana destino dentro de su mesociclo. */
   weekInBlock: number;
+  /**
+   * PASOS DESDE LA SEMANA BASE, contados por quien pega (opcional). Lo pone
+   * «Duplicar a varias semanas» (`pasosRelativosDesdeLaBase`,
+   * duplicate-week.ts): semana+1 = 1 paso, semana+2 = 2… acumulado desde la
+   * semana que escribió él, sin reiniciar por bloque. Ausente = el contrato de
+   * antes, `weekInBlock − 1` acotado a las semanas de carga del ciclo.
+   */
+  pasosDesdeLaBase?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -160,6 +168,11 @@ export const AVISO_MEDIA_PROGRESION =
  * `strengthDoseForStep`: acotar a los extremos, nunca ciclar.
  */
 export function pasosDesdeElAncla(semana: SemanaDestino): number {
+  // Pasos declarados por quien pega a varias semanas: se respetan tal cual
+  // (solo se impide un negativo). El TECHO lo pone la escalera, no este número.
+  if (semana.pasosDesdeLaBase != null && Number.isFinite(semana.pasosDesdeLaBase)) {
+    return Math.max(0, Math.floor(semana.pasosDesdeLaBase));
+  }
   const cargas = Number.isFinite(semana.loadWeeksInBlock)
     ? Math.floor(semana.loadWeeksInBlock)
     : 1;
@@ -429,7 +442,7 @@ export interface LineaDeProyeccion {
 
 /**
  * TODO lo que la pantalla de confirmación necesita para decir qué va a pasar.
- * Es el contrato entre `previewDuplicateWeekProgression` (server action) y
+ * Es el contrato entre `previsualizarDuplicado` (duplicar-semanas.ts) y
  * `DuplicateWeekDialog`; vive aquí porque un fichero `"use server"` solo puede
  * exportar funciones async.
  */
