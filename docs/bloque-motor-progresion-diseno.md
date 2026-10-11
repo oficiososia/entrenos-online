@@ -1,5 +1,11 @@
 # Diseño — Progresión en el motor (modelo "escalera + dos perillas")
 
+> Revisado 2026-10-11: `lib/orchestrator/micro-pipeline.ts` (el destino de §5-§6 y donde el
+> aviso de abajo situaba el filtro por nivel) cayó en `b4aa91a` el 2026-08-21; la elección de
+> peldaño vive hoy en `selectPeldano` (`lib/orchestrator/peldano-selection.ts`), que llama
+> `lib/planning/workout-selector.ts`. `getVariationFor` ya no existe (el P1 se hizo en esa
+> parte), y `scripts/tmp-medir-escalon-volumen-por-nivel.ts` nunca se versionó.
+
 > ## ⚠️ AVISO 2026-08-21 — §1-§7 vigentes; §8, §9 y §10 caducados
 >
 > - **§8** da `generateAllVariations` por escritura a eliminar: se sigue llamando desde
@@ -9,8 +15,8 @@
 >   cosa: los huecos que la siembra dejó en Z4 con pinta de entreno, documentados en
 >   `lib/library/hueco-sin-rellenar.ts`.
 > - **§10** marca P2 y P3 como pendientes. Están hechas: el filtro por nivel del atleta
->   vive en `lib/orchestrator/micro-pipeline.ts`, y `selectPeldano` está cableado en
->   `lib/planning/workout-selector.ts`.
+>   vivía en `lib/orchestrator/micro-pipeline.ts` (borrado el 2026-08-21), y `selectPeldano`
+>   (`lib/orchestrator/peldano-selection.ts`) está cableado en `lib/planning/workout-selector.ts`.
 >
 > El resto sigue en pie, incluida la investigación del §7 — que es la parte cara de
 > reproducir y el motivo de conservar el documento entero.

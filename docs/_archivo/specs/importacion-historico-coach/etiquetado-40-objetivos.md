@@ -110,7 +110,7 @@ rellena: le sesgaría la respuesta. Está aquí para poder contrastar sus etique
 npx tsx --tsconfig scripts/eval/tsconfig.json \
   scripts/tmp-seleccion-etiquetado-objetivos.ts \
   <ruta>/y2425/workouts.csv <ruta>/y2526/workouts.csv \
-  <salida>.json docs/specs/importacion-historico-coach/etiquetado-40-objetivos.md
+  <salida>.json docs/_archivo/specs/importacion-historico-coach/etiquetado-40-objetivos.md
 ```
 
 La selección es **determinista** (semilla fija 20260813 solo para el orden de

@@ -1,5 +1,16 @@
 # Plan de implementacion: copiloto de individualizacion
 
+> Revisado 2026-10-11: de sus anclas, `foundation.md` y `revision-mockup.md` están
+> archivados en [`../../_archivo/specs/copiloto-individualizacion/`](../../_archivo/specs/copiloto-individualizacion/),
+> y `objetivos-y-diales.md`, `consulta-ia.md` y `analisis-modelo.md` nunca se versionaron.
+> Cayeron en `b4aa91a` (2026-08-21): `macro-quality-battery.ts`, `macro-structure.ts`,
+> `profile-divergence.ts`, `lib/planning/plan-quality-score.ts` y
+> `lib/orchestrator/llm-caller.ts`. Las migraciones reales son
+> `20260701090000_athlete_profile_v2.sql` y
+> `20260701120000_methodology_zone_templates_distance_band_column.sql`;
+> `volume-adjust-card.tsx`, `load-adjust-card.tsx` y `zone-distance-specificity.test.ts` no
+> existen. Lo construido lo cita `lib/periodization/zone-emphasis.ts`.
+
 > Estado: **plan maestro, listo para ejecutar por fases**.
 > Fecha: 2026-07-01. Ancla de lectura previa: `foundation.md`, `diseno.md`,
 > `parametros-y-variables.md`, `revision-mockup.md`, `objetivos-y-diales.md`,

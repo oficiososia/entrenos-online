@@ -6,7 +6,7 @@
 >
 > Este plan proponía resolver el calentamiento con una tabla de asociaciones,
 > `warmup_associations`. **Esa tabla no existe y no se va a crear**: el arco hermano
-> ([`../entrenos-complejos/arco-calentamientos.md`](../entrenos-complejos/arco-calentamientos.md),
+> ([`../entrenos-complejos/arco-calentamientos.md`](../../../specs/entrenos-complejos/arco-calentamientos.md),
 > que se declara su contra-tesis) ganó la discusión y el problema se resolvió **por el motor**
 > — `warmup-ramp.ts`, `warmup-picker.ts` y `warmup-doctrine.ts`, con `generateOnMiss` cableado.
 > Si buscas `warmup_associations` y no la encuentras, no es que falte: es que se descartó.

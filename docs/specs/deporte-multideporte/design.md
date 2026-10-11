@@ -1,5 +1,14 @@
 # Motor de generacion MULTIDEPORTE: del motor de natacion a ciclismo + carrera
 
+> Revisado 2026-10-11: de bici y carrera solo existe hoy el CALENTAMIENTO
+> (`lib/ai/bike/` con su trío `warmup-proposals` · `warmup-understanding` ·
+> `warmup-modification`, y `lib/ai/run/warmup-proposals.ts`, que reexporta el de bici); la
+> sesión, la variación y el bloque siguen siendo solo de natación. Las specs hermanas que se
+> citan abajo (`01-proposal.md` … `04-tasks.md`, tablas `sports` /
+> `sport_phase_distributions`) no se construyeron salvo el ámbito por deporte del RAG
+> (`sport_code` + `filter_sport`, migración `20260625100000_knowledge_sport_scope.sql`), y
+> están archivadas en [`../../_archivo/specs/deporte-multideporte/`](../../_archivo/specs/deporte-multideporte/).
+
 > Diseno tecnico (spec). Meta: arrancar bici y carrera reusando ~80% del motor de
 > natacion (lib/ai/swim-generator.ts), sin romper natacion.
 >

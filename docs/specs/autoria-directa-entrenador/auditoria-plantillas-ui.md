@@ -446,7 +446,7 @@ actual, aceptar/descartar) en vez de un componente de diff nuevo desde cero.
 
 - `docs/specs/autoria-directa-entrenador/diagnostico.md` (2026-07-17) —
   fricción de "crear plan"/"asignar entreno", con conteo de clics.
-- `docs/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`
+- `docs/_archivo/specs/autoria-directa-entrenador/mapa-procesos-entrenador.md`
   (2026-07-18) — 38 procesos del entrenador real, TP como vara de medir.
 - `docs/specs/autoria-directa-entrenador/review-2-backlog.md` (2026-07-18) —
   backlog rankeado; candidato #9 es el precedente independiente más cercano a

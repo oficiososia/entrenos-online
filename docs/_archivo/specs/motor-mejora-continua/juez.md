@@ -18,7 +18,7 @@ Brutalmente honesto: un plan bonito pero inentrenable es un FAIL.
 
 ## Inputs
 
-1. `docs/specs/motor-mejora-continua/rubrica.md` — rúbrica **v2**: EJE 1
+1. `docs/_archivo/specs/motor-mejora-continua/rubrica.md` — rúbrica **v2**: EJE 1
    (ESTRUCTURA, 8 dims, 100 pts) que es lo que puntúas, + EJE 2 (contenido) que
    NO puntúas aquí. Batería de 12 escenarios.
 2. `docs/specs/motor-mejora-continua/iteracion-NN-gates.json` — IDs de los

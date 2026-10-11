@@ -17,7 +17,7 @@
 > de texto libre del segmento.
 >
 > Para saber qué hay hoy en el dominio, el censo generado:
-> [`biblioteca/INVENTARIO.md`](./biblioteca/INVENTARIO.md).
+> [`biblioteca/INVENTARIO.md`](../biblioteca/INVENTARIO.md).
 
 
 > Documento para decisión del entrenador. Describe el problema real en el código,

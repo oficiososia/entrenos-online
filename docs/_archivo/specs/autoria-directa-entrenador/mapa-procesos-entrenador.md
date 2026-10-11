@@ -2,8 +2,8 @@
 
 > [!NOTE]
 > **Documento histórico: era el guion de una sesión que ya se celebró.** La Review 2.0 dejó su
-> backlog en [`review-2-backlog.md`](review-2-backlog.md) y la 3.0 en
-> [`review-3-en-vivo-y-mcp.md`](review-3-en-vivo-y-mcp.md); esos dos son los que hay que leer
+> backlog en [`review-2-backlog.md`](../../../specs/autoria-directa-entrenador/review-2-backlog.md) y la 3.0 en
+> [`review-3-en-vivo-y-mcp.md`](../../../specs/autoria-directa-entrenador/review-3-en-vivo-y-mcp.md); esos dos son los que hay que leer
 > para saber qué salió. Este se conserva por el mapa de procesos en sí —cómo trabaja el
 > entrenador de verdad—, que es lo único que no caduca de aquí. Sus referencias a código son
 > de julio y hay que recomprobarlas. *Anotado el 2026-08-24.*
@@ -64,7 +64,7 @@ en fuentes externas reales, para que la Review 2.0 tenga un guion.
   Mapeaba 10 jobs-to-be-done del coach multi-atleta; varias de sus
   recomendaciones **ya se construyeron** desde entonces (roster table,
   risk ribbon, `coach_notes`, KPI "Próximas 7 días" ya no hardcodeado).
-- `docs/specs/auditoria-interfaz-entrenador.md` y
+- `docs/_archivo/specs/auditoria-interfaz-entrenador.md` y
   `docs/specs/planificacion-3-capas/arquitectura.md` — citados indirectamente
   vía `diagnostico.md`/`gaps-ui-objetivos.md`, no releídos en detalle aquí.
 

@@ -4,7 +4,7 @@ Fecha: 2026-07-16. Alcance: `app/(app)/**` + `components/**` del **copiloto del
 entrenador**. Metodología: lectura exhaustiva de código (no ejecución de dev
 server — auditoría estática, ver nota al final), contrastada contra
 `docs/ARQUITECTURA-copiloto.md`, `docs/ESTRUCTURA.md`,
-`docs/specs/auditoria-interfaz-entrenador.md` (auditoría previa de BUGS —
+`docs/_archivo/specs/auditoria-interfaz-entrenador.md` (auditoría previa de BUGS —
 punto de partida, no se repite aquí salvo cuando el bug también es el hueco),
 `docs/specs/familia-propagacion-niveles/design.md`,
 `docs/specs/planificacion-3-capas/arquitectura.md`, y
@@ -228,7 +228,7 @@ pendientes** — no se tocaron en `c77b7d1` ni en ningún commit posterior verif
 **Estado: PARCIAL — el coach controla las ENTRADAS, no ve el ESTADO
 calculado.** Este es el hueco más profundo de los 8 auditados porque el
 propio proyecto ya diseñó, revisó con 3 expertos y **decidió qué construir**
-(`docs/specs/copiloto-individualizacion/revision-mockup.md`), y lo que se
+(`docs/_archivo/specs/copiloto-individualizacion/revision-mockup.md`), y lo que se
 envió a producción es un subconjunto bastante más pobre que lo aprobado.
 
 **Lo que existe (entradas del coach):**
@@ -406,7 +406,7 @@ visibilidad del deporte en `/agentes` únicamente.
 
 **Nota metodológica:** como en la auditoría previa, esta pasada es
 **estática** (lectura de código), sin sesión autenticada en vivo — mismo
-bloqueo de login documentado en `docs/specs/auditoria-interfaz-entrenador.md`
+bloqueo de login documentado en `docs/_archivo/specs/auditoria-interfaz-entrenador.md`
 §5. Los hallazgos de "huérfano"/"sin punto de entrada" están verificados por
 grep exhaustivo de imports en todo el repo (excluyendo `.claude/worktrees/`),
 no por navegación visual; se recomienda una pasada en vivo para confirmar

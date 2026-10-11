@@ -12,7 +12,7 @@
 > [`revision-catalogo-2026-08-05.md`](revision-catalogo-2026-08-05.md)) y los
 > `4x25` sin zona del v8 de nado Z6 activar fabricaban picos falsos (flag
 > `za_falsos_parser` en 10 celdas de
-> [`semantica-catalogo-completo.md`](semantica-catalogo-completo.md)).
+> [`semantica-catalogo-completo.md`](../../_archivo/specs/autoria-directa-entrenador/semantica-catalogo-completo.md)).
 >
 > Ejecutado 2026-08-05. Código: `lib/workouts/hardness.ts` (+ paso de la zona
 > por todos los caminos de persistencia). **553 filas re-medidas (434 ganan
@@ -31,7 +31,7 @@ donde se decide qué es trabajo:
 
 1. **Solo pasos con forma de trabajo.** Un `rest` sigue siendo rest, lleve la
    zona que lleve — el arreglo de ayer
-   ([`arreglo-descansos-sin-zona.md`](arreglo-descansos-sin-zona.md): el
+   ([`arreglo-descansos-sin-zona.md`](../../_archivo/specs/autoria-directa-entrenador/arreglo-descansos-sin-zona.md): el
    send-off y el descanso sin zona cortan la racha) no se toca. `crossUnit` y
    `densityReliable` tampoco cambian.
 2. **"Sin zona" = `target.zone` ausente.** Un paso con `pct`/modificador pero

@@ -9,7 +9,7 @@
 > y los bloques sí se reutilizan entre sesiones (`session_segments.workout_id`).
 >
 > Se conserva porque es la **visión de producto** del catálogo, no el estado. Para el
-> estado: [`biblioteca/INVENTARIO.md`](./biblioteca/INVENTARIO.md).
+> estado: [`biblioteca/INVENTARIO.md`](../biblioteca/INVENTARIO.md).
 
 
 > Documento para decisión del entrenador. Explica cómo queremos que funcione la

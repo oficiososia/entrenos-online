@@ -96,7 +96,7 @@ Los cuatro que más se consultan:
 
 Y dos que conviene leer sabiendo lo que son:
 
-- [`docs/SESSIONS_KPIS.md`](./docs/SESSIONS_KPIS.md) — KPIs de la feature de sesiones (mayo 2026, sin tocar desde entonces).
+- [`docs/_archivo/SESSIONS_KPIS.md`](./docs/_archivo/SESSIONS_KPIS.md) — KPIs de la feature de sesiones (mayo 2026, sin tocar desde entonces).
 - [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) — plan por fases de mayo 2026. **Histórico**: describe un plan ya ejecutado, no el estado actual.
 
 El `CHANGELOG.md` se abandonó en mayo de 2026 y está archivado en

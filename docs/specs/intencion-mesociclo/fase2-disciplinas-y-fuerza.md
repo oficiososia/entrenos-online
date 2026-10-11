@@ -5,7 +5,7 @@
 > pasa a ser disciplina de primera clase, y la intención por disciplina debe **mover el
 > reparto**, no ser solo texto. Fundado en
 > [`metodologia-destilada.md`](../importacion-historico-coach/metodologia-destilada.md)
-> y [`mapa-sistema-vs-doctrina.md`](../importacion-historico-coach/mapa-sistema-vs-doctrina.md).
+> y [`mapa-sistema-vs-doctrina.md`](../../_archivo/specs/importacion-historico-coach/mapa-sistema-vs-doctrina.md).
 
 ## 0. Veredicto en tres frases
 

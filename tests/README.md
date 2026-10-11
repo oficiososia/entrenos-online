@@ -1,10 +1,14 @@
 # Batería de tests — Entrenos Online
 
+> Revisado 2026-10-11: `lib/library/types.test.ts` se borró en `d8e2e69` y sale de la lista;
+> la lista de unit tests de §1 es una muestra (hoy hay 413 ficheros `*.test.ts(x)`
+> versionados), no el inventario.
+
 Dos baterías independientes:
 
 | Batería | Tooling | Propósito |
 |---------|---------|-----------|
-| **Unit** | Vitest + jsdom | Helpers puros (`lib/format`, `lib/ai/pricing`, schemas zod, `lib/library/types`). Sin DB, sin red. |
+| **Unit** | Vitest + jsdom | Helpers puros (`lib/format`, `lib/ai/pricing`, schemas zod…). Sin DB, sin red. |
 | **E2E** | Playwright (chromium) | Flujos de usuario reales contra el dev server, incluida la feature IA + voz. |
 
 ---
@@ -16,7 +20,6 @@ Sin prerrequisitos. Cubren:
 - `lib/format.test.ts` — `formatDuration`, `formatPace`, `formatCyclingPower`, `formatVolume`, `formatDays`, `eventTypeLabel`, `disciplineLabel`.
 - `lib/ai/pricing.test.ts` — `computeCost`, `computeWhisperCost`, integridad de `MODEL_PRICING`.
 - `lib/schemas.test.ts` — schemas zod de auth, workout, athlete, periodization, assignment.
-- `lib/library/types.test.ts` — constantes de content-type / group-by.
 
 ```bash
 npm run test           # run único

@@ -9,8 +9,8 @@
 >
 > **Vara**: [`doctrina-escalera.md`](doctrina-escalera.md) (ley dura §2,
 > repertorio §3, ley del detector §5.bis) y los dos cierres de hoy
-> ([activar](cierre-columna-z3-activar.md) ·
-> [mantenimiento](cierre-columna-z3-mantenimiento.md)). Los fallos ya
+> ([activar](../../_archivo/specs/autoria-directa-entrenador/cierre-columna-z3-activar.md) ·
+> [mantenimiento](../../_archivo/specs/autoria-directa-entrenador/cierre-columna-z3-mantenimiento.md)). Los fallos ya
 > flaggeados en [`semantica-progresiones-piloto.md`](semantica-progresiones-piloto.md)
 > §3 no se re-descubren: se verifica si siguen vivos y se dice.
 >

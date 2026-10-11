@@ -8,7 +8,7 @@
 > Borja): la fila existente es **estructuralmente el vi1 (suelo)**, no el
 > vi10. Esta versión renumera y regenera desde cero calcando la mecánica real
 > de esa hermana. Encargo original, doctrina y contexto de solo-lectura igual
-> que v1 — ver [`doctrina-escalera.md`](doctrina-escalera.md) y
+> que v1 — ver [`doctrina-escalera.md`](../../../specs/autoria-directa-entrenador/doctrina-escalera.md) y
 > [`informe-peldanos-unicos.md`](informe-peldanos-unicos.md) §4.3. Modelo:
 > escaleras reales bl.287-294 (no ya 5N.x/4N.x — esos son de OTRA escala de
 > dosis, ver duda 2 de la v1, confirmada por el juez).

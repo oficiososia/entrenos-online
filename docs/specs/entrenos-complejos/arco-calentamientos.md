@@ -34,7 +34,7 @@
 > vez de vivir de piezas estáticas sembradas por bloque.
 >
 > Este doc es la **contra-tesis** de
-> [`docs/specs/calentamientos-coach/plan.md`](../calentamientos-coach/plan.md),
+> [`docs/_archivo/specs/calentamientos-coach/plan.md`](../../_archivo/specs/calentamientos-coach/plan.md),
 > que resolvía lo mismo con **piezas sembradas del histórico + default por
 > bloque** (capa 0 / `warmup_associations` en fase 2). Aquel plan es el camino
 > "datos"; éste es el camino "motor". No son excluyentes (§7), pero apuntan a

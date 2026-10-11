@@ -1,5 +1,10 @@
 # F1 — Contrato de lectura del atleta (`athlete_prescription`)
 
+> Revisado 2026-10-11: sigue siendo borrador — ninguna migración de este repo ni de
+> `entrenos-atleta` crea `athlete_prescription`, y la app del atleta la sigue esperando
+> (`lib/athlete/zones-queries.ts` de aquel repo). `AthleteAssignment` y `queries.ts:64-83`
+> son de `entrenos-atleta`, no de aquí; `lib/workouts/effective-segments.ts` existe.
+
 > **Estado: BORRADOR. Nada aquí se ha aplicado a la BD.** Son ficheros de autoría
 > para revisar + verificar en vivo antes de convertirlos en migración.
 

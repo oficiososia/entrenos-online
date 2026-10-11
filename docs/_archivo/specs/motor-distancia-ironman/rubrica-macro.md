@@ -1,7 +1,7 @@
 # Rúbrica de calidad MACRO de una periodización (v1)
 
 > Volante de calidad del motor de periodización. Derivada del brief de evidencia
-> [`evidencia.md`](./evidencia.md). Cada criterio lleva: umbral, severidad
+> [`evidencia.md`](../../../specs/motor-distancia-ironman/evidencia.md). Cada criterio lleva: umbral, severidad
 > (PASS / WARN / FAIL), **eje** (CORRECCIÓN o DIVERSIDAD), **tipo**
 > (INVARIANTE o DIAL) y **confianza** (constante de alta confianza vs default
 > ajustable de baja confianza).
@@ -20,7 +20,7 @@
 > instrumento que la corría.** No hay reemplazo decidido: elegirlo es decisión
 > de producto, no de limpieza. Candidato *sin decidir*:
 > `scripts/eval/build-plans-v2.ts` (viva y trackeada) — ver
-> [`diff-baterias.md`](../nucleo-rediseno/diff-baterias.md).
+> [`diff-baterias.md`](../../../specs/nucleo-rediseno/diff-baterias.md).
 
 ---
 

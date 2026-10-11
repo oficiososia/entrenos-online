@@ -9,7 +9,7 @@
 > entrenador — un TrainingPeaks a lo bestia" (memoria `product/autoria-directa-tp`).
 >
 > Este diagnóstico **no repite** hallazgos de bugs ya documentados en
-> `docs/specs/auditoria-interfaz-entrenador.md` (BUGS P0-P2) ni de huecos de
+> `docs/_archivo/specs/auditoria-interfaz-entrenador.md` (BUGS P0-P2) ni de huecos de
 > funcionalidad ya documentados en `docs/specs/gaps-ui-objetivos.md`
 > (objetivo × prioridad). Los cita cuando son relevantes a la fricción de
 > estos dos flujos concretos. El eje aquí es **tiempo/clics**, no
@@ -396,7 +396,7 @@ tiempo a crear plan + asignar entrenos), no por dependencia técnica estricta
 
 ## 6. Relación con auditorías y specs previas (no duplicado aquí)
 
-- `docs/specs/auditoria-interfaz-entrenador.md` — bugs P0-P2 de toda la app
+- `docs/_archivo/specs/auditoria-interfaz-entrenador.md` — bugs P0-P2 de toda la app
   (incluye P0-2, la desincronización Foto↔Calendario, y P1-6, un bug de
   teclado en los botones hover de `assignment-card.tsx` que puede ya estar
   corregido — el código actual sí llama `e.stopPropagation()` en esos

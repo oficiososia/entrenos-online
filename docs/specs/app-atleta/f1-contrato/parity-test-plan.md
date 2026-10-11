@@ -1,5 +1,9 @@
 # Test de paridad — `athlete_prescription` ↔ `effective-segments.ts`
 
+> Revisado 2026-10-11: sigue sin construirse porque la RPC que vigila tampoco existe (ver
+> [`README.md`](README.md)); los dos ficheros TS de referencia
+> (`lib/workouts/effective-segments.ts`, `lib/workouts/assignment-segments.ts`) existen.
+
 > BORRADOR F1. Diseña el guardarraíl que impide que la vista/RPC del atleta
 > derive del hogar canónico TS. Vive en el **repo coach** (`entrenos-online`),
 > donde ya están tanto el TS canónico como los tests de vitest.

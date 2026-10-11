@@ -83,7 +83,7 @@ que él la pida.
 | ¿Qué ES una transición? | Una `workout_sessions` con ≥1 `session_segments.segment_kind='transition'`. **Derivado**, no columna — mismo criterio que `isBrickSession`, pero sin depender del backfill del gap #1 (ver abajo). |
 | ¿Disciplina líder? | `workout_sessions.discipline_id` — ya `NOT NULL`, ya poblada (la de arranque, tal y como la fijó la migración de junio). |
 | ¿Filtro Natación/Bici/Carrera? | **No aplica.** Se oculta para esta pestaña — una transición no es ninguna de las tres, es su categoría propia (ver §5). |
-| ¿Cómo se prescribe? | Mismo camino que "Sesiones": `session_id` en `workout_assignments`. No abro un camino nuevo — heredo el hueco YA conocido (`docs/ui-review/02-biblioteca.md` P1#1: las tarjetas de listas no son clicables/asignables todavía). No lo arreglo aquí: toca `components/periodization/*`, fuera de mi alcance y con agentes ya trabajando ahí. |
+| ¿Cómo se prescribe? | Mismo camino que "Sesiones": `session_id` en `workout_assignments`. No abro un camino nuevo — heredo el hueco YA conocido (`docs/_archivo/ui-review/02-biblioteca.md` P1#1: las tarjetas de listas no son clicables/asignables todavía). No lo arreglo aquí: toca `components/periodization/*`, fuera de mi alcance y con agentes ya trabajando ahí. |
 | ¿Horas / reparto por disciplina? | Hereda la contabilidad de `brick-split.ts`, ya enganchada en la foto (fuera de mi alcance). En cuanto el backfill del gap #1 se aplique, empieza a contar bien **sin código nuevo** — el enganche ya existe, solo faltan los datos. |
 
 ## 4. Migración escrita, NO aplicada

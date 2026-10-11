@@ -15,7 +15,7 @@ El núcleo de v2 está completo y en producción:
   DOCTRINAL de la fase. Ya acepta `availableEquipment` para filtrar el catálogo.
 - `lib/periodization/assign-strength-sessions.ts` — escribe los ítems en `strength_session_items`
   (cuelgan de `workout_assignments`; reps XOR duration_s; pct_1rm solo en régimen `carga`). Fail-soft.
-- Migración `supabase/migrations/20260807100000_strength_exercise_catalog.sql` — tablas
+- Migración `supabase/migrations/20260807065810_strength_exercise_catalog.sql` — tablas
   `strength_exercises` y `strength_session_items` con RLS espejo de `workout_assignments`.
 
 Los dos huecos que marca la §7 de v2 como 🔲 son de BORDE, no de motor:

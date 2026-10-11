@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-08-03 · **Alcance:** `workouts` + `workout_blocks` del catálogo real ·
 **Modo:** ESCRITURA en BD, autorizada por el entrenador
-**Base:** [`diff-excel-vs-bd.md`](./diff-excel-vs-bd.md) · **Script:** [`scripts/reimport-carrera-excel.ts`](../../../scripts/reimport-carrera-excel.ts)
+**Base:** [`diff-excel-vs-bd.md`](../../../specs/autoria-directa-entrenador/diff-excel-vs-bd.md) · **Script:** [`scripts/reimport-carrera-excel.ts`](../../../../scripts/reimport-carrera-excel.ts)
 
 ---
 

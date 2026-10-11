@@ -1,5 +1,14 @@
 # Diseno unificado: copiloto de individualizacion
 
+> Revisado 2026-10-11: `foundation.md`, `revision-mockup.md`, `v2-fields.md`,
+> `veracidad-datos.md` y `objetivos-v2-freetext.md` están archivados en
+> [`../../_archivo/specs/copiloto-individualizacion/`](../../_archivo/specs/copiloto-individualizacion/).
+> La migración de perfil v2 es `supabase/migrations/20260701090000_athlete_profile_v2.sql`
+> (no `20260630_…`). `scripts/eval/profile-divergence.ts` y `lib/planning/plan-quality-score.ts`
+> cayeron en `b4aa91a` (2026-08-21); `volume-adjust-card.tsx` y `load-adjust-card.tsx` nunca
+> llegaron a existir. Lo construido de este diseño vive, entre otros, en
+> `lib/periodization/zone-emphasis.ts`.
+
 > Estado: **diseno consolidado**, listo para fases de implementacion.
 > Fecha: 2026-06-30. Ancla: `foundation.md` (leer primero).
 > Referencia de mockup: `mockup/index.html` (se crea en Fase 1).

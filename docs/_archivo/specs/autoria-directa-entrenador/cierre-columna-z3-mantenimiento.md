@@ -8,11 +8,11 @@
 > exacta de la receta que cerró la columna hermana
 > ([`cierre-columna-z3-activar.md`](cierre-columna-z3-activar.md), autorizada
 > por el coach como respuesta a Q1 de
-> [`semantica-progresiones-piloto.md`](semantica-progresiones-piloto.md),
+> [`semantica-progresiones-piloto.md`](../../../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md),
 > 2026-08-04), pero con el molde de ESTA columna: el bloque 18. Este doc
 > propone los peldaños 1–9 de los 8 niveles huérfanos (72 entrenos); la
 > siembra la hace
-> [`scripts/seed-columna-z3-mantenimiento.ts`](../../../scripts/seed-columna-z3-mantenimiento.ts)
+> [`scripts/seed-columna-z3-mantenimiento.ts`](../../../../scripts/seed-columna-z3-mantenimiento.ts)
 > (dry-run por defecto). **Nada de esto pisa material del coach**: las fotos
 > del peldaño 10 no se tocan, b18 y b20 no se tocan, y el coach corrige en la
 > UI.

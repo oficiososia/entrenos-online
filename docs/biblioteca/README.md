@@ -54,14 +54,14 @@ comprobarla; ninguna cifra se copia aquí, porque copiada se queda vieja.
 |---|---|---|---|
 | **La celda es una matriz**, no una lista: dentro hay una rejilla de continuidad × volumen, y las diez filas son una convención suya — habitualmente serán menos | Suya, sobre sus propios entrenos | 2026-08-14 | `lib/library/matriz-celda.ts`, `lib/workouts/cell-matrix.ts` |
 | **La familia es el motor de la progresión.** La regla de escalado vive en la familia, no en el bloque; una familia materializa siempre los diez niveles | Spec `familia-propagacion-niveles` | 2026-08 | `lib/library/propagate-family.ts`, `resolve-or-create-family.ts` — y ver la deuda, abajo |
-| **`variation_index` es el índice del peldaño** en la escalera, no un número de versión | Corrección de una decisión anterior que lo daba por fijo | 2026-08 | Lo lee el motor en varios sitios; el aviso está en `docs/simplificacion-builder-propuesta.md` |
+| **`variation_index` es el índice del peldaño** en la escalera, no un número de versión | Corrección de una decisión anterior que lo daba por fijo | 2026-08 | Lo lee el motor en varios sitios; el aviso está en `docs/_archivo/simplificacion-builder-propuesta.md` |
 | **Los parámetros de doctrina se pasan por argumento**, nunca como constante enterrada, para poder recalibrarlos con datos sin tocar la lógica | Preferencia explícita suya | — | `LADDER_HEALTH_THRESHOLDS` en `lib/library/ladder-health.ts` es el ejemplo canónico |
 | **Un continuo suave sí es un entreno.** Solo de Z3 en adelante un continuo del volumen entero de la zona deja de serlo | Auditoría que desmintió una primera versión el mismo día que se escribió: eran dos poblaciones distintas, no una | 2026-08 | `lib/library/hueco-sin-rellenar.ts` (su cabecera lo cuenta entero) |
 | **El nado no comparte calentamiento**; bici y carrera sí comparten las piezas multidisciplina | `docs/specs/entrenos-complejos/arco-calentamientos.md` | 2026-08 | `SHARED_MULTIDISC_CODES` en `lib/library/queries.ts` |
 | **La doctrina de calentamiento de bici y carrera es la misma medida**, y la disciplina entra como parámetro: por eso `lib/ai/run/` reexporta `lib/ai/bike/` en vez de duplicar el generador | Razonado en el propio fichero | 2026-08 | `lib/ai/run/warmup-proposals.ts` |
 
 El vocabulario del dominio —**familia · peldaño · sesión · plantilla**— está definido en
-[`../biblioteca-ux-rediseno.md`](../biblioteca-ux-rediseno.md) §4. Ese apartado sigue
+[`../biblioteca-ux-rediseno.md`](../_archivo/biblioteca-ux-rediseno.md) §4. Ese apartado sigue
 siendo el bueno; el resto de ese documento lleva un aviso.
 
 ---
@@ -139,19 +139,19 @@ Repasado el 2026-08-21 comprobando cada afirmación contra el código.
 | [`../ESTRUCTURA.md`](../ESTRUCTURA.md) | **Fiable.** Es el más honesto del repo: tiene una tabla de «qué es real hoy» que se corrige a sí misma |
 | [`../ARQUITECTURA-copiloto.md`](../ARQUITECTURA-copiloto.md) | **Fiable.** Se le corrigió una fila que daba por vivo un fichero ya borrado |
 | [`../bloque-motor-progresion-diseno.md`](../bloque-motor-progresion-diseno.md) | Con aviso: §1-§7 valen, §8-§10 caducaron |
-| [`../biblioteca-ux-rediseno.md`](../biblioteca-ux-rediseno.md) | Con aviso: la dirección se construyó, el «qué se elimina» no ocurrió |
-| [`../biblioteca-entrenamientos-propuesta.md`](../biblioteca-entrenamientos-propuesta.md) | Con aviso: la visión se cumplió, el diagnóstico describe una app de junio |
-| [`../simplificacion-builder-propuesta.md`](../simplificacion-builder-propuesta.md) | **Con aviso grande.** Su apartado «convenciones verificadas» tiene tres hechos falsos |
+| [`../biblioteca-ux-rediseno.md`](../_archivo/biblioteca-ux-rediseno.md) | Con aviso: la dirección se construyó, el «qué se elimina» no ocurrió |
+| [`../biblioteca-entrenamientos-propuesta.md`](../_archivo/biblioteca-entrenamientos-propuesta.md) | Con aviso: la visión se cumplió, el diagnóstico describe una app de junio |
+| [`../simplificacion-builder-propuesta.md`](../_archivo/simplificacion-builder-propuesta.md) | **Con aviso grande.** Su apartado «convenciones verificadas» tiene tres hechos falsos |
 | [`../specs/familia-propagacion-niveles/design.md`](../specs/familia-propagacion-niveles/design.md) | Con aviso: dice «PROPUESTA» y está implementado, menos una deuda |
 | [`../specs/biblioteca-transiciones/design.md`](../specs/biblioteca-transiciones/design.md) | Con aviso: su §5 nació falso |
 | [`../specs/entrenos-complejos/transiciones-bricks.md`](../specs/entrenos-complejos/transiciones-bricks.md) | Con aviso: su §1 describe un esquema que ya no es. **No se archiva**: el código de producción cita su §3.2 |
 | [`../specs/copiloto-biblioteca/progresion-de-entrenos.md`](../specs/copiloto-biblioteca/progresion-de-entrenos.md) | Con aviso: su «Capa 1 ✅ HECHO» está escrita y sin enchufar |
-| [`../specs/library-ui-redesign/`](../specs/library-ui-redesign/) | Histórico, avisado el 2026-08-18 en sus dos ficheros. Describe la barra lateral que no existe |
-| [`../specs/copiloto-biblioteca/plan.md`](../specs/copiloto-biblioteca/plan.md) | Histórico. **Esta fila decía «ya avisado en agosto» y era falsa: no llevaba aviso ninguno.** Se le puso el 2026-08-24 |
+| [`../_archivo/specs/library-ui-redesign/`](../_archivo/specs/library-ui-redesign/) | Histórico, avisado el 2026-08-18 en sus dos ficheros. Describe la barra lateral que no existe |
+| [`../_archivo/specs/copiloto-biblioteca/plan.md`](../_archivo/specs/copiloto-biblioteca/plan.md) | Histórico. **Esta fila decía «ya avisado en agosto» y era falsa: no llevaba aviso ninguno.** Se le puso el 2026-08-24 |
 | [`../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md`](../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md) | Corregido el 2026-08-24: decía «nada de esto está escrito en la BD» y llevaba desde el 5 de agosto sembrado. Su §1 lo cita el motor |
 | [`../specs/autoria-directa-entrenador/multizona-y-transiciones.md`](../specs/autoria-directa-entrenador/multizona-y-transiciones.md) | Corregido el 2026-08-24: decía «cero código escrito» y se construyó casi entero. Solo queda pendiente su §7.3 |
 | [`../specs/entrenos-complejos/`](../specs/entrenos-complejos/) (`plan.md`, `almacenamiento-multizona.md`, `arco-calentamientos.md`, `openswim-inspiracion.md`) | Con aviso del 2026-08-24: los cuatro daban por pendiente cosas ya construidas. `arco-calentamientos.md` **no se retira**: es la procedencia de la decisión del calentamiento compartido, que sigue viva |
-| [`../specs/calentamientos-coach/plan.md`](../specs/calentamientos-coach/plan.md) | Con aviso del 2026-08-24: su Fase 2 (`warmup_associations`) **no está pendiente, está abandonada**. Ganó la vía del motor |
+| [`../_archivo/specs/calentamientos-coach/plan.md`](../_archivo/specs/calentamientos-coach/plan.md) | Con aviso del 2026-08-24: su Fase 2 (`warmup_associations`) **no está pendiente, está abandonada**. Ganó la vía del motor |
 | `docs/biblioteca-bloques-no-excel-revision.md` | **Archivado** en `docs/_archivo/`: pedía una decisión que se tomó al revés, y su tabla describe filas de la base que ya no existen |
 | `docs/audit/convencion-nomenclatura-entrenos.md` | **Archivado** en `docs/_archivo/`: su hecho fundacional («el bloque no tiene columna de nombre») es falso |
 
