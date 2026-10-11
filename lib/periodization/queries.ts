@@ -1599,10 +1599,8 @@ export async function fetchSuggestedWorkouts(args: {
   const limit = args.limit ?? 80;
   const tagCodes = args.tagCodes ?? [];
 
-  // If tags are specified, use the filter_workouts_grouped RPC which supports
-  // tag filtering, then flatten to SuggestedWorkout shape.
-  // For simplicity we use a direct SQL-style approach via the existing schema:
-  // fetch block_ids that have ALL the requested tags, then filter workouts.
+  // If tags are specified, ask the get_blocks_with_all_tags RPC for the
+  // block_ids that carry ALL the requested tags, then filter workouts by them.
   let allowedBlockIds: number[] | null = null;
   if (tagCodes.length > 0) {
     const { data: tagData, error: tagError } = await supabase.rpc(
