@@ -16,11 +16,16 @@
  * (d) FAIL-SOFT: si `athlete_injuries` no existe en esta BD, la ficha se
  *     devuelve igual con `lesiones_activas: null` + aviso — "no lo sé", que
  *     no es lo mismo que un array vacío diciendo "no tiene lesiones".
- * (e) El PMC que se devuelve es el MÁS RECIENTE y solo el global
- *     (`discipline_id IS NULL`: hay 4 filas por día y atleta).
+ * (e) El PMC que se devuelve es el de HOY, calculado al vuelo con la misma
+ *     función que el resto de la app (no la tabla congelada de snapshots).
  */
 
 import { describe, it, expect, vi } from "vitest";
+
+const { pmcMock } = vi.hoisted(() => ({ pmcMock: vi.fn() }));
+vi.mock("@/lib/strava/metrics-sql", () => ({
+  getAthletePmcCompleto: pmcMock,
+}));
 
 import { getAthleteContext, listAthletes } from "./athletes";
 import type { McpSupabase } from "./client";
@@ -110,7 +115,6 @@ const ATHLETE_ROWS = [
     last_name: "García",
     modality: "triatlon",
     weekly_hours_target: 10,
-    current_ctl: 42,
     is_active: true,
     is_test: false,
   },
@@ -170,14 +174,6 @@ describe("listAthletes", () => {
         ],
         error: null,
       },
-      athlete_performance_history: {
-        // Ordenado descendente por la query: la primera fila es la vigente.
-        data: [
-          { athlete_id: "ath-1", snapshot_date: "2026-08-02", ctl: 55, tsb: -8 },
-          { athlete_id: "ath-1", snapshot_date: "2026-07-20", ctl: 40, tsb: 3 },
-        ],
-        error: null,
-      },
       athlete_goal_events: {
         data: [
           {
@@ -195,6 +191,16 @@ describe("listAthletes", () => {
       },
     });
 
+    pmcMock.mockImplementation(async (_sb: unknown, id: string) =>
+      id === "ath-1"
+        ? {
+            global: [
+              { date: "2026-08-02", tss: 40, ctl: 55, atl: 63, tsb: -8 },
+            ],
+            porDisciplina: { 1: [], 2: [], 3: [] },
+          }
+        : null,
+    );
     const res = await listAthletes(supabase, COACH, {}, HOY);
     expect("error" in res).toBe(false);
     if ("error" in res) return;
@@ -202,17 +208,14 @@ describe("listAthletes", () => {
     const a = res.atletas[0]!;
     expect(a.nombre).toBe("Ana García");
     expect(a.niveles).toEqual({ natacion: 7, carrera: 5 });
-    // El PMC diario manda sobre `athletes.current_ctl` (42).
+    // El CTL es el del PMC calculado al vuelo: ya no hay `current_ctl`
+    // guardado (se quedó en 15,8 el 29-ago).
     expect(a.ctl).toBe(55);
     expect(a.tsb).toBe(-8);
     expect(a.pmc_fecha).toBe("2026-08-02");
     expect(a.evento_a?.dias_restantes).toBe(10);
-
-    // Solo la fila GLOBAL del PMC (hay una por disciplina además de esa).
-    expect(callsOf("athlete_performance_history")).toContainEqual({
-      method: "is",
-      args: ["discipline_id", null],
-    });
+    expect(pmcMock).toHaveBeenCalledWith(expect.anything(), "ath-1");
+    expect(callsOf("athlete_performance_history")).toEqual([]);
   });
 
   it("sin atletas devuelve lista vacía sin reventar", async () => {
@@ -258,7 +261,6 @@ describe("getAthleteContext", () => {
     recovery_cycle_weeks: 4,
     coach_notes: null,
     constraints_notes: null,
-    current_ctl: 42,
   };
 
   it("busca por (id, coach_id): el atleta de otro coach es no_encontrado", async () => {

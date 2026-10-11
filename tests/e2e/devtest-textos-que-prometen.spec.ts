@@ -182,10 +182,6 @@ const NO_ES_UN_SITIO = new Map<string, string>([
  */
 const MIENTEN_HOY = new Map<string, string>([
   [
-    "Recalcular",
-    "components/athletes/pmc-por-disciplina.tsx:186 — «Pulsa «Recalcular»» pero el botón se llama «Recalcular PMC», y en la app hay ADEMÁS un «Recalcular TSS»: el rótulo exacto no existe y el aproximado es ambiguo",
-  ],
-  [
     "Chat",
     "app/(app)/usage/page.tsx:423 — «Chat» es un turno entero»: nombra la TAREA cuya fila de la tabla se llama «Chat del copiloto» (lib/ai/usage-labels.ts), y la entrada del menú es «Chat IA». El rótulo exacto «Chat» no existe en ninguna parte. Anterior a 2026-09-21",
   ],
@@ -235,7 +231,7 @@ function tarjeta(ambito: Page | Locator, nombre: string): Locator {
  * que tiene rótulo y se ve. Se acumula a lo largo del recorrido, así que un
  * nombre que sólo existe detrás de una pestaña cuenta si el recorrido abre esa
  * pestaña — que es justo la razón de andar en vez de leer el HTML inicial
- * («Recálculo y TSS real» no existe hasta que se pulsa «PMC»).
+ * («TSS real» no existe hasta que se pulsa «PMC»).
  */
 async function censo(page: Page): Promise<string[]> {
   return await page.evaluate(() => {
@@ -655,7 +651,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
      * Rutas del coach — las mismas que devtest-crawl, que es el censo de la
      * app. Se acumula el censo de sitios de todas ellas y, en las que tienen
      * pestañas, también el de detrás de cada pestaña: un nombre puede ser
-     * legítimo y vivir escondido (es el caso de «Recálculo y TSS real»).
+     * legítimo y vivir escondido (es el caso de «TSS real»).
      */
     const RUTAS = [
       "/dashboard",

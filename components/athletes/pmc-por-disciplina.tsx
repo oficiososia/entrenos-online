@@ -43,8 +43,8 @@ const DISCIPLINE_ID: Record<PmcSeriesKey, number | null> = {
  * crudo, nunca un veredicto de frescura.
  *
  * Esto era un `const` local con el 7 dentro. Desde 2026-09-21 el MISMO criterio
- * decide si el último punto de esta curva —que es lo que se escribe en
- * `athletes.current_ctl`— puede ANCLAR la proyección de un plan
+ * decide si el último punto de esta curva —el CTL de hoy, el mismo que lee
+ * el motor— puede ANCLAR la proyección de un plan
  * (`resolveStartCtl`), así que el número se mudó a `lib/planning/pmc.ts` y aquí
  * se importa: dos copias del mismo umbral en dos ficheros es exactamente el
  * diccionario suelto que este repo no admite.
@@ -199,12 +199,20 @@ function TarjetaSerie({
 }
 
 export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
-  if (!pmc || pmc.days.length === 0) {
+  // `null` = la carga no se ha podido leer (no es «sin datos»).
+  if (!pmc) {
     return (
       <div className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-        Todavía no se ha calculado el PMC por disciplina de este atleta. Pulsa
-        «Recalcular» para construirlo desde las actividades sincronizadas y las
-        correcciones de TSS.
+        No se ha podido leer la carga de este atleta. No significa que no
+        tenga: vuelve a cargar la página.
+      </div>
+    );
+  }
+  if (pmc.days.length === 0 || pmc.coverage.global.dias_con_carga === 0) {
+    return (
+      <div className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+        Este atleta no tiene carga en el rango: ni actividades con TSS ni TSS
+        corregidos. El PMC se calcula solo en cuanto la haya.
       </div>
     );
   }
@@ -221,9 +229,9 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
     (k) => k !== "global" && pmc.coverage[k].dias_con_carga === 0,
   );
 
-  // Fecha del ÚLTIMO snapshot guardado: es la que fecha las cifras de arriba.
-  // `pmc.days` viene ordenado ASC por `snapshot_date` desde `fetchPmcRange`.
-  const ultimoSnapshot = pmc.days[pmc.days.length - 1]?.date ?? null;
+  // El último día del rango: es el que fecha las cifras de arriba.
+  // `pmc.days` viene ordenado ASC por fecha desde `fetchPmcRange`.
+  const ultimoDia = pmc.days[pmc.days.length - 1]?.date ?? null;
 
   return (
     <div className="space-y-4">
@@ -248,21 +256,17 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
         </p>
       )}
 
-      {/* PROCEDENCIA. Estas cifras NO se recalculan al abrir la pantalla: son
-          el último snapshot guardado en `athlete_performance_history`. Sin
-          decirlo, un CTL de hace tres semanas se lee como el de hoy — y encima
-          no cuadra con el que «Global con proyección» recalcula en vivo ahí
-          abajo. Que cada panel diga qué está contestando es la diferencia
-          entre dos cifras distintas y dos cifras sospechosas. */}
+      {/* PROCEDENCIA. Desde 2026-10-11 estas cifras se calculan al abrir la
+          pantalla (`fetchPmcRange` → `getAthletePmcCompleto`): ya no hay un
+          PMC guardado que se quede viejo. Se dice de qué día son y qué suman. */}
       <p className="text-xs text-muted-foreground">
         Forma (CTL) y fatiga (ATL) son medias exponenciales de τ=42 d y τ=7 d.
         El gimnasio no entra en el PMC.
-        {ultimoSnapshot ? (
+        {ultimoDia ? (
           <>
             {" "}
-            Cifras del <strong className="font-medium">PMC guardado</strong> a{" "}
-            {ultimoSnapshot} — incluyen las correcciones a mano del entrenador.
-            Para refrescarlas, «Recalcular PMC» ahí abajo.
+            Cifras a {ultimoDia}, calculadas ahora con el TSS de Strava y las
+            correcciones a mano del entrenador.
           </>
         ) : null}
       </p>

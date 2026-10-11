@@ -83,8 +83,10 @@ coach. No existe zone_definitions.thresholds; no lo inventes.
 
 ## Carga: dos monedas
 - TSS (workout_assignments.planned_tss, microcycles.target_tss) y el PMC
-  diario en athlete_performance_history (ctl/atl/tsb, 1 fila global con
-  discipline_id NULL + 1 por disciplina).
+  (ctl/atl/tsb), que NO está en ninguna tabla: se calcula al vuelo desde
+  strava_activities.tss y las correcciones del coach
+  (workout_assignments.actual_tss con actual_tss_source='coach'). El ctl/tsb
+  que devuelven list_athletes y get_athlete_context es el de hoy.
 - ECO (escuela Cejuela, la metodología ancla del proyecto): minutos en zona x
   valor de zona x factor de disciplina (carrera 1.0, natación 0.75, ciclismo 0.5).
 

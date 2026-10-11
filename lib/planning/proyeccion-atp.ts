@@ -112,7 +112,7 @@ export type ProcedenciaObjetivo =
   | "defecto";
 
 export interface ProyeccionAtpInput {
-  /** CTL global de hoy (`athletes.current_ctl`, escrito por `recomputePmc`). */
+  /** CTL global de hoy, calculado al vuelo (`ctlAnclaDeHoy`). */
   ctl_actual: number;
   /** `athlete_goal_events.target_ctl`. `null` = el coach no lo ha fijado. */
   ctl_objetivo_coach: number | null;

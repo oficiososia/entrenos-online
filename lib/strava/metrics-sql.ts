@@ -1,10 +1,16 @@
 /**
  * Capa con base de datos de las métricas de `lib/strava/metrics.ts` (que es
- * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), curva PMC
- * (`getAthletePMC`) y previsión del PMC (`getAthletePmcForecast`).
+ * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), el PMC
+ * (`getAthletePMC`, `getAthletePmcPorDisciplina`), el CTL de hoy
+ * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`).
  *
- * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y
- * `lib/strava/metrics-backfill.ts`.
+ * ES EL MISMO FICHERO EN LAS DOS APPS (entrenos-atleta lo copia literal,
+ * cabecera ESPEJO idéntico). Desde el 2026-10-11 el CTL es un DERIVADO que se
+ * calcula al vuelo aquí, con la misma carga (`cargaDiaria`), la misma EWMA
+ * (`computePMC`) y el mismo arranque (`PMC_ARRANQUE_DIAS`) para todos: el
+ * motor del entrenador, su ficha y la app del atleta. El CTL guardado
+ * (`athletes.current_ctl` y `athlete_performance_history`) se quedó congelado
+ * el 29-ago mientras el motor lo trataba como «el CTL de hoy», y está retirado.
  */
 import "server-only";
 
@@ -12,9 +18,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import {
-  computePMC,
+  arranqueDelPmc,
+  cargaDiaria,
   computePmcForecast,
+  ctlDeHoyDeLaSerie,
   estimatePlannedTss,
+  pmcDesdeElArranque,
+  type ActividadConCarga,
+  type CorreccionDeCarga,
+  type CtlDeHoy,
+  type DisciplinaPmc,
   type PhysiologyThresholds,
   type PmcPoint,
 } from "./metrics";
@@ -70,56 +83,190 @@ export async function getAthleteThresholds(
   };
 }
 
-interface TssDailyRow {
-  start_date_local: string;
-  tss: number | null;
+/* ------------------------------------------------------- La carga (leer) --- */
+
+/** Tope duro de filas por respuesta de PostgREST. `.limit()` NO lo levanta. */
+const PAGINA_POSTGREST = 1000;
+
+type Pagina = PromiseLike<{
+  data: unknown[] | null;
+  error: { message: string } | null;
+}>;
+
+/**
+ * Lee TODAS las filas, no las primeras mil. PostgREST corta en 1.000 sin
+ * avisar, y aquí un corte no daría un error: daría un CTL bajo.
+ */
+async function leerTodas<T>(
+  consulta: (desde: number, hasta: number) => Pagina,
+): Promise<{ filas: T[]; error: string | null }> {
+  const filas: T[] = [];
+  for (let desde = 0; ; desde += PAGINA_POSTGREST) {
+    const { data, error } = await consulta(desde, desde + PAGINA_POSTGREST - 1);
+    if (error) return { filas, error: error.message };
+    filas.push(...((data ?? []) as T[]));
+    if (!data || data.length < PAGINA_POSTGREST) return { filas, error: null };
+  }
+}
+
+interface FilaActividad extends ActividadConCarga {
+  athlete_id: string;
+}
+
+type Embebido<T> = T | T[] | null;
+const uno = <T,>(v: Embebido<T> | undefined): T | null =>
+  Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
+
+interface FilaCorreccion {
+  id: string;
+  scheduled_date: string;
+  actual_tss: number | string;
+  workouts: Embebido<{ workout_blocks: Embebido<{ discipline_id: number }> }>;
+  microcycles: Embebido<{
+    mesocycles: Embebido<{ periodizations: Embebido<{ athlete_id: string }> }>;
+  }>;
+}
+
+/** La carga cruda de un atleta: lo que `cargaDiaria` necesita. */
+export interface CargaLeida {
+  actividades: ActividadConCarga[];
+  correcciones: CorreccionDeCarga[];
 }
 
 /**
- * Devuelve la curva PMC del atleta durante los últimos `days` días (90 por
- * defecto). Agrupa por fecha local sumando TSS y delega en `computePMC`.
+ * La materia prima del PMC de VARIOS atletas desde `desdeIso`: sus
+ * actividades de Strava con TSS y las correcciones a mano de su entrenador
+ * (`actual_tss_source = 'coach'`, sesión hecha). Dos consultas para todo el
+ * lote. `null` si alguna falla: un PMC con media carga es un CTL falso, no un
+ * CTL bajo. Un atleta sin nada sale con las dos listas vacías.
+ */
+export async function leerCargaDeAtletas(
+  supabase: SC,
+  athleteIds: string[],
+  desdeIso: string,
+): Promise<Map<string, CargaLeida> | null> {
+  const out = new Map<string, CargaLeida>();
+  for (const id of athleteIds) out.set(id, { actividades: [], correcciones: [] });
+  if (athleteIds.length === 0) return out;
+
+  const [act, cor] = await Promise.all([
+    leerTodas<FilaActividad>((desde, hasta) =>
+      supabase
+        .from("strava_activities")
+        .select("athlete_id, start_date_local, sport_type, tss, matched_assignment_id")
+        .in("athlete_id", athleteIds)
+        .gte("start_date_local", `${desdeIso}T00:00:00Z`)
+        .not("tss", "is", null)
+        .order("start_date_local", { ascending: true })
+        .range(desde, hasta),
+    ),
+    leerTodas<FilaCorreccion>((desde, hasta) =>
+      supabase
+        .from("workout_assignments")
+        .select(
+          `id, scheduled_date, actual_tss,
+           workouts ( workout_blocks ( discipline_id ) ),
+           microcycles!inner ( mesocycles!inner ( periodizations!inner ( athlete_id ) ) )`,
+        )
+        .in("microcycles.mesocycles.periodizations.athlete_id", athleteIds)
+        .eq("actual_tss_source", "coach")
+        .not("completed_at", "is", null)
+        .not("actual_tss", "is", null)
+        .gte("scheduled_date", desdeIso)
+        .order("scheduled_date", { ascending: true })
+        .range(desde, hasta),
+    ),
+  ]);
+
+  if (act.error || cor.error) {
+    console.error("[metrics-sql.leerCargaDeAtletas]", act.error ?? cor.error);
+    return null;
+  }
+
+  for (const a of act.filas) out.get(a.athlete_id)?.actividades.push(a);
+  for (const f of cor.filas) {
+    const atleta = uno(uno(uno(f.microcycles)?.mesocycles)?.periodizations)?.athlete_id;
+    if (!atleta) continue;
+    out.get(atleta)?.correcciones.push({
+      assignment_id: f.id,
+      scheduled_date: f.scheduled_date,
+      discipline_id: uno(uno(f.workouts)?.workout_blocks)?.discipline_id ?? null,
+      actual_tss: f.actual_tss,
+    });
+  }
+  return out;
+}
+
+/** `leerCargaDeAtletas` de un solo atleta. */
+export async function leerCargaDelAtleta(
+  supabase: SC,
+  athleteId: string,
+  desdeIso: string,
+): Promise<CargaLeida | null> {
+  const lote = await leerCargaDeAtletas(supabase, [athleteId], desdeIso);
+  return lote?.get(athleteId) ?? null;
+}
+
+/* --------------------------------------------------------------- El PMC --- */
+
+/** Las cuatro series del PMC, desde el arranque único hasta hoy. */
+export interface PmcCompleto {
+  global: PmcPoint[];
+  porDisciplina: Record<DisciplinaPmc, PmcPoint[]>;
+}
+
+/**
+ * El PMC entero del atleta: global y por disciplina, desde
+ * `PMC_ARRANQUE_DIAS` antes de hoy. `null` si no se ha podido leer la carga.
+ */
+export async function getAthletePmcCompleto(
+  supabase: SC,
+  athleteId: string,
+): Promise<PmcCompleto | null> {
+  const hoy = todayIso();
+  const leida = await leerCargaDelAtleta(supabase, athleteId, arranqueDelPmc(hoy));
+  if (!leida) return null;
+  const carga = cargaDiaria(leida.actividades, leida.correcciones);
+  return {
+    global: pmcDesdeElArranque(carga, hoy),
+    porDisciplina: {
+      1: pmcDesdeElArranque(carga, hoy, 1),
+      2: pmcDesdeElArranque(carga, hoy, 2),
+      3: pmcDesdeElArranque(carga, hoy, 3),
+    },
+  };
+}
+
+/**
+ * La curva PMC global de los últimos `days` días (90 por defecto), ya
+ * calentada: se calcula siempre desde el arranque único y se recorta DESPUÉS
+ * (el recorte es de lo que se ve, no de lo que se suma). `[]` si no hay
+ * ninguna carga o si la lectura falla —el fallo queda en el log—.
  */
 export async function getAthletePMC(
   supabase: SC,
   athleteId: string,
   days = 90,
 ): Promise<PmcPoint[]> {
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - days);
-  const sinceIso = since.toISOString();
+  const pmc = await getAthletePmcCompleto(supabase, athleteId);
+  if (!pmc || !pmc.global.some((p) => p.tss > 0)) return [];
+  return pmc.global.slice(-days);
+}
 
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select("start_date_local, tss")
-    .eq("athlete_id", athleteId)
-    .gte("start_date_local", sinceIso)
-    .order("start_date_local", { ascending: true });
-
-  if (error) {
-    console.error("[metrics-sql.getAthletePMC]", error);
-    return [];
-  }
-
-  const daily = new Map<string, number>();
-  for (const row of (data ?? []) as TssDailyRow[]) {
-    if (row.tss == null) continue;
-    const date = row.start_date_local.slice(0, 10);
-    daily.set(date, (daily.get(date) ?? 0) + Number(row.tss));
-  }
-
-  // Si no hay nada, devuelve serie vacía: el caller decide qué mostrar.
-  if (daily.size === 0) return [];
-
-  // Asegura un punto "ancla" hoy para que la EWMA llegue a hoy aunque la
-  // última actividad sea de hace una semana.
-  const todayIso = new Date().toISOString().slice(0, 10);
-  if (!daily.has(todayIso)) daily.set(todayIso, 0);
-
-  const series = Array.from(daily.entries())
-    .map(([date, tss]) => ({ date, tss }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  return computePMC(series, days);
+/**
+ * EL CTL DE HOY — el que usan el motor del entrenador, sus avisos y su IA, y
+ * la app del atleta. `null` si no se ha podido leer la carga (no es lo mismo
+ * que «sin carga», que da `ctl: 0` con `diasConCarga: 0`). Quien lo use como
+ * ancla de una proyección lo pasa antes por `resolveStartCtl`
+ * (entrenos-online, `lib/periodization/coach-metrics.ts`).
+ */
+export async function getCtlDeHoy(
+  supabase: SC,
+  athleteId: string,
+): Promise<CtlDeHoy | null> {
+  const pmc = await getAthletePmcCompleto(supabase, athleteId);
+  if (!pmc) return null;
+  return ctlDeHoyDeLaSerie(pmc.global);
 }
 
 /* -------------------------------------------------------- Forecast (A3) ---- */
@@ -139,9 +286,9 @@ interface FutureAssignmentRow {
 }
 
 /**
- * Devuelve histórico real (últimos `historicalDays`) + forecast futuro
- * (`futureDays`) usando TSS planeado de los `workout_assignments` futuros
- * del atleta.
+ * Devuelve histórico real (últimos `historicalDays`, calentados desde el
+ * arranque único) + forecast futuro (`futureDays`) usando TSS planeado de los
+ * `workout_assignments` futuros del atleta.
  *
  * Cadena: para cada assignment futuro lee `workouts.structure` y la
  * disciplina (workout_blocks.disciplines.code o workout_sessions.disciplines.code),
@@ -157,16 +304,8 @@ export async function getAthletePmcForecast(
   historicalDays = 30,
   futureDays = 60,
 ): Promise<{ historical: PmcPoint[]; forecast: PmcPoint[] }> {
-  // Las TRES lecturas son independientes entre sí: el histórico no condiciona
-  // qué assignments se piden (la ventana futura sale de la fecha de hoy, no del
-  // último punto de la serie) y los umbrales no dependen de ninguna de las dos.
-  // Encadenadas con `await` sumaban tres viajes a la base en serie; a la vez se
-  // paga el más lento, no la suma (traído de entrenos-atleta, 413be85).
-  //
-  // Ningún resultado cambia: `lastH`, el filtro de fechas y la estimación de
-  // TSS se calculan igual, con los tres valores ya resueltos. La única diferencia
-  // es que los umbrales se leen también cuando la consulta de assignments falla
-  // (antes no se llegaba a pedirlos); `getAthleteThresholds` nunca lanza.
+  // Las TRES lecturas son independientes entre sí: se piden a la vez y se
+  // paga la más lenta, no la suma.
   const today = todayIso();
   // Ventana futura: today+1 .. today+futureDays. Se filtra por atleta vía
   // periodizations.athlete_id con el join embebido (`!inner`).
@@ -217,11 +356,13 @@ export async function getAthletePmcForecast(
     return { historical, forecast: [] };
   }
 
-  // 4. estimar TSS por assignment y agregar por fecha.
+  // Estimar TSS por assignment y agregar por fecha.
   const plannedByDate = new Map<string, number>();
   for (const row of (data ?? []) as unknown as FutureAssignmentRow[]) {
     if (!row.workouts) continue;
-    // Coalesce: usa workouts.structure si es válida; si no, cae a workout_blocks.structure.
+    // Coalesce: usa workouts.structure si es válida; si no, cae a
+    // workout_blocks.structure (con las familias de bloques la estructura
+    // puede vivir solo en el bloque, `d8e2e69`).
     const structure = isValidStructure(row.workouts.structure)
       ? (row.workouts.structure as WorkoutStructure)
       : isValidStructure(row.workouts.workout_blocks?.structure)
@@ -237,7 +378,6 @@ export async function getAthletePmcForecast(
     plannedByDate.set(date, (plannedByDate.get(date) ?? 0) + tss);
   }
 
-  // 5. forecast
   const forecast = computePmcForecast(lastH, plannedByDate, today, futureDays);
   return { historical, forecast };
 }

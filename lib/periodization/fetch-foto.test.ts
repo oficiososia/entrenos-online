@@ -8,7 +8,19 @@
  * single().
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+/**
+ * El CTL de hoy ya no viaja en la fila del atleta (`athletes.current_ctl`
+ * está retirado): la Foto lo calcula al vuelo con `ctlAnclaDeHoy`. Aquí se fija
+ * su valor por fixture — `buildPeriodization({ currentCtl })` lo deja en
+ * `ctlDelFixture`, que es lo que devuelve el doble.
+ */
+let ctlDelFixture: number | null = null;
+vi.mock("./ctl-de-hoy", () => ({
+  ctlAnclaDeHoy: vi.fn(async () => ctlDelFixture),
+}));
+
 import {
   fetchPeriodizationFotoWithClient,
   mapPhaseCodeToLabel,
@@ -239,6 +251,7 @@ function buildPeriodization(opts: {
   }>;
 }) {
   const id = opts.id ?? "p-1";
+  ctlDelFixture = opts.currentCtl ?? null;
   return {
     id,
     name: "Test Plan",
@@ -259,7 +272,6 @@ function buildPeriodization(opts: {
       max_weekly_hours: 14,
       current_fitness_level: "intermediate",
       recovery_cycle_weeks: 3,
-      current_ctl: opts.currentCtl ?? null,
     },
     mesocycles: opts.mesocycles.map((m) => ({
       id: m.id,

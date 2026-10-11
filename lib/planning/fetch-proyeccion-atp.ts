@@ -4,8 +4,10 @@
  * Reúne las tres entradas que la cuenta necesita y que viven en sitios
  * distintos, y llama a `computeProyeccionAtp` (puro):
  *
- *   · `athletes.current_ctl`      — la forma de hoy. La escribe `recomputePmc`
- *     (pmc-actions.ts) desde el último día de la serie GLOBAL del PMC.
+ *   · el CTL de HOY                — la forma de hoy, calculada al vuelo por
+ *     quien llama (`ctlAnclaDeHoy`, lib/periodization/ctl-de-hoy.ts): la MISMA
+ *     cifra que el PMC de la ficha y que la app del atleta. Antes se leía de
+ *     `athletes.current_ctl`, que se quedó congelado el 29-ago.
  *   · `athlete_goal_events`       — el evento, su prioridad, su distancia y el
  *     `target_ctl` que el coach haya fijado.
  *   · la ficha del atleta         — edad y ciclo de recuperación.
@@ -104,7 +106,6 @@ export type DatosProyeccionAtp =
     };
 
 interface FilaAtleta {
-  current_ctl: number | null;
   birthdate: string | null;
   modality: string | null;
   recovery_cycle_weeks: number | null;
@@ -154,11 +155,13 @@ export async function fetchProyeccionAtp(
   supabase: SupabaseLike,
   athleteId: string,
   hoy: string,
+  /** El CTL de hoy ya resuelto como ancla (`ctlAnclaDeHoy`): `null` = sin ancla. */
+  ctlDeHoy: number | null,
 ): Promise<DatosProyeccionAtp> {
   const [atletaRes, eventosRes] = await Promise.all([
     supabase
       .from("athletes")
-      .select("current_ctl, birthdate, modality, recovery_cycle_weeks")
+      .select("birthdate, modality, recovery_cycle_weeks")
       .eq("id", athleteId)
       .maybeSingle(),
     supabase
@@ -185,11 +188,10 @@ export async function fetchProyeccionAtp(
   // que podía divergir del que aplica la Foto. Ahora pregunta a
   // `resolveStartCtl`, que es el único sitio donde se decide si hay ancla.
   //
-  // Aquí se le pasa el valor pelado, sin respaldo: la garantía de que un
-  // número > 0 de esta columna sale de días de carga suficientes la sostienen
-  // sus dos ESCRITORES (`recomputePmc` paso 7 y `resolveAthleteCtl`), que
-  // aplican esta misma función antes de escribir y dejan NULL si no llega.
-  const ancla = resolveStartCtl(atleta.current_ctl);
+  // Se le pasa el valor sin respaldo porque ya viene resuelto: `ctlAnclaDeHoy`
+  // aplica esta misma función con los días de carga y devuelve NULL si no
+  // llega. Pasarla otra vez es idempotente y protege a cualquier otro caller.
+  const ancla = resolveStartCtl(ctlDeHoy);
   if (!ancla.known) {
     return { estado: "sin_ctl" };
   }

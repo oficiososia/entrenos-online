@@ -51,6 +51,7 @@ import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-ses
 import { isStrengthDoseTitle } from "./strength-volume";
 import { computeRestrictionWarnings, ENGINE_ENFORCED_RESTRICTION_KINDS, type EngineConstraints } from "@/lib/athletes/injuries";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
+import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -518,20 +519,23 @@ export async function fillFotoGridCore(
     // `null` (consultado y sin dato) — solo el segundo genera aviso.
     let currentCtl: number | null | undefined;
     if (athleteId) {
-      const { data: athRow } = await supabase
-        .from("athletes")
-        .select("weekly_hours_target, available_days, current_ctl")
-        .eq("id", athleteId)
-        .maybeSingle();
+      const [{ data: athRow }, ctlDeHoy] = await Promise.all([
+        supabase
+          .from("athletes")
+          .select("weekly_hours_target, available_days")
+          .eq("id", athleteId)
+          .maybeSingle(),
+        // El CTL de HOY, al vuelo (antes `athletes.current_ctl`, congelado).
+        ctlAnclaDeHoy(supabase, athleteId),
+      ]);
       const a = athRow as {
         weekly_hours_target: number | null;
         available_days: number[] | null;
-        current_ctl: number | null;
       } | null;
       weeklyHoursTarget = a?.weekly_hours_target ?? null;
       // Ancla de la proyección de carga: si falta, la foto no proyecta TSB ni
       // rampa y el motor lo avisa en vez de callarlo (aviso `ctl_desconocido`).
-      if (a) currentCtl = a.current_ctl ?? null;
+      if (a) currentCtl = ctlDeHoy;
       if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
         availableDaysCount = a.available_days.length;
         availableDays = a.available_days;

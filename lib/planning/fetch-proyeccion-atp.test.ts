@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  fetchProyeccionAtp,
+  fetchProyeccionAtp as fetchProyeccionAtpConCtl,
   type SupabaseLike,
 } from "@/lib/planning/fetch-proyeccion-atp";
 
@@ -11,7 +11,30 @@ type Fila = Record<string, unknown>;
  * Mock estructural de dos tablas. `athletes` responde a `.maybeSingle()`,
  * `athlete_goal_events` a la propia cadena (thenable), igual que PostgREST.
  */
+/**
+ * El CTL de hoy ya no se lee de `athletes`: lo calcula al vuelo quien llama y
+ * lo pasa resuelto. Aquí el fixture lo sigue declarando junto al atleta
+ * (`atleta.current_ctl`, por comodidad de lectura) y este envoltorio lo pasa
+ * como cuarto argumento.
+ */
+const CTL_DEL_MOCK = new WeakMap<SupabaseLike, number | null>();
+function fetchProyeccionAtp(sb: SupabaseLike, id: string, hoy: string) {
+  return fetchProyeccionAtpConCtl(sb, id, hoy, CTL_DEL_MOCK.get(sb) ?? null);
+}
+
 function mockSupabase(opts: {
+  atleta?: Fila | null;
+  errorAtleta?: string;
+  eventos?: Fila[];
+  errorEventos?: string;
+}): SupabaseLike {
+  const sb = mockSupabaseSinCtl(opts);
+  const ctl = opts.atleta?.current_ctl;
+  CTL_DEL_MOCK.set(sb, typeof ctl === "number" ? ctl : null);
+  return sb;
+}
+
+function mockSupabaseSinCtl(opts: {
   atleta?: Fila | null;
   errorAtleta?: string;
   eventos?: Fila[];

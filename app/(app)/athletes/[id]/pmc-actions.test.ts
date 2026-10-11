@@ -6,7 +6,9 @@
  *  - `next/cache` → revalidatePath no-op
  *  - `@/lib/supabase/server` → fake fluent client con fixture mutable
  *
- * Total: 12 tests.
+ * El PMC se calcula AL VUELO desde 2026-10-11 (ya no hay `recomputePmc` ni
+ * `athlete_performance_history`): `fetchPmcRange` lee la carga cruda (Strava
+ * + correcciones del entrenador) y calcula las cuatro series.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
@@ -45,11 +47,8 @@ vi.mock("@/lib/supabase/server", () => ({
 /* Import under test (después de los mocks)                                    */
 /* -------------------------------------------------------------------------- */
 
-import {
-  fetchPmcRange,
-  recomputePmc,
-  upsertActualTss,
-} from "./pmc-actions"
+import { fetchPmcRange, upsertActualTss } from "./pmc-actions"
+import { getCtlDeHoy } from "@/lib/strava/metrics-sql"
 
 /* -------------------------------------------------------------------------- */
 /* Fixture types                                                               */
@@ -136,7 +135,7 @@ function emptyFixture(): Fixture {
 function makeSupabase(fx: Fixture) {
   function builder(table: string) {
     interface Filter {
-      kind: "eq" | "neq" | "gte" | "lte" | "notNull"
+      kind: "eq" | "neq" | "gte" | "lte" | "notNull" | "in"
       col: string
       val?: unknown
     }
@@ -160,13 +159,24 @@ function makeSupabase(fx: Fixture) {
       return []
     }
 
+    /** `a.b.c` sobre un embebido de PostgREST (objeto o array de uno). */
+    function valorEn(r: Record<string, unknown>, ruta: string): unknown {
+      let v: unknown = r
+      for (const k of ruta.split(".")) {
+        if (Array.isArray(v)) v = v[0]
+        if (v == null || typeof v !== "object") return undefined
+        v = (v as Record<string, unknown>)[k]
+      }
+      return v
+    }
+
     function applyFilters(
       rows: Record<string, unknown>[],
     ): Record<string, unknown>[] {
       let out = rows
       for (const f of filters) {
         if (f.kind === "eq") {
-          out = out.filter((r) => r[f.col] === f.val)
+          out = out.filter((r) => valorEn(r, f.col) === f.val)
         } else if (f.kind === "neq") {
           out = out.filter((r) => r[f.col] !== f.val)
         } else if (f.kind === "gte") {
@@ -177,6 +187,8 @@ function makeSupabase(fx: Fixture) {
           out = out.filter(
             (r) => (r[f.col] as string) <= (f.val as string),
           )
+        } else if (f.kind === "in") {
+          out = out.filter((r) => (f.val as unknown[]).includes(valorEn(r, f.col)))
         } else if (f.kind === "notNull") {
           out = out.filter(
             (r) => r[f.col] !== null && r[f.col] !== undefined,
@@ -271,6 +283,10 @@ function makeSupabase(fx: Fixture) {
       },
       eq(col: string, val: unknown) {
         filters.push({ kind: "eq", col, val })
+        return api
+      },
+      in(col: string, val: unknown[]) {
+        filters.push({ kind: "in", col, val })
         return api
       },
       neq(col: string, val: unknown) {
@@ -415,182 +431,68 @@ afterEach(() => {
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
 
-describe("recomputePmc", () => {
-  it("happy path: 30 días con assignments completados", async () => {
-    // 30 assignments en los últimos 30 días, alternando disciplinas.
-    for (let i = 0; i < 30; i++) {
-      const date = isoBack(30 - i)
-      const did = ((i % 3) + 1) as 1 | 2 | 3
-      fixture.assignments.push(
-        makeAssignment(`a-${i}`, date, did, 80),
-      )
-    }
-    const res = await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    expect(res.days_computed).toBeGreaterThan(0)
-    // Cada día computado upserts 4 snapshots (nat, cic, car, global).
-    expect(fixture.upserts.length).toBe(res.days_computed * 4)
-    // El upsert debe incluir source="computed".
-    expect(fixture.upserts[0].source).toBe("computed")
-  })
-
-  it("sin datos (atleta sin assignments) → days_computed = 90 (rango default) y no falla", async () => {
-    const res = await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    // Default lookback 90d + today = 91 días.
-    expect(res.days_computed).toBe(91)
-    // Pero todos los CTL/ATL/TSS son 0.
-    const globalRows = fixture.upserts.filter(
-      (u) => u.discipline_id === null,
-    )
-    expect(globalRows.length).toBe(91)
-    for (const r of globalRows) {
-      expect(r.daily_tss).toBe(0)
-      expect(r.ctl).toBe(0)
-    }
-  })
-
-  it("rango inválido (from > to) → error", async () => {
-    const res = await recomputePmc({
-      athleteId: ATHLETE_OK,
-      fromDate: "2026-06-01",
-      toDate: "2026-05-01",
-    })
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.error).toMatch(/rango/i)
-  })
-
-  it("auth requerida — requireUser falla → propaga", async () => {
-    requireUserMock.mockRejectedValueOnce(new Error("redirect /login"))
-    await expect(
-      recomputePmc({ athleteId: ATHLETE_OK }),
-    ).rejects.toThrow(/redirect/)
-  })
-
-  it("coach no es dueño del atleta → error 'sin permiso'", async () => {
-    const res = await recomputePmc({ athleteId: ATHLETE_OTHER })
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.error).toMatch(/permiso/i)
-  })
-
-  it("atleta no existe → error 'no encontrado'", async () => {
-    const res = await recomputePmc({ athleteId: ATHLETE_NONE })
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.error).toMatch(/no encontrado/i)
-  })
-
-  it("schema zod inválido (athleteId no uuid) → error", async () => {
-    const res = await recomputePmc({
-      athleteId: "not-a-uuid",
-    } as unknown as Parameters<typeof recomputePmc>[0])
-    expect(res.ok).toBe(false)
-  })
-
-  it("ignora gimnasio (discipline_id=4)", async () => {
-    // Single day, gimnasio assignment.
-    fixture.assignments.push(
-      makeAssignment("g-1", isoBack(0), 4, 150),
-    )
-    const res = await recomputePmc({
-      athleteId: ATHLETE_OK,
-      fromDate: isoBack(0),
-      toDate: isoBack(0),
-    })
-    expect(res.ok).toBe(true)
-    // Todas las series deben tener daily_tss=0 ese día.
-    const todaySnaps = fixture.upserts.filter(
-      (u) => u.snapshot_date === isoBack(0),
-    )
-    expect(todaySnaps.length).toBe(4)
-    for (const s of todaySnaps) {
-      expect(s.daily_tss).toBe(0)
-    }
-  })
-})
-
-describe("recomputePmc — fuente Strava y precedencia de la corrección", () => {
-  function act(
-    date: string,
-    sport: string,
-    tss: number | null,
-    matched: string | null = null,
-  ): StravaRow {
-    return {
-      athlete_id: ATHLETE_OK,
-      start_date_local: `${date}T08:00:00Z`,
-      sport_type: sport,
-      tss,
-      matched_assignment_id: matched,
-    }
+function act(
+  date: string,
+  sport: string,
+  tss: number | null,
+  matched: string | null = null,
+): StravaRow {
+  return {
+    athlete_id: ATHLETE_OK,
+    start_date_local: `${date}T08:00:00Z`,
+    sport_type: sport,
+    tss,
+    matched_assignment_id: matched,
   }
+}
 
-  it("sin assignments completados pero CON Strava → la serie NO es plana", async () => {
-    // Este es el caso real del producto: 0 sesiones completadas en toda la
-    // vida de la app, pero actividades de Strava con TSS calculado.
-    for (let i = 0; i < 20; i++) {
-      fixture.activities.push(act(isoBack(20 - i), "Ride", 100))
-    }
-    const res = await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(res.ok).toBe(true)
+const RANGO = { athleteId: ATHLETE_OK, fromDate: isoBack(29), toDate: HOY_CONGELADO }
 
-    const cic = fixture.upserts.filter((u) => u.discipline_id === 2)
-    expect(cic.some((r) => r.daily_tss === 100)).toBe(true)
-    expect(cic.at(-1)!.ctl).toBeGreaterThan(0)
+function dia(
+  res: Awaited<ReturnType<typeof fetchPmcRange>>,
+  d: string,
+  disc: number | null,
+) {
+  return res?.days.find((x) => x.date === d && x.discipline_id === disc)
+}
 
-    // Y la global recoge la misma carga.
-    const global = fixture.upserts.filter((u) => u.discipline_id === null)
-    expect(global.at(-1)!.ctl).toBeGreaterThan(0)
+describe("fetchPmcRange — se calcula al vuelo, no se lee de una tabla", () => {
+  it("con Strava y NADA guardado, la serie no es plana (antes hacía falta «Recalcular PMC»)", async () => {
+    fixture.activities.push(act(isoBack(3), "Ride", 120), act(isoBack(1), "Run", 60))
+
+    const res = await fetchPmcRange(RANGO)
+
+    expect(res).not.toBeNull()
+    expect(dia(res, isoBack(3), 2)?.daily_tss).toBe(120)
+    expect(dia(res, isoBack(1), 3)?.daily_tss).toBe(60)
+    expect(dia(res, isoBack(1), null)?.daily_tss).toBe(60)
+    expect(res!.current.global.ctl).toBeGreaterThan(0)
+    // No escribe nada: ni serie ni CTL guardado.
+    expect(fixture.upserts).toHaveLength(0)
+    expect(fixture.updates).toHaveLength(0)
   })
 
-  it("mapea sport_type a disciplina: Run→3, Ride→2, Swim→1", async () => {
-    const d = isoBack(1)
-    fixture.activities.push(
-      act(d, "Run", 50),
-      act(d, "Ride", 60),
-      act(d, "Swim", 7),
-    )
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const dia = fixture.upserts.filter((u) => u.snapshot_date === d)
-    expect(dia.find((r) => r.discipline_id === 3)!.daily_tss).toBe(50)
-    expect(dia.find((r) => r.discipline_id === 2)!.daily_tss).toBe(60)
-    expect(dia.find((r) => r.discipline_id === 1)!.daily_tss).toBe(7)
-    expect(dia.find((r) => r.discipline_id === null)!.daily_tss).toBe(117)
-  })
+  it("el CTL de hoy es EL MISMO número que `getCtlDeHoy` (el del motor y el de la app del atleta)", async () => {
+    for (let i = 0; i < 120; i++) fixture.activities.push(act(isoBack(i), "Ride", 50))
 
-  it("descarta deportes fuera del PMC (fuerza, yoga…)", async () => {
-    const d = isoBack(1)
-    fixture.activities.push(act(d, "WeightTraining", 90), act(d, "Yoga", 30))
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const global = fixture.upserts.find(
-      (u) => u.snapshot_date === d && u.discipline_id === null,
-    )
-    expect(global!.daily_tss).toBe(0)
+    const res = await fetchPmcRange(RANGO)
+    const { createClient } = await import("@/lib/supabase/server")
+    const hoy = await getCtlDeHoy(await createClient(), ATHLETE_OK)
+
+    expect(res!.current.global.ctl).toBe(hoy!.ctl)
+    expect(hoy!.diasConCarga).toBe(120)
   })
 
   it("la corrección a mano MANDA sobre la actividad emparejada (no se suma dos veces)", async () => {
     const d = isoBack(1)
-    fixture.assignments.push(
-      makeAssignment(ASSIGN_OK_1, d, 2, 120, ATHLETE_OK, { completed: true }),
-    )
-    // Misma sesión, medida por Strava en 100 y emparejada al assignment.
+    fixture.assignments.push(makeAssignment(ASSIGN_OK_1, d, 2, 120, ATHLETE_OK))
     fixture.activities.push(act(d, "Ride", 100, ASSIGN_OK_1))
 
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const cic = fixture.upserts.find(
-      (u) => u.snapshot_date === d && u.discipline_id === 2,
-    )
-    // 120 (la corrección), NO 220 (la suma de ambas fuentes).
-    expect(cic!.daily_tss).toBe(120)
+    const res = await fetchPmcRange(RANGO)
+    expect(dia(res, d, 2)?.daily_tss).toBe(120)
   })
 
   it("el TSS que copia el EMPAREJADO no es una corrección: la actividad cuenta en SU fecha", async () => {
-    // Emparejada a mano a la sesión del día anterior: el emparejado copió su
-    // TSS a la asignación (`actual_tss_source = 'strava'`, 20261011110100).
     const planificada = isoBack(2)
     const hecha = isoBack(1)
     fixture.assignments.push(
@@ -601,341 +503,51 @@ describe("recomputePmc — fuente Strava y precedencia de la corrección", () =>
     )
     fixture.activities.push(act(hecha, "Ride", 100, ASSIGN_OK_1))
 
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const dia = (d: string) =>
-      fixture.upserts.find((u) => u.snapshot_date === d && u.discipline_id === 2)
-    expect(dia(hecha)!.daily_tss).toBe(100)
-    expect(dia(planificada)!.daily_tss).toBe(0)
+    const res = await fetchPmcRange(RANGO)
+    expect(dia(res, hecha, 2)?.daily_tss).toBe(100)
+    expect(dia(res, planificada, 2)?.daily_tss).toBe(0)
   })
 
-  it("una actividad NO emparejada sí suma junto a la corregida", async () => {
-    const d = isoBack(1)
+  it("las correcciones de OTRO atleta no cuentan", async () => {
     fixture.assignments.push(
-      makeAssignment(ASSIGN_OK_1, d, 2, 120, ATHLETE_OK, { completed: true }),
+      makeAssignment(ASSIGN_OTHER, isoBack(1), 2, 90, ATHLETE_OTHER),
     )
-    fixture.activities.push(act(d, "Ride", 100, null))
-
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const cic = fixture.upserts.find(
-      (u) => u.snapshot_date === d && u.discipline_id === 2,
-    )
-    expect(cic!.daily_tss).toBe(220)
+    const res = await fetchPmcRange(RANGO)
+    expect(dia(res, isoBack(1), 2)?.daily_tss).toBe(0)
   })
 
-  it("borra el rango antes de reinsertar (la serie global no se duplica)", async () => {
-    fixture.activities.push(act(isoBack(1), "Ride", 100))
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const tras1 = fixture.history.filter((h) => h.discipline_id === null).length
-
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const tras2 = fixture.history.filter((h) => h.discipline_id === null).length
-
-    // Sin el delete previo, el segundo recálculo duplicaría la global: el
-    // UNIQUE de la tabla es un btree normal sobre discipline_id NULLABLE y en
-    // Postgres NULL nunca colisiona con NULL.
-    expect(tras2).toBe(tras1)
-    expect(fixture.deletes.length).toBeGreaterThan(0)
+  it("ignora gimnasio y deportes fuera del PMC", async () => {
+    fixture.assignments.push(makeAssignment(ASSIGN_OK_1, isoBack(1), 4, 80, ATHLETE_OK))
+    fixture.activities.push(act(isoBack(1), "WeightTraining", 40))
+    const res = await fetchPmcRange(RANGO)
+    expect(dia(res, isoBack(1), null)?.daily_tss).toBe(0)
   })
 
-  it("ignora TSS nulo o no positivo de Strava", async () => {
-    const d = isoBack(1)
-    fixture.activities.push(act(d, "Ride", null), act(d, "Run", 0))
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const global = fixture.upserts.find(
-      (u) => u.snapshot_date === d && u.discipline_id === null,
-    )
-    expect(global!.daily_tss).toBe(0)
-  })
-})
-
-/**
- * EL ARRANQUE DE LA EWMA — que es lo que hacía que el mismo atleta saliera con
- * tres CTL distintos el mismo día en tres pantallas.
- *
- * `computePmcByDiscipline` empieza en `ctl = 0` en el primer día que se le
- * pase. Con tau = 42 d, pedir sólo los 90 del rango dejaba el CTL en el 88,7%
- * de su valor — y ese último día se escribe en `athletes.current_ctl`, que es
- * lo que el motor lee para calcular la rampa hacia la carrera.
- */
-describe("recomputePmc — el calentamiento se calcula pero NO se persiste", () => {
-  /** Carga constante de `tss` diarios durante `dias` días hasta hoy. */
-  function cargaConstante(dias: number, tss: number) {
-    for (let i = 0; i < dias; i++) {
-      fixture.activities.push({
-        athlete_id: ATHLETE_OK,
-        start_date_local: `${isoBack(i)}T08:00:00Z`,
-        sport_type: "Ride",
-        tss,
-        matched_assignment_id: null,
-      })
-    }
-  }
-
-  it("no escribe ni un día anterior al rango pedido", async () => {
-    cargaConstante(270, 30)
-    const res = await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-
-    const desde = isoBack(90)
-    const masViejo = fixture.upserts
-      .map((u) => u.snapshot_date)
-      .sort()[0]
-    // Los 180 días de calentamiento existen para la EWMA, no para la tabla.
-    expect(masViejo).toBe(desde)
-    expect(res.days_computed).toBe(91)
-    expect(
-      fixture.upserts.filter((u) => u.discipline_id === null),
-    ).toHaveLength(91)
+  it("ramp_rate_7d = CTL del día − CTL de siete días antes", async () => {
+    for (let i = 0; i < 20; i++) fixture.activities.push(act(isoBack(i), "Run", 40))
+    const res = await fetchPmcRange(RANGO)
+    const hoy = dia(res, HOY_CONGELADO, null)!
+    const hace7 = dia(res, isoBack(7), null)!
+    expect(hoy.ramp_rate_7d).toBeCloseTo(hoy.ctl - hace7.ctl, 1)
   })
 
-  it("el borrado previo NO se lleva por delante el histórico anterior al rango", async () => {
-    cargaConstante(270, 30)
-    // Una fila vieja, fuera del rango pedido: no es de este recálculo y tiene
-    // que sobrevivir. Si el delete usara `calientaDesde` en vez de `fromDate`,
-    // cada recálculo borraría medio año de historial ajeno.
-    fixture.history.push({
-      athlete_id: ATHLETE_OK,
-      snapshot_date: isoBack(200),
-      discipline_id: null,
-      daily_tss: 10,
-      ctl: 5,
-      atl: 5,
-      tsb: 0,
-      ramp_rate_7d: null,
-      source: "computed",
-    })
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(
-      fixture.history.some((h) => h.snapshot_date === isoBack(200)),
-    ).toBe(true)
-  })
-
-  it("el primer día del rango llega CALIENTE: su CTL ya no arranca de cero", async () => {
-    cargaConstante(270, 30)
-    await recomputePmc({ athleteId: ATHLETE_OK })
-
-    const primero = fixture.upserts
-      .filter((u) => u.discipline_id === null)
-      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))[0]
-
-    // Con carga constante de 30 el CTL de equilibrio es 30. Arrancando en cero
-    // el primer día valdría 30/42 ≈ 0,71; con 180 días de arranque tiene que
-    // venir ya pegado al equilibrio.
-    expect(primero.ctl).toBeGreaterThan(25)
-  })
-
-  it("y el último día del rango converge al equilibrio (era 26,6 con el arranque frío)", async () => {
-    cargaConstante(270, 30)
-    await recomputePmc({ athleteId: ATHLETE_OK })
-
-    const ultimo = fixture.upserts
-      .filter((u) => u.discipline_id === null)
-      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
-      .at(-1)!
-    expect(ultimo.ctl).toBeGreaterThan(29)
-    expect(ultimo.ctl).toBeLessThanOrEqual(30)
-  })
-})
-
-/**
- * PASO 7 — LA COMPUERTA DE `athletes.current_ctl`.
- *
- * Esta columna es la invariante de la que se fían TODOS los lectores (la Foto,
- * la tarjeta ATP, el roster, el motor): «o NULL, o un ancla respaldada». El
- * `> 0` de antes la rompía — un tester corrigió UNA sesión de TSS 52 en un
- * atleta sin historial, aquí se persistió 0,254174 y la Foto se puso a
- * publicar TSB de −81,6 y rampas de +27,7 como si fueran medidos.
- */
-describe("recomputePmc — el CTL que se PERSISTE tiene que sostener una proyección", () => {
-  /** El update a `athletes` de este recálculo, si lo hubo. */
-  function ctlPersistido(): unknown {
-    return fixture.updates.find(
-      (u) => u.table === "athletes" && u.id === ATHLETE_OK,
-    )?.values.current_ctl
-  }
-
-  function sesionDeStrava(diasAtras: number, tss: number) {
-    fixture.activities.push({
-      athlete_id: ATHLETE_OK,
-      start_date_local: `${isoBack(diasAtras)}T08:00:00Z`,
-      sport_type: "Ride",
-      tss,
-      matched_assignment_id: null,
-    })
-  }
-
-  it("UNA sesión suelta deja la columna en NULL, no en 0,25", async () => {
-    // El repro exacto del tester: una corrección de TSS 52 y nada más.
-    sesionDeStrava(60, 52)
-    const res = await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(res.ok).toBe(true)
-
-    // La serie SÍ se escribe (la pantalla de carga es correcta); lo que no se
-    // escribe es un ancla que no ancla.
-    expect(fixture.upserts.length).toBeGreaterThan(0)
-    expect(ctlPersistido()).toBeNull()
-  })
-
-  it("seis días con carga tampoco: el criterio es el del veredicto de frescura", async () => {
-    for (let i = 0; i < 6; i++) sesionDeStrava(10 + i, 80)
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    expect(ctlPersistido()).toBeNull()
-  })
-
-  it("siete sí, y se persiste el CTL del último día de la serie global", async () => {
-    for (let i = 0; i < 7; i++) sesionDeStrava(10 + i, 80)
-    await recomputePmc({ athleteId: ATHLETE_OK })
-
-    const ultimo = fixture.upserts
-      .filter((u) => u.discipline_id === null)
-      .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date))
-      .at(-1)!
-    expect(ctlPersistido()).toBe(ultimo.ctl)
-    expect(ctlPersistido()).toBeGreaterThan(0)
-  })
-
-  it("y BORRA un CTL viejo cuando el respaldo ya no llega (no lo deja a medias)", async () => {
-    // Un valor anterior en la columna no sobrevive a un recálculo que ya no lo
-    // sostiene: dejarlo rompería la invariante igual que haberlo escrito.
-    sesionDeStrava(60, 52)
-    await recomputePmc({ athleteId: ATHLETE_OK })
-    const upd = fixture.updates.find(
-      (u) => u.table === "athletes" && u.id === ATHLETE_OK,
-    )
-    expect(upd, "el UPDATE tiene que ocurrir, no omitirse").toBeDefined()
-    expect(upd?.values.current_ctl).toBeNull()
-  })
-
-  it("los días de carga se cuentan sobre la serie CALCULADA, calentamiento incluido", async () => {
-    // Siete días de carga, todos ellos ANTES del rango que se persiste: son
-    // calentamiento de la EWMA, pero alimentaron el número igual. Si se
-    // contaran solo los persistidos, un recálculo de rango estrecho borraría
-    // el CTL de un atleta que sí entrena.
-    for (let i = 0; i < 7; i++) sesionDeStrava(100 + i, 90)
-    const res = await recomputePmc({
-      athleteId: ATHLETE_OK,
-      fromDate: isoBack(10),
-      toDate: isoBack(0),
-    })
-    expect(res.ok).toBe(true)
-    expect(ctlPersistido()).toBeGreaterThan(0)
-  })
-})
-
-describe("fetchPmcRange — cobertura (distinguir descansado de no medido)", () => {
-  function hist(
-    date: string,
-    disciplineId: number | null,
-    dailyTss: number,
-  ): HistoryRow {
-    return {
-      athlete_id: ATHLETE_OK,
-      snapshot_date: date,
-      discipline_id: disciplineId,
-      daily_tss: dailyTss,
-      ctl: 10,
-      atl: 10,
-      tsb: 0,
-      ramp_rate_7d: null,
-      source: "computed",
-    }
-  }
-
-  it("una disciplina sin carga sale con dias_con_carga = 0", async () => {
-    fixture.history.push(
-      hist("2026-06-01", 2, 100),
-      hist("2026-06-02", 2, 80),
-      hist("2026-06-01", 1, 0),
-      hist("2026-06-02", 1, 0),
-    )
+  it("rango inválido (from > to) → null", async () => {
     const res = await fetchPmcRange({
       athleteId: ATHLETE_OK,
-      fromDate: "2026-06-01",
-      toDate: "2026-06-30",
+      fromDate: "2026-06-30",
+      toDate: "2026-06-01",
     })
-    expect(res).not.toBeNull()
-    if (!res) return
-    expect(res.coverage.cic.dias_con_carga).toBe(2)
-    expect(res.coverage.cic.tss_total).toBe(180)
-    expect(res.coverage.cic.ultimo_dia_con_carga).toBe("2026-06-02")
-    // Natación: TSB=0 igual que un atleta fresco, pero SIN materia prima.
-    expect(res.coverage.nat.dias_con_carga).toBe(0)
-    expect(res.coverage.nat.tss_total).toBe(0)
-    expect(res.coverage.nat.ultimo_dia_con_carga).toBeNull()
+    expect(res).toBeNull()
   })
 
-  it("dias_rango cuenta días distintos, no filas", async () => {
-    fixture.history.push(
-      hist("2026-06-01", null, 50),
-      hist("2026-06-01", 2, 50),
-      hist("2026-06-02", null, 0),
-      hist("2026-06-02", 2, 0),
-    )
-    const res = await fetchPmcRange({
-      athleteId: ATHLETE_OK,
-      fromDate: "2026-06-01",
-      toDate: "2026-06-30",
-    })
-    if (!res) throw new Error("sin resultado")
-    expect(res.coverage.global.dias_rango).toBe(2)
-    expect(res.coverage.global.dias_con_carga).toBe(1)
-  })
-})
-
-describe("fetchPmcRange", () => {
-  it("devuelve current correcto con datos previos", async () => {
-    // Sembramos history con un día con valores conocidos.
-    const date = "2026-06-09"
-    fixture.history.push(
-      {
-        athlete_id: ATHLETE_OK,
-        snapshot_date: date,
-        discipline_id: null,
-        daily_tss: 100,
-        ctl: 50,
-        atl: 60,
-        tsb: -10,
-        ramp_rate_7d: 1.2,
-        source: "computed",
-      },
-      {
-        athlete_id: ATHLETE_OK,
-        snapshot_date: date,
-        discipline_id: 1,
-        daily_tss: 40,
-        ctl: 20,
-        atl: 25,
-        tsb: -5,
-        ramp_rate_7d: 0.5,
-        source: "computed",
-      },
-    )
-    const res = await fetchPmcRange({
-      athleteId: ATHLETE_OK,
-      fromDate: "2026-06-01",
-      toDate: "2026-06-30",
-    })
-    expect(res).not.toBeNull()
-    if (!res) return
-    expect(res.current.global.ctl).toBe(50)
-    expect(res.current.global.tsb).toBe(-10)
-    expect(res.current.nat.ctl).toBe(20)
-    expect(res.current.cic.ctl).toBe(0) // sin datos
+  it("atleta que no existe → null", async () => {
+    const res = await fetchPmcRange({ ...RANGO, athleteId: ATHLETE_NONE })
+    expect(res).toBeNull()
   })
 
-  it("sin datos en rango → current con zeros", async () => {
-    const res = await fetchPmcRange({
-      athleteId: ATHLETE_OK,
-      fromDate: "2026-06-01",
-      toDate: "2026-06-30",
-    })
-    expect(res).not.toBeNull()
-    if (!res) return
-    expect(res.days).toEqual([])
-    expect(res.current.global.ctl).toBe(0)
-    expect(res.current.nat.ctl).toBe(0)
-    expect(res.current.global.ramp_rate_7d).toBeNull()
+  it("coach no es dueño del atleta → null", async () => {
+    const res = await fetchPmcRange({ ...RANGO, athleteId: ATHLETE_OTHER })
+    expect(res).toBeNull()
   })
 
   it("schema inválido (date no ISO) → null", async () => {
@@ -948,8 +560,39 @@ describe("fetchPmcRange", () => {
   })
 })
 
+describe("fetchPmcRange — cobertura (distinguir descansado de no medido)", () => {
+  it("una disciplina sin carga sale con dias_con_carga = 0", async () => {
+    fixture.activities.push(act(isoBack(8), "Ride", 100), act(isoBack(7), "Ride", 80))
+    const res = await fetchPmcRange(RANGO)
+    if (!res) throw new Error("sin resultado")
+    expect(res.coverage.cic.dias_con_carga).toBe(2)
+    expect(res.coverage.cic.tss_total).toBe(180)
+    expect(res.coverage.cic.ultimo_dia_con_carga).toBe(isoBack(7))
+    // Natación: TSB=0 igual que un atleta fresco, pero SIN materia prima.
+    expect(res.coverage.nat.dias_con_carga).toBe(0)
+    expect(res.coverage.nat.tss_total).toBe(0)
+    expect(res.coverage.nat.ultimo_dia_con_carga).toBeNull()
+  })
+
+  it("dias_rango cuenta días distintos, no filas", async () => {
+    fixture.activities.push(act(isoBack(1), "Ride", 50))
+    const res = await fetchPmcRange(RANGO)
+    if (!res) throw new Error("sin resultado")
+    expect(res.coverage.global.dias_rango).toBe(30)
+    expect(res.coverage.global.dias_con_carga).toBe(1)
+  })
+
+  it("sin ninguna carga: todo a cero (la serie existe y es plana)", async () => {
+    const res = await fetchPmcRange(RANGO)
+    if (!res) throw new Error("sin resultado")
+    expect(res.current.global.ctl).toBe(0)
+    expect(res.current.nat.ctl).toBe(0)
+    expect(res.coverage.global.dias_con_carga).toBe(0)
+  })
+})
+
 describe("upsertActualTss", () => {
-  it("corrige el TSS (origen: el entrenador), da la sesión por HECHA con status y dispara recompute", async () => {
+  it("corrige el TSS (origen: el entrenador) y da la sesión por HECHA con status", async () => {
     fixture.assignments.push(
       makeAssignment(ASSIGN_OK_1, "2026-06-01", 2, 0, ATHLETE_OK, {
         completed: false,
@@ -961,8 +604,6 @@ describe("upsertActualTss", () => {
       markCompleted: true,
     })
     expect(res.ok).toBe(true)
-    if (!res.ok) return
-    expect(res.pmc_recomputed).toBe(true)
     // «Hecho» es el status: completed_at lo pone el trigger en la base, y
     // antes esto ponía SOLO completed_at (el cumplimiento, que lee status, no
     // se enteraba).
@@ -974,11 +615,11 @@ describe("upsertActualTss", () => {
     expect(upd?.values.actual_tss_source).toBe("coach")
     expect(upd?.values.status).toBe("completed")
     expect(upd?.values.completed_at).toBeUndefined()
-    // El recompute debe haber generado upserts en history.
-    expect(fixture.upserts.length).toBeGreaterThan(0)
+    // Y no guarda ningún PMC: se calcula al vuelo.
+    expect(fixture.upserts).toHaveLength(0)
   })
 
-  it("markCompleted=false → solo setea actual_tss y NO recomputa", async () => {
+  it("markCompleted=false → solo setea actual_tss", async () => {
     fixture.assignments.push(
       makeAssignment(ASSIGN_OK_2, "2026-06-01", 2, 0, ATHLETE_OK, {
         completed: false,
@@ -990,8 +631,6 @@ describe("upsertActualTss", () => {
       markCompleted: false,
     })
     expect(res.ok).toBe(true)
-    if (!res.ok) return
-    expect(res.pmc_recomputed).toBe(false)
     const upd = fixture.updates.find(
       (u) => u.table === "workout_assignments" && u.id === ASSIGN_OK_2,
     )
@@ -1074,21 +713,6 @@ describe("upsertActualTss", () => {
       expect(upd?.values.actual_tss).toBeNull()
       expect(upd?.values.status).toBeUndefined()
       expect(upd?.values.completed_at).toBeUndefined()
-    })
-
-    it("recalcula el PMC aunque markCompleted sea false", async () => {
-      // Si no, la serie se quedaría con la corrección recién retirada dentro.
-      fixture.assignments.push(
-        makeAssignment(ASSIGN_OK_2, "2026-06-01", 2, 95, ATHLETE_OK),
-      )
-      const res = await upsertActualTss({
-        assignmentId: ASSIGN_OK_2,
-        actualTss: null,
-        markCompleted: false,
-      })
-      expect(res.ok).toBe(true)
-      if (!res.ok) return
-      expect(res.pmc_recomputed).toBe(true)
     })
 
     it("un 0 ESCRITO a mano sigue siendo un dato, no un borrado", async () => {

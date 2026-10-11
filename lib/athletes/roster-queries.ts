@@ -11,7 +11,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
-import { computePMC, CTL_WARMUP_DAYS } from "@/lib/strava/metrics";
+import {
+  arranqueDelPmc,
+  cargaDiaria,
+  ctlDeHoyDeLaSerie,
+  pmcDesdeElArranque,
+} from "@/lib/strava/metrics";
+import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
+import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import {
   type CoachGoalEvent,
   nextAEventForAthlete,
@@ -29,30 +36,6 @@ type SC = SupabaseClient<Database>;
 
 /** Max roster size loaded in one shot. */
 const ROSTER_CAP = 30;
-
-/**
- * Historia que se pide para el PMC del roster.
- *
- * ── ERAN DOS VENTANAS EN UNA, Y NO PODÍAN SERLO (2026-08-30) ────────────────
- * Esto valía `RISK_SIGNALS_WINDOW_DAYS` (42 d), y con ello se hacían DOS cosas
- * que necesitan cosas distintas:
- *
- *   · **Las señales de riesgo** miden ACWR y rampa sobre 4 semanas crónicas +
- *     1 aguda. 42 d es su ventana CORRECTA y sigue siéndolo: pedir más
- *     cambiaría a qué atletas se les dispara el camino "real"
- *     (`MIN_REAL_ACTIVITY_DAYS` cuenta días con carga en lo que se le pase).
- *   · **El CTL/TSB de la ficha** no tiene ventana. El 42 del CTL es su *tau*,
- *     no su ventana; recortarlo por la izquierda no contesta otra pregunta,
- *     contesta la misma peor. Con 42 d el roster enseñaba **7,0** de un atleta
- *     cuyo CTL vale **19,9** — un 65% de menos. Ver `CTL_WARMUP_DAYS`.
- *
- * Ahora se pide una sola vez la historia LARGA (`CTL_WARMUP_DAYS`), el CTL/TSB
- * sale del final de esa serie ya caliente, y a las señales de riesgo se les
- * sigue entregando **sólo sus 42 días** — los de siempre, pero con el CTL ya
- * convergido dentro, así que su rampa deja de medir el calentamiento de la
- * EWMA y pasa a medir al atleta. Sigue siendo UNA consulta por lote.
- */
-const PMC_DAYS = CTL_WARMUP_DAYS;
 
 export interface AthleteRosterRow {
   id: string;
@@ -233,127 +216,61 @@ async function batchCompliance(
 interface AthletePmcSeries {
   tsb: number;
   ctl: number;
+  /**
+   * El CTL de hoy como ANCLA de la proyección PLANEADA de las señales de
+   * riesgo: `ctl` si lo sostienen días de carga suficientes
+   * (`resolveStartCtl`), `null` si no. Antes era `athletes.current_ctl`, que
+   * se quedó congelado el 29-ago.
+   */
+  ctlAncla: number | null;
   /** Chronological (oldest → newest) daily points within the fetch window. */
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
 }
 
-/** Página de PostgREST. El tope duro del servidor es 1.000 filas. */
-const PAGINA_POSTGREST = 1000;
-
 /**
- * One query: TSS data for PMC computation for all athletes.
+ * El PMC de todo el roster en un lote, con LA MISMA carga, EWMA y arranque que
+ * la ficha, el motor y la app del atleta (`leerCargaDeAtletas` +
+ * `cargaDiaria` + `pmcDesdeElArranque`, lib/strava): el CTL que pinta el
+ * dashboard es el mismo número que el de la ficha. Antes este lote tenía su
+ * propio cálculo (solo Strava, sin las correcciones del entrenador, otra
+ * alpha y otro arranque).
  *
- * ── PAGINADO, Y NO POR ADORNO (2026-08-30) ──────────────────────────────────
- * PostgREST corta en 1.000 filas y **no avisa**: devuelve `error: null` y una
- * página corta. Con la ventana vieja (42 d) el corte no llegaba a saltar —hoy
- * el proyecto tiene 87 actividades en total, medido— pero la ventana ahora es
- * `CTL_WARMUP_DAYS` (180 d) y esto lee `strava_activities` de HASTA 30 atletas
- * a la vez: 30 × ~150 actividades semestrales pasa de mil sin despeinarse. Y
- * el corte no daría un error, daría CTLs bajos para los atletas que caen al
- * final del orden — o sea, exactamente el defecto que este cambio viene a
- * arreglar, reaparecido por otra puerta.
+ * El CTL/TSB salen del final de la serie larga; a las señales de riesgo se les
+ * entrega SOLO su ventana (`RISK_SIGNALS_WINDOW_DAYS`): es lo que
+ * `sampleWeeklyFromDaily` muestrea y lo que cuenta `MIN_REAL_ACTIVITY_DAYS`.
  *
- * `.limit()` NO levanta el tope; `.range()` sí. Se contrasta con el `count`
- * exacto para que una lectura incompleta se vea en los logs en vez de pasar
- * por buena.
+ * Si la lectura falla, el mapa sale vacío y queda en el log: el dashboard
+ * pinta «sin datos» para la carga, no un cero.
  */
 async function batchPmc(
   supabase: SC,
   athleteIds: string[],
-  days: number,
 ): Promise<Map<string, AthletePmcSeries>> {
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - days);
-  const sinceIso = since.toISOString();
-
-  type FilaTss = {
-    athlete_id: string;
-    start_date_local: string;
-    tss: number | null;
-  };
-
   const map = new Map<string, AthletePmcSeries>();
-  const filas: FilaTss[] = [];
-  let desde = 0;
-  let totalEsperado: number | null = null;
+  const hoy = new Date().toISOString().slice(0, 10);
+  const lote = await leerCargaDeAtletas(supabase, athleteIds, arranqueDelPmc(hoy));
+  if (!lote) return map;
 
-  for (;;) {
-    const { data, error, count } = await supabase
-      .from("strava_activities")
-      .select("athlete_id, start_date_local, tss", { count: "exact" })
-      .in("athlete_id", athleteIds)
-      .gte("start_date_local", sinceIso)
-      .order("start_date_local", { ascending: true })
-      .range(desde, desde + PAGINA_POSTGREST - 1);
-
-    if (error) {
-      console.error("[roster-queries.batchPmc]", error);
-      return map;
-    }
-    // Sólo se guarda si el servidor devolvió recuento de verdad: `null`/ausente
-    // significa "no lo sé", y compararlo contra cero fabricaría una alarma.
-    if (totalEsperado == null && typeof count === "number") totalEsperado = count;
-    filas.push(...((data ?? []) as FilaTss[]));
-    if (!data || data.length < PAGINA_POSTGREST) break;
-    desde += PAGINA_POSTGREST;
-  }
-
-  if (totalEsperado != null && filas.length !== totalEsperado) {
-    console.error(
-      `[roster-queries.batchPmc] lectura incompleta: ${filas.length} de ${totalEsperado} filas`,
+  for (const [aid, leida] of lote) {
+    const global = pmcDesdeElArranque(
+      cargaDiaria(leida.actividades, leida.correcciones),
+      hoy,
     );
-  }
-
-  // Group TSS rows by athlete
-  const byAthlete = new Map<string, Array<{ date: string; tss: number }>>();
-  for (const row of filas) {
-    if (row.tss == null) continue;
-    let arr = byAthlete.get(row.athlete_id);
-    if (!arr) {
-      arr = [];
-      byAthlete.set(row.athlete_id, arr);
-    }
-    arr.push({ date: row.start_date_local.slice(0, 10), tss: Number(row.tss) });
-  }
-
-  // Compute PMC per athlete using the same pure function as before
-  const todayStr = new Date().toISOString().slice(0, 10);
-  for (const [aid, series] of byAthlete) {
-    // Ensure an anchor point at today so EWMA reaches the current date
-    const hasToday = series.some((s) => s.date === todayStr);
-    if (!hasToday) series.push({ date: todayStr, tss: 0 });
-
-    // Deduplicate by date (sum TSS per date) before passing to computePMC
-    const dateMap = new Map<string, number>();
-    for (const s of series) {
-      dateMap.set(s.date, (dateMap.get(s.date) ?? 0) + s.tss);
-    }
-    const deduped = Array.from(dateMap.entries())
-      .map(([date, tss]) => ({ date, tss }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    const pmc = computePMC(deduped, days);
-    if (pmc.length > 0) {
-      const last = pmc[pmc.length - 1];
-      // El CTL/TSB salen del final de la serie LARGA (ya convergida). La serie
-      // que se entrega a las señales de riesgo se recorta a SU ventana: 42 d es
-      // lo que `sampleWeeklyFromDaily` muestrea y lo que cuenta
-      // `MIN_REAL_ACTIVITY_DAYS` — pasarle 180 movería ese umbral y cambiaría
-      // a qué atletas se les dispara el camino "real". Lo que sí cambia, y a
-      // mejor, es que dentro de esos 42 días el CTL ya viene caliente: la rampa
-      // deja de medir el arranque en cero de la EWMA.
-      const ventanaRiesgo = pmc.slice(-RISK_SIGNALS_WINDOW_DAYS);
-      map.set(aid, {
-        tsb: last.tsb,
-        ctl: last.ctl,
-        daily: ventanaRiesgo.map((p) => ({
-          tss: p.tss,
-          ctl: p.ctl,
-          atl: p.atl,
-          tsb: p.tsb,
-        })),
-      });
-    }
+    const deHoy = ctlDeHoyDeLaSerie(global);
+    if (!deHoy || deHoy.diasConCarga === 0) continue;
+    const last = global[global.length - 1]!;
+    const ancla = resolveStartCtl(deHoy.ctl, { diasConCarga: deHoy.diasConCarga });
+    map.set(aid, {
+      tsb: last.tsb,
+      ctl: last.ctl,
+      ctlAncla: ancla.known ? ancla.ctl : null,
+      daily: global.slice(-RISK_SIGNALS_WINDOW_DAYS).map((p) => ({
+        tss: p.tss,
+        ctl: p.ctl,
+        atl: p.atl,
+        tsb: p.tsb,
+      })),
+    });
   }
 
   return map;
@@ -553,15 +470,10 @@ type RawAthleteBase = {
   last_name: string;
   photo_path: string | null;
   is_active: boolean;
-  /** Ancla para proyectar TSB/rampa/ACWR PLANEADOS cuando no hay suficiente
-   * real (`risk-signals.ts`) — mismo campo que usa la Foto. Ya existe en el
-   * esquema (no requiere migración), así que se añade a este select ya
-   * existente sin coste de query extra. */
-  current_ctl: number | null;
 };
 
 const ROSTER_SELECT_BASE =
-  "id, first_name, last_name, photo_path, is_active, current_ctl";
+  "id, first_name, last_name, photo_path, is_active";
 
 /**
  * Un error GENUINO (57014, conexión…) en cualquiera de las queries de este
@@ -831,7 +743,7 @@ export async function fetchCoachRoster(
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
-    batchPmc(supabase, athleteIds, PMC_DAYS),
+    batchPmc(supabase, athleteIds),
     batchGoalEvents(supabase, athleteIds, today),
     batchThresholdFreshness(supabase, athleteIds),
     batchPlannedWeeklyTss(supabase, athleteIds, today),
@@ -862,14 +774,14 @@ export async function fetchCoachRoster(
     }
 
     // Señales de riesgo (review-2-backlog.md #2): real cuando hay suficiente
-    // historial de Strava, planeado (target_tss + current_ctl) con etiqueta
+    // historial de Strava, planeado (target_tss + el CTL de hoy) con etiqueta
     // clara si no — nunca ambos mezclados sin decir cuál es cuál. Ver GOTCHA
     // real-vs-planeado documentado en `risk-signals.ts`.
     const riskSignals = computeAthleteRiskSignals({
       real: pmc ? { daily: pmc.daily } : null,
       planned: {
         weeklyTargetTss: plannedWeeklyTssMap.get(a.id) ?? [],
-        currentCtl: a.current_ctl,
+        currentCtl: pmc?.ctlAncla ?? null,
       },
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
