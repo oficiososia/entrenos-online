@@ -96,7 +96,6 @@ interface RawAthleteWithLevels {
   includes_gym: boolean | null;
   photo_path: string | null;
   // Fase 1 copiloto de individualizacion — vector rico del atleta.
-  years_training: number | null;
   body_weight_kg: number | null;
   performance_limiter_swim: string | null;
   performance_limiter_bike: string | null;
@@ -423,7 +422,6 @@ export interface AthleteDetail {
   modality: string | null;
   includes_gym: boolean;
   // Fase 1 copiloto de individualizacion — vector rico del atleta.
-  years_training: number | null;
   body_weight_kg: number | null;
   performance_limiter_swim: string | null;
   performance_limiter_bike: string | null;
@@ -461,7 +459,7 @@ export async function fetchAthleteById(
         current_fitness_level, recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
-        years_training, body_weight_kg,
+        body_weight_kg,
         performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
         gender, menstrual_cycle_tracking,
         intervals_icu_athlete_id,
@@ -512,7 +510,6 @@ export async function fetchAthleteById(
     max_weekly_hours: row.max_weekly_hours,
     modality: row.modality,
     includes_gym: row.includes_gym ?? false,
-    years_training: row.years_training,
     body_weight_kg: row.body_weight_kg,
     performance_limiter_swim: row.performance_limiter_swim,
     performance_limiter_bike: row.performance_limiter_bike,

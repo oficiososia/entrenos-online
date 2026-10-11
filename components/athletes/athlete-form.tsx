@@ -28,6 +28,11 @@ import {
   type FieldOriginInfo,
 } from "@/components/athletes/field-origin-badge";
 import { FieldHistoryModal } from "@/components/athletes/field-history-modal";
+import { isDisciplineCode } from "@/lib/workouts/codigos";
+import {
+  YEARS_EXPERIENCE_MAX,
+  yearsExperienceFieldName,
+} from "@/lib/athletes/experience";
 
 export interface AthleteFormValues {
   first_name: string;
@@ -52,7 +57,6 @@ export interface AthleteFormValues {
   modality: string; // triathlon | running_only | cycling_only | swimming_only
   includes_gym: boolean;
   /** Fase 1 copiloto de individualizacion — vector rico del atleta. */
-  years_training: string;
   body_weight_kg: string;
   performance_limiter_swim: string; // "" | vo2max | economy | strength | none
   performance_limiter_bike: string;
@@ -71,6 +75,23 @@ export interface AthleteFormValues {
  */
 export type AthleteFieldOrigins = Record<string, FieldOriginInfo>;
 
+/** Años de experiencia de una disciplina, tal y como los pinta la ficha. */
+export interface DisciplineExperience {
+  disciplineId: number;
+  code: string;
+  name: string;
+  /** `null` = sin declarar. */
+  years: number | null;
+  /** `false` si el atleta no tiene nivel declarado en esa disciplina. */
+  hasLevel: boolean;
+}
+
+export interface AthleteExperience {
+  disciplines: DisciplineExperience[];
+  /** `false` = `athlete_discipline_levels.years_experience` no existe en esta BD. */
+  available: boolean;
+}
+
 interface AthleteFormProps {
   mode: "create" | "edit";
   defaultValues?: Partial<AthleteFormValues>;
@@ -85,6 +106,12 @@ interface AthleteFormProps {
    * editable se renderiza `<FieldOriginBadge />` con quién/cuándo lo cambió.
    */
   fieldOrigins?: AthleteFieldOrigins;
+  /**
+   * Años de experiencia por disciplina (solo en edición: cuelgan de la fila de
+   * nivel, que en el alta todavía no existe). Se envían con el mismo
+   * formulario como `years_experience_<discipline_id>`.
+   */
+  experience?: AthleteExperience;
 }
 
 const DISCIPLINES_FOR_LEVELS: DisciplineCode[] = [
@@ -128,6 +155,7 @@ export function AthleteForm({
   athleteId,
   photoUrl,
   fieldOrigins,
+  experience,
 }: AthleteFormProps) {
   const initialDays =
     defaultValues?.available_days && defaultValues.available_days.length > 0
@@ -167,9 +195,6 @@ export function AthleteForm({
   );
 
   // ---- Fase 1 copiloto de individualizacion — vector rico del atleta ----
-  const [yearsTraining, setYearsTraining] = React.useState<string>(
-    defaultValues?.years_training ?? "",
-  );
   const [bodyWeightKg, setBodyWeightKg] = React.useState<string>(
     defaultValues?.body_weight_kg ?? "",
   );
@@ -698,6 +723,15 @@ export function AthleteForm({
         ) : null}
       </div>
 
+      {/* ---------------- Experiencia: años por disciplina ---------------- */}
+      {mode === "edit" && experience ? (
+        <ExperienceBlock
+          formId={formId}
+          experience={experience}
+          disabled={disabled}
+        />
+      ) : null}
+
       {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
         <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -705,32 +739,6 @@ export function AthleteForm({
         </span>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <FieldHeader
-              origin={fieldOrigins?.years_training}
-              showHistory={showHistory}
-              athleteId={athleteId}
-              field="years_training"
-              label="Años de entrenamiento"
-            >
-              <Label htmlFor={`${formId}-years_training`}>
-                Años de entrenamiento
-              </Label>
-            </FieldHeader>
-            <Input
-              id={`${formId}-years_training`}
-              name="years_training"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={80}
-              step={1}
-              placeholder="p.ej. 5"
-              value={yearsTraining}
-              onChange={(e) => setYearsTraining(e.target.value)}
-              disabled={disabled}
-            />
-          </div>
           <div className="flex flex-col gap-1.5">
             <FieldHeader
               origin={fieldOrigins?.body_weight_kg}
@@ -916,6 +924,83 @@ function OptionButton({
     >
       {children}
     </button>
+  );
+}
+
+interface ExperienceBlockProps {
+  formId: string;
+  experience: AthleteExperience;
+  disabled?: boolean;
+}
+
+/**
+ * Bloque «Experiencia»: los años del atleta EN cada deporte. Es la única forma
+ * de pedir los años (el global «Años de entrenamiento» salió de la ficha) y se
+ * guarda con el «Guardar cambios» de la ficha, no con un botón por fila.
+ */
+function ExperienceBlock({ formId, experience, disabled }: ExperienceBlockProps) {
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Experiencia
+        </span>
+        <p className="text-[11px] text-muted-foreground">
+          Años que lleva en cada deporte: no es lo mismo 12 años de natación y 2
+          de carrera que al revés.
+        </p>
+      </div>
+      {!experience.available ? (
+        <p className="text-xs text-muted-foreground">
+          Los años por disciplina todavía no están disponibles: falta aplicar su
+          migración en esta base de datos.
+        </p>
+      ) : experience.disciplines.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          No hay disciplinas configuradas.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {experience.disciplines.map((d) => {
+            const id = `${formId}-${yearsExperienceFieldName(d.disciplineId)}`;
+            return (
+              <div key={d.disciplineId} className="flex flex-col gap-1.5">
+                <div className="flex min-h-7 items-center">
+                  {isDisciplineCode(d.code) ? (
+                    <DisciplineBadge code={d.code} size="sm" />
+                  ) : (
+                    <Label htmlFor={id}>{d.name}</Label>
+                  )}
+                </div>
+                {d.hasLevel ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id={id}
+                      name={yearsExperienceFieldName(d.disciplineId)}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={YEARS_EXPERIENCE_MAX}
+                      step={1}
+                      placeholder="—"
+                      defaultValue={d.years != null ? String(d.years) : ""}
+                      aria-label={`Años de experiencia en ${d.name}`}
+                      disabled={disabled}
+                      className="w-24"
+                    />
+                    <span className="text-xs text-muted-foreground">años</span>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    Declara antes su nivel en «Niveles por disciplina».
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

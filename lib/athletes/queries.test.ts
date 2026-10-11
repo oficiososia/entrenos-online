@@ -250,7 +250,6 @@ describe("fetchAthleteById", () => {
     modality: null,
     includes_gym: null,
     photo_path: null,
-    years_training: null,
     body_weight_kg: null,
     performance_limiter_swim: null,
     performance_limiter_bike: null,

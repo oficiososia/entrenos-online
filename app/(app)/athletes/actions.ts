@@ -19,6 +19,7 @@ import { registrarError } from "@/lib/errores-registro";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
 import { buildPhysiologyMirror } from "@/lib/athletes/threshold-sync";
+import { parseYearsExperienceFields } from "@/lib/athletes/experience";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
 export type ActionResult<T = void> =
@@ -80,7 +81,6 @@ export async function createAthlete(
     modality: formData.get("modality"),
     includes_gym: formData.get("includes_gym"),
     // Fase 1 copiloto de individualizacion — vector rico del atleta.
-    years_training: formData.get("years_training"),
     body_weight_kg: formData.get("body_weight_kg"),
     performance_limiter_swim: formData.get("performance_limiter_swim"),
     performance_limiter_bike: formData.get("performance_limiter_bike"),
@@ -192,7 +192,6 @@ export async function createAthlete(
     ...(parsed.data.modality != null ? { modality: parsed.data.modality } : {}),
     includes_gym: parsed.data.includes_gym,
     // Fase 1 copiloto de individualizacion — vector rico del atleta.
-    years_training: parsed.data.years_training ?? null,
     body_weight_kg: parsed.data.body_weight_kg ?? null,
     performance_limiter_swim: parsed.data.performance_limiter_swim ?? null,
     performance_limiter_bike: parsed.data.performance_limiter_bike ?? null,
@@ -307,7 +306,6 @@ export async function updateAthlete(
     modality: formData.get("modality"),
     includes_gym: formData.get("includes_gym"),
     // Fase 1 copiloto de individualizacion — vector rico del atleta.
-    years_training: formData.get("years_training"),
     body_weight_kg: formData.get("body_weight_kg"),
     performance_limiter_swim: formData.get("performance_limiter_swim"),
     performance_limiter_bike: formData.get("performance_limiter_bike"),
@@ -320,6 +318,13 @@ export async function updateAthlete(
   const parsed = athleteUpdateSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
+  }
+
+  // Experiencia por disciplina: viaja en el mismo formulario y se guarda con
+  // el mismo «Guardar cambios». Se valida ANTES de escribir nada.
+  const experience = parseYearsExperienceFields(formData.entries());
+  if (!experience.ok) {
+    return { ok: false, error: experience.error };
   }
 
   const bandError = validateAtpVolumeBand({
@@ -359,7 +364,6 @@ export async function updateAthlete(
       last_name: parsed.data.last_name,
       email: parsed.data.email ?? null,
       constraints_notes: parsed.data.constraints_notes ?? null,
-      years_training: parsed.data.years_training ?? null,
       body_weight_kg: parsed.data.body_weight_kg ?? null,
       performance_limiter_swim: parsed.data.performance_limiter_swim ?? null,
       performance_limiter_bike: parsed.data.performance_limiter_bike ?? null,
@@ -376,6 +380,24 @@ export async function updateAthlete(
       ok: false,
       error: "No hemos podido actualizar el atleta.",
     };
+  }
+
+  // 2b. Años de experiencia por disciplina. Cuelgan de la fila de nivel
+  //     (`athlete_discipline_levels`): el formulario solo pinta el campo donde
+  //     esa fila existe, así que aquí basta con un UPDATE por disciplina.
+  for (const { disciplineId, years } of experience.values) {
+    const { error: yearsErr } = await supabase
+      .from("athlete_discipline_levels")
+      .update({ years_experience: years })
+      .eq("athlete_id", athleteId)
+      .eq("discipline_id", disciplineId);
+    if (yearsErr) {
+      console.error("[updateAthlete:years_experience]", disciplineId, yearsErr);
+      return {
+        ok: false,
+        error: "No hemos podido guardar los años de experiencia.",
+      };
+    }
   }
 
   // 3. Para cada campo editable (los 9 compartidos coach/atleta) hacemos

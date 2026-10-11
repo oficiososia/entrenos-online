@@ -224,24 +224,8 @@ export function validateAtpVolumeBand(input: {
   return null;
 }
 
-// Fase 1 copiloto de individualizacion — years_training (anos de entreno).
-const yearsTrainingSchema = z.preprocess(
-  (v) => {
-    if (v === "" || v === null || v === undefined) return null;
-    if (typeof v === "string") {
-      const n = Number.parseInt(v, 10);
-      return Number.isFinite(n) ? n : null;
-    }
-    return v;
-  },
-  z
-    .number()
-    .int()
-    .min(0, "Tiene que ser positivo")
-    .max(80, "Valor no válido")
-    .nullable()
-    .optional(),
-);
+// Los años de entrenamiento ya no se piden aquí: solo por disciplina
+// (`athlete_discipline_levels.years_experience`, ver `lib/athletes/experience.ts`).
 
 // Fase 1 copiloto de individualizacion — body_weight_kg (peso corporal, w/kg y RED-S).
 const bodyWeightKgSchema = z.preprocess(
@@ -351,7 +335,6 @@ export const athleteCreateSchema = z.object({
   modality: modalitySchema,
   includes_gym: includesGymSchema,
   // Fase 1 copiloto de individualizacion — vector rico del atleta.
-  years_training: yearsTrainingSchema,
   body_weight_kg: bodyWeightKgSchema,
   performance_limiter_swim: performanceLimiterSchema,
   performance_limiter_bike: performanceLimiterSchema,
@@ -383,7 +366,6 @@ export const athleteUpdateSchema = z.object({
   modality: modalitySchema,
   includes_gym: includesGymSchema,
   // Fase 1 copiloto de individualizacion — vector rico del atleta.
-  years_training: yearsTrainingSchema,
   body_weight_kg: bodyWeightKgSchema,
   performance_limiter_swim: performanceLimiterSchema,
   performance_limiter_bike: performanceLimiterSchema,

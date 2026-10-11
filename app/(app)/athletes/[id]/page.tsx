@@ -211,6 +211,7 @@ export default async function AthleteProfilePage({
 
   // Experiencia por disciplina: cuelga de `athlete_discipline_levels`, así que
   // solo es editable donde el atleta YA tiene nivel declarado (esa es la fila).
+  // Se edita dentro de la ficha y se guarda con su «Guardar cambios».
   const experienceDisciplines = knownDisciplines.map((d) => ({
     disciplineId: d.id,
     code: d.code,
@@ -308,6 +309,10 @@ export default async function AthleteProfilePage({
               athleteId={athlete.id}
               photoUrl={athlete.photo_url}
               fieldOrigins={fieldOrigins}
+              experience={{
+                disciplines: experienceDisciplines,
+                available: ficha.yearsExperienceAvailable,
+              }}
               defaultValues={{
                 first_name: athlete.first_name,
                 last_name: athlete.last_name,
@@ -338,10 +343,6 @@ export default async function AthleteProfilePage({
                     : "",
                 modality: athlete.modality ?? "triathlon",
                 includes_gym: athlete.includes_gym,
-                years_training:
-                  athlete.years_training != null
-                    ? String(athlete.years_training)
-                    : "",
                 body_weight_kg:
                   athlete.body_weight_kg != null
                     ? String(athlete.body_weight_kg)
@@ -424,10 +425,11 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
 
-            {/* Material, entorno y experiencia por disciplina */}
+            {/* Material y entorno (la experiencia por disciplina vive en la
+                ficha, con su mismo «Guardar cambios») */}
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Material, entorno y experiencia</CardTitle>
+                <CardTitle>Material y entorno</CardTitle>
                 <CardDescription>
                   Con qué cuenta y dónde entrena. Los días de piscina y su largo son los
                   dos datos con efecto directo sobre el plan; el resto da contexto a los
@@ -439,8 +441,6 @@ export default async function AthleteProfilePage({
                   athleteId={athlete.id}
                   profile={ficha.equipment}
                   equipmentAvailable={ficha.equipmentAvailable}
-                  disciplines={experienceDisciplines}
-                  experienceAvailable={ficha.yearsExperienceAvailable}
                 />
               </CardContent>
             </Card>

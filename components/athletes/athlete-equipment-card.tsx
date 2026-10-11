@@ -5,7 +5,6 @@ import { Loader2, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -14,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -23,46 +21,30 @@ import {
   POOL_LENGTHS_M,
   type EquipmentProfile,
 } from "@/lib/athletes/injuries";
-import {
-  saveAthleteEquipmentProfile,
-  saveAthleteYearsExperience,
-} from "@/app/(app)/athletes/[id]/injuries-actions";
-import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { saveAthleteEquipmentProfile } from "@/app/(app)/athletes/[id]/injuries-actions";
 
 /**
- * Card «Material, entorno y experiencia» de la ficha del atleta (F0 de
+ * Card «Material y entorno» de la ficha del atleta (F0 de
  * `docs/specs/ficha-deportiva-adaptador/spec.md` §2.3).
  *
- * Dos datos que hoy no existían en ningún sitio:
- *  · MATERIAL/ENTORNO — de los cuales `pool_days` y `pool_length_m` son los
- *    únicos con efecto MECÁNICO previsto (F1: el nado solo cae en días de
- *    piscina; el generador de nado redondea al largo real). El resto es
- *    contexto para el Adaptador y los copilotos.
- *  · EXPERIENCIA POR DISCIPLINA — `athletes.years_training` es global y no
- *    distingue al triatleta con 12 años de natación y 2 de carrera.
+ * De lo que aquí se declara, `pool_days` y `pool_length_m` son los únicos con
+ * efecto MECÁNICO previsto (F1: el nado solo cae en días de piscina; el
+ * generador de nado redondea al largo real). El resto es contexto para el
+ * Adaptador y los copilotos.
  *
- * FAIL-SOFT: si las columnas no están desplegadas, cada bloque se sustituye
- * por una pista y la página del atleta sigue entera.
+ * La experiencia por disciplina vivía también aquí, con un «Guardar» por
+ * fila; ahora es el bloque «Experiencia» de la ficha (`athlete-form.tsx`) y se
+ * guarda con su mismo «Guardar cambios».
+ *
+ * FAIL-SOFT: si la columna no está desplegada, el editor se sustituye por una
+ * pista y la página del atleta sigue entera.
  */
-
-interface DisciplineExperience {
-  disciplineId: number;
-  code: string;
-  name: string;
-  /** `null` = no declarado; `undefined` = el atleta no tiene nivel en esa disciplina. */
-  years: number | null;
-  /** `false` si el atleta no tiene fila de nivel para esa disciplina. */
-  hasLevel: boolean;
-}
 
 interface AthleteEquipmentCardProps {
   athleteId: string;
   profile: EquipmentProfile;
   /** `false` = `athletes.equipment_profile` todavía no existe en esta BD. */
   equipmentAvailable: boolean;
-  disciplines: DisciplineExperience[];
-  /** `false` = `athlete_discipline_levels.years_experience` no existe todavía. */
-  experienceAvailable: boolean;
 }
 
 const POOL_CLEAR = "__none__";
@@ -71,8 +53,6 @@ export function AthleteEquipmentCard({
   athleteId,
   profile,
   equipmentAvailable,
-  disciplines,
-  experienceAvailable,
 }: AthleteEquipmentCardProps) {
   return (
     <div className="flex flex-col gap-5">
@@ -81,23 +61,6 @@ export function AthleteEquipmentCard({
       ) : (
         <NotDeployedHint what="El perfil de material" />
       )}
-
-      <div className="flex flex-col gap-2 border-t border-border pt-4">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Experiencia por disciplina
-          </span>
-          <p className="text-xs text-muted-foreground">
-            Años en cada deporte. Complementa los años de entrenamiento globales: no es
-            lo mismo un triatleta con 12 años de natación y 2 de carrera que al revés.
-          </p>
-        </div>
-        {experienceAvailable ? (
-          <ExperienceEditor athleteId={athleteId} disciplines={disciplines} />
-        ) : (
-          <NotDeployedHint what="La experiencia por disciplina" />
-        )}
-      </div>
     </div>
   );
 }
@@ -338,104 +301,6 @@ function DayPicker({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Experiencia por disciplina                                                  */
-/* -------------------------------------------------------------------------- */
-
-function ExperienceEditor({
-  athleteId,
-  disciplines,
-}: {
-  athleteId: string;
-  disciplines: DisciplineExperience[];
-}) {
-  if (disciplines.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        No hay disciplinas configuradas para este atleta.
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      {disciplines.map((d) => (
-        <ExperienceRow key={d.disciplineId} athleteId={athleteId} discipline={d} />
-      ))}
-    </div>
-  );
-}
-
-function ExperienceRow({
-  athleteId,
-  discipline,
-}: {
-  athleteId: string;
-  discipline: DisciplineExperience;
-}) {
-  const [value, setValue] = React.useState(
-    discipline.years != null ? String(discipline.years) : "",
-  );
-  const [isPending, startTransition] = React.useTransition();
-  const saved = discipline.years != null ? String(discipline.years) : "";
-  const dirty = value !== saved;
-
-  function handleSave() {
-    const trimmed = value.trim();
-    const years = trimmed === "" ? null : Number(trimmed);
-    if (years != null && (!Number.isInteger(years) || years < 0 || years > 80)) {
-      toast.error("Escribe un número entero de años entre 0 y 80.");
-      return;
-    }
-    startTransition(async () => {
-      const r = await saveAthleteYearsExperience(athleteId, discipline.disciplineId, years);
-      if (!r.ok) toast.error(r.error);
-      else toast.success("Experiencia guardada");
-    });
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="w-28 shrink-0">
-        {isDisciplineCode(discipline.code) ? (
-          <DisciplineBadge code={discipline.code} size="sm" />
-        ) : (
-          <span className="text-sm text-foreground">{discipline.name}</span>
-        )}
-      </div>
-      <Input
-        type="number"
-        min={0}
-        max={80}
-        step={1}
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="—"
-        aria-label={`Años de experiencia en ${discipline.name}`}
-        disabled={isPending || !discipline.hasLevel}
-        className="w-24"
-      />
-      <span className="text-xs text-muted-foreground">años</span>
-      {!discipline.hasLevel ? (
-        <span className="text-[11px] text-muted-foreground">
-          Declara antes su nivel en «Niveles por disciplina».
-        </span>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={handleSave}
-          disabled={isPending || !dirty}
-        >
-          {isPending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : "Guardar"}
-        </Button>
-      )}
     </div>
   );
 }
