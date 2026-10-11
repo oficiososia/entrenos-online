@@ -37,7 +37,8 @@
  *
  * LA BANDA MUDA QUE ESTO CIERRA: este mismo fichero traía DOS umbrales, 7 para
  * `is_safe` y 8 para el texto del aviso. En la banda 7 < ramp <= 8 devolvía
- * `is_safe:false` y `warning: undefined`, y `lib/orchestrator/prompts/macro.ts`
+ * `is_safe:false` y `warning: undefined`, y el prompt del macro del asistente
+ * de fases (`lib/orchestrator/prompts/macro.ts`, retirado en `b4aa91a`)
  * imprimía al LLM «Es seguro: NO — ramp rate excesivo» SIN una sola frase que
  * lo explicara. Esa banda es justo donde topa el motor para cualquier atleta
  * con CTL >= 23,3 (`rampCapPerWeek` da 7,5 con CTL 25 y 8,0 con CTL >= 26,7):

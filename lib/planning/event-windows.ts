@@ -7,19 +7,21 @@
  *
  *   (a) «¿CUÁNDO empieza el recorte fuerte de volumen?»  → `taper_days`
  *       Ventana en DÍAS pegada al evento: [evento - taper_days, evento).
- *       La usan `plan-quality-score` (¿bajó de verdad el TSS en esos días?)
- *       y `event-proximity` (¿choca la recuperación de una B con el inicio
- *       del taper de la A?). Es doctrina de día: 7 / 10 / 14 días según
- *       distancia (Bosquet 2007, Mujika & Padilla 2003).
+ *       Es doctrina de día: 7 / 10 / 14 días según distancia (Bosquet 2007,
+ *       Mujika & Padilla 2003). La leían `plan-quality-score` y
+ *       `event-proximity`, retirados con los pipelines del asistente de fases
+ *       (commit `b4aa91a`, 2026-08-21): a 2026-10-11 `computeEventWindow` no
+ *       tiene consumidor fuera de su test.
  *
  *   (b) «¿CUÁNTAS SEMANAS dura el MESOCICLO de descarga?» → `taperWeeksForEvent`
  *       El macro es de grano SEMANAL: hay que darle un nº entero de semanas
- *       al bloque de descarga. Fuente ÚNICA para todos los caminos de alta
- *       (formulario y wizard «Plan IA — fases»).
+ *       al bloque de descarga. Fuente ÚNICA del alta de plan: la llaman
+ *       `lib/periodization/build-default-macro.ts` y
+ *       `lib/methodologies/propose-structure.ts`.
  *
  * `taper_days` NO es `taperWeeksForEvent * 7` y no debe reconciliarse: el
- * mesociclo de descarga baja EN RAMPA (TAPER_INTENSITY = [0.60, 0.55, 0.50]
- * en macro-pipeline), así que sus primeras semanas todavía son de carga
+ * mesociclo de descarga baja EN RAMPA (así lo hacía el `TAPER_INTENSITY` del
+ * macro-pipeline retirado), así que sus primeras semanas todavía son de carga
  * apreciable; el recorte profundo del 41-60% son los últimos 10-14 días. Un
  * taper de 3 semanas y una ventana de 14 días describen la misma preparación
  * vista con dos lupas distintas, y las dos cifras son correctas.
