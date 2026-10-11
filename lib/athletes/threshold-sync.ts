@@ -112,6 +112,130 @@ export function buildPhysiologyMirror(
   }
 }
 
+/**
+ * Al DESCARTAR una propuesta del atleta: ¿hay que devolver `athlete_physiology`
+ * al umbral del entrenador?
+ *
+ * Solo si el valor que hay en physiology ES el que el atleta propuso —o sea,
+ * lo escribió él, no el espejo—. Pasa con los datos de antes de 2026-10-11,
+ * cuando la app del atleta escribía physiology directamente: en f9c8… el TSS
+ * salía de 193 W y 3:40/km que el entrenador nunca adoptó. Descartar la
+ * propuesta y dejar ese valor en physiology sería seguir midiendo la carga con
+ * un umbral que el entrenador acaba de rechazar.
+ *
+ * Devuelve el parche (el valor del entrenador, o `null` si no tiene umbral
+ * propio para esa disciplina: el nivel es un ancla de zonas, no una medición
+ * con la que calcular TSS) o `null` si physiology no lleva el valor propuesto
+ * —un FTP en vatios que el entrenador tecleó a mano no se toca—.
+ */
+export function physiologyTrasDescartar(input: {
+  code: ThresholdDisciplineCode;
+  propuesta: { paceSeconds: number | null; cyclingDecimal: number | null };
+  physiology: {
+    cssSwimSPer100m: number | null;
+    thresholdPaceSPerKm: number | null;
+    ftpWatts: number | null;
+  };
+  umbralDelEntrenador: {
+    paceSeconds: number | null;
+    cyclingDecimal: number | null;
+  } | null;
+  bodyWeightKg: number | null;
+}): PhysiologyMirrorPatch | null {
+  const { code, propuesta, physiology, umbralDelEntrenador } = input;
+  switch (code) {
+    case "natacion":
+      if (
+        physiology.cssSwimSPer100m == null ||
+        physiology.cssSwimSPer100m !== propuesta.paceSeconds
+      ) {
+        return null;
+      }
+      return { css_swim_s_per_100m: umbralDelEntrenador?.paceSeconds ?? null };
+    case "carrera":
+      if (
+        physiology.thresholdPaceSPerKm == null ||
+        physiology.thresholdPaceSPerKm !== propuesta.paceSeconds
+      ) {
+        return null;
+      }
+      return { threshold_pace_s_per_km: umbralDelEntrenador?.paceSeconds ?? null };
+    case "ciclismo": {
+      const wkg = deriveCyclingWkg(physiology.ftpWatts, input.bodyWeightKg);
+      if (
+        wkg == null ||
+        propuesta.cyclingDecimal == null ||
+        wkg !== Math.round(propuesta.cyclingDecimal * 100) / 100
+      ) {
+        return null;
+      }
+      return {
+        ftp_watts: deriveCyclingWatts(
+          umbralDelEntrenador?.cyclingDecimal ?? null,
+          input.bodyWeightKg,
+        ),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Qué le pasó al TSS al guardar un umbral                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Resultado del recálculo de TSS que acompaña a cada guardado de umbral.
+ *
+ * Antes el guardado no recalculaba nada y el aviso decía igualmente «Zonas y
+ * TSS al día»: el TSS seguía hecho con el umbral viejo hasta que alguien
+ * pulsaba «Recalcular TSS» a mano. Ahora el guardado recalcula y el aviso
+ * cuenta lo que de verdad pasó.
+ */
+export type TssRecalculo =
+  /** Se recalculó el TSS de todas las actividades con el umbral nuevo. */
+  | { estado: "recalculado"; actualizadas: number; sinBase: number; bloqueadas: number }
+  /** El espejo no escribió nada (p.ej. ciclismo en W/kg sin peso): el TSS no cambia. */
+  | { estado: "sin_cambio"; motivo: string }
+  /** El recálculo falló: el umbral está guardado, el TSS sigue con el anterior. */
+  | { estado: "fallido"; motivo: string };
+
+/**
+ * El aviso que ve el entrenador tras guardar un umbral. `tono` decide si es
+ * un éxito o un aviso: un TSS que no se pudo recalcular NO es un éxito.
+ */
+export function mensajeUmbralGuardado(tss: TssRecalculo): {
+  tono: "ok" | "aviso";
+  texto: string;
+} {
+  switch (tss.estado) {
+    case "recalculado": {
+      if (tss.bloqueadas > 0) {
+        return {
+          tono: "aviso",
+          texto: `Umbral guardado. Zonas al día, pero ${tss.bloqueadas} actividades no se dejaron recalcular (permisos): su TSS sigue con el umbral anterior.`,
+        };
+      }
+      const n = tss.actualizadas;
+      return {
+        tono: "ok",
+        texto:
+          n === 0
+            ? "Umbral guardado. Zonas al día; no hay actividades cuyo TSS recalcular."
+            : `Umbral guardado. Zonas al día y TSS recalculado en ${n} ${n === 1 ? "actividad" : "actividades"}.`,
+      };
+    }
+    case "sin_cambio":
+      return { tono: "aviso", texto: `Umbral guardado. Zonas al día; el TSS no cambia: ${tss.motivo}` };
+    case "fallido":
+      return {
+        tono: "aviso",
+        texto: `Umbral guardado y zonas al día, pero el TSS no se ha podido recalcular (${tss.motivo}). Pulsa «Recalcular TSS».`,
+      };
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* Missing-data gate ("sin estos valores no hay TSS/PMC")                      */
 /* -------------------------------------------------------------------------- */

@@ -33,7 +33,12 @@ import {
 import { registrarError } from "@/lib/errores-registro";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
-import { buildPhysiologyMirror } from "@/lib/athletes/threshold-sync";
+import {
+  buildPhysiologyMirror,
+  physiologyTrasDescartar,
+  type TssRecalculo,
+} from "@/lib/athletes/threshold-sync";
+import { backfillTssForAthlete } from "@/lib/strava/metrics-backfill";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
 export type ActionResult<T = void> =
@@ -540,6 +545,17 @@ export async function updateAthleteLevel(
  * clobbea un `ftp_watts` previo). El upsert parcial de PostgREST solo toca
  * las columnas presentes en el payload, así que FC umbral / FC máx quedan
  * intactas. RLS garantiza que solo el coach dueño del atleta puede escribir.
+ *
+ * Y RECALCULA EL TSS (2026-10-11). Antes el guardado acababa en el espejo y el
+ * aviso de la tarjeta decía «Zonas y TSS al día»: falso, el TSS de las
+ * actividades seguía hecho con el umbral anterior hasta que alguien pulsaba
+ * «Recalcular TSS». Ahora, si el espejo escribió, se recalcula el TSS de todas
+ * las actividades y `data.tss` cuenta lo que pasó (`mensajeUmbralGuardado`).
+ * Un recálculo fallido NO tumba el guardado —el umbral y las zonas ya están
+ * bien—, pero se dice.
+ *
+ * Es la única puerta de escritura del umbral: la del entrenador y la de
+ * adoptar una propuesta del atleta (`adoptThresholdProposal`).
  */
 export async function upsertAthleteThreshold(input: {
   athleteId: string;
@@ -549,7 +565,7 @@ export async function upsertAthleteThreshold(input: {
   /** Ciclismo: FTP en vatios absolutos (opcional; si falta se deriva de W/kg × peso). */
   cyclingWatts?: number | null;
   notes?: string | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ tss: TssRecalculo }>> {
   const parsed = athleteThresholdSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -574,6 +590,10 @@ export async function upsertAthleteThreshold(input: {
   }
 
   // --- Espejo a athlete_physiology (consumidor TSS/PMC) --------------------
+  let tss: TssRecalculo = {
+    estado: "sin_cambio",
+    motivo: "esta disciplina no alimenta el TSS.",
+  };
   const code = DISCIPLINE_KIND_BY_ID[parsed.data.disciplineId];
   if (code) {
     // El peso solo hace falta para derivar vatios cuando no llegan explícitos.
@@ -596,7 +616,13 @@ export async function upsertAthleteThreshold(input: {
     });
     const mirrorValue = Object.values(patch)[0] ?? null;
 
-    if (mirrorValue != null) {
+    if (mirrorValue == null) {
+      tss = {
+        estado: "sin_cambio",
+        motivo:
+          "falta el peso del atleta para pasar los W/kg a vatios. Ponle peso o escribe el FTP en vatios.",
+      };
+    } else {
       const user = await getCurrentUser();
       const { error: mirrorErr } = await supabase
         .from("athlete_physiology")
@@ -617,12 +643,31 @@ export async function upsertAthleteThreshold(input: {
             "El umbral se guardó, pero no hemos podido sincronizarlo para TSS/PMC. Guarda de nuevo para reintentar.",
         };
       }
+
+      // --- El TSS de las actividades, con el umbral nuevo ------------------
+      try {
+        const r = await backfillTssForAthlete(supabase, parsed.data.athleteId, {
+          forceAll: true,
+        });
+        tss = {
+          estado: "recalculado",
+          actualizadas: r.updated,
+          sinBase: r.unscored,
+          bloqueadas: r.blocked,
+        };
+      } catch (e) {
+        console.error("[upsertAthleteThreshold:tss]", e);
+        tss = {
+          estado: "fallido",
+          motivo: e instanceof Error ? e.message : "error desconocido",
+        };
+      }
     }
   }
 
   revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
   revalidatePath(`/athletes/${parsed.data.athleteId}/analysis`, "page");
-  return { ok: true };
+  return { ok: true, data: { tss } };
 }
 
 // ---------------------------------------------------------------------------
@@ -699,7 +744,7 @@ export async function adoptThresholdProposal(input: {
   disciplineId: number;
   proposedPaceSeconds: number | null;
   proposedCyclingDecimal: number | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ tss: TssRecalculo }>> {
   const res = await upsertAthleteThreshold({
     athleteId: input.athleteId,
     disciplineId: input.disciplineId,
@@ -719,17 +764,58 @@ export async function adoptThresholdProposal(input: {
   }
 
   revalidatePath(`/athletes/${input.athleteId}`, "page");
-  return { ok: true };
+  return { ok: true, data: res.data };
 }
 
 /**
- * DESCARTAR: el coach ignora la propuesta. No toca `athlete_thresholds` —
- * solo marca la fila como `discarded` para que deje de avisar.
+ * DESCARTAR: el coach ignora la propuesta. No toca `athlete_thresholds`.
+ *
+ * Y si `athlete_physiology` lleva justo el valor propuesto —lo escribió el
+ * atleta antes de 2026-10-11, cuando su app escribía ahí directamente—, lo
+ * devuelve al umbral del entrenador (o a vacío si no tiene umbral propio) y
+ * recalcula el TSS: descartar y seguir midiendo la carga con el número
+ * rechazado no sería descartar (`physiologyTrasDescartar`).
  */
 export async function discardThresholdProposal(input: {
   athleteId: string;
   disciplineId: number;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ tss: TssRecalculo | null }>> {
+  const supabase = await createClient();
+  const code = DISCIPLINE_KIND_BY_ID[input.disciplineId];
+
+  // Lo que hace falta para decidir si physiology lleva el valor del atleta.
+  // Se lee ANTES de cerrar la propuesta: si falla, no se cierra nada.
+  const [propuestaRes, physRes, umbralRes, atletaRes] = await Promise.all([
+    supabase
+      .from("athlete_threshold_proposals")
+      .select("proposed_pace_seconds, proposed_cycling_decimal")
+      .eq("athlete_id", input.athleteId)
+      .eq("discipline_id", input.disciplineId)
+      .maybeSingle(),
+    supabase
+      .from("athlete_physiology")
+      .select("ftp_watts, threshold_pace_s_per_km, css_swim_s_per_100m")
+      .eq("athlete_id", input.athleteId)
+      .maybeSingle(),
+    supabase
+      .from("athlete_thresholds")
+      .select("threshold_pace_seconds, threshold_cycling_decimal")
+      .eq("athlete_id", input.athleteId)
+      .eq("discipline_id", input.disciplineId)
+      .maybeSingle(),
+    supabase
+      .from("athletes")
+      .select("body_weight_kg")
+      .eq("id", input.athleteId)
+      .maybeSingle(),
+  ]);
+  const fallo =
+    propuestaRes.error ?? physRes.error ?? umbralRes.error ?? atletaRes.error;
+  if (fallo) {
+    console.error("[discardThresholdProposal:lectura]", fallo);
+    return { ok: false, error: "No hemos podido descartar la propuesta." };
+  }
+
   const { error } = await resolveProposalStatus(
     input.athleteId,
     input.disciplineId,
@@ -740,8 +826,80 @@ export async function discardThresholdProposal(input: {
     return { ok: false, error: "No hemos podido descartar la propuesta." };
   }
 
+  let tss: TssRecalculo | null = null;
+  const patch =
+    code && propuestaRes.data
+      ? physiologyTrasDescartar({
+          code,
+          propuesta: {
+            paceSeconds: propuestaRes.data.proposed_pace_seconds,
+            cyclingDecimal:
+              propuestaRes.data.proposed_cycling_decimal != null
+                ? Number(propuestaRes.data.proposed_cycling_decimal)
+                : null,
+          },
+          physiology: {
+            cssSwimSPer100m: physRes.data?.css_swim_s_per_100m ?? null,
+            thresholdPaceSPerKm: physRes.data?.threshold_pace_s_per_km ?? null,
+            ftpWatts: physRes.data?.ftp_watts ?? null,
+          },
+          umbralDelEntrenador: umbralRes.data
+            ? {
+                paceSeconds: umbralRes.data.threshold_pace_seconds,
+                cyclingDecimal:
+                  umbralRes.data.threshold_cycling_decimal != null
+                    ? Number(umbralRes.data.threshold_cycling_decimal)
+                    : null,
+              }
+            : null,
+          bodyWeightKg:
+            atletaRes.data?.body_weight_kg != null
+              ? Number(atletaRes.data.body_weight_kg)
+              : null,
+        })
+      : null;
+
+  if (patch) {
+    const user = await getCurrentUser();
+    const { error: physErr } = await supabase.from("athlete_physiology").upsert(
+      {
+        athlete_id: input.athleteId,
+        ...patch,
+        updated_at: new Date().toISOString(),
+        ...(user ? { updated_by: user.id } : {}),
+      },
+      { onConflict: "athlete_id" },
+    );
+    if (physErr) {
+      console.error("[discardThresholdProposal:physiology]", physErr);
+      return {
+        ok: false,
+        error:
+          "La propuesta está descartada, pero el TSS sigue calculándose con el valor del atleta. Vuelve a intentarlo.",
+      };
+    }
+    try {
+      const r = await backfillTssForAthlete(supabase, input.athleteId, {
+        forceAll: true,
+      });
+      tss = {
+        estado: "recalculado",
+        actualizadas: r.updated,
+        sinBase: r.unscored,
+        bloqueadas: r.blocked,
+      };
+    } catch (e) {
+      console.error("[discardThresholdProposal:tss]", e);
+      tss = {
+        estado: "fallido",
+        motivo: e instanceof Error ? e.message : "error desconocido",
+      };
+    }
+    revalidatePath(`/athletes/${input.athleteId}/analysis`, "page");
+  }
+
   revalidatePath(`/athletes/${input.athleteId}`, "page");
-  return { ok: true };
+  return { ok: true, data: { tss } };
 }
 
 // ---------------------------------------------------------------------------

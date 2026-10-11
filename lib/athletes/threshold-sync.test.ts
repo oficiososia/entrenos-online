@@ -5,6 +5,8 @@ import {
   computeMissingPhysiology,
   deriveCyclingWatts,
   deriveCyclingWkg,
+  mensajeUmbralGuardado,
+  physiologyTrasDescartar,
 } from "./threshold-sync";
 
 describe("deriveCyclingWatts", () => {
@@ -202,5 +204,89 @@ describe("computeMissingPhysiology", () => {
       cssSwimSPer100m: 90,
     });
     expect(missing.some((m) => (m.key as string) === "max_hr")).toBe(false);
+  });
+});
+
+describe("mensajeUmbralGuardado — el aviso cuenta lo que pasó con el TSS", () => {
+  it("recalculado: dice cuántas actividades, y es un éxito", () => {
+    const m = mensajeUmbralGuardado({
+      estado: "recalculado",
+      actualizadas: 12,
+      sinBase: 0,
+      bloqueadas: 0,
+    });
+    expect(m.tono).toBe("ok");
+    expect(m.texto).toContain("TSS recalculado en 12 actividades");
+  });
+
+  it("bloqueadas por permisos: es un aviso, no un éxito", () => {
+    const m = mensajeUmbralGuardado({
+      estado: "recalculado",
+      actualizadas: 3,
+      sinBase: 0,
+      bloqueadas: 2,
+    });
+    expect(m.tono).toBe("aviso");
+    expect(m.texto).toContain("2 actividades no se dejaron recalcular");
+  });
+
+  it("fallido o sin cambio: nunca promete «TSS al día»", () => {
+    for (const tss of [
+      { estado: "fallido", motivo: "x" } as const,
+      { estado: "sin_cambio", motivo: "falta el peso" } as const,
+    ]) {
+      const m = mensajeUmbralGuardado(tss);
+      expect(m.tono).toBe("aviso");
+      expect(m.texto).not.toMatch(/TSS al día/);
+    }
+  });
+});
+
+describe("physiologyTrasDescartar — descartar devuelve el TSS al umbral del entrenador", () => {
+  const vacio = { cssSwimSPer100m: null, thresholdPaceSPerKm: null, ftpWatts: null };
+
+  it("carrera: physiology lleva el ritmo del atleta y el entrenador no tiene umbral → se vacía", () => {
+    expect(
+      physiologyTrasDescartar({
+        code: "carrera",
+        propuesta: { paceSeconds: 220, cyclingDecimal: null },
+        physiology: { ...vacio, thresholdPaceSPerKm: 220 },
+        umbralDelEntrenador: null,
+        bodyWeightKg: 72.5,
+      }),
+    ).toEqual({ threshold_pace_s_per_km: null });
+  });
+
+  it("ciclismo: 193 W a 72,5 kg es la propuesta 2,66 W/kg → vuelve al W/kg del entrenador en vatios", () => {
+    expect(
+      physiologyTrasDescartar({
+        code: "ciclismo",
+        propuesta: { paceSeconds: null, cyclingDecimal: 2.66 },
+        physiology: { ...vacio, ftpWatts: 193 },
+        umbralDelEntrenador: { paceSeconds: null, cyclingDecimal: 3 },
+        bodyWeightKg: 72.5,
+      }),
+    ).toEqual({ ftp_watts: 218 });
+  });
+
+  it("si physiology NO lleva el valor propuesto (lo puso el entrenador), no se toca", () => {
+    expect(
+      physiologyTrasDescartar({
+        code: "ciclismo",
+        propuesta: { paceSeconds: null, cyclingDecimal: 2.66 },
+        physiology: { ...vacio, ftpWatts: 260 },
+        umbralDelEntrenador: { paceSeconds: null, cyclingDecimal: 3.5 },
+        bodyWeightKg: 72.5,
+      }),
+    ).toBeNull();
+    expect(
+      physiologyTrasDescartar({
+        code: "natacion",
+        propuesta: { paceSeconds: 88, cyclingDecimal: null },
+        physiology: { ...vacio, cssSwimSPer100m: 70 },
+        umbralDelEntrenador: { paceSeconds: 70, cyclingDecimal: null },
+        bodyWeightKg: null,
+      }),
+    ).toBeNull();
   });
 });
