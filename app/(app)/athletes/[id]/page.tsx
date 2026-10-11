@@ -29,6 +29,8 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
 import { createClient } from "@/lib/supabase/server";
+import { fetchCoachAthletes } from "@/lib/periodization/queries";
+import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
 import {
   AthleteThresholdsCard,
   type PhysiologySnapshot,
@@ -74,7 +76,7 @@ interface ProfilePageProps {
 export default async function AthleteProfilePage({
   params,
 }: ProfilePageProps) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
 
   const [
@@ -594,6 +596,7 @@ export default async function AthleteProfilePage({
                 <AthleteGoalEventsCard
                   athleteId={athlete.id}
                   events={goalEvents}
+                  otrosAtletas={await otrosAtletasDelEntrenador(athlete.id, user.id)}
                 />
               </CardContent>
             </Card>
@@ -670,5 +673,23 @@ export default async function AthleteProfilePage({
   );
 }
 
-
-
+/**
+ * Los demás atletas activos del entrenador, para «Añadir también a…» en el
+ * alta de una carrera (una carrera para varios, sin concepto de grupo). Los de
+ * prueba se marcan, no se esconden: es donde se prueba. Ante un fallo de
+ * lectura, lista vacía (la carrera se sigue pudiendo dar de alta para este).
+ */
+async function otrosAtletasDelEntrenador(
+  athleteId: string,
+  coachId: string,
+): Promise<Array<{ id: string; nombre: string; esPrueba: boolean }>> {
+  const [{ rows }, supabase] = await Promise.all([fetchCoachAthletes(), createClient()]);
+  const prueba = await fetchTestAthleteIds(supabase, coachId);
+  return rows
+    .filter((a) => a.id !== athleteId)
+    .map((a) => ({
+      id: a.id,
+      nombre: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Atleta",
+      esPrueba: prueba.has(a.id),
+    }));
+}
