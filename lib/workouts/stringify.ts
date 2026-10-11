@@ -39,7 +39,7 @@
  * ── DÓNDE VA CADA COSA, Y POR QUÉ AHÍ ────────────────────────────────────────
  *
  * La colocación NO es libre: el parser solo lee algunas. Sondeado caso a caso
- * (`scripts/eval/_sonda-stringify2.ts`):
+ * (`scripts/eval/_sonda-stringify2.ts`, sonda local: no está en el repo ni en los archivos del 2026-10-11):
  *
  * - estilo/modo/material van DESPUÉS de la zona pegada (`200Z2 BR PA`) — y
  *   también funcionan antes, pero ahí obligan a despegar la zona.
