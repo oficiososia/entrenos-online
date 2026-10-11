@@ -96,3 +96,6 @@ nul
 # `scripts/eval/tsconfig.matriz3d.tsbuildinfo` llegó a estar trackeada y
 # listaba rutas de ficheros ya borrados.
 *.tsbuildinfo
+
+# PDFs y .txt de origen de los reglamentos (los lee scripts/seed-reglamentos.ts; no se versionan)
+.reglamentos/
