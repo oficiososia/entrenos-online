@@ -19,7 +19,7 @@
  * where id = '…'`.
  *
  * DEGRADACIÓN: la columna llega con la migración
- * `supabase/migrations/PROPUESTA_NO_APLICADA_horizonte_activo_por_plan.sql`.
+ * `supabase/migrations/20261011100600_horizonte_activo_por_plan.sql`.
  * Mientras no esté aplicada la lectura falla (42703) y esto devuelve `false`:
  * el comportamiento es exactamente el de la variable sola. Cualquier otro
  * fallo, igual: ante la duda, apagado (el comportamiento de siempre).
