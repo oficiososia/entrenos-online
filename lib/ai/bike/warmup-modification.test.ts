@@ -13,11 +13,12 @@ import {
   resolverBandaBikeRun,
   totalSegundosConFuente,
   verificarInstruccionBikeRun,
-  zonaPicoDeTramosBikeRun,
   type ModificarBikeRunParams,
   type SalidaDelModeloModificarBikeRun,
 } from "@/lib/ai/bike/warmup-modification";
 import type { LecturaCalentamientoBikeRun } from "@/lib/ai/bike/warmup-understanding";
+// Común con natación: la zona pico la lee `zonaMaximaDelTexto`, que entiende `PZ6`.
+import { zonaPicoDeTramos } from "@/lib/ai/swim/warmup-modification";
 import type { ContextoDeVariante } from "@/lib/library/warmup-variants";
 
 const fakeSupabase = {} as never;
@@ -678,10 +679,10 @@ describe("la subida de intensidad que nadie pidió se caza", () => {
     expect(out.avisos.join(" ")).not.toMatch(/SUBE la zona pico/);
   });
 
-  it("`zonaPicoDeTramosBikeRun` lee también la potencia de bici (PZ6)", () => {
-    expect(zonaPicoDeTramosBikeRun([{ texto: "6'Z1", zona: "Z1" }])).toBe(1);
-    expect(zonaPicoDeTramosBikeRun([{ texto: "4x1'PZ6 r=1'", zona: null }])).toBe(6);
-    expect(zonaPicoDeTramosBikeRun([{ texto: "6'", zona: null }])).toBeNull();
+  it("`zonaPicoDeTramos` lee también la potencia de bici (PZ6)", () => {
+    expect(zonaPicoDeTramos([{ texto: "6'Z1", zona: "Z1" }])).toBe(1);
+    expect(zonaPicoDeTramos([{ texto: "4x1'PZ6 r=1'", zona: null }])).toBe(6);
+    expect(zonaPicoDeTramos([{ texto: "6'", zona: null }])).toBeNull();
   });
 });
 

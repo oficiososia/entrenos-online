@@ -53,12 +53,13 @@ import { summarizeWorkload } from "@/lib/workouts/progression";
 import { zonaMaximaDelTexto } from "@/lib/library/warmup-checks";
 import { MAX_SERIES_ACTIVACION } from "@/lib/library/warmup-doctrine";
 import { mencionaTecnica, type DisciplinaTiempo } from "@/lib/ai/bike/warmup-proposals";
-// La normalización para COMPARAR y la limpieza de la costura de la importación
-// son agnósticas de disciplina (la costura la pone `warmup-piece-source.ts`, que
-// también es común). Se importan del módulo de natación en vez de copiarlas: dos
+// La normalización para COMPARAR, la limpieza de la costura de la importación y
+// las comprobaciones de VERBATIM y COBERTURA son agnósticas de disciplina (la
+// costura la pone `warmup-piece-source.ts`, que también es común). Se importan del módulo de natación en vez de copiarlas: dos
 // copias de la misma regla divergiendo en silencio es justo el fallo que este
 // repo persigue. Su sitio natural es un futuro `lib/ai/shared/`.
 import {
+  comprobarVerbatimYCobertura,
   limpiarSeparadoresDeImportacion,
   normalizarParaComparar,
 } from "@/lib/ai/swim/warmup-understanding";
@@ -499,64 +500,10 @@ export function comprobarLecturaBikeRun(
   textoCrudo: string,
   lectura: LecturaCalentamientoBikeRun,
 ): ComprobacionLecturaBikeRun[] {
-  const crudo = normalizarParaComparar(textoCrudo);
-  const crudoLower = crudo.toLowerCase();
-  const cs: ComprobacionLecturaBikeRun[] = [];
-
-  /* ── 1. VERBATIM: ¿cada tramo es un trozo literal de su texto? ─────────── */
-  const reescritos: string[] = [];
-  const spans: Array<[number, number]> = [];
-  let cursor = 0;
-  for (const t of lectura.tramos) {
-    const frag = normalizarParaComparar(t.textoOriginal);
-    if (!frag) continue;
-    let i = crudoLower.indexOf(frag.toLowerCase(), cursor);
-    if (i < 0) i = crudoLower.indexOf(frag.toLowerCase()); // fuera de orden, pero está
-    if (i < 0) {
-      reescritos.push(t.textoOriginal);
-      continue;
-    }
-    spans.push([i, i + frag.length]);
-    cursor = i + frag.length;
-  }
-  cs.push({
-    id: "verbatim",
-    estado: reescritos.length === 0 ? "ok" : "aviso",
-    titulo: "Los tramos son SU texto, sin reescribir",
-    detalle:
-      reescritos.length === 0
-        ? `Los ${lectura.tramos.length} tramos aparecen literalmente en el texto del entrenador.`
-        : `${reescritos.length} tramo(s) NO aparecen literalmente: ${reescritos
-            .map((t) => `«${t}»`)
-            .join(", ")}. El agente los ha reescrito al entender, que es justo lo que no puede hacer.`,
-  });
-
-  /* ── 2. COBERTURA: ¿se ha dejado texto suyo fuera? ─────────────────────── */
-  const cubierto = new Array(crudo.length).fill(false);
-  for (const [a, b] of spans) for (let i = a; i < b; i++) cubierto[i] = true;
-  const huecos: string[] = [];
-  let inicio = -1;
-  for (let i = 0; i <= crudo.length; i++) {
-    const dentro = i < crudo.length && !cubierto[i];
-    if (dentro && inicio < 0) inicio = i;
-    if (!dentro && inicio >= 0) {
-      const frag = crudo.slice(inicio, i).trim();
-      // Los separadores sueltos no son contenido perdido.
-      if (frag.replace(/[\s.,;:|+·-]/g, "").length > 0) huecos.push(frag);
-      inicio = -1;
-    }
-  }
-  const cubiertos = cubierto.filter(Boolean).length;
-  const pct = crudo.length > 0 ? Math.round((cubiertos / crudo.length) * 100) : 0;
-  cs.push({
-    id: "cobertura",
-    estado: huecos.length === 0 ? "ok" : "aviso",
-    titulo: "No se ha perdido nada de lo que escribió",
-    detalle:
-      huecos.length === 0
-        ? `Los tramos cubren el ${pct}% del texto (el resto son separadores).`
-        : `${pct}% cubierto. Se ha quedado fuera: ${huecos.map((h) => `«${h}»`).join(", ")}.`,
-  });
+  const cs: ComprobacionLecturaBikeRun[] = comprobarVerbatimYCobertura(
+    textoCrudo,
+    lectura.tramos.map((t) => t.textoOriginal),
+  );
 
   /* ── 3. La suma de sus tramos contra el total que él mismo declara ─────── */
   const suma = lectura.tramos.some((t) => t.segundos != null)

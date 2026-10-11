@@ -553,29 +553,38 @@ export function papelParaDoctrina(
   return "entrada";
 }
 
+/** Las dos comprobaciones de texto que no dependen de la disciplina. */
+export interface ComprobacionDeTexto {
+  id: "verbatim" | "cobertura";
+  estado: "ok" | "aviso";
+  titulo: string;
+  detalle: string;
+}
+
 /**
- * La lectura, comprobada contra SU texto. Todas estas comprobaciones pueden
- * salir en rojo Y en verde: ninguna es decorativa.
+ * VERBATIM y COBERTURA: ¿cada tramo es un trozo literal de su texto, y no se ha
+ * quedado nada suyo fuera? Pura mecánica de texto, igual en natación y en
+ * bici/carrera: la usan los dos `comprobarLectura*`.
  */
-export function comprobarLectura(
+export function comprobarVerbatimYCobertura(
   textoCrudo: string,
-  lectura: LecturaCalentamiento,
-): ComprobacionLectura[] {
+  textosOriginales: readonly string[],
+): ComprobacionDeTexto[] {
   const crudo = normalizarParaComparar(textoCrudo);
   const crudoLower = crudo.toLowerCase();
-  const cs: ComprobacionLectura[] = [];
+  const cs: ComprobacionDeTexto[] = [];
 
   /* ── 1. VERBATIM: ¿cada tramo es un trozo literal de su texto? ─────────── */
   const reescritos: string[] = [];
   const spans: Array<[number, number]> = [];
   let cursor = 0;
-  for (const t of lectura.tramos) {
-    const frag = normalizarParaComparar(t.textoOriginal);
+  for (const textoOriginal of textosOriginales) {
+    const frag = normalizarParaComparar(textoOriginal);
     if (!frag) continue;
     let i = crudoLower.indexOf(frag.toLowerCase(), cursor);
     if (i < 0) i = crudoLower.indexOf(frag.toLowerCase()); // fuera de orden, pero está
     if (i < 0) {
-      reescritos.push(t.textoOriginal);
+      reescritos.push(textoOriginal);
       continue;
     }
     spans.push([i, i + frag.length]);
@@ -587,7 +596,7 @@ export function comprobarLectura(
     titulo: "Los tramos son SU texto, sin reescribir",
     detalle:
       reescritos.length === 0
-        ? `Los ${lectura.tramos.length} tramos aparecen literalmente en el texto del entrenador.`
+        ? `Los ${textosOriginales.length} tramos aparecen literalmente en el texto del entrenador.`
         : `${reescritos.length} tramo(s) NO aparecen literalmente: ${reescritos
             .map((t) => `«${t}»`)
             .join(", ")}. El agente los ha reescrito al entender, que es justo lo que no puede hacer.`,
@@ -619,6 +628,21 @@ export function comprobarLectura(
         ? `Los tramos cubren el ${pct}% del texto (el resto son separadores).`
         : `${pct}% cubierto. Se ha quedado fuera: ${huecos.map((h) => `«${h}»`).join(", ")}.`,
   });
+  return cs;
+}
+
+/**
+ * La lectura, comprobada contra SU texto. Todas estas comprobaciones pueden
+ * salir en rojo Y en verde: ninguna es decorativa.
+ */
+export function comprobarLectura(
+  textoCrudo: string,
+  lectura: LecturaCalentamiento,
+): ComprobacionLectura[] {
+  const cs: ComprobacionLectura[] = comprobarVerbatimYCobertura(
+    textoCrudo,
+    lectura.tramos.map((t) => t.textoOriginal),
+  );
 
   /* ── 3. La suma de sus tramos contra el total que él mismo declara ─────── */
   const suma = lectura.tramos.some((t) => t.metros != null)

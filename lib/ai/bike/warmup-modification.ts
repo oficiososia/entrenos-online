@@ -97,7 +97,11 @@ import {
   limpiarSeparadoresDeImportacion,
   normalizarParaComparar,
 } from "@/lib/ai/swim/warmup-understanding";
-import { repeticionesDelTexto } from "@/lib/ai/swim/warmup-modification";
+import {
+  palabrasDeFoco,
+  repeticionesDelTexto,
+  zonaPicoDeTramos,
+} from "@/lib/ai/swim/warmup-modification";
 
 type Db = SupabaseClient<Database>;
 
@@ -268,22 +272,6 @@ export function indiceDeContinuidadBikeRun(
   return Math.round(seg / reps);
 }
 
-/**
- * Zona PICO de una lista de tramos (la mayor que toque el texto o la declarada).
- * `null` si ninguno declara zona. Lee también la forma de potencia (`PZ6`).
- */
-export function zonaPicoDeTramosBikeRun(
-  tramos: readonly { texto: string; zona: string | null }[],
-): number | null {
-  let max: number | null = null;
-  for (const t of tramos) {
-    const z = zonaMaximaDelTexto(`${t.zona ?? ""} ${t.texto}`);
-    const n = z ? Number(z.slice(1)) : null;
-    if (n != null && (max == null || n > max)) max = n;
-  }
-  return max;
-}
-
 /** Un tramo tal y como lo miden las funciones de este módulo. */
 export interface TramoMedibleBikeRun {
   texto: string;
@@ -341,16 +329,6 @@ export function textosDeAproximacion(tramos: readonly TramoMedibleBikeRun[]): st
       return esSerieDeActivacion({ texto: t.texto, papel, zona, cantidad: null });
     })
     .map((t) => t.texto);
-}
-
-/** Palabras con contenido (≥4 letras, sin acentos) de un matiz de terreno suyo. */
-function palabrasDeMatiz(s: string | null | undefined): string[] {
-  return (s ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 4);
 }
 
 /* ========================================================================== */
@@ -1234,8 +1212,8 @@ export async function modificarCalentamientoBikeRun(
   // ¿Ha SUBIDO la intensidad sin que nadie se lo pidiera? Ninguna de las tres
   // instrucciones de bici/carrera pide intensidad, así que cualquier subida del
   // pico es carga que nadie encargó — puede estar bien, pero no en silencio.
-  const picoAntes = zonaPicoDeTramosBikeRun(parAntes);
-  const picoDespues = zonaPicoDeTramosBikeRun(parDespues);
+  const picoAntes = zonaPicoDeTramos(parAntes);
+  const picoDespues = zonaPicoDeTramos(parDespues);
   if (picoAntes != null && picoDespues != null && picoDespues > picoAntes) {
     avisos.push(
       `La modificación SUBE la zona pico de Z${picoAntes} a Z${picoDespues}, y la instrucción («${inst.etiqueta}») no pedía más intensidad. Puede ser un acierto (si el principal pedía aproximación y tu pieza no la traía) o carga que nadie encargó: decides tú.`,
@@ -1370,7 +1348,7 @@ export async function modificarCalentamientoBikeRun(
     .map((t) => t.matizDeTerreno)
     .filter((m): m is string => !!m)
     .filter((m) => {
-      const palabras = palabrasDeMatiz(m);
+      const palabras = palabrasDeFoco(m);
       return palabras.length > 0 && !palabras.some((w) => planoDespues.includes(w));
     });
   if (maticesPerdidos.length > 0) {
