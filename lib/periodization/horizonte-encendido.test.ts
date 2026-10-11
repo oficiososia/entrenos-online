@@ -21,6 +21,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 import { HORIZONTE_ENV_FLAG } from "./doctrina-horizonte";
 import { materializarSemanasDelHorizonte } from "./materializacion-automatica";
+import { horizonteActivoDelPlan } from "./horizonte-del-plan";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
 import {
@@ -108,6 +109,48 @@ describe("horizonte ENCENDIDO · fillFotoGridCore", () => {
     expect(result.semanasDelEntrenadorExcluidas).toBe(1);
     // Ni fuerza encima de la suya ni fuera del horizonte.
     expect(semanasConFuerza(tables)).toEqual(["mc2"]);
+  });
+});
+
+describe("horizonte encendido POR PLAN (`periodizations.horizonte_activo`)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(HOY);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("variable apagada + plan marcado → ese plan solo recibe el horizonte", async () => {
+    const tables = makeTables();
+    tables.periodizations = [{ id: "P1", athlete_id: "AT1", horizonte_activo: true }];
+    await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
+
+    const conCalendario = MICRO_IDS.filter((id) => filasDe(tables, id).length > 0);
+    expect(conCalendario).toEqual(["mc1", "mc2"]);
+  });
+
+  it("variable apagada + plan sin marcar → el plan entero, como siempre", async () => {
+    const tables = makeTables();
+    await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
+
+    const conCalendario = MICRO_IDS.filter((id) => filasDe(tables, id).length > 0);
+    expect(conCalendario).toEqual(MICRO_IDS);
+  });
+
+  it("si la columna aún no existe (migración sin aplicar) cuenta como APAGADO, no rompe", async () => {
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: null, error: { code: "42703", message: "column does not exist" } }),
+          }),
+        }),
+      }),
+    };
+    expect(await horizonteActivoDelPlan(supabase, "P1", {})).toBe(false);
+    expect(await horizonteActivoDelPlan(supabase, "P1", { [HORIZONTE_ENV_FLAG]: "1" })).toBe(true);
   });
 });
 

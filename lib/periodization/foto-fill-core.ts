@@ -33,7 +33,8 @@ import {
   type LongSessionTarget,
 } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
-import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
+import { resolverHorizonte } from "./doctrina-horizonte";
+import { horizonteActivoDelPlan } from "./horizonte-del-plan";
 import { isWeekLived } from "./plan-temporal-state";
 import { todayIso } from "./utils";
 import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
@@ -294,9 +295,10 @@ export function calcularAlcanceDelCalendario(args: {
  *
  * Devuelve `null` cuando el horizonte está APAGADO —que es el default— y ese
  * `null` es el que hace que el comportamiento sea BIT A BIT el de hoy: no se
- * lee nada de más (ni una consulta), no se acota nada y `calendarMicrocycleIds`
- * sale exactamente igual que antes de existir esta función. El apagado es
- * estructural, no una promesa.
+ * lee ninguna asignación de más, no se acota nada y `calendarMicrocycleIds`
+ * sale exactamente igual que antes de existir esta función. La única lectura
+ * que añade el apagado es la marca POR PLAN (`horizonteActivoDelPlan`, una
+ * fila de `periodizations`), que sin la columna cuenta como apagado.
  *
  * Encendido, devuelve el conjunto de ids que pueden recibir calendario:
  * las semanas DENTRO del horizonte (la de hoy y las siguientes, según
@@ -312,10 +314,11 @@ export function calcularAlcanceDelCalendario(args: {
  */
 async function resolverHorizonteDelCalendario(
   supabase: SupabaseLike,
+  periodizationId: string,
   microRows: ReadonlyArray<{ id: string; week_start: string }>,
   microIds: readonly string[],
 ): Promise<Set<string> | null> {
-  if (!isHorizonteEnabled()) return null;
+  if (!(await horizonteActivoDelPlan(supabase, periodizationId))) return null;
 
   // Qué semanas tienen YA calendario escrito. Cualquier asignación cuenta,
   // sea del motor o del coach: el suelo protege el trabajo de los dos.
@@ -1161,7 +1164,7 @@ export async function fillFotoGridCore(
     // cambia nada. Los acotados se INTERSECTAN entre sí y con microIdsToFill:
     // como el del caller, el horizonte solo puede reducir el alcance, nunca
     // ampliarlo.
-    const horizonteSet = await resolverHorizonteDelCalendario(supabase, microRows, microIds);
+    const horizonteSet = await resolverHorizonteDelCalendario(supabase, periodizationId, microRows, microIds);
     // Lo que el horizonte deja como INTENCIÓN a propósito: el seguro de
     // cobertura de más abajo no lo puede contar como hueco de calendario.
     if (horizonteSet) semanasComoIntencion = new Set(microIds.filter((id) => !horizonteSet.has(id)));

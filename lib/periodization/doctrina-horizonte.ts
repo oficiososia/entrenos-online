@@ -31,6 +31,12 @@
  * que `path-b-config.ts`: mientras el coach no lo haya juzgado, encenderlo debe
  * ser un acto deliberado de despliegue.
  *
+ * ── TAMBIÉN POR PLAN ───────────────────────────────────────────────────────
+ * Sin la variable, un plan concreto se enciende con
+ * `periodizations.horizonte_activo = true` — `horizonte-del-plan.ts`, que es
+ * lo que consultan el motor, la materialización al abrir y la página. Sin
+ * casilla en la pantalla, por el mismo motivo que la variable.
+ *
  * ── LOS PARÁMETROS SON DE DOCTRINA, NO CONSTANTES ──────────────────────────
  * El 2 de abajo es la decisión del entrenador, no una constante del código, y
  * por eso admite override por atleta y por plan (la misma cascada de tres
