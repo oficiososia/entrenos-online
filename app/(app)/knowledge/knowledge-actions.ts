@@ -31,6 +31,10 @@ export interface DocumentWithChunkCount {
   methodology_code: string | null;
   /** Deporte al que aplica el doc. null = transversal (todos). */
   sport_code: string | null;
+  /** Edición/versión ("Edición 2026"). null = sin dato. */
+  edition: string | null;
+  /** Fecha desde la que el CONTENIDO está vigente (YYYY-MM-DD) — no la de impresión del PDF. null = sin dato. */
+  effective_on: string | null;
 }
 
 /** Opciones de metodología para el selector del editor (code + nombre legible). */
@@ -75,6 +79,8 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
       source,
       methodology_code,
       sport_code,
+      edition,
+      effective_on,
       created_at,
       updated_at,
       knowledge_chunks (
@@ -98,6 +104,8 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
     source: string | null;
     methodology_code: string | null;
     sport_code: string | null;
+    edition: string | null;
+    effective_on: string | null;
     created_at: string;
     updated_at: string;
     knowledge_chunks: { id: string }[] | null;
@@ -114,6 +122,8 @@ export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
     chunkCount: doc.knowledge_chunks?.length ?? 0,
     methodology_code: doc.methodology_code ?? null,
     sport_code: doc.sport_code ?? null,
+    edition: doc.edition ?? null,
+    effective_on: doc.effective_on ?? null,
   }));
 }
 
@@ -128,6 +138,10 @@ interface SaveDocumentInput {
   methodology_code?: string | null;
   /** Deporte al que aplica. null/"" = transversal (todos). */
   sport_code?: string | null;
+  /** Edición/versión ("Edición 2026"). null/"" = sin dato. */
+  edition?: string | null;
+  /** Fecha desde la que el CONTENIDO está vigente (YYYY-MM-DD) — no la de impresión del PDF. null/"" = sin dato. */
+  effective_on?: string | null;
 }
 
 export async function saveDocumentAction(input: SaveDocumentInput) {
@@ -137,7 +151,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
   }
 
-  const { id, title, category, description, source, markdown, methodology_code, sport_code } = input;
+  const { id, title, category, description, source, markdown, methodology_code, sport_code, edition, effective_on } =
+    input;
 
   const supabase = await createClient();
 
@@ -154,6 +169,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
         source: source || null,
         methodology_code: methodology_code || null,
         sport_code: sport_code || null,
+        edition: edition || null,
+        effective_on: effective_on || null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
@@ -184,6 +201,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
         source: source || null,
         methodology_code: methodology_code || null,
         sport_code: sport_code || null,
+        edition: edition || null,
+        effective_on: effective_on || null,
       })
       .select("id")
       .single();

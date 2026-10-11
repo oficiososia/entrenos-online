@@ -12,6 +12,10 @@ export interface KnowledgeChunk {
   methodologyCode: string | null
   sportCode: string | null
   similarity: number
+  /** Edición/versión del documento fuente ("Edición 2026"). NULL = sin dato (ver knowledge_documents.edition). */
+  documentEdition: string | null
+  /** Fecha desde la que el CONTENIDO del documento fuente está vigente (YYYY-MM-DD). NULL = sin dato (ver knowledge_documents.effective_on). */
+  documentEffectiveOn: string | null
 }
 
 export interface SearchOptions {
@@ -112,5 +116,7 @@ export async function searchKnowledge(
     methodologyCode: (row.methodology_code as string | null) ?? null,
     sportCode: (row.sport_code as string | null) ?? null,
     similarity: row.similarity as number,
+    documentEdition: (row.document_edition as string | null) ?? null,
+    documentEffectiveOn: (row.document_effective_on as string | null) ?? null,
   }))
 }

@@ -26,6 +26,10 @@ import {
   type DocumentWithChunkCount,
 } from "./knowledge-actions";
 import { ImportBookDialog } from "./import-book-dialog";
+import { citationVigenciaLabel } from "@/lib/knowledge/citation";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 interface KnowledgeClientProps {
   initialDocuments: DocumentWithChunkCount[];
@@ -96,9 +100,9 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
         const msg = (res as { ok: false; error?: string }).error;
         toast.error(msg ?? "No se pudo eliminar el documento. Inténtalo de nuevo.");
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      toast.error(error.message || "Error al eliminar el documento.");
+      toast.error(mensajeParaElCoach(error, "No he podido eliminar el documento"));
     } finally {
       setIsDeleting(false);
     }
@@ -154,6 +158,12 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             Periodización
           </Badge>
         );
+      case "reglamento":
+        return (
+          <Badge variant="outline" className="bg-rose-500/10 text-rose-500 border-rose-500/20">
+            Reglamento
+          </Badge>
+        );
       default:
         return (
           <Badge variant="outline" className="bg-slate-500/10 text-slate-500 border-slate-500/20">
@@ -207,6 +217,13 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
               onClick={() => setCategoryFilter("periodizacion")}
             >
               Periodización
+            </Button>
+            <Button
+              variant={categoryFilter === "reglamento" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setCategoryFilter("reglamento")}
+            >
+              Reglamento
             </Button>
             <Button
               variant={categoryFilter === "general" ? "secondary" : "ghost"}
@@ -286,7 +303,12 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-6">
-            {filteredDocuments.map((doc) => (
+            {filteredDocuments.map((doc) => {
+              const vigenciaLabel = citationVigenciaLabel({
+                documentEdition: doc.edition,
+                documentEffectiveOn: doc.effective_on,
+              });
+              return (
               <Card key={doc.id} className="relative flex flex-col justify-between hover:shadow-xs transition-all border border-border/80 bg-card/30">
                 <CardHeader className="relative pb-2 border-b border-border/50">
                   <div className="flex items-start justify-between gap-4">
@@ -348,6 +370,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                         <span className="truncate">Fuente: {doc.source}</span>
                       </span>
                     )}
+                    {vigenciaLabel && <span className="truncate">{vigenciaLabel}</span>}
                     <span className="flex items-center gap-1.5">
                       <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
                       <span>
@@ -360,7 +383,8 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                   </div>
                 </CardContent>
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

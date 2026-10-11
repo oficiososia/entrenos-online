@@ -121,7 +121,36 @@ describe("searchKnowledge — resolución de metodología en la frontera del RAG
         methodologyCode: "cejuela",
         sportCode: "swimming",
         similarity: 0.42,
+        // La fila del RPC no traía document_edition/document_effective_on
+        // (documento sin vigencia declarada, el caso de los 16 existentes):
+        // el mapeo debe degradar a null, no a undefined ni reventar.
+        documentEdition: null,
+        documentEffectiveOn: null,
       },
     ])
+  })
+
+  it("mapea edición y fecha de vigencia del documento cuando el RPC las trae", async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          id: "c1",
+          document_id: "d1",
+          document_title: "Reglamento de Competiciones FETRI",
+          content: "Contenido",
+          heading: "2. CONDUCTA DE LOS DEPORTISTAS › 2.1. DEPORTISTAS",
+          category: "general",
+          methodology_code: null,
+          sport_code: "triathlon",
+          similarity: 0.55,
+          document_edition: "Edición 2026",
+          document_effective_on: "2026-06-18",
+        },
+      ],
+      error: null,
+    })
+    const [chunk] = await searchKnowledge("bloqueo en carrera")
+    expect(chunk.documentEdition).toBe("Edición 2026")
+    expect(chunk.documentEffectiveOn).toBe("2026-06-18")
   })
 })

@@ -14,7 +14,9 @@ const searchKnowledgeTool = tool({
     "taxonomía de material: qué materiales inflan o subestiman el sTSS; " +
     "teoría de zonas de intensidad y su aplicación en triatlón; " +
     "principios de periodización y diseño de escaleras de densidad; " +
-    "filosofías metodológicas de entrenadores de élite. " +
+    "filosofías metodológicas de entrenadores de élite; " +
+    "dudas de REGLAMENTO de competición (sanciones por bloqueo, neopreno, drafting, " +
+    "categorías, distancias) — cita el artículo exacto, no solo el capítulo. " +
     "Pasa el parámetro sport con el deporte activo del atleta cuando busques " +
     "conocimiento específico de un deporte para evitar mezclar doctrina de " +
     "deportes distintos. " +
@@ -24,9 +26,12 @@ const searchKnowledgeTool = tool({
       "Pregunta o concepto a buscar en el conocimiento metodológico. Sé específico para mejores resultados."
     ),
     category: z
-      .enum(["material_tecnico", "zonas", "periodizacion", "general"])
+      .enum(["material_tecnico", "zonas", "periodizacion", "reglamento", "general"])
       .optional()
-      .describe("Categoría opcional para filtrar la búsqueda"),
+      .describe(
+        "Categoría opcional para filtrar la búsqueda. Usa 'reglamento' para dudas de " +
+          "competición (sanciones, drafting, neopreno, bloqueo…): reglamentos de federación.",
+      ),
     methodology: z
       .string()
       .optional()

@@ -3,16 +3,23 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
-import { chunkLongDocument } from "@/lib/knowledge/chunker";
+import { chunkLongDocument, chunkNormativeText, prepareNormativeText } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
 
 /**
  * Ingesta de DOCUMENTOS LARGOS / LIBROS en el RAG.
  *
  * Reusa exactamente el mismo pipeline que el editor corto
- * (chunk → embed text-embedding-3-small 1536d → knowledge_chunks), pero con un
- * troceador robusto para libros ({@link chunkLongDocument}) que respeta la
- * jerarquía H1/H2/H3 y subdivide secciones largas con solape.
+ * (chunk → embed text-embedding-3-small 1536d → knowledge_chunks), con DOS
+ * troceadores robustos a elegir vía `mode` (por defecto "book", para no
+ * cambiar el comportamiento de las importaciones existentes):
+ *  - "book" → {@link chunkLongDocument}: respeta la jerarquía H1/H2/H3 y
+ *    subdivide secciones largas con solape. Pensado para libros/capítulos en
+ *    Markdown.
+ *  - "normative" → {@link prepareNormativeText} (limpia índice + cabecera/pie
+ *    de página recurrente) seguido de {@link chunkNormativeText} (trocea por
+ *    capítulo/artículo numerado). Pensado para reglamentos convertidos de PDF
+ *    a texto, que no traen encabezados Markdown.
  *
  * Acepta texto/markdown pegado SIN el límite práctico del editor, o el texto ya
  * extraído de un fichero .txt/.md subido en cliente (mismo camino, el cliente
@@ -31,10 +38,24 @@ export interface IngestLongDocumentInput {
   source?: string;
   /** Texto/markdown largo (libro o capítulo). Ya extraído si venía de fichero. */
   content: string;
+  /**
+   * Qué troceador usar. "book" (por defecto) = {@link chunkLongDocument}
+   * (jerarquía H1/H2/H3, Markdown). "normative" = reglamento por capítulo/
+   * artículo numerado ({@link prepareNormativeText} + {@link chunkNormativeText}).
+   */
+  mode?: "book" | "normative";
   /** Metodología a la que aplica. null/"" = transversal (todas). */
   methodology_code?: string | null;
   /** Deporte al que aplica. null/"" = transversal (todos). */
   sport_code?: string | null;
+  /** Edición/versión del documento ("Edición 2026"). Opcional: texto libre para reglamentos y similares. */
+  edition?: string | null;
+  /**
+   * Fecha desde la que el CONTENIDO está vigente (YYYY-MM-DD) — NO la fecha de
+   * impresión/pie de página del PDF si difiere (ver comentario de la columna
+   * en la migración 20260829161404_knowledge_edition_and_effective_date.sql).
+   */
+  effective_on?: string | null;
 }
 
 export interface IngestResult {
@@ -60,8 +81,18 @@ export async function ingestLongDocumentAction(
 ): Promise<IngestResult> {
   await assertCoachOrAdmin();
 
-  const { title, category, description, source, content, methodology_code, sport_code } =
-    input;
+  const {
+    title,
+    category,
+    description,
+    source,
+    content,
+    mode = "book",
+    methodology_code,
+    sport_code,
+    edition,
+    effective_on,
+  } = input;
 
   const trimmedTitle = title.trim();
   if (!trimmedTitle) {
@@ -72,8 +103,14 @@ export async function ingestLongDocumentAction(
   }
 
   // Trocea PRIMERO: si el documento no produce chunks, fallamos antes de tocar
-  // la base de datos.
-  const chunks = chunkLongDocument(content);
+  // la base de datos. En modo "normative" se limpia índice + furniture de
+  // página ANTES de trocear — chunkNormativeText no lo hace por sí solo (ver
+  // el JSDoc de prepareNormativeText: mezclar esa limpieza en el troceador
+  // arriesgaba también los documentos que SÍ se ingieren en modo "book").
+  const chunks =
+    mode === "normative"
+      ? chunkNormativeText(prepareNormativeText(content).text)
+      : chunkLongDocument(content);
   if (chunks.length === 0) {
     throw new Error(
       "El documento no produjo ningún fragmento indexable. Revisa que tenga texto y encabezados.",
@@ -112,6 +149,8 @@ export async function ingestLongDocumentAction(
         source: source || null,
         methodology_code: methodology_code || null,
         sport_code: sport_code || null,
+        edition: edition || null,
+        effective_on: effective_on || null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", documentId);
@@ -139,6 +178,8 @@ export async function ingestLongDocumentAction(
         source: source || null,
         methodology_code: methodology_code || null,
         sport_code: sport_code || null,
+        edition: edition || null,
+        effective_on: effective_on || null,
       })
       .select("id")
       .single();

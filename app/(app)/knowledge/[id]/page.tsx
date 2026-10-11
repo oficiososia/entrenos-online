@@ -7,6 +7,7 @@ import DOMPurify from "isomorphic-dompurify";
 import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { headingToAnchor } from "@/lib/knowledge/slug";
+import { citationVigenciaLabel } from "@/lib/knowledge/citation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
@@ -30,6 +31,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   material_tecnico: "Material Técnico",
   zonas: "Zonas de Entrenamiento",
   periodizacion: "Periodización",
+  reglamento: "Reglamento",
   general: "General",
 };
 
@@ -74,7 +76,7 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
   const supabase = await createClient();
   const { data: doc, error } = await supabase
     .from("knowledge_documents")
-    .select("id, title, category, description, source, methodology_code, sport_code")
+    .select("id, title, category, description, source, methodology_code, sport_code, edition, effective_on")
     .eq("id", id)
     .single();
 
@@ -97,6 +99,10 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
   const sportLabel = doc.sport_code ? SPORT_LABELS[doc.sport_code] ?? doc.sport_code : null;
   const categoryLabel = CATEGORY_LABELS[doc.category] ?? doc.category;
   const isTransversal = doc.methodology_code === null && doc.sport_code === null;
+  const vigenciaLabel = citationVigenciaLabel({
+    documentEdition: doc.edition,
+    documentEffectiveOn: doc.effective_on,
+  });
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
@@ -147,6 +153,11 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
         {isTransversal && (
           <Badge variant="outline" className="bg-slate-500/10 text-slate-400 border-slate-500/20">
             Transversal
+          </Badge>
+        )}
+        {vigenciaLabel && (
+          <Badge variant="outline" className="bg-sky-500/10 text-sky-600 border-sky-500/20">
+            {vigenciaLabel}
           </Badge>
         )}
         {doc.source && (

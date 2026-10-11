@@ -13,6 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { saveDocumentAction } from "./knowledge-actions";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 interface EditorClientProps {
   /** Metodologías activas para el selector de alcance (code + nombre). */
@@ -26,6 +29,8 @@ interface EditorClientProps {
     markdown: string;
     methodology_code?: string | null;
     sport_code?: string | null;
+    edition?: string | null;
+    effective_on?: string | null;
   };
 }
 
@@ -49,6 +54,8 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
   const [markdown, setMarkdown] = useState(initialData?.markdown ?? "");
   const [methodologyCode, setMethodologyCode] = useState(initialData?.methodology_code ?? "");
   const [sportCode, setSportCode] = useState(initialData?.sport_code ?? "");
+  const [edition, setEdition] = useState(initialData?.edition ?? "");
+  const [effectiveOn, setEffectiveOn] = useState(initialData?.effective_on ?? "");
 
   const previewHtml = useMemo(() => {
     try {
@@ -81,6 +88,8 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
           markdown,
           methodology_code: methodologyCode || null,
           sport_code: sportCode || null,
+          edition: edition || null,
+          effective_on: effectiveOn || null,
         });
 
         if (res.ok) {
@@ -94,11 +103,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
         }
       } catch (error) {
         console.error(error);
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Ocurrió un error al guardar el documento.",
-        );
+        toast.error(mensajeParaElCoach(error, "No he podido guardar el documento"));
       }
     });
   };
@@ -182,6 +187,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                   <option value="material_tecnico">Material Técnico</option>
                   <option value="zonas">Zonas de Entrenamiento</option>
                   <option value="periodizacion">Periodización</option>
+                  <option value="reglamento">Reglamento</option>
                   <option value="general">General</option>
                 </select>
               </div>
@@ -259,6 +265,41 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 disabled={isPending}
                 className="h-9 text-sm"
               />
+            </div>
+
+            {/* Vigencia: para reglamentos y normativa, no para prosa metodológica
+                suelta — ambos campos quedan opcionales a propósito. */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="doc-edition" className="text-xs font-semibold text-foreground">
+                  Edición / versión (opcional)
+                </Label>
+                <Input
+                  id="doc-edition"
+                  placeholder="Ej. Edición 2026, Competition Rules 2026"
+                  value={edition}
+                  onChange={(e) => setEdition(e.target.value)}
+                  disabled={isPending}
+                  className="h-9 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="doc-effective-on" className="text-xs font-semibold text-foreground">
+                  Vigente desde (opcional)
+                </Label>
+                <Input
+                  id="doc-effective-on"
+                  type="date"
+                  value={effectiveOn}
+                  onChange={(e) => setEffectiveOn(e.target.value)}
+                  disabled={isPending}
+                  className="h-9 text-sm"
+                />
+                <p className="text-[10px] text-muted-foreground leading-normal">
+                  La fecha hasta la que el CONTENIDO está actualizado — no la fecha de impresión
+                  ni la del pie de página del PDF, que pueden no coincidir.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-1.5 flex flex-col flex-1 min-h-[350px]">

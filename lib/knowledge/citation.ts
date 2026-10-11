@@ -14,6 +14,10 @@ export interface Citation {
   quote: string
   anchor: string
   similarity: number
+  /** Edición/versión del documento fuente ("Edición 2026"). NULL = sin dato — la respuesta no puede precisar de qué edición habla. */
+  documentEdition: string | null
+  /** Fecha desde la que el CONTENIDO del documento fuente está vigente (YYYY-MM-DD). NULL = sin dato. */
+  documentEffectiveOn: string | null
 }
 
 /** Longitud objetivo de la frase citada antes de recortar con elipsis. */
@@ -55,7 +59,41 @@ export function buildCitation(chunk: KnowledgeChunk): Citation {
     quote: truncateQuote(chunk.content),
     anchor: chunk.heading ? headingToAnchor(chunk.heading) : "",
     similarity: chunk.similarity,
+    documentEdition: chunk.documentEdition,
+    documentEffectiveOn: chunk.documentEffectiveOn,
   }
+}
+
+/**
+ * Etiqueta legible de vigencia ("Edición 2026 · vigente desde 18/06/2026")
+ * para que una cita pueda decir de qué edición habla en vez de solo nombrar
+ * el documento. `null` cuando NINGUNO de los dos datos está declarado (no
+ * cuando falta solo uno: con edición sin fecha, o fecha sin edición,
+ * igualmente informa).
+ *
+ * Tipada con `Pick` (no `Citation` completo) a propósito: la usa también la
+ * ficha de lectura del documento (`app/(app)/knowledge/[id]/page.tsx`) y la
+ * tarjeta del listado (`knowledge-client.tsx`), que tienen la fila cruda de
+ * `knowledge_documents` y no un `Citation` armado — un objeto con solo estos
+ * dos campos ya es válido, sin construir una cita completa para formatear dos
+ * cadenas.
+ */
+export function citationVigenciaLabel(
+  c: Pick<Citation, "documentEdition" | "documentEffectiveOn">,
+): string | null {
+  const parts: string[] = []
+  if (c.documentEdition) parts.push(c.documentEdition)
+  if (c.documentEffectiveOn) {
+    // Fecha ISO (YYYY-MM-DD) tal como la devuelve la columna `date` de
+    // Postgres -> formato es-ES para lectura humana. new Date("YYYY-MM-DD")
+    // se interpreta en UTC medianoche; toLocaleDateString con timeZone: "UTC"
+    // evita que el desfase horario local la muestre como el día anterior.
+    const legible = new Date(c.documentEffectiveOn).toLocaleDateString("es-ES", {
+      timeZone: "UTC",
+    })
+    parts.push(`vigente desde ${legible}`)
+  }
+  return parts.length > 0 ? parts.join(" · ") : null
 }
 
 /** Deep link a la página de lectura del documento, con ancla al heading si la hay. */

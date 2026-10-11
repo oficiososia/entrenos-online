@@ -20,7 +20,7 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
   const supabase = await createClient();
   const { data: doc, error } = await supabase
     .from("knowledge_documents")
-    .select("id, title, category, description, source, methodology_code, sport_code")
+    .select("id, title, category, description, source, methodology_code, sport_code, edition, effective_on")
     .eq("id", id)
     .single();
 
@@ -58,6 +58,8 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
           markdown,
           methodology_code: doc.methodology_code,
           sport_code: doc.sport_code,
+          edition: doc.edition,
+          effective_on: doc.effective_on,
         }}
       />
     </div>

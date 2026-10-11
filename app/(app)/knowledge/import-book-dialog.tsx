@@ -20,6 +20,9 @@ import {
 } from "@/components/ui/dialog";
 
 import { ingestLongDocumentAction } from "@/lib/knowledge/ingest";
+// Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
+// de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
+import { mensajeParaElCoach } from "@/lib/errores";
 
 interface ImportBookDialogProps {
   /** Metodologías activas (code + nombre) para el selector de alcance. */
@@ -60,22 +63,41 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("general");
+  const [mode, setMode] = useState<"book" | "normative">("book");
   const [description, setDescription] = useState("");
   const [source, setSource] = useState("");
   const [content, setContent] = useState("");
   const [methodologyCode, setMethodologyCode] = useState("");
   const [sportCode, setSportCode] = useState("");
+  const [edition, setEdition] = useState("");
+  const [effectiveOn, setEffectiveOn] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
 
   const resetForm = () => {
     setTitle("");
     setCategory("general");
+    setMode("book");
     setDescription("");
     setSource("");
     setContent("");
     setMethodologyCode("");
     setSportCode("");
+    setEdition("");
+    setEffectiveOn("");
     setFileName(null);
+  };
+
+  /**
+   * Al pasar a "Reglamento", sugiere la categoría "reglamento" — solo si el
+   * coach no ha tocado ya la categoría (sigue en el valor por defecto
+   * "general"). Es una sugerencia, no una regla: el coach puede cambiarla
+   * después sin que el modo de troceo se vea afectado (son independientes a
+   * propósito — un resumen en prosa SOBRE un reglamento no debe trocearse
+   * por artículo, así que acoplar ambos campos habría sido un error).
+   */
+  const handleModeChange = (next: "book" | "normative") => {
+    setMode(next);
+    if (next === "normative" && category === "general") setCategory("reglamento");
   };
 
   /**
@@ -129,11 +151,14 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
         const res = await ingestLongDocumentAction({
           title,
           category,
+          mode,
           description,
           source,
           content,
           methodology_code: methodologyCode || null,
           sport_code: sportCode || null,
+          edition: edition || null,
+          effective_on: effectiveOn || null,
         });
         if (res.ok) {
           toast.success(
@@ -148,9 +173,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
         }
       } catch (error) {
         console.error(error);
-        toast.error(
-          error instanceof Error ? error.message : "Error al importar el documento.",
-        );
+        toast.error(mensajeParaElCoach(error, "No he podido importar el documento"));
       }
     });
   };
@@ -214,9 +237,35 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 <option value="material_tecnico">Material Técnico</option>
                 <option value="zonas">Zonas de Entrenamiento</option>
                 <option value="periodizacion">Periodización</option>
+                <option value="reglamento">Reglamento</option>
                 <option value="general">General</option>
               </select>
             </div>
+          </div>
+
+          {/* Tipo de documento → qué troceador usa la ingesta. Independiente
+              de la categoría a propósito (ver handleModeChange): un libro
+              puede categorizarse "reglamento" sin trocearse por artículo, y
+              viceversa. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="book-mode" className="text-xs font-semibold">
+              Tipo de documento
+            </Label>
+            <select
+              id="book-mode"
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              value={mode}
+              onChange={(e) => handleModeChange(e.target.value as "book" | "normative")}
+              disabled={isPending}
+            >
+              <option value="book">Libro / documento largo (por capítulos)</option>
+              <option value="normative">Reglamento / normativa (por artículo)</option>
+            </select>
+            <p className="text-[10px] text-muted-foreground leading-normal">
+              {mode === "normative"
+                ? "Trocea por número de capítulo/artículo (\"2.1. DEPORTISTAS\", \"Artículo 5\") en vez de por encabezados. Usa esto para reglamentos convertidos de PDF."
+                : "Trocea por encabezados Markdown (# / ## / ###). Usa esto para libros y manuales con esa estructura."}
+            </p>
           </div>
 
           {/* Alcance: metodología + deporte → aislamiento de doctrina */}
@@ -287,6 +336,41 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 disabled={isPending}
                 className="h-9 text-sm"
               />
+            </div>
+          </div>
+
+          {/* Vigencia: pensado para reglamentos — un libro de metodología puede
+              dejarlo en blanco sin problema (columnas opcionales). */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="book-edition" className="text-xs font-semibold">
+                Edición / versión (opcional)
+              </Label>
+              <Input
+                id="book-edition"
+                placeholder="Ej. Edición 2026, Competition Rules 2026"
+                value={edition}
+                onChange={(e) => setEdition(e.target.value)}
+                disabled={isPending}
+                className="h-9 text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="book-effective-on" className="text-xs font-semibold">
+                Vigente desde (opcional)
+              </Label>
+              <Input
+                id="book-effective-on"
+                type="date"
+                value={effectiveOn}
+                onChange={(e) => setEffectiveOn(e.target.value)}
+                disabled={isPending}
+                className="h-9 text-sm"
+              />
+              <p className="text-[10px] text-muted-foreground leading-normal">
+                La fecha hasta la que el CONTENIDO está actualizado — no la de impresión ni la
+                del pie de página del PDF, que pueden no coincidir.
+              </p>
             </div>
           </div>
 
