@@ -29,12 +29,12 @@
 -- los valores correctos, pero al revés no.
 --
 -- ^ ESE AVISO YA CADUCÓ, y se deja escrito palabra por palabra porque
---   20260828120000 lo cita literal como prueba. Lo que pasó: esa «otra
+--   20260828170531 lo cita literal como prueba. Lo que pasó: esa «otra
 --   propuesta» se aplicó el 2026-08-27 como
 --   `20260827153607_dureza_trabajo_fuera_de_zona.sql` — es decir, DESPUÉS que
 --   ésta y con valores calculados ANTES, que es justo el orden malo que el
 --   párrafo de arriba advertía. Las diez filas se restauraron en
---   `20260828120000_bajada_deshacer_pisado_fuera_de_orden.sql`.
+--   `20260828170531_bajada_deshacer_pisado_fuera_de_orden.sql`.
 --
 -- ---------------------------------------------------------------------------
 -- §1  Qué cambia, medido (`scripts/eval/_rampa-y-descanso-abierto-delta.ts` (archivo 2026-10-11-scripts-versionados))

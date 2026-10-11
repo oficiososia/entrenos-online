@@ -2,7 +2,7 @@
 -- REVERTIR EL REENGANCHE POR ARRIBA DE LOS CALENTAMIENTOS DE NATACION
 --
 -- NO SE APLICA por si solo: es el boton de marcha atras de
--- `20260830103000_reenganche_por_arriba_natacion.sql`.
+-- `20260830075712_reenganche_por_arriba_natacion.sql`.
 --
 -- NO ESTA ESCRITO A MANO. Lo genera
 -- `scripts/eval/_techo-volcar-y-generar.ts` a partir del estado que habia ANTES

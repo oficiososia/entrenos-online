@@ -6,7 +6,7 @@
 -- estado, así que cada uno entra y se comprueba por separado.
 --
 -- Procedencia y evidencia: `PROPUESTA_NO_APLICADA_barrido_entreno_completo.sql`.
--- Capacidad:               `20260829140000_bloque_es_el_entreno_completo.sql`.
+-- Capacidad:               `20260829134126_bloque_es_el_entreno_completo.sql`.
 -- Estado anterior:         `scripts/eval/_barrido-estado-antes.json`.
 -- Revertir:                `REVERTIR_NO_APLICADA_barrido_entreno_completo.sql`.
 --

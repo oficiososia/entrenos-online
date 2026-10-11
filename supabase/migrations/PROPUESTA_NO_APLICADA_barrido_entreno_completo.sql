@@ -4,7 +4,7 @@
 -- QUÉ BLOQUES DE Z1 SON «EL ENTRENO COMPLETO»
 --
 -- La CAPACIDAD ya está puesta y no marca nada:
---   supabase/migrations/20260829140000_bloque_es_el_entreno_completo.sql
+--   supabase/migrations/20260829134126_bloque_es_el_entreno_completo.sql
 -- Este fichero es la otra mitad — CUÁLES —, y eso es doctrina suya sobre su
 -- biblioteca. Se propone, se mide, y se espera.
 -- ============================================================================

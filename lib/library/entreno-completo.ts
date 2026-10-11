@@ -14,7 +14,7 @@
  * significados opuestos.
  *
  * Con la columna `workout_blocks.is_whole_workout` (migración
- * `20260829140000_bloque_es_el_entreno_completo.sql`) los estados pasan a ser
+ * `20260829134126_bloque_es_el_entreno_completo.sql`) los estados pasan a ser
  * tres, y la base de datos impide el cuarto: una restricción CHECK exige que un
  * bloque marcado como completo tenga las dos piezas en NULL.
  *
