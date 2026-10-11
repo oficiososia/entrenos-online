@@ -9,11 +9,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 Organiza por **dominio**, no por tipo. `app/` = solo routing (actions finas que
 delegan en `lib/`); `lib/` = lógica por dominio (pura separada de `"use server"`,
 test colocado); `components/` espeja los dominios + `ui/` + `layout/`. La IA vive
-en `lib/ai/<dominio>/`: `swim/` y `bike/` tienen el trío completo
-(`warmup-proposals` · `warmup-understanding` · `warmup-modification`) y `run/`
-es un **reexport** de `bike/` con un solo fichero (`warmup-proposals.ts`),
-porque la doctrina de calentamiento de bici y carrera es la misma medida y la
-disciplina entra como parámetro — el porqué está en el propio fichero;
+en `lib/ai/<dominio>/`: `swim/` y `bike/`, cada una con el trío completo
+(`warmup-proposals` · `warmup-understanding` · `warmup-modification`). No hay
+`run/`: carrera usa `bike/` directamente, porque la doctrina de calentamiento
+de bici y carrera es la misma medida y la disciplina entra como parámetro
+(`DisciplinaTiempo = "ciclismo" | "carrera"`) — el porqué está en la cabecera
+de `lib/ai/bike/warmup-proposals.ts`;
 el modelo de entreno compartido en `lib/workouts/`. Imports por alias `@/…`.
 
 **Antes de crear un fichero nuevo, mira dónde va en

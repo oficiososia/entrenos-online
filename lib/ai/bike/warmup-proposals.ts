@@ -22,8 +22,11 @@
  * Porque la doctrina medida es LA MISMA para las dos: dos papeles, cero
  * técnica, mismo ratio (`BIKE_RUN_WARMUP_SCALING`), misma unidad (segundos).
  * Partirlo en dos ficheros gemelos sería duplicar para aparentar simetría.
- * `lib/ai/run/warmup-proposals.ts` reexporta esto y explica por qué; el día que
- * carrera diverja de bici en algo medido, ese fichero deja de ser un reexport.
+ * Carrera importa de aquí mismo (no hay `lib/ai/run/`): la disciplina entra
+ * como PARÁMETRO (`DisciplinaTiempo`), y sí cambia lo que toca — la notación
+ * de carrera admite metros y la de bici potencia (`PZ`), y el parser las lee
+ * distinto. El día que se mida una diferencia de DOCTRINA entre ambas, nacerá
+ * `lib/ai/run/` con su propio motor.
  *
  * ── QUÉ EMITE EL MODELO Y QUÉ HACE ESTE MÓDULO ───────────────────────────────
  * El modelo emite **notación del entrenador en campos SEPARADOS por papel**

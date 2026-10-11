@@ -38,7 +38,7 @@ lib/
   ai/                  ── EL COPILOTO / motor de IA ──
     swim/              generator · tools · agent-prompt · workout-split · assemblers
     bike/              MISMO contrato que swim/ (el trío de calentamiento)
-    run/               reexport de bike/ (misma doctrina medida)   ← multideporte
+                       (carrera NO tiene carpeta: usa bike/ con la disciplina como parámetro)   ← multideporte
     planning/          week-planner · workout-matcher · agent-prompt · context · conversation
     library/           agent-prompt · context · conversation · write-tools · catalog-generators
     methodology/       context · prompt
@@ -67,7 +67,7 @@ tests/     e2e/ · helpers/
 
 ## Por qué esta y no otra
 
-- **`lib/ai/{swim,bike,run}/`** es la clave de futuro: el motor de natación es la
+- **`lib/ai/{swim,bike}/`** es la clave de futuro: el motor de natación es la
   **plantilla por disciplina**; multideporte = añadir carpetas hermanas, no
   tocar las existentes. Hoy `lib/ai/` está plano y mezcla 6 sub-dominios (~39
   ficheros) → es el mayor punto de dolor.
@@ -111,20 +111,20 @@ multideporte (que reescribirá esa superficie).
 | `lib/ai/swim/` | ✅ existe |
 | `lib/ai/messages/` | ✅ existe (no está en el árbol de arriba) |
 | `lib/ai/planning/`, `lib/ai/library/`, `lib/ai/shared/`, `lib/ai/voice/`, `lib/ai/methodology/` | ❌ **no existen** — `lib/ai/` sigue plano |
-| `lib/ai/bike/`, `lib/ai/run/` | ✅ **existen** desde el 16-17 ago (esta fila decía lo contrario y era falsa). `bike/` tiene el trío completo —`warmup-proposals` · `warmup-understanding` · `warmup-modification`— y es la plantilla por disciplina: mismo contrato que `swim/`, con la unidad cambiada a segundos. Los importan `warmup-agent-actions.ts`, `warmup-agent-panel.tsx`, `warmup-proposal-for-block.ts`, `matriz-celda.ts` y `lib/mcp/workouts.ts`. **`run/` NO tiene el trío**: es un solo fichero, `warmup-proposals.ts`, que **reexporta** el motor de `bike/` (comprobado 2026-08-18: `ls lib/ai/run/` da un único fichero y su cuerpo es un `export { … } from "@/lib/ai/bike/warmup-proposals"`). No es un descuido — el propio fichero razona que la doctrina de bici y carrera es la misma medida y que duplicar el generador crearía dos versiones de una regla que divergirían |
+| `lib/ai/bike/` | ✅ **existe** desde el 16-17 ago (esta fila decía lo contrario y era falsa). `bike/` tiene el trío completo —`warmup-proposals` · `warmup-understanding` · `warmup-modification`— y es la plantilla por disciplina: mismo contrato que `swim/`, con la unidad cambiada a segundos. Los importan `warmup-agent-actions.ts`, `warmup-agent-panel.tsx`, `warmup-proposal-for-block.ts`, `matriz-celda.ts` y `lib/mcp/workouts.ts`. **`lib/ai/run/` NO existe**: carrera importa `bike/` directamente y la disciplina entra como parámetro (`DisciplinaTiempo = "ciclismo" | "carrera"`). Hubo un `run/warmup-proposals.ts` que solo reexportaba `bike/` y no lo importaba nadie; se retiró el 2026-10-11. No es un descuido — la cabecera de `lib/ai/bike/warmup-proposals.ts` razona que la doctrina de bici y carrera es la misma medida y que duplicar el generador crearía dos versiones de una regla que divergirían |
 | `lib/knowledge/`, `lib/library/`, `lib/workouts/`, `lib/planning/`, `lib/periodization/`, `lib/orchestrator/`, `lib/methodologies/`, `lib/athletes/`, `lib/strava/`, `lib/sessions/` | ✅ existen |
 | `lib/coaching/`, `lib/mcp/`, `lib/messages/`, `lib/publish/`, `lib/search/`, `lib/strength/`, `lib/schemas/`, `lib/auth/`, `lib/chat/`, `lib/export/` | ✅ existen (no están en el árbol de arriba) |
 | `lib/intervals/` + `components/intervals/` | ✅ existen desde el 21-ago (integración con intervals.icu, el puente al reloj). Convive con `lib/publish/icu-*`, que es lo que TRADUCE el plan a su formato: aquí vive la CONEXIÓN (credenciales, plataformas enlazadas, estado), allí la publicación. El OAuth **no** está aquí sino en la app del atleta — el porqué, en [`docs/specs/apis-integracion/conexion-nativa-icu.md`](specs/apis-integracion/conexion-nativa-icu.md) |
 | `components/copilot/` | ❌ **no existe** — hoy es `components/chat/` (+ `components/library/`, `components/messages/`). `floating-copilot` salió de esa fila del árbol: el componente se borró en `f7dc5c6` («codigo muerto fuera», junto a `floating-copilot-position.ts` y `library-sidebar.tsx`) |
 | `docs/refactor/` | ❌ **no existe**; el plan de migración por lotes nunca se escribió |
 
-Es decir: de las **8** sub-carpetas de dominio que el árbol promete bajo
-`lib/ai/` (`swim` · `bike` · `run` · `planning` · `library` · `methodology` ·
-`voice` · `shared`), **hay 3** —y una de ellas, `run/`, es un reexport de
-`bike/`, no un motor—, más `messages/` que el árbol no promete. Y `lib/` tiene
+Es decir: de las **7** sub-carpetas de dominio que el árbol promete bajo
+`lib/ai/` (`swim` · `bike` · `planning` · `library` · `methodology` ·
+`voice` · `shared`), **hay 2** —carrera no tiene carpeta propia: usa
+`bike/`—, más `messages/` que el árbol no promete. Y `lib/` tiene
 10 dominios reales que el árbol no menciona. Quien venga a colocar un fichero
 nuevo debe mirar esta tabla, no solo el dibujo.
 
 > Esta cuenta decía «de las 6 … hay 1» y era falsa: se quedó sin actualizar
 > cuando la fila de `bike/`/`run/` sí se corrigió. Recontada a mano contra
-> `ls lib/ai/*/` el 2026-08-18.
+> `ls lib/ai/*/` el 2026-08-18, y otra vez el 2026-10-11 al retirar `run/`.
