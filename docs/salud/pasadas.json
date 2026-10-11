@@ -2,6 +2,288 @@
   "version": 1,
   "pasadas": [
     {
+      "cuando": "2026-10-11T11:13:23.176Z",
+      "commit": "7fbf249",
+      "donde": "local",
+      "resultados": [
+        {
+          "clave": "deriva-del-censo",
+          "titulo": "El censo de la biblioteca y la doctrina sin enchufar",
+          "clase": "codigo",
+          "estado": "medida",
+          "medidas": [
+            {
+              "clave": "censo-desfasado",
+              "titulo": "El censo de la biblioteca, desfasado",
+              "n": 0,
+              "poblacion": {
+                "n": 1,
+                "que": "censo (docs/biblioteca/INVENTARIO.md)"
+              },
+              "unidad": "censo",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": []
+            },
+            {
+              "clave": "doctrina-sin-enchufar",
+              "titulo": "Doctrina tuya escrita y sin enchufar",
+              "n": 4,
+              "poblacion": {
+                "n": 1419,
+                "que": "piezas de código de la biblioteca"
+              },
+              "unidad": "piezas",
+              "mejor": "menos",
+              "deberia": null,
+              "muestras": [
+                "lib/library/hueco-sin-rellenar.ts#ETIQUETA_HUECO",
+                "lib/library/hueco-sin-rellenar.ts#EXPLICACION_HUECO",
+                "lib/library/warmup-doctrine.ts#FRECUENCIA_ACTIVACION_POR_ZONA",
+                "lib/library/warmup-doctrine.ts#ACTIVACION_REPS_POR_NIVEL"
+              ]
+            },
+            {
+              "clave": "huerfanos-sin-clasificar",
+              "titulo": "Código que no ejecuta nadie y que nadie ha mirado",
+              "n": 2,
+              "poblacion": {
+                "n": 1419,
+                "que": "piezas de código de la biblioteca"
+              },
+              "unidad": "piezas",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": [
+                "lib/workouts/cell-matrix.ts#tramosDeCasilla",
+                "lib/workouts/import-trainingpeaks.ts#SUFIJO_OBJETIVO_CONFIRMADO"
+              ]
+            }
+          ],
+          "cuando": "2026-10-11T11:11:29.683Z",
+          "duracionMs": 14313
+        },
+        {
+          "clave": "reglas-que-no-se-aplican",
+          "titulo": "Reglas que te enseña y que no aplica",
+          "clase": "codigo",
+          "estado": "medida",
+          "medidas": [
+            {
+              "clave": "ensenadas-sin-aplicar",
+              "titulo": "Reglas que te enseña y que ningún cálculo aplica",
+              "n": 1,
+              "poblacion": {
+                "n": 160,
+                "que": "reglas de doctrina escritas en el código (37 salen citadas en algún aviso)"
+              },
+              "unidad": "reglas",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": [
+                "lib/athletes/injuries.ts:446 · ALIAS_LONG_BOUT_CAP_MIN = 8 — sale escrita en 2 texto(s) y ningún cálculo la lee (lib/athletes/injuries.ts)"
+              ]
+            }
+          ],
+          "cuando": "2026-10-11T11:11:43.996Z",
+          "duracionMs": 1768
+        },
+        {
+          "clave": "rejilla-de-la-biblioteca",
+          "titulo": "Lo que pinta la rejilla",
+          "clase": "lectura",
+          "estado": "medida",
+          "medidas": [
+            {
+              "clave": "nado-descanso-en-metros",
+              "titulo": "Celdas de nado con el descanso escrito en metros",
+              "n": 197,
+              "poblacion": {
+                "n": 2810,
+                "que": "celdas de natación pintadas"
+              },
+              "unidad": "celdas",
+              "mejor": "menos",
+              "deberia": null,
+              "muestras": [
+                "natacion|Z6|desarrollo_habilidad|1|115 · 12x50Z6 r≈50Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 2x(3x100Z6) r=100Z1 R=200Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 8x75Z6 r≈50Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 6x100Z6 r≈50Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 4x150Z6 r≈100Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 3x(1x150Z6 + 2x25Z6) R=300Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 2x200Z6 + 2x100Z6 r=50Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 3x200Z6 r=100Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 13x50Z6 r≈50Z1",
+                "natacion|Z6|desarrollo_habilidad|1|115 · 2x(13x25Z6) r=50Z1 R=100Z1"
+              ]
+            },
+            {
+              "clave": "nado-salida-suya",
+              "titulo": "Celdas de nado que escriben la salida como tú (C/…)",
+              "n": 1746,
+              "poblacion": {
+                "n": 2810,
+                "que": "celdas de natación pintadas"
+              },
+              "unidad": "celdas",
+              "mejor": "mas",
+              "deberia": null,
+              "muestras": [
+                "en tiempo sin salida: 832 · sin descanso que escribir: 35"
+              ]
+            },
+            {
+              "clave": "casillas-repetidas-visibles",
+              "titulo": "Celdas que se pintan idénticas a otra de su columna",
+              "n": 70,
+              "poblacion": {
+                "n": 12337,
+                "que": "celdas pintadas en las rejillas"
+              },
+              "unidad": "celdas",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": [
+                "natacion|Z6|desarrollo_activar|1|105 · 1x100Z6 + 10x50Z6 C/2'15\" + C/1'30\"",
+                "natacion|Z6|desarrollo_activar|1|105 · 2x(2x100Z6 + 2x50Z6) C/2'15\" + C/1'30\" R=100Z1",
+                "natacion|Z6|desarrollo_activar|2|106 · 1x100Z6 + 10x50Z6 C/2'15\" + C/1'30\"",
+                "natacion|Z6|desarrollo_activar|2|106 · 2x(2x100Z6 + 2x50Z6) C/2'15\" + C/1'30\" R=100Z1",
+                "natacion|Z6|desarrollo_activar|3|107 · 1x100Z6 + 10x50Z6 C/2'15\" + C/1'30\"",
+                "natacion|Z6|desarrollo_activar|3|107 · 2x(2x100Z6 + 2x50Z6) C/2'15\" + C/1'30\" R=100Z1",
+                "natacion|Z6|desarrollo_activar|4|108 · 1x100Z6 + 10x50Z6 C/2'15\" + C/1'30\"",
+                "natacion|Z6|desarrollo_activar|4|108 · 2x(2x100Z6 + 2x50Z6) C/2'15\" + C/1'30\" R=100Z1",
+                "natacion|Z8|desarrollo_generico|5|255 · 6x50Z8 C/2'",
+                "natacion|Z8|desarrollo_generico|6|256 · 6x50Z8 C/2'"
+              ]
+            },
+            {
+              "clave": "retiradas-por-repetida",
+              "titulo": "Celdas que la rejilla ha tenido que retirar por repetidas",
+              "n": 626,
+              "poblacion": {
+                "n": 12963,
+                "que": "celdas que la rejilla llegó a plantear"
+              },
+              "unidad": "celdas",
+              "mejor": "contexto",
+              "deberia": null,
+              "muestras": [
+                "filas que quedan enteras en blanco al retirar: 29"
+              ]
+            },
+            {
+              "clave": "casillas-misma-forma",
+              "titulo": "Misma forma en la columna, distinto descanso",
+              "n": 3737,
+              "poblacion": {
+                "n": 12337,
+                "que": "celdas pintadas en las rejillas"
+              },
+              "unidad": "celdas",
+              "mejor": "menos",
+              "deberia": null,
+              "tolerancia": 2
+            },
+            {
+              "clave": "rejillas-que-no-se-pueden-ensenar",
+              "titulo": "Rejillas que la pantalla no puede enseñar",
+              "n": 3,
+              "poblacion": {
+                "n": 475,
+                "que": "rejillas del catálogo (una por nivel de cada bloque)"
+              },
+              "unidad": "rejillas",
+              "mejor": "menos",
+              "deberia": null,
+              "muestras": [
+                "natacion|Z5|desarrollo_habilidad|7|69 — Las series de «4x50/10\" + 6x200/100Z1 + 12x75/25 Z1 (95%RZ6)» están escritas en Z6 y esta celda cuenta Z5, así que no hay forma de saber cuánto cuenta aquí, y la rejilla tiene que salir de otro entreno de la escalera.",
+                "natacion|Z5|desarrollo_habilidad|8|70 — Las series de «4x50/15\" + 6x200/100Z1 + 12x75/25 Z1 (95%RZ6)» están escritas en Z6 y esta celda cuenta Z5, así que no hay forma de saber cuánto cuenta aquí, y la rejilla tiene que salir de otro entreno de la escalera.",
+                "natacion|Z5|desarrollo_habilidad|10|72 — Las series de «4x50/15\" + 6x200/100Z1 + 12x100/50 Z1. (95%RZ6)» están escritas en Z6 y esta celda cuenta Z5, así que no hay forma de saber cuánto cuenta aquí, y la rejilla tiene que salir de otro entreno de la escalera."
+              ]
+            }
+          ],
+          "cuando": "2026-10-11T11:11:45.764Z",
+          "duracionMs": 96915
+        },
+        {
+          "clave": "dureza-del-catalogo",
+          "titulo": "La dureza por la que el plan elige",
+          "clase": "lectura",
+          "estado": "medida",
+          "medidas": [
+            {
+              "clave": "dureza-maxima-siendo-series",
+              "titulo": "Entrenos con la dureza al tope siendo series",
+              "n": 18,
+              "poblacion": {
+                "n": 3066,
+                "que": "entrenos cuya estructura repite un bloque más de una vez"
+              },
+              "unidad": "entrenos",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": [
+                "#1262 · dureza 1 · piezas 1 · 6x8’ PZ4, subiendo puerto",
+                "#1270 · dureza 1 · piezas 1 · 4x12’ PZ4, subiendo puerto",
+                "#1280 · dureza 1 · piezas 1 · 3x17’ PZ4, subiendo puerto",
+                "#1290 · dureza 1 · piezas 1 · 2x25’ PZ4, subiendo puerto",
+                "#1310 · dureza 1 · piezas 1 · 6x10’ PZ4, subiendo puerto",
+                "#1320 · dureza 1 · piezas 1 · 4x15’ PZ4, subiendo puerto",
+                "#1330 · dureza 1 · piezas 1 · 3x20’ PZ4, subiendo puerto",
+                "#1340 · dureza 1 · piezas 1 · 2x30’ PZ4, subiendo puerto",
+                "#3550 · dureza 1 · piezas 1 · 10' suaves + 4x40\" progresivos + 5' suaves",
+                "#3551 · dureza 1 · piezas 1 · 15' suaves + 6x40\" progresivos + 5' suaves",
+                "#3552 · dureza 1 · piezas 1 · 20' suaves + 6x40\" progresivos + 5' suaves",
+                "#3553 · dureza 1 · piezas 1 · 25' suaves + 6x40\" progresivos + 5' suaves"
+              ]
+            },
+            {
+              "clave": "piezas-guardadas-a-uno",
+              "titulo": "Guardados como una sola pieza aunque la estructura repite",
+              "n": 20,
+              "poblacion": {
+                "n": 3066,
+                "que": "entrenos cuya estructura repite un bloque más de una vez"
+              },
+              "unidad": "entrenos",
+              "mejor": "menos",
+              "deberia": 0,
+              "muestras": [
+                "#1262 · dureza 1 · piezas 1 · 6x8’ PZ4, subiendo puerto",
+                "#1270 · dureza 1 · piezas 1 · 4x12’ PZ4, subiendo puerto",
+                "#1280 · dureza 1 · piezas 1 · 3x17’ PZ4, subiendo puerto",
+                "#1290 · dureza 1 · piezas 1 · 2x25’ PZ4, subiendo puerto",
+                "#1310 · dureza 1 · piezas 1 · 6x10’ PZ4, subiendo puerto",
+                "#1311 · dureza 0.9608695652173913 · piezas 1 · 5x4’ PZ5 cuesta 5% alcanzando 95%fcmax en el ultimo minuto. ",
+                "#1320 · dureza 1 · piezas 1 · 4x15’ PZ4, subiendo puerto",
+                "#1321 · dureza 0.9608695652173913 · piezas 1 · 4x5’ PZ5 cuesta 5% alcanzando 95%fcmax en el ultimo minuto. ",
+                "#1330 · dureza 1 · piezas 1 · 3x20’ PZ4, subiendo puerto",
+                "#1340 · dureza 1 · piezas 1 · 2x30’ PZ4, subiendo puerto",
+                "#3550 · dureza 1 · piezas 1 · 10' suaves + 4x40\" progresivos + 5' suaves",
+                "#3551 · dureza 1 · piezas 1 · 15' suaves + 6x40\" progresivos + 5' suaves"
+              ]
+            },
+            {
+              "clave": "sin-dureza-medida",
+              "titulo": "Entrenos por los que el plan no puede elegir",
+              "n": 0,
+              "poblacion": {
+                "n": 3416,
+                "que": "entrenos del catálogo"
+              },
+              "unidad": "entrenos",
+              "mejor": "menos",
+              "deberia": null,
+              "muestras": []
+            }
+          ],
+          "cuando": "2026-10-11T11:13:22.679Z",
+          "duracionMs": 497
+        }
+      ]
+    },
+    {
       "cuando": "2026-08-29T08:37:30.449Z",
       "commit": "11d1517",
       "donde": "local",
