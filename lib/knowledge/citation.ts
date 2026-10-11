@@ -1,3 +1,9 @@
+/**
+ * Convierte los fragmentos del RAG (`KnowledgeChunk`) en citas verificables: frase recortada, título,
+ * ancla al heading y deep link al documento (`buildCitation`, `buildCitations`, `citationHref`).
+ * Lo llaman app/api/chat/route.ts, lib/ai/catalog-generators.ts y app/(app)/knowledge/knowledge-client.tsx.
+ * Es puro (sin server-only) para poder usarlo también desde componentes de cliente.
+ */
 import { headingToAnchor } from "@/lib/knowledge/slug"
 import type { KnowledgeChunk } from "@/lib/knowledge/search"
 

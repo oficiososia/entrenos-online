@@ -1,3 +1,8 @@
+/**
+ * Lectura mínima del título de un documento de conocimiento (`fetchKnowledgeDocumentTitle`, cacheada por petición)
+ * para la migaja de pan, sin traer chunks ni markdown.
+ * Lo llama app/(app)/knowledge/[id]/layout.tsx.
+ */
 import "server-only";
 
 import { cache } from "react";
