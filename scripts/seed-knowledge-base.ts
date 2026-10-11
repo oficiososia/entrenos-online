@@ -105,7 +105,7 @@ const DOCS: DocConfig[] = [
       'Qué tipos de sesión tienen escalera que subir y cuáles no, con evidencia graduada cruzada con la doctrina medida del coach: Z1/Z2 progresa solo por volumen (un peldaño por diseño), Z4 tiene máximo interior (recortar es legítimo), Z7-Z8 sin dosis-respuesta demostrada, el freno del 82% apoyado, el +10% por sesión como tasa suya (no garantía), y los seis huecos donde manda su criterio.',
     source: 'Investigación 2026-08 + doctrina medida del coach',
   },
-  // ── RETIRADO 2026-08-20: docs/PLANIFICACION-referencia-entrenador.md ──
+  // ── RETIRADO 2026-08-20: docs/PLANIFICACION-referencia-entrenador.md (hoy en docs/_archivo/) ──
   // NO volver a sembrarlo sin arreglar antes el documento. Se ingestaba como
   // doctrina de periodización y CONTRADECÍA al motor justo en los tres puntos
   // que su propia descripción anunciaba:

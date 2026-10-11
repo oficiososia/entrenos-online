@@ -15,7 +15,7 @@
  *     aplicación y lo imprime con los precios de `lib/ai/pricing.ts`.
  *
  * ── Reutiliza el guion entero, no su lógica ─────────────────────────────────
- * `scripts/eval/_liston-generador.ts` ya mide las tres puertas (innegociable ·
+ * `scripts/eval/liston-generador.ts` ya mide las tres puertas (innegociable ·
  * de su familia · riqueza) y ya está probado. Aquí NO se reescribe: se lanza y
  * se lee lo que dice. Si su salida cambia de forma y no se puede leer, esta
  * comprobación queda **rota** y se pinta rota. Nunca inventa un número.
@@ -23,7 +23,7 @@
 import { npx } from "../proceso";
 import type { Medida } from "../tipos";
 
-const GUION = "scripts/eval/_liston-generador.ts";
+const GUION = "scripts/eval/liston-generador.ts";
 
 /**
  * Lo que cuesta una pasada, medido: una llamada = una columna entera.

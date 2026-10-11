@@ -14,7 +14,7 @@
  * SOLO LECTURA.
  *
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json \
- *     scripts/eval/_procedencia-bloque.ts 69 70 71 72
+ *     scripts/eval/procedencia-bloque.ts 69 70 71 72
  */
 import "dotenv/config";
 

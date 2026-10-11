@@ -8,7 +8,7 @@
  *
  *   npx dotenvx run -f .env.local --quiet -- npx tsx \
  *     --tsconfig scripts/eval/tsconfig.v2.json \
- *     scripts/eval/_tp-pasada-en-seco.ts <fichero.csv|.zip>
+ *     scripts/eval/tp-pasada-en-seco.ts <fichero.csv|.zip>
  *
  * Sirve para dos cosas: comprobar un export suyo antes de tocar la pantalla, y
  * como prueba de que el camino de importación no inventa nada — sobre la celda
@@ -85,7 +85,7 @@ async function casillasDeCelda(d: string, z: string, o: string): Promise<Casilla
 async function main() {
   const ruta = process.argv[2];
   if (!ruta) {
-    console.error("Falta el fichero: _tp-pasada-en-seco.ts <fichero.csv|.zip> [sufijo=objetivo ...]");
+    console.error("Falta el fichero: tp-pasada-en-seco.ts <fichero.csv|.zip> [sufijo=objetivo ...]");
     process.exit(1);
   }
   // Sufijos decididos a mano, para probar: `D.MA=desarrollo_habilidad`, o

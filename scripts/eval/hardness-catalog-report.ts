@@ -11,7 +11,8 @@
  * un grupo (`…) R'=3'`), que es la población del fallo que se está arreglando.
  *
  *   # 1) volcar el catálogo una vez (evita golpear la BD en cada iteración)
- *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/_dump-catalog.ts /tmp/catalog.json
+ *   #    (o `npm run dureza:volcar -- /tmp/catalog.json`, y `npm run dureza:foto -- …` para los pasos 2 y 3)
+ *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/dump-catalog.ts /tmp/catalog.json
  *   # 2) foto ANTES
  *   npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/hardness-catalog-report.ts /tmp/catalog.json /tmp/antes.json
  *   # 3) (tras el cambio) foto DESPUÉS + diff

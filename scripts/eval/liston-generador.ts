@@ -33,7 +33,7 @@
  *
  * ── Uso ─────────────────────────────────────────────────────────────────────
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json \
- *     scripts/eval/_liston-generador.ts [--modelo gpt-5-mini] [--modelo gpt-5] [--holdout] [--seco]
+ *     scripts/eval/liston-generador.ts [--modelo gpt-5-mini] [--modelo gpt-5] [--holdout] [--seco]
  *
  *   --seco     no llama a ningún modelo: solo mide sus peldaños y la aritmética.
  *   --holdout  las anclas salen SOLO de la primera mitad de sus peldaños y se

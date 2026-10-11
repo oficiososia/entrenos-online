@@ -19,6 +19,19 @@
  *
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/backfill-hardness-metrics.ts
  *
+ * ⚠ AVISO — SIN `--dry-run` ESCRIBE, y ya hubo un día en que eso deshacía datos.
+ *   `npm run dureza:backfill` lo lanza SIEMPRE con `--dry-run`; para escribir
+ *   hay que llamarlo a mano, y solo después de leer el ensayo.
+ *   El 2026-08-27 (commit 695c6d8) este backfill habría REVERTIDO 10 filas de
+ *   la migración 20260827153607 (dureza_trabajo_fuera_de_zona): entrenos de
+ *   puerto cuya `/bajada` es la recuperación; la migración la cuenta (240 s,
+ *   densidad 0,333) y `computeWorkoutHardnessPatch` escribía descanso 0 y
+ *   densidad 1,00. Por eso aquel día se usó otro script.
+ *   Re-verificado el 2026-10-11 con `--dry-run`: 3.416 workouts y 475 bloques
+ *   «ya al día», 0 a actualizar — hoy el patch y lo persistido coinciden. Si un
+ *   ensayo vuelve a proponer cambios en filas de puerto con `/bajada`, NO
+ *   aplicar sin mirar fila a fila.
+ *
  * Flags:
  *   --dry-run   calcula y reporta, NO escribe nada. Por defecto SÍ escribe:
  *               a diferencia de scripts/backfill-swim-z3-levels.ts (archivo 2026-10-11-scripts-versionados), esto solo

@@ -4,7 +4,7 @@
  *
  * Uso:
  *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json \
- *     scripts/eval/_filas-celda.ts natacion Z7 mantenimiento 10
+ *     scripts/eval/filas-celda.ts natacion Z7 mantenimiento 10
  *
  * Sin argumentos usa natación·Z7·mantenimiento·N10, que es la celda de su queja
  * del 2026-08-19 («esto tendría que tener 10 filas para todos los volúmenes,

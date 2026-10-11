@@ -12,7 +12,7 @@
  *   · `--json`  → el censo crudo, del que salen los huérfanos.
  *
  * Tratarlo como caja negra con un contrato (salida + `--json`) es a propósito:
- * `_inventario-biblioteca.ts` sigue intacto, así que `npm run
+ * `inventario-biblioteca.ts` sigue intacto, así que `npm run
  * inventario:biblioteca:check` sigue haciendo exactamente lo que hacía.
  *
  * ── Las dos medidas ─────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ interface ModuloDelCenso {
   }>;
 }
 
-const GUION = "scripts/eval/_inventario-biblioteca.ts";
+const GUION = "scripts/eval/inventario-biblioteca.ts";
 const VEREDICTOS = "docs/biblioteca/veredictos.json";
 
 /**

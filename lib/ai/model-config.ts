@@ -138,7 +138,7 @@ const TASK_MODEL_SPEC = {
   // Terra gana en riqueza y empata en lo innegociable por **un tercio** del
   // precio de gpt-5 —gasta ~3.500 tokens de salida contra 13.400—, y ya era el
   // modelo de 26 de los 28 eventos de esta tarea registrados en `ai_usage`. El
-  // arnés que lo mide es `scripts/eval/_liston-generador.ts` y se puede volver
+  // arnés que lo mide es `scripts/eval/liston-generador.ts` y se puede volver
   // a correr con `--modelo`.
   //
   // Lo que NO cierra esta medida: es UNA columna de UNA celda, una tirada por

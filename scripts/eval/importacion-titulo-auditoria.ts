@@ -19,7 +19,7 @@
  * SOLO LECTURA: lee CSV del disco. No abre la base ni escribe nada.
  *
  *   npx tsx --tsconfig scripts/eval/tsconfig.v2.json \
- *     scripts/eval/_importacion-titulo-auditoria.ts <ruta.csv> [más.csv...]
+ *     scripts/eval/importacion-titulo-auditoria.ts <ruta.csv> [más.csv...]
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

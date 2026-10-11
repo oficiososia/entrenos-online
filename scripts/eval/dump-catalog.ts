@@ -2,7 +2,7 @@
  * TEMPORAL (análisis D4.4): vuelca el catálogo entero a un JSON local para poder
  * iterar el parser/medida sin golpear la BD en cada prueba.
  *
- *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/_dump-catalog.ts <ruta.json>
+ *   npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/dump-catalog.ts <ruta.json>
  */
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import type { Database } from "@/lib/database.types";
 
 async function main() {
   const out = process.argv[2];
-  if (!out) throw new Error("uso: _dump-catalog.ts <ruta.json>");
+  if (!out) throw new Error("uso: dump-catalog.ts <ruta.json>");
   const supa = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,

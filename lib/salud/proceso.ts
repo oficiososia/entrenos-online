@@ -2,7 +2,7 @@
  * LANZAR UN GUION QUE YA EXISTE, sin reescribir su lógica.
  *
  * Dos comprobaciones se apoyan en guiones ya escritos y probados
- * (`_inventario-biblioteca.ts`, `_liston-generador.ts`). Llamarlos en vez de
+ * (`inventario-biblioteca.ts`, `liston-generador.ts`). Llamarlos en vez de
  * copiar lo que hacen es deliberado: el censo que ya cazó un commit sigue
  * siendo EL MISMO censo, no una segunda versión que puede divergir.
  *

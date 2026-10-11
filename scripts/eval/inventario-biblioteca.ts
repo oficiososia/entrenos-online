@@ -1,5 +1,5 @@
 /**
- * _inventario-biblioteca.ts — censo GENERADO del dominio de biblioteca.
+ * inventario-biblioteca.ts — censo GENERADO del dominio de biblioteca.
  *
  * Recorre las carpetas del dominio (`RAICES_DOMINIO`: `lib/library`, `lib/workouts`,
  * `lib/strength`, `components/library` y `app/(app)/library`), extrae cada export
@@ -23,9 +23,9 @@
  * Lo que nadie ha clasificado sale como «sin clasificar» — visible, no relleno.
  *
  * Uso:
- *   npx tsx scripts/eval/_inventario-biblioteca.ts            → escribe docs/biblioteca/INVENTARIO.md
- *   npx tsx scripts/eval/_inventario-biblioteca.ts --check    → no escribe; falla si el fichero está desactualizado
- *   npx tsx scripts/eval/_inventario-biblioteca.ts --json     → vuelca el censo crudo por stdout
+ *   npx tsx scripts/eval/inventario-biblioteca.ts            → escribe docs/biblioteca/INVENTARIO.md
+ *   npx tsx scripts/eval/inventario-biblioteca.ts --check    → no escribe; falla si el fichero está desactualizado
+ *   npx tsx scripts/eval/inventario-biblioteca.ts --json     → vuelca el censo crudo por stdout
  *
  * No lee la base de datos, no llama a ningún LLM, no necesita `.env`.
  */
@@ -774,14 +774,14 @@ function generarMd(censo: ReturnType<typeof censar>, veredictos: Record<string, 
   const hoy = new Date().toISOString().slice(0, 10);
 
   L.push("<!-- GENERADO — NO EDITAR A MANO.");
-  L.push(`     Lo produce scripts/eval/_inventario-biblioteca.ts.`);
+  L.push(`     Lo produce scripts/eval/inventario-biblioteca.ts.`);
   L.push(`     Para regenerarlo:  npm run inventario:biblioteca`);
   L.push("     Cualquier edición manual se pierde en la siguiente pasada. -->");
   L.push("");
   L.push("# Inventario del dominio de biblioteca");
   L.push("");
   L.push(
-    `> **Documento generado.** Lo escribe \`scripts/eval/_inventario-biblioteca.ts\` leyendo el código, no una persona recordando. Última pasada: **${hoy}**.`,
+    `> **Documento generado.** Lo escribe \`scripts/eval/inventario-biblioteca.ts\` leyendo el código, no una persona recordando. Última pasada: **${hoy}**.`,
   );
   L.push(">");
   L.push(
