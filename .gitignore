@@ -99,3 +99,8 @@ nul
 
 # PDFs y .txt de origen de los reglamentos (los lee scripts/seed-reglamentos.ts; no se versionan)
 .reglamentos/
+
+# Estado local del Supabase CLI (`supabase link`): proyecto enlazado, versiones y
+# la URL del pooler con el usuario. Es por máquina, no del repo — el de
+# entrenos-atleta ya lo ignora. Se sacó del índice en el lote 5 (2026-10-11).
+supabase/.temp/
