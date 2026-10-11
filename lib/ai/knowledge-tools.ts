@@ -1,3 +1,8 @@
+/**
+ * Tool del copiloto `search_knowledge` (export `knowledgeTools`): búsqueda RAG en la base de conocimiento
+ * metodológica con citas verificables, sobre lib/knowledge/search.ts y lib/knowledge/citation.ts.
+ * La monta lib/ai/tools.ts dentro de `chatTools`; SHARED_TOOLS (lib/ai/agent-tools.ts) la da a los tres agentes.
+ */
 import "server-only";
 
 import { tool } from "ai";

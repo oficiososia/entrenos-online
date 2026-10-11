@@ -1,3 +1,8 @@
+/**
+ * Carga el contexto de IA de la metodología de una periodización (fases y plantillas de zona) y reexporta
+ * `buildMethodologyPromptSection` desde lib/ai/methodology-prompt.ts.
+ * Lo llaman app/api/chat/route.ts, app/api/ai/generate-week-v2/route.ts, lib/ai/planning-agent-prompt.ts y lib/ai/tools.ts.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";

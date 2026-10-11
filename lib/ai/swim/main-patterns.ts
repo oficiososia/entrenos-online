@@ -32,7 +32,7 @@
  * `r=…`). La notación segura y ya probada aquí adjunta la zona a CADA término
  * numérico directamente y deja la cola solo para `r=`/`R=`/`c/` — nunca mezcla
  * zona + recuperación en la misma cola. Ver `main-patterns.test.ts` para la
- * prueba de este comportamiento y `docs/workouts/` (parser) para el porqué.
+ * prueba de este comportamiento y `lib/workouts/parser.ts` para el porqué.
  *
  * Guardas (nunca se duplican, se REUSAN de swim-generator.ts):
  * - `roundSwimDistancesToPool` — toda distancia queda nadable.

@@ -1,3 +1,8 @@
+/**
+ * Transcripción de audio (`transcribeAudio`): primero por el AI Gateway y, si no soporta el endpoint,
+ * con fallback al endpoint nativo de OpenAI.
+ * Lo llama app/api/voice/transcribe/route.ts.
+ */
 import "server-only";
 
 import type { TranscribeResponse } from "./voice.types";

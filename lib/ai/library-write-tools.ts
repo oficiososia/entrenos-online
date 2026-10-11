@@ -1,3 +1,8 @@
+/**
+ * Tools de escritura del copiloto de biblioteca (export `libraryWriteTools`): `create_library_piece`,
+ * `create_library_session`, `edit_ladder`, `propose_family` y `grow_cell_matrix`.
+ * Las monta lib/ai/tools.ts dentro de `chatTools`; el router las asigna según los conjuntos de lib/ai/agent-tools.ts.
+ */
 import "server-only";
 
 import { tool } from "ai";

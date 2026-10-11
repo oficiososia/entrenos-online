@@ -1,3 +1,8 @@
+/**
+ * Lee el título de una conversación del chat general para la migaja de pan (`fetchChatConversationTitle`,
+ * cacheada por petición) y define la etiqueta de respaldo cuando aún no tiene título.
+ * Lo llama app/(app)/chat/[id]/layout.tsx.
+ */
 import "server-only";
 
 import { cache } from "react";

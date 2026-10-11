@@ -1,3 +1,8 @@
+/**
+ * Obtiene o crea la conversación única del copiloto de planificación de una periodización
+ * (`getOrCreatePlanningConversation`, clave por título con `PLANNING_COPILOT_TITLE_PREFIX`).
+ * Lo llama app/(app)/periodization/[id]/page.tsx.
+ */
 import "server-only";
 
 import { requireUser } from "@/lib/auth";

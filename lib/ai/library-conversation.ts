@@ -1,3 +1,8 @@
+/**
+ * Hilos del copiloto de biblioteca: lista, crea y carga conversaciones de `ai_conversations` acotadas por la
+ * columna `surface` (`LIBRARY_SURFACE`) y arma los datos del espacio de trabajo (`getLibraryWorkspaceData`).
+ * Lo llaman app/(app)/library/layout.tsx, app/(app)/library/copilot-thread-actions.ts y components/library/library-workspace.tsx.
+ */
 import "server-only";
 
 import { requireUser } from "@/lib/auth";
