@@ -10,8 +10,6 @@ import type { DisciplineCode } from "@/lib/workouts/stringify";
 import { sportToDiscipline } from "@/lib/strava/discipline";
 
 export type ZoneMetric = "hr" | "power" | "pace";
-/** 9999 = "All" (sin límite temporal). */
-export type Timeframe = 7 | 30 | 90 | 9999;
 
 export interface ZoneBucket {
   zone?: string;

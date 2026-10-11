@@ -330,8 +330,6 @@ export function formatDays(days: number[]): string {
 /* Eventos de periodización                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type EventTypeCode = "sprint" | "olimpico" | "medio" | "iron" | "otro";
-
 export function eventTypeLabel(code: string | null): string {
   switch (code) {
     case "sprint":

@@ -33,8 +33,6 @@ export const coachMessageCreateSchema = z.object({
   body: messageBodySchema,
 });
 
-export type CoachMessageCreateInput = z.infer<typeof coachMessageCreateSchema>;
-
 /**
  * Difusión: un aviso a VARIOS atletas.
  *
@@ -52,15 +50,11 @@ export const broadcastCreateSchema = z.object({
   body: messageBodySchema,
 });
 
-export type BroadcastCreateInput = z.infer<typeof broadcastCreateSchema>;
-
 /** Marcar leído un hilo. Misma coordenada que `ThreadKey`. */
 export const markThreadReadSchema = z.object({
   athlete_id: z.string().uuid(),
   assignment_id: z.string().uuid().nullable(),
 });
-
-export type MarkThreadReadInput = z.infer<typeof markThreadReadSchema>;
 
 /** Primer mensaje de error de un ZodError, para devolverlo tal cual al toast. */
 export function firstMessageIssue(error: z.ZodError): string {

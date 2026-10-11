@@ -179,14 +179,10 @@ export const insertMesocycleInputSchema = z.object({
     .transform((v) => v ?? null),
 });
 
-export type InsertMesocycleInput = z.infer<typeof insertMesocycleInputSchema>;
-
 export const swapMesocycleInputSchema = z.object({
   mesocycle_id: z.string().uuid("Mesociclo no válido."),
   direction: z.enum(["up", "down"]),
 });
-
-export type SwapMesocycleInput = z.infer<typeof swapMesocycleInputSchema>;
 
 export const deleteMesocycleInputSchema = z.object({
   mesocycle_id: z.string().uuid("Mesociclo no válido."),

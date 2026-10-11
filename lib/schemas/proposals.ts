@@ -11,9 +11,6 @@ import { z } from "zod";
 export const proposalIdSchema = z.string().uuid("ID de propuesta no válido");
 export const batchIdSchema = z.string().uuid("ID de batch no válido");
 
-export type ProposalId = z.infer<typeof proposalIdSchema>;
-export type BatchId = z.infer<typeof batchIdSchema>;
-
 /* -------------------------------------------------------------------------- */
 /* Barrido a nivel de PLAN ("Aceptar/Rechazar todo el plan")                  */
 /* -------------------------------------------------------------------------- */

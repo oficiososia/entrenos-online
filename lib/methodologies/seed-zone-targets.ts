@@ -242,9 +242,9 @@ export async function seedMicrocycleZoneTargets(
 
   // Filtro de banda con FALLBACK a 'all' (fuente unica, sin tabla separada):
   // si la metodologia no tiene seed para la banda pedida, se sirve del
-  // generico. Ver lib/methodologies/queries.ts:fetchMethodologyZoneTargets
-  // (mismo criterio, duplicado aqui porque este modulo no depende de
-  // "server-only" y no puede importar el wrapper cacheado de queries.ts).
+  // generico. Es la UNICA implementacion de este criterio: la copia cacheada
+  // que vivia en lib/methodologies/queries.ts (fetchMethodologyZoneTargets) no
+  // la llamaba nadie y se retiro el 2026-10-11.
   const bandFiltered =
     requestedBand === "all"
       ? allTemplates.filter((t) => (t.distance_band ?? "all") === "all")

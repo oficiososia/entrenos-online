@@ -4356,5 +4356,3 @@ export const chatTools = {
   ...swimTools,
   ...alternativeTools,
 } as const;
-
-export type ChatTools = typeof chatTools;

@@ -90,7 +90,7 @@ export interface CoachingSuggestion {
   source: string;
 }
 
-/** Tipo de evento objetivo de la periodización (alineado con `EventTypeCode`). */
+/** Tipo de evento objetivo de la periodización (los mismos códigos que traduce `eventTypeLabel` de lib/format.ts). */
 export type EventType = "sprint" | "olimpico" | "medio" | "iron" | "otro" | null;
 
 /**

@@ -34,12 +34,6 @@ const FIRMA_EOCD = 0x06054b50; // fin del directorio central
 const FIRMA_CENTRAL = 0x02014b50; // entrada del directorio central
 const FIRMA_LOCAL = 0x04034b50; // cabecera local de un fichero
 
-export interface FicheroDelZip {
-  nombre: string;
-  /** El contenido ya descomprimido, en bytes. */
-  bytes: Uint8Array;
-}
-
 /** Lo que un ZIP ilegible cuenta de sí mismo. Nunca «no hay datos». */
 export class ZipIlegible extends Error {
   constructor(message: string) {

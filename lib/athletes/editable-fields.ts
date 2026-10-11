@@ -36,8 +36,6 @@ export const ATHLETE_COACH_ONLY_FIELDS = [
   "equipment_profile",
 ] as const
 
-export type AthleteCoachOnlyField = (typeof ATHLETE_COACH_ONLY_FIELDS)[number]
-
 /** True si `field` puede ser editado por el atleta (no solo por el coach). */
 export function isEditableByAthlete(
   field: string,

@@ -17,8 +17,6 @@ export const signInSchema = z.object({
   password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
 });
 
-export type SignInInput = z.infer<typeof signInSchema>;
-
 export const signUpSchema = z.object({
   display_name: z
     .string()
@@ -34,16 +32,12 @@ export const signUpSchema = z.object({
     .min(8, "La contraseña debe tener al menos 8 caracteres"),
 });
 
-export type SignUpInput = z.infer<typeof signUpSchema>;
-
 export const forgotPasswordSchema = z.object({
   email: z
     .string()
     .min(1, "Introduce tu email")
     .email("Email no válido"),
 });
-
-export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
 /* -------------------------------------------------------------------------- */
 /* Athletes                                                                    */
@@ -370,8 +364,6 @@ export const athleteCreateSchema = z.object({
   intervals_icu_athlete_id: intervalsIcuAthleteIdSchema,
 });
 
-export type AthleteCreateInput = z.infer<typeof athleteCreateSchema>;
-
 export const athleteUpdateSchema = z.object({
   first_name: z.string().trim().min(1).max(80),
   last_name: z.string().trim().min(1).max(120),
@@ -404,15 +396,11 @@ export const athleteUpdateSchema = z.object({
   intervals_icu_athlete_id: intervalsIcuAthleteIdSchema,
 });
 
-export type AthleteUpdateInput = z.infer<typeof athleteUpdateSchema>;
-
 export const athleteLevelSchema = z.object({
   athlete_id: z.string().uuid(),
   discipline_id: z.number().int().positive(),
   level_n: z.number().int().min(1).max(10).nullable(),
 });
-
-export type AthleteLevelInput = z.infer<typeof athleteLevelSchema>;
 
 /* -------------------------------------------------------------------------- */
 /* Athlete thresholds (Z-back)                                                 */
@@ -501,8 +489,6 @@ export const athleteThresholdSchema = z
     },
   );
 
-export type AthleteThresholdInput = z.infer<typeof athleteThresholdSchema>;
-
 /* -------------------------------------------------------------------------- */
 /* Athlete zone overrides (Zonas-cascada)                                      */
 /* -------------------------------------------------------------------------- */
@@ -539,16 +525,12 @@ export const zoneOverrideSchema = z.object({
   highValue: overrideValue,
 });
 
-export type ZoneOverrideInput = z.infer<typeof zoneOverrideSchema>;
-
 /** Input para `resetZoneOverride`: borra el override de UNA zona concreta. */
 export const zoneOverrideResetSchema = z.object({
   athleteId: z.string().uuid("Atleta no válido"),
   disciplineId: z.number().int().positive("Disciplina no válida"),
   zoneCode: zoneCodeSchema,
 });
-
-export type ZoneOverrideResetInput = z.infer<typeof zoneOverrideResetSchema>;
 
 /* -------------------------------------------------------------------------- */
 /* Periodization                                                              */
@@ -663,8 +645,6 @@ export const mesocyclePlanSchema = z.object({
   weekly_hours_target: weeklyHoursSchema,
 });
 
-export type MesocyclePlanInput = z.infer<typeof mesocyclePlanSchema>;
-
 export const periodizationCreateSchema = z.object({
   athlete_id: z.string().uuid("Selecciona un atleta"),
   name: z
@@ -725,8 +705,6 @@ export const periodizationCreateSchema = z.object({
   event_distance: goalDistanceSchema,
 });
 
-export type PeriodizationCreateInput = z.infer<typeof periodizationCreateSchema>;
-
 export const periodizationUpdateSchema = z.object({
   name: z
     .string()
@@ -746,8 +724,6 @@ export const periodizationUpdateSchema = z.object({
     .transform((v) => v ?? null),
 });
 
-export type PeriodizationUpdateInput = z.infer<typeof periodizationUpdateSchema>;
-
 export const mesocycleUpdateSchema = z.object({
   phase_id: z.number().int().positive(),
   start_date: dateOnly,
@@ -755,8 +731,6 @@ export const mesocycleUpdateSchema = z.object({
   notes: optionalString,
   weekly_hours_target: weeklyHoursSchema,
 });
-
-export type MesocycleUpdateInput = z.infer<typeof mesocycleUpdateSchema>;
 
 /**
  * Target TSS para un microciclo. Permite NULL para "no fijado".
@@ -778,8 +752,6 @@ export const microcycleTargetTssSchema = z
       .max(2000, "Debe ser ≤ 2000")
       .nullable(),
   );
-
-export type MicrocycleTargetTssInput = z.infer<typeof microcycleTargetTssSchema>;
 
 const optionalTime = z
   .preprocess(
@@ -813,16 +785,12 @@ export const assignmentCreateSchema = z
     },
   );
 
-export type AssignmentCreateInput = z.infer<typeof assignmentCreateSchema>;
-
 export const assignSessionSchema = z.object({
   microcycle_id: z.string().uuid(),
   scheduled_date: dateOnly,
   scheduled_time: optionalTime,
   session_id: z.string().uuid("Selecciona una sesión"),
 });
-
-export type AssignSessionInput = z.infer<typeof assignSessionSchema>;
 
 const optionalUuidOrNull = z
   .union([z.string().uuid("UUID no válido"), z.null()])
@@ -836,8 +804,6 @@ export const assignmentUpdateSchema = z.object({
   override_cooldown_session_id: optionalUuidOrNull,
 });
 
-export type AssignmentUpdateInput = z.infer<typeof assignmentUpdateSchema>;
-
 /* -------------------------------------------------------------------------- */
 /* Settings                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -849,5 +815,3 @@ export const profileUpdateSchema = z.object({
     .min(2, "El nombre debe tener al menos 2 caracteres")
     .max(80, "El nombre es demasiado largo"),
 });
-
-export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

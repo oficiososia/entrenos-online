@@ -118,11 +118,6 @@ export type ClaveInstruccionDeVariante = (typeof CLAVES_INSTRUCCION_DE_VARIANTE)
 /** Todo lo que el motor sabe ejecutar. */
 export type ClaveInstruccionAceptada = ClaveInstruccion | ClaveInstruccionDeVariante;
 
-export const CLAVES_INSTRUCCION_TODAS = [
-  ...CLAVES_INSTRUCCION,
-  ...CLAVES_INSTRUCCION_DE_VARIANTE,
-] as const;
-
 export interface InstruccionDeAdaptacion {
   clave: ClaveInstruccionAceptada;
   etiqueta: string;

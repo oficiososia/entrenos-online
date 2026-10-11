@@ -106,8 +106,6 @@ export const templateBlockInputSchema = z.object({
   coach_limiter_discipline: nullableEnum(TEMPLATE_LIMITER_DISCIPLINES),
 });
 
-export type TemplateBlockInput = z.infer<typeof templateBlockInputSchema>;
-
 export const templateBlockListSchema = z
   .array(templateBlockInputSchema)
   .min(1, "Define al menos un bloque.")
@@ -134,8 +132,6 @@ export const templateWeekPatternInputSchema = z.object({
     .min(1, "Día de la semana no válido (1=lunes..7=domingo).")
     .max(7, "Día de la semana no válido (1=lunes..7=domingo)."),
 });
-
-export type TemplateWeekPatternInput = z.infer<typeof templateWeekPatternInputSchema>;
 
 export const templateWeekPatternListSchema = z
   .array(templateWeekPatternInputSchema)
@@ -213,8 +209,6 @@ export const planTemplateUpdateSchema = z.object({
   target_event_type: targetEventTypeSchema,
 });
 
-export type PlanTemplateUpdateInput = z.infer<typeof planTemplateUpdateSchema>;
-
 /**
  * Reemplazo completo de los bloques de una plantilla (el editor guarda la
  * lista entera; la action borra-e-inserta y reescribe position = índice del
@@ -226,12 +220,8 @@ export const templateBlocksReplaceSchema = z.object({
   blocks: templateBlockListSchema,
 });
 
-export type TemplateBlocksReplaceInput = z.infer<typeof templateBlocksReplaceSchema>;
-
 /** Reemplazo completo de la semana tipo (lista entera; puede quedar vacía). */
 export const templateWeekPatternReplaceSchema = z.object({
   template_id: planTemplateIdSchema,
   week_pattern: templateWeekPatternListSchema,
 });
-
-export type TemplateWeekPatternReplaceInput = z.infer<typeof templateWeekPatternReplaceSchema>;

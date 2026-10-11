@@ -26,7 +26,6 @@ import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 
 /** Endurance disciplines that participate in the zone grid (gym is excluded). */
 export const ENDURANCE_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
-export type EnduranceDiscipline = (typeof ENDURANCE_DISCIPLINES)[number];
 
 /**
  * `getEnduranceDisciplines(sport)` vivía aquí y traducía código de DEPORTE →

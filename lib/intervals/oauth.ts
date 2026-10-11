@@ -22,27 +22,8 @@ import { ICU_OAUTH_SCOPES, scopeParam } from "@/lib/intervals/auth";
 
 export { ICU_OAUTH_SCOPES, scopeParam };
 
-/** A quién se le pide el alta (su foro lo publica así). */
-export const ICU_ALTA_EMAIL = "david@intervals.icu";
-
-/** El hilo donde explican qué datos hay que mandar. */
-export const ICU_ALTA_HILO =
-  "https://forum.intervals.icu/t/intervals-icu-oauth-support/2759";
-
 /** Ruta de vuelta DENTRO DE LA APP DEL ATLETA. Es la que hay que declarar. */
 export const ICU_CALLBACK_PATH = "/api/intervals-icu/callback";
-
-/**
- * URL pública de la app del ENTRENADOR (esta). Misma cascada que el correo de
- * recuperación de contraseña, para no tener dos verdades sobre dónde vive.
- */
-export function appBaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
-    "http://localhost:3000"
-  );
-}
 
 /**
  * URL pública de la app del ATLETA, que es donde aterriza el permiso.

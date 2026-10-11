@@ -188,7 +188,8 @@ export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[
   //    (metodología, fase, zona) tiene hasta 3 filas (all/long/short). Sin
   //    filtrar, la pantalla sumaba las tres y pintaba una barra de ~300%
   //    con zonas repetidas — y ninguna de esas cifras era la que aplica el
-  //    motor, que siempre elige UNA banda (fetchMethodologyZoneTargets).
+  //    motor, que siempre elige UNA banda (filtro con fallback a `all` en
+  //    lib/methodologies/seed-zone-targets.ts).
   interface ZoneTemplateRow {
     methodology_id: string;
     phase_code: string;

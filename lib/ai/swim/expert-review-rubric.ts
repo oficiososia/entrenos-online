@@ -84,37 +84,8 @@ export const EVIDENCE_ALLOW_LIST = [
 
 export type EvidenceAllowListAuthor = (typeof EVIDENCE_ALLOW_LIST)[number];
 
-/** Autores del allow-list cuya evidencia solo respalda DIRECCIÓN, nunca magnitudes exactas. */
-export const EVIDENCE_DIRECTION_ONLY: readonly EvidenceAllowListAuthor[] = [
-  "Filipas",
-  "Joyner",
-] as const;
-
 /** Marcador de cita medida (fuente real del allow-list). */
 export const EVIDENCE_TAG = "[evidencia]";
 
 /** Marcador de juicio de entrenador / heurística (todo lo demás). */
 export const HEURISTIC_TAG = "[heuristica]";
-
-/**
- * ¿El texto usa el marcador `[evidencia]` en algún punto? Útil para el guard
- * de tests: cualquier rationale que use `[evidencia]` debe poder justificarse
- * con un autor del allow-list en el mismo texto.
- */
-export function containsEvidenceTag(text: string): boolean {
-  return text.includes(EVIDENCE_TAG);
-}
-
-/** ¿El texto usa el marcador `[heuristica]`? */
-export function containsHeuristicTag(text: string): boolean {
-  return text.includes(HEURISTIC_TAG);
-}
-
-/**
- * ¿El texto cita al menos un autor del allow-list? Guard mínimo para detectar
- * un `[evidencia]` sin respaldo real (rationale que etiqueta como medido algo
- * que no cita ninguna de las fuentes verificadas).
- */
-export function citesAllowListAuthor(text: string): boolean {
-  return EVIDENCE_ALLOW_LIST.some((author) => text.includes(author));
-}

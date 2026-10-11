@@ -23,11 +23,6 @@ const optionalTrimmedStringOrNull = z
     return trimmed.length === 0 ? null : trimmed
   })
 
-const positiveIntOrNull = z
-  .union([z.number().int().positive(), z.null()])
-  .optional()
-  .transform((v) => (v === undefined ? null : v))
-
 const positiveOrZeroIntOrNull = z
   .union([z.number().int().min(0), z.null()])
   .optional()
@@ -42,8 +37,6 @@ export const SEGMENT_KIND_VALUES = [
 ] as const
 
 export const segmentKindSchema = z.enum(SEGMENT_KIND_VALUES)
-
-export type SegmentKindInput = z.infer<typeof segmentKindSchema>
 
 /** Un segmento dentro del payload de creación. */
 export const sessionSegmentInputSchema = z
@@ -70,8 +63,6 @@ export const sessionSegmentInputSchema = z
       path: ["workout_id"],
     },
   )
-
-export type SessionSegmentInputData = z.infer<typeof sessionSegmentInputSchema>
 
 /**
  * Input para crear una sesión. Validaciones:
@@ -130,9 +121,3 @@ export const createAndAssignSessionSchema = z
 export type CreateAndAssignSessionInput = z.infer<
   typeof createAndAssignSessionSchema
 >
-
-// Re-export utilitarios por si otros módulos quieren validar piezas sueltas.
-export {
-  dateOnly as sessionsDateOnlySchema,
-  positiveIntOrNull as sessionsPositiveIntOrNullSchema,
-}

@@ -16,23 +16,11 @@ import type { Database } from "@/lib/database.types"
 export type WorkoutSessionRow =
   Database["public"]["Tables"]["workout_sessions"]["Row"]
 
-export type WorkoutSessionInsert =
-  Database["public"]["Tables"]["workout_sessions"]["Insert"]
-
-export type WorkoutSessionUpdate =
-  Database["public"]["Tables"]["workout_sessions"]["Update"]
-
 export type SessionSegmentRow =
   Database["public"]["Tables"]["session_segments"]["Row"]
 
 export type SessionSegmentInsert =
   Database["public"]["Tables"]["session_segments"]["Insert"]
-
-export type SessionSegmentUpdate =
-  Database["public"]["Tables"]["session_segments"]["Update"]
-
-/** Valores válidos de `workout_sessions.kind`. */
-export type SessionKind = "session" | "template"
 
 /**
  * Valores válidos de `session_segments.segment_kind`.
@@ -48,8 +36,3 @@ export type SegmentKind =
   | "cooldown"
   | "transition"
   | "free"
-
-/** Sesión con sus segmentos ya cargados, ordenados por `position`. */
-export type SessionWithSegments = WorkoutSessionRow & {
-  segments: SessionSegmentRow[]
-}

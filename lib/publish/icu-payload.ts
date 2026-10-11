@@ -305,6 +305,3 @@ export function weekToIcuEvents(
 export function bulkEventsPath(athleteId: string | number): string {
   return `/api/v1/athlete/${athleteId}/events/bulk?upsert=true&upsertOnUid=false&updatePlanApplied=false`;
 }
-
-/** Scope OAuth necesario para escribir en el calendario del atleta. */
-export const ICU_CALENDAR_WRITE_SCOPE = "CALENDAR:WRITE";

@@ -26,8 +26,7 @@
  * MARCADA como no conseguida.
  */
 
-import type { Step, SwimEquipment, WorkoutStructure } from "@/lib/workouts/structure";
-import { SWIM_EQUIPMENT, SWIM_STROKES, type SwimStroke } from "@/lib/workouts/structure";
+import type { Step, SwimEquipment, SwimStroke, WorkoutStructure } from "@/lib/workouts/structure";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 
 /* ========================================================================== */
@@ -402,7 +401,3 @@ export function equipmentLabel(code: SwimEquipment): string {
       return code;
   }
 }
-
-/** Todos los códigos válidos (re-export cómodo para prompts). */
-export const ALL_SWIM_EQUIPMENT: readonly SwimEquipment[] = SWIM_EQUIPMENT;
-export const ALL_SWIM_STROKES: readonly SwimStroke[] = SWIM_STROKES;
