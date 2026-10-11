@@ -65,7 +65,7 @@ export type ModelId =
   | "gpt-5-mini"
   | "gpt-5-nano"
   // Frontera GPT-5.6 (jul 2026). Candidato del A/B de contenido
-  // (scripts/eval/swim-model-ab.ts, dump-generations.ts). NO es default de
+  // (scripts/eval/swim-model-ab.ts (archivo 2026-10-11-scripts-versionados), dump-generations.ts). NO es default de
   // ninguna tarea: promocionarlo = cambiar el modelId en TASK_MODEL_SPEC.
   | "gpt-5.6-sol"
   // Nivel intermedio de la misma frontera ($2/$12 por M, ~6x más barato que
@@ -111,7 +111,7 @@ interface TaskModelSpec {
 const TASK_MODEL_SPEC = {
   // ─── gpt-5: tareas complejas con razonamiento ──────────────────────
   chat: { provider: "openai", modelId: "gpt-5" },
-  // A/B (scripts/eval/swim-model-ab.ts): gpt-5 >> gpt-5-mini para sesiones de
+  // A/B (scripts/eval/swim-model-ab.ts (archivo 2026-10-11-scripts-versionados)): gpt-5 >> gpt-5-mini para sesiones de
   // natación — más variedad y sofisticación (rampas de activación reales, no el
   // priming enlatado) y MÁS FIABLE (gpt-5-mini soltaba sesiones sin serie
   // principal). Latencia comparable (~60-70 s). Vale el coste extra por calidad.

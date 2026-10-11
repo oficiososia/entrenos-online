@@ -62,7 +62,7 @@
 -- (progression_mechanic/hardness_span, derivado de CUÁNTOS peldaños hay y
 -- cómo se comparan entre sí) quedó obsoleto por el colapso de 2→1.
 --
--- Reversible: scripts/tmp-rollback-sync-block-hardness-z3-20260812.sql
+-- Reversible: scripts/tmp-rollback-sync-block-hardness-z3-20260812.sql (archivo 2026-10-11-scripts-versionados)
 -- (escrito ANTES de aplicar esta migración, contra el estado real
 -- confirmado en BD: los 10 bloques uniformemente en 'plana'/0).
 

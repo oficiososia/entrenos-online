@@ -232,7 +232,7 @@ function levelIndex(n: number): number {
  *
  * Medido sobre el volcado auditado del catálogo entero —502 bloques, 3.419
  * entrenos, paginado y contrastado con `count: exact`
- * (`scripts/eval/_malmedido-dump.ts`)— los cascarones son 27 y **26 de ellos
+ * (`scripts/eval/_malmedido-dump.ts` (archivo 2026-10-11-scripts-versionados))— los cascarones son 27 y **26 de ellos
  * son de natación, todos en Z5**: los 10 de Z5·Activar, los 10 de
  * Z5·Mantenimiento y los N1–N6 de Z5·Habilidad. El 27º es ciclismo
  * Z5·Mantenimiento, que también se queda sin coordenada.

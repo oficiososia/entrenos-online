@@ -443,7 +443,7 @@ Decisiones, con el porqué:
 - **Cuántas casillas se retiran hoy por repetidas.** Se me pasó el dato de que
   con `8c6eccf` pasaron de 46 a 407. **Mi medición da 201**, no 407 — pero
   **mi lente no es la de la pantalla y por eso no sirve para contradecir
-  nada**: `scripts/eval/_prog-repetidas.ts` llama a `construirMatrizCelda` sin
+  nada**: `scripts/eval/_prog-repetidas.ts` (archivo 2026-10-11-scripts-versionados) llama a `construirMatrizCelda` sin
   `ritmoZona` ni `techoVolumen`, que sí los mide `cell-matrix-actions.ts` antes
   de pintar; sin techo, las columnas siguen subiendo y la rejilla no es la
   misma. **No uso ninguna de las dos cifras en el diseño**, y ninguna de las que
@@ -475,17 +475,17 @@ npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfi
 
 | Script | Qué mide |
 |---|---|
-| `scripts/eval/_prog-ejes.ts` | Los dos ejes dentro del nivel y entre niveles; y tus tres peldaños localizados |
-| `scripts/eval/_prog-columna-vs-fila.ts` | La coordenada entera en cruz; columna contra fila sobre todo el catálogo |
-| `scripts/eval/_prog-reparto.ts` | Cuántas columnas y cuántas filas pasan la definición de progresión |
-| `scripts/eval/_prog-procedencia.ts` | Si la columna que cruza niveles la escribió él o la generó el escalado |
-| `scripts/eval/_prog-cruza-niveles.ts` | El puente cronológico con su histórico crudo (el que sale al 5 %) |
-| `scripts/eval/_prog-puente-probe.ts` | Por qué solo casa el 5 %: contención literal crudo ↔ catálogo |
-| `scripts/eval/_prog-huella-uso.ts` | Qué huella de uso existe HOY (`workout_assignments`) |
-| `scripts/eval/_prog-rejilla-dump.ts` | La rejilla real de una casilla-nivel, por el mismo `construirMatrizCelda` de la pantalla |
-| `scripts/eval/_prog-cadena-ejemplo.ts` | Los números exactos de la cadena que se dibuja en el lienzo |
-| `scripts/eval/_prog-esquema-probe.ts` | Qué columnas traen `workouts` / `workout_blocks` / `workout_families` |
-| `scripts/eval/_prog-repetidas.ts` | Las dos clases de casilla en blanco, y cuántas se retiran por repetidas |
+| `scripts/eval/_prog-ejes.ts` (archivo 2026-10-11-scripts-versionados) | Los dos ejes dentro del nivel y entre niveles; y tus tres peldaños localizados |
+| `scripts/eval/_prog-columna-vs-fila.ts` (archivo 2026-10-11-scripts-versionados) | La coordenada entera en cruz; columna contra fila sobre todo el catálogo |
+| `scripts/eval/_prog-reparto.ts` (archivo 2026-10-11-scripts-versionados) | Cuántas columnas y cuántas filas pasan la definición de progresión |
+| `scripts/eval/_prog-procedencia.ts` (archivo 2026-10-11-scripts-versionados) | Si la columna que cruza niveles la escribió él o la generó el escalado |
+| `scripts/eval/_prog-cruza-niveles.ts` (archivo 2026-10-11-scripts-versionados) | El puente cronológico con su histórico crudo (el que sale al 5 %) |
+| `scripts/eval/_prog-puente-probe.ts` (archivo 2026-10-11-scripts-versionados) | Por qué solo casa el 5 %: contención literal crudo ↔ catálogo |
+| `scripts/eval/_prog-huella-uso.ts` (archivo 2026-10-11-scripts-versionados) | Qué huella de uso existe HOY (`workout_assignments`) |
+| `scripts/eval/_prog-rejilla-dump.ts` (archivo 2026-10-11-scripts-versionados) | La rejilla real de una casilla-nivel, por el mismo `construirMatrizCelda` de la pantalla |
+| `scripts/eval/_prog-cadena-ejemplo.ts` (archivo 2026-10-11-scripts-versionados) | Los números exactos de la cadena que se dibuja en el lienzo |
+| `scripts/eval/_prog-esquema-probe.ts` (archivo 2026-10-11-scripts-versionados) | Qué columnas traen `workouts` / `workout_blocks` / `workout_families` |
+| `scripts/eval/_prog-repetidas.ts` (archivo 2026-10-11-scripts-versionados) | Las dos clases de casilla en blanco, y cuántas se retiran por repetidas |
 
 Todos paginan con `.range()` y contrastan contra `count: "exact"` — PostgREST
 corta en 1.000 filas y `.limit()` no lo levanta.

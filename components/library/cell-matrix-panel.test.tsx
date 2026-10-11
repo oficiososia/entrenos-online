@@ -1944,7 +1944,7 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
  * filas. Sostener el bloque sobre él era probar algo que la pantalla ya no hace.
  *
  * Pero el comportamiento SIGUE IMPORTANDO. Barrido del catálogo entero contra la
- * base el 2026-08-20 (`scripts/eval/_colisiones-casilla.ts`, 472 celdas):
+ * base el 2026-08-20 (`scripts/eval/_colisiones-casilla.ts` (archivo 2026-10-11-scripts-versionados), 472 celdas):
  * **245 casillas de 2.983 (8,2%) siguen llevando más de un entreno suyo y 526
  * entrenos siguen apilados** — venían de 558 y 1.435. Ésta es la peor de
  * natación: cinco compuestas suyas que la rejilla mide igual.

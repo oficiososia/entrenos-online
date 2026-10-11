@@ -27,7 +27,7 @@
 -- `4’ prog PZ4-PZ5`. Es decir: la base afirma que subir progresando de PZ4 a
 -- PZ5 es DESCANSAR.
 --
--- Medido, no deducido (`scripts/eval/_bajada-tres-hipotesis.ts`, sobre la fila real):
+-- Medido, no deducido (`scripts/eval/_bajada-tres-hipotesis.ts` (archivo 2026-10-11-scripts-versionados), sobre la fila real):
 --
 --     A) tres cubos + reparto de rampa (la formula VIVA)  recup   0 · dens 1,0000
 --     B) dos cubos  + reparto de rampa                    recup 900 · dens 0,1176
@@ -51,7 +51,7 @@
 --   filas de `workout_blocks` tocadas . 0
 --
 -- NO se mueve NI UNA de estas, en NINGUNA de las diez (verificado fila a fila
--- con `scripts/eval/_bajada-migracion.ts`): `zone_amount`, `longest_bout`,
+-- con `scripts/eval/_bajada-migracion.ts` (archivo 2026-10-11-scripts-versionados)): `zone_amount`, `longest_bout`,
 -- `pieces`, `continuity`, `measure_unit` y — la importante — **`hardness`**.
 --
 -- Que la dureza no se mueva no es casualidad: en estas diez la densidad NO es

@@ -990,7 +990,7 @@ export async function propagateFamily(
        * suya para otro nivel. Antes lo fingía: copiaba `cp.description` —el
        * texto del ancla, sin escalar— al lado de la estructura YA escalada.
        * Medido en seco el 2026-08-18 sobre la base real
-       * (`scripts/eval/_propagacion-mina.ts`), eso dejaba:
+       * (`scripts/eval/_propagacion-mina.ts` (archivo 2026-10-11-scripts-versionados)), eso dejaba:
        *
        *   · 203 de 207 peldaños (98,1 %) con el texto diciendo una cantidad y la
        *     estructura otra — hoy, solo con las 14 familias YA calibradas;
@@ -1067,7 +1067,7 @@ export async function propagateFamily(
         // toca (es suyo) pero se reporta. Comparar estructura contra estructura
         // —y no re-leer el texto— evita las falsas alarmas de la notación que el
         // lector no sabe leer, y da la MISMA cuenta: 19 casos hoy, 28 con las
-        // reglas que faltan (medido en `scripts/eval/_propagacion-mina.ts` por
+        // reglas que faltan (medido en `scripts/eval/_propagacion-mina.ts` (archivo 2026-10-11-scripts-versionados) por
         // los dos caminos).
         if (textoExistente) {
           const desfase = desfaseNotacion(

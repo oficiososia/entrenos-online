@@ -2,7 +2,7 @@
  * TUS PELDAÑOS, con peldaños REALES de su biblioteca.
  *
  * Los cuatro `structure` de aquí abajo están copiados tal cual de la base
- * (`scripts/eval/_escalera-fixtures.ts` los vuelca). No son inventados: cada uno
+ * (`scripts/eval/_escalera-fixtures.ts` (archivo 2026-10-11-scripts-versionados) los vuelca). No son inventados: cada uno
  * representa una de las formas que se midieron sobre los 3.416 peldaños.
  *
  * OJO AL NOMBRE. Esta tabla era «la escalera de progresión» y dejó de serlo el

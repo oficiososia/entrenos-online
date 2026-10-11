@@ -491,7 +491,7 @@ export function coachNotation(
  * no le pregunta.
  *
  * MEDIDO SOBRE EL CATÁLOGO ENTERO (3.416 peldaños, 475 escaleras,
- * `scripts/eval/_zonas-heredadas-medir.ts`):
+ * `scripts/eval/_zonas-heredadas-medir.ts` (archivo 2026-10-11-scripts-versionados)):
  *
  *   - 454 peldaños (13,3%) van MUDOS y heredan.
  *   - 457 (13,4%) salían «—»; la herencia resuelve 415 de ellos.

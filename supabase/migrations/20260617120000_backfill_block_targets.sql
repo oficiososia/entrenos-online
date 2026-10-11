@@ -1,6 +1,6 @@
 -- Backfill fill-empty de workout_blocks.target_duration_seconds / target_volume_meters
 -- Derivado de la estructura parseada de la variación base (summarizeWorkload).
--- Generado por scripts/backfill-block-targets.ts — idempotente (solo rellena NULLs).
+-- Generado por scripts/backfill-block-targets.ts (archivo 2026-10-11-scripts-versionados) — idempotente (solo rellena NULLs).
 
 update public.workout_blocks set target_volume_meters = 5000 where id = 35 and (target_volume_meters is null);
 update public.workout_blocks set target_volume_meters = 5000 where id = 36 and (target_volume_meters is null);

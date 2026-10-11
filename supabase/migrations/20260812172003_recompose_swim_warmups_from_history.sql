@@ -61,7 +61,7 @@
 --
 -- IDEMPOTENTE: los uuid son deterministas (sha256 de la forma) y los insert
 -- llevan `on conflict do nothing`. Rollback exacto (ids listados uno a uno):
--- `scripts/tmp-rollback-recomposicion-calentamientos-20260812.sql`.
+-- `scripts/tmp-rollback-recomposicion-calentamientos-20260812.sql` (archivo 2026-10-11-scripts-versionados).
 
 begin;
 

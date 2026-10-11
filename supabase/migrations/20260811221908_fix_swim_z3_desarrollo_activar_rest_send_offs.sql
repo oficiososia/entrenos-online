@@ -2,7 +2,7 @@
 -- desarrollo_activar (bloques 524-532). El ancla (bloque 512, N3,
 -- source NULL = del entrenador en este catálogo) NO se toca.
 --
--- ## El bug (ya diagnosticado — ver cabecera de scripts/backfill-swim-z3-levels.ts)
+-- ## El bug (ya diagnosticado — ver cabecera de scripts/backfill-swim-z3-levels.ts (archivo 2026-10-11-scripts-versionados))
 -- Ese script observó que la salida del ancla #512 (105 s) coincidía
 -- EXACTAMENTE con level_thresholds.z4_pace_seconds de N3 y trató esa
 -- coincidencia de UN solo dato como intención de diseño, propagándola con
@@ -17,7 +17,7 @@
 -- (memoria del proyecto entrenos-online, topic_key
 -- research/descanso-por-zonas-y-salida-en-nado — brief ya cerrado, no se
 -- re-investiga aquí). Números derivados y verificados corriendo
--- scripts/fix-swim-z3-rest-based-send-offs.ts (dry-run, re-auditable):
+-- scripts/fix-swim-z3-rest-based-send-offs.ts (archivo 2026-10-11-scripts-versionados) (dry-run, re-auditable):
 --
 --   salida = tiempo_estimado_repe(ritmo_Z3_real, 100m) + descanso_objetivo(Z3, 100m)
 --
@@ -71,7 +71,7 @@
 -- es su literal o no; queda para que él decida. Ningún otro bloque, familia
 -- ni plan se toca.
 --
--- Reversible: scripts/tmp-rollback-fix-swim-z3-send-offs-20260812.sql
+-- Reversible: scripts/tmp-rollback-fix-swim-z3-send-offs-20260812.sql (archivo 2026-10-11-scripts-versionados)
 -- (snapshot completo tomado antes de aplicar esta migración, statements
 -- generados con quote_literal contra el estado real en BD).
 

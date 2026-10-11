@@ -35,7 +35,7 @@
 -- revierte las tildes.
 --
 -- CÓMO SE REGENERA: npx tsx --tsconfig scripts/eval/tsconfig.json \
---   scripts/eval/_gym-migracion-ortografia.ts
+--   scripts/eval/_gym-migracion-ortografia.ts (archivo 2026-10-11-scripts-versionados)
 
 begin;
 

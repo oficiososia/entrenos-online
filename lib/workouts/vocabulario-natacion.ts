@@ -23,7 +23,7 @@
  *   · Dictado del entrenador, 2026-08-28 — `PMD` (confirmando la del parser y
  *     desmintiendo la del prompt) y `PL`, que no estaba en ninguna parte.
  * Lo que él no ha dictado NO se traduce: sale en la lista de lo que hay que
- * preguntarle, con su frecuencia delante (`scripts/eval/_siglas-sin-traducir.ts`).
+ * preguntarle, con su frecuencia delante (`scripts/eval/_siglas-sin-traducir.ts` (archivo 2026-10-11-scripts-versionados)).
  *
  * PURO: sin IO, sin dependencias más allá de los tipos del modelo.
  */

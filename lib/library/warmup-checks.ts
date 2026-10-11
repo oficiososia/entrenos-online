@@ -163,9 +163,9 @@ export interface BandaResueltaDelPeldano {
  * `structure` a NULL — solo la cabecera del Excel en SEGUNDOS
  * (`zone_volume_seconds`), que en natación no vale porque la unidad es metros.
  * Las dos reglas que llenaron ese campo en los bloques que SÍ lo tienen miden de
- * los peldaños y por eso no alcanzan: `scripts/backfill-zone-volume-meters.ts`
+ * los peldaños y por eso no alcanzan: `scripts/backfill-zone-volume-meters.ts` (archivo 2026-10-11-scripts-versionados)
  * (mediana del `zone_amount` de la espina) los cuenta a los 26 como «sin espina
- * medible», y `scripts/backfill-block-targets.ts` deriva de la estructura de la
+ * medible», y `scripts/backfill-block-targets.ts` (archivo 2026-10-11-scripts-versionados) deriva de la estructura de la
  * variación base, que aquí no existe.
  *
  * Consecuencia VIVA y medida: sin banda, las 49 piezas encajan todas, y el

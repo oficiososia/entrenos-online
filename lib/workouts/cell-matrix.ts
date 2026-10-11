@@ -91,7 +91,7 @@
  * familia). Con la fila como densidad son diez filas de la misma columna.
  *
  * Barrido del catálogo entero antes de tocar nada (`scripts/eval/
- * _filas-descanso-medir.ts`, 3.390 peldaños suyos medidos):
+ * _filas-descanso-medir.ts` (archivo 2026-10-11-scripts-versionados), 3.390 peldaños suyos medidos):
  *
  *   montones de 2+ entrenos en la misma casilla        607
  *   · los deshace el DESCANSO en el eje                425  (70,0%)
@@ -101,7 +101,7 @@
  *
  * Y el resultado sobre la rejilla entera, con el motor ya cambiado (los tres
  * barridos, `_colisiones-casilla.ts` · `_filas-panorama.ts` ·
- * `_no-caben-panorama.ts`, sobre las 472 celdas-nivel del catálogo):
+ * `_no-caben-panorama.ts` (archivo 2026-10-11-scripts-versionados), sobre las 472 celdas-nivel del catálogo):
  *
  *                                     antes         después
  *   casillas con 2+ entrenos suyos    558 (23,7%)   245 (8,2%)
@@ -138,7 +138,7 @@
  * `RasgosDeFila.bloques` y `bloquesDeEntreno` (`lib/library/matriz-celda.ts`).
  *
  * Sobre las 472 celdas medibles del catálogo (`scripts/eval/
- * _eje-bloques-medir.ts`, 3.416 peldaños suyos, el 28,7% con más de un bloque —
+ * _eje-bloques-medir.ts` (archivo 2026-10-11-scripts-versionados), 3.416 peldaños suyos, el 28,7% con más de un bloque —
  * 514 de dos, 306 de tres, y ninguno de más de diez):
  *
  *                                     antes         después
@@ -640,7 +640,7 @@ export interface RasgosDeFila {
  * `2'` a `30"` en pasos de 10", y de `2'` a `1'50"` hay un 8,3% — por debajo del
  * 15%. Con la vara relativa sus diez peldaños colapsarían en tres filas.
  *
- * ── DE DÓNDE SALE EL 0,05 (medido, `scripts/eval/_filas-descanso-medir.ts`) ──
+ * ── DE DÓNDE SALE EL 0,05 (medido, `scripts/eval/_filas-descanso-medir.ts` (archivo 2026-10-11-scripts-versionados)) ──
  *   · el salto con el que ÉL escribe sus escaleras de descanso: 0,083 exacto
  *     (10" sobre piezas de 2') — el umbral tiene que quedar por debajo o
  *     fundiría dos peldaños que él separó a propósito;
@@ -864,7 +864,7 @@ export function divideEnBloques(
 /**
  * LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos.
  *
- * ── De dónde sale (medido, `scripts/eval/_calidad-salida-por-pieza.ts` y el
+ * ── De dónde sale (medido, `scripts/eval/_calidad-salida-por-pieza.ts` (archivo 2026-10-11-scripts-versionados) y el
  * barrido de salidas del 2026-08-21 sobre las 768 sesiones de nado del
  * catálogo) ────────────────────────────────────────────────────────────────
  *   · las **820** salidas `c/…` que él escribe en natación son múltiplo de 5",
@@ -3435,7 +3435,7 @@ export function volumeSteps(
   // las dosis que SUPERAN la columna base. Y la columna base es la del primer
   // peldaño de la celda, así que todo entreno suyo más corto que ése se quedaba
   // sin columna por construcción. Medido sobre el catálogo entero
-  // (`scripts/eval/_no-caben-panorama.ts`, 963 entrenos suyos en 310
+  // (`scripts/eval/_no-caben-panorama.ts` (archivo 2026-10-11-scripts-versionados), 963 entrenos suyos en 310
   // celdas-nivel): **163 de los 204 que no cabían eran esto** — el 80%, y una
   // sola condición.
   //

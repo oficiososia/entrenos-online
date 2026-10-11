@@ -24,7 +24,7 @@
  * un número por paso.
  *
  * Y no es solo su ejemplo. Medido sobre el catálogo entero (502 casillas-nivel,
- * 3.419 peldaños — `scripts/eval/_prog-columna-vs-fila.ts`): por la COLUMNA
+ * 3.419 peldaños — `scripts/eval/_prog-columna-vs-fila.ts` (archivo 2026-10-11-scripts-versionados)): por la COLUMNA
  * (mismo peldaño, nivel a nivel) el volumen sube el 59,1 % de las veces con
  * mediana +10,0 % y el reloj se mueve el 15,5 %; por la FILA (mismo nivel,
  * peldaño a peldaño) el volumen se queda igual el 47,4 % y el reloj se mueve el
@@ -123,7 +123,7 @@ function segundosDeMarca(valor: string): number | null {
  * Las marcas de reloj de un entreno suyo, en el orden en que las escribe.
  *
  * La expresión es la misma con la que se midió el catálogo entero
- * (`scripts/eval/_prog-columna-vs-fila.ts`): lo que se enseña en pantalla y lo
+ * (`scripts/eval/_prog-columna-vs-fila.ts` (archivo 2026-10-11-scripts-versionados)): lo que se enseña en pantalla y lo
  * que sostiene las cifras del diseño se leen igual, o la pantalla estaría
  * ilustrando otra medida.
  */

@@ -51,7 +51,7 @@ mucho, un punto de montaje mínimo en la card de biblioteca.
 
 | Fichero | Rol |
 |---|---|
-| `lib/ai/swim/expert-checks.ts` | Checks deterministas (port a `lib/` de la lógica de `scripts/eval/validators/hard-checks.ts`, sin depender de `scripts/`). Puro, testeable. |
+| `lib/ai/swim/expert-checks.ts` | Checks deterministas (port a `lib/` de la lógica de `scripts/eval/validators/hard-checks.ts` (archivo 2026-10-11-scripts-versionados), sin depender de `scripts/`). Puro, testeable. |
 | `lib/ai/swim/expert-checks.test.ts` | Tests de los checks (colocado). |
 | `lib/ai/swim/expert-review.ts` | `reviewSwimSession()` + schema `ExpertReviewResult` (zod) + prompt del crítico. |
 | `lib/ai/swim/expert-review.test.ts` | Tests: schema, rama sin-issues (verdict OK), rama con-issues (propuesta presente), etiquetado evidencia/heurística. LLM mockeado. |
@@ -70,7 +70,7 @@ mucho, un punto de montaje mínimo en la card de biblioteca.
 
 ### 3.3 Checks deterministas (fail-fast, antes del LLM)
 
-Portar de `hard-checks.ts` / `entrenador-juez.md`:
+Portar de `hard-checks.ts` (archivo 2026-10-11-scripts-versionados) / `entrenador-juez.md`:
 - Errores de parseo de la estructura → issue P0 (bloquea).
 - Zona del main ≠ zona declarada; volumen fuera de rango del nivel.
 - Cooldown demasiado corto tras Z4+ (`cooldownRequirementForZone`, ≥300-400 m).

@@ -364,7 +364,7 @@ async function writeBaseVariation(
   // parser de hoy lea ese texto distinto de como lo leyó el día que se guardó,
   // y entonces se cambia el entreno de alguien sin decírselo.
   //
-  // Medido sobre las 3.416 filas del catálogo (`scripts/eval/_reparseo-exposicion.ts`,
+  // Medido sobre las 3.416 filas del catálogo (`scripts/eval/_reparseo-exposicion.ts` (archivo 2026-10-11-scripts-versionados),
   // 2026-08-28): **361 filas (10,6%) se re-parsean a una estructura DISTINTA de
   // la guardada**. De ésas:
   //

@@ -174,8 +174,8 @@ export type SinPropuesta =
    * una de 150 m).
    *
    * Rellenar el dato no era salida: las dos reglas que lo llenaron en el resto
-   * miden DE LOS PELDAÑOS (`scripts/backfill-zone-volume-meters.ts` y
-   * `scripts/backfill-block-targets.ts`) y en seco dan cero candidatos aquí.
+   * miden DE LOS PELDAÑOS (`scripts/backfill-zone-volume-meters.ts` (archivo 2026-10-11-scripts-versionados) y
+   * `scripts/backfill-block-targets.ts` (archivo 2026-10-11-scripts-versionados)) y en seco dan cero candidatos aquí.
    *
    * CALLAR NO ES FALLAR y por eso tiene motivo propio: no es un hueco (no hay
    * trabajo que hacer mientras el bloque siga vacío) ni es un entreno completo

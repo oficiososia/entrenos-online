@@ -177,7 +177,7 @@ const SUBIDA: Senal = { etiqueta: "en subida", patron: /\bsubida\b/i };
  * este módulo deja de declararla desconocida sin tocar una línea de aquí.
  *
  * La lista viva, con la frecuencia con la que él las escribe, la saca
- * `scripts/eval/_siglas-sin-traducir.ts`.
+ * `scripts/eval/_siglas-sin-traducir.ts` (archivo 2026-10-11-scripts-versionados).
  */
 const POSIBLE_SIGLA = new RegExp(`(?<![${LETRA}])([A-ZÁÉÍÓÚÜÑ]{2,6})(?![${LETRA}])`, "g");
 

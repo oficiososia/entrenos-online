@@ -22,7 +22,7 @@
  * Dentro de una celda, **la misma pieza lleva la misma salida el 81,3% de las
  * veces**, y la salida dominante tiene una cuota media del **96,1%** (medido
  * sobre 128 grupos celda×pieza con al menos dos apariciones,
- * `scripts/eval/_calidad-salida-por-pieza.ts`). En la celda del caso —natación ·
+ * `scripts/eval/_calidad-salida-por-pieza.ts` (archivo 2026-10-11-scripts-versionados)). En la celda del caso —natación ·
  * Z6 · mantenimiento · N10— eso son `C/30"` para los 25, `C/1'` para los 50 y
  * `C/1'45` para los 100, **en los diez peldaños sin una excepción**.
  *
@@ -745,7 +745,7 @@ export function salidaSuyaDePieza(anclas: AnclasDeCelda, pieza: number): SalidaD
  * ── LO QUE NO DICE ESA FRASE ────────────────────────────────────────────────
  * No dice que la serie de dos tamaños esté mal. **La escribe él, y mucho**:
  * medido con el mismo lector que ancla las filas sobre sus 3.416 peldaños con
- * `variation_index` (`scripts/eval/_compuestas-donde-toca.ts`, 2026-08-24),
+ * `variation_index` (`scripts/eval/_compuestas-donde-toca.ts` (archivo 2026-10-11-scripts-versionados), 2026-08-24),
  * **1.144 son compuestos — el 33,7%**, y en `natacion·Z6·mantenimiento` son 77
  * de 88. La compuesta no está mal en general.
  *

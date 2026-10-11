@@ -224,14 +224,14 @@ blocks 114, 144 y 18.
 
 ### 4.2 Prueba en vivo contra BD real
 
-`scripts/eval/_probe-semantica-motor.ts` — **dry-run estricto**: solo SELECT
+`scripts/eval/_probe-semantica-motor.ts` (archivo 2026-10-11-scripts-versionados) — **dry-run estricto**: solo SELECT
 sobre `workouts` / `workout_blocks`, no se crea plan ni se escribe una sola
 `workout_assignment`. Simula 12 semanas (4 carga + 1 descarga ×2 + 2, fase
 `build`) con las MISMAS funciones puras que usa `assignCatalogWorkouts`.
 
 ```
 npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json \
-  scripts/eval/_probe-semantica-motor.ts
+  scripts/eval/_probe-semantica-motor.ts (archivo 2026-10-11-scripts-versionados)
 ```
 
 **Resultado: TODAS LAS CELDAS PASAN.**
@@ -315,7 +315,7 @@ block 533 · carrera Z4 · progresión a máximo volumen · N1
 | `lib/periodization/select-rung-by-hardness.ts` | **sin tocar** |
 | `lib/periodization/assign-catalog-workouts.ts` | carga la columna (cascada de 3 selects), ledger de rotación, telemetría |
 | `lib/periodization/resolve-catalog-workout.ts` | `CatalogBlockRow.progressionSemantics` |
-| `scripts/eval/_probe-semantica-motor.ts` | la prueba en vivo (dry-run) |
+| `scripts/eval/_probe-semantica-motor.ts` (archivo 2026-10-11-scripts-versionados) | la prueba en vivo (dry-run) |
 
 La carga del catálogo baja de escalón **uno a uno** (`CATALOG_SELECTS`:
 semántica → dureza → base). Con dos escalones, un despliegue sin la migración de

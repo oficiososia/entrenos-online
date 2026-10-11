@@ -236,7 +236,7 @@ describe("anclasDeCelda · natación·Z6·mantenimiento·N10 (sus diez peldaños
 /* EL EMPATE: DONDE LA APP ELIGE POR ÉL, Y SE DICE                            */
 /*                                                                            */
 /* Ésta es la ÚNICA celda del catálogo con un empate real. No es un caso de   */
-/* laboratorio: sale del barrido `scripts/eval/_salida-empates.ts` sobre los  */
+/* laboratorio: sale del barrido `scripts/eval/_salida-empates.ts` (archivo 2026-10-11-scripts-versionados) sobre los  */
 /* 167 grupos celda×pieza —24 no unánimes (14,4%), cuota media 97,1% de la    */
 /* dominante— y el empate a votos es exactamente uno.                         */
 /* ========================================================================== */

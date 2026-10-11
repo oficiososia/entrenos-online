@@ -14,7 +14,7 @@
 -- `workouts.structure`, aplica repeticiones y hereda la zona de la celda.
 -- Postgres no puede reproducir eso, así que la alternativa honesta es enumerar
 -- las filas con su valor nuevo. Los valores salen de
--- `scripts/eval/_rampa-migracion.ts`, que los recalcula LEYENDO la base con la
+-- `scripts/eval/_rampa-migracion.ts` (archivo 2026-10-11-scripts-versionados), que los recalcula LEYENDO la base con la
 -- misma función que usa la app.
 --
 -- ALTERNATIVA, probablemente mejor: `npx tsx scripts/backfill-hardness-metrics.ts`
@@ -37,7 +37,7 @@
 --   `20260828120000_bajada_deshacer_pisado_fuera_de_orden.sql`.
 --
 -- ---------------------------------------------------------------------------
--- §1  Qué cambia, medido (`scripts/eval/_rampa-y-descanso-abierto-delta.ts`)
+-- §1  Qué cambia, medido (`scripts/eval/_rampa-y-descanso-abierto-delta.ts` (archivo 2026-10-11-scripts-versionados))
 -- ---------------------------------------------------------------------------
 --   filas de `workouts` tocadas ........... 49
 --   coordenadas afectadas ................. 10  (ciclismo·Z6·desarrollo_habilidad·N1 · ciclismo·Z6·desarrollo_habilidad·N10 · ciclismo·Z6·desarrollo_habilidad·N2 · ciclismo·Z6·desarrollo_habilidad·N3 · ciclismo·Z6·desarrollo_habilidad·N4 · ciclismo·Z6·desarrollo_habilidad·N5 · ciclismo·Z6·desarrollo_habilidad·N6 · ciclismo·Z6·desarrollo_habilidad·N7 · ciclismo·Z6·desarrollo_habilidad·N8 · ciclismo·Z6·desarrollo_habilidad·N9)

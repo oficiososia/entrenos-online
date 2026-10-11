@@ -53,7 +53,7 @@ Antes de planificar, lo que esta hecho y cableado hoy (verificado contra el codi
 
 **Bucle de calidad:**
 - `npm run eval:macro-quality` existe (`scripts/eval/macro-quality-battery.ts`), con reporte en `_macro-quality-report.json`. Es el GATE entre fases.
-- `plan-quality-battery.ts`, `plan-quality.ts`, `integration.ts`, `macro-structure.ts` existen. Rubrica de 2 ejes (correccion + diversidad) operativa (commit `841d7fb`).
+- `plan-quality-battery.ts`, `plan-quality.ts` (archivo 2026-10-11-scripts-versionados), `integration.ts`, `macro-structure.ts` existen. Rubrica de 2 ejes (correccion + diversidad) operativa (commit `841d7fb`).
 - **No existe** `scripts/eval/profile-divergence.ts` (hay que crearlo). El baseline de homogeneizacion (coseno 0,013) aun no esta medido en un test dedicado.
 
 **Copiloto editor:**
@@ -197,7 +197,7 @@ Tareas y ficheros:
 
 Tareas y ficheros:
 1. `lib/periodization/foto-fill-core.ts` — `emphasis_weights` con `phase_sequence_factor` (§2.2). Recalibrar plantillas de IM a ~75-80% aerobico (P0.3), apoyandose en la banda de distancia de la migracion untracked. Respetar los 4 invariantes de §1.2.
-2. `scripts/eval/plan-quality-score.ts` (o `plan-quality.ts`) — anadir `zone_distribution_score` (coseno actual vs esperado). Score compuesto: `0.30*zone_distribution + 0.25*ramp_rate + 0.25*taper + 0.20*coverage`.
+2. `scripts/eval/plan-quality-score.ts` (o `plan-quality.ts` (archivo 2026-10-11-scripts-versionados)) — anadir `zone_distribution_score` (coseno actual vs esperado). Score compuesto: `0.30*zone_distribution + 0.25*ramp_rate + 0.25*taper + 0.20*coverage`.
 3. **Re-baselinar** `plan-quality-battery.ts` con el componente nuevo; documentar la diferencia en el commit.
 4. `profile-divergence.ts` — verificar que supera **0,15** (umbral V1).
 5. `lib/knowledge/citation.ts` — rationale citado por decision de enfasis (§2.7), con marcadores `[evidencia solida]` / `[heuristica]`.
@@ -401,7 +401,7 @@ Tareas y ficheros:
 |---|---|
 | Modelo IA | `lib/ai/model-config.ts`, `lib/ai/pricing.ts`, `lib/ai/tools.ts`, `app/api/chat/route.ts`, `app/(app)/periodization/conversational-actions.ts` |
 | Motor enfasis | `lib/periodization/seed-plan-volume-core.ts`, `foto-fill-core.ts`, `seed-target-tss-core.ts`, `target-tss.ts` |
-| Score/eval | `scripts/eval/plan-quality.ts`, `plan-quality-battery.ts`, `macro-quality-battery.ts`, `integration.ts`, `scripts/eval/profile-divergence.ts` (nuevo) |
+| Score/eval | `scripts/eval/plan-quality.ts` (archivo 2026-10-11-scripts-versionados), `plan-quality-battery.ts`, `macro-quality-battery.ts`, `integration.ts`, `scripts/eval/profile-divergence.ts` (nuevo) |
 | Copiloto | `components/periodization/planning-copilot-panel.tsx`, `periodization-voice-drawer.tsx`, `periodization-foto.tsx`, `foto-proposal-card.tsx`, `adjust-plan-volume-card.tsx`, `adjust-microcycle-load-card.tsx`, `components/layout/command-palette.tsx`, `components/chat/chat-message.tsx` |
 | Prompt/agente | `lib/ai/planning-agent-prompt.ts`, `lib/ai/agent-tools.ts` |
 | Rationale | `lib/knowledge/citation.ts` |

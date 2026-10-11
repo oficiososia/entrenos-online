@@ -248,7 +248,7 @@ describe("ZONE_REST_FLOOR_S / isRestBelowZoneFloor", () => {
     // La salida vieja = ritmo de umbral Z4 (level_thresholds.z4_pace_seconds)
     // copiado tal cual; a ritmo Z3 real eso deja descanso 0 (bloque 512,
     // ancla) o negativo (los 9 niveles derivados 524-532). Ver
-    // scripts/fix-swim-z3-rest-based-send-offs.ts para la derivación completa.
+    // scripts/fix-swim-z3-rest-based-send-offs.ts (archivo 2026-10-11-scripts-versionados) para la derivación completa.
     expect(isRestBelowZoneFloor(0, "Z3")).toBe(true)
     expect(isRestBelowZoneFloor(-12.62, "Z3")).toBe(true)
   })

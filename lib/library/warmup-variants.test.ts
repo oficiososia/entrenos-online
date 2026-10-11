@@ -800,7 +800,7 @@ describe("las cuatro cosas: lo que la lectura sabe nombrar y lo que NO", () => {
  * factor de nivel a la banda (en N1 daba 600 s = 10'); quien cruzaba el suelo era
  * el factor de VARIANTE (600 × 0,75 = 450 s), y el suelo que lo frenaba estaba
  * puesto en 480 s = 8'. La cadena entera está trazada en
- * `scripts/eval/_suelo-aritmetica.ts`.
+ * `scripts/eval/_suelo-aritmetica.ts` (archivo 2026-10-11-scripts-versionados).
  */
 describe("el suelo de 10' de bici y carrera (su calibración del 2026-08-20)", () => {
   it("EL CASO SUYO: carrera Z4 N1 ya no baja de 10 minutos por ningún lado", () => {

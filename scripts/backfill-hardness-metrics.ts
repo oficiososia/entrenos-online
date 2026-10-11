@@ -21,7 +21,7 @@
  *
  * Flags:
  *   --dry-run   calcula y reporta, NO escribe nada. Por defecto SÍ escribe:
- *               a diferencia de scripts/backfill-swim-z3-levels.ts, esto solo
+ *               a diferencia de scripts/backfill-swim-z3-levels.ts (archivo 2026-10-11-scripts-versionados), esto solo
  *               recalcula columnas DERIVADAS de datos que ya existen (no
  *               inventa contenido nuevo que el coach deba revisar antes de
  *               aplicar).

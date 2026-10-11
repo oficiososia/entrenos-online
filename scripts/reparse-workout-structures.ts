@@ -2,7 +2,7 @@
  * scripts/reparse-workout-structures.ts — re-deriva `workouts.structure` /
  * `structure_status` desde `description` con el parser actual.
  *
- * POR QUÉ OTRO SCRIPT Y NO `backfill-parse-structures.ts`. Aquel re-parsea
+ * POR QUÉ OTRO SCRIPT Y NO `backfill-parse-structures.ts` (archivo 2026-10-11-scripts-versionados). Aquel re-parsea
  * TODAS las filas y escribe TODAS sin comparar, incluidas las 90 que el coach
  * editó a mano (`structure_status='manual'`): correrlo hoy borraría ese trabajo
  * y además recalcula los targets de bloque, que es otra cosa. Este solo hace

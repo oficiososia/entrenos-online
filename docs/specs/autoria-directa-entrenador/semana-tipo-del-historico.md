@@ -5,15 +5,15 @@
 > histórico real de 2 años de TrainingPeaks, para presentársela PRE-RELLENADA
 > en la demo y que solo confirme? **Veredicto: SÍ, con matices por disciplina**
 > (abajo, §3). Todos los números salen de una ejecución real de
-> `scripts/derive-week-pattern.ts` el 2026-08-03 — nada estimado a mano.
+> `scripts/derive-week-pattern.ts` (archivo 2026-10-11-scripts-versionados) el 2026-08-03 — nada estimado a mano.
 >
-> **Reproducibilidad**: `npx tsx scripts/derive-week-pattern.ts [csv1] [csv2]
+> **Reproducibilidad**: `npx tsx scripts/derive-week-pattern.ts (archivo 2026-10-11-scripts-versionados) [csv1] [csv2]
 > [--json salida.json]`. Sin base de datos, sin dotenv. Los umbrales del
 > análisis (`QUALITY_MIN_ZONE_RANK=4`, `MIN_SESSIONS_FOR_LONG=2`,
 > `LAST_12M_DAYS=365`) son constantes a la vista al inicio del script, no
 > números enterrados.
 >
-> **PRIVACIDAD.** Misma regla dura que `scripts/analisis-historico-tp.ts`: del
+> **PRIVACIDAD.** Misma regla dura que `scripts/analisis-historico-tp.ts` (archivo 2026-10-11-scripts-versionados): del
 > CSV solo se leen `Title`, `WorkoutType`, `WorkoutDescription`,
 > `PlannedDuration`, `PlannedDistanceInMeters`, `WorkoutDay`. Ninguna métrica
 > de ejecución ni de salud se lee nunca. Los CSV viven FUERA del repo; aquí
@@ -164,6 +164,6 @@ argv y `--json` da la salida estructurada para sembrar.
 
 ---
 
-_Generado a mano sobre la salida real de `scripts/derive-week-pattern.ts`
+_Generado a mano sobre la salida real de `scripts/derive-week-pattern.ts` (archivo 2026-10-11-scripts-versionados)
 (2026-08-03). El JSON completo de esa ejecución (todas las ventanas, variante
 all-weeks, pesos por día) se regenera con `--json`._

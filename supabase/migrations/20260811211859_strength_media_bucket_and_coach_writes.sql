@@ -49,7 +49,7 @@
 --     regresión de este cambio — ya era así — pero ahora hay algo que perder.
 --
 -- BUCKET `strength-media`: mismo nombre que ya asume
--- `scripts/seed-strength-media.ts` (fotos de archivo público-dominio). Acepta
+-- `scripts/seed-strength-media.ts` (archivo 2026-10-11-scripts-versionados) (fotos de archivo público-dominio). Acepta
 -- TAMBIÉN vídeo (el camino final: vídeo propio grabado por el entrenador).
 -- Público (igual que athlete-photos: el atleta debe poder verlo sin sesión de
 -- Storage) y con límite de tamaño más alto que athlete-photos (5 MB) porque un

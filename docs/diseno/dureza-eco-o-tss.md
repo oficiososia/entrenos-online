@@ -258,7 +258,7 @@ candidatas a poblar el catálogo) solo **350 (49,8 %)** tienen TSS — y donde m
 falta hace está vacío: **fuerza 3 de 82, bricks 0 de 12**.
 
 > **Y hay un muro antes que todo eso.** El repo prohíbe por escrito leer esas
-> columnas: `scripts/analisis-historico-tp.ts:18-26` fija una **regla dura de
+> columnas: `scripts/analisis-historico-tp.ts:18-26` (archivo 2026-10-11-scripts-versionados) fija una **regla dura de
 > privacidad** — del CSV solo se leen 6 columnas (`Title`, `WorkoutType`,
 > `WorkoutDescription`, `PlannedDuration`, `PlannedDistanceInMeters`,
 > `WorkoutDay`) y *«ninguna otra columna (HeartRate\*, Power\*, **TSS**, **IF**,

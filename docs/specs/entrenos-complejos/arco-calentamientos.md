@@ -81,7 +81,7 @@ El path de periodización **nunca toca el warmup con criterio**:
   por intensidad: `lib/library/queries.ts:225-369`
   (`getWarmupOrCooldownTemplatesRaw` — filtra `.eq("segment_kind", …)` y
   `.in("discipline_id", …)`, y nada más).
-- **Bici y carrera no siembran calentamiento**: `seed-columna-z3-bici.ts` no
+- **Bici y carrera no siembran calentamiento**: `seed-columna-z3-bici.ts` (archivo 2026-10-11-scripts-versionados) no
   cablea ningún default. Salen sin warmup.
 
 Resultado: en el plan, un bloque de umbral y uno de rodaje reciben (como mucho)

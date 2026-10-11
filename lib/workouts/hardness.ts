@@ -241,7 +241,7 @@ export const DEFAULT_WORK_TOLERANCE = 0;
  * fila salía **2,208** en vez de **1,139**. Nadie descansa nadando 6x50 a Z5.
  *
  * Y no es un caso suelto: **118 de los 3.409 entrenos medibles (3,5%)** llevan
- * trabajo etiquetado en otra zona (`scripts/eval/_fuera-de-zona-censo.ts`). El
+ * trabajo etiquetado en otra zona (`scripts/eval/_fuera-de-zona-censo.ts` (archivo 2026-10-11-scripts-versionados)). El
  * peor es `Puerto 4km sensacion PZ4/Z5 últimos 300m PZ6`, donde 3.700 m de
  * puerto a PZ4/PZ5 se contaban como descanso de los 300 m de Z6.
  *
@@ -273,7 +273,7 @@ export const DEFAULT_WORK_TOLERANCE = 0;
  * un número en todo el catálogo**. Lo único que se mueve es `recoverySeconds`
  * (baja), `density` (sube) y `hardness` (sube por la densidad).
  *
- * Medido sobre las 3.409 filas medibles (`scripts/eval/_fuera-de-zona-delta.ts`):
+ * Medido sobre las 3.409 filas medibles (`scripts/eval/_fuera-de-zona-delta.ts` (archivo 2026-10-11-scripts-versionados)):
  *
  *   filas con la recuperación cambiada        81  (2,38%)  ·  29 coordenadas
  *   filas con la FORMA cambiada                0            ← tiene que ser 0
@@ -285,7 +285,7 @@ export const DEFAULT_WORK_TOLERANCE = 0;
  *
  * ── Y REPRODUCE MEJOR SU ORDEN, con la vara de la casa ──────────────────────
  * Spearman contra el orden que él dio a sus 326 escaleras de ≥8 peldaños
- * (`scripts/eval/_fuera-de-zona-orden.ts`, mismo método que hardness-validate):
+ * (`scripts/eval/_fuera-de-zona-orden.ts` (archivo 2026-10-11-scripts-versionados), mismo método que hardness-validate):
  *
  *                            vara vieja   vara nueva
  *   todas las escaleras         0,6281       0,6316

@@ -319,7 +319,7 @@ Tiene **cero apariciones** de `createPeriodization`, `buildMesocycleStructure`,
 `taperWeeksForEvent`, `proposeBlockObjectives` y `mesocycle_discipline_intent`.
 **El paso `/objetivos` entero nunca se ha evaluado**: el 94,5/100 no juzga el
 camino de producción. El mecanismo del reemplazo ya existe
-(`scripts/eval/shims/` + `tsconfig.matriz3d.json`).
+(`scripts/eval/shims/` + `tsconfig.matriz3d.json` (archivo 2026-10-11-scripts-versionados)).
 
 ## 8. Orden de construcción
 

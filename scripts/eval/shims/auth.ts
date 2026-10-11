@@ -7,7 +7,7 @@
  * devuelve el usuario del ENTRENADOR, que es con cuya sesión se mira el
  * catálogo en la aplicación.
  *
- * Solo se usa vía los `paths` de `scripts/eval/tsconfig.matriz3d.json`. NO
+ * Solo se usa vía los `paths` de `scripts/eval/tsconfig.v2.json` (el de `npm run salud`). NO
  * sustituye ninguna comprobación de dominio: la acción sigue resolviendo la
  * coordenada, la visibilidad y el techo contra la base real.
  */

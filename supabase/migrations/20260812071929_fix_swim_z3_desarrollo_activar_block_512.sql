@@ -23,7 +23,7 @@
 -- NO es autoría directa del entrenador.
 --
 -- ## El bug (mismo patrón que los otros 9, ver cabecera de la migración
--- hermana 20260812120000 y de scripts/fix-swim-z3-rest-based-send-offs.ts)
+-- hermana 20260812120000 y de scripts/fix-swim-z3-rest-based-send-offs.ts (archivo 2026-10-11-scripts-versionados))
 -- El bloque 512 fue el ÚNICO dato de la coordenada cuando
 -- `backfill-swim-z3-levels.ts` (29 jul) generó los otros 9 niveles: su
 -- salida (105 s) coincide EXACTA con `level_thresholds.z4_pace_seconds` de
@@ -78,7 +78,7 @@
 -- 524-532) corregidos con la misma fórmula, mismo guardarraíl, mismo
 -- criterio de colapso de gemelos.
 --
--- Reversible: scripts/tmp-rollback-fix-swim-z3-block-512-20260812.sql
+-- Reversible: scripts/tmp-rollback-fix-swim-z3-block-512-20260812.sql (archivo 2026-10-11-scripts-versionados)
 -- (snapshot completo tomado antes de aplicar esta migración, statements
 -- generados con quote_literal contra el estado real en BD).
 

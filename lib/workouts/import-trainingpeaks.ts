@@ -16,7 +16,7 @@
  * nadie: copiar la descripción de un entreno, o descargarse su calendario con
  * el botón oficial "Export Data" y pegar el CSV. Este módulo come las dos.
  *
- * ## Privacidad (regla dura, heredada de `scripts/analisis-historico-tp.ts`)
+ * ## Privacidad (regla dura, heredada de `scripts/analisis-historico-tp.ts` (archivo 2026-10-11-scripts-versionados))
  *
  * Del CSV solo se leen `Title`, `WorkoutType`, `WorkoutDescription`,
  * `WorkoutDay`, `PlannedDuration`, `PlannedDistanceInMeters`. **Ninguna métrica

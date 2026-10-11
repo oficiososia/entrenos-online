@@ -128,7 +128,7 @@ export function quienElige(priority: number) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Las 6 que `scripts/seed-strength-media.ts:22-32` marca como ANALOGAS: «no
+ * Las 6 que `scripts/seed-strength-media.ts:22-32` (archivo 2026-10-11-scripts-versionados) marca como ANALOGAS: «no
  * son la foto exacta, son el vecino mas parecido del dataset». El script exige
  * `--include-analogs` mas el OK explicito del entrenador; estan las 6 en la
  * base, luego se corrio con ese flag. En pantalla no las distingue nada.
@@ -181,7 +181,7 @@ export const GYM_FOTOS_POR_CONFIRMAR: Readonly<Record<string, FotoPorConfirmar>>
 
 /**
  * Los 3 que se dejaron SIN foto a proposito: no habia ninguna fiel en la fuente
- * y se prefirio el hueco a una que enganara (`seed-strength-media.ts`).
+ * y se prefirio el hueco a una que enganara (`seed-strength-media.ts` (archivo 2026-10-11-scripts-versionados)).
  */
 export const GYM_SIN_FOTO_A_PROPOSITO: Readonly<Record<string, string>> = {
   skipping_alto: "No había ninguna fiel en free-exercise-db.",

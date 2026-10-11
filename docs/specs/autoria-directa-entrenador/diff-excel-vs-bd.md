@@ -417,7 +417,7 @@ Las otras 26 filas `llm_variation` (carrera Z3 Mant. 13 + Z3 Activar 13) están 
 ### 7.6 Orden de ejecución sugerido
 
 1. **Migración aditiva**: crear los 60 bloques (`owner_user_id` del coach, `name` NULL, `zone_volume_seconds` de §7.3) y los 600 workouts (`description` verbatim, `source` NULL, `variation_index` de la fuente).
-2. Correr `scripts/backfill-parse-structures.ts` (o la ruta equivalente) para poblar `structure` + `structure_status` — 98,3 % determinista.
+2. Correr `scripts/backfill-parse-structures.ts` (archivo 2026-10-11-scripts-versionados) (o la ruta equivalente) para poblar `structure` + `structure_status` — 98,3 % determinista.
 3. Correr `scripts/backfill-hardness-metrics.ts` para las 9 columnas derivadas + `progression_mechanic` / `hardness_span` de los bloques.
 4. Aplicar las correcciones 1, 2 y 6 de §7.5 (no necesitan decisión del coach más allá de confirmar).
 5. Llevar al coach los puntos 3, 4 y 5 de §7.5.

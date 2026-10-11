@@ -29,7 +29,7 @@
 -- ── LAS DOS DECISIONES DE ESQUEMA, Y POR QUÉ ────────────────────────────────
 --
 -- 1. LA PROGRESIÓN CUELGA DE LA COORDENADA, NO DEL NIVEL.
---    Medido (`scripts/eval/_prog-ejes.ts`): sus tres peldaños del VOCABULARIO
+--    Medido (`scripts/eval/_prog-ejes.ts` (archivo 2026-10-11-scripts-versionados)): sus tres peldaños del VOCABULARIO
 --    —750 m C/45", 900 m C/30", 1.800 m C/1'— están en la base como
 --    bloque 115 (N1), bloque 119 (N5) y bloque 124 (N10), LOS TRES con
 --    `variation_index = 1`. Su progresión es una COLUMNA recorrida por los

@@ -277,7 +277,7 @@ describe("guardar no destruye — applySwimVariationCore (modo replace)", () => 
  * menos, asi que el guardarrail de la perdida no salta — y hasta hoy el estilo
  * se iba en silencio en cuanto alguien abria la celda y pulsaba Guardar.
  *
- * Medido sobre las 3.416 filas de produccion (`scripts/eval/_bajada-radio.ts`,
+ * Medido sobre las 3.416 filas de produccion (`scripts/eval/_bajada-radio.ts` (archivo 2026-10-11-scripts-versionados),
  * 2026-08-28): 171 filas (5,0%) MIDEN distinto al re-parsear su propio texto.
  */
 const TEXTO_SIMPLE = "4x100 Z8";

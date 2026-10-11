@@ -138,7 +138,7 @@ medidos** de 3.326.
 
 ## Canónicos de metros (paso 4)
 
-`backfill-zone-volume-meters.ts` tras la re-medición: **7 celdas ganan
+`backfill-zone-volume-meters.ts` (archivo 2026-10-11-scripts-versionados) tras la re-medición: **7 celdas ganan
 canónico** — carrera Z5 habilidad N1/N2/N3/N6/N7 (b534/540/546/564/570:
 3000-7000 m, ahora que su volumen completo es visible y constante) y los N10
 de nado Z6 activar (b114: 1500) y habilidad (b124: **1800**). Las 3
@@ -311,7 +311,7 @@ después: d0eb4ce7ea7447fb4a73c6e5b40dd033   ← INTACTO
   0,250−0,083=0,167) y v1/v10 no están entre los 24.
 - **Canónicos de metros**: `zone_volume_meters` sigue NULL en b255-260 y sus
   peldaños aún tienen 4-5 volúmenes distintos, así que no ganan canónico. No
-  hace falta re-correr `backfill-zone-volume-meters.ts`.
+  hace falta re-correr `backfill-zone-volume-meters.ts` (archivo 2026-10-11-scripts-versionados).
 
 `verify-hardness-metrics`: **3326/3326 workouts y 462/462 blocks en sincro.**
 Suite **5158 tests en 259 ficheros, verde** · `tsc` limpio (los únicos errores

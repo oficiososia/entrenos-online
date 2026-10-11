@@ -3,7 +3,7 @@
 > Revisado 2026-10-11: las cinco revisiones por pantalla (01-05) se archivaron en
 > [`../_archivo/ui-review/`](../_archivo/ui-review/); aquí quedan este índice y los tres
 > mapas (06-08) que regeneran `scripts/mapa-parser-catalogo.ts`,
-> `scripts/mapa-prosa-esqueleto.ts` y `scripts/detector-drift-semantica.ts`.
+> `scripts/mapa-prosa-esqueleto.ts` (archivo 2026-10-11-scripts-versionados) y `scripts/detector-drift-semantica.ts`.
 
 Revisión completa de la app del coach (2026-08-09), pilotada **en vivo** (Playwright
 autenticado) + contraste de código. Cada doc de sección tiene el **inventario de

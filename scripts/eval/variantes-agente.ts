@@ -24,7 +24,7 @@
  */
 
 import "dotenv/config";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
@@ -53,7 +53,9 @@ const MODELO = process.env.WARMUP_MODEL ?? "gpt-5.6-terra";
 const COACH = "9388b85d-83e4-49c9-8627-af64c789cb37";
 const RUN_ID =
   process.env.WARMUP_RUN_ID ?? `cal-variantes-${Math.floor(Math.random() * 90000) + 10000}`;
-const SALIDA = "scripts/eval/_variantes-agente.md";
+// Informe GENERADO: cada pasada lo rehace entero. Va a `reports/` (no se
+// versiona); hasta el 2026-10-11 se escribía junto al script, en scripts/eval/.
+const SALIDA = "reports/eval/variantes-agente.md";
 
 const db = createClient<Database>(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -723,6 +725,7 @@ async function main() {
     : politica !== "proporcional"
       ? SALIDA.replace(/\.md$/, `-${politica}.md`)
       : SALIDA;
+  mkdirSync("reports/eval", { recursive: true });
   writeFileSync(salida, `${cabecera}\n${secciones.join("\n")}\n`, "utf8");
   console.log(`\n→ ${salida}`);
 }

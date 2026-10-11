@@ -14,7 +14,7 @@
  * El razonamiento completo, la dosis de cada nivel y las dudas abiertas están
  * en `docs/specs/autoria-directa-entrenador/cierre-columna-nado-z6-mantenimiento.md`.
  * Aquí vive lo que el código puede verificar; la siembra la hace
- * `scripts/seed-columna-nado-z6-mantenimiento.ts`.
+ * `scripts/seed-columna-nado-z6-mantenimiento.ts` (archivo 2026-10-11-scripts-versionados).
  *
  * POR QUÉ EN `lib/` Y NO SUELTO EN EL SCRIPT: la gramática del molde es una
  * ley comprobable (tope de 100 m continuos en nado Z6, <30 repeticiones,
@@ -44,7 +44,7 @@ export interface NadoZ6Level {
 /*
  * `NADO_Z6_MAX_BOUT_M` (§2.1) y `MAX_REPS` (§2.2) vivían TAMBIÉN aquí, con los
  * mismos valores que en `nado-z6-ladder-law.ts` y sin un solo lector: ni este
- * módulo, ni su test, ni `scripts/seed-columna-nado-z6-mantenimiento.ts` los
+ * módulo, ni su test, ni `scripts/seed-columna-nado-z6-mantenimiento.ts` (archivo 2026-10-11-scripts-versionados) los
  * importaban nunca (comprobado 2026-08-18 con una búsqueda por nombre en todo
  * el repo). Se han quitado de aquí. La ley vive en `nado-z6-ladder-law.ts`, que
  * es quien de verdad la aplica (`checkLadderLaw`), y una doctrina escrita dos

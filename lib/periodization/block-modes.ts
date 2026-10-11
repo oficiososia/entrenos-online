@@ -5,7 +5,7 @@
  * y compone con applyZoneEmphasis (zone-emphasis.ts) + el multiplicador de horas
  * de seed-plan-volume-core.ts.
  *
- * POR QUE EXISTE (scripts/eval/dial-sweep.ts): los diales `volume_vs_intensity` y
+ * POR QUE EXISTE (scripts/eval/dial-sweep.ts (archivo 2026-10-11-scripts-versionados)): los diales `volume_vs_intensity` y
  * `progresion_base_vs_especifico` mueven el MISMO eje low<->high (son casi
  * redundantes/confusos para un coach), y "especifico" empuja SIEMPRE Z5+ aunque
  * en LARGA distancia lo especifico es Z3-Z4 (ritmo de competicion), no VO2. El

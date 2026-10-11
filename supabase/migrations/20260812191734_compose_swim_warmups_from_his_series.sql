@@ -68,7 +68,7 @@
 -- 800-1399 → 900·1000·1100·1200·1200.
 --
 -- IDEMPOTENTE: ids deterministas (sha256 de la composición) + `on conflict do
--- nothing`. Rollback exacto: `scripts/tmp-rollback-composicion-calentamientos-20260812.sql`.
+-- nothing`. Rollback exacto: `scripts/tmp-rollback-composicion-calentamientos-20260812.sql` (archivo 2026-10-11-scripts-versionados).
 
 begin;
 

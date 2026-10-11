@@ -28,7 +28,7 @@
 -- (re-ejecutable sin cambios: lee BD + parser y reescribe estos dos ficheros).
 --
 -- Re-parsea las 7 filas del catálogo cuya descripción lleva el separador `·`.
--- Son las 7 que produjo scripts/eval/seed-z4-swim-decomposed.ts uniendo los
+-- Son las 7 que produjo scripts/eval/seed-z4-swim-decomposed.ts (archivo 2026-10-11-scripts-versionados) uniendo los
 -- tramos del main con .join(" · ") (línea 600) y marcándolas a mano con
 -- structure_status: "parsed" (línea 628, literal fijo: ese script NUNCA llama
 -- al parser) y source: "coach" (línea 629, otro literal fijo).

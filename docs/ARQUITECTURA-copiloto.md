@@ -258,7 +258,7 @@ Ingesta de documentos largos / libros para alimentar el conocimiento citable.
 - **Esta sección decía lo contrario que el código y PROHIBÍA lo que el código ya
   había hecho** (corregido 2026-08-17). Decía: «se queda en `gpt-5-mini`, NO subir a
   `gpt-5`». La decisión real, con la misma metodología (A/B en
-  `scripts/eval/swim-model-ab.ts`) y anotada en `lib/ai/model-config.ts`, fue la
+  `scripts/eval/swim-model-ab.ts` (archivo 2026-10-11-scripts-versionados)) y anotada en `lib/ai/model-config.ts`, fue la
   contraria: **`gpt-5` para chat y sesiones de natación**, porque da más variedad y
   es MÁS fiable (`gpt-5-mini` soltaba sesiones sin serie principal) con latencia
   comparable (~60-70 s). Un documento que prohíbe una acción ya tomada es peor que

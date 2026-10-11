@@ -112,8 +112,8 @@ Gasto registrado con `recordAiUsage({ task: "swim_session", tool: "generate_swim
 
 ## 5. Sonda en vivo (LLM + RAG reales, 2026-08-05)
 
-`scripts/eval/_probe-swim-technique.ts`
-(`npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/_probe-swim-technique.ts`)
+`scripts/eval/_probe-swim-technique.ts` (archivo 2026-10-11-scripts-versionados)
+(`npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/_probe-swim-technique.ts` (archivo 2026-10-11-scripts-versionados))
 
 ### 5.1 · Sin metros → pregunta, y **no llama al modelo** (0 s, 0 intentos)
 
@@ -244,7 +244,7 @@ avisos:
 | `lib/ai/swim/part-invariants.ts` | I1-I4, puros |
 | `lib/ai/swim-tools.ts` | `generate_swim_technique_block`, `edit_swim_part` |
 | `lib/ai/agent-tools.ts` | ambas en `NATACION_TOOLS` |
-| `scripts/eval/_probe-swim-technique.ts` | la sonda de arriba |
+| `scripts/eval/_probe-swim-technique.ts` (archivo 2026-10-11-scripts-versionados) | la sonda de arriba |
 
 **Tests: 128 nuevos** en 4 ficheros — `technique-drills.test.ts` 49, `part-invariants.test.ts` 34,
 `technique-block.test.ts` 24, `edit-part.test.ts` 21. Suite completa: **5088 verdes** (257

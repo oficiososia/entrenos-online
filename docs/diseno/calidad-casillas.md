@@ -425,12 +425,12 @@ Todos de solo lectura, todos paginados, ninguno escribe en la base.
 
 | script | qué mide |
 |---|---|
-| `scripts/eval/_calidad-descansos.ts` | salida contra recuperación, tiempo contra distancia, por disciplina y zona |
-| `scripts/eval/_calidad-notacion-cruda.ts` | lo mismo sobre el texto crudo, quitando las salidas antes de contar; y su corpus de TrainingPeaks |
-| `scripts/eval/_calidad-descanso-donde.ts` | dónde va cada descanso (dentro de la serie / entre bloques) y coste registrado |
-| `scripts/eval/_calidad-casillas-medir.ts` | bloques, piezas y salidas de sus peldaños contra las de la rejilla; vuelca la celda del caso |
-| `scripts/eval/_calidad-orden-filas.ts` | tau de Kendall de sus escaleras contra cada candidato de eje |
-| `scripts/eval/_calidad-orden-visible.ts` | inversiones entre casillas vecinas de una columna |
-| `scripts/eval/_calidad-duplicados.ts` | causa de las casillas repetidas y piezas fuera de vocabulario |
-| `scripts/eval/_calidad-salida-por-pieza.ts` | ¿la salida es función de la pieza? |
-| `scripts/eval/_calidad-probe-caso.ts` | la celda del caso peldaño a peldaño: de dónde sale cada `r≈` |
+| `scripts/eval/_calidad-descansos.ts` (archivo 2026-10-11-scripts-versionados) | salida contra recuperación, tiempo contra distancia, por disciplina y zona |
+| `scripts/eval/_calidad-notacion-cruda.ts` (archivo 2026-10-11-scripts-versionados) | lo mismo sobre el texto crudo, quitando las salidas antes de contar; y su corpus de TrainingPeaks |
+| `scripts/eval/_calidad-descanso-donde.ts` (archivo 2026-10-11-scripts-versionados) | dónde va cada descanso (dentro de la serie / entre bloques) y coste registrado |
+| `scripts/eval/_calidad-casillas-medir.ts` (archivo 2026-10-11-scripts-versionados) | bloques, piezas y salidas de sus peldaños contra las de la rejilla; vuelca la celda del caso |
+| `scripts/eval/_calidad-orden-filas.ts` (archivo 2026-10-11-scripts-versionados) | tau de Kendall de sus escaleras contra cada candidato de eje |
+| `scripts/eval/_calidad-orden-visible.ts` (archivo 2026-10-11-scripts-versionados) | inversiones entre casillas vecinas de una columna |
+| `scripts/eval/_calidad-duplicados.ts` (archivo 2026-10-11-scripts-versionados) | causa de las casillas repetidas y piezas fuera de vocabulario |
+| `scripts/eval/_calidad-salida-por-pieza.ts` (archivo 2026-10-11-scripts-versionados) | ¿la salida es función de la pieza? |
+| `scripts/eval/_calidad-probe-caso.ts` (archivo 2026-10-11-scripts-versionados) | la celda del caso peldaño a peldaño: de dónde sale cada `r≈` |

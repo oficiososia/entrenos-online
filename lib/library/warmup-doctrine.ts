@@ -330,7 +330,7 @@ export interface BandaPorZona {
  * en la `procedencia` de cada zona. Lo que cambia es el techo, no la base.
  *
  * ── DE DÓNDE SALEN LOS OCHO MINUTOS (trazado, no supuesto) ──────────────────
- * `scripts/eval/_suelo-aritmetica.ts`. La hipótesis que circulaba era «600 × 0,80
+ * `scripts/eval/_suelo-aritmetica.ts` (archivo 2026-10-11-scripts-versionados). La hipótesis que circulaba era «600 × 0,80
  * = 480», o sea que el factor de nivel arrastraba la banda por debajo de su
  * propio suelo. **NO es eso**: `objetivoConNivel` YA acota a `[min, max]` y en N1
  * devuelve 600 s = 10'. La cadena real es:
@@ -344,7 +344,7 @@ export interface BandaPorZona {
  * como el suelo por zona y como el `max` de la banda.
  *
  * ── LAS TRES FUENTES, VERIFICADAS UNA A UNA ─────────────────────────────────
- *  1. **SU PRÁCTICA MEDIDA** (`scripts/eval/_variantes-tamanos-historico.mjs`,
+ *  1. **SU PRÁCTICA MEDIDA** (`scripts/eval/_variantes-tamanos-historico.mjs` (archivo 2026-10-11-scripts-versionados),
  *     recorrido entero el 2026-08-20 sobre sus dos temporadas). Carrera n=54:
  *     mediana **1.200 s (20')**; **el más corto de dos temporadas son 600 s
  *     (10') exactos** —ni uno por debajo—; y contra la banda vieja [600, 900]
@@ -612,7 +612,7 @@ export interface TamanosMedidos {
  *
  * ⚠️ PARÁMETRO DE DOCTRINA: los números salen de sus dos temporadas de
  * TrainingPeaks (`historico-tp/y2425` + `y2526`), no de una preferencia. El
- * script que los produce es `scripts/eval/_variantes-tamanos-historico.mjs` y
+ * script que los produce es `scripts/eval/_variantes-tamanos-historico.mjs` (archivo 2026-10-11-scripts-versionados) y
  * se puede volver a correr entero.
  *
  * ── LA POBLACIÓN, Y EL FILTRO QUE LA DEFINE ──────────────────────────────────

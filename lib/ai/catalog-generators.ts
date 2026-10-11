@@ -2,7 +2,7 @@
  * Núcleo PURO de generación IA del catálogo (sin "use server", sin auth).
  *
  * Lo usan tanto las server actions (app/(app)/library/catalog-ai-actions.ts)
- * como el harness de eval (scripts/eval/library-generators.ts), para no duplicar
+ * como el harness de eval (scripts/eval/library-generators.ts (archivo 2026-10-11-scripts-versionados)), para no duplicar
  * prompts/RAG y medir EXACTAMENTE lo que ve el coach.
  *
  * Recibe un cliente Supabase ya construido (server con cookies o service-role).
@@ -241,8 +241,8 @@ Genera N1..N9 escalando N10 hacia abajo (zona ${p.zone_code} fija) + un rational
 }
 
 // TODO(Fase 0, item 4 pendiente): `opts.modelId` es un string suelto que
-// consumen los scripts de eval (scripts/eval/library-generators.ts,
-// scripts/eval/dump-generations.ts) con modelos arbitrarios (p.ej. env var
+// consumen los scripts de eval (scripts/eval/library-generators.ts (archivo 2026-10-11-scripts-versionados),
+// scripts/eval/dump-generations.ts (archivo 2026-10-11-scripts-versionados)) con modelos arbitrarios (p.ej. env var
 // LADDER_MODEL). Formalizarlo como `modelFor(task, { override })` tipado
 // contra `ModelId` (lib/ai/model-config.ts) requiere tocar esos scripts de
 // eval también; se deja fuera de esta refactor para no ampliar el alcance.

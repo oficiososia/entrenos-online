@@ -4,7 +4,7 @@
 
 > **PRIVACIDAD.** Del CSV de TrainingPeaks solo se leyeron `Title`, `WorkoutType`, `WorkoutDescription`, `PlannedDuration`, `PlannedDistanceInMeters`, `WorkoutDay`. Ninguna métrica de ejecución ni de salud (pulso, potencia, TSS, RPE, sensaciones, comentarios) se leyó ni aparece aquí. Los CSV de origen no están en el repositorio.
 
-> **Reproducibilidad**: `npx tsx scripts/analisis-historico-tp.ts [csv1] [csv2]` regenera este informe. No necesita base de datos — la pregunta 4 usa un snapshot embebido en el script (fecha y SQL de refresco en su comentario).
+> **Reproducibilidad**: `npx tsx scripts/analisis-historico-tp.ts (archivo 2026-10-11-scripts-versionados) [csv1] [csv2]` regenera este informe. No necesita base de datos — la pregunta 4 usa un snapshot embebido en el script (fecha y SQL de refresco en su comentario).
 
 ---
 
@@ -190,4 +190,4 @@ El peldaño más duro de una coordenada concreta aparece, en el histórico real,
 - **Punto ciego de `measureHardness` en unidad mixta** (descubierto al diagnosticar la P4, detalle en esa sección): cuando una sesión dominante en distancia declara el descanso en TIEMPO (`r=25"Z1`), esos tramos valen 0 en la unidad "m" y nunca cortan la racha — `pieces` se colapsa a 1 y `continuity`/`density`/`hardness` se van a 1.00 aunque la sesión esté muy fragmentada. Esto es MUY COMÚN en carrera (series por metros con recuperación en segundos/minutos, ej. `8x1000Z4 r=1'30"`), así que: (a) en la P1, el mecanismo "intervalo" puede estar sobre-representado en carrera porque `pieces` deja de distinguir "más repeticiones" de "tramo más largo"; (b) en la P3, el tramo más duro puede estar sobre-poblado de carrera por el mismo motivo. No se ha corregido `lib/workouts/hardness.ts` aquí — es un hallazgo para un ticket aparte, no parte del encargo de este informe.
 - Todo lo marcado con ⚠ es muestra pobre (n<5): dirección plausible, no cifra para apostar fuerte.
 
-_Generado por `scripts/analisis-historico-tp.ts`._
+_Generado por `scripts/analisis-historico-tp.ts` (archivo 2026-10-11-scripts-versionados)._

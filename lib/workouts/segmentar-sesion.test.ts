@@ -19,7 +19,7 @@ import {
  * `historico-tp/extraccion/_script/`— calibrado contra los dos años de
  * prescripciones del entrenador. La equivalencia se verificó sobre el corpus
  * ENTERO —604 descripciones de nado/bici/carrera, 604/604 idénticas— con
- * `scripts/eval/_tp-port-equivalencia.ts`.
+ * `scripts/eval/_tp-port-equivalencia.ts` (archivo 2026-10-11-scripts-versionados).
  *
  * Lo que fijan estos tests son casos REALES suyos, sacados de ese corpus. Si
  * alguno se pone rojo, el segmentador se ha descalibrado: NO lo "arregles"

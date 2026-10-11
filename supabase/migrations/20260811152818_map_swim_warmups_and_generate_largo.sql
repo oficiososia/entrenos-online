@@ -12,7 +12,7 @@
 -- (`default_warmup_session_id`) para las dos cosas.
 --
 -- Orden de ejecución, de más seguro a más delicado (pedido explícito del coach):
---   1. Borra las 5 sintéticas de `scripts/eval/seed-z4-swim-decomposed.ts`
+--   1. Borra las 5 sintéticas de `scripts/eval/seed-z4-swim-decomposed.ts` (archivo 2026-10-11-scripts-versionados)
 --      que no tienen ningún bloque enganchado.
 --   2. Mapea 92 bloques (10 familias zona×objetivo) a piezas REALES ya
 --      sembradas por `20260806100000_seed_piezas_calentamiento_2526.sql`,
@@ -43,7 +43,7 @@
 -- 6d918005-6129-440c-a8ca-fdf2435e42de, 1 bloque enganchado, no coincide con
 -- el patrón de las 7) ni el bloque Z4·genérico·N10 (id 634) que la usa.
 --
--- Reversible: `scripts/tmp-rollback-calentamientos-natacion-20260811.sql`
+-- Reversible: `scripts/tmp-rollback-calentamientos-natacion-20260811.sql` (archivo 2026-10-11-scripts-versionados)
 -- (no aplicado, snapshot completo del estado previo para deshacer a mano).
 
 -- ============================================================

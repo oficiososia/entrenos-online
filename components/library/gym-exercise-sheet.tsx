@@ -10,7 +10,7 @@
  * Tres cosas que la pantalla de antes no decía y esta sí:
  *
  *   1. QUÉ ENSEÑA LA FOTO DE VERDAD. Seis de las 36 son «el vecino más
- *      parecido del dataset», no el ejercicio (`scripts/seed-strength-media.ts`
+ *      parecido del dataset», no el ejercicio (`scripts/seed-strength-media.ts` (archivo 2026-10-11-scripts-versionados)
  *      lo dice por escrito y exige el OK del entrenador). La del CMJ enseña a
  *      alguien parado en el fondo de una sentadilla. En pantalla no las
  *      distinguía nada.

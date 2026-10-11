@@ -518,7 +518,7 @@ function splitTopLevel(text: string, separators: string[]): string[] {
  *    progresivos -------- 7x600/1' Z5 -------- 5'Z1` se lee como UN bloque
  *    pegado y la mayor parte se va a notas.
  * 2. **`·` (U+00B7)** — la que produce LA APP al ensamblar una descripción a
- *    partir de tramos: `scripts/eval/seed-z4-swim-decomposed.ts` une los
+ *    partir de tramos: `scripts/eval/seed-z4-swim-decomposed.ts` (archivo 2026-10-11-scripts-versionados) une los
  *    segmentos del main con `.join(" · ")`. En el corpus del entrenador
  *    aparece **CERO veces** (inventario completo de caracteres no-ASCII: solo
  *    `’ º á ñ ª ” í ó Ñ é ×`) — no es su puño, es nuestro pegamento; pero está

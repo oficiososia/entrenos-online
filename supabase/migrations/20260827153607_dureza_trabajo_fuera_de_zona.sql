@@ -35,7 +35,7 @@
 -- `C/…` con el ritmo del nivel. Postgres no puede reproducir eso, así que la
 -- alternativa honesta es enumerar las filas con su valor nuevo.
 --
--- Los valores de abajo salen de `scripts/eval/_fuera-de-zona-migracion.ts`,
+-- Los valores de abajo salen de `scripts/eval/_fuera-de-zona-migracion.ts` (archivo 2026-10-11-scripts-versionados),
 -- que los recalcula LEYENDO la base con la misma función que usa la app. Si
 -- `structure` cambia entre hoy y el día que se aplique esto, hay que volver a
 -- generarlo — el guard de `scripts/verify-hardness-metrics.ts` lo detectaría.
@@ -56,7 +56,7 @@
 -- `longest_bout`, `continuity` y `measure_unit`. El tramo de zona ajena sigue
 -- CORTANDO la racha exactamente como antes, así que la forma del entreno no se
 -- mueve — verificado sobre las 3.409 filas medibles con
--- `scripts/eval/_fuera-de-zona-delta.ts` (0 filas con la forma cambiada).
+-- `scripts/eval/_fuera-de-zona-delta.ts` (archivo 2026-10-11-scripts-versionados) (0 filas con la forma cambiada).
 --
 -- `density` solo puede SUBIR (sale recuperación del denominador) y `hardness`
 -- con ella. Mediana +0,0152 · máximo +0,2775.
@@ -65,7 +65,7 @@
 -- §2  Lo que este recálculo SÍ mejora, contra su propio orden
 -- ---------------------------------------------------------------------------
 -- Correlación de Spearman entre la dureza y el orden que él dio a sus 326
--- escaleras de >=8 peldaños (`scripts/eval/_fuera-de-zona-orden.ts`):
+-- escaleras de >=8 peldaños (`scripts/eval/_fuera-de-zona-orden.ts` (archivo 2026-10-11-scripts-versionados)):
 --
 --                        vara vieja   vara nueva
 --   todas las escaleras     0,6281      0,6316

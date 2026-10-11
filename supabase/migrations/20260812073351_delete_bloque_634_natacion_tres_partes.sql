@@ -52,7 +52,7 @@
 -- cuanto la fila desaparece. No se asigna ninguna familia -- eso sigue
 -- pendiente de su aprobación.
 --
--- Reversible: scripts/tmp-rollback-delete-bloque-634-tres-partes-20260812.sql
+-- Reversible: scripts/tmp-rollback-delete-bloque-634-tres-partes-20260812.sql (archivo 2026-10-11-scripts-versionados)
 -- (snapshot completo tomado antes de aplicar esta migración, statements
 -- generados con format('%L', ...) contra el estado real en BD).
 

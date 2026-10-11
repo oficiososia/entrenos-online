@@ -31,7 +31,7 @@
  * ── DE DÓNDE SALE LA CIFRA ───────────────────────────────────────────────────
  * Medido sobre SU corpus crudo (`Desktop/historico-tp/`, temporadas 2425 y
  * 2526), recompuesto serie a serie. Reproducible con
- * `scripts/eval/_series-cal-medir.mjs`.
+ * `scripts/eval/_series-cal-medir.mjs` (archivo 2026-10-11-scripts-versionados).
  *
  * POBLACIÓN: 74 calentamientos de natación reales. Se descartan 5 que no son
  * prescripciones sino un volumen escrito a secas ("2400 calentamiento",

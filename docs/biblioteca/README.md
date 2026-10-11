@@ -174,7 +174,7 @@ Repasados los 31, uno a uno, el **2026-08-24**. El **2026-10-11** salieron de `s
 
 > [!WARNING]
 > `docs/diseno/matriz-composicion.md` era **generado** (lo escribía
-> `scripts/eval/matriz-composicion.ts`, archivado). Desde que su generador salió es un
+> `scripts/eval/matriz-composicion.ts` (archivo 2026-10-11-scripts-versionados), archivado). Desde que su generador salió es un
 > documento fijo, y `lib/ai/cell-matrix-generator.ts` cita afirmaciones suyas **por número
 > de línea**: si alguien lo edita, que no mueva líneas.
 >

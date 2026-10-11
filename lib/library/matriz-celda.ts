@@ -839,7 +839,7 @@ export function anclasDeContinuidad(
  * Su queja del 2026-08-22, mirando natación·Z6·mantenimiento·N10: *«lo que
  * todavía falta es que entienda también los descansos de nado para series de
  * Z6»*. Medido casilla por casilla en la columna donde viven sus peldaños
- * (`scripts/eval/_descanso-z6-cuadro.ts`): de las **13 salidas comparables, 8
+ * (`scripts/eval/_descanso-z6-cuadro.ts` (archivo 2026-10-11-scripts-versionados)): de las **13 salidas comparables, 8
  * (62%) no eran las suyas**.
  *
  * La causa es aritmética y no hace falta ningún modelo para verla.
@@ -859,7 +859,7 @@ export function anclasDeContinuidad(
  *
  * Y no hay nada que adivinar: **dentro de una celda la misma pieza lleva la
  * misma salida el 81,3% de las veces**, con una cuota media del 96,1% (medido
- * sobre 128 grupos celda×pieza, `scripts/eval/_calidad-salida-por-pieza.ts`);
+ * sobre 128 grupos celda×pieza, `scripts/eval/_calidad-salida-por-pieza.ts` (archivo 2026-10-11-scripts-versionados));
  * en las tres piezas de esta celda es el 100%. Es una tabla, no un juicio.
  *
  * ── LA MISMA TABLA QUE YA USA EL OTRO CAMINO ──────────────────────────────
@@ -982,7 +982,7 @@ function* descansosDe(
  * No es teoria. Contando los trozos separados en vez de las vueltas, el
  * catalogo entero pierde el mapa: los peldanos suyos SIN casilla pasan de 134 a
  * 586 (medido el 2026-08-27 sobre las 472 celdas medibles con
- * `scripts/eval/_eje-bloques-medir.ts`), porque la rejilla se pone a buscar
+ * `scripts/eval/_eje-bloques-medir.ts` (archivo 2026-10-11-scripts-versionados)), porque la rejilla se pone a buscar
  * formas que se partan en tres, cinco o nueve partes iguales para representar
  * entrenos que no tienen ninguna parte igual a otra. Con las vueltas se queda en
  * 132 — dos MENOS que antes del eje.
@@ -1065,7 +1065,7 @@ function bloquesDelNivel(lista: readonly Step[], veces: number): number {
  *   `6x50 R=150 + 12x25 R=100`  → raíz[ repeat(6), rest, repeat(12), rest, …]
  *                                                                → bloque las dos
  *
- * Comprobado peldaño a peldaño contra `scripts/eval/_calidad-probe-caso.ts` en
+ * Comprobado peldaño a peldaño contra `scripts/eval/_calidad-probe-caso.ts` (archivo 2026-10-11-scripts-versionados) en
  * los diez de la celda del caso: los diez cuadran.
  *
  * ── LAS UNIDADES SE TRATAN COMO LAS TRATA `measureHardness` ───────────────

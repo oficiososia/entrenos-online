@@ -84,7 +84,7 @@ function readableSupabaseError(message: string | undefined): string {
  * (total_distance_m === 0). En entrenos por distancia (natación, series de
  * carrera por metros) el total_duration_s solo captura los descansos → sería
  * engañoso e infraestimaría el TSS. Esto replica la lógica del backfill
- * (scripts/backfill-block-targets.ts).
+ * (scripts/backfill-block-targets.ts (archivo 2026-10-11-scripts-versionados)).
  */
 function deriveTargets(summary: {
   total_distance_m: number;

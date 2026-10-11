@@ -51,7 +51,7 @@
 --       → machine_generated
 --
 --   C · ids 2804..3403 — 2026-08-03 14:28 — 600 filas, 60 bloques
---       scripts/reimport-carrera-excel.ts. Es la evidencia MÁS fuerte del lote:
+--       scripts/reimport-carrera-excel.ts (archivo 2026-10-11-scripts-versionados). Es la evidencia MÁS fuerte del lote:
 --       reimportacion-carrera.md §7.4 registra el MD5
 --       62fad5f980f578e7c12ec8efef856725 calculado desde el Excel y desde la BD
 --       — COINCIDEN. Verbatim, criptográficamente.
@@ -73,7 +73,7 @@
 --     docs/specs/calentamientos-coach/rodaje-z1-progresivos.md, + los 5 de
 --     ciclismo Z3 que salieron de FOTOS suyas, `origen === "real"`)
 --   IRRECUPERABLE .............. 22 filas   → `unknown`
---     ids 3560..3581, la tanda de natación Z4 de scripts/eval/seed-z4-swim-decomposed.ts.
+--     ids 3560..3581, la tanda de natación Z4 de scripts/eval/seed-z4-swim-decomposed.ts (archivo 2026-10-11-scripts-versionados).
 --     Llevan `source='coach'` y NO se sostiene: docs/specs/eje2-contenido/veredicto-lote-z4.md
 --     puntuó ese lote 70/100 y dice «Ninguna sesión sembrada en BD» — pero
 --     aquí están. 14 de las 22 no son prescripciones sino marcadores de volumen

@@ -14,7 +14,7 @@
  *
  * ── LAS COMPUESTAS SON SUYAS, NO INVENTADAS ─────────────────────────────────
  * Las casillas de dos tamaños que se prueban aquí no están escritas a ojo: se
- * han sacado del catálogo con el motor real (`scripts/eval/_compuestas-muestras.ts`,
+ * han sacado del catálogo con el motor real (`scripts/eval/_compuestas-muestras.ts` (archivo 2026-10-11-scripts-versionados),
  * barrido del 2026-08-18 sobre los 3.416 peldaños de la espina) y cada caso
  * dice de qué celda y de qué entreno semilla sale. Una casilla inventada prueba
  * la aritmética; una suya prueba que lo que él ve en pantalla se copia entero.

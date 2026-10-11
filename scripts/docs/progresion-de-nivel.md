@@ -86,7 +86,7 @@ real (agrupando por disciplina×zona×objetivo con la variación fija, recorrien
 
 > **corr(nivel, volumen) = +0,95** (279 grupos con ≥8 filas)
 
-Fuente: `scripts/tmp-dos-ejes.ts` (solo lectura sobre `workout_blocks` +
+Fuente: `scripts/tmp-dos-ejes.ts` (archivo 2026-10-11-scripts-versionados) (solo lectura sobre `workout_blocks` +
 `workouts`), resultado citado en engram `motor/agente-constructor-de-progresiones`.
 Es, con diferencia, la correlación más fuerte de todo este análisis — compárese
 con el eje hermano, mucho más débil: `corr(variación, volumen) = +0,28` y

@@ -272,7 +272,7 @@ dos unidades.
 
 ### P0-3 · Tras el backfill, `zone_volume_meters` significa cuatro cosas distintas
 
-**Qué pasa.** `scripts/backfill-zone-volume-meters.ts` rellenó 141 celdas con la
+**Qué pasa.** `scripts/backfill-zone-volume-meters.ts` (archivo 2026-10-11-scripts-versionados) rellenó 141 celdas con la
 **mediana** del `zone_amount` de la espina, redondeada a 50 m. En celdas de
 volumen constante eso es exacto y correcto. En celdas `creciente` o de
 `rotación`, la mediana **no es un objetivo**: es el punto medio de una rampa.

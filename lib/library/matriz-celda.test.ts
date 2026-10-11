@@ -1994,7 +1994,7 @@ describe("el eje de volumen no tiene tope artificial de columnas", () => {
  * Los diez peldaños son EL MISMO trabajo —`10x2'Z4`, 1.200 s en zona, diez
  * trozos— y lo único que cambia es el descanso, de `r=2'` a `r=30"` en pasos de
  * 10". Con la fila como «tamaño de trozo» los diez caían en UNA casilla, y
- * `scripts/eval/_colisiones-casilla.ts` los encontraba apilados en diez celdas
+ * `scripts/eval/_colisiones-casilla.ts` (archivo 2026-10-11-scripts-versionados) los encontraba apilados en diez celdas
  * distintas del catálogo (N1 a N8 de esta misma familia).
  *
  * Su corrección: «sigo sin entender por qué me salen dos peldaños en la misma
@@ -2316,7 +2316,7 @@ describe("un ritmo que no cierra la cuenta NO la declara cerrada", () => {
  * SU CELDA REAL, los diez peldaños tal y como están en el catálogo
  * (`workout_blocks` 144, natación·Z6·mantenimiento·N10, workouts 567…642). Es la
  * celda que él pegó el 2026-08-21 diciendo que las casillas no eran las suyas, y
- * la que midió `scripts/eval/_calidad-probe-caso.ts`.
+ * la que midió `scripts/eval/_calidad-probe-caso.ts` (archivo 2026-10-11-scripts-versionados).
  *
  * Su gramática es nítida y los diez la cumplen sin una excepción:
  *   · DENTRO de la serie manda el CICLO y va en TIEMPO — `C/30"`, `C/1’`, `C/1’45`;
@@ -2422,7 +2422,7 @@ describe("bloquesDeEntreno — el cuarto eje, con el MISMO criterio que la resta
     //
     // Y no es una preferencia: contando los trozos separados en vez de las
     // vueltas, los peldaños suyos SIN casilla pasan de 134 a 586 en el catálogo
-    // entero (medido el 2026-08-27, `scripts/eval/_eje-bloques-medir.ts`).
+    // entero (medido el 2026-08-27, `scripts/eval/_eje-bloques-medir.ts` (archivo 2026-10-11-scripts-versionados)).
     expect(
       bloquesDeEntreno(
         pasosDe(`6x50Z6 C/1’R=200Z1 + 3x100Z6 C/1’45 R=200Z1 + 6x50Z6 C/1’`),

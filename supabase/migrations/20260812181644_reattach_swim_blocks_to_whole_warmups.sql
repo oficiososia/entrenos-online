@@ -7,7 +7,7 @@
 -- recompuestos ENTEROS (2-5 series, 450-3.900 m, 17 con activación). Esta
 -- migración solo hace UPDATE de `default_warmup_session_id`: no crea, no borra
 -- y no toca ninguna pieza. Reversible con
--- `scripts/tmp-rollback-reenganche-calentamientos-20260812.sql` (snapshot real
+-- `scripts/tmp-rollback-reenganche-calentamientos-20260812.sql` (archivo 2026-10-11-scripts-versionados) (snapshot real
 -- de los 92, uno a uno, tomado ANTES de aplicar esto).
 --
 -- ============================================================================

@@ -107,7 +107,7 @@ export const SWIM_MODEL_MAX_RETRIES = 1;
  * observa pérdida de calidad, subir a `medium` aquí es el dial.
  *
  * Sobreescribible por env: `SWIM_REASONING_EFFORT=medium` (para A/B de calidad
- * sin tocar el código; p.ej. `scripts/eval/swim-effort-ab.ts`). Solo acepta
+ * sin tocar el código; p.ej. `scripts/eval/swim-effort-ab.ts` (archivo 2026-10-11-scripts-versionados)). Solo acepta
  * los valores que admite la API de OpenAI: "low" | "medium" | "high".
  */
 export const SWIM_REASONING_EFFORT: "low" | "medium" | "high" =

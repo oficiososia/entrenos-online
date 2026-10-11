@@ -15,7 +15,7 @@
  *
  * Fix: scenarios that need a periodization/mesocycle/microcycle now create
  * their OWN isolated fixture at setup time (see `needs_fixture_meso` in
- * scenarios.ts + `createFixtureMeso` in run.ts for meso, and
+ * scenarios.ts (archivo 2026-10-11-scripts-versionados) + `createFixtureMeso` in run.ts for meso, and
  * `needs_fixture_micro` + `createFixtureMicro` for micro) — the same pattern
  * macro scenarios already used via `ensureMacroPeriodization`. Every created
  * ID is registered in `EvalRunContext` so cleanup removes exactly what this

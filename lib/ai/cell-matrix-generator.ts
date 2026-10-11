@@ -306,7 +306,7 @@ Escribe cada casilla pedida con su recupero. Devuelve fila y columna tal y como 
  *     puede ser NO aunque el modelo haya obedecido: `assignShapesToTargets`
  *     coloca cada forma en la fila más cercana AUNQUE ninguna esté cerca.
  *     Medido el 2026-08-15 sobre los 5 escenarios de
- *     `scripts/eval/rejilla-celda-2d.ts`: **12 de 73 casillas (16%)** caen fuera
+ *     `scripts/eval/rejilla-celda-2d.ts` (archivo 2026-10-11-scripts-versionados): **12 de 73 casillas (16%)** caen fuera
  *     de la banda de su fila —`10x100` (0,100) en la fila 0,083, `6x200` (0,167)
  *     en la fila 0,200— y el informe las daba por buenas porque solo se
  *     comparaba el texto contra la forma.
@@ -799,7 +799,7 @@ export interface CasillasGemelas {
  * 13. Es el mismo fallo que abre el docblock de `lib/workouts/cell-matrix.ts`
  * («dos peldaños IDÉNTICOS para rellenar hasta el número de filas»), que allí
  * se evitó en la aritmética de una sola forma y aquí volvió por la puerta de
- * las composiciones: `matriz-composicion.ts` deduplica FILAS enteras (compara
+ * las composiciones: `matriz-composicion.ts` (archivo 2026-10-11-scripts-versionados) deduplica FILAS enteras (compara
  * la firma de la fila completa), así que dos filas que solo chocan en UNA
  * columna pasan las dos.
  */

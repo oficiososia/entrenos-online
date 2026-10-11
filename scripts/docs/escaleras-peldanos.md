@@ -118,7 +118,7 @@ positiva y no-cero, aunque bastante más débil que la del eje hermano (+0,95).
 Hay una deriva sistemática de volumen incluso dentro de lo que se etiqueta
 como "mismo volumen". `corr(variación, piezas) = -0,53` (mismos 294 grupos) —
 negativa, como es de esperar: más continuidad implica menos piezas. Fuente:
-`scripts/tmp-dos-ejes.ts`, engram `motor/agente-constructor-de-progresiones`.
+`scripts/tmp-dos-ejes.ts` (archivo 2026-10-11-scripts-versionados), engram `motor/agente-constructor-de-progresiones`.
 
 ## 3. Cuándo termina la escalera de continuidad
 

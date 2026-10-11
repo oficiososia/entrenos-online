@@ -31,7 +31,7 @@
 -- hasta que exista una forma compuesta real que ofrecerles — mejor eso que
 -- una pieza que finge ser suya y no lo es.
 --
--- Reversible: scripts/tmp-rollback-retiro-calentamientos-generada-20260811.sql
+-- Reversible: scripts/tmp-rollback-retiro-calentamientos-generada-20260811.sql (archivo 2026-10-11-scripts-versionados)
 -- (snapshot completo tomado antes de aplicar esta migración: recrea las 3
 -- piezas con su id/contenido original y reengancha los 50 bloques).
 

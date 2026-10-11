@@ -20,7 +20,7 @@
  * 120), COPIADOS LITERALMENTE de la base, con sus apóstrofos tipográficos y sus
  * espacios raros (`4x50 Z6C/1’`, sin espacio antes de la C: así está escrito).
  * Es la ÚNICA celda del catálogo con un empate real — lo dice el barrido
- * `scripts/eval/_salida-empates.ts`, sobre los 167 grupos: 24 no unánimes
+ * `scripts/eval/_salida-empates.ts` (archivo 2026-10-11-scripts-versionados), sobre los 167 grupos: 24 no unánimes
  * (14,4%) y **un solo empate a votos**, el de la pieza de 50.
  *
  * Vive en su propio fichero y no dentro de `cell-matrix-panel.test.tsx` para no

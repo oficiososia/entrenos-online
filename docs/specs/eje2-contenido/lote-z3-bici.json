@@ -8,8 +8,8 @@
       "historico-tp/y2526/workouts.csv"
     ],
     "doctrine_refs": [
-      "scripts/seed-columna-z3-activar.ts (formato del lote y ley dura: parseo limpio, volumen +-3%, <30 repeticiones, dureza monotona)",
-      "scripts/seed-columna-z3-mantenimiento.ts (descansos crecientes con la pieza)",
+      "scripts/seed-columna-z3-activar.ts (archivo 2026-10-11-scripts-versionados) (formato del lote y ley dura: parseo limpio, volumen +-3%, <30 repeticiones, dureza monotona)",
+      "scripts/seed-columna-z3-mantenimiento.ts (archivo 2026-10-11-scripts-versionados) (descansos crecientes con la pieza)",
       "docs/specs/autoria-directa-entrenador/lote-piloto-carrera-z3.md (escalera Z3 por TIEMPO en minutos, mecanica reps/duracion, marca real vs generado)",
       "lib/ai/rung-generator.ts (guardarrail de mecanica y ley dura: MAX_REPS=30, sin tope de tramo continuo para ciclismo/Z3, eje en segundos)"
     ]

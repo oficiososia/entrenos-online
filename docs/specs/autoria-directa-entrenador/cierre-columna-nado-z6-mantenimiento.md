@@ -258,7 +258,7 @@ Sembrado el 2026-08-10 sobre los bloques 135–141, que estaban vacíos
 | `zone_volume_seconds` de N1 y N2: 60 y 120 → **180** (el suelo de la gemela de carrera, §2) | `workout_blocks` |
 | `target_duration_seconds`: 60·N → **NULL**, como en N8–N10 (la duración sale de la medida, no de un campo tecleado) | `workout_blocks` |
 
-Reproducible con `scripts/seed-columna-nado-z6-mantenimiento.ts` (dry-run por
+Reproducible con `scripts/seed-columna-nado-z6-mantenimiento.ts` (archivo 2026-10-11-scripts-versionados) (dry-run por
 defecto, `--apply` para escribir; idempotente y aborta si encuentra material
 del entrenador en las celdas).
 

@@ -28,7 +28,7 @@
  *    descanso por debajo del piso de su zona hace la fila INEJECUTABLE (no
  *    se puede nadar EN esa zona) y no debe escribirse. Nace del caso real
  *    natación·Z3·desarrollo_activar (2026-08, ver
- *    `scripts/fix-swim-z3-rest-based-send-offs.ts`): un backfill ancló la
+ *    `scripts/fix-swim-z3-rest-based-send-offs.ts` (archivo 2026-10-11-scripts-versionados)): un backfill ancló la
  *    salida al ritmo de umbral Z4 y dejó descanso 0 o negativo en los 10
  *    niveles de la familia.
  * 1c. El mismo piso, pero partiendo de una SALIDA — `zonePaceSecondsPer100`,
@@ -242,7 +242,7 @@ export function restSecondsForRep(distanceM: number, zone: string): number {
  * nado`, tabla "APLICABLE AL MODELO"). Caso real que motivó esto: la familia
  * natación·Z3·desarrollo_activar (bloques 512/524-532) tenía descanso 0 o
  * NEGATIVO en los 10 niveles porque la salida se ancló al ritmo de umbral Z4
- * en vez de al de Z3 — ver `scripts/fix-swim-z3-rest-based-send-offs.ts`.
+ * en vez de al de Z3 — ver `scripts/fix-swim-z3-rest-based-send-offs.ts` (archivo 2026-10-11-scripts-versionados).
  *
  * El resto de zonas NO tiene piso investigado todavía: caen al piso genérico
  * del reloj de piscina vía `zoneRestFloorSeconds` (5 s — el mismo mínimo que
@@ -275,7 +275,7 @@ export function zoneRestFloorSeconds(zone: string): number {
  *
  * Un valor válido aquí es una recuperación EXPLÍCITA: el `10` de `6x100Z3
  * r=10"`, o el descanso objetivo que un script deriva antes de componer la
- * salida (`fix-swim-z3-rest-based-send-offs.ts`).
+ * salida (`fix-swim-z3-rest-based-send-offs.ts` (archivo 2026-10-11-scripts-versionados)).
  */
 export function isRestBelowZoneFloor(restS: number, zone: string): boolean {
   return restS < zoneRestFloorSeconds(zone);
@@ -285,7 +285,7 @@ export function isRestBelowZoneFloor(restS: number, zone: string): boolean {
  * Ritmo (s/100 m) de una zona para un nivel, derivado del umbral y de la banda
  * de la zona. Envoltorio FINO de `computePaceZone` (`lib/zones.ts`) — la misma
  * función que usa `getAthleteZones` para las 8 zonas de un atleta real y la
- * que ya usó `scripts/fix-swim-z3-rest-based-send-offs.ts` para reconstruir
+ * que ya usó `scripts/fix-swim-z3-rest-based-send-offs.ts` (archivo 2026-10-11-scripts-versionados) para reconstruir
  * esta misma familia: no se reimplementa el cálculo en ningún sitio.
  *
  * `thresholdPaceSeconds` es el umbral de nado en s/100 m

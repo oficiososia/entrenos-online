@@ -24,9 +24,9 @@
 -- Comprobado contra producción (nlxoxzvtykvjuzbwkubs, service role, paginado
 -- con .range()) sobre la población entera: 502 bloques · 3.419 notaciones ·
 -- 44 familias · 55 coordenadas ocupadas. Scripts (solo lectura, ni un UPDATE):
---   scripts/eval/_titulos-chequeo-dump.ts          volcado de los 10 niveles
---   scripts/eval/_titulos-chequeo-formas.ts        formas distintas por familia
---   scripts/eval/_titulos-chequeo-afirmaciones.ts  afirmación por afirmación
+--   scripts/eval/_titulos-chequeo-dump.ts (archivo 2026-10-11-scripts-versionados)          volcado de los 10 niveles
+--   scripts/eval/_titulos-chequeo-formas.ts (archivo 2026-10-11-scripts-versionados)        formas distintas por familia
+--   scripts/eval/_titulos-chequeo-afirmaciones.ts (archivo 2026-10-11-scripts-versionados)  afirmación por afirmación
 --
 -- VEREDICTO: 13 de los 40 títulos describen lo que pone en la notación. 27 no.
 -- Y de esos 13, NUEVE ya son el nombre que la familia tiene hoy: la migración

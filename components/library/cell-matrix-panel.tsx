@@ -1065,7 +1065,7 @@ function Casilla({
        Iba. Su instrucción era reservar el tono de aviso «para lo que de verdad
        no se puede hacer», y un trozo por encima del tope de la celda parecía
        serlo. Medido después sobre el catálogo entero
-       (`scripts/eval/_matriz-huecos-panorama.ts`, 472 celdas · 10.433 casillas):
+       (`scripts/eval/_matriz-huecos-panorama.ts` (archivo 2026-10-11-scripts-versionados), 472 celdas · 10.433 casillas):
        de los **1.942 huecos, 1.921 chocan con un tope — el 98,9%**. Atar el
        ámbar a eso no reserva nada: repinta casi todos los huecos del catálogo, y
        en `ciclismo·Z8·mantenimiento·N7` son 53 frases naranjas en una sola

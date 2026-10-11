@@ -3,7 +3,7 @@
  *
  * Los nombres, las notaciones y las coordenadas de aquí abajo están tomados de
  * los 502 bloques y los 3.416 peldaños que hay en la base (medido con
- * `scripts/eval/_reduccion-inventario.ts`). Los números que aparecen en los
+ * `scripts/eval/_reduccion-inventario.ts` (archivo 2026-10-11-scripts-versionados)). Los números que aparecen en los
  * nombres de las pruebas salen de esa misma medición.
  */
 

@@ -29,17 +29,17 @@ Todo por la **ruta viva**: se llama a `proponerMatrizCelda`
 (`app/(app)/library/cell-matrix-actions.ts`) — la server action que usa la pantalla — con un único shim
 (`scripts/eval/shims/auth.ts`) que sustituye la sesión por el usuario del entrenador. La coordenada, la
 visibilidad, el techo de nivel, el ritmo de zona y toda la aritmética son el código de producción sin tocar.
-Los arneses anteriores (`scripts/eval/rejilla-celda-2d.ts`) escribían `minPiece`, `maxPiece` y el tamaño de
+Los arneses anteriores (`scripts/eval/rejilla-celda-2d.ts` (archivo 2026-10-11-scripts-versionados)) escribían `minPiece`, `maxPiece` y el tamaño de
 piscina **a mano**; aquí no se elige ni un parámetro.
 
 | Arnés | Qué hace | Coste |
 |---|---|---|
-| `scripts/eval/_rejilla-3d-medir.ts` | Barre **472 celdas** de las tres disciplinas por la ruta viva | 0 |
-| `scripts/eval/_rejilla-3d-vivo.ts` | Genera **5 rejillas EN VIVO** con el LLM (2 bici, 2 carrera, 1 nado de control) | $0,0714 |
-| `scripts/eval/_rejilla-3d-niveles.ts` | Cruza el eje de nivel con `zone_volume_*` (48 familias) | 0 |
-| `scripts/eval/_rejilla-3d-anclas-probe.ts` | Mide la continuidad de cada peldaño suyo, uno a uno | 0 |
-| `scripts/eval/_rejilla-3d-parser-probe.ts` | Aísla el fallo de parseo de bici·Z4 | 0 |
-| `scripts/eval/_rejilla-3d-calentamiento-nivel.ts` | El factor de nivel del calentamiento, N1..N10 | 0 |
+| `scripts/eval/_rejilla-3d-medir.ts` (archivo 2026-10-11-scripts-versionados) | Barre **472 celdas** de las tres disciplinas por la ruta viva | 0 |
+| `scripts/eval/_rejilla-3d-vivo.ts` (archivo 2026-10-11-scripts-versionados) | Genera **5 rejillas EN VIVO** con el LLM (2 bici, 2 carrera, 1 nado de control) | $0,0714 |
+| `scripts/eval/_rejilla-3d-niveles.ts` (archivo 2026-10-11-scripts-versionados) | Cruza el eje de nivel con `zone_volume_*` (48 familias) | 0 |
+| `scripts/eval/_rejilla-3d-anclas-probe.ts` (archivo 2026-10-11-scripts-versionados) | Mide la continuidad de cada peldaño suyo, uno a uno | 0 |
+| `scripts/eval/_rejilla-3d-parser-probe.ts` (archivo 2026-10-11-scripts-versionados) | Aísla el fallo de parseo de bici·Z4 | 0 |
+| `scripts/eval/_rejilla-3d-calentamiento-nivel.ts` (archivo 2026-10-11-scripts-versionados) | El factor de nivel del calentamiento, N1..N10 | 0 |
 
 **Coste real leído de `ai_usage`** (`metadata->>'run_id' = 'rejilla3d-msxe71la'`), 5 llamadas
 `workout_ladder` a `openai/gpt-5.6-terra`:
@@ -605,27 +605,27 @@ Dos cosas que conviene saber, ninguna es un fallo:
 ```bash
 # el barrido de las 472 celdas (gratis)
 JSON=scripts/eval/_rejilla-3d-datos.json \
-  npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-medir.ts
+  npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-medir.ts (archivo 2026-10-11-scripts-versionados)
 
 # el eje de nivel (gratis, necesita el JSON anterior)
-npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-niveles.ts
+npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-niveles.ts (archivo 2026-10-11-scripts-versionados)
 
 # las anclas de una celda, una a una (gratis)
 BLOQUES=21,149,5,27,109 \
-  npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-anclas-probe.ts
+  npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-anclas-probe.ts (archivo 2026-10-11-scripts-versionados)
 
 # el fallo del parser, aislado (gratis)
-npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-parser-probe.ts
+npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-parser-probe.ts (archivo 2026-10-11-scripts-versionados)
 
 # el calentamiento por nivel (gratis)
-npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-calentamiento-nivel.ts
+npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-calentamiento-nivel.ts (archivo 2026-10-11-scripts-versionados)
 
-# la generación en vivo (~$0,07 · escribe scripts/eval/_rejilla-3d-vivo.md)
-npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json scripts/eval/_rejilla-3d-vivo.ts
+# la generación en vivo (~$0,07 · escribe scripts/eval/_rejilla-3d-vivo.md (archivo 2026-10-11-scripts-versionados))
+npx tsx --tsconfig scripts/eval/tsconfig.matriz3d.json (archivo 2026-10-11-scripts-versionados) scripts/eval/_rejilla-3d-vivo.ts (archivo 2026-10-11-scripts-versionados)
 
 # el coste
 # select metadata->>'caso', cost_usd from ai_usage where metadata->>'run_id' = '…'
 ```
 
 Ninguno escribe en el catálogo. El dump de las cinco rejillas generadas, con sus parámetros, sus ejes y todos
-sus avisos, está en **`scripts/eval/_rejilla-3d-vivo.md`**.
+sus avisos, está en **`scripts/eval/_rejilla-3d-vivo.md` (archivo 2026-10-11-scripts-versionados)**.
