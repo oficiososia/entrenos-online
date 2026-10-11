@@ -2,7 +2,7 @@
 
 /**
  * Tests for ClonePeriodizationDialog ("Clonar a otro atleta", F1
- * plantilla→asignar).
+ * plantilla→asignar; desde Funciona-3, a VARIOS atletas con informe por atleta).
  *
  * El navegador de este entorno no composita frames (mismo hallazgo que
  * docs/specs/autoria-directa-entrenador/auditoria-plantillas-ui.md §1.1:
@@ -46,7 +46,15 @@ vi.mock("sonner", () => ({
 
 const { cloneMock } = vi.hoisted(() => ({ cloneMock: vi.fn() }));
 vi.mock("@/app/(app)/periodization/clone-periodization-actions", () => ({
-  clonePeriodizationToAthlete: (...args: unknown[]) => cloneMock(...args),
+  clonePeriodizationToAthletes: (...args: unknown[]) => cloneMock(...args),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock("@/components/ui/dialog", () => {
@@ -227,137 +235,109 @@ describe("ClonePeriodizationDialog", () => {
     expect(screen.getByRole("button", { name: /Clonar a otro atleta/i })).toBeDefined();
   });
 
-  it("lists destination athletes excluding the source athlete AND hidden test athletes", () => {
+  function renderDialog(testIds: string[] = [TEST_ATHLETE_ID]) {
     render(
       <ClonePeriodizationDialog
         sourcePeriodizationId={SOURCE_PLAN_ID}
         sourcePeriodizationName="Ironman Vitoria 2027"
         sourceAthleteId={SOURCE_ATHLETE_ID}
         athletes={ATHLETES}
-        testAthleteIds={[TEST_ATHLETE_ID]}
+        testAthleteIds={testIds}
       />,
     );
     openTrigger();
+  }
 
-    expect(screen.getByRole("button", { name: "Ana García" })).toBeDefined();
+  it("lists destination athletes excluding the source athlete AND hidden test athletes", () => {
+    renderDialog();
+    expect(screen.getByRole("checkbox", { name: "Ana García" })).toBeDefined();
     expect(screen.queryByText("Miguel Benito")).toBeNull();
     expect(screen.queryByText("Plantilla IM base")).toBeNull();
   });
 
   it("reveals test (plantilla) athletes when testAthleteIds is empty (?testAthletes=1 upstream)", () => {
-    render(
-      <ClonePeriodizationDialog
-        sourcePeriodizationId={SOURCE_PLAN_ID}
-        sourcePeriodizationName="Ironman Vitoria 2027"
-        sourceAthleteId={SOURCE_ATHLETE_ID}
-        athletes={ATHLETES}
-        testAthleteIds={[]}
-      />,
-    );
-    openTrigger();
-    expect(screen.getByRole("button", { name: "Plantilla IM base" })).toBeDefined();
+    renderDialog([]);
+    expect(screen.getByRole("checkbox", { name: "Plantilla IM base" })).toBeDefined();
   });
 
-  it("the confirm button stays disabled until an athlete is chosen", () => {
-    render(
-      <ClonePeriodizationDialog
-        sourcePeriodizationId={SOURCE_PLAN_ID}
-        sourcePeriodizationName="Ironman Vitoria 2027"
-        sourceAthleteId={SOURCE_ATHLETE_ID}
-        athletes={ATHLETES}
-        testAthleteIds={[TEST_ATHLETE_ID]}
-      />,
-    );
-    openTrigger();
+  it("the confirm button stays disabled until an athlete is chosen, and counts several", () => {
+    renderDialog([]);
     expect(screen.getByRole("button", { name: "Clonar" })).toHaveProperty("disabled", true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ana García" }));
     expect(screen.getByRole("button", { name: "Clonar" })).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Plantilla IM base" }));
+    expect(screen.getByRole("button", { name: "Clonar a 2 atletas" })).toBeDefined();
   });
 
-  it("on confirm, calls clonePeriodizationToAthlete with (sourceId, chosenAthleteId, date) and navigates to the new plan", async () => {
-    cloneMock.mockResolvedValue({ ok: true, data: { id: "new-plan-id", partesNoCopiadas: [] } });
-
-    render(
-      <ClonePeriodizationDialog
-        sourcePeriodizationId={SOURCE_PLAN_ID}
-        sourcePeriodizationName="Ironman Vitoria 2027"
-        sourceAthleteId={SOURCE_ATHLETE_ID}
-        athletes={ATHLETES}
-        testAthleteIds={[TEST_ATHLETE_ID]}
-      />,
-    );
-    openTrigger();
-    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
-
-    const dateInput = screen.getByLabelText("Fecha de inicio") as HTMLInputElement;
-    fireEvent.change(dateInput, { target: { value: "2026-09-01" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Clonar" }));
-
-    await waitFor(() => expect(cloneMock).toHaveBeenCalledTimes(1));
-    expect(cloneMock).toHaveBeenCalledWith(SOURCE_PLAN_ID, DEST_ATHLETE_ID, "2026-09-01");
-
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Ana García"));
-  });
-
-  it("una copia con partes perdidas NO pinta verde: avisa, las nombra, y navega igual", async () => {
-    // El plan existe (por eso se navega), pero el toast ya no puede decir
-    // "Plan clonado." a secas — era la mentira exacta de esta pantalla.
+  it("clona a VARIOS de una vez y enseña el informe por atleta, nivel sin declarar incluido", async () => {
     cloneMock.mockResolvedValue({
       ok: true,
-      data: {
-        id: "new-plan-id",
-        partesNoCopiadas: [
-          { parte: "las zonas que habías fijado a mano", motivo: "No tienes permiso para esta operación." },
-          { parte: "el detalle de gimnasio (ejercicios, series y cargas)", motivo: "La base de datos ha rechazado el dato." },
-        ],
-      },
+      data: [
+        {
+          athleteId: DEST_ATHLETE_ID,
+          nombre: "Ana García",
+          ok: true,
+          planId: "plan-ana",
+          informeNivel: {
+            niveles: [
+              { disciplina: "natacion", nivel: 7, origen: "declarado" },
+              { disciplina: "carrera", nivel: 6, origen: "media" },
+            ],
+            adaptadas: 10,
+            conservadas: 2,
+            sinEquivalente: 1,
+          },
+          partesNoCopiadas: [],
+        },
+        { athleteId: TEST_ATHLETE_ID, nombre: "Plantilla IM base", ok: false, error: "No tienes permiso." },
+      ],
     });
+    renderDialog([]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ana García" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Plantilla IM base" }));
+    fireEvent.change(screen.getByLabelText("Fecha de inicio"), { target: { value: "2026-09-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clonar a 2 atletas" }));
 
-    render(
-      <ClonePeriodizationDialog
-        sourcePeriodizationId={SOURCE_PLAN_ID}
-        sourcePeriodizationName="Ironman Vitoria 2027"
-        sourceAthleteId={SOURCE_ATHLETE_ID}
-        athletes={ATHLETES}
-        testAthleteIds={[TEST_ATHLETE_ID]}
-      />,
-    );
-    openTrigger();
-    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clonar" }));
-
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
-    const texto = (toast.warning as unknown as { mock: { calls: string[][] } }).mock.calls[0]![0]!;
-    expect(texto).toContain("2 partes no se copiaron");
-    expect(texto).toContain("las zonas que habías fijado a mano");
-    expect(texto).toContain("el detalle de gimnasio");
-    expect(toast.success).not.toHaveBeenCalled();
-    // El plan SÍ existe: se sigue entrando en él (ahí está el aviso persistido).
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/periodization/new-plan-id"));
+    await waitFor(() => expect(cloneMock).toHaveBeenCalledTimes(1));
+    expect(cloneMock).toHaveBeenCalledWith(SOURCE_PLAN_ID, [DEST_ATHLETE_ID, TEST_ATHLETE_ID], "2026-09-01");
+    const informe = await screen.findByTestId("informe-clonado");
+    expect(informe.textContent).toContain("natación N7");
+    expect(informe.textContent).toContain("carrera sin nivel: usé N6, la media de sus otras disciplinas");
+    expect(informe.textContent).toContain("1 sesión(es) sin equivalente");
+    expect(informe.textContent).toContain("no se pudo — No tienes permiso.");
+    expect(screen.getByRole("link", { name: "plan creado" }).getAttribute("href")).toBe("/periodization/plan-ana");
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("1 de 2"));
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast and does NOT navigate when the action fails", async () => {
-    cloneMock.mockResolvedValue({ ok: false, error: "No tienes permiso sobre el atleta destino." });
-
-    render(
-      <ClonePeriodizationDialog
-        sourcePeriodizationId={SOURCE_PLAN_ID}
-        sourcePeriodizationName="Ironman Vitoria 2027"
-        sourceAthleteId={SOURCE_ATHLETE_ID}
-        athletes={ATHLETES}
-        testAthleteIds={[TEST_ATHLETE_ID]}
-      />,
-    );
-    openTrigger();
-    fireEvent.click(screen.getByRole("button", { name: "Ana García" }));
+  it("una copia con partes perdidas lo dice en el informe", async () => {
+    cloneMock.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          athleteId: DEST_ATHLETE_ID,
+          nombre: "Ana García",
+          ok: true,
+          planId: "plan-ana",
+          informeNivel: null,
+          partesNoCopiadas: [{ parte: "las zonas que habías fijado a mano", motivo: "x" }],
+        },
+      ],
+    });
+    renderDialog();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ana García" }));
     fireEvent.click(screen.getByRole("button", { name: "Clonar" }));
+    const informe = await screen.findByTestId("informe-clonado");
+    expect(informe.textContent).toContain("No se copió: las zonas que habías fijado a mano");
+  });
 
+  it("shows an error toast when the action fails entirely", async () => {
+    cloneMock.mockResolvedValue({ ok: false, error: "Elige al menos un atleta (como mucho 30)." });
+    renderDialog();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ana García" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clonar" }));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("No tienes permiso sobre el atleta destino."),
+      expect(toast.error).toHaveBeenCalledWith("Elige al menos un atleta (como mucho 30)."),
     );
-    expect(pushMock).not.toHaveBeenCalled();
   });
 });

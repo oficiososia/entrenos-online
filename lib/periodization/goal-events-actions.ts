@@ -2,7 +2,8 @@
 
 /**
  * Server actions del entrenador para crear, editar, borrar y upsertar eventos objetivo de un atleta
- * (`createCoachGoalEvent`, `updateCoachGoalEvent`, `upsertPeriodizationGoalEvent`, `deleteCoachGoalEvent`).
+ * (`createCoachGoalEvent`, `updateCoachGoalEvent`, `upsertPeriodizationGoalEvent`, `deleteCoachGoalEvent`),
+ * y para dar de alta la misma carrera a varios atletas (`createCoachGoalEventForAthletes`).
  * Las llaman components/athletes/athlete-goal-events-card.tsx y components/periodization/new-periodization-dialog.tsx,
  * edit-periodization-dialog.tsx y conversational-periodization.tsx.
  */
@@ -11,6 +12,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { altaDeCarreraParaVarios, type InformeCarreraAtleta } from "@/lib/periodization/varios-atletas";
 
 /**
  * Server actions del lado coach para CRUD de eventos objetivo de un atleta.
@@ -186,6 +188,43 @@ export async function updateCoachGoalEvent(
 
   if (athleteId) revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
+}
+
+/**
+ * Da de alta la MISMA carrera (A/B/C) para VARIOS atletas de una vez — el
+ * «grupo» mínimo sin crear todavía el concepto de grupo. Misma validación que
+ * `createCoachGoalEvent`; la escritura (una por atleta, sin duplicar la que ya
+ * tenga) vive en lib/periodization/varios-atletas.ts. RLS sigue decidiendo qué
+ * atletas son suyos: uno ajeno sale como error en su fila del informe.
+ */
+export async function createCoachGoalEventForAthletes(
+  athleteIds: readonly string[],
+  formData: FormData,
+): Promise<{ ok: true; data: InformeCarreraAtleta[] } | { ok: false; error: string }> {
+  const user = await requireUser();
+  const ids = [...new Set(athleteIds)].filter((id) => typeof id === "string" && id.length > 0);
+  if (ids.length === 0) return { ok: false, error: "Elige al menos un atleta." };
+  if (ids.length > 50) return { ok: false, error: "Como mucho 50 atletas de una vez." };
+
+  const input = readForm(formData);
+  const err = validate(input);
+  if (err) return { ok: false, error: err };
+
+  const supabase = await createClient();
+  const informe = await altaDeCarreraParaVarios(supabase, user.id, ids, {
+    name: input.name,
+    event_date: input.event_date,
+    priority: input.priority,
+    sport: input.sport,
+    distance: input.distance,
+    notes: input.notes,
+    target_ctl: input.target_ctl,
+    tsb_target_race_day: input.tsb_target_race_day,
+  });
+  for (const r of informe) {
+    if (r.estado === "creada") revalidatePath(`/athletes/${r.athleteId}`, "page");
+  }
+  return { ok: true, data: informe };
 }
 
 /**

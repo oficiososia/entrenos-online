@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { conLote } from "@/lib/periodization/lotes-deshacer";
 import { mensajeDeFormulario } from "@/lib/errores";
 import {
   fillFotoGridCore,
@@ -802,7 +803,7 @@ export async function fillFotoGrid(input: {
    * escribir (FillFotoOptions.desdeWeekStart). Ausente = todo el plan.
    */
   desdeSemana?: string | null;
-}): Promise<FillFotoResult> {
+}): Promise<FillFotoResult & { loteId?: string | null }> {
   const { id: coachId } = await requireUser();
 
   const idCheck = UUID.safeParse(input.periodizationId);
@@ -815,17 +816,54 @@ export async function fillFotoGrid(input: {
   const supabase = await createClient();
   // coachId lets the core ALSO seed the HOURS dimension (microcycle_plan_volume)
   // via the seed_microcycle_plan_volume RPC, which re-checks ownership in SQL.
-  const result = await fillFotoGridCore(
+  // DESHACER (lotes-deshacer.ts): la pasada queda registrada para poder
+  // deshacerla con un clic; sin la migración, corre igual y `loteId` es null.
+  const { resultado: result, loteId } = await conLote(
     supabase,
-    input.periodizationId,
-    input.mode,
-    coachId,
-    desdeCheck.data ? { desdeWeekStart: desdeCheck.data } : undefined,
+    { periodizationId: input.periodizationId, tipo: input.mode === "overwrite" ? "regenerar" : "rellenar" },
+    () =>
+      fillFotoGridCore(
+        supabase,
+        input.periodizationId,
+        input.mode,
+        coachId,
+        desdeCheck.data ? { desdeWeekStart: desdeCheck.data } : undefined,
+      ),
   );
   if (result.ok) {
     revalidatePath(`/periodization/${input.periodizationId}`, "page");
   }
-  return result;
+  return { ...result, loteId };
+}
+
+/**
+ * «COMPLETAR ESTA SEMANA» — la máquina rellena SOLO los días libres de una
+ * semana que el entrenador ha empezado, descontando lo que ya hay y sin borrar
+ * nada (lib/periodization/completar-semana.ts). Es la única pasada que entra en
+ * una semana con entrenos suyos, y solo porque él lo pide para esa semana.
+ * Sin LLM: el mismo motor determinista que «Rellenar».
+ */
+export async function completarSemana(input: {
+  periodizationId: string;
+  microcycleId: string;
+}): Promise<FillFotoResult & { loteId?: string | null }> {
+  const { id: coachId } = await requireUser();
+  const idCheck = UUID.safeParse(input.periodizationId);
+  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
+  const mcCheck = UUID.safeParse(input.microcycleId);
+  if (!mcCheck.success) return { ok: false, error: mensajeDeFormulario(mcCheck.error) };
+
+  const supabase = await createClient();
+  const { resultado: result, loteId } = await conLote(
+    supabase,
+    { periodizationId: idCheck.data, tipo: "completar_semana" },
+    () =>
+      fillFotoGridCore(supabase, idCheck.data, "fill-empty", coachId, {
+        completarSemanaId: mcCheck.data,
+      }),
+  );
+  if (result.ok) revalidatePath(`/periodization/${idCheck.data}`, "page");
+  return { ...result, loteId };
 }
 
 /* -------------------------------------------------------------------------- */

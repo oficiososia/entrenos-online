@@ -1,7 +1,13 @@
 "use client";
 
 /**
- * ClonePeriodizationDialog — "Clonar a otro atleta" (F1 "plantilla →
+ * ClonePeriodizationDialog — "Clonar a otros atletas": desde Funciona-3 se
+ * eligen VARIOS atletas a la vez (el «grupo» mínimo sin concepto de grupo) y,
+ * al terminar, el diálogo enseña un informe por atleta: plan creado, qué nivel
+ * se usó en cada disciplina y dónde le faltaba nivel (lib/periodization/
+ * varios-atletas.ts). UI mínima a propósito, a la espera del boceto.
+ *
+ * Historia (F1 "plantilla →
  * asignar", docs/specs/autoria-directa-entrenador/auditoria-plantillas-ui.md
  * §3/§5.3). Vive en la cabecera de `/periodization/[id]`, junto a
  * `EditPeriodizationDialog` — mismo idioma visual (Button outline/sm, mismos
@@ -25,6 +31,7 @@
 
 import * as React from "react";
 import { Copy, Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -40,16 +47,14 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { todayIso } from "@/lib/periodization/utils";
-import { clonePeriodizationToAthlete } from "@/app/(app)/periodization/clone-periodization-actions";
+import { clonePeriodizationToAthletes } from "@/app/(app)/periodization/clone-periodization-actions";
+import {
+  fraseDeNiveles,
+  leFaltaNivel,
+  type InformeClonAtleta,
+} from "@/lib/periodization/varios-atletas";
 
 interface AthleteLite {
   id: string;
@@ -78,7 +83,8 @@ export function ClonePeriodizationDialog({
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
-  const [targetAthleteId, setTargetAthleteId] = React.useState("");
+  const [targetAthleteIds, setTargetAthleteIds] = React.useState<string[]>([]);
+  const [informe, setInforme] = React.useState<InformeClonAtleta[] | null>(null);
   const [newStartDate, setNewStartDate] = React.useState(todayIso());
 
   // El atleta origen nunca es una opción válida de destino (clonar un plan
@@ -92,47 +98,31 @@ export function ClonePeriodizationDialog({
       withoutSource,
       (a) => a.id,
       new Set(testAthleteIds),
-      (a) => a.id === targetAthleteId,
+      (a) => targetAthleteIds.includes(a.id),
     ).sort((a, b) => a.first_name.localeCompare(b.first_name));
-  }, [athletes, sourceAthleteId, testAthleteIds, targetAthleteId]);
+  }, [athletes, sourceAthleteId, testAthleteIds, targetAthleteIds]);
 
-  const canConfirm = targetAthleteId.length > 0 && newStartDate.length > 0 && !pending;
+  const canConfirm = targetAthleteIds.length > 0 && newStartDate.length > 0 && !pending;
 
   function handleConfirm() {
     if (!canConfirm) return;
     startTransition(async () => {
-      const res = await clonePeriodizationToAthlete(
+      const res = await clonePeriodizationToAthletes(
         sourcePeriodizationId,
-        targetAthleteId,
+        targetAthleteIds,
         newStartDate,
       );
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
-      const athleteName = targetOptions.find((a) => a.id === targetAthleteId);
-      const aQuien = athleteName
-        ? `a ${athleteName.first_name} ${athleteName.last_name}`
-        : "";
-      const { partesNoCopiadas } = res.data;
-      if (partesNoCopiadas.length > 0) {
-        // Verde sobre un plan al que le faltan piezas es la mentira que este
-        // diálogo contaba. El aviso además queda EN EL PLAN (`plan_warnings`),
-        // así que este toast puede ser corto: su trabajo es que no se vaya de
-        // aquí creyendo que está todo.
-        toast.warning(
-          `Plan clonado ${aQuien}, pero ${partesNoCopiadas.length} ${
-            partesNoCopiadas.length === 1 ? "parte no se copió" : "partes no se copiaron"
-          }: ${partesNoCopiadas
-            .slice(0, 2)
-            .map((p) => p.parte)
-            .join("; ")}${partesNoCopiadas.length > 2 ? "…" : ""}. Lo tienes detallado en el aviso del plan.`,
-        );
-      } else {
-        toast.success(aQuien ? `Plan clonado ${aQuien}.` : "Plan clonado.");
-      }
-      setOpen(false);
-      router.push(`/periodization/${res.data.id}`);
+      // El informe se queda EN el diálogo: con varios atletas, un toast de
+      // cuatro segundos no da para leer qué nivel se usó con cada uno.
+      setInforme(res.data);
+      const bien = res.data.filter((r) => r.ok).length;
+      if (bien === res.data.length) toast.success(`Plan clonado a ${bien} atleta${bien === 1 ? "" : "s"}.`);
+      else toast.warning(`Clonado a ${bien} de ${res.data.length}. Mira el informe.`);
+      router.refresh();
     });
   }
 
@@ -167,7 +157,8 @@ export function ClonePeriodizationDialog({
         if (!pending) {
           setOpen(o);
           if (!o) {
-            setTargetAthleteId("");
+            setTargetAthleteIds([]);
+            setInforme(null);
             setNewStartDate(todayIso());
           }
         }
@@ -183,7 +174,7 @@ export function ClonePeriodizationDialog({
       />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Clonar periodización a otro atleta</DialogTitle>
+          <DialogTitle>Clonar periodización a otros atletas</DialogTitle>
           <DialogDescription>
             Copia toda la estructura de &ldquo;{sourcePeriodizationName}&rdquo; (mesociclos,
             semanas y entrenos) a un plan nuevo, re-anclada a la fecha que elijas.
@@ -191,28 +182,56 @@ export function ClonePeriodizationDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
+          {informe ? (
+            <ul className="flex flex-col gap-1.5 rounded-md border border-border/60 px-2.5 py-2 text-xs" data-testid="informe-clonado">
+              {informe.map((r) => (
+                <li key={r.athleteId} className="flex flex-col gap-0.5">
+                  <span className="font-medium text-foreground">
+                    {r.nombre}:{" "}
+                    {r.ok && r.planId ? (
+                      <Link className="underline" href={`/periodization/${r.planId}`}>
+                        plan creado
+                      </Link>
+                    ) : (
+                      <span className="text-destructive">no se pudo — {r.error}</span>
+                    )}
+                  </span>
+                  {r.ok ? (
+                    <span className={leFaltaNivel(r.informeNivel) ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>
+                      {r.informeNivel ? fraseDeNiveles(r.informeNivel.niveles) : "Sin adaptación de nivel."}
+                      {r.informeNivel && r.informeNivel.sinEquivalente > 0
+                        ? ` · ${r.informeNivel.sinEquivalente} sesión(es) sin equivalente a su nivel: se quedan como en el origen (avisado en el plan).`
+                        : ""}
+                      {(r.partesNoCopiadas ?? []).length > 0
+                        ? ` · No se copió: ${(r.partesNoCopiadas ?? []).map((p) => p.parte).join("; ")}.`
+                        : ""}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="cp-athlete">Atleta destino</Label>
-            <Select value={targetAthleteId} onValueChange={(v) => setTargetAthleteId((v as string) ?? "")}>
-              <SelectTrigger id="cp-athlete" className="w-full">
-                <SelectValue placeholder="Selecciona un atleta">
-                  {targetAthleteId
-                    ? (() => {
-                        const a = targetOptions.find((x) => x.id === targetAthleteId);
-                        return a ? `${a.first_name} ${a.last_name}` : null;
-                      })()
-                    : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {targetOptions.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.first_name} {a.last_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <span className="text-sm font-medium">Atletas destino</span>
+            <div className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border border-border/60 px-2.5 py-2">
+              {targetOptions.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={targetAthleteIds.includes(a.id)}
+                    disabled={pending}
+                    onChange={(e) =>
+                      setTargetAthleteIds((prev) =>
+                        e.target.checked ? [...prev, a.id] : prev.filter((x) => x !== a.id),
+                      )
+                    }
+                  />
+                  {a.first_name} {a.last_name}
+                </label>
+              ))}
+            </div>
           </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cp-start">Fecha de inicio</Label>
@@ -256,10 +275,16 @@ export function ClonePeriodizationDialog({
           >
             Cancelar
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={!canConfirm}>
-            {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-            {pending ? "Clonando…" : "Clonar"}
-          </Button>
+          {informe ? null : (
+            <Button size="sm" onClick={handleConfirm} disabled={!canConfirm}>
+              {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
+              {pending
+                ? "Clonando…"
+                : targetAthleteIds.length > 1
+                  ? `Clonar a ${targetAthleteIds.length} atletas`
+                  : "Clonar"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

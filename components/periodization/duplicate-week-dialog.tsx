@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * DuplicateWeekDialog — "Duplicar semana" (Fase 1 autoría directa,
- * docs/specs/autoria-directa-entrenador/diagnostico.md). Vive en la cabecera
- * de cada microciclo (microcycle-grid.tsx), junto a `<GenerateWeekButton>` —
- * mismo idioma visual (Button outline/sm, h-6). Nada se escribe hasta que el
- * coach confirma "Duplicar" — igual que el resto de diálogos de
- * confirmación del módulo (ladder-fill-dialog.tsx, edit-periodization-dialog.tsx).
+ * DuplicateWeekDialog — «Duplicar semana» a UNA o VARIAS semanas seguidas.
+ * Vive en la cabecera de cada microciclo (microcycle-grid.tsx), junto a
+ * `<GenerateWeekButton>`. Nada se escribe hasta que el entrenador confirma.
+ *
+ * Lo que enseña ANTES de escribir (`previewDuplicateWeeks`, solo lee), semana
+ * a semana: si ya pasó, si tiene entrenos suyos, cuántos borraría «Reemplazar»
+ * y, con «Progresar», qué peldaño le toca a cada entreno. «Reemplazar» salta
+ * sus semanas; borrar también lo suyo es otra opción con su propia
+ * confirmación. La lógica vive en lib/periodization/duplicar-semanas.ts.
  */
 
 import * as React from "react";
@@ -33,25 +36,30 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { formatShortDate } from "@/lib/periodization/utils";
+import { semanasSeguidas } from "@/lib/periodization/duplicate-week";
 import {
   duplicateMicrocycleAssignments,
-  previewDuplicateWeekProgression,
+  previewDuplicateWeeks,
 } from "@/app/(app)/periodization/actions";
+import type { PrevisualizacionSemana } from "@/lib/periodization/duplicar-semanas";
+import { toastConDeshacer } from "./toast-con-deshacer";
 import type { ResumenPrevioDeProyeccion } from "@/lib/periodization/proyectar-semana";
 
-/** Semana del plan candidata a destino — subconjunto de MicrocycleRow (solo lo que el selector necesita). */
+/** Semana del plan candidata a destino — subconjunto de MicrocycleRow. */
 export interface DuplicateWeekTargetOption {
   id: string;
   week_start: string;
 }
 
+/** Tope del selector «¿cuántas semanas?» (el núcleo acepta como mucho 12). */
+const MAX_SEMANAS = 12;
 
 interface DuplicateWeekDialogProps {
   sourceMicrocycleId: string;
   sourceWeekStart: string;
-  /** Nº de asignaciones de la semana origen — ya lo tiene el timeline (microcycle.assignments.length), evita otra query. */
+  /** Nº de asignaciones de la semana origen (lo tiene el timeline, evita otra query). */
   sourceAssignmentsCount: number;
-  /** TODAS las semanas del plan (across mesociclos), pre-ordenadas por `week_start` — para el selector de destino. */
+  /** TODAS las semanas del plan, ordenadas por `week_start`. */
   allMicrocycles: DuplicateWeekTargetOption[];
 }
 
@@ -65,34 +73,18 @@ export function DuplicateWeekDialog({
   const [open, setOpen] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   const [replace, setReplace] = React.useState(false);
+  const [reemplazarLoMio, setReemplazarLoMio] = React.useState(false);
+  const [confirmoLoMio, setConfirmoLoMio] = React.useState(false);
   const [progresar, setProgresar] = React.useState(false);
-  /**
-   * El resultado del resumen previo, ETIQUETADO con la semana destino a la que
-   * corresponde. Se guarda la etiqueta y no un flag de "cargando" aparte porque
-   * así "¿estoy esperando?" y "¿esto es de la semana que hay elegida ahora?" se
-   * DERIVAN de un único estado (mismo principio que `effectiveTargetId` más
-   * abajo: https://react.dev/learn/you-might-not-need-an-effect). Sin esto
-   * harían falta tres setState síncronos dentro del efecto, que es justo lo que
-   * provoca renders en cascada.
-   */
-  const [resultado, setResultado] = React.useState<{
-    targetId: string;
-    data: ResumenPrevioDeProyeccion | null;
-    error: string | null;
-  } | null>(null);
+  const [cuantas, setCuantas] = React.useState(1);
 
-  // Cualquier semana del plan EXCEPTO la propia origen (duplicar una semana
-  // sobre sí misma no tiene sentido de producto — la action además lo
-  // rechaza como defensa de cinturón-y-tirantes).
+  // Cualquier semana del plan EXCEPTO la origen.
   const targets = React.useMemo(
     () => allMicrocycles.filter((m) => m.id !== sourceMicrocycleId),
     [allMicrocycles, sourceMicrocycleId],
   );
 
-  // Default: la semana INMEDIATAMENTE SIGUIENTE a la origen (allMicrocycles
-  // ya viene ordenada por week_start) — el caso de uso más común ("repite
-  // esta semana la que viene"). Si la origen es la última del plan, cae a la
-  // primera semana disponible en `targets`.
+  // Por defecto, la semana SIGUIENTE a la origen («repite esta semana la que viene»).
   const defaultTargetId = React.useMemo(() => {
     const sourceIdx = allMicrocycles.findIndex((m) => m.id === sourceMicrocycleId);
     const next = sourceIdx >= 0 ? allMicrocycles[sourceIdx + 1] : undefined;
@@ -100,88 +92,121 @@ export function DuplicateWeekDialog({
   }, [allMicrocycles, sourceMicrocycleId, targets]);
 
   const [targetId, setTargetId] = React.useState(defaultTargetId);
-
-  // Valor EFECTIVO mostrado/usado: si `targetId` (el último elegido, o el
-  // default inicial) ya no aparece en `targets` -- p. ej. el default se
-  // calculó en el primer render antes de que `allMicrocycles` trajera datos
-  // reales -- cae al default recalculado. Se deriva en cada render en vez de
-  // "resincronizar" el estado con un efecto (mismo principio que
-  // https://react.dev/learn/you-might-not-need-an-effect: un valor derivable
-  // de las props/estado existentes no necesita su propio estado+efecto).
+  // Derivado en cada render: si la elegida ya no existe, cae al default.
   const effectiveTargetId = targets.some((t) => t.id === targetId) ? targetId : defaultTargetId;
 
+  /** Cuántas semanas caben desde la primera elegida hasta el final del plan. */
+  const maxCuantas = React.useMemo(() => {
+    const i = targets.findIndex((t) => t.id === effectiveTargetId);
+    return i < 0 ? 1 : Math.max(1, Math.min(MAX_SEMANAS, targets.length - i));
+  }, [targets, effectiveTargetId]);
+  const cuantasEfectivas = Math.min(cuantas, maxCuantas);
+
+  const destinos = React.useMemo(
+    () => semanasSeguidas(targets, effectiveTargetId, cuantasEfectivas),
+    [targets, effectiveTargetId, cuantasEfectivas],
+  );
+  const claveDestinos = `${destinos.join(",")}|${progresar ? "p" : "-"}`;
+
   /**
-   * QUÉ VA A PASAR, ANTES DE ESCRIBIR. Se pide al encender el interruptor y
-   * cada vez que cambia la semana destino (el peldaño depende de si esa semana
-   * es de carga o de descarga y de cuántas semanas de carga tiene su ciclo).
-   * No escribe nada: `previewDuplicateWeekProgression` solo lee.
-   *
-   * `vivo` corta las respuestas que llegan tarde: cambiar de destino dos veces
-   * seguidas no puede dejar en pantalla el resumen de la primera.
+   * El resumen previo, ETIQUETADO con la selección a la que corresponde: así
+   * «¿estoy esperando?» y «¿es de lo que hay elegido ahora?» se derivan de un
+   * solo estado, y una respuesta tardía no pisa la de la selección actual.
    */
+  const [resultado, setResultado] = React.useState<{
+    clave: string;
+    semanas: PrevisualizacionSemana[] | null;
+    error: string | null;
+  } | null>(null);
+
   React.useEffect(() => {
-    if (!open || !progresar || !effectiveTargetId) return;
+    if (!open || destinos.length === 0) return;
     let vivo = true;
-    previewDuplicateWeekProgression(sourceMicrocycleId, effectiveTargetId)
+    const clave = claveDestinos;
+    previewDuplicateWeeks(sourceMicrocycleId, destinos, { progresar })
       .then((res) => {
         if (!vivo) return;
         setResultado(
           res.ok
-            ? { targetId: effectiveTargetId, data: res.data ?? null, error: null }
-            : { targetId: effectiveTargetId, data: null, error: res.error },
+            ? { clave, semanas: res.data?.semanas ?? [], error: null }
+            : { clave, semanas: null, error: res.error },
         );
       })
       .catch(() => {
-        if (!vivo) return;
-        setResultado({
-          targetId: effectiveTargetId,
-          data: null,
-          error: "No hemos podido calcular lo que va a pasar.",
-        });
+        if (vivo) setResultado({ clave, semanas: null, error: "No hemos podido calcular lo que va a pasar." });
       });
     return () => {
       vivo = false;
     };
-  }, [open, progresar, effectiveTargetId, sourceMicrocycleId]);
+  }, [open, destinos, progresar, sourceMicrocycleId, claveDestinos]);
 
-  // Solo vale el resumen de la semana que hay elegida AHORA: cambiar de destino
-  // dos veces seguidas no puede dejar en pantalla el de la primera.
-  const vigente = resultado?.targetId === effectiveTargetId ? resultado : null;
-  const cargandoResumen = progresar && !!effectiveTargetId && vigente == null;
+  const vigente = resultado?.clave === claveDestinos ? resultado : null;
+  const cargando = open && destinos.length > 0 && vigente == null;
+  const semanasPrevias = vigente?.semanas ?? [];
+
+  const suyasConEntrenos = semanasPrevias.filter((s) => s.delEntrenador);
+  const tuyosABorrar = suyasConEntrenos.reduce((n, s) => n + s.borrables, 0);
+  const necesitaConfirmar = replace && reemplazarLoMio && tuyosABorrar > 0;
+
+  function reset() {
+    setReplace(false);
+    setReemplazarLoMio(false);
+    setConfirmoLoMio(false);
+    setProgresar(false);
+    setCuantas(1);
+  }
 
   function handleConfirm() {
-    if (!effectiveTargetId || pending) return;
+    if (destinos.length === 0 || pending) return;
+    if (necesitaConfirmar && !confirmoLoMio) return;
     startTransition(async () => {
-      const res = await duplicateMicrocycleAssignments(sourceMicrocycleId, effectiveTargetId, {
+      const res = await duplicateMicrocycleAssignments(sourceMicrocycleId, destinos, {
         replace,
         progresar,
+        reemplazarLoMio: replace && reemplazarLoMio && confirmoLoMio,
       });
       if (!res.ok) {
         toast.error(res.error);
+        router.refresh();
         return;
       }
-      const copied = res.data?.copied ?? 0;
-      const progresados = res.data?.progresados ?? 0;
-      const targetWeek = allMicrocycles.find((m) => m.id === effectiveTargetId);
-      toast.success(
-        `${copied} entreno${copied === 1 ? "" : "s"} copiado${copied === 1 ? "" : "s"}` +
-          (targetWeek ? ` a la semana del ${formatShortDate(targetWeek.week_start)}.` : ".") +
-          // Se dice SIEMPRE cuántos avanzaron, incluido el cero: "0 de 6 han
-          // subido de peldaño" es información, no un fallo (Z1/Z2 no llevan
-          // escalera por doctrina y un tercio de las casillas solo tiene uno).
-          (progresar
-            ? ` ${progresados} de ${copied} ${progresados === 1 ? "cambia" : "cambian"} de peldaño.`
-            : ""),
-      );
+      const d = res.data!;
+      const copiadas = d.semanas.filter((s) => s.estado === "copiada");
+      const tuyas = d.semanas.filter((s) => s.estado === "saltada_tuya");
+      const vividas = d.semanas.filter((s) => s.estado === "saltada_vivida");
+      const sumadas = copiadas.filter((s) => s.yaHabia > 0);
+      const partes = [
+        `${d.copied} entreno${d.copied === 1 ? "" : "s"} copiado${d.copied === 1 ? "" : "s"} a ${copiadas.length} semana${copiadas.length === 1 ? "" : "s"}` +
+          (copiadas.length > 0 ? ` (${copiadas.map((s) => formatShortDate(s.weekStart)).join(", ")}).` : "."),
+      ];
+      // Se dice SIEMPRE cuántos avanzaron, incluido el cero: Z1/Z2 no llevan
+      // escalera por doctrina y un tercio de las casillas solo tiene un peldaño.
+      if (progresar) partes.push(`${d.progresados} de ${d.copied} cambian de peldaño.`);
+      if (tuyas.length > 0) {
+        partes.push(
+          `No he tocado ${tuyas.length === 1 ? "la semana" : "las semanas"} del ${tuyas
+            .map((s) => formatShortDate(s.weekStart))
+            .join(", ")}: ya tenía${tuyas.length === 1 ? "" : "n"} entrenos tuyos.`,
+        );
+      }
+      if (vividas.length > 0) {
+        partes.push(`${vividas.length === 1 ? "Una semana ya había" : `${vividas.length} semanas ya habían`} pasado y no se ${vividas.length === 1 ? "tocó" : "tocaron"}.`);
+      }
+      if (sumadas.length > 0) {
+        partes.push(
+          `En ${sumadas.length === 1 ? "1 semana" : `${sumadas.length} semanas`} se sumaron a lo que ya había.`,
+        );
+      }
+      toastConDeshacer(partes.join(" "), d.loteId, () => router.refresh());
       setOpen(false);
-      setReplace(false);
-      setProgresar(false);
+      reset();
       router.refresh();
     });
   }
 
-  // Solo hay una semana en el plan (o ninguna otra) — nada a lo que duplicar.
   if (targets.length === 0) return null;
+
+  const primeraProyeccion = semanasPrevias.find((s) => s.proyeccion)?.proyeccion ?? null;
 
   return (
     <Dialog
@@ -209,70 +234,124 @@ export function DuplicateWeekDialog({
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Duplicar semana</DialogTitle>
           <DialogDescription>
             Copia los {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"} de
-            la semana del {formatShortDate(sourceWeekStart)} a otra semana del plan.
+            la semana del {formatShortDate(sourceWeekStart)} a una o varias semanas seguidas.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-foreground">Semana destino</span>
-            <Select value={effectiveTargetId} onValueChange={(v) => setTargetId(v as string)}>
-              <SelectTrigger size="sm" className="w-full">
-                {/* `<Select>` (@base-ui/react) no deriva la etiqueta del
-                trigger a partir de los `<SelectItem>` montados en el popup
-                -- son dos caminos de render independientes (mismo gotcha que
-                new-periodization-dialog.tsx con el selector de atleta): sin
-                children explícitos, `<SelectValue>` cae a mostrar el `value`
-                crudo (el UUID) en el estado CERRADO, aunque el popup abierto
-                pinte bien las opciones. */}
-                <SelectValue placeholder="Elige una semana">
-                  {effectiveTargetId
-                    ? (() => {
-                        const target = targets.find((t) => t.id === effectiveTargetId);
-                        return target ? `Semana del ${formatShortDate(target.week_start)}` : null;
-                      })()
-                    : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {targets.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    Semana del {formatShortDate(m.week_start)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-foreground">Desde la semana</span>
+              <Select value={effectiveTargetId} onValueChange={(v) => setTargetId(v as string)}>
+                <SelectTrigger size="sm" className="w-full" aria-label="Primera semana destino">
+                  {/* @base-ui no deriva la etiqueta del trigger de los items del
+                      popup: sin children explícitos pinta el UUID. */}
+                  <SelectValue placeholder="Elige una semana">
+                    {(() => {
+                      const t = targets.find((x) => x.id === effectiveTargetId);
+                      return t ? `Semana del ${formatShortDate(t.week_start)}` : null;
+                    })()}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {targets.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      Semana del {formatShortDate(m.week_start)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-foreground">Nº de semanas</span>
+              <Select
+                value={String(cuantasEfectivas)}
+                onValueChange={(v) => setCuantas(Number(v))}
+              >
+                <SelectTrigger size="sm" className="w-24" aria-label="Número de semanas">
+                  <SelectValue>{String(cuantasEfectivas)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: maxCuantas }, (_, i) => i + 1).map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
             <div className="flex flex-col">
               <span className="text-xs font-medium text-foreground">
-                Reemplazar entrenos existentes del destino
+                Reemplazar lo que haya en el destino
               </span>
-              {/* El texto sigue al ESTADO. Es la opción destructiva del
-                  diálogo y se quedaba describiendo el estado apagado con el
-                  interruptor encendido: quien lo activaba seguía leyendo que
-                  no se toca nada. */}
-              <span
-                className={
-                  replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"
-                }
-              >
+              <span className={replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
                 {replace
-                  ? "Activado: BORRA antes los entrenos planificados del destino (los que el atleta ya hizo no se tocan)."
-                  : "Desactivado: añade sin tocar lo que ya haya esa semana."}
+                  ? "Activado: borra antes los entrenos planificados del destino. Las semanas con entrenos tuyos se saltan."
+                  : "Desactivado: añade sin borrar nada de lo que ya haya."}
               </span>
             </div>
-            <Switch checked={replace} onCheckedChange={setReplace} size="sm" disabled={pending} />
+            <Switch
+              checked={replace}
+              onCheckedChange={(v) => {
+                setReplace(v);
+                if (!v) {
+                  setReemplazarLoMio(false);
+                  setConfirmoLoMio(false);
+                }
+              }}
+              size="sm"
+              disabled={pending}
+              aria-label="Reemplazar lo que haya en el destino"
+            />
           </div>
 
-          {/* "Y LAS CAMBIA" — lo que hoy hace a mano en TrainingPeaks. Apagado
-              por defecto: sin tocarlo, duplicar sigue siendo copiar. */}
+          {replace ? (
+            <div className="flex flex-col gap-2 rounded-md border border-destructive/30 px-2.5 py-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-xs font-medium text-foreground">Reemplazar también lo tuyo</span>
+                  <span className="text-xs text-muted-foreground">
+                    Desactivado: las semanas donde ya pusiste entrenos se quedan como están.
+                  </span>
+                </div>
+                <Switch
+                  checked={reemplazarLoMio}
+                  onCheckedChange={(v) => {
+                    setReemplazarLoMio(v);
+                    setConfirmoLoMio(false);
+                  }}
+                  size="sm"
+                  disabled={pending}
+                  aria-label="Reemplazar también lo tuyo"
+                />
+              </div>
+              {necesitaConfirmar ? (
+                <label className="flex items-start gap-2 text-xs text-destructive">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={confirmoLoMio}
+                    onChange={(e) => setConfirmoLoMio(e.target.checked)}
+                    disabled={pending}
+                  />
+                  <span>
+                    Sí, borra los {tuyosABorrar} entreno{tuyosABorrar === 1 ? "" : "s"} que pusiste tú en{" "}
+                    {suyasConEntrenos.length === 1 ? "la semana" : "las semanas"} del{" "}
+                    {suyasConEntrenos.map((s) => formatShortDate(s.weekStart)).join(", ")}.
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
             <div className="flex flex-col">
               <span className="flex items-center gap-1 text-xs font-medium text-foreground">
@@ -280,8 +359,8 @@ export function DuplicateWeekDialog({
                 Progresar los entrenos
               </span>
               <span className="text-xs text-muted-foreground">
-                Desactivado: copia el mismo entreno. Activado: cada uno avanza al peldaño que le
-                toca a esa semana.
+                Activado: cada semana sube un peldaño más que la anterior (la siguiente +1, la
+                otra +2…), sin pasar del último de su escalera; la descarga baja.
               </span>
             </div>
             <Switch
@@ -289,35 +368,43 @@ export function DuplicateWeekDialog({
               onCheckedChange={setProgresar}
               size="sm"
               disabled={pending}
+              aria-label="Progresar los entrenos"
             />
           </div>
 
-          {progresar ? (
-            <ResumenDeLaProyeccion
-              cargando={cargandoResumen}
-              error={vigente?.error ?? null}
-              resumen={vigente?.data ?? null}
-            />
-          ) : null}
+          <ListaDeSemanas
+            cargando={cargando}
+            error={vigente?.error ?? null}
+            semanas={semanasPrevias}
+            replace={replace}
+            reemplazarLoMio={reemplazarLoMio}
+          />
 
-          <p className="text-xs text-muted-foreground">
-            Se copiarán {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"}.
-          </p>
+          {progresar && primeraProyeccion ? <DetalleDeLaProyeccion resumen={primeraProyeccion} /> : null}
         </div>
 
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setOpen(false)}
-            disabled={pending}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)} disabled={pending}>
             Cancelar
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={pending || !effectiveTargetId}>
+          <Button
+            size="sm"
+            variant={necesitaConfirmar ? "destructive" : "default"}
+            onClick={handleConfirm}
+            disabled={
+              pending ||
+              destinos.length === 0 ||
+              // El resumen ya dice que no se puede (p.ej. todas las semanas ya pasaron).
+              vigente?.error != null ||
+              (necesitaConfirmar && !confirmoLoMio)
+            }
+          >
             {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-            {pending ? "Duplicando…" : "Duplicar"}
+            {pending
+              ? "Duplicando…"
+              : destinos.length === 1
+                ? "Duplicar"
+                : `Duplicar en ${destinos.length} semanas`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -325,76 +412,86 @@ export function DuplicateWeekDialog({
   );
 }
 
-/**
- * EL RESUMEN PREVIO — "estas N suben, estas M se quedan igual y por qué".
- *
- * Los dos motivos de "se queda igual" NO se conflactan, y esa es la razón de
- * que este bloque exista: `plana_por_diseno` es DOCTRINA (Z1/Z2 no llevan
- * escalera de catálogo; ahí la dosis la mueve el volumen de la semana, que ya
- * ondula con el mesociclo) y `plana_por_carencia` es un HUECO real del catálogo
- * — 138 de las 361 casillas-nivel tienen un solo peldaño. Decir "no progresa"
- * a secas sería la avería de siempre en esta casa: «la consulta falló» mostrado
- * como «no hay datos».
- *
- * Y enseña la limitación en vez de esconderla: la escalera del motor no cruza
- * niveles, así que mueve la FORMA y el reloj (la fila) y no el VOLUMEN (la
- * columna). Sus progresiones medidas mueven las dos, así que esto es media
- * progresión y el coach tiene que saberlo antes de aceptar.
- */
-function ResumenDeLaProyeccion({
+/** Una línea por semana destino: qué va a pasar en ella. */
+function ListaDeSemanas({
   cargando,
   error,
-  resumen,
+  semanas,
+  replace,
+  reemplazarLoMio,
 }: {
   cargando: boolean;
   error: string | null;
-  resumen: ResumenPrevioDeProyeccion | null;
+  semanas: PrevisualizacionSemana[];
+  replace: boolean;
+  reemplazarLoMio: boolean;
 }) {
   if (cargando) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
         <Loader2 className="size-3 animate-spin" aria-hidden />
-        Calculando qué peldaño le toca a cada entreno…
+        Mirando las semanas destino…
       </div>
     );
   }
-
   if (error) {
-    // "La consulta falló" NUNCA se pinta como "no hay datos".
+    // «La consulta falló» NUNCA se pinta como «no hay datos».
     return (
       <div className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
         {error}
       </div>
     );
   }
+  if (semanas.length === 0) return null;
 
-  if (!resumen) return null;
+  return (
+    <ul className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2" data-testid="duplicar-semanas-lista">
+      {semanas.map((s) => {
+        let estado: string;
+        let tono = "text-foreground";
+        if (s.vivida) {
+          estado = "ya pasó — no se toca";
+          tono = "text-muted-foreground";
+        } else if (s.delEntrenador && replace && !reemplazarLoMio) {
+          estado = `tiene ${s.existentes} entreno${s.existentes === 1 ? "" : "s"} tuyo${s.existentes === 1 ? "" : "s"} — se salta`;
+          tono = "text-amber-700 dark:text-amber-400";
+        } else if (replace && s.borrables > 0) {
+          estado = `se borran ${s.borrables} y se pega`;
+          tono = s.delEntrenador ? "text-destructive" : "text-foreground";
+        } else if (!replace && s.existentes > 0) {
+          estado = `ya tiene ${s.existentes} — se suman`;
+        } else {
+          estado = "vacía — se pega";
+        }
+        const p = s.proyeccion;
+        const peldano = p
+          ? p.esDescarga
+            ? " · descarga: baja"
+            : ` · +${p.pasosDesdeLaBase} peldaño${p.pasosDesdeLaBase === 1 ? "" : "s"} (${p.resumen.suben} suben)`
+          : "";
+        return (
+          <li key={s.microcycleId} className={`text-xs ${tono}`}>
+            <span className="font-medium">Semana del {formatShortDate(s.weekStart)}</span>: {estado}
+            {s.vivida ? "" : peldano}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  const { resumen: r } = resumen;
-
-  /**
-   * LA CABECERA DESCRIBE LA SEMANA Y LA ARITMÉTICA; QUIÉN SUBE Y QUIÉN NO LO
-   * DICE LA LÍNEA DE ABAJO, con las cuentas reales. Antes la cabecera prometía
-   * en negrita «los entrenos bajan de peldaño» y dos líneas después se leía
-   * «1 baja · 1 se queda en el suyo»: la pantalla se desmentía a sí misma. Una
-   * descarga NO puede bajar a un entreno que ya está en el peldaño más bajo de
-   * su casilla, así que la regla se enuncia CON su excepción o no se enuncia.
-   */
-  const semana = resumen.esDescarga
-    ? `Semana ${resumen.semanaDelBloque} del bloque · DESCARGA — el objetivo baja un paso desde el peldaño que pusiste tú; el que ya esté en el más bajo de su casilla se queda donde está.`
-    : `Semana ${resumen.semanaDelBloque} del bloque · CARGA — ${
-        resumen.pasosDesdeLaBase === 0
-          ? "su peldaño EXACTO: cero pasos desde la semana base"
-          : `${resumen.pasosDesdeLaBase} paso${resumen.pasosDesdeLaBase === 1 ? "" : "s"} desde la semana base`
-      }, de ${resumen.semanasDeCarga} semana${resumen.semanasDeCarga === 1 ? "" : "s"} de carga en el ciclo.`;
-
-  // De las filas "fuera de catálogo", las que son gimnasio NUESTRO y las que no.
+/**
+ * Lo que la escalera NO puede hacer y lo que se pisa en el gimnasio, dicho
+ * antes. Los dos «se queda igual» no se conflactan: Z1/Z2 es doctrina; Z3+
+ * con un solo peldaño es un hueco del catálogo.
+ */
+function DetalleDeLaProyeccion({ resumen }: { resumen: ResumenPrevioDeProyeccion }) {
+  const r = resumen.resumen;
   const textoLibre = Math.max(0, r.fueraDeCatalogo - resumen.sesionesDeFuerza);
-
   const detalle: string[] = [];
   if (r.sinEscaleraPorDiseno > 0) {
     detalle.push(
-      `${r.sinEscaleraPorDiseno} en Z1/Z2 — no ${r.sinEscaleraPorDiseno === 1 ? "lleva" : "llevan"} escalera por doctrina: ahí la dosis la mueve el volumen de la semana.`,
+      `${r.sinEscaleraPorDiseno} en Z1/Z2 por semana — no ${r.sinEscaleraPorDiseno === 1 ? "lleva" : "llevan"} escalera por doctrina: ahí la dosis la mueve el volumen de la semana.`,
     );
   }
   if (r.sinEscaleraPorCarencia > 0) {
@@ -402,26 +499,14 @@ function ResumenDeLaProyeccion({
       `${r.sinEscaleraPorCarencia} sin más peldaños en su casilla del catálogo — esa progresión no da más de sí.`,
     );
   }
-  if (resumen.sesionesDeFuerza > 0 && resumen.tituloDeFuerza) {
-    // LO QUE SE PISA, DICHO ANTES. "Se re-deriva su dosis" no decía que se
-    // sobrescriben las series, las repeticiones, el %1RM y el descanso que
-    // escribió ÉL a mano. Y se enseña la dosis exacta, que en su sistema ES el
-    // título de la sesión.
+  if (resumen.sesionesDeFuerza > 0) {
     detalle.push(
-      `${resumen.sesionesDeFuerza} de gimnasio — se REESCRIBE la dosis del movimiento principal a «${resumen.tituloDeFuerza}»: series, repeticiones, %1RM y descanso, también si los pusiste tú. Los accesorios, el orden y las notas se conservan.`,
+      `${resumen.sesionesDeFuerza} de gimnasio — se REESCRIBE la dosis del movimiento principal según la semana del bloque (series, repeticiones, %1RM y descanso), también si la pusiste tú. Los accesorios, el orden y las notas se conservan.`,
     );
-    if (resumen.esDescarga) {
-      // Y por qué el gimnasio puede salir MÁS duro bajo una cabecera de
-      // descarga: es doctrina, no un descuadre (en REC baja la FRECUENCIA del
-      // gimnasio, no la dosis — `strengthSessionsForPhase`).
-      detalle.push(
-        "En descarga el gimnasio NO baja de dosis: lo que recorta la descarga es la FRECUENCIA (una sesión menos), no el peso. Por eso su dosis puede salir más dura que la de la semana base aunque los entrenos bajen.",
-      );
-    }
   }
   if (textoLibre > 0) {
     detalle.push(
-      `${textoLibre} de texto libre o sesión de biblioteca — se ${textoLibre === 1 ? "copia" : "copian"} tal cual, sin tocar la dosis.`,
+      `${textoLibre} de texto libre o sesión de biblioteca — se ${textoLibre === 1 ? "copia" : "copian"} tal cual.`,
     );
   }
   if (r.sinCelda > 0) {
@@ -429,21 +514,8 @@ function ResumenDeLaProyeccion({
       `${r.sinCelda} que no hemos podido situar en el catálogo — se ${r.sinCelda === 1 ? "copia" : "copian"} tal cual.`,
     );
   }
-
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2">
-      <span className="text-xs font-medium text-foreground">{semana}</span>
-      <span className="text-xs text-foreground">
-        {r.suben > 0
-          ? `${r.suben} ${r.suben === 1 ? "sube" : "suben"} de peldaño`
-          : "Ninguno sube de peldaño"}
-        {r.bajan > 0 ? ` · ${r.bajan} ${r.bajan === 1 ? "baja" : "bajan"}` : ""}
-        {r.seMantienen > 0
-          ? ` · ${r.seMantienen} se ${r.seMantienen === 1 ? "queda" : "quedan"} en el suyo`
-          : ""}
-        {" · "}
-        {r.total} entreno{r.total === 1 ? "" : "s"} en total.
-      </span>
       {detalle.length > 0 ? (
         <ul className="flex list-disc flex-col gap-0.5 pl-4 text-xs text-muted-foreground">
           {detalle.map((d) => (

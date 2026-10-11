@@ -105,6 +105,12 @@ import {
   type ParteNoCopiada,
 } from "@/lib/periodization/plan-warnings";
 import { registrarError } from "@/lib/errores-registro";
+import {
+  clonarAVarios,
+  nivelesUsados,
+  type InformeClonAtleta,
+  type InformeNivelClon,
+} from "@/lib/periodization/varios-atletas";
 
 /**
  * `partesNoCopiadas` es la mitad honesta del `ok: true`: el plan existe, pero
@@ -113,7 +119,19 @@ import { registrarError } from "@/lib/errores-registro";
  * longitud y elige toast verde o toast de aviso. Ver `partialCopyWarning`.
  */
 export type CloneActionResult =
-  | { ok: true; data: { id: string; partesNoCopiadas: ParteNoCopiada[] } }
+  | {
+      ok: true;
+      data: {
+        id: string;
+        partesNoCopiadas: ParteNoCopiada[];
+        /**
+         * Qué nivel se usó en cada disciplina y de dónde salió (declarado, la
+         * media de sus otras disciplinas o el 6 por defecto). `null` si la
+         * adaptación de nivel no llegó a correr (ya va en `partesNoCopiadas`).
+         */
+        informeNivel: InformeNivelClon | null;
+      };
+    }
   | { ok: false; error: string };
 
 const UUID = z.string().uuid({ message: "ID inválido." });
@@ -836,6 +854,7 @@ export async function clonePeriodizationToAthlete(
   // ese es un cambio de contrato que le corresponde decidir al coach, no a
   // este parche.
   // ---------------------------------------------------------------------
+  let informeNivel: InformeNivelClon | null = null;
   try {
     const clonedAssignmentsForLevelAdaptation: ClonedAssignmentForLevelAdaptation[] = [];
     for (const b of builtAssignments) {
@@ -882,6 +901,22 @@ export async function clonePeriodizationToAthlete(
         levelIdByN,
         nByLevelId,
       });
+
+      // EL INFORME: qué nivel se usó en cada disciplina con entrenos y de dónde
+      // salió. Una disciplina sin nivel declarado recibe el representativo (la
+      // media, o 6): eso es una decisión de la máquina y se DICE.
+      {
+        const discDeWorkout = new Map(index.map((r) => [r.workoutId, r.disciplineId] as const));
+        const disciplinas = clonedAssignmentsForLevelAdaptation
+          .map((a) => discCodeById.get(discDeWorkout.get(a.workoutId) ?? -1))
+          .filter((c): c is string => c != null);
+        informeNivel = {
+          niveles: nivelesUsados(disciplinas, targetDisciplineLevels, fallbackLevelN),
+          adaptadas: adaptation.adaptedCount,
+          conservadas: adaptation.keptCount,
+          sinEquivalente: adaptation.gaps.reduce((n, g) => n + g.count, 0),
+        };
+      }
 
       // Un grupo que falla deja esas sesiones con el entreno del atleta ORIGEN
       // —es decir, AL NIVEL DEL OTRO— y eso no es un hueco: es contenido
@@ -969,5 +1004,45 @@ export async function clonePeriodizationToAthlete(
 
   revalidatePath("/periodization", "page");
   revalidatePath(`/athletes/${targetAthleteId}`, "page");
-  return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas } };
+  return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas, informeNivel } };
+}
+
+/**
+ * CLONAR A VARIOS ATLETAS de una vez — el «grupo» mínimo sin crear todavía el
+ * concepto de grupo. Clona en serie con `clonePeriodizationToAthlete` (que ya
+ * adapta cada entreno al nivel de cada uno) y devuelve un informe por atleta:
+ * plan creado o error, qué nivel se usó en cada disciplina y dónde le faltaba
+ * nivel (varios-atletas.ts). Un atleta que falla no para a los demás.
+ */
+export async function clonePeriodizationToAthletes(
+  sourceId: string,
+  targetAthleteIds: readonly string[],
+  newStartDate: string,
+): Promise<{ ok: true; data: InformeClonAtleta[] } | { ok: false; error: string }> {
+  const ids = z.array(UUID).min(1).max(30).safeParse([...targetAthleteIds]);
+  if (!ids.success) return { ok: false, error: "Elige al menos un atleta (como mucho 30)." };
+  await requireUser();
+  const supabase = await createClient();
+  const { data: rows } = await supabase
+    .from("athletes")
+    .select("id, first_name, last_name")
+    .in("id", ids.data);
+  const nombres = new Map(
+    ((rows ?? []) as Array<{ id: string; first_name: string | null; last_name: string | null }>).map((a) => [
+      a.id,
+      `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Atleta",
+    ]),
+  );
+  const informe = await clonarAVarios(ids.data, nombres, async (athleteId) => {
+    const r = await clonePeriodizationToAthlete(sourceId, athleteId, newStartDate);
+    return r.ok
+      ? {
+          ok: true,
+          planId: r.data.id,
+          informeNivel: r.data.informeNivel,
+          partesNoCopiadas: r.data.partesNoCopiadas,
+        }
+      : { ok: false, error: r.error };
+  });
+  return { ok: true, data: informe };
 }

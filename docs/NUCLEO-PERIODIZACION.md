@@ -1555,8 +1555,10 @@ escritor (`upsertRecoveryCycleOverride`) y migración de regularización
 > entrenador (F7) no escribe en una semana suya. **Lo que dispara**: solo dos
 > cosas — una pasada del motor (Rellenar/Regenerar, diales, carácter de bloque,
 > objetivo de periodo, resync), que acota el calendario al horizonte, y **abrir
-> el plan** (`MaterializacionAlAbrir` → `materializarAlAbrir`), que materializa
-> las semanas del horizonte sin nada escrito y sin sello. No hay cron. **Necesita
+> el plan**, que desde Funciona-3 **solo avisa** (`MaterializacionAlAbrir` →
+> `semanasDelHorizontePorRellenar`: «Las semanas del … están vacías — Rellenar ·
+> Ahora no») y únicamente al pulsar «Rellenar» materializa
+> (`rellenarSemanasDelHorizonte`, con «Deshacer»). No hay cron. **Necesita
 > la Foto hecha**: una semana que entra en el horizonte sin rejilla se sella
 > vacía y no se reintenta hasta el siguiente «Rellenar». Se puede encender **por
 > plan** (`periodizations.horizonte_activo`) para probarlo en uno antes que en

@@ -2,44 +2,36 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck } from "lucide-react";
+import { CalendarClock, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
-import { materializarAlAbrir } from "@/app/(app)/periodization/[id]/materializacion-actions";
+import { Button } from "@/components/ui/button";
+import {
+  rellenarSemanasDelHorizonte,
+  semanasDelHorizontePorRellenar,
+  type SemanasDelHorizonte,
+} from "@/app/(app)/periodization/[id]/materializacion-actions";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { cn } from "@/lib/utils";
+import { toastConDeshacer } from "./toast-con-deshacer";
 
 /**
- * MATERIALIZACIÓN AL ABRIR (R2 · paso 3) — el disparador y su RASTRO inmediato.
+ * EL AVISO DEL HORIZONTE — «avisa automático, pero no se hace automático sin
+ * aviso» (el dueño, Funciona-3).
  *
- * ── POR QUÉ AQUÍ Y NO EN EL RENDER ─────────────────────────────────────────
- * Materializar una semana arranca el motor entero (catálogo, niveles, ficha del
- * atleta, PATH B, fuerza): segundos, no milisegundos. Hacerlo dentro del render
- * del Server Component dejaría al entrenador esperando una pantalla en blanco
- * cada vez que abre un plan, y encima le cobraría esa espera SIEMPRE, incluso
- * las nueve de cada diez veces en las que no hay nada que materializar.
+ * Tras pintar el plan pregunta (solo lectura) qué semanas del horizonte están
+ * vacías. Si hay alguna, enseña un recuadro discreto: «Las semanas del 19 y
+ * 26 oct están vacías — Rellenar · Ahora no». NADA se escribe hasta pulsar
+ * «Rellenar», que pasa por la guarda de las semanas del entrenador del motor
+ * y deja «Deshacer» en el toast.
  *
- * Así que se dispara DESPUÉS del render, desde el cliente: la página aparece a
- * la velocidad de siempre y, si había semanas que materializar, los entrenos
- * llegan un momento después con este recuadro explicándolo. Mismo patrón que
- * `CalendarDriftBanner` (periodization-foto.tsx), que ya resuelve el mismo
- * problema para el desfase foto↔calendario.
+ * «Ahora no» lo silencia PARA ESAS SEMANAS en este navegador
+ * (`localStorage`, conveniencia de quien mira): si mañana el conjunto de
+ * semanas vacías cambia, el aviso vuelve. Si el almacenamiento falla, el aviso
+ * simplemente vuelve a salir: nunca se escribe nada por eso.
  *
- * ── EL RASTRO, DOS VECES ───────────────────────────────────────────────────
- * Este recuadro es el rastro INMEDIATO — «acaba de pasar esto, mientras mirabas».
- * El rastro PERSISTENTE lo escribe el núcleo en `plan_warnings`
- * (`semanas_materializadas`), y ese sigue ahí mañana, en la banda de avisos.
- * Hacen falta los dos: el aviso solo no distingue "hoy" de "el martes", y el
- * recuadro solo se pierde al recargar.
- *
- * ── NO PUEDE ROMPER LA PÁGINA ──────────────────────────────────────────────
- * La acción no lanza nunca y devuelve "no se hizo nada" ante cualquier fallo;
- * aquí, además, el `.catch` deja el componente mudo. Sin veredicto no se enseña
- * nada — el silencio es el fallback seguro, como en el banner de desfase.
- *
- * Solo se monta con el horizonte ENCENDIDO para el plan (la página no lo pinta
- * si `horizonteActivoDelPlan` es false: ni la variable de entorno ni la marca
- * `periodizations.horizonte_activo`), y la acción vuelve a comprobarlo en el
- * servidor: apagado, solo lee esa marca.
+ * Solo se monta con el horizonte encendido para el plan (la página lo decide
+ * con `horizonteActivoDelPlan`), y la acción lo vuelve a comprobar.
  */
 export function MaterializacionAlAbrir({
   periodizationId,
@@ -49,67 +41,92 @@ export function MaterializacionAlAbrir({
   className?: string;
 }) {
   const router = useRouter();
-  const [hecho, setHecho] = React.useState<{
-    weekStarts: string[];
-    created: number;
-  } | null>(null);
-  /**
-   * UNA VEZ POR MONTAJE. El `router.refresh()` de abajo vuelve a renderizar el
-   * Server Component, y sin este testigo un efecto con dependencias mal puestas
-   * se convertiría en un bucle refresh → efecto → refresh. La idempotencia del
-   * núcleo ya lo impediría (la segunda pasada no encuentra candidatas), pero un
-   * bucle de peticiones no se arregla siendo idempotente.
-   */
-  const disparado = React.useRef(false);
+  const [semanas, setSemanas] = React.useState<SemanasDelHorizonte | null>(null);
+  const [silenciadas, setSilenciadas] = React.useState<string | null>(null);
+  const [pending, startTransition] = React.useTransition();
+  const claveSilencio = `horizonte-ahora-no:${periodizationId}`;
 
   React.useEffect(() => {
-    if (disparado.current) return;
-    disparado.current = true;
     let cancelado = false;
-
-    materializarAlAbrir(periodizationId)
+    semanasDelHorizontePorRellenar(periodizationId)
       .then((r) => {
-        if (cancelado || r.weekStarts.length === 0) return;
-        setHecho(r);
-        // Los entrenos ya están escritos en la BD; esto es lo que hace que la
-        // página que el coach está mirando los muestre sin recargar a mano.
-        router.refresh();
+        if (cancelado) return;
+        let silencio: string | null = null;
+        try {
+          silencio = window.localStorage.getItem(claveSilencio);
+        } catch {
+          silencio = null;
+        }
+        setSilenciadas(silencio);
+        setSemanas(r);
       })
       .catch(() => {
-        // Mudo a propósito: la materialización es un extra.
+        // Mudo a propósito: el aviso es un extra.
       });
-
     return () => {
       cancelado = true;
     };
-  }, [periodizationId, router]);
+  }, [periodizationId, claveSilencio]);
 
-  if (!hecho) return null;
+  if (!semanas || semanas.ids.length === 0) return null;
+  const clave = [...semanas.ids].sort().join(",");
+  if (silenciadas === clave) return null;
 
-  const una = hecho.weekStarts.length === 1;
-  const fechas = hecho.weekStarts.map((w) => formatShortDate(w)).join(", ");
+  const una = semanas.weekStarts.length === 1;
+  const fechas = semanas.weekStarts.map((w) => formatShortDate(w)).join(" y ");
+
+  function ahoraNo() {
+    try {
+      window.localStorage.setItem(claveSilencio, clave);
+    } catch {
+      // Sin almacenamiento, el aviso volverá la próxima vez: es lo seguro.
+    }
+    setSilenciadas(clave);
+  }
+
+  function rellenar() {
+    if (!semanas) return;
+    const ids = semanas.ids;
+    startTransition(async () => {
+      const r = await rellenarSemanasDelHorizonte(periodizationId, ids);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setSemanas({ ids: [], weekStarts: [] });
+      toastConDeshacer(
+        r.weekStarts.length === 0
+          ? "Esas semanas ya no estaban vacías: no he tocado nada."
+          : `He puesto ${r.created} ${r.created === 1 ? "sesión" : "sesiones"} en ${r.weekStarts.length === 1 ? "la semana" : "las semanas"} del ${r.weekStarts.map((w) => formatShortDate(w)).join(", ")}.`,
+        r.loteId,
+        () => router.refresh(),
+      );
+      router.refresh();
+    });
+  }
 
   return (
     <div
       role="status"
       data-testid="materializacion-al-abrir"
       className={cn(
-        "flex items-start gap-2 rounded-md border border-emerald-300/60 bg-emerald-50/70 px-3 py-2 dark:border-emerald-700/50 dark:bg-emerald-950/25",
+        "flex flex-wrap items-center gap-2 rounded-md border border-border/70 bg-muted/40 px-3 py-2",
         className,
       )}
     >
-      <CalendarCheck
-        className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
-        aria-hidden="true"
-      />
-      <p className="text-sm leading-snug text-emerald-900/90 dark:text-emerald-100/90">
-        <span className="font-medium">
-          Se han puesto los entrenos de la {una ? "semana" : "semanas"} del {fechas}.
-        </span>{" "}
-        {una ? "Entró" : "Entraron"} en el horizonte de materialización al abrir
-        el plan ({hecho.created} {hecho.created === 1 ? "sesión" : "sesiones"}).
-        Solo se ha escrito donde no había nada.
+      <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <p className="text-sm leading-snug text-foreground">
+        {una ? "La semana" : "Las semanas"} del {fechas} {una ? "está vacía" : "están vacías"}.
       </p>
+      <div className="ml-auto flex gap-1.5">
+        <Button size="sm" className="h-7" onClick={rellenar} disabled={pending}>
+          {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
+          Rellenar
+        </Button>
+        <Button size="sm" variant="ghost" className="h-7" onClick={ahoraNo} disabled={pending}>
+          Ahora no
+        </Button>
+      </div>
     </div>
   );
 }

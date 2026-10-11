@@ -159,6 +159,15 @@ export interface FillFotoOptions {
    */
   desdeWeekStart?: string;
   /**
+   * «COMPLETAR ESTA SEMANA» (completar-semana.ts): id de UNA semana que el
+   * entrenador ha empezado y quiere que la máquina complete. La pasada se
+   * acota a ella (rejilla solo si no tenía; calendario solo de ella) y es la
+   * única que entra aunque tenga entrenos suyos: se rellenan SOLO los días
+   * libres, descontando lo que ya hay y sin borrar nada. Ignora el horizonte
+   * y los demás acotados: es una petición explícita sobre esa semana.
+   */
+  completarSemanaId?: string;
+  /**
    * GUARDA DEL PASADO (J8): «hoy» en `YYYY-MM-DD`, inyectable SOLO para tests
    * (mismo patrón que `weekTemporalState`). En producción se omite y vale
    * `todayIso()`. NO es un opt-out — solo mueve el reloj. Acota el CALENDARIO,
@@ -901,7 +910,7 @@ export async function fillFotoGridCore(
       .in("microcycle_id", microIds);
     const haveDist = new Set((existing ?? []).map((r: { microcycle_id: string }) => r.microcycle_id));
     microIdsToFill = microIds.filter((id) => !haveDist.has(id));
-    if (microIdsToFill.length === 0) {
+    if (microIdsToFill.length === 0 && !options?.completarSemanaId) {
       return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
     }
   }
@@ -919,6 +928,15 @@ export async function fillFotoGridCore(
     if (microIdsToFill.length === 0) {
       return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
     }
+  }
+  // 5a'. COMPLETAR UNA SEMANA: la rejilla solo se escribe en ESA semana (y
+  //      solo si no la tenía); su calendario entra aunque ya tuviera rejilla.
+  const completarId = options?.completarSemanaId ?? null;
+  if (completarId != null) {
+    if (!microIds.includes(completarId)) {
+      return { ok: false, error: "Esa semana no es de este plan." };
+    }
+    microIdsToFill = microIdsToFill.filter((id) => id === completarId);
   }
   const fillSet = new Set(microIdsToFill);
 
@@ -1168,14 +1186,19 @@ export async function fillFotoGridCore(
     // Lo que el horizonte deja como INTENCIÓN a propósito: el seguro de
     // cobertura de más abajo no lo puede contar como hueco de calendario.
     if (horizonteSet) semanasComoIntencion = new Set(microIds.filter((id) => !horizonteSet.has(id)));
-    const acotados = [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
+    // Completar es una petición explícita sobre UNA semana: ni el horizonte
+    // ni otro acotado la quitan (la guarda del pasado, sí).
+    const acotados =
+      completarId != null
+        ? []
+        : [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
     // GUARDA DEL PASADO (J8): las semanas VIVIDAS se filtran ANTES de
     // intersectar — la guarda vive en el alcance, no en el borde. Ver
     // `calcularAlcanceDelCalendario` (y su § sobre por qué la REJILLA queda
     // fuera a propósito).
     const today = options?.today ?? todayIso();
     const alcance = calcularAlcanceDelCalendario({
-      microIdsToFill,
+      microIdsToFill: completarId != null ? [completarId] : microIdsToFill,
       weekStartById: new Map(microRows.map((m) => [m.id, m.week_start])),
       acotados,
       today,
@@ -1207,6 +1230,7 @@ export async function fillFotoGridCore(
       // antes de F1. Con datos, recorta la elección de contenido y traduce
       // los días de piscina al scheduler (ver AssignCatalogOptions.constraints).
       constraints: engineConstraints,
+      ...(completarId != null ? { completarSemanaId: completarId } : {}),
     });
     let weekSchedules: WeekSchedule[] = [];
     if (assigned.ok) {
@@ -1342,6 +1366,7 @@ export async function fillFotoGridCore(
       engineConstraints,
       today,
       alcanceFuerza,
+      completarId ?? undefined,
     );
     if (strength.ok) {
       strengthAssignmentsCreated = strength.created;

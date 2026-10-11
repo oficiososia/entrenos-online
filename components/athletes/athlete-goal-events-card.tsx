@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   createCoachGoalEvent,
+  createCoachGoalEventForAthletes,
   deleteCoachGoalEvent,
   updateCoachGoalEvent,
 } from "@/lib/periodization/goal-events-actions";
@@ -56,6 +57,8 @@ import { todayIso } from "@/lib/periodization/utils";
 interface AthleteGoalEventsCardProps {
   athleteId: string;
   events: CoachGoalEvent[];
+  /** Los demás atletas del entrenador, para «Añadir también a…» al crear. */
+  otrosAtletas?: Array<{ id: string; nombre: string; esPrueba: boolean }>;
 }
 
 const PRIORITIES: GoalPriority[] = ["A", "B", "C"];
@@ -136,6 +139,7 @@ function formatDate(iso: string): string {
 export function AthleteGoalEventsCard({
   athleteId,
   events,
+  otrosAtletas = [],
 }: AthleteGoalEventsCardProps) {
   const [openForm, setOpenForm] = React.useState<
     | { mode: "create" }
@@ -246,6 +250,7 @@ export function AthleteGoalEventsCard({
 
       <GoalEventDialog
         athleteId={athleteId}
+        otrosAtletas={otrosAtletas}
         state={openForm}
         onClose={() => setOpenForm(null)}
       />
@@ -334,6 +339,7 @@ function EventRowView({
 
 interface GoalEventDialogProps {
   athleteId: string;
+  otrosAtletas?: Array<{ id: string; nombre: string; esPrueba: boolean }>;
   state:
     | { mode: "create" }
     | { mode: "edit"; event: CoachGoalEvent }
@@ -341,8 +347,10 @@ interface GoalEventDialogProps {
   onClose: () => void;
 }
 
-function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
+function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalEventDialogProps) {
   const [isPending, startTransition] = React.useTransition();
+  /** «Añadir también a…»: la misma carrera para otros atletas (solo al crear). */
+  const [tambienPara, setTambienPara] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
   // Reset error each time we (re)open the dialog.
@@ -397,6 +405,29 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
     const formData = new FormData(event.currentTarget);
 
     startTransition(async () => {
+      // Con otros atletas marcados, una sola alta para todos y un informe.
+      if (!initial && tambienPara.length > 0) {
+        const r = await createCoachGoalEventForAthletes([athleteId, ...tambienPara], formData);
+        if (!r.ok) {
+          setError(r.error);
+          toast.error(r.error);
+          return;
+        }
+        const nombre = (id: string) =>
+          id === athleteId ? "este atleta" : (otrosAtletas.find((a) => a.id === id)?.nombre ?? "Atleta");
+        const creadas = r.data.filter((x) => x.estado === "creada").length;
+        const yaLaTenian = r.data.filter((x) => x.estado === "ya_la_tenia").map((x) => nombre(x.athleteId));
+        const fallos = r.data.filter((x) => x.estado === "error").map((x) => nombre(x.athleteId));
+        const msg =
+          `Carrera dada de alta para ${creadas} atleta${creadas === 1 ? "" : "s"}.` +
+          (yaLaTenian.length > 0 ? ` Ya la tenía${yaLaTenian.length === 1 ? "" : "n"}: ${yaLaTenian.join(", ")}.` : "") +
+          (fallos.length > 0 ? ` No se pudo para: ${fallos.join(", ")}.` : "");
+        if (fallos.length > 0) toast.warning(msg);
+        else toast.success(msg);
+        setTambienPara([]);
+        onClose();
+        return;
+      }
       const result = initial
         ? await updateCoachGoalEvent(initial.id, athleteId, formData)
         : await createCoachGoalEvent(athleteId, formData);
@@ -609,6 +640,29 @@ function GoalEventDialog({ athleteId, state, onClose }: GoalEventDialogProps) {
               disabled={isPending}
             />
           </div>
+
+          {mode === "create" && otrosAtletas.length > 0 ? (
+            <fieldset className="flex flex-col gap-1.5" disabled={isPending}>
+              <legend className="text-sm font-medium">Añadir también a</legend>
+              <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border border-border/60 px-2.5 py-2">
+                {otrosAtletas.map((a) => (
+                  <label key={a.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={tambienPara.includes(a.id)}
+                      onChange={(e) =>
+                        setTambienPara((prev) =>
+                          e.target.checked ? [...prev, a.id] : prev.filter((x) => x !== a.id),
+                        )
+                      }
+                    />
+                    {a.nombre}
+                    {a.esPrueba ? <span className="text-xs text-muted-foreground">(prueba)</span> : null}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
 
           {error ? (
             <p
