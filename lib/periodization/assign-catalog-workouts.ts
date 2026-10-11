@@ -76,6 +76,18 @@
  * el reloj SOLO para tests; en producción vale `todayIso()`.
  *
  * ─────────────────────────────────────────────────────────────────────────────
+ * SEMANAS DEL ENTRENADOR — el motor no se suma encima de lo suyo
+ * ─────────────────────────────────────────────────────────────────────────────
+ * El criterio de PROPIEDAD de arriba protege las FILAS del entrenador, pero no
+ * bastaba: el motor no las CONTABA y, en una semana que él había llenado a
+ * mano, añadía su semana entera alrededor (6 entrenos suyos → 15 filas, medido
+ * en foto-fill-semanas-del-entrenador.test.ts). Ahora, justo después de la
+ * guarda del pasado, toda semana con algún entreno suyo (`is_manual_override`,
+ * salvo la fuerza que siembra el propio motor — semanas-del-entrenador.ts) sale
+ * del alcance ENTERA y se cuenta en `semanasDelEntrenadorExcluidas`. Sin
+ * opt-out y sin depender del caller, igual que la guarda del pasado.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
  * LA ESCALERA DE PROGRESIÓN, Y POR QUÉ NO SE PERSISTE
  * ─────────────────────────────────────────────────────────────────────────────
  * El entrenador sube UN PELDAÑO POR SEMANA dentro de una familia y BAJA en la
@@ -170,6 +182,7 @@ import {
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
 import { isMissingColumnError } from "./validation-queue";
+import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
@@ -453,6 +466,21 @@ export type AssignResult =
        * un «Regenerar» cae sobre historia.
        */
       semanasVividasExcluidas: number;
+      /**
+       * SEMANAS DEL ENTRENADOR (§ de la cabecera, semanas-del-entrenador.ts):
+       * semanas del alcance que quedaron FUERA porque ya tenían algún entreno
+       * suyo. Ni se borró ni se escribió nada en ellas. Es el «salté N semanas
+       * tuyas» del toast.
+       */
+      semanasDelEntrenadorExcluidas: number;
+      /** Los ids de esas semanas, en el orden del plan (para poder nombrarlas). */
+      semanasDelEntrenadorIds: string[];
+      /**
+       * Las semanas que esta pasada SÍ ha podido escribir (alcance pedido −
+       * vividas − del entrenador). La fuerza (`assignStrengthSessions`) se
+       * acota a esto mismo para no ir por libre sobre el plan entero.
+       */
+      alcanceEscrito: string[];
       /**
        * GUARDA DEL PASADO: fechas DISTINTAS ya vividas de la semana EN CURSO
        * en las que esta pasada ni borró filas del motor ni escribió nuevas
@@ -1429,16 +1457,28 @@ export async function assignCatalogWorkouts(
   // los callers) porque este es el único punto por el que pasan TODOS los
   // caminos de escritura del calendario de resistencia.
   const today = options?.today ?? todayIso();
-  const scopeIds = scopeRequested.filter(
+  const scopeVivos = scopeRequested.filter(
     (id) => !isWeekLived(microById.get(id)!.week_start, today),
   );
-  const semanasVividasExcluidas = scopeRequested.length - scopeIds.length;
+  const semanasVividasExcluidas = scopeRequested.length - scopeVivos.length;
+  // SEMANAS DEL ENTRENADOR (§ de la cabecera): una semana con algún entreno
+  // suyo sale del alcance ENTERA — ni se borra ni se escribe nada en ella. Va
+  // aquí, junto a la guarda del pasado, por el mismo motivo: es el único punto
+  // por el que pasan todos los caminos (Rellenar, diales, carácter de bloque,
+  // objetivo de periodo, resync y horizonte). Si no se puede leer, no se
+  // escribe: rellenar a ciegas sería volver a sumarse encima de lo suyo.
+  const delEntrenador = await cargarSemanasDelEntrenador(supabase, scopeVivos);
+  if (!delEntrenador.ok) {
+    return { ok: false, error: `No he podido comprobar qué semanas tienen entrenos tuyos: ${delEntrenador.error}` };
+  }
+  const scopeIds = scopeVivos.filter((id) => !delEntrenador.ids.has(id));
+  const semanasDelEntrenadorExcluidas = scopeVivos.length - scopeIds.length;
   if (scopeIds.length === 0) {
     // Nada que regenerar: NO se borra ni se crea (p.ej. "Rellenar" cuando todas
     // las semanas ya tenían rejilla, o un plan ENTERAMENTE vivido — J8).
     // Salida temprana explícita — sin ella, un `.in("microcycle_id", [])`
     // seguiría viajando a BD sin sentido.
-    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, semanasVividasExcluidas, diasVividosExcluidos: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, noLadderByDesignCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
+    return { ok: true, created: 0, generated: 0, generatedNew: 0, unresolved: 0, restrictedExcludedCount: 0, restrictedZoneCappedCount: 0, restrictedZoneCapGapCount: 0, schedWarningWeeks: 0, placementBreaches: emptyPlacementBreaches(), deleted: 0, preserved: 0, skippedOccupied: 0, semanasVividasExcluidas, semanasDelEntrenadorExcluidas, semanasDelEntrenadorIds: scopeVivos.filter((id) => delEntrenador.ids.has(id)), alcanceEscrito: [], diasVividosExcluidos: 0, weekSchedules: [], levelGaps: [], noLadderCount: 0, noLadderByDesignCount: 0, repeatedCount: 0, hardnessLadder: emptyHardnessLadder(), reservaDeCarrera: emptyReservaDeCarrera() };
   }
 
   // J1 · DÍA DE CARRERA RESERVADO — el punto de cableado es AQUÍ, donde se
@@ -2457,6 +2497,9 @@ export async function assignCatalogWorkouts(
     preserved: survivors.length,
     skippedOccupied,
     semanasVividasExcluidas,
+    semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorIds: scopeVivos.filter((id) => delEntrenador.ids.has(id)),
+    alcanceEscrito: scopeIds,
     diasVividosExcluidos: diasVividosSet.size,
     weekSchedules,
     levelGaps: [...levelGapByKey.values()],

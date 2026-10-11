@@ -577,9 +577,13 @@ describe("assignStrengthSessions — idempotencia sin destruir nada ajeno", () =
     expect(deleteCalls()).toBe(0);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    // Ninguna de las dos cuenta como fuerza → la semana 1 recibe sus 2 sesiones.
+    // Ninguna de las dos cuenta como fuerza (no se saltan por «ya hay fuerza»)…
     expect(res.skipped).toBe(0);
-    expect(inserted.filter((r) => r.microcycle_id === MICRO_1)).toHaveLength(2);
+    // …pero las dos son del ENTRENADOR (semanas-del-entrenador.ts): la semana 1
+    // es suya y la fuerza del motor no se suma encima. La semana 2 sí la recibe.
+    expect(res.semanasDelEntrenadorExcluidas).toBe(1);
+    expect(inserted.filter((r) => r.microcycle_id === MICRO_1)).toHaveLength(0);
+    expect(inserted.filter((r) => r.microcycle_id === MICRO_2).length).toBeGreaterThan(0);
   });
 });
 
@@ -596,6 +600,7 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
       // GUARDA DEL PASADO (J8): campos nuevos del resultado, en 0 aqui — con
       // el reloj congelado antes del fixture no hay nada vivido que excluir.
       semanasVividasExcluidas: 0,
+      semanasDelEntrenadorExcluidas: 0,
       diasVividosExcluidos: 0,
       // Auditoria de separacion (fuerza junto a dura / tope por dia): el
       // campo TIENE que estar aunque no se coloque nada — este test compara
@@ -624,6 +629,7 @@ describe("assignStrengthSessions — degradaciones seguras", () => {
       // GUARDA DEL PASADO (J8): campos nuevos del resultado, en 0 aqui — con
       // el reloj congelado antes del fixture no hay nada vivido que excluir.
       semanasVividasExcluidas: 0,
+      semanasDelEntrenadorExcluidas: 0,
       diasVividosExcluidos: 0,
       // Auditoria de separacion (fuerza junto a dura / tope por dia): el
       // campo TIENE que estar aunque no se coloque nada — este test compara

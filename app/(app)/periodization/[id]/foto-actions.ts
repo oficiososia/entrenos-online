@@ -4,7 +4,8 @@
  * Server actions de la «foto» del plan (la vista de objetivos y reparto), en
  * grupos: tipo y ciclo de recuperación de microciclos; volumen del plan y ajuste
  * global; distribución de zonas y objetivos por zona; tests y notas del microciclo;
- * modo inverso; rellenado de la rejilla (fillFotoGrid); y deriva del calendario
+ * modo inverso; rellenado de la rejilla (fillFotoGrid, con «desde la semana X»
+ * y las opciones de ese selector en fetchOpcionesRellenarDesde); y deriva del calendario
  * respecto a la foto (fetchCalendarDrift, resyncCalendarWithFoto).
  *
  * Delega buena parte en lib/periodization (calendar-drift, foto-fill-core,
@@ -30,6 +31,11 @@ import {
   loadCalendarDrift,
   resyncCalendarWithFotoCore,
 } from "@/lib/periodization/calendar-drift";
+import {
+  cargarOpcionesRellenarDesde,
+  type OpcionesRellenarDesde,
+} from "@/lib/periodization/semanas-del-entrenador";
+import { isWeekLived } from "@/lib/periodization/plan-temporal-state";
 
 /**
  * Server actions used by the inline editors of the periodization "foto" pivot
@@ -757,6 +763,25 @@ export async function fetchPeriodizationInverse(periodizationId: string): Promis
 /* -------------------------------------------------------------------------- */
 
 const fillModeSchema = z.enum(["fill-empty", "overwrite"]);
+const desdeSemanaSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: "La semana de inicio no es una fecha válida." })
+  .optional();
+
+/**
+ * Lo que necesita el selector «desde la semana…» de la barra de la Foto. Solo
+ * lectura; devuelve `null` ante cualquier fallo (la barra se queda como
+ * siempre). Ver `cargarOpcionesRellenarDesde`.
+ */
+export async function fetchOpcionesRellenarDesde(
+  periodizationId: string,
+): Promise<OpcionesRellenarDesde | null> {
+  await requireUser();
+  const idCheck = UUID.safeParse(periodizationId);
+  if (!idCheck.success) return null;
+  const supabase = await createClient();
+  return cargarOpcionesRellenarDesde(supabase, idCheck.data, (w) => isWeekLived(w));
+}
 
 /**
  * Thin server wrapper around the testable core (lib/periodization/foto-fill-core).
@@ -772,6 +797,11 @@ const fillModeSchema = z.enum(["fill-empty", "overwrite"]);
 export async function fillFotoGrid(input: {
   periodizationId: string;
   mode: "fill-empty" | "overwrite";
+  /**
+   * «Rellenar desde la semana X»: lunes ISO de la primera semana que se puede
+   * escribir (FillFotoOptions.desdeWeekStart). Ausente = todo el plan.
+   */
+  desdeSemana?: string | null;
 }): Promise<FillFotoResult> {
   const { id: coachId } = await requireUser();
 
@@ -779,11 +809,19 @@ export async function fillFotoGrid(input: {
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const modeCheck = fillModeSchema.safeParse(input.mode);
   if (!modeCheck.success) return { ok: false, error: mensajeDeFormulario(modeCheck.error) };
+  const desdeCheck = desdeSemanaSchema.safeParse(input.desdeSemana ?? undefined);
+  if (!desdeCheck.success) return { ok: false, error: mensajeDeFormulario(desdeCheck.error) };
 
   const supabase = await createClient();
   // coachId lets the core ALSO seed the HOURS dimension (microcycle_plan_volume)
   // via the seed_microcycle_plan_volume RPC, which re-checks ownership in SQL.
-  const result = await fillFotoGridCore(supabase, input.periodizationId, input.mode, coachId);
+  const result = await fillFotoGridCore(
+    supabase,
+    input.periodizationId,
+    input.mode,
+    coachId,
+    desdeCheck.data ? { desdeWeekStart: desdeCheck.data } : undefined,
+  );
   if (result.ok) {
     revalidatePath(`/periodization/${input.periodizationId}`, "page");
   }

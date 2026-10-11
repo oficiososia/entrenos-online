@@ -1,5 +1,6 @@
 "use client";
 
+import { fraseSemanasDelEntrenador } from "@/lib/periodization/aviso-semanas-del-entrenador";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -43,10 +44,12 @@ import {
   deleteMicrocycleTest,
   upsertMicrocycleNote,
   fillFotoGrid,
+  fetchOpcionesRellenarDesde,
   fetchCalendarDrift,
   resyncCalendarWithFoto,
   type CalendarDriftSummary,
 } from "@/app/(app)/periodization/[id]/foto-actions";
+import type { OpcionesRellenarDesde } from "@/lib/periodization/semanas-del-entrenador";
 import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
@@ -1296,12 +1299,41 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
    * en el que el coach necesita saber si el calendario le siguió el paso.
    */
   const [driftKey, setDriftKey] = React.useState(0);
+  /**
+   * «RELLENAR DESDE LA SEMANA X». Las semanas del plan y la propuesta por
+   * defecto (la primera sin entrenos tuyos) llegan del servidor; `""` = todo el
+   * plan. Si la lectura falla, no hay selector y la barra se comporta como
+   * siempre (la guarda del motor sigue protegiendo tus semanas igual).
+   * `desdeElegido` recuerda si el coach ya tocó el selector, para que una
+   * relectura tras rellenar no le cambie la elección por la propuesta nueva.
+   */
+  const [opciones, setOpciones] = React.useState<OpcionesRellenarDesde | null>(null);
+  const [desde, setDesde] = React.useState("");
+  const desdeElegido = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelado = false;
+    fetchOpcionesRellenarDesde(periodizationId)
+      .then((o) => {
+        if (cancelado) return;
+        setOpciones(o);
+        if (o && !desdeElegido.current) setDesde(o.porDefecto ?? "");
+      })
+      .catch(() => {
+        if (!cancelado) setOpciones(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [periodizationId, driftKey]);
+
+  const semanasElegibles = (opciones?.semanas ?? []).filter((s) => !s.vivida);
 
   const run = (mode: "fill-empty" | "overwrite") => {
     setConfirmOverwrite(false);
     startTransition(async () => {
       try {
-        const r = await fillFotoGrid({ periodizationId, mode });
+        const r = await fillFotoGrid({ periodizationId, mode, desdeSemana: desde || null });
         if (!r.ok) {
           toast.error(r.error);
           return;
@@ -1315,9 +1347,15 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
         // re-renderizar la página actual con datos frescos, sin esperar a
         // un F5 manual.
         router.refresh();
+        // Lo que el motor NO tocó porque era del entrenador se dice SIEMPRE
+        // (semanas-del-entrenador.ts): automático sin rastro sería una sorpresa.
+        const suyas = fraseSemanasDelEntrenador(
+          r.semanasDelEntrenadorExcluidas,
+          r.semanasDelEntrenadorWeekStarts,
+        );
         if (r.filledMicrocycles === 0) {
           toast.info(
-            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla.",
+            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla." + suyas,
           );
         } else {
           // El recuento de celdas es el de las REALMENTE escritas; las que el
@@ -1328,7 +1366,8 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
             `Foto rellenada: ${r.filledMicrocycles} semanas · ${r.cells} celdas.` +
               (preserved > 0
                 ? ` ${preserved} celda${preserved === 1 ? "" : "s"} editada${preserved === 1 ? "" : "s"} a mano intacta${preserved === 1 ? "" : "s"}.`
-                : ""),
+                : "") +
+              suyas,
           );
         }
       } catch (e) {
@@ -1353,6 +1392,28 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
         <Sparkles className="size-3.5" aria-hidden="true" />
         {isPending ? "Rellenando…" : "Rellenar foto"}
       </Button>
+      {semanasElegibles.length > 1 ? (
+        <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          desde
+          <select
+            value={desde}
+            onChange={(e) => {
+              desdeElegido.current = true;
+              setDesde(e.target.value);
+            }}
+            disabled={isPending}
+            aria-label="Rellenar desde la semana"
+            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground"
+          >
+            <option value="">todo el plan</option>
+            {semanasElegibles.map((s) => (
+              <option key={s.weekStart} value={s.weekStart}>
+                {`la semana ${s.numero} · ${formatShortDateEs(s.weekStart)}${s.delEntrenador ? " (tuya)" : ""}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <Button
         size="sm"
         variant="outline"
@@ -1363,7 +1424,8 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
       </Button>
       <span className="text-xs text-muted-foreground">
         Reparte sesiones por zona según el % del método. «Rellenar» solo toca
-        semanas vacías; «Regenerar» recalcula todas.
+        semanas vacías; «Regenerar» recalcula todas (desde la semana elegida).
+        Las semanas en las que ya pusiste entrenos no se tocan nunca.
       </span>
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <span
@@ -1394,8 +1456,12 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
           <AlertDialogHeader>
             <AlertDialogTitle>Regenerar toda la rejilla de zonas</AlertDialogTitle>
             <AlertDialogDescription>
-              Recalcula la distribución por zona de <strong>todas las semanas</strong>{" "}
-              que no tengan ediciones manuales marcadas. Las celdas de horas y
+              Recalcula la distribución por zona de{" "}
+              <strong>
+                {desde ? `todas las semanas desde el ${formatShortDateEs(desde)}` : "todas las semanas"}
+              </strong>{" "}
+              que no tengan ediciones manuales marcadas. Las semanas en las que
+              ya pusiste entrenos no se tocan. Las celdas de horas y
               % de zona editadas a mano (marca ámbar) se preservan intactas.
               Los tipos, fechas, competiciones y volúmenes no editados a mano
               se recalculan.{" "}

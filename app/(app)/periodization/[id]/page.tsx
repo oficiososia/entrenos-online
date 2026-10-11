@@ -33,10 +33,8 @@ import {
   type EstadoDeSemana,
   type EstadoSemana,
 } from "@/lib/periodization/plan-temporal-state";
-import {
-  isHorizonteEnabled,
-  resolverHorizonte,
-} from "@/lib/periodization/doctrina-horizonte";
+import { resolverHorizonte } from "@/lib/periodization/doctrina-horizonte";
+import { horizonteActivoDelPlan } from "@/lib/periodization/horizonte-del-plan";
 import {
   resumenesPrevistosPorMicrociclo,
   type ResumenSemanaPrevista,
@@ -466,7 +464,8 @@ export default async function PeriodizationDetailPage({
   }
 
   /**
-   * EL INTERRUPTOR. Apagado (por defecto) el motor materializa el plan entero,
+   * EL INTERRUPTOR (variable de entorno para todos, o la marca
+   * `horizonte_activo` de ESTE plan). Apagado (por defecto) el motor materializa el plan entero,
    * así que NO hay semanas previstas de las que hablar: no se pasa horizonte a
    * ningún componente y el calendario y la Foto se pintan exactamente como hoy.
    *
@@ -476,7 +475,7 @@ export default async function PeriodizationDetailPage({
    * que hay que cambiar para que el origen pase a decir "este atleta"/"este
    * plan" en toda la pantalla.
    */
-  const horizonteActivo = isHorizonteEnabled();
+  const horizonteActivo = await horizonteActivoDelPlan(supabase, periodization.id);
   const horizonte = horizonteActivo ? resolverHorizonte() : null;
 
   /**

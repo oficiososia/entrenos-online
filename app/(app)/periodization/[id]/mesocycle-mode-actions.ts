@@ -70,7 +70,18 @@ const objectiveTextSchema = z
   .max(500, { message: "El objetivo del bloque no puede superar los 500 caracteres." })
   .nullable();
 
-export type MesocycleModeActionResult = { ok: true } | { ok: false; error: string };
+export type MesocycleModeActionResult =
+  | {
+      ok: true;
+      /**
+       * Semanas del bloque que el recálculo NO tocó porque ya tenían entrenos
+       * del entrenador (semanas-del-entrenador.ts). Solo lo rellenan las
+       * acciones que re-renderizan la foto.
+       */
+      semanasDelEntrenadorExcluidas?: number;
+      semanasDelEntrenadorWeekStarts?: string[];
+    }
+  | { ok: false; error: string };
 
 export interface MesocycleModeOption {
   id: string;
@@ -469,7 +480,11 @@ export async function saveMesocycleBlockMode(input: {
   }
 
   revalidatePath(`/periodization/${input.periodizationId}`, "page");
-  return { ok: true };
+  return {
+    ok: true,
+    semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts: fillResult.semanasDelEntrenadorWeekStarts,
+  };
 }
 
 /* ========================================================================== */
@@ -947,5 +962,9 @@ export async function saveBlockIntents(
 
   revalidatePath(`/periodization/${periodizationId}`, "page");
   revalidatePath(`/periodization/${periodizationId}/objetivos`, "page");
-  return { ok: true };
+  return {
+    ok: true,
+    semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts: fillResult.semanasDelEntrenadorWeekStarts,
+  };
 }

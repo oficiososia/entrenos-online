@@ -95,7 +95,7 @@ ellas apagadas el plan sale bit a bit como antes:
 | Interruptor | Variable | Qué hace encendido |
 |---|---|---|
 | **PATH B** (`path-b-config.ts`, `path-b-wiring.ts`, `generate-on-miss-production.ts`) | `MOTOR_PATH_B_GENERAR` | Cuando una `(disciplina, zona)` no tiene catálogo, GENERA la sesión en su zona (natación con `generateSwimSession`; bici/carrera con `findOrGenerateRung`, que declina si la zona entera está vacía) en vez de adaptar la vecina. Con presupuesto de generaciones por pasada |
-| **Horizonte de materialización** (`doctrina-horizonte.ts`, `horizonte-materializacion.ts`, `materializacion-automatica.ts`) | `MOTOR_HORIZONTE_MATERIALIZACION` | Escribe entrenos solo en las semanas dentro del horizonte (2 por defecto, cascada plan → atleta) y materializa la semana entrante al abrir el plan, sin cron |
+| **Horizonte de materialización** (`doctrina-horizonte.ts`, `horizonte-materializacion.ts`, `materializacion-automatica.ts`) | `MOTOR_HORIZONTE_MATERIALIZACION` — o, sin ella, **por plan** con `periodizations.horizonte_activo = true` (`horizonte-del-plan.ts`; la columna llega con `PROPUESTA_NO_APLICADA_horizonte_activo_por_plan.sql`) | Escribe entrenos solo en las semanas dentro del horizonte (2 por defecto, cascada plan → atleta) y materializa la semana entrante al abrir el plan, sin cron. Desde 2026-10-11 la fuerza respeta ese alcance y las semanas «previstas» no disparan `capa3_fallida` (`horizonte-encendido.test.ts`) |
 
 El valor de esas variables en producción **no se ve desde el repo**: antes de
 afirmar que algo «está encendido», se mira en Vercel.
@@ -1003,6 +1003,7 @@ Las cinco reglas de separación viven **en un solo sitio**,
 | **F4** | Una fila con RPE, feedback o `actual_tss` **no se puede recommitear** | ✅ guarda SQL (`20260812072301_guard_orchestrate_meso_commit_protected_data.sql:124-134`) |
 | **F5** | **El motor propone, no pisa** | **DOCTRINA**, escrita en tres sitios (`calendar-drift.ts:56-65`, `day-preferences.ts:39-40`, `ai_plan_proposals.coach_decision`, tabla que se quedó sin escritores al retirarse el wizard). ⚠️ **no hay un mecanismo único que la imponga**: se cumple caso a caso |
 | **F6** | Guardar un pin, un modo de bloque o un objetivo **no regenera nada por sí solo** | ⚠️ **falso hoy para dos de los tres**: `mesocycle-mode-actions.ts` y `period-objective-actions.ts` disparan `fillFotoGridCore` tras guardar. Solo el pin respeta la regla |
+| **F7** | **El motor no se suma encima de una semana del entrenador**: toda semana con algún entreno suyo (`is_manual_override`, salvo la fuerza que siembra el propio motor) queda fuera entera y la pasada lo cuenta | ✅ desde 2026-10-11: `cargarSemanasDelEntrenador` (`semanas-del-entrenador.ts`) dentro de `assignCatalogWorkouts` y `assignStrengthSessions` — el embudo de Rellenar/Regenerar, diales, carácter de bloque, objetivo de periodo, resync y horizonte. El resultado trae `semanasDelEntrenadorExcluidas` y los toasts lo dicen («No he tocado 2 semanas tuyas»). Antes: 6 entrenos suyos + «Rellenar» = 15 filas (`foto-fill-semanas-del-entrenador.test.ts`) |
 
 ## 2.G · Honestidad (las invariantes sobre lo que el producto DICE)
 
@@ -1545,6 +1546,21 @@ escritor (`upsertRecoveryCycleOverride`) y migración de regularización
 > puede ser un cron) en vez del banner manual que se recomendaba abajo, y la
 > semana con plan sin entrenos se llama **«Prevista»**. El razonamiento original
 > sigue debajo porque explica el riesgo que el interruptor protege.
+>
+> **Revisado encendido, 2026-10-11** (`horizonte-encendido.test.ts`, sin mocks del
+> motor). Dos fallos que impedían encenderlo, cerrados: la **fuerza** recorría el
+> plan entero y escribía gimnasio en todas las semanas (que luego entraban por el
+> suelo: el plan se materializaba entero por la puerta de atrás), y cada semana
+> «prevista» disparaba el aviso `capa3_fallida`. Con la guarda de semanas del
+> entrenador (F7) no escribe en una semana suya. **Lo que dispara**: solo dos
+> cosas — una pasada del motor (Rellenar/Regenerar, diales, carácter de bloque,
+> objetivo de periodo, resync), que acota el calendario al horizonte, y **abrir
+> el plan** (`MaterializacionAlAbrir` → `materializarAlAbrir`), que materializa
+> las semanas del horizonte sin nada escrito y sin sello. No hay cron. **Necesita
+> la Foto hecha**: una semana que entra en el horizonte sin rejilla se sella
+> vacía y no se reintenta hasta el siguiente «Rellenar». Se puede encender **por
+> plan** (`periodizations.horizonte_activo`) para probarlo en uno antes que en
+> todos.
 
 **El problema.** Se escribían las 38 o 52 semanas el día 1. Tú pediste «una o
 dos semanas antes solamente».

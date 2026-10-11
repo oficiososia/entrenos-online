@@ -38,7 +38,15 @@ const dialValuesSchema = z.object({
 });
 
 export type DialActionResult =
-  | { ok: true }
+  | {
+      ok: true;
+      /**
+       * Semanas que el recálculo NO tocó porque ya tenían entrenos del
+       * entrenador (semanas-del-entrenador.ts) — para que el panel lo diga.
+       */
+      semanasDelEntrenadorExcluidas?: number;
+      semanasDelEntrenadorWeekStarts?: string[];
+    }
   | { ok: false; error: string };
 
 export interface DialPreviewZoneDelta {
@@ -268,15 +276,21 @@ export async function saveCoachDials(input: {
   //    +-12% (lib/periodization/seed-plan-volume-core.ts:313-326) y con el el
   //    numero de sesiones de CADA semana, asi que la rejilla y el calendario
   //    cambian en todas. Lo que protege aqui el trabajo del coach y de la IA no
-  //    es el alcance sino el criterio de propiedad de
-  //    `isEngineSeededAssignment` (lib/periodization/assign-catalog-workouts.ts).
+  //    es el alcance sino el propio motor: no borra lo que no es suyo
+  //    (`isEngineSeededAssignment`) y deja FUERA entera toda semana con algun
+  //    entreno del entrenador (semanas-del-entrenador.ts), que se devuelve
+  //    contada para que el panel lo diga.
   const fillResult = await fillFotoGridCore(supabase, input.periodizationId, "overwrite", coachId);
   if (!fillResult.ok) {
     return { ok: false, error: `Targets actualizados pero fallo el re-render de la foto: ${fillResult.error}` };
   }
 
   revalidatePath(`/periodization/${input.periodizationId}`, "page");
-  return { ok: true };
+  return {
+    ok: true,
+    semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts: fillResult.semanasDelEntrenadorWeekStarts,
+  };
 }
 
 /**
@@ -337,5 +351,9 @@ export async function revertCoachDials(periodizationId: string): Promise<DialAct
   }
 
   revalidatePath(`/periodization/${periodizationId}`, "page");
-  return { ok: true };
+  return {
+    ok: true,
+    semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts: fillResult.semanasDelEntrenadorWeekStarts,
+  };
 }

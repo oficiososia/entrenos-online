@@ -215,7 +215,7 @@ describe("decidirSemanasAMaterializar — la regla, sin BD", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("materializarSemanasDelHorizonte — apagado", () => {
-  it("APAGADO no hace NADA: ni una consulta, ni una llamada al motor", async () => {
+  it("APAGADO no hace NADA: solo mira la marca del plan — ni una consulta más, ni una llamada al motor", async () => {
     const tables = makeTables();
     const { client, llamadas } = makeFakeSupabase(tables);
 
@@ -225,11 +225,34 @@ describe("materializarSemanasDelHorizonte — apagado", () => {
     });
 
     expect(r).toEqual({ materializadas: [], weekStarts: [], created: 0, motivo: "apagado" });
-    expect(llamadas).toEqual([]);
+    // La única lectura: `periodizations.horizonte_activo` (horizonte-del-plan.ts).
+    expect(llamadas).toEqual(["periodizations"]);
     expect(derivarMock).not.toHaveBeenCalled();
     // Y el plan queda exactamente como estaba: ni un sello, ni un aviso.
     expect(tables.microcycles!.every((m) => m.materialized_at == null)).toBe(true);
     expect(tables.plan_warnings).toEqual([]);
+  });
+
+  it("variable APAGADA pero el PLAN marcado (`horizonte_activo`) → materializa ESE plan", async () => {
+    const tables = makeTables();
+    tables.periodizations = [{ id: PLAN, horizonte_activo: true }];
+    const { client } = makeFakeSupabase(tables);
+    derivarMock.mockResolvedValueOnce(OK_MOTOR);
+
+    const r = await materializarSemanasDelHorizonte(client, PLAN, COACH, { today: HOY, env: {} });
+
+    expect(r.motivo).toBeNull();
+    expect(r.materializadas.sort()).toEqual(["mc2", "mc3"]);
+  });
+
+  it("…y OTRO plan sin la marca sigue apagado", async () => {
+    const tables = makeTables();
+    tables.periodizations = [{ id: "OTRO", horizonte_activo: true }, { id: PLAN, horizonte_activo: false }];
+    const { client } = makeFakeSupabase(tables);
+
+    const r = await materializarSemanasDelHorizonte(client, PLAN, COACH, { today: HOY, env: {} });
+    expect(r.motivo).toBe("apagado");
+    expect(derivarMock).not.toHaveBeenCalled();
   });
 });
 

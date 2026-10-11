@@ -90,7 +90,8 @@
  */
 
 import type { Horizonte } from "./doctrina-horizonte";
-import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
+import { resolverHorizonte } from "./doctrina-horizonte";
+import { horizonteActivoDelPlan } from "./horizonte-del-plan";
 import { estaDentroDelHorizonte } from "./horizonte-materializacion";
 import { derivarCalendarioDeSemanas } from "./calendar-drift";
 import { appendPlanWarning, semanasMaterializadasWarning } from "./plan-warnings";
@@ -262,9 +263,13 @@ export async function materializarSemanasDelHorizonte(
     env?: Record<string, string | undefined>;
   },
 ): Promise<ResultadoMaterializacion> {
-  // 0. EL INTERRUPTOR. Apagado (el default) esto no existe: ni una consulta, ni
-  //    una escritura. El comportamiento de la página es bit a bit el de hoy.
-  if (!isHorizonteEnabled(opciones?.env ?? process.env)) return NADA("apagado");
+  // 0. EL INTERRUPTOR. Apagado (el default) esto no existe: ni una escritura, y
+  //    la única consulta es la marca POR PLAN (`horizonteActivoDelPlan`: una
+  //    fila de `periodizations`; sin la columna, apagado). El comportamiento de
+  //    la página es bit a bit el de hoy.
+  if (!(await horizonteActivoDelPlan(supabase, periodizationId, opciones?.env ?? process.env))) {
+    return NADA("apagado");
+  }
 
   const today = opciones?.today ?? todayIso();
 

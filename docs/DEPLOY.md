@@ -101,7 +101,7 @@ En Vercel: **Settings → Environment Variables**. Marcar `Production` + `Previe
 | `INTERVALS_ICU_API_KEY` | Production | Clave de entrenador de intervals.icu: es la que publica entrenos hoy |
 | `INTERVALS_ICU_CLIENT_ID` | Production | OAuth de intervals.icu (`lib/intervals/`) |
 | `MCP_API_TOKEN` · `MCP_COACH_USER_ID` · `MCP_SUPABASE_KEY` | Production | Servidor MCP de dominio (`lib/mcp/config.ts`, `docs/bd/MCP.md`). Sin `MCP_API_TOKEN` la ruta responde 503 |
-| `MOTOR_PATH_B_GENERAR` · `MOTOR_HORIZONTE_MATERIALIZACION` | — | Interruptores del motor, apagados por defecto (`lib/periodization/path-b-config.ts`, `doctrina-horizonte.ts`). Encenderlos es un acto deliberado de despliegue |
+| `MOTOR_PATH_B_GENERAR` · `MOTOR_HORIZONTE_MATERIALIZACION` | — | Interruptores del motor, apagados por defecto (`lib/periodization/path-b-config.ts`, `doctrina-horizonte.ts`). Encenderlos es un acto deliberado de despliegue; valen `1`/`true`/`on`/`si`. El horizonte también se enciende por plan sin variable: `periodizations.horizonte_activo` (`horizonte-del-plan.ts`) |
 | `SWIM_REASONING_EFFORT` | — | Opcional: esfuerzo de razonamiento del generador de natación (`lib/ai/swim-generator.ts`) |
 | ~~`SUPABASE_SERVICE_ROLE_KEY`~~ | **Ninguno** | **No se configura.** La app la sacó del runtime en junio y `lib/supabase/no-service-role-in-runtime.test.ts` lo vigila: lo que necesite saltarse la RLS va en una función `SECURITY DEFINER` |
 

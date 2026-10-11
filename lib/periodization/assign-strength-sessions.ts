@@ -24,6 +24,9 @@
  * La dosis progresa por la escalera INVERSA de P12 (`strengthDoseForStep`):
  * peldano = semana dentro del mesociclo.
  *
+ * Tampoco se suma encima del entrenador: una semana con algun entreno suyo
+ * (semanas-del-entrenador.ts) no recibe fuerza del motor.
+ *
  * Idempotente SIN borrar nada ajeno: un `workout_id` nulo tambien lo tienen las
  * asignaciones de sesion de biblioteca (`session_id`) y el texto libre que el
  * coach escribe a mano (`assignWorkout`, actions.ts:479). Por eso aqui NO se
@@ -44,6 +47,7 @@ import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import { shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
+import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { esZonaCompartibleConFuerza } from "./doctrina-gimnasio";
 import {
   countPlacementBreaches,
@@ -94,6 +98,12 @@ export type StrengthAssignResult =
        */
       semanasVividasExcluidas: number;
       /**
+       * SEMANAS DEL ENTRENADOR (semanas-del-entrenador.ts): semanas con fuerza
+       * prevista que quedaron fuera porque ya tienen algún entreno suyo. La
+       * fuerza no se suma encima de lo que él puso, igual que la resistencia.
+       */
+      semanasDelEntrenadorExcluidas: number;
+      /**
        * GUARDA DEL PASADO: fechas DISTINTAS ya vividas de la semana EN CURSO
        * en las que la fuerza NO se colocó (ayer historia, hoy plan).
        */
@@ -137,6 +147,13 @@ export type StrengthAssignResult =
  * validar» con fechas de febrero). Ni semana vivida ni día vivido de la
  * semana en curso reciben fuerza; `today` se inyecta SOLO para tests y en
  * producción vale `todayIso()`.
+ *
+ * ALCANCE (`alcance`): las semanas en las que esta pasada puede escribir
+ * fuerza — los callers pasan el MISMO alcance que acaba de escribir la
+ * resistencia (`AssignResult.alcanceEscrito`). Ausente = el plan entero (lo
+ * de siempre). Sin él, con el horizonte encendido la fuerza se escribía en las
+ * semanas que el horizonte dejaba como intención, y esas entraban después por
+ * su suelo: el plan se materializaba entero por la puerta de atrás.
  */
 export async function assignStrengthSessions(
   supabase: SupabaseLike,
@@ -144,7 +161,9 @@ export async function assignStrengthSessions(
   weekSchedules?: readonly WeekSchedule[],
   constraints?: Pick<EngineConstraints, "noStrength">,
   today: string = todayIso(),
+  alcance?: readonly string[],
 ): Promise<StrengthAssignResult> {
+  const enAlcance = alcance ? new Set(alcance) : null;
   const noBreaches = (): PlacementBreaches => ({
     twoHardSameDay: 0,
     overCapacity: 0,
@@ -160,6 +179,7 @@ export async function assignStrengthSessions(
     weeks: 0,
     items: 0,
     semanasVividasExcluidas: 0,
+    semanasDelEntrenadorExcluidas: 0,
     diasVividosExcluidos: 0,
     placementBreaches: noBreaches(),
   };
@@ -316,6 +336,18 @@ export async function assignStrengthSessions(
     alreadyByMicro.set(a.microcycle_id, (alreadyByMicro.get(a.microcycle_id) ?? 0) + 1);
   }
 
+  // 6b. SEMANAS DEL ENTRENADOR: una semana con algún entreno suyo no recibe
+  //     fuerza del motor (la suya propia no cuenta: `esFuerzaDelMotor`). Si no
+  //     se puede leer, no se coloca nada — a ciegas sería sumarse encima.
+  const delEntrenador = await cargarSemanasDelEntrenador(
+    supabase,
+    micros
+      .filter((m) => (gymSessionsByMicro.get(m.id) ?? 0) > 0 && (!enAlcance || enAlcance.has(m.id)))
+      .map((m) => m.id),
+  );
+  if (!delEntrenador.ok) return { ok: false, error: delEntrenador.error };
+  let semanasDelEntrenadorExcluidas = 0;
+
   // 7. Filas.
   const schedByMicro = new Map<string, StrengthPlacementDay[]>();
   for (const w of weekSchedules ?? []) schedByMicro.set(w.microcycle_id, w.days);
@@ -354,10 +386,17 @@ export async function assignStrengthSessions(
   for (const micro of micros) {
     const nGym = gymSessionsByMicro.get(micro.id) ?? 0;
     if (nGym <= 0) continue;
+    // ALCANCE (§ del docblock): fuera de lo que esta pasada escribe, ni se
+    // coloca ni se cuenta.
+    if (enAlcance && !enAlcance.has(micro.id)) continue;
     // GUARDA DEL PASADO (§ del docblock): una semana VIVIDA es historia — la
     // fuerza no se resiembra ahí jamás, ni cuenta como semana con fuerza.
     if (isWeekLived(micro.week_start, today)) {
       semanasVividasExcluidas += 1;
+      continue;
+    }
+    if (delEntrenador.ids.has(micro.id)) {
+      semanasDelEntrenadorExcluidas += 1;
       continue;
     }
     weeks += 1;
@@ -510,6 +549,7 @@ export async function assignStrengthSessions(
       weeks,
       items: 0,
       semanasVividasExcluidas,
+      semanasDelEntrenadorExcluidas,
       diasVividosExcluidos: diasVividosSet.size,
       placementBreaches,
     };
@@ -540,6 +580,7 @@ export async function assignStrengthSessions(
     weeks,
     items,
     semanasVividasExcluidas,
+    semanasDelEntrenadorExcluidas,
     diasVividosExcluidos: diasVividosSet.size,
     placementBreaches,
   };

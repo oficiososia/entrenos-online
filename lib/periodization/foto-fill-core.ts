@@ -33,7 +33,8 @@ import {
   type LongSessionTarget,
 } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
-import { isHorizonteEnabled, resolverHorizonte } from "./doctrina-horizonte";
+import { resolverHorizonte } from "./doctrina-horizonte";
+import { horizonteActivoDelPlan } from "./horizonte-del-plan";
 import { isWeekLived } from "./plan-temporal-state";
 import { todayIso } from "./utils";
 import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
@@ -102,6 +103,14 @@ export type FillFotoResult =
        * dejó intactos (ni borró ni escribió). Ver AssignResult.
        */
       diasVividosExcluidos?: number;
+      /**
+       * SEMANAS DEL ENTRENADOR (semanas-del-entrenador.ts): semanas que el
+       * motor NO tocó porque ya tenían algún entreno suyo. Es el «salté N
+       * semanas tuyas» del toast. `undefined` = la Capa 3 no llegó a correr.
+       */
+      semanasDelEntrenadorExcluidas?: number;
+      /** `week_start` de esas semanas, ordenados, para poder nombrarlas. */
+      semanasDelEntrenadorWeekStarts?: string[];
     }
   | { ok: false; error: string };
 
@@ -135,6 +144,20 @@ export interface FillFotoOptions {
    * `isEngineSeededAssignment`.
    */
   calendarMicrocycleIds?: readonly string[];
+  /**
+   * «RELLENAR DESDE LA SEMANA X» — `week_start` (`YYYY-MM-DD`, un lunes) de la
+   * primera semana que esta pasada puede ESCRIBIR. Las anteriores no se tocan:
+   * ni su rejilla ni su calendario. Ausente = todo el plan (lo de siempre).
+   *
+   * A diferencia de `calendarMicrocycleIds`, acota TAMBIÉN la rejilla: quien
+   * pide «desde la semana 3» espera que las semanas 1-2 (las que hizo a mano)
+   * se queden como están, también en la Foto. Trocear la ESCRITURA no cambia
+   * los valores: `computeZoneDistribution` sigue viendo el plan entero (la
+   * semilla de su rotación es la posición GLOBAL de la semana) y solo se
+   * escriben las filas del tramo. Los recomputos deterministas de horas, TSS y
+   * tipado siguen siendo de todo el plan (en «Rellenar» solo rellenan huecos).
+   */
+  desdeWeekStart?: string;
   /**
    * GUARDA DEL PASADO (J8): «hoy» en `YYYY-MM-DD`, inyectable SOLO para tests
    * (mismo patrón que `weekTemporalState`). En producción se omite y vale
@@ -272,9 +295,10 @@ export function calcularAlcanceDelCalendario(args: {
  *
  * Devuelve `null` cuando el horizonte está APAGADO —que es el default— y ese
  * `null` es el que hace que el comportamiento sea BIT A BIT el de hoy: no se
- * lee nada de más (ni una consulta), no se acota nada y `calendarMicrocycleIds`
- * sale exactamente igual que antes de existir esta función. El apagado es
- * estructural, no una promesa.
+ * lee ninguna asignación de más, no se acota nada y `calendarMicrocycleIds`
+ * sale exactamente igual que antes de existir esta función. La única lectura
+ * que añade el apagado es la marca POR PLAN (`horizonteActivoDelPlan`, una
+ * fila de `periodizations`), que sin la columna cuenta como apagado.
  *
  * Encendido, devuelve el conjunto de ids que pueden recibir calendario:
  * las semanas DENTRO del horizonte (la de hoy y las siguientes, según
@@ -290,10 +314,11 @@ export function calcularAlcanceDelCalendario(args: {
  */
 async function resolverHorizonteDelCalendario(
   supabase: SupabaseLike,
+  periodizationId: string,
   microRows: ReadonlyArray<{ id: string; week_start: string }>,
   microIds: readonly string[],
 ): Promise<Set<string> | null> {
-  if (!isHorizonteEnabled()) return null;
+  if (!(await horizonteActivoDelPlan(supabase, periodizationId))) return null;
 
   // Qué semanas tienen YA calendario escrito. Cualquier asignación cuenta,
   // sea del motor o del coach: el suelo protege el trabajo de los dos.
@@ -880,6 +905,21 @@ export async function fillFotoGridCore(
       return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
     }
   }
+  // 5a. «DESDE LA SEMANA X»: lo anterior al tramo pedido no se escribe —
+  //     ni rejilla ni calendario (ver FillFotoOptions.desdeWeekStart). El
+  //     CÁLCULO de la rejilla sigue viendo las mismas semanas que sin el
+  //     tramo (`computeSet`): `computeZoneDistribution` usa la posición de la
+  //     semana en su entrada como semilla de sus rotaciones, así que trocear
+  //     la entrada cambiaría los valores; se trocea solo la ESCRITURA.
+  const computeSet = new Set(microIdsToFill);
+  const desde = options?.desdeWeekStart;
+  if (desde) {
+    const weekStartById = new Map(microRows.map((m) => [m.id, m.week_start] as const));
+    microIdsToFill = microIdsToFill.filter((id) => (weekStartById.get(id) ?? "") >= desde);
+    if (microIdsToFill.length === 0) {
+      return { ok: true, filledMicrocycles: 0, cells: 0, planVolumeRows, tssRows };
+    }
+  }
   const fillSet = new Set(microIdsToFill);
 
   // 5b. INTENCIÓN POR DISCIPLINA (Fase 2c,
@@ -970,7 +1010,7 @@ export async function fillFotoGridCore(
 
   // 6. Compute the deterministic grid.
   const weeks: FotoFillWeekInput[] = microRows
-    .filter((m) => fillSet.has(m.id))
+    .filter((m) => computeSet.has(m.id))
     .map((m) => ({
       microcycle_id: m.id,
       microcycle_type: m.microcycle_type,
@@ -1007,6 +1047,8 @@ export async function fillFotoGridCore(
     updated_at: string;
   }> = [];
   for (const c of cells) {
+    // «Desde la semana X»: se calcula con todas, se escribe solo el tramo.
+    if (!fillSet.has(c.microcycle_id)) continue;
     const discId = disciplineIdByCode.get(c.discipline_code);
     if (discId == null) continue;
     const zoneId = zoneIdByCodeDisc.get(`${c.zone_code}|${discId}`);
@@ -1087,6 +1129,9 @@ export async function fillFotoGridCore(
   /** GUARDA DEL PASADO — ver FillFotoResult. `undefined` = Capa 3 no corrió. */
   let semanasVividasExcluidas: number | undefined;
   let diasVividosExcluidos: number | undefined;
+  /** SEMANAS DEL ENTRENADOR — ver FillFotoResult. */
+  let semanasDelEntrenadorExcluidas: number | undefined;
+  let semanasDelEntrenadorWeekStarts: string[] | undefined;
   // Motivos de fallo de Capa 3 (calendario / fuerza) — ver
   // catalogAssignmentFailedWarning (plan-warnings.ts). Antes un `ok: false` de
   // assignCatalogWorkouts/assignStrengthSessions, o una excepción cualquiera,
@@ -1102,6 +1147,11 @@ export async function fillFotoGridCore(
    * Capa 3 (ver schedulerAdjustedWarning).
    */
   let schedulerAdjustments: SchedulerAdjustments | null = null;
+  /**
+   * HORIZONTE: semanas que esta pasada deja como INTENCIÓN a propósito (fuera
+   * del horizonte y sin calendario previo). `null` con el horizonte apagado.
+   */
+  let semanasComoIntencion: Set<string> | null = null;
   try {
     // ALCANCE del calendario (P0): como MÁXIMO, las semanas que esta pasada ha
     // rellenado — así "Rellenar" (fill-empty) no puede tocar el calendario de
@@ -1114,7 +1164,10 @@ export async function fillFotoGridCore(
     // cambia nada. Los acotados se INTERSECTAN entre sí y con microIdsToFill:
     // como el del caller, el horizonte solo puede reducir el alcance, nunca
     // ampliarlo.
-    const horizonteSet = await resolverHorizonteDelCalendario(supabase, microRows, microIds);
+    const horizonteSet = await resolverHorizonteDelCalendario(supabase, periodizationId, microRows, microIds);
+    // Lo que el horizonte deja como INTENCIÓN a propósito: el seguro de
+    // cobertura de más abajo no lo puede contar como hueco de calendario.
+    if (horizonteSet) semanasComoIntencion = new Set(microIds.filter((id) => !horizonteSet.has(id)));
     const acotados = [requestedSet, horizonteSet].filter((s): s is Set<string> => s != null);
     // GUARDA DEL PASADO (J8): las semanas VIVIDAS se filtran ANTES de
     // intersectar — la guarda vive en el alcance, no en el borde. Ver
@@ -1168,6 +1221,16 @@ export async function fillFotoGridCore(
       semanasVividasExcluidas =
         alcance.semanasVividasExcluidas + (assigned.semanasVividasExcluidas ?? 0);
       diasVividosExcluidos = assigned.diasVividosExcluidos ?? 0;
+      // SEMANAS DEL ENTRENADOR: el motor las dejó fuera enteras; se devuelven
+      // con fecha para que la pantalla diga cuáles («salté 2 semanas tuyas»).
+      semanasDelEntrenadorExcluidas = assigned.semanasDelEntrenadorExcluidas ?? 0;
+      {
+        const weekStartById = new Map(microRows.map((m) => [m.id, m.week_start] as const));
+        semanasDelEntrenadorWeekStarts = (assigned.semanasDelEntrenadorIds ?? [])
+          .map((id) => weekStartById.get(id))
+          .filter((w): w is string => w != null)
+          .sort();
+      }
       weekSchedules = assigned.weekSchedules;
       // Honestidad: si hubo contenido generado (adaptado de zona adyacente),
       // avísalo al coach en el mismo panel de avisos que ya lee (F2 · Capa 3).
@@ -1265,7 +1328,21 @@ export async function fillFotoGridCore(
     // (comportamiento idéntico a antes de F1).
     // GUARDA DEL PASADO: mismo «hoy» también para la fuerza (recorre el plan
     // entero por su cuenta — sin esto resembraba gym en semanas ya vividas).
-    const strength = await assignStrengthSessions(supabase, periodizationId, weekSchedules, engineConstraints, today);
+    // ALCANCE: el MISMO que el de la resistencia. Antes la fuerza recorría el
+    // plan entero por libre: con el horizonte encendido escribía gimnasio en
+    // las 52 semanas, y esas semanas entraban luego por el suelo del
+    // horizonte (horizonte-encendido.test.ts). Si la resistencia falló, el
+    // alcance calculado aquí arriba (la fuerza aplica su propia guarda de las
+    // semanas del entrenador).
+    const alcanceFuerza = assigned.ok ? assigned.alcanceEscrito : calendarMicrocycleIds;
+    const strength = await assignStrengthSessions(
+      supabase,
+      periodizationId,
+      weekSchedules,
+      engineConstraints,
+      today,
+      alcanceFuerza,
+    );
     if (strength.ok) {
       strengthAssignmentsCreated = strength.created;
       // La fuerza junto a una dura es la regla CON evidencia (Robineau 2016);
@@ -1334,6 +1411,9 @@ export async function fillFotoGridCore(
     try {
       const gridSessionsByMicro = new Map<string, number>();
       for (const r of rowsToWrite) {
+        // HORIZONTE: una semana que se quedó como intención A PROPÓSITO no es
+        // un hueco — no tener calendario es justo lo que se pidió.
+        if (semanasComoIntencion?.has(r.microcycle_id)) continue;
         gridSessionsByMicro.set(
           r.microcycle_id,
           (gridSessionsByMicro.get(r.microcycle_id) ?? 0) + r.planned_sessions_count,
@@ -1405,5 +1485,7 @@ export async function fillFotoGridCore(
     strengthAssignmentsCreated,
     semanasVividasExcluidas,
     diasVividosExcluidos,
+    semanasDelEntrenadorExcluidas,
+    semanasDelEntrenadorWeekStarts,
   };
 }

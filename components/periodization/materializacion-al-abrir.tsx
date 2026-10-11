@@ -36,9 +36,10 @@ import { cn } from "@/lib/utils";
  * aquí, además, el `.catch` deja el componente mudo. Sin veredicto no se enseña
  * nada — el silencio es el fallback seguro, como en el banner de desfase.
  *
- * Solo se monta con el horizonte ENCENDIDO (la página no lo pinta si
- * `isHorizonteEnabled()` es false), y la acción vuelve a comprobar el
- * interruptor en el servidor: apagado, no hace ni una consulta.
+ * Solo se monta con el horizonte ENCENDIDO para el plan (la página no lo pinta
+ * si `horizonteActivoDelPlan` es false: ni la variable de entorno ni la marca
+ * `periodizations.horizonte_activo`), y la acción vuelve a comprobarlo en el
+ * servidor: apagado, solo lee esa marca.
  */
 export function MaterializacionAlAbrir({
   periodizationId,
