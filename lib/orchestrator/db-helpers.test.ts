@@ -6,31 +6,20 @@
  * the fluent-fake pattern established in lib/athletes/field-actions.test.ts.
  *
  * Covers (Task F acceptance criteria; `callMacroCommit` retirado en la
- * demolición D4 2026-08-21 junto con la batería vieja):
- *  1. rpc P0001 error → OrchestrateError(403, "Forbidden")  [materialize]
- *  2. rpc P0002 error → OrchestrateError(409, "AssignmentsExist")  [micro]
- *  3. rpc success → returns parsed IDs  [materialize]
- *  4. rpc P0001 error → OrchestrateError(403)  [meso]
- *  5. rpc success → microcycle_ids  [meso]
- *  6. rpc success → assignment_ids  [micro]
- *  7. Unexpected DB error → OrchestrateError(500, "DbError")
- *  8. rpc P0006 error → OrchestrateError(409, "ProtectedDataExists")
- *     [meso, materialize] — guarda anti-borrado de datos con rastro humano
+ * demolición D4 2026-08-21, `callMacroMaterialize` y `callMicroCommit` con
+ * sus RPC en el lote 5 de BD, 2026-10-11):
+ *  1. rpc P0001 error → OrchestrateError(403)  [meso]
+ *  2. rpc P0002 error → OrchestrateError(409, "AssignmentsExist")  [meso]
+ *  3. rpc success → microcycle_ids  [meso]
+ *  4. Unexpected DB error → OrchestrateError(500, "DbError")
+ *  5. rpc P0006 error → OrchestrateError(409, "ProtectedDataExists")
+ *     [meso] — guarda anti-borrado de datos con rastro humano
  *     (20260812150000_guard_orchestrate_meso_commit_protected_data.sql)
  */
 
 import { describe, it, expect } from "vitest"
-import {
-  callMacroMaterialize,
-  callMesoCommit,
-  callMicroCommit,
-  OrchestrateError,
-} from "./db-helpers"
-import type {
-  MacroMaterializeParams,
-  MesoCommitParams,
-  MicroCommitParams,
-} from "./db-helpers"
+import { callMesoCommit, OrchestrateError } from "./db-helpers"
+import type { MesoCommitParams } from "./db-helpers"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 // ---------------------------------------------------------------------------
@@ -58,13 +47,8 @@ function makeFakeSupabase(rpcResult: RpcResult): SupabaseClient {
 
 const COACH_ID = "11111111-1111-4111-8111-111111111111"
 const MESOCYCLE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-const MICROCYCLE_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-const MESO_ID_1 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-const MESO_ID_2 = "ffffffff-ffff-4fff-8fff-ffffffffffff"
 const MICRO_ID_1 = "00000000-0000-4000-8000-000000000001"
 const MICRO_ID_2 = "00000000-0000-4000-8000-000000000002"
-const ASSIGN_ID_1 = "11111111-1111-4111-8111-000000000001"
-const ASSIGN_ID_2 = "11111111-1111-4111-8111-000000000002"
 
 const baseMesoParams: MesoCommitParams = {
   p_coach_id: COACH_ID,
@@ -74,22 +58,6 @@ const baseMesoParams: MesoCommitParams = {
     { week_start: "2026-01-08", microcycle_type: "IMPACTO", target_tss: 500 },
     { week_start: "2026-01-15", microcycle_type: "CARGA", target_tss: 420 },
     { week_start: "2026-01-22", microcycle_type: "REC", target_tss: 200 },
-  ],
-}
-
-const PROPOSAL_ID = "22222222-2222-4222-8222-222222222222"
-
-const baseMacroMaterializeParams: MacroMaterializeParams = {
-  p_proposal_id: PROPOSAL_ID,
-  p_coach_id: COACH_ID,
-}
-
-const baseMicroParams: MicroCommitParams = {
-  p_coach_id: COACH_ID,
-  p_microcycle_id: MICROCYCLE_ID,
-  p_assignments: [
-    { scheduled_date: "2026-01-02", workout_id: 101, planned_tss: 80 },
-    { scheduled_date: "2026-01-04", workout_id: 205, planned_tss: 60 },
   ],
 }
 
@@ -112,6 +80,24 @@ describe("callMesoCommit", () => {
       const e = err as OrchestrateError
       expect(e.httpStatus).toBe(403)
       expect(e.code).toBe("Forbidden")
+    }
+  })
+
+  it("P0002 error → throws OrchestrateError(409, 'AssignmentsExist') sin filtrar el texto de Postgres", async () => {
+    const supabase = makeFakeSupabase({
+      data: null,
+      error: { code: "P0002", message: "assignments exist for microcycle_id=xyz" },
+    })
+
+    try {
+      await callMesoCommit(supabase, baseMesoParams)
+      throw new Error("should have thrown")
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrchestrateError)
+      const e = err as OrchestrateError
+      expect(e.httpStatus).toBe(409)
+      expect(e.code).toBe("AssignmentsExist")
+      expect(e.detail).toBe("Microcycle already has assignments")
     }
   })
 
@@ -186,148 +172,6 @@ describe("callMesoCommit", () => {
       expect(e.code).toBe("ProtectedDataExists")
       expect(e.detail).toBe("Este mesociclo tiene datos del atleta o del entrenador que se perderían")
     }
-  })
-})
-
-// ---------------------------------------------------------------------------
-// callMacroMaterialize tests
-// ---------------------------------------------------------------------------
-
-describe("callMacroMaterialize", () => {
-  it("success → returns mesocycle_ids", async () => {
-    const supabase = makeFakeSupabase({
-      data: { mesocycle_ids: [MESO_ID_1, MESO_ID_2] },
-      error: null,
-    })
-
-    const result = await callMacroMaterialize(supabase, baseMacroMaterializeParams)
-
-    expect(result.mesocycle_ids).toEqual([MESO_ID_1, MESO_ID_2])
-  })
-
-  it("P0001 error → throws OrchestrateError(403, 'Forbidden')", async () => {
-    const supabase = makeFakeSupabase({
-      data: null,
-      error: { code: "P0001", message: "forbidden" },
-    })
-
-    try {
-      await callMacroMaterialize(supabase, baseMacroMaterializeParams)
-      throw new Error("should have thrown")
-    } catch (err) {
-      expect(err).toBeInstanceOf(OrchestrateError)
-      const e = err as OrchestrateError
-      expect(e.httpStatus).toBe(403)
-      expect(e.code).toBe("Forbidden")
-    }
-  })
-
-  // Blast radius mayor que callMesoCommit: este DELETE se lleva TODOS los
-  // mesociclos de la periodización, no solo uno — mismo P0006, misma guarda
-  // (fn_protected_microcycle_ids), ver 20260812150000_guard_orchestrate_
-  // meso_commit_protected_data.sql.
-  it("P0006 error → throws OrchestrateError(409, 'ProtectedDataExists')", async () => {
-    const supabase = makeFakeSupabase({
-      data: null,
-      error: {
-        code: "P0006",
-        message:
-          "No se puede materializar: 2 microciclo(s) de esta periodización tienen datos del atleta (estado, RPE, sensación, TSS real, completado) o ediciones manuales del entrenador que se perderían. Revísalos o bórralos a mano antes de aceptar esta propuesta de macrociclo.",
-      },
-    })
-
-    try {
-      await callMacroMaterialize(supabase, baseMacroMaterializeParams)
-      throw new Error("should have thrown")
-    } catch (err) {
-      expect(err).toBeInstanceOf(OrchestrateError)
-      const e = err as OrchestrateError
-      expect(e.httpStatus).toBe(409)
-      expect(e.code).toBe("ProtectedDataExists")
-      expect(e.detail).toContain("2 microciclo")
-    }
-  })
-})
-
-// ---------------------------------------------------------------------------
-// callMicroCommit tests
-// ---------------------------------------------------------------------------
-
-describe("callMicroCommit", () => {
-  it("P0001 error → throws OrchestrateError(403, 'Forbidden')", async () => {
-    const supabase = makeFakeSupabase({
-      data: null,
-      error: { code: "P0001", message: "forbidden" },
-    })
-
-    try {
-      await callMicroCommit(supabase, baseMicroParams)
-      throw new Error("should have thrown")
-    } catch (err) {
-      expect(err).toBeInstanceOf(OrchestrateError)
-      const e = err as OrchestrateError
-      expect(e.httpStatus).toBe(403)
-      expect(e.code).toBe("Forbidden")
-    }
-  })
-
-  it("P0002 error → throws OrchestrateError(409, 'AssignmentsExist')", async () => {
-    const supabase = makeFakeSupabase({
-      data: null,
-      error: { code: "P0002", message: "assignments_exist" },
-    })
-
-    try {
-      await callMicroCommit(supabase, baseMicroParams)
-      throw new Error("should have thrown")
-    } catch (err) {
-      expect(err).toBeInstanceOf(OrchestrateError)
-      const e = err as OrchestrateError
-      expect(e.httpStatus).toBe(409)
-      expect(e.code).toBe("AssignmentsExist")
-    }
-  })
-
-  it("success → returns assignment_ids", async () => {
-    const supabase = makeFakeSupabase({
-      data: { assignment_ids: [ASSIGN_ID_1, ASSIGN_ID_2] },
-      error: null,
-    })
-
-    const result = await callMicroCommit(supabase, baseMicroParams)
-
-    expect(result.assignment_ids).toEqual([ASSIGN_ID_1, ASSIGN_ID_2])
-  })
-
-  it("P0002 error message is user-friendly, no PG internals leaked", async () => {
-    const supabase = makeFakeSupabase({
-      data: null,
-      error: { code: "P0002", message: "assignments_exist" },
-    })
-
-    try {
-      await callMicroCommit(supabase, baseMicroParams)
-    } catch (err) {
-      const e = err as OrchestrateError
-      // The detail should not contain raw PG error messages
-      expect(e.detail).toBe("Microcycle already has assignments")
-      expect(e.detail).not.toContain("assignments_exist")
-    }
-  })
-
-  it("success with single assignment → assignment_ids has one entry", async () => {
-    const supabase = makeFakeSupabase({
-      data: { assignment_ids: [ASSIGN_ID_1] },
-      error: null,
-    })
-
-    const result = await callMicroCommit(supabase, {
-      ...baseMicroParams,
-      p_assignments: [{ scheduled_date: "2026-01-02", workout_id: 101, planned_tss: 75 }],
-    })
-
-    expect(result.assignment_ids).toHaveLength(1)
-    expect(result.assignment_ids[0]).toBe(ASSIGN_ID_1)
   })
 })
 

@@ -144,8 +144,8 @@ function cicloLoadingPatternLabel(chunk: number, cargas: number): string | null 
  * DEMOLICIÓN D4 (2026-08-21): la retirada de la batería vieja se llevó a
  * `scripts/eval/build-plans.ts`, que era el único llamante EXTERNO de esta
  * función — y, con él, el último llamante de la RPC destructiva
- * `orchestrate_macro_materialize` en la batería (queda un solo llamante en el
- * repo: `scripts/eval/integration.ts`, fuera del alcance de esa demolición).
+ * `orchestrate_macro_materialize` en la batería (el último, el arnés
+ * `scripts/eval/integration.ts`, salió con la RPC en el lote 5 de BD).
  * La función NO se retiró porque no está huérfana: es el motor interno de
  * `buildAnchoredDefaultMacro` (más abajo), que es la Capa 1 REAL viva vía
  * `lib/methodologies/propose-structure.ts`.

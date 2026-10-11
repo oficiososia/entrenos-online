@@ -71,7 +71,6 @@ base van en seco por defecto; donde no, se dice.
 
 | script | qué hace |
 |---|---|
-| `eval:integration` | integración determinista de materializar/commit de planes |
 | `eval:integration:planner` | integración determinista del planificador |
 | `eval:integration:catalogo` | la ruta de escritura del catálogo contra la base; la deja limpia |
 | `eval:plan-quality-battery` | calidad de los planes semanales generados |

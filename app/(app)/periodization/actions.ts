@@ -767,8 +767,8 @@ export async function createPeriodization(
 
   // -------------------------------------------------------------------------
   // Auto-seed microcycle_zone_targets if a methodology was chosen.
-  // Extracted to seedMicrocycleZoneTargets so the deterministic integration
-  // harness (scripts/eval/integration.ts) exercises the EXACT same code path.
+  // Extracted to seedMicrocycleZoneTargets (lib/methodologies/seed-zone-targets.ts)
+  // so every caller exercises the EXACT same code path.
   // Previously this inline block inserted a non-existent `source` column, which
   // silently failed every seed → periodizations with zero zone targets.
   //

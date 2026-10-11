@@ -59,7 +59,7 @@ const AVAILABLE_DAYS = [1, 3, 5, 7];
 const WEEKLY_HOURS = 10;
 const ATHLETE_LEVEL_N = EVAL_FIXTURES.athletes.advanced.current_levels.carrera; // 6
 
-// ─── Tipos de reporte (mismos que integration.ts) ─────────────────────────────
+// ─── Tipos de reporte ─────────────────────────────────────────────────────────
 
 type LegStatus = "pass" | "fail" | "skip";
 
@@ -131,7 +131,7 @@ function weeksInRange(startInclusive: string, endInclusive: string): string[] {
 
 const ANCHOR_MONDAY = isoMonday("2027-03-01"); // Well in the future
 
-// ─── DB helpers (typed-loose, misma técnica que integration.ts) ────────────────
+// ─── DB helpers (typed-loose) ─────────────────────────────────────────────────
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySB = any;
@@ -755,8 +755,7 @@ async function main() {
     const cleanup = await runCleanup(supabase, ctx);
     console.log(
       `[cleanup] periodizations=${cleanup.periodizations_deleted} mesocycles=${cleanup.mesocycles_deleted} ` +
-        `microcycles=${cleanup.microcycles_deleted} assignments=${cleanup.assignments_deleted} ` +
-        `proposals=${cleanup.proposals_deleted}`,
+        `microcycles=${cleanup.microcycles_deleted} assignments=${cleanup.assignments_deleted}`,
     );
     if (cleanup.errors.length > 0) console.error("[cleanup] ERRORS:", cleanup.errors);
     if (cleanup.skipped_unknown_ids.length > 0)

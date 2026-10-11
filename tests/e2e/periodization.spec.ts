@@ -23,8 +23,7 @@ const periodizationCard = (page: import("@playwright/test").Page) =>
  * rol `authenticated`; en frío puede pisar el statement_timeout de Postgres y
  * caer al error boundary genérico de Next ("Algo fue mal") de forma transitoria
  * — ya documentado en el commit 656f096 (Postgres 57014). Reintenta con
- * recarga por si acaso (mismo patrón que ya usa periodization-wizard.spec.ts
- * para la foto). Los bugs DETERMINISTAS que antes bloqueaban este spec vía
+ * recarga por si acaso. Los bugs DETERMINISTAS que antes bloqueaban este spec vía
  * test.skip (onCollapse RSC y countGeneratedPending "use client") ya están
  * arreglados (commit 6c3e2a8) — este helper solo cubre el caso transitorio.
  */

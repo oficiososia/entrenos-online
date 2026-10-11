@@ -8,10 +8,9 @@
  * Sobreviven:
  *   - `callMesoCommit` + `OrchestrateError` — camino VIVO del mesociclo
  *     compuesto (`lib/periodization/materialize-composed-mesocycle.ts`).
- *   - `callMacroMaterialize` y `callMicroCommit` — su único llamante es
- *     `scripts/eval/integration.ts` (arnés de integración, fuera del alcance
- *     de la demolición). Si ese arnés se retira o se re-apunta, estos dos
- *     wrappers pierden su último llamante.
+ * `callMacroMaterialize` y `callMicroCommit` salieron en el lote 5 de BD
+ * (2026-10-11) junto con su último llamante, `scripts/eval/integration.ts`, y
+ * con sus RPC (20261011100100_retirar_propuestas_plan_ia.sql).
  *
  * Error mapping:
  *   P0001 → OrchestrateError(403, "Forbidden")
@@ -60,7 +59,7 @@ function mapRpcError(error: { code?: string; message?: string }): OrchestrateErr
     )
   }
   if (error.code === "P0006") {
-    // Raised by orchestrate_meso_commit / orchestrate_macro_materialize
+    // Raised by orchestrate_meso_commit
     // (20260812150000_guard_orchestrate_meso_commit_protected_data.sql) when
     // the replace-and-recreate would destroy microcycles that already have
     // athlete data (status/RPE/feeling/feedback/actual TSS/completed_at) or a
@@ -105,52 +104,6 @@ export interface MesoCommitResult {
   microcycle_ids: string[]
 }
 
-export interface MicroAssignmentInput {
-  scheduled_date: string // YYYY-MM-DD
-  workout_id: number
-  planned_tss: number
-}
-
-export interface MicroCommitParams {
-  p_coach_id: string
-  p_microcycle_id: string
-  p_assignments: MicroAssignmentInput[]
-}
-
-export interface MicroCommitResult {
-  assignment_ids: string[]
-}
-
-// ---------------------------------------------------------------------------
-// callMacroMaterialize — materializes proposed mesocycles into existing perio
-// ---------------------------------------------------------------------------
-
-export interface MacroMaterializeParams {
-  p_proposal_id: string
-  p_coach_id: string
-}
-
-export interface MacroMaterializeResult {
-  mesocycle_ids: string[]
-}
-
-export async function callMacroMaterialize(
-  supabase: SupabaseClient,
-  params: MacroMaterializeParams,
-): Promise<MacroMaterializeResult> {
-  const { data, error } = await supabase.rpc("orchestrate_macro_materialize", {
-    p_proposal_id: params.p_proposal_id,
-    p_coach_id: params.p_coach_id,
-  })
-
-  if (error) throw mapRpcError(error)
-
-  const result = data as { mesocycle_ids: string[] }
-  return {
-    mesocycle_ids: result.mesocycle_ids ?? [],
-  }
-}
-
 // ---------------------------------------------------------------------------
 // callMesoCommit
 // ---------------------------------------------------------------------------
@@ -171,28 +124,5 @@ export async function callMesoCommit(
   const result = data as { microcycle_ids: string[] }
   return {
     microcycle_ids: result.microcycle_ids ?? [],
-  }
-}
-
-// ---------------------------------------------------------------------------
-// callMicroCommit
-// ---------------------------------------------------------------------------
-
-export async function callMicroCommit(
-  supabase: SupabaseClient,
-  params: MicroCommitParams,
-): Promise<MicroCommitResult> {
-  const { data, error } = await supabase.rpc("orchestrate_micro_commit", {
-    p_coach_id: params.p_coach_id,
-    p_microcycle_id: params.p_microcycle_id,
-    // Pass as native array so supabase-js serializes it as jsonb.
-    p_assignments: params.p_assignments,
-  })
-
-  if (error) throw mapRpcError(error)
-
-  const result = data as { assignment_ids: string[] }
-  return {
-    assignment_ids: result.assignment_ids ?? [],
   }
 }

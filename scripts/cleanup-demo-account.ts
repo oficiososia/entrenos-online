@@ -177,7 +177,6 @@ async function main() {
   let mesoIds: string[] = [];
   let microIds: string[] = [];
   let assignmentIds: string[] = [];
-  let proposalCount = 0;
   let goalEventCount = 0;
   let dayPrefCount = 0;
   let mesoIntentCount = 0;
@@ -191,8 +190,6 @@ async function main() {
     for (const ids of chunk(testPlanIds)) {
       const { data: mesos } = await sb.from("mesocycles").select("id").in("periodization_id", ids);
       mesoIds.push(...(mesos ?? []).map((m) => m.id));
-      const { count: pc } = await sb.from("ai_plan_proposals").select("id", { count: "exact", head: true }).in("periodization_id", ids);
-      proposalCount += pc ?? 0;
       const { count: gc } = await sb.from("athlete_goal_events").select("id", { count: "exact", head: true }).in("periodization_id", ids);
       goalEventCount += gc ?? 0;
       const { count: dp } = await sb.from("periodization_day_preferences").select("id", { count: "exact", head: true }).in("periodization_id", ids);
@@ -239,7 +236,6 @@ async function main() {
   console.log(`   │       ├─ microcycle_tests:            ${microTestsCount}`);
   console.log(`   │       ├─ microcycle_zone_distribution:${microZoneDistCount}`);
   console.log(`   │       └─ microcycle_zone_targets:     ${microZoneTargetsCount}`);
-  console.log(`   ├─ ai_plan_proposals:           ${proposalCount}`);
   console.log(`   ├─ athlete_goal_events:         ${goalEventCount}`);
   console.log(`   └─ periodization_day_preferences: ${dayPrefCount}`);
 
@@ -352,7 +348,6 @@ async function main() {
   await del("microcycles", "mesocycle_id", mesoIds);
   await del("mesocycle_discipline_intent", "mesocycle_id", mesoIds);
   await del("mesocycles", "periodization_id", testPlanIds);
-  await del("ai_plan_proposals", "periodization_id", testPlanIds);
   await del("athlete_goal_events", "periodization_id", testPlanIds);
   await del("periodization_day_preferences", "periodization_id", testPlanIds);
   await del("periodizations", "id", testPlanIds);

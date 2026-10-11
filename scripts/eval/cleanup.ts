@@ -8,7 +8,7 @@
  *   - If a candidate ID is not in the tracked set, it is SKIPPED with a warning.
  *
  * Deletion order (dependency-safe):
- *   workout_assignments → microcycles → mesocycles → ai_plan_proposals → periodizations
+ *   workout_assignments → microcycles → mesocycles → periodizations
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -23,7 +23,6 @@ export interface EvalRunContext {
   periodization_ids: Set<string>;
   mesocycle_ids: Set<string>;
   microcycle_ids: Set<string>;
-  proposal_ids: Set<string>;
   assignment_ids: Set<string>;
 }
 
@@ -32,7 +31,6 @@ export function createEvalRunContext(): EvalRunContext {
     periodization_ids: new Set(),
     mesocycle_ids: new Set(),
     microcycle_ids: new Set(),
-    proposal_ids: new Set(),
     assignment_ids: new Set(),
   };
 }
@@ -44,7 +42,6 @@ export interface CleanupResult {
   mesocycles_deleted: number;
   microcycles_deleted: number;
   assignments_deleted: number;
-  proposals_deleted: number;
   errors: string[];
   skipped_unknown_ids: string[];
 }
@@ -65,7 +62,6 @@ export async function runCleanup(
     mesocycles_deleted: 0,
     microcycles_deleted: 0,
     assignments_deleted: 0,
-    proposals_deleted: 0,
     errors: [],
     skipped_unknown_ids: [],
   };
@@ -73,14 +69,12 @@ export async function runCleanup(
   const periodizationIds = [...ctx.periodization_ids];
   const mesocycleIds = [...ctx.mesocycle_ids];
   const microcycleIds = [...ctx.microcycle_ids];
-  const proposalIds = [...ctx.proposal_ids];
   const assignmentIds = [...ctx.assignment_ids];
 
   if (
     periodizationIds.length === 0 &&
     mesocycleIds.length === 0 &&
     microcycleIds.length === 0 &&
-    proposalIds.length === 0 &&
     assignmentIds.length === 0
   ) {
     console.log("[cleanup] No eval artifacts registered — nothing to delete.");
@@ -90,7 +84,7 @@ export async function runCleanup(
   console.log(
     `[cleanup] Tracked: ${periodizationIds.length} periodization(s), ` +
     `${mesocycleIds.length} mesocycle(s), ${microcycleIds.length} microcycle(s), ` +
-    `${proposalIds.length} proposal(s), ${assignmentIds.length} assignment(s).`,
+    `${assignmentIds.length} assignment(s).`,
   );
 
   try {
@@ -202,23 +196,7 @@ export async function runCleanup(
       }
     }
 
-    // ── Step 7: Delete ai_plan_proposals ──────────────────────────────────────
-    if (proposalIds.length > 0) {
-      const { data: deletedProposals, error: propDelError } = await supabase
-        .from("ai_plan_proposals")
-        .delete()
-        .in("id", proposalIds)
-        .select("id");
-
-      if (propDelError) {
-        result.errors.push(`Failed to delete proposals: ${propDelError.message}`);
-      } else {
-        result.proposals_deleted = (deletedProposals ?? []).length;
-        console.log(`[cleanup] Deleted ${result.proposals_deleted} ai_plan_proposals.`);
-      }
-    }
-
-    // ── Step 8: Delete periodizations ─────────────────────────────────────────
+    // ── Step 7: Delete periodizations ─────────────────────────────────────────
     if (safePeriodicizationIds.length > 0) {
       const { data: deletedPeriodizations, error: pDelError } = await supabase
         .from("periodizations")

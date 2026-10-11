@@ -987,8 +987,7 @@ async function main() {
     const cleanup = await runCleanup(supabase, ctx);
     console.log(
       `[cleanup] periodizations=${cleanup.periodizations_deleted} mesocycles=${cleanup.mesocycles_deleted} ` +
-        `microcycles=${cleanup.microcycles_deleted} assignments=${cleanup.assignments_deleted} ` +
-        `proposals=${cleanup.proposals_deleted}`,
+        `microcycles=${cleanup.microcycles_deleted} assignments=${cleanup.assignments_deleted}`,
     );
     if (cleanup.errors.length > 0) console.error("[cleanup] ERRORS:", cleanup.errors);
     if (cleanup.skipped_unknown_ids.length > 0)

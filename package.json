@@ -22,7 +22,6 @@
     "salud:codigo": "npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/salud.ts --solo-codigo",
     "salud:codigo:check": "npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/salud.ts --solo-codigo --check --sin-guardar",
     "salud:precio": "npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/salud.ts --precio",
-    "eval:integration": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration.ts",
     "eval:integration:planner": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/integration-planner.ts",
     "eval:coach-qa": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts",
     "eval:plan-quality-battery": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/plan-quality-battery.ts",
