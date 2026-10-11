@@ -1,5 +1,13 @@
 # Ficha deportiva ampliada + Adaptador IA (L2)
 
+> Revisado 2026-10-11: ya no es «cero código» — lesiones, material y restricciones están
+> construidos (migración `20260803165059_athlete_injuries_ficha.sql`). Lo que aquí se llama
+> `lib/athletes/constraints.ts` se fusionó en `lib/athletes/injuries.ts`, y el loader
+> `constraints-queries.ts` es `lib/athletes/injuries-queries.ts`; el contexto del agente de
+> planificación está en `lib/ai/planning-context.ts`, no en `lib/ai/planning/context`.
+> Siguen sin existir `lib/strava/last-28d-summary.ts`, la columna `profile_extras` y la RPC
+> `athlete_report_injury`.
+
 > Fecha: 2026-08-03. SOLO DISEÑO — cero código, cero migraciones. Origen: el
 > coach pregunta si la planificación revisa los históricos del atleta y pide
 > "generar algo más en el perfil para saber más cosas de él, como lesiones, y

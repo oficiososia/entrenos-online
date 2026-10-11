@@ -2,7 +2,7 @@
 
 > [!IMPORTANT]
 > **DOCUMENTO HISTÓRICO. Aviso puesto el 2026-08-24 — y hasta hoy no lo llevaba**, aunque
-> [`../../biblioteca/README.md`](../../biblioteca/README.md) lo diera por avisado desde agosto.
+> [`../../biblioteca/README.md`](../../../biblioteca/README.md) lo diera por avisado desde agosto.
 > Esa fila del censo era falsa; queda corregida en los dos sitios.
 >
 > **El copiloto de biblioteca está construido**, y no como aquí se dibujó. Lo que ya no vale:

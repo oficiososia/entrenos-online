@@ -1,5 +1,10 @@
 # Deploy a Vercel — Entrenos Online
 
+> Revisado 2026-10-11: la tabla de variables de entorno se contrastó con las que lee hoy
+> `app/` + `lib/` (faltaban once; `SUPABASE_SERVICE_ROLE_KEY` se daba por opcional y está
+> vetada en runtime por `lib/supabase/no-service-role-in-runtime.test.ts`). Lo demás no se
+> ha re-verificado.
+
 Guía paso a paso para desplegar el proyecto a Vercel.
 
 ## Stack relevante
@@ -90,7 +95,15 @@ En Vercel: **Settings → Environment Variables**. Marcar `Production` + `Previe
 | `NEXT_PUBLIC_SUPABASE_URL` | All | URL pública del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | All | Anon key (público, RLS protege) |
 | `OPENAI_API_KEY` | All | Server-only. Se usa en `/api/chat` y `/api/voice/transcribe` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Production + Preview | Opcional. Solo si se añaden edge functions o admin actions. **Nunca** marcar como `NEXT_PUBLIC_` |
+| `AI_GATEWAY_API_KEY` | All | Opcional. Si está, la transcripción de voz va primero por el AI Gateway (`lib/ai/voice.ts`); si no, directa a OpenAI |
+| `NEXT_PUBLIC_SITE_URL` | All | URL pública de la app para los enlaces absolutos que genera (recuperar contraseña, acciones de bloque y familia de la biblioteca, OAuth de intervals.icu). Si falta: `VERCEL_URL`, y si no, localhost |
+| `NEXT_PUBLIC_ATHLETE_APP_URL` | All | URL de la app del atleta (repo aparte) |
+| `INTERVALS_ICU_API_KEY` | Production | Clave de entrenador de intervals.icu: es la que publica entrenos hoy |
+| `INTERVALS_ICU_CLIENT_ID` | Production | OAuth de intervals.icu (`lib/intervals/`) |
+| `MCP_API_TOKEN` · `MCP_COACH_USER_ID` · `MCP_SUPABASE_KEY` | Production | Servidor MCP de dominio (`lib/mcp/config.ts`, `docs/bd/MCP.md`). Sin `MCP_API_TOKEN` la ruta responde 503 |
+| `MOTOR_PATH_B_GENERAR` · `MOTOR_HORIZONTE_MATERIALIZACION` | — | Interruptores del motor, apagados por defecto (`lib/periodization/path-b-config.ts`, `doctrina-horizonte.ts`). Encenderlos es un acto deliberado de despliegue |
+| `SWIM_REASONING_EFFORT` | — | Opcional: esfuerzo de razonamiento del generador de natación (`lib/ai/swim-generator.ts`) |
+| ~~`SUPABASE_SERVICE_ROLE_KEY`~~ | **Ninguno** | **No se configura.** La app la sacó del runtime en junio y `lib/supabase/no-service-role-in-runtime.test.ts` lo vigila: lo que necesite saltarse la RLS va en una función `SECURITY DEFINER` |
 
 Tras añadir/cambiar env vars: **redeploy** (las env vars se bakean en build).
 

@@ -99,7 +99,7 @@ registra qué ejercicio hizo en cada fase, solo la dosis. Es lo que el entrenado
 
 ## 4. Modelo de datos (aplicado)
 
-Migración: [`20260807100000_strength_exercise_catalog.sql`](../../../supabase/migrations/20260807100000_strength_exercise_catalog.sql).
+Migración: [`20260807065810_strength_exercise_catalog.sql`](../../../supabase/migrations/20260807065810_strength_exercise_catalog.sql).
 
 ```
 strength_exercises           -- catálogo, 39 filas sembradas

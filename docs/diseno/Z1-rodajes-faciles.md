@@ -1,5 +1,11 @@
 # La Z1: los rodajes fáciles, y cómo tienen que entenderla los dos motores
 
+> Revisado 2026-10-11: el «cero código de producción» de abajo ya no es cierto — lo que se
+> cableó de las decisiones de la encuesta del 2026-08-29 vive en
+> `lib/periodization/doctrina-z1.ts`, que cita este documento. Los scripts de medición que
+> nombra (`scripts/eval/_z1-*.ts`) nunca se versionaron: sus cifras se quedan aquí, pero no
+> se pueden re-ejecutar desde el repo.
+
 > **Qué es esto.** Un **diseño**, no una implementación. Cero código de producción
 > escrito. Todo lo que se afirma aquí lleva detrás su población (`n`) y su fuente.
 > Lo que no se ha podido medir está en [§10](#10-lo-que-no-se-ha-podido-medir).

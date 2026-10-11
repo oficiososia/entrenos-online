@@ -147,11 +147,11 @@ Repasado el 2026-08-21 comprobando cada afirmación contra el código.
 | [`../specs/entrenos-complejos/transiciones-bricks.md`](../specs/entrenos-complejos/transiciones-bricks.md) | Con aviso: su §1 describe un esquema que ya no es. **No se archiva**: el código de producción cita su §3.2 |
 | [`../specs/copiloto-biblioteca/progresion-de-entrenos.md`](../specs/copiloto-biblioteca/progresion-de-entrenos.md) | Con aviso: su «Capa 1 ✅ HECHO» está escrita y sin enchufar |
 | [`../_archivo/specs/library-ui-redesign/`](../_archivo/specs/library-ui-redesign/) | Histórico, avisado el 2026-08-18 en sus dos ficheros. Describe la barra lateral que no existe |
-| [`../specs/copiloto-biblioteca/plan.md`](../specs/copiloto-biblioteca/plan.md) | Histórico. **Esta fila decía «ya avisado en agosto» y era falsa: no llevaba aviso ninguno.** Se le puso el 2026-08-24 |
+| [`../_archivo/specs/copiloto-biblioteca/plan.md`](../_archivo/specs/copiloto-biblioteca/plan.md) | Histórico. **Esta fila decía «ya avisado en agosto» y era falsa: no llevaba aviso ninguno.** Se le puso el 2026-08-24 |
 | [`../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md`](../specs/autoria-directa-entrenador/semantica-progresiones-piloto.md) | Corregido el 2026-08-24: decía «nada de esto está escrito en la BD» y llevaba desde el 5 de agosto sembrado. Su §1 lo cita el motor |
 | [`../specs/autoria-directa-entrenador/multizona-y-transiciones.md`](../specs/autoria-directa-entrenador/multizona-y-transiciones.md) | Corregido el 2026-08-24: decía «cero código escrito» y se construyó casi entero. Solo queda pendiente su §7.3 |
 | [`../specs/entrenos-complejos/`](../specs/entrenos-complejos/) (`plan.md`, `almacenamiento-multizona.md`, `arco-calentamientos.md`, `openswim-inspiracion.md`) | Con aviso del 2026-08-24: los cuatro daban por pendiente cosas ya construidas. `arco-calentamientos.md` **no se retira**: es la procedencia de la decisión del calentamiento compartido, que sigue viva |
-| [`../specs/calentamientos-coach/plan.md`](../specs/calentamientos-coach/plan.md) | Con aviso del 2026-08-24: su Fase 2 (`warmup_associations`) **no está pendiente, está abandonada**. Ganó la vía del motor |
+| [`../_archivo/specs/calentamientos-coach/plan.md`](../_archivo/specs/calentamientos-coach/plan.md) | Con aviso del 2026-08-24: su Fase 2 (`warmup_associations`) **no está pendiente, está abandonada**. Ganó la vía del motor |
 | `docs/biblioteca-bloques-no-excel-revision.md` | **Archivado** en `docs/_archivo/`: pedía una decisión que se tomó al revés, y su tabla describe filas de la base que ya no existen |
 | `docs/audit/convencion-nomenclatura-entrenos.md` | **Archivado** en `docs/_archivo/`: su hecho fundacional («el bloque no tiene columna de nombre») es falso |
 

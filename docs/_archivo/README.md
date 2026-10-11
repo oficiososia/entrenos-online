@@ -204,3 +204,21 @@ regeneran en esa carpeta `scripts/mapa-parser-catalogo.ts`,
 | [`ui-review/03-periodizacion.md`](ui-review/03-periodizacion.md) | 2026-08-09 | Ídem: periodización (lista, nueva, calendario, foto, mesociclo). |
 | [`ui-review/04-chat-agentes-metodologias.md`](ui-review/04-chat-agentes-metodologias.md) | 2026-08-09 | Ídem: chat, agentes, metodologías y base de conocimiento. |
 | [`ui-review/05-transversal.md`](ui-review/05-transversal.md) | 2026-08-09 | Ídem: navegación, layout, `/usage`, `/settings` y estados globales. |
+
+### Specs y planes que el censo daba por desfasados (misma tanda)
+
+Para cada uno se comprobó qué se construyó. Los que siguen siendo útiles se
+quedaron en su sitio con una línea `> Revisado 2026-10-11` bajo el título; estos
+nueve no: su trabajo se hizo de otra forma o se abandonó.
+
+| Documento | Último commit | Qué decidía · por qué se archiva |
+|---|---|---|
+| [`specs/deporte-multideporte/01-proposal.md`](specs/deporte-multideporte/01-proposal.md) | 2026-06-24 | Deporte como dimensión de primera clase (spec SDD, propuesta). **Abandonado**: `sport_disciplines`, `sport_distances`, `sport_phase_distributions`, `methodology_sport_variants` e `is_multisport` tienen 0 apariciones en migraciones y código; de todo ello solo se construyó el ámbito por deporte del RAG (`20260625100000_knowledge_sport_scope.sql`). El multideporte llegó por otra vía (`lib/ai/bike`, `lib/ai/run`) |
+| [`specs/deporte-multideporte/02-spec.md`](specs/deporte-multideporte/02-spec.md) | 2026-06-24 | La misma spec — contratos. **Abandonado**, ídem |
+| [`specs/deporte-multideporte/03-design.md`](specs/deporte-multideporte/03-design.md) | 2026-06-24 | La misma spec — diseño (sus migraciones `20260630100000_sports_multisport_model.sql` y siguientes nunca existieron). **Abandonado**, ídem |
+| [`specs/deporte-multideporte/04-tasks.md`](specs/deporte-multideporte/04-tasks.md) | 2026-06-24 | La misma spec — tareas, 0/15 marcadas. **Abandonado**, ídem |
+| [`specs/deporte-multideporte/research/multisport-modeling.md`](specs/deporte-multideporte/research/multisport-modeling.md) | 2026-06-24 | Cómo modelar el multideporte en tablas (la base de esa spec). **Abandonado** con ella. Su hermano `sport-methodologies.md` (literatura) sigue vivo en `docs/specs/deporte-multideporte/research/` |
+| [`specs/copiloto-biblioteca/plan.md`](specs/copiloto-biblioteca/plan.md) | 2026-08-24 | Plan por fases del copiloto de biblioteca en vista dividida. **Implementado, y no como aquí se dibujó**: vive en `app/(app)/library/copilot-*-actions.ts`; `lib/ai/library-toolkit/` y las tools `create_block` / `set_scaling_rule` / `lock_level` nunca existieron. Ya llevaba aviso de histórico desde el 2026-08-24 |
+| [`specs/unificacion-agentes/plan.md`](specs/unificacion-agentes/plan.md) | 2026-08-29 | Propuesta (13-jul) de unificar los agentes de chat y los wizards de un turno en un runtime único. **Abandonado: su premisa cayó** — el paradigma «wizard» era el asistente de fases y los pipelines `lib/orchestrator/{macro,meso,micro}-pipeline.ts`, retirados en `ce08a82` y `b4aa91a` (20-21 ago); 18 de sus referencias apuntan a ese código |
+| [`specs/autoria-directa-entrenador/sembrar-columna-desde-n10.md`](specs/autoria-directa-entrenador/sembrar-columna-desde-n10.md) | 2026-08-24 | Sembrar una columna del catálogo desde la foto N10 (9 peldaños de IA, 81 de aritmética). **Abandonado su plan de obra**: la siembra de columna se resolvió por la rejilla (`65e35b1`, `4cd5bb9`, `4a953ef`); `plantPhoto`, `generateWitnessLadder`, `ladder-invariants.ts` y `find-sibling-mould.ts` nunca existieron. Él mismo lo declaraba superado en su §7. Sus invariantes de escalera siguen valiendo como doctrina |
+| [`specs/calentamientos-coach/plan.md`](specs/calentamientos-coach/plan.md) | 2026-08-24 | Propuesta automática de calentamiento por tipo de sesión. **Fase 1 implementada; Fase 2 (`warmup_associations`) abandonada**: ganó la vía del motor (`warmup-ramp.ts`, `warmup-picker.ts`, `warmup-doctrine.ts`), como ya decía su aviso del 2026-08-24. Conserva los rituales de calentamiento medidos en el histórico del entrenador |

@@ -1,5 +1,10 @@
 # La Z7 de descanso corto: el formato que falta, y en qué disciplina falta de verdad
 
+> Revisado 2026-10-11: los scripts de medición que cita como fuente
+> (`scripts/eval/_censo-corpus.ts` y la serie `scripts/eval/_z7-mant-*.ts`) nunca se
+> versionaron — sus cifras se quedan aquí, pero no se pueden re-ejecutar desde el repo.
+> El diseño sigue sin código que lo cite.
+
 > **Qué es esto.** Un **diseño**, no una implementación. Cero código de producción
 > escrito, cero escrituras en base de datos. Toda cifra lleva detrás su población
 > (`n`) y su fuente. Lo que no se ha podido medir está en
