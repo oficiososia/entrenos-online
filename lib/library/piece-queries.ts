@@ -1,3 +1,9 @@
+/**
+ * Lectura de la ficha de una pieza de la biblioteca (`fetchPieceDetail`, `fetchPieceName`,
+ * `fetchFamiliasQueUsanLaPieza`) con sus series, para la ruta /library/piezas/[sessionId].
+ * Lo llaman app/(app)/library/piezas/[sessionId]/page.tsx y su layout.tsx.
+ * Está separado de lib/library/queries.ts, que es un fichero grande en el que se añadió este módulo sin tocarlo.
+ */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
