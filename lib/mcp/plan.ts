@@ -18,7 +18,8 @@
  */
 
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load";
-import { horasDelBloque } from "@/lib/periodization/horas-del-bloque";
+import { horasDelBloque, type OrigenHorasDelBloque } from "@/lib/periodization/horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { resolveEffectiveLimiterDiscipline, type Discipline } from "@/lib/periodization/discipline-volume";
 import { limitadorDeLaFicha } from "@/lib/periodization/seed-plan-volume-core";
 import { untyped, type McpSupabase } from "@/lib/mcp/client";
@@ -56,8 +57,12 @@ export interface PlanMesocycle {
    * ficha (`horasDelBloque`, la regla con la que el motor siembra el volumen).
    */
   horas_semana_objetivo: number | null;
-  /** De dónde salen `horas_semana_objetivo`: el bloque (override) o la ficha (heredadas). */
-  horas_origen: "bloque" | "atleta" | null;
+  /**
+   * De dónde salen `horas_semana_objetivo`: el bloque (override), el grupo del
+   * atleta, o su ficha («excepcion» = ficha porque el atleta tiene días/horas
+   * propios dentro de su grupo).
+   */
+  horas_origen: OrigenHorasDelBloque | null;
   semanas: number;
   /** true si HOY cae dentro de este bloque. */
   actual: boolean;
@@ -228,13 +233,15 @@ export async function getPlanState(
     notas.push("No se pudo leer la ficha del atleta: horas y limitador muestran solo lo fijado en cada bloque.");
   }
   const limitadorFicha = limitadorDeLaFicha(ficha);
+  // Con grupo, sus horas de referencia mandan sobre la ficha (salvo excepción).
+  const pertenencia = await fetchPertenencia(supabase, plan.athlete_id);
   const phaseById = new Map(
     (phasesRes.data ?? []).map((p) => [p.id, p.code] as const),
   );
 
   const mesoRows = mesosRes.data ?? [];
   const mesociclos: PlanMesocycle[] = mesoRows.map((m) => {
-    const horas = horasDelBloque(m.weekly_hours_target, ficha?.weekly_hours_target);
+    const horas = horasDelBloque(m.weekly_hours_target, ficha?.weekly_hours_target, pertenencia);
     const limitador = resolveEffectiveLimiterDiscipline(
       (m.coach_limiter_discipline ?? null) as Discipline | null,
       limitadorFicha,

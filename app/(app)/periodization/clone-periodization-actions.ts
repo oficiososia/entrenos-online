@@ -51,7 +51,8 @@
  * ---------------------------------------------------------------------------
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -713,7 +714,8 @@ export async function clonePeriodizationToAthlete(
   {
     const unavailableCount = countUnavailableDayAssignments(
       builtAssignments.map((b) => b.row),
-      targetAthlete.available_days ?? [],
+      // Los días que MANDAN en el destino (grupo salvo excepción → ficha).
+      diasDelAtleta(targetAthlete.available_days, await fetchPertenencia(supabase, targetAthlete.id)).dias ?? [],
     );
     const dayWarning = clonedDayAvailabilityWarning(unavailableCount);
     if (dayWarning) {

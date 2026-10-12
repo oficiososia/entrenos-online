@@ -11,7 +11,14 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
-import { horasDelBloque } from "./horas-del-bloque";
+import {
+  diasDelAtleta,
+  horasDelAtleta,
+  horasDelBloque,
+  type DiasDelAtleta,
+  type HorasDelBloque,
+} from "./horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
@@ -383,9 +390,17 @@ export interface PeriodizationDetail {
     first_name: string;
     last_name: string;
     levels: Record<string, number>;
+    /** `athletes.weekly_hours_target` CRUDO (la ficha). Para usar: `horas`. */
     weekly_hours_target: number | null;
-    /** Días entrenables del atleta (1=lun..7=dom); null = sin restricción. */
+    /** `athletes.available_days` CRUDOS (la ficha). Para usar: `dias`. */
     available_days: number[] | null;
+    /**
+     * Horas del ATLETA que mandan (grupo salvo excepción → ficha), con su
+     * origen: `horasDelAtleta`. Cada bloque las sobrescribe con las suyas.
+     */
+    horas: HorasDelBloque;
+    /** Días entrenables que mandan (grupo salvo excepción → ficha): `diasDelAtleta`. */
+    dias: DiasDelAtleta;
   };
   mesocycles: MesocycleRow[];
   /**
@@ -669,7 +684,6 @@ interface RawPeriodMeta {
     start_date: string;
     end_date: string;
     order_index: number;
-    notes: string | null;
     weekly_hours_target: number | null;
     coach_block_mode: string | null;
     microcycles: RawMicro[];
@@ -1176,6 +1190,9 @@ export async function fetchPeriodizationById(
 
   // raw.athletes is guaranteed non-null (we returned null above if it was null).
   const rawAthletes = raw.athletes!;
+  // Con grupo, sus días y horas de referencia mandan sobre la ficha (salvo
+  // excepción): fail-soft, sin grupos ⇒ null ⇒ la ficha.
+  const pertenencia = await fetchPertenencia(supabase, rawAthletes.id);
 
   const athleteLevels: Record<string, number> = {};
   for (const lvl of rawAthletes.athlete_discipline_levels ?? []) {
@@ -1301,6 +1318,8 @@ export async function fetchPeriodizationById(
       levels: athleteLevels,
       weekly_hours_target: rawAthletes.weekly_hours_target ?? null,
       available_days: rawAthletes.available_days ?? null,
+      horas: horasDelAtleta(rawAthletes.weekly_hours_target, pertenencia),
+      dias: diasDelAtleta(rawAthletes.available_days, pertenencia),
     },
     mesocycles,
     data_issues: dataIssues,

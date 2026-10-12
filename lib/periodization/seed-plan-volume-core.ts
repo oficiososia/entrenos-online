@@ -7,8 +7,8 @@
  * Resolves, per microcycle: the plan phase (from its mesocycle), then both
  *   • FREQUENCY — sessions/discipline (resolveWeeklySessionsByDiscipline), and
  *   • HOURS — duration/discipline (resolveDisciplineHours): the weekly-hours
- *     budget of the BLOCK (mesocycles.weekly_hours_target, NULL = inherits
- *     athletes.weekly_hours_target — horasDelBloque) split by the %-time table per phase,
+ *     budget of the BLOCK (mesocycles.weekly_hours_target, NULL = inherits the
+ *     group's, then athletes.weekly_hours_target — horasDelBloque) split by the %-time table per phase,
  * each scaled by the microcycle type factor. Computes the rows here (resolver in
  * TS = single source of truth) and writes them via the SECURITY DEFINER RPC
  * seed_microcycle_plan_volume, which re-checks ownership and does a fill-empty
@@ -19,7 +19,7 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
@@ -35,7 +35,7 @@ import {
   type Modality,
 } from "./discipline-volume";
 import { diasEfectivosDeEntreno, minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
-import { horasDelBloque } from "./horas-del-bloque";
+import { diasDelAtleta, horasDelBloque } from "./horas-del-bloque";
 import {
   appendPlanWarning,
   trainingDaysCappedWarning,
@@ -380,7 +380,13 @@ export async function seedPlanVolumeCore(
   // POR DEFECTO: cada bloque puede fijar las suyas (`mesocycles.weekly_hours_
   // target`, NULL = hereda) y se resuelven por bloque con `horasDelBloque`,
   // más abajo, ya con los mesociclos leídos.
+  //
+  // Con GRUPO, el grupo fija días y horas de referencia (salvo la excepción
+  // `dias_horas_propios`): `horasDelBloque`/`diasDelAtleta` lo resuelven con
+  // `quienManda`, el resolvedor único. Pertenencia fail-soft: sin grupos ⇒ null.
+  const pertenencia = await fetchPertenencia(supabase, athleteId);
   const horasDeLaFicha = athRow?.weekly_hours_target ?? null;
+  const diasEfectivosDelAtleta = diasDelAtleta(athRow?.available_days, pertenencia).dias;
   const includesGym = athRow?.includes_gym ?? false;
   // Techo declarado del atleta: la semana IMPACTO (rampa ×1.18) puede superar
   // el target (es su semana pico), pero NUNCA el máximo que declaró (P2 it01:
@@ -392,7 +398,7 @@ export async function seedPlanVolumeCore(
   // Capacidad real de la agenda: días disponibles × 2 (tope del scheduler).
   // El conteo de sesiones se capará a esto (capSessionsByDays) para que la
   // foto nunca prescriba más de lo colocable en el calendario (P1 it01).
-  const availableDaysCount = Array.isArray(athRow?.available_days) ? athRow.available_days.length : 7;
+  const availableDaysCount = diasEfectivosDelAtleta ? diasEfectivosDelAtleta.length : 7;
   // J3 · EL PLAN RESPIRA: los días disponibles son un TECHO que el atleta
   // ofrece, no una cuota a agotar. El seed dimensiona TODA la semana sobre
   // min(disponibles, techo de doctrina) — ≥2 días de descanso, Ristolainen
@@ -429,7 +435,7 @@ export async function seedPlanVolumeCore(
   // distintos, se componen). Solo sobre horas DECLARADAS (ficha o bloque; sobre
   // el fallback prudente no se aplica). [heuristica] ±12% de ingeniería.
   const horasDeclaradasPorMeso = new Map(
-    mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, horasDeLaFicha).horas] as const),
+    mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, horasDeLaFicha, pertenencia).horas] as const),
   );
   let factorDialHoras = 1;
   if ([...horasDeclaradasPorMeso.values()].some((h) => h != null)) {
@@ -502,7 +508,7 @@ export async function seedPlanVolumeCore(
     const avisoDias = trainingDaysCappedWarning({
       diasDisponibles: availableDaysCount,
       diasUsados: diasEfectivos.dias,
-      declarados: Array.isArray(athRow?.available_days),
+      declarados: diasEfectivosDelAtleta != null,
     });
     if (avisoDias) {
       const wErr = await appendPlanWarning(supabase, periodizationId, avisoDias);

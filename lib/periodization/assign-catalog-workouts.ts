@@ -152,6 +152,8 @@ import {
   type GeneratedSession,
   type GenerateOnMissHook,
 } from "./resolve-catalog-workout";
+import { diasDelAtleta } from "./horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import {
   buildGeneratedSessionNote,
   GENERATED_NEW_MARKER,
@@ -1396,8 +1398,13 @@ export async function assignCatalogWorkouts(
     athleteId = (perRow as { athlete_id: string } | null)?.athlete_id ?? null;
     if (athleteId) {
       const { data: ath } = await supabase.from("athletes").select("available_days").eq("id", athleteId).single();
-      const ad = (ath as { available_days: number[] | null } | null)?.available_days;
-      if (Array.isArray(ad) && ad.length > 0) availableDays = ad.filter((d) => d >= 1 && d <= 7);
+      // Días que MANDAN: los del grupo (salvo excepción) o los de la ficha —
+      // `diasDelAtleta`, la misma regla que el sembrado y la foto.
+      const ad = diasDelAtleta(
+        (ath as { available_days: number[] | null } | null)?.available_days,
+        await fetchPertenencia(supabase, athleteId),
+      ).dias;
+      if (ad) availableDays = ad.filter((d) => d >= 1 && d <= 7);
       if (levelOverride == null) {
         const { data: advl } = await supabase.from("athlete_discipline_levels").select("level_id").eq("athlete_id", athleteId);
         const ns = ((advl ?? []) as Array<{ level_id: number }>).map((r) => nByLevelId.get(r.level_id)).filter((n): n is number => n != null);

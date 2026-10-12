@@ -36,9 +36,9 @@ export interface SupabaseLike {
 export interface GrupoHeredable extends GrupoRef {
   /** N del patrón «N+1». null = el grupo no lo decide. */
   recovery_cycle_weeks: number | null;
-  /** Días de referencia (1=lunes … 7=domingo). Aún no los lee el motor. */
+  /** Días de referencia (1=lunes … 7=domingo). Los resuelve `diasDelAtleta` (horas-del-bloque.ts). */
   available_days: number[] | null;
-  /** Horas/semana de referencia. Aún no las lee el motor. */
+  /** Horas/semana de referencia. Las resuelve `horasDelBloque` (horas-del-bloque.ts). */
   weekly_hours_target: number | null;
 }
 

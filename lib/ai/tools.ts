@@ -79,7 +79,8 @@ import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume"
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
-import { horasDelBloque } from "@/lib/periodization/horas-del-bloque"
+import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque"
+import { fetchPertenencia } from "@/lib/grupos/pertenencia"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1481,18 +1482,19 @@ const proposeMicrocyclePlan = tool({
     // TypeError` armado para los 6 atletas mono-deporte de la base. Se traduce
     // con el traductor único (`modalidadDeFicha`) y, si la ficha no lo dice, se
     // asume la modalidad por defecto explícitamente.
-    // Las del bloque o, si no las fija, las de la ficha: la regla única
-    // (`horasDelBloque`) que usa el sembrado del motor.
+    // Las del bloque, si no las del grupo (salvo excepción), si no las de la
+    // ficha: la regla única (`horasDelBloque`) que usa el sembrado del motor.
+    const pertenencia = await fetchPertenencia(supabase, athlete.id);
     const hours =
       hours_target ??
-      horasDelBloque(meso.weekly_hours_target, athlete.weekly_hours_target).horas ??
+      horasDelBloque(meso.weekly_hours_target, athlete.weekly_hours_target, pertenencia).horas ??
       fallbackWeeklyHours(modalidadDeFicha(athlete.modality) ?? MODALIDAD_ASUMIDA);
     // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
     // suposición que el motor determinista y con el mismo nombre — antes esto
     // pasaba el valor crudo y un NULL habría llegado a un `.length` aguas abajo.
     const days = allowed_days && allowed_days.length > 0
       ? allowed_days
-      : availableDaysOrAssumed(athlete.available_days);
+      : availableDaysOrAssumed(diasDelAtleta(athlete.available_days, pertenencia).dias);
 
     const levelsByDiscipline = athlete.athlete_discipline_levels
       .map((l) => ({

@@ -33,6 +33,8 @@ import {
   SEPARACION_PREFERIDA_H,
 } from "./doctrina-gimnasio";
 import { RECORTE_HORAS_MAX_PCT } from "./reparto-gimnasio";
+import { diasDelAtleta } from "./horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 
 export interface PlanWarning {
   /**
@@ -1472,7 +1474,11 @@ export async function syncDayAvailabilityWarning(
     .eq("id", athleteId)
     .single();
   if (athErr) return { ok: false, error: athErr.message as string };
-  const availableDays = (athRow as { available_days: number[] | null } | null)?.available_days;
+  // Los días que MANDAN (grupo salvo excepción → ficha): `diasDelAtleta`.
+  const availableDays = diasDelAtleta(
+    (athRow as { available_days: number[] | null } | null)?.available_days,
+    await fetchPertenencia(supabase, athleteId),
+  ).dias;
   // Sin días declarados = sin restricción: nada que avisar (y se limpia lo que
   // hubiera de antes).
   const allowed =

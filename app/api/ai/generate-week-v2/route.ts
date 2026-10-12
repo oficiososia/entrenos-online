@@ -33,7 +33,8 @@ import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
-import { horasDelBloque } from "@/lib/periodization/horas-del-bloque";
+import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import {
   planWeekStructure,
 } from "@/lib/ai/week-planner";
@@ -287,12 +288,16 @@ export async function POST(req: Request) {
   const meso = microcycle.mesocycles as unknown as MesoCtx;
   const periodization = meso.periodizations;
   const athlete = periodization.athletes;
-  // Presupuesto de ESTA semana: el del bloque o, si no lo fija, el de la ficha —
-  // la misma regla con la que el motor siembra el volumen (horas-del-bloque.ts).
+  // Presupuesto y días de ESTA semana: los del bloque, si no los del grupo
+  // (salvo excepción), si no los de la ficha — la misma regla con la que el
+  // motor siembra el volumen (horas-del-bloque.ts).
+  const pertenencia = await fetchPertenencia(supabase, athlete.id);
   const horasDeLaSemana = horasDelBloque(
     meso.weekly_hours_target != null ? Number(meso.weekly_hours_target) : null,
     athlete.weekly_hours_target != null ? Number(athlete.weekly_hours_target) : null,
+    pertenencia,
   ).horas;
+  const diasDeLaSemana = diasDelAtleta(athlete.available_days, pertenencia).dias;
 
   if (athlete.coach_id !== user.id) {
     return Response.json(
@@ -424,7 +429,7 @@ export async function POST(req: Request) {
       })),
     // Sin días declarados, los ASUMIDOS (7) — no un array vacío, que
     // `effectiveDays` (week-planner.ts) confundía con "no filtrar".
-    available_days: availableDaysOrAssumed(athlete.available_days),
+    available_days: availableDaysOrAssumed(diasDeLaSemana),
     athlete_weekly_hours: horasDeLaSemana,
     occupied_days: occupiedDays,
     disciplines: ["natacion", "ciclismo", "carrera"],
@@ -485,7 +490,7 @@ export async function POST(req: Request) {
       phase: motorPhase,
       methodologyId: periodization.methodology_id,
       methodologyCode: methodologyCtx?.methodology_code ?? null,
-      availableDays: availableDaysOrAssumed(athlete.available_days),
+      availableDays: availableDaysOrAssumed(diasDeLaSemana),
       // Presupuesto ASUMIDO: la MISMA fuente que el motor determinista
       // (`fallbackWeeklyHours`, discipline-volume.ts). Antes era un `: 10`
       // literal — 3 h más que las 7 del motor y 4 más que las 6 del copiloto

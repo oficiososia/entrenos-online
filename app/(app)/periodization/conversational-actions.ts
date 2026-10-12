@@ -50,6 +50,7 @@ import {
   type FilaNivelEmbebida,
 } from "@/lib/athletes/niveles-por-disciplina";
 import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
+import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 
 // Los enums válidos, sus guardas y el saneo del patch viven en
 // lib/ai/periodization-draft-prompt.ts (puro y testeable sin LLM).
@@ -494,8 +495,10 @@ export async function getAthleteProfileLite(
     return {
       first_name: data.first_name ?? "",
       last_name: data.last_name ?? "",
-      weekly_hours_target: data.weekly_hours_target ?? null,
-      available_days: (data.available_days as number[] | null) ?? null,
+      // Días y horas que MANDAN (grupo salvo excepción → ficha), los mismos
+      // que usará el motor al sembrar el plan.
+      weekly_hours_target: horasDelAtleta(data.weekly_hours_target, pertenencia).horas,
+      available_days: diasDelAtleta(data.available_days as number[] | null, pertenencia).dias,
       ficha_deportiva: await fichaDeportivaParaPrompt(athleteId),
       niveles: nivelesPorDisciplina(
         (data as { athlete_discipline_levels?: FilaNivelEmbebida[] | null }).athlete_discipline_levels,

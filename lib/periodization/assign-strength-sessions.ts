@@ -58,6 +58,8 @@ import {
 import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
+import { diasDelAtleta } from "./horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -275,8 +277,9 @@ export async function assignStrengthSessions(
       const row = ath as
         | { available_days: number[] | null; equipment_profile: unknown }
         | null;
-      const ad = row?.available_days;
-      if (Array.isArray(ad) && ad.length > 0) {
+      // Días que MANDAN: grupo (salvo excepción) o ficha — `diasDelAtleta`.
+      const ad = diasDelAtleta(row?.available_days, await fetchPertenencia(supabase, athleteId)).dias;
+      if (ad) {
         const filtered = ad.filter((d) => d >= 1 && d <= 7);
         if (filtered.length > 0) availableDays = filtered;
       }

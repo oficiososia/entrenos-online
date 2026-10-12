@@ -606,10 +606,35 @@ describe("seedPlanVolumeCore — J3: días disponibles = techo ofrecido, no cuot
 
 describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío = hereda (12-oct)", () => {
   /** Segundos de carrera sembrados en la única semana del escenario base. */
-  async function segundosDeCarrera(horasDelMesociclo: number | null): Promise<number> {
+  async function segundosDeCarrera(
+    horasDelMesociclo: number | null,
+    grupo?: { horas: number; excepcion: boolean },
+  ): Promise<number> {
     const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
     const supabase = makeFakeSupabase({
       tables: baseTables({
+        ...(grupo
+          ? {
+              athlete_group_members: {
+                data: {
+                  athlete_id: "ath-1",
+                  group_id: "g1",
+                  ciclo_propio: false,
+                  objetivos_propios: false,
+                  dias_horas_propios: grupo.excepcion,
+                  athlete_groups: {
+                    id: "g1",
+                    name: "Élite",
+                    color: "azul",
+                    recovery_cycle_weeks: null,
+                    available_days: null,
+                    weekly_hours_target: grupo.horas,
+                  },
+                },
+                error: null,
+              },
+            }
+          : {}),
         athletes: {
           data: {
             modality: "running_only",
@@ -641,5 +666,13 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
     expect(heredadas).toBeGreaterThan(0);
     // Antes del 12-oct las dos salían iguales: el motor ignoraba las del bloque.
     expect(delBloque).toBeCloseTo(heredadas * 2, -2);
+  });
+
+  it("con GRUPO: sin horas del bloque mandan las del grupo; con la excepción, las de la ficha", async () => {
+    const ficha = await segundosDeCarrera(null);
+    expect(await segundosDeCarrera(null, { horas: 12, excepcion: false })).toBeCloseTo(ficha * 2, -2);
+    expect(await segundosDeCarrera(null, { horas: 12, excepcion: true })).toBe(ficha);
+    // El bloque sigue mandando sobre el grupo.
+    expect(await segundosDeCarrera(6, { horas: 12, excepcion: false })).toBe(ficha);
   });
 });

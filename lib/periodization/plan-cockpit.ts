@@ -15,7 +15,7 @@
  * poder probarlo sin montar la página.
  */
 
-import { horasDelBloque } from "./horas-del-bloque";
+import { horasDelBloqueSobre, type HorasDelBloque } from "./horas-del-bloque";
 import { addDays, formatDate, parseDate } from "./utils";
 
 /**
@@ -86,10 +86,10 @@ export type HoursStatus = "ok" | "off" | "unknown";
 export interface HoursKpi {
   /** Segundos planificados esa semana sumando todas las disciplinas. */
   seconds: number | null;
-  /** Horas objetivo de esa semana (mesociclo si las declara, si no atleta). */
+  /** Horas objetivo de esa semana (bloque si las declara, si no grupo o atleta). */
   targetHours: number | null;
   /** De dónde salen las horas objetivo, para no mentir sobre la referencia. */
-  targetSource: "mesocycle" | "athlete" | null;
+  targetSource: "mesocycle" | "group" | "athlete" | null;
   /** Desviación relativa (%) respecto al objetivo. null si falta algún lado. */
   deviationPct: number | null;
   status: HoursStatus;
@@ -299,8 +299,11 @@ export interface PlanCockpitInput {
   /** `foto.disciplines.map(d => d.code)`: orden y set canónicos de la foto. */
   disciplineCodes: readonly string[];
   today: string;
-  /** `athletes.weekly_hours_target`: objetivo por defecto del atleta. */
-  athleteWeeklyHoursTarget: number | null;
+  /**
+   * Horas del ATLETA que mandan y su origen (`horasDelAtleta`: grupo salvo
+   * excepción → ficha). Es el valor por defecto que hereda cada bloque.
+   */
+  athleteHours: HorasDelBloque;
   /**
    * `mesocycles.weekly_hours_target` por id de mesociclo. El objetivo del
    * BLOQUE manda sobre el del atleta cuando el coach lo ha declarado: es la
@@ -335,14 +338,21 @@ export function computePlanCockpit(input: PlanCockpitInput): PlanCockpit {
   const { seconds, hasData } = weekPlannedSeconds(current, input.disciplineCodes);
 
   // La regla única de las horas del bloque (horas-del-bloque.ts): las del
-  // bloque mandan y, si no las fija, hereda las de la ficha.
-  const objetivo = horasDelBloque(
+  // bloque mandan y, si no las fija, hereda las del atleta (grupo → ficha),
+  // que el llamante ya resolvió con `horasDelAtleta`.
+  const objetivo = horasDelBloqueSobre(
     input.mesocycleWeeklyHours[current.mesocycle_id] ?? null,
-    input.athleteWeeklyHoursTarget,
+    input.athleteHours,
   );
   const targetHours = objetivo.horas;
   const targetSource: HoursKpi["targetSource"] =
-    objetivo.origen === "bloque" ? "mesocycle" : objetivo.origen === "atleta" ? "athlete" : null;
+    objetivo.horas == null
+      ? null
+      : objetivo.origen === "bloque"
+        ? "mesocycle"
+        : objetivo.origen === "grupo"
+          ? "group"
+          : "athlete";
 
   // "Anterior" es la semana previa EN EL TIEMPO, no la previa del array: la
   // foto ya viene ordenada, pero apoyarse en eso haría que un plan con
