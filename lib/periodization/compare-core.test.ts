@@ -55,7 +55,6 @@ function makeFoto(weeks: PeriodizationFoto["weeks"]): PeriodizationFoto {
       start_date: "2025-01-06",
       end_date: "2025-06-01",
       methodology_name: null,
-      periodization_mode: null,
       recovery_cycle_weeks_override: null,
       athlete: {
         id: "a-1",

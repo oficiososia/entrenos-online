@@ -583,7 +583,6 @@ export async function createPeriodization(
   const microRows: Array<{
     mesocycle_id: string;
     week_start: string;
-    intensity_target: string | null;
   }> = [];
   // Track which mesocycle_id maps to which phase_code (for auto-seed)
   const mesoIdToPhaseCode = new Map<string, string>();
@@ -611,7 +610,6 @@ export async function createPeriodization(
       microRows.push({
         mesocycle_id: m.id,
         week_start: formatDate(w),
-        intensity_target: null,
       });
     }
   }

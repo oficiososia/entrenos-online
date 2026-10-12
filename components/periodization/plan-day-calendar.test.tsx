@@ -83,7 +83,6 @@ const FOTO: PeriodizationFoto = {
     start_date: WEEK_START,
     end_date: "2026-06-01",
     methodology_name: null,
-    periodization_mode: null,
     recovery_cycle_weeks_override: null,
     athlete: {
       id: "a-1",

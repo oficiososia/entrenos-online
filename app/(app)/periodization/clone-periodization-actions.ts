@@ -279,7 +279,7 @@ export async function clonePeriodizationToAthlete(
   // 4. Microciclos origen.
   const { data: microRows, error: microErr } = await supabase
     .from("microcycles")
-    .select("id, mesocycle_id, week_start, intensity_target, microcycle_type, notes")
+    .select("id, mesocycle_id, week_start, microcycle_type, notes")
     .in("mesocycle_id", sourceMesoIds)
     .order("week_start", { ascending: true });
   if (microErr) {

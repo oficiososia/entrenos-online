@@ -162,7 +162,7 @@ De ahí tres reglas de nomenclatura que este documento fija:
 metodología y —normalmente— un evento objetivo al final.
 
 **Dónde vive.** `periodizations` — `athlete_id`, `start_date`, `end_date`,
-`methodology_id` (**nullable**), `periodization_mode`, `is_inverse_active`,
+`methodology_id` (**nullable**), `is_inverse_active`,
 `preferences_text`, `recovery_cycle_weeks_override`.
 
 **Valores.** Duración típica 8-24 semanas; hay planes de 38 y de 52.
@@ -187,7 +187,7 @@ del catálogo **es** el mesociclo.
 **Dónde vive.** `mesocycles` — `phase_id` (FK a `training_phases`),
 `order_index`, `start_date`/`end_date`, `loading_pattern`, `weekly_hours_target`,
 `coach_block_mode`, `coach_block_objective`, `coach_limiter_discipline`,
-`coach_block_adjusted`, `peak_block_id`.
+`coach_block_adjusted`.
 
 **Con qué se confunde.** Con «fase». Un mesociclo **tiene** una fase; una fase
 puede repartirse en varios mesociclos. La fase es doctrina; el mesociclo es un
@@ -199,7 +199,7 @@ tramo de calendario.
 mesociclo.
 
 **Dónde vive.** `microcycles` — `week_start`, `microcycle_type`, `target_tss`,
-`notes`, `intensity_target` (legado, no lo uses).
+`notes`.
 
 **Con qué se confunde.** Con «la foto de esa semana». La foto son **tres tablas
 más**: `microcycle_plan_volume` (horas/sesiones por disciplina),
@@ -231,8 +231,10 @@ justificación de cada número en su docblock.
   0,5 (`REPARTO-disciplinas-investigacion.md:45,160`,
   `bloque-motor-progresion-diseno.md:88,121,170`). Gana el código: 0,5 era una
   descarga más profunda que la suya, y el 0,67 está medido sobre su histórico.
-- Los docs viejos hablan de `intensity_target`. Esa columna existe y **nadie la
-  usa**: el eje real es `microcycle_type` + `target_tss`.
+- Los docs viejos hablan de `intensity_target`. Esa columna nunca la escribió
+  nadie (solo un script de demo) y se retiró el 2026-10-12
+  (`20261012300000_retirar_columnas_huerfanas`): el eje real es
+  `microcycle_type` + `target_tss`.
 
 **Quién lo decide.** No el coach a mano por defecto: lo deriva
 `resolveWeekPlansByMicrocycle` (`mesocycle-progression.ts`) a partir de la fase y

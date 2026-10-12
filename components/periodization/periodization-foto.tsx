@@ -329,7 +329,6 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
           athleteValue={a.recovery_cycle_weeks}
         />
         <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
-        <ContextField label="Modo" value={p.periodization_mode ?? "—"} />
       </div>
     </div>
   );

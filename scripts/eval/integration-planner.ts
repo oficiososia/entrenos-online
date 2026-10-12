@@ -196,7 +196,7 @@ async function insertMicrocycle(
   const sb = supabase as AnySB;
   const { data, error } = await sb
     .from("microcycles")
-    .insert({ mesocycle_id: mesocycleId, week_start: weekStart, intensity_target: null })
+    .insert({ mesocycle_id: mesocycleId, week_start: weekStart })
     .select("id")
     .single();
   if (error || !data) throw new Error(`microcycle insert: ${error?.message ?? "no row"}`);

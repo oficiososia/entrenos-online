@@ -462,7 +462,6 @@ export async function insertMesocycleAfter(payload: {
   const microRows = weekStarts.map((w) => ({
     mesocycle_id: newMesoId,
     week_start: formatDate(w),
-    intensity_target: null,
   }));
   let insertedMicroIds: Array<{ id: string; mesocycle_id: string }> = [];
   if (microRows.length > 0) {
