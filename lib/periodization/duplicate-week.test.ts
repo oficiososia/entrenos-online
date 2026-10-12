@@ -4,7 +4,9 @@ import {
   dayOffsetInWeek,
   mapDateToTargetWeek,
   buildDuplicatedAssignmentRows,
+  pasosRelativosDesdeLaBase,
   type CopyableAssignmentFields,
+  type SemanaDelPlanParaDuplicar,
 } from "./duplicate-week";
 
 /**
@@ -370,5 +372,54 @@ describe("buildDuplicatedAssignmentRows — guarda del pasado (minDate)", () => 
     expect(rows[2].row.planned_duration_s).toBe(9000);
     expect(rows[2].row.planned_tss).toBe(130);
     expect(rows.map((p) => p.row.planned_tss)).toEqual([55, 80, 130]);
+  });
+});
+
+describe("pasosRelativosDesdeLaBase — los peldaños reinician en cada bloque", () => {
+  // Decisión del entrenador, 12-oct-2026. M1: 5-ene..26-ene (la última, descarga);
+  // M2: 2-feb..23-feb (la 3.ª, descarga).
+  const sem = (
+    id: string,
+    week_start: string,
+    mesocycle_id: string,
+    deload = false,
+  ): SemanaDelPlanParaDuplicar => ({ id, week_start, mesocycle_id, deload });
+  const PLAN: SemanaDelPlanParaDuplicar[] = [
+    sem("a1", "2026-01-05", "M1"),
+    sem("a2", "2026-01-12", "M1"),
+    sem("a3", "2026-01-19", "M1"),
+    sem("a4", "2026-01-26", "M1", true),
+    sem("b1", "2026-02-02", "M2"),
+    sem("b2", "2026-02-09", "M2"),
+    sem("b3", "2026-02-16", "M2", true),
+    sem("b4", "2026-02-23", "M2"),
+  ];
+  const pasos = (base: string, destino: string) => pasosRelativosDesdeLaBase(PLAN, base, destino);
+
+  it("en el mismo bloque cuenta +1, +2… desde la base", () => {
+    expect(pasos("2026-01-05", "2026-01-12")).toBe(1);
+    expect(pasos("2026-01-05", "2026-01-19")).toBe(2);
+    expect(pasos("2026-01-12", "2026-01-19")).toBe(1);
+  });
+
+  it("al cruzar de bloque VUELVE al peldaño base: +0 en su primera semana, +1 en la segunda", () => {
+    expect(pasos("2026-01-05", "2026-02-02")).toBe(0);
+    expect(pasos("2026-01-05", "2026-02-09")).toBe(1);
+  });
+
+  it("la base a mitad de bloque no arrastra su cuenta al bloque siguiente", () => {
+    expect(pasos("2026-01-12", "2026-02-02")).toBe(0);
+    expect(pasos("2026-01-12", "2026-02-09")).toBe(1);
+  });
+
+  it("una descarga en medio no suma paso y la carga siguiente retoma la cuenta", () => {
+    expect(pasos("2026-01-05", "2026-01-26")).toBe(2); // descarga: se queda en 2
+    expect(pasos("2026-02-02", "2026-02-16")).toBe(1); // descarga del bloque nuevo
+    expect(pasos("2026-01-05", "2026-02-23")).toBe(2); // b2 suma, b3 (descarga) no, b4 suma
+  });
+
+  it("un destino anterior a la base, o igual, son 0 pasos", () => {
+    expect(pasos("2026-02-02", "2026-01-12")).toBe(0);
+    expect(pasos("2026-01-12", "2026-01-12")).toBe(0);
   });
 });

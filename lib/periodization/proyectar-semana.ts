@@ -79,8 +79,9 @@ export interface SemanaDestino {
   /**
    * PASOS DESDE LA SEMANA BASE, contados por quien pega (opcional). Lo pone
    * «Duplicar a varias semanas» (`pasosRelativosDesdeLaBase`,
-   * duplicate-week.ts): semana+1 = 1 paso, semana+2 = 2… acumulado desde la
-   * semana que escribió él, sin reiniciar por bloque. Ausente = el contrato de
+   * duplicate-week.ts): semana+1 = 1 paso, semana+2 = 2… desde la semana que
+   * escribió él, y reiniciando en cada bloque nuevo (decisión del entrenador,
+   * 12-oct-2026). Ausente = el contrato de
    * antes, `weekInBlock − 1` acotado a las semanas de carga del ciclo.
    */
   pasosDesdeLaBase?: number;

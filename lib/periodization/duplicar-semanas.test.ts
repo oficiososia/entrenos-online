@@ -3,9 +3,10 @@
  *
  * Lo que tiene que ser verdad (y no lo era con «una semana cada vez»):
  *   1. Una sola acción pega en N semanas seguidas.
- *   2. Con «Progresar», semana+1 sube 1 peldaño, semana+2 sube 2…, acumulado
- *      desde la semana base aunque cambie de bloque, la descarga baja y el
- *      techo de la escalera no se rebasa.
+ *   2. Con «Progresar», semana+1 sube 1 peldaño, semana+2 sube 2… dentro del
+ *      bloque de la base y REINICIA al entrar en un bloque nuevo (decisión del
+ *      entrenador, 12-oct-2026); la descarga baja y el techo de la escalera no
+ *      se rebasa.
  *   3. «Reemplazar» NO borra lo del entrenador: su semana se salta y se dice.
  *      Solo con `reemplazarLoMio` (confirmado en pantalla) se borra también.
  *   4. El resumen previo dice, semana a semana, qué se saltaría y qué se borraría.
@@ -123,9 +124,9 @@ describe("duplicar a VARIAS semanas de una vez", () => {
     expect(filasDe(tables, "mc4").every((f) => f.is_manual_override === true)).toBe(true);
   });
 
-  it("con «Progresar»: +1, +2… ACUMULADO desde la base, la descarga baja y el bloque nuevo NO reinicia", async () => {
+  it("con «Progresar»: +1, +2… en su bloque, la descarga baja y el bloque nuevo REINICIA en el peldaño base", async () => {
     const tables = makeTables();
-    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3", "mc4", "mc5"], {
+    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3", "mc4", "mc5", "mc6"], {
       today: HOY,
       progresar: true,
     });
@@ -139,19 +140,20 @@ describe("duplicar a VARIAS semanas de una vez", () => {
     expect(base("mc2")).toBe(2); // +1
     expect(base("mc3")).toBe(3); // +2
     expect(base("mc4")).toBe(1); // descarga: por debajo del suyo (el suelo)
-    // mc5 es la semana 1 del bloque siguiente: antes volvía a SU peldaño
-    // exacto (0 pasos); ahora sigue la cuenta — 3 semanas de carga desde la base.
-    expect(base("mc5")).toBe(4);
+    // mc5 es la semana 1 del bloque siguiente: vuelve al peldaño base (+0)…
+    expect(base("mc5")).toBe(1);
+    // …y mc6, su segunda semana de carga, sube +1 desde ahí.
+    expect(base("mc6")).toBe(2);
   });
 
-  it("el TECHO de la escalera no se rebasa: con 3 peldaños, +4 se queda en el último", async () => {
-    const tables = makeTables([401, 402, 403]);
-    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3", "mc4", "mc5", "mc6"], {
+  it("el TECHO de la escalera no se rebasa: con 2 peldaños, +2 se queda en el último", async () => {
+    const tables = makeTables([401, 402]);
+    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3"], {
       today: HOY,
       progresar: true,
     });
     expect(r.ok).toBe(true);
-    expect(filasDe(tables, "mc6").every((f) => f.workout_id === 403)).toBe(true);
+    expect(filasDe(tables, "mc3").every((f) => f.workout_id === 402)).toBe(true);
   });
 });
 

@@ -208,6 +208,8 @@ export interface SemanaDelPlanParaDuplicar {
   id: string;
   /** Lunes ISO, `YYYY-MM-DD`. */
   week_start: string;
+  /** Bloque (mesociclo) al que pertenece: la progresión reinicia al cambiar. */
+  mesocycle_id: string;
   /** ¿Es semana de descarga? (REC/RECU/AJUSTE, persistido o derivado.) */
   deload: boolean;
 }
@@ -235,14 +237,21 @@ export function semanasSeguidas(
  * PELDAÑOS QUE SUBE la semana destino respecto de la semana base, cuando se
  * pega en varias semanas seguidas con «Progresar los entrenos». PURA.
  *
- * El contrato que pidió el entrenador: semana+1 sube 1 peldaño, semana+2 sube
- * 2… — ACUMULADO desde la semana que él escribió, no reiniciado por bloque.
- * Se cuentan las semanas de CARGA que hay entre la base (excluida) y el
- * destino (incluido): una descarga en medio no suma paso (en la descarga manda
- * su propia garantía, que BAJA desde el peldaño de la base) y la semana que
- * sigue a la descarga retoma la cuenta donde iba. El TECHO no se decide aquí:
- * lo pone la escalera (`stepLadderByIndex` acota al último peldaño de la
- * familia; la rampa por dureza, a la ventana de la fase).
+ * DECISIÓN DE DOCTRINA DEL ENTRENADOR (12-oct-2026, sustituye al «acumulado
+ * sin reiniciar» anterior): los peldaños REINICIAN EN CADA BLOQUE
+ * (mesociclo).
+ *  - Destino en el MISMO bloque que la base: se cuentan las semanas de CARGA
+ *    entre la base (excluida) y el destino (incluido): semana+1 sube 1
+ *    peldaño, semana+2 sube 2…
+ *  - Destino en OTRO bloque: se vuelve al peldaño de la base y se sube desde
+ *    ahí. Se cuentan las semanas de CARGA de ESE bloque estrictamente
+ *    posteriores a su primera semana y hasta el destino (incluido): +0 en su
+ *    primera semana, +1 en la segunda de carga, +2 en la tercera…
+ * Una descarga en medio no suma paso (en la descarga manda su propia garantía,
+ * que BAJA desde el peldaño de la base) y la semana de carga que sigue retoma
+ * la cuenta donde iba. El TECHO no se decide aquí: lo pone la escalera
+ * (`stepLadderByIndex` acota al último peldaño de la familia; la rampa por
+ * dureza, a la ventana de la fase).
  *
  * Un destino ANTERIOR a la base (pegar hacia atrás) son 0 pasos: su peldaño
  * exacto. Es el mismo número para una sola semana que para doce, así que pegar
@@ -254,7 +263,25 @@ export function pasosRelativosDesdeLaBase(
   targetWeekStart: string,
 ): number {
   if (targetWeekStart <= sourceWeekStart) return 0;
-  return semanas.filter(
-    (s) => s.week_start > sourceWeekStart && s.week_start <= targetWeekStart && !s.deload,
+  const origen = semanas.find((s) => s.week_start === sourceWeekStart);
+  const destino = semanas.find((s) => s.week_start === targetWeekStart);
+  if (!origen || !destino) return 0;
+
+  // Mismo bloque: lo que hay entre la base (excluida) y el destino (incluido).
+  if (origen.mesocycle_id === destino.mesocycle_id) {
+    return semanas.filter(
+      (s) =>
+        s.mesocycle_id === origen.mesocycle_id &&
+        s.week_start > sourceWeekStart &&
+        s.week_start <= targetWeekStart &&
+        !s.deload,
+    ).length;
+  }
+
+  // Bloque nuevo: se reinicia. La primera semana del bloque es el peldaño base.
+  const bloque = semanas.filter((s) => s.mesocycle_id === destino.mesocycle_id);
+  const primera = bloque.reduce((min, s) => (s.week_start < min ? s.week_start : min), destino.week_start);
+  return bloque.filter(
+    (s) => s.week_start > primera && s.week_start <= targetWeekStart && !s.deload,
   ).length;
 }

@@ -1555,7 +1555,7 @@ export async function moveAssignment(
 // ---------------------------------------------------------------------------
 //
 // Acciones finas: la lógica (guardas, semanas del entrenador, progresión
-// acumulada, fuerza) vive en lib/periodization/duplicar-semanas.ts. RLS ya
+// por bloque, fuerza) vive en lib/periodization/duplicar-semanas.ts. RLS ya
 // restringe qué microciclos puede leer/escribir el entrenador; que origen y
 // destinos sean del MISMO plan lo comprueba el núcleo.
 
@@ -1565,7 +1565,7 @@ export async function moveAssignment(
  * pero NUNCA lo del entrenador salvo `opts.reemplazarLoMio` (la pantalla lo
  * envía solo tras confirmarlo); sus semanas se saltan y se devuelven en
  * `semanas` con `estado: "saltada_tuya"`. `opts.progresar` sube un peldaño por
- * semana de carga, acumulado desde la semana origen.
+ * semana de carga desde la semana origen, reiniciando en cada bloque nuevo.
  */
 export async function duplicateMicrocycleAssignments(
   sourceMicrocycleId: string,

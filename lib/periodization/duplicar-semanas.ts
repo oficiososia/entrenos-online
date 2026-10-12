@@ -1,6 +1,6 @@
 /**
  * duplicar-semanas.ts — «Duplicar semana» a UNA o a VARIAS semanas seguidas,
- * con «Progresar los entrenos» acumulado y sin borrar nunca lo del
+ * con «Progresar los entrenos» por bloque y sin borrar nunca lo del
  * entrenador sin que lo pida dos veces.
  *
  * Lo llama la server action `duplicateMicrocycleAssignments`
@@ -13,10 +13,12 @@
  *  1. VARIAS SEMANAS DE UNA VEZ. El entrenador planifica copiando una semana y
  *     pegándola varias veces seguidas; antes eran N diálogos. Ahora el destino
  *     es una lista (las N semanas que siguen a la primera elegida).
- *  2. PROGRESIÓN ACUMULADA. Con «Progresar», semana+1 sube 1 peldaño,
- *     semana+2 sube 2… desde el peldaño que puso ÉL
- *     (`pasosRelativosDesdeLaBase`, duplicate-week.ts). El techo lo pone la
- *     escalera de la familia; la descarga baja con su garantía de siempre.
+ *  2. PROGRESIÓN QUE REINICIA POR BLOQUE. Con «Progresar», dentro del bloque
+ *     de la semana base semana+1 sube 1 peldaño, semana+2 sube 2…; al entrar
+ *     en un bloque NUEVO se vuelve al peldaño que puso ÉL y se sube desde ahí
+ *     (decisión del entrenador, 12-oct-2026; `pasosRelativosDesdeLaBase`,
+ *     duplicate-week.ts). El techo lo pone la escalera de la familia; la
+ *     descarga baja con su garantía de siempre.
  *  3. «REEMPLAZAR» YA NO BORRA LO SUYO SIN AVISAR. Una semana destino con algo
  *     que puso él (`semanas-del-entrenador.ts`: `is_manual_override`, salvo la
  *     fuerza que siembra el motor) se SALTA con «Reemplazar» y se dice cuál.
@@ -79,7 +81,7 @@ export const MAX_SEMANAS_DUPLICAR = 12;
 export interface OpcionesDuplicado {
   /** Borrar antes lo planificado del destino (desde hoy). */
   replace?: boolean;
-  /** Cada copia avanza al peldaño que le toca a su semana (acumulado). */
+  /** Cada copia avanza al peldaño que le toca a su semana (reinicia por bloque). */
   progresar?: boolean;
   /**
    * Con `replace`, borrar TAMBIÉN lo que puso él. La pantalla solo lo envía
@@ -266,7 +268,12 @@ async function cargarEstructuraDelPlan(
 
   const posiciones = mesocycleWeekPositions(micros, deloadByMicro);
   const semanas: SemanaDelPlanParaDuplicar[] = micros
-    .map((m) => ({ id: m.id, week_start: m.week_start, deload: deloadByMicro.get(m.id) === true }))
+    .map((m) => ({
+      id: m.id,
+      week_start: m.week_start,
+      mesocycle_id: m.mesocycle_id,
+      deload: deloadByMicro.get(m.id) === true,
+    }))
     .sort((a, b) => a.week_start.localeCompare(b.week_start));
   const microById = new Map(micros.map((m) => [m.id, m] as const));
 
