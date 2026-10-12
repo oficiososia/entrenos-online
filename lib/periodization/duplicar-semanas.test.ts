@@ -17,7 +17,12 @@
 
 import { describe, it, expect } from "vitest";
 
-import { duplicarSemanas, previsualizarDuplicado, type SupabaseLike } from "./duplicar-semanas";
+import {
+  copiarSesionConProgresion,
+  duplicarSemanas,
+  previsualizarDuplicado,
+  type SupabaseLike,
+} from "./duplicar-semanas";
 import { makeFakeSupabase, type FakeRow, type FakeTables } from "./test-helpers/fake-supabase";
 
 const HOY = "2026-01-03"; // sábado anterior al plan: nada vivido
@@ -240,5 +245,31 @@ describe("el resumen previo, semana a semana", () => {
       { today: HOY },
     );
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("copiar UNA sesión — el «Poner» del sugeridor", () => {
+  it("la sesión del martes pasado entra el martes de esta semana, +1 peldaño y como suya", async () => {
+    const tables = makeTables();
+    const r = await copiarSesionConProgresion(cliente(tables), "src-mar", "mc2", { today: HOY });
+    expect(r.ok).toBe(true);
+    const nuevas = filasDe(tables, "mc2");
+    expect(nuevas).toHaveLength(1);
+    expect(nuevas[0]!.scheduled_date).toBe("2026-01-13");
+    expect(nuevas[0]!.workout_id).toBe(402);
+    expect(nuevas[0]!.is_manual_override).toBe(true);
+  });
+
+  it("al empezar bloque vuelve a su peldaño, y en una semana vivida no escribe", async () => {
+    const tables = makeTables();
+    tables.workout_assignments!.push(fila("src-mc4", "mc4", "2026-01-27", { workout_id: 403 }));
+    const r = await copiarSesionConProgresion(cliente(tables), "src-mc4", "mc5", { today: HOY });
+    expect(r.ok).toBe(true);
+    expect(filasDe(tables, "mc5")[0]!.workout_id).toBe(403);
+
+    const vivida = await copiarSesionConProgresion(cliente(makeTables()), "src-mar", "mc2", {
+      today: "2026-02-01",
+    });
+    expect(vivida.ok).toBe(false);
   });
 });
