@@ -167,6 +167,7 @@ export interface ContextoDelHueco {
   /** Traducciones del catálogo (ids ↔ códigos). */
   catalogo: {
     disciplinaIdPorCodigo: ReadonlyMap<string, number>;
+    /** Clave `disciplina|Zx` → `zones.id` (las zonas son POR disciplina en la BD). */
     zonaIdPorCodigo: ReadonlyMap<string, number>;
     nivelIdPorN: ReadonlyMap<number, number>;
     nivelNPorId: ReadonlyMap<number, number>;
@@ -447,7 +448,7 @@ function celdaASuNivel(
   semilla: number,
 ): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
   const discId = ctx.catalogo.disciplinaIdPorCodigo.get(disciplina);
-  const zonaId = ctx.catalogo.zonaIdPorCodigo.get(zona);
+  const zonaId = ctx.catalogo.zonaIdPorCodigo.get(`${disciplina}|${zona}`);
   if (discId == null || zonaId == null) return null;
   const n = ctx.niveles[disciplina];
   const levelId = n != null ? (ctx.catalogo.nivelIdPorN.get(n) ?? null) : null;

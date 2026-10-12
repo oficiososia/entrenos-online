@@ -82,7 +82,11 @@ function contexto(over: Partial<ContextoDelHueco> = {}): ContextoDelHueco {
         ["ciclismo", 2],
         ["carrera", 3],
       ]),
-      zonaIdPorCodigo: new Map(Array.from({ length: 8 }, (_, i) => [`Z${i + 1}`, i + 1] as [string, number])),
+      zonaIdPorCodigo: new Map(
+        ["natacion", "ciclismo", "carrera"].flatMap((d) =>
+          Array.from({ length: 8 }, (_, i) => [`${d}|Z${i + 1}`, i + 1] as [string, number]),
+        ),
+      ),
       nivelIdPorN: new Map([
         [3, 13],
         [4, 14],

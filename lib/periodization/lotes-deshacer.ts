@@ -370,29 +370,11 @@ export async function deshacerLote(
   }
 
   // 2. Restaurar lo borrado, con su mismo id, y sus ejercicios.
-  const aRestaurar = (l.borradas ?? []) as Array<{ fila: Fila; items: Fila[] }>;
-  let restauradas = 0;
-  for (let i = 0; i < aRestaurar.length; i += 200) {
-    const parte = aRestaurar.slice(i, i + 200);
-    const { error: rErr } = await supabase
-      .from("workout_assignments")
-      .upsert(
-        parte.map((p) => p.fila),
-        { onConflict: "id", ignoreDuplicates: true },
-      );
-    if (rErr) {
-      console.error("[lotes] restaurar filas:", rErr.message);
-      return { ok: false, error: "He borrado lo que creó, pero no he podido restaurar lo que borró." };
-    }
-    restauradas += parte.length;
-    // `strength_session_items.id` es identidad GENERATED ALWAYS: la foto ya
-    // los lee sin id, así que se insertan con uno nuevo.
-    const items = parte.flatMap((p) => p.items);
-    if (items.length > 0) {
-      const { error: iErr } = await supabase.from("strength_session_items").insert(items);
-      if (iErr) console.error("[lotes] restaurar ejercicios de fuerza (no fatal):", iErr.message);
-    }
+  const rest = await restaurarSesiones(supabase, (l.borradas ?? []) as SesionGuardada[]);
+  if (!rest.ok) {
+    return { ok: false, error: "He borrado lo que creó, pero no he podido restaurar lo que borró." };
   }
+  const restauradas = rest.restauradas;
 
   // 3. La rejilla de la Foto.
   const creadasRejilla = (l.rejilla_creada ?? []) as ContenidoDeLote["rejilla_creada"];
@@ -435,4 +417,131 @@ export async function deshacerLote(
   if (mErr) console.error("[lotes] marcar deshecho:", mErr.message);
 
   return { ok: true, data: { periodizationId: l.periodization_id, borradas, restauradas, conservadas } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* UNA sesión: quitar con deshacer                                             */
+/* -------------------------------------------------------------------------- */
+
+/** Una sesión borrada, tal cual estaba, con sus ejercicios de fuerza. */
+export interface SesionGuardada {
+  fila: Fila;
+  items: Fila[];
+}
+
+/**
+ * Las columnas de `workout_assignments` que se pueden devolver al restaurar.
+ * Lista CERRADA: la sesión guardada viaja por el navegador entre «Quitar» y
+ * «Deshacer», y lo que vuelve no puede escribir más que esto (RLS ya impide
+ * escribir en planes ajenos).
+ */
+const COLUMNAS_RESTAURABLES = [
+  "id",
+  "microcycle_id",
+  "scheduled_date",
+  "scheduled_time",
+  "workout_id",
+  "session_id",
+  "custom_description",
+  "status",
+  "athlete_feedback",
+  "athlete_rpe",
+  "athlete_feeling",
+  "override_warmup_session_id",
+  "override_cooldown_session_id",
+  "actual_tss",
+  "completed_at",
+  "planned_tss",
+  "planned_duration_s",
+  "generated_status",
+  "is_manual_override",
+  "created_at",
+] as const;
+const COLUMNAS_DE_EJERCICIO = [
+  "assignment_id",
+  "exercise_id",
+  "ord",
+  "sets",
+  "reps",
+  "duration_s",
+  "pct_1rm",
+  "rest_s",
+  "principal",
+  "note",
+] as const;
+
+function soloColumnas(fila: Fila, columnas: readonly string[]): Fila {
+  const out: Fila = {};
+  for (const c of columnas) if (c in fila) out[c] = fila[c];
+  return out;
+}
+
+/**
+ * QUITA una sesión y devuelve lo necesario para devolverla tal cual estaba
+ * (mismo id, mismo estado, sus ejercicios). Es el «Quitar» de la vista de
+ * semanas; su «Deshacer» es `restaurarSesiones`.
+ */
+export async function quitarSesionGuardandola(
+  supabase: SupabaseLike,
+  assignmentId: string,
+): Promise<{ ok: true; periodizationId: string | null; guardada: SesionGuardada } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select("*, microcycles ( mesocycles ( periodization_id ) )")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (error) return { ok: false, error: "No he podido leer esa sesión." };
+  if (!data) return { ok: false, error: "Esa sesión ya no existe." };
+  const cruda = data as Fila & { microcycles?: { mesocycles?: { periodization_id?: string } | null } | null };
+  const periodizationId = cruda.microcycles?.mesocycles?.periodization_id ?? null;
+  const fila = soloColumnas(cruda, COLUMNAS_RESTAURABLES);
+
+  let items: Fila[] = [];
+  const its = await supabase
+    .from("strength_session_items")
+    .select(COLUMNAS_DE_EJERCICIO.join(", "))
+    .eq("assignment_id", assignmentId);
+  if (its.error) {
+    if (!isMissingRelationError(its.error)) {
+      return { ok: false, error: "No he podido leer sus ejercicios: no la quito para no perderlos." };
+    }
+  } else {
+    items = (its.data ?? []) as Fila[];
+  }
+
+  const { error: dErr } = await supabase.from("workout_assignments").delete().eq("id", assignmentId);
+  if (dErr) return { ok: false, error: "No he podido quitar esa sesión." };
+  return { ok: true, periodizationId, guardada: { fila, items } };
+}
+
+/**
+ * Devuelve sesiones borradas con su MISMO id, y sus ejercicios. Lo usan el
+ * deshacer de una pasada automática (`deshacerLote`) y el de «Quitar».
+ * `ignoreDuplicates`: si la sesión ya volvió (doble clic), no se toca.
+ */
+export async function restaurarSesiones(
+  supabase: SupabaseLike,
+  guardadas: readonly SesionGuardada[],
+): Promise<{ ok: true; restauradas: number } | { ok: false; error: string }> {
+  let restauradas = 0;
+  for (let i = 0; i < guardadas.length; i += 200) {
+    const parte = guardadas.slice(i, i + 200);
+    const { error: rErr } = await supabase.from("workout_assignments").upsert(
+      parte.map((p) => soloColumnas(p.fila, COLUMNAS_RESTAURABLES)),
+      { onConflict: "id", ignoreDuplicates: true },
+    );
+    if (rErr) {
+      console.error("[lotes] restaurar filas:", rErr.message);
+      return { ok: false, error: "No he podido devolver lo que se quitó." };
+    }
+    restauradas += parte.length;
+    // `strength_session_items.id` es identidad GENERATED ALWAYS: la foto ya
+    // los lee sin id, así que se insertan con uno nuevo.
+    const items = parte.flatMap((p) => p.items.map((it) => soloColumnas(it, COLUMNAS_DE_EJERCICIO)));
+    if (items.length > 0) {
+      const { error: iErr } = await supabase.from("strength_session_items").insert(items);
+      if (iErr) console.error("[lotes] restaurar ejercicios de fuerza (no fatal):", iErr.message);
+    }
+  }
+  return { ok: true, restauradas };
 }
