@@ -164,6 +164,6 @@ $function$;
 alter table public.athletes drop column if exists notes;
 
 comment on column public.athletes.coach_notes is
-  'Notas privadas del entrenador sobre su atleta (el atleta no las ve). Fuente única desde 20261012500400: absorbió athletes.notes, y las migraciones 200100/200200 dejaron aquí, como texto, lo que hubiera en current_fitness_level y constraints_notes.';
+  'Notas privadas del entrenador sobre su atleta (el atleta no las ve). Fuente única desde 20261012500400: absorbió athletes.notes, y las migraciones 500100/500200 dejaron aquí, como texto, lo que hubiera en current_fitness_level y constraints_notes.';
 
 commit;
