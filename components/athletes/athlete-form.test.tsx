@@ -9,6 +9,9 @@
  * es que `<SelectValue>` sin children explícitos cae a pintar el `value` en
  * bruto (mismo gotcha ya arreglado en athlete-levels-editor.tsx).
  *
+ * El formulario es solo de ALTA: la edición vive en la ficha compacta y sus
+ * tests en `athlete-ficha.test.tsx`.
+ *
  * Mocks (mismo patrón que field-history-modal.test.tsx y
  * athlete-injuries-card.test.tsx):
  *  - las server actions de la ficha → vi.fn() (arrastran `lib/auth.ts`,
@@ -41,7 +44,7 @@ const CLEAR_VALUE = "__clear__";
 describe("AthleteForm — el centinela __clear__ nunca llega a pantalla", () => {
   it("sin limitadores ni género declarados, NO pinta '__clear__' en ningún sitio", () => {
     const { container } = render(
-      <AthleteForm mode="create" formId="test-form" defaultValues={{}} />,
+      <AthleteForm formId="test-form" defaultValues={{}} />,
     );
 
     expect(container.textContent).not.toContain(CLEAR_VALUE);
@@ -50,7 +53,7 @@ describe("AthleteForm — el centinela __clear__ nunca llega a pantalla", () => 
   });
 
   it("sin declarar, los selects muestran su placeholder humano", () => {
-    render(<AthleteForm mode="create" formId="test-form" defaultValues={{}} />);
+    render(<AthleteForm formId="test-form" defaultValues={{}} />);
 
     // Un "Sin declarar" por disciplina (natación, ciclismo, carrera).
     expect(screen.getAllByText("Sin declarar")).toHaveLength(3);
@@ -63,7 +66,6 @@ describe("AthleteForm — el centinela __clear__ nunca llega a pantalla", () => 
   it("con limitador y género elegidos, el trigger muestra la ETIQUETA de la opción", () => {
     const { container } = render(
       <AthleteForm
-        mode="create"
         formId="test-form"
         defaultValues={{
           performance_limiter_swim: "vo2max",
@@ -84,7 +86,6 @@ describe("AthleteForm — el centinela __clear__ nunca llega a pantalla", () => 
   it("lo que se envía NO cambia: vacío se manda vacío y elegido se manda su value", () => {
     const { container } = render(
       <AthleteForm
-        mode="create"
         formId="test-form"
         defaultValues={{
           performance_limiter_swim: "vo2max",
@@ -116,7 +117,7 @@ describe("AthleteForm — el centinela __clear__ nunca llega a pantalla", () => 
 describe("AthleteForm — texto sin jerga", () => {
   it("no nombra a TrainingPeaks ni a su abreviatura en los hints", () => {
     const { container } = render(
-      <AthleteForm mode="create" formId="test-form" defaultValues={{}} />,
+      <AthleteForm formId="test-form" defaultValues={{}} />,
     );
     const text = container.textContent ?? "";
 
@@ -130,7 +131,6 @@ describe("AthleteForm — texto sin jerga", () => {
   it("el ciclo de recuperación se explica con el número, no con una N literal", () => {
     const { container } = render(
       <AthleteForm
-        mode="create"
         formId="test-form"
         defaultValues={{ recovery_cycle_weeks: "3" }}
       />,
@@ -142,32 +142,9 @@ describe("AthleteForm — texto sin jerga", () => {
   });
 });
 
-describe("AthleteForm — un botón «Historial» por campo, junto a SU etiqueta", () => {
-  it("cada «Historial» va solo en su fila, nunca se amontonan", () => {
-    render(
-      <AthleteForm
-        mode="edit"
-        formId="test-form"
-        athleteId="00000000-0000-0000-0000-000000000001"
-        defaultValues={{ first_name: "Ana", last_name: "Pérez", gender: "female" }}
-      />,
-    );
-
-    const botones = screen.getAllByRole("button", { name: /historial/i });
-    expect(botones.length).toBeGreaterThan(0);
-    for (const boton of botones) {
-      // La fila de la etiqueta tiene dos hijos: la etiqueta y su grupo de
-      // metadatos; en ese grupo hay UN botón — antes había hasta cuatro.
-      const grupo = boton.parentElement!;
-      expect(
-        grupo.querySelectorAll("button").length,
-        `fila con varios «Historial»: ${grupo.parentElement?.textContent}`,
-      ).toBe(1);
-    }
-  });
-
-  it("en alta no hay historial que enseñar", () => {
-    render(<AthleteForm mode="create" formId="test-form" defaultValues={{}} />);
+describe("AthleteForm — el alta no tiene historial", () => {
+  it("no pinta ningún botón de historial: el atleta todavía no existe", () => {
+    render(<AthleteForm formId="test-form" defaultValues={{}} />);
     expect(screen.queryByRole("button", { name: /historial/i })).toBeNull();
   });
 });

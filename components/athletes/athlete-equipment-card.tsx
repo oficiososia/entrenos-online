@@ -55,7 +55,7 @@ export function AthleteEquipmentCard({
   equipmentAvailable,
 }: AthleteEquipmentCardProps) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3">
       {equipmentAvailable ? (
         <EquipmentEditor athleteId={athleteId} profile={profile} />
       ) : (
@@ -133,12 +133,10 @@ function EquipmentEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          Material
-        </span>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-muted-foreground">Material</span>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
           {EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
             <label
               key={key}
@@ -158,16 +156,14 @@ function EquipmentEditor({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          Material de gimnasio
-        </span>
-        <p className="text-[11px] text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-muted-foreground">Material de gimnasio</span>
+        <p className="text-[11px] leading-snug text-muted-foreground">
           Lo que el atleta tiene para la fuerza. Sin nada marcado, el motor asume
           gimnasio completo. Márcalo y el motor solo prescribe lo que puede hacer
           (sin barra no sale sentadilla trasera; con mancuernas, goblet).
         </p>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
           {GYM_EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
             <label
               key={key}
@@ -187,23 +183,30 @@ function EquipmentEditor({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label>Días con piscina</Label>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Label className="text-xs font-normal text-muted-foreground">
+            Días con piscina
+          </Label>
           <DayPicker
             days={poolDays}
             onToggle={(d) => toggleDay(poolDays, setPoolDays, d)}
             disabled={isPending}
             ariaLabel="Días con acceso a piscina"
           />
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[11px] leading-snug text-muted-foreground">
             Ninguno marcado = todos los días. Es el dato que decide dónde puede caer el
             nado.
           </p>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="pool-length">Largo de piscina</Label>
+        <div className="flex flex-col gap-1">
+          <Label
+            htmlFor="pool-length"
+            className="text-xs font-normal text-muted-foreground"
+          >
+            Largo de piscina
+          </Label>
           <Select
             value={poolLength === "" ? POOL_CLEAR : poolLength}
             onValueChange={(v: string | null) => {
@@ -212,7 +215,7 @@ function EquipmentEditor({
             }}
             disabled={isPending}
           >
-            <SelectTrigger id="pool-length" className="w-full">
+            <SelectTrigger id="pool-length" size="sm" className="w-full max-w-48">
               <SelectValue placeholder="Sin especificar">
                 {poolLength ? (
                   `${poolLength} m`
@@ -232,36 +235,39 @@ function EquipmentEditor({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[11px] leading-snug text-muted-foreground">
             El generador de nado redondea las distancias a este largo.
           </p>
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label>Días de gimnasio</Label>
-        <DayPicker
-          days={gymDays}
-          onToggle={(d) => toggleDay(gymDays, setGymDays, d)}
-          disabled={isPending}
-          ariaLabel="Días de gimnasio"
-        />
-      </div>
-
-      <div className="flex items-center justify-end gap-2">
-        {dirty ? (
-          <span className="text-[11px] text-muted-foreground">Cambios sin guardar</span>
-        ) : null}
-        <Button type="button" size="sm" onClick={handleSave} disabled={isPending || !dirty}>
-          {isPending ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-              Guardando…
-            </>
-          ) : (
-            "Guardar material"
-          )}
-        </Button>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <Label className="text-xs font-normal text-muted-foreground">
+            Días de gimnasio
+          </Label>
+          <DayPicker
+            days={gymDays}
+            onToggle={(d) => toggleDay(gymDays, setGymDays, d)}
+            disabled={isPending}
+            ariaLabel="Días de gimnasio"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          {dirty ? (
+            <span className="text-[11px] text-muted-foreground">Cambios sin guardar</span>
+          ) : null}
+          <Button type="button" size="sm" onClick={handleSave} disabled={isPending || !dirty}>
+            {isPending ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Guardando…
+              </>
+            ) : (
+              "Guardar material"
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -290,7 +296,7 @@ function DayPicker({
             disabled={disabled}
             aria-pressed={selected}
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "border-foreground/30 bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:text-foreground",

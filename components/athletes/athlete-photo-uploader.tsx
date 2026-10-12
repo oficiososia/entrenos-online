@@ -99,18 +99,18 @@ export function AthletePhotoUploader({
     });
   }
 
-  // Una fila compacta: el avatar al MISMO tamaño que en la cabecera de la
-  // ficha (`size="lg"`), su etiqueta y los botones. Antes se forzaba a 96 px
-  // con `className="size-24"` dentro de un círculo recortado, pero el
-  // `data-[size=lg]:size-10` del Avatar gana en especificidad: el avatar se
-  // quedaba en 40 px con iniciales de 24 px y el círculo se las comía.
+  // Una fila compacta dentro de la tarjeta «Datos» de la ficha: avatar
+  // pequeño (el grande ya está en la cabecera), los botones y el formato
+  // admitido. No se fuerza el tamaño con `className="size-…"`: el
+  // `data-[size=…]` del Avatar gana en especificidad y el círculo se comía
+  // las iniciales.
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2">
       <div className="relative">
         <AthleteAvatar
           firstName={firstName}
           lastName={lastName}
-          size="lg"
+          size="md"
           photoUrl={displayedUrl}
         />
         {isPending ? (
@@ -133,7 +133,7 @@ export function AthletePhotoUploader({
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="xs"
         onClick={handlePick}
         disabled={isPending}
       >
@@ -144,7 +144,7 @@ export function AthletePhotoUploader({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="xs"
           onClick={handleRemove}
           disabled={isPending}
           className="text-destructive hover:text-destructive"
@@ -153,7 +153,7 @@ export function AthletePhotoUploader({
           Quitar foto
         </Button>
       ) : null}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[11px] text-muted-foreground">
         JPG, PNG, WEBP o AVIF. Máx 5 MB.
       </p>
     </div>

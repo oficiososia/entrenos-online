@@ -10,53 +10,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { updateAthleteLevel } from "@/app/(app)/athletes/actions";
-import { isDisciplineCode } from "@/lib/workouts/codigos";
 
-interface DisciplineLite {
-  id: number;
-  code: string;
-  name: string;
-}
-
-interface AthleteLevelsEditorProps {
+interface AthleteLevelSelectProps {
   athleteId: string;
-  disciplines: DisciplineLite[];
-  /** Mapping discipline_code → current level n (1..10) or undefined. */
-  initialLevels: Record<string, number>;
+  disciplineId: number;
+  /** Nombre humano de la disciplina, para el aviso y el nombre accesible. */
+  disciplineName: string;
+  /** Nivel actual (1..10) o `undefined` si no lo tiene declarado. */
+  initialN: number | undefined;
 }
 
 const LEVEL_OPTIONS = Array.from({ length: 10 }, (_, i) => i + 1);
 const CLEAR_VALUE = "__clear__";
 
-export function AthleteLevelsEditor({
+/**
+ * El nivel de UNA disciplina, editable en su celda de la tabla «Por
+ * disciplina» de la ficha. Se guarda al elegir (no espera al «Guardar
+ * cambios» de la ficha): es su propia fila en `athlete_discipline_levels`, y
+ * si falla vuelve al valor anterior.
+ */
+export function AthleteLevelSelect({
   athleteId,
-  disciplines,
-  initialLevels,
-}: AthleteLevelsEditorProps) {
-  return (
-    <div className="flex flex-col divide-y divide-border">
-      {disciplines.map((d) => (
-        <LevelRow
-          key={d.id}
-          athleteId={athleteId}
-          discipline={d}
-          initialN={initialLevels[d.code]}
-        />
-      ))}
-    </div>
-  );
-}
-
-interface LevelRowProps {
-  athleteId: string;
-  discipline: DisciplineLite;
-  initialN: number | undefined;
-}
-
-function LevelRow({ athleteId, discipline, initialN }: LevelRowProps) {
+  disciplineId,
+  disciplineName,
+  initialN,
+}: AthleteLevelSelectProps) {
   const [value, setValue] = React.useState<string>(
     initialN != null ? String(initialN) : CLEAR_VALUE,
   );
@@ -73,7 +53,7 @@ function LevelRow({ athleteId, discipline, initialN }: LevelRowProps) {
     startTransition(async () => {
       const result = await updateAthleteLevel(
         athleteId,
-        discipline.id,
+        disciplineId,
         levelN ?? null,
       );
       if (!result.ok) {
@@ -83,51 +63,42 @@ function LevelRow({ athleteId, discipline, initialN }: LevelRowProps) {
       }
       toast.success(
         levelN == null
-          ? `Nivel limpiado en ${discipline.name}`
-          : `Nivel N${levelN} guardado en ${discipline.name}`,
+          ? `Nivel limpiado en ${disciplineName}`
+          : `Nivel N${levelN} guardado en ${disciplineName}`,
       );
     });
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 py-3">
-      <div className="flex min-w-0 items-center gap-2">
-        {isDisciplineCode(discipline.code) ? (
-          <DisciplineBadge code={discipline.code} size="sm" />
-        ) : (
-          <span className="text-sm text-foreground">{discipline.name}</span>
-        )}
-      </div>
-      <Select
-        value={value}
-        onValueChange={handleChange}
-        disabled={isPending}
+    <Select value={value} onValueChange={handleChange} disabled={isPending}>
+      <SelectTrigger
+        size="sm"
+        className="min-w-[104px]"
+        aria-label={`Nivel en ${disciplineName}`}
       >
-        <SelectTrigger className="min-w-[120px]">
-          {/* Mismo gotcha ya arreglado en new-periodization-dialog.tsx y
-              duplicate-week-dialog.tsx (bugfixes/next16-baseui): sin children
-              explícitos, <SelectValue> cae a mostrar el `value` crudo
-              ("__clear__") en el estado CERRADO en vez del placeholder,
-              aunque el popup abierto pinte bien las opciones. */}
-          <SelectValue placeholder="Sin nivel">
-            {value === CLEAR_VALUE ? (
-              <span className="text-muted-foreground">Sin nivel</span>
-            ) : (
-              <LevelBadge n={Number(value)} size="sm" />
-            )}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={CLEAR_VALUE}>
+        {/* Mismo gotcha ya arreglado en new-periodization-dialog.tsx y
+            duplicate-week-dialog.tsx (bugfixes/next16-baseui): sin children
+            explícitos, <SelectValue> cae a mostrar el `value` crudo
+            ("__clear__") en el estado CERRADO en vez del placeholder,
+            aunque el popup abierto pinte bien las opciones. */}
+        <SelectValue placeholder="Sin nivel">
+          {value === CLEAR_VALUE ? (
             <span className="text-muted-foreground">Sin nivel</span>
+          ) : (
+            <LevelBadge n={Number(value)} size="sm" />
+          )}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={CLEAR_VALUE}>
+          <span className="text-muted-foreground">Sin nivel</span>
+        </SelectItem>
+        {LEVEL_OPTIONS.map((n) => (
+          <SelectItem key={n} value={String(n)}>
+            <LevelBadge n={n} size="sm" />
           </SelectItem>
-          {LEVEL_OPTIONS.map((n) => (
-            <SelectItem key={n} value={String(n)}>
-              <LevelBadge n={n} size="sm" />
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

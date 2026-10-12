@@ -51,6 +51,14 @@ export const MODALIDADES_FICHA = [
 /** Valor de `athletes.modality`. NO es el `Modality` del motor: tradúcelo con `modalidadDeFicha`. */
 export type ModalidadFicha = (typeof MODALIDADES_FICHA)[number];
 
+/** Nombre corto de cada modalidad de la ficha, para pintarla (cabecera del atleta). */
+export const ETIQUETA_MODALIDAD_FICHA: Record<ModalidadFicha, string> = {
+  triathlon: "Triatlón",
+  running_only: "Solo running",
+  cycling_only: "Solo ciclismo",
+  swimming_only: "Solo natación",
+};
+
 /** Modalidad ASUMIDA cuando no la dicen ni la ficha ni el evento. La misma que el DEFAULT de la columna. */
 export const MODALIDAD_ASUMIDA: Modality = "triathlon";
 
