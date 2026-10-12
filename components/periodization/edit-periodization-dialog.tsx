@@ -42,6 +42,14 @@ import {
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import type { MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
+// Etiquetas y opciones del evento: UN sitio (vocabulario-modalidad.ts y
+// distance-options.ts). Las etiquetas existen porque @base-ui <SelectValue>
+// sin children pinta el `value` CRUDO en el estado cerrado.
+import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
+import {
+  OPCIONES_DEPORTE_EVENTO as SPORT_OPTIONS,
+  etiquetaDeporteEvento as sportLabel,
+} from "@/lib/periodization/vocabulario-modalidad";
 
 const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string; description: string }> = [
   { value: "A", label: "A — Principal", description: "Evento objetivo de la temporada. Taper completo." },
@@ -49,49 +57,8 @@ const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string; description:
   { value: "C", label: "C — Auxiliar", description: "Carrera de entrenamiento. Sin taper." },
 ];
 
-const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
-  { value: "triathlon", label: "Triatlón" },
-  { value: "run", label: "Carrera a pie" },
-  { value: "bike", label: "Ciclismo" },
-  { value: "swim", label: "Natación" },
-  { value: "duathlon", label: "Duatlón" },
-  { value: "other", label: "Otro" },
-];
 
-interface DistanceOption { value: GoalDistance; label: string; sports: GoalSport[] }
 
-const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
-  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
-  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
-  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
-  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
-  { value: "5k",            label: "5K",                    sports: ["run"] },
-  { value: "10k",           label: "10K",                   sports: ["run"] },
-  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
-  { value: "marathon",      label: "Maratón",               sports: ["run"] },
-  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
-  { value: "custom",        label: "Personalizada",         sports: [] },
-];
-
-function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
-  if (!sport) return ALL_DISTANCE_OPTIONS;
-  return ALL_DISTANCE_OPTIONS.filter(
-    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
-  );
-}
-
-/**
- * Etiquetas legibles para los triggers de <Select>: @base-ui <SelectValue> sin
- * children pinta el `value` CRUDO en el estado cerrado (aquí, la sentinela
- * "__none__" que se usa porque no acepta `value=""`).
- */
-function sportLabel(sport: GoalSport): string {
-  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
-}
-
-function distanceLabel(distance: GoalDistance): string {
-  return ALL_DISTANCE_OPTIONS.find((d) => d.value === distance)?.label ?? distance;
-}
 
 interface EditPeriodizationDialogProps {
   id: string;

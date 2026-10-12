@@ -67,7 +67,7 @@ describe("FieldHistoryModal — trigger", () => {
 
 describe("formatValue", () => {
   it("modality: traduce códigos al label en español", () => {
-    expect(formatValue("triathlon", "modality")).toBe("Triatleta");
+    expect(formatValue("triathlon", "modality")).toBe("Triatlón");
     expect(formatValue("running_only", "modality")).toBe("Solo running");
     expect(formatValue("cycling_only", "modality")).toBe("Solo ciclismo");
     expect(formatValue("swimming_only", "modality")).toBe("Solo natación");
@@ -223,7 +223,7 @@ describe("FieldHistoryModal — lifecycle", () => {
     await waitFor(() => {
       const old = screen.getByTestId("field-history-old");
       const next = screen.getByTestId("field-history-new");
-      expect(old.textContent).toBe("Triatleta");
+      expect(old.textContent).toBe("Triatlón");
       expect(next.textContent).toBe("Solo running");
     });
   });

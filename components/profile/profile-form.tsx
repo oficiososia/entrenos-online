@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format"
+import { OPCIONES_MODALIDAD_FICHA } from "@/lib/periodization/vocabulario-modalidad"
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -43,17 +44,7 @@ interface ProfileFormProps {
 /* Catálogos                                                                   */
 /* -------------------------------------------------------------------------- */
 
-const MODALITY_OPTIONS: Array<{ value: string; label: string; hint: string }> =
-  [
-    {
-      value: "triathlon",
-      label: "Triatlón",
-      hint: "Natación + ciclismo + carrera",
-    },
-    { value: "running_only", label: "Solo running", hint: "Carrera a pie" },
-    { value: "cycling_only", label: "Solo ciclismo", hint: "Bici" },
-    { value: "swimming_only", label: "Solo natación", hint: "Piscina" },
-  ]
+const MODALITY_OPTIONS = OPCIONES_MODALIDAD_FICHA
 
 const RECOVERY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "3", label: "Cada 3 semanas (recuperación rápida)" },

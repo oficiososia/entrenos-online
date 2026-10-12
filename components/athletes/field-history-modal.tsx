@@ -19,6 +19,7 @@ import {
 import type { AthleteEditableField } from "@/lib/athletes/editable-fields";
 import { formatRelative } from "@/components/athletes/field-origin-badge";
 import { WEEKDAY_LABELS, formatNumber } from "@/lib/format";
+import { ETIQUETA_MODALIDAD_FICHA } from "@/lib/periodization/vocabulario-modalidad";
 
 /* -------------------------------------------------------------------------- */
 /* Props                                                                       */
@@ -218,12 +219,7 @@ function HistoryItem({ item, field, now }: HistoryItemProps) {
 /* formatValue                                                                 */
 /* -------------------------------------------------------------------------- */
 
-const MODALITY_LABELS_ES: Record<string, string> = {
-  triathlon: "Triatleta",
-  running_only: "Solo running",
-  cycling_only: "Solo ciclismo",
-  swimming_only: "Solo natación",
-};
+const MODALITY_LABELS_ES: Record<string, string> = ETIQUETA_MODALIDAD_FICHA;
 
 /**
  * Formatea un valor crudo del historial a una cadena legible en español según

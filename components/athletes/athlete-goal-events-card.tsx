@@ -53,6 +53,11 @@ import type {
   GoalSport,
 } from "@/lib/periodization/goal-events-queries";
 import { todayIso } from "@/lib/periodization/utils";
+import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
+import {
+  OPCIONES_DEPORTE_EVENTO as SPORT_OPTIONS,
+  etiquetaDeporteEvento as sportLabel,
+} from "@/lib/periodization/vocabulario-modalidad";
 
 interface AthleteGoalEventsCardProps {
   athleteId: string;
@@ -69,52 +74,12 @@ const PRIORITY_CLASS: Record<GoalPriority, string> = {
   C: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
 };
 
-const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
-  { value: "triathlon", label: "Triatlón" },
-  { value: "run", label: "Carrera a pie" },
-  { value: "bike", label: "Ciclismo" },
-  { value: "swim", label: "Natación" },
-  { value: "duathlon", label: "Duatlón" },
-  { value: "other", label: "Otro" },
-];
 
-const SPORT_LABEL: Record<GoalSport, string> = Object.fromEntries(
-  SPORT_OPTIONS.map((s) => [s.value, s.label]),
-) as Record<GoalSport, string>;
 
 const SPORT_CLEAR = "__none__";
 
 const DISTANCE_CLEAR = "__none__";
 
-interface DistanceOption {
-  value: GoalDistance;
-  label: string;
-  sports: GoalSport[];
-}
-
-const ALL_DISTANCE_OPTIONS: DistanceOption[] = [
-  { value: "sprint",        label: "Sprint",                sports: ["triathlon", "duathlon"] },
-  { value: "olympic",       label: "Olímpico",              sports: ["triathlon", "duathlon"] },
-  { value: "70.3",          label: "Medio Ironman (70.3)",  sports: ["triathlon"] },
-  { value: "ironman",       label: "Ironman",               sports: ["triathlon"] },
-  { value: "5k",            label: "5K",                    sports: ["run"] },
-  { value: "10k",           label: "10K",                   sports: ["run"] },
-  { value: "half_marathon", label: "Media maratón",         sports: ["run"] },
-  { value: "marathon",      label: "Maratón",               sports: ["run"] },
-  { value: "ultra",         label: "Ultra",                 sports: ["run"] },
-  { value: "custom",        label: "Personalizada",         sports: [] },
-];
-
-function getDistanceOptions(sport: GoalSport | ""): DistanceOption[] {
-  if (!sport) return ALL_DISTANCE_OPTIONS;
-  return ALL_DISTANCE_OPTIONS.filter(
-    (opt) => opt.sports.length === 0 || opt.sports.includes(sport as GoalSport),
-  );
-}
-
-const DISTANCE_LABEL: Record<GoalDistance, string> = Object.fromEntries(
-  ALL_DISTANCE_OPTIONS.map((d) => [d.value, d.label]),
-) as Record<GoalDistance, string>;
 
 const MONTHS_SHORT = [
   "ene",
@@ -299,10 +264,10 @@ function EventRowView({
         {formatDate(event.event_date)}
       </TableCell>
       <TableCell className="text-xs text-muted-foreground">
-        {event.sport ? SPORT_LABEL[event.sport] : "—"}
+        {event.sport ? sportLabel(event.sport) : "—"}
       </TableCell>
       <TableCell className="text-xs text-muted-foreground">
-        {event.distance ? DISTANCE_LABEL[event.distance] : "—"}
+        {event.distance ? distanceLabel(event.distance) : "—"}
       </TableCell>
       <TableCell className="text-right">
         <div className="flex justify-end gap-1">
@@ -498,7 +463,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalE
                       Mismo gotcha que en athlete-levels-editor.tsx. */}
                   <SelectValue placeholder="Sin especificar">
                     {sport ? (
-                      (SPORT_LABEL[sport as GoalSport] ?? sport)
+                      sportLabel(sport)
                     ) : (
                       <span className="text-muted-foreground">Sin especificar</span>
                     )}
@@ -533,7 +498,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalE
               <SelectTrigger id="goal-event-distance" className="w-full">
                 <SelectValue placeholder="Sin especificar">
                   {distance ? (
-                    (DISTANCE_LABEL[distance as GoalDistance] ?? distance)
+                    distanceLabel(distance as GoalDistance)
                   ) : (
                     <span className="text-muted-foreground">Sin especificar</span>
                   )}

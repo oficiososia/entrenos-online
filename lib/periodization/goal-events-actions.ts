@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { altaDeCarreraParaVarios, type InformeCarreraAtleta } from "@/lib/periodization/varios-atletas";
+import { esDeporteEvento, esDistanciaEvento } from "./vocabulario-modalidad";
 
 /**
  * Server actions del lado coach para CRUD de eventos objetivo de un atleta.
@@ -23,26 +24,7 @@ import { altaDeCarreraParaVarios, type InformeCarreraAtleta } from "@/lib/period
  */
 
 const PRIORITIES = new Set(["A", "B", "C"]);
-const SPORTS = new Set([
-  "triathlon",
-  "run",
-  "bike",
-  "swim",
-  "duathlon",
-  "other",
-]);
-const DISTANCES = new Set([
-  "sprint",
-  "olympic",
-  "70.3",
-  "ironman",
-  "half_marathon",
-  "marathon",
-  "5k",
-  "10k",
-  "ultra",
-  "custom",
-]);
+
 
 export type CoachGoalEventActionResult =
   | { ok: true }
@@ -102,10 +84,10 @@ function validate(input: GoalEventInput): string | null {
   if (!PRIORITIES.has(input.priority)) {
     return "Prioridad inválida (debe ser A, B o C).";
   }
-  if (input.sport != null && !SPORTS.has(input.sport)) {
+  if (input.sport != null && !esDeporteEvento(input.sport)) {
     return "Deporte inválido.";
   }
-  if (input.distance != null && !DISTANCES.has(input.distance)) {
+  if (input.distance != null && !esDistanciaEvento(input.distance)) {
     return "Distancia inválida.";
   }
   if (input.target_ctl != null && (input.target_ctl < 0 || input.target_ctl > 300)) {
@@ -256,8 +238,8 @@ export async function upsertPeriodizationGoalEvent(
   if (input.name.length === 0) return { ok: false, error: "El nombre del evento es obligatorio." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.event_date)) return { ok: false, error: "Fecha de evento inválida." };
   if (!PRIORITIES.has(input.priority)) return { ok: false, error: "Prioridad inválida." };
-  if (input.sport != null && !SPORTS.has(input.sport)) return { ok: false, error: "Deporte inválido." };
-  if (input.distance != null && !DISTANCES.has(input.distance)) return { ok: false, error: "Distancia inválida." };
+  if (input.sport != null && !esDeporteEvento(input.sport)) return { ok: false, error: "Deporte inválido." };
+  if (input.distance != null && !esDistanciaEvento(input.distance)) return { ok: false, error: "Distancia inválida." };
 
   // Guarda server-side: la fecha del evento debe caer dentro de la ventana de
   // la periodizacion [start_date, end_date]. El dialogo clasico ya lo valida en

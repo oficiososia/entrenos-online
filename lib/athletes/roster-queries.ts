@@ -31,6 +31,7 @@ import {
   type RiskSignal,
 } from "@/lib/periodization/risk-signals";
 import { todayIso } from "@/lib/periodization/utils";
+import { deporteEventoONull } from "@/lib/periodization/vocabulario-modalidad";
 
 type SC = SupabaseClient<Database>;
 
@@ -428,7 +429,7 @@ async function batchGoalEvents(
         row.priority === "A" || row.priority === "B" || row.priority === "C"
           ? row.priority
           : "C",
-      sport: coerceSport(row.sport),
+      sport: deporteEventoONull(row.sport),
       distance: (row.distance && VALID_DISTANCES.has(row.distance)
         ? row.distance
         : null) as import("@/lib/periodization/goal-events-queries").GoalDistance | null,
@@ -443,19 +444,6 @@ async function batchGoalEvents(
   return map;
 }
 
-function coerceSport(
-  s: string | null,
-): "triathlon" | "run" | "bike" | "swim" | "duathlon" | "other" | null {
-  if (!s) return null;
-  return s === "triathlon" ||
-    s === "run" ||
-    s === "bike" ||
-    s === "swim" ||
-    s === "duathlon" ||
-    s === "other"
-    ? (s as "triathlon" | "run" | "bike" | "swim" | "duathlon" | "other")
-    : null;
-}
 
 /* ---------- Test-athlete visibility (F1, review-interactiva-entrenador.md) ---------- */
 

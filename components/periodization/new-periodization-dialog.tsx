@@ -46,6 +46,10 @@ import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-ac
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
+import {
+  OPCIONES_DEPORTE_EVENTO as SPORT_OPTIONS,
+  etiquetaDeporteEvento as sportLabel,
+} from "@/lib/periodization/vocabulario-modalidad";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
 import type { PeriodizationDraftHandoff } from "@/components/periodization/draft-handoff";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
@@ -105,19 +109,7 @@ const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
   { value: "C", label: "C - Auxiliar" },
 ];
 
-const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
-  { value: "triathlon", label: "Triatlón" },
-  { value: "run", label: "Carrera a pie" },
-  { value: "bike", label: "Ciclismo" },
-  { value: "swim", label: "Natación" },
-  { value: "duathlon", label: "Duatlón" },
-  { value: "other", label: "Otro" },
-];
 
-/** Etiqueta legible de un deporte, para el trigger del <Select> (ver distanceLabel). */
-function sportLabel(sport: GoalSport): string {
-  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
-}
 
 const PHASE_LABELS: Record<string, string> = {
   base: "Base",

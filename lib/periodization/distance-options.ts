@@ -1,9 +1,11 @@
 /**
  * Tabla compartida deporte -> distancias válidas para el evento objetivo.
  *
- * Extraída de components/periodization/new-periodization-dialog.tsx para poder
- * reutilizarla desde el extractor conversacional (conversational-actions.ts) sin
- * duplicar la lógica. El comportamiento es idéntico al del diálogo.
+ * UN sitio: la usan los tres diálogos del plan, la tarjeta de eventos de la
+ * ficha y el extractor conversacional (hasta el 12-oct dos componentes tenían
+ * su propia copia). Los CÓDIGOS de deporte y distancia vienen del vocabulario
+ * (vocabulario-modalidad.ts: DEPORTES_EVENTO, DISTANCIAS_EVENTO) y un test
+ * comprueba que esta tabla los cubre exactamente.
  */
 
 import type {
