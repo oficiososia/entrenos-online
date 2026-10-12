@@ -79,7 +79,6 @@ export interface AthleteFichaValues {
   email: string;
   birthdate: string;
   /** Notas antiguas: solo lectura, no se envían. */
-  notes: string;
   available_days: number[];
   weekly_hours_target: string;
   recovery_cycle_weeks: string; // "" | "3" | "4"
@@ -273,21 +272,9 @@ export function AthleteFicha({
             title="Notas privadas del entrenador"
             description="El atleta nunca las ve."
           >
+            {/* UNA sola caja de notas: `coach_notes`. Las «Notas antiguas»
+                (`athletes.notes`) se fundieron aquí el 12-oct. */}
             {notasPrivadas}
-            {dv.notes ? (
-              <Campo
-                label="Notas antiguas (solo lectura)"
-                htmlFor={`${FORM_ID}-notes`}
-              >
-                <Textarea
-                  id={`${FORM_ID}-notes`}
-                  rows={2}
-                  className="min-h-14"
-                  defaultValue={dv.notes}
-                  disabled
-                />
-              </Campo>
-            ) : null}
           </FichaCard>
 
           <FichaCard

@@ -43,7 +43,6 @@ export interface AthleteRow {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   is_active: boolean;
   created_at: string;
   levels: Record<string, number>; // discipline_code → level n
@@ -88,7 +87,6 @@ interface RawAthleteWithLevels {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   coach_notes: string | null;
   is_active: boolean;
   created_at: string;
@@ -197,9 +195,10 @@ function buildAthletesListQuery(
     .from("athletes")
     .select(
       `
-      id, first_name, last_name, email, birthdate, notes,
+      id, first_name, last_name, email, birthdate,
       is_active, created_at,
-      available_days, weekly_hours_target,       photo_path,
+      available_days, weekly_hours_target,
+      photo_path,
       athlete_discipline_levels (discipline_id, level_id)
     `,
     )
@@ -318,7 +317,6 @@ export async function fetchAthletesList(
         last_name: r.last_name,
         email: r.email,
         birthdate: r.birthdate,
-        notes: r.notes,
         is_active: r.is_active,
         created_at: r.created_at,
         levels,
@@ -397,7 +395,6 @@ export interface AthleteDetail {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   coach_notes: string | null;
   is_active: boolean;
   created_at: string;
@@ -454,9 +451,10 @@ export async function fetchAthleteById(
       .from("athletes")
       .select(
         `
-        id, first_name, last_name, email, birthdate, notes, coach_notes,
+        id, first_name, last_name, email, birthdate, coach_notes,
         is_active, created_at,
-        available_days, weekly_hours_target,         recovery_cycle_weeks,
+        available_days, weekly_hours_target,
+        recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
         body_weight_kg,
@@ -494,7 +492,6 @@ export async function fetchAthleteById(
     last_name: row.last_name,
     email: row.email,
     birthdate: row.birthdate,
-    notes: row.notes,
     coach_notes: row.coach_notes,
     is_active: row.is_active,
     created_at: row.created_at,

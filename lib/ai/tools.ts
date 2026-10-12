@@ -302,7 +302,8 @@ const getAthleteProfile = tool({
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        `id, first_name, last_name, email, birthdate, notes,          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
+        `id, first_name, last_name, email, birthdate, coach_notes,
+         available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
          gender, menstrual_cycle_tracking, body_weight_kg,
          performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
@@ -380,7 +381,10 @@ const getAthleteProfile = tool({
         last_name: data.last_name,
         email: data.email,
         birthdate: data.birthdate,
-        notes: data.notes,
+        // Las notas del entrenador: UN campo, `coach_notes` (hasta el 12-oct
+        // esta tool leía `athletes.notes`, el heredado, y NO las notas que el
+        // entrenador escribe hoy en la ficha).
+        coach_notes: data.coach_notes,
         ficha_deportiva: fichaDeportiva,
         available_days: data.available_days,
         weekly_hours_target: data.weekly_hours_target,

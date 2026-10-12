@@ -47,7 +47,6 @@ const VALUES: AthleteFichaValues = {
   last_name: "Pérez",
   email: "ana@example.test",
   birthdate: "2000-01-31",
-  notes: "",
   available_days: [1, 3, 5],
   weekly_hours_target: "10",
   recovery_cycle_weeks: "4",
@@ -182,9 +181,9 @@ describe("AthleteFicha — el contrato con updateAthlete", () => {
     expect(fichaFormData().get("menstrual_cycle_tracking")).toBe("false");
   });
 
-  it("las notas antiguas (solo lectura) NO se envían", () => {
-    renderFicha({ notes: "Nota de 2024" });
-    expect(screen.getByDisplayValue("Nota de 2024")).toBeTruthy();
+  it("ya no hay «notas antiguas»: la ficha no envía ningún campo `notes`", () => {
+    renderFicha();
+    expect(screen.queryByText("Notas antiguas (solo lectura)")).toBeNull();
     expect(fichaFormData().has("notes")).toBe(false);
   });
 });

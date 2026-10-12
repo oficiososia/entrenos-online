@@ -376,7 +376,6 @@ export default async function AthleteProfilePage({
               last_name: athlete.last_name,
               email: athlete.email ?? "",
               birthdate: athlete.birthdate ?? "",
-              notes: athlete.notes ?? "",
               available_days:
                 athlete.available_days.length > 0
                   ? athlete.available_days

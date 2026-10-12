@@ -30,7 +30,6 @@ export type AthleteEditableField = (typeof ATHLETE_EDITABLE_FIELDS)[number]
  */
 export const ATHLETE_COACH_ONLY_FIELDS = [
   "coach_notes",
-  "notes",
   "equipment_profile",
 ] as const
 

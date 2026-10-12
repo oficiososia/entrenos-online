@@ -404,10 +404,10 @@ describe("Security: authorization checks", () => {
     expect(db.athlete_field_history).toHaveLength(0)
   })
 
-  it("Athlete intenta editar 'notes' → 403 y NO se escribe", async () => {
+  it("'notes' ya no es un campo editable (fundido en coach_notes el 12-oct) → rechazado", async () => {
     const db = multiCoachDb()
     const result = await upsertAthleteField(
-      { athleteId: ATHLETE_1_ID, field: "notes", value: "owned" },
+      { athleteId: ATHLETE_1_ID, field: "notes" as never, value: "owned" },
       { client: makeClient(db), userId: ATHLETE_USER_1 },
     )
     expect(result.ok).toBe(false)

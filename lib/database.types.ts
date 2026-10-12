@@ -966,7 +966,6 @@ export type Database = {
           menstrual_cycle_tracking: boolean
           min_weekly_hours: number | null
           modality: string
-          notes: string | null
           performance_limiter_bike: string | null
           performance_limiter_run: string | null
           performance_limiter_swim: string | null
@@ -997,7 +996,6 @@ export type Database = {
           menstrual_cycle_tracking?: boolean
           min_weekly_hours?: number | null
           modality?: string
-          notes?: string | null
           performance_limiter_bike?: string | null
           performance_limiter_run?: string | null
           performance_limiter_swim?: string | null
@@ -1028,7 +1026,6 @@ export type Database = {
           menstrual_cycle_tracking?: boolean
           min_weekly_hours?: number | null
           modality?: string
-          notes?: string | null
           performance_limiter_bike?: string | null
           performance_limiter_run?: string | null
           performance_limiter_swim?: string | null
@@ -3754,7 +3751,6 @@ export type Database = {
           menstrual_cycle_tracking: boolean
           min_weekly_hours: number | null
           modality: string
-          notes: string | null
           performance_limiter_bike: string | null
           performance_limiter_run: string | null
           performance_limiter_swim: string | null

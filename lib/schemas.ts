@@ -318,7 +318,6 @@ export const athleteCreateSchema = z.object({
     .max(120, "Los apellidos son demasiado largos"),
   email: optionalEmail,
   birthdate: optionalDate,
-  notes: optionalText,
   // Optional initial levels per discipline code.
   level_natacion: optionalLevelId,
   level_ciclismo: optionalLevelId,
@@ -351,7 +350,6 @@ export const athleteUpdateSchema = z.object({
   last_name: z.string().trim().min(1).max(120),
   email: optionalEmail,
   birthdate: optionalDate,
-  notes: optionalText,
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
