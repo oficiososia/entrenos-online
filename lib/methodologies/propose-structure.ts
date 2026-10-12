@@ -770,7 +770,7 @@ export function buildMesocycleStructure(
       // El texto por fase (NOTES/BLOCK_NOTES de arriba, o NOTE_BY_PHASE vía
       // buildPostEventTail) es una SUGERENCIA de interfaz que se calcula al
       // pintar. Hasta el 12-oct viajaba como `notes` hacia `mesocycles.notes`
-      // —la columna vieja del objetivo, retirada (20261012200300)—.
+      // —la columna vieja del objetivo, retirada (20261012500300)—.
       const drafts: MesocycleDraft[] = proposed.map((p) => ({
         phase_code: p.phase_code,
         start_date: p.start_date,

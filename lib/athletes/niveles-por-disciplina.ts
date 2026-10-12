@@ -8,7 +8,7 @@
  * la Foto rotulaba «Nivel» —el mismo nombre que el N1-N10 con otro
  * significado— y cuyo texto de ayuda prometía un efecto («cuánta base extra
  * se añade entre carreras») que ningún cálculo tenía. Se retiró (migración
- * 20261012200100); quien quiera pintar o contar el nivel lo hace desde aquí.
+ * 20261012500100); quien quiera pintar o contar el nivel lo hace desde aquí.
  *
  * LO LLAMAN: la Foto del plan (fetch-foto-core.ts → periodization-foto.tsx) y el
  * copiloto de alta conversacional (conversational-actions.ts).

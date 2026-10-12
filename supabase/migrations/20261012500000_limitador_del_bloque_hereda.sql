@@ -7,6 +7,9 @@
 --   el código desplegado hoy vuelve a COPIAR el limitador en cada plan nuevo,
 --   así que habría que repetirla). No cambia el esquema; entrenos-atleta no
 --   lee ninguna de estas columnas (comprobado con grep).
+--   NUMERACIÓN: este lote (2026101250xxxx) va DETRÁS de 20261012300000 y
+--   20261012400000, ya aplicadas en producción el 12-oct; las cinco se
+--   aplican en orden 500000 → 500400.
 --
 -- QUÉ
 --   Los mesociclos cuyo `coach_limiter_discipline` es una COPIA del limitador
@@ -42,11 +45,11 @@
 --
 -- RESPALDO Y CÓMO REVERTIR
 --   Antes de tocar nada, cada fila que cambia se guarda en
---   `respaldo_20261012200000_limitador` (RLS activada y sin políticas: no la
+--   `respaldo_20261012500000_limitador` (RLS activada y sin políticas: no la
 --   ve la API). Para revertir:
 --     update public.mesocycles m set coach_limiter_discipline = r.coach_limiter_discipline
---     from public.respaldo_20261012200000_limitador r where r.mesocycle_id = m.id;
---   y después `drop table public.respaldo_20261012200000_limitador;`.
+--     from public.respaldo_20261012500000_limitador r where r.mesocycle_id = m.id;
+--   y después `drop table public.respaldo_20261012500000_limitador;`.
 --
 -- IDEMPOTENTE: el respaldo usa `on conflict do nothing` y el UPDATE solo toca
 --   filas cuyo valor aún coincide con la ficha.
@@ -54,14 +57,14 @@
 
 begin;
 
-create table if not exists public.respaldo_20261012200000_limitador (
+create table if not exists public.respaldo_20261012500000_limitador (
   mesocycle_id uuid primary key,
   coach_limiter_discipline text not null,
   respaldado_en timestamptz not null default now()
 );
-alter table public.respaldo_20261012200000_limitador enable row level security;
-comment on table public.respaldo_20261012200000_limitador is
-  'Respaldo de 20261012200000_limitador_del_bloque_hereda.sql: limitadores de bloque que eran copia de la ficha. Borrar cuando el cambio esté asentado.';
+alter table public.respaldo_20261012500000_limitador enable row level security;
+comment on table public.respaldo_20261012500000_limitador is
+  'Respaldo de 20261012500000_limitador_del_bloque_hereda.sql: limitadores de bloque que eran copia de la ficha. Borrar cuando el cambio esté asentado.';
 
 with ficha as (
   select
@@ -89,7 +92,7 @@ copias as (
     and m.coach_limiter_discipline = f.limitador
 ),
 respaldo as (
-  insert into public.respaldo_20261012200000_limitador (mesocycle_id, coach_limiter_discipline)
+  insert into public.respaldo_20261012500000_limitador (mesocycle_id, coach_limiter_discipline)
   select mesocycle_id, coach_limiter_discipline from copias
   on conflict (mesocycle_id) do nothing
   returning mesocycle_id

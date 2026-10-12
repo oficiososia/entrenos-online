@@ -1,45 +1,50 @@
 -- =============================================================================
--- Unificar conceptos · Notas del entrenador — `athletes.notes` se funde en `coach_notes`
+-- Unificar conceptos · Nivel — se retira `athletes.current_fitness_level`
 -- =============================================================================
 --
 -- ⚠ APLICAR DESPUÉS DE DESPLEGAR entrenos-online con la rama
---   `unificar-conceptos`. El código desplegado hoy selecciona `athletes.notes`
---   (lista y ficha de atletas, IA de refinado y de metodología, tool
---   get_athlete_profile) y daría 42703. entrenos-atleta no lo lee ni lo
---   escribe (grep en sus dos ramas).
---   ORDEN: la ÚLTIMA de las tres que redefinen `upsert_athlete_field_atomic`
---   (después de 20261012200100 y 20261012200200: parte de su versión).
+--   `unificar-conceptos`. El código desplegado hoy selecciona
+--   `current_fitness_level` (ficha, Foto, copiloto de alta, /perfil) y daría
+--   42703. entrenos-atleta no lo lee ni lo escribe (grep en sus dos ramas).
+--   ORDEN con las otras migraciones de este lote: antes que 20261012500200 y
+--   20261012500400, que vuelven a redefinir `upsert_athlete_field_atomic`
+--   partiendo de esta versión.
 --
 -- QUÉ
---   1. El texto de `notes` pasa a `coach_notes`: si `coach_notes` está vacío
---      lo ocupa tal cual; si no, se añade debajo con la marca «Notas antiguas:».
---   2. `upsert_athlete_field_atomic` deja de aceptar el campo.
---   3. drop column `athletes.notes`.
+--   1. Si algún atleta tuviera valor, se conserva como TEXTO al final de
+--      `coach_notes` («Nivel de forma (ficha antigua): …»): weak/strong no se
+--      traduce a un N1-N10 por disciplina sin inventar, así que no se mueve a
+--      `athlete_discipline_levels`, se deja escrito para el entrenador.
+--   2. `upsert_athlete_field_atomic` deja de aceptar el campo (lista blanca
+--      del atleta y CASE), espejo de lib/athletes/editable-fields.ts.
+--   3. drop column `athletes.current_fitness_level`.
 --
 -- POR QUÉ
---   «UN concepto, UN sitio». Las notas privadas del entrenador sobre su atleta
---   son `coach_notes` (la tarjeta «Notas privadas del entrenador», lo que
---   leen el MCP y las IAs de refinado y metodología). `notes` era el campo
---   heredado: la ficha lo enseñaba como «Notas antiguas (solo lectura)» solo
---   si tenía algo, nadie podía escribirlo desde la interfaz, y aun así la tool
---   `get_athlete_profile` del copiloto leía ESE y no `coach_notes` — el
---   copiloto de chat no veía lo que el entrenador escribe hoy.
+--   «UN concepto, UN sitio». El NIVEL del atleta es el N1-N10 por disciplina
+--   de `athlete_discipline_levels` (61 filas): lo leen el motor
+--   (`resolveDisciplineLevels`, `resolveLevelN`) y la ficha. A su lado vivía
+--   `current_fitness_level` (weak/strong): la ficha lo rotulaba «Nivel de
+--   forma actual» con la ayuda «Afecta cuánta base extra se añade entre
+--   carreras objetivo» —ningún cálculo lo leía, la promesa era falsa— y la
+--   Foto lo pintaba como «Nivel», el mismo nombre que el N1-N10. Solo le
+--   llegaba a un prompt. Ahora la Foto y el copiloto de alta pintan el N1-N10
+--   por disciplina (lib/athletes/niveles-por-disciplina.ts).
 --
--- PRUEBA (2026-10-12, antes de aplicar): 1 atleta con texto en `notes`
---   (5edf55f9…, real, 66 caracteres) y `coach_notes` vacío → lo ocupa tal
---   cual. 0 filas de historial para el campo. Sin vistas dependientes; la
---   única función que la nombra es `upsert_athlete_field_atomic`.
---     select id, coach_notes is null from public.athletes
---     where nullif(btrim(notes), '') is not null;
+-- PRUEBA (2026-10-12, antes de aplicar): 28 atletas, 0 con valor; 0 filas en
+--   `athlete_field_history` para el campo. Sin vistas que dependan de la
+--   columna (pg_depend). La única función que la nombra es
+--   `upsert_athlete_field_atomic`, que se redefine aquí.
+--     select count(*) from public.athletes where current_fitness_level is not null;
 --
 -- IDEMPOTENTE: el paso 1 solo corre si la columna existe; drop `if exists`;
 --   `create or replace function`.
 --
 -- CÓMO REVERTIR
---   alter table public.athletes add column notes text;
---   y la función de 20261012200200 (con la rama 'notes' del CASE). El texto
---   movido sigue en coach_notes; para devolverlo a `notes` hay que copiarlo a
---   mano (con un solo atleta afectado, es una línea).
+--   alter table public.athletes add column current_fitness_level text
+--     check (current_fitness_level in ('weak','strong'));
+--   y la versión anterior de la función: 20260815102608_athlete_self_write_
+--   upsert_field.sql (con 'current_fitness_level' en la lista blanca del
+--   atleta y en el CASE). Los textos movidos quedan en coach_notes.
 -- =============================================================================
 
 begin;
@@ -48,14 +53,20 @@ do $$
 begin
   if exists (
     select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'athletes' and column_name = 'notes'
+    where table_schema = 'public' and table_name = 'athletes' and column_name = 'current_fitness_level'
   ) then
     update public.athletes
-    set coach_notes = case
-      when nullif(btrim(coach_notes), '') is null then btrim(notes)
-      else coach_notes || E'\n\nNotas antiguas: ' || btrim(notes)
-    end
-    where nullif(btrim(notes), '') is not null;
+    set coach_notes = concat_ws(
+      E'\n\n',
+      nullif(btrim(coach_notes), ''),
+      'Nivel de forma (ficha antigua): '
+        || case current_fitness_level
+             when 'weak' then 'principiante o sin historial reciente'
+             when 'strong' then 'veterano con base sólida'
+             else current_fitness_level
+           end
+    )
+    where current_fitness_level is not null;
   end if;
 end
 $$;
@@ -140,6 +151,10 @@ BEGIN
       UPDATE public.athletes SET birthdate = (p_new_value #>> '{}')::date WHERE id = p_athlete_id;
     WHEN 'coach_notes' THEN
       UPDATE public.athletes SET coach_notes = p_new_value #>> '{}' WHERE id = p_athlete_id;
+    WHEN 'constraints_notes' THEN
+      UPDATE public.athletes SET constraints_notes = p_new_value #>> '{}' WHERE id = p_athlete_id;
+    WHEN 'notes' THEN
+      UPDATE public.athletes SET notes = p_new_value #>> '{}' WHERE id = p_athlete_id;
     ELSE
       RAISE EXCEPTION 'Field % not editable', p_field_name USING ERRCODE = '22023';
   END CASE;
@@ -161,9 +176,6 @@ BEGIN
 END;
 $function$;
 
-alter table public.athletes drop column if exists notes;
-
-comment on column public.athletes.coach_notes is
-  'Notas privadas del entrenador sobre su atleta (el atleta no las ve). Fuente única desde 20261012200400: absorbió athletes.notes, y las migraciones 200100/200200 dejaron aquí, como texto, lo que hubiera en current_fitness_level y constraints_notes.';
+alter table public.athletes drop column if exists current_fitness_level;
 
 commit;

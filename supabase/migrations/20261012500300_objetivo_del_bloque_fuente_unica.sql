@@ -69,6 +69,6 @@ $$;
 alter table public.mesocycles drop column if exists notes;
 
 comment on column public.mesocycles.coach_block_objective is
-  'Objetivo del bloque: LA frase del entrenador para este mesociclo (≤500). Fuente única desde 20261012200300 (se retiró mesocycles.notes). No mueve el motor; lo que sí lo mueve es mesocycle_discipline_intent.';
+  'Objetivo del bloque: LA frase del entrenador para este mesociclo (≤500). Fuente única desde 20261012500300 (se retiró mesocycles.notes). No mueve el motor; lo que sí lo mueve es mesocycle_discipline_intent.';
 
 commit;

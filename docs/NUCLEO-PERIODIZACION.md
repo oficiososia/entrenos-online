@@ -616,7 +616,7 @@ Ver §5, A5.
 
 **Segunda confusión — CERRADA el 12-oct.** `athletes.current_fitness_level`
 (`weak|strong`) era **un segundo sistema de niveles solapado**, con **cero
-lectores** en el motor. Se retiró (migración `20261012200100`): la cabecera del
+lectores** en el motor. Se retiró (migración `20261012500100`): la cabecera del
 plan y el copiloto de alta pintan ahora el N1-N10 por disciplina
 (`lib/athletes/niveles-por-disciplina.ts`). Ver §5, A6.
 
@@ -698,7 +698,7 @@ prioridad.
   clonar, re-sembrar o insertar un bloque, foto, avisos, diales) lo resuelven
   con `resolveEffectiveLimiterDiscipline`; crear el plan ya NO copia el de la
   ficha en cada bloque (lo congelaba; corregido el 12-oct, migración
-  `20261012200000`).
+  `20261012500000`).
 - **Medido** — la brecha entre niveles por disciplina
   (`computeGapNormalizado`), que alimenta `computeLimiterVolumeBonus`
   (`discipline-volume.ts:604`).

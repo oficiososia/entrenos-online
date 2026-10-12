@@ -6,8 +6,8 @@
 --   `unificar-conceptos`. El código desplegado hoy selecciona y escribe
 --   `constraints_notes` (ficha, alta, IA, MCP, copiloto de alta) y daría 42703.
 --   entrenos-atleta no lo lee ni lo escribe (grep en sus dos ramas).
---   ORDEN: después de 20261012200100 (parte de su versión de
---   `upsert_athlete_field_atomic`) y antes de 20261012200400.
+--   ORDEN: después de 20261012500100 (parte de su versión de
+--   `upsert_athlete_field_atomic`) y antes de 20261012500400.
 --
 -- QUÉ
 --   1. Si algún atleta tuviera texto, se conserva al final de `coach_notes`
@@ -41,7 +41,7 @@
 --
 -- CÓMO REVERTIR
 --   alter table public.athletes add column constraints_notes text;
---   y la función de 20261012200100 (con la rama 'constraints_notes' del CASE).
+--   y la función de 20261012500100 (con la rama 'constraints_notes' del CASE).
 --   Los textos movidos quedan en coach_notes.
 -- =============================================================================
 
