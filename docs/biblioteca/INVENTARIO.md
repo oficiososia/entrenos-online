@@ -5,14 +5,14 @@
 
 # Inventario del dominio de biblioteca
 
-> **Documento generado.** Lo escribe `scripts/eval/inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-10-11**.
+> **Documento generado.** Lo escribe `scripts/eval/inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-10-12**.
 >
 > El «qué es» de cada export sale de **su propio docblock**. Si el export no tiene docblock, aquí pone *sin documentar* — no se inventa una descripción.
 >
 > El «por qué» —las decisiones de doctrina y su procedencia— vive en [`README.md`](./README.md), que sí está escrito a mano y es corto a propósito.
 
 > [!IMPORTANT]
-> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-10-11** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
+> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-10-12** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
 >
 > No es hipotético: `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19 — hoy lo importa `app/(app)/library/cell-matrix-write-actions.ts`. Si hubiera pasado al revés (borrarlo por «no lo usa nadie»), habríamos tirado el generador de la rejilla.
 >
@@ -26,7 +26,7 @@
 |---|---:|
 | Módulos (sin contar ficheros de test) | **219** |
 | Exports públicos | **1425** |
-| Con docblock propio | 846 (59 %) |
+| Con docblock propio | 847 (59 %) |
 | Sin ningún llamante (bruto) | 439 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **8** |
 | · de esos, solo exportados de más (se usan dentro) | 67 |
@@ -126,7 +126,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `levelFactor` | `lib/library/default-scaling-rule.ts`:411 | Devuelve el factor de escalado NL/N(ancla) para una zona y metodología dadas. Utilidad para tests y para el motor de propagación cuando quiere aplicar el factor directamente sobre la estructura (en lugar de a través de by_level). | 1 test |
 | `anclasDeContinuidad` | `lib/library/matriz-celda.ts`:819 | LAS ANCLAS DEL EJE DE FILAS: la continuidad de cada peldaño suyo que se deja medir en la zona, en el orden en que los tiene la celda. | 1 test |
 | `ordenDe` | `lib/library/progresiones-de-celda.ts`:336 | El orden (1-indexado) de un entreno en la cadena, o `null` si no está. | 1 test |
-| `getWarmupOrCooldownTemplatesRaw` | `lib/library/queries.ts`:352 | *sin documentar* | 1 test |
+| `getWarmupOrCooldownTemplatesRaw` | `lib/library/queries.ts`:359 | *sin documentar* | 1 test |
 | `hasVersionLineage` | `lib/library/version-lineage.ts`:227 | True cuando la pieza tiene algún linaje que merezca una sección propia: algo que NO escribió el entrenador, o alguna variación derivada de otra. | 1 test |
 | `BIKE_RUN_WARMUP_SCALING` | `lib/library/warmup-cooldown-resolver.ts`:67 | *sin documentar* | 2 tests |
 | `objetivoDeCalentamiento` | `lib/library/warmup-cooldown-resolver.ts`:221 | Cantidad de calentamiento que busca este peldaño, en proporción al volumen de SU principal. Clamp en dos capas: proporción primero (red de seguridad si `targetRatio` se recalibra fuera de `[minRatio, maxRatio]`), absoluto después (siempre… | 1 test |
@@ -803,7 +803,7 @@ DE DÓNDE VIENE UNA PIEZA — leído de `workout_sessions.notes`.
 
 *Sin docblock de cabecera.*
 
-<sub>518 líneas · 13 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>524 líneas · 13 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -905,7 +905,7 @@ Motor de propagación de familia (F2).
 
 *Sin docblock de cabecera.*
 
-<sub>1459 líneas · 40 exports · llamantes: 15 de app, 9 de test, 0 de script</sub>
+<sub>1466 líneas · 40 exports · llamantes: 15 de app, 9 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1059,7 +1059,7 @@ EL TÍTULO DE UN CALENTAMIENTO — un NOMBRE, no una descripción.
 
 *Sin docblock de cabecera.*
 
-<sub>209 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script</sub>
+<sub>214 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1512,7 +1512,7 @@ codigos.ts — Guardas de los dos códigos de dominio que viajan como `string` d
 | `ZoneCode` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `isDisciplineCode` | función | ¿Es una de las tres disciplinas de resistencia? | 27 | 1 | 0 |
 | `asDisciplineCode` | función | La disciplina si lo es; `null` si no (vacío, nulo, `gimnasio`, basura). | 8 | 1 | 0 |
-| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 19 | 1 | 0 |
+| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 20 | 1 | 0 |
 | `asZoneCode` | función | La zona si lo es; `null` si no. | 6 | 1 | 0 |
 
 #### `lib/workouts/composition.ts`
@@ -1927,7 +1927,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 100 de app, 55 de test, 6 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 100 de app, 55 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1954,7 +1954,7 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 81 | 49 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
-| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 40 | 11 | 3 |
+| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 40 | 11 | 4 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
 
 #### `lib/workouts/tp-import-plan.ts`
@@ -2007,13 +2007,13 @@ ABRIR EL ZIP DE "EXPORT DATA" DE TRAININGPEAKS.
 
 Formateo PURO de un entreno del modelo dual → texto pegable en TrainingPeaks.
 
-<sub>563 líneas · 8 exports · llamantes: 13 de app, 3 de test, 0 de script</sub>
+<sub>563 líneas · 8 exports · llamantes: 14 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `DisciplineCode` | tipo | *sin documentar* | 12 | 0 | 0 |
 | `structureToTrainingPeaksLaps` | función | Serializa la ESTRUCTURA (laps) de un entreno a texto pegable en TrainingPeaks. Una línea por paso de primer nivel. Cada línea es la notación clara del coach (`8x100 crol nado palas @ Z3 (112-120% CSS) c/1'40"`). En natación incluye estilo/… | 1 | 2 | 0 |
-| `TrainingPeaksDual` | interfaz | Resultado dual de `workoutToTrainingPeaks`. | 6 | 0 | 0 |
+| `TrainingPeaksDual` | interfaz | Resultado dual de `workoutToTrainingPeaks`. | 7 | 0 | 0 |
 | `workoutToTrainingPeaks` | función | Devuelve las DOS cadenas del modelo dual listas para copiar a TrainingPeaks: - `laps`: la estructura formateada (ver `structureToTrainingPeaksLaps`). - `description`: la prosa tal cual (con un saneado mínimo de espacios). | 3 | 1 | 0 |
 | `PieceSegment` | interfaz | Un segmento de una pieza de calentamiento/vuelta a la calma tal y como vive en `session_segments`: o referencia un workout con su propia `structure`/ `description`, o trae solo su texto suelto (columna `custom_description` cuando `workout_… | 3 | 0 | 0 |
 | `pieceToTrainingPeaks` | función | Resuelve los segmentos de una pieza de calentamiento/vuelta a la calma (`workout_sessions` con `piece_kind`) a un `TrainingPeaksDual`. | 3 | 2 | 0 |
@@ -2177,7 +2177,7 @@ gym-screen.ts — La capa PURA de Biblioteca > Gimnasio.
 
 session-plan.ts — De la FASE a los EJERCICIOS concretos de una sesion.
 
-<sub>449 líneas · 8 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>449 líneas · 8 exports · llamantes: 2 de app, 1 de test, 1 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2187,7 +2187,7 @@ session-plan.ts — De la FASE a los EJERCICIOS concretos de una sesion.
 | `strengthPhaseShape` | función | *sin documentar* | 1 | 0 | 0 |
 | `StrengthSessionItem` | interfaz | Una linea de la sesion de fuerza. `pct1rm`, `reps` y `durationS` son MUTUAMENTE dependientes del regimen — ver `catalog.ts`, STRENGTH_REGIMENS. | 1 | 0 | 0 |
 | `BuildStrengthSessionOpts` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `buildStrengthSession` | función | Construye la sesion de fuerza de una fase. | 2 | 1 | 0 |
+| `buildStrengthSession` | función | Construye la sesion de fuerza de una fase. | 2 | 1 | 1 |
 | `formatStrengthItem` | función | Una linea en el formato del entrenador — la dosis va en el texto, como en su historico (`4 x 5 (10) ~80% 1RM. R:2m30`). | 0 | 1 | 0 |
 
 ### `components/library` — Pantallas
@@ -2614,7 +2614,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>734 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client`</sub>
+<sub>739 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2644,7 +2644,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>212 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use client`</sub>
+<sub>177 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2664,7 +2664,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>289 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client`</sub>
+<sub>256 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2985,12 +2985,12 @@ LAS SERIES DE UNA PIEZA, CON LAS QUE NO SE SIRVEN TACHADAS Y CON SU MOTIVO.
 
 *Sin docblock de cabecera.*
 
-<sub>53 líneas · 2 exports · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
+<sub>61 líneas · 2 exports · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `metadata` | const | *sin documentar* | 0 | 0 | 0 |
-| `default (FamilyMigrationPage)` | componente | *sin documentar* | 0 | 0 | 0 |
+| `default (FamilyMigrationPage)` | componente | Herramienta de UNA SOLA VEZ, fuera del flujo diario: desde el 11-oct no la enlaza nada (salió la llave de la barra de la biblioteca) y solo se llega por la dirección. Decisión del dueño: «terminarla juntos y retirarla». Las propuestas pend… | 0 | 0 | 0 |
 
 #### `app/(app)/library/admin/regenerate/actions.ts`
 
@@ -3019,7 +3019,7 @@ LAS SERIES DE UNA PIEZA, CON LAS QUE NO SE SIRVEN TACHADAS Y CON SU MOTIVO.
 
 *Sin docblock de cabecera.*
 
-<sub>316 líneas · 9 exports · llamantes: 1 de app, 1 de test, 0 de script · `use server`</sub>
+<sub>324 líneas · 9 exports · llamantes: 1 de app, 1 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3072,7 +3072,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>131 líneas · 5 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>139 líneas · 5 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3086,7 +3086,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>616 líneas · 16 exports · llamantes: 5 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>627 líneas · 16 exports · llamantes: 5 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3171,7 +3171,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>136 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>144 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3181,7 +3181,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>88 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>97 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3201,7 +3201,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>96 líneas · 2 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>104 líneas · 2 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3212,7 +3212,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>76 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>84 líneas · 3 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3278,7 +3278,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>536 líneas · 12 exports · llamantes: 4 de app, 1 de test, 0 de script · `use server`</sub>
+<sub>545 líneas · 12 exports · llamantes: 4 de app, 1 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3338,7 +3338,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>921 líneas · 9 exports · llamantes: 4 de app, 2 de test, 0 de script · `use server`</sub>
+<sub>934 líneas · 9 exports · llamantes: 4 de app, 2 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3457,7 +3457,7 @@ FICHA DE UNA PIEZA — `/library/piezas/[sessionId]`.
 
 *Sin docblock de cabecera.*
 
-<sub>338 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script · `use server`</sub>
+<sub>346 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3469,7 +3469,7 @@ FICHA DE UNA PIEZA — `/library/piezas/[sessionId]`.
 
 *Sin docblock de cabecera.*
 
-<sub>580 líneas · 11 exports · llamantes: 3 de app, 2 de test, 0 de script · `use server`</sub>
+<sub>590 líneas · 11 exports · llamantes: 3 de app, 2 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
