@@ -9,6 +9,7 @@
  * Ver docs/specs/alta-conversacional-periodizacion/spec.md
  */
 
+import type { NivelDeDisciplina } from "@/lib/athletes/niveles-por-disciplina";
 import type {
   GoalDistance,
   GoalPriority,
@@ -92,7 +93,8 @@ export interface AthleteProfileLite {
   weekly_hours_target: number | null;
   available_days: number[] | null;
   constraints_notes: string | null;
-  current_fitness_level: string | null;
+  /** Nivel N1-N10 por disciplina (`athlete_discipline_levels`, el del motor). */
+  niveles: NivelDeDisciplina[];
   /** Ciclo de recuperación (N semanas de carga por descarga) — empuja el
    *  troceado de mesociclos hacia bloques compatibles (propose-structure). */
   recovery_cycle_weeks: number | null;

@@ -137,15 +137,6 @@ const weeklyHoursSchema = z.preprocess(
     .optional(),
 );
 
-// ATP (TrainingPeaks) — nivel de forma actual.
-const currentFitnessLevelSchema = z.preprocess(
-  (v) => {
-    if (v === "" || v === null || v === undefined) return null;
-    return v;
-  },
-  z.enum(["weak", "strong"]).nullable().optional(),
-);
-
 // ATP — ciclo de recuperación (3 o 4 semanas).
 const recoveryCycleWeeksSchema = z.preprocess(
   (v) => {
@@ -337,7 +328,6 @@ export const athleteCreateSchema = z.object({
   weekly_hours_target: weeklyHoursSchema,
   constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: currentFitnessLevelSchema,
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,
   max_weekly_hours: atpWeeklyHoursSchema,
@@ -368,7 +358,6 @@ export const athleteUpdateSchema = z.object({
   weekly_hours_target: weeklyHoursSchema,
   constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: currentFitnessLevelSchema,
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,
   max_weekly_hours: atpWeeklyHoursSchema,

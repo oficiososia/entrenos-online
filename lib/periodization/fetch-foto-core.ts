@@ -8,6 +8,12 @@
 
 import { addDays, parseDate, formatDate } from "./utils";
 import {
+  NIVELES_EMBED,
+  nivelesPorDisciplina,
+  type FilaNivelEmbebida,
+  type NivelDeDisciplina,
+} from "@/lib/athletes/niveles-por-disciplina";
+import {
   resolverCicloDeRecuperacion,
   type CicloDeRecuperacion,
 } from "./ciclo-de-recuperacion";
@@ -57,8 +63,13 @@ export type PeriodizationFoto = {
       weekly_hours_target: number | null;
       min_weekly_hours: number | null;
       max_weekly_hours: number | null;
-      current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
+      /**
+       * NIVEL del atleta por disciplina (N1-N10 de `athlete_discipline_levels`,
+       * el que usa el motor), ordenado nado → bici → carrera. Opcional para no
+       * romper fixtures que construyen el payload a mano.
+       */
+      niveles?: NivelDeDisciplina[];
       /**
        * El CTL de HOY como ancla de la proyeccion PMC (Fase 7,
        * coach-metrics.ts): calculado al vuelo (`ctlAnclaDeHoy`), `null` si no
@@ -357,8 +368,9 @@ export async function fetchPeriodizationFotoWithClient(
       periodization_mode, recovery_cycle_weeks_override, methodology_id,
       athletes!inner (
         id, first_name, last_name, weekly_hours_target,
-        min_weekly_hours, max_weekly_hours, current_fitness_level,
-        recovery_cycle_weeks
+        min_weekly_hours, max_weekly_hours,
+        recovery_cycle_weeks,
+        ${NIVELES_EMBED}
       )
       `,
     )
@@ -383,8 +395,8 @@ export async function fetchPeriodizationFotoWithClient(
       weekly_hours_target: number | null;
       min_weekly_hours: number | null;
       max_weekly_hours: number | null;
-      current_fitness_level: string | null;
       recovery_cycle_weeks: number | null;
+      athlete_discipline_levels?: FilaNivelEmbebida[] | null;
     } | null;
     mesocycles: Array<{
       id: string;
@@ -1185,8 +1197,8 @@ export async function fetchPeriodizationFotoWithClient(
         weekly_hours_target: raw.athletes.weekly_hours_target,
         min_weekly_hours: raw.athletes.min_weekly_hours,
         max_weekly_hours: raw.athletes.max_weekly_hours,
-        current_fitness_level: raw.athletes.current_fitness_level,
         recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks,
+        niveles: nivelesPorDisciplina(raw.athletes.athlete_discipline_levels),
         current_ctl: ctlDeHoy,
       },
     },

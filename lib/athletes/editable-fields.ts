@@ -13,7 +13,6 @@ export const ATHLETE_EDITABLE_FIELDS = [
   "weekly_hours_target",
   "min_weekly_hours",
   "max_weekly_hours",
-  "current_fitness_level",
   "recovery_cycle_weeks",
   "available_days",
   "birthdate",

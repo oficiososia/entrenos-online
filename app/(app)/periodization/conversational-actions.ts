@@ -41,6 +41,12 @@ import type {
   ExtractDraftInput,
   ExtractDraftResult,
 } from "@/lib/periodization/conversational-draft";
+import {
+  NIVELES_EMBED,
+  describirNiveles,
+  nivelesPorDisciplina,
+  type FilaNivelEmbebida,
+} from "@/lib/athletes/niveles-por-disciplina";
 
 // Los enums válidos, sus guardas y el saneo del patch viven en
 // lib/ai/periodization-draft-prompt.ts (puro y testeable sin LLM).
@@ -150,7 +156,7 @@ function buildSystemPrompt(input: ExtractDraftInput): string {
             ? `${formatDays(p.available_days)} (${p.available_days.length} días/semana)`
             : "(sin especificar)"
         }`,
-        `Nivel/condición: ${nonEmpty(p.current_fitness_level)}`,
+        `Nivel por disciplina: ${describirNiveles(p.niveles) ?? "(sin especificar)"}`,
         `Restricciones/notas: ${nonEmpty(p.constraints_notes)}`,
       ].join("\n")
     : "(no hay perfil de atleta cargado)";
@@ -462,7 +468,7 @@ export async function getAthleteProfileLite(
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        "first_name, last_name, weekly_hours_target, available_days, constraints_notes, current_fitness_level, recovery_cycle_weeks",
+        `first_name, last_name, weekly_hours_target, available_days, constraints_notes, recovery_cycle_weeks, ${NIVELES_EMBED}`,
       )
       .eq("id", athleteId)
       .maybeSingle();
@@ -479,7 +485,9 @@ export async function getAthleteProfileLite(
       weekly_hours_target: data.weekly_hours_target ?? null,
       available_days: (data.available_days as number[] | null) ?? null,
       constraints_notes: data.constraints_notes ?? null,
-      current_fitness_level: data.current_fitness_level ?? null,
+      niveles: nivelesPorDisciplina(
+        (data as { athlete_discipline_levels?: FilaNivelEmbebida[] | null }).athlete_discipline_levels,
+      ),
       recovery_cycle_weeks: data.recovery_cycle_weeks ?? null,
     };
   } catch (err) {

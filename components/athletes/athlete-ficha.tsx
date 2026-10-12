@@ -83,7 +83,6 @@ export interface AthleteFichaValues {
   available_days: number[];
   weekly_hours_target: string;
   constraints_notes: string;
-  current_fitness_level: string; // "" | "weak" | "strong"
   recovery_cycle_weeks: string; // "" | "3" | "4"
   min_weekly_hours: string;
   max_weekly_hours: string;
@@ -663,9 +662,6 @@ function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
   const [target, setTarget] = React.useState(dv.weekly_hours_target);
   const [minHours, setMinHours] = React.useState(dv.min_weekly_hours);
   const [maxHours, setMaxHours] = React.useState(dv.max_weekly_hours);
-  const [fitnessLevel, setFitnessLevel] = React.useState(
-    dv.current_fitness_level,
-  );
   const [recoveryCycle, setRecoveryCycle] = React.useState(
     dv.recovery_cycle_weeks,
   );
@@ -781,43 +777,6 @@ function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
         </p>
       ) : null}
 
-      <Campo
-        label="Nivel de forma actual"
-        field="current_fitness_level"
-        hint="Afecta cuánta base extra se añade entre carreras objetivo."
-      >
-        <input
-          type="hidden"
-          name="current_fitness_level"
-          form={formId}
-          value={fitnessLevel}
-        />
-        <div
-          role="radiogroup"
-          aria-label="Nivel de forma actual"
-          className="flex flex-wrap gap-1.5"
-        >
-          {(
-            [
-              ["weak", "Principiante o sin historial reciente"],
-              ["strong", "Veterano con base sólida"],
-            ] as const
-          ).map(([value, label]) => (
-            <OptionButton
-              key={value}
-              selected={fitnessLevel === value}
-              disabled={disabled}
-              onClick={() => {
-                setFitnessLevel((curr) => (curr === value ? "" : value));
-                markDirty();
-              }}
-              className="py-1"
-            >
-              {label}
-            </OptionButton>
-          ))}
-        </div>
-      </Campo>
 
       <Campo
         label="Ciclo de recuperación"

@@ -96,7 +96,6 @@ interface RawAthleteWithLevels {
   available_days: number[] | null;
   weekly_hours_target: number | null;
   constraints_notes: string | null;
-  current_fitness_level: string | null;
   recovery_cycle_weeks: number | null;
   min_weekly_hours: number | null;
   max_weekly_hours: number | null;
@@ -422,7 +421,6 @@ export interface AthleteDetail {
   photo_path: string | null;
   photo_url: string | null;
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: string | null;
   recovery_cycle_weeks: number | null;
   min_weekly_hours: number | null;
   max_weekly_hours: number | null;
@@ -464,7 +462,7 @@ export async function fetchAthleteById(
         id, first_name, last_name, email, birthdate, notes, coach_notes,
         is_active, created_at,
         available_days, weekly_hours_target, constraints_notes,
-        current_fitness_level, recovery_cycle_weeks,
+        recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
         body_weight_kg,
@@ -512,7 +510,6 @@ export async function fetchAthleteById(
     constraints_notes: row.constraints_notes,
     photo_path: row.photo_path,
     photo_url,
-    current_fitness_level: row.current_fitness_level,
     recovery_cycle_weeks: row.recovery_cycle_weeks,
     min_weekly_hours: row.min_weekly_hours,
     max_weekly_hours: row.max_weekly_hours,

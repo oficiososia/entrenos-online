@@ -225,11 +225,6 @@ const MODALITY_LABELS_ES: Record<string, string> = {
   swimming_only: "Solo natación",
 };
 
-const FITNESS_LEVEL_LABELS_ES: Record<string, string> = {
-  weak: "Sin base",
-  strong: "Con base sólida",
-};
-
 /**
  * Formatea un valor crudo del historial a una cadena legible en español según
  * el campo. Exportada para reutilización en tests.
@@ -265,11 +260,6 @@ export function formatValue(value: unknown, field: string): string {
       const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
       if (m) return `${m[3]}/${m[2]}/${m[1]}`;
       return s;
-    }
-
-    case "current_fitness_level": {
-      const key = String(value);
-      return FITNESS_LEVEL_LABELS_ES[key] ?? key;
     }
 
     case "recovery_cycle_weeks": {

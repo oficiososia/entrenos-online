@@ -270,7 +270,6 @@ function buildPeriodization(opts: {
       weekly_hours_target: 10,
       min_weekly_hours: 6,
       max_weekly_hours: 14,
-      current_fitness_level: "intermediate",
       recovery_cycle_weeks: 3,
     },
     mesocycles: opts.mesocycles.map((m) => ({

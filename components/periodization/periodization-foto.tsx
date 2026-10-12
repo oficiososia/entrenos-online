@@ -58,6 +58,7 @@ import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { describirNiveles } from "@/lib/athletes/niveles-por-disciplina";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -317,7 +318,11 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
               : "—"
           }
         />
-        <ContextField label="Nivel" value={a.current_fitness_level ?? "—"} />
+        {/* «Nivel» = el N1-N10 por disciplina que usa el motor
+            (athlete_discipline_levels). Hasta el 12-oct pintaba aquí
+            `current_fitness_level` (weak/strong), otro concepto con el mismo
+            nombre, ya retirado. */}
+        <ContextField label="Nivel" value={describirNiveles(a.niveles ?? []) ?? "—"} />
         {/* Ciclo de recuperación: el valor RESUELTO que usa el motor (cascada
             plan→atleta→doctrina) con su origen — y el editor del override por
             plan. Antes pintaba atleta ?? override (precedencia al revés) y el

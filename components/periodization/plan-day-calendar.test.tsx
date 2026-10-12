@@ -92,7 +92,6 @@ const FOTO: PeriodizationFoto = {
       weekly_hours_target: 10,
       min_weekly_hours: null,
       max_weekly_hours: null,
-      current_fitness_level: null,
       recovery_cycle_weeks: null,
       current_ctl: 60,
     },

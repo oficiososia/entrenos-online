@@ -953,7 +953,6 @@ export type Database = {
           coach_notes: string | null
           constraints_notes: string | null
           created_at: string
-          current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null
           first_name: string
@@ -986,7 +985,6 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
-          current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
           first_name: string
@@ -1019,7 +1017,6 @@ export type Database = {
           coach_notes?: string | null
           constraints_notes?: string | null
           created_at?: string
-          current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
           first_name?: string
@@ -3747,7 +3744,6 @@ export type Database = {
           coach_notes: string | null
           constraints_notes: string | null
           created_at: string
-          current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null
           first_name: string

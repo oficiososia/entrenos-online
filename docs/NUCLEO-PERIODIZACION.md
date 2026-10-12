@@ -612,9 +612,11 @@ Y agregan distinto: uno hace **media redondeada** de las tres disciplinas, el
 otro **mínimo**. El aviso nombra el valor que el motor de calendario **no usa**.
 Ver §5, A5.
 
-**Segunda confusión.** `athletes.current_fitness_level` (`weak|strong`) es **un
-segundo sistema de niveles solapado**, con **cero lectores** en el motor: solo
-viaja para pintarse en la cabecera del plan. Ver §5, A6.
+**Segunda confusión — CERRADA el 12-oct.** `athletes.current_fitness_level`
+(`weak|strong`) era **un segundo sistema de niveles solapado**, con **cero
+lectores** en el motor. Se retiró (migración `20261012200100`): la cabecera del
+plan y el copiloto de alta pintan ahora el N1-N10 por disciplina
+(`lib/athletes/niveles-por-disciplina.ts`). Ver §5, A6.
 
 ### Familia (`workout_families`) y regla de escalado
 
@@ -1632,7 +1634,7 @@ de calendario no usa. **Recomendación: unificar primero, preguntarte después.*
 La pregunta que te toca es solo: **¿6 (competitivo medio) o 5?** Y si prefieres
 que no haya default: que el plan **no se pueda crear** sin niveles declarados.
 
-### A6 · `current_fitness_level` («fuerte/débil»): ¿aporta algo?
+### A6 · `current_fitness_level` («fuerte/débil»): ¿aporta algo? — RESUELTA (12-oct: retirado)
 
 Cero lectores, y es un **segundo sistema de niveles** solapado con
 `athlete_discipline_levels` (que es 1-10, por disciplina, y sí se usa).

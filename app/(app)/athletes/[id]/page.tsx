@@ -386,7 +386,6 @@ export default async function AthleteProfilePage({
                   ? String(athlete.weekly_hours_target)
                   : "",
               constraints_notes: athlete.constraints_notes ?? "",
-              current_fitness_level: athlete.current_fitness_level ?? "",
               recovery_cycle_weeks:
                 athlete.recovery_cycle_weeks != null
                   ? String(athlete.recovery_cycle_weeks)

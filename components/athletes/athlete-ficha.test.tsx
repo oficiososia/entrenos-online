@@ -51,7 +51,6 @@ const VALUES: AthleteFichaValues = {
   available_days: [1, 3, 5],
   weekly_hours_target: "10",
   constraints_notes: "Rodilla izquierda",
-  current_fitness_level: "strong",
   recovery_cycle_weeks: "4",
   min_weekly_hours: "6",
   max_weekly_hours: "13",
@@ -150,7 +149,6 @@ describe("AthleteFicha — el contrato con updateAthlete", () => {
       birthdate: "2000-01-31",
       weekly_hours_target: "10",
       constraints_notes: "Rodilla izquierda",
-      current_fitness_level: "strong",
       recovery_cycle_weeks: "4",
       min_weekly_hours: "6",
       max_weekly_hours: "13",
@@ -248,8 +246,9 @@ describe("AthleteFicha — todo a la vista", () => {
     renderFicha();
     const botones = screen.getAllByRole("button", { name: /historial/i });
     // nacimiento, peso, género, ciclo, modalidad, días, horas, más fácil, más
-    // difícil, nivel de forma, ciclo de recuperación, fuerza y 3 limitadores.
-    expect(botones.length).toBe(15);
+    // difícil, ciclo de recuperación, fuerza y 3 limitadores. (El «nivel de
+    // forma» salió el 12-oct: el nivel es el N1-N10 por disciplina.)
+    expect(botones.length).toBe(14);
     for (const boton of botones) {
       const grupo = boton.parentElement!;
       expect(

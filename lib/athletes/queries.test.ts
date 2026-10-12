@@ -243,7 +243,6 @@ describe("fetchAthleteById", () => {
     available_days: null,
     weekly_hours_target: null,
     constraints_notes: null,
-    current_fitness_level: null,
     recovery_cycle_weeks: null,
     min_weekly_hours: null,
     max_weekly_hours: null,

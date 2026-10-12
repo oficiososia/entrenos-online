@@ -100,13 +100,6 @@ describe("formatValue", () => {
     expect(formatValue("2003-12-31T00:00:00Z", "birthdate")).toBe("31/12/2003");
   });
 
-  it("current_fitness_level: weak/strong → labels en español", () => {
-    expect(formatValue("weak", "current_fitness_level")).toBe("Sin base");
-    expect(formatValue("strong", "current_fitness_level")).toBe(
-      "Con base sólida",
-    );
-  });
-
   it("recovery_cycle_weeks: número → 'N semanas'", () => {
     expect(formatValue(3, "recovery_cycle_weeks")).toBe("3 semanas");
     expect(formatValue(4, "recovery_cycle_weeks")).toBe("4 semanas");
