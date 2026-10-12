@@ -192,7 +192,6 @@ interface MesoToCreate {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string | null;
   weekly_hours_target: number | null;
 }
 
@@ -206,7 +205,6 @@ interface MesoDraft {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string;
 }
 
 /**
@@ -477,7 +475,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: m.phase_code,
         start_date: m.start_date,
         end_date: m.end_date,
-        notes: m.notes.trim() ? m.notes.trim() : null,
         weekly_hours_target: null,
       }));
 
@@ -920,7 +917,6 @@ export function ConversationalPeriodizationSurface({
           phase_code: "base",
           start_date: draft.start_date,
           end_date: draft.end_date,
-          notes: "",
         },
       ]);
       return;
@@ -932,7 +928,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: "base",
         start_date: last.end_date,
         end_date: last.end_date,
-        notes: "",
       },
     ]);
   }
@@ -975,7 +970,6 @@ export function ConversationalPeriodizationSurface({
         start_date: m.start_date,
         end_date: m.end_date,
         weeks,
-        notes: m.notes,
       };
     });
   }
@@ -1024,7 +1018,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: r.phase_code,
         start_date: r.start_date,
         end_date: r.end_date,
-        notes: r.notes,
       })),
     );
     setMesosDirty(true);

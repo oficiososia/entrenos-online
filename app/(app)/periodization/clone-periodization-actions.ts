@@ -261,7 +261,7 @@ export async function clonePeriodizationToAthlete(
   const { data: mesoRows, error: mesoErr } = await supabase
     .from("mesocycles")
     .select(
-      "id, phase_id, start_date, end_date, order_index, notes, coach_block_mode, coach_block_objective, coach_limiter_discipline, loading_pattern",
+      "id, phase_id, start_date, end_date, order_index, coach_block_mode, coach_block_objective, coach_limiter_discipline, loading_pattern",
     )
     .eq("periodization_id", sourceId)
     .order("order_index", { ascending: true });

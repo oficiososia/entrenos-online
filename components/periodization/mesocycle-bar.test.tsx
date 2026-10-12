@@ -116,7 +116,6 @@ describe("MesocycleBar — horas/semana inline", () => {
         {...baseProps}
         weeklyHoursTarget={null}
         athleteWeeklyHoursTarget={8}
-        notes="Aumentar base aeróbica"
       />,
     );
 
@@ -130,7 +129,6 @@ describe("MesocycleBar — horas/semana inline", () => {
         phase_id: 2,
         start_date: "2026-08-01",
         end_date: "2026-08-28",
-        notes: "Aumentar base aeróbica",
         weekly_hours_target: 12,
       });
     });
@@ -170,7 +168,7 @@ describe("MesocycleBar — horas/semana inline", () => {
 
   it("vaciar el campo y confirmar vuelve a heredar (weekly_hours_target: null)", async () => {
     render(
-      <MesocycleBar {...baseProps} weeklyHoursTarget={10} athleteWeeklyHoursTarget={8} notes={null} />,
+      <MesocycleBar {...baseProps} weeklyHoursTarget={10} athleteWeeklyHoursTarget={8} />,
     );
     fireEvent.click(screen.getByText("10h"));
     const input = screen.getByPlaceholderText("h/sem");

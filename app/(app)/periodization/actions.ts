@@ -142,7 +142,6 @@ interface CreatePayload {
     phase_code: string;
     start_date: string;
     end_date: string;
-    notes: string | null;
     weekly_hours_target: number | null;
   }>;
   /**
@@ -541,7 +540,6 @@ export async function createPeriodization(
       start_date: m.start_date,
       end_date: m.end_date,
       order_index: idx,
-      notes: m.notes ?? null,
       weekly_hours_target: m.weekly_hours_target ?? null,
       // El copiloto PROPONE el modo (por fase) ya puesto, para que la pantalla
       // de objetivos salga rellena y el coach revise en vez de partir de 4
@@ -1024,7 +1022,6 @@ export async function updateMesocycle(
     phase_id: number;
     start_date: string;
     end_date: string;
-    notes: string | null;
     weekly_hours_target?: number | null;
   },
 ): Promise<ActionResult> {
@@ -1051,7 +1048,6 @@ export async function updateMesocycle(
       phase_id: parsed.data.phase_id,
       start_date: parsed.data.start_date,
       end_date: parsed.data.end_date,
-      notes: parsed.data.notes ?? null,
       weekly_hours_target: parsed.data.weekly_hours_target ?? null,
     })
     .eq("id", id)

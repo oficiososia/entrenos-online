@@ -126,7 +126,6 @@ function makeMesocycles(assignments: AssignmentRow[]): MesocycleRow[] {
       start_date: "2026-07-14",
       end_date: "2026-08-10",
       order_index: 0,
-      notes: null,
       weekly_hours_target: null,
       coach_block_mode: null,
       phase: {

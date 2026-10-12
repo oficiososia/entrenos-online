@@ -341,7 +341,6 @@ export interface MesocycleRow {
   start_date: string;
   end_date: string;
   order_index: number;
-  notes: string | null;
   weekly_hours_target: number | null;
   /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModePanel. */
   coach_block_mode: string | null;
@@ -873,7 +872,7 @@ export async function fetchPeriodizationById(
       supabase
         .from("mesocycles")
         .select(
-          "id, phase_id, start_date, end_date, order_index, notes, weekly_hours_target, coach_block_mode",
+          "id, phase_id, start_date, end_date, order_index, weekly_hours_target, coach_block_mode",
         )
         .eq("periodization_id", id)
         .order("order_index", { ascending: true }),
@@ -1309,7 +1308,6 @@ export async function fetchPeriodizationById(
         start_date: m.start_date,
         end_date: m.end_date,
         order_index: m.order_index,
-        notes: m.notes,
         weekly_hours_target: m.weekly_hours_target ?? null,
         coach_block_mode: m.coach_block_mode ?? null,
         phase,

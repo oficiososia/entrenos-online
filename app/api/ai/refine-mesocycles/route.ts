@@ -53,7 +53,6 @@ const InputSchema = z.object({
       start_date: z.string(),
       end_date: z.string(),
       weeks: z.number(),
-      notes: z.string(),
     }),
   ),
 });
@@ -78,9 +77,9 @@ const OutputSchema = z.object({
           .string()
           .describe("YYYY-MM-DD, último día del mesociclo"),
         weeks: z.number().int().min(1),
-        notes: z
-          .string()
-          .describe("Nota actualizada en español, 1 línea"),
+        // Sin `notes`: el texto por bloque iba a `mesocycles.notes`, la columna
+        // vieja del objetivo del bloque, retirada el 12-oct. El objetivo vive
+        // en `coach_block_objective` y lo escribe el entrenador.
         rationale: z
           .string()
           .describe("Por qué este mesociclo dura lo que dura (1 frase)"),
@@ -240,7 +239,7 @@ REGLAS OBLIGATORIAS:
   const proposalSection = input.initial_proposal
     .map(
       (m) =>
-        `- ${m.phase_code} (${m.meta_phase}): ${m.start_date} → ${m.end_date} (${m.weeks} sem) ${m.notes ? `— ${m.notes}` : ""}`,
+        `- ${m.phase_code} (${m.meta_phase}): ${m.start_date} → ${m.end_date} (${m.weeks} sem)`,
     )
     .join("\n");
 

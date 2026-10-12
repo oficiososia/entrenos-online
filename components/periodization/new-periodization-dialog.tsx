@@ -97,7 +97,6 @@ interface MesoDraft {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string;
 }
 
 const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
@@ -330,7 +329,6 @@ export function NewPeriodizationDialog({
         phase_code: d.phase_code,
         start_date: d.start_date,
         end_date: d.end_date,
-        notes: d.notes,
       })),
     );
     setMesosSource(proposalKey());
@@ -361,7 +359,6 @@ export function NewPeriodizationDialog({
           phase_code: "base",
           start_date: startDate,
           end_date: endDate,
-          notes: "",
         },
       ]);
       return;
@@ -373,7 +370,6 @@ export function NewPeriodizationDialog({
         phase_code: "base",
         start_date: last.end_date,
         end_date: last.end_date,
-        notes: "",
       },
     ]);
   }
@@ -428,7 +424,6 @@ export function NewPeriodizationDialog({
         start_date: m.start_date,
         end_date: m.end_date,
         weeks,
-        notes: m.notes,
       };
     });
   }
@@ -476,7 +471,6 @@ export function NewPeriodizationDialog({
         phase_code: r.phase_code,
         start_date: r.start_date,
         end_date: r.end_date,
-        notes: r.notes,
       })),
     );
     setRefineResult(null);
@@ -518,7 +512,6 @@ export function NewPeriodizationDialog({
           phase_code: m.phase_code,
           start_date: m.start_date,
           end_date: m.end_date,
-          notes: m.notes.trim() ? m.notes.trim() : null,
           weekly_hours_target: null,
         })),
       });

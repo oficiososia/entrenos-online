@@ -140,7 +140,7 @@ function buildForcedMesoDrafts(startMonday: string, weeks: number, phaseCode: st
   const nMesos = Math.min(5, Math.max(2, Math.round(weeks / 4)));
   const base = Math.floor(weeks / nMesos);
   let remainder = weeks - base * nMesos;
-  const specs: Array<{ phase_code: string; start_date: string; end_date: string; notes: null; weekly_hours_target: null }> = [];
+  const specs: Array<{ phase_code: string; start_date: string; end_date: string; weekly_hours_target: null }> = [];
   let cursor = 0;
   for (let i = 0; i < nMesos; i++) {
     const chunk = base + (remainder > 0 ? 1 : 0);
@@ -149,7 +149,6 @@ function buildForcedMesoDrafts(startMonday: string, weeks: number, phaseCode: st
       phase_code: phaseCode,
       start_date: addDays(startMonday, cursor * 7),
       end_date: addDays(startMonday, (cursor + chunk) * 7 - 1),
-      notes: null,
       weekly_hours_target: null,
     });
     cursor += chunk;
@@ -850,7 +849,6 @@ async function runScenarioV2(
           phase_code: d.phase_code,
           start_date: d.start_date,
           end_date: d.end_date,
-          notes: d.notes.trim() ? d.notes.trim() : null,
           weekly_hours_target: null as number | null,
         }));
 

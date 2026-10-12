@@ -1621,7 +1621,6 @@ export type Database = {
           end_date: string
           id: string
           loading_pattern: string | null
-          notes: string | null
           order_index: number
           peak_block_id: number | null
           periodization_id: string
@@ -1637,7 +1636,6 @@ export type Database = {
           end_date: string
           id?: string
           loading_pattern?: string | null
-          notes?: string | null
           order_index: number
           peak_block_id?: number | null
           periodization_id: string
@@ -1653,7 +1651,6 @@ export type Database = {
           end_date?: string
           id?: string
           loading_pattern?: string | null
-          notes?: string | null
           order_index?: number
           peak_block_id?: number | null
           periodization_id?: string

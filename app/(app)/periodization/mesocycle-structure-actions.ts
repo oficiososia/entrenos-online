@@ -437,7 +437,6 @@ export async function insertMesocycleAfter(payload: {
       start_date: plan.newMeso.start_date,
       end_date: plan.newMeso.end_date,
       order_index: plan.newMeso.order_index,
-      notes: null,
       weekly_hours_target: null,
       coach_block_mode: input.coach_block_mode ?? null,
     })

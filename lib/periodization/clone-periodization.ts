@@ -198,7 +198,6 @@ export interface SourceMesocycleRow {
   start_date: string;
   end_date: string;
   order_index: number;
-  notes: string | null;
   coach_block_mode: string | null;
   coach_block_objective: string | null;
   coach_limiter_discipline: string | null;
@@ -212,7 +211,6 @@ export interface ClonedMesocycleInsert {
   start_date: string;
   end_date: string;
   order_index: number;
-  notes: string | null;
   coach_block_mode: string | null;
   coach_block_objective: string | null;
   coach_limiter_discipline: string | null;
@@ -248,7 +246,6 @@ export function buildClonedMesocycleRows(args: {
         start_date,
         end_date,
         order_index: m.order_index,
-        notes: m.notes,
         coach_block_mode: m.coach_block_mode,
         coach_block_objective: m.coach_block_objective,
         coach_limiter_discipline: m.coach_limiter_discipline,

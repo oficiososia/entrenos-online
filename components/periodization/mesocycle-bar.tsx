@@ -33,18 +33,6 @@ interface MesocycleBarProps {
   /** Horas/semana del atleta (para mostrar herencia). */
   athleteWeeklyHoursTarget?: number | null;
   /**
-   * `mesocycles.notes` — YA NO es el campo "Objetivo del bloque" (fusión
-   * docs/specs pendiente de archivar: esa etiqueta ahora es SOLO
-   * `coach_block_objective`, ver `coachBlockObjective` más abajo).
-   * `notes` queda como pass-through de solo lectura: `persistHours` sigue
-   * teniendo que reenviarlo tal cual en cada guardado de horas porque
-   * `updateMesocycle` (app/(app)/periodization/actions.ts) exige el campo en
-   * su payload y sobrescribe la fila entera (no hay merge parcial en
-   * servidor) — pero esta barra ya NO lo edita ni lo pinta. Opcional/nullable
-   * como el resto de campos de MesocycleRow (lib/periodization/queries.ts).
-   */
-  notes?: string | null;
-  /**
    * `mesocycles.coach_block_objective` — LA fuente única de "Objetivo del
    * bloque" (fusión docs/specs pendiente de archivar: antes esta barra
    * editaba `notes`, que competía en la misma etiqueta con el paso
@@ -286,7 +274,6 @@ export function MesocycleBar({
   widthPct,
   weeklyHoursTarget,
   athleteWeeklyHoursTarget,
-  notes,
   coachBlockObjective,
   coachBlockMode,
   periodizationId,
@@ -340,10 +327,6 @@ export function MesocycleBar({
         phase_id: phase.id,
         start_date: start,
         end_date: end,
-        // Pass-through SIN editar: notes ya no es "Objetivo del bloque" (ver
-        // el docblock del prop), pero updateMesocycle sigue exigiéndolo en su
-        // payload (sobrescribe la fila entera, no hay merge parcial).
-        notes: notes ?? null,
         weekly_hours_target: nextHours,
       });
       if (!res.ok) {

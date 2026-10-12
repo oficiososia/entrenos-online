@@ -633,7 +633,6 @@ export const mesocyclePlanSchema = z.object({
   phase_code: phaseCode,
   start_date: dateOnly,
   end_date: dateOnly,
-  notes: optionalString,
   weekly_hours_target: weeklyHoursSchema,
 });
 
@@ -720,7 +719,6 @@ export const mesocycleUpdateSchema = z.object({
   phase_id: z.number().int().positive(),
   start_date: dateOnly,
   end_date: dateOnly,
-  notes: optionalString,
   weekly_hours_target: weeklyHoursSchema,
 });
 
