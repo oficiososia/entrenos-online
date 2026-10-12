@@ -211,8 +211,8 @@ export function AthleteInjuriesCard({
       </div>
 
       {injuries.length === 0 ? (
-        <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
-          <HeartPulse className="size-6 text-muted-foreground" aria-hidden />
+        <div className="mt-2 flex flex-col items-center gap-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-center">
+          <HeartPulse className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium text-foreground">Sin lesiones registradas.</p>
           <p className="max-w-md text-xs text-muted-foreground">
             Anota aquí lo que hoy llevas en la cabeza: qué le duele, desde cuándo y qué
@@ -220,7 +220,7 @@ export function AthleteInjuriesCard({
           </p>
         </div>
       ) : (
-        <div className="mt-4 flex flex-col gap-2">
+        <div className="mt-2 flex flex-col gap-2">
           {vigentes.map((i) => (
             <InjuryRow
               key={i.id}

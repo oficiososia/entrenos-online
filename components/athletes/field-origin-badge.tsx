@@ -18,6 +18,11 @@ interface FieldOriginBadgeProps {
   origin?: FieldOriginInfo | null;
   /** Override del "now" — útil para tests deterministas. */
   now?: Date;
+  /**
+   * Versión corta para la ficha densa («Por ti · hace 2 meses»): dice lo
+   * mismo con menos ancho; la frase entera queda en el `title`.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -28,7 +33,11 @@ interface FieldOriginBadgeProps {
  * - Color: `secondary` cuando el coach lo rellenó; `default` cuando lo hizo el
  *   atleta (más visible — el coach debe saber qué tocó el atleta).
  */
-export function FieldOriginBadge({ origin, now }: FieldOriginBadgeProps) {
+export function FieldOriginBadge({
+  origin,
+  now,
+  compact = false,
+}: FieldOriginBadgeProps) {
   if (!origin) return null;
 
   const isCoach = origin.updated_by_role === "coach";
@@ -37,15 +46,17 @@ export function FieldOriginBadge({ origin, now }: FieldOriginBadgeProps) {
   const label = isCoach
     ? `Rellenado por ti · ${when}`
     : `Rellenado por ${who} · ${when}`;
+  const shortLabel = `Por ${who} · ${when}`;
 
   return (
     <Badge
       variant={isCoach ? "secondary" : "default"}
-      className="text-[10px] font-normal"
+      className={compact ? "h-4 px-1.5 text-[10px] font-normal" : "text-[10px] font-normal"}
       data-testid="field-origin-badge"
       data-role={origin.updated_by_role}
+      title={compact ? label : undefined}
     >
-      {label}
+      {compact ? shortLabel : label}
     </Badge>
   );
 }

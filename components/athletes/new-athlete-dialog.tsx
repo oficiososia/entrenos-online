@@ -91,7 +91,6 @@ export function NewAthleteDialog({
 
         <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <AthleteForm
-            mode="create"
             formId="new-athlete-form"
             disabled={isPending}
           />

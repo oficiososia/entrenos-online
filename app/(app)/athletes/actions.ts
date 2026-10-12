@@ -11,7 +11,7 @@
  * Contiene lógica propia de lectura y validación de formularios, subida de foto a
  * Storage y resolución del estado de propuestas de umbral que no está en lib/;
  * lo demás delega en lib/athletes, lib/zones y lib/schemas.
- * Las llaman components/athletes/ (athletes-table, athlete-edit-card,
+ * Las llaman components/athletes/ (athletes-table, athlete-ficha,
  * new-athlete-dialog, athlete-thresholds-card, athlete-zones-table, entre otros).
  */
 

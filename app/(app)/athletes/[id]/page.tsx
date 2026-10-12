@@ -13,21 +13,8 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  DisciplineBadge,
-  type DisciplineCode,
-} from "@/components/domain/discipline-badge";
-import { LevelBadge } from "@/components/domain/level-badge";
+import { type DisciplineCode } from "@/components/domain/discipline-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
-import { AthleteLevelsEditor } from "@/components/athletes/athlete-levels-editor";
 import { createClient } from "@/lib/supabase/server";
 import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
@@ -38,7 +25,14 @@ import {
 } from "@/components/athletes/athlete-thresholds-card";
 import { AthleteThresholdProposalsCard } from "@/components/athletes/athlete-threshold-proposals-card";
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
-import { AthleteEditCard } from "@/components/athletes/athlete-edit-card";
+import {
+  AthleteFicha,
+  type FichaDisciplineRow,
+} from "@/components/athletes/athlete-ficha";
+import {
+  ETIQUETA_MODALIDAD_FICHA,
+  esModalidadFicha,
+} from "@/lib/periodization/modalidad";
 import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
@@ -64,7 +58,7 @@ import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-querie
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
-import { formatCyclingPower, formatPace } from "@/lib/format";
+import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 
@@ -72,6 +66,19 @@ interface ProfilePageProps {
   params: Promise<{ id: string }>;
 }
 
+/** Qué es el umbral de cada disciplina, para la tabla «Por disciplina». */
+const THRESHOLD_KIND: Record<string, string> = {
+  natacion: "CSS",
+  ciclismo: "FTP",
+  carrera: "Ritmo umbral",
+};
+
+/** El campo de limitador de cada disciplina (los demás no lo llevan). */
+const LIMITER_FIELD: Record<string, FichaDisciplineRow["limiterField"]> = {
+  natacion: "performance_limiter_swim",
+  ciclismo: "performance_limiter_bike",
+  carrera: "performance_limiter_run",
+};
 
 export default async function AthleteProfilePage({
   params,
@@ -211,17 +218,6 @@ export default async function AthleteProfilePage({
     name: d.name,
   }));
 
-  // Experiencia por disciplina: cuelga de `athlete_discipline_levels`, así que
-  // solo es editable donde el atleta YA tiene nivel declarado (esa es la fila).
-  // Se edita dentro de la ficha y se guarda con su «Guardar cambios».
-  const experienceDisciplines = knownDisciplines.map((d) => ({
-    disciplineId: d.id,
-    code: d.code,
-    name: d.name,
-    years: ficha.yearsExperienceByDisciplineId.get(d.id) ?? null,
-    hasLevel: athlete.levels[d.code] != null,
-  }));
-
   // Propuestas de umbral del atleta (atleta→coach): las contrastamos con el
   // umbral canónico actual (mismas zonas que ya cargamos) para descartar las
   // redundantes y saber si el cambio sube o baja. Ver
@@ -240,57 +236,124 @@ export default async function AthleteProfilePage({
     currentThresholdByDisciplineId,
   );
 
+  // La tabla «Por disciplina» de la ficha: UNA fila por disciplina con lo que
+  // antes eran cuatro bloques (nivel, umbral, experiencia, limitador) más los
+  // ritmos de referencia del nivel. El umbral y su propuesta pendiente son de
+  // solo lectura aquí: se editan y se deciden en Zonas, su único sitio.
+  const proposalByDisciplineId = new Map(
+    proposalNotices.map((n) => [n.disciplineId, n]),
+  );
+  const thresholdByDisciplineId = new Map(
+    thresholdInputs.map((t) => [t.disciplineId, t]),
+  );
+  const fichaRows: FichaDisciplineRow[] = physiologicalRows.map(
+    ({ discipline: d, levelN, thresholds: th }) => {
+      const known = isDisciplineCode(d.code);
+      const isCycling = d.code === "ciclismo";
+      const paceUnit = d.code === "natacion" ? "100m" : "km";
+      const t = thresholdByDisciplineId.get(d.id);
+      let thresholdLabel: string | null = null;
+      if (t && isCycling) {
+        if (t.thresholdCyclingDecimal != null) {
+          thresholdLabel = formatCyclingPower(t.thresholdCyclingDecimal);
+          if (physiology.ftp_watts != null) {
+            thresholdLabel += ` · ${formatNumber(physiology.ftp_watts)} W`;
+          }
+        }
+      } else if (t && t.thresholdPaceSeconds != null) {
+        thresholdLabel = formatPace(t.thresholdPaceSeconds, paceUnit);
+      }
+      const proposal = proposalByDisciplineId.get(d.id);
+      return {
+        disciplineId: d.id,
+        code: d.code,
+        name: d.name,
+        levelN,
+        threshold: known
+          ? {
+              kind: THRESHOLD_KIND[d.code] ?? "Umbral",
+              label: thresholdLabel === "—" ? null : thresholdLabel,
+            }
+          : null,
+        levelRef: th
+          ? {
+              z4: isCycling
+                ? formatCyclingPower(th.z4_cycling_decimal)
+                : formatPace(th.z4_pace_seconds, paceUnit),
+              z6: isCycling
+                ? formatCyclingPower(th.z6_cycling_decimal)
+                : formatPace(th.z6_pace_seconds, paceUnit),
+            }
+          : null,
+        // Los años cuelgan de `athlete_discipline_levels`: solo son editables
+        // donde el atleta YA tiene nivel declarado (esa es la fila).
+        experience: known
+          ? {
+              years: ficha.yearsExperienceByDisciplineId.get(d.id) ?? null,
+              hasLevel: levelN != null,
+            }
+          : null,
+        limiterField: LIMITER_FIELD[d.code] ?? null,
+        proposal: proposal
+          ? {
+              proposedLabel: proposal.proposedLabel,
+              currentLabel: proposal.currentLabel,
+            }
+          : null,
+      };
+    },
+  );
+
+  // La constante sale de `lib/`: importada de un módulo "use client" llegaría
+  // a este Server Component como referencia de cliente, no como el objeto.
+  const modalityLabel = esModalidadFicha(athlete.modality)
+    ? ETIQUETA_MODALIDAD_FICHA[athlete.modality]
+    : null;
+
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
       {/* Migaja del header: nombre del atleta — la registra
           app/(app)/athletes/[id]/layout.tsx para toda la subruta. */}
 
-      {/* Back link */}
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<Link href="/athletes" />}
-          className="-ml-2"
-        >
-          <ArrowLeft aria-hidden="true" />
-          Volver a atletas
-        </Button>
-      </div>
-
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <AthleteAvatar
-            firstName={athlete.first_name}
-            lastName={athlete.last_name}
-            size="lg"
-            photoUrl={athlete.photo_url}
-          />
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {fullName}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2">
-              {athlete.is_active ? (
-                <Badge variant="secondary">Activo</Badge>
-              ) : (
-                <Badge variant="outline">Inactivo</Badge>
-              )}
-              {age != null ? (
-                <span className="text-xs text-muted-foreground">
-                  {age} años
-                </span>
-              ) : null}
-              {athlete.email ? (
-                <span className="text-xs text-muted-foreground">
-                  · {athlete.email}
-                </span>
-              ) : null}
+      <AthleteDetailTabs
+        header={
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              render={<Link href="/athletes" />}
+              aria-label="Volver a atletas"
+              title="Volver a atletas"
+              className="-ml-1.5 shrink-0"
+            >
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+            <AthleteAvatar
+              firstName={athlete.first_name}
+              lastName={athlete.last_name}
+              size="lg"
+              photoUrl={athlete.photo_url}
+            />
+            <div className="flex min-w-0 flex-col">
+              <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+                {fullName}
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                {age != null ? <span>{age} años</span> : null}
+                {athlete.email ? (
+                  <span className="truncate">· {athlete.email}</span>
+                ) : null}
+                {athlete.is_active ? (
+                  <Badge variant="secondary">Activo</Badge>
+                ) : (
+                  <Badge variant="outline">Inactivo</Badge>
+                )}
+                {modalityLabel ? <span>{modalityLabel}</span> : null}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+        }
+        actions={
           <Button
             variant="outline"
             size="sm"
@@ -299,243 +362,97 @@ export default async function AthleteProfilePage({
             <LineChart aria-hidden="true" />
             Análisis y carga
           </Button>
-        </div>
-      </div>
-
-      <AthleteDetailTabs
+        }
         overviewContent={
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Ficha editable — sustituye al modal Y al bloque de solo
-                lectura que repetía estos mismos datos. */}
-              <AthleteEditCard
-              athleteId={athlete.id}
-              photoUrl={athlete.photo_url}
-              fieldOrigins={fieldOrigins}
-              experience={{
-                disciplines: experienceDisciplines,
-                available: ficha.yearsExperienceAvailable,
-              }}
-              defaultValues={{
-                first_name: athlete.first_name,
-                last_name: athlete.last_name,
-                email: athlete.email ?? "",
-                birthdate: athlete.birthdate ?? "",
-                notes: athlete.notes ?? "",
-                available_days:
-                  athlete.available_days.length > 0
-                    ? athlete.available_days
-                    : [1, 2, 3, 4, 5, 6, 7],
-                weekly_hours_target:
-                  athlete.weekly_hours_target != null
-                    ? String(athlete.weekly_hours_target)
-                    : "",
-                constraints_notes: athlete.constraints_notes ?? "",
-                current_fitness_level: athlete.current_fitness_level ?? "",
-                recovery_cycle_weeks:
-                  athlete.recovery_cycle_weeks != null
-                    ? String(athlete.recovery_cycle_weeks)
-                    : "",
-                min_weekly_hours:
-                  athlete.min_weekly_hours != null
-                    ? String(athlete.min_weekly_hours)
-                    : "",
-                max_weekly_hours:
-                  athlete.max_weekly_hours != null
-                    ? String(athlete.max_weekly_hours)
-                    : "",
-                modality: athlete.modality ?? "triathlon",
-                includes_gym: athlete.includes_gym,
-                body_weight_kg:
-                  athlete.body_weight_kg != null
-                    ? String(athlete.body_weight_kg)
-                    : "",
-                performance_limiter_swim: athlete.performance_limiter_swim ?? "",
-                performance_limiter_bike: athlete.performance_limiter_bike ?? "",
-                performance_limiter_run: athlete.performance_limiter_run ?? "",
-                gender: athlete.gender ?? "",
-                menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
-                // Sin esto, editar cualquier otro campo del atleta BORRARÍA su id
-                // de intervals.icu: el input llegaría vacío y se guardaría null.
-                intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
-              }}
-            />
-
-            {/* Niveles por disciplina */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Niveles por disciplina</CardTitle>
-                <CardDescription>
-                  Ajusta el nivel actual de cada disciplina.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AthleteLevelsEditor
-                  athleteId={athlete.id}
-                  disciplines={disciplines}
-                  initialLevels={athlete.levels}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Conexiones — la otra mitad de "Al reloj": publicar en
-                intervals.icu solo sirve si el atleta tiene allí enlazado su
-                Garmin, COROS o Wahoo. Aquí se ve si esa cadena está entera. */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Conexiones · intervals.icu</CardTitle>
-                <CardDescription>
-                  intervals.icu es el puente hasta su reloj: el plan que publicas
-                  llega a su calendario y de ahí baja a Garmin Connect, COROS,
-                  Wahoo, Suunto o Hammerhead — pero solo si él los tiene
-                  enlazados allí. Y por el mismo puente vuelve lo que entrena.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ConexionesIcuCard
-                  athleteId={athlete.id}
-                  icuAthleteId={icuLink.icuAthleteId}
-                  hasToken={icuLink.hasToken}
-                  conectadas={icuLink.estado?.conectadas ?? null}
-                  llegaAlDispositivo={icuLink.estado?.llegaAlDispositivo ?? false}
-                  frase={icuLink.estado ? frasePorCadena(icuLink.estado) : null}
-                  platformsCheckedAt={icuLink.platformsCheckedAt}
-                  oauthDisponible={altaOauthHecha()}
-                  readError={icuLink.readError}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Lesiones y restricciones — la ficha que el motor lee (F0:
-                captura y avisa; el filtro duro llega en F1). */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Lesiones y restricciones</CardTitle>
-                <CardDescription>
-                  Qué le pasa al atleta y qué NO puede hacer. Lo que marques como
-                  restricción llega al plan: disciplina excluida, tope de zona y sin
-                  gimnasio ya se aplican al generar; el resto (duración, bloque, terreno)
-                  todavía solo avisa. El atleta ve sus lesiones en su app.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AthleteInjuriesCard
-                  athleteId={athlete.id}
-                  injuries={ficha.injuries}
-                  available={ficha.available}
-                  readError={ficha.readError}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Material y entorno (la experiencia por disciplina vive en la
-                ficha, con su mismo «Guardar cambios») */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Material y entorno</CardTitle>
-                <CardDescription>
-                  Con qué cuenta y dónde entrena. Los días de piscina y su largo son los
-                  dos datos con efecto directo sobre el plan; el resto da contexto a los
-                  copilotos.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AthleteEquipmentCard
-                  athleteId={athlete.id}
-                  profile={ficha.equipment}
-                  equipmentAvailable={ficha.equipmentAvailable}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Notas del coach (privadas) */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Notas del coach (privadas — el atleta nunca las ve)</CardTitle>
-                <CardDescription>
-                  El atleta nunca puede ver estas notas.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <CoachNotesCard
-                  athleteId={athlete.id}
-                  initialNotes={athlete.coach_notes}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Niveles fisiológicos */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Niveles fisiológicos</CardTitle>
-                <CardDescription>
-                  Paces de referencia (Z4 / Z6) para el nivel actual de cada
-                  disciplina.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Disciplina</TableHead>
-                      <TableHead className="w-[80px]">Nivel</TableHead>
-                      <TableHead className="text-right">Z4</TableHead>
-                      <TableHead className="text-right">Z6</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {physiologicalRows.map(
-                      ({ discipline, levelN, thresholds: th }) => {
-                        const isCycling = discipline.code === "ciclismo";
-                        const paceUnit =
-                          discipline.code === "natacion" ? "100m" : "km";
-                        const z4 = th
-                          ? isCycling
-                            ? formatCyclingPower(th.z4_cycling_decimal)
-                            : formatPace(th.z4_pace_seconds, paceUnit)
-                          : "—";
-                        const z6 = th
-                          ? isCycling
-                            ? formatCyclingPower(th.z6_cycling_decimal)
-                            : formatPace(th.z6_pace_seconds, paceUnit)
-                          : "—";
-                        return (
-                          <TableRow key={discipline.id}>
-                            <TableCell>
-                              {isDisciplineCode(discipline.code) ? (
-                                <DisciplineBadge
-                                  code={discipline.code}
-                                  size="sm"
-                                />
-                              ) : (
-                                <span className="text-sm">
-                                  {discipline.name}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              {levelN != null ? (
-                                <LevelBadge n={levelN} size="sm" />
-                              ) : (
-                                <span className="font-mono text-xs text-muted-foreground">
-                                  —
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right font-mono tabular-nums text-foreground">
-                              {z4}
-                            </TableCell>
-                            <TableCell className="text-right font-mono tabular-nums text-foreground">
-                              {z6}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      },
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
+          <AthleteFicha
+            athleteId={athlete.id}
+            photoUrl={athlete.photo_url}
+            fieldOrigins={fieldOrigins}
+            disciplines={fichaRows}
+            experienceAvailable={ficha.yearsExperienceAvailable}
+            zonesHref={`/athletes/${athlete.id}?tab=zones`}
+            defaultValues={{
+              first_name: athlete.first_name,
+              last_name: athlete.last_name,
+              email: athlete.email ?? "",
+              birthdate: athlete.birthdate ?? "",
+              notes: athlete.notes ?? "",
+              available_days:
+                athlete.available_days.length > 0
+                  ? athlete.available_days
+                  : [1, 2, 3, 4, 5, 6, 7],
+              weekly_hours_target:
+                athlete.weekly_hours_target != null
+                  ? String(athlete.weekly_hours_target)
+                  : "",
+              constraints_notes: athlete.constraints_notes ?? "",
+              current_fitness_level: athlete.current_fitness_level ?? "",
+              recovery_cycle_weeks:
+                athlete.recovery_cycle_weeks != null
+                  ? String(athlete.recovery_cycle_weeks)
+                  : "",
+              min_weekly_hours:
+                athlete.min_weekly_hours != null
+                  ? String(athlete.min_weekly_hours)
+                  : "",
+              max_weekly_hours:
+                athlete.max_weekly_hours != null
+                  ? String(athlete.max_weekly_hours)
+                  : "",
+              modality: athlete.modality ?? "triathlon",
+              includes_gym: athlete.includes_gym,
+              body_weight_kg:
+                athlete.body_weight_kg != null
+                  ? String(athlete.body_weight_kg)
+                  : "",
+              performance_limiter_swim: athlete.performance_limiter_swim ?? "",
+              performance_limiter_bike: athlete.performance_limiter_bike ?? "",
+              performance_limiter_run: athlete.performance_limiter_run ?? "",
+              gender: athlete.gender ?? "",
+              menstrual_cycle_tracking: athlete.menstrual_cycle_tracking,
+              // Sin esto, editar cualquier otro campo del atleta BORRARÍA su id
+              // de intervals.icu: el input llegaría vacío y se guardaría null.
+              intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
+            }}
+            lesiones={
+              /* La ficha que el motor lee (F0: captura y avisa). */
+              <AthleteInjuriesCard
+                athleteId={athlete.id}
+                injuries={ficha.injuries}
+                available={ficha.available}
+                readError={ficha.readError}
+              />
+            }
+            material={
+              <AthleteEquipmentCard
+                athleteId={athlete.id}
+                profile={ficha.equipment}
+                equipmentAvailable={ficha.equipmentAvailable}
+              />
+            }
+            notasPrivadas={
+              <CoachNotesCard
+                athleteId={athlete.id}
+                initialNotes={athlete.coach_notes}
+              />
+            }
+            conexiones={
+              /* La otra mitad de «Al reloj»: publicar en intervals.icu solo
+                 sirve si el atleta tiene allí enlazado su Garmin, COROS o
+                 Wahoo. Aquí se ve si esa cadena está entera. */
+              <ConexionesIcuCard
+                athleteId={athlete.id}
+                icuAthleteId={icuLink.icuAthleteId}
+                hasToken={icuLink.hasToken}
+                conectadas={icuLink.estado?.conectadas ?? null}
+                llegaAlDispositivo={icuLink.estado?.llegaAlDispositivo ?? false}
+                frase={icuLink.estado ? frasePorCadena(icuLink.estado) : null}
+                platformsCheckedAt={icuLink.platformsCheckedAt}
+                oauthDisponible={altaOauthHecha()}
+                readError={icuLink.readError}
+              />
+            }
+          />
         }
         zonesContent={
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
