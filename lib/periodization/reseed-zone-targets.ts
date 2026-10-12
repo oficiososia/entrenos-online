@@ -34,15 +34,12 @@
  *   - No toca `mesocycle_discipline_intent`, `coach_block_objective` ni
  *     ninguna propuesta del copiloto (proposeBlockObjectives) — eso vive en
  *     la creación del plan, no en su siembra de zona.
- *   - No resuelve un limitador POR MESOCICLO: `mesocycles.coach_limiter_discipline`
- *     se lee (para que el caller pueda inspeccionarlo) pero NO se pasa a
- *     seedMicrocycleZoneTargets, que hoy solo acepta un limitador ÚNICO para
- *     todo el plan (emphasisContext.limiterDiscipline) — exactamente lo que
- *     createPeriodization construye. La ÚNICA ruta que ya resuelve un
- *     limitador efectivo por-mesociclo es lib/periodization/
- *     coach-dial-recompute.ts (recomputeZoneTargetsForDials); extender
- *     seedMicrocycleZoneTargets para aceptar ese mapa es un cambio de la
- *     función compartida, fuera del alcance de esta re-siembra puntual.
+ *   - (Hasta el 12-oct tampoco resolvía el limitador POR MESOCICLO: leía
+ *     `mesocycles.coach_limiter_discipline` y lo tiraba, así que un bloque que
+ *     priorizaba otra disciplina se re-sembraba con la del atleta. Hoy se pasa
+ *     en `emphasisContext.limiterPorBloque` y seedMicrocycleZoneTargets lo
+ *     resuelve con `resolveEffectiveLimiterDiscipline` — NULL = hereda la
+ *     ficha —, igual que la foto y el recálculo de diales.)
  *   - No preserva lo derivado de un recompute de diales posterior a la
  *     creación (esas filas van sin marca: son del motor, no del entrenador).
  *     Es una re-siembra "desde cero" del % que puso la máquina, no un merge
@@ -167,7 +164,7 @@ export async function reseedPlanZoneTargets(
     phase_id: number;
     order_index: number;
     coach_block_mode: string | null;
-    /** Leído por completitud (ver nota "LO QUE NO HACE" arriba) — no se usa en el cálculo. */
+    /** Override del limitador para este bloque. NULL = hereda el de la ficha del atleta. */
     coach_limiter_discipline: string | null;
   }>;
   if (mesos.length === 0) {
@@ -224,7 +221,8 @@ export async function reseedPlanZoneTargets(
     );
   }
 
-  // 5. Limitador declarado del atleta + gap_normalizado (D-A) — mismo camino
+  // 5. Limitador declarado del atleta (valor por defecto; cada bloque puede
+  //    sobrescribirlo, ver limiterPorBloque) + gap_normalizado (D-A) — mismo camino
   //    que createPeriodization (resolveDeclaredLimiter + resolveDisciplineLevels
   //    + computeGapNormalizado, TODOS ya compartidos, sin duplicar).
   const declaredLimiter: Discipline | "none" = await resolveDeclaredLimiter(supabase, plan.athlete_id);
@@ -235,6 +233,10 @@ export async function reseedPlanZoneTargets(
     distanceBand: band,
     limiterDiscipline: declaredLimiter,
     limiterGapNormalizado: gapNormalizado,
+    limiterPorBloque: new Map(
+      mesos.map((m) => [m.id, (m.coach_limiter_discipline ?? null) as Discipline | null] as const),
+    ),
+    nivelesPorDisciplina: disciplineLevels,
   };
 
   // 6. Pre-chequeo defensivo ANTES de borrar nada: si la metodología no tiene

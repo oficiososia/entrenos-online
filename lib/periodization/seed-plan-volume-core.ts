@@ -25,6 +25,7 @@ import {
   resolveLongSessionDuration,
   planPhaseFromTrainingPhaseCode,
   computeLimiterVolumeBonus,
+  resolveEffectiveLimiterDiscipline,
   fallbackWeeklyHours,
   topeSesionesDurasPorAgenda,
   type EventDistance,
@@ -403,9 +404,14 @@ export async function seedPlanVolumeCore(
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
     .from("mesocycles")
-    .select("id, phase_id")
+    .select("id, phase_id, coach_limiter_discipline")
     .eq("periodization_id", periodizationId);
-  const mesoRows = (mesos ?? []) as Array<{ id: string; phase_id: number }>;
+  const mesoRows = (mesos ?? []) as Array<{
+    id: string;
+    phase_id: number;
+    /** Override del limitador para este bloque; NULL = hereda la ficha. */
+    coach_limiter_discipline?: string | null;
+  }>;
   if (mesoRows.length === 0) return { ok: false, error: "La periodización no tiene mesociclos." };
   const mesoIds = mesoRows.map((m) => m.id);
 
@@ -420,6 +426,19 @@ export async function seedPlanVolumeCore(
   // doctrina de gimnasio leyendo `PlanPhase` directamente, ese rodeo desaparece.
   const phaseByMeso = new Map(
     mesoRows.map((m) => [m.id, planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id))] as const),
+  );
+  // LIMITADOR EFECTIVO de cada bloque: el override del bloque si lo hay y, si
+  // no, el de la ficha — `resolveEffectiveLimiterDiscipline`, la MISMA
+  // precedencia que la siembra de zona, la foto y el recálculo de diales.
+  // Hasta el 12-oct el sesgo de HORAS usaba siempre el de la ficha e ignoraba
+  // el del bloque. Solo en triatlón: en el resto no hay reparto entre tres.
+  const limiterByMeso = new Map(
+    mesoRows.map((m) => [
+      m.id,
+      modality === "triathlon"
+        ? resolveEffectiveLimiterDiscipline((m.coach_limiter_discipline ?? null) as Discipline | null, declaredLimiter)
+        : ("none" as const),
+    ] as const),
   );
 
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -534,7 +553,7 @@ export async function seedPlanVolumeCore(
       weekly_hours: weeklyHours,
       level_n: levelN,
       micro_type_factor: hoursFactor,
-      limiter_discipline: declaredLimiter,
+      limiter_discipline: limiterByMeso.get(mc.mesocycle_id) ?? declaredLimiter,
       levels_by_discipline: disciplineLevels,
     });
     // Clamp al techo declarado: si la semana (rampa incluida) supera

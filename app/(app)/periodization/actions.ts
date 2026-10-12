@@ -519,7 +519,6 @@ export async function createPeriodization(
     {
       distanceBand: planDistanceBand,
       modality: planModality,
-      declaredLimiter,
       includesGym: ficha.includesGym,
     },
   );
@@ -544,12 +543,13 @@ export async function createPeriodization(
       order_index: idx,
       notes: m.notes ?? null,
       weekly_hours_target: m.weekly_hours_target ?? null,
-      // El copiloto PROPONE el modo (por fase) y el limitador (el declarado del
-      // atleta) ya puestos, para que la pantalla de objetivos salga rellena y el
-      // coach revise en vez de partir de 4 tarjetas en blanco. No es un candado:
-      // el coach los cambia y su valor manda (el seed y el recompute los leen de
-      // BD). Ambas columnas son de 20260714130000_mesocycle_block_mode.sql — la
-      // MISMA que el .select() de más abajo ya asume aplicada.
+      // El copiloto PROPONE el modo (por fase) ya puesto, para que la pantalla
+      // de objetivos salga rellena y el coach revise en vez de partir de 4
+      // tarjetas en blanco. El limitador NO se copia: NULL = el bloque hereda
+      // el de la ficha (resolveEffectiveLimiterDiscipline); copiarlo lo
+      // congelaba. No es un candado: el coach los cambia y su valor manda (el
+      // seed y el recompute los leen de BD). Ambas columnas son de
+      // 20260714130000_mesocycle_block_mode.sql.
       coach_block_mode: proposal?.mode ?? null,
       coach_limiter_discipline: proposal?.limiter ?? null,
     };

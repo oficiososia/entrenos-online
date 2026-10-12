@@ -688,8 +688,13 @@ prioridad.
 
 **Dos formas, y no son la misma.**
 - **Declarado** — lo dice el coach en la ficha
-  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts:229`), y se propaga
-  como `coach_limiter_discipline` por bloque.
+  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts`). Es el valor POR
+  DEFECTO; `mesocycles.coach_limiter_discipline` es el OVERRIDE de un bloque y
+  NULL significa «hereda la ficha». Todas las vías (horas, zona al crear,
+  clonar, re-sembrar o insertar un bloque, foto, avisos, diales) lo resuelven
+  con `resolveEffectiveLimiterDiscipline`; crear el plan ya NO copia el de la
+  ficha en cada bloque (lo congelaba; corregido el 12-oct, migración
+  `20261012200000`).
 - **Medido** — la brecha entre niveles por disciplina
   (`computeGapNormalizado`), que alimenta `computeLimiterVolumeBonus`
   (`discipline-volume.ts:604`).

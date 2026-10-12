@@ -84,12 +84,11 @@ describe("proposeDisciplineIntents — el conjunto completo del bloque", () => {
 const TRI_LONG_CTX: ProposeContext = {
   distanceBand: "long",
   modality: "triathlon",
-  declaredLimiter: "natacion",
   includesGym: false,
 };
 
 describe("proposeBlockObjectives — propuesta por bloque, idempotente", () => {
-  it("bloques FRESCOS (al crear): propone modo por fase + limitador declarado + intencion", () => {
+  it("bloques FRESCOS (al crear): propone modo por fase + intencion, y el limitador HEREDA (null)", () => {
     const blocks: ExistingBlockState<number>[] = [
       { key: 0, phaseCode: "base" },
       { key: 1, phaseCode: "especifico" },
@@ -98,8 +97,8 @@ describe("proposeBlockObjectives — propuesta por bloque, idempotente", () => {
     ];
     const out = proposeBlockObjectives(blocks, TRI_LONG_CTX);
     expect(out.map((o) => o.mode)).toEqual(["base", "calidad", "calidad", "afinamiento"]);
-    // Limitador declarado propuesto en TODOS los bloques.
-    expect(out.every((o) => o.limiter === "natacion")).toBe(true);
+    // El limitador NO se copia de la ficha: NULL = hereda (no se congela).
+    expect(out.every((o) => o.limiter === null)).toBe(true);
     // Intencion propuesta (no null) y con las 3 disciplinas de resistencia.
     for (const o of out) {
       expect(o.disciplineIntents).not.toBeNull();
@@ -109,14 +108,6 @@ describe("proposeBlockObjectives — propuesta por bloque, idempotente", () => {
         "carrera",
       ]);
     }
-  });
-
-  it("sin limitador declarado -> limiter null (sin prioridad)", () => {
-    const out = proposeBlockObjectives([{ key: 0, phaseCode: "base" }], {
-      ...TRI_LONG_CTX,
-      declaredLimiter: "none",
-    });
-    expect(out[0].limiter).toBeNull();
   });
 
   it("NO PISA lo que el coach ya fijó (modo/limitador/intención existentes se conservan)", () => {
@@ -139,7 +130,7 @@ describe("proposeBlockObjectives — propuesta por bloque, idempotente", () => {
     expect(out[0].disciplineIntents).toBeNull(); // no se re-propone intención
     // Bloque intacto: propuesta normal.
     expect(out[1].mode).toBe("calidad");
-    expect(out[1].limiter).toBe("natacion");
+    expect(out[1].limiter).toBeNull();
     expect(out[1].disciplineIntents).not.toBeNull();
   });
 

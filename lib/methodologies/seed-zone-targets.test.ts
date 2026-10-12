@@ -191,3 +191,46 @@ describe("seedMicrocycleZoneTargets — reparto por bloque y procedencia (Fase 3
     expect(inserted.length).toBe(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// LIMITADOR: el de la ficha es el valor por defecto y el del bloque su override
+// (NULL = hereda) — unificar conceptos, 12-oct
+// ---------------------------------------------------------------------------
+
+describe("seedMicrocycleZoneTargets — limitador por bloque (NULL = hereda la ficha)", () => {
+  const pctDe = (rows: SeededRow[], micro: string, zone: string) =>
+    rows.find((r) => r.microcycle_id === micro && r.zone_code === zone)?.target_pct;
+
+  it("un bloque con override usa SU disciplina y su brecha; el que no lo tiene hereda la de la ficha", async () => {
+    const base = { distanceBand: "all" as const, limiterDiscipline: "natacion" as const, limiterGapNormalizado: 4 / 9 };
+
+    // Referencia: todo el plan con el limitador de la ficha (natación, brecha grande).
+    const ref = fakeSupabase();
+    await seedMicrocycleZoneTargets(withMaybeSingle(ref.client) as never, "METH-1", MICROS, PHASES, base);
+
+    // Sin limitador en ningún sitio.
+    const sinLimitador = fakeSupabase();
+    await seedMicrocycleZoneTargets(withMaybeSingle(sinLimitador.client) as never, "METH-1", MICROS, PHASES, {
+      distanceBand: "all",
+      limiterDiscipline: "none",
+    });
+
+    // M1 hereda (NULL); M2 prioriza la carrera, que NO va por detrás: brecha 0.
+    const conOverride = fakeSupabase();
+    await seedMicrocycleZoneTargets(withMaybeSingle(conOverride.client) as never, "METH-1", MICROS, PHASES, {
+      ...base,
+      limiterPorBloque: new Map([
+        ["M1", null],
+        ["M2", "carrera"],
+      ]),
+      nivelesPorDisciplina: { natacion: 3, ciclismo: 7, carrera: 7 },
+    });
+
+    // El sesgo de la ficha SÍ mueve el reparto (si no, la prueba no probaría nada).
+    expect(pctDe(ref.inserted, "w3", "Z2")).not.toBe(pctDe(sinLimitador.inserted, "w3", "Z2"));
+    // M1 (NULL) hereda: idéntico a la referencia.
+    expect(pctDe(conOverride.inserted, "w1", "Z2")).toBe(pctDe(ref.inserted, "w1", "Z2"));
+    // M2 usa SU limitador y SU brecha (0): sin el sesgo de la natación.
+    expect(pctDe(conOverride.inserted, "w3", "Z2")).toBe(pctDe(sinLimitador.inserted, "w3", "Z2"));
+  });
+});
