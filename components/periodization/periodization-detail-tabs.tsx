@@ -202,6 +202,8 @@ export function PeriodizationDetailTabs({
   return (
     <CambiarPestanaContext.Provider value={handleTabChange}>
     <Tabs value={activeTab} onValueChange={(v) => handleTabChange(String(v))} className="w-full">
+      {/* En móvil las seis pestañas no caben: se desplazan ellas, no la página. */}
+      <div className="max-w-full overflow-x-auto">
       <TabsList>
         <TabsTrigger value="resumen">Resumen</TabsTrigger>
         <TabsTrigger value="foto" className="gap-1.5">
@@ -225,6 +227,7 @@ export function PeriodizationDetailTabs({
         </TabsTrigger>
         <TabsTrigger value="cumplimiento">Cumplimiento</TabsTrigger>
       </TabsList>
+      </div>
 
       {/* `gap-8` (y no el `gap-6` de las demás): el Resumen está organizado en
           secciones separadas por aire —ésa es su jerarquía, en vez de meter

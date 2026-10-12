@@ -162,7 +162,7 @@ describe("sugerirParaElHueco — (b) lo que pide la Foto y (c) el nivel", () => 
     expect(foto.length).toBeGreaterThan(0);
     expect(foto[0]!.zona).toBe("Z2");
     expect(foto[0]!.nivel).toBe(4);
-    expect(foto[0]!.porque).toMatch(/^Tu Foto pide 2 de Z2 en natación esta semana y llevas 1; semana 2 de 3 de carga en Base\./);
+    expect(foto[0]!.porque).toMatch(/^Tu Foto pide 2 de Z2 en natación esta semana y llevas 1; semana 2 de 3 de carga en Base \(N4[^)]*\)\./);
   });
 
   it("sin Foto, las zonas de su semana pasada; en descarga nunca por encima del tope", () => {
@@ -185,6 +185,23 @@ describe("sugerirParaElHueco — (b) lo que pide la Foto y (c) el nivel", () => 
     expect(bici.sugerencias.map((s) => s.workoutId)).not.toContain(401);
     const familias = bici.sugerencias.map((s) => s.familia);
     expect(new Set(familias).size).toBe(familias.length);
+  });
+});
+
+describe("sugerirParaElHueco — el nivel se dice como es", () => {
+  it("si su nivel no tiene la celda, la de otro nivel lo dice: nunca «a su nivel» sobre otro nivel", () => {
+    const ctx = contexto({
+      niveles: { natacion: 4, carrera: 4, ciclismo: 4 },
+      rejilla: [{ disciplina: "carrera", zona: "Z5", sesiones: 2 }],
+      // Su nivel (N4) en carrera Z5 ya está puesto ese día: queda el N3.
+      estaSemana: [sesion({ id: "x", fecha: "2026-10-13", disciplina: "carrera", workoutId: 201, zona: "Z5" })],
+      index: INDEX.filter((r) => !(r.familyId === "car-z5" && r.levelId === 14 && r.workoutId !== 201)),
+    });
+    const car = sugerirParaElHueco(ctx).find((d) => d.disciplina === "carrera")!;
+    const n3 = car.sugerencias.find((s) => s.nivel === 3);
+    expect(n3).toBeDefined();
+    expect(n3!.porque).toContain("N3; su nivel es N4");
+    expect(n3!.porque).not.toContain("a su nivel, N3");
   });
 });
 

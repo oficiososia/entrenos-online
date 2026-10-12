@@ -538,7 +538,7 @@ export function PeriodizationTimeline({
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className="inline-block size-2 rounded-full"
                       style={{ backgroundColor: m.phase.color_hex }}
@@ -581,7 +581,11 @@ export function PeriodizationTimeline({
                 {/* FILAS = SEMANAS, COLUMNAS = DÍAS. La cabecera de días va una
                     vez por bloque; en pantallas estrechas el bloque se desplaza
                     en horizontal con la semana intacta (lunes → domingo). */}
-                <div className="-mx-1 overflow-x-auto px-1 pb-1">
+                {/* `relative`: lo que va `absolute` dentro (los `sr-only` de cada
+                    día) tiene que quedarse DENTRO del desplazamiento; sin un
+                    ancestro posicionado aquí, en móvil ensanchaban la página
+                    entera a 900 px. */}
+                <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
                   <div className="flex min-w-[56rem] flex-col gap-2">
                     <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
                       <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">

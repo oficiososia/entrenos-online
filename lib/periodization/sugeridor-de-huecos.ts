@@ -512,14 +512,25 @@ function reglaFaseYNivel(
     const familia = familiaDe(r.block, r.block.workoutId);
     const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
     const pel = r.peldano ? peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total) : "";
-    // La regla de nivel ya dice el nivel en su frase: no se repite.
-    const nivelTxt = nivel != null && regla !== "nivel" ? `N${nivel}` : "";
+    // El nivel se dice, y si NO es el suyo (la regla de nivel del motor cae
+    // a uno inferior cuando su nivel no tiene otra familia), se dice cuál es
+    // el suyo: nunca «a su nivel» sobre un entreno de otro nivel.
+    const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
+    const nivelTxt =
+      nivel == null
+        ? ""
+        : otroNivel
+          ? `N${nivel}; su nivel es N${nivelAtleta}`
+          : regla === "nivel"
+            ? `a su nivel, N${nivel}`
+            : `N${nivel}`;
     const detalle = [nivelTxt, pel].filter(Boolean).join(", ");
     out.push({
       clave: `${regla}:${r.block.workoutId}`,
       disciplina,
       regla,
-      porque: `${porqueBase}${detalle ? ` (${detalle})` : ""}${sinNivel}`,
+      // El detalle (nivel, peldaño) va DENTRO de la frase, antes del punto.
+      porque: `${porqueBase.replace(/\.$/, "")}${detalle ? ` (${detalle})` : ""}.${sinNivel}`,
       puntos,
       workoutId: r.block.workoutId,
       copiarDe: null,
@@ -557,11 +568,10 @@ function reglaFaseYNivel(
   let intento = 0;
   while (yaSugeridos.length + out.length < p.minPorDisciplina && intento < zonasRelleno.length * 2) {
     const zona = zonasRelleno[intento % zonasRelleno.length]!;
-    const nivelTxt = nivelAtleta != null ? `a su nivel (N${nivelAtleta})` : "de tu biblioteca";
     empujar(
       zona,
       "nivel",
-      `De tu biblioteca ${nivelTxt} en ${nombre}, ${zona}, para ${ctx.semana.deload ? "una semana de descarga" : "una semana de carga"}.`,
+      `De tu biblioteca en ${nombre}, ${zona}, para ${ctx.semana.deload ? "una semana de descarga" : "una semana de carga"}.`,
       p.puntosNivel - intento,
       ctx.semana.weekInBlock + 211 + intento * 13,
     );

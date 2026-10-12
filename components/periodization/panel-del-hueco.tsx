@@ -102,7 +102,7 @@ export function PanelDelHueco({ hueco, onClose, periodizationId, athleteLevels, 
         if (!o) onClose();
       }}
     >
-      <SheetContent side="right" overlay={false} className="flex w-full flex-col gap-0 border-l shadow-2xl sm:max-w-md">
+      <SheetContent side="right" overlay={false} className="flex w-full flex-col gap-0 border-l shadow-2xl data-[side=right]:w-full sm:max-w-md">
         {hueco ? (
           <ContenidoDelHueco
             key={`${hueco.microcycleId}|${hueco.date}`}

@@ -621,7 +621,9 @@ export default async function PeriodizationDetailPage({
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        {/* `flex-wrap`: en móvil las cinco acciones no caben en una línea y
+            ensanchaban la página entera (scroll horizontal de 900 px). */}
+        <div className="flex flex-wrap items-center gap-2">
           <ZwoExportButton
             type="periodization"
             periodizationId={periodization.id}

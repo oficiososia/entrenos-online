@@ -47,7 +47,7 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization }
       ref={setNodeRef}
       data-day-cell
       className={cn(
-        "flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
+        "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
         !withinPeriodization && "bg-muted/40 opacity-50",
         // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
         // oscuro), no con --accent: como borde se quedaba en 1.2:1.
