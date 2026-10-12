@@ -213,7 +213,7 @@ export async function POST(req: Request) {
     .from("microcycles")
     .select(
       `
-      id, week_start, target_tss, intensity_target, microcycle_type,
+      id, week_start, target_tss, microcycle_type,
       mesocycles!inner (
         id, phase_id, weekly_hours_target,
         training_phases ( code, name ),

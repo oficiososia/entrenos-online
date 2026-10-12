@@ -624,7 +624,7 @@ export function PeriodizationTimeline({
         </div>
 
         {/* Side panel — lazy-loads workouts after the page renders */}
-        <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px] transition-all duration-200">
+        <div className="sticky top-[var(--mobile-bar-height)] h-[calc(100svh-var(--mobile-bar-height)-1rem)] min-h-[400px] transition-all duration-200">
           {panelOpen ? (
             <div className="relative flex h-full flex-col">
               {/* Close button */}

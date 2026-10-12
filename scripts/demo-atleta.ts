@@ -1285,7 +1285,6 @@ async function main(): Promise<void> {
       mesocycle_id: mesoByIdx.get(w < 4 ? 0 : 1)!,
       week_start: ws,
       microcycle_type: w === 3 ? "REC" : "CARGA",
-      intensity_target: w === 3 ? "recup" : w % 2 === 0 ? "alta" : "media",
     }));
     const { data: micros, error: miErr } = await sb.from("microcycles").insert(microRows).select("id, week_start");
     if (miErr || !micros) throw new Error(`insert microcycles: ${miErr?.message}`);

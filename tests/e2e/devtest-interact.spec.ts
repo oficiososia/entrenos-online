@@ -76,7 +76,7 @@ async function abrirFichaDeFuerza(page: import("@playwright/test").Page) {
 }
 
 test.describe("@devtest @auth-required arreglos verificados en pantalla", () => {
-  test("404 autenticado conserva el shell (sidebar + header)", async ({ page }) => {
+  test("404 autenticado conserva el shell (lateral)", async ({ page }) => {
     await page.goto("/esta-ruta-no-existe-devtest", {
       waitUntil: "domcontentloaded",
     });

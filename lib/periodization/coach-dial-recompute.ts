@@ -36,6 +36,7 @@
  * preview de diales), sin tocar BD.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
@@ -197,10 +198,12 @@ export async function recomputeZoneTargetsForDials(
   // via selectPlanTargetEvent -- lib/periodization/resolve-target-event.ts;
   // antes caia a evs[0] arbitrario, lo que podia re-sembrar la banda de
   // distancia equivocada en cada movimiento de dial) ---
-  const { data: evRows } = await supabase
-    .from("athlete_goal_events")
-    .select("distance, periodization_id, event_date")
-    .eq("athlete_id", athleteId);
+  // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+  const { data: evRows } = await leerObjetivosEfectivos(
+    supabase,
+    athleteId,
+    "distance, periodization_id, event_date",
+  );
   const evs = (evRows ?? []) as Array<{ distance: string | null; periodization_id: string | null; event_date: string | null }>;
   const linked = selectPlanTargetEvent(evs, periodizationId, planStartDate, planEndDate);
   const distanceBand = distanceToBand(linked?.distance ?? null);

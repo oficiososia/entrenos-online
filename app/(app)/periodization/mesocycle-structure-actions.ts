@@ -30,6 +30,7 @@
  * daño de un fallo a medias (ver cada action) y los errores lo dicen honesto.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
@@ -461,7 +462,6 @@ export async function insertMesocycleAfter(payload: {
   const microRows = weekStarts.map((w) => ({
     mesocycle_id: newMesoId,
     week_start: formatDate(w),
-    intensity_target: null,
   }));
   let insertedMicroIds: Array<{ id: string; mesocycle_id: string }> = [];
   if (microRows.length > 0) {
@@ -497,10 +497,12 @@ export async function insertMesocycleAfter(payload: {
       // BD), aquí el plan YA existe y su evento está enlazado → la fuente
       // correcta es athlete_goal_events vía selectPlanTargetEvent (la misma
       // que usa reseed-zone-targets.ts).
-      const { data: evRows } = await supabase
-        .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date, created_at")
-        .eq("athlete_id", ctx.plan.athlete_id);
+      // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+      const { data: evRows } = await leerObjetivosEfectivos(
+        supabase,
+        ctx.plan.athlete_id,
+        "distance, periodization_id, sport, event_date, created_at",
+      );
       const evs = (evRows ?? []) as Array<{
         distance: string | null;
         periodization_id: string | null;

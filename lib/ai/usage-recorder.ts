@@ -49,8 +49,9 @@
  * ¿Dónde está entonces **qué tools se han llamado**? En
  * **`ai_messages.tool_calls`** — ése es el registro bueno y el único completo.
  * Ojo al formato: el nombre vive dentro de cada elemento como
- * `type: "tool-<nombre>"` (formato AI SDK v5), NO en la columna
- * `ai_messages.tool_name`, que está a cero filas y es una columna muerta.
+ * `type: "tool-<nombre>"` (formato AI SDK v5). La antigua columna
+ * `ai_messages.tool_name` nunca se llegó a escribir y se retiró el 12-oct
+ * (migración 20261012300000_retirar_columnas_huerfanas).
  *
  * Medido el 2026-09-21: `ai_usage.tool` tiene 4 valores distintos y los cuatro
  * son etiquetas de harnesses de `scripts/eval/`; `ai_messages.tool_calls`

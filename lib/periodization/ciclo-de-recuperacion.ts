@@ -11,8 +11,13 @@
  * («bloques de 3, la última suave» = 2+1) quedó descartada.
  *
  * ── LA CASCADA (calcada de `doctrina-horizonte.ts::resolverHorizonte`) ───────
- *   plan (`recovery_cycle_weeks_override`) → atleta (`recovery_cycle_weeks`)
+ *   plan (`recovery_cycle_weeks_override`)
+ *   → atleta, preguntando a `lib/grupos/quien-manda.ts` (el ÚNICO resolvedor
+ *     de grupo vs atleta): excepción del atleta → grupo → ficha
+ *     (`athletes.recovery_cycle_weeks`)
  *   → doctrina (null = la cadencia por FASE de siempre, `loadingPatternForPhase`)
+ * «Si está en un grupo, manda el grupo» (dueño, 12-oct-2026): el override del
+ * PLAN sigue por encima porque es lo más específico (este atleta, este plan).
  * Gana el más específico, y el `origen` viaja SIEMPRE con el número: la
  * cabecera del plan escribía «Ciclo recu: 3 sem» certificando un dato que el
  * motor no miraba; ahora escribe el valor QUE EL MOTOR USA y de dónde salió.
@@ -39,6 +44,9 @@
  * comportamiento de hoy — un fallo de lectura jamás puede inventar un ciclo.
  */
 
+import { quienManda, type GrupoRef } from "@/lib/grupos/quien-manda";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+
 /** Rango usable de semanas de carga. La ficha valida 2-8 (`field-actions.ts`);
  *  el motor tolera 1 (patrón 1+1, existe en el vocabulario) por si un override
  *  lo trae. Fuera de [1,8] el valor NO se usa: cae al siguiente nivel. */
@@ -47,13 +55,17 @@ export const CICLO_SEMANAS_DE_CARGA_MAX = 8;
 
 /** De dónde salió el número. NUNCA se enseña el número sin el origen
  *  (mismo criterio que `OrigenHorizonte`). Sin valor usable no hay objeto:
- *  el "origen doctrina" del ciclo es `null` (cadencia por fase de siempre). */
-export type OrigenCiclo = "plan" | "atleta";
+ *  el "origen doctrina" del ciclo es `null` (cadencia por fase de siempre).
+ *  · `grupo`     — lo decide el grupo del atleta;
+ *  · `excepcion` — el atleta está en un grupo pero tiene excepción: su ficha. */
+export type OrigenCiclo = "plan" | "atleta" | "grupo" | "excepcion";
 
 export interface CicloDeRecuperacion {
   /** Semanas de CARGA por descarga (N del patrón «N+1»). Entero en [1,8]. */
   semanasDeCarga: number;
   origen: OrigenCiclo;
+  /** Nombre del grupo cuando el origen es `grupo` o `excepcion`. */
+  grupo?: string;
 }
 
 /** Lo que hace falta saber de un plan para resolver su ciclo. */
@@ -64,6 +76,12 @@ export interface CicloDePlan {
 /** Lo que hace falta saber de un atleta para resolver su ciclo. */
 export interface CicloDeAtleta {
   recovery_cycle_weeks?: number | null;
+}
+
+/** Lo que hace falta saber del grupo del atleta (ver `lib/grupos/pertenencia.ts`). */
+export interface CicloDeGrupo {
+  grupo: GrupoRef & { recovery_cycle_weeks: number | null };
+  excepciones: { ciclo: boolean };
 }
 
 /** Un valor solo cuenta si es un entero dentro del rango usable. */
@@ -77,8 +95,9 @@ export function esCicloUsable(v: number | null | undefined): v is number {
 }
 
 /**
- * Cascada plan → atleta → null. `null` = «doctrina por fase» (el motor decide
- * la cadencia con `loadingPatternForPhase`, exactamente como hasta hoy).
+ * Cascada plan → (excepción → grupo → ficha) → null. `null` = «doctrina por
+ * fase» (el motor decide la cadencia con `loadingPatternForPhase`, exactamente
+ * como hasta hoy). Sin grupo (`pertenencia` ausente) es la cascada de siempre.
  *
  * OJO: la cabecera del plan hacía `atleta ?? plan` (el atleta pisaba al plan).
  * El orden correcto es el de aquí — el override del PLAN es lo más específico
@@ -88,14 +107,23 @@ export function esCicloUsable(v: number | null | undefined): v is number {
 export function resolverCicloDeRecuperacion(
   plan?: CicloDePlan | null,
   atleta?: CicloDeAtleta | null,
+  pertenencia?: CicloDeGrupo | null,
 ): CicloDeRecuperacion | null {
   const delPlan = plan?.recovery_cycle_weeks_override;
   if (esCicloUsable(delPlan)) return { semanasDeCarga: delPlan, origen: "plan" };
 
-  const delAtleta = atleta?.recovery_cycle_weeks;
-  if (esCicloUsable(delAtleta)) return { semanasDeCarga: delAtleta, origen: "atleta" };
-
-  return null;
+  const r = quienManda<number>({
+    grupo: pertenencia?.grupo ?? null,
+    excepcion: pertenencia?.excepciones.ciclo ?? false,
+    delGrupo: pertenencia?.grupo.recovery_cycle_weeks ?? null,
+    deLaFicha: atleta?.recovery_cycle_weeks ?? null,
+    usable: esCicloUsable,
+  });
+  if (r.valor == null) return null;
+  if (r.origen === "grupo" || r.origen === "excepcion") {
+    return { semanasDeCarga: r.valor, origen: r.origen, grupo: r.grupo?.nombre };
+  }
+  return { semanasDeCarga: r.valor, origen: "atleta" };
 }
 
 /** Cliente Supabase estructural (mismo patrón que `seed-target-tss-core.ts`):
@@ -107,7 +135,9 @@ export interface SupabaseLike {
 }
 
 /**
- * Resuelve el ciclo de un plan leyendo BD (1 consulta: plan + atleta embebido).
+ * Resuelve el ciclo de un plan leyendo BD (plan + atleta embebido, y la
+ * pertenencia a grupo del atleta — `fetchPertenencia`, fail-soft: sin la
+ * migración de grupos, como si no tuviera grupo).
  * FAIL-SOFT por contrato: error de lectura, plan inexistente o columnas
  * ausentes ⇒ `null` ⇒ el motor hace lo de siempre. Lo usan los cuatro
  * motores con acceso a BD (`foto-fill-core`, `seed-plan-volume-core`,
@@ -122,17 +152,23 @@ export async function fetchCicloDeRecuperacion(
   try {
     const { data, error } = await supabase
       .from("periodizations")
-      .select("recovery_cycle_weeks_override, athletes!inner ( recovery_cycle_weeks )")
+      .select("athlete_id, recovery_cycle_weeks_override, athletes!inner ( recovery_cycle_weeks )")
       .eq("id", periodizationId)
       .maybeSingle();
     if (error || !data) return null;
     const row = data as {
+      athlete_id?: string | null;
       recovery_cycle_weeks_override: number | null;
       athletes: { recovery_cycle_weeks: number | null } | null;
     };
+    // El override del plan gana sin preguntar al grupo: ni una consulta más.
+    const pertenencia = esCicloUsable(row.recovery_cycle_weeks_override)
+      ? null
+      : await fetchPertenencia(supabase, row.athlete_id ?? null);
     return resolverCicloDeRecuperacion(
       { recovery_cycle_weeks_override: row.recovery_cycle_weeks_override },
       { recovery_cycle_weeks: row.athletes?.recovery_cycle_weeks ?? null },
+      pertenencia,
     );
   } catch {
     return null;

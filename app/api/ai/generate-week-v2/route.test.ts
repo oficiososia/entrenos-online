@@ -109,7 +109,6 @@ function microcycleRow() {
     id: MICROCYCLE_ID,
     week_start: "2027-03-01",
     target_tss: 350,
-    intensity_target: null,
     microcycle_type: microcycleType,
     mesocycles: {
       id: "meso-1",

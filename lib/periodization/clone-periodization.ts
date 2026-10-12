@@ -56,11 +56,6 @@ import { dayOffsetInWeek, type CopyableAssignmentFields } from "./duplicate-week
  *     motor (seedPlanVolumeCore) los rellena desde CERO con los datos del
  *     atleta destino — exactamente lo que pide la pieza 5 de la auditoría
  *     ("reescalado por nivel del atleta DESTINO").
- *   - `mesocycles.peak_block_id` — referencia a un workout_block concreto
- *     que pudo elegirse en función del nivel/catálogo del atleta ORIGEN; sin
- *     forma barata de verificar aquí si es agnóstico de nivel, se deja en
- *     null en vez de arriesgar un "pico" con el bloque equivocado para el
- *     destino.
  *   - Todo lo de EJECUCIÓN del atleta origen (`athlete_feedback`,
  *     `athlete_rpe`, `athlete_feeling`, `actual_tss`, `completed_at`,
  *     `generated_status`) — la copia nace SIEMPRE "planned", igual que
@@ -265,7 +260,6 @@ export interface SourceMicrocycleRow {
   id: string;
   mesocycle_id: string;
   week_start: string;
-  intensity_target: string | null;
   microcycle_type: string | null;
   notes: string | null;
 }
@@ -274,7 +268,6 @@ export interface SourceMicrocycleRow {
 export interface ClonedMicrocycleInsert {
   mesocycle_id: string;
   week_start: string;
-  intensity_target: string | null;
   microcycle_type: string | null;
   notes: string | null;
 }
@@ -308,7 +301,6 @@ export function buildClonedMicrocycleRows(args: {
       row: {
         mesocycle_id: newMesoId,
         week_start,
-        intensity_target: mc.intensity_target,
         microcycle_type: mc.microcycle_type,
         notes: mc.notes,
       },

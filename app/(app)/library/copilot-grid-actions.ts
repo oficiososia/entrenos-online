@@ -163,7 +163,7 @@ export async function getGridContext(
       objectiveCode: objective.code,
       objectiveName: objective.name,
       level,
-      // El MISMO nombre que lee la migaja de pan de la pantalla, por la misma
+      // El MISMO nombre que el título de la ficha del bloque, por la misma
       // función (`extractDisplayName`): el copiloto no puede llamar la celda de
       // otra manera que la cabecera que él tiene delante.
       name: extractDisplayName(bloque.notes, `Bloque #${id}`, bloque.name),

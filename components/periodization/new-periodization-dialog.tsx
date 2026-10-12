@@ -970,7 +970,7 @@ export function NewPeriodizationDialog({
                        mínimo automático de los <input type=date> impide encoger
                        las tres primeras columnas y la duración + papelera se
                        salen de la tarjeta (mismo gotcha de min-width:auto que
-                       breadcrumbs.tsx). `items-end` alinea la duración con los
+                       app-shell.tsx). `items-end` alinea la duración con los
                        inputs. */
                     className="grid grid-cols-1 items-end gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                   >

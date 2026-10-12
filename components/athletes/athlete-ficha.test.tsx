@@ -114,7 +114,6 @@ function renderFicha(overrides: Partial<AthleteFichaValues> = {}) {
   return render(
     <AthleteFicha
       athleteId={ATHLETE_ID}
-      photoUrl={null}
       fieldOrigins={{}}
       defaultValues={{ ...VALUES, ...overrides }}
       disciplines={ROWS}

@@ -157,6 +157,9 @@ export async function fetchCoachAGoalEvents(
     .from("athlete_goal_events")
     .select("id, athlete_id, periodization_id, event_date, name")
     .eq("priority", "A")
+    // Las carreras de GRUPO (athlete_id null, `group_id`) no son de ningún
+    // plan de esta lista: el emparejamiento plan↔carrera es por atleta.
+    .not("athlete_id", "is", null)
     .order("event_date", { ascending: true });
 
   if (error || !data) {

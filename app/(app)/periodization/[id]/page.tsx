@@ -559,10 +559,6 @@ export default async function PeriodizationDetailPage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Migaja del header: la resuelve `app/(app)/periodization/[id]/layout.tsx`
-          (nombre legible del plan en vez del uuid crudo de la URL — Hallazgo
-          P1 Review 2.0), no esta page. */}
-
       <div>
         <Button
           variant="ghost"
@@ -576,7 +572,7 @@ export default async function PeriodizationDetailPage({
       </div>
 
       {/* 1. Header */}
-      <div className="sticky top-[var(--header-height,56px)] z-30 -mx-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="sticky top-[var(--mobile-bar-height)] z-30 -mx-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="flex min-w-0 items-center gap-3">
           <AthleteAvatar
             firstName={periodization.athlete.first_name}

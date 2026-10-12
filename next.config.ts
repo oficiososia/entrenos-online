@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // El indicador de desarrollo de Next va abajo a la DERECHA: por defecto se
+  // pinta abajo a la izquierda, justo encima de la cuenta del entrenador al pie
+  // del lateral, y tapaba su botón (solo en `next dev`; producción no lo lleva).
+  devIndicators: { position: "bottom-right" },
+
   // Nota: el coach no tiene PWA (public/ vacío), así que no añadimos headers
   // para /icon.svg, /manifest.webmanifest o /sw.js. Si se añaden en el futuro,
   // configurar Cache-Control aquí (ver entrenos-atleta/next.config.ts).

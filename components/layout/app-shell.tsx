@@ -6,45 +6,56 @@ import {
   SidebarCollapseProvider,
   useSidebarCollapse,
 } from "@/components/layout/sidebar-collapse-provider";
-import { BreadcrumbLabelProvider } from "@/components/layout/breadcrumb-label-provider";
 import { CollapsibleSidebar } from "@/components/layout/sidebar";
+import { MobileSidebar } from "@/components/layout/mobile-sidebar";
+import type { EstadoLateral } from "@/components/layout/lateral-estado";
 
 interface AppShellProps {
   displayName: string;
   email: string;
   role?: string | null;
-  header: React.ReactNode;
+  /** Estado del lateral leído de la cookie por el layout de servidor. */
+  estadoLateral: EstadoLateral;
   children: React.ReactNode;
 }
 
 /**
- * Client wrapper for the app shell.
+ * Armazón de cliente de la app del entrenador: el lateral (desplegado o
+ * plegado a carril de iconos) a la izquierda y el contenido a la derecha.
  *
- * The server layout (`app/(app)/layout.tsx`) is a Server Component and cannot
- * hold client state.  This component owns the SidebarCollapseProvider so that
- * both the sidebar and the header can read/write the collapsed state via context.
+ * NO hay barra superior. Todo lo que tenía vive en el lateral: buscador
+ * (Ctrl K), plegar/desplegar, tema y menú de cuenta. Las migas de pan se
+ * fueron con ella: repetían lo que ya dicen la entrada activa del lateral y
+ * el título de cada página, y las pantallas de detalle llevan su propio
+ * «← Volver a …». En móvil (< 1024 px) queda solo una barrita con el botón
+ * que abre el lateral como cajón (`mobile-sidebar.tsx`): sin ella no habría
+ * forma de navegar.
  *
- * The main-content padding is also managed here so it reacts to the same state.
+ * Lo llama `app/(app)/layout.tsx` (Server Component, que no puede tener
+ * estado): este componente monta el proveedor del lateral y pinta
+ * `data-lateral`, del que cuelga la variante CSS `riel:` (`app/globals.css`).
  */
-export function AppShell(props: AppShellProps) {
+export function AppShell({ estadoLateral, ...props }: AppShellProps) {
   return (
-    <SidebarCollapseProvider>
-      {/* Ver breadcrumb-label-provider.tsx: header y children son hermanos
-          aquí mismo, así que este es el único sitio donde el contexto puede
-          envolver a ambos. */}
-      <BreadcrumbLabelProvider>
-        <AppShellInner {...props} />
-      </BreadcrumbLabelProvider>
+    <SidebarCollapseProvider estadoInicial={estadoLateral}>
+      <AppShellInner {...props} />
     </SidebarCollapseProvider>
   );
 }
 
-/** Inner component — lives inside the provider so it can consume the context. */
-function AppShellInner({ displayName, email, role, header, children }: AppShellProps) {
-  const { collapsed } = useSidebarCollapse();
+function AppShellInner({
+  displayName,
+  email,
+  role,
+  children,
+}: Omit<AppShellProps, "estadoLateral">) {
+  const { estado } = useSidebarCollapse();
 
   return (
-    <>
+    // `contents`: el envoltorio solo existe para colgar `data-lateral` (que
+    // leen los descendientes con `riel:`); no crea caja y el lateral y el
+    // contenido siguen siendo hijos flex del contenedor raíz del layout.
+    <div data-lateral={estado} className="contents">
       <CollapsibleSidebar displayName={displayName} email={email} role={role} />
       <div
         className={[
@@ -54,14 +65,14 @@ function AppShellInner({ displayName, email, role, header, children }: AppShellP
           // >4300px) y el html entero se desborda — ningún overflow-auto
           // interior puede activarse porque nadie encoge.
           "flex min-w-0 flex-1 flex-col transition-[padding] duration-300 ease-in-out",
-          collapsed ? "lg:pl-0" : "lg:pl-[var(--sidebar-width)]",
+          "lg:pl-[var(--sidebar-width)] lg:riel:pl-[var(--sidebar-rail-width)]",
         ].join(" ")}
       >
-        {header}
+        <MobileSidebar displayName={displayName} email={email} role={role} />
         <main id="main" className="flex flex-1 flex-col">
           {children}
         </main>
       </div>
-    </>
+    </div>
   );
 }

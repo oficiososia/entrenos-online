@@ -203,7 +203,6 @@ describe("buildClonedMicrocycleRows", () => {
       id: "micro-src-1",
       mesocycle_id: "meso-src-1",
       week_start: "2026-07-06",
-      intensity_target: "media",
       microcycle_type: "CARGA",
       notes: "Semana 1",
     },
@@ -211,7 +210,6 @@ describe("buildClonedMicrocycleRows", () => {
       id: "micro-src-2",
       mesocycle_id: "meso-src-1",
       week_start: "2026-07-13",
-      intensity_target: null,
       microcycle_type: "IMPACTO",
       notes: null,
     },
@@ -230,7 +228,6 @@ describe("buildClonedMicrocycleRows", () => {
     expect(built[0]!.row).toEqual({
       mesocycle_id: "meso-new-1",
       week_start: "2026-09-14",
-      intensity_target: "media",
       microcycle_type: "CARGA",
       notes: "Semana 1",
     });
@@ -242,7 +239,7 @@ describe("buildClonedMicrocycleRows", () => {
   it("omits microcycles whose source mesocycle was not cloned (defensive)", () => {
     const built = buildClonedMicrocycleRows({
       sourceMicrocycles: [
-        { id: "orphan", mesocycle_id: "meso-does-not-exist", week_start: "2026-07-06", intensity_target: null, microcycle_type: null, notes: null },
+        { id: "orphan", mesocycle_id: "meso-does-not-exist", week_start: "2026-07-06", microcycle_type: null, notes: null },
       ],
       oldMesoIdToNewMesoId,
       sourcePlanStart: "2026-07-06",

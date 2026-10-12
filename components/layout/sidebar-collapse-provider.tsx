@@ -2,59 +2,83 @@
 
 import * as React from "react";
 
+import {
+  COOKIE_LATERAL,
+  MEDIA_ESCRITORIO,
+  MEDIA_RIEL_AUTO,
+  seVeComoRiel,
+  type EstadoLateral,
+} from "@/components/layout/lateral-estado";
+
+/**
+ * Estado del lateral (desplegado / plegado a carril de iconos) compartido por
+ * el `<aside>` (`sidebar.tsx`), su contenido (`sidebar-content.tsx`) y el
+ * relleno del contenido principal (`app-shell.tsx`).
+ *
+ * La APARIENCIA la decide CSS con la variante `riel:` (ver `app/globals.css`)
+ * a partir del atributo `data-lateral` que pinta `app-shell.tsx`; este
+ * contexto da a JS lo que CSS no puede: el rótulo del botón de plegar, si los
+ * iconos llevan tooltip, y el cambio de estado (que se guarda en cookie, ver
+ * `lateral-estado.ts`).
+ */
+
 interface SidebarCollapseContextValue {
-  collapsed: boolean;
+  estado: EstadoLateral;
+  /** true si AHORA se ve como carril de iconos (estado + ancho de pantalla). */
+  riel: boolean;
   toggle: () => void;
 }
 
-const SidebarCollapseContext = React.createContext<SidebarCollapseContextValue>(
-  {
-    collapsed: false,
-    toggle: () => {},
-  },
-);
+const SidebarCollapseContext = React.createContext<SidebarCollapseContextValue>({
+  estado: "auto",
+  riel: false,
+  toggle: () => {},
+});
 
-/**
- * Reads the sidebar-collapsed preference from localStorage.
- * Returns `false` during SSR / when localStorage is unavailable.
- */
-function readStoredCollapsed(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem("app-sidebar-collapsed") === "true";
-  } catch {
-    return false;
-  }
+function suscribirMedia(query: string) {
+  return (avisar: () => void) => {
+    const mql = window.matchMedia(query);
+    mql.addEventListener("change", avisar);
+    return () => mql.removeEventListener("change", avisar);
+  };
+}
+
+const suscribirEscritorio = suscribirMedia(MEDIA_ESCRITORIO);
+const suscribirTramoAuto = suscribirMedia(MEDIA_RIEL_AUTO);
+
+/** Ancho de pantalla como estado de React, sin desajuste de hidratación. */
+function useMedia(query: string, suscribir: (avisar: () => void) => () => void) {
+  return React.useSyncExternalStore(
+    suscribir,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 export function SidebarCollapseProvider({
+  estadoInicial,
   children,
 }: {
+  estadoInicial: EstadoLateral;
   children: React.ReactNode;
 }) {
-  // El primer render del cliente DEBE coincidir con el SSR (collapsed=false), o
-  // hay mismatch de hidratación (aria-hidden server "false" vs cliente "true").
-  // Leemos la preferencia de localStorage DESPUÉS de montar, en un effect.
-  const [collapsed, setCollapsed] = React.useState<boolean>(false);
-
-  React.useEffect(() => {
-    setCollapsed(readStoredCollapsed());
-  }, []);
+  const [estado, setEstado] = React.useState<EstadoLateral>(estadoInicial);
+  const esEscritorio = useMedia(MEDIA_ESCRITORIO, suscribirEscritorio);
+  const enTramoAuto = useMedia(MEDIA_RIEL_AUTO, suscribirTramoAuto);
+  const riel = seVeComoRiel(estado, esEscritorio, enTramoAuto);
 
   const toggle = React.useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("app-sidebar-collapsed", String(next));
-      } catch {
-        // ignore — localStorage unavailable (e.g. private browsing)
-      }
-      return next;
-    });
-  }, []);
+    // Se invierte lo que se VE, no el estado guardado: en `auto` a 1024 px el
+    // lateral ya está plegado, y pulsar el botón tiene que desplegarlo.
+    const siguiente: EstadoLateral = riel ? "desplegado" : "plegado";
+    setEstado(siguiente);
+    document.cookie = `${COOKIE_LATERAL}=${siguiente}; path=/; max-age=31536000; samesite=lax`;
+  }, [riel]);
+
+  const value = React.useMemo(() => ({ estado, riel, toggle }), [estado, riel, toggle]);
 
   return (
-    <SidebarCollapseContext.Provider value={{ collapsed, toggle }}>
+    <SidebarCollapseContext.Provider value={value}>
       {children}
     </SidebarCollapseContext.Provider>
   );

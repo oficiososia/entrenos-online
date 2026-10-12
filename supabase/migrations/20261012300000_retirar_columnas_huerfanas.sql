@@ -1,0 +1,81 @@
+-- =============================================================================
+-- Limpieza de BD · fase 2 — Retirada de columnas huérfanas (100% NULL, sin
+-- escritor en ningún repo)
+-- =============================================================================
+--
+-- ⚠ NO APLICADA. APLICAR DESPUÉS DE DESPLEGAR entrenos-online CON ESTA RAMA.
+--   El código desplegado HOY todavía SELECCIONA dos de estas columnas:
+--   `periodizations.periodization_mode` (Q1a de la Foto, fetch-foto-core.ts) y
+--   `microcycles.intensity_target` (lib/periodization/queries.ts, el copiloto
+--   en lib/ai/tools.ts, generate-week-v2 y el clonado de planes). Si esta
+--   migración se aplica antes del despliegue, esas pantallas dan 42703.
+--   entrenos-atleta no nombra ninguna de las seis (solo su database.types.ts
+--   generado), así que no necesita despliegue previo.
+--
+-- QUÉ (6 columnas; caen con ellas 2 CHECK, 2 FK y 2 índices parciales)
+--   1. ai_messages.tool_name
+--   2. athletes.years_training
+--   3. mesocycles.peak_block_id            (+ FK mesocycles_peak_block_id_fkey,
+--                                            + índice idx_mesocycles_peak_block)
+--   4. athlete_goal_events.peak_block_id   (+ FK athlete_goal_events_peak_block_id_fkey,
+--                                            + índice idx_goal_events_peak_block)
+--   5. periodizations.periodization_mode   (+ CHECK periodizations_periodization_mode_check)
+--   6. microcycles.intensity_target        (+ CHECK microcycles_intensity_target_check)
+--
+-- PRUEBA DE NO-USO (2026-10-12, contra la base y el código ACTUALES)
+--   Datos: count(col) = 0 en las seis (ai_messages 145 filas, athletes 28,
+--   mesocycles 106, athlete_goal_events 25, periodizations 26, microcycles 360).
+--   Base: 0 funciones (pg_proc.prosrc, esquemas public y private), 0 vistas,
+--   0 policies y 0 triggers las nombran; ninguna FK entrante.
+--   entrenos-atleta: 0 referencias fuera de su database.types.ts generado.
+--   entrenos-online, por columna:
+--   · ai_messages.tool_name ...... el insert de app/api/chat/route.ts nunca la
+--       manda (el `tool_name` de ahí es un campo del log, lib/logger.ts). El
+--       nombre de la tool vive en `tool_calls`; lib/ai/usage-recorder.ts ya la
+--       documentaba como «columna muerta».
+--   · athletes.years_training .... salió de la ficha el 11-oct (los años se
+--       piden por disciplina en athlete_discipline_levels.years_experience,
+--       lib/athletes/experience.ts). Solo quedaban dos comentarios.
+--   · *.peak_block_id (×2) ....... solo un comentario en
+--       lib/periodization/clone-periodization.ts. Ningún escritor ni lector
+--       desde que se crearon.
+--   · periodizations.periodization_mode  ningún escritor en ningún repo (ni
+--       en scripts ni en migraciones). La Foto la pintaba siempre como
+--       «Modo: —»; se retira ese campo de la cabecera.
+--   · microcycles.intensity_target  los escritores de producción la ponían
+--       SIEMPRE a null (createPeriodization, mesocycle-structure-actions) o la
+--       copiaban (clonado); solo scripts/demo-atleta.ts le daba valor. La
+--       rejilla de semanas la pintaba si no era null y el copiloto la pasaba
+--       al modelo: con 360/360 a NULL ninguno de los dos llegaba a verla. El
+--       eje real de la semana es `microcycle_type` + `target_tss`.
+--   El código que las nombraba se retira en el MISMO commit que esta migración.
+--
+-- QUÉ SE PIERDE
+--   Nada: las seis estaban vacías.
+--
+-- IDEMPOTENTE: `drop … if exists`. Las FK, CHECK e índices que dependen de
+-- cada columna caen con ella (Postgres los borra al borrar la columna).
+--
+-- CÓMO REVERTIR
+--   DDL volcada del catálogo antes de escribir esta migración, lista para
+--   ejecutar (columnas, CHECK, FK, índices y COMMENT tal como estaban):
+--   C:\Users\migue\Desktop\entrenos-archivo\2026-10-12-bd-retirada\REVERTIR-columnas-huerfanas.sql
+--   Orígenes en el repo: intensity_target en 20260524190000_periodization_schema,
+--   tool_name en 20260525180000_ai_conversations_and_messages, years_training
+--   en 20260701090000_athlete_profile_v2. peak_block_id ×2 y
+--   periodization_mode se crearon fuera de este directorio (ninguna migración
+--   las define): su forma solo está en el volcado.
+--   Las versiones viejas de las RPC orchestrate_* (20260810150530,
+--   20260812072301) insertaban intensity_target; la orchestrate_meso_commit
+--   vigente ya no la nombra (pg_proc.prosrc, 2026-10-12) y las macro/micro se
+--   retiraron el 11-oct.
+--   Después de revertir hay que volver a poner en el código lo que este commit
+--   quita (git revert del commit).
+-- =============================================================================
+
+alter table public.ai_messages          drop column if exists tool_name;
+alter table public.athletes             drop column if exists years_training;
+alter table public.mesocycles           drop column if exists peak_block_id;
+alter table public.athlete_goal_events  drop column if exists peak_block_id;
+alter table public.periodizations       drop column if exists periodization_mode;
+alter table public.microcycles          drop column if exists intensity_target;

@@ -90,7 +90,6 @@ function makeMesocycles(assignments: AssignmentRow[]): MesocycleRow[] {
         {
           id: "mc-1",
           week_start: "2026-07-14",
-          intensity_target: null,
           notes: null,
           target_tss: null,
           microcycle_type: null,

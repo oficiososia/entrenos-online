@@ -93,7 +93,6 @@ function makePeriodization(): PeriodizationDetail {
           {
             id: "mc-2",
             week_start: "2026-08-17",
-            intensity_target: null,
             notes: null,
             target_tss: null,
             microcycle_type: "REC",
@@ -117,7 +116,6 @@ function makePeriodization(): PeriodizationDetail {
           {
             id: "mc-1",
             week_start: "2026-08-10",
-            intensity_target: null,
             notes: null,
             target_tss: null,
             microcycle_type: "CARGA",

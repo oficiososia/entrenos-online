@@ -332,9 +332,9 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
           ciclo={p.ciclo_de_recuperacion ?? null}
           overrideValue={p.recovery_cycle_weeks_override}
           athleteValue={a.recovery_cycle_weeks}
+          heredado={p.ciclo_heredado}
         />
         <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
-        <ContextField label="Modo" value={p.periodization_mode ?? "—"} />
       </div>
     </div>
   );

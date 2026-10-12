@@ -18,6 +18,7 @@
  * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -351,10 +352,13 @@ export async function createPeriodization(
       // pueda desempatar por recencia cuando varios candidatos comparten
       // event_date con distinta distance — ver resolve-target-event.ts,
       // "SEGUNDO HERMANO DEL BUG" (caso real "Olimpico Vitoria Prueba 2").
-      const { data: evRows } = await supabase
-        .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date, created_at")
-        .eq("athlete_id", data.athlete_id);
+      // Las carreras que CUENTAN para este atleta: si está en un grupo,
+      // las del grupo (lib/grupos/quien-manda.ts — excepción → grupo → ficha).
+      const { data: evRows } = await leerObjetivosEfectivos(
+        supabase,
+        data.athlete_id,
+        "distance, periodization_id, sport, event_date, created_at",
+      );
       return {
         kind: "fallback",
         evs: (evRows ?? []) as Array<{
@@ -581,7 +585,6 @@ export async function createPeriodization(
   const microRows: Array<{
     mesocycle_id: string;
     week_start: string;
-    intensity_target: string | null;
   }> = [];
   // Track which mesocycle_id maps to which phase_code (for auto-seed)
   const mesoIdToPhaseCode = new Map<string, string>();
@@ -609,7 +612,6 @@ export async function createPeriodization(
       microRows.push({
         mesocycle_id: m.id,
         week_start: formatDate(w),
-        intensity_target: null,
       });
     }
   }

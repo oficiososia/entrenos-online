@@ -16,16 +16,25 @@ interface AthletePhotoUploaderProps {
   firstName: string;
   lastName: string;
   initialPhotoUrl: string | null;
+  /** Lo que va entre el avatar y los botones (en la cabecera: nombre y datos). */
+  children?: React.ReactNode;
 }
 
 const ACCEPTED_MIME = "image/jpeg,image/png,image/webp,image/avif";
 const MAX_BYTES = 5 * 1024 * 1024;
 
+/**
+ * El avatar del atleta en la cabecera de su ficha (`app/(app)/athletes/[id]/page.tsx`)
+ * con «Subir foto» / «Cambiar foto» y «Quitar foto» a la vista, junto a él.
+ * Es el ÚNICO avatar de la ficha: antes había otro, más pequeño, repetido en
+ * la tarjeta «Datos» solo para colgarle estos botones.
+ */
 export function AthletePhotoUploader({
   athleteId,
   firstName,
   lastName,
   initialPhotoUrl,
+  children,
 }: AthletePhotoUploaderProps) {
   const [photoUrl, setPhotoUrl] = React.useState<string | null>(
     initialPhotoUrl,
@@ -99,18 +108,13 @@ export function AthletePhotoUploader({
     });
   }
 
-  // Una fila compacta dentro de la tarjeta «Datos» de la ficha: avatar
-  // pequeño (el grande ya está en la cabecera), los botones y el formato
-  // admitido. No se fuerza el tamaño con `className="size-…"`: el
-  // `data-[size=…]` del Avatar gana en especificidad y el círculo se comía
-  // las iniciales.
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="relative shrink-0">
         <AthleteAvatar
           firstName={firstName}
           lastName={lastName}
-          size="md"
+          size="lg"
           photoUrl={displayedUrl}
         />
         {isPending ? (
@@ -122,6 +126,7 @@ export function AthletePhotoUploader({
           </div>
         ) : null}
       </div>
+      {children}
       <input
         ref={fileInputRef}
         type="file"
@@ -130,32 +135,34 @@ export function AthletePhotoUploader({
         onChange={handleFileChange}
         disabled={isPending}
       />
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={handlePick}
-        disabled={isPending}
-      >
-        <Upload aria-hidden="true" />
-        {photoUrl ? "Cambiar foto" : "Subir foto"}
-      </Button>
-      {photoUrl ? (
+      <div className="flex shrink-0 items-center gap-1">
+        {/* El formato admitido va en el `title`: si el archivo no vale, el
+            aviso lo dice con las mismas palabras. */}
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="xs"
-          onClick={handleRemove}
+          onClick={handlePick}
           disabled={isPending}
-          className="text-destructive hover:text-destructive"
+          title="JPG, PNG, WEBP o AVIF. Máx 5 MB."
         >
-          <Trash2 aria-hidden="true" />
-          Quitar foto
+          <Upload aria-hidden="true" />
+          {photoUrl ? "Cambiar foto" : "Subir foto"}
         </Button>
-      ) : null}
-      <p className="text-[11px] text-muted-foreground">
-        JPG, PNG, WEBP o AVIF. Máx 5 MB.
-      </p>
+        {photoUrl ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={handleRemove}
+            disabled={isPending}
+            className="text-destructive hover:text-destructive"
+          >
+            <Trash2 aria-hidden="true" />
+            Quitar foto
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

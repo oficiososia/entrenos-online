@@ -90,37 +90,38 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
-      {/* Header — título */}
-      <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {isSheet
-              ? vista === "hoja"
-                ? "Hoja del catálogo"
-                : "Catálogo"
-              : "Biblioteca"}
-          </h1>
-          {/* NI «CELDA» NI «BLOQUE» AQUÍ: las dos son SUYAS y significan otra
-              cosa. Este subtítulo llamaba «celda» a una zona × objetivo entera
-              —lo que él llama BLOQUE— y a dos clics de distancia la hoja usa
-              «celdas» bien, para los cuadritos. La misma palabra suya para dos
-              cosas distintas (`docs/biblioteca/VOCABULARIO.md`, colisión 2).
+      {/* Header — título. Solo en la vista de BLOQUES, donde dice algo propio
+          («Catálogo» / «Hoja del catálogo», qué es una coordenada y sus
+          acciones). En calentamientos, vueltas a la calma, sesiones y
+          transiciones decía «Biblioteca · Explora y gestiona tus recursos»:
+          lo mismo que la entrada activa del lateral y la pestaña activa de la
+          barra de la biblioteca. Ahí el título queda solo para lectores de
+          pantalla. */}
+      {!isSheet ? <h1 className="sr-only">Biblioteca</h1> : null}
+      {isSheet ? (
+        <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              {vista === "hoja" ? "Hoja del catálogo" : "Catálogo"}
+            </h1>
+            {/* NI «CELDA» NI «BLOQUE» AQUÍ: las dos son SUYAS y significan otra
+                cosa. Este subtítulo llamaba «celda» a una zona × objetivo entera
+                —lo que él llama BLOQUE— y a dos clics de distancia la hoja usa
+                «celdas» bien, para los cuadritos. La misma palabra suya para dos
+                cosas distintas (`docs/biblioteca/VOCABULARIO.md`, colisión 2).
 
-              Se dice «coordenada» y «nivel», que son exactamente las palabras
-              del contador que va JUSTO DEBAJO («15/40 coordenadas · 136/400
-              niveles», `catalog-map.tsx`), así que la frase y el número por fin
-              hablan de lo mismo. Tampoco se dice «bloque», que sí es la suya
-              para esto, porque la pestaña «Bloques» está en esta misma pantalla
-              nombrando otra cosa: UNA fila de `workout_blocks`, un solo nivel. */}
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {isSheet
-              ? vista === "hoja"
+                Se dice «coordenada» y «nivel», que son exactamente las palabras
+                del contador que va JUSTO DEBAJO («15/40 coordenadas · 136/400
+                niveles», `catalog-map.tsx`), así que la frase y el número por fin
+                hablan de lo mismo. Tampoco se dice «bloque», que sí es la suya
+                para esto, porque la pestaña «Bloques» está en esta misma pantalla
+                nombrando otra cosa: UNA fila de `workout_blocks`, un solo nivel. */}
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {vista === "hoja"
                 ? "Los 400 niveles, zona × objetivo × nivel. Rellena cualquiera."
-                : "Zona × objetivo. Cada coordenada es una escalera de 10 niveles — ábrela para editarla."
-              : "Explora y gestiona tus recursos de entrenamiento."}
-          </p>
-        </div>
-        {isSheet ? (
+                : "Zona × objetivo. Cada coordenada es una escalera de 10 niveles — ábrela para editarla."}
+            </p>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href={`/library?type=block&disc=${nav.disc}${vista === "hoja" ? "" : "&vista=hoja"}`}
@@ -139,8 +140,8 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
               />
             ) : null}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}
       {isSheet && (

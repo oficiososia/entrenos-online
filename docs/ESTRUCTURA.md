@@ -64,6 +64,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `lib/ai/` | **La IA.** Subcarpetas por disciplina: `swim/` (calentamientos, revisión experta, transformaciones, técnica, pegado — 19 módulos), `bike/` (el trío de calentamiento: `warmup-proposals` · `warmup-understanding` · `warmup-modification`; carrera lo usa con la disciplina como parámetro, no hay `run/`), `messages/` (borrador de respuesta al atleta). Y **39 módulos planos**: el copiloto (`tools.ts`, `agent-router.ts`, `agent-tools.ts`, `agent-identity.ts`, `*-agent-prompt.ts`, `*-context.ts`, `*-conversation.ts`, `chat-presupuesto.ts`), los generadores (`swim-generator.ts`, `rung-generator.ts`, `cell-matrix-generator.ts`, `catalog-generators.ts`, `week-planner.ts`, `season-brief.ts`), la voz (`voice*.ts`) y la infraestructura (`model-config.ts`, `pricing.ts`, `usage-recorder.ts`, `generate-object-guarded.ts`). Ver [`ARQUITECTURA-copiloto.md`](ARQUITECTURA-copiloto.md) |
 | `lib/knowledge/` | El RAG: troceo (`chunker.ts`), embeddings (`embedder.ts`), ingesta, búsqueda, citas y anclas (`citation.ts`, `slug.ts`) |
 | `lib/athletes/` | Ficha, roster, zonas y umbrales (con sus propuestas), lesiones, foto |
+| `lib/grupos/` | Grupos de atletas: el ÚNICO resolvedor de «quién manda» (`quien-manda.ts`: excepción del atleta → grupo → ficha), la pertenencia y las carreras efectivas que lee el motor (`pertenencia.ts`), lecturas de pantalla y escrituras. Plan del grupo (fase 2): [`specs/grupos/plan-del-grupo.md`](specs/grupos/plan-del-grupo.md) |
 | `lib/strength/` | Fuerza: catálogo de ejercicios, plan de sesión, pantalla de gimnasio |
 | `lib/strava/` | Métricas de actividades: PMC, MMP/curva de potencia, zonas, emparejado con asignaciones |
 | `lib/intervals/` | La CONEXIÓN con intervals.icu (credenciales, plataformas, roster) |
@@ -81,7 +82,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 
 | Carpeta | Qué contiene |
 |---|---|
-| `periodization/` · `library/` · `athletes/` · `sessions/` · `strava/` · `intervals/` · `messages/` · `voice/` · `export/` · `publish/` · `profile/` · `settings/` · `dashboard/` · `usage/` | La UI de cada dominio |
+| `periodization/` · `library/` · `athletes/` · `grupos/` · `sessions/` · `strava/` · `intervals/` · `messages/` · `voice/` · `export/` · `publish/` · `profile/` · `settings/` · `dashboard/` · `usage/` | La UI de cada dominio |
 | `chat/` | El hilo del copiloto y sus tarjetas (lo usan `/chat` y los paneles de copiloto de biblioteca y planificación) |
 | `domain/` | Piezas de vocabulario reutilizables: badges de zona/disciplina/nivel, avatares, `workout-card` |
 | `workouts/` | El editor de pasos de un entreno |

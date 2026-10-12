@@ -109,7 +109,6 @@ function microciclo(
   return {
     id,
     week_start: weekStart,
-    intensity_target: null,
     notes: null,
     target_tss: null,
     microcycle_type: "CARGA",

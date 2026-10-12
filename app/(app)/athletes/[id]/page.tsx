@@ -14,7 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DisciplineCode } from "@/components/domain/discipline-badge";
-import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { createClient } from "@/lib/supabase/server";
 import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
@@ -61,6 +61,13 @@ import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
+import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
+import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
+import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
+import { GrupoChip } from "@/components/grupos/grupo-chip";
+import { HerenciaNota } from "@/components/grupos/herencia-nota";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
@@ -99,6 +106,7 @@ export default async function AthleteProfilePage({
     pendingProposals,
     ficha,
     icuLink,
+    pertenencia,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -150,6 +158,8 @@ export default async function AthleteProfilePage({
     // última foto guardada), nunca de su API. Pintar la ficha no puede depender
     // de que un servicio de terceros conteste, ni gastar su cuota diaria.
     fetchIcuLinkStatus(id),
+    // Su GRUPO (fail-soft: sin la migración, null = sin grupo y nada cambia).
+    createClient().then((supabase) => fetchPertenencia(supabase, id)),
   ]);
 
   const periodizations = periodizacionesRes.rows;
@@ -161,6 +171,65 @@ export default async function AthleteProfilePage({
 
   const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
   const age = computeAgeYears(athlete.birthdate);
+
+  // ── HERENCIA DEL GRUPO (lib/grupos/quien-manda.ts) — se ve, no se esconde.
+  const grupoRef = pertenencia
+    ? { id: pertenencia.grupo.id, nombre: pertenencia.grupo.nombre, color: pertenencia.grupo.color }
+    : null;
+  const origenDe = (o: string): OrigenHerencia =>
+    o === "grupo" ? "grupo" : o === "excepcion" ? "excepcion" : "ficha";
+  const cicloEfectivo = resolverCicloDeRecuperacion(null, athlete, pertenencia);
+  const cicloOrigen = origenDe(cicloEfectivo?.origen ?? (pertenencia?.excepciones.ciclo ? "excepcion" : "ficha"));
+  const cicloFrase = grupoRef
+    ? fraseDeHerencia({ origen: cicloOrigen, grupo: grupoRef }, textoCiclo(cicloEfectivo?.semanasDeCarga ?? null))
+    : null;
+  // Carreras que CUENTAN (las del grupo si manda): las mismas que lee el motor.
+  const objetivos = grupoRef
+    ? await leerObjetivosEfectivos<{
+        id: string;
+        athlete_id: string | null;
+        name: string;
+        event_date: string;
+        priority: string;
+        sport: string | null;
+        distance: string | null;
+        notes: string | null;
+        target_ctl: number | null;
+        tsb_target_race_day: number | null;
+        periodization_id: string | null;
+      }>(
+        await createClient(),
+        id,
+        "id, athlete_id, name, event_date, priority, sport, distance, notes, target_ctl, tsb_target_race_day, periodization_id",
+        { pertenencia },
+      )
+    : null;
+  const carrerasDelGrupo = (objetivos?.origen === "grupo" ? (objetivos.data ?? []) : [])
+    .filter((e) => e.athlete_id == null)
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      event_date: e.event_date,
+      priority: (e.priority === "A" || e.priority === "B" ? e.priority : "C") as "A" | "B" | "C",
+      sport: (e.sport as GoalSport | null) ?? null,
+      distance: (e.distance as GoalDistance | null) ?? null,
+      notes: e.notes,
+      target_ctl: e.target_ctl,
+      tsb_target_race_day: e.tsb_target_race_day ?? 20,
+    }));
+  const proximaDelGrupo = carrerasDelGrupo.find((e) => e.priority === "A") ?? carrerasDelGrupo[0] ?? null;
+  const objetivosFrase =
+    grupoRef && objetivos
+      ? fraseDeHerencia(
+          { origen: objetivos.origen, grupo: grupoRef },
+          objetivos.origen === "grupo"
+            ? `${carrerasDelGrupo.length} carrera${carrerasDelGrupo.length === 1 ? "" : "s"}${
+                proximaDelGrupo ? ` · ${proximaDelGrupo.priority}: ${proximaDelGrupo.name}, ${proximaDelGrupo.event_date}` : ""
+              }`
+            : `sus ${goalEvents.length} carrera${goalEvents.length === 1 ? "" : "s"}`,
+        )
+      : null;
+  const propiasSinUso = new Set((objetivos?.propiasSinUso ?? []).map((e) => e.id));
 
   // For each discipline → current level n (or null) and its threshold row.
   const physiologicalRows = disciplines.map((d) => {
@@ -312,9 +381,6 @@ export default async function AthleteProfilePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
-      {/* Migaja del header: nombre del atleta — la registra
-          app/(app)/athletes/[id]/layout.tsx para toda la subruta. */}
-
       <AthleteDetailTabs
         header={
           <div className="flex min-w-0 items-center gap-2.5">
@@ -328,29 +394,37 @@ export default async function AthleteProfilePage({
             >
               <ArrowLeft aria-hidden="true" />
             </Button>
-            <AthleteAvatar
+            {/* El nombre sale UNA vez (aquí) y el avatar también: con
+                «Subir/Cambiar foto» al lado, no repetido en «Datos». */}
+            <AthletePhotoUploader
+              athleteId={athlete.id}
               firstName={athlete.first_name}
               lastName={athlete.last_name}
-              size="lg"
-              photoUrl={athlete.photo_url}
-            />
-            <div className="flex min-w-0 flex-col">
-              <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
-                {fullName}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                {age != null ? <span>{age} años</span> : null}
-                {athlete.email ? (
-                  <span className="truncate">· {athlete.email}</span>
-                ) : null}
-                {athlete.is_active ? (
-                  <Badge variant="secondary">Activo</Badge>
-                ) : (
-                  <Badge variant="outline">Inactivo</Badge>
-                )}
-                {modalityLabel ? <span>{modalityLabel}</span> : null}
+              initialPhotoUrl={athlete.photo_url}
+            >
+              <div className="flex min-w-0 flex-col">
+                <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+                  {fullName}
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                  {age != null ? <span>{age} años</span> : null}
+                  {athlete.email ? (
+                    <span className="truncate">· {athlete.email}</span>
+                  ) : null}
+                  {athlete.is_active ? (
+                    <Badge variant="secondary">Activo</Badge>
+                  ) : (
+                    <Badge variant="outline">Inactivo</Badge>
+                  )}
+                  {modalityLabel ? <span>{modalityLabel}</span> : null}
+                  {grupoRef ? (
+                    <Link href={`/athletes/grupos/${grupoRef.id}`} title="Ficha del grupo">
+                      <GrupoChip nombre={grupoRef.nombre} color={grupoRef.color} />
+                    </Link>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            </AthletePhotoUploader>
           </div>
         }
         actions={
@@ -366,7 +440,6 @@ export default async function AthleteProfilePage({
         overviewContent={
           <AthleteFicha
             athleteId={athlete.id}
-            photoUrl={athlete.photo_url}
             fieldOrigins={fieldOrigins}
             disciplines={fichaRows}
             experienceAvailable={ficha.yearsExperienceAvailable}
@@ -432,6 +505,35 @@ export default async function AthleteProfilePage({
                 athleteId={athlete.id}
                 initialNotes={athlete.coach_notes}
               />
+            }
+            grupo={
+              grupoRef && pertenencia
+                ? {
+                    ciclo: cicloFrase
+                      ? {
+                          mandaElGrupo: cicloOrigen === "grupo",
+                          nota: (
+                            <HerenciaNota
+                              athleteId={athlete.id}
+                              grupo={grupoRef}
+                              campo="ciclo"
+                              origen={cicloOrigen}
+                              frase={cicloFrase}
+                            />
+                          ),
+                        }
+                      : undefined,
+                    disponibilidad:
+                      pertenencia.grupo.available_days || pertenencia.grupo.weekly_hours_target != null ? (
+                        <HerenciaNota
+                          athleteId={athlete.id}
+                          grupo={grupoRef}
+                          origen="ficha"
+                          frase={`En grupo ${grupoRef.nombre}: referencia ${textoDias(pertenencia.grupo.available_days)} · ${textoHoras(pertenencia.grupo.weekly_hours_target)}. Aún no la usa el motor: manda su ficha.`}
+                        />
+                      ) : undefined,
+                  }
+                : undefined
             }
             conexiones={
               /* La otra mitad de «Al reloj»: publicar en intervals.icu solo
@@ -506,7 +608,31 @@ export default async function AthleteProfilePage({
                   alinear el plan: el atleta los ve también en su app.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex flex-col gap-3">
+                {grupoRef && objetivos && objetivosFrase ? (
+                  <HerenciaNota
+                    athleteId={athlete.id}
+                    grupo={grupoRef}
+                    campo={carrerasDelGrupo.length > 0 || objetivos.origen === "excepcion" ? "objetivos" : undefined}
+                    origen={objetivos.origen}
+                    frase={objetivosFrase}
+                  />
+                ) : null}
+                {carrerasDelGrupo.length > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Carreras del grupo (se editan en la ficha del grupo)
+                    </p>
+                    <AthleteGoalEventsCard athleteId={athlete.id} events={carrerasDelGrupo} soloLectura />
+                  </div>
+                ) : null}
+                {propiasSinUso.size > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Mientras manda el grupo, {propiasSinUso.size === 1 ? "su carrera propia sin plan no cuenta" : `sus ${propiasSinUso.size} carreras propias sin plan no cuentan`}{" "}
+                    al generar ({goalEvents.filter((e) => propiasSinUso.has(e.id)).map((e) => e.name).join(", ")}). La
+                    vinculada a un plan suyo sí cuenta.
+                  </p>
+                ) : null}
                 <AthleteGoalEventsCard
                   athleteId={athlete.id}
                   events={goalEvents}

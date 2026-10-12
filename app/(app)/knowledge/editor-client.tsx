@@ -113,14 +113,19 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-4 shrink-0">
         <div className="flex items-center gap-3">
+          {/* Editando, se vuelve al DOCUMENTO (antes ese camino lo daba la
+              miga de pan de la barra superior, que ya no existe); creando,
+              al listado. */}
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => router.push("/knowledge")}
+            onClick={() =>
+              router.push(initialData?.id ? `/knowledge/${initialData.id}` : "/knowledge")
+            }
             className="gap-1.5"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Volver al listado</span>
+            <span>{initialData?.id ? "Volver al documento" : "Volver al listado"}</span>
           </Button>
           <div className="h-6 w-px bg-border hidden sm:block" />
           <div>

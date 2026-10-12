@@ -601,7 +601,7 @@ const summarizeMicrocycle = tool({
     const { data: micro, error: microErr } = await supabase
       .from("microcycles")
       .select(
-        `id, week_start, intensity_target, notes,
+        `id, week_start, notes,
          mesocycles (
            id, start_date, end_date, training_phases ( code, name ),
            periodizations ( id, start_date, end_date )
@@ -730,7 +730,6 @@ const summarizeMicrocycle = tool({
       microcycle: {
         id: micro.id,
         week_start: micro.week_start,
-        intensity_target: micro.intensity_target,
         notes: micro.notes,
         mesocycle: meso
           ? {
@@ -1401,7 +1400,7 @@ const proposeMicrocyclePlan = tool({
     const { data: micro, error: microErr } = await supabase
       .from("microcycles")
       .select(
-        `id, week_start, intensity_target, notes, microcycle_type,
+        `id, week_start, notes, microcycle_type,
          mesocycles (
            id, weekly_hours_target, start_date, end_date,
            training_phases ( code, name ),

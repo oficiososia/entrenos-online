@@ -13,7 +13,13 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { altaDeCarreraParaVarios, type InformeCarreraAtleta } from "@/lib/periodization/varios-atletas";
-import { esDeporteEvento, esDistanciaEvento } from "./vocabulario-modalidad";
+import {
+  DISTANCES,
+  PRIORITIES,
+  SPORTS,
+  readGoalEventForm as readForm,
+  validateGoalEvent as validate,
+} from "@/lib/periodization/goal-event-form";
 
 /**
  * Server actions del lado coach para CRUD de eventos objetivo de un atleta.
@@ -23,81 +29,9 @@ import { esDeporteEvento, esDistanciaEvento } from "./vocabulario-modalidad";
  * revalidamos rutas.
  */
 
-const PRIORITIES = new Set(["A", "B", "C"]);
-
-
 export type CoachGoalEventActionResult =
   | { ok: true }
   | { ok: false; error: string };
-
-interface GoalEventInput {
-  name: string;
-  event_date: string;
-  priority: string;
-  sport: string | null;
-  distance: string | null;
-  notes: string | null;
-  periodization_id: string | null;
-  /** CTL objetivo en la fecha del evento (Fase 1 copiloto de individualizacion). */
-  target_ctl: number | null;
-  /** TSB objetivo el dia del evento. Default +20 (D-G/D-D). */
-  tsb_target_race_day: number;
-}
-
-function readForm(formData: FormData): GoalEventInput {
-  const trim = (v: FormDataEntryValue | null): string | null => {
-    if (v == null) return null;
-    const s = String(v).trim();
-    return s.length === 0 ? null : s;
-  };
-
-  const parseNumOrNull = (v: FormDataEntryValue | null): number | null => {
-    const s = trim(v);
-    if (s == null) return null;
-    const n = Number.parseFloat(s.replace(",", "."));
-    return Number.isFinite(n) ? n : null;
-  };
-
-  const tsbRaw = trim(formData.get("tsb_target_race_day"));
-  const tsbParsed =
-    tsbRaw != null ? Number.parseFloat(tsbRaw.replace(",", ".")) : NaN;
-
-  return {
-    name: String(formData.get("name") ?? "").trim(),
-    event_date: String(formData.get("event_date") ?? "").trim(),
-    priority: String(formData.get("priority") ?? "").trim(),
-    sport: trim(formData.get("sport")),
-    distance: trim(formData.get("distance")),
-    notes: trim(formData.get("notes")),
-    periodization_id: trim(formData.get("periodization_id")),
-    target_ctl: parseNumOrNull(formData.get("target_ctl")),
-    tsb_target_race_day: Number.isFinite(tsbParsed) ? tsbParsed : 20,
-  };
-}
-
-function validate(input: GoalEventInput): string | null {
-  if (input.name.length === 0) return "El nombre del evento es obligatorio.";
-  if (input.name.length > 200) return "Nombre demasiado largo (máx. 200).";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.event_date)) {
-    return "La fecha del evento es obligatoria.";
-  }
-  if (!PRIORITIES.has(input.priority)) {
-    return "Prioridad inválida (debe ser A, B o C).";
-  }
-  if (input.sport != null && !esDeporteEvento(input.sport)) {
-    return "Deporte inválido.";
-  }
-  if (input.distance != null && !esDistanciaEvento(input.distance)) {
-    return "Distancia inválida.";
-  }
-  if (input.target_ctl != null && (input.target_ctl < 0 || input.target_ctl > 300)) {
-    return "El CTL objetivo no es válido.";
-  }
-  if (input.tsb_target_race_day < -100 || input.tsb_target_race_day > 100) {
-    return "El TSB objetivo no es válido.";
-  }
-  return null;
-}
 
 export async function createCoachGoalEvent(
   athleteId: string,
@@ -238,8 +172,8 @@ export async function upsertPeriodizationGoalEvent(
   if (input.name.length === 0) return { ok: false, error: "El nombre del evento es obligatorio." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.event_date)) return { ok: false, error: "Fecha de evento inválida." };
   if (!PRIORITIES.has(input.priority)) return { ok: false, error: "Prioridad inválida." };
-  if (input.sport != null && !esDeporteEvento(input.sport)) return { ok: false, error: "Deporte inválido." };
-  if (input.distance != null && !esDistanciaEvento(input.distance)) return { ok: false, error: "Distancia inválida." };
+  if (input.sport != null && !SPORTS.has(input.sport)) return { ok: false, error: "Deporte inválido." };
+  if (input.distance != null && !DISTANCES.has(input.distance)) return { ok: false, error: "Distancia inválida." };
 
   // Guarda server-side: la fecha del evento debe caer dentro de la ventana de
   // la periodizacion [start_date, end_date]. El dialogo clasico ya lo valida en

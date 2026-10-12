@@ -17,7 +17,6 @@ import {
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
 import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
-import { extractDisplayName } from "@/lib/library/display-name";
 // Mismo helper que usan `lib/athletes/queries.ts` y `roster-queries.ts` para el
 // fallback 42703: es el precedente de los módulos de query.
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -144,44 +143,6 @@ export function parseLibraryNav(
 }
 
 
-
-/**
- * Nombre para mostrar de un bloque (un SELECT de `notes`) — para la migaja de
- * pan del segmento `[blockId]` desde
- * `app/(app)/library/blocks/[blockId]/layout.tsx` SIN pagar la query
- * completa de detalle (workouts + ladder + tags + calentamientos/vueltas a
- * la calma...) que hace la page. Usa el MISMO cómputo que la propia page para
- * su `<h1>`, INCLUYENDO la columna `name`: hasta el 2026-08-16 ninguna de las
- * dos la leía —existe desde `20260619120000`— y las dos pintaban la primera
- * línea de `notes`, así que una nota técnica de migración salía de titular y
- * de migaja de pan. Si un día divergen, vuelven a decir cosas distintas del
- * mismo bloque.
- *
- * RLS-scoped igual que la query de detalle (owner_user_id = auth.uid() OR
- * canónico): si el bloque no existe o no es visible, devuelve `null` y el
- * layout no registra ninguna etiqueta.
- */
-export const fetchBlockDisplayName = cache(
-  async function fetchBlockDisplayName(
-    blockId: number,
-  ): Promise<{ id: number; displayName: string } | null> {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("workout_blocks")
-      .select("id, name, notes")
-      .eq("id", blockId)
-      .maybeSingle();
-    if (error) {
-      console.error("[fetchBlockDisplayName]", error);
-      return null;
-    }
-    if (!data) return null;
-    return {
-      id: data.id,
-      displayName: extractDisplayName(data.notes, `Bloque #${data.id}`, data.name),
-    };
-  },
-);
 
 /**
  * Fetches the catalogue rows needed to render the filters. Tiny tables.

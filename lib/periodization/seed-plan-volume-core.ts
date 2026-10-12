@@ -19,6 +19,7 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
@@ -315,10 +316,12 @@ export async function seedPlanVolumeCore(
   // (resolve-athlete-context.test.ts) para pasarle un mock.
   const levelN = await resolveLevelN(supabase as unknown as SupabaseClient, athleteId);
 
-  const { data: events } = await supabase
-    .from("athlete_goal_events")
-    .select("distance, periodization_id, sport, event_date")
-    .eq("athlete_id", athleteId);
+  // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+  const { data: events } = await leerObjetivosEfectivos(
+    supabase,
+    athleteId,
+    "distance, periodization_id, sport, event_date",
+  );
   const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null; sport: string | null; event_date: string | null }>;
   // Evento objetivo del plan por proximidad de fecha (selectPlanTargetEvent,
   // lib/periodization/resolve-target-event.ts) -- mismo criterio que

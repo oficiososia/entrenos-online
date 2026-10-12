@@ -358,37 +358,6 @@ async function fetchDisciplinesById(): Promise<Map<number, string>> {
   return map;
 }
 
-/**
- * Nombre del atleta (un SELECT de first_name/last_name) — para resolver la
- * migaja de pan del segmento `[id]` desde
- * `app/(app)/athletes/[id]/layout.tsx` SIN pagar el coste de
- * `fetchAthleteById` (niveles, umbrales, ficha deportiva...). Mismo patrón
- * que `fetchPeriodizationName` en `lib/periodization/queries.ts`: el layout
- * corre para TODA la subruta (`/athletes/[id]`, `/analysis`, futuras rutas
- * hijas) y sobrevive a que la page hija haga `notFound()` o falle.
- *
- * Si el atleta no existe o no es visible para este coach (RLS), devuelve
- * `null` — el layout no registra ninguna etiqueta y la migaja cae al
- * fallback `OPAQUE_ID` de `components/layout/breadcrumbs.tsx`.
- */
-export const fetchAthleteName = cache(
-  async function fetchAthleteName(
-    id: string,
-  ): Promise<{ id: string; first_name: string; last_name: string } | null> {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("athletes")
-      .select("id, first_name, last_name")
-      .eq("id", id)
-      .maybeSingle();
-    if (error) {
-      console.error("[fetchAthleteName]", error);
-      return null;
-    }
-    return data;
-  },
-);
-
 export interface AthleteDetail {
   id: string;
   first_name: string;

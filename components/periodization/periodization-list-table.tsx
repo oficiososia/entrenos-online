@@ -186,7 +186,7 @@ export function PeriodizationListTable({ groups }: PeriodizationListTableProps) 
      * y el sticky es un no-op; cuando la lista crece, el contenedor scrollea y
      * la cabecera se queda fija — que es justo lo que se pide.
      */
-    <div className="overflow-hidden rounded-lg border border-border [&>[data-slot=table-container]]:max-h-[calc(100svh-var(--header-height)-11rem)]">
+    <div className="overflow-hidden rounded-lg border border-border [&>[data-slot=table-container]]:max-h-[calc(100svh-var(--mobile-bar-height)-11rem)]">
       <Table className="text-xs">
         <TableHeader className="sticky top-0 z-10 bg-background">
           <TableRow className="hover:bg-transparent">
