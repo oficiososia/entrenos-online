@@ -97,7 +97,6 @@ function sampleDraft(): PeriodizationDraftHandoff {
         phase_code: "base",
         start_date: "2026-09-01",
         end_date: "2026-12-31",
-        notes: "",
       },
     ],
   };

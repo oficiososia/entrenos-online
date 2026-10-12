@@ -411,7 +411,7 @@ describe("templateToPlanDraft (anchor: start)", () => {
     if (!res.ok) return;
     for (const m of res.draft.mesocycles) {
       expect(m.weekly_hours_target).toBeNull();
-      expect(m.notes).toBeNull();
+      expect("notes" in m).toBe(false);
     }
   });
 

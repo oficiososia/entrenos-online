@@ -16,7 +16,10 @@
  * DOS VECES en el mismo fichero, a 36 líneas de distancia.
  *
  * REGLA (docs/NUCLEO-PERIODIZACION.md §1.0 regla 2, §1.6 C2): cuando hay
- * traducción, hay UN traductor y está nombrado. Este fichero es ese traductor.
+ * traducción, hay UN traductor y está nombrado. Este fichero es ese traductor
+ * — y, con la hoja `vocabulario-modalidad.ts` que reexporta, el sitio de los
+ * valores legales y las etiquetas de la ficha (`athletes.modality`) y del
+ * evento (`athlete_goal_events.sport` / `.distance`).
  * Cualquier consumidor que necesite pasar de `athletes.modality` al `Modality`
  * del motor, o de una modalidad a sus disciplinas, DEBE llamar aquí — no
  * reescribir el diccionario. `phase-map.ts` es el modelo.
@@ -29,35 +32,12 @@
  */
 
 import { isRunningDistance, type EventDistance, type Modality } from "./discipline-volume";
+import { esModalidadFicha, type DeporteEvento, type ModalidadFicha } from "./vocabulario-modalidad";
 
-/**
- * Vocabulario CERRADO de `athletes.modality`, declarado en código y no en un
- * comentario (§1.0 regla 3). Espeja EXACTAMENTE el CHECK de la columna
- * (`athletes_modality_check`, verificado contra la BD remota 2026-08-29):
- * `triathlon | running_only | cycling_only | swimming_only`, NOT NULL con
- * DEFAULT 'triathlon'.
- *
- * Lo importan los esquemas que validan la ficha (`lib/schemas.ts`,
- * `lib/athletes/field-actions.ts`) para que el enum de zod no pueda volver a
- * divergir del CHECK sin que alguien lo vea.
- */
-export const MODALIDADES_FICHA = [
-  "triathlon",
-  "running_only",
-  "cycling_only",
-  "swimming_only",
-] as const;
-
-/** Valor de `athletes.modality`. NO es el `Modality` del motor: tradúcelo con `modalidadDeFicha`. */
-export type ModalidadFicha = (typeof MODALIDADES_FICHA)[number];
-
-/** Nombre corto de cada modalidad de la ficha, para pintarla (cabecera del atleta). */
-export const ETIQUETA_MODALIDAD_FICHA: Record<ModalidadFicha, string> = {
-  triathlon: "Triatlón",
-  running_only: "Solo running",
-  cycling_only: "Solo ciclismo",
-  swimming_only: "Solo natación",
-};
+// Los VOCABULARIOS (valores legales y etiquetas de la ficha y del evento) viven
+// en la hoja sin dependencias `vocabulario-modalidad.ts`; este módulo los
+// reexporta para que el concepto entero se importe de UN sitio.
+export * from "./vocabulario-modalidad";
 
 /** Modalidad ASUMIDA cuando no la dicen ni la ficha ni el evento. La misma que el DEFAULT de la columna. */
 export const MODALIDAD_ASUMIDA: Modality = "triathlon";
@@ -70,11 +50,6 @@ const FICHA_A_MOTOR: Record<ModalidadFicha, Modality> = {
   // OJO: la ficha NO tiene duatlón. Por eso `resolverModalidad` deja que el
   // EVENTO lo aporte — es la única información que la ficha no puede llevar.
 };
-
-/** ¿Es `v` un valor legal de `athletes.modality`? Estrecha el tipo. */
-export function esModalidadFicha(v: string | null | undefined): v is ModalidadFicha {
-  return v != null && (MODALIDADES_FICHA as readonly string[]).includes(v);
-}
 
 /**
  * EL TRADUCTOR: `athletes.modality` → `Modality` del motor.
@@ -97,10 +72,11 @@ export function modalidadDeFicha(modality: string | null | undefined): Modality 
  * `seed-plan-volume-core.ts`; se mudó aquí en 2026-08-29 para que los tres
  * diccionarios de modalidad estén en el mismo sitio y no puedan divergir.
  *
- * sport: 'triathlon' | 'run' | 'bike' | 'swim' | 'duathlon'.
+ * sport: `DeporteEvento` ('triathlon' | 'run' | 'bike' | 'swim' | 'duathlon' |
+ * 'other'); 'other' y lo desconocido caen a la red de la distancia.
  */
 export function resolveModality(
-  sport: string | null | undefined,
+  sport: DeporteEvento | string | null | undefined,
   distance: EventDistance,
 ): Modality {
   if (sport === "run") return "running";

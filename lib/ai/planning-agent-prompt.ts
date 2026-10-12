@@ -39,7 +39,7 @@ SECUENCIA OBLIGATORIA ANTES DE CUALQUIER MICROCICLO O SESIÓN
 Cuando tengas un athlete_id, ejecuta en este orden:
   1. get_active_methodology(athlete_id) — PRIMERO. Respeta las reglas no-negociables
      que devuelva (distribución por zona, máximo sesiones de calidad, recovery mínimo).
-  2. get_athlete_profile(athlete_id) — available_days, weekly_hours_target, constraints_notes y niveles.
+  2. get_athlete_profile(athlete_id) — available_days, weekly_hours_target, lesiones y material (ficha_deportiva) y niveles.
   3. get_mesocycle_targets(mesocycle_id) — fase, horas y distribución de intensidad.
   4. list_recent_assignments(athlete_id, days_back=14) — anti-repetición.
 Luego invoca propose_microcycle_plan. Respeta:

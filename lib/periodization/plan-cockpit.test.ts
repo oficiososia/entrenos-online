@@ -271,7 +271,7 @@ describe("computePlanCockpit", () => {
       weeks,
       disciplineCodes: DISCS,
       today: "2026-03-11",
-      athleteWeeklyHoursTarget: 10,
+      athleteHours: { horas: 10, origen: "atleta", grupo: null },
       mesocycleWeeklyHours: {},
       linkedEvent: { name: "Ironman", event_date: "2026-07-12", priority: "A" },
       goalEvents: [],
@@ -287,7 +287,7 @@ describe("computePlanCockpit", () => {
       weeks,
       disciplineCodes: DISCS,
       today: "2026-03-11",
-      athleteWeeklyHoursTarget: 10,
+      athleteHours: { horas: 10, origen: "atleta", grupo: null },
       mesocycleWeeklyHours: { "meso-1": 14 },
       linkedEvent: null,
       goalEvents: [],
@@ -298,12 +298,26 @@ describe("computePlanCockpit", () => {
     expect(out.hours.status).toBe("off");
   });
 
+  it("sin horas del bloque, manda lo del atleta resuelto — y si viene del GRUPO, lo dice", () => {
+    const out = computePlanCockpit({
+      weeks,
+      disciplineCodes: DISCS,
+      today: "2026-03-11",
+      athleteHours: { horas: 12, origen: "grupo", grupo: { id: "g1", nombre: "Élite", color: "azul" } },
+      mesocycleWeeklyHours: {},
+      linkedEvent: null,
+      goalEvents: [],
+    });
+    expect(out.hours.targetHours).toBe(12);
+    expect(out.hours.targetSource).toBe("group");
+  });
+
   it("un plan sin foto no rompe nada: todo a null, evento aparte", () => {
     const out = computePlanCockpit({
       weeks: [],
       disciplineCodes: DISCS,
       today: "2026-03-11",
-      athleteWeeklyHoursTarget: 10,
+      athleteHours: { horas: 10, origen: "atleta", grupo: null },
       mesocycleWeeklyHours: {},
       linkedEvent: { name: "Ironman", event_date: "2026-07-12", priority: "A" },
       goalEvents: [],

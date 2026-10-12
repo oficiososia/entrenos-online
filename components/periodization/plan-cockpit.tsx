@@ -288,7 +288,7 @@ export function PlanCockpitPanel({
     hours.targetHours != null
       ? `de ${hours.targetHours.toLocaleString("es-ES", {
           maximumFractionDigits: 1,
-        })} h objetivo ${hours.targetSource === "mesocycle" ? "del bloque" : "del atleta"}`
+        })} h objetivo ${hours.targetSource === "mesocycle" ? "del bloque" : hours.targetSource === "group" ? "del grupo" : "del atleta"}`
       : "Sin horas objetivo declaradas";
   const hoursDelta =
     hours.deviationPct != null

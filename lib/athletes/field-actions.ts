@@ -111,7 +111,6 @@ const FieldValueSchemas = {
   weekly_hours_target: z.number().min(0).max(100).nullable(),
   min_weekly_hours: z.number().min(0).max(100).nullable(),
   max_weekly_hours: z.number().min(0).max(100).nullable(),
-  current_fitness_level: z.enum(["weak", "strong"]).nullable(),
   recovery_cycle_weeks: z.number().int().min(2).max(8).nullable(),
   available_days: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
   birthdate: z
@@ -120,8 +119,6 @@ const FieldValueSchemas = {
     .nullable(),
   // Coach-only
   coach_notes: z.string().max(2000).nullable(),
-  constraints_notes: z.string().max(2000).nullable(),
-  notes: z.string().max(2000).nullable(),
   /**
    * Material y entorno (ficha deportiva, spec §2.3). JSONB opaco: aquí solo se
    * valida que sea un OBJETO plano y acotado; el esquema de claves lo impone

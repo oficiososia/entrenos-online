@@ -247,9 +247,9 @@ const MAX_TRANSITION_WEEKS = 4;
 
 /**
  * EXPORTADO (fusión "Objetivo del bloque", docs/specs pendiente de archivar):
- * este mapa dejó de alimentar `mesocycles.notes` al crear planes (ver
- * `buildMesocycleStructure` en lib/methodologies/propose-structure.ts, que ya
- * NO reenvía estos textos a `MesocycleDraft.notes`) y pasó a ser la SUGERENCIA
+ * este mapa dejó de alimentar `mesocycles.notes` al crear planes (columna
+ * retirada el 12-oct, migración 20261012500300; `buildMesocycleStructure` en
+ * lib/methodologies/propose-structure.ts ya no lleva texto por bloque) y pasó a ser la SUGERENCIA
  * de arranque que pinta la interfaz — en gris, atenuada — cuando
  * `mesocycles.coach_block_objective` está vacío. La UI (mesocycle-bar.tsx,
  * mesocycle-mode-panel.tsx) la indexa por el `code` REAL de `training_phases`

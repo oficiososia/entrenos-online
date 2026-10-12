@@ -33,7 +33,6 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -78,11 +77,8 @@ export interface AthleteFichaValues {
   email: string;
   birthdate: string;
   /** Notas antiguas: solo lectura, no se envían. */
-  notes: string;
   available_days: number[];
   weekly_hours_target: string;
-  constraints_notes: string;
-  current_fitness_level: string; // "" | "weak" | "strong"
   recovery_cycle_weeks: string; // "" | "3" | "4"
   min_weekly_hours: string;
   max_weekly_hours: string;
@@ -264,22 +260,11 @@ export function AthleteFicha({
             title="Lesiones y restricciones"
             description="Lo que marques como restricción llega al plan: disciplina excluida, tope de zona y sin gimnasio ya se aplican al generar; duración, bloque y terreno todavía solo avisan. El atleta ve sus lesiones en su app."
           >
+            {/* Las lesiones y sus restricciones viven en UN sitio, la lista de
+                arriba (athlete_injuries): llegan al motor y a los copilotos.
+                El texto libre «Notas de restricciones» se retiró el 12-oct; lo
+                que no sea una lesión va a las notas del entrenador. */}
             {lesiones}
-            <Campo
-              label="Notas de restricciones (atleta)"
-              htmlFor={`${FORM_ID}-constraints_notes`}
-            >
-              <Textarea
-                id={`${FORM_ID}-constraints_notes`}
-                name="constraints_notes"
-                form={FORM_ID}
-                rows={2}
-                className="min-h-14"
-                placeholder="Lesiones, restricciones, comentarios para tener en cuenta…"
-                defaultValue={dv.constraints_notes}
-                disabled={isPending}
-              />
-            </Campo>
           </FichaCard>
 
           <FichaCard
@@ -295,21 +280,9 @@ export function AthleteFicha({
             title="Notas privadas del entrenador"
             description="El atleta nunca las ve."
           >
+            {/* UNA sola caja de notas: `coach_notes`. Las «Notas antiguas»
+                (`athletes.notes`) se fundieron aquí el 12-oct. */}
             {notasPrivadas}
-            {dv.notes ? (
-              <Campo
-                label="Notas antiguas (solo lectura)"
-                htmlFor={`${FORM_ID}-notes`}
-              >
-                <Textarea
-                  id={`${FORM_ID}-notes`}
-                  rows={2}
-                  className="min-h-14"
-                  defaultValue={dv.notes}
-                  disabled
-                />
-              </Campo>
-            ) : null}
           </FichaCard>
 
           <FichaCard
@@ -667,9 +640,6 @@ function DisponibilidadCard({
   const [target, setTarget] = React.useState(dv.weekly_hours_target);
   const [minHours, setMinHours] = React.useState(dv.min_weekly_hours);
   const [maxHours, setMaxHours] = React.useState(dv.max_weekly_hours);
-  const [fitnessLevel, setFitnessLevel] = React.useState(
-    dv.current_fitness_level,
-  );
   const [recoveryCycle, setRecoveryCycle] = React.useState(
     dv.recovery_cycle_weeks,
   );
@@ -786,43 +756,6 @@ function DisponibilidadCard({
         </p>
       ) : null}
 
-      <Campo
-        label="Nivel de forma actual"
-        field="current_fitness_level"
-        hint="Afecta cuánta base extra se añade entre carreras objetivo."
-      >
-        <input
-          type="hidden"
-          name="current_fitness_level"
-          form={formId}
-          value={fitnessLevel}
-        />
-        <div
-          role="radiogroup"
-          aria-label="Nivel de forma actual"
-          className="flex flex-wrap gap-1.5"
-        >
-          {(
-            [
-              ["weak", "Principiante o sin historial reciente"],
-              ["strong", "Veterano con base sólida"],
-            ] as const
-          ).map(([value, label]) => (
-            <OptionButton
-              key={value}
-              selected={fitnessLevel === value}
-              disabled={disabled}
-              onClick={() => {
-                setFitnessLevel((curr) => (curr === value ? "" : value));
-                markDirty();
-              }}
-              className="py-1"
-            >
-              {label}
-            </OptionButton>
-          ))}
-        </div>
-      </Campo>
 
       <Campo
         label="Ciclo de recuperación"

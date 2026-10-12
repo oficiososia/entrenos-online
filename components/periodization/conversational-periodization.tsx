@@ -104,6 +104,10 @@ import type { AthleteProfileLite } from "@/lib/periodization/conversational-draf
 import { createPeriodization } from "@/app/(app)/periodization/actions";
 import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-actions";
 import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
+import {
+  OPCIONES_DEPORTE_EVENTO as SPORT_OPTIONS,
+  etiquetaDeporteEvento as sportLabel,
+} from "@/lib/periodization/vocabulario-modalidad";
 import { useVoiceRecorder } from "@/components/voice/use-voice-recorder";
 import { PHASE_CODES, todayIso } from "@/lib/periodization/utils";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
@@ -156,21 +160,9 @@ const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
   { value: "C", label: "C - Auxiliar" },
 ];
 
-const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
-  { value: "triathlon", label: "Triatlón" },
-  { value: "run", label: "Carrera a pie" },
-  { value: "bike", label: "Ciclismo" },
-  { value: "swim", label: "Natación" },
-  { value: "duathlon", label: "Duatlón" },
-  { value: "other", label: "Otro" },
-];
 
 const NONE = "__none__";
 
-/** Etiqueta legible de un deporte, para el trigger del <Select> (ver distanceLabel). */
-function sportLabel(sport: GoalSport): string {
-  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
-}
 
 /**
  * Etiquetas legibles por phase_code, equivalentes a las del diálogo clásico
@@ -192,7 +184,6 @@ interface MesoToCreate {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string | null;
   weekly_hours_target: number | null;
 }
 
@@ -206,7 +197,6 @@ interface MesoDraft {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string;
 }
 
 /**
@@ -477,7 +467,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: m.phase_code,
         start_date: m.start_date,
         end_date: m.end_date,
-        notes: m.notes.trim() ? m.notes.trim() : null,
         weekly_hours_target: null,
       }));
 
@@ -920,7 +909,6 @@ export function ConversationalPeriodizationSurface({
           phase_code: "base",
           start_date: draft.start_date,
           end_date: draft.end_date,
-          notes: "",
         },
       ]);
       return;
@@ -932,7 +920,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: "base",
         start_date: last.end_date,
         end_date: last.end_date,
-        notes: "",
       },
     ]);
   }
@@ -975,7 +962,6 @@ export function ConversationalPeriodizationSurface({
         start_date: m.start_date,
         end_date: m.end_date,
         weeks,
-        notes: m.notes,
       };
     });
   }
@@ -1024,7 +1010,6 @@ export function ConversationalPeriodizationSurface({
         phase_code: r.phase_code,
         start_date: r.start_date,
         end_date: r.end_date,
-        notes: r.notes,
       })),
     );
     setMesosDirty(true);

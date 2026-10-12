@@ -18,6 +18,10 @@
  */
 
 import { plannedEcoFromZonePct } from "@/lib/planning/eco-load";
+import { horasDelBloque, type OrigenHorasDelBloque } from "@/lib/periodization/horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { resolveEffectiveLimiterDiscipline, type Discipline } from "@/lib/periodization/discipline-volume";
+import { limitadorDeLaFicha } from "@/lib/periodization/seed-plan-volume-core";
 import { untyped, type McpSupabase } from "@/lib/mcp/client";
 import {
   dbError,
@@ -37,11 +41,28 @@ export interface PlanMesocycle {
   fase: string;
   modo_coach: string | null;
   objetivo_coach: string | null;
+  /**
+   * Limitador EFECTIVO del bloque: el del bloque si el coach lo fijó y, si no,
+   * el de la ficha (`resolveEffectiveLimiterDiscipline`, la regla del motor).
+   * `null` = ninguno.
+   */
   limitador: string | null;
+  /** De dónde sale `limitador`: el bloque (override) o la ficha (heredado). */
+  limitador_origen: "bloque" | "atleta" | null;
   inicio: string;
   fin: string;
   patron_carga: string | null;
+  /**
+   * Horas/semana EFECTIVAS del bloque: las suyas o, si no las fija, las de la
+   * ficha (`horasDelBloque`, la regla con la que el motor siembra el volumen).
+   */
   horas_semana_objetivo: number | null;
+  /**
+   * De dónde salen `horas_semana_objetivo`: el bloque (override), el grupo del
+   * atleta, o su ficha («excepcion» = ficha porque el atleta tiene días/horas
+   * propios dentro de su grupo).
+   */
+  horas_origen: OrigenHorasDelBloque | null;
   semanas: number;
   /** true si HOY cae dentro de este bloque. */
   actual: boolean;
@@ -188,7 +209,7 @@ export async function getPlanState(
 
   const notas: string[] = [];
 
-  const [mesosRes, phasesRes] = await Promise.all([
+  const [mesosRes, phasesRes, fichaRes] = await Promise.all([
     supabase
       .from("mesocycles")
       .select(
@@ -197,30 +218,54 @@ export async function getPlanState(
       .eq("periodization_id", plan.id)
       .order("order_index", { ascending: true }),
     supabase.from("training_phases").select("id, code"),
+    // La ficha: valor POR DEFECTO de las horas y del limitador de cada bloque.
+    supabase
+      .from("athletes")
+      .select("weekly_hours_target, performance_limiter_swim, performance_limiter_bike, performance_limiter_run")
+      .eq("id", plan.athlete_id)
+      .maybeSingle(),
   ]);
 
   if (mesosRes.error) return dbError(mesosRes.error, "get_plan_state (mesociclos)");
+  // Fail-soft: sin ficha, cada bloque muestra solo lo suyo (se dice en `notas`).
+  const ficha = fichaRes.error ? null : fichaRes.data;
+  if (fichaRes.error) {
+    notas.push("No se pudo leer la ficha del atleta: horas y limitador muestran solo lo fijado en cada bloque.");
+  }
+  const limitadorFicha = limitadorDeLaFicha(ficha);
+  // Con grupo, sus horas de referencia mandan sobre la ficha (salvo excepción).
+  const pertenencia = await fetchPertenencia(supabase, plan.athlete_id);
   const phaseById = new Map(
     (phasesRes.data ?? []).map((p) => [p.id, p.code] as const),
   );
 
   const mesoRows = mesosRes.data ?? [];
-  const mesociclos: PlanMesocycle[] = mesoRows.map((m) => ({
-    id: m.id,
-    orden: m.order_index,
-    fase: phaseById.get(m.phase_id) ?? `phase_id:${m.phase_id}`,
-    modo_coach: m.coach_block_mode,
-    objetivo_coach: m.coach_block_objective,
-    limitador: m.coach_limiter_discipline,
-    inicio: m.start_date,
-    fin: m.end_date,
-    patron_carga: m.loading_pattern,
-    horas_semana_objetivo: m.weekly_hours_target,
-    // Duración inclusiva en días → semanas. Un bloque de 4 semanas va de un
-    // lunes al domingo 27 días después: (27+1)/7 = 4.
-    semanas: weeksBetweenInclusive(m.start_date, m.end_date),
-    actual: hoy >= m.start_date && hoy <= m.end_date,
-  }));
+  const mesociclos: PlanMesocycle[] = mesoRows.map((m) => {
+    const horas = horasDelBloque(m.weekly_hours_target, ficha?.weekly_hours_target, pertenencia);
+    const limitador = resolveEffectiveLimiterDiscipline(
+      (m.coach_limiter_discipline ?? null) as Discipline | null,
+      limitadorFicha,
+    );
+    return {
+      id: m.id,
+      orden: m.order_index,
+      fase: phaseById.get(m.phase_id) ?? `phase_id:${m.phase_id}`,
+      modo_coach: m.coach_block_mode,
+      objetivo_coach: m.coach_block_objective,
+      limitador: limitador === "none" ? null : limitador,
+      limitador_origen:
+        limitador === "none" ? null : m.coach_limiter_discipline ? "bloque" : "atleta",
+      inicio: m.start_date,
+      fin: m.end_date,
+      patron_carga: m.loading_pattern,
+      horas_semana_objetivo: horas.horas,
+      horas_origen: horas.origen,
+      // Duración inclusiva en días → semanas. Un bloque de 4 semanas va de un
+      // lunes al domingo 27 días después: (27+1)/7 = 4.
+      semanas: weeksBetweenInclusive(m.start_date, m.end_date),
+      actual: hoy >= m.start_date && hoy <= m.end_date,
+    };
+  });
 
   const mesoIds = mesoRows.map((m) => m.id);
 

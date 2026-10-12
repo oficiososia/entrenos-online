@@ -9,6 +9,7 @@
  * Los modelos que usan las tools se configuran en lib/ai/model-config.ts.
  */
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
 import "server-only";
 
 import { tool } from "ai";
@@ -78,6 +79,8 @@ import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume"
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
+import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque"
+import { fetchPertenencia } from "@/lib/grupos/pertenencia"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -293,14 +296,14 @@ const listMyAthletes = tool({
 
 const getAthleteProfile = tool({
   description:
-    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, restricciones, vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
+    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, lesiones y material (ficha_deportiva), vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
   inputSchema: z.object({ athlete_id: z.string().uuid() }),
   execute: async ({ athlete_id }) => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        `id, first_name, last_name, email, birthdate, notes, constraints_notes,
+        `id, first_name, last_name, email, birthdate, coach_notes,
          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
          gender, menstrual_cycle_tracking, body_weight_kg,
@@ -323,6 +326,10 @@ const getAthleteProfile = tool({
     // el 29-ago y la IA citaba aquel número como el de hoy). `null` = sin
     // carga que lo sostenga.
     const ctlDeHoy = await ctlAnclaDeHoy(supabase, athlete_id);
+    // Lesiones en vigor (con sus restricciones) y material: la ficha
+    // estructurada, la MISMA que recorta el plan del motor. Sustituye al texto
+    // libre `constraints_notes`, retirado el 12-oct.
+    const fichaDeportiva = await fichaDeportivaParaPrompt(athlete_id);
 
     const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
       years_experience: number | null;
@@ -375,8 +382,11 @@ const getAthleteProfile = tool({
         last_name: data.last_name,
         email: data.email,
         birthdate: data.birthdate,
-        notes: data.notes,
-        constraints_notes: data.constraints_notes,
+        // Las notas del entrenador: UN campo, `coach_notes` (hasta el 12-oct
+        // esta tool leía `athletes.notes`, el heredado, y NO las notas que el
+        // entrenador escribe hoy en la ficha).
+        coach_notes: data.coach_notes,
+        ficha_deportiva: fichaDeportiva,
         available_days: data.available_days,
         weekly_hours_target: data.weekly_hours_target,
         min_weekly_hours: data.min_weekly_hours,
@@ -1401,8 +1411,7 @@ const proposeMicrocyclePlan = tool({
              athletes (
                id, first_name, last_name, available_days, weekly_hours_target,
                min_weekly_hours, max_weekly_hours, modality, includes_gym,
-               constraints_notes,
-               athlete_discipline_levels (
+                              athlete_discipline_levels (
                  disciplines ( code ),
                  athlete_levels ( n )
                )
@@ -1438,7 +1447,6 @@ const proposeMicrocyclePlan = tool({
           max_weekly_hours: number | null;
           modality: string | null;
           includes_gym: boolean | null;
-          constraints_notes: string | null;
           athlete_discipline_levels: Array<{
             disciplines: { code: string } | null;
             athlete_levels: { n: number } | null;
@@ -1474,17 +1482,19 @@ const proposeMicrocyclePlan = tool({
     // TypeError` armado para los 6 atletas mono-deporte de la base. Se traduce
     // con el traductor único (`modalidadDeFicha`) y, si la ficha no lo dice, se
     // asume la modalidad por defecto explícitamente.
+    // Las del bloque, si no las del grupo (salvo excepción), si no las de la
+    // ficha: la regla única (`horasDelBloque`) que usa el sembrado del motor.
+    const pertenencia = await fetchPertenencia(supabase, athlete.id);
     const hours =
       hours_target ??
-      meso.weekly_hours_target ??
-      athlete.weekly_hours_target ??
+      horasDelBloque(meso.weekly_hours_target, athlete.weekly_hours_target, pertenencia).horas ??
       fallbackWeeklyHours(modalidadDeFicha(athlete.modality) ?? MODALIDAD_ASUMIDA);
     // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
     // suposición que el motor determinista y con el mismo nombre — antes esto
     // pasaba el valor crudo y un NULL habría llegado a un `.length` aguas abajo.
     const days = allowed_days && allowed_days.length > 0
       ? allowed_days
-      : availableDaysOrAssumed(athlete.available_days);
+      : availableDaysOrAssumed(diasDelAtleta(athlete.available_days, pertenencia).dias);
 
     const levelsByDiscipline = athlete.athlete_discipline_levels
       .map((l) => ({

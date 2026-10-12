@@ -10,8 +10,12 @@
  * QUE PROPONE, por cada mesociclo:
  *   - `coach_block_mode`         = suggestBlockModeByPhase(fase, distancia) —
  *                                  el caracter del bloque segun su fase.
- *   - `coach_limiter_discipline` = el limitador DECLARADO del atleta
- *                                  (resolveDeclaredLimiter), o null si no hay.
+ *   - `coach_limiter_discipline` = NADA (NULL = hereda el de la ficha). El
+ *                                  limitador del atleta es el valor por
+ *                                  defecto y el del bloque solo su override;
+ *                                  copiarlo aquí lo CONGELABA: hasta el 12-oct
+ *                                  cambiar la ficha ya no movía el sesgo de
+ *                                  zona de los planes existentes.
  *   - intencion por disciplina   = las disciplinas que el atleta PRACTICA
  *                                  (segun su modalidad + fuerza si la incluye),
  *                                  con enfasis NEUTRO (0) y banda de calidad
@@ -20,8 +24,8 @@
  *
  * IDEMPOTENCIA Y RESPETO (el requisito clave): la propuesta es un PUNTO DE
  * PARTIDA, no un candado. `proposeBlockObjectives` NUNCA pisa un valor que el
- * coach ya fijo — solo rellena lo que esta vacio (modo/limitador NULL, o el
- * bloque sin filas de intencion). Al CREAR el plan todo llega vacio, asi que se
+ * coach ya fijo — solo rellena lo que esta vacio (modo NULL, o el bloque sin
+ * filas de intencion) y conserva el limitador que el bloque ya tuviera. Al CREAR el plan todo llega vacio, asi que se
  * propone todo; si algun dia se re-propone sobre un plan ya editado, lo editado
  * se conserva. Es una propiedad PURA y por eso testeable sin BD.
  *
@@ -30,7 +34,7 @@
  * ruido que el coach tendria que borrar. Se deja NULL hasta que el motor la use.
  *
  * Modulo PURO (sin BD, sin IA): el caller resuelve el contexto del atleta
- * (modalidad, distancia, limitador, includes_gym) y se lo pasa ya resuelto.
+ * (modalidad, distancia, includes_gym) y se lo pasa ya resuelto.
  */
 
 import { suggestBlockModeByPhase, distanceQualityBand, type BlockMode } from "./block-modes";
@@ -132,8 +136,6 @@ export interface ExistingBlockState<K = string> {
 export interface ProposeContext {
   distanceBand: DistanceBand;
   modality: Modality;
-  /** Limitador declarado del atleta (resolveDeclaredLimiter). "none" = sin limitador. */
-  declaredLimiter: Discipline | "none";
   includesGym: boolean;
 }
 
@@ -142,7 +144,11 @@ export interface ProposedBlockObjective<K = string> {
   key: K;
   /** Modo a persistir: el que el coach ya fijo si existe, si no el propuesto por fase. */
   mode: BlockMode;
-  /** Limitador a persistir: el ya fijado si existe, si no el declarado del atleta (o null). */
+  /**
+   * Limitador a persistir: el que el bloque ya tuviera, o NULL — que significa
+   * «hereda el de la ficha» (resolveEffectiveLimiterDiscipline). Nunca se copia
+   * el del atleta.
+   */
   limiter: Discipline | null;
   /**
    * Filas de intencion a INSERTAR, o `null` cuando el bloque ya tenia intencion
@@ -160,18 +166,16 @@ export function proposeBlockObjectives<K = string>(
   blocks: ReadonlyArray<ExistingBlockState<K>>,
   ctx: ProposeContext,
 ): ProposedBlockObjective<K>[] {
-  const proposedLimiter: Discipline | null =
-    ctx.declaredLimiter === "none" ? null : ctx.declaredLimiter;
   const proposedIntents = proposeDisciplineIntents(ctx.modality, ctx.distanceBand, ctx.includesGym);
 
   return blocks.map((b) => ({
     key: b.key,
     mode: b.existingMode ?? suggestBlockModeByPhase(b.phaseCode, ctx.distanceBand, b.isDeload),
-    // El limitador se propone SOLO cuando el bloque no tiene uno propio. NULL en
-    // BD ya significa "hereda el limitador declarado del atleta"
-    // (resolveEffectiveLimiterDiscipline), asi que proponerlo no cambia el
-    // reparto — solo hace visible la prioridad en la pantalla de objetivos.
-    limiter: b.existingLimiter ?? proposedLimiter,
+    // El limitador NO se propone: NULL en BD significa "hereda el limitador
+    // declarado del atleta" (resolveEffectiveLimiterDiscipline), y la pantalla
+    // de objetivos ya lo dice («El del perfil del atleta»). Copiarlo lo
+    // congelaba frente a cambios posteriores de la ficha.
+    limiter: b.existingLimiter ?? null,
     disciplineIntents: b.hasDisciplineIntents ? null : proposedIntents,
   }));
 }

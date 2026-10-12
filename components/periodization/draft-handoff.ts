@@ -23,7 +23,6 @@ export interface HandoffMeso {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string;
 }
 
 /** Lo que viaja de la superficie conversacional al formulario clásico. */
@@ -70,7 +69,6 @@ function parseMesos(v: unknown): HandoffMeso[] {
     phase_code: str(m.phase_code),
     start_date: str(m.start_date),
     end_date: str(m.end_date),
-    notes: str(m.notes),
   }));
 }
 

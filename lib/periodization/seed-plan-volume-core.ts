@@ -7,7 +7,8 @@
  * Resolves, per microcycle: the plan phase (from its mesocycle), then both
  *   • FREQUENCY — sessions/discipline (resolveWeeklySessionsByDiscipline), and
  *   • HOURS — duration/discipline (resolveDisciplineHours): the weekly-hours
- *     budget (athletes.weekly_hours_target) split by the %-time table per phase,
+ *     budget of the BLOCK (mesocycles.weekly_hours_target, NULL = inherits the
+ *     group's, then athletes.weekly_hours_target — horasDelBloque) split by the %-time table per phase,
  * each scaled by the microcycle type factor. Computes the rows here (resolver in
  * TS = single source of truth) and writes them via the SECURITY DEFINER RPC
  * seed_microcycle_plan_volume, which re-checks ownership and does a fill-empty
@@ -18,7 +19,7 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
@@ -26,6 +27,7 @@ import {
   resolveLongSessionDuration,
   planPhaseFromTrainingPhaseCode,
   computeLimiterVolumeBonus,
+  resolveEffectiveLimiterDiscipline,
   fallbackWeeklyHours,
   topeSesionesDurasPorAgenda,
   type EventDistance,
@@ -33,6 +35,7 @@ import {
   type Modality,
 } from "./discipline-volume";
 import { diasEfectivosDeEntreno, minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
+import { diasDelAtleta, horasDelBloque } from "./horas-del-bloque";
 import {
   appendPlanWarning,
   trainingDaysCappedWarning,
@@ -236,11 +239,22 @@ export async function resolveDeclaredLimiter(
     .select("performance_limiter_swim, performance_limiter_bike, performance_limiter_run")
     .eq("id", athleteId)
     .maybeSingle();
-  const row = data as {
-    performance_limiter_swim: string | null;
-    performance_limiter_bike: string | null;
-    performance_limiter_run: string | null;
-  } | null;
+  return limitadorDeLaFicha(data as FichaLimitador | null);
+}
+
+/** Las tres columnas del limitador de la ficha (`athletes.performance_limiter_*`). */
+export interface FichaLimitador {
+  performance_limiter_swim: string | null;
+  performance_limiter_bike: string | null;
+  performance_limiter_run: string | null;
+}
+
+/**
+ * La regla de `resolveDeclaredLimiter`, pura, para quien ya tiene la fila de la
+ * ficha (el MCP la lee junto con las horas): de los tres FACTORES por
+ * disciplina a UNA disciplina limitante, o "none".
+ */
+export function limitadorDeLaFicha(row: FichaLimitador | null | undefined): Discipline | "none" {
   if (!row) return "none";
   // Each column holds the LIMITING FACTOR (vo2max/economy/strength/none) for
   // that discipline, not a boolean "is this the limiter". A discipline is the
@@ -362,28 +376,18 @@ export async function seedPlanVolumeCore(
 
   // Weekly-hours budget: the athlete's own target drives the HOURS dimension
   // (never derived from level; resolveDisciplineHours falls back by tier if null).
-  // La ficha (`athRow`) ya se leyó arriba, junto con la modalidad.
-  let weeklyHours = athRow?.weekly_hours_target ?? null;
+  // La ficha (`athRow`) ya se leyó arriba, junto con la modalidad. Es el valor
+  // POR DEFECTO: cada bloque puede fijar las suyas (`mesocycles.weekly_hours_
+  // target`, NULL = hereda) y se resuelven por bloque con `horasDelBloque`,
+  // más abajo, ya con los mesociclos leídos.
+  //
+  // Con GRUPO, el grupo fija días y horas de referencia (salvo la excepción
+  // `dias_horas_propios`): `horasDelBloque`/`diasDelAtleta` lo resuelven con
+  // `quienManda`, el resolvedor único. Pertenencia fail-soft: sin grupos ⇒ null.
+  const pertenencia = await fetchPertenencia(supabase, athleteId);
+  const horasDeLaFicha = athRow?.weekly_hours_target ?? null;
+  const diasEfectivosDelAtleta = diasDelAtleta(athRow?.available_days, pertenencia).dias;
   const includesGym = athRow?.includes_gym ?? false;
-  // Dial volume_vs_intensity → PRESUPUESTO DE HORAS. Hasta it04 el dial solo
-  // movía el %zona y el nombre mentía (P2 persistente): "volume_vs_intensity" a
-  // −1 debe QUITAR volumen (más intensidad), a +1 AÑADIR volumen. Aquí toca las
-  // horas ±12%; el énfasis de zona lo sigue moviendo applyZoneEmphasis (ejes
-  // distintos, se componen). Solo si el atleta declaró horas (sobre el fallback
-  // prudente no se aplica). [heuristica] ±12% de ingeniería.
-  if (weeklyHours != null) {
-    const { data: dialRow } = await supabase
-      .from("coach_dial_overrides")
-      .select("value")
-      .eq("plan_id", periodizationId)
-      .eq("dial_name", "volume_vs_intensity")
-      .maybeSingle();
-    const dial = (dialRow as { value: number } | null)?.value;
-    if (dial != null && Number.isFinite(dial) && dial !== 0) {
-      const clamped = Math.max(-1, Math.min(1, dial));
-      weeklyHours = Math.round(weeklyHours * (1 + clamped * 0.12) * 100) / 100;
-    }
-  }
   // Techo declarado del atleta: la semana IMPACTO (rampa ×1.18) puede superar
   // el target (es su semana pico), pero NUNCA el máximo que declaró (P2 it01:
   // max_weekly_hours existía y nadie lo consultaba).
@@ -394,7 +398,7 @@ export async function seedPlanVolumeCore(
   // Capacidad real de la agenda: días disponibles × 2 (tope del scheduler).
   // El conteo de sesiones se capará a esto (capSessionsByDays) para que la
   // foto nunca prescriba más de lo colocable en el calendario (P1 it01).
-  const availableDaysCount = Array.isArray(athRow?.available_days) ? athRow.available_days.length : 7;
+  const availableDaysCount = diasEfectivosDelAtleta ? diasEfectivosDelAtleta.length : 7;
   // J3 · EL PLAN RESPIRA: los días disponibles son un TECHO que el atleta
   // ofrece, no una cuota a agotar. El seed dimensiona TODA la semana sobre
   // min(disponibles, techo de doctrina) — ≥2 días de descanso, Ristolainen
@@ -406,11 +410,52 @@ export async function seedPlanVolumeCore(
   // 3. Mesocycles (phase) → microcycles.
   const { data: mesos } = await supabase
     .from("mesocycles")
-    .select("id, phase_id")
+    .select("id, phase_id, coach_limiter_discipline, weekly_hours_target")
     .eq("periodization_id", periodizationId);
-  const mesoRows = (mesos ?? []) as Array<{ id: string; phase_id: number }>;
+  const mesoRows = (mesos ?? []) as Array<{
+    id: string;
+    phase_id: number;
+    /** Override del limitador para este bloque; NULL = hereda la ficha. */
+    coach_limiter_discipline?: string | null;
+    /** Override de las horas semanales para este bloque; NULL = hereda la ficha. */
+    weekly_hours_target?: number | null;
+  }>;
   if (mesoRows.length === 0) return { ok: false, error: "La periodización no tiene mesociclos." };
   const mesoIds = mesoRows.map((m) => m.id);
+
+  // HORAS DE CADA BLOQUE: las del bloque si el entrenador las fijó y, si no,
+  // las de la ficha (`horasDelBloque`, la regla única). Hasta el 12-oct este
+  // sembrado leía SOLO la ficha y las horas del bloque, que la pantalla deja
+  // editar y enseña, no movían el volumen.
+  //
+  // Dial volume_vs_intensity → PRESUPUESTO DE HORAS. Hasta it04 el dial solo
+  // movía el %zona y el nombre mentía (P2 persistente): "volume_vs_intensity" a
+  // −1 debe QUITAR volumen (más intensidad), a +1 AÑADIR volumen. Aquí toca las
+  // horas ±12%; el énfasis de zona lo sigue moviendo applyZoneEmphasis (ejes
+  // distintos, se componen). Solo sobre horas DECLARADAS (ficha o bloque; sobre
+  // el fallback prudente no se aplica). [heuristica] ±12% de ingeniería.
+  const horasDeclaradasPorMeso = new Map(
+    mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, horasDeLaFicha, pertenencia).horas] as const),
+  );
+  let factorDialHoras = 1;
+  if ([...horasDeclaradasPorMeso.values()].some((h) => h != null)) {
+    const { data: dialRow } = await supabase
+      .from("coach_dial_overrides")
+      .select("value")
+      .eq("plan_id", periodizationId)
+      .eq("dial_name", "volume_vs_intensity")
+      .maybeSingle();
+    const dial = (dialRow as { value: number } | null)?.value;
+    if (dial != null && Number.isFinite(dial) && dial !== 0) {
+      factorDialHoras = 1 + Math.max(-1, Math.min(1, dial)) * 0.12;
+    }
+  }
+  const weeklyHoursByMeso = new Map(
+    [...horasDeclaradasPorMeso].map(([id, h]) => [
+      id,
+      h == null ? null : Math.round(h * factorDialHoras * 100) / 100,
+    ] as const),
+  );
 
   const { data: phases } = await supabase.from("training_phases").select("id, code");
   const phaseCodeById = new Map<number, string>(
@@ -423,6 +468,19 @@ export async function seedPlanVolumeCore(
   // doctrina de gimnasio leyendo `PlanPhase` directamente, ese rodeo desaparece.
   const phaseByMeso = new Map(
     mesoRows.map((m) => [m.id, planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id))] as const),
+  );
+  // LIMITADOR EFECTIVO de cada bloque: el override del bloque si lo hay y, si
+  // no, el de la ficha — `resolveEffectiveLimiterDiscipline`, la MISMA
+  // precedencia que la siembra de zona, la foto y el recálculo de diales.
+  // Hasta el 12-oct el sesgo de HORAS usaba siempre el de la ficha e ignoraba
+  // el del bloque. Solo en triatlón: en el resto no hay reparto entre tres.
+  const limiterByMeso = new Map(
+    mesoRows.map((m) => [
+      m.id,
+      modality === "triathlon"
+        ? resolveEffectiveLimiterDiscipline((m.coach_limiter_discipline ?? null) as Discipline | null, declaredLimiter)
+        : ("none" as const),
+    ] as const),
   );
 
   const { data: discs } = await supabase.from("disciplines").select("id, code");
@@ -450,7 +508,7 @@ export async function seedPlanVolumeCore(
     const avisoDias = trainingDaysCappedWarning({
       diasDisponibles: availableDaysCount,
       diasUsados: diasEfectivos.dias,
-      declarados: Array.isArray(athRow?.available_days),
+      declarados: diasEfectivosDelAtleta != null,
     });
     if (avisoDias) {
       const wErr = await appendPlanWarning(supabase, periodizationId, avisoDias);
@@ -511,6 +569,9 @@ export async function seedPlanVolumeCore(
 
   for (const mc of microRows) {
     const phase = phaseByMeso.get(mc.mesocycle_id) ?? "base";
+    // Presupuesto de ESTE bloque (override o ficha, ya con el dial); `null` =
+    // nadie lo declaró y resolveDisciplineHours usa el fallback por nivel.
+    const weeklyHours = weeklyHoursByMeso.get(mc.mesocycle_id) ?? null;
     const wp = weekPlans.get(mc.id);
     // Factor de SESIONES: por tipo de semana (mismas sesiones en las de carga;
     // menos en REC). El nº de sesiones no ondula con la rampa fina — "mismas
@@ -537,7 +598,7 @@ export async function seedPlanVolumeCore(
       weekly_hours: weeklyHours,
       level_n: levelN,
       micro_type_factor: hoursFactor,
-      limiter_discipline: declaredLimiter,
+      limiter_discipline: limiterByMeso.get(mc.mesocycle_id) ?? declaredLimiter,
       levels_by_discipline: disciplineLevels,
     });
     // Clamp al techo declarado: si la semana (rampa incluida) supera

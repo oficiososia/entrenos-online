@@ -951,9 +951,7 @@ export type Database = {
           body_weight_kg: number | null
           coach_id: string
           coach_notes: string | null
-          constraints_notes: string | null
           created_at: string
-          current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null
           first_name: string
@@ -968,7 +966,6 @@ export type Database = {
           menstrual_cycle_tracking: boolean
           min_weekly_hours: number | null
           modality: string
-          notes: string | null
           performance_limiter_bike: string | null
           performance_limiter_run: string | null
           performance_limiter_swim: string | null
@@ -984,9 +981,7 @@ export type Database = {
           body_weight_kg?: number | null
           coach_id: string
           coach_notes?: string | null
-          constraints_notes?: string | null
           created_at?: string
-          current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
           first_name: string
@@ -1001,7 +996,6 @@ export type Database = {
           menstrual_cycle_tracking?: boolean
           min_weekly_hours?: number | null
           modality?: string
-          notes?: string | null
           performance_limiter_bike?: string | null
           performance_limiter_run?: string | null
           performance_limiter_swim?: string | null
@@ -1017,9 +1011,7 @@ export type Database = {
           body_weight_kg?: number | null
           coach_id?: string
           coach_notes?: string | null
-          constraints_notes?: string | null
           created_at?: string
-          current_fitness_level?: string | null
           email?: string | null
           equipment_profile?: Json | null
           first_name?: string
@@ -1034,7 +1026,6 @@ export type Database = {
           menstrual_cycle_tracking?: boolean
           min_weekly_hours?: number | null
           modality?: string
-          notes?: string | null
           performance_limiter_bike?: string | null
           performance_limiter_run?: string | null
           performance_limiter_swim?: string | null
@@ -1621,7 +1612,6 @@ export type Database = {
           end_date: string
           id: string
           loading_pattern: string | null
-          notes: string | null
           order_index: number
           peak_block_id: number | null
           periodization_id: string
@@ -1637,7 +1627,6 @@ export type Database = {
           end_date: string
           id?: string
           loading_pattern?: string | null
-          notes?: string | null
           order_index: number
           peak_block_id?: number | null
           periodization_id: string
@@ -1653,7 +1642,6 @@ export type Database = {
           end_date?: string
           id?: string
           loading_pattern?: string | null
-          notes?: string | null
           order_index?: number
           peak_block_id?: number | null
           periodization_id?: string
@@ -3748,9 +3736,7 @@ export type Database = {
           body_weight_kg: number | null
           coach_id: string
           coach_notes: string | null
-          constraints_notes: string | null
           created_at: string
-          current_fitness_level: string | null
           email: string | null
           equipment_profile: Json | null
           first_name: string
@@ -3765,7 +3751,6 @@ export type Database = {
           menstrual_cycle_tracking: boolean
           min_weekly_hours: number | null
           modality: string
-          notes: string | null
           performance_limiter_bike: string | null
           performance_limiter_run: string | null
           performance_limiter_swim: string | null

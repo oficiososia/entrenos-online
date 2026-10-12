@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { horasDelBloque } from "@/lib/periodization/horas-del-bloque";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { TrainingPhaseRow } from "@/lib/periodization/queries";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
@@ -31,18 +32,6 @@ interface MesocycleBarProps {
   weeklyHoursTarget?: number | null;
   /** Horas/semana del atleta (para mostrar herencia). */
   athleteWeeklyHoursTarget?: number | null;
-  /**
-   * `mesocycles.notes` — YA NO es el campo "Objetivo del bloque" (fusión
-   * docs/specs pendiente de archivar: esa etiqueta ahora es SOLO
-   * `coach_block_objective`, ver `coachBlockObjective` más abajo).
-   * `notes` queda como pass-through de solo lectura: `persistHours` sigue
-   * teniendo que reenviarlo tal cual en cada guardado de horas porque
-   * `updateMesocycle` (app/(app)/periodization/actions.ts) exige el campo en
-   * su payload y sobrescribe la fila entera (no hay merge parcial en
-   * servidor) — pero esta barra ya NO lo edita ni lo pinta. Opcional/nullable
-   * como el resto de campos de MesocycleRow (lib/periodization/queries.ts).
-   */
-  notes?: string | null;
   /**
    * `mesocycles.coach_block_objective` — LA fuente única de "Objetivo del
    * bloque" (fusión docs/specs pendiente de archivar: antes esta barra
@@ -285,7 +274,6 @@ export function MesocycleBar({
   widthPct,
   weeklyHoursTarget,
   athleteWeeklyHoursTarget,
-  notes,
   coachBlockObjective,
   coachBlockMode,
   periodizationId,
@@ -320,9 +308,11 @@ export function MesocycleBar({
   const currentHoursOverride = confirmedHours ? confirmedHours.value : (weeklyHoursTarget ?? null);
   const currentObjective = confirmedObjective ? confirmedObjective.value : (coachBlockObjective ?? null);
 
-  // Valor efectivo: override del mesociclo o herencia del atleta.
-  const effectiveHours = currentHoursOverride ?? athleteWeeklyHoursTarget ?? null;
-  const isInherited = currentHoursOverride == null && athleteWeeklyHoursTarget != null;
+  // Valor efectivo: override del mesociclo o herencia del atleta — la MISMA
+  // regla (`horasDelBloque`) con la que el motor siembra el volumen del bloque.
+  const horasEfectivas = horasDelBloque(currentHoursOverride, athleteWeeklyHoursTarget);
+  const effectiveHours = horasEfectivas.horas;
+  const isInherited = horasEfectivas.origen === "atleta";
 
   function persistHours(nextHours: number | null) {
     if (!mesocycleId) return;
@@ -337,10 +327,6 @@ export function MesocycleBar({
         phase_id: phase.id,
         start_date: start,
         end_date: end,
-        // Pass-through SIN editar: notes ya no es "Objetivo del bloque" (ver
-        // el docblock del prop), pero updateMesocycle sigue exigiéndolo en su
-        // payload (sobrescribe la fila entera, no hay merge parcial).
-        notes: notes ?? null,
         weekly_hours_target: nextHours,
       });
       if (!res.ok) {

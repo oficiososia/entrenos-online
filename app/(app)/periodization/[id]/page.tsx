@@ -400,7 +400,8 @@ export default async function PeriodizationDetailPage({
     athleteLevelValues.length > 0
       ? Math.round(athleteLevelValues.reduce((a, b) => a + b, 0) / athleteLevelValues.length)
       : undefined;
-  const athleteAvailableDays = periodization.athlete.available_days ?? undefined;
+  // Los días que MANDAN (grupo salvo excepción → ficha), no los crudos.
+  const athleteAvailableDays = periodization.athlete.dias.dias ?? undefined;
 
   // P0-2 (auditoría interfaz entrenador): "Foto → Calendario por día" pintaba
   // SOLO una simulación cliente y nunca leía `workout_assignments`, así que
@@ -537,7 +538,7 @@ export default async function PeriodizationDetailPage({
     weeks: foto?.weeks ?? [],
     disciplineCodes: (foto?.disciplines ?? []).map((d) => d.code),
     today,
-    athleteWeeklyHoursTarget: periodization.athlete.weekly_hours_target,
+    athleteHours: periodization.athlete.horas,
     mesocycleWeeklyHours: Object.fromEntries(
       periodization.mesocycles.map((m) => [m.id, m.weekly_hours_target]),
     ),
@@ -919,9 +920,7 @@ export default async function PeriodizationDetailPage({
                   periodizationStart={periodization.start_date}
                   periodizationEnd={periodization.end_date}
                   athleteLevels={periodization.athlete.levels}
-                  athleteWeeklyHoursTarget={
-                    periodization.athlete.weekly_hours_target
-                  }
+                  athleteWeeklyHoursTarget={periodization.athlete.horas.horas}
                   userSessions={userSessions}
                   athleteZones={athleteZones}
                   methodologyId={periodization.methodology_id}

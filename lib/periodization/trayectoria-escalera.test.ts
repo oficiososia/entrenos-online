@@ -123,7 +123,6 @@ function mesociclo(microcycles: MicrocycleRow[]): MesocycleRow {
     start_date: "2026-01-05",
     end_date: "2026-02-01",
     order_index: 1,
-    notes: null,
     weekly_hours_target: null,
     coach_block_mode: null,
     phase: FASE,

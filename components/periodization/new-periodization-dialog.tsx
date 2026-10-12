@@ -46,6 +46,10 @@ import { upsertPeriodizationGoalEvent } from "@/lib/periodization/goal-events-ac
 import type { MethodologyCode, MethodologyListItem } from "@/lib/methodologies/queries";
 import type { GoalPriority, GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { distanceLabel, getDistanceOptions } from "@/lib/periodization/distance-options";
+import {
+  OPCIONES_DEPORTE_EVENTO as SPORT_OPTIONS,
+  etiquetaDeporteEvento as sportLabel,
+} from "@/lib/periodization/vocabulario-modalidad";
 import { MethodologyAiSuggestion } from "@/components/periodization/methodology-ai-suggestion";
 import type { PeriodizationDraftHandoff } from "@/components/periodization/draft-handoff";
 import { buildMesocycleStructure } from "@/lib/methodologies/propose-structure";
@@ -97,7 +101,6 @@ interface MesoDraft {
   phase_code: string;
   start_date: string;
   end_date: string;
-  notes: string;
 }
 
 const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
@@ -106,19 +109,7 @@ const PRIORITY_OPTIONS: Array<{ value: GoalPriority; label: string }> = [
   { value: "C", label: "C - Auxiliar" },
 ];
 
-const SPORT_OPTIONS: Array<{ value: GoalSport; label: string }> = [
-  { value: "triathlon", label: "Triatlón" },
-  { value: "run", label: "Carrera a pie" },
-  { value: "bike", label: "Ciclismo" },
-  { value: "swim", label: "Natación" },
-  { value: "duathlon", label: "Duatlón" },
-  { value: "other", label: "Otro" },
-];
 
-/** Etiqueta legible de un deporte, para el trigger del <Select> (ver distanceLabel). */
-function sportLabel(sport: GoalSport): string {
-  return SPORT_OPTIONS.find((s) => s.value === sport)?.label ?? sport;
-}
 
 const PHASE_LABELS: Record<string, string> = {
   base: "Base",
@@ -330,7 +321,6 @@ export function NewPeriodizationDialog({
         phase_code: d.phase_code,
         start_date: d.start_date,
         end_date: d.end_date,
-        notes: d.notes,
       })),
     );
     setMesosSource(proposalKey());
@@ -361,7 +351,6 @@ export function NewPeriodizationDialog({
           phase_code: "base",
           start_date: startDate,
           end_date: endDate,
-          notes: "",
         },
       ]);
       return;
@@ -373,7 +362,6 @@ export function NewPeriodizationDialog({
         phase_code: "base",
         start_date: last.end_date,
         end_date: last.end_date,
-        notes: "",
       },
     ]);
   }
@@ -428,7 +416,6 @@ export function NewPeriodizationDialog({
         start_date: m.start_date,
         end_date: m.end_date,
         weeks,
-        notes: m.notes,
       };
     });
   }
@@ -476,7 +463,6 @@ export function NewPeriodizationDialog({
         phase_code: r.phase_code,
         start_date: r.start_date,
         end_date: r.end_date,
-        notes: r.notes,
       })),
     );
     setRefineResult(null);
@@ -518,7 +504,6 @@ export function NewPeriodizationDialog({
           phase_code: m.phase_code,
           start_date: m.start_date,
           end_date: m.end_date,
-          notes: m.notes.trim() ? m.notes.trim() : null,
           weekly_hours_target: null,
         })),
       });

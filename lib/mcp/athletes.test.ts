@@ -259,7 +259,6 @@ describe("getAthleteContext", () => {
     performance_limiter_run: null,
     recovery_cycle_weeks: 4,
     coach_notes: null,
-    constraints_notes: null,
   };
 
   it("busca por (id, coach_id): el atleta de otro coach es no_encontrado", async () => {

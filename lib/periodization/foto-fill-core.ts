@@ -9,7 +9,7 @@
  * (fillFotoGrid) and only adds auth + revalidation.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, leerObjetivosEfectivos, type PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
 import {
   computeZoneDistribution,
   type FotoFillWeekInput,
@@ -47,6 +47,7 @@ import {
   type Discipline,
 } from "./discipline-volume";
 import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, generatedNewSessionsWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, repeatedWorkoutWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
+import { diasDelAtleta, horasDelAtleta, horasDelBloque } from "./horas-del-bloque";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { buildPathBOption } from "./path-b-wiring";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
@@ -381,7 +382,7 @@ export async function fillFotoGridCore(
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
     .from("mesocycles")
-    .select("id, loading_pattern, phase_id, coach_limiter_discipline")
+    .select("id, loading_pattern, phase_id, coach_limiter_discipline, weekly_hours_target")
     .eq("periodization_id", periodizationId);
   if (mesoErr) return { ok: false, error: mesoErr.message };
   const mesoRows = (mesos ?? []) as Array<{
@@ -390,6 +391,8 @@ export async function fillFotoGridCore(
     phase_id: number | null;
     /** Prioridad de disciplina de ESTE bloque (null = hereda la declarada del atleta). */
     coach_limiter_discipline: string | null;
+    /** Horas semanales de ESTE bloque (null = hereda las del grupo o la ficha, `horasDelBloque`). */
+    weekly_hours_target?: number | null;
   }>;
   const mesoIds = mesoRows.map((m) => m.id);
   if (mesoIds.length === 0) {
@@ -555,8 +558,12 @@ export async function fillFotoGridCore(
     // `undefined` mientras no se haya podido consultar el atleta: distinto de
     // `null` (consultado y sin dato) — solo el segundo genera aviso.
     let currentCtl: number | null | undefined;
+    // Pertenencia a grupo: con grupo, sus días y horas de referencia mandan
+    // sobre la ficha (salvo excepción `dias_horas_propios`) — la MISMA
+    // resolución que el sembrado (`diasDelAtleta` / `horasDelBloque`).
+    let pertenencia: PertenenciaAGrupo | null = null;
     if (athleteId) {
-      const [{ data: athRow }, ctlDeHoy] = await Promise.all([
+      const [{ data: athRow }, ctlDeHoy, pertenenciaLeida] = await Promise.all([
         supabase
           .from("athletes")
           .select("weekly_hours_target, available_days")
@@ -564,18 +571,22 @@ export async function fillFotoGridCore(
           .maybeSingle(),
         // El CTL de HOY, al vuelo (antes `athletes.current_ctl`, congelado).
         ctlAnclaDeHoy(supabase, athleteId),
+        fetchPertenencia(supabase, athleteId),
       ]);
+      pertenencia = pertenenciaLeida;
       const a = athRow as {
         weekly_hours_target: number | null;
         available_days: number[] | null;
       } | null;
-      weeklyHoursTarget = a?.weekly_hours_target ?? null;
+      // Horas del ATLETA (grupo → ficha); las del bloque se aplican abajo.
+      weeklyHoursTarget = horasDelAtleta(a?.weekly_hours_target, pertenencia).horas;
+      const diasQueMandan = diasDelAtleta(a?.available_days, pertenencia).dias;
       // Ancla de la proyección de carga: si falta, la foto no proyecta TSB ni
       // rampa y el motor lo avisa en vez de callarlo (aviso `ctl_desconocido`).
       if (a) currentCtl = ctlDeHoy;
-      if (Array.isArray(a?.available_days) && a.available_days.length > 0) {
-        availableDaysCount = a.available_days.length;
-        availableDays = a.available_days;
+      if (diasQueMandan) {
+        availableDaysCount = diasQueMandan.length;
+        availableDays = diasQueMandan;
       } else if (a) {
         // Atleta CONSULTADO y sin días declarados (columna anulable desde
         // 20260815140000). Se asume la semana entera para poder planificar —
@@ -642,6 +653,10 @@ export async function fillFotoGridCore(
       distance: linkedDistance,
       hasEvent,
       weeklyHoursTarget,
+      // Las horas que el sembrado usa de verdad, bloque a bloque (la misma
+      // regla, `horasDelBloque`): un bloque con horas propias no está
+      // «asumido» aunque la ficha esté vacía.
+      horasPorBloque: mesoRows.map((m) => horasDelBloque(m.weekly_hours_target, weeklyHoursTarget).horas),
       // `null` SOLO cuando se consultó al atleta y no tenía días declarados
       // (→ aviso `dias_asumidos`); `undefined` cuando no hubo atleta que
       // consultar (→ sin aviso, no hay nada que el coach pueda accionar).

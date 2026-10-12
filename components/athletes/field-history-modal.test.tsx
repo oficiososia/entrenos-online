@@ -67,7 +67,7 @@ describe("FieldHistoryModal — trigger", () => {
 
 describe("formatValue", () => {
   it("modality: traduce códigos al label en español", () => {
-    expect(formatValue("triathlon", "modality")).toBe("Triatleta");
+    expect(formatValue("triathlon", "modality")).toBe("Triatlón");
     expect(formatValue("running_only", "modality")).toBe("Solo running");
     expect(formatValue("cycling_only", "modality")).toBe("Solo ciclismo");
     expect(formatValue("swimming_only", "modality")).toBe("Solo natación");
@@ -98,13 +98,6 @@ describe("formatValue", () => {
   it("birthdate: ISO YYYY-MM-DD → DD/MM/YYYY", () => {
     expect(formatValue("1990-05-12", "birthdate")).toBe("12/05/1990");
     expect(formatValue("2003-12-31T00:00:00Z", "birthdate")).toBe("31/12/2003");
-  });
-
-  it("current_fitness_level: weak/strong → labels en español", () => {
-    expect(formatValue("weak", "current_fitness_level")).toBe("Sin base");
-    expect(formatValue("strong", "current_fitness_level")).toBe(
-      "Con base sólida",
-    );
   });
 
   it("recovery_cycle_weeks: número → 'N semanas'", () => {
@@ -230,7 +223,7 @@ describe("FieldHistoryModal — lifecycle", () => {
     await waitFor(() => {
       const old = screen.getByTestId("field-history-old");
       const next = screen.getByTestId("field-history-new");
-      expect(old.textContent).toBe("Triatleta");
+      expect(old.textContent).toBe("Triatlón");
       expect(next.textContent).toBe("Solo running");
     });
   });

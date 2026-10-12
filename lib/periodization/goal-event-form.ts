@@ -6,27 +6,13 @@
  * `"use server"` solo puede exportar funciones async.
  */
 
+import { DEPORTES_EVENTO, DISTANCIAS_EVENTO } from "./vocabulario-modalidad";
+
 export const PRIORITIES = new Set(["A", "B", "C"]);
-export const SPORTS = new Set([
-  "triathlon",
-  "run",
-  "bike",
-  "swim",
-  "duathlon",
-  "other",
-]);
-export const DISTANCES = new Set([
-  "sprint",
-  "olympic",
-  "70.3",
-  "ironman",
-  "half_marathon",
-  "marathon",
-  "5k",
-  "10k",
-  "ultra",
-  "custom",
-]);
+// Los vocabularios del evento viven en UN sitio (vocabulario-modalidad.ts);
+// aquí solo se envuelven en `Set` para la validación del formulario.
+export const SPORTS: ReadonlySet<string> = new Set(DEPORTES_EVENTO);
+export const DISTANCES: ReadonlySet<string> = new Set(DISTANCIAS_EVENTO);
 
 
 export interface GoalEventInput {

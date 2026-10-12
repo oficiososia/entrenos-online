@@ -51,7 +51,8 @@
  * ---------------------------------------------------------------------------
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -95,7 +96,7 @@ import {
 } from "@/lib/periodization/seed-plan-volume-core";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
-import { computeGapNormalizado } from "@/lib/periodization/discipline-volume";
+import { computeGapNormalizado, type Discipline } from "@/lib/periodization/discipline-volume";
 import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 import {
@@ -262,7 +263,7 @@ export async function clonePeriodizationToAthlete(
   const { data: mesoRows, error: mesoErr } = await supabase
     .from("mesocycles")
     .select(
-      "id, phase_id, start_date, end_date, order_index, notes, coach_block_mode, coach_block_objective, coach_limiter_discipline, loading_pattern",
+      "id, phase_id, start_date, end_date, order_index, coach_block_mode, coach_block_objective, coach_limiter_discipline, loading_pattern",
     )
     .eq("periodization_id", sourceId)
     .order("order_index", { ascending: true });
@@ -447,7 +448,7 @@ export async function clonePeriodizationToAthlete(
   const { data: insertedMesosRaw, error: insertMesoErr } = await supabase
     .from("mesocycles")
     .insert(builtMesos.map((b) => b.row))
-    .select("id, order_index, coach_block_mode");
+    .select("id, order_index, coach_block_mode, coach_limiter_discipline");
   // `!insertedMesosRaw` NO detecta un array vacío ([] es truthy en JS) — se
   // comprueba `.length` aparte para no seguir con un plan sin mesociclos si
   // el INSERT "tuvo éxito" pero el SELECT-back (sujeto a RLS) no devolvió
@@ -460,6 +461,7 @@ export async function clonePeriodizationToAthlete(
     id: string;
     order_index: number;
     coach_block_mode: string | null;
+    coach_limiter_discipline?: string | null;
   }>;
   const oldMesoIdToNewMesoId = correlateInsertedRows(
     builtMesos.map((b) => ({ sourceId: b.sourceId, key: b.key })),
@@ -469,6 +471,12 @@ export async function clonePeriodizationToAthlete(
   );
   const newMesoIdToBlockMode = new Map<string, BlockMode | null>(
     insertedMesos.map((m) => [m.id, (m.coach_block_mode ?? null) as BlockMode | null]),
+  );
+  // El limitador POR BLOQUE viaja con el clon (es una decisión del entrenador
+  // sobre el bloque); NULL = el bloque hereda el limitador de la ficha del
+  // atleta DESTINO, que es el que se resuelve abajo.
+  const newMesoIdToLimiter = new Map<string, Discipline | null>(
+    insertedMesos.map((m) => [m.id, (m.coach_limiter_discipline ?? null) as Discipline | null]),
   );
   const mesoIdToPhaseCode = new Map<string, string>();
 
@@ -706,7 +714,8 @@ export async function clonePeriodizationToAthlete(
   {
     const unavailableCount = countUnavailableDayAssignments(
       builtAssignments.map((b) => b.row),
-      targetAthlete.available_days ?? [],
+      // Los días que MANDAN en el destino (grupo salvo excepción → ficha).
+      diasDelAtleta(targetAthlete.available_days, await fetchPertenencia(supabase, targetAthlete.id)).dias ?? [],
     );
     const dayWarning = clonedDayAvailabilityWarning(unavailableCount);
     if (dayWarning) {
@@ -786,6 +795,8 @@ export async function clonePeriodizationToAthlete(
           distanceBand,
           limiterDiscipline: declaredLimiter,
           limiterGapNormalizado: gapNormalizado,
+          limiterPorBloque: newMesoIdToLimiter,
+          nivelesPorDisciplina: disciplineLevels,
         };
 
         const seedZones = await seedMicrocycleZoneTargets(

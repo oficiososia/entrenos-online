@@ -13,7 +13,6 @@ import * as React from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -51,9 +50,7 @@ export interface AthleteFormValues {
   /** Disponibilidad */
   available_days: number[];
   weekly_hours_target: string;
-  constraints_notes: string;
   /** ATP — curva de volumen y recuperación (TrainingPeaks). */
-  current_fitness_level: string; // "" | "weak" | "strong"
   recovery_cycle_weeks: string; // "" | "3" | "4"
   min_weekly_hours: string;
   max_weekly_hours: string;
@@ -105,9 +102,6 @@ export function AthleteForm({
   // ---- ATP — curva de volumen y recuperación ----
   const [weeklyHoursTarget, setWeeklyHoursTarget] = React.useState<string>(
     defaultValues?.weekly_hours_target ?? "",
-  );
-  const [fitnessLevel, setFitnessLevel] = React.useState<string>(
-    defaultValues?.current_fitness_level ?? "",
   );
   const [recoveryCycle, setRecoveryCycle] = React.useState<string>(
     defaultValues?.recovery_cycle_weeks ?? "",
@@ -339,19 +333,6 @@ export function AthleteForm({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-constraints_notes`}>
-            Notas de restricciones (atleta)
-          </Label>
-          <Textarea
-            id={`${formId}-constraints_notes`}
-            name="constraints_notes"
-            rows={3}
-            placeholder="Lesiones, restricciones, comentarios para tener en cuenta…"
-            defaultValue={defaultValues?.constraints_notes ?? ""}
-            disabled={disabled}
-          />
-        </div>
       </div>
 
       {/* ------------- ATP — curva de volumen y recuperación ------------- */}
@@ -359,38 +340,6 @@ export function AthleteForm({
         <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
           Curva de volumen y recuperación
         </span>
-
-        <div className="flex flex-col gap-1.5">
-          <Label>Nivel de forma actual</Label>
-          <input type="hidden" name="current_fitness_level" value={fitnessLevel} />
-          <div
-            role="radiogroup"
-            aria-label="Nivel de forma actual"
-            className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap"
-          >
-            <OptionButton
-              selected={fitnessLevel === "weak"}
-              disabled={disabled}
-              onClick={() =>
-                setFitnessLevel((curr) => (curr === "weak" ? "" : "weak"))
-              }
-            >
-              Principiante o sin historial reciente
-            </OptionButton>
-            <OptionButton
-              selected={fitnessLevel === "strong"}
-              disabled={disabled}
-              onClick={() =>
-                setFitnessLevel((curr) => (curr === "strong" ? "" : "strong"))
-              }
-            >
-              Veterano con base sólida
-            </OptionButton>
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            Afecta cuánta base extra se añade entre carreras objetivo.
-          </p>
-        </div>
 
         <div className="flex flex-col gap-1.5">
           <Label>Ciclo de recuperación</Label>

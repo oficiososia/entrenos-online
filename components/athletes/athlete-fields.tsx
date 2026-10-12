@@ -30,15 +30,12 @@ import {
   type FieldOriginInfo,
 } from "@/components/athletes/field-origin-badge";
 import { FieldHistoryModal } from "@/components/athletes/field-history-modal";
+import { OPCIONES_MODALIDAD_FICHA } from "@/lib/periodization/vocabulario-modalidad";
 
 export const CLEAR_VALUE = "__clear__";
 
-export const MODALITY_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "triathlon", label: "Triatleta (las 3 disciplinas)" },
-  { value: "running_only", label: "Solo running" },
-  { value: "cycling_only", label: "Solo ciclismo" },
-  { value: "swimming_only", label: "Solo natación" },
-];
+/** Las modalidades de la ficha, de su único sitio (vocabulario-modalidad.ts). */
+export const MODALITY_OPTIONS = OPCIONES_MODALIDAD_FICHA;
 
 // D-A — limitador declarado por el coach, por disciplina.
 export const PERFORMANCE_LIMITER_OPTIONS: Array<{

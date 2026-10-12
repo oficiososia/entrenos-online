@@ -4,7 +4,14 @@
  *
  * Shared by:
  *   - createPeriodization (the dialog path) in app/(app)/periodization/actions.ts
+ *   - reseedPlanZoneTargets (lib/periodization/reseed-zone-targets.ts)
+ *   - clonePeriodizationToAthlete (app/(app)/periodization/clone-periodization-actions.ts)
+ *   - insertMesocycleAfter (app/(app)/periodization/mesocycle-structure-actions.ts)
  *   - the deterministic integration harness in scripts/eval/integration.ts
+ *
+ * LIMITADOR: el del atleta (`emphasisContext.limiterDiscipline`) es el valor por
+ * defecto y el del bloque (`emphasisContext.limiterPorBloque`) su override, con
+ * NULL = hereda — resuelto por bloque con `resolveEffectiveLimiterDiscipline`.
  *
  * Extracted into one place so the test exercises the EXACT same code that runs
  * in production. Historically this logic had two silent bugs that produced
@@ -35,7 +42,12 @@ import {
   type ZoneTargetRow,
 } from "@/lib/periodization/zone-emphasis";
 import { applyBlockMode, resolveEffectiveBlockMode, type BlockMode } from "@/lib/periodization/block-modes";
-import { DEFAULT_LIMITER_K, type Discipline } from "@/lib/periodization/discipline-volume";
+import {
+  DEFAULT_LIMITER_K,
+  computeGapNormalizado,
+  resolveEffectiveLimiterDiscipline,
+  type Discipline,
+} from "@/lib/periodization/discipline-volume";
 
 export interface SeedZoneTargetsResult {
   /** Number of microcycle_zone_targets rows inserted. */
@@ -94,6 +106,25 @@ export interface ZoneEmphasisContext {
   limiterDiscipline?: Discipline | "none" | null;
   /** Brecha de nivel normalizada (0..1) de la disciplina limitante frente a las demas. Ver computeLimiterVolumeBonus/D-A. */
   limiterGapNormalizado?: number;
+  /**
+   * El limitador POR BLOQUE (`mesocycles.coach_limiter_discipline`), por id de
+   * mesociclo. `limiterDiscipline` de arriba es el valor POR DEFECTO —el
+   * declarado en la ficha del atleta— y este mapa, el override del bloque:
+   * NULL o ausente = el bloque HEREDA el del atleta. La precedencia la decide
+   * `resolveEffectiveLimiterDiscipline` (discipline-volume.ts), la misma
+   * función que usan la foto, los avisos y el recálculo de diales — hasta el
+   * 12-oct esta siembra ignoraba el override y aplicaba el del atleta a
+   * todos los bloques.
+   */
+  limiterPorBloque?: ReadonlyMap<string, Discipline | null> | null;
+  /**
+   * Niveles del atleta por disciplina (`resolveDisciplineLevels`). Solo hacen
+   * falta cuando un bloque prioriza una disciplina DISTINTA de la del atleta:
+   * su brecha se recalcula con `computeGapNormalizado` (la misma fórmula D-A).
+   * Sin ellos, ese bloque sesga con brecha 0 (no mueve nada) en vez de con la
+   * brecha de otra disciplina.
+   */
+  nivelesPorDisciplina?: Partial<Record<Discipline, number>> | null;
   /** Escala k del sesgo (default DEFAULT_LIMITER_K=0.10; el dial limiter_emphasis la mueve 0-0.20 en Fase 5). */
   limiterK?: number;
   /**
@@ -263,13 +294,23 @@ export async function seedMicrocycleZoneTargets(
     templatesByPhase.set(t.phase_code, arr);
   }
 
-  // Sesgo de zona del limitador (P1.3): se calcula UNA vez por metodologia
-  // (mismo gap para todas las fases, igual que D-A/computeLimiterVolumeBonus
-  // en discipline-volume.ts) pero se aplica CONTRA los % de cada fase por
-  // separado dentro de applyZoneEmphasis (el share base de Z2 cambia por fase).
-  const limiterActive =
-    !!emphasisContext?.limiterDiscipline &&
-    emphasisContext.limiterDiscipline !== "none";
+  // Sesgo de zona del limitador (P1.3): el del ATLETA es el valor por defecto
+  // y cada bloque puede sobrescribirlo (`limiterPorBloque`, NULL = hereda). La
+  // disciplina efectiva y su brecha se resuelven POR BLOQUE con
+  // `limitadorDelBloque` (abajo); el sesgo se aplica CONTRA los % de cada fase
+  // por separado dentro de applyZoneEmphasis (el share base de Z2 cambia por fase).
+  const declaredLimiter: Discipline | "none" = emphasisContext?.limiterDiscipline ?? "none";
+  const limitadorDelBloque = (mesocycleId: string): { disciplina: Discipline | "none"; brecha: number } => {
+    const disciplina = resolveEffectiveLimiterDiscipline(
+      emphasisContext?.limiterPorBloque?.get(mesocycleId) ?? null,
+      declaredLimiter,
+    );
+    const brecha =
+      disciplina === declaredLimiter
+        ? (emphasisContext?.limiterGapNormalizado ?? 0)
+        : computeGapNormalizado(disciplina, emphasisContext?.nivelesPorDisciplina ?? {}).gapNormalizado;
+    return { disciplina, brecha };
+  };
 
   const rows: Array<{
     microcycle_id: string;
@@ -317,13 +358,9 @@ export async function seedMicrocycleZoneTargets(
         emphasisContext.limiterK ?? DEFAULT_LIMITER_K,
         emphasisContext.dials?.limiter_emphasis,
       );
-      const limiterBias = limiterActive
-        ? computeLimiterZoneBias(
-            templates,
-            true,
-            emphasisContext.limiterGapNormalizado ?? 0,
-            scaledLimiterK,
-          )
+      const limitador = limitadorDelBloque(micro.mesocycle_id);
+      const limiterBias = limitador.disciplina !== "none"
+        ? computeLimiterZoneBias(templates, true, limitador.brecha, scaledLimiterK)
         : null;
       // it17: con un MODO de bloque declarado, componemos via applyBlockMode
       // (qualityBias distance-aware + applyZoneEmphasis) para que la CALIDAD de la

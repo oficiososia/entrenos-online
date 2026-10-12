@@ -19,20 +19,12 @@ import {
   roundCoachSessionMinutes,
 } from "@/lib/workouts/coach-duration";
 
+import type { DistanciaEvento } from "./vocabulario-modalidad";
+
 export type Modality = "triathlon" | "running" | "cycling" | "swimming" | "duathlon";
 
-/** athlete_goal_events.distance values. */
-export type EventDistance =
-  | "sprint"
-  | "olympic"
-  | "70.3"
-  | "ironman"
-  | "5k"
-  | "10k"
-  | "half_marathon"
-  | "marathon"
-  | "ultra"
-  | "custom";
+/** athlete_goal_events.distance values — el vocabulario vive en vocabulario-modalidad.ts. */
+export type EventDistance = DistanciaEvento;
 
 /** Plan phase derived from the mesocycle's training phase. */
 export type PlanPhase = "base" | "build" | "peak" | "taper" | "maintenance" | "transition";

@@ -33,6 +33,8 @@ import {
   SEPARACION_PREFERIDA_H,
 } from "./doctrina-gimnasio";
 import { RECORTE_HORAS_MAX_PCT } from "./reparto-gimnasio";
+import { diasDelAtleta } from "./horas-del-bloque";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 
 export interface PlanWarning {
   /**
@@ -241,6 +243,13 @@ export interface PlanWarningsInput {
   /** weekly_hours_target del atleta (null = el motor asume un fallback). */
   weeklyHoursTarget: number | null;
   /**
+   * Horas EFECTIVAS de cada bloque del plan (`horasDelBloque`: las del bloque
+   * o, si no las fija, las de la ficha). Son las que siembra el motor, así que
+   * los avisos de horas se juzgan sobre ellas. Ausente o vacío = el caller no
+   * las resolvió y se usa `weeklyHoursTarget` como única referencia.
+   */
+  horasPorBloque?: ReadonlyArray<number | null>;
+  /**
    * `athletes.available_days` CRUDOS.
    *
    * `null` = el atleta NO los ha declarado → el motor asume la semana entera
@@ -307,6 +316,18 @@ export interface PlanWarningsInput {
 const Z5_DOCTRINE_CEILING_PCT = 13;
 
 /** Computa los avisos del plan. Puro y determinista. */
+/** Presupuestos que el plan siembra: los de cada bloque o, sin ellos, el de la ficha. */
+function horasEfectivas(input: PlanWarningsInput): ReadonlyArray<number | null> {
+  return input.horasPorBloque && input.horasPorBloque.length > 0
+    ? input.horasPorBloque
+    : [input.weeklyHoursTarget];
+}
+
+/** Cuánto se sale `h` de la banda `[lo, hi]` (0 si está dentro). */
+function distanciaABanda(h: number, [lo, hi]: readonly [number, number]): number {
+  return h > hi ? h - hi : h < lo ? lo - h : 0;
+}
+
 export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
   const out: PlanWarning[] = [];
 
@@ -341,8 +362,14 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
     const band = input.distance
       ? TYPICAL_WEEKLY_HOURS_BY_DISTANCE[input.distance]
       : undefined;
-    const hours = input.weeklyHoursTarget;
-    if (band && hours != null && Number.isFinite(hours) && hours > 0) {
+    // Se juzga cada presupuesto DISTINTO que el plan siembra (uno por bloque,
+    // o el de la ficha si el caller no los resolvió) y se avisa del más
+    // alejado de la banda — un aviso por plan, no uno por bloque.
+    const hours = band
+      ? [...new Set(horasEfectivas(input).filter((h): h is number => h != null && Number.isFinite(h) && h > 0))]
+          .sort((a, b) => distanciaABanda(b, band) - distanciaABanda(a, band))[0]
+      : undefined;
+    if (band && hours != null) {
       const [lo, hi] = band;
       if (hours > hi || hours < lo) {
         const sentido =
@@ -357,7 +384,7 @@ export function computePlanWarnings(input: PlanWarningsInput): PlanWarning[] {
     }
   }
 
-  if (input.weeklyHoursTarget == null) {
+  if (horasEfectivas(input).some((h) => h == null)) {
     out.push({
       code: "horas_asumidas",
       message:
@@ -1447,7 +1474,11 @@ export async function syncDayAvailabilityWarning(
     .eq("id", athleteId)
     .single();
   if (athErr) return { ok: false, error: athErr.message as string };
-  const availableDays = (athRow as { available_days: number[] | null } | null)?.available_days;
+  // Los días que MANDAN (grupo salvo excepción → ficha): `diasDelAtleta`.
+  const availableDays = diasDelAtleta(
+    (athRow as { available_days: number[] | null } | null)?.available_days,
+    await fetchPertenencia(supabase, athleteId),
+  ).dias;
   // Sin días declarados = sin restricción: nada que avisar (y se limpia lo que
   // hubiera de antes).
   const allowed =

@@ -486,7 +486,7 @@ export interface TemplateForDraft {
 }
 
 /**
- * Mesociclo del borrador. El NÚCLEO {phase_code, start_date, end_date, notes,
+ * Mesociclo del borrador. El NÚCLEO {phase_code, start_date, end_date,
  * weekly_hours_target} es 1:1 el `mesocycles[]` de periodizationCreateSchema
  * (las claves extra las descarta su zod). Los EXTRAS (loading_pattern y los
  * tres coach_*) se aplican tras el insert con un UPDATE por `order_index` —
@@ -496,8 +496,6 @@ export interface DraftMesocycle {
   phase_code: TemplatePhaseCode;
   start_date: string;
   end_date: string;
-  /** Siempre null: el objetivo del coach viaja en coach_block_objective, no se inventa una nota. */
-  notes: null;
   /** Siempre null: los targets numéricos se resiembran para el atleta DESTINO (criterio clone-periodization.ts). */
   weekly_hours_target: null;
   order_index: number;
@@ -612,7 +610,6 @@ export function templateToPlanDraft(
       phase_code: b.phase_code,
       start_date: start,
       end_date: end,
-      notes: null,
       weekly_hours_target: null,
       order_index: idx,
       loading_pattern: b.loading_pattern,

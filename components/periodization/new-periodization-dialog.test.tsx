@@ -119,7 +119,7 @@ describe("NewPeriodizationDialog â€” montar con fechas sin elegir no tumba la pÃ
       ...borradorVacio(),
       start_date: "2026-09-01",
       end_date: "2027-05-30",
-      mesos: [{ phase_code: "base", start_date: "", end_date: "", notes: "" }],
+      mesos: [{ phase_code: "base", start_date: "", end_date: "" }],
     };
     expect(() =>
       render(

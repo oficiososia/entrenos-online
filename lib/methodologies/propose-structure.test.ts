@@ -380,8 +380,8 @@ describe("buildMesocycleStructure — regresión del caso observado (sin metodol
     );
   });
 
-  it("YA NO lleva texto de plantilla en notes (fusión Objetivo del bloque: la sugerencia por fase vive en la UI, no se guarda)", () => {
-    expect(draft.every((m) => m.notes === "")).toBe(true);
+  it("NO lleva texto por bloque (el objetivo vive solo en coach_block_objective; la sugerencia por fase es de la UI)", () => {
+    expect(draft.every((m) => !("notes" in m))).toBe(true);
   });
 
   it("un solo pico: sin doble periodización inventada", () => {
@@ -397,11 +397,6 @@ describe("buildMesocycleStructure — regresión del caso observado (sin metodol
     const last = draft[draft.length - 1];
     expect(last.phase_code).toBe("descarga");
     expect(last.end_date).toBe(OBSERVED.end);
-    // Ya no "lo dice" en notes (fusión Objetivo del bloque): la ausencia de
-    // evento se sigue pudiendo derivar de anchored_on_plan_end en
-    // buildAnchoredDefaultMacro; aquí solo importa que no quede texto de
-    // plantilla en el draft que ven los diálogos de alta.
-    expect(last.notes).toBe("");
   });
 
   it("bloques de duración adaptable, no todos de 4 semanas", () => {

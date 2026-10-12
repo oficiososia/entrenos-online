@@ -97,7 +97,6 @@ const REAL_ATHLETE = {
   created_at: "2026-01-01T00:00:00Z",
   available_days: null,
   weekly_hours_target: null,
-  constraints_notes: null,
   photo_path: null,
   athlete_discipline_levels: [],
 };
@@ -242,8 +241,6 @@ describe("fetchAthleteById", () => {
     created_at: "2026-01-01T00:00:00Z",
     available_days: null,
     weekly_hours_target: null,
-    constraints_notes: null,
-    current_fitness_level: null,
     recovery_cycle_weeks: null,
     min_weekly_hours: null,
     max_weekly_hours: null,

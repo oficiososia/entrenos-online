@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format"
+import { OPCIONES_MODALIDAD_FICHA } from "@/lib/periodization/vocabulario-modalidad"
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -28,7 +29,6 @@ interface AthleteInitial {
   weekly_hours_target?: number | null
   min_weekly_hours?: number | null
   max_weekly_hours?: number | null
-  current_fitness_level?: string | null
   recovery_cycle_weeks?: number | null
   available_days?: number[] | null
   birthdate?: string | null
@@ -44,22 +44,7 @@ interface ProfileFormProps {
 /* Catálogos                                                                   */
 /* -------------------------------------------------------------------------- */
 
-const MODALITY_OPTIONS: Array<{ value: string; label: string; hint: string }> =
-  [
-    {
-      value: "triathlon",
-      label: "Triatlón",
-      hint: "Natación + ciclismo + carrera",
-    },
-    { value: "running_only", label: "Solo running", hint: "Carrera a pie" },
-    { value: "cycling_only", label: "Solo ciclismo", hint: "Bici" },
-    { value: "swimming_only", label: "Solo natación", hint: "Piscina" },
-  ]
-
-const FITNESS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "weak", label: "Sin base sólida" },
-  { value: "strong", label: "Con base aeróbica sólida" },
-]
+const MODALITY_OPTIONS = OPCIONES_MODALIDAD_FICHA
 
 const RECOVERY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "3", label: "Cada 3 semanas (recuperación rápida)" },
@@ -96,7 +81,6 @@ export function ProfileForm({ athleteId, initial }: ProfileFormProps) {
 
       <FormSection
         athleteId={athleteId}
-        currentFitnessLevel={safe.current_fitness_level ?? ""}
         recoveryCycleWeeks={
           safe.recovery_cycle_weeks != null
             ? String(safe.recovery_cycle_weeks)
@@ -475,26 +459,19 @@ function AtpSection({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Sección: Forma actual                                                       */
+/* Sección: Recuperación                                                       */
 /* -------------------------------------------------------------------------- */
 
 function FormSection({
   athleteId,
-  currentFitnessLevel,
   recoveryCycleWeeks,
 }: {
   athleteId: string
-  currentFitnessLevel: string
   recoveryCycleWeeks: string
 }) {
-  const [fitness, setFitness] = React.useState<string>(currentFitnessLevel)
   const [recovery, setRecovery] = React.useState<string>(recoveryCycleWeeks)
   const { save } = useFieldSaver(athleteId)
 
-  const handleFitness = (next: string) => {
-    setFitness(next)
-    save("current_fitness_level", next, "Forma actual")
-  }
   const handleRecovery = (next: string) => {
     setRecovery(next)
     save("recovery_cycle_weeks", Number(next), "Ciclo de recuperación")
@@ -503,42 +480,12 @@ function FormSection({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tu forma actual</CardTitle>
+        <CardTitle>Tu recuperación</CardTitle>
         <CardDescription>
-          Cómo te encuentras hoy. Afecta a la progresión del plan.
+          Cada cuántas semanas toca una de descarga. Afecta a la progresión del plan.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label>Nivel de forma actual</Label>
-          <div
-            role="radiogroup"
-            aria-label="Nivel de forma actual"
-            className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap"
-          >
-            {FITNESS_OPTIONS.map((opt) => {
-              const isSelected = fitness === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => handleFitness(opt.value)}
-                  className={cn(
-                    "inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isSelected
-                      ? "border-foreground/30 bg-foreground text-background"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
         <div className="flex flex-col gap-1.5">
           <Label>Ciclo de recuperación</Label>
           <div

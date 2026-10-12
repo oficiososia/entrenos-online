@@ -95,7 +95,7 @@ export async function POST(req: Request) {
   const { data: athlete, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id",
+      "id, first_name, last_name, weekly_hours_target, coach_notes, coach_id",
     )
     .eq("id", input.athlete_id)
     .single();

@@ -31,7 +31,6 @@ import type {
   DraftPatch,
 } from "@/lib/periodization/conversational-draft";
 import type {
-  GoalDistance,
   GoalPriority,
   GoalSport,
 } from "@/lib/periodization/goal-events-queries";
@@ -39,6 +38,13 @@ import {
   distanceLabel,
   isDistanceValidForSport,
 } from "@/lib/periodization/distance-options";
+import {
+  DEPORTES_EVENTO,
+  DISTANCIAS_EVENTO,
+  ETIQUETA_DEPORTE_EVENTO,
+  esDeporteEvento,
+  esDistanciaEvento,
+} from "@/lib/periodization/vocabulario-modalidad";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -63,14 +69,6 @@ export type MethodologyLabel = Pick<MethodologyListItem, "code" | "name">;
 /* Etiquetas legibles (idioma de entrenador, nunca códigos)                    */
 /* -------------------------------------------------------------------------- */
 
-const SPORT_LABELS: Record<GoalSport, string> = {
-  triathlon: "Triatlón",
-  run: "Carrera a pie",
-  bike: "Ciclismo",
-  swim: "Natación",
-  duathlon: "Duatlón",
-  other: "Otro",
-};
 
 const PRIORITY_LABELS: Record<GoalPriority, string> = {
   A: "A - Principal",
@@ -80,7 +78,7 @@ const PRIORITY_LABELS: Record<GoalPriority, string> = {
 
 /** Nombre legible de un deporte. Nunca devuelve el código crudo si lo conoce. */
 export function sportLabel(sport: GoalSport | ""): string {
-  return sport ? (SPORT_LABELS[sport] ?? sport) : "";
+  return sport ? (ETIQUETA_DEPORTE_EVENTO[sport] ?? sport) : "";
 }
 
 /** Nombre legible de la prioridad del evento. */
@@ -321,7 +319,6 @@ const FIELD_JARGON: Record<string, string> = {
   phase_code: "la fase",
   mesocycle_id: "el mesociclo",
   available_days: "los días disponibles",
-  constraints_notes: "las restricciones",
 };
 
 /**
@@ -454,27 +451,9 @@ export function buildDraftStateBlock(
  * (conversational-actions.ts) enumere exactamente lo que el modelo puede emitir,
  * y para castear/descartar aquí lo que devuelva.
  */
-export const SPORT_VALUES = [
-  "triathlon",
-  "run",
-  "bike",
-  "swim",
-  "duathlon",
-  "other",
-] as const satisfies readonly GoalSport[];
+export const SPORT_VALUES = DEPORTES_EVENTO;
 
-export const DISTANCE_VALUES = [
-  "sprint",
-  "olympic",
-  "70.3",
-  "ironman",
-  "half_marathon",
-  "marathon",
-  "5k",
-  "10k",
-  "ultra",
-  "custom",
-] as const satisfies readonly GoalDistance[];
+export const DISTANCE_VALUES = DISTANCIAS_EVENTO;
 
 export const PRIORITY_VALUES = [
   "A",
@@ -484,14 +463,8 @@ export const PRIORITY_VALUES = [
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function isSport(v: unknown): v is GoalSport {
-  return typeof v === "string" && (SPORT_VALUES as readonly string[]).includes(v);
-}
-function isDistance(v: unknown): v is GoalDistance {
-  return (
-    typeof v === "string" && (DISTANCE_VALUES as readonly string[]).includes(v)
-  );
-}
+const isSport = esDeporteEvento;
+const isDistance = esDistanciaEvento;
 function isPriority(v: unknown): v is GoalPriority {
   return (
     typeof v === "string" && (PRIORITY_VALUES as readonly string[]).includes(v)

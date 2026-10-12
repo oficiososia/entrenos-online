@@ -614,9 +614,11 @@ Y agregan distinto: uno hace **media redondeada** de las tres disciplinas, el
 otro **mínimo**. El aviso nombra el valor que el motor de calendario **no usa**.
 Ver §5, A5.
 
-**Segunda confusión.** `athletes.current_fitness_level` (`weak|strong`) es **un
-segundo sistema de niveles solapado**, con **cero lectores** en el motor: solo
-viaja para pintarse en la cabecera del plan. Ver §5, A6.
+**Segunda confusión — CERRADA el 12-oct.** `athletes.current_fitness_level`
+(`weak|strong`) era **un segundo sistema de niveles solapado**, con **cero
+lectores** en el motor. Se retiró (migración `20261012500100`): la cabecera del
+plan y el copiloto de alta pintan ahora el N1-N10 por disciplina
+(`lib/athletes/niveles-por-disciplina.ts`). Ver §5, A6.
 
 ### Familia (`workout_families`) y regla de escalado
 
@@ -690,8 +692,13 @@ prioridad.
 
 **Dos formas, y no son la misma.**
 - **Declarado** — lo dice el coach en la ficha
-  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts:229`), y se propaga
-  como `coach_limiter_discipline` por bloque.
+  (`resolveDeclaredLimiter`, `seed-plan-volume-core.ts`). Es el valor POR
+  DEFECTO; `mesocycles.coach_limiter_discipline` es el OVERRIDE de un bloque y
+  NULL significa «hereda la ficha». Todas las vías (horas, zona al crear,
+  clonar, re-sembrar o insertar un bloque, foto, avisos, diales) lo resuelven
+  con `resolveEffectiveLimiterDiscipline`; crear el plan ya NO copia el de la
+  ficha en cada bloque (lo congelaba; corregido el 12-oct, migración
+  `20261012500000`).
 - **Medido** — la brecha entre niveles por disciplina
   (`computeGapNormalizado`), que alimenta `computeLimiterVolumeBonus`
   (`discipline-volume.ts:604`).
@@ -1629,7 +1636,7 @@ de calendario no usa. **Recomendación: unificar primero, preguntarte después.*
 La pregunta que te toca es solo: **¿6 (competitivo medio) o 5?** Y si prefieres
 que no haya default: que el plan **no se pueda crear** sin niveles declarados.
 
-### A6 · `current_fitness_level` («fuerte/débil»): ¿aporta algo?
+### A6 · `current_fitness_level` («fuerte/débil»): ¿aporta algo? — RESUELTA (12-oct: retirado)
 
 Cero lectores, y es un **segundo sistema de niveles** solapado con
 `athlete_discipline_levels` (que es 1-10, por disciplina, y sí se usa).

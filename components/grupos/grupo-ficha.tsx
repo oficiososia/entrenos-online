@@ -194,9 +194,9 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
             disabled={isPending}
           />
         </div>
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-          Días y horas se guardan como referencia del grupo, pero el motor todavía usa los de la ficha de cada atleta:
-          cambiará cuando se unifiquen las horas del bloque.
+        <p className="text-[11px] text-muted-foreground">
+          El motor los usa al generar para cada atleta del grupo, salvo los que tengan días/horas propios. Las
+          horas que fijes en un bloque concreto de un plan mandan sobre estas.
         </p>
 
         {error ? (

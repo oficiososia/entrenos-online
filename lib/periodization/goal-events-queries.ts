@@ -9,6 +9,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import {
+  deporteEventoONull,
+  type DeporteEvento,
+  type DistanciaEvento,
+} from "./vocabulario-modalidad";
 
 /**
  * Eventos objetivo del atleta visibles desde el lado coach.
@@ -20,25 +25,11 @@ import type { Database } from "@/lib/database.types";
 
 export type GoalPriority = "A" | "B" | "C";
 
-export type GoalSport =
-  | "triathlon"
-  | "run"
-  | "bike"
-  | "swim"
-  | "duathlon"
-  | "other";
+/** `athlete_goal_events.sport` — vocabulario en vocabulario-modalidad.ts. */
+export type GoalSport = DeporteEvento;
 
-export type GoalDistance =
-  | "sprint"
-  | "olympic"
-  | "70.3"
-  | "ironman"
-  | "half_marathon"
-  | "marathon"
-  | "5k"
-  | "10k"
-  | "ultra"
-  | "custom";
+/** `athlete_goal_events.distance` — vocabulario en vocabulario-modalidad.ts. */
+export type GoalDistance = DistanciaEvento;
 
 export interface CoachGoalEvent {
   id: string;
@@ -63,19 +54,6 @@ function coercePriority(p: string): GoalPriority {
   return p === "A" || p === "B" || p === "C" ? p : "C";
 }
 
-function coerceSport(s: string | null): GoalSport | null {
-  if (!s) return null;
-  return (
-    s === "triathlon" ||
-    s === "run" ||
-    s === "bike" ||
-    s === "swim" ||
-    s === "duathlon" ||
-    s === "other"
-  )
-    ? (s as GoalSport)
-    : null;
-}
 
 const VALID_DISTANCES = new Set<string>([
   "sprint", "olympic", "70.3", "ironman",
@@ -129,7 +107,7 @@ export async function fetchGoalEventsByAthlete(
     event_date: row.event_date,
     name: row.name,
     priority: coercePriority(row.priority),
-    sport: coerceSport(row.sport),
+    sport: deporteEventoONull(row.sport),
     distance: coerceDistance((row as { distance?: string | null }).distance ?? null),
     notes: row.notes,
     created_by: row.created_by,

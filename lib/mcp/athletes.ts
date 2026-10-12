@@ -300,7 +300,6 @@ export interface AthleteContext {
   limitadores: Record<string, string | null>;
   semanas_ciclo_recuperacion: number | null;
   notas_coach: string | null;
-  notas_restricciones: string | null;
   umbrales: ThresholdItem[];
   overrides_zona: ZoneOverrideItem[];
   eventos: GoalEventItem[];
@@ -327,7 +326,7 @@ export async function getAthleteContext(
   const { data: athlete, error } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes, constraints_notes",
+      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes",
     )
     .eq("id", athleteId)
     .eq("coach_id", coachId)
@@ -451,7 +450,6 @@ export async function getAthleteContext(
     },
     semanas_ciclo_recuperacion: athlete.recovery_cycle_weeks,
     notas_coach: athlete.coach_notes,
-    notas_restricciones: athlete.constraints_notes,
     umbrales: (thresholdsRes.data ?? []).map((t) => ({
       disciplina: code(t.discipline_id),
       ritmo_umbral_s: t.threshold_pace_seconds,

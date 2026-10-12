@@ -64,6 +64,7 @@ import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
+import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
@@ -182,6 +183,22 @@ export default async function AthleteProfilePage({
   const cicloOrigen = origenDe(cicloEfectivo?.origen ?? (pertenencia?.excepciones.ciclo ? "excepcion" : "ficha"));
   const cicloFrase = grupoRef
     ? fraseDeHerencia({ origen: cicloOrigen, grupo: grupoRef }, textoCiclo(cicloEfectivo?.semanasDeCarga ?? null))
+    : null;
+  // Días y horas que MANDAN (grupo salvo excepción `dias_horas_propios` →
+  // ficha): la misma regla con la que el motor siembra y coloca
+  // (lib/periodization/horas-del-bloque.ts). Comparten excepción.
+  const diasEfectivos = diasDelAtleta(athlete.available_days, pertenencia);
+  const horasEfectivas = horasDelAtleta(athlete.weekly_hours_target, pertenencia);
+  const diasHorasOrigen: OrigenHerencia = pertenencia?.excepciones.diasHoras
+    ? "excepcion"
+    : diasEfectivos.origen === "grupo" || horasEfectivas.origen === "grupo"
+      ? "grupo"
+      : "ficha";
+  const diasHorasFrase = grupoRef
+    ? fraseDeHerencia(
+        { origen: diasHorasOrigen, grupo: grupoRef },
+        `${textoDias(diasEfectivos.dias)} · ${textoHoras(horasEfectivas.horas)}`,
+      )
     : null;
   // Carreras que CUENTAN (las del grupo si manda): las mismas que lee el motor.
   const objetivos = grupoRef
@@ -449,7 +466,6 @@ export default async function AthleteProfilePage({
               last_name: athlete.last_name,
               email: athlete.email ?? "",
               birthdate: athlete.birthdate ?? "",
-              notes: athlete.notes ?? "",
               available_days:
                 athlete.available_days.length > 0
                   ? athlete.available_days
@@ -458,8 +474,6 @@ export default async function AthleteProfilePage({
                 athlete.weekly_hours_target != null
                   ? String(athlete.weekly_hours_target)
                   : "",
-              constraints_notes: athlete.constraints_notes ?? "",
-              current_fitness_level: athlete.current_fitness_level ?? "",
               recovery_cycle_weeks:
                 athlete.recovery_cycle_weeks != null
                   ? String(athlete.recovery_cycle_weeks)
@@ -527,12 +541,16 @@ export default async function AthleteProfilePage({
                         }
                       : undefined,
                     disponibilidad:
-                      pertenencia.grupo.available_days || pertenencia.grupo.weekly_hours_target != null ? (
+                      diasHorasFrase &&
+                      (pertenencia.grupo.available_days ||
+                        pertenencia.grupo.weekly_hours_target != null ||
+                        pertenencia.excepciones.diasHoras) ? (
                         <HerenciaNota
                           athleteId={athlete.id}
                           grupo={grupoRef}
-                          origen="ficha"
-                          frase={`En grupo ${grupoRef.nombre}: referencia ${textoDias(pertenencia.grupo.available_days)} · ${textoHoras(pertenencia.grupo.weekly_hours_target)}. Aún no la usa el motor: manda su ficha.`}
+                          campo="diasHoras"
+                          origen={diasHorasOrigen}
+                          frase={diasHorasFrase}
                         />
                       ) : undefined,
                   }

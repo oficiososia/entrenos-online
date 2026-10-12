@@ -10,14 +10,12 @@
  */
 import { z } from "zod";
 
-import { MODALIDADES_FICHA } from "@/lib/periodization/modalidad";
-
-// TYPE-ONLY (se borra al compilar): solo alimenta el guard de deriva de los
-// códigos de deporte/distancia del evento objetivo, más abajo.
-import type {
-  GoalDistance,
-  GoalSport,
-} from "@/lib/periodization/goal-events-queries";
+// Hoja sin dependencias de runtime: los vocabularios de la ficha y del evento.
+import {
+  DEPORTES_EVENTO,
+  DISTANCIAS_EVENTO,
+  MODALIDADES_FICHA,
+} from "@/lib/periodization/vocabulario-modalidad";
 
 export const signInSchema = z.object({
   email: z
@@ -135,15 +133,6 @@ const weeklyHoursSchema = z.preprocess(
     .max(40, "Máximo 40h/semana")
     .nullable()
     .optional(),
-);
-
-// ATP (TrainingPeaks) — nivel de forma actual.
-const currentFitnessLevelSchema = z.preprocess(
-  (v) => {
-    if (v === "" || v === null || v === undefined) return null;
-    return v;
-  },
-  z.enum(["weak", "strong"]).nullable().optional(),
 );
 
 // ATP — ciclo de recuperación (3 o 4 semanas).
@@ -327,7 +316,6 @@ export const athleteCreateSchema = z.object({
     .max(120, "Los apellidos son demasiado largos"),
   email: optionalEmail,
   birthdate: optionalDate,
-  notes: optionalText,
   // Optional initial levels per discipline code.
   level_natacion: optionalLevelId,
   level_ciclismo: optionalLevelId,
@@ -335,9 +323,7 @@ export const athleteCreateSchema = z.object({
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
-  constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: currentFitnessLevelSchema,
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,
   max_weekly_hours: atpWeeklyHoursSchema,
@@ -362,13 +348,10 @@ export const athleteUpdateSchema = z.object({
   last_name: z.string().trim().min(1).max(120),
   email: optionalEmail,
   birthdate: optionalDate,
-  notes: optionalText,
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
-  constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: currentFitnessLevelSchema,
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,
   max_weekly_hours: atpWeeklyHoursSchema,
@@ -576,34 +559,11 @@ const phaseCode = z.enum([
 
 /* --- Evento objetivo declarado EN EL BORRADOR de creación ------------------ */
 //
-// Códigos de `athlete_goal_events.sport` / `.distance`. El tipo canónico vive en
-// lib/periodization/goal-events-queries.ts (GoalSport/GoalDistance) y el
-// `satisfies` de abajo impide que estas listas se desvíen de él. Se declaran aquí
-// (en vez de importar SPORT_VALUES/DISTANCE_VALUES de
-// lib/ai/periodization-draft-prompt.ts, que son las MISMAS listas con el MISMO
-// guard) porque este módulo es zod puro sin dependencias de runtime y lo importan
-// tanto cliente como servidor; el `import type` de arriba se borra al compilar.
-const GOAL_SPORT_CODES = [
-  "triathlon",
-  "run",
-  "bike",
-  "swim",
-  "duathlon",
-  "other",
-] as const satisfies readonly GoalSport[];
-
-const GOAL_DISTANCE_CODES = [
-  "sprint",
-  "olympic",
-  "70.3",
-  "ironman",
-  "half_marathon",
-  "marathon",
-  "5k",
-  "10k",
-  "ultra",
-  "custom",
-] as const satisfies readonly GoalDistance[];
+// Códigos de `athlete_goal_events.sport` / `.distance`.
+// Los vocabularios del evento viven en UN sitio (vocabulario-modalidad.ts, hoja
+// sin dependencias de runtime: este módulo zod lo importan cliente y servidor).
+const GOAL_SPORT_CODES = DEPORTES_EVENTO;
+const GOAL_DISTANCE_CODES = DISTANCIAS_EVENTO;
 
 // Ausente / vacío / código desconocido => null (NO error de validación): estos
 // campos son una PISTA opcional para resolver la banda de distancia, nunca un
@@ -633,7 +593,6 @@ export const mesocyclePlanSchema = z.object({
   phase_code: phaseCode,
   start_date: dateOnly,
   end_date: dateOnly,
-  notes: optionalString,
   weekly_hours_target: weeklyHoursSchema,
 });
 
@@ -720,7 +679,6 @@ export const mesocycleUpdateSchema = z.object({
   phase_id: z.number().int().positive(),
   start_date: dateOnly,
   end_date: dateOnly,
-  notes: optionalString,
   weekly_hours_target: weeklyHoursSchema,
 });
 

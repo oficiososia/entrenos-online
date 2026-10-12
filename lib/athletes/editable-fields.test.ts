@@ -37,13 +37,12 @@ describe("ATHLETE_EDITABLE_FIELDS", () => {
         "weekly_hours_target",
         "min_weekly_hours",
         "max_weekly_hours",
-        "current_fitness_level",
         "recovery_cycle_weeks",
         "available_days",
         "birthdate",
       ]),
     )
-    expect(ATHLETE_EDITABLE_FIELDS).toHaveLength(9)
+    expect(ATHLETE_EDITABLE_FIELDS).toHaveLength(8)
   })
 })
 
@@ -52,14 +51,12 @@ describe("ATHLETE_COACH_ONLY_FIELDS", () => {
     expect(ATHLETE_COACH_ONLY_FIELDS).toEqual(
       expect.arrayContaining([
         "coach_notes",
-        "constraints_notes",
-        "notes",
         // Ficha deportiva (spec §2.3): el material decide dónde cae el nado,
         // así que manda el entrenador — el atleta no lo edita.
         "equipment_profile",
       ]),
     )
-    expect(ATHLETE_COACH_ONLY_FIELDS).toHaveLength(4)
+    expect(ATHLETE_COACH_ONLY_FIELDS).toHaveLength(2)
   })
 
   it("no contiene duplicados", () => {

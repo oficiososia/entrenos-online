@@ -43,7 +43,6 @@ export interface AthleteRow {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   is_active: boolean;
   created_at: string;
   levels: Record<string, number>; // discipline_code → level n
@@ -57,7 +56,6 @@ export interface AthleteRow {
    */
   available_days: number[];
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
   photo_path: string | null;
   photo_url: string | null;
 }
@@ -89,14 +87,11 @@ interface RawAthleteWithLevels {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   coach_notes: string | null;
   is_active: boolean;
   created_at: string;
   available_days: number[] | null;
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
-  current_fitness_level: string | null;
   recovery_cycle_weeks: number | null;
   min_weekly_hours: number | null;
   max_weekly_hours: number | null;
@@ -200,9 +195,9 @@ function buildAthletesListQuery(
     .from("athletes")
     .select(
       `
-      id, first_name, last_name, email, birthdate, notes,
+      id, first_name, last_name, email, birthdate,
       is_active, created_at,
-      available_days, weekly_hours_target, constraints_notes,
+      available_days, weekly_hours_target,
       photo_path,
       athlete_discipline_levels (discipline_id, level_id)
     `,
@@ -322,13 +317,11 @@ export async function fetchAthletesList(
         last_name: r.last_name,
         email: r.email,
         birthdate: r.birthdate,
-        notes: r.notes,
         is_active: r.is_active,
         created_at: r.created_at,
         levels,
         available_days: availableDaysOrAssumed(r.available_days),
         weekly_hours_target: r.weekly_hours_target,
-        constraints_notes: r.constraints_notes,
         photo_path: r.photo_path,
         photo_url,
       };
@@ -371,7 +364,6 @@ export interface AthleteDetail {
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  notes: string | null;
   coach_notes: string | null;
   is_active: boolean;
   created_at: string;
@@ -387,11 +379,9 @@ export interface AthleteDetail {
    */
   available_days: number[];
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
   photo_path: string | null;
   photo_url: string | null;
   // ATP — curva de volumen y recuperación (TrainingPeaks).
-  current_fitness_level: string | null;
   recovery_cycle_weeks: number | null;
   min_weekly_hours: number | null;
   max_weekly_hours: number | null;
@@ -430,10 +420,10 @@ export async function fetchAthleteById(
       .from("athletes")
       .select(
         `
-        id, first_name, last_name, email, birthdate, notes, coach_notes,
+        id, first_name, last_name, email, birthdate, coach_notes,
         is_active, created_at,
-        available_days, weekly_hours_target, constraints_notes,
-        current_fitness_level, recovery_cycle_weeks,
+        available_days, weekly_hours_target,
+        recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
         body_weight_kg,
@@ -471,17 +461,14 @@ export async function fetchAthleteById(
     last_name: row.last_name,
     email: row.email,
     birthdate: row.birthdate,
-    notes: row.notes,
     coach_notes: row.coach_notes,
     is_active: row.is_active,
     created_at: row.created_at,
     levels,
     available_days: availableDaysOrAssumed(row.available_days),
     weekly_hours_target: row.weekly_hours_target,
-    constraints_notes: row.constraints_notes,
     photo_path: row.photo_path,
     photo_url,
-    current_fitness_level: row.current_fitness_level,
     recovery_cycle_weeks: row.recovery_cycle_weeks,
     min_weekly_hours: row.min_weekly_hours,
     max_weekly_hours: row.max_weekly_hours,
