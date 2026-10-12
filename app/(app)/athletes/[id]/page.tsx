@@ -14,7 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DisciplineCode } from "@/components/domain/discipline-badge";
-import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { createClient } from "@/lib/supabase/server";
 import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
@@ -312,9 +312,6 @@ export default async function AthleteProfilePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
-      {/* Migaja del header: nombre del atleta — la registra
-          app/(app)/athletes/[id]/layout.tsx para toda la subruta. */}
-
       <AthleteDetailTabs
         header={
           <div className="flex min-w-0 items-center gap-2.5">
@@ -328,29 +325,32 @@ export default async function AthleteProfilePage({
             >
               <ArrowLeft aria-hidden="true" />
             </Button>
-            <AthleteAvatar
+            {/* El nombre sale UNA vez (aquí) y el avatar también: con
+                «Subir/Cambiar foto» al lado, no repetido en «Datos». */}
+            <AthletePhotoUploader
+              athleteId={athlete.id}
               firstName={athlete.first_name}
               lastName={athlete.last_name}
-              size="lg"
-              photoUrl={athlete.photo_url}
-            />
-            <div className="flex min-w-0 flex-col">
-              <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
-                {fullName}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                {age != null ? <span>{age} años</span> : null}
-                {athlete.email ? (
-                  <span className="truncate">· {athlete.email}</span>
-                ) : null}
-                {athlete.is_active ? (
-                  <Badge variant="secondary">Activo</Badge>
-                ) : (
-                  <Badge variant="outline">Inactivo</Badge>
-                )}
-                {modalityLabel ? <span>{modalityLabel}</span> : null}
+              initialPhotoUrl={athlete.photo_url}
+            >
+              <div className="flex min-w-0 flex-col">
+                <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+                  {fullName}
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                  {age != null ? <span>{age} años</span> : null}
+                  {athlete.email ? (
+                    <span className="truncate">· {athlete.email}</span>
+                  ) : null}
+                  {athlete.is_active ? (
+                    <Badge variant="secondary">Activo</Badge>
+                  ) : (
+                    <Badge variant="outline">Inactivo</Badge>
+                  )}
+                  {modalityLabel ? <span>{modalityLabel}</span> : null}
+                </div>
               </div>
-            </div>
+            </AthletePhotoUploader>
           </div>
         }
         actions={
@@ -366,7 +366,6 @@ export default async function AthleteProfilePage({
         overviewContent={
           <AthleteFicha
             athleteId={athlete.id}
-            photoUrl={athlete.photo_url}
             fieldOrigins={fieldOrigins}
             disciplines={fichaRows}
             experienceAvailable={ficha.yearsExperienceAvailable}
