@@ -318,7 +318,6 @@ export interface AssignmentRow {
 export interface MicrocycleRow {
   id: string;
   week_start: string;
-  intensity_target: string | null;
   notes: string | null;
   target_tss: number | null;
   /**
@@ -634,7 +633,6 @@ interface RawMicro {
   id: string;
   mesocycle_id: string;
   week_start: string;
-  intensity_target: string | null;
   notes: string | null;
   target_tss: number | null;
   microcycle_type: string | null;
@@ -906,7 +904,7 @@ export async function fetchPeriodizationById(
     const microcyclesResult = await supabase
       .from("microcycles")
       .select(
-        "id, mesocycle_id, week_start, intensity_target, notes, target_tss, microcycle_type",
+        "id, mesocycle_id, week_start, notes, target_tss, microcycle_type",
       )
       .in("mesocycle_id", mesocycleIds)
       .order("week_start", { ascending: true });
@@ -1226,7 +1224,6 @@ export async function fetchPeriodizationById(
         .map<MicrocycleRow>((mc) => ({
           id: mc.id,
           week_start: mc.week_start,
-          intensity_target: mc.intensity_target,
           notes: mc.notes,
           target_tss: mc.target_tss ?? null,
           microcycle_type: mc.microcycle_type ?? null,

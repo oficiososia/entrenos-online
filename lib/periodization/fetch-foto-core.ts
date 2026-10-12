@@ -40,7 +40,6 @@ export type PeriodizationFoto = {
     start_date: string;
     end_date: string;
     methodology_name: string | null;
-    periodization_mode: string | null;
     recovery_cycle_weeks_override: number | null;
     /**
      * Ciclo de recuperación RESUELTO (cascada plan→atleta) — el valor que el
@@ -354,7 +353,7 @@ export async function fetchPeriodizationFotoWithClient(
     .select(
       `
       id, name, start_date, end_date,
-      periodization_mode, recovery_cycle_weeks_override, methodology_id,
+      recovery_cycle_weeks_override, methodology_id,
       athletes!inner (
         id, first_name, last_name, weekly_hours_target,
         min_weekly_hours, max_weekly_hours, current_fitness_level,
@@ -373,7 +372,6 @@ export async function fetchPeriodizationFotoWithClient(
     name: string;
     start_date: string;
     end_date: string;
-    periodization_mode: string | null;
     recovery_cycle_weeks_override: number | null;
     methodology_id: string | null;
     athletes: {
@@ -1175,7 +1173,6 @@ export async function fetchPeriodizationFotoWithClient(
       start_date: raw.start_date,
       end_date: raw.end_date,
       methodology_name: methodologyName,
-      periodization_mode: raw.periodization_mode,
       recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override,
       ciclo_de_recuperacion: cicloDeRecuperacion,
       athlete: {

@@ -174,11 +174,6 @@ export function MicrocycleGrid({
               </span>
             ) : null}
             {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
-            {microcycle.intensity_target ? (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider">
-                {microcycle.intensity_target}
-              </span>
-            ) : null}
           </div>
           <p className="text-muted-foreground">
             <span className="font-mono tabular-nums text-foreground">{total}</span>{" "}

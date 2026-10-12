@@ -193,7 +193,6 @@ function baseTables(overrides: Partial<Tables> = {}): Tables {
           id: MICRO_ID,
           mesocycle_id: MESO_ID,
           week_start: "2027-01-04",
-          intensity_target: null,
           notes: null,
           target_tss: null,
           microcycle_type: null,

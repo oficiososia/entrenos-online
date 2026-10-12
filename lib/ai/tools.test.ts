@@ -303,7 +303,6 @@ describe("summarize_microcycle — periodization.temporal_status (Hallazgo #6)",
   const MICRO_FINISHED_PLAN = {
     id: "mc-4",
     week_start: "2026-04-06",
-    intensity_target: "descarga",
     notes: null,
     mesocycles: {
       id: "meso-2",
@@ -408,7 +407,6 @@ describe("propose_microcycle_plan — isDeloadWeek llega al motor según microcy
     return {
       id: PLAN_MICROCYCLE_ID,
       week_start: "2027-03-01",
-      intensity_target: null,
       notes: null,
       microcycle_type: microcycleType,
       mesocycles: {

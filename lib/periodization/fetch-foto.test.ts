@@ -260,7 +260,6 @@ function buildPeriodization(opts: {
     target_event: null,
     event_date: null,
     event_type: null,
-    periodization_mode: null,
     recovery_cycle_weeks_override: null,
     methodology_id: opts.methodologyId ?? null,
     athletes: {

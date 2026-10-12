@@ -2,10 +2,10 @@
  * Experiencia del atleta: AÑOS POR DISCIPLINA (`athlete_discipline_levels.years_experience`).
  *
  * Decisión del dueño (11-oct): los años se piden «solo por disciplina». El
- * campo global `athletes.years_training` sale de la interfaz — la columna se
- * queda en la base hasta el lote de limpieza de BD, pero ya nadie la escribe
- * ni la lee —, porque no distingue al triatleta con 12 años de natación y 2
- * de carrera, y pedir los años dos veces era pedir el mismo dato con dos
+ * campo global `athletes.years_training` sale de la interfaz — y la columna
+ * se retira de la base en 20261012300000_retirar_columnas_huerfanas —,
+ * porque no distingue al triatleta con 12 años de natación y 2 de carrera,
+ * y pedir los años dos veces era pedir el mismo dato con dos
  * respuestas posibles.
  *
  * El formulario de la ficha manda un campo por disciplina con nombre

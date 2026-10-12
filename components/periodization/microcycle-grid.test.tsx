@@ -76,7 +76,6 @@ function microciclo(over: Partial<MicrocycleRow> = {}): MicrocycleRow {
   return {
     id: "mc-1",
     week_start: SEMANA_FUTURA_LEJOS,
-    intensity_target: null,
     notes: null,
     target_tss: null,
     microcycle_type: null,
