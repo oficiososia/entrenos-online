@@ -35,6 +35,7 @@
  * comportamiento previo a J1.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import {
   selectPlanTargetEvent,
   type GoalEventForTargetSelection,
@@ -228,10 +229,12 @@ export async function cargarReservasDeCarrera(
 ): Promise<ReservasDeCarrera> {
   if (!athleteId || micros.length === 0) return new Map();
   try {
-    const { data, error } = await supabase
-      .from("athlete_goal_events")
-      .select("id, name, event_date, priority, distance, periodization_id, created_at")
-      .eq("athlete_id", athleteId);
+    // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+    const { data, error } = await leerObjetivosEfectivos(
+      supabase,
+      athleteId,
+      "id, name, event_date, priority, distance, periodization_id, created_at",
+    );
     if (error) {
       console.warn(
         "[reserva-dia-de-carrera] no se pudieron leer los eventos del atleta — el plan se genera SIN reservar el día de carrera:",

@@ -23,6 +23,8 @@
  */
 
 import { modalidadDeFicha, resolveModality } from "@/lib/periodization/modalidad";
+import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import type { EventDistance, EventPriority } from "./event-windows";
 import {
@@ -158,19 +160,20 @@ export async function fetchProyeccionAtp(
   /** El CTL de hoy ya resuelto como ancla (`ctlAnclaDeHoy`): `null` = sin ancla. */
   ctlDeHoy: number | null,
 ): Promise<DatosProyeccionAtp> {
+  // Con grupo, sus carreras y su ciclo mandan (lib/grupos/quien-manda.ts —
+  // excepción → grupo → ficha). `leerObjetivosEfectivos` lee la pertenencia
+  // (fail-soft) en paralelo y la devuelve para el ciclo.
   const [atletaRes, eventosRes] = await Promise.all([
     supabase
       .from("athletes")
       .select("birthdate, modality, recovery_cycle_weeks")
       .eq("id", athleteId)
       .maybeSingle(),
-    supabase
-      .from("athlete_goal_events")
-      .select(
-        "id, name, event_date, priority, sport, distance, target_ctl, tsb_target_race_day",
-      )
-      .eq("athlete_id", athleteId)
-      .order("event_date", { ascending: true }),
+    leerObjetivosEfectivos(
+      supabase,
+      athleteId,
+      "id, name, event_date, priority, sport, distance, target_ctl, tsb_target_race_day",
+    ),
   ]);
 
   if (atletaRes.error) {
@@ -197,7 +200,9 @@ export async function fetchProyeccionAtp(
   }
   const ctlActual = ancla.ctl;
 
-  const filas = (eventosRes.data ?? []) as FilaEvento[];
+  const filas = ((eventosRes.data ?? []) as FilaEvento[])
+    .slice()
+    .sort((a, b) => a.event_date.localeCompare(b.event_date));
 
   function resumen(e: FilaEvento): EventoResumen {
     return {
@@ -248,7 +253,8 @@ export async function fetchProyeccionAtp(
     prioridad: evento.prioridad,
     distancia: evento.distancia,
     edad_atleta: edadEn(atleta.birthdate, hoy),
-    semanas_de_carga_por_ciclo: atleta.recovery_cycle_weeks,
+    semanas_de_carga_por_ciclo:
+      resolverCicloDeRecuperacion(null, atleta, eventosRes.pertenencia)?.semanasDeCarga ?? null,
   });
 
   // LA CUENTA NO SE SOSTIENE. Segunda red, después del ancla: un CTL que pasó

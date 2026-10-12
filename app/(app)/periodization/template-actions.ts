@@ -42,6 +42,7 @@
  * borra-e-inserta de la lista completa, no un upsert por clave.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -488,10 +489,12 @@ export async function savePlanAsTemplate(
   // la clase evs[0]).
   let targetEventDistance: string | null = null;
   {
-    const { data: evRows, error: evErr } = await supabase
-      .from("athlete_goal_events")
-      .select("distance, periodization_id, sport, event_date, created_at")
-      .eq("athlete_id", plan.athlete_id);
+    // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+    const { data: evRows, error: evErr } = await leerObjetivosEfectivos(
+      supabase,
+      plan.athlete_id,
+      "distance, periodization_id, sport, event_date, created_at",
+    );
     if (evErr) {
       // Sin distancia del evento A la plantilla pierde `target_event_type`, y
       // con él la banda de zonas y el anclaje "que termine en el evento" de

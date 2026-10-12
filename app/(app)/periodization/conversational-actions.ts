@@ -17,6 +17,8 @@
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { modelFor } from "@/lib/ai/model-config";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
@@ -473,6 +475,15 @@ export async function getAthleteProfileLite(
     }
     if (!data) return null;
 
+    // El ciclo QUE MANDA: con grupo, el del grupo (salvo excepción). Fail-soft:
+    // sin la migración de grupos, el de la ficha, como siempre.
+    const pertenencia = await fetchPertenencia(supabase, athleteId);
+    const ciclo = resolverCicloDeRecuperacion(
+      null,
+      { recovery_cycle_weeks: data.recovery_cycle_weeks ?? null },
+      pertenencia,
+    );
+
     return {
       first_name: data.first_name ?? "",
       last_name: data.last_name ?? "",
@@ -480,7 +491,10 @@ export async function getAthleteProfileLite(
       available_days: (data.available_days as number[] | null) ?? null,
       constraints_notes: data.constraints_notes ?? null,
       current_fitness_level: data.current_fitness_level ?? null,
-      recovery_cycle_weeks: data.recovery_cycle_weeks ?? null,
+      recovery_cycle_weeks: ciclo?.semanasDeCarga ?? null,
+      recovery_cycle_origen:
+        ciclo?.origen === "grupo" || ciclo?.origen === "excepcion" ? ciclo.origen : "atleta",
+      grupo_nombre: pertenencia?.grupo.nombre ?? null,
     };
   } catch (err) {
     console.error("[getAthleteProfileLite]", err);

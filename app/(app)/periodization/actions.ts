@@ -18,6 +18,7 @@
  * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -352,10 +353,13 @@ export async function createPeriodization(
       // pueda desempatar por recencia cuando varios candidatos comparten
       // event_date con distinta distance — ver resolve-target-event.ts,
       // "SEGUNDO HERMANO DEL BUG" (caso real "Olimpico Vitoria Prueba 2").
-      const { data: evRows } = await supabase
-        .from("athlete_goal_events")
-        .select("distance, periodization_id, sport, event_date, created_at")
-        .eq("athlete_id", data.athlete_id);
+      // Las carreras que CUENTAN para este atleta: si está en un grupo,
+      // las del grupo (lib/grupos/quien-manda.ts — excepción → grupo → ficha).
+      const { data: evRows } = await leerObjetivosEfectivos(
+        supabase,
+        data.athlete_id,
+        "distance, periodization_id, sport, event_date, created_at",
+      );
       return {
         kind: "fallback",
         evs: (evRows ?? []) as Array<{

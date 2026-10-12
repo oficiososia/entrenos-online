@@ -140,6 +140,17 @@ interface AthleteFichaProps {
   material: React.ReactNode;
   notasPrivadas: React.ReactNode;
   conexiones: React.ReactNode;
+  /**
+   * Herencia del GRUPO del atleta (lib/grupos/quien-manda.ts), ya montada por
+   * la página. `ciclo.nota` se pinta junto al ciclo de recuperación y, si
+   * `ciclo.mandaElGrupo`, sus opciones se bloquean (el valor de la ficha se
+   * sigue enviando: guardar no lo borra). `disponibilidad` es la nota de días
+   * y horas de referencia del grupo.
+   */
+  grupo?: {
+    ciclo?: { nota: React.ReactNode; mandaElGrupo: boolean };
+    disponibilidad?: React.ReactNode;
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -182,6 +193,7 @@ export function AthleteFicha({
   material,
   notasPrivadas,
   conexiones,
+  grupo,
 }: AthleteFichaProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
@@ -236,7 +248,7 @@ export function AthleteFicha({
     <FichaFormContext.Provider value={ctx}>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <DatosCard dv={dv} photoUrl={photoUrl} />
-        <DisponibilidadCard dv={dv} />
+        <DisponibilidadCard dv={dv} grupo={grupo} />
 
         <PorDisciplinaCard
           dv={dv}
@@ -655,7 +667,13 @@ function DatosCard({
 /* Disponibilidad                                                              */
 /* -------------------------------------------------------------------------- */
 
-function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
+function DisponibilidadCard({
+  dv,
+  grupo,
+}: {
+  dv: AthleteFichaValues;
+  grupo?: AthleteFichaProps["grupo"];
+}) {
   const { formId, disabled, markDirty } = useFicha();
   const [days, setDays] = React.useState<number[]>(
     dv.available_days.length > 0 ? dv.available_days : [1, 2, 3, 4, 5, 6, 7],
@@ -684,6 +702,7 @@ function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
 
   return (
     <FichaCard title="Disponibilidad y volumen">
+      {grupo?.disponibilidad ?? null}
       <Campo label="Días disponibles" field="available_days">
         <DayToggles
           days={days}
@@ -830,6 +849,7 @@ function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
           form={formId}
           value={recoveryCycle}
         />
+        {grupo?.ciclo?.nota ?? null}
         <div
           role="radiogroup"
           aria-label="Ciclo de recuperación"
@@ -844,7 +864,7 @@ function DisponibilidadCard({ dv }: { dv: AthleteFichaValues }) {
             <OptionButton
               key={value}
               selected={recoveryCycle === value}
-              disabled={disabled}
+              disabled={disabled || grupo?.ciclo?.mandaElGrupo === true}
               onClick={() => {
                 setRecoveryCycle((curr) => (curr === value ? "" : value));
                 markDirty();

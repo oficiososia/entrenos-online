@@ -51,6 +51,7 @@
  * ---------------------------------------------------------------------------
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -752,10 +753,12 @@ export async function clonePeriodizationToAthlete(
         (m) => !microsWithManualZoneOverride.has(m.id),
       );
       if (microsNeedingZoneSeed.length > 0) {
-        const { data: evRows } = await supabase
-          .from("athlete_goal_events")
-          .select("distance, periodization_id, sport, event_date, created_at")
-          .eq("athlete_id", targetAthleteId);
+        // Carreras que cuentan para el DESTINO (con grupo, las de su grupo).
+        const { data: evRows } = await leerObjetivosEfectivos(
+          supabase,
+          targetAthleteId,
+          "distance, periodization_id, sport, event_date, created_at",
+        );
         const evs = (evRows ?? []) as Array<{
           distance: string | null;
           periodization_id: string | null;

@@ -45,6 +45,8 @@ import {
 import { LevelBadge } from "@/components/domain/level-badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { EmptySearch } from "@/components/empty-states/empty-search";
+import { GrupoChip } from "@/components/grupos/grupo-chip";
+import { MoverAGrupoBarra } from "@/components/grupos/mover-a-grupo-barra";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import {
@@ -65,9 +67,20 @@ interface AthleteRowVM {
   photo_url: string | null;
 }
 
+/**
+ * Los grupos, cuando están activos (migración aplicada y leídos bien). Sin
+ * ellos la tabla es la de siempre: ni columna «Grupo» ni selección.
+ */
+export interface GruposDeLaTabla {
+  lista: Array<{ id: string; nombre: string; color: string }>;
+  /** athleteId → id de su grupo. */
+  grupoDe: Record<string, string>;
+}
+
 interface AthletesTableProps {
   rows: AthleteRowVM[];
   hasActiveFilters?: boolean;
+  grupos?: GruposDeLaTabla | null;
 }
 
 const DISCIPLINE_ORDER: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
@@ -75,8 +88,22 @@ const DISCIPLINE_ORDER: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
 export function AthletesTable({
   rows,
   hasActiveFilters = false,
+  grupos = null,
 }: AthletesTableProps) {
   const router = useRouter();
+  // Selección para mover a un grupo. Solo existe con los grupos activos.
+  const [seleccion, setSeleccion] = React.useState<string[]>([]);
+  const idsVisibles = rows.map((r) => r.id);
+  const seleccionVisible = seleccion.filter((id) => idsVisibles.includes(id));
+  const todosMarcados = rows.length > 0 && seleccionVisible.length === rows.length;
+  const grupoPorId = new Map((grupos?.lista ?? []).map((g) => [g.id, g]));
+  function grupoDeAtleta(id: string) {
+    const gid = grupos?.grupoDe[id];
+    return gid ? (grupoPorId.get(gid) ?? null) : null;
+  }
+  function alternar(id: string, marcado: boolean) {
+    setSeleccion((prev) => (marcado ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
+  }
   const [confirmDelete, setConfirmDelete] = React.useState<AthleteRowVM | null>(
     null,
   );
@@ -210,9 +237,18 @@ export function AthletesTable({
       {/* Móvil (<md): tarjetas apiladas — la tabla se cortaría a 390px dejando
           Edad/Niveles/Estado fuera de pantalla y el email truncado. Cada
           tarjeta lleva TODAS las columnas de la tabla, sin perder ninguna. */}
+      {grupos ? (
+        <MoverAGrupoBarra
+          seleccion={seleccionVisible}
+          grupos={grupos.lista}
+          algunoConGrupo={seleccionVisible.some((id) => grupos.grupoDe[id] != null)}
+          onLimpiar={() => setSeleccion([])}
+        />
+      ) : null}
       <ul className="flex flex-col gap-2 md:hidden">
         {rows.map((row) => {
           const fullName = `${row.first_name} ${row.last_name}`.trim();
+          const grupoFila = grupoDeAtleta(row.id);
           return (
             <li key={row.id}>
               <div
@@ -220,6 +256,16 @@ export function AthletesTable({
                 className="flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/30"
               >
                 <div className="flex items-start gap-2">
+                  {grupos ? (
+                    <input
+                      type="checkbox"
+                      className="mt-2 size-4 shrink-0"
+                      aria-label={`Seleccionar a ${fullName}`}
+                      checked={seleccionVisible.includes(row.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => alternar(row.id, e.target.checked)}
+                    />
+                  ) : null}
                   <AthleteAvatar
                     firstName={row.first_name}
                     lastName={row.last_name}
@@ -248,6 +294,9 @@ export function AthletesTable({
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   {renderLevels(row)}
+                  {grupoFila ? (
+                    <GrupoChip nombre={grupoFila.nombre} color={grupoFila.color} />
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
@@ -284,8 +333,20 @@ export function AthletesTable({
         <Table>
           <TableHeader>
             <TableRow>
+              {grupos ? (
+                <TableHead className="w-[36px]">
+                  <input
+                    type="checkbox"
+                    className="size-4 align-middle"
+                    aria-label="Seleccionar todos los atletas de la lista"
+                    checked={todosMarcados}
+                    onChange={(e) => setSeleccion(e.target.checked ? idsVisibles : [])}
+                  />
+                </TableHead>
+              ) : null}
               <TableHead>Atleta</TableHead>
               <TableHead>Email</TableHead>
+              {grupos ? <TableHead className="w-[160px]">Grupo</TableHead> : null}
               <TableHead className="w-[80px] text-right">Edad</TableHead>
               <TableHead className="w-[260px]">Niveles</TableHead>
               {/* "Días disponibles", no "Preferencias" a secas (prohibido por la
@@ -305,6 +366,7 @@ export function AthletesTable({
           <TableBody>
             {rows.map((row) => {
               const fullName = `${row.first_name} ${row.last_name}`.trim();
+          const grupoFila = grupoDeAtleta(row.id);
               return (
                 <TableRow
                   key={row.id}
@@ -313,6 +375,17 @@ export function AthletesTable({
                     "cursor-pointer",
                   )}
                 >
+                  {grupos ? (
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="size-4 align-middle"
+                        aria-label={`Seleccionar a ${fullName}`}
+                        checked={seleccionVisible.includes(row.id)}
+                        onChange={(e) => alternar(row.id, e.target.checked)}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <AthleteAvatar
@@ -333,6 +406,15 @@ export function AthletesTable({
                   <TableCell className="text-sm text-muted-foreground">
                     {row.email ?? "—"}
                   </TableCell>
+                  {grupos ? (
+                    <TableCell>
+                      {grupoFila ? (
+                        <GrupoChip nombre={grupoFila.nombre} color={grupoFila.color} />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Sin grupo</span>
+                      )}
+                    </TableCell>
+                  ) : null}
                   <TableCell className="text-right font-mono text-sm tabular-nums text-foreground">
                     {row.age != null ? row.age : "—"}
                   </TableCell>

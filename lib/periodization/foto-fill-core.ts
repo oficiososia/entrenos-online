@@ -9,6 +9,7 @@
  * (fillFotoGrid) and only adds auth + revalidation.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import {
   computeZoneDistribution,
   type FotoFillWeekInput,
@@ -462,10 +463,12 @@ export async function fillFotoGridCore(
   // (`modalidad_asumida` / `modalidad_contradictoria`, paso 1c).
   let fichaModality: string | null = null;
   if (athleteId) {
-    const { data: evRows } = await supabase
-      .from("athlete_goal_events")
-      .select("sport, distance, periodization_id")
-      .eq("athlete_id", athleteId);
+    // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+    const { data: evRows } = await leerObjetivosEfectivos(
+      supabase,
+      athleteId,
+      "sport, distance, periodization_id",
+    );
     const evs = (evRows ?? []) as Array<{ sport: string | null; distance: string | null; periodization_id: string | null }>;
     // La carrera de este plan es la VINCULADA, y ninguna otra
     // (selectPlanLinkedEvent — fuente única, ver su docblock). El `?? evs[0]`

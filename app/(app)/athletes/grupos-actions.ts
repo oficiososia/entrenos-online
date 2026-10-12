@@ -1,0 +1,153 @@
+"use server";
+
+/**
+ * Server actions de los GRUPOS de atletas, finas: autentican, delegan en
+ * `lib/grupos/grupos-escritura.ts` y revalidan las pantallas que pintan la
+ * herencia (vista de atletas, ficha del grupo, fichas de los atletas
+ * afectados). Las llaman los componentes de `components/grupos/` y la ficha
+ * del atleta (excepciones).
+ */
+
+import { revalidatePath } from "next/cache";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  actualizarCarreraDeGrupo,
+  actualizarGrupo,
+  borrarCarreraDeGrupo,
+  borrarGrupo,
+  crearCarreraDeGrupo,
+  crearGrupo,
+  fijarExcepcion,
+  guardarHerenciaDelGrupo,
+  moverAtletas,
+  restaurarPertenencias,
+  type Resultado,
+  type ResultadoCon,
+} from "@/lib/grupos/grupos-escritura";
+import { esCampoDeExcepcion, type PertenenciaCruda } from "@/lib/grupos/grupos";
+
+function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
+  revalidatePath("/athletes", "page");
+  if (grupoId) revalidatePath(`/athletes/grupos/${grupoId}`, "page");
+  for (const id of atletas) revalidatePath(`/athletes/${id}`, "page");
+}
+
+export async function crearGrupoAction(entrada: { nombre: string; color: string }): Promise<ResultadoCon<{ id: string }>> {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const r = await crearGrupo(supabase, user.id, entrada);
+  if (r.ok) revalidarGrupo(r.data.id);
+  return r;
+}
+
+export async function actualizarGrupoAction(
+  grupoId: string,
+  cambios: { nombre?: string; color?: string },
+): Promise<Resultado> {
+  await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await actualizarGrupo(supabase, grupoId, cambios);
+  if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+export async function guardarHerenciaDelGrupoAction(
+  grupoId: string,
+  herencia: { recovery_cycle_weeks: number | null; available_days: number[] | null; weekly_hours_target: string | number | null },
+  miembros: readonly string[] = [],
+): Promise<Resultado> {
+  await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await guardarHerenciaDelGrupo(supabase, grupoId, herencia);
+  if (r.ok) revalidarGrupo(grupoId, miembros);
+  return r;
+}
+
+export async function borrarGrupoAction(grupoId: string): Promise<ResultadoCon<{ atletas: number }>> {
+  await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await borrarGrupo(supabase, grupoId);
+  if (r.ok) revalidatePath("/athletes", "page");
+  return r;
+}
+
+/** Mueve atletas a un grupo (o los saca, `grupoId = null`). Devuelve cómo estaban, para «Deshacer». */
+export async function moverAtletasAction(
+  athleteIds: readonly string[],
+  grupoId: string | null,
+): Promise<ResultadoCon<{ anteriores: PertenenciaCruda[]; idsMovidos: string[] }>> {
+  await requireUser();
+  const supabase = await createClient();
+  const r = await moverAtletas(supabase, athleteIds, grupoId);
+  if (r.ok) {
+    const gruposTocados = new Set<string | null>([grupoId, ...r.data.anteriores.map((p) => p.group_id)]);
+    for (const g of gruposTocados) revalidarGrupo(g, r.data.idsMovidos);
+  }
+  return r;
+}
+
+export async function deshacerMovimientoAction(
+  athleteIds: readonly string[],
+  anteriores: readonly PertenenciaCruda[],
+): Promise<Resultado> {
+  await requireUser();
+  const supabase = await createClient();
+  const r = await restaurarPertenencias(supabase, athleteIds, anteriores);
+  if (r.ok) {
+    revalidarGrupo(null, athleteIds);
+    for (const g of new Set(anteriores.map((p) => p.group_id))) revalidarGrupo(g);
+  }
+  return r;
+}
+
+/** Excepción de un atleta frente a su grupo: true = manda su ficha. */
+export async function fijarExcepcionAction(
+  athleteId: string,
+  campo: string,
+  valor: boolean,
+  grupoId?: string | null,
+): Promise<Resultado> {
+  await requireUser();
+  if (!athleteId) return { ok: false, error: "Falta el atleta." };
+  if (!esCampoDeExcepcion(campo)) return { ok: false, error: "Campo no válido." };
+  const supabase = await createClient();
+  const r = await fijarExcepcion(supabase, athleteId, campo, valor === true);
+  if (r.ok) revalidarGrupo(grupoId ?? null, [athleteId]);
+  return r;
+}
+
+export async function crearCarreraDeGrupoAction(grupoId: string, formData: FormData): Promise<Resultado> {
+  const user = await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await crearCarreraDeGrupo(supabase, user.id, grupoId, formData);
+  if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+export async function actualizarCarreraDeGrupoAction(
+  grupoId: string,
+  carreraId: string,
+  formData: FormData,
+): Promise<Resultado> {
+  await requireUser();
+  if (!grupoId || !carreraId) return { ok: false, error: "Falta la carrera." };
+  const supabase = await createClient();
+  const r = await actualizarCarreraDeGrupo(supabase, grupoId, carreraId, formData);
+  if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+export async function borrarCarreraDeGrupoAction(grupoId: string, carreraId: string): Promise<Resultado> {
+  await requireUser();
+  if (!grupoId || !carreraId) return { ok: false, error: "Falta la carrera." };
+  const supabase = await createClient();
+  const r = await borrarCarreraDeGrupo(supabase, grupoId, carreraId);
+  if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
