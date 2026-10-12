@@ -5,7 +5,7 @@
  * docs/specs/autoria-directa-entrenador/diagnostico.md), última fase del
  * arco "autoría directa".
  *
- * Extiende el flujo CANÓNICO de Fase 3 (GenerateWeekButton →
+ * Extiende el flujo CANÓNICO de Fase 3 (requestGenerateWeek →
  * POST /api/ai/generate-week-v2 → lote en ai_workout_proposals → revisión en
  * PeriodizationProposalsPanel) a VARIAS semanas de un mesociclo en una sola
  * acción: un bucle SECUENCIAL en cliente que llama al MISMO endpoint semana
@@ -14,9 +14,9 @@
  * no aborta las demás).
  *
  * Vive en la CABECERA de cada mesociclo (periodization-timeline.tsx, junto
- * al badge de modo) — NO dentro de cada semana (eso es GenerateWeekButton,
- * en la fila de microcycle-grid.tsx). Son las DOS únicas puertas que quedan
- * a POST /api/ai/generate-week-v2: la de semana y la de lote. La tercera —el
+ * al badge de modo). Es la ÚNICA puerta que queda a POST
+ * /api/ai/generate-week-v2: la de cada semana se retiró el 12-oct-2026 (la
+ * vista de semanas es de reglas, sin IA). La tercera —el
  * botón de la cabecera de la página, `ai-plan-trigger.tsx`— quedó retirada
  * por duplicar la de fila apuntando siempre a la semana en curso.
  *
@@ -88,7 +88,7 @@ export interface MesoWeekOption {
 
 export interface MesoWeekSelection extends MesoWeekOption {
   /** true cuando assignmentsCount >= FULL_WEEK_THRESHOLD — la MISMA regla
-   * que `alreadyFull` en GenerateWeekButton (el botón por fila). */
+   * que `alreadyFull` en el botón por semana (retirado el 12-oct). */
   isFull: boolean;
 }
 
@@ -109,7 +109,7 @@ export function annotateMesoWeeks(
 /**
  * Pure: etiqueta legible de la duración total estimada para generar N
  * semanas, a ~15-30s por semana (mismo orden de magnitud que el "~10
- * segundos" que GenerateWeekButton muestra para una sola semana — un lote
+ * segundos" que mostraba el botón por semana para una sola semana — un lote
  * multi-semana repite, semana a semana, las mismas llamadas RAG +
  * generateObject por slot sin match en catálogo).
  */
@@ -256,7 +256,7 @@ function initialRows(weeks: MesoWeekOption[]): RowState[] {
  * llenas) y, al confirmar, genera propuestas de IA para todas las semanas
  * marcadas en un bucle secuencial — MISMO endpoint, MISMO mecanismo de
  * batch_id por semana, MISMA revisión en periodization-proposals-panel.tsx
- * que ya usa el botón por fila (GenerateWeekButton).
+ * que ya usa el botón por fila (retirado el 12-oct).
  */
 export function GenerateMesoWeeksButton({
   weeks,
@@ -277,7 +277,7 @@ export function GenerateMesoWeeksButton({
   const hasWeeks = annotated.length > 0;
   const allFull = hasWeeks && annotated.every((w) => w.isFull);
 
-  // Sin metodología no bloquea (mismo criterio que GenerateWeekButton y que la
+  // Sin metodología no bloquea (mismo criterio que tenía el botón por semana y que la
   // ruta, spec fase3 §5(d)): se genera igual, lo que no hay es doctrina contra
   // la que medir. Lo que SÍ bloquea es no tener semanas o tenerlas todas
   // llenas — ahí no hay nada que generar.

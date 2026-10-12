@@ -1,18 +1,17 @@
 "use client";
 
-import * as React from "react";
-import { Sparkles, Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+/**
+ * generate-week-button.tsx — el CONTRATO de «generar semana con IA»
+ * (`requestGenerateWeek` contra /api/ai/generate-week-v2) y el umbral de
+ * semana llena. Lo usa la puerta POR BLOQUE (generate-meso-weeks-button.tsx).
+ *
+ * El botón por semana que vivía aquí (`GenerateWeekButton`) se retiró el
+ * 12-oct-2026: la vista de semanas es de REGLAS sobre su biblioteca («poca IA,
+ * todo fluido») — el «＋» de cada día abre las sugerencias del sugeridor
+ * determinista, y Completar/Rellenar ponen la semana con el motor.
+ */
 
-import { Button } from "@/components/ui/button";
 import { mensajeParaElCoach } from "@/lib/errores";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 
 /**
  * Threshold above which "Generar semana" is disabled (week already full).
@@ -20,9 +19,8 @@ import {
  * week can legitimately have 10-14 sessions. We use 14 as the ceiling so the
  * button stays enabled until the week is truly saturated.
  *
- * Exported so every caller of GenerateWeekButton (hoy la fila de
- * microcycle-grid.tsx y el lote de generate-meso-weeks-button.tsx) computa
- * "alreadyFull" desde la MISMA fuente en vez de duplicar el número mágico.
+ * Exportado para que el lote (generate-meso-weeks-button.tsx) y sus tests
+ * computen "alreadyFull" desde la MISMA fuente en vez de duplicar el número.
  */
 export const FULL_WEEK_THRESHOLD = 14;
 
@@ -60,9 +58,8 @@ export interface GenerateWeekResult {
  * continue-on-error batch over N microcycles must not have one week's
  * exception abort the rest.
  *
- * Extracted from this component's `handleClick` so both the per-week button
- * (below) and the per-mesocycle bulk trigger hit the exact same contract
- * instead of duplicating the fetch + Spanish error-message mapping.
+ * Lo usa la puerta por bloque (generate-meso-weeks-button.tsx), con el mismo
+ * contrato de errores en español que tenía el botón por semana retirado.
  */
 export async function requestGenerateWeek(
   microcycleId: string,
@@ -116,151 +113,4 @@ export async function requestGenerateWeek(
       error: mensajeParaElCoach(err, "No he podido generar la semana"),
     };
   }
-}
-
-interface GenerateWeekButtonProps {
-  microcycleId: string;
-  /**
-   * True cuando la periodización no tiene metodología. NO deshabilita el botón
-   * — solo cambia el tooltip: sin metodología se genera igual, lo que falta es
-   * el juez (spec fase3 §5(d)).
-   */
-  noMethodology?: boolean;
-  /** True when the microcycle already has enough assignments (5+). */
-  alreadyFull?: boolean;
-}
-
-/**
- * Client component that calls POST /api/ai/generate-week y enseña el resultado
- * con toasts de Sonner. Al terminar hace router.refresh() para que el panel de
- * propuestas recoja las nuevas.
- *
- * Es el mecanismo CANÓNICO de "generar semana con IA" (Fase 3 autoría directa,
- * docs/specs/autoria-directa-entrenador/diagnostico.md §2D). Se pinta SIEMPRE
- * dentro de la fila de su semana (microcycle-grid.tsx): la variante grande
- * `compact={false}` existía para la puerta de la cabecera
- * (`ai-plan-trigger.tsx`), retirada — y con ella la prop, que ya no tenía
- * quien la pasara.
- */
-export function GenerateWeekButton({
-  microcycleId,
-  noMethodology = false,
-  alreadyFull = false,
-}: GenerateWeekButtonProps) {
-  const router = useRouter();
-  const [loading, setLoading] = React.useState(false);
-  const [slowWarning, setSlowWarning] = React.useState(false);
-
-  // Sin metodología YA NO BLOQUEA. Era la mitad de UI de la misma prohibición
-  // que la ruta devolvía como 400 `methodology_required`: entre las dos, el
-  // coach que trabaja "sin metodología" —la de su entrenador, la que se basa en
-  // todo un poco— se quedaba sin generar semanas. Lo que desaparece sin
-  // metodología no es el botón: es el juez (nada compara la semana contra una
-  // plantilla, no hay panel de cumplimiento ni aviso de divergencia). El
-  // tooltip lo dice en vez de negar la acción.
-  const disabled = alreadyFull || loading;
-
-  const tooltipText = alreadyFull
-    ? "Esta semana ya está completa"
-    : noMethodology
-      ? "Sin metodología: se generará igual, pero nada la comparará con una doctrina"
-      : undefined;
-
-  async function handleClick() {
-    if (disabled) return;
-    setLoading(true);
-    setSlowWarning(false);
-
-    // Show an initial informational toast. Sin variante "con <metodología>":
-    // esa la elegía una prop `methodologyName` que NINGÚN llamante pasaba, así
-    // que la rama nunca se ejecutó.
-    const loadingToastId = toast.loading(
-      "Diseñando semana con IA… (~10 segundos)",
-    );
-
-    // After 15s show a "still thinking" warning on the same toast
-    const slowTimer = setTimeout(() => {
-      setSlowWarning(true);
-      toast.loading("Aún pensando… la IA está analizando el catálogo", {
-        id: loadingToastId,
-      });
-    }, 15_000);
-
-    try {
-      const result = await requestGenerateWeek(microcycleId);
-
-      clearTimeout(slowTimer);
-      toast.dismiss(loadingToastId);
-
-      if (!result.ok) {
-        toast.error(result.error ?? "Error al generar la semana.");
-        return;
-      }
-
-      // "Abajo ↓" era mentira: el panel de propuestas
-      // (`periodization-proposals-panel.tsx`, ancla `#propuestas-ia`) va
-      // ENCIMA del timeline, así que el coach miraba justo al lado contrario.
-      // Y se dice lo que pasa mientras tanto: la generación NO toca el
-      // calendario hasta que se acepta.
-      const count = result.count ?? 0;
-      const fallos = result.fallos ?? [];
-      const donde =
-        "Revísalas más arriba, en «Propuestas de IA pendientes»: el calendario no cambia hasta que las aceptes.";
-      const cuantas = `${count} propuesta${count !== 1 ? "s" : ""} creada${count !== 1 ? "s" : ""}`;
-
-      if (fallos.length > 0) {
-        // Ni verde ni rojo: la semana está a medias y eso es lo que hay que
-        // decir. Un toast verde con la cuenta redonda es exactamente lo que
-        // ocultaba que había entrenos inventados dentro del lote.
-        toast.warning(
-          `${cuantas}, pero ${fallos.length} no ${fallos.length === 1 ? "se ha podido generar" : "se han podido generar"}: ` +
-            `${fallos.map((f) => f.sesion).join(", ")}. ${fallos[0]!.mensaje} ${donde}`,
-          { duration: 12_000 },
-        );
-      } else {
-        toast.success(`${cuantas}. ${donde}`);
-      }
-      router.refresh();
-    } finally {
-      clearTimeout(slowTimer);
-      setLoading(false);
-      setSlowWarning(false);
-    }
-  }
-
-  const loadingText = slowWarning ? "Analizando…" : "Generando…";
-
-  const button = (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={disabled}
-      onClick={handleClick}
-      className="h-6 gap-1 px-1.5 text-xs"
-      aria-label="Generar semana con IA"
-    >
-      {loading ? (
-        <Loader2 className="size-3 animate-spin" aria-hidden />
-      ) : (
-        <Sparkles className="size-3" aria-hidden />
-      )}
-      {loading ? loadingText : "Generar semana"}
-    </Button>
-  );
-
-  if (tooltipText) {
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          {/* base-ui TooltipTrigger renders its children inline — no asChild needed */}
-          <TooltipTrigger render={button} />
-          <TooltipContent>
-            <p>{tooltipText}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    );
-  }
-
-  return button;
 }

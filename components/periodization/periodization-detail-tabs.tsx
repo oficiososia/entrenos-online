@@ -176,8 +176,11 @@ export function PeriodizationDetailTabs({
           Foto
           <TabCountBadge count={avisosCount} tone="warn" />
         </TabsTrigger>
+        {/* «Semanas»: la vista de semanas (filas = semanas, columnas = días).
+            El `value` sigue siendo "calendario" para no romper los enlaces
+            (`?tab=calendario`) que ya existen. */}
         <TabsTrigger value="calendario" className="gap-1.5">
-          Calendario
+          Semanas
           <TabCountBadge count={propuestasCount} />
         </TabsTrigger>
         <TabsTrigger value="progresiones" className="gap-1.5">

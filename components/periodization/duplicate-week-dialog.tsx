@@ -2,8 +2,9 @@
 
 /**
  * DuplicateWeekDialog — «Duplicar semana» a UNA o VARIAS semanas seguidas.
- * Vive en la cabecera de cada microciclo (microcycle-grid.tsx), junto a
- * `<GenerateWeekButton>`. Nada se escribe hasta que el entrenador confirma.
+ * Vive en la cabecera de cada semana (microcycle-grid.tsx) y en el aviso de
+ * semanas vacías (aviso-semanas-vacias.tsx), que lo abre ya apuntando a
+ * las semanas vacías y con «Progresar». Nada se escribe hasta que confirma.
  *
  * Lo que enseña ANTES de escribir (`previewDuplicateWeeks`, solo lee), semana
  * a semana: si ya pasó, si tiene entrenos suyos, cuántos borraría «Reemplazar»
@@ -61,6 +62,18 @@ interface DuplicateWeekDialogProps {
   sourceAssignmentsCount: number;
   /** TODAS las semanas del plan, ordenadas por `week_start`. */
   allMicrocycles: DuplicateWeekTargetOption[];
+  /**
+   * Para abrirlo YA apuntando a algo (el aviso de semanas vacías): primera
+   * semana destino, cuántas seguidas y si «Progresar» arranca encendido. Sin
+   * ellas, lo de siempre: la semana siguiente, una, sin progresar.
+   */
+  initialTargetId?: string;
+  initialCuantas?: number;
+  initialProgresar?: boolean;
+  /** Texto del botón que lo abre. Por defecto «Duplicar semana». */
+  triggerLabel?: string;
+  /** Botón principal (relleno) en vez del contorno pequeño de la cabecera. */
+  triggerProminente?: boolean;
 }
 
 export function DuplicateWeekDialog({
@@ -68,6 +81,11 @@ export function DuplicateWeekDialog({
   sourceWeekStart,
   sourceAssignmentsCount,
   allMicrocycles,
+  initialTargetId,
+  initialCuantas = 1,
+  initialProgresar = false,
+  triggerLabel = "Duplicar semana",
+  triggerProminente = false,
 }: DuplicateWeekDialogProps) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -75,8 +93,8 @@ export function DuplicateWeekDialog({
   const [replace, setReplace] = React.useState(false);
   const [reemplazarLoMio, setReemplazarLoMio] = React.useState(false);
   const [confirmoLoMio, setConfirmoLoMio] = React.useState(false);
-  const [progresar, setProgresar] = React.useState(false);
-  const [cuantas, setCuantas] = React.useState(1);
+  const [progresar, setProgresar] = React.useState(initialProgresar);
+  const [cuantas, setCuantas] = React.useState(initialCuantas);
 
   // Cualquier semana del plan EXCEPTO la origen.
   const targets = React.useMemo(
@@ -88,8 +106,9 @@ export function DuplicateWeekDialog({
   const defaultTargetId = React.useMemo(() => {
     const sourceIdx = allMicrocycles.findIndex((m) => m.id === sourceMicrocycleId);
     const next = sourceIdx >= 0 ? allMicrocycles[sourceIdx + 1] : undefined;
+    if (initialTargetId && targets.some((t) => t.id === initialTargetId)) return initialTargetId;
     return next?.id ?? targets[0]?.id ?? "";
-  }, [allMicrocycles, sourceMicrocycleId, targets]);
+  }, [allMicrocycles, sourceMicrocycleId, targets, initialTargetId]);
 
   const [targetId, setTargetId] = React.useState(defaultTargetId);
   // Derivado en cada render: si la elegida ya no existe, cae al default.
@@ -152,8 +171,8 @@ export function DuplicateWeekDialog({
     setReplace(false);
     setReemplazarLoMio(false);
     setConfirmoLoMio(false);
-    setProgresar(false);
-    setCuantas(1);
+    setProgresar(initialProgresar);
+    setCuantas(initialCuantas);
   }
 
   function handleConfirm() {
@@ -218,11 +237,11 @@ export function DuplicateWeekDialog({
       <DialogTrigger
         render={
           <Button
-            variant="outline"
+            variant={triggerProminente ? "default" : "outline"}
             size="sm"
             disabled={sourceAssignmentsCount === 0}
-            className="h-6 gap-1 px-1.5 text-xs"
-            aria-label="Duplicar semana"
+            className={triggerProminente ? "h-7 gap-1 text-xs" : "h-6 gap-1 px-1.5 text-xs"}
+            aria-label={triggerLabel}
             title={
               sourceAssignmentsCount === 0
                 ? "Esta semana no tiene entrenos que duplicar"
@@ -230,7 +249,7 @@ export function DuplicateWeekDialog({
             }
           >
             <Copy className="size-3" aria-hidden />
-            Duplicar semana
+            {triggerLabel}
           </Button>
         }
       />

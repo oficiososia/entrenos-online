@@ -6,7 +6,7 @@
  * automático, pero que no se haga automático sin aviso»).
  *
  *  · `semanasDelHorizontePorRellenar` — SOLO LEE. La llama
- *    `MaterializacionAlAbrir` (components/periodization/materializacion-al-abrir.tsx)
+ *    `AvisoSemanasVacias` (components/periodization/aviso-semanas-vacias.tsx)
  *    tras pintar la página, para enseñar el aviso.
  *  · `rellenarSemanasDelHorizonte` — ESCRIBE, a petición, solo las semanas que
  *    él vio y que sigan vacías, con la guarda de las semanas del entrenador del

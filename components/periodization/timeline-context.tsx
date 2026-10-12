@@ -3,9 +3,26 @@
 import * as React from "react";
 
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
 
 interface TimelineContextValue {
   openAddSheet: (microcycleId: string, date: string) => void;
+  /**
+   * El «＋» de un día: abre el panel del hueco (panel-del-hueco.tsx) con las
+   * sugerencias de su biblioteca y el buscador. Es la ÚNICA puerta para añadir
+   * desde la vista de semanas; «Más opciones…» lleva desde ahí al sheet clásico.
+   */
+  openHueco: (microcycleId: string, date: string) => void;
+  /** El hueco abierto ahora (para marcar la celda), o `null`. */
+  huecoAbierto: { microcycleId: string; date: string } | null;
+  /**
+   * Lo HECHO de cada sesión (actividad de Strava emparejada), por id. Viaja
+   * por contexto por el mismo motivo que `unreadByAssignment`: solo lo pinta
+   * la tarjeta. `{}` = nada emparejado (o no se pudo leer).
+   */
+  hechoPorAsignacion: Record<string, ActividadHecha>;
+  /** Plan de la vista (para «Quitar» con deshacer desde la tarjeta). */
+  periodizationId: string;
   openDetailSheet: (assignment: AssignmentRow) => void;
   /**
    * Id of the assignment currently mid-move (dropped on a new day, awaiting

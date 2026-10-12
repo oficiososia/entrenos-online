@@ -4,9 +4,10 @@
  * pidiendo a la IA los que faltan; guarda el resultado como propuestas en
  * `ai_workout_proposals` para revisarlas. Con límite de ritmo por usuario.
  *
- * Sigue en uso: lo llaman por fetch components/periodization/generate-week-button.tsx
- * (montado en microcycle-grid.tsx) y generate-meso-weeks-button.tsx (montado en
- * periodization-timeline.tsx). Test colocado: route.test.ts.
+ * Sigue en uso: lo llama por fetch generate-meso-weeks-button.tsx (montado en
+ * periodization-timeline.tsx), vía `requestGenerateWeek`
+ * (generate-week-button.tsx). El botón por semana se retiró el 12-oct-2026.
+ * Test colocado: route.test.ts.
  */
 
 import "server-only";

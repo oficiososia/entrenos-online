@@ -1977,6 +1977,9 @@ function FotoTable({
                 className={cn(
                   CELL_CLS,
                   "min-w-[68px] text-center font-mono text-xs tabular-nums text-foreground",
+                  // El conmutador «Vista semanas / Hoja completa» resalta la
+                  // semana a la que llega (conmutador-de-vista.tsx).
+                  "transition-colors data-[resaltada=true]:bg-primary/20",
                   isBlockStart(idx) && BLOCK_START_CLS,
                 )}
               >

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Check, CircleSlash, Loader2, Trash2 } from "lucide-react";
+import { Check, CircleSlash, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -29,21 +29,10 @@ import {
   disciplinesPresent,
   isBrickSession,
 } from "@/lib/workouts/brick-split";
-import {
-  deleteAssignment,
-  updateAssignment,
-} from "@/app/(app)/periodization/actions";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { updateAssignment } from "@/app/(app)/periodization/actions";
+import { resumenDeLoHecho } from "@/lib/periodization/vista-semanas";
 import { useTimeline } from "./timeline-context";
+import { quitarConDeshacer } from "./quitar-con-deshacer";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface AssignmentCardProps {
@@ -54,10 +43,12 @@ interface AssignmentCardProps {
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
-  const [confirmDelete, setConfirmDelete] = React.useState(false);
-  const { openDetailSheet, movingAssignmentId, unreadByAssignment } =
+  const { openDetailSheet, movingAssignmentId, unreadByAssignment, hechoPorAsignacion, periodizationId } =
     useTimeline();
   const unread = unreadByAssignment[assignment.id] ?? 0;
+  // Lo hecho (actividad emparejada o marcada) y de quién es: las dos cosas que
+  // la vista de semanas enseña de cada sesión sin abrirla.
+  const hecho = resumenDeLoHecho(assignment, hechoPorAsignacion[assignment.id]);
 
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
@@ -118,26 +109,16 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
     }
   }
 
-  function handleDelete(e: React.MouseEvent) {
+  // «Quitar» sin «¿seguro?»: se puede deshacer desde el toast
+  // (quitar-con-deshacer.ts guarda la sesión entera antes de quitarla).
+  async function handleQuitar(e: React.MouseEvent) {
     e.stopPropagation();
-    if (pending) return;
-    setConfirmDelete(true);
-  }
-
-  async function executeDelete() {
     if (pending) return;
     setPending(true);
     try {
-      const res = await deleteAssignment(assignment.id);
-      if (!res.ok) {
-        toast.error(res.error);
-      } else {
-        toast.success("Asignación eliminada.");
-        router.refresh();
-      }
+      await quitarConDeshacer({ assignmentId: assignment.id, periodizationId, refrescar: () => router.refresh() });
     } finally {
       setPending(false);
-      setConfirmDelete(false);
     }
   }
 
@@ -200,24 +181,41 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           />
         )}
 
-        {/* FIX D (Review 2.0, P2): los botones de acción eran objetivos de
-            ~16px (icono 12px + p-0.5) pegados entre sí (gap de 2px) — dos
-            misclicks de precisión seguidos en prod acabaron abriendo el sheet
-            del card vecino. Ahora cada botón es una caja de hit REAL de 24px
-            (size-6) con el icono intacto a 12px; `-my-1` compensa los 8px de
-            alto extra para que la card no crezca (la zona clicable sobresale
-            4px hacia el hueco sobre la fila y hacia el padding inferior — justo
-            donde caían los misses). gap-1 deja 4px de zona muerta entre los
-            toggles (cajas reales, sin solape) y el ml-auto del borrado mantiene
-            la acción destructiva físicamente lejos. El click NO burbujea al
-            card: toggleStatus/handleDelete llaman e.stopPropagation() al entrar
-            y el onKeyDown de cada botón corta Enter/Espacio hacia handleKey. */}
-        {/* `group-focus-within:opacity-100` (mismo patrón que los botones de
-            export en microcycle-grid.tsx): con SOLO `group-hover` los tres
-            botones seguían siendo focusables por teclado pero invisibles —
-            tabulabas hacia un control que no se veía. Ahora, en cuanto el foco
-            entra en la tarjeta, las acciones aparecen. */}
-        <div className="-my-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        {/* LO QUE LA SEMANA ENSEÑA SIN ABRIR: de quién es (la regla con la que
+            el motor no la pisa, resuelta en el servidor) y lo hecho. */}
+        {assignment.autoria || hecho ? (
+          <div className="flex flex-wrap items-center gap-1">
+            {assignment.autoria === "tuya" ? (
+              <span className="rounded bg-emerald-500/10 px-1 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                tuya
+              </span>
+            ) : assignment.autoria === "maquina" ? (
+              <span
+                className="rounded bg-sky-500/10 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300"
+                title="La puso un motor (Rellenar, Completar u horizonte). Si la tocas, pasa a ser tuya."
+              >
+                máquina
+              </span>
+            ) : null}
+            {hecho ? (
+              <span
+                className={cn(
+                  "min-w-0 truncate font-mono text-[10px] tabular-nums",
+                  hecho.tipo === "hecho" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
+                )}
+              >
+                {hecho.tipo === "hecho" ? "✓ " : ""}
+                {hecho.texto}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Las acciones a la VISTA (antes solo aparecían al pasar el ratón):
+            cada botón es una caja de 24px (FIX D, Review 2.0), el click no
+            burbujea a la tarjeta, y «Quitar» va lejos de los otros dos y se
+            deshace desde el toast. */}
+        <div className="-my-1 flex items-center gap-1 text-muted-foreground/70">
           <button
             type="button"
             onClick={(e) =>
@@ -227,8 +225,9 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
               )
             }
             onKeyDown={(e) => e.stopPropagation()}
-            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Marcar como completado"
+            className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted hover:text-foreground"
+            aria-label={assignment.status === "completed" ? "Quitar completado" : "Marcar como completado"}
+            aria-pressed={assignment.status === "completed"}
             disabled={pending}
           >
             <Check className="size-3" aria-hidden="true" />
@@ -242,54 +241,25 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
               )
             }
             onKeyDown={(e) => e.stopPropagation()}
-            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Marcar como saltado"
+            className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted hover:text-foreground"
+            aria-label={assignment.status === "skipped" ? "Quitar saltado" : "Marcar como saltado"}
+            aria-pressed={assignment.status === "skipped"}
             disabled={pending}
           >
             <CircleSlash className="size-3" aria-hidden="true" />
           </button>
           <button
             type="button"
-            onClick={handleDelete}
+            onClick={handleQuitar}
             onKeyDown={(e) => e.stopPropagation()}
-            className="ml-auto flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            aria-label="Eliminar asignación"
+            className="ml-auto flex size-6 shrink-0 items-center justify-center rounded hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Quitar sesión (se puede deshacer)"
             disabled={pending}
           >
             <Trash2 className="size-3" aria-hidden="true" />
           </button>
         </div>
       </div>
-
-      {/* Confirmación destructiva — mismo patrón que el AlertDialog del sheet
-          de detalle (assignment-detail-sheet.tsx). `e.stopPropagation()` en el
-          botón de papelera ya cortó la burbuja hacia la tarjeta; el diálogo se
-          monta en un portal así que no hereda el onClick de la tarjeta. */}
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar esta asignación?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción no se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={executeDelete}
-              disabled={pending}
-            >
-              {pending ? (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Trash2 aria-hidden="true" />
-              )}
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

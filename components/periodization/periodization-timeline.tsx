@@ -35,12 +35,17 @@ import {
   AddMesocycleButton,
   MesocycleStructureMenu,
 } from "./mesocycle-structure-menu";
-import { MicrocycleGrid } from "./microcycle-grid";
+import { COLUMNAS_SEMANA, MicrocycleGrid } from "./microcycle-grid";
 import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
 import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
 import { AssignmentCardGhost } from "./assignment-card";
 import { PlanTotals } from "./plan-totals";
-import { assignWorkout, moveAssignment } from "@/app/(app)/periodization/actions";
+import { assignWorkout } from "@/app/(app)/periodization/actions";
+import { moverConDeshacer } from "./quitar-con-deshacer";
+import { PanelDelHueco, type HuecoAbierto } from "./panel-del-hueco";
+import { ConmutadorDeVista, marcarSemanaActiva } from "./conmutador-de-vista";
+import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
+import { formatShortDate } from "@/lib/periodization/utils";
 import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
 import { AddAssignmentSheet } from "./add-assignment-sheet";
@@ -171,11 +176,24 @@ interface PeriodizationTimelineProps {
    * entreno abierto en su escalera. Opcional y aditivo.
    */
   escaleras?: EscalerasPorCelda;
+  /**
+   * LO HECHO de cada sesión (actividad de Strava emparejada), por id — lo lee
+   * la página una vez (`fetchHechoPorAsignacion`). Opcional: sin él, cada
+   * tarjeta enseña solo el estado (hecho / saltado) que ya trae la fila.
+   */
+  hechoPorAsignacion?: Record<string, ActividadHecha>;
+  /** Tipo de semana tal como lo resuelve la Foto (persistido o derivado), por `microcycle_id`. */
+  tipoPorMicrociclo?: Record<string, string | null>;
+  /** La semana sobre la que abre el conmutador si no se ha tocado ninguna (la en curso). */
+  semanaPorDefecto?: string | null;
 }
 
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
 const EMPTY_ESTADOS: Record<string, EstadoDeSemana> = {};
 const EMPTY_PREVISTOS: Record<string, ResumenSemanaPrevista> = {};
+const EMPTY_HECHO: Record<string, ActividadHecha> = {};
+const EMPTY_TIPOS: Record<string, string | null> = {};
+const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 
 export function PeriodizationTimeline({
   periodizationId,
@@ -195,6 +213,9 @@ export function PeriodizationTimeline({
   estadosPorMicrociclo = EMPTY_ESTADOS,
   previstosPorMicrociclo = EMPTY_PREVISTOS,
   escaleras,
+  hechoPorAsignacion = EMPTY_HECHO,
+  tipoPorMicrociclo = EMPTY_TIPOS,
+  semanaPorDefecto = null,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -207,6 +228,9 @@ export function PeriodizationTimeline({
     microcycleId: string;
     date: string;
   } | null>(null);
+
+  // El hueco abierto (el «＋» de un día): panel de sugerencias + buscador.
+  const [hueco, setHueco] = React.useState<HuecoAbierto | null>(null);
 
   // Assignment detail sheet state (open via click on assignment card)
   const [detailTarget, setDetailTarget] = React.useState<AssignmentRow | null>(
@@ -282,16 +306,37 @@ export function PeriodizationTimeline({
     string | null
   >(null);
 
+  /** Nº de cada semana en el plan (1-based), para «Sem 3». */
+  const numeroDeSemana = React.useMemo(
+    () => new Map(allMicrocyclesFlat.map((m, i) => [m.id, i + 1] as const)),
+    [allMicrocyclesFlat],
+  );
+
   const timelineCtx = React.useMemo(
     () => ({
       openAddSheet: (microcycleId: string, date: string) =>
         setAddTarget({ microcycleId, date }),
-      openDetailSheet: (assignment: AssignmentRow) =>
-        setDetailTarget(assignment),
+      openDetailSheet: (assignment: AssignmentRow) => {
+        marcarSemanaActiva(assignment.microcycle_id);
+        setDetailTarget(assignment);
+      },
+      openHueco: (microcycleId: string, date: string) => {
+        marcarSemanaActiva(microcycleId);
+        const week = allMicrocyclesFlat.find((m) => m.id === microcycleId);
+        const n = numeroDeSemana.get(microcycleId);
+        setHueco({
+          microcycleId,
+          date,
+          etiquetaSemana: week ? `Sem ${n ?? "?"} · semana del ${formatShortDate(week.week_start)}` : "",
+        });
+      },
+      huecoAbierto: hueco ? { microcycleId: hueco.microcycleId, date: hueco.date } : null,
+      hechoPorAsignacion,
+      periodizationId,
       movingAssignmentId,
       unreadByAssignment,
     }),
-    [movingAssignmentId, unreadByAssignment],
+    [movingAssignmentId, unreadByAssignment, hueco, hechoPorAsignacion, periodizationId, allMicrocyclesFlat, numeroDeSemana],
   );
 
   // Fusión "Objetivo del bloque" (docs/specs pendiente de archivar):
@@ -367,15 +412,15 @@ export function PeriodizationTimeline({
       if (!plan) return; // dropped back on its own day → silent no-op
 
       setMovingAssignmentId(plan.assignmentId);
-      const res = await moveAssignment(plan.assignmentId, plan.newDate);
+      // Mismo «Mover» que el detalle, con «Deshacer» en el toast. Si falla, la
+      // tarjeta no salió de su celda (no hay movimiento optimista).
+      await moverConDeshacer({
+        assignmentId: plan.assignmentId,
+        desde: activeData.sourceDate,
+        hasta: plan.newDate,
+        refrescar: () => router.refresh(),
+      });
       setMovingAssignmentId(null);
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return; // card never left its cell (no optimistic move) — it just reverts to full opacity
-      }
-      toast.success("Entrenamiento movido.");
-      router.refresh();
       return;
     }
 
@@ -415,6 +460,15 @@ export function PeriodizationTimeline({
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
+          {/* Las dos caras del plan: esta (semanas × días) y la Foto, en la
+              misma semana. */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ConmutadorDeVista actual="semanas" semanaPorDefecto={semanaPorDefecto} />
+            <p className="text-xs text-muted-foreground">
+              Pincha «＋» en un día para ver sugerencias de tu biblioteca, o una sesión para verla entera.
+            </p>
+          </div>
+
           {/* Gantt-like overview */}
           <div className="rounded-md border border-border bg-card p-3">
             <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -520,22 +574,40 @@ export function PeriodizationTimeline({
                     {m.microcycles.length} sem
                   </span>
                 </div>
-                <div className="flex flex-col gap-3">
-                  {m.microcycles.map((mc) => (
-                    <MicrocycleGrid
-                      key={mc.id}
-                      microcycle={mc}
-                      mesoStart={m.start_date}
-                      mesoEnd={m.end_date}
-                      periodizationId={periodizationId}
-                      methodologyId={methodologyId}
-                      allMicrocycles={allMicrocyclesFlat}
-                      athleteLevels={athleteLevels}
-                      horizonte={horizonte}
-                      estado={estadosPorMicrociclo[mc.id] ?? null}
-                      resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
-                    />
-                  ))}
+                {/* FILAS = SEMANAS, COLUMNAS = DÍAS. La cabecera de días va una
+                    vez por bloque; en pantallas estrechas el bloque se desplaza
+                    en horizontal con la semana intacta (lunes → domingo). */}
+                <div className="-mx-1 overflow-x-auto px-1 pb-1">
+                  <div className="flex min-w-[56rem] flex-col gap-2">
+                    <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
+                      <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Semana
+                      </span>
+                      {DIAS_CABECERA.map((d) => (
+                        <span
+                          key={d}
+                          className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                        >
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                    {m.microcycles.map((mc) => (
+                      <MicrocycleGrid
+                        key={mc.id}
+                        microcycle={mc}
+                        numero={numeroDeSemana.get(mc.id) ?? 0}
+                        mesoStart={m.start_date}
+                        mesoEnd={m.end_date}
+                        periodizationId={periodizationId}
+                        tipoSemana={mc.id in tipoPorMicrociclo ? tipoPorMicrociclo[mc.id] : undefined}
+                        allMicrocycles={allMicrocyclesFlat}
+                        horizonte={horizonte}
+                        estado={estadosPorMicrociclo[mc.id] ?? null}
+                        resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
+                      />
+                    ))}
+                  </div>
                 </div>
               </section>
             ))}
@@ -583,6 +655,15 @@ export function PeriodizationTimeline({
         </div>
       </div>
 
+      {/* El hueco: sugerencias de su biblioteca + buscador (el «＋» de un día). */}
+      <PanelDelHueco
+        hueco={hueco}
+        onClose={() => setHueco(null)}
+        periodizationId={periodizationId}
+        athleteLevels={athleteLevels}
+        onMasOpciones={(microcycleId, date) => setAddTarget({ microcycleId, date })}
+      />
+
       {/* Add-assignment sheet */}
       {addTarget ? (
         <AddAssignmentSheet
@@ -615,6 +696,7 @@ export function PeriodizationTimeline({
         warmupOptions={warmupOptions}
         cooldownOptions={cooldownOptions}
         escaleras={escaleras}
+        hecho={detailAssignment ? (hechoPorAsignacion[detailAssignment.id] ?? null) : null}
       />
 
       {/*

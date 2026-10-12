@@ -13,7 +13,7 @@
  * props nuevas, que es literalmente lo que hace la página con el flag apagado y
  * lo que hacía cualquier llamante antes de esta pieza.
  *
- * Se mockean las hojas del calendario (día, botones de generar/duplicar/
+ * Se mockean las hojas del calendario (día, botones de completar/duplicar/
  * publicar/exportar) porque ninguna participa en lo que se prueba y todas
  * arrastran dnd-kit, portales y server actions.
  */
@@ -40,9 +40,8 @@ vi.mock("./day-cell", () => ({
   ),
 }));
 
-vi.mock("./generate-week-button", () => ({
-  GenerateWeekButton: () => <button type="button">Generar semana</button>,
-  FULL_WEEK_THRESHOLD: 6,
+vi.mock("./completar-semana-button", () => ({
+  CompletarSemanaButton: ({ etiqueta }: { etiqueta?: string }) => <button type="button">{etiqueta}</button>,
 }));
 
 vi.mock("./duplicate-week-dialog", () => ({
@@ -104,12 +103,11 @@ const RESUMEN: ResumenSemanaPrevista = {
 };
 
 const baseProps = {
+  numero: 1,
   mesoStart: "2026-08-01",
   mesoEnd: "2026-12-31",
   periodizationId: "perio-1",
-  methodologyId: "met-1",
   allMicrocycles: [],
-  athleteLevels: {},
 };
 
 beforeEach(() => {
@@ -209,11 +207,11 @@ describe("Semana PREVISTA — creíble, no rota", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("los siete días quedan plegados, pero SIGUEN accesibles", () => {
+  it("el resumen va ENCIMA de los siete días, que siguen a la vista (nada plegado)", () => {
     pintar();
-    expect(screen.getByText("Ver los días de la semana")).toBeTruthy();
-    // Plegados ≠ desmontados: el coach puede poner algo a mano por delante
-    // del horizonte (el horizonte es un suelo, no un techo).
+    // «Que nada quede oculto al entrenador»: el coach puede poner algo a mano
+    // por delante del horizonte (el horizonte es un suelo, no un techo).
+    expect(screen.queryByText("Ver los días de la semana")).toBeNull();
     expect(screen.getAllByTestId("day-cell")).toHaveLength(7);
   });
 
@@ -292,5 +290,54 @@ describe("Las dos ANOMALÍAS se ven como problemas", () => {
     expect(screen.queryByText(PALABRA_SEMANA_PREVISTA)).toBeNull();
     expect(screen.getByText("Con entrenos")).toBeTruthy();
     expect(screen.queryByText("Ver los días de la semana")).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("La FILA de la semana — todo a la vista", () => {
+  const sesion = (id: string, autoria: "tuya" | "maquina") =>
+    ({
+      id,
+      microcycle_id: "mc-1",
+      scheduled_date: SEMANA_FUTURA_LEJOS,
+      scheduled_time: null,
+      status: "planned",
+      autoria,
+    }) as unknown as MicrocycleRow["assignments"][number];
+
+  it("número, fechas, tipo y de quién son las sesiones, sin abrir nada", () => {
+    const { container } = render(
+      <MicrocycleGrid
+        {...baseProps}
+        numero={3}
+        tipoSemana="REC"
+        microcycle={microciclo({
+          week_start: "2027-01-04",
+          assignments: [sesion("a", "tuya"), sesion("b", "tuya"), sesion("c", "maquina")],
+        })}
+      />,
+    );
+    const texto = container.textContent ?? "";
+    expect(texto).toContain("Sem 3");
+    expect(texto).toContain("4 ene–10 ene");
+    expect(texto).toContain("DESCARGA");
+    expect(texto).toContain("3 sesiones");
+    expect(texto).toContain("2 tuyas");
+    expect(texto).toContain("1 máquina");
+    // Con algo puesto, la máquina «Completa»; vacía, «Rellena». Las dos a la vista.
+    expect(screen.getByText("Completar")).toBeTruthy();
+    expect(container.querySelector('[data-semana-fila="mc-1"]')).not.toBeNull();
+  });
+
+  it("una semana vacía por delante ofrece «Rellenar»; una vivida no ofrece nada", () => {
+    const { unmount } = render(
+      <MicrocycleGrid {...baseProps} microcycle={microciclo({ week_start: "2027-01-04" })} />,
+    );
+    expect(screen.getByText("Rellenar")).toBeTruthy();
+    unmount();
+    render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ week_start: "2026-01-05" })} />);
+    expect(screen.queryByText("Rellenar")).toBeNull();
+    expect(screen.queryByText("Completar")).toBeNull();
   });
 });
