@@ -1,7 +1,7 @@
 /**
- * Lectura de la ficha de una pieza de la biblioteca (`fetchPieceDetail`, `fetchPieceName`,
+ * Lectura de la ficha de una pieza de la biblioteca (`fetchPieceDetail`,
  * `fetchFamiliasQueUsanLaPieza`) con sus series, para la ruta /library/piezas/[sessionId].
- * Lo llaman app/(app)/library/piezas/[sessionId]/page.tsx y su layout.tsx.
+ * Lo llama app/(app)/library/piezas/[sessionId]/page.tsx.
  * Está separado de lib/library/queries.ts, que es un fichero grande en el que se añadió este módulo sin tocarlo.
  */
 import "server-only";
@@ -367,21 +367,6 @@ export async function fetchPieceDetail(
     usedByBlocks,
     usedByCount,
   };
-}
-
-/**
- * Nombre de la pieza para la migaja de pan del layout — SELECT mínimo, mismo
- * patrón que `fetchBlockDisplayName` para `/library/blocks/[blockId]`.
- */
-export async function fetchPieceName(sessionId: string): Promise<string | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("workout_sessions")
-    .select("name")
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (error || !data) return null;
-  return data.name;
 }
 
 /* -------------------------------------------------------------------------- */
