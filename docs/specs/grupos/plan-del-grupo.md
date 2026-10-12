@@ -1,0 +1,232 @@
+# El plan de temporada del grupo — diseño (fase 2, sin código)
+
+> Estado: **diseño para decidir**, 12-oct-2026. Nada de esto está construido.
+> La fase 1 (grupos, pertenencia, herencia de ciclo y carreras, resolvedor
+> único) está en `lib/grupos/` y en la migración
+> `20261012400000_grupos_de_atletas.sql` (sin aplicar).
+> Las decisiones que tiene que tomar el dueño van marcadas **[D1]…[D9]** y
+> reunidas al final.
+
+## 0 · Lo que ya está decidido (no se vuelve a abrir)
+
+- Un atleta está en **un** grupo o en ninguno.
+- El grupo decide y el atleta hereda: ciclo de recuperación, carreras A/B/C,
+  **plan de temporada**, días y horas de referencia.
+- Precedencia única: **excepción explícita del atleta → grupo → ficha**. «Al
+  generar y al progresar, si está en un grupo, manda el grupo.» El resolvedor
+  es uno: `lib/grupos/quien-manda.ts`. El plan del grupo no inventa otro.
+- **Vínculo vivo**: un cambio del plan del grupo llega a todos, **salvo a lo que
+  el entrenador tocó a mano en un atleta**, y de esos casos se avisa.
+- Lo pasado nunca se toca. Todo es deshacible. Nada de LLM aquí.
+
+## 1 · Qué hay ya y se reutiliza
+
+| Pieza que existe | Dónde | Qué aporta al plan del grupo |
+|---|---|---|
+| Clonar un plan a otro atleta **adaptando el nivel** | `clone-periodization-actions.ts` + `lib/periodization/clone-level-adaptation.ts` | La operación «este entreno, al nivel de ESTE atleta»: misma familia, misma coordenada (disciplina × zona), nivel del destino; si no hay equivalente, deja el original y avisa (`levelGapWarning`). Es el corazón de «llegar a cada atleta a su nivel». |
+| Duplicar semanas con progresión | `lib/periodization/duplicar-semanas.ts`, `proyectar-semana.ts`, `duplicate-week.ts` | Subir peldaños desde la semana base, reiniciar al cambiar de bloque, techo de la escalera, garantía de descarga. Es lo que convierte «peldaño relativo» en un entreno concreto. |
+| Guarda de semanas del entrenador | `lib/periodization/semanas-del-entrenador.ts` | El motor no escribe en una semana que tiene algo del entrenador (`is_manual_override`). El plan del grupo tiene que respetar la misma regla y **ampliarla** (ver §4). |
+| Lotes de deshacer | `lib/periodization/lotes-deshacer.ts` (`conLote`, `deshacerLote`, tabla `lotes_automaticos`, sin aplicar) | Foto antes/después de una pasada y «Deshacer» exacto. Cada propagación del grupo a un atleta es una pasada más. |
+| Pasado intocable | `isWeekLived` (`plan-temporal-state.ts`), estados `completed/skipped` | Ninguna propagación escribe en días vividos ni en lo hecho/saltado. |
+| Progreso por familia del atleta | `athlete_family_progress` (`current_level` 1..10 por familia) | El peldaño en el que está cada atleta en cada escalera: el ancla del «peldaño relativo». |
+| Niveles por disciplina | `athlete_discipline_levels` | El nivel (fila de la matriz) de cada atleta. |
+| Alta del plan y mesociclos desde la carrera | `createPeriodization`, `buildMesocycleStructure`, `build-default-macro.ts` | La estructura de bloques del grupo sale de la carrera A del grupo, con el ciclo del grupo (fase 1 ya lo resuelve así). |
+
+## 2 · Cómo vive el plan del grupo
+
+### 2.1 Dos capas: estructura y huecos
+
+1. **Estructura** (bloques y semanas): la misma de cualquier plan —
+   mesociclos, microciclos, tipo de semana— calculada desde la carrera A del
+   grupo y su ciclo.
+2. **Huecos**: lo que el entrenador pone en cada día de la semana del grupo.
+   Un hueco es **una coordenada de su doctrina, no un entreno concreto**:
+
+   | Campo del hueco | Ejemplo | Para qué |
+   |---|---|---|
+   | semana (índice en el plan) y día (1..7) | semana 5, jueves | cuándo |
+   | disciplina | carrera | qué |
+   | familia / escalera | «series de umbral en llano» | qué tipo de trabajo |
+   | **peldaño relativo** | +2 sobre el peldaño de partida del bloque | cuánto, sin decir a qué nivel |
+   | entreno de referencia (opcional) | el que él eligió al poner el hueco | lo que ve en la vista del grupo y el contenido si la familia no resuelve |
+   | fijado (sí/no) | — | «este entreno exacto para todos», sin resolver por nivel (p. ej. un test) |
+   | notas | «en pista» | se copian tal cual |
+
+   Para cada atleta: `entreno = resolver(hueco, nivel del atleta en la
+   disciplina, su peldaño en esa familia)`, con las piezas de §1 (clonar
+   adaptando nivel + proyectar peldaño). Subir a un atleta de N4 a N5 en
+   carrera regenera **solo sus** huecos futuros no tocados, sin tocar el grupo.
+
+**[D1] ¿Huecos en coordenadas o filas concretas?** Recomendación:
+coordenadas (familia + peldaño relativo), con la opción «fijado» por hueco.
+La alternativa —el plan del grupo es un plan normal con entrenos concretos y
+cada atleta es un «clon adaptado» que se rehace— es más rápida de construir
+(es clonar en bucle), pero no sabe qué significaba cada entreno: al cambiar el
+nivel de un atleta no puede volver a resolverlo, y al propagar un cambio
+compara entrenos, no intenciones.
+
+### 2.2 Dónde se guarda
+
+**[D2] El plan del grupo, ¿es una periodización con dueño grupo o tablas
+propias?**
+
+- **Opción A (recomendada): una `periodizations` con `group_id`** y
+  `athlete_id` nulo (mismo patrón que las carreras de la fase 1: una fila es
+  de un atleta o de un grupo). Reutiliza mesociclos, microciclos, tipos de
+  semana, la Foto y el alta. Los huecos van en una tabla nueva
+  `group_plan_slots` colgando de `microcycles`. Coste: los lectores de
+  `periodizations` que asumen atleta (muchos) tienen que filtrar
+  `athlete_id is not null` —censarlos antes, como se hizo con
+  `athlete_goal_events`—.
+- Opción B: tablas propias (`group_plans`, `group_plan_weeks`,
+  `group_plan_slots`). Aísla del motor, pero **duplica el concepto
+  «plan/bloque/semana»**, justo el miedo del dueño.
+
+### 2.3 Qué se guarda por atleta
+
+Nada de un «plan paralelo»: cada atleta del grupo tiene **su periodización
+normal** (la que ya ve y usa toda la app), con un vínculo:
+
+- `periodizations.group_plan_id` → de qué plan de grupo deriva (null = plan
+  propio).
+- En cada `workout_assignments` derivado de un hueco:
+  - `group_slot_id` → el hueco del que sale;
+  - `group_plan_version` → la versión del plan del grupo que lo produjo;
+  - `desvinculado_en` (timestamp, null = sigue vivo) → **«tocado a mano»**.
+
+Así el atleta sigue teniendo un calendario normal (la app del atleta, la
+exportación, intervals.icu, el emparejado con Strava no cambian), y el vínculo
+es una columna, no una copia.
+
+## 3 · «Tocado a mano»: cómo se marca
+
+Se marca `desvinculado_en = now()` en la fila del atleta cuando el entrenador,
+**en la vista de ese atleta**, hace cualquiera de estas cosas sobre una fila
+con `group_slot_id`:
+
+| Acción | Camino que ya existe | Marca |
+|---|---|---|
+| Editar el entreno o su estructura | `updateAssignment`, `editAssignmentStructure` | desvincula la fila |
+| Moverla de día | `moveAssignment` | desvincula la fila |
+| Cambiar el entreno por otro | ficha del entreno | desvincula la fila |
+| Borrarla | `deleteAssignment` | **[D3]** ¿borrado real o «hueco anulado para este atleta» (lápida) para que el grupo no se la vuelva a poner? Recomendación: lápida (una fila `group_slot_overrides` con `estado = 'quitado'`), si no, la siguiente propagación la resucita. |
+| Añadir un entreno suyo en un día del grupo | `assignWorkout` | la fila nueva es suya (`is_manual_override`), no toca las del grupo |
+
+Lo que **no** desvincula: marcarla hecha/saltada (lo hace el atleta), ni los
+cambios de nivel del atleta (eso re-resuelve, §2.1).
+
+Hay que poder **volver a vincular**: «Volver al plan del grupo» por fila o por
+semana (borra la desvinculación y aplica la versión vigente). Ni TrainerPlan
+ni TrainHeroic lo documentan; aquí es parte del diseño.
+
+## 4 · Cómo se propaga un cambio
+
+1. El entrenador edita el plan del grupo (añade/quita/cambia huecos, mueve un
+   bloque) y pulsa **«Aplicar a los atletas»**. No hay propagación silenciosa
+   en cada clic: **[D4]** ¿botón explícito (recomendado, como el *Apply
+   Changes* de Intervals pero con vista previa) o automático al guardar?
+2. Se sube la **versión** del plan del grupo y se calcula la diferencia por
+   hueco (nuevo / cambiado / quitado).
+3. **Vista previa** antes de escribir: «Afecta a 9 atletas · 31 entrenos
+   cambian · 4 atletas con ajustes a mano en 6 huecos: no se tocarán ·
+   2 semanas ya vividas: no se tocan».
+4. Por atleta y por hueco, solo en días **no vividos** y filas **no hechas ni
+   saltadas**:
+
+   | Fila del atleta | Qué pasa |
+   |---|---|
+   | no existe (hueco nuevo) | se crea, resuelta a su nivel |
+   | vinculada y sin tocar | se reemplaza por la nueva versión |
+   | desvinculada (tocada a mano) | **no se toca** → conflicto (§5) |
+   | lápida (quitada para él) | no se crea; si el hueco cambió, conflicto informativo |
+   | en una semana con excepción de objetivos (§6) | no se toca |
+
+5. Cada atleta se escribe dentro de `conLote` (una pasada por plan, como
+   «Rellenar»): su «Deshacer» de siempre funciona. **[D5]** Además, un
+   «Deshacer la última aplicación del grupo» que deshaga los N lotes de esa
+   aplicación de una vez (un `lote_de_grupo_id` que los agrupe).
+6. Guarda de semanas: la regla de `semanas-del-entrenador.ts` se amplía —una
+   fila con `group_slot_id` vivo **no** hace la semana «del entrenador» (es del
+   grupo), una desvinculada **sí**—. Así «Rellenar foto» y el horizonte tampoco
+   pisan lo del grupo ni lo retocado.
+
+## 5 · Conflictos y su aviso
+
+Un conflicto = el grupo cambió un hueco que en un atleta está tocado a mano.
+Se guarda (`group_slot_conflicts`: atleta, hueco, versión del grupo, estado) y
+se avisa en tres sitios: el resultado de «Aplicar», la ficha del grupo
+(«3 atletas con cambios pendientes de decidir») y el plan del atleta (marca en
+el día).
+
+Para cada conflicto, tres opciones:
+
+- **Mantener el mío**: el conflicto se cierra; la fila sigue desvinculada.
+- **Adoptar el del grupo**: se re-vincula y se aplica la versión vigente.
+- **Ver los dos**: lado a lado, el suyo y el del grupo (resuelto a su nivel).
+
+**[D6]** ¿Se puede resolver en bloque («adoptar el del grupo en todos los
+conflictos de este atleta / de esta semana»)? Recomendación: sí, con vista
+previa.
+
+## 6 · Excepciones del atleta frente al plan
+
+Siguen la precedencia de la fase 1:
+
+- **Ciclo propio** (`ciclo_propio`): el atleta mantiene la estructura del grupo
+  pero su tipo de semana (carga/descarga) sale de su ciclo. **[D7]** ¿Se
+  permite que un atleta tenga descargas en semanas distintas que el grupo
+  dentro del mismo plan, o la excepción de ciclo solo vale para planes
+  propios? Recomendación: permitirlo; el hueco se resuelve con la semana del
+  atleta y la descarga baja peldaño con su garantía de siempre.
+- **Carreras propias** (`objetivos_propios`): **rama de objetivo propio** —
+  dentro de la ventana de su carrera A (taper + recuperación) las semanas son
+  suyas y no reciben el grupo; al acabar, vuelve al grupo. Fuera de esa
+  ventana, manda el grupo.
+- **Días/horas propios**: cuando el motor lea los días del grupo (pendiente de
+  la unificación de horas), un hueco que cae en un día que el atleta no tiene
+  se mueve al día disponible más cercano de esa semana. **[D8]** ¿o se queda
+  sin poner y se avisa?
+
+## 7 · Altas y bajas en el grupo
+
+- **Entra un atleta** con el plan ya en marcha: se materializa **desde hoy**
+  (nunca hacia atrás) a su nivel; lo que tuviera en esas fechas de un plan
+  propio se queda y la guarda de semanas lo protege.
+- **Sale un atleta**: **[D9]** ¿sus filas futuras del grupo se quedan como
+  suyas (desvinculadas todas, recomendado: no pierde nada) o se borran?
+
+## 8 · Versión y deshacer
+
+- Cada «Aplicar» crea una versión del plan del grupo (número + quién + cuándo +
+  resumen de la diferencia). Las filas de los atletas guardan qué versión las
+  produjo: así se sabe qué falta por llegar y se evitan los duplicados que
+  sufren Intervals y TrainerRoad.
+- Deshacer = los lotes de cada atleta (ya existe) + el agrupador de §4.5.
+- Volver a una versión anterior del plan del grupo = aplicar esa versión como
+  nueva (no se reescribe la historia).
+
+## 9 · Orden de construcción propuesto
+
+1. Censo de lectores de `periodizations` que asumen atleta (si [D2] = A).
+2. Migración: `periodizations.group_id`/`group_plan_id`, `group_plan_slots`,
+   columnas de vínculo en `workout_assignments`, lápidas y conflictos.
+3. Resolver de hueco → entreno (puro + test), sobre `clone-level-adaptation`
+   y `proyectar-semana`.
+4. Vista del plan del grupo (semanas + huecos), reutilizando la de semanas.
+5. «Aplicar a los atletas» con vista previa, por lotes.
+6. Marcar «tocado a mano» en los caminos de §3 y ampliar la guarda de semanas.
+7. Conflictos: guardar, avisar, resolver.
+
+## 10 · Decisiones que tiene que tomar el dueño
+
+| # | Pregunta | Recomendación |
+|---|---|---|
+| D1 | Huecos en coordenadas (familia + peldaño relativo) o entrenos concretos | Coordenadas, con «fijado» por hueco |
+| D2 | Plan del grupo como periodización con `group_id` o tablas propias | Periodización con `group_id` (no duplicar «plan») |
+| D3 | Borrar en un atleta un entreno del grupo: borrado o lápida | Lápida, para que no vuelva |
+| D4 | Propagar con botón «Aplicar» o automáticamente al guardar | Botón con vista previa |
+| D5 | Deshacer una aplicación del grupo entera de una vez | Sí, agrupando los lotes |
+| D6 | Resolver conflictos en bloque | Sí, con vista previa |
+| D7 | Ciclo propio dentro de un plan de grupo | Permitido; descarga con la semana del atleta |
+| D8 | Hueco en un día que el atleta no tiene | Moverlo al día disponible más cercano |
+| D9 | Al salir del grupo, sus entrenos futuros | Se quedan como suyos (desvinculados) |
