@@ -39,13 +39,14 @@ export interface HorasDelBloque {
 }
 
 function esHoras(v: number | null | undefined): v is number {
-  return v != null && Number.isFinite(v) && v > 0;
+  return v != null && Number.isFinite(v) && v >= 0;
 }
 
 /**
  * Horas efectivas de un bloque: las suyas si las fijó el entrenador y, si no,
- * las de la ficha del atleta. Un valor no positivo o no finito cuenta como
- * «no fijado» (la columna no admite 0, pero un dato roto no debe ganar).
+ * las de la ficha del atleta. El 0 es un valor DECLARADO (las dos columnas lo
+ * admiten: un bloque de parada); un negativo o un no finito cuenta como «no
+ * fijado» — un dato roto no debe ganar.
  */
 export function horasDelBloque(
   horasDelMesociclo: number | null | undefined,
