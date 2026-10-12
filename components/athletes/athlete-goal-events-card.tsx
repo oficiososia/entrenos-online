@@ -54,11 +54,45 @@ import type {
 } from "@/lib/periodization/goal-events-queries";
 import { todayIso } from "@/lib/periodization/utils";
 
+/** Lo que la tarjeta necesita de una carrera — vale igual para las de un
+ *  atleta que para las de un GRUPO (misma tabla, mismo formulario). */
+export type GoalEventLike = Pick<
+  CoachGoalEvent,
+  | "id"
+  | "name"
+  | "event_date"
+  | "priority"
+  | "sport"
+  | "distance"
+  | "notes"
+  | "target_ctl"
+  | "tsb_target_race_day"
+>;
+
+type ResultadoAccion = { ok: true } | { ok: false; error: string };
+
+/**
+ * Escrituras de la tarjeta. Por defecto, las del ATLETA
+ * (`goal-events-actions.ts`); la ficha de un grupo pasa las suyas
+ * (`grupos-actions.ts`) y reutiliza el mismo formulario.
+ */
+export interface AccionesDeCarreras {
+  crear: (formData: FormData) => Promise<ResultadoAccion>;
+  actualizar: (id: string, formData: FormData) => Promise<ResultadoAccion>;
+  borrar: (id: string) => Promise<ResultadoAccion>;
+}
+
 interface AthleteGoalEventsCardProps {
   athleteId: string;
-  events: CoachGoalEvent[];
+  events: GoalEventLike[];
   /** Los demás atletas del entrenador, para «Añadir también a…» al crear. */
   otrosAtletas?: Array<{ id: string; nombre: string; esPrueba: boolean }>;
+  /** Escrituras propias (grupo). Sin ellas, las del atleta `athleteId`. */
+  acciones?: AccionesDeCarreras;
+  /** A quién se le habla en el diálogo («El atleta lo verá en su app.»). */
+  avisoDelDialogo?: string;
+  /** Solo lectura: sin botones de alta, edición ni borrado. */
+  soloLectura?: boolean;
 }
 
 const PRIORITIES: GoalPriority[] = ["A", "B", "C"];
@@ -140,10 +174,13 @@ export function AthleteGoalEventsCard({
   athleteId,
   events,
   otrosAtletas = [],
+  acciones,
+  avisoDelDialogo,
+  soloLectura = false,
 }: AthleteGoalEventsCardProps) {
   const [openForm, setOpenForm] = React.useState<
     | { mode: "create" }
-    | { mode: "edit"; event: CoachGoalEvent }
+    | { mode: "edit"; event: GoalEventLike }
     | null
   >(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
@@ -153,11 +190,13 @@ export function AthleteGoalEventsCard({
   const future = events.filter((e) => e.event_date >= today);
   const past = events.filter((e) => e.event_date < today);
 
-  function handleDelete(event: CoachGoalEvent) {
+  function handleDelete(event: GoalEventLike) {
     if (!window.confirm(`¿Eliminar "${event.name}"?`)) return;
     setDeletingId(event.id);
     startTransition(async () => {
-      const r = await deleteCoachGoalEvent(event.id, athleteId);
+      const r = acciones
+        ? await acciones.borrar(event.id)
+        : await deleteCoachGoalEvent(event.id, athleteId);
       setDeletingId(null);
       if (!r.ok) {
         toast.error(r.error);
@@ -177,14 +216,16 @@ export function AthleteGoalEventsCard({
             {past.length > 0 ? ` · ${past.length} pasado${past.length === 1 ? "" : "s"}` : ""}
           </span>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setOpenForm({ mode: "create" })}
-        >
-          <Plus aria-hidden="true" />
-          Añadir evento
-        </Button>
+        {soloLectura ? null : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setOpenForm({ mode: "create" })}
+          >
+            <Plus aria-hidden="true" />
+            Añadir evento
+          </Button>
+        )}
       </div>
 
       {events.length === 0 ? (
@@ -221,6 +262,7 @@ export function AthleteGoalEventsCard({
                   isDeleting={deletingId === e.id && isPending}
                   onEdit={() => setOpenForm({ mode: "edit", event: e })}
                   onDelete={() => handleDelete(e)}
+                  soloLectura={soloLectura}
                 />
               ))}
               {past.length > 0 && (
@@ -240,6 +282,7 @@ export function AthleteGoalEventsCard({
                   isDeleting={deletingId === e.id && isPending}
                   onEdit={() => setOpenForm({ mode: "edit", event: e })}
                   onDelete={() => handleDelete(e)}
+                  soloLectura={soloLectura}
                   faded
                 />
               ))}
@@ -250,7 +293,9 @@ export function AthleteGoalEventsCard({
 
       <GoalEventDialog
         athleteId={athleteId}
-        otrosAtletas={otrosAtletas}
+        otrosAtletas={acciones ? [] : otrosAtletas}
+        acciones={acciones}
+        aviso={avisoDelDialogo}
         state={openForm}
         onClose={() => setOpenForm(null)}
       />
@@ -259,11 +304,12 @@ export function AthleteGoalEventsCard({
 }
 
 interface EventRowViewProps {
-  event: CoachGoalEvent;
+  event: GoalEventLike;
   isDeleting: boolean;
   onEdit: () => void;
   onDelete: () => void;
   faded?: boolean;
+  soloLectura?: boolean;
 }
 
 function EventRowView({
@@ -272,6 +318,7 @@ function EventRowView({
   onEdit,
   onDelete,
   faded,
+  soloLectura = false,
 }: EventRowViewProps) {
   return (
     <TableRow className={cn(faded && "opacity-60")}>
@@ -305,6 +352,7 @@ function EventRowView({
         {event.distance ? DISTANCE_LABEL[event.distance] : "—"}
       </TableCell>
       <TableCell className="text-right">
+        {soloLectura ? null : (
         <div className="flex justify-end gap-1">
           <Button
             type="button"
@@ -332,6 +380,7 @@ function EventRowView({
             <span className="sr-only">Eliminar</span>
           </Button>
         </div>
+        )}
       </TableCell>
     </TableRow>
   );
@@ -340,14 +389,16 @@ function EventRowView({
 interface GoalEventDialogProps {
   athleteId: string;
   otrosAtletas?: Array<{ id: string; nombre: string; esPrueba: boolean }>;
+  acciones?: AccionesDeCarreras;
+  aviso?: string;
   state:
     | { mode: "create" }
-    | { mode: "edit"; event: CoachGoalEvent }
+    | { mode: "edit"; event: GoalEventLike }
     | null;
   onClose: () => void;
 }
 
-function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalEventDialogProps) {
+function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state, onClose }: GoalEventDialogProps) {
   const [isPending, startTransition] = React.useTransition();
   /** «Añadir también a…»: la misma carrera para otros atletas (solo al crear). */
   const [tambienPara, setTambienPara] = React.useState<string[]>([]);
@@ -428,9 +479,13 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalE
         onClose();
         return;
       }
-      const result = initial
-        ? await updateCoachGoalEvent(initial.id, athleteId, formData)
-        : await createCoachGoalEvent(athleteId, formData);
+      const result = acciones
+        ? initial
+          ? await acciones.actualizar(initial.id, formData)
+          : await acciones.crear(formData)
+        : initial
+          ? await updateCoachGoalEvent(initial.id, athleteId, formData)
+          : await createCoachGoalEvent(athleteId, formData);
 
       if (!result.ok) {
         setError(result.error);
@@ -451,7 +506,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], state, onClose }: GoalE
           </DialogTitle>
           <DialogDescription>
             Define la carrera objetivo (prioridad A) o un test/preparación
-            (B/C). El atleta lo verá en su app.
+            (B/C). {aviso ?? "El atleta lo verá en su app."}
           </DialogDescription>
         </DialogHeader>
 
