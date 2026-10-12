@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
+import { esFilaDelEntrenador } from "./semanas-del-entrenador";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 export interface TrainingPhaseRow {
@@ -295,6 +296,24 @@ export interface AssignmentRow {
    * Ver spec-v3 §2.2.
    */
   strength_items?: StrengthAssignmentItem[];
+  /**
+   * `workout_assignments.is_manual_override` — la marca de autoría que
+   * escriben todos los caminos del entrenador (asignar, mover, duplicar,
+   * clonar, aceptar). OPCIONAL, mismo contrato que `generated_status?`:
+   * `undefined` = la consulta cayó al SELECT sin columnas nuevas.
+   */
+  is_manual_override?: boolean | null;
+  /**
+   * DE QUIÉN ES esta fila, ya resuelto en el servidor con la MISMA regla que
+   * usa el motor para no pisar (`esFilaDelEntrenador`,
+   * lib/periodization/semanas-del-entrenador.ts): `"tuya"` la puso él (o la
+   * movió, duplicó, clonó o aceptó); `"maquina"` la sembró un motor. Se
+   * resuelve aquí y no en el cliente para no arrastrar el motor al bundle.
+   * `undefined` en construcciones parciales (tests, factories).
+   */
+  autoria?: "tuya" | "maquina";
+  /** `workout_assignments.actual_tss` — TSS hecho que apuntó el entrenador. `null` = no apuntado. */
+  actual_tss?: number | null;
   workout: WorkoutSummary | null;
   session: SessionSummary | null;
 }
@@ -581,6 +600,9 @@ interface RawAssignment {
   /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
    * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
   generated_status?: GeneratedStatus | null;
+  /** Ausentes con el SELECT de respaldo (mismo caso que `generated_status`). */
+  is_manual_override?: boolean | null;
+  actual_tss?: number | string | null;
 }
 
 /**
@@ -960,7 +982,7 @@ export async function fetchPeriodizationById(
 
     ({ data: asgData, error: asgError } = await supabase
       .from("workout_assignments")
-      .select(`${ASSIGNMENTS_SELECT_BASE}, generated_status`)
+      .select(`${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`)
       .in("microcycle_id", allMicrocycleIds)
       .order("scheduled_date", { ascending: true }));
 
@@ -1238,6 +1260,25 @@ export async function fetchPeriodizationById(
               generated_status: hasGeneratedStatusColumn
                 ? (a.generated_status ?? null)
                 : undefined,
+              // Autoría y TSS hecho: con el SELECT de respaldo no llegan y se
+              // quedan `undefined` (la autoría cae al criterio heredado de
+              // `esFilaDelEntrenador`, el mismo que usa el motor).
+              is_manual_override: hasGeneratedStatusColumn ? (a.is_manual_override ?? null) : undefined,
+              autoria: esFilaDelEntrenador({
+                microcycle_id: a.microcycle_id,
+                workout_id: a.workout_id,
+                session_id: a.session_id,
+                scheduled_time: a.scheduled_time,
+                custom_description: a.custom_description,
+                planned_tss: a.planned_tss,
+                generated_status: hasGeneratedStatusColumn ? (a.generated_status ?? null) : undefined,
+                override_warmup_session_id: a.override_warmup_session_id,
+                override_cooldown_session_id: a.override_cooldown_session_id,
+                is_manual_override: hasGeneratedStatusColumn ? (a.is_manual_override ?? null) : undefined,
+              })
+                ? "tuya"
+                : "maquina",
+              actual_tss: a.actual_tss == null || !Number.isFinite(Number(a.actual_tss)) ? null : Number(a.actual_tss),
               // Ítems de fuerza: `undefined` si la fila no tiene ninguno (no es
               // fuerza, o la tabla no está desplegada — ver el contrato en
               // AssignmentRow.strength_items). El StrengthBody del sheet usa esa

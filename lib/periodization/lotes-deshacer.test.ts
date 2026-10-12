@@ -15,7 +15,15 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-import { conLote, deshacerLote, diferenciaEntreFotos, type FotoDelPlan, type SupabaseLike } from "./lotes-deshacer";
+import {
+  conLote,
+  deshacerLote,
+  diferenciaEntreFotos,
+  quitarSesionGuardandola,
+  restaurarSesiones,
+  type FotoDelPlan,
+  type SupabaseLike,
+} from "./lotes-deshacer";
 import { duplicarSemanas } from "./duplicar-semanas";
 import { fillFotoGridCore } from "./foto-fill-core";
 import { makeFakeSupabase, type FakeRow, type FakeTables } from "./test-helpers/fake-supabase";
@@ -214,6 +222,41 @@ describe("Deshacer una pasada automática", () => {
       expect(r.ok).toBe(true);
       expect(filasDeSiete(tables, "mc1").map((f) => f.id)).toEqual(["suyo-lun"]);
     });
+  });
+});
+
+describe("«Quitar» una sesión con deshacer", () => {
+  it("quitar y devolver deja la sesión EXACTAMENTE como estaba, con sus ejercicios", async () => {
+    const tables = planDuplicar();
+    tables.workout_assignments!.find((f) => f.id === "gym-1")!.status = "completed";
+    const supabase = clienteConIds(tables);
+
+    const q = await quitarSesionGuardandola(supabase, "gym-1");
+    expect(q.ok).toBe(true);
+    if (!q.ok) return;
+    expect(idsDe(tables, "mc1")).toEqual(["src-1"]);
+    expect(q.guardada.items).toHaveLength(1);
+    // La BD borra en cascada los ejercicios de la sesión quitada; el fake no.
+    tables.strength_session_items = (tables.strength_session_items ?? []).filter((i) => i.assignment_id !== "gym-1");
+
+    const r = await restaurarSesiones(supabase, [q.guardada]);
+    expect(r).toEqual({ ok: true, restauradas: 1 });
+    expect(tables.workout_assignments!.find((f) => f.id === "gym-1")).toMatchObject({
+      status: "completed",
+      custom_description: "3 x 8 (20) ~65% 1RM. R:1m30",
+    });
+    expect((tables.strength_session_items ?? []).filter((i) => i.assignment_id === "gym-1")).toHaveLength(1);
+  });
+
+  it("lo que vuelve solo puede escribir columnas de la sesión", async () => {
+    const tables = planDuplicar();
+    const supabase = clienteConIds(tables);
+    await restaurarSesiones(supabase, [
+      { fila: { ...fila("x", "mc2", "2026-01-14"), coach_id: "otro", inventada: 1 }, items: [] },
+    ]);
+    const vuelta = tables.workout_assignments!.find((f) => f.id === "x")!;
+    expect(vuelta).not.toHaveProperty("coach_id");
+    expect(vuelta).not.toHaveProperty("inventada");
   });
 });
 

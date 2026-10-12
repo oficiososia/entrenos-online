@@ -49,10 +49,10 @@ async function abrirFichaDeFuerza(page: import("@playwright/test").Page) {
   // Con `if (await count())` esto NO funcionaba: se evalúa antes de que la
   // pestaña exista (la página es pesada y aún no ha hidratado) → 0 → no se
   // pulsaba y no había tarjetas. Hay que ESPERARLA.
-  const tabCalendario = page.getByRole("tab", { name: /^Calendario$/ }).first();
+  const tabCalendario = page.getByRole("tab", { name: /^Semanas$/ }).first();
   await expect(
     tabCalendario,
-    "la pestaña Calendario debe existir en la ficha del plan",
+    "la pestaña Semanas debe existir en la ficha del plan",
   ).toBeVisible({ timeout: 60_000 });
   await tabCalendario.click();
 

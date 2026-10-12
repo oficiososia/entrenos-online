@@ -63,16 +63,6 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
@@ -110,10 +100,9 @@ import {
   formatStrengthRest,
   isStrengthDoseTitle,
 } from "@/lib/periodization/strength-volume";
-import {
-  deleteAssignment,
-  updateAssignment,
-} from "@/app/(app)/periodization/actions";
+import { updateAssignment } from "@/app/(app)/periodization/actions";
+import { moverConDeshacer, quitarConDeshacer } from "@/components/periodization/quitar-con-deshacer";
+import { resumenDeLoHecho, type ActividadHecha } from "@/lib/periodization/vista-semanas";
 import {
   addStrengthItem,
   deleteStrengthItem,
@@ -158,6 +147,12 @@ interface AssignmentDetailSheetProps {
    * pinta exactamente como antes, sin la sección de escalera.
    */
   escaleras?: EscalerasPorCelda;
+  /**
+   * LO HECHO de esta sesión (actividad de Strava emparejada), si la hay. La
+   * vista de semanas lo pasa desde `hechoPorAsignacion`; sin él se enseña solo
+   * el estado (hecho / saltado) y el TSS apuntado.
+   */
+  hecho?: ActividadHecha | null;
 }
 
 /**
@@ -310,19 +305,21 @@ export function AssignmentDetailSheet({
   warmupOptions = [],
   cooldownOptions = [],
   escaleras,
+  hecho = null,
 }: AssignmentDetailSheetProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
-  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
+  // «Mover a…»: el día destino, a la vista en el pie (sin menús).
+  const [moverA, setMoverA] = React.useState<string>("");
 
-  // Close the confirm dialog when the sheet closes (reset during render).
+  // Reset al cerrar (durante el render).
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (!open) {
-      setConfirmDelete(false);
       setEditOpen(false);
+      setMoverA("");
     }
   }
 
@@ -342,23 +339,42 @@ export function AssignmentDetailSheet({
     }
   }
 
-  async function handleDelete() {
+  // «Quitar» sin «¿seguro?»: el toast trae «Deshacer» y la sesión vuelve tal
+  // cual (mismo id, estado, ejercicios) — quitar-con-deshacer.ts.
+  async function handleQuitar() {
     if (!assignment || pending) return;
     setPending(true);
     try {
-      const res = await deleteAssignment(assignment.id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success("Asignación eliminada.");
-      router.refresh();
-      setConfirmDelete(false);
-      onOpenChange(false);
+      const ok = await quitarConDeshacer({
+        assignmentId: assignment.id,
+        periodizationId,
+        refrescar: () => router.refresh(),
+      });
+      if (ok) onOpenChange(false);
     } finally {
       setPending(false);
     }
   }
+
+  // «Mover a…» con «Deshacer» (vuelve al día de antes). Mismo camino que
+  // arrastrar la tarjeta: `moveAssignment`, que la marca como tuya.
+  async function handleMover() {
+    if (!assignment || pending || !moverA) return;
+    setPending(true);
+    try {
+      const ok = await moverConDeshacer({
+        assignmentId: assignment.id,
+        desde: assignment.scheduled_date,
+        hasta: moverA,
+        refrescar: () => router.refresh(),
+      });
+      if (ok) setMoverA("");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const loHecho = assignment ? resumenDeLoHecho(assignment, hecho) : null;
 
   const hasSession = assignment?.session != null;
   const block = assignment?.workout?.block ?? null;
@@ -511,7 +527,25 @@ export function AssignmentDetailSheet({
                   {assignment.scheduled_time
                     ? ` · ${assignment.scheduled_time}`
                     : null}
+                  {assignment.autoria === "tuya"
+                    ? " · puesta por ti"
+                    : assignment.autoria === "maquina"
+                      ? " · la puso la máquina (si la tocas, pasa a ser tuya)"
+                      : null}
                 </SheetDescription>
+                {/* Lo hecho junto a lo planificado: el desglose de abajo es lo
+                    planificado; esto, lo que pasó. */}
+                {loHecho ? (
+                  <p
+                    className={cn(
+                      "font-mono text-xs tabular-nums",
+                      loHecho.tipo === "hecho" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
+                    )}
+                  >
+                    {loHecho.tipo === "hecho" ? "✓ Hecho: " : ""}
+                    {loHecho.texto}
+                  </p>
+                ) : null}
               </SheetHeader>
 
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -642,13 +676,37 @@ export function AssignmentDetailSheet({
                   <Button
                     variant="destructive"
                     size="sm"
-                    onClick={() => setConfirmDelete(true)}
+                    onClick={handleQuitar}
                     disabled={pending}
                     className="ml-auto"
+                    title="Se puede deshacer desde el aviso que sale abajo"
                   >
                     <Trash2 aria-hidden="true" />
-                    Eliminar
+                    Quitar
                   </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="mover-a" className="text-xs text-muted-foreground">
+                    Mover a
+                  </label>
+                  <Input
+                    id="mover-a"
+                    type="date"
+                    value={moverA}
+                    onChange={(e) => setMoverA(e.target.value)}
+                    className="h-8 w-40 text-xs"
+                    disabled={pending}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleMover}
+                    disabled={pending || !moverA || moverA === assignment.scheduled_date}
+                  >
+                    <ArrowRightLeft aria-hidden="true" />
+                    Mover
+                  </Button>
+                  <span className="text-xs text-muted-foreground">Se puede deshacer.</span>
                 </div>
               </SheetFooter>
             </>
@@ -670,31 +728,6 @@ export function AssignmentDetailSheet({
         />
       ) : null}
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar esta asignación?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción no se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={pending}
-            >
-              {pending ? (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Trash2 aria-hidden="true" />
-              )}
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

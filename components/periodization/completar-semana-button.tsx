@@ -3,8 +3,9 @@
 /**
  * CompletarSemanaButton — «Completar semana» en la cabecera de una semana que
  * ya tiene entrenos: la máquina pone el resto SOLO en los días libres, sin
- * tocar lo que hay (completarSemana, foto-actions.ts). UI mínima a propósito:
- * el diseño definitivo llegará con el boceto del dueño.
+ * tocar lo que hay (completarSemana, foto-actions.ts). En una semana VACÍA es
+ * «Rellenar»: la misma pasada, que con todos los días libres pone la semana
+ * que pide la Foto. Vive en la cabecera de cada semana de la vista de semanas.
  */
 
 import * as React from "react";
@@ -19,9 +20,12 @@ import { toastConDeshacer } from "./toast-con-deshacer";
 export function CompletarSemanaButton({
   periodizationId,
   microcycleId,
+  etiqueta = "Completar semana",
 }: {
   periodizationId: string;
   microcycleId: string;
+  /** «Completar» en una semana empezada, «Rellenar» en una vacía: es la misma pasada. */
+  etiqueta?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
@@ -56,7 +60,7 @@ export function CompletarSemanaButton({
       title="Rellena solo los días libres de esta semana, sin tocar lo que ya hay"
     >
       {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Wand2 className="size-3" aria-hidden />}
-      Completar semana
+      {etiqueta}
     </Button>
   );
 }

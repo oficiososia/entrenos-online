@@ -1,0 +1,395 @@
+"use client";
+
+/**
+ * panel-del-hueco.tsx — el «＋» de un día en la vista de semanas: QUÉ PONER
+ * AQUÍ, de su biblioteca.
+ *
+ * Arriba, 2-5 sugerencias por disciplina (natación, carrera, bici, fuerza),
+ * cada una con su POR QUÉ en una frase — salen de reglas sobre su biblioteca
+ * y sus datos (lib/periodization/sugeridor-de-huecos.ts), sin LLM, al
+ * instante. Cada una se despliega para ver el entreno ENTERO antes de
+ * «Poner». Debajo, el buscador de toda su biblioteca a su nivel, y «Más
+ * opciones…» (sesión completa, texto libre) en el sheet clásico.
+ *
+ * Nada se escribe sin su clic, y todo lo puesto entra en «Deshacer». Lo que
+ * vio y lo que hizo se registra (si la migración del registro está aplicada)
+ * para que las sugerencias aprendan de él — y se dice si no lo está.
+ */
+
+import * as React from "react";
+import { ChevronDown, ChevronRight, Dumbbell, Loader2, Plus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import { ZoneBadge } from "@/components/domain/zone-badge";
+import { LevelBadge } from "@/components/domain/level-badge";
+import { cn } from "@/lib/utils";
+import {
+  formatDuration,
+  formatVolume,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
+} from "@/lib/format";
+import { formatLongDate } from "@/lib/periodization/utils";
+import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
+import type { SugerenciaParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
+import {
+  descartarSugerencia,
+  deshacerPuesta,
+  ponerSugerencia,
+  sugerenciasParaElHueco,
+  type RespuestaDelHueco,
+} from "@/app/(app)/periodization/[id]/planificador-actions";
+import { BuscadorDeBiblioteca } from "./buscador-de-biblioteca";
+import { EntrenoEntero } from "./entreno-entero";
+
+const NOMBRE: Record<string, string> = {
+  natacion: "Natación",
+  carrera: "Carrera",
+  ciclismo: "Bici",
+  fuerza: "Fuerza",
+};
+
+const REGLA: Record<string, string> = {
+  semana_anterior: "Semana pasada",
+  fase_y_semana: "Lo que pide la semana",
+  nivel: "A su nivel",
+};
+
+/**
+ * La medida que manda del principal: metros en natación, tiempo en bici y
+ * carrera — y nunca un valor por debajo de lo creíble (`MEDIDA_MINIMA_CREIBLE_*`,
+ * lib/format.ts): un «1 m» en una bici es un dato de catálogo sin rellenar.
+ */
+export function medidaDelPrincipal(
+  disciplina: string,
+  duracionS: number | null,
+  volumenM: number | null,
+): string | null {
+  const metros = volumenM != null && volumenM >= MEDIDA_MINIMA_CREIBLE_M ? formatVolume(volumenM) : null;
+  const tiempo = duracionS != null && duracionS >= MEDIDA_MINIMA_CREIBLE_S ? formatDuration(duracionS) : null;
+  return disciplina === "natacion" ? (metros ?? tiempo) : (tiempo ?? metros);
+}
+
+export interface HuecoAbierto {
+  microcycleId: string;
+  date: string;
+  /** «Sem 3 · 13-19 oct», para la cabecera. */
+  etiquetaSemana: string;
+}
+
+interface PanelDelHuecoProps {
+  hueco: HuecoAbierto | null;
+  onClose: () => void;
+  periodizationId: string;
+  athleteLevels: Record<string, number>;
+  /** Abre el sheet clásico (sesión completa, texto libre). */
+  onMasOpciones: (microcycleId: string, date: string) => void;
+}
+
+export function PanelDelHueco({ hueco, onClose, periodizationId, athleteLevels, onMasOpciones }: PanelDelHuecoProps) {
+  return (
+    // Sin velo y sin modal: el entrenador sigue VIENDO la semana mientras
+    // elige qué poner (el boceto aprobado pone las sugerencias al lado).
+    <Sheet
+      open={hueco != null}
+      modal={false}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <SheetContent side="right" overlay={false} className="flex w-full flex-col gap-0 border-l shadow-2xl data-[side=right]:w-full sm:max-w-md">
+        {hueco ? (
+          <ContenidoDelHueco
+            key={`${hueco.microcycleId}|${hueco.date}`}
+            hueco={hueco}
+            periodizationId={periodizationId}
+            athleteLevels={athleteLevels}
+            onMasOpciones={() => {
+              onClose();
+              onMasOpciones(hueco.microcycleId, hueco.date);
+            }}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ContenidoDelHueco({
+  hueco,
+  periodizationId,
+  athleteLevels,
+  onMasOpciones,
+}: {
+  hueco: HuecoAbierto;
+  periodizationId: string;
+  athleteLevels: Record<string, number>;
+  onMasOpciones: () => void;
+}) {
+  const [respuesta, setRespuesta] = React.useState<
+    { tipo: "cargando" } | { tipo: "ok"; data: RespuestaDelHueco } | { tipo: "error"; error: string }
+  >({ tipo: "cargando" });
+
+  React.useEffect(() => {
+    let vivo = true;
+    sugerenciasParaElHueco({ periodizationId, microcycleId: hueco.microcycleId, fecha: hueco.date })
+      .then((r) => {
+        if (!vivo) return;
+        setRespuesta(r.ok ? { tipo: "ok", data: r.data } : { tipo: "error", error: r.error });
+      })
+      .catch(() => {
+        if (vivo) setRespuesta({ tipo: "error", error: "No he podido calcular las sugerencias." });
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [periodizationId, hueco.microcycleId, hueco.date]);
+
+  const semana = respuesta.tipo === "ok" ? respuesta.data.semana : null;
+
+  return (
+    <>
+      <SheetHeader className="border-b border-border">
+        <SheetTitle>Nueva sesión · {formatLongDate(hueco.date)}</SheetTitle>
+        <SheetDescription>
+          {hueco.etiquetaSemana}
+          {semana
+            ? ` · ${semana.fase} · ${semana.deload ? "semana de descarga" : `semana ${semana.weekInBlock} de ${semana.loadWeeksInBlock} de carga`}`
+            : null}
+        </SheetDescription>
+      </SheetHeader>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        <section aria-labelledby="sug-titulo" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h3 id="sug-titulo" className="text-sm font-semibold text-foreground">
+              De tu biblioteca, para este hueco
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Por reglas sobre tu biblioteca y tus semanas, sin IA. Despliega una para ver el entreno entero antes de
+              ponerlo.
+            </p>
+          </div>
+
+          {respuesta.tipo === "cargando" ? (
+            <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Buscando en tu biblioteca…
+            </div>
+          ) : respuesta.tipo === "error" ? (
+            <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+              {respuesta.error} El buscador de abajo sigue funcionando.
+            </p>
+          ) : (
+            <>
+              {respuesta.data.porDisciplina.map((d) => (
+                <GrupoDeDisciplina
+                  key={d.disciplina}
+                  disciplina={d.disciplina}
+                  sugerencias={d.sugerencias}
+                  nota={d.nota}
+                  hueco={hueco}
+                  periodizationId={periodizationId}
+                />
+              ))}
+              <p className="rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground">
+                {respuesta.data.registro
+                  ? "Aprendido de ti: lo que pones sube y lo que descartas a menudo en esta fase va al final. Cada «Poner» y «Descartar» cuenta."
+                  : "El registro de lo que pones y descartas aún no está activo en esta base: las sugerencias no aprenden de ti todavía."}
+              </p>
+            </>
+          )}
+        </section>
+
+        <Separator />
+
+        <section aria-labelledby="buscar-titulo" className="flex flex-col gap-2">
+          <h3 id="buscar-titulo" className="text-sm font-semibold text-foreground">
+            Buscar en tu biblioteca
+          </h3>
+          <BuscadorDeBiblioteca
+            microcycleId={hueco.microcycleId}
+            date={hueco.date}
+            periodizationId={periodizationId}
+            athleteLevels={athleteLevels}
+          />
+          <Button variant="outline" size="sm" className="self-start" onClick={onMasOpciones}>
+            <Plus aria-hidden />
+            Más opciones: sesión completa o texto libre
+          </Button>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function GrupoDeDisciplina({
+  disciplina,
+  sugerencias,
+  nota,
+  hueco,
+  periodizationId,
+}: {
+  disciplina: string;
+  sugerencias: SugerenciaParaPantalla[];
+  nota: string | null;
+  hueco: HuecoAbierto;
+  periodizationId: string;
+}) {
+  const [descartadas, setDescartadas] = React.useState<ReadonlySet<string>>(new Set());
+  const visibles = sugerencias.filter((s) => !descartadas.has(s.clave));
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5">
+        {isDisciplineCode(disciplina) ? (
+          <DisciplineBadge code={disciplina} size="sm" />
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
+            <Dumbbell className="size-3" aria-hidden />
+            {NOMBRE[disciplina] ?? disciplina}
+          </span>
+        )}
+        <span className="text-xs text-muted-foreground">
+          {visibles.length} {visibles.length === 1 ? "sugerencia" : "sugerencias"}
+        </span>
+      </div>
+      {nota ? <p className="text-xs text-muted-foreground">{nota}</p> : null}
+      <ul className="flex flex-col gap-1.5">
+        {visibles.map((s) => (
+          <TarjetaDeSugerencia
+            key={s.clave}
+            s={s}
+            hueco={hueco}
+            periodizationId={periodizationId}
+            onDescartada={() => setDescartadas((prev) => new Set(prev).add(s.clave))}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TarjetaDeSugerencia({
+  s,
+  hueco,
+  periodizationId,
+  onDescartada,
+}: {
+  s: SugerenciaParaPantalla;
+  hueco: HuecoAbierto;
+  periodizationId: string;
+  onDescartada: () => void;
+}) {
+  const router = useRouter();
+  const [abierta, setAbierta] = React.useState(false);
+  const [pending, startTransition] = React.useTransition();
+  const [puesta, setPuesta] = React.useState(false);
+  const idDetalle = React.useId();
+
+  const medida = medidaDelPrincipal(s.disciplina, s.duracionS, s.volumenM);
+
+  function poner() {
+    startTransition(async () => {
+      const r = await ponerSugerencia({
+        periodizationId,
+        microcycleId: hueco.microcycleId,
+        fecha: hueco.date,
+        workoutId: s.copiarDe ? null : s.workoutId,
+        copiarDe: s.copiarDe,
+        decisionId: s.decisionId,
+      });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setPuesta(true);
+      const ids = r.data.ids;
+      toast.success(`Puesto el ${formatLongDate(hueco.date)}.`, {
+        duration: 15_000,
+        action:
+          ids.length > 0
+            ? {
+                label: "Deshacer",
+                onClick: () => {
+                  void deshacerPuesta({ periodizationId, ids, decisionId: s.decisionId }).then((d) => {
+                    if (!d.ok) toast.error(d.error);
+                    else toast.success("Deshecho: la sesión ya no está.");
+                    setPuesta(false);
+                    router.refresh();
+                  });
+                },
+              }
+            : undefined,
+      });
+      router.refresh();
+    });
+  }
+
+  function descartar() {
+    onDescartada();
+    if (s.decisionId) void descartarSugerencia(s.decisionId);
+  }
+
+  return (
+    <li
+      className={cn(
+        "flex flex-col gap-1.5 rounded-md border border-border bg-card p-2.5",
+        puesta && "border-emerald-500/50 bg-emerald-500/5",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => setAbierta((v) => !v)}
+        aria-expanded={abierta}
+        aria-controls={idDetalle}
+        className="flex items-start gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {abierta ? (
+          <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        ) : (
+          <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        )}
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1">
+            {isZoneCode(s.zona) ? <ZoneBadge code={s.zona} size="sm" /> : null}
+            {s.nivel != null ? <LevelBadge n={s.nivel} size="sm" /> : null}
+            {s.objetivo ? <span className="text-xs font-medium text-foreground">{s.objetivo}</span> : null}
+            {medida ? <span className="font-mono text-xs tabular-nums text-muted-foreground">{medida}</span> : null}
+          </span>
+          <span className="line-clamp-2 font-mono text-xs leading-tight text-foreground">{s.descripcion || "—"}</span>
+        </span>
+      </button>
+      <p className="text-xs leading-snug text-muted-foreground">
+        <span className="font-medium text-foreground/80">{REGLA[s.regla] ?? s.regla}:</span> {s.porque}
+      </p>
+      {abierta ? (
+        <div id={idDetalle}>
+          <EntrenoEntero
+            workoutId={s.workoutId}
+            descripcion={s.descripcion}
+            duracionS={s.duracionS}
+            volumenM={s.volumenM}
+            tss={s.tss}
+          />
+        </div>
+      ) : null}
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" className="h-7" onClick={poner} disabled={pending || puesta}>
+          {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
+          {puesta ? "Puesto" : "Poner"}
+        </Button>
+        {!puesta ? (
+          <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={descartar} disabled={pending}>
+            <X aria-hidden />
+            Descartar
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}

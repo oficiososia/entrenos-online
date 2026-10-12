@@ -505,3 +505,58 @@ export async function fetchAthleteBestEfforts(
 
   return computeBestEffortsAggregated(rows);
 }
+
+/**
+ * LO HECHO de cada asignación de un plan, para la vista de semanas
+ * (components/periodization/microcycle-grid.tsx): la actividad de Strava
+ * emparejada (`matched_assignment_id`) reducida a duración, distancia y TSS.
+ *
+ * Una lectura por tramos de 100 ids (la URL de PostgREST con cientos de uuids
+ * se pasa de largo). NUNCA lanza: ante un fallo devuelve lo que pudo leer y la
+ * vista simplemente no pinta el «✓» de las que faltan — lo hecho es un extra
+ * sobre lo planificado, no algo que tumbe la pantalla.
+ */
+export interface HechoDeAsignacion {
+  moving_time_s: number | null;
+  distance_m: number | null;
+  tss: number | null;
+}
+
+export async function fetchHechoPorAsignacion(
+  supabase: SupabaseClient,
+  athleteId: string,
+  assignmentIds: readonly string[],
+): Promise<Record<string, HechoDeAsignacion>> {
+  const out: Record<string, HechoDeAsignacion> = {};
+  const num = (v: unknown): number | null => {
+    if (v == null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  for (let i = 0; i < assignmentIds.length; i += 100) {
+    const parte = assignmentIds.slice(i, i + 100);
+    try {
+      const { data, error } = await supabase
+        .from("strava_activities")
+        .select("matched_assignment_id, moving_time_s, distance_m, tss")
+        .eq("athlete_id", athleteId)
+        .in("matched_assignment_id", parte);
+      if (error) {
+        console.error("[fetchHechoPorAsignacion]", error.message);
+        continue;
+      }
+      for (const r of (data ?? []) as Array<Record<string, unknown>>) {
+        const id = r.matched_assignment_id;
+        if (typeof id !== "string" || out[id]) continue;
+        out[id] = {
+          moving_time_s: num(r.moving_time_s),
+          distance_m: num(r.distance_m),
+          tss: num(r.tss),
+        };
+      }
+    } catch (err) {
+      console.error("[fetchHechoPorAsignacion]", err);
+    }
+  }
+  return out;
+}

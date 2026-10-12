@@ -1,5 +1,21 @@
 "use client";
 
+/**
+ * microcycle-grid.tsx — UNA SEMANA de la vista de semanas: una FILA con la
+ * cabecera de la semana a la izquierda y sus siete días (lunes…domingo) a la
+ * derecha. Filas = semanas, columnas = días: la estructura del boceto
+ * aprobado por el dueño. La cabecera de días la pinta el bloque
+ * (periodization-timeline.tsx), una vez por bloque.
+ *
+ * La cabecera de la semana lleva TODO a la vista (nada en menús ni al pasar el
+ * ratón): número y fechas, tipo de semana (carga / descarga…), cuántas
+ * sesiones son suyas y cuántas de la máquina, el objetivo de TSS, y sus
+ * acciones — Duplicar (a una o varias semanas, con progresión), Completar /
+ * Rellenar (la máquina pone solo en los días libres; deshacible), Publicar y
+ * exportar. «Generar semana» con IA ya no vive aquí: esta vista es de reglas
+ * (la puerta por bloque sigue en la cabecera del bloque).
+ */
+
 import * as React from "react";
 import { Loader2, MessageCircle, Target } from "lucide-react";
 import { toast } from "sonner";
@@ -17,7 +33,6 @@ import { cn } from "@/lib/utils";
 import { DayCell } from "./day-cell";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
-import { GenerateWeekButton, FULL_WEEK_THRESHOLD } from "./generate-week-button";
 import {
   DuplicateWeekDialog,
   type DuplicateWeekTargetOption,
@@ -25,6 +40,8 @@ import {
 import type { AssignmentRow, MicrocycleRow } from "@/lib/periodization/queries";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import { isWeekLived, type EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
+import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
+import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-factors";
 import { CompletarSemanaButton } from "./completar-semana-button";
 import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
 import {
@@ -33,43 +50,33 @@ import {
   SemanaPrevistaPanel,
 } from "./estado-semana";
 
+/** Rejilla de la fila: cabecera de semana + 7 días. La comparte la cabecera de días del bloque. */
+export const COLUMNAS_SEMANA =
+  "grid grid-cols-[minmax(9.5rem,11rem)_repeat(7,minmax(6.5rem,1fr))] gap-1";
+
 interface MicrocycleGridProps {
   microcycle: MicrocycleRow;
+  /** Nº de la semana en el plan (1-based), para «Sem 3». */
+  numero: number;
   /** Date range of the mesocycle this microcycle belongs to (clamp visuals). */
   mesoStart: string;
   mesoEnd: string;
-  /** Id de la periodización (para el botón de export de la semana). */
+  /** Id de la periodización (export, completar). */
   periodizationId: string;
   /**
-   * methodology_id from the parent periodization. When null/undefined the
-   * "Generar semana" button is shown as disabled with a tooltip.
+   * Tipo de semana tal como lo resuelve la Foto (el persistido o, si es NULL,
+   * el derivado — `fetch-foto-core.ts`). `undefined` = cae al persistido.
    */
-  methodologyId?: string | null;
+  tipoSemana?: string | null;
   /**
    * TODAS las semanas del plan (across mesociclos), pre-ordenadas por
-   * `week_start` — Fase 1 autoría directa: alimenta el selector de destino
-   * de `<DuplicateWeekDialog>`. Viene del padre (periodization-timeline.tsx,
-   * que ya tiene el árbol completo de mesocycles/microcycles) porque este
-   * componente solo conoce SU PROPIO microciclo.
+   * `week_start` — alimenta el selector de destino de `<DuplicateWeekDialog>`.
    */
   allMicrocycles: DuplicateWeekTargetOption[];
   /**
-   * Niveles del atleta por disciplina — Fase 2 autoría directa: reenviado a
-   * cada `<DayCell>` para su `<QuickAddPopover>` (mismo prop que ya recibía
-   * `<AddAssignmentSheet>` desde periodization-timeline.tsx, ahora también
-   * necesario aquí porque el quick-add vive anclado a la celda del día).
-   */
-  athleteLevels: Record<string, number>;
-  /**
-   * EL HORIZONTE DE MATERIALIZACIÓN, resuelto por la página con su origen.
-   *
-   * **Es el interruptor de toda la capa de estado de semana**: cuando llega
-   * `undefined`/`null` —que es lo que pasa con `MOTOR_HORIZONTE_MATERIALIZACION`
-   * apagado, y también en cualquier llamante antiguo— este componente pinta
-   * EXACTAMENTE lo que pintaba antes de esta pieza: cabecera, siete días, y
-   * ni una palabra de semanas previstas. Sin horizonte el motor materializa el
-   * plan entero, así que hablar de "Prevista" sería describir un mundo que no
-   * existe.
+   * EL HORIZONTE DE MATERIALIZACIÓN, resuelto por la página con su origen. Es
+   * el interruptor de la capa de estado de semana: sin él no se habla de
+   * semanas previstas (el motor materializa el plan entero).
    */
   horizonte?: Horizonte | null;
   /** `estadoDeSemana(...)` de ESTA semana. Se deriva siempre; solo se PINTA si hay horizonte. */
@@ -80,67 +87,164 @@ interface MicrocycleGridProps {
 
 export function MicrocycleGrid({
   microcycle,
+  numero,
   mesoStart,
   mesoEnd,
   periodizationId,
-  methodologyId,
+  tipoSemana,
   allMicrocycles,
-  athleteLevels,
   horizonte,
   estado,
   resumenPrevisto,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
-  const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> =
-    [];
-
-  // 7 days, Monday → Sunday
+  const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> = [];
   for (let i = 0; i < 7; i += 1) {
-    const d = addDays(start, i);
-    const iso = formatDate(d);
-    const within = iso >= mesoStart && iso <= mesoEnd;
-    const assignments = microcycle.assignments.filter(
-      (a) => a.scheduled_date === iso,
-    );
-    days.push({ iso, assignments, within });
+    const iso = formatDate(addDays(start, i));
+    days.push({
+      iso,
+      assignments: microcycle.assignments.filter((a) => a.scheduled_date === iso),
+      within: iso >= mesoStart && iso <= mesoEnd,
+    });
   }
+  const domingo = formatDate(addDays(start, 6));
 
-  // Barato: `microcycle.assignments` ya está en memoria (viene del fetch de
-  // toda la periodización, sin query adicional) — ver nota en el brief de
-  // esta tarea sobre por qué el contador vive aquí (panel de la semana) y no
-  // en el roster (ese sí exigiría una query agregada nueva por atleta,
-  // lib/athletes/roster-queries.ts, fuera de alcance de este cambio). No dice
-  // "nuevo": no hay columna de "visto/no visto" por el coach, así que sería
-  // deshonesto reclamar novedad — solo cuenta feedback presente.
+  // Barato: todo está en memoria (viene del fetch de la periodización entera).
   const feedbackCount = microcycle.assignments.filter(hasAthleteFeedback).length;
+  const tuyas = microcycle.assignments.filter((a) => a.autoria === "tuya").length;
+  const deMaquina = microcycle.assignments.filter((a) => a.autoria === "maquina").length;
+  const total = microcycle.assignments.length;
+  const vivida = isWeekLived(microcycle.week_start);
 
-  /**
-   * La capa de estado solo existe con el horizonte encendido — ver el jsdoc de
-   * la prop `horizonte`. Con él apagado todo lo de abajo es `false`/`null` y el
-   * render vuelve, línea por línea, al de hoy.
-   */
+  const tipo = tipoSemana !== undefined ? tipoSemana : microcycle.microcycle_type;
+  const etiquetaTipo = microcycleTypeLabel(tipo);
+  const descarga = isDeloadMicrocycleType(tipo);
+
+  // La capa de estado solo existe con el horizonte encendido.
   const muestraEstado = horizonte != null && estado != null;
   const esPrevista = muestraEstado && estado.estado === "sembrada";
   const anomalia =
     muestraEstado && estado.esAnomalia
       ? (estado.estado as "hueco_en_curso" | "hueco_vivido")
       : null;
-  /**
-   * La semana Prevista cambia lo que se pinta EN LUGAR de los siete días: el
-   * resumen de lo que sí tiene. Los días siguen ahí, plegados, porque el coach
-   * puede querer poner algo a mano por delante del horizonte (el horizonte es
-   * un suelo, no un techo) — y una semana futura sin resumen que enseñar no
-   * gana nada plegándose, así que se queda como estaba.
-   */
-  const plegarDias = esPrevista && resumenPrevisto != null && resumenPrevisto.tieneContenido;
+  // Una semana Prevista enseña su resumen ENCIMA de los días — y los días
+  // siguen a la vista: nada plegado (el horizonte es un suelo, no un techo).
+  const muestraPrevista = esPrevista && resumenPrevisto != null && resumenPrevisto.tieneContenido;
 
-  const rejillaDeDias = (
-    // En móvil no caben 7 columnas legibles: scroll horizontal manteniendo
-    // la semana intacta (lun→dom). `min-w-[560px]` da a cada día ~80px, y a
-    // partir de `sm` la rejilla vuelve a repartirse a lo ancho sin scroll.
-    // El `-mx`/`px` sangra el scroll hasta el borde para que no se corte.
-    <div className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:overflow-x-visible sm:px-0">
-      <div className="grid min-w-[560px] grid-cols-7 gap-1 sm:min-w-0">
+  return (
+    <div
+      data-semana-fila={microcycle.id}
+      className={cn(
+        "flex flex-col gap-1 rounded-md transition-shadow",
+        "data-[resaltada=true]:ring-2 data-[resaltada=true]:ring-primary/50",
+      )}
+    >
+      {anomalia || muestraPrevista ? (
+        <div className="flex flex-col gap-1 pl-1">
+          {anomalia ? <SemanaAnomaliaAviso estado={anomalia} /> : null}
+          {muestraPrevista && resumenPrevisto ? (
+            <SemanaPrevistaPanel resumen={resumenPrevisto} offset={estado!.offset} horizonte={horizonte!} />
+          ) : null}
+        </div>
+      ) : null}
+      <div className={COLUMNAS_SEMANA}>
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs",
+            descarga && "border-dashed",
+          )}
+        >
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className="text-sm font-semibold text-foreground">Sem {numero}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">
+              {formatShortDate(microcycle.week_start)}–{formatShortDate(domingo)}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {etiquetaTipo ? (
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+                  descarga
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : "bg-muted text-foreground/80",
+                )}
+              >
+                {etiquetaTipo}
+              </span>
+            ) : null}
+            {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
+            {microcycle.intensity_target ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider">
+                {microcycle.intensity_target}
+              </span>
+            ) : null}
+          </div>
+          <p className="text-muted-foreground">
+            <span className="font-mono tabular-nums text-foreground">{total}</span>{" "}
+            {total === 1 ? "sesión" : "sesiones"}
+            {tuyas > 0 ? <> · <span className="text-emerald-700 dark:text-emerald-300">{tuyas} tuyas</span></> : null}
+            {deMaquina > 0 ? <> · <span className="text-sky-700 dark:text-sky-300">{deMaquina} máquina</span></> : null}
+          </p>
+          {feedbackCount > 0 ? (
+            <span
+              className="inline-flex w-fit items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+              title={`${feedbackCount} ${feedbackCount === 1 ? "sesión" : "sesiones"} con feedback del atleta`}
+            >
+              <MessageCircle className="size-3" aria-hidden="true" />
+              {feedbackCount} con feedback
+            </span>
+          ) : null}
+          <TargetTssInput microcycleId={microcycle.id} initialValue={microcycle.target_tss} />
+          <div className="flex flex-wrap gap-1">
+            <DuplicateWeekDialog
+              sourceMicrocycleId={microcycle.id}
+              sourceWeekStart={microcycle.week_start}
+              sourceAssignmentsCount={total}
+              allMicrocycles={allMicrocycles}
+            />
+            {/* «Completar» en una semana empezada; «Rellenar» en una vacía. Las
+                dos son la misma pasada (la máquina pone SOLO en días libres,
+                sin tocar lo tuyo) y se deshacen desde el toast. La vivida no
+                se toca. */}
+            {!vivida ? (
+              <CompletarSemanaButton
+                periodizationId={periodizationId}
+                microcycleId={microcycle.id}
+                etiqueta={total > 0 ? "Completar" : "Rellenar"}
+              />
+            ) : null}
+          </div>
+          {total > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              <PublishWeekButton
+                periodizationId={periodizationId}
+                microcycleId={microcycle.id}
+                className="h-6 px-1.5 text-xs"
+              />
+              <ZwoExportButton
+                type="microcycle"
+                periodizationId={periodizationId}
+                microcycleId={microcycle.id}
+                label=".zwo"
+                icon="download"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-1.5 text-xs"
+              />
+              <CsvExportButton
+                type="microcycle"
+                periodizationId={periodizationId}
+                microcycleId={microcycle.id}
+                label="CSV"
+                icon="download"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-1.5 text-xs"
+              />
+            </div>
+          ) : null}
+        </div>
         {days.map((day) => (
           <DayCell
             key={day.iso}
@@ -148,126 +252,13 @@ export function MicrocycleGrid({
             date={day.iso}
             assignments={day.assignments}
             withinPeriodization={day.within}
-            periodizationId={periodizationId}
-            athleteLevels={athleteLevels}
           />
         ))}
       </div>
     </div>
   );
-
-  return (
-    <div className="group flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className="font-mono tabular-nums">
-          Sem {formatShortDate(microcycle.week_start)}
-        </span>
-        {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
-        {microcycle.intensity_target ? (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider">
-            {microcycle.intensity_target}
-          </span>
-        ) : null}
-        <TargetTssInput
-          microcycleId={microcycle.id}
-          initialValue={microcycle.target_tss}
-        />
-        <span className="ml-auto font-mono tabular-nums">
-          {microcycle.assignments.length} sesiones
-        </span>
-        {feedbackCount > 0 ? (
-          <span
-            className="inline-flex items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
-            title={`${feedbackCount} ${feedbackCount === 1 ? "sesión" : "sesiones"} con feedback del atleta`}
-          >
-            <MessageCircle className="size-3" aria-hidden="true" />
-            {feedbackCount}
-          </span>
-        ) : null}
-        {/* ÚNICA puerta "Generar semana" por semana. La de la cabecera de la
-            página (AiPlanTrigger) era este mismo componente apuntando siempre
-            a la semana en curso, y quedó retirada: duplicaba ésta y, encima,
-            se pulsaba desde pestañas donde el resultado no se ve. La otra
-            puerta que sobrevive es la de LOTE, en la cabecera de cada bloque
-            (generate-meso-weeks-button.tsx), que sí añade algo: elegir varias
-            semanas de una vez. Las dos escriben propuestas PENDIENTES, que se
-            revisan en el panel "Propuestas de IA pendientes" de esta misma
-            pestaña, más arriba. */}
-        <GenerateWeekButton
-          microcycleId={microcycle.id}
-          noMethodology={!methodologyId}
-          alreadyFull={microcycle.assignments.length >= FULL_WEEK_THRESHOLD}
-        />
-        {/* «Completar semana»: solo en una semana que ya tiene algo y no ha
-            pasado — la vacía la rellena «Rellenar» y la vivida no se toca. */}
-        {microcycle.assignments.length > 0 && !isWeekLived(microcycle.week_start) ? (
-          <CompletarSemanaButton periodizationId={periodizationId} microcycleId={microcycle.id} />
-        ) : null}
-        <DuplicateWeekDialog
-          sourceMicrocycleId={microcycle.id}
-          sourceWeekStart={microcycle.week_start}
-          sourceAssignmentsCount={microcycle.assignments.length}
-          allMicrocycles={allMicrocycles}
-        />
-        {microcycle.assignments.length > 0 ? (
-          <>
-            <PublishWeekButton
-              periodizationId={periodizationId}
-              microcycleId={microcycle.id}
-              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            />
-            <ZwoExportButton
-              type="microcycle"
-              periodizationId={periodizationId}
-              microcycleId={microcycle.id}
-              label=".zwo semana"
-              icon="download"
-              variant="ghost"
-              size="sm"
-              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            />
-            <CsvExportButton
-              type="microcycle"
-              periodizationId={periodizationId}
-              microcycleId={microcycle.id}
-              label="CSV semana"
-              icon="download"
-              variant="ghost"
-              size="sm"
-              className="h-6 px-1.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            />
-          </>
-        ) : null}
-      </div>
-
-      {/* Las dos anomalías van ARRIBA de los días: son un problema, y el coach
-          tiene que leerlo antes de mirar las casillas que lo causan. */}
-      {anomalia ? <SemanaAnomaliaAviso estado={anomalia} /> : null}
-
-      {plegarDias && resumenPrevisto ? (
-        <>
-          <SemanaPrevistaPanel
-            resumen={resumenPrevisto}
-            offset={estado.offset}
-            horizonte={horizonte}
-          />
-          {/* Mismo recurso que la banda de avisos del plan (plan-warnings.tsx):
-              un <details> nativo, sin estado de cliente. Cerrado, la semana
-              Prevista se lee como lo que es; abierto, el coach sigue pudiendo
-              poner un entreno a mano por delante del horizonte. */}
-          <details className="group/dias">
-            <summary className="w-fit cursor-pointer list-none text-xs text-muted-foreground underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden">
-              Ver los días de la semana
-            </summary>
-            <div className="mt-1">{rejillaDeDias}</div>
-          </details>
-        </>
-      ) : (
-        rejillaDeDias
-      )}
-    </div>
-  );
 }
+
 
 /**
  * Input numérico inline para target TSS de la semana. Vacío → null (no fijado).

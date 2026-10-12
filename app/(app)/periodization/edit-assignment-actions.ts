@@ -64,6 +64,7 @@ import {
 import { perdidaAlGuardar } from "@/lib/workouts/structure-loss";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
+import { marcarPorSesion } from "@/lib/periodization/registro-de-sugerencias";
 import type { ActionResult } from "./actions";
 
 /* -------------------------------------------------------------------------- */
@@ -343,6 +344,10 @@ export async function editAssignmentStructure(
   // El block ganó (o cambió) un peldaño: mecánica de escalera al día. La
   // función ya es no-fatal por dentro (log + return).
   await syncBlockLadderMechanic(supabase, editable.block_id);
+
+  // Si esta sesión salió de una sugerencia, el registro aprende que la puso
+  // Y la ajustó (registro-de-sugerencias.ts). Best-effort: nunca lanza.
+  await marcarPorSesion(supabase, assignmentId, "editada");
 
   // La copia aparece en la escalera del block con badge "Coach" → invalida la
   // caché de la biblioteca del coach (mismo patrón que swim-catalog-actions).

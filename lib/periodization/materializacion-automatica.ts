@@ -5,7 +5,7 @@
  * ── DESDE FUNCIONA-3: AVISA, Y SOLO ESCRIBE SI ÉL LO PIDE ───────────────────
  * «Que avise automático, pero que no se haga automático sin aviso» (el
  * dueño). Al abrir el plan solo corre `detectarSemanasDelHorizonte`, que LEE;
- * la pantalla (components/periodization/materializacion-al-abrir.tsx) lo
+ * la pantalla (components/periodization/aviso-semanas-vacias.tsx) lo
  * convierte en un aviso «Las semanas del … están vacías — Rellenar · Ahora no»
  * y únicamente «Rellenar» llama a `materializarSemanasDelHorizonte`, con las
  * semanas que él vio (`soloEstas`) y envuelto en el lote de «Deshacer»

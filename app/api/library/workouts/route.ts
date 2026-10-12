@@ -3,7 +3,7 @@
  * nivel, texto, zona y etiquetas (`fetchSuggestedWorkouts`). Se carga en diferido
  * para sacarlo del render de servidor de /periodization/[id].
  *
- * Lo llaman por fetch components/periodization/ (workouts-side-panel, quick-add-popover,
+ * Lo llaman por fetch components/periodization/ (workouts-side-panel, buscador-de-biblioteca,
  * add-assignment-sheet).
  */
 

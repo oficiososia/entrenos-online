@@ -10,6 +10,20 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 
+/**
+ * Cambiar de pestaña DESDE DENTRO de una pestaña (el conmutador «Vista semanas
+ * / Hoja completa», conmutador-de-vista.tsx) por el mismo camino que un click
+ * en la barra, con parámetros extra en la URL (`semana`). `null` fuera de las
+ * pestañas del plan.
+ */
+const CambiarPestanaContext = React.createContext<
+  ((value: string, extra?: Record<string, string | null>) => void) | null
+>(null);
+
+export function useCambiarPestana() {
+  return React.useContext(CambiarPestanaContext);
+}
+
 /** Pestañas válidas — deben calzar 1:1 con los `value` de los TabsTrigger de abajo. */
 const TAB_VALUES = [
   "resumen",
@@ -139,10 +153,27 @@ export function PeriodizationDetailTabs({
   // cae a "resumen" — los enlaces existentes a /periodization/[id] sin
   // querystring no cambian de comportamiento.
   const tabParam = searchParams.get("tab");
-  const activeTab: TabValue = isTabValue(tabParam) ? tabParam : DEFAULT_TAB;
+  const tabDeLaUrl: TabValue = isTabValue(tabParam) ? tabParam : DEFAULT_TAB;
 
-  function handleTabChange(value: string) {
+  /**
+   * LA PESTAÑA ELEGIDA AQUÍ manda sobre una URL que vuelve atrás sola. Medido
+   * en pantalla (12-oct-2026): si al cambiar de pestaña hay una server action
+   * en vuelo (la Foto lanza varias al montarse), Next, al resolverla, reescribe
+   * la URL con la que había al lanzarla — y la pestaña «saltaba» de vuelta.
+   * Se recuerda qué se eligió y desde qué URL: si la URL vuelve a la de antes,
+   * se sigue enseñando la elegida; si llega OTRA (un enlace), manda la URL.
+   */
+  const [elegida, setElegida] = React.useState<{ valor: TabValue; antes: TabValue } | null>(null);
+  const activeTab: TabValue =
+    elegida && (tabDeLaUrl === elegida.valor || tabDeLaUrl === elegida.antes) ? elegida.valor : tabDeLaUrl;
+
+  function handleTabChange(value: string, extra?: Record<string, string | null>) {
+    if (isTabValue(value)) setElegida({ valor: value, antes: activeTab });
     const params = new URLSearchParams(searchParams.toString());
+    for (const [k, v] of Object.entries(extra ?? {})) {
+      if (v == null) params.delete(k);
+      else params.set(k, v);
+    }
     // Mantenemos la URL limpia cuando se vuelve al default, en vez de
     // acumular "?tab=resumen" — así el link "de toda la vida" a la página
     // sigue siendo indistinguible de "hacer click en Resumen".
@@ -169,15 +200,21 @@ export function PeriodizationDetailTabs({
   }
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+    <CambiarPestanaContext.Provider value={handleTabChange}>
+    <Tabs value={activeTab} onValueChange={(v) => handleTabChange(String(v))} className="w-full">
+      {/* En móvil las seis pestañas no caben: se desplazan ellas, no la página. */}
+      <div className="max-w-full overflow-x-auto">
       <TabsList>
         <TabsTrigger value="resumen">Resumen</TabsTrigger>
         <TabsTrigger value="foto" className="gap-1.5">
           Foto
           <TabCountBadge count={avisosCount} tone="warn" />
         </TabsTrigger>
+        {/* «Semanas»: la vista de semanas (filas = semanas, columnas = días).
+            El `value` sigue siendo "calendario" para no romper los enlaces
+            (`?tab=calendario`) que ya existen. */}
         <TabsTrigger value="calendario" className="gap-1.5">
-          Calendario
+          Semanas
           <TabCountBadge count={propuestasCount} />
         </TabsTrigger>
         <TabsTrigger value="progresiones" className="gap-1.5">
@@ -190,6 +227,7 @@ export function PeriodizationDetailTabs({
         </TabsTrigger>
         <TabsTrigger value="cumplimiento">Cumplimiento</TabsTrigger>
       </TabsList>
+      </div>
 
       {/* `gap-8` (y no el `gap-6` de las demás): el Resumen está organizado en
           secciones separadas por aire —ésa es su jerarquía, en vez de meter
@@ -220,5 +258,6 @@ export function PeriodizationDetailTabs({
         {cumplimiento}
       </TabsContent>
     </Tabs>
+    </CambiarPestanaContext.Provider>
   );
 }

@@ -40,7 +40,16 @@ import {
   type ResumenSemanaPrevista,
 } from "@/lib/periodization/resumen-semana-prevista";
 import { HorizonteNota } from "@/components/periodization/estado-semana";
-import { MaterializacionAlAbrir } from "@/components/periodization/materializacion-al-abrir";
+import { AvisoSemanasVacias } from "@/components/periodization/aviso-semanas-vacias";
+import {
+  ConmutadorDeVista,
+  FotoConSemanaActiva,
+} from "@/components/periodization/conmutador-de-vista";
+import { fetchHechoPorAsignacion } from "@/lib/strava/coach-queries";
+import {
+  semanaActivaPorDefecto,
+  semanasVaciasPorDelante,
+} from "@/lib/periodization/vista-semanas";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
@@ -64,10 +73,7 @@ import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments"
 import { resolveComplianceGate } from "@/lib/methodologies/compliance-gate";
 import { MethodologyCompliancePanel, type SessionTypeCount } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
-import {
-  FotoFillToolbar,
-  PeriodizationFotoView,
-} from "@/components/periodization/periodization-foto";
+import { FotoFillToolbar } from "@/components/periodization/periodization-foto";
 import { AddMesocycleButton } from "@/components/periodization/mesocycle-structure-menu";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
@@ -133,6 +139,9 @@ export default async function PeriodizationDetailPage({
   const allMicrocycleIds = periodization.mesocycles.flatMap((m) =>
     m.microcycles.map((mc) => mc.id),
   );
+  const allAssignmentIds = periodization.mesocycles.flatMap((m) =>
+    m.microcycles.flatMap((mc) => mc.assignments.map((a) => a.id)),
+  );
 
   const supabase = await createClient();
 
@@ -154,6 +163,7 @@ export default async function PeriodizationDetailPage({
     planTemplatesAvailable,
     unreadByAssignment,
     escalerasRes,
+    hechoPorAsignacion,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -205,6 +215,9 @@ export default async function PeriodizationDetailPage({
     // PostgREST), nunca una por sesión. Alimenta las dos vistas de progresión:
     // el peldaño de cada entreno en el sheet y la trayectoria de la pestaña.
     fetchEscalerasDeCeldas(celdasDelPlan(periodization.mesocycles)),
+    // LO HECHO de cada sesión (actividad de Strava emparejada) para la vista
+    // de semanas: una lectura por tramos, nunca lanza.
+    fetchHechoPorAsignacion(supabase, periodization.athlete.id, allAssignmentIds),
   ]);
 
   // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
@@ -494,6 +507,26 @@ export default async function PeriodizationDetailPage({
     m.microcycles.map((mc) => estadosPorMicrociclo[mc.id].estado),
   );
 
+  /* ---------------------------------------------------------------------- */
+  /* LA VISTA DE SEMANAS — todo puro, sobre lo ya cargado                     */
+  /* ---------------------------------------------------------------------- */
+
+  /** Todas las semanas del plan en orden (para «Duplicar» y el aviso). */
+  const semanasDelPlan = periodization.mesocycles
+    .flatMap((m) => m.microcycles.map((mc) => ({ id: mc.id, week_start: mc.week_start, entrenos: mc.assignments.length })))
+    .sort((a, b) => a.week_start.localeCompare(b.week_start));
+  /** La semana en curso (o la próxima): a la que abre el conmutador de vistas. */
+  const semanaPorDefecto = semanaActivaPorDefecto(semanasDelPlan, today);
+  /**
+   * Las semanas vacías por delante, con el MISMO número de semanas que el
+   * horizonte. Con el horizonte encendido el aviso pregunta al servidor; con
+   * él apagado usa esto.
+   */
+  const vacias = semanasVaciasPorDelante(semanasDelPlan, resolverHorizonte().semanas, today);
+  /** Tipo de semana tal como lo resuelve la Foto (persistido o derivado). */
+  const tipoPorMicrociclo: Record<string, string | null> = {};
+  for (const w of foto?.weeks ?? []) tipoPorMicrociclo[w.microcycle_id] = w.microcycle_type ?? null;
+
   // CABINA DE MANDO del Resumen (lib/periodization/plan-cockpit.ts). Los cuatro
   // KPIs anteriores (semana N/M, días restantes, % completado, fase actual) eran
   // cifras de vanidad: ninguna cambiaba lo que el coach hacía después. Estas se
@@ -588,7 +621,9 @@ export default async function PeriodizationDetailPage({
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        {/* `flex-wrap`: en móvil las cinco acciones no caben en una línea y
+            ensanchaban la página entera (scroll horizontal de 900 px). */}
+        <div className="flex flex-wrap items-center gap-2">
           <ZwoExportButton
             type="periodization"
             periodizationId={periodization.id}
@@ -652,8 +687,17 @@ export default async function PeriodizationDetailPage({
           estés. El disparo real ocurre en el cliente, DESPUÉS del render — ver
           el porqué en el propio componente y en
           lib/periodization/materializacion-automatica.ts. */}
-      {horizonteActivo ? (
-        <MaterializacionAlAbrir periodizationId={periodization.id} />
+      {periodization.mesocycles.length > 0 ? (
+        <AvisoSemanasVacias
+          periodizationId={periodization.id}
+          horizonteActivo={horizonteActivo}
+          vaciasLocales={{
+            ids: vacias.vacias.map((s) => s.id),
+            weekStarts: vacias.vacias.map((s) => s.week_start),
+          }}
+          base={vacias.base}
+          allMicrocycles={semanasDelPlan.map(({ id, week_start }) => ({ id, week_start }))}
+        />
       ) : null}
 
       {/* Paso "Objetivos de los bloques" (G7 Fase 1, docs/specs/intencion-mesociclo/plan.md):
@@ -743,18 +787,21 @@ export default async function PeriodizationDetailPage({
               aria-labelledby="foto-heading"
               className="flex flex-col gap-2"
             >
-              <h2
-                id="foto-heading"
-                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-              >
-                Foto del plan
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="foto-heading"
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                >
+                  Foto del plan
+                </h2>
+                <ConmutadorDeVista actual="foto" semanaPorDefecto={semanaPorDefecto} />
+              </div>
               {/* Los avisos ya NO se pintan aquí: viven a nivel de página
                   (bajo la cabecera sticky), visibles desde cualquier pestaña. */}
               {horizonte ? (
                 <HorizonteNota horizonte={horizonte} estados={estadosDelPlan} />
               ) : null}
-              <PeriodizationFotoView
+              <FotoConSemanaActiva
                 data={foto}
                 horizonte={horizonte}
                 estadosPorMicrociclo={estadosPorMicrociclo}
@@ -866,9 +913,6 @@ export default async function PeriodizationDetailPage({
                   />
                 ) : null}
 
-                {/* Sugerencias de entrenamiento (subidas sobre el timeline) */}
-                <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
-
                 {/* Propuestas de IA pendientes (generate-week output) */}
                 <PeriodizationProposalsPanel proposals={pendingProposals} />
 
@@ -893,7 +937,16 @@ export default async function PeriodizationDetailPage({
                   estadosPorMicrociclo={estadosPorMicrociclo}
                   previstosPorMicrociclo={previstosPorMicrociclo}
                   escaleras={escaleras}
+                  hechoPorAsignacion={hechoPorAsignacion}
+                  tipoPorMicrociclo={tipoPorMicrociclo}
+                  semanaPorDefecto={semanaPorDefecto}
                 />
+
+                {/* Avisos de entrenamiento por semana (carga que sube de golpe,
+                    poca intensidad…). Bajan DEBAJO de las semanas: en esta
+                    pestaña lo primero es la vista de semanas; siguen enteros y
+                    a la vista, no plegados. */}
+                <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
                 {/* Totales del plan */}
                 <p className="text-[11px] text-muted-foreground">

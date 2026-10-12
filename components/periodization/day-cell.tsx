@@ -1,12 +1,22 @@
 "use client";
 
+/**
+ * day-cell.tsx — un DÍA de la vista de semanas: todas sus sesiones (1, 2 o 3
+ * — su semana real tiene lunes y viernes con carrera + fuerza + natación) en
+ * el orden en que se hacen (`ordenarSesionesDelDia`, por `scheduled_time`), y
+ * un «＋» SIEMPRE visible que abre el panel del hueco (sugerencias de su
+ * biblioteca + buscador). Es zona de soltar para arrastrar sesiones.
+ */
+
 import * as React from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { Plus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { dayInitial, parseDate, todayIso } from "@/lib/periodization/utils";
+import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
 import { AssignmentCard } from "./assignment-card";
-import { QuickAddPopover } from "./quick-add-popover";
+import { useTimeline } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 interface DayCellProps {
@@ -14,20 +24,10 @@ interface DayCellProps {
   date: string; // YYYY-MM-DD
   assignments: AssignmentRow[];
   withinPeriodization: boolean;
-  /** Id de la periodización — acota "Recientes" del quick-add a este plan. */
-  periodizationId: string;
-  /** Niveles del atleta por disciplina — para el filtro de catálogo del quick-add. */
-  athleteLevels: Record<string, number>;
 }
 
-export function DayCell({
-  microcycleId,
-  date,
-  assignments,
-  withinPeriodization,
-  periodizationId,
-  athleteLevels,
-}: DayCellProps) {
+export function DayCell({ microcycleId, date, assignments, withinPeriodization }: DayCellProps) {
+  const { openHueco, huecoAbierto } = useTimeline();
   const droppableId = `day:${microcycleId}:${date}`;
   const { setNodeRef, isOver } = useDroppable({
     id: droppableId,
@@ -39,49 +39,51 @@ export function DayCell({
   const d = parseDate(date);
   const initial = dayInitial(d);
   const dayNum = d.getUTCDate();
+  const abierto = huecoAbierto?.microcycleId === microcycleId && huecoAbierto.date === date;
+  const ordenadas = React.useMemo(() => ordenarSesionesDelDia(assignments), [assignments]);
 
   return (
     <div
       ref={setNodeRef}
       data-day-cell
       className={cn(
-        "group/day flex min-h-[88px] flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
+        "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
         !withinPeriodization && "bg-muted/40 opacity-50",
         // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
-        // oscuro), no con --accent: `accent` es la SUPERFICIE de hover, un
-        // tono a un paso de la tarjeta, y como borde/aro se quedaba en 1.2:1
-        // — el día sobre el que soltabas no se distinguía de los demás.
+        // oscuro), no con --accent: como borde se quedaba en 1.2:1.
         isOver && "border-primary bg-primary/10 ring-2 ring-primary/40",
+        abierto && "border-primary ring-2 ring-primary/30",
         isToday && "border-foreground/40",
       )}
     >
-      <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        <span>{initial}</span>
-        <span
-          className={cn(
-            "font-mono tabular-nums",
-            isToday && "text-foreground",
-          )}
-        >
+      {/* El nombre del día va en la cabecera de la columna; aquí, el número
+          (y la inicial para lectores de pantalla y móvil). */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span className="sr-only">{initial}</span>
+        <span className={cn("font-mono tabular-nums", isToday && "font-semibold text-foreground")}>
           {dayNum}
+          {isToday ? <span className="ml-1 font-sans text-[10px] uppercase tracking-wider">hoy</span> : null}
         </span>
       </div>
       <div className="flex flex-col gap-1">
-        {assignments.map((a) => (
-          <AssignmentCard
-            key={a.id}
-            assignment={a}
-            draggable={withinPeriodization}
-          />
+        {ordenadas.map((a) => (
+          <AssignmentCard key={a.id} assignment={a} draggable={withinPeriodization} />
         ))}
       </div>
       {withinPeriodization ? (
-        <QuickAddPopover
-          microcycleId={microcycleId}
-          date={date}
-          periodizationId={periodizationId}
-          athleteLevels={athleteLevels}
-        />
+        <button
+          type="button"
+          onClick={() => openHueco(microcycleId, date)}
+          aria-label={`Añadir sesión el ${date}`}
+          aria-expanded={abierto}
+          className={cn(
+            "mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            abierto && "border-primary text-foreground",
+          )}
+        >
+          <Plus className="size-3" aria-hidden="true" />
+          <span className="sr-only sm:not-sr-only">Añadir</span>
+        </button>
       ) : null}
     </div>
   );

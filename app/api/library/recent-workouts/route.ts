@@ -3,7 +3,7 @@
  * una periodización (`periodizationId`, `limit`) con `fetchRecentAssignedWorkouts`,
  * sin tocar el catálogo entero.
  *
- * Lo llama por fetch components/periodization/quick-add-popover.tsx (sección «Recientes»).
+ * Lo llama por fetch components/periodization/buscador-de-biblioteca.tsx (sección «Recientes»).
  */
 
 import { NextResponse } from "next/server";
@@ -20,8 +20,8 @@ import { fetchRecentAssignedWorkouts } from "@/lib/periodization/queries";
  *
  * Returns { workouts: SuggestedWorkout[] }
  *
- * Alimenta la sección "Recientes" de QuickAddPopover
- * (components/periodization/quick-add-popover.tsx), Fase 2 de "autoría
+ * Alimenta la sección "Recientes" del buscador del panel del hueco
+ * (components/periodization/buscador-de-biblioteca.tsx), Fase 2 de "autoría
  * directa del entrenador" (docs/specs/autoria-directa-entrenador/
  * diagnostico.md, fricción #5). A diferencia de /api/library/workouts, esta
  * ruta NUNCA toca el catálogo entero — fetchRecentAssignedWorkouts resuelve
