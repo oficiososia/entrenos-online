@@ -603,3 +603,43 @@ describe("seedPlanVolumeCore — J3: días disponibles = techo ofrecido, no cuot
     expect(upserts.find((u) => u.code === "dias_entreno_recortados")).toBeDefined();
   });
 });
+
+describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío = hereda (12-oct)", () => {
+  /** Segundos de carrera sembrados en la única semana del escenario base. */
+  async function segundosDeCarrera(horasDelMesociclo: number | null): Promise<number> {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        athletes: {
+          data: {
+            modality: "running_only",
+            weekly_hours_target: 6,
+            includes_gym: false,
+            available_days: [1, 2, 3, 4, 5, 6, 7],
+            max_weekly_hours: null,
+          },
+          error: null,
+        },
+        mesocycles: {
+          data: [{ id: "meso-1", phase_id: 10, weekly_hours_target: horasDelMesociclo }],
+          error: null,
+        },
+      }),
+      rpc,
+    });
+    const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    expect(result.ok).toBe(true);
+    const rows = (rpc.mock.calls[0]![1] as {
+      p_rows: Array<{ discipline_id: number; planned_duration_s: number | null }>;
+    }).p_rows;
+    return rows.find((r) => r.discipline_id === 3)?.planned_duration_s ?? 0;
+  }
+
+  it("el bloque con 12 h siembra el doble que el mismo bloque heredando las 6 h de la ficha", async () => {
+    const heredadas = await segundosDeCarrera(null);
+    const delBloque = await segundosDeCarrera(12);
+    expect(heredadas).toBeGreaterThan(0);
+    // Antes del 12-oct las dos salían iguales: el motor ignoraba las del bloque.
+    expect(delBloque).toBeCloseTo(heredadas * 2, -2);
+  });
+});

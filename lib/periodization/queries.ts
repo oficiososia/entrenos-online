@@ -11,6 +11,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, parseDate, todayIso } from "./utils";
+import { horasDelBloque } from "./horas-del-bloque";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
@@ -563,10 +564,10 @@ export async function fetchPeriodizationsByCoach(): Promise<PeriodizationListRes
         },
         total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
         current_phase: phase,
-        weekly_hours_target:
-          current?.weekly_hours_target ??
-          r.athletes!.weekly_hours_target ??
-          null,
+        weekly_hours_target: horasDelBloque(
+          current?.weekly_hours_target,
+          r.athletes!.weekly_hours_target,
+        ).horas,
       };
     });
 
@@ -1512,10 +1513,10 @@ export async function fetchPeriodizationsByAthlete(
         },
         total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
         current_phase: phase,
-        weekly_hours_target:
-          current?.weekly_hours_target ??
-          r.athletes!.weekly_hours_target ??
-          null,
+        weekly_hours_target: horasDelBloque(
+          current?.weekly_hours_target,
+          r.athletes!.weekly_hours_target,
+        ).horas,
       };
     });
 

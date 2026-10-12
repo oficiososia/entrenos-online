@@ -46,6 +46,7 @@ import {
   type Discipline,
 } from "./discipline-volume";
 import { computePlanWarnings, persistPlanWarnings, generatedContentWarning, generatedNewSessionsWarning, appendPlanWarning, schedulerAdjustedWarning, levelGapWarning, noLadderBlockWarning, repeatedWorkoutWarning, catalogAssignmentFailedWarning, calendarCoverageGapDetail, restrictionContentAdjustedWarning, gymSharedDayWarning, gymTrimmedWarning, volumeTrimmedWarning, frequencyTrimmedWarning, type CalendarCoverageWeek, type SchedulerAdjustments } from "./plan-warnings";
+import { horasDelBloque } from "./horas-del-bloque";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { buildPathBOption } from "./path-b-wiring";
 import { assignStrengthSessions, type WeekSchedule } from "./assign-strength-sessions";
@@ -380,7 +381,7 @@ export async function fillFotoGridCore(
   // 1. Mesocycles → microcycles of this periodization (RLS-restricted for SSR).
   const { data: mesos, error: mesoErr } = await supabase
     .from("mesocycles")
-    .select("id, loading_pattern, phase_id, coach_limiter_discipline")
+    .select("id, loading_pattern, phase_id, coach_limiter_discipline, weekly_hours_target")
     .eq("periodization_id", periodizationId);
   if (mesoErr) return { ok: false, error: mesoErr.message };
   const mesoRows = (mesos ?? []) as Array<{
@@ -389,6 +390,8 @@ export async function fillFotoGridCore(
     phase_id: number | null;
     /** Prioridad de disciplina de ESTE bloque (null = hereda la declarada del atleta). */
     coach_limiter_discipline: string | null;
+    /** Horas semanales de ESTE bloque (null = hereda las de la ficha, `horasDelBloque`). */
+    weekly_hours_target?: number | null;
   }>;
   const mesoIds = mesoRows.map((m) => m.id);
   if (mesoIds.length === 0) {
@@ -639,6 +642,10 @@ export async function fillFotoGridCore(
       distance: linkedDistance,
       hasEvent,
       weeklyHoursTarget,
+      // Las horas que el sembrado usa de verdad, bloque a bloque (la misma
+      // regla, `horasDelBloque`): un bloque con horas propias no está
+      // «asumido» aunque la ficha esté vacía.
+      horasPorBloque: mesoRows.map((m) => horasDelBloque(m.weekly_hours_target, weeklyHoursTarget).horas),
       // `null` SOLO cuando se consultó al atleta y no tenía días declarados
       // (→ aviso `dias_asumidos`); `undefined` cuando no hubo atleta que
       // consultar (→ sin aviso, no hay nada que el coach pueda accionar).

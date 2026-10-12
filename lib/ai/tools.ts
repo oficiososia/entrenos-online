@@ -78,6 +78,7 @@ import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume"
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
+import { horasDelBloque } from "@/lib/periodization/horas-del-bloque"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -1475,10 +1476,11 @@ const proposeMicrocyclePlan = tool({
     // TypeError` armado para los 6 atletas mono-deporte de la base. Se traduce
     // con el traductor único (`modalidadDeFicha`) y, si la ficha no lo dice, se
     // asume la modalidad por defecto explícitamente.
+    // Las del bloque o, si no las fija, las de la ficha: la regla única
+    // (`horasDelBloque`) que usa el sembrado del motor.
     const hours =
       hours_target ??
-      meso.weekly_hours_target ??
-      athlete.weekly_hours_target ??
+      horasDelBloque(meso.weekly_hours_target, athlete.weekly_hours_target).horas ??
       fallbackWeeklyHours(modalidadDeFicha(athlete.modality) ?? MODALIDAD_ASUMIDA);
     // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
     // suposición que el motor determinista y con el mismo nombre — antes esto

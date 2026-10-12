@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { horasDelBloque } from "@/lib/periodization/horas-del-bloque";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { TrainingPhaseRow } from "@/lib/periodization/queries";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
@@ -320,9 +321,11 @@ export function MesocycleBar({
   const currentHoursOverride = confirmedHours ? confirmedHours.value : (weeklyHoursTarget ?? null);
   const currentObjective = confirmedObjective ? confirmedObjective.value : (coachBlockObjective ?? null);
 
-  // Valor efectivo: override del mesociclo o herencia del atleta.
-  const effectiveHours = currentHoursOverride ?? athleteWeeklyHoursTarget ?? null;
-  const isInherited = currentHoursOverride == null && athleteWeeklyHoursTarget != null;
+  // Valor efectivo: override del mesociclo o herencia del atleta — la MISMA
+  // regla (`horasDelBloque`) con la que el motor siembra el volumen del bloque.
+  const horasEfectivas = horasDelBloque(currentHoursOverride, athleteWeeklyHoursTarget);
+  const effectiveHours = horasEfectivas.horas;
+  const isInherited = horasEfectivas.origen === "atleta";
 
   function persistHours(nextHours: number | null) {
     if (!mesocycleId) return;

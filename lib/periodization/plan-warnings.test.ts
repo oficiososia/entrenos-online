@@ -177,6 +177,21 @@ describe("volumen_fuera_de_banda (coherencia volumen ↔ distancia: avisar, NUNC
     expect(codes).toContain("horas_asumidas");
     expect(codes).not.toContain("volumen_fuera_de_banda");
   });
+
+  it("horas del BLOQUE: ficha vacía pero todos los bloques con horas → NO horas_asumidas; uno sin ellas → sí", () => {
+    const todos = computePlanWarnings({ ...BASE, weeklyHoursTarget: null, horasPorBloque: [10, 12] });
+    expect(todos.map((x) => x.code)).not.toContain("horas_asumidas");
+    const uno = computePlanWarnings({ ...BASE, weeklyHoursTarget: null, horasPorBloque: [10, null] });
+    expect(uno.map((x) => x.code)).toContain("horas_asumidas");
+  });
+
+  it("horas del BLOQUE fuera de banda avisan aunque la ficha esté dentro", () => {
+    const enBanda = computePlanWarnings({ ...BASE, horasPorBloque: [BASE.weeklyHoursTarget] });
+    expect(enBanda.map((x) => x.code)).not.toContain("volumen_fuera_de_banda");
+    const w = computePlanWarnings({ ...BASE, horasPorBloque: [BASE.weeklyHoursTarget, 60] });
+    const aviso = w.find((x) => x.code === "volumen_fuera_de_banda");
+    expect(aviso?.message).toContain("60 h/semana");
+  });
 });
 
 // ---------------------------------------------------------------------------

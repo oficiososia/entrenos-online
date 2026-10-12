@@ -15,6 +15,7 @@
  * poder probarlo sin montar la página.
  */
 
+import { horasDelBloque } from "./horas-del-bloque";
 import { addDays, formatDate, parseDate } from "./utils";
 
 /**
@@ -333,10 +334,15 @@ export function computePlanCockpit(input: PlanCockpitInput): PlanCockpit {
   const current = input.weeks[week.index]!;
   const { seconds, hasData } = weekPlannedSeconds(current, input.disciplineCodes);
 
-  const mesoTarget = input.mesocycleWeeklyHours[current.mesocycle_id] ?? null;
-  const targetHours = mesoTarget ?? input.athleteWeeklyHoursTarget ?? null;
+  // La regla única de las horas del bloque (horas-del-bloque.ts): las del
+  // bloque mandan y, si no las fija, hereda las de la ficha.
+  const objetivo = horasDelBloque(
+    input.mesocycleWeeklyHours[current.mesocycle_id] ?? null,
+    input.athleteWeeklyHoursTarget,
+  );
+  const targetHours = objetivo.horas;
   const targetSource: HoursKpi["targetSource"] =
-    mesoTarget != null ? "mesocycle" : input.athleteWeeklyHoursTarget != null ? "athlete" : null;
+    objetivo.origen === "bloque" ? "mesocycle" : objetivo.origen === "atleta" ? "athlete" : null;
 
   // "Anterior" es la semana previa EN EL TIEMPO, no la previa del array: la
   // foto ya viene ordenada, pero apoyarse en eso haría que un plan con

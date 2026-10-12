@@ -33,6 +33,7 @@ import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
+import { horasDelBloque } from "@/lib/periodization/horas-del-bloque";
 import {
   planWeekStructure,
 } from "@/lib/ai/week-planner";
@@ -214,7 +215,7 @@ export async function POST(req: Request) {
       `
       id, week_start, target_tss, intensity_target, microcycle_type,
       mesocycles!inner (
-        id, phase_id,
+        id, phase_id, weekly_hours_target,
         training_phases ( code, name ),
         periodizations!inner (
           id, name, athlete_id, methodology_id, preferences_text,
@@ -249,6 +250,8 @@ export async function POST(req: Request) {
   type MesoCtx = {
     id: string;
     phase_id: number;
+    /** Horas del BLOQUE; NULL = hereda las de la ficha (`horasDelBloque`). */
+    weekly_hours_target: number | null;
     training_phases: { code: string; name: string } | null;
     periodizations: {
       id: string;
@@ -284,6 +287,12 @@ export async function POST(req: Request) {
   const meso = microcycle.mesocycles as unknown as MesoCtx;
   const periodization = meso.periodizations;
   const athlete = periodization.athletes;
+  // Presupuesto de ESTA semana: el del bloque o, si no lo fija, el de la ficha —
+  // la misma regla con la que el motor siembra el volumen (horas-del-bloque.ts).
+  const horasDeLaSemana = horasDelBloque(
+    meso.weekly_hours_target != null ? Number(meso.weekly_hours_target) : null,
+    athlete.weekly_hours_target != null ? Number(athlete.weekly_hours_target) : null,
+  ).horas;
 
   if (athlete.coach_id !== user.id) {
     return Response.json(
@@ -416,9 +425,7 @@ export async function POST(req: Request) {
     // Sin días declarados, los ASUMIDOS (7) — no un array vacío, que
     // `effectiveDays` (week-planner.ts) confundía con "no filtrar".
     available_days: availableDaysOrAssumed(athlete.available_days),
-    athlete_weekly_hours: athlete.weekly_hours_target
-      ? Number(athlete.weekly_hours_target)
-      : null,
+    athlete_weekly_hours: horasDeLaSemana,
     occupied_days: occupiedDays,
     disciplines: ["natacion", "ciclismo", "carrera"],
   };
@@ -483,13 +490,9 @@ export async function POST(req: Request) {
       // (`fallbackWeeklyHours`, discipline-volume.ts). Antes era un `: 10`
       // literal — 3 h más que las 7 del motor y 4 más que las 6 del copiloto
       // de chat, para el mismo atleta sin horas declaradas. Y el ternario era
-      // TRUTHY, así que un `weekly_hours_target = 0` legítimo también caía al
-      // 10; ahora solo cae el null/no-finito.
+      // TRUTHY; ahora cae solo cuando ni el bloque ni la ficha declaran horas.
       // Esta ruta planifica triatlón (ver `disciplines` más arriba).
-      weeklyHours:
-        athlete.weekly_hours_target != null && Number.isFinite(Number(athlete.weekly_hours_target))
-          ? Number(athlete.weekly_hours_target)
-          : fallbackWeeklyHours("triathlon"),
+      weeklyHours: horasDeLaSemana ?? fallbackWeeklyHours("triathlon"),
       zoneTargets,
       recentWorkoutIds,
       athleteLevelN,
