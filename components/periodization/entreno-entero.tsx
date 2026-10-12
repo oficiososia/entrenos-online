@@ -105,7 +105,10 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
           </Parte>
           <Parte titulo="Principal">
             {descripcion || "—"}
-            {sesion?.contexto ? <span className="block font-sans text-muted-foreground">{sesion.contexto}</span> : null}
+            {/* El contexto («subiendo puerto») solo si su notación no lo dice ya. */}
+            {sesion?.contexto && !descripcion.toLowerCase().includes(sesion.contexto.toLowerCase()) ? (
+              <span className="block font-sans text-muted-foreground">{sesion.contexto}</span>
+            ) : null}
           </Parte>
           <Parte titulo="Vuelta a la calma">
             {estado?.tipo === "cargando" ? (
