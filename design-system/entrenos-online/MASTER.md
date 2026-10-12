@@ -20,19 +20,26 @@ Composición típica:
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Sidebar      │  Header (breadcrumb · search · user · theme) │
-│  (240px)      ├──────────────────────────────────────────────┤
+│  Lateral      │  (sin barra superior: el título de la página │
+│  (240px; 96px │   es lo primero)                             │
+│  plegado)     │                                              │
+│   · Buscar ⌘K │                                              │
 │   · Inicio    │                                              │
 │   · Atletas   │  Contenido (grid 12 cols, gap 8px)           │
 │   · Biblioteca│   · KPI row                                  │
 │   · Periodi.. │   · Filtros sticky                           │
 │   · Chat IA   │   · Tabla/lista densa                        │
 │   · Ajustes   │   · Panel lateral contextual (cuando aplica) │
+│   · Tema      │                                              │
+│   · Cuenta    │                                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 Reglas:
-- `--sidebar-width: 240px` · `--header-height: 56px`
+- `--sidebar-width: 240px` · `--sidebar-rail-width: 6rem` (plegado a carril de
+  iconos, con su nombre debajo) · `--mobile-bar-height: 3rem` (barrita móvil que
+  abre el lateral; 0 en escritorio). No hay barra superior ni migas de pan: un
+  título por página, y las pantallas de detalle llevan su «← Volver a …».
 - `--grid-gap: 8px` · `--card-padding: 12px`
 - `--table-row-height: 36px`
 - Páginas a `max-w-screen-2xl` (`1536px`), evitar centrar contenido innecesariamente.
