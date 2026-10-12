@@ -1096,7 +1096,7 @@ export function ConversationalPeriodizationSurface({
   /* -------------------------------------------------------------------------- */
 
   return (
-    <div className="mx-auto flex min-h-[calc(100svh-var(--header-height))] w-full max-w-screen-2xl flex-col px-4 py-5 sm:px-6">
+    <div className="mx-auto flex min-h-[calc(100svh-var(--mobile-bar-height))] w-full max-w-screen-2xl flex-col px-4 py-5 sm:px-6">
       {/* ── CABECERA ──────────────────────────────────────────────────── */}
       <header className="flex flex-wrap items-end justify-between gap-2 pb-4">
         <div className="flex flex-col gap-1">
@@ -1635,7 +1635,7 @@ export function ConversationalPeriodizationSurface({
                              ellos el mínimo automático de los <input type=date>
                              impide encoger las tres primeras columnas y la
                              duración + papelera se salen de la tarjeta (mismo
-                             gotcha de min-width:auto que breadcrumbs.tsx).
+                             gotcha de min-width:auto que app-shell.tsx).
                              `items-end` alinea la duración con los inputs. */
                           className="grid grid-cols-1 items-end gap-2 rounded-md border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                         >

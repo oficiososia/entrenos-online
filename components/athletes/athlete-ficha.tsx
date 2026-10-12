@@ -50,7 +50,6 @@ import {
   yearsExperienceFieldName,
 } from "@/lib/athletes/experience";
 import { updateAthlete } from "@/app/(app)/athletes/actions";
-import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { AthleteLevelSelect } from "@/components/athletes/athlete-levels-editor";
 import type { FieldOriginInfo } from "@/components/athletes/field-origin-badge";
 import {
@@ -127,7 +126,6 @@ export interface FichaDisciplineRow {
 
 interface AthleteFichaProps {
   athleteId: string;
-  photoUrl: string | null;
   fieldOrigins: AthleteFieldOrigins;
   defaultValues: AthleteFichaValues;
   disciplines: FichaDisciplineRow[];
@@ -183,7 +181,6 @@ const FORM_ID = "ficha-atleta";
 
 export function AthleteFicha({
   athleteId,
-  photoUrl,
   fieldOrigins,
   defaultValues: dv,
   disciplines,
@@ -247,7 +244,7 @@ export function AthleteFicha({
   return (
     <FichaFormContext.Provider value={ctx}>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <DatosCard dv={dv} photoUrl={photoUrl} />
+        <DatosCard dv={dv} />
         <DisponibilidadCard dv={dv} grupo={grupo} />
 
         <PorDisciplinaCard
@@ -460,13 +457,7 @@ function Campo({
 /* Datos                                                                       */
 /* -------------------------------------------------------------------------- */
 
-function DatosCard({
-  dv,
-  photoUrl,
-}: {
-  dv: AthleteFichaValues;
-  photoUrl: string | null;
-}) {
+function DatosCard({ dv }: { dv: AthleteFichaValues }) {
   const { formId, disabled, markDirty, athleteId, fieldOrigins } = useFicha();
   const [modality, setModality] = React.useState(dv.modality || "triathlon");
   const [bodyWeightKg, setBodyWeightKg] = React.useState(dv.body_weight_kg);
@@ -476,13 +467,8 @@ function DatosCard({
 
   return (
     <FichaCard title="Datos">
-      <AthletePhotoUploader
-        athleteId={athleteId}
-        firstName={dv.first_name}
-        lastName={dv.last_name}
-        initialPhotoUrl={photoUrl}
-      />
-
+      {/* Sin avatar aquí: la foto y su «Subir/Cambiar foto» viven en la
+          cabecera de la ficha, junto al nombre (un solo avatar por pantalla). */}
       <div className="grid grid-cols-2 items-end gap-x-3 gap-y-2 sm:grid-cols-3">
         <Campo label="Nombre" htmlFor={`${formId}-first_name`}>
           <Input

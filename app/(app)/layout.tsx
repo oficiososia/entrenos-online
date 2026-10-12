@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
@@ -7,7 +8,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { fetchCurrentAthlete } from "@/lib/athletes/current-athlete";
 import { AppShell } from "@/components/layout/app-shell";
-import { Header } from "@/components/layout/header";
+import {
+  COOKIE_LATERAL,
+  leerEstadoLateral,
+} from "@/components/layout/lateral-estado";
 
 const CommandPalette = dynamic(
   () => import("@/components/layout/command-palette"),
@@ -51,6 +55,11 @@ export default async function AppLayout({
     user.email?.split("@")[0] ||
     "Coach";
   const email = user.email ?? "";
+  // Plegado/desplegado del lateral tal como lo dejó el entrenador: leído aquí
+  // para que el primer HTML ya salga así (ver lateral-estado.ts).
+  const estadoLateral = leerEstadoLateral(
+    (await cookies()).get(COOKIE_LATERAL)?.value,
+  );
 
   return (
     <div className="flex min-h-svh">
@@ -65,14 +74,15 @@ export default async function AppLayout({
         displayName={displayName}
         email={email}
         role={profile?.role}
-        header={<Header displayName={displayName} email={email} role={profile?.role} />}
+        estadoLateral={estadoLateral}
       >
         {isAthleteAccount ? (
-          // Sticky justo bajo el header (h = --header-height, z-30): visible
-          // arriba del contenido aunque se haga scroll, sin taparlo. Capa
+          // Sticky justo bajo la barrita móvil (h = --mobile-bar-height, que en
+          // escritorio vale 0): visible arriba del contenido aunque se haga
+          // scroll, sin taparlo. Capa
           // exterior con bg-background sólido para que el tinte ámbar
           // translúcido no deje leer el contenido a través al hacer scroll.
-          <div className="sticky top-[var(--header-height)] z-20 border-b border-amber-500/30 bg-background">
+          <div className="sticky top-[var(--mobile-bar-height)] z-20 border-b border-amber-500/30 bg-background">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-amber-500/10 px-4 py-2 text-[13px] leading-snug text-amber-700 dark:text-amber-300 lg:px-6">
               <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
               <span>

@@ -37,8 +37,8 @@
  * eso el contenedor raíz es `h-full overflow-y-auto`: además de hacer posible el
  * panel `sticky`, arregla que el contenido por debajo del pliegue quedara
  * recortado e inalcanzable. Y por eso el `sticky` va a `top-4` y no a
- * `top-[var(--header-height)]`: el contenedor de scroll YA empieza por debajo de
- * la cabecera de la app, así que el offset del header sería un hueco muerto.
+ * `top-[var(--mobile-bar-height)]`: el contenedor de scroll YA empieza por debajo
+ * de la barrita móvil, así que ese offset sería un hueco muerto.
  *
  * EDICIÓN DE LAPS (notación a mano): esta vista de detalle es de SOLO LECTURA por
  * diseño (`BlockDetailStructureView` / `BlockLadderView` solo pintan). La edición
@@ -64,7 +64,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import {
   formatDuration,
   formatVolume,
@@ -1111,9 +1110,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     // El layout de la biblioteca recorta: esta página es dueña de su scroll.
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-screen-2xl px-6 py-5">
-        {/* Migaja del header: nombre del bloque — la registra
-            app/(app)/library/blocks/[blockId]/layout.tsx. */}
-
         {/* Back */}
         <div className="mb-3">
           <Button
@@ -1137,12 +1133,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             >
               {displayName}
             </h1>
-            {/* La migaja de arriba enseñaba «Bloque #105» aunque el titular ya
-                dijera «Natación en Z6 para activar y recuperar»: el número
-                interno volvía a colarse por la puerta de al lado. El mecanismo
-                para evitarlo ya existía (`breadcrumb-label-provider`) y no lo
-                usaba NADIE. */}
-            <SetBreadcrumbLabel label={displayName} />
             {/* UN SOLO BOTÓN DE IA (su limpieza del 2026-08-16: «nada de dos
                 botones de mejorar con IA y pulir experto, ¿qué diferencia hay
                 entre esos dos?»).
@@ -1341,7 +1331,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
           </section>
 
           {/* DERECHA — todo lo que se consulta, no se compara. */}
-          <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100svh-var(--header-height,56px)-9rem)] lg:overflow-y-auto lg:overscroll-contain">
+          <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100svh-var(--mobile-bar-height)-9rem)] lg:overflow-y-auto lg:overscroll-contain">
             {/* UNA COLUMNA, UN CONTENIDO. Aquí hubo seis pestañas; tras su
                 limpieza quedan calentamiento y vuelta a la calma —«toda la
                 columna para calentamiento y vuelta a la calma»— y, solo en los

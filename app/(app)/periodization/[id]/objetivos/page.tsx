@@ -5,7 +5,6 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
-import { SetBreadcrumbLabel } from "@/components/layout/set-breadcrumb-label";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
 import { SeasonBriefCard } from "@/components/periodization/season-brief-card";
 import { PeriodObjectivePending } from "@/components/periodization/period-objective-pending";
@@ -108,12 +107,6 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Migaja del segmento propio: el [id] intermedio ya lo resuelve
-          `app/(app)/periodization/[id]/layout.tsx` con el nombre del plan;
-          aquí solo se relabeliza ESTE segmento ("objetivos" crudo →
-          "Objetivos de los bloques"). */}
-      <SetBreadcrumbLabel label="Objetivos de los bloques" />
-
       {/* Las DOS direcciones del recorrido, no solo la de vuelta. La salida
           hacia adelante vivía únicamente al fondo de la barra pegajosa del
           editor de bloques ("Guardar y continuar a la Foto"), que no aparece

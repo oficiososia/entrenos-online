@@ -426,7 +426,7 @@ export function SessionBuilder({
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         {/* Side panel */}
-        <div className="sticky top-[var(--header-height,56px)] h-[calc(100svh-var(--header-height,56px)-1rem)] min-h-[400px]">
+        <div className="sticky top-[var(--mobile-bar-height)] h-[calc(100svh-var(--mobile-bar-height)-1rem)] min-h-[400px]">
           <WorkoutsSidePanel
             athleteLevels={sidePanelAthletelevels}
             selectedDiscipline={sidePanelDisc}

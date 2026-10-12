@@ -717,35 +717,6 @@ interface RawSessionFull {
 }
 
 /**
- * Nombre del plan (un SELECT de una sola columna) — para resolver la migaja
- * de pan del segmento `[id]` desde `app/(app)/periodization/[id]/layout.tsx`
- * SIN pagar el coste de `fetchPeriodizationById` (mesociclos + microciclos +
- * asignaciones enteras). El layout corre para TODA la subruta
- * (`/periodization/[id]`, `/objetivos`, futuras rutas hijas) y sobrevive a
- * que la page hija haga `notFound()` (o aún no haya hidratado), así que el
- * nombre llega a la migaja aunque la page nunca registre su propio
- * `<SetBreadcrumbLabel>` — el bug de fondo del uuid crudo en la cabecera
- * (P1 Review 2.0).
- */
-export const fetchPeriodizationName = cache(
-  async function fetchPeriodizationName(
-    id: string,
-  ): Promise<{ id: string; name: string } | null> {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("periodizations")
-      .select("id, name")
-      .eq("id", id)
-      .maybeSingle();
-    if (error) {
-      console.error("[fetchPeriodizationName]", error);
-      return null;
-    }
-    return data;
-  },
-);
-
-/**
  * Un error de Postgres/PostgREST en las consultas Q1 de
  * `fetchPeriodizationById` (timeout 57014, fallo de conexión, lo que sea) NO
  * es lo mismo que "el plan no existe": antes `fetchPeriodizationById`

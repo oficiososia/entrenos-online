@@ -99,6 +99,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * `riel:` — el lateral de la app se está viendo como CARRIL DE ICONOS.
+ * Cuelga del `data-lateral` que pinta `components/layout/app-shell.tsx`:
+ * `plegado` lo pliega siempre; `auto` (sin preferencia guardada) lo pliega solo
+ * entre 1024 y 1279 px — el iPad Pro de 13" en vertical — y lo deja entero a
+ * partir de 1280. Los cortes deben coincidir con `MEDIA_RIEL_AUTO` de
+ * `components/layout/lateral-estado.ts`. El cajón móvil se monta en un portal,
+ * fuera de `data-lateral`, así que allí nunca aplica.
+ */
+@custom-variant riel {
+  [data-lateral="plegado"] & {
+    @slot;
+  }
+  @media (min-width: 64rem) and (max-width: 79.98rem) {
+    [data-lateral="auto"] & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -221,7 +241,13 @@
 
   /* Layout */
   --sidebar-width: 240px;
-  --header-height: 56px;
+  /* Lateral plegado: carril de iconos con su nombre corto debajo (96 px:
+     cabe «Periodización» a 10 px en una línea, sin partir la palabra). */
+  --sidebar-rail-width: 6rem;
+  /* Alto de la barrita móvil que abre el lateral (`mobile-sidebar.tsx`); en
+     escritorio no existe y vale 0. Los `sticky` de las páginas se pegan
+     debajo de ella con `top-[var(--mobile-bar-height)]`. */
+  --mobile-bar-height: 3rem;
 
   /* Disciplinas (light) */
   --discipline-natacion: #0891B2;
@@ -404,7 +430,7 @@
    * sobre el sRGB compuesto (canvas, no `getComputedStyle`, que devuelve lab()):
    * todos los enlaces de navegación daban una línea de 1px a 2.31:1 en oscuro y
    * 2.06:1 en claro. WCAG 1.4.11 exige 3:1 para indicadores de UI, así que el
-   * foco de teclado de TODA la app —sidebar, breadcrumbs, tabs, filas, enlaces
+   * foco de teclado de TODA la app —lateral, tabs, filas, enlaces
    * de tabla— era invisible en la práctica.
    *
    * Ahora: 2px a color pleno de --ring → 6.07:1 en oscuro, 5.56:1 en claro.
@@ -431,5 +457,12 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* En escritorio no hay barrita móvil: el lateral es columna fija. */
+@media (min-width: 64rem) {
+  :root {
+    --mobile-bar-height: 0px;
   }
 }

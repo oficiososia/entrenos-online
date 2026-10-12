@@ -320,8 +320,9 @@ export function CellLevelsScreen({
           Aquí había DOS franjas horizontales apiladas —el enlace «← Catálogo
           de Natación» arriba, y debajo la insignia de zona con el título— para
           decir dónde estás. Y encima de las dos, la migaja de la barra de la
-          app ya lo dice ENTERO: `Biblioteca › Coordenada › Natación › Z6 ›
-          Progresión`. Tres bandas para lo mismo.
+          app lo decía ENTERO: `Biblioteca › Coordenada › Natación › Z6 ›
+          Progresión`. Tres bandas para lo mismo. (La barra y sus migas se
+          retiraron el 2026-10-12: este renglón es ahora lo único que sitúa.)
 
           Medido el 2026-09-21 con el arnés: el marco de esta pantalla ocupaba
           400 px de 800 (50 %) a 1280 y 332 de 1010 (33 %) a 1900, y por debajo
