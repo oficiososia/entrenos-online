@@ -4,14 +4,17 @@
  * Falla en blando si la migración de la ficha no está aplicada (detalle abajo).
  *
  * Lo llaman `app/(app)/athletes/[id]/page.tsx`,
- * `app/(app)/athletes/[id]/injuries-actions.ts` y
- * `lib/periodization/calendar-drift.ts`.
+ * `app/(app)/athletes/[id]/injuries-actions.ts`,
+ * `lib/periodization/calendar-drift.ts` y, para los copilotos,
+ * `lib/ai/tools.ts` y `app/(app)/periodization/conversational-actions.ts`
+ * (`fichaDeportivaParaPrompt`).
  */
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import {
+  describeFichaForPrompt,
   parseEquipmentProfile,
   parseRestrictions,
   type AthleteInjuryRow,
@@ -197,6 +200,27 @@ export async function fetchYearsExperience(
     if (row.years_experience != null) byDisciplineId.set(row.discipline_id, row.years_experience);
   }
   return { available: true, byDisciplineId, readError: false };
+}
+
+/**
+ * Lesiones EN VIGOR (con sus restricciones y notas) y material, en lenguaje
+ * natural para un prompt (`describeFichaForPrompt`). Es lo que los copilotos
+ * leen en lugar del texto libre `athletes.constraints_notes`, retirado el
+ * 12-oct: las lesiones viven en UN sitio, `athlete_injuries`, y ese sitio es el
+ * mismo que recorta el plan del motor.
+ *
+ * `null` = no hay nada que decir. Si la lectura FALLA se dice en el texto —un
+ * atleta lesionado no puede leerse como sano por un timeout—.
+ */
+export async function fichaDeportivaParaPrompt(athleteId: string): Promise<string | null> {
+  const [injuries, equipment] = await Promise.all([
+    fetchAthleteInjuries(athleteId),
+    fetchAthleteEquipment(athleteId),
+  ]);
+  if (injuries.readError) {
+    return "Ficha deportiva: NO se han podido leer las lesiones del atleta; pregúntale al entrenador antes de asumir que no tiene ninguna.";
+  }
+  return describeFichaForPrompt(injuries.rows, equipment.profile) || null;
 }
 
 /** Ficha completa para la página del atleta. Una llamada, tres consultas en paralelo. */

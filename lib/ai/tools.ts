@@ -9,6 +9,7 @@
  * Los modelos que usan las tools se configuran en lib/ai/model-config.ts.
  */
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
 import "server-only";
 
 import { tool } from "ai";
@@ -294,15 +295,14 @@ const listMyAthletes = tool({
 
 const getAthleteProfile = tool({
   description:
-    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, restricciones, vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
+    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, lesiones y material (ficha_deportiva), vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
   inputSchema: z.object({ athlete_id: z.string().uuid() }),
   execute: async ({ athlete_id }) => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        `id, first_name, last_name, email, birthdate, notes, constraints_notes,
-         available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
+        `id, first_name, last_name, email, birthdate, notes,          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
          gender, menstrual_cycle_tracking, body_weight_kg,
          performance_limiter_swim, performance_limiter_bike, performance_limiter_run,
@@ -324,6 +324,10 @@ const getAthleteProfile = tool({
     // el 29-ago y la IA citaba aquel número como el de hoy). `null` = sin
     // carga que lo sostenga.
     const ctlDeHoy = await ctlAnclaDeHoy(supabase, athlete_id);
+    // Lesiones en vigor (con sus restricciones) y material: la ficha
+    // estructurada, la MISMA que recorta el plan del motor. Sustituye al texto
+    // libre `constraints_notes`, retirado el 12-oct.
+    const fichaDeportiva = await fichaDeportivaParaPrompt(athlete_id);
 
     const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
       years_experience: number | null;
@@ -377,7 +381,7 @@ const getAthleteProfile = tool({
         email: data.email,
         birthdate: data.birthdate,
         notes: data.notes,
-        constraints_notes: data.constraints_notes,
+        ficha_deportiva: fichaDeportiva,
         available_days: data.available_days,
         weekly_hours_target: data.weekly_hours_target,
         min_weekly_hours: data.min_weekly_hours,
@@ -1403,8 +1407,7 @@ const proposeMicrocyclePlan = tool({
              athletes (
                id, first_name, last_name, available_days, weekly_hours_target,
                min_weekly_hours, max_weekly_hours, modality, includes_gym,
-               constraints_notes,
-               athlete_discipline_levels (
+                              athlete_discipline_levels (
                  disciplines ( code ),
                  athlete_levels ( n )
                )
@@ -1440,7 +1443,6 @@ const proposeMicrocyclePlan = tool({
           max_weekly_hours: number | null;
           modality: string | null;
           includes_gym: boolean | null;
-          constraints_notes: string | null;
           athlete_discipline_levels: Array<{
             disciplines: { code: string } | null;
             athlete_levels: { n: number } | null;

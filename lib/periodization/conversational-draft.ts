@@ -92,7 +92,12 @@ export interface AthleteProfileLite {
   last_name: string;
   weekly_hours_target: number | null;
   available_days: number[] | null;
-  constraints_notes: string | null;
+  /**
+   * Lesiones en vigor y material en lenguaje natural (`fichaDeportivaParaPrompt`,
+   * de `athlete_injuries`). `null` = nada que decir. Sustituye al texto libre
+   * `constraints_notes`, retirado el 12-oct.
+   */
+  ficha_deportiva: string | null;
   /** Nivel N1-N10 por disciplina (`athlete_discipline_levels`, el del motor). */
   niveles: NivelDeDisciplina[];
   /** Ciclo de recuperación (N semanas de carga por descarga) — empuja el

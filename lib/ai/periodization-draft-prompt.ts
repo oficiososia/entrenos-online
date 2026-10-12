@@ -321,7 +321,6 @@ const FIELD_JARGON: Record<string, string> = {
   phase_code: "la fase",
   mesocycle_id: "el mesociclo",
   available_days: "los días disponibles",
-  constraints_notes: "las restricciones",
 };
 
 /**

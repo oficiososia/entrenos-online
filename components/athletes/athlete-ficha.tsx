@@ -82,7 +82,6 @@ export interface AthleteFichaValues {
   notes: string;
   available_days: number[];
   weekly_hours_target: string;
-  constraints_notes: string;
   recovery_cycle_weeks: string; // "" | "3" | "4"
   min_weekly_hours: string;
   max_weekly_hours: string;
@@ -254,22 +253,11 @@ export function AthleteFicha({
             title="Lesiones y restricciones"
             description="Lo que marques como restricción llega al plan: disciplina excluida, tope de zona y sin gimnasio ya se aplican al generar; duración, bloque y terreno todavía solo avisan. El atleta ve sus lesiones en su app."
           >
+            {/* Las lesiones y sus restricciones viven en UN sitio, la lista de
+                arriba (athlete_injuries): llegan al motor y a los copilotos.
+                El texto libre «Notas de restricciones» se retiró el 12-oct; lo
+                que no sea una lesión va a las notas del entrenador. */}
             {lesiones}
-            <Campo
-              label="Notas de restricciones (atleta)"
-              htmlFor={`${FORM_ID}-constraints_notes`}
-            >
-              <Textarea
-                id={`${FORM_ID}-constraints_notes`}
-                name="constraints_notes"
-                form={FORM_ID}
-                rows={2}
-                className="min-h-14"
-                placeholder="Lesiones, restricciones, comentarios para tener en cuenta…"
-                defaultValue={dv.constraints_notes}
-                disabled={isPending}
-              />
-            </Campo>
           </FichaCard>
 
           <FichaCard

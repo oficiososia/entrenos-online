@@ -430,7 +430,6 @@ describe("propose_microcycle_plan — isDeloadWeek llega al motor según microcy
             max_weekly_hours: null,
             modality: null,
             includes_gym: false,
-            constraints_notes: null,
             athlete_discipline_levels: [
               { disciplines: { code: "carrera" }, athlete_levels: { n: 5 } },
             ],

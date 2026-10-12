@@ -951,7 +951,6 @@ export type Database = {
           body_weight_kg: number | null
           coach_id: string
           coach_notes: string | null
-          constraints_notes: string | null
           created_at: string
           email: string | null
           equipment_profile: Json | null
@@ -983,7 +982,6 @@ export type Database = {
           body_weight_kg?: number | null
           coach_id: string
           coach_notes?: string | null
-          constraints_notes?: string | null
           created_at?: string
           email?: string | null
           equipment_profile?: Json | null
@@ -1015,7 +1013,6 @@ export type Database = {
           body_weight_kg?: number | null
           coach_id?: string
           coach_notes?: string | null
-          constraints_notes?: string | null
           created_at?: string
           email?: string | null
           equipment_profile?: Json | null
@@ -3742,7 +3739,6 @@ export type Database = {
           body_weight_kg: number | null
           coach_id: string
           coach_notes: string | null
-          constraints_notes: string | null
           created_at: string
           email: string | null
           equipment_profile: Json | null

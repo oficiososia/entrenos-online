@@ -60,7 +60,6 @@ interface AthleteRow {
   includes_gym?: boolean | null
   weekly_hours_target?: number | null
   coach_notes?: string | null
-  constraints_notes?: string | null
   notes?: string | null
   available_days?: number[] | null
   [k: string]: unknown
@@ -294,7 +293,6 @@ function multiCoachDb(): FakeDb {
         modality: "triathlon",
         weekly_hours_target: 8,
         coach_notes: "secreto-1",
-        constraints_notes: "rodilla",
         notes: "vip",
       },
       {
@@ -396,14 +394,14 @@ describe("Security: authorization checks", () => {
     expect(db.athlete_field_history).toHaveLength(0)
   })
 
-  it("Athlete intenta editar 'constraints_notes' → 403 y NO se escribe", async () => {
+  it("'constraints_notes' ya no es un campo editable (retirado el 12-oct) → rechazado", async () => {
     const db = multiCoachDb()
     const result = await upsertAthleteField(
-      { athleteId: ATHLETE_1_ID, field: "constraints_notes", value: "fake" },
+      { athleteId: ATHLETE_1_ID, field: "constraints_notes" as never, value: "fake" },
       { client: makeClient(db), userId: ATHLETE_USER_1 },
     )
     expect(result.ok).toBe(false)
-    expect(db.athletes[0].constraints_notes).toBe("rodilla")
+    expect(db.athlete_field_history).toHaveLength(0)
   })
 
   it("Athlete intenta editar 'notes' → 403 y NO se escribe", async () => {

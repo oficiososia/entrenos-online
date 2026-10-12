@@ -13,7 +13,6 @@ import * as React from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -51,7 +50,6 @@ export interface AthleteFormValues {
   /** Disponibilidad */
   available_days: number[];
   weekly_hours_target: string;
-  constraints_notes: string;
   /** ATP — curva de volumen y recuperación (TrainingPeaks). */
   recovery_cycle_weeks: string; // "" | "3" | "4"
   min_weekly_hours: string;
@@ -335,19 +333,6 @@ export function AthleteForm({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-constraints_notes`}>
-            Notas de restricciones (atleta)
-          </Label>
-          <Textarea
-            id={`${formId}-constraints_notes`}
-            name="constraints_notes"
-            rows={3}
-            placeholder="Lesiones, restricciones, comentarios para tener en cuenta…"
-            defaultValue={defaultValues?.constraints_notes ?? ""}
-            disabled={disabled}
-          />
-        </div>
       </div>
 
       {/* ------------- ATP — curva de volumen y recuperación ------------- */}

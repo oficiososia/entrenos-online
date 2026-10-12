@@ -326,7 +326,6 @@ export const athleteCreateSchema = z.object({
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
-  constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,
@@ -356,7 +355,6 @@ export const athleteUpdateSchema = z.object({
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,
-  constraints_notes: optionalText,
   // ATP — curva de volumen y recuperación (TrainingPeaks).
   recovery_cycle_weeks: recoveryCycleWeeksSchema,
   min_weekly_hours: atpWeeklyHoursSchema,

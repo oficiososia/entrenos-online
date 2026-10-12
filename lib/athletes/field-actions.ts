@@ -119,7 +119,6 @@ const FieldValueSchemas = {
     .nullable(),
   // Coach-only
   coach_notes: z.string().max(2000).nullable(),
-  constraints_notes: z.string().max(2000).nullable(),
   notes: z.string().max(2000).nullable(),
   /**
    * Material y entorno (ficha deportiva, spec §2.3). JSONB opaco: aquí solo se

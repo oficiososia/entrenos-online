@@ -61,7 +61,6 @@ interface AthleteRow {
   includes_gym?: boolean | null
   weekly_hours_target?: number | null
   coach_notes?: string | null
-  constraints_notes?: string | null
   notes?: string | null
   available_days?: number[] | null
   birthdate?: string | null

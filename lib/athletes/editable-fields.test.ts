@@ -51,14 +51,13 @@ describe("ATHLETE_COACH_ONLY_FIELDS", () => {
     expect(ATHLETE_COACH_ONLY_FIELDS).toEqual(
       expect.arrayContaining([
         "coach_notes",
-        "constraints_notes",
         "notes",
         // Ficha deportiva (spec §2.3): el material decide dónde cae el nado,
         // así que manda el entrenador — el atleta no lo edita.
         "equipment_profile",
       ]),
     )
-    expect(ATHLETE_COACH_ONLY_FIELDS).toHaveLength(4)
+    expect(ATHLETE_COACH_ONLY_FIELDS).toHaveLength(3)
   })
 
   it("no contiene duplicados", () => {

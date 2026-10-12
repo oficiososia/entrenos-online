@@ -57,7 +57,6 @@ export interface AthleteRow {
    */
   available_days: number[];
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
   photo_path: string | null;
   photo_url: string | null;
 }
@@ -95,7 +94,6 @@ interface RawAthleteWithLevels {
   created_at: string;
   available_days: number[] | null;
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
   recovery_cycle_weeks: number | null;
   min_weekly_hours: number | null;
   max_weekly_hours: number | null;
@@ -201,8 +199,7 @@ function buildAthletesListQuery(
       `
       id, first_name, last_name, email, birthdate, notes,
       is_active, created_at,
-      available_days, weekly_hours_target, constraints_notes,
-      photo_path,
+      available_days, weekly_hours_target,       photo_path,
       athlete_discipline_levels (discipline_id, level_id)
     `,
     )
@@ -327,7 +324,6 @@ export async function fetchAthletesList(
         levels,
         available_days: availableDaysOrAssumed(r.available_days),
         weekly_hours_target: r.weekly_hours_target,
-        constraints_notes: r.constraints_notes,
         photo_path: r.photo_path,
         photo_url,
       };
@@ -417,7 +413,6 @@ export interface AthleteDetail {
    */
   available_days: number[];
   weekly_hours_target: number | null;
-  constraints_notes: string | null;
   photo_path: string | null;
   photo_url: string | null;
   // ATP — curva de volumen y recuperación (TrainingPeaks).
@@ -461,8 +456,7 @@ export async function fetchAthleteById(
         `
         id, first_name, last_name, email, birthdate, notes, coach_notes,
         is_active, created_at,
-        available_days, weekly_hours_target, constraints_notes,
-        recovery_cycle_weeks,
+        available_days, weekly_hours_target,         recovery_cycle_weeks,
         min_weekly_hours, max_weekly_hours,
         modality, includes_gym,
         body_weight_kg,
@@ -507,7 +501,6 @@ export async function fetchAthleteById(
     levels,
     available_days: availableDaysOrAssumed(row.available_days),
     weekly_hours_target: row.weekly_hours_target,
-    constraints_notes: row.constraints_notes,
     photo_path: row.photo_path,
     photo_url,
     recovery_cycle_weeks: row.recovery_cycle_weeks,
