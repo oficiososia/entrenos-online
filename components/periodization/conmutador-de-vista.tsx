@@ -22,6 +22,7 @@ import { CalendarDays, Table2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { PeriodizationFotoView, type PeriodizationFotoViewProps } from "./periodization-foto";
+import { useCambiarPestana } from "./periodization-detail-tabs";
 
 /* -------------------------------------------------------------------------- */
 /* La semana activa — un almacén mínimo compartido por las dos vistas          */
@@ -75,7 +76,7 @@ export function llevarALaSemana(vista: Vista, microcycleId: string): void {
   const intentar = () => {
     const el = elementoDeLaSemana(vista, microcycleId);
     if (!el) {
-      if (intentos++ < 10) window.setTimeout(intentar, 60);
+      if (intentos++ < 30) window.setTimeout(intentar, 80);
       return;
     }
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -107,24 +108,34 @@ export function ConmutadorDeVista({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const semana = useSemanaActiva(semanaPorDefecto);
+  const cambiarPestana = useCambiarPestana();
 
-  // Al llegar a esta vista con `?semana=`, traerla a la vista una vez.
   const semanaEnUrl = searchParams.get("semana");
   const tabEnUrl = searchParams.get("tab");
+  // Solo al montar: un enlace directo con `?tab=…&semana=…`.
+  const yaLlevada = React.useRef(false);
   React.useEffect(() => {
-    if (!semanaEnUrl) return;
+    if (yaLlevada.current || !semanaEnUrl) return;
     if ((tabEnUrl ?? "resumen") !== TAB_DE[actual]) return;
+    yaLlevada.current = true;
     marcarSemanaActiva(semanaEnUrl);
     llevarALaSemana(actual, semanaEnUrl);
   }, [semanaEnUrl, tabEnUrl, actual]);
 
   function ir(destino: Vista) {
     if (destino === actual) return;
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", TAB_DE[destino]);
-    if (semana) params.set("semana", semana);
-    else params.delete("semana");
-    window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+    if (cambiarPestana) {
+      cambiarPestana(TAB_DE[destino], { semana });
+    } else {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", TAB_DE[destino]);
+      if (semana) params.set("semana", semana);
+      else params.delete("semana");
+      window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+    }
+    // La semana se lleva a la vista aquí mismo (y no esperando a la URL, que
+    // Next puede reescribir si hay una acción en vuelo).
+    if (semana) llevarALaSemana(destino, semana);
   }
 
   const boton = (v: Vista, etiqueta: string, icono: React.ReactNode) => (

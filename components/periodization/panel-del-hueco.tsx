@@ -28,7 +28,12 @@ import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
-import { formatDuration, formatVolume } from "@/lib/format";
+import {
+  formatDuration,
+  formatVolume,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
+} from "@/lib/format";
 import { formatLongDate } from "@/lib/periodization/utils";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 import type { SugerenciaParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
@@ -55,6 +60,21 @@ const REGLA: Record<string, string> = {
   nivel: "A su nivel",
 };
 
+/**
+ * La medida que manda del principal: metros en natación, tiempo en bici y
+ * carrera — y nunca un valor por debajo de lo creíble (`MEDIDA_MINIMA_CREIBLE_*`,
+ * lib/format.ts): un «1 m» en una bici es un dato de catálogo sin rellenar.
+ */
+export function medidaDelPrincipal(
+  disciplina: string,
+  duracionS: number | null,
+  volumenM: number | null,
+): string | null {
+  const metros = volumenM != null && volumenM >= MEDIDA_MINIMA_CREIBLE_M ? formatVolume(volumenM) : null;
+  const tiempo = duracionS != null && duracionS >= MEDIDA_MINIMA_CREIBLE_S ? formatDuration(duracionS) : null;
+  return disciplina === "natacion" ? (metros ?? tiempo) : (tiempo ?? metros);
+}
+
 export interface HuecoAbierto {
   microcycleId: string;
   date: string;
@@ -73,13 +93,16 @@ interface PanelDelHuecoProps {
 
 export function PanelDelHueco({ hueco, onClose, periodizationId, athleteLevels, onMasOpciones }: PanelDelHuecoProps) {
   return (
+    // Sin velo y sin modal: el entrenador sigue VIENDO la semana mientras
+    // elige qué poner (el boceto aprobado pone las sugerencias al lado).
     <Sheet
       open={hueco != null}
+      modal={false}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
     >
-      <SheetContent side="right" className="flex w-full flex-col gap-0 sm:max-w-lg">
+      <SheetContent side="right" overlay={false} className="flex w-full flex-col gap-0 border-l shadow-2xl sm:max-w-md">
         {hueco ? (
           <ContenidoDelHueco
             key={`${hueco.microcycleId}|${hueco.date}`}
@@ -268,7 +291,7 @@ function TarjetaDeSugerencia({
   const [puesta, setPuesta] = React.useState(false);
   const idDetalle = React.useId();
 
-  const medida = s.volumenM ? formatVolume(s.volumenM) : s.duracionS ? formatDuration(s.duracionS) : null;
+  const medida = medidaDelPrincipal(s.disciplina, s.duracionS, s.volumenM);
 
   function poner() {
     startTransition(async () => {

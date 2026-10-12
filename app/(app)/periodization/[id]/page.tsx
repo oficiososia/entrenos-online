@@ -911,9 +911,6 @@ export default async function PeriodizationDetailPage({
                   />
                 ) : null}
 
-                {/* Sugerencias de entrenamiento (subidas sobre el timeline) */}
-                <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
-
                 {/* Propuestas de IA pendientes (generate-week output) */}
                 <PeriodizationProposalsPanel proposals={pendingProposals} />
 
@@ -942,6 +939,12 @@ export default async function PeriodizationDetailPage({
                   tipoPorMicrociclo={tipoPorMicrociclo}
                   semanaPorDefecto={semanaPorDefecto}
                 />
+
+                {/* Avisos de entrenamiento por semana (carga que sube de golpe,
+                    poca intensidad…). Bajan DEBAJO de las semanas: en esta
+                    pestaña lo primero es la vista de semanas; siguen enteros y
+                    a la vista, no plegados. */}
+                <CoachingSuggestionsPanel microcycles={coachingSuggestions} />
 
                 {/* Totales del plan */}
                 <p className="text-[11px] text-muted-foreground">

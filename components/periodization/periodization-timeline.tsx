@@ -135,8 +135,8 @@ interface PeriodizationTimelineProps {
   /** Zonas calculadas del atleta — para traducir la zona del workout a su ritmo. */
   athleteZones: AthleteDisciplineZones[];
   /**
-   * methodology_id of the periodization. Forwarded to MicrocycleGrid to
-   * enable/disable the "Generar semana" AI button.
+   * methodology_id del plan. Lo usa la puerta de IA por bloque
+   * («Generar semanas (IA)», generate-meso-weeks-button.tsx) para su aviso.
    */
   methodologyId?: string | null;
   warmupOptions?: WarmupCooldownOption[];
@@ -446,6 +446,10 @@ export function PeriodizationTimeline({
   return (
     <TimelineProvider value={timelineCtx}>
     <DndContext
+      // `id` estable: sin él dnd-kit numera su `aria-describedby` con un
+      // contador global y el HTML del servidor no casa con el del cliente
+      // (aviso de hidratación en cada tarjeta).
+      id="plan-semanas"
       sensors={sensors}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}

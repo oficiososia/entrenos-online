@@ -326,7 +326,7 @@ function WorkoutCardBody({
 }: WorkoutCardBodyProps) {
   return (
     <>
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
         ) : null}
@@ -416,7 +416,7 @@ function SessionCardBody({
 
   return (
     <>
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         {isBrick && brickDisciplines ? (
           <>
             {/* Para un brick se muestran los iconos de AMBAS disciplinas, sin

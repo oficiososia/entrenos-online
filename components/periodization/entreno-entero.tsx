@@ -18,7 +18,12 @@ import {
   type SesionCompletaParaCopiar,
 } from "@/app/(app)/periodization/copiar-sesion-actions";
 import type { TrainingPeaksDual } from "@/lib/workouts/trainingpeaks-format";
-import { formatDuration, formatVolume } from "@/lib/format";
+import {
+  formatDuration,
+  formatVolume,
+  MEDIDA_MINIMA_CREIBLE_M,
+  MEDIDA_MINIMA_CREIBLE_S,
+} from "@/lib/format";
 
 interface EntrenoEnteroProps {
   /** Entreno del catálogo; `null` = lo que se copia no es de catálogo (fuerza, sesión, libre). */
@@ -65,9 +70,11 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
     };
   }, [workoutId]);
 
+  // Solo medidas creíbles (`MEDIDA_MINIMA_CREIBLE_*`): un «1 m» de catálogo
+  // sin rellenar no es un total.
   const totales = [
-    duracionS ? formatDuration(duracionS) : null,
-    volumenM ? formatVolume(volumenM) : null,
+    duracionS != null && duracionS >= MEDIDA_MINIMA_CREIBLE_S ? formatDuration(duracionS) : null,
+    volumenM != null && volumenM >= MEDIDA_MINIMA_CREIBLE_M ? formatVolume(volumenM) : null,
     tss ? `TSS ≈ ${Math.round(tss)}` : null,
   ].filter(Boolean);
 

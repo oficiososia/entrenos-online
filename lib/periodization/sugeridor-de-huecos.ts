@@ -512,7 +512,8 @@ function reglaFaseYNivel(
     const familia = familiaDe(r.block, r.block.workoutId);
     const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
     const pel = r.peldano ? peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total) : "";
-    const nivelTxt = nivel != null ? `N${nivel}` : "";
+    // La regla de nivel ya dice el nivel en su frase: no se repite.
+    const nivelTxt = nivel != null && regla !== "nivel" ? `N${nivel}` : "";
     const detalle = [nivelTxt, pel].filter(Boolean).join(", ");
     out.push({
       clave: `${regla}:${r.block.workoutId}`,

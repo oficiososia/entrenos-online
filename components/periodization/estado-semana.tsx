@@ -104,7 +104,7 @@ export function EstadoSemanaBadge({
  * ÁMBAR para `hueco_vivido` (ya no se puede arreglar; lo que deja es un hueco
  * en el histórico).
  *
- * No propone acción propia: la que hay —«Generar semana», «Rellenar foto»— ya
+ * No propone acción propia: la que hay —«Rellenar», «Duplicar semana», el «＋» de cada día— ya
  * vive a un palmo, en la misma fila de la semana. Este bloque nombra el
  * problema; no duplica botones.
  */

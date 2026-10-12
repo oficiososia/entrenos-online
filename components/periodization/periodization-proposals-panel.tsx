@@ -580,9 +580,8 @@ export function PeriodizationProposalsPanel({
       {visibleCount === 0 ? (
         <p className="text-xs text-muted-foreground">
           Aquí aparecen los entrenos que propone la IA, agrupados por semana.
-          Se piden desde el calendario, más abajo: «Generar semana» en la fila
-          de una semana, o «Generar semanas (IA)» en la cabecera de un
-          mesociclo para varias de una vez.
+          Se piden con «Generar semanas (IA)» en la cabecera de cada bloque,
+          más abajo.
         </p>
       ) : (
         <div
