@@ -48,6 +48,7 @@ function makeBuilder(result: FakeResult, eqCalls: EqCall[] = []) {
       return builder;
     },
     in: () => builder,
+    not: () => builder,
     gte: () => builder,
     lte: () => builder,
     order: () => builder,
@@ -438,7 +439,6 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     last_name: "Ríos",
     photo_path: null,
     is_active: true,
-    current_ctl: null,
   };
 
   it("un atleta sin datos extra no tiene señales (riskSignals=[], riskScore=0)", async () => {
@@ -467,7 +467,7 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     expect(rows[0]?.riskScore).toBeGreaterThan(0);
   });
 
-  it("cae a planeado (target_tss + current_ctl) cuando no hay actividad real reciente", async () => {
+  it("cae a planeado (target_tss + el CTL de HOY) cuando no hay actividad real reciente", async () => {
     // `periodizations` se consulta 2 veces dentro de fetchCoachRoster
     // (Q-A de batchCompliance + batchPlannedWeeklyTss) — una única entrada de
     // respuesta sirve para ambas llamadas (fallback a la última del array).
@@ -481,8 +481,24 @@ describe("fetchCoachRoster — señales de riesgo", () => {
       { id: "mc5", week_start: "2020-02-03", target_tss: 500 }, // pico agudo
     ];
     const supabase = makeFakeSupabase({
-      athletes: [
-        { data: [{ ...HEALTHY_ATHLETE, current_ctl: 45 }], error: null },
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+      // El ancla ya no es `athletes.current_ctl`: es el CTL de hoy calculado
+      // al vuelo. Diez días de bici hace dos meses lo sostienen (≥ 7 días con
+      // carga) sin activar el camino "real" (nada en los últimos 42 días).
+      // La 1ª consulta a strava_activities es la de última actividad; la 2ª,
+      // la del PMC.
+      strava_activities: [
+        { data: [], error: null },
+        {
+          data: Array.from({ length: 10 }, (_, i) => ({
+            athlete_id: "a2",
+            start_date_local: new Date(Date.now() - (60 + i) * 86_400_000).toISOString(),
+            sport_type: "Ride",
+            tss: 100,
+            matched_assignment_id: null,
+          })),
+          error: null,
+        },
       ],
       periodizations: [
         {
@@ -500,7 +516,45 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     const acwr = rows[0]?.riskSignals.find((s) => s.kind === "acwr_out_of_range");
     expect(acwr).toBeDefined();
     expect(acwr?.source).toBe("planned");
-    // Sin strava_activities declaradas → no debería haber señales "real".
+    // Sin actividad en la ventana de riesgo → no debería haber señales "real".
     expect(rows[0]?.riskSignals.some((s) => s.source === "real")).toBe(false);
+    // Y el CTL que enseña el roster es el de hoy, no uno guardado.
+    expect(rows[0]?.ctlNow).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchCoachRoster — sin carga que lo sostenga, NO hay ancla", () => {
+  it("un atleta sin actividades no proyecta carga planeada (antes: current_ctl guardado)", async () => {
+    const microcycles = [
+      { id: "mc1", week_start: "2020-01-06", target_tss: 300 },
+      { id: "mc2", week_start: "2020-01-13", target_tss: 300 },
+      { id: "mc3", week_start: "2020-01-20", target_tss: 300 },
+      { id: "mc4", week_start: "2020-01-27", target_tss: 300 },
+      { id: "mc5", week_start: "2020-02-03", target_tss: 500 },
+    ];
+    const supabase = makeFakeSupabase({
+      athletes: [
+        {
+          data: [
+            {
+              id: "a2",
+              first_name: "Bruno",
+              last_name: "Ríos",
+              photo_path: null,
+              is_active: true,
+              // Lo que había en la columna: ya no se lee.
+              current_ctl: 45,
+            },
+          ],
+          error: null,
+        },
+      ],
+      periodizations: [
+        { data: [{ athlete_id: "a2", mesocycles: [{ microcycles }] }], error: null },
+      ],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    expect(rows[0]?.riskSignals.some((s) => s.source === "planned")).toBe(false);
+    expect(rows[0]?.ctlNow).toBeNull();
   });
 });

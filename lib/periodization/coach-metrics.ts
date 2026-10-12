@@ -28,16 +28,13 @@ import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
  * Por que un CTL desconocido no puede tratarse como 0.
  *
  * Toda la proyeccion de carga (TSB/forma y rampa de CTL) parte de UN ancla: el
- * ultimo CTL conocido del atleta (`athletes.current_ctl`). Ese campo tiene DOS
- * valores que significan "no lo se" y hasta ahora se consumian como si fueran
- * un cero literal:
+ * CTL de HOY del atleta. Desde 2026-10-11 se calcula al vuelo
+ * (`ctlAnclaDeHoy`, ./ctl-de-hoy.ts); antes se leia de `athletes.current_ctl`,
+ * columna retirada que se quedo congelada el 29-ago. Hay DOS valores que
+ * significan "no lo se" y se consumian como si fueran un cero literal:
  *
- *   - `null` — la columna nace asi (`20260613100000_add_current_ctl_to_athletes.sql`:
- *     "NULL = sin dato").
- *   - `0` — el centinela que dejan los caminos degradados cuando no hay
- *     historial con el que calcularlo: `resolveAthleteCtl` devuelve 0 en TODOS
- *     sus fallbacks (`lib/orchestrator/resolve-athlete-ctl.ts`), y los pipelines
- *     persisten `resolvedCtlActual ?? 0`.
+ *   - `null` — sin dato (y lo que devuelve `ctlAnclaDeHoy` sin carga).
+ *   - `0` — lo que sale de una serie sin carga: no un CTL medido.
  *
  * Un 0 literal no es un estado fisiologico posible en un atleta con un plan en
  * marcha: el CTL es una EWMA de 42 dias de la carga y decae hacia 0 sin llegar
@@ -60,7 +57,7 @@ import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
  * se sabe.
  */
 export type StartCtlUnknownReason =
-  /** `athletes.current_ctl` es NULL / no numerico: nunca se calculo. */
+  /** El CTL es NULL / no numerico: no hay con que calcularlo. */
   | "sin_dato"
   /** Es `<= 0`: el centinela de los caminos degradados, no un CTL real. */
   | "cero_centinela"
@@ -99,11 +96,10 @@ export type StartCtl =
  * aqui se REUSA en vez de inventar un cuarto: proyectar 24 semanas es una
  * afirmacion mas fuerte que decir si hoy esta fresco.
  *
- * `null`/`undefined` = el caller NO pudo consultar el respaldo. Entonces manda
- * la INVARIANTE DE LA COLUMNA: los dos escritores de `athletes.current_ctl`
- * (`recomputePmc`, paso 7, y `resolveAthleteCtl`) aplican esta misma funcion
- * con su respaldo antes de escribir, y dejan NULL cuando no llega. Un caller
- * sin respaldo hereda esa garantia; no la sustituye.
+ * `null`/`undefined` = el caller NO tiene el respaldo a mano. Entonces manda
+ * la INVARIANTE de `ctlAnclaDeHoy`, que aplica esta misma funcion CON su
+ * respaldo y devuelve NULL cuando no llega: un caller que recibe su numero
+ * hereda esa garantia; no la sustituye.
  */
 export interface StartCtlRespaldo {
   /** Dias con carga (TSS > 0) de la serie GLOBAL que produjo el CTL. */
@@ -111,9 +107,8 @@ export interface StartCtlRespaldo {
 }
 
 /**
- * Resuelve el ancla de la proyeccion a partir del valor crudo de
- * `athletes.current_ctl` y, si el caller la tiene, de la materia prima que hay
- * detras. Pura. Ver la nota de arriba para el porque de tratar el 0 como
+ * Resuelve el ancla de la proyeccion a partir del CTL de hoy y, si el caller
+ * la tiene, de la materia prima que hay detras. Pura. Ver la nota de arriba para el porque de tratar el 0 como
  * "desconocido" y la de `StartCtlRespaldo` para el porque del respaldo.
  */
 export function resolveStartCtl(
@@ -172,8 +167,7 @@ export interface WeeklyPmcPoint {
 
 /**
  * Proyecta CTL/ATL/TSB semana a semana desde un `startCtl`/`startAtl` (el
- * estado actual real del atleta, `athletes.current_ctl`: ver
- * `lib/orchestrator/resolve-athlete-ctl.ts`) aplicando la carga PLANEADA
+ * estado actual real del atleta, el CTL de hoy: ver `./ctl-de-hoy.ts`) aplicando la carga PLANEADA
  * (TSS o ECO) de cada semana como si fuera TSS diario uniforme.
  *
  * Si `startAtl` no esta disponible (no existe `athletes.current_atl` en el

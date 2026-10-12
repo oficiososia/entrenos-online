@@ -9,7 +9,7 @@ resistencia**, contexto de entrenamiento recreativo-avanzado con un coach humano
 deporte de equipo profesional, que es donde vive el 90% de la literatura de ACWR).
 
 > **Naturaleza de este documento.** El código del proyecto YA calcula estos números
-> (`lib/planning/pmc.ts` — PMC diario multi-disciplina; `lib/periodization/coach-metrics.ts` —
+> (`lib/strava/metrics.ts` + `metrics-sql.ts` — PMC diario multi-disciplina, calculado al vuelo; `lib/periodization/coach-metrics.ts` —
 > PMC semanal proyectado, `classifyTsb`, `computeRampSeries`, `computeAcwrSeries`;
 > `lib/planning/ctl-objetivo.ts` — `rampCapPerWeek`). Este brief audita esos números contra la
 > literatura real: qué está bien fundado, qué es convención de industria, y qué está activamente
@@ -67,7 +67,7 @@ cinética de decaimiento tiene soporte real en estudios controlados pequeños (n
 
 ### 1.2 La implementación de industria (TrainingPeaks/Coggan) vs. el modelo original
 
-El código del proyecto (`lib/planning/pmc.ts`, `lib/periodization/coach-metrics.ts`) usa
+El código del proyecto (`lib/strava/metrics.ts`, `lib/periodization/coach-metrics.ts`) usa
 exactamente la fórmula de industria: CTL (τ=42d) y ATL (τ=7d) como EWMA de TSS/ECO, TSB = CTL - ATL.
 Esto es **la simplificación de Coggan/Allen** (popularizada en *Training and Racing with a Power
 Meter* y en TrainingPeaks), no el modelo académico de Banister/Morton directamente.

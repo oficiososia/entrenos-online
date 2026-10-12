@@ -1,0 +1,57 @@
+-- =============================================================================
+-- Funciona-2 · 3/3 — El CTL es un DERIVADO: se retira el guardado
+-- =============================================================================
+--
+-- ⚠ APLICAR DESPUÉS DE DESPLEGAR entrenos-online CON LA RAMA FUNCIONA-2.
+--   El código desplegado HOY lee `athletes.current_ctl` (Foto, avisos, ATP,
+--   roster, IA, MCP) y `athlete_performance_history` (PMC por disciplina,
+--   /perfil, MCP, borrador de mensajes). El código nuevo ya no lee ni escribe
+--   ninguno de los dos: calcula el PMC al vuelo. Si esta migración se aplica
+--   antes del despliegue, la app vieja da 42703/42P01 en esas pantallas.
+--   entrenos-atleta no lee ninguno de los dos (comprobado con grep).
+--
+-- QUÉ
+--   · drop column `athletes.current_ctl`.
+--   · drop table `athlete_performance_history`.
+--   Sin dependencias en la base: ni vistas, ni funciones, ni FKs que las
+--   referencien (pg_proc.prosrc, pg_views.definition y pg_constraint
+--   consultados el 2026-10-11).
+--
+-- POR QUÉ (medido el 2026-10-11)
+--   `athletes.current_ctl` (15,7858 en f9c8…) y la serie de
+--   `athlete_performance_history` (1444 filas, 3 atletas; la última de f9c8…
+--   del 2026-08-29) solo se escribían cuando alguien pulsaba «Recalcular PMC»
+--   o cuando `resolveAthleteCtl` encontraba la columna vacía. Seis semanas
+--   después el motor seguía anclando las proyecciones en ese 15,8 como si
+--   fuera el CTL de hoy. Recalculado ahora con la carga de Strava, el CTL de
+--   f9c8… a 2026-10-11 es ≈ 7,4 (su última actividad es del 29-ago); el de
+--   ese 29-ago, con toda su historia, era ≈ 20,5 (el 15,8 guardado era además
+--   un cálculo frío de 90 días). Y la app del atleta calculaba un tercero al
+--   vuelo, con otra alpha y sin las correcciones del entrenador.
+--   Un derivado guardado sin nadie que lo refresque es un dato falso con la
+--   fecha escondida. Se calcula siempre al vuelo con UNA función
+--   (`getAthletePmcCompleto` / `getCtlDeHoy`, lib/strava/metrics-sql.ts, el
+--   mismo fichero en las dos apps): misma carga (Strava + correcciones del
+--   entrenador), misma EWMA (`doctrina-carga.ts`), mismo arranque
+--   (`PMC_ARRANQUE_DIAS`).
+--
+-- QUÉ SE PIERDE
+--   Nada que no se pueda recalcular: la serie se rehace desde
+--   `strava_activities.tss` y `workout_assignments.actual_tss`, que no se
+--   tocan. No hay `source` distinto de 'computed' en la tabla (comprobado:
+--   no hay snapshots importados ni escritos a mano).
+--
+-- IDEMPOTENTE: `if exists`.
+--
+-- CÓMO REVERTIR
+--   `current_ctl`: 20260613100000_add_current_ctl_to_athletes.sql.
+--   `athlete_performance_history`: se creó fuera de este directorio (su
+--   primera mención aquí es un COMMENT, 20260803093000); su forma está en
+--   `docs/bd/DATABASE_SCHEMA.md` y en `lib/database.types.ts` anterior a esta
+--   rama. Los valores no hace falta restaurarlos: ningún código los lee y se
+--   recalculan desde la carga.
+-- =============================================================================
+
+alter table public.athletes drop column if exists current_ctl;
+
+drop table if exists public.athlete_performance_history;

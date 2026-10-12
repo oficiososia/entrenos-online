@@ -716,7 +716,7 @@ limitador solo mueve **frecuencia**. Eso era verdad en junio.
 | `athlete_discipline_levels` | **Sí** — nivel real por disciplina | `:207-235` |
 | `athlete_injuries.restrictions` | **Sí** | `foto-fill-core.ts:451` |
 | `equipment_profile` (días de piscina) | **Sí** | `assign-strength-sessions.ts:223,239` |
-| `current_ctl` | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts:519-534` |
+| CTL de hoy (al vuelo, `ctlAnclaDeHoy`; la columna `current_ctl` se retiró el 2026-10-11) | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts` → `lib/periodization/ctl-de-hoy.ts` |
 | `birthdate` (edad) | **NO** — la leía el macro-pipeline retirado; hoy solo el copiloto y la proyección ATP | `lib/ai/tools.ts`, `lib/planning/fetch-proyeccion-atp.ts` |
 | **`recovery_cycle_weeks`** | **Sí** desde 2026-08-21 — cadencia de descargas Y troceado | `ciclo-de-recuperacion.ts` → `mesocycle-progression.ts` + `build-default-macro.ts` |
 | **`current_fitness_level`** | **NO** — y se pinta | `:291` |
@@ -778,7 +778,7 @@ El sistema mide carga de tres formas, y **no son intercambiables**:
 | Moneda | Qué mide | Dónde vive | Cuándo se usa |
 |---|---|---|---|
 | **Horas** | Tiempo | `microcycle_plan_volume.planned_duration_s` | El presupuesto. Es la moneda del reparto por disciplina |
-| **TSS** | Carga con intensidad, modelo TrainingPeaks | `microcycles.target_tss`, `workout_assignments.planned_tss`, PMC en `athlete_performance_history` | Rampa, CTL/ATL/TSB, avisos de riesgo |
+| **TSS** | Carga con intensidad, modelo TrainingPeaks | `microcycles.target_tss`, `workout_assignments.planned_tss`; el PMC NO se guarda: se calcula al vuelo (`lib/strava/metrics-sql.ts`) | Rampa, CTL/ATL/TSB, avisos de riesgo |
 | **ECO** | Escuela Cejuela: minutos en zona × valor de zona × **factor de disciplina** | Calculado (`lib/planning/eco-load.ts`), no persistido | La moneda **primaria de la doctrina ancla** |
 
 **Los factores de disciplina de ECO**: carrera 1,0 · natación 0,75 · ciclismo
@@ -1221,7 +1221,7 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 | `includes_gym` + horas | **E4, E6** | Días de gimnasio | Se asume `false` |
 | `equipment_profile` (piscina) | **E9** | Días permitidos de nado | Sin restricción |
 | `athlete_injuries.restrictions` | **E6, E9** | Excluye disciplinas, topa zonas, fija días | Sin restricción; avisa `restriccion_adaptada` |
-| `current_ctl` | **E3** (cap de rampa), display | Techo de progresión | Avisa `ctl_desconocido` |
+| CTL de hoy (al vuelo) | **E3** (cap de rampa), display | Techo de progresión | Avisa `ctl_desconocido` |
 | `birthdate` | 🔴 **ninguno** (lo leía el macro-pipeline retirado) | Nada en el motor | — |
 | **`recovery_cycle_weeks`** | ✅ **E3 y E5** desde 2026-08-21 | Troceado compatible + cadencia de descargas | Cabecera con origen (`CicloRecuperacionField`) |
 | **`current_fitness_level`** | 🔴 **ninguno** | Nada | — |

@@ -29,12 +29,13 @@ import {
   getAthletePmcForecast,
   getAthleteThresholds,
 } from "@/lib/strava/metrics-sql";
-import { CTL_WARMUP_DAYS } from "@/lib/strava/metrics";
+import { CTL_WARMUP_DAYS, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
 import { fitPowerDurationModel } from "@/lib/strava/power-duration";
 import { PmcChart } from "@/components/strava/pmc-chart";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
 import { ProyeccionAtpCard } from "@/components/athletes/proyeccion-atp-card";
+import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { fetchProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
 import {
   fetchPmcRange,
@@ -102,11 +103,8 @@ export default async function AthleteAnalysisPage({
     proyeccionAtp,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
-    // `CTL_WARMUP_DAYS` y no 60: con 60 días la EWMA todavía está caliente-
-    // ándose y este panel enseñaba **10,6** del mismo atleta que el de al lado
-    // pone en 15,8 — y cuyo CTL, ya convergido, vale 19,9. El rótulo, además,
-    // decía «los últimos 90 días» mientras el código pedía 60. Ver la nota de
-    // `CTL_WARMUP_DAYS` en `lib/strava/metrics.ts` para la medición.
+    // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
+    // `PMC_ARRANQUE_DIAS` (ver `lib/strava/metrics.ts`), pinte lo que pinte.
     getAthletePmcForecast(supabase, id, CTL_WARMUP_DAYS, PROYECCION_DIAS),
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
@@ -120,7 +118,9 @@ export default async function AthleteAnalysisPage({
       fromDate: pmcFromIso,
       toDate: toIso,
     }),
-    fetchProyeccionAtp(supabase, id, toIso),
+    ctlAnclaDeHoy(supabase, id).then((ctl) =>
+      fetchProyeccionAtp(supabase, id, toIso, ctl),
+    ),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -249,15 +249,14 @@ export default async function AthleteAnalysisPage({
           {/*
             Dos vistas que NO son la misma y por eso conviven:
 
-            · «Por disciplina» (motor `lib/planning/pmc.ts`) contesta la
-              pregunta del triatleta —«¿cansado DE QUÉ?»— con cuatro series
-              independientes. Es la vista principal.
-            · «Global con proyección» (motor `lib/strava/metrics.ts`) es la
-              única que proyecta a futuro contra el plan; el motor de cuatro
-              series no sabe hacer forecast. Además `lib/strava/metrics.ts`
-              tiene otros seis consumidores (roster, risk-signals,
-              resolve-athlete-ctl, threshold-sync…), así que no se retira: se
-              queda en lo único que sabe hacer y que el otro no.
+            · «Por disciplina» contesta la pregunta del triatleta —«¿cansado
+              DE QUÉ?»— con cuatro series independientes. Es la vista
+              principal.
+            · «Global con proyección» proyecta a futuro contra el plan.
+            Las dos salen del MISMO cálculo al vuelo (`getAthletePmcCompleto`,
+            `lib/strava/metrics-sql.ts`: misma carga, misma EWMA, mismo
+            arranque), así que su CTL de hoy es el mismo número —y el mismo
+            que ven el motor y la app del atleta—.
           */}
           {/*
             LA PREGUNTA QUE EL ENTRENADOR SE HACE CADA VEZ QUE MONTA UN PLAN, y
@@ -268,13 +267,11 @@ export default async function AthleteAnalysisPage({
             VA AQUÍ Y NO EN `/periodization/nueva` por dónde está el DATO. Esta
             pestaña es el único sitio donde el CTL de partida se ve junto a la
             prueba que lo sostiene (los 90 días de serie, los días con carga de
-            cada disciplina) y donde se recalcula: la respuesta y su evidencia
-            en el mismo viewport. En el alta de plan el atleta ni siquiera está
-            elegido cuando la página renderiza —lo pone un desplegable de
-            cliente—, así que allí el CTL sería el número suelto de
-            `athletes.current_ctl`, que es exactamente el que estuvo mal por un
-            factor de 7,9 hasta el 2026-08-29. Una proyección vale lo que vale
-            la procedencia visible de su punto de partida.
+            cada disciplina): la respuesta y su evidencia en el mismo viewport.
+            En el alta de plan el atleta ni siquiera está elegido cuando la
+            página renderiza —lo pone un desplegable de cliente—, así que allí
+            el CTL sería un número suelto sin su serie al lado. Una proyección
+            vale lo que vale la procedencia visible de su punto de partida.
 
             El cálculo vive en `lib/planning/proyeccion-atp.ts`, PURO y sin BD,
             para que el alta de plan pueda consumirlo mañana sin duplicar una
@@ -298,16 +295,9 @@ export default async function AthleteAnalysisPage({
               <CardTitle>Carga por disciplina</CardTitle>
               <CardDescription>
                 Cuatro series independientes (natación, ciclismo, carrera y
-                global).{" "}
-                <strong className="font-medium text-foreground">
-                  Lee el PMC guardado
-                </strong>{" "}
-                (<code>athlete_performance_history</code>), no lo recalcula:
-                sale del último «Recalcular PMC» de ahí abajo y lleva su fecha.
-                Es la única vista que suma las correcciones a mano del
-                entrenador al TSS medido en Strava — por eso su cifra puede no
-                coincidir con la de «Global con proyección», que recalcula en
-                vivo y sólo desde Strava.
+                global), calculadas al abrir la pantalla con el TSS de Strava y
+                las correcciones a mano del entrenador. Es el mismo CTL que la
+                gráfica global de abajo y que la app del atleta.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -319,15 +309,12 @@ export default async function AthleteAnalysisPage({
             <CardHeader>
               <CardTitle>Global con proyección</CardTitle>
               <CardDescription>
-                CTL (forma, τ=42 d), ATL (fatiga, τ=7 d) y TSB{" "}
-                <strong className="font-medium text-foreground">
-                  recalculados en vivo
-                </strong>{" "}
-                sobre los últimos {CTL_WARMUP_DAYS} días de Strava, con
-                proyección a {PROYECCION_DIAS} días vista según el plan. Los{" "}
-                {CTL_WARMUP_DAYS} días no son la ventana del CTL —el CTL no
-                tiene ventana, el 42 es su tau— sino el arranque que necesita
-                para dejar de valer de menos.
+                CTL (forma, τ=42 d), ATL (fatiga, τ=7 d) y TSB de los últimos{" "}
+                {CTL_WARMUP_DAYS} días, con proyección a {PROYECCION_DIAS} días
+                vista según el plan. La media exponencial arranca siempre{" "}
+                {PMC_ARRANQUE_DIAS} días atrás —el CTL no tiene ventana, el 42
+                es su tau—, así que la cifra de hoy no depende de cuánto se
+                pinte.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -341,15 +328,13 @@ export default async function AthleteAnalysisPage({
 
           <Card>
             <CardHeader>
-              <CardTitle>Recálculo y TSS real</CardTitle>
+              <CardTitle>TSS real</CardTitle>
               <CardDescription>
-                Reconstruye las cuatro series y corrige a mano el TSS de una
-                sesión cuando lo medido no cuadra.
+                Corrige a mano el TSS de una sesión cuando lo medido no cuadra.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <PmcTssPanel
-                athleteId={id}
                 fromDate={pmcFromIso}
                 toDate={toIso}
                 assignments={assignmentsTss}

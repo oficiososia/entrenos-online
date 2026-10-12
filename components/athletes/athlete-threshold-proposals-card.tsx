@@ -13,6 +13,7 @@ import {
   discardThresholdProposal,
 } from "@/app/(app)/athletes/actions";
 import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
+import { avisarUmbralGuardado } from "@/components/athletes/athlete-thresholds-card";
 
 /**
  * Avisos de PROPUESTA de umbral del atleta (Riesgo #1 atleta→coach).
@@ -108,7 +109,7 @@ function ProposalRow({
         toast.error(res.error);
         return;
       }
-      toast.success("Umbral adoptado. Zonas y TSS al día.");
+      avisarUmbralGuardado(res.data?.tss);
       router.refresh();
     } finally {
       setBusy(null);
@@ -127,7 +128,18 @@ function ProposalRow({
         toast.error(res.error);
         return;
       }
-      toast.success("Propuesta descartada.");
+      const tss = res.data?.tss ?? null;
+      if (tss == null) {
+        toast.success("Propuesta descartada.");
+      } else if (tss.estado === "recalculado" && tss.bloqueadas === 0) {
+        toast.success(
+          `Propuesta descartada. El TSS vuelve a tu umbral (${tss.actualizadas} actividades recalculadas).`,
+        );
+      } else {
+        toast.warning(
+          "Propuesta descartada, pero el TSS no se ha podido recalcular entero. Pulsa «Recalcular TSS».",
+        );
+      }
       router.refresh();
     } finally {
       setBusy(null);

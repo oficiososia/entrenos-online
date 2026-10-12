@@ -142,7 +142,7 @@ export async function POST(req: Request) {
   const { data: athlete, error: athleteError } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id, current_ctl",
+      "id, first_name, last_name, weekly_hours_target, notes, coach_notes, coach_id",
     )
     .eq("id", input.athlete_id)
     .single();
@@ -158,11 +158,7 @@ export async function POST(req: Request) {
   }
 
   // 3b. Resolve athlete context (level N + CTL) — shared with macro-pipeline
-  const athleteContext = await resolveAthleteContext(
-    supabase,
-    input.athlete_id,
-    (athlete as { current_ctl: number | null }).current_ctl ?? null,
-  );
+  const athleteContext = await resolveAthleteContext(supabase, input.athlete_id);
 
   // 4. Fetch previous periodizations (last 3 with methodology)
   const { data: previousPeriodizations } = await supabase
@@ -255,7 +251,7 @@ REGLAS OBLIGATORIAS:
   const userPrompt = `## Atleta
 - Nombre: ${athlete.first_name} ${athlete.last_name}
 - Nivel: N${athleteContext.level_n}
-- CTL actual: ${athleteContext.ctl_actual}
+- CTL actual: ${athleteContext.ctl_actual ?? "desconocido (sin carga suficiente para calcularlo)"}
 - Horas/semana target: ${athlete.weekly_hours_target ?? "no especificadas"}
 - Notas coach: ${athlete.coach_notes ?? "ninguna"}
 

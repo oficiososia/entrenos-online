@@ -7,20 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import {
-  recomputePmc,
   upsertActualTss,
   type AssignmentTssRow,
 } from "@/app/(app)/athletes/[id]/pmc-actions";
 
 /**
- * Entrada del entrenador al PMC por disciplina:
+ * Entrada del entrenador al PMC por disciplina: el TSS real por sesión
+ * (`upsertActualTss`). El TSS que estima Strava sale de potencia o de ritmo;
+ * cuando el entrenador sabe que la sesión costó otra cosa, escribe el número y
+ * manda sobre lo medido.
  *
- *   1. «Recalcular» → `recomputePmc`. Sin esto nadie construye nunca la serie:
- *      `athlete_performance_history` estaba a cero filas porque ninguna
- *      pantalla llamaba a la action.
- *   2. TSS real por sesión → `upsertActualTss`. El TSS que estima Strava sale
- *      de potencia o de ritmo; cuando el entrenador sabe que la sesión costó
- *      otra cosa, escribe el número y manda sobre lo medido.
+ * Ya no hay botón «Recalcular PMC» (2026-10-11): el PMC se calcula al vuelo en
+ * cada lectura (`fetchPmcRange`), así que no hay serie guardada que se quede
+ * vieja ni que haya que acordarse de refrescar.
  */
 
 const DISCIPLINA: Record<number, string> = {
@@ -31,12 +30,10 @@ const DISCIPLINA: Record<number, string> = {
 };
 
 export function PmcTssPanel({
-  athleteId,
   fromDate,
   toDate,
   assignments,
 }: {
-  athleteId: string;
   fromDate: string;
   toDate: string;
   assignments: AssignmentTssRow[];
@@ -46,19 +43,6 @@ export function PmcTssPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [valor, setValor] = useState("");
-
-  function recalcular() {
-    setMsg(null);
-    startTransition(async () => {
-      const res = await recomputePmc({ athleteId, fromDate, toDate });
-      setMsg(
-        res.ok
-          ? { ok: true, text: `PMC recalculado: ${res.days_computed} días.` }
-          : { ok: false, text: res.error },
-      );
-      if (res.ok) router.refresh();
-    });
-  }
 
   /**
    * Guarda el TSS real, o lo QUITA cuando el campo se deja vacío.
@@ -104,10 +88,8 @@ export function PmcTssPanel({
         setMsg({
           ok: true,
           text: quitar
-            ? "Corrección quitada: la sesión vuelve a su TSS de Strava y ya no está marcada como completada. PMC recalculado."
-            : res.pmc_recomputed
-              ? "TSS real guardado y PMC recalculado."
-              : "TSS real guardado.",
+            ? "Corrección quitada: la sesión vuelve a su TSS de Strava."
+            : "TSS real guardado: la sesión cuenta como hecha y el PMC ya lo recoge.",
         });
         router.refresh();
       } else {
@@ -118,14 +100,9 @@ export function PmcTssPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={recalcular} disabled={pending} size="sm">
-          {pending ? "Recalculando…" : "Recalcular PMC"}
-        </Button>
-        <span className="text-xs text-muted-foreground">
-          Rango {fromDate} → {toDate}
-        </span>
-      </div>
+      <span className="text-xs text-muted-foreground">
+        Rango {fromDate} → {toDate}
+      </span>
 
       {msg && (
         <p
@@ -142,9 +119,8 @@ export function PmcTssPanel({
         <h4 className="text-sm font-semibold">TSS real por sesión</h4>
         <p className="mt-1 text-xs text-muted-foreground">
           Lo que no se corrige aquí se toma de Strava. Al guardar un TSS real la
-          sesión se marca como completada y el PMC se recalcula. Para deshacerlo,
-          deja el TSS vacío al guardar: la sesión vuelve a su TSS de Strava y
-          deja de estar marcada como completada.
+          sesión cuenta como hecha y manda sobre lo medido. Para deshacerlo,
+          deja el TSS vacío al guardar: la sesión vuelve a su TSS de Strava.
           {/* Aquí NO se nombra el botón de quitar entre «…»: solo existe en las
               sesiones que YA tienen corrección, así que prometerlo en un texto
               fijo sería nombrar un control que la mayoría de las veces no está
@@ -217,9 +193,11 @@ export function PmcTssPanel({
                             : "text-xs text-muted-foreground"
                         }
                       >
-                        {a.actual_tss !== null
-                          ? `real ${formatNumber(a.actual_tss, "auto")}`
-                          : "sin TSS real"}
+                        {a.actual_tss === null
+                          ? "sin TSS real"
+                          : a.actual_tss_source === "strava"
+                            ? `real ${formatNumber(a.actual_tss, "auto")} · Strava`
+                            : `corregido ${formatNumber(a.actual_tss, "auto")}`}
                       </span>
                       <Button
                         size="sm"
@@ -239,7 +217,9 @@ export function PmcTssPanel({
                           descubrir entrando a editar es la misma avería con un
                           clic de propina. Solo aparece cuando hay algo que
                           quitar, así que la fila normal no se ensucia. */}
-                      {a.actual_tss !== null ? (
+                      {/* Solo se quita lo que puso el entrenador: el TSS de
+                          Strava sale de la actividad emparejada y vuelve solo. */}
+                      {a.actual_tss !== null && a.actual_tss_source !== "strava" ? (
                         <Button
                           size="sm"
                           variant="ghost"

@@ -19,6 +19,8 @@ import {
   computeMissingPhysiology,
   deriveCyclingWatts,
   deriveCyclingWkg,
+  mensajeUmbralGuardado,
+  type TssRecalculo,
 } from "@/lib/athletes/threshold-sync";
 import { formatNumber } from "@/lib/format";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
@@ -133,6 +135,21 @@ function isStaleIso(iso: string | null): boolean {
     iso != null &&
     (Date.now() - new Date(iso).getTime()) / 86_400_000 > STALE_THRESHOLD_DAYS
   );
+}
+
+/**
+ * El aviso tras guardar un umbral cuenta lo que de verdad pasó con el TSS
+ * (`mensajeUmbralGuardado`). Antes decía «Zonas y TSS al día» siempre, y el
+ * TSS no se recalculaba hasta pulsar «Recalcular TSS».
+ */
+export function avisarUmbralGuardado(tss: TssRecalculo | undefined): void {
+  if (!tss) {
+    toast.success("Umbral guardado. Zonas al día.");
+    return;
+  }
+  const { tono, texto } = mensajeUmbralGuardado(tss);
+  if (tono === "ok") toast.success(texto);
+  else toast.warning(texto);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -297,7 +314,7 @@ function PaceRow({
         toast.error(res.error);
         return;
       }
-      toast.success("Umbral guardado. Zonas y TSS al día.");
+      avisarUmbralGuardado(res.data?.tss);
       router.refresh();
     } finally {
       setSaving(false);
@@ -458,7 +475,7 @@ function CyclingRow({
         toast.error(res.error);
         return;
       }
-      toast.success("Umbral guardado. Zonas y TSS al día.");
+      avisarUmbralGuardado(res.data?.tss);
       router.refresh();
     } finally {
       setSaving(false);

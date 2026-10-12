@@ -12,6 +12,7 @@
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
+import { ALPHA_ATL, ALPHA_CTL, pasoEwma } from "@/lib/planning/doctrina-carga";
 import { sportToDiscipline } from "./discipline";
 
 /** Umbrales fisiológicos del atleta (opcionales, todos nullables). */
@@ -205,9 +206,6 @@ export interface PmcPoint {
   tsb: number;
 }
 
-const CTL_TAU = 42;
-const ATL_TAU = 7;
-
 /**
  * CUÁNTA HISTORIA HAY QUE PEDIR PARA QUE EL CTL SIGNIFIQUE ALGO.
  *
@@ -241,6 +239,27 @@ const ATL_TAU = 7;
  */
 export const CTL_WARMUP_DAYS = 180;
 
+/**
+ * LA VENTANA MÁS LARGA QUE SE PINTA (un año). Con ella se fija el arranque.
+ */
+export const PMC_VENTANA_MAX_DIAS = 365;
+
+/**
+ * EL ARRANQUE ÚNICO DEL PMC: la EWMA empieza SIEMPRE `PMC_ARRANQUE_DIAS` antes
+ * de hoy, pida quien pida y para la ventana que sea (2026-10-11).
+ *
+ * Con un arranque por llamada —«lo que vaya a pintar, más 180 días»— dos
+ * pantallas que piden ventanas distintas calientan la EWMA desde días
+ * distintos, y su CTL de HOY difiere en el residuo del arranque (hasta un
+ * `e^(−180/42)` ≈ 1,4% del CTL de entonces: una décima que se ve). Con un
+ * arranque fijo el CTL de un día es UNA función de los datos: el motor, la
+ * ficha del entrenador y la app del atleta dan el mismo número.
+ *
+ * `CTL_WARMUP_DAYS + PMC_VENTANA_MAX_DIAS`: cualquier ventana de hasta un año
+ * llega con al menos 180 días de calentamiento detrás.
+ */
+export const PMC_ARRANQUE_DIAS = CTL_WARMUP_DAYS + PMC_VENTANA_MAX_DIAS;
+
 function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -250,6 +269,11 @@ function addDaysIso(iso: string, days: number): string {
 
 /**
  * Calcula CTL/ATL/TSB diarios con EWMA (42/7) sobre la serie de TSS dada.
+ *
+ * La recursión es la de `@/lib/planning/doctrina-carga` (`pasoEwma` con
+ * `ALPHA_CTL = 1 − e^(−1/42)`), la misma del motor de periodización. Hasta el
+ * 2026-10-11 esta función usaba `1/42` y el PMC por disciplina del entrenador
+ * la exponencial: el mismo atleta, el mismo día, dos CTL un 1,2% distintos.
  * Rellena huecos con TSS=0 entre la primera y la última fecha de la serie.
  * Si `daily` está vacío, devuelve `[]`.
  *
@@ -284,8 +308,8 @@ export function computePMC(
   let cursor = firstDate;
   while (cursor <= lastDate) {
     const tss = byDate.get(cursor) ?? 0;
-    ctl = ctl + (tss - ctl) / CTL_TAU;
-    atl = atl + (tss - atl) / ATL_TAU;
+    ctl = pasoEwma(ctl, tss, ALPHA_CTL);
+    atl = pasoEwma(atl, tss, ALPHA_ATL);
     points.push({
       date: cursor,
       tss: round1(tss),
@@ -490,8 +514,8 @@ export function computePmcForecast(
   for (let i = 1; i <= futureDays; i++) {
     const date = addDaysIso(todayIso, i);
     const tss = plannedTssByDate.get(date) ?? 0;
-    ctl = ctl + (tss - ctl) / CTL_TAU;
-    atl = atl + (tss - atl) / ATL_TAU;
+    ctl = pasoEwma(ctl, tss, ALPHA_CTL);
+    atl = pasoEwma(atl, tss, ALPHA_ATL);
     out.push({
       date,
       tss: round1(tss),
@@ -501,4 +525,135 @@ export function computePmcForecast(
     });
   }
   return out;
+}
+
+/* ------------------------------------------------- Carga diaria (fuente) --- */
+
+/** Las tres disciplinas del PMC: 1 natación, 2 ciclismo, 3 carrera. */
+export type DisciplinaPmc = 1 | 2 | 3;
+
+const DISCIPLINA_PMC: Record<DisciplineCode, DisciplinaPmc> = {
+  natacion: 1,
+  ciclismo: 2,
+  carrera: 3,
+};
+
+/** Una actividad de Strava con su TSS ya calculado. */
+export interface ActividadConCarga {
+  start_date_local: string;
+  sport_type: string | null;
+  tss: number | string | null;
+  matched_assignment_id: string | null;
+}
+
+/**
+ * Una CORRECCIÓN A MANO del entrenador: `workout_assignments.actual_tss` con
+ * `actual_tss_source = 'coach'`, de una sesión hecha. (El `actual_tss` que
+ * copia el emparejado con Strava NO es corrección: su carga ya está en la
+ * actividad.)
+ */
+export interface CorreccionDeCarga {
+  assignment_id: string;
+  scheduled_date: string;
+  discipline_id: number | null;
+  actual_tss: number | string;
+}
+
+/** Carga de un día por disciplina. */
+export type CargaDelDia = Partial<Record<DisciplinaPmc, number>>;
+
+/**
+ * QUÉ CARGA CUENTA Y EN QUÉ DÍA. La fuente única de las dos apps: el PMC del
+ * entrenador, el CTL que lee su motor y el de la app del atleta salen de aquí.
+ *
+ *   · Una corrección del entrenador cuenta en el día de su sesión, y MANDA: la
+ *     actividad de Strava emparejada con esa sesión se descarta (no se cuenta
+ *     la misma sesión dos veces).
+ *   · Una actividad cuenta en su día, en su disciplina, si tiene TSS > 0.
+ *   · Solo natación, ciclismo y carrera: el gimnasio y los deportes sin
+ *     disciplina no entran en el PMC.
+ */
+export function cargaDiaria(
+  actividades: ReadonlyArray<ActividadConCarga>,
+  correcciones: ReadonlyArray<CorreccionDeCarga>,
+): Map<string, CargaDelDia> {
+  const porDia = new Map<string, CargaDelDia>();
+  const sumar = (fecha: string, d: DisciplinaPmc, tss: number) => {
+    const dia = porDia.get(fecha) ?? {};
+    dia[d] = (dia[d] ?? 0) + tss;
+    porDia.set(fecha, dia);
+  };
+
+  const corregidas = new Set<string>();
+  for (const c of correcciones) {
+    const d = c.discipline_id;
+    if (d !== 1 && d !== 2 && d !== 3) continue;
+    const tss = Number(c.actual_tss);
+    if (!Number.isFinite(tss) || tss < 0) continue;
+    sumar(c.scheduled_date.slice(0, 10), d, tss);
+    corregidas.add(c.assignment_id);
+  }
+
+  for (const a of actividades) {
+    if (a.matched_assignment_id && corregidas.has(a.matched_assignment_id)) continue;
+    const tss = Number(a.tss);
+    if (a.tss == null || !Number.isFinite(tss) || tss <= 0) continue;
+    const code = sportToDiscipline(a.sport_type);
+    if (!code) continue;
+    sumar(a.start_date_local.slice(0, 10), DISCIPLINA_PMC[code], tss);
+  }
+
+  return porDia;
+}
+
+/** Primer día de la EWMA para un «hoy» dado (`PMC_ARRANQUE_DIAS` antes). */
+export function arranqueDelPmc(hoyIso: string): string {
+  return addDaysIso(hoyIso, -PMC_ARRANQUE_DIAS);
+}
+
+/**
+ * El PMC de una serie (la global, o la de una disciplina) desde el ARRANQUE
+ * ÚNICO hasta hoy, ambos incluidos. `disciplina` ausente = global (la suma de
+ * las tres).
+ */
+export function pmcDesdeElArranque(
+  carga: ReadonlyMap<string, CargaDelDia>,
+  hoyIso: string,
+  disciplina?: DisciplinaPmc,
+): PmcPoint[] {
+  const desde = arranqueDelPmc(hoyIso);
+  const serie: { date: string; tss: number }[] = [
+    { date: desde, tss: 0 },
+    { date: hoyIso, tss: 0 },
+  ];
+  for (const [fecha, dia] of carga) {
+    if (fecha < desde || fecha > hoyIso) continue;
+    const tss =
+      disciplina != null
+        ? (dia[disciplina] ?? 0)
+        : (dia[1] ?? 0) + (dia[2] ?? 0) + (dia[3] ?? 0);
+    if (tss > 0) serie.push({ date: fecha, tss });
+  }
+  return computePMC(serie);
+}
+
+/** El CTL de hoy y lo que lo respalda. */
+export interface CtlDeHoy {
+  /** CTL global del último día de la serie. */
+  ctl: number;
+  /** Días con carga (TSS > 0) de la serie global entera, calentamiento incluido. */
+  diasConCarga: number;
+  /** El día al que corresponde (hoy). */
+  fecha: string;
+}
+
+/** Último punto de la serie global + cuántos días con carga lo sostienen. */
+export function ctlDeHoyDeLaSerie(global: ReadonlyArray<PmcPoint>): CtlDeHoy | null {
+  const ultimo = global.at(-1);
+  if (!ultimo) return null;
+  return {
+    ctl: ultimo.ctl,
+    diasConCarga: global.filter((p) => p.tss > 0).length,
+    fecha: ultimo.date,
+  };
 }
