@@ -12,6 +12,7 @@ import {
   type CicloDeRecuperacion,
 } from "./ciclo-de-recuperacion";
 import { modulateZoneTargetsByType } from "./foto-fill";
+import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
@@ -50,6 +51,11 @@ export type PeriodizationFoto = {
      * `coach_block_objective`).
      */
     ciclo_de_recuperacion?: CicloDeRecuperacion | null;
+    /**
+     * Lo que daría «Heredar» (sin override del plan): excepción → grupo →
+     * ficha. Para que el selector diga de dónde hereda. Opcional (fixtures).
+     */
+    ciclo_heredado?: CicloDeRecuperacion | null;
     athlete: {
       id: string;
       first_name: string;
@@ -475,6 +481,11 @@ export async function fetchPeriodizationFotoWithClient(
     (m.microcycles ?? []).map((mc) => mc.id),
   );
 
+  // Grupo del atleta (fail-soft: sin la migración, null = sin grupo). Lo
+  // necesitan el ciclo y las carreras: «si está en un grupo, manda el grupo».
+  const fotoAthleteId = raw.athletes.id;
+  const pertenenciaPromise = fetchPertenencia(supabase, fotoAthleteId);
+
   const methodologyPromise = raw.methodology_id
     ? supabase
         .from("training_methodologies")
@@ -502,10 +513,11 @@ export async function fetchPeriodizationFotoWithClient(
       .order("order_index", { ascending: true }),
     supabase.from("zones").select("id, code, discipline_id, order_index"),
     methodologyPromise,
-    supabase
-      .from("athlete_goal_events")
-      .select("name, event_date, priority, sport")
-      .eq("athlete_id", raw.athletes.id),
+    pertenenciaPromise.then((pertenencia) =>
+      leerObjetivosEfectivos(supabase, fotoAthleteId, "name, event_date, priority, sport", {
+        pertenencia,
+      }),
+    ),
     allMicrocycleIds.length > 0
       ? supabase
           .from("microcycle_plan_volume")
@@ -785,9 +797,16 @@ export async function fetchPeriodizationFotoWithClient(
   // fase). Alimenta la derivación de tipos de aquí abajo — la MISMA cadencia
   // que sembró horas/TSS — y viaja en el payload para que la cabecera pinte el
   // valor QUE EL MOTOR USA con su origen, no un campo que nadie miraba.
+  const pertenencia = await pertenenciaPromise;
   const cicloDeRecuperacion = resolverCicloDeRecuperacion(
     { recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override },
     { recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks },
+    pertenencia,
+  );
+  const cicloHeredado = resolverCicloDeRecuperacion(
+    null,
+    { recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks },
+    pertenencia,
   );
 
   const derivedTypeByMicro = new Map<string, string>();
@@ -1178,6 +1197,7 @@ export async function fetchPeriodizationFotoWithClient(
       periodization_mode: raw.periodization_mode,
       recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override,
       ciclo_de_recuperacion: cicloDeRecuperacion,
+      ciclo_heredado: cicloHeredado,
       athlete: {
         id: raw.athletes.id,
         first_name: raw.athletes.first_name,

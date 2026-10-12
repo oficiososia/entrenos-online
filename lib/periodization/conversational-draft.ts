@@ -94,8 +94,14 @@ export interface AthleteProfileLite {
   constraints_notes: string | null;
   current_fitness_level: string | null;
   /** Ciclo de recuperación (N semanas de carga por descarga) — empuja el
-   *  troceado de mesociclos hacia bloques compatibles (propose-structure). */
+   *  troceado de mesociclos hacia bloques compatibles (propose-structure).
+   *  Es el ciclo QUE MANDA (excepción → grupo → ficha, `lib/grupos/quien-manda.ts`):
+   *  si el atleta está en un grupo, el del grupo. */
   recovery_cycle_weeks: number | null;
+  /** De dónde sale `recovery_cycle_weeks` (ausente = de su ficha, sin grupo). */
+  recovery_cycle_origen?: "atleta" | "grupo" | "excepcion";
+  /** El grupo del atleta, si tiene. Para que el alta lo diga. */
+  grupo_nombre?: string | null;
 }
 
 /** Entrada del extractor. transcript === "" => modo apertura (saludo, sin patch). */

@@ -41,14 +41,22 @@ const OVERRIDE_OPTIONS = [2, 3, 4, 5, 6, 7, 8] as const;
 const ORIGEN_LABEL: Record<CicloDeRecuperacion["origen"], string> = {
   plan: "este plan",
   atleta: "atleta",
+  grupo: "grupo",
+  excepcion: "excepción del atleta",
 };
+
+/** «grupo Élite» cuando manda el grupo; el resto, su etiqueta fija. */
+function origenTexto(ciclo: CicloDeRecuperacion): string {
+  if (ciclo.origen === "grupo" && ciclo.grupo) return `grupo ${ciclo.grupo}`;
+  return ORIGEN_LABEL[ciclo.origen];
+}
 
 export function cicloValueLabel(ciclo: CicloDeRecuperacion | null | undefined): string {
   return ciclo ? `${ciclo.semanasDeCarga}+1` : "Por fase";
 }
 
 export function cicloOrigenLabel(ciclo: CicloDeRecuperacion | null | undefined): string {
-  return ciclo ? ORIGEN_LABEL[ciclo.origen] : "doctrina";
+  return ciclo ? origenTexto(ciclo) : "doctrina";
 }
 
 export interface CicloRecuperacionFieldProps {
@@ -59,6 +67,12 @@ export interface CicloRecuperacionFieldProps {
   overrideValue: number | null;
   /** Valor crudo de la ficha del atleta (para describir qué hereda «Heredar»). */
   athleteValue: number | null;
+  /**
+   * Lo que daría «Heredar» ya resuelto (excepción → grupo → ficha). Si llega,
+   * manda sobre `athleteValue` para describir la opción: con grupo, «Heredar»
+   * hereda del GRUPO, no de la ficha.
+   */
+  heredado?: CicloDeRecuperacion | null;
   /** Inyectable en tests; en producción es el server action real. */
   saveAction?: typeof upsertRecoveryCycleOverride;
 }
@@ -72,6 +86,7 @@ export function CicloRecuperacionField({
   ciclo,
   overrideValue,
   athleteValue,
+  heredado,
   saveAction = upsertRecoveryCycleOverride,
 }: CicloRecuperacionFieldProps) {
   const [open, setOpen] = React.useState(false);
@@ -95,7 +110,7 @@ export function CicloRecuperacionField({
   };
 
   const title = ciclo
-    ? `Descarga cada ${ciclo.semanasDeCarga + 1} semanas (${ciclo.semanasDeCarga} de carga + 1 de descarga), fijado por ${ORIGEN_LABEL[ciclo.origen]}. Es la cadencia que usa el motor; un cambio se aplica al siguiente «Rellenar/Regenerar foto».`
+    ? `Descarga cada ${ciclo.semanasDeCarga + 1} semanas (${ciclo.semanasDeCarga} de carga + 1 de descarga), fijado por ${origenTexto(ciclo)}. Es la cadencia que usa el motor; un cambio se aplica al siguiente «Rellenar/Regenerar foto».`
     : "Sin ciclo declarado: la cadencia de descargas la decide la fase (base 4+1, específico 3+1, pico 2+1). Puedes fijar uno para este plan.";
 
   return (
@@ -135,7 +150,15 @@ export function CicloRecuperacionField({
             >
               Heredar{" "}
               <span className="text-muted-foreground">
-                ({athleteValue != null ? `atleta: ${athleteValue}+1` : "sin ciclo: por fase"})
+                (
+                {heredado !== undefined
+                  ? heredado
+                    ? `${origenTexto(heredado)}: ${heredado.semanasDeCarga}+1`
+                    : "sin ciclo: por fase"
+                  : athleteValue != null
+                    ? `atleta: ${athleteValue}+1`
+                    : "sin ciclo: por fase"}
+                )
               </span>
             </button>
             {OVERRIDE_OPTIONS.map((n) => (

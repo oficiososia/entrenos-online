@@ -59,6 +59,7 @@
  *     la re-siembra haya escrito ahí.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";
@@ -204,10 +205,12 @@ export async function reseedPlanZoneTargets(
 
   // 4. Banda de distancia CORRECTA — misma selección que createPeriodization
   //    (selectPlanTargetEvent, fuente única con el fix de 2026-07-26).
-  const { data: evRows, error: evErr } = await supabase
-    .from("athlete_goal_events")
-    .select("distance, periodization_id, sport, event_date, created_at")
-    .eq("athlete_id", plan.athlete_id);
+  // Carreras que cuentan (con grupo, las del grupo): lib/grupos/pertenencia.ts.
+  const { data: evRows, error: evErr } = await leerObjetivosEfectivos(
+    supabase,
+    plan.athlete_id,
+    "distance, periodization_id, sport, event_date, created_at",
+  );
   if (evErr) return { ok: false, reseeded: 0, overridesPreserved: 0, band: "all", reason: "db", error: `athlete_goal_events: ${evErr.message}` };
   const evs = (evRows ?? []) as Array<GoalEventForTargetSelection & { sport: string | null }>;
   const linked = selectPlanTargetEvent(evs, plan.id, plan.start_date, plan.end_date);
