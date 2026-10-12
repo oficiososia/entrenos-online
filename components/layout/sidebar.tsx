@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { SidebarContent } from "@/components/layout/sidebar-content";
-import { useSidebarCollapse } from "@/components/layout/sidebar-collapse-provider";
 
 interface SidebarProps {
   displayName: string;
@@ -12,25 +11,22 @@ interface SidebarProps {
 }
 
 /**
- * Desktop sidebar with collapse support.
- * Reads `collapsed` from `SidebarCollapseContext` (provided by `AppShell`).
- * When collapsed, translates off-screen with a smooth CSS transition.
+ * Lateral de escritorio (≥ 1024 px). Nunca desaparece: plegado se queda en un
+ * carril de iconos (`--sidebar-rail-width`) con las mismas acciones. El ancho
+ * lo decide la variante CSS `riel:` según `data-lateral` (ver
+ * `lateral-estado.ts`); por debajo de 1024 px se oculta y el mismo contenido
+ * se abre como cajón desde `mobile-sidebar.tsx`.
  */
 export function CollapsibleSidebar({ displayName, email, role }: SidebarProps) {
-  const { collapsed } = useSidebarCollapse();
-
   return (
     <aside
       id="app-sidebar"
       aria-label="Barra lateral"
-      aria-hidden={collapsed}
       className={[
-        // Base — always rendered so transition works; hidden on mobile
-        "hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex",
-        "lg:w-[var(--sidebar-width)] lg:flex-col lg:border-r lg:border-sidebar-border",
-        // Smooth slide
-        "transition-transform duration-300 ease-in-out",
-        collapsed ? "-translate-x-full" : "translate-x-0",
+        "hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:flex-col",
+        "lg:w-[var(--sidebar-width)] lg:riel:w-[var(--sidebar-rail-width)]",
+        "lg:border-r lg:border-sidebar-border",
+        "overflow-hidden transition-[width] duration-300 ease-in-out",
       ].join(" ")}
     >
       <SidebarContent displayName={displayName} email={email} role={role} />

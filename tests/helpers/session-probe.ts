@@ -39,7 +39,7 @@ import { promises as fs } from "node:fs";
 
 // ── La señal positiva ────────────────────────────────────────────────────────
 // `#app-sidebar` (el <aside> del nav lateral) y el botón del menú de cuenta
-// (`aria-label="Menú de cuenta"`) los monta `AppShell`/`Header`, que cuelgan de
+// (`aria-label="Menú de cuenta"`, al pie del lateral) los monta `AppShell`, que cuelga de
 // `app/(app)/layout.tsx` — y ese layout hace `redirect("/login")` si
 // `supabase.auth.getUser()` no devuelve usuario. Ninguno de los dos existe en
 // /login ni en la portada. Medido en vivo el 2026-09-21 sobre /dashboard:
@@ -47,10 +47,13 @@ import { promises as fs } from "node:fs";
 //   con sesión válida:  #app-sidebar = 1 · [aria-label="Menú de cuenta"] = 2
 //   sin sesión:         #app-sidebar = 0 · [aria-label="Menú de cuenta"] = 0
 //
+// (Desde el 2026-10-12 no hay barra superior y el botón de cuenta está UNA vez,
+// en el lateral: con sesión cuenta 1, no 2.)
+//
 // Se acepta CUALQUIERA de los dos (CSS list) para no atarse a un solo nodo del
-// shell. Se mide ATTACHED y no visible a propósito: el botón de cuenta está
-// duplicado (cabecera + sidebar móvil) y cuál de los dos es visible depende del
-// viewport; que exista en el DOM ya solo puede pasar autenticado.
+// shell. Se mide ATTACHED y no visible a propósito: en móvil el lateral de
+// escritorio está oculto y su botón de cuenta también; que exista en el DOM ya
+// solo puede pasar autenticado.
 //
 // Por qué NO se usa `getByRole("link")`: Base UI pinta sus enlaces con
 // `role="button"` sobre `<a href>`, así que el conteo por rol de enlace es

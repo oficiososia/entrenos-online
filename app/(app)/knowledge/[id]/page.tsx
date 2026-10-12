@@ -106,9 +106,6 @@ export default async function ViewKnowledgePage({ params }: ViewPageProps) {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
-      {/* Migaja del header: título del documento — la registra
-          app/(app)/knowledge/[id]/layout.tsx para toda la subruta. */}
-
       <PageHeader
         title={doc.title}
         description={doc.description || "Documento de referencia de la base de conocimiento RAG."}

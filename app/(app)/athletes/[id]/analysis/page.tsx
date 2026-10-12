@@ -180,11 +180,6 @@ export default async function AthleteAnalysisPage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Migaja del header: esta ruta anida bajo /athletes/[id] — el nombre
-          del atleta (migaja ancestra) lo registra
-          app/(app)/athletes/[id]/layout.tsx para toda la subruta; "Análisis"
-          (la propia) ya tiene label fijo en ROUTE_LABELS. */}
-
       <div>
         <Button
           variant="ghost"

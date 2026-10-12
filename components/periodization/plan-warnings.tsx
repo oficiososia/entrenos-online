@@ -123,9 +123,9 @@ export function PlanWarnings({ warnings }: { warnings: PlanWarningRow[] }) {
   if (!warnings || warnings.length === 0) return null;
 
   const wrapperCls =
-    // `scroll-mt` = alto de la cabecera de la app + la cabecera sticky del
-    // plan: sin él, el ancla #plan-avisos (KPI "Avisos" de la cabina) deja el
-    // bloque escondido justo debajo de las dos barras fijas.
+    // `scroll-mt` = alto de la cabecera sticky del plan (+ la barrita móvil
+    // en el teléfono): sin él, el ancla #plan-avisos (KPI "Avisos" de la
+    // cabina) deja el bloque escondido justo debajo de lo que va fijo.
     "scroll-mt-32 rounded-md border border-amber-300/60 bg-amber-50/70 px-3 py-2 dark:border-amber-700/50 dark:bg-amber-950/25";
 
   // Con uno o dos avisos, plegarlos cuesta más de lo que ahorra: se ven enteros.

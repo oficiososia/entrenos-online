@@ -29,6 +29,11 @@ vi.mock("next/navigation", () => ({
   redirect: (path: string) => redirectMock(path),
 }))
 
+// Preferencia del lateral (cookie): sin cookie, estado `auto`.
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}))
+
 // CommandPalette entra por next/dynamic; con el stub no se importa nada.
 vi.mock("next/dynamic", () => ({
   default: () => {
@@ -56,9 +61,6 @@ vi.mock("@/lib/athletes/current-athlete", () => ({
 // server-friendly que conservan children en props para poder recorrerlos.
 vi.mock("@/components/layout/app-shell", () => ({
   AppShell: (props: Record<string, unknown>) => ({ type: "AppShell", props }),
-}))
-vi.mock("@/components/layout/header", () => ({
-  Header: (props: Record<string, unknown>) => ({ type: "Header", props }),
 }))
 
 /* -------------------------------------------------------------------------- */

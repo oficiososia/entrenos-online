@@ -16,8 +16,8 @@ import { submitLogoutForm } from "@/lib/auth/logout-form";
 interface AccountMenuContentProps {
   displayName: string;
   email: string;
-  /** Alineación/lado del popover — cada trigger lo posiciona distinto
-   * (header: hacia abajo por defecto; sidebar: hacia arriba, pegado al pie). */
+  /** Alineación/lado del popover: hacia arriba con el lateral desplegado,
+   * hacia la derecha en el carril de iconos. */
   align?: "start" | "center" | "end";
   side?: "top" | "right" | "bottom" | "left";
   /**
@@ -33,19 +33,11 @@ interface AccountMenuContentProps {
 const ROLES_DE_COACH = new Set(["coach", "admin"]);
 
 /**
- * Contenido del menú de cuenta (nombre+email, "Mi perfil", "Cerrar sesión"),
- * compartido por los DOS triggers visuales de cuenta que conviven a
- * propósito en cada página:
- *  - `components/auth/user-menu.tsx` — avatar compacto en el header,
- *    SIEMPRE visible (también con el sidebar colapsado o en móvil).
- *  - `components/layout/sidebar-user.tsx` — nombre+email+chevron al pie del
- *    sidebar, con más contexto pero que desaparece si el coach lo colapsa.
- *
- * Antes cada uno definía su propio `<DropdownMenuContent>` por separado y
- * habían divergido: el del header tenía "Mi perfil" como
- * `<DropdownMenuItem disabled>` (sin href ni onClick — no hacía nada) mientras
- * el del sidebar sí navegaba a `/perfil`. Compartir este contenido hace
- * estructuralmente imposible que los dos vuelvan a desincronizarse.
+ * Contenido del menú de cuenta (nombre+email, «Tu cuenta»/«Tu perfil»,
+ * «Cerrar sesión»). Lo abre un único botón: la cuenta al pie del lateral
+ * (`components/layout/sidebar-user.tsx`), desplegado o como iniciales en el
+ * carril de iconos. Hubo un segundo botón en la barra superior, que repetía
+ * lo mismo arriba a la derecha; se fue con ella.
  *
  * EL ÍTEM DE CUENTA DEPENDE DEL ROL, y no por gusto: "Mi perfil" llevaba
  * SIEMPRE a `/perfil`, que es la superficie del ATLETA. Un entrenador que lo

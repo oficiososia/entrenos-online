@@ -13,7 +13,7 @@ export default async function LibraryLayout({
     await getLibraryWorkspaceData();
 
   return (
-    <div className="h-[calc(100svh-var(--header-height))] flex flex-col">
+    <div className="h-[calc(100svh-var(--mobile-bar-height))] flex flex-col">
       {/* useSearchParams en LibraryTopbar requiere Suspense */}
       <React.Suspense fallback={null}>
         <LibraryTopbar />

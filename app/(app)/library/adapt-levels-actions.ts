@@ -294,7 +294,7 @@ async function loadBlockCoord(
     discipline_code: disc?.code ?? "",
     discipline_label: disc?.name ?? disc?.code ?? "",
     zone_code: zone?.code ?? "",
-    // Con `name`: es el mismo cómputo que la ficha y la migaja de pan. Sin
+    // Con `name`: es el mismo cómputo que el título de la ficha. Sin
     // él, el diálogo de adaptar a niveles llamaba al bloque por la primera
     // línea de sus notas mientras la pantalla de detrás lo llamaba por su
     // nombre — dos nombres para el mismo bloque en la misma pantalla.

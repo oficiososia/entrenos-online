@@ -84,10 +84,14 @@ test.describe("Library @auth-required", () => {
     await page.goto("/library?type=session&disc=natacion", {
       waitUntil: "commit",
     });
-    // El header de la biblioteca debe verse (la lista puede estar vacía).
+    // La pestaña «Sesiones» de la barra de la biblioteca queda marcada (la
+    // lista puede estar vacía). Aquí ya no hay título visible «Biblioteca»:
+    // repetía la entrada activa del lateral.
     await expect(
-      page.getByRole("heading", { name: /^biblioteca$/i }),
-    ).toBeVisible({ timeout: 30_000 });
+      page
+        .getByRole("navigation", { name: "Filtros de biblioteca" })
+        .getByRole("link", { name: /^sesiones$/i }),
+    ).toHaveAttribute("aria-current", "page", { timeout: 30_000 });
     await expect(page).toHaveURL(/type=session/);
   });
 

@@ -35,8 +35,7 @@
  * PATRÓN: copiado de `/library/blocks/[blockId]` — `connection()` antes de
  * `requireUser()` (con `cacheComponents` el shell puede prerenderizarse sin
  * cookies y la lectura saldría anónima → `notFound()` falso), contenedor raíz
- * `h-full overflow-y-auto` porque el layout de la biblioteca recorta, y la
- * migaja resuelta en el `layout.tsx` hermano y no aquí.
+ * `h-full overflow-y-auto` porque el layout de la biblioteca recorta.
  *
  * QUÉ NO ABRE ESTA RUTA: los bloques principales. `workout_blocks` es otra
  * tabla, con id numérico, y ya tiene su banco de trabajo en

@@ -42,11 +42,6 @@ export default async function EditKnowledgePage({ params }: EditPageProps) {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
-      {/* Migaja del header: esta ruta anida bajo /knowledge/[id] — el título
-          del documento (migaja ancestra) lo registra
-          app/(app)/knowledge/[id]/layout.tsx para toda la subruta; "Editar"
-          (la propia) ya tiene label fijo en ROUTE_LABELS. */}
-
       <KnowledgeEditorClient
         methodologies={methodologies}
         initialData={{
