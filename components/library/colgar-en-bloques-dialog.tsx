@@ -187,7 +187,7 @@ export function ColgarEnBloquesDialog({ pieza, tipo, onClose }: Props) {
           empujaba el PIE fuera de la pantalla, y el pie es justo donde vive el
           cartel que dice a cuántos bloques afecta y que no se puede deshacer.
           Un cartel que no se ve es un cartel que no existe. */}
-      <DialogContent className="flex max-h-[85vh] flex-col gap-3 overflow-hidden sm:max-w-2xl">
+      <DialogContent className="flex max-h-[85vh] flex-col gap-3 overflow-hidden pointer-coarse:overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Colgar este {nombreTipo} en sus bloques</DialogTitle>
           <DialogDescription>

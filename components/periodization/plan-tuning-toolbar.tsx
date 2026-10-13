@@ -180,7 +180,7 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             Ajustar el volumen del plan
@@ -358,7 +358,7 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             Reformar el % por zona
@@ -490,7 +490,7 @@ function PeriodizacionInversa({
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             {activa ? "Desactivar la periodización inversa" : "Activar la periodización inversa"}

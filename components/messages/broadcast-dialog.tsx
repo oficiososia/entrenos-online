@@ -123,7 +123,7 @@ function BroadcastForm({
   }
 
   return (
-    <DialogContent className="flex max-h-[90vh] w-full max-w-lg flex-col gap-0 p-0">
+    <DialogContent className="flex max-h-[90vh] w-full max-w-lg flex-col gap-0 p-0 pointer-coarse:overflow-visible">
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Megaphone aria-hidden="true" className="size-4" />
@@ -154,7 +154,7 @@ function BroadcastForm({
                     aria-pressed={on}
                     disabled={pending}
                     className={cn(
-                      "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                      "flex items-center gap-1 rounded-full border px-2.5 py-1 pointer-coarse:min-h-11 pointer-coarse:px-3.5 text-[11px] transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                       on
                         ? "border-primary bg-primary/10 text-foreground"
