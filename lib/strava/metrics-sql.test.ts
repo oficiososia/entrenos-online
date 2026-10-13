@@ -57,6 +57,8 @@ interface Llamada {
  */
 function clienteFalso(opts: {
   actividades?: typeof ACTIVIDADES;
+  /** Filas de `intervals_activities` (la otra fuente). */
+  intervals?: Array<Record<string, unknown>>;
   correcciones?: unknown[];
   futuras?: unknown[];
   falla?: string;
@@ -97,7 +99,11 @@ function clienteFalso(opts: {
             ? (opts.actividades ?? ACTIVIDADES).filter(
                 (a) => ll.gte === null || a.start_date_local >= ll.gte,
               )
-            : tabla === "workout_assignments"
+            : tabla === "intervals_activities"
+              ? (opts.intervals ?? []).filter(
+                  (a) => ll.gte === null || String(a.start_date_local) >= ll.gte,
+                )
+              : tabla === "workout_assignments"
               ? esCorreccion
                 ? (opts.correcciones ?? [])
                 : (opts.futuras ?? [])
@@ -187,6 +193,48 @@ describe("la carga suma las correcciones del entrenador", () => {
       (l) => l.tabla === "workout_assignments" && l.eqs.some(([c]) => c === "actual_tss_source"),
     )!;
     expect(cor.eqs).toContainEqual(["actual_tss_source", "coach"]);
+  });
+});
+
+describe("la carga lee la ACTIVIDAD, no una tabla (Strava + intervals.icu)", () => {
+  const ayer = isoBack(1);
+  const icu = (over: Record<string, unknown>) => ({
+    id: "i1",
+    athlete_id: ATLETA,
+    source: "GARMIN_CONNECT",
+    start_date_local: `${ayer}T08:02:00`,
+    type: "Ride",
+    moving_time_s: 3600,
+    training_load: 70,
+    matched_strava_id: null,
+    matched_assignment_id: null,
+    ...over,
+  });
+
+  it("la misma salida por Strava y por intervals.icu cuenta UNA vez (con el TSS nuestro)", async () => {
+    const actividades = [{ ...ACTIVIDADES[0], id: 1, start_date_local: `${ayer}T08:00:00Z`, tss: 100 }];
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades, intervals: [icu({})] }).supabase,
+      ATLETA,
+    );
+    expect(pmc!.global.find((p) => p.date === ayer)!.tss).toBe(100);
+  });
+
+  it("una actividad que SOLO llega por intervals.icu cuenta (con su carga)", async () => {
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades: [], intervals: [icu({ training_load: 55 })] }).supabase,
+      ATLETA,
+    );
+    expect(pmc!.porDisciplina[2].find((p) => p.date === ayer)!.tss).toBe(55);
+  });
+
+  it("si falla la lectura de intervals.icu, null: media carga sería un CTL falso", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getCtlDeHoy(clienteFalso({ falla: "intervals_activities" }).supabase, ATLETA)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

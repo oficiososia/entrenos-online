@@ -18,6 +18,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import {
+  leerActividades,
+  leerTodas,
+  type ClienteActividades,
+} from "@/lib/actividades/leer";
+import {
   arranqueDelPmc,
   cargaDiaria,
   computePmcForecast,
@@ -85,34 +90,6 @@ export async function getAthleteThresholds(
 
 /* ------------------------------------------------------- La carga (leer) --- */
 
-/** Tope duro de filas por respuesta de PostgREST. `.limit()` NO lo levanta. */
-const PAGINA_POSTGREST = 1000;
-
-type Pagina = PromiseLike<{
-  data: unknown[] | null;
-  error: { message: string } | null;
-}>;
-
-/**
- * Lee TODAS las filas, no las primeras mil. PostgREST corta en 1.000 sin
- * avisar, y aquí un corte no daría un error: daría un CTL bajo.
- */
-async function leerTodas<T>(
-  consulta: (desde: number, hasta: number) => Pagina,
-): Promise<{ filas: T[]; error: string | null }> {
-  const filas: T[] = [];
-  for (let desde = 0; ; desde += PAGINA_POSTGREST) {
-    const { data, error } = await consulta(desde, desde + PAGINA_POSTGREST - 1);
-    if (error) return { filas, error: error.message };
-    filas.push(...((data ?? []) as T[]));
-    if (!data || data.length < PAGINA_POSTGREST) return { filas, error: null };
-  }
-}
-
-interface FilaActividad extends ActividadConCarga {
-  athlete_id: string;
-}
-
 type Embebido<T> = T | T[] | null;
 const uno = <T,>(v: Embebido<T> | undefined): T | null =>
   Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
@@ -135,10 +112,13 @@ export interface CargaLeida {
 
 /**
  * La materia prima del PMC de VARIOS atletas desde `desdeIso`: sus
- * actividades de Strava con TSS y las correcciones a mano de su entrenador
- * (`actual_tss_source = 'coach'`, sesión hecha). Dos consultas para todo el
- * lote. `null` si alguna falla: un PMC con media carga es un CTL falso, no un
- * CTL bajo. Un atleta sin nada sale con las dos listas vacías.
+ * ACTIVIDADES con TSS —de cualquier fuente, ya fundidas: la misma sesión por
+ * Strava y por intervals.icu cuenta una vez, y la que solo llega por
+ * intervals.icu cuenta igual (`lib/actividades/leer.ts`)— y las correcciones a
+ * mano de su entrenador (`actual_tss_source = 'coach'`, sesión hecha). Una
+ * lectura de actividades y una de correcciones para todo el lote. `null` si
+ * alguna falla: un PMC con media carga es un CTL falso, no un CTL bajo. Un
+ * atleta sin nada sale con las dos listas vacías.
  */
 export async function leerCargaDeAtletas(
   supabase: SC,
@@ -150,16 +130,7 @@ export async function leerCargaDeAtletas(
   if (athleteIds.length === 0) return out;
 
   const [act, cor] = await Promise.all([
-    leerTodas<FilaActividad>((desde, hasta) =>
-      supabase
-        .from("strava_activities")
-        .select("athlete_id, start_date_local, sport_type, tss, matched_assignment_id")
-        .in("athlete_id", athleteIds)
-        .gte("start_date_local", `${desdeIso}T00:00:00Z`)
-        .not("tss", "is", null)
-        .order("start_date_local", { ascending: true })
-        .range(desde, hasta),
-    ),
+    leerActividades(supabase as ClienteActividades, { athleteIds, desde: desdeIso }),
     leerTodas<FilaCorreccion>((desde, hasta) =>
       supabase
         .from("workout_assignments")
@@ -178,12 +149,15 @@ export async function leerCargaDeAtletas(
     ),
   ]);
 
-  if (act.error || cor.error) {
-    console.error("[metrics-sql.leerCargaDeAtletas]", act.error ?? cor.error);
+  if (!act.ok || cor.error) {
+    console.error("[metrics-sql.leerCargaDeAtletas]", act.ok ? cor.error : act.error);
     return null;
   }
 
-  for (const a of act.filas) out.get(a.athlete_id)?.actividades.push(a);
+  for (const a of act.actividades) {
+    if (a.tss == null) continue;
+    out.get(a.athlete_id)?.actividades.push(a);
+  }
   for (const f of cor.filas) {
     const atleta = uno(uno(uno(f.microcycles)?.mesocycles)?.periodizations)?.athlete_id;
     if (!atleta) continue;

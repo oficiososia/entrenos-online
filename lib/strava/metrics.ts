@@ -1,6 +1,6 @@
 /**
- * Métricas derivadas de actividades de Strava: TSS (Training Stress Score),
- * IF (Intensity Factor) y la curva PMC (Performance Management Chart) con
+ * Métricas derivadas de las actividades (de cualquier fuente: Strava o
+ * intervals.icu, ver `lib/actividades/`): TSS, IF y la curva PMC con
  * CTL/ATL/TSB.
  *
  * Funciones puras, sin dependencias de DB. La capa que lee DB y aplica esto
@@ -26,7 +26,10 @@ export interface PhysiologyThresholds {
   cssSwimSPer100m: number | null;
 }
 
-/** Subconjunto de columnas de `strava_activities` necesarias para TSS. */
+/**
+ * Lo que necesita el TSS de una actividad — de la actividad YA FUNDIDA de sus
+ * fuentes (`entradaTss`, lib/actividades/fusion.ts), no de una tabla.
+ */
 export interface ActivityForTss {
   sportType: string | null;
   movingTimeS: number | null;
@@ -36,9 +39,15 @@ export interface ActivityForTss {
   weightedAverageWatts: number | null;
   averageWatts: number | null;
   sufferScore: number | null;
+  /**
+   * La carga que calcula intervals.icu (`icu_training_load`), con los umbrales
+   * del atleta sobre el fichero del reloj. Opcional: solo la tiene una
+   * actividad que llega por intervals.icu.
+   */
+  cargaIntervals?: number | null;
 }
 
-export type TssBasis = "power" | "pace" | "hr" | "suffer" | "none";
+export type TssBasis = "power" | "pace" | "hr" | "intervals" | "suffer" | "none";
 
 export interface TssResult {
   tss: number | null;
@@ -153,6 +162,18 @@ function tssHr(a: ActivityForTss, t: PhysiologyThresholds): TssResult | null {
   };
 }
 
+function tssIntervals(a: ActivityForTss): TssResult | null {
+  if (!finiteOrNull(a.cargaIntervals)) return null;
+  // Es un TSS, pero SUYO: calculado por intervals.icu con sus umbrales. Va
+  // detrás del nuestro y delante del Relative Effort de Strava, que es una
+  // aproximación más gruesa.
+  return {
+    tss: round1(clampTss(a.cargaIntervals)),
+    ifFactor: null,
+    basis: "intervals",
+  };
+}
+
 function tssSuffer(a: ActivityForTss): TssResult | null {
   if (!finiteOrNull(a.sufferScore)) return null;
   // El "Relative Effort" de Strava es aproximadamente equivalente a un TSS
@@ -167,10 +188,13 @@ function tssSuffer(a: ActivityForTss): TssResult | null {
 /**
  * Calcula TSS/IF de una actividad eligiendo la mejor base disponible:
  *
- *   ciclismo → power (NP/FTP) → hr → suffer
- *   carrera  → pace (umbral)   → hr → suffer
- *   natación → pace (CSS)      → hr → suffer
- *   otros    → hr → suffer
+ *   ciclismo → power (NP/FTP) → hr → intervals → suffer
+ *   carrera  → pace (umbral)   → hr → intervals → suffer
+ *   natación → pace (CSS)      → hr → intervals → suffer
+ *   otros    → hr → intervals → suffer
+ *
+ * `intervals` = la carga que da intervals.icu (`cargaIntervals`), cuando no
+ * hay umbrales nuestros para calcular la propia.
  */
 export function computeTSS(
   a: ActivityForTss,
@@ -189,6 +213,9 @@ export function computeTSS(
     result = tssHr(a, t);
   }
   if (result) return result;
+
+  const deIntervals = tssIntervals(a);
+  if (deIntervals) return deIntervals;
 
   const suffer = tssSuffer(a);
   if (suffer) return suffer;
@@ -538,7 +565,10 @@ const DISCIPLINA_PMC: Record<DisciplineCode, DisciplinaPmc> = {
   carrera: 3,
 };
 
-/** Una actividad de Strava con su TSS ya calculado. */
+/**
+ * Una actividad (ya fundida de sus fuentes, `lib/actividades/`) con su TSS.
+ * La misma sesión por Strava y por intervals.icu llega aquí UNA vez.
+ */
 export interface ActividadConCarga {
   start_date_local: string;
   sport_type: string | null;
@@ -549,8 +579,8 @@ export interface ActividadConCarga {
 /**
  * Una CORRECCIÓN A MANO del entrenador: `workout_assignments.actual_tss` con
  * `actual_tss_source = 'coach'`, de una sesión hecha. (El `actual_tss` que
- * copia el emparejado con Strava NO es corrección: su carga ya está en la
- * actividad.)
+ * copia el emparejado con una actividad NO es corrección: su carga ya está en
+ * la actividad.)
  */
 export interface CorreccionDeCarga {
   assignment_id: string;
@@ -567,8 +597,8 @@ export type CargaDelDia = Partial<Record<DisciplinaPmc, number>>;
  * entrenador, el CTL que lee su motor y el de la app del atleta salen de aquí.
  *
  *   · Una corrección del entrenador cuenta en el día de su sesión, y MANDA: la
- *     actividad de Strava emparejada con esa sesión se descarta (no se cuenta
- *     la misma sesión dos veces).
+ *     actividad emparejada con esa sesión se descarta (no se cuenta la misma
+ *     sesión dos veces).
  *   · Una actividad cuenta en su día, en su disciplina, si tiene TSS > 0.
  *   · Solo natación, ciclismo y carrera: el gimnasio y los deportes sin
  *     disciplina no entran en el PMC.
