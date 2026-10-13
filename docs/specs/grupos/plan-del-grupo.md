@@ -1,6 +1,10 @@
 # El plan de temporada del grupo — diseño (fase 2, sin código)
 
-> Estado: **diseño para decidir**, 12-oct-2026. Nada de esto está construido.
+> Estado: **construido el 13-oct-2026** (decisiones del dueño D1-D9 abajo,
+> todas como la recomendación salvo D8, que es más exigente). Migraciones
+> `20261013200000_grupos_rls_sin_recursion.sql` y
+> `20261013200100_plan_del_grupo.sql`, SIN APLICAR. Lo que se construyó y en
+> qué se apartó de este diseño, en [§11](#11--lo-construido-13-oct-2026).
 > La fase 1 (grupos, pertenencia, herencia de ciclo y carreras, resolvedor
 > único) está en `lib/grupos/` y en la migración
 > `20261012400000_grupos_de_atletas.sql` (sin aplicar).
@@ -230,3 +234,43 @@ Siguen la precedencia de la fase 1:
 | D7 | Ciclo propio dentro de un plan de grupo | Permitido; descarga con la semana del atleta |
 | D8 | Hueco en un día que el atleta no tiene | Moverlo al día disponible más cercano |
 | D9 | Al salir del grupo, sus entrenos futuros | Se quedan como suyos (desvinculados) |
+
+## 11 · Lo construido (13-oct-2026)
+
+| Pieza | Dónde |
+|---|---|
+| Hueco → entreno de SU nivel (D1, D7) | `lib/grupos/hueco.ts` |
+| Día del hueco cuando no entrena ese día (D8) | `lib/grupos/dia-del-hueco.ts` |
+| Vista previa y guion de «Aplicar» (D3-D6) | `lib/grupos/aplicar-plan.ts` |
+| Registrar y decir el cambio individual | `lib/grupos/cambios-del-atleta.ts` |
+| Estructura del plan del grupo y la copia para un atleta | `lib/grupos/estructura-del-plan.ts` |
+| Lecturas / escrituras | `lib/grupos/plan-del-grupo-queries.ts`, `plan-del-grupo-escritura.ts` |
+| «＋» del grupo con el mismo sugeridor | `lib/grupos/sugeridor-del-grupo.ts` |
+| Pantallas | `components/grupos/plan-del-grupo/*` |
+
+**D8, como lo pidió el dueño** (no «el más cercano»): se prueba cada día
+disponible de su semana con el hueco puesto y se compara en este orden — dos
+duras el mismo día, fuerza con dura, duras del mismo sistema a menos de 48 h
+(`countPlacementBreaches`), dos duras en días seguidos, más de 2 sesiones,
+misma disciplina ese día, víspera de su carrera, carga del día y, al final, la
+cercanía. La fila queda marcada «para revisar» con el porqué.
+
+**Dónde se apartó del diseño:**
+- §4.6 decía que una fila del grupo NO hace la semana «del entrenador». Se
+  escriben con `is_manual_override = true`: SÍ la hacen, para que «Rellenar»,
+  los diales y el horizonte no pongan la semana del motor encima (la carga
+  doblada que cerró `semanas-del-entrenador.ts`). A cambio, el grupo tiene su
+  propia guarda: una semana con entrenos suyos a la que el grupo aún no llegó
+  no recibe nada («semana suya»).
+- §3: «tocado a mano» no es una columna `desvinculado_en` sino UNA fila en
+  `group_slot_overrides` con lo que tenía el grupo y lo que tiene ahora (para
+  poder decirlo). Un conflicto no es otra tabla: es `revision_vista` menor
+  que la `revision` del hueco.
+- Reemplazar es un UPDATE en su sitio (conserva mensajes y feedback); el lote
+  de deshacer guarda la fila de antes.
+- Destino del atleta: su plan ya vinculado → su plan que se solapa (se
+  enlaza) → uno nuevo con la estructura del grupo.
+
+**Pendiente:** la «rama de objetivo propio» de §6 (dentro de la ventana de su
+carrera A las semanas son suyas) — hoy `objetivos_propios` solo bloquea el día
+de su carrera y su víspera; los días de piscina de la ficha no entran en D8.
