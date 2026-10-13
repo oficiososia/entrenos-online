@@ -189,6 +189,7 @@ function MesoInlineField({
   placeholder,
   triggerClassName,
   inputClassName,
+  truncar = false,
 }: {
   display: React.ReactNode;
   title: string;
@@ -201,6 +202,8 @@ function MesoInlineField({
   placeholder?: string;
   triggerClassName?: string;
   inputClassName?: string;
+  /** Recorta el valor con «…» (el objetivo, que puede ser largo). */
+  truncar?: boolean;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState("");
@@ -240,7 +243,9 @@ function MesoInlineField({
           triggerClassName,
         )}
       >
-        {display}
+        {/* El recorte con «…» va en un span y no en el botón: `overflow: hidden`
+            en el propio botón recortaba su área táctil ampliada. */}
+        {truncar ? <span className="block truncate">{display}</span> : display}
       </button>
     );
   }
@@ -540,7 +545,8 @@ export function MesocycleBar({
               pending={pendingObjective}
               validate={validateObjectiveDraft}
               onCommit={(value) => persistObjective(value)}
-              triggerClassName="max-w-[120px] truncate"
+              triggerClassName="max-w-[120px]"
+              truncar
               inputClassName="w-32"
             />
           ) : null}
