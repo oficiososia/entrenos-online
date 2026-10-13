@@ -4,6 +4,7 @@ import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
   resolveLongSessionDuration,
+  resolveLongSessionCeiling,
   planPhaseFromTrainingPhaseCode,
   isRunningDistance,
   computeLimiterVolumeBonus,
@@ -671,6 +672,26 @@ describe("resolveLongSessionDuration — el largo escala con la distancia (it13)
     expect(tight).toBeLessThan(ample);
     // Nunca > 60% de las horas semanales de la disciplina (deja hueco a las demás sesiones).
     expect(tight).toBeLessThanOrEqual(Math.round(6 * 3600 * 0.6));
+  });
+
+  it("SUELO del cap: el largo nunca baja de la sesión media de su semana (barrido 13-oct: 92' en 3 sesiones daban un «largo» de 10')", () => {
+    const largo = resolveLongSessionDuration(
+      longInput({ distance: "olympic", discipline: "carrera", phase: "base", weekly_discipline_hours: 92 / 60, weekly_sessions: 3 }),
+    );
+    expect(largo).toBeGreaterThanOrEqual(25 * MIN); // ≥ 92/3 ≈ 30,7' redondeado de entrenador
+    expect(largo).toBeLessThanOrEqual(Math.round((92 / 60) * 3600 * 0.6));
+    // Y con 75' en 3 sesiones ya no sale 0 (sin largo).
+    const antesCero = resolveLongSessionDuration(
+      longInput({ distance: "olympic", discipline: "carrera", phase: "base", weekly_discipline_hours: 75 / 60, weekly_sessions: 3 }),
+    );
+    expect(antesCero).toBeGreaterThan(0);
+  });
+
+  it("TECHO del largo: lo de la distancia sin el cap de horas, nunca por debajo del objetivo capado", () => {
+    const input = longInput({ distance: "ironman", discipline: "ciclismo", phase: "build", weekly_discipline_hours: 6, weekly_sessions: 4 });
+    expect(resolveLongSessionCeiling(input)).toBe(300 * MIN); // = el largo sin presupuesto
+    expect(resolveLongSessionCeiling(input)).toBeGreaterThanOrEqual(resolveLongSessionDuration(input));
+    expect(resolveLongSessionCeiling(longInput({ modality: "running", distance: "marathon", discipline: "ciclismo" }))).toBe(0);
   });
 
   it("sin presupuesto declarado escala solo por distancia × progresión (sin cap)", () => {

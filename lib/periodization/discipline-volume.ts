@@ -902,7 +902,13 @@ function longPeakMinutes(modality: Modality, distance: EventDistance, discipline
  * capa de asignación de catálogo comparten esta función, de modo que el largo
  * PRESCRITO y el ASIGNADO no diverjan. Pura y determinista → testeable directa.
  */
-export function resolveLongSessionDuration(input: LongSessionInput): number {
+/**
+ * Minutos del largo SIN el cap de presupuesto: pico de la distancia × fracción
+ * de fase × rampa intra-bloque (con el pico como techo). 0 si la disciplina no
+ * tiene largo en ese evento. Lo comparten `resolveLongSessionDuration` (que
+ * luego lo capa por las horas de la semana) y `resolveLongSessionCeiling`.
+ */
+function longProgressionMinutes(input: LongSessionInput): number {
   const peakMin = longPeakMinutes(input.modality, input.distance, input.discipline);
   if (peakMin <= 0) return 0;
 
@@ -914,12 +920,48 @@ export function resolveLongSessionDuration(input: LongSessionInput): number {
   // Progresión hacia el pico: fase × rampa intra-bloque, con el pico de la tabla
   // como techo absoluto (nunca se rebasa el largo realista de la distancia).
   const fraction = clamp(phaseFrac * microFactor, LONG_MIN_FRACTION, 1.0);
-  let longMin = peakMin * fraction;
+  return peakMin * fraction;
+}
+
+/** Redondeo de entrenador del largo (bici/carrera); natación, al minuto. */
+function roundLongSeconds(discipline: Discipline, minutes: number): number {
+  if (discipline === "ciclismo" || discipline === "carrera") {
+    return roundCoachSessionMinutes(Math.max(0, minutes)) * 60;
+  }
+  return Math.max(0, Math.round(minutes)) * 60;
+}
+
+/**
+ * TECHO del largo (SEGUNDOS) de una semana: lo que mediría por la DISTANCIA y
+ * la progresión, SIN recortarlo por las horas de la semana. Es el máximo hasta
+ * el que el reparto del presupuesto entre las sesiones de la semana
+ * (`duracion-al-presupuesto.ts`) puede ALARGAR el largo cuando las demás
+ * sesiones no se comen las horas que el cap de `resolveLongSessionDuration` les
+ * reservó: nunca por encima del largo realista de la distancia.
+ */
+export function resolveLongSessionCeiling(input: LongSessionInput): number {
+  const longMin = longProgressionMinutes(input);
+  if (longMin <= 0) return 0;
+  return roundLongSeconds(input.discipline, longMin);
+}
+
+export function resolveLongSessionDuration(input: LongSessionInput): number {
+  let longMin = longProgressionMinutes(input);
+  if (longMin <= 0) return 0;
 
   // Cap por PRESUPUESTO: el largo es una tajada de las horas semanales de la
   // disciplina. No se come más de LONG_MAX_WEEKLY_SHARE de ellas ni deja a las
   // otras sesiones sin un mínimo — así un IM en pocas horas hace un largo más
   // corto (correcto) en vez de reventar el presupuesto.
+  //
+  // SUELO DEL CAP: la tajada que le tocaría con un reparto A PARTES IGUALES
+  // (horas ÷ sesiones, sin pasar de LONG_MAX_WEEKLY_SHARE). Sin él, con pocas
+  // horas y varias sesiones la reserva de LONG_OTHER_SESSION_MIN por sesión se
+  // comía el presupuesto entero: 92' de carrera en 3 sesiones dejaban el
+  // «largo» en 10' (92 − 2×40 = 12 → 10), MÁS CORTO que cualquier otra sesión
+  // de la semana — y con 75' en 3 sesiones, en 0: sin largo. Un largo nunca es
+  // más corto que la sesión media de su semana (barrido funcional 13-oct,
+  // `foto-fill-horas-calendario.test.ts`).
   const weeklyH = input.weekly_discipline_hours;
   let capMin: number | null = null;
   if (weeklyH != null && Number.isFinite(weeklyH) && weeklyH > 0) {
@@ -931,7 +973,8 @@ export function resolveLongSessionDuration(input: LongSessionInput): number {
     const reserveOthers = Math.max(0, sessions - 1) * LONG_OTHER_SESSION_MIN;
     const byBudget = weeklyMin - reserveOthers;
     const byShare = weeklyMin * LONG_MAX_WEEKLY_SHARE;
-    capMin = Math.max(0, Math.min(byBudget, byShare));
+    const equalShare = Math.min(weeklyMin / sessions, byShare);
+    capMin = Math.max(0, Math.min(byBudget, byShare), equalShare);
     longMin = Math.min(longMin, capMin);
   }
 

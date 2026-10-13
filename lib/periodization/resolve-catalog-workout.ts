@@ -72,6 +72,14 @@ export interface CatalogBlockRow {
   /** workout_blocks.estimated_tss (carga PLANEADA real, no estimada). */
   estimatedTss: number | null;
   /**
+   * `workout_blocks.target_duration_seconds` — la dosis EN TIEMPO de la pieza
+   * a su nivel (un bloque declara duración O metros, nunca las dos). Opcional:
+   * este módulo no la usa; la consume el reparto del presupuesto de la semana
+   * (`duracion-al-presupuesto.ts`) para saber cuánto ocupa cada sesión.
+   * null/ausente = no se mide en tiempo (todo el nado, algunas series).
+   */
+  targetDurationS?: number | null;
+  /**
    * `workouts.variation_index` — el PELDAÑO de este entreno dentro de la
    * escalera de su familia (1..10). OPCIONAL porque este módulo no lo necesita
    * para resolver una coordenada: lo consume la ESCALERA de
