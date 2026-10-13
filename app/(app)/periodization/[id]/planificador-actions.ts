@@ -22,6 +22,11 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
+import {
+  antesDeTocarFila,
+  devolverSesionesDelGrupo,
+  registrarCambioIndividual,
+} from "@/lib/grupos/plan-del-grupo-escritura";
 import { sugerirParaElHueco } from "@/lib/periodization/sugeridor-de-huecos";
 import {
   adornarSugerencias,
@@ -37,7 +42,6 @@ import {
 } from "@/lib/periodization/registro-de-sugerencias";
 import {
   quitarSesionGuardandola,
-  restaurarSesiones,
   type SesionGuardada,
 } from "@/lib/periodization/lotes-deshacer";
 
@@ -215,8 +219,11 @@ export async function quitarSesion(assignmentId: string): Promise<Resultado<{ gu
   const supabase = await createClient();
   // ANTES de borrar: la FK del registro se pone a null al borrar la sesión.
   await marcarPorSesion(supabase, id.data, "quitada");
+  // Si viene del plan del grupo, quitarla deja una lápida (D3).
+  const delGrupo = await antesDeTocarFila(supabase, id.data);
   const r = await quitarSesionGuardandola(supabase, id.data);
   if (!r.ok) return r;
+  await registrarCambioIndividual(supabase, delGrupo, "quitar");
   if (r.periodizationId) revalidatePath(`/periodization/${r.periodizationId}`, "page");
   return { ok: true, data: { guardada: r.guardada } };
 }
@@ -240,7 +247,8 @@ export async function devolverSesion(input: {
   const g = guardadaSchema.safeParse(input.guardada);
   if (!plan.success || !g.success) return { ok: false, error: "No sé qué devolver." };
   const supabase = await createClient();
-  const r = await restaurarSesiones(supabase, [g.data]);
+  // Devuelve la sesión y, si era del grupo, retira la lápida que dejó «Quitar».
+  const r = await devolverSesionesDelGrupo(supabase, [g.data]);
   if (!r.ok) return r;
   revalidatePath(`/periodization/${plan.data}`, "page");
   return { ok: true, data: null };

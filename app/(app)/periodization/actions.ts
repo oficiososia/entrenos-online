@@ -80,6 +80,7 @@ import {
   type ResultadoDuplicado,
 } from "@/lib/periodization/duplicar-semanas";
 import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
+import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
 export type ActionResult<T = void> =
   | {
@@ -1299,6 +1300,14 @@ export async function updateAssignment(
       parsed.data.override_cooldown_session_id ?? null;
   }
 
+  // Cambiar el calentamiento o la vuelta a la calma de una sesión que viene
+  // del plan del grupo es un cambio individual (D3): se registra. Marcarla
+  // hecha/saltada, el feedback o la hora no lo son.
+  const tocaElEntreno =
+    parsed.data.override_warmup_session_id !== undefined ||
+    parsed.data.override_cooldown_session_id !== undefined;
+  const delGrupo = tocaElEntreno ? await antesDeTocarFila(supabase, id) : null;
+
   const { data: updated, error } = await supabase
     .from("workout_assignments")
     .update(updates)
@@ -1312,6 +1321,7 @@ export async function updateAssignment(
     console.error("[updateAssignment]", error);
     return { ok: false, error: "No hemos podido actualizar la asignación." };
   }
+  await registrarCambioIndividual(supabase, delGrupo, "editar");
 
   // Best-effort revalidation via the periodization id (nested embed).
   const nested = updated as unknown as {
@@ -1340,6 +1350,9 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
   if (fetchErr) {
     console.error("[deleteAssignment] fetch", fetchErr);
   }
+  // Borrar en un atleta una sesión del plan de su grupo deja una LÁPIDA (D3):
+  // el grupo no se la vuelve a poner y se ve que la quitaste.
+  const delGrupo = await antesDeTocarFila(supabase, id);
 
   const { error } = await supabase
     .from("workout_assignments")
@@ -1350,6 +1363,7 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
     console.error("[deleteAssignment]", error);
     return { ok: false, error: "No hemos podido eliminar la asignación." };
   }
+  await registrarCambioIndividual(supabase, delGrupo, "quitar");
 
   const nested = existing as unknown as {
     microcycles: { mesocycles: { periodization_id: string } | null } | null;
@@ -1522,6 +1536,9 @@ export async function moveAssignment(
     }
   }
 
+  // Mover de día una sesión del plan del grupo es un cambio individual (D3).
+  const delGrupo = await antesDeTocarFila(supabase, id);
+
   const { error } = await supabase
     .from("workout_assignments")
     .update({
@@ -1542,6 +1559,7 @@ export async function moveAssignment(
     console.error("[moveAssignment] update", error);
     return { ok: false, error: "No hemos podido mover la asignación." };
   }
+  await registrarCambioIndividual(supabase, delGrupo, "mover");
 
   if (periodizationId)
     revalidatePath(`/periodization/${periodizationId}`, "page");

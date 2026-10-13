@@ -52,7 +52,14 @@ export function MoverAGrupoBarra({
       if (n === 0) {
         toast.info(destino ? `Ya estaban en «${destino.nombre}».` : "No estaban en ningún grupo.");
       } else {
+        // D9: lo que les llegó del plan de su grupo anterior se queda como suyo.
+        const desvinculados = r.data.desvinculados;
+        const description =
+          desvinculados > 0
+            ? `Sus ${desvinculados} entreno${desvinculados === 1 ? "" : "s"} futuro${desvinculados === 1 ? "" : "s"} del plan de su grupo anterior se quedan como suyos (desvinculados).`
+            : undefined;
         toast.success(destino ? `${quien} en «${destino.nombre}»` : `${quien} sin grupo: manda su ficha`, {
+          description,
           action: {
             label: "Deshacer",
             onClick: () => {
@@ -64,6 +71,17 @@ export function MoverAGrupoBarra({
                 }
               });
             },
+          },
+        });
+      }
+      // Entran en un grupo con plan: nada se escribe sin ver qué recibirían.
+      if (destino && r.data.planDelDestino && n > 0) {
+        const alta = movidos.join(",");
+        toast.info(`«${destino.nombre}» tiene plan de temporada`, {
+          description: "Mira qué recibirían a su nivel antes de aplicarlo.",
+          action: {
+            label: "Ver vista previa",
+            onClick: () => router.push(`/athletes/grupos/${destino.id}?alta=${encodeURIComponent(alta)}`),
           },
         });
       }

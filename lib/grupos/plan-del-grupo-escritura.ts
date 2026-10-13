@@ -1,0 +1,1136 @@
+/**
+ * plan-del-grupo-escritura.ts — LAS ESCRITURAS del plan de temporada del grupo:
+ *   · crear el plan del grupo (estructura desde su carrera A y su ciclo);
+ *   · poner, cambiar, quitar y devolver huecos (cada cambio sube la revisión);
+ *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
+ *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
+ *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
+ *     (D5);
+ *   · lo individual (D3): registrar el cambio a mano de una fila del grupo,
+ *     «Volver a lo del grupo» y «Mantener el mío»;
+ *   · salir del grupo (D9): lo futuro se queda como suyo, desvinculado.
+ *
+ * Cliente estructural; RLS decide qué es del entrenador. Ninguna regla de
+ * negocio vive aquí: se calculan en los módulos puros y aquí se escriben.
+ * Sin la migración 20261013200100 todas devuelven «pendiente de activar» y los
+ * ganchos de las filas del atleta no hacen nada.
+ *
+ * Lo llaman las server actions finas de
+ * `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`, los caminos de
+ * edición de una fila (`periodization/actions.ts`, `edit-assignment-actions.ts`,
+ * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
+ */
+
+import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
+import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { shiftIso, todayIso } from "@/lib/periodization/utils";
+import {
+  claveDeConflicto,
+  planificarAplicacion,
+  resumirAplicacion,
+  type AccionDeAplicar,
+  type DecisionDeConflicto,
+  type PlanDeAtleta,
+  type ResumenDeAplicacion,
+} from "./aplicar-plan";
+import { fundirCambio, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
+import { estructuraDelPlanDelGrupo, estructuraParaElAtleta, lunesDe, semanasHastaLaCarrera } from "./estructura-del-plan";
+import { coordenadaDeEntreno, resolverHueco } from "./hueco";
+import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import {
+  cargarParaAplicar,
+  cargarTraducciones,
+  titulosDeEntrenos,
+  type AtletaCargado,
+  type DatosParaAplicar,
+  type DestinoDelAtleta,
+} from "./plan-del-grupo-queries";
+import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+
+export type Resultado<T = null> = { ok: true; data: T } | { ok: false; error: string };
+
+export const MENSAJE_PLAN_PENDIENTE =
+  "El plan del grupo está pendiente de activar: falta aplicar la migración 20261013200100_plan_del_grupo.";
+
+function fallo(error: { code?: string; message?: string } | null | undefined, donde: string): { ok: false; error: string } {
+  if (esGruposSinActivar(error)) return { ok: false, error: MENSAJE_PLAN_PENDIENTE };
+  console.error(`[plan del grupo] ${donde}`, error);
+  return { ok: false, error: error?.message ?? "No se pudo guardar." };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Crear el plan del grupo                                                     */
+/* -------------------------------------------------------------------------- */
+
+const SEMANAS_SIN_CARRERA = 12;
+
+/**
+ * Crea el plan del grupo: desde el próximo lunes (o `inicio`) hasta la semana
+ * de su carrera A más cercana; sin carrera, `semanas` (12 por defecto). La
+ * estructura sale de la doctrina de siempre (`estructura-del-plan.ts`) con el
+ * ciclo del grupo.
+ */
+export async function crearPlanDelGrupo(
+  supabase: SupabaseLike,
+  grupoId: string,
+  opts: { inicio?: string; semanas?: number; hoy?: string } = {},
+): Promise<Resultado<{ planId: string; semanas: number }>> {
+  const hoy = opts.hoy ?? todayIso();
+  const { data: g, error: gErr } = await supabase
+    .from("athlete_groups")
+    .select("id, name, recovery_cycle_weeks")
+    .eq("id", grupoId)
+    .maybeSingle();
+  if (gErr || !g) return fallo(gErr, "leer el grupo");
+  const grupo = g as { id: string; name: string; recovery_cycle_weeks: number | null };
+
+  const { data: ya, error: yaErr } = await supabase
+    .from("periodizations")
+    .select("id")
+    .eq("group_id", grupoId)
+    .gte("end_date", hoy)
+    .limit(1);
+  if (yaErr) return fallo(yaErr, "comprobar si ya tiene plan");
+  if (((ya ?? []) as unknown[]).length > 0) return { ok: false, error: "Este grupo ya tiene un plan en marcha." };
+
+  const lunesDeHoy = lunesDe(hoy);
+  const inicio = opts.inicio ? lunesDe(opts.inicio) : lunesDeHoy === hoy ? hoy : shiftIso(lunesDeHoy, 7);
+
+  const { data: carrerasRaw } = await supabase
+    .from("athlete_goal_events")
+    .select("name, event_date, priority, distance")
+    .eq("group_id", grupoId)
+    .eq("priority", "A")
+    .gte("event_date", inicio)
+    .order("event_date", { ascending: true })
+    .limit(1);
+  const carrera = ((carrerasRaw ?? []) as Array<{ name: string; event_date: string; distance: string | null }>)[0] ?? null;
+  const semanas =
+    opts.semanas ?? (carrera ? (semanasHastaLaCarrera(inicio, carrera.event_date) ?? SEMANAS_SIN_CARRERA) : SEMANAS_SIN_CARRERA);
+  const est = estructuraDelPlanDelGrupo({
+    inicioLunes: inicio,
+    semanas,
+    distancia: carrera?.distance ?? null,
+    prioridad: "A",
+    ciclo: grupo.recovery_cycle_weeks,
+  });
+
+  const nombre = carrera ? `${grupo.name} · ${carrera.name}` : `${grupo.name} · temporada`;
+  const { data: p, error: pErr } = await supabase
+    .from("periodizations")
+    .insert({ group_id: grupoId, athlete_id: null, name: nombre.slice(0, 120), start_date: est.start_date, end_date: est.end_date })
+    .select("id")
+    .single();
+  if (pErr || !p) return fallo(pErr, "crear el plan del grupo");
+  const planId = (p as { id: string }).id;
+
+  const r = await insertarEstructura(supabase, planId, est.bloques, est.semanas);
+  if (!r.ok) {
+    await supabase.from("periodizations").delete().eq("id", planId);
+    return r;
+  }
+  return { ok: true, data: { planId, semanas: est.semanas.length } };
+}
+
+async function insertarEstructura(
+  supabase: SupabaseLike,
+  planId: string,
+  bloques: ReadonlyArray<{ phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>,
+  semanas: ReadonlyArray<{ bloque: number; week_start: string; microcycle_type: string | null }>,
+): Promise<Resultado<{ semanaIdPorLunes: Record<string, string> }>> {
+  const { data: mesos, error: mErr } = await supabase
+    .from("mesocycles")
+    .insert(bloques.map((b) => ({ periodization_id: planId, ...b })))
+    .select("id, order_index");
+  if (mErr) return fallo(mErr, "crear los bloques");
+  const idPorOrden = new Map(((mesos ?? []) as Array<{ id: string; order_index: number }>).map((m) => [m.order_index, m.id] as const));
+  const filas = semanas.map((s) => ({
+    mesocycle_id: idPorOrden.get(bloques[s.bloque]!.order_index)!,
+    week_start: s.week_start,
+    microcycle_type: s.microcycle_type,
+  }));
+  const { data: micros, error: sErr } = await supabase.from("microcycles").insert(filas).select("id, week_start");
+  if (sErr) return fallo(sErr, "crear las semanas");
+  const semanaIdPorLunes: Record<string, string> = {};
+  for (const m of (micros ?? []) as Array<{ id: string; week_start: string }>) semanaIdPorLunes[m.week_start] = m.id;
+  return { ok: true, data: { semanaIdPorLunes } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Huecos                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface HuecoNuevo {
+  planId: string;
+  microcycleId: string;
+  dia: number;
+  workoutId?: number | null;
+  titulo?: string | null;
+  disciplina?: string | null;
+  fijado?: boolean;
+  notas?: string | null;
+}
+
+async function semanaDelPlan(supabase: SupabaseLike, planId: string, microcycleId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("microcycles")
+    .select("id, mesocycles ( periodization_id )")
+    .eq("id", microcycleId)
+    .maybeSingle();
+  const m = data as { mesocycles?: { periodization_id?: string } | Array<{ periodization_id?: string }> | null } | null;
+  const meso = Array.isArray(m?.mesocycles) ? m?.mesocycles[0] : m?.mesocycles;
+  return meso?.periodization_id === planId;
+}
+
+/** La coordenada de un entreno del catálogo para guardarla en el hueco. */
+async function coordenadaParaHueco(
+  supabase: SupabaseLike,
+  workoutId: number,
+): Promise<Resultado<{ discipline: string; zone: string | null; family_id: string | null; peldano: number | null; nivel_ref: number | null }>> {
+  const [index, t] = await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
+  const c = coordenadaDeEntreno(index, workoutId, t);
+  if (!c) return { ok: false, error: "Ese entreno no está en tu biblioteca de escaleras." };
+  const discipline = t.discCodigoPorId.get(c.disciplineId);
+  if (!discipline) return { ok: false, error: "No sé de qué disciplina es ese entreno." };
+  return { ok: true, data: { discipline, zone: c.zona, family_id: c.familyId, peldano: c.peldano, nivel_ref: c.nivel } };
+}
+
+export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise<Resultado<{ id: string }>> {
+  if (!Number.isInteger(h.dia) || h.dia < 1 || h.dia > 7) return { ok: false, error: "Día no válido." };
+  if (!(await semanaDelPlan(supabase, h.planId, h.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
+  let fila: Record<string, unknown>;
+  if (h.workoutId != null) {
+    const c = await coordenadaParaHueco(supabase, h.workoutId);
+    if (!c.ok) return c;
+    fila = { ...c.data, workout_id: h.workoutId, titulo: null };
+  } else {
+    const titulo = (h.titulo ?? "").trim();
+    if (!titulo) return { ok: false, error: "Elige un entreno o escribe qué es." };
+    if (!h.disciplina) return { ok: false, error: "Di de qué disciplina es." };
+    fila = { discipline: h.disciplina, zone: null, family_id: null, peldano: null, nivel_ref: null, workout_id: null, titulo: titulo.slice(0, 200) };
+  }
+  const { count } = await supabase
+    .from("group_plan_slots")
+    .select("id", { count: "exact", head: true })
+    .eq("microcycle_id", h.microcycleId)
+    .eq("day_of_week", h.dia)
+    .is("borrado_en", null);
+  const { data, error } = await supabase
+    .from("group_plan_slots")
+    .insert({
+      ...fila,
+      periodization_id: h.planId,
+      microcycle_id: h.microcycleId,
+      day_of_week: h.dia,
+      orden: count ?? 0,
+      fijado: h.fijado === true || h.workoutId == null,
+      notas: h.notas?.trim() || null,
+    })
+    .select("id")
+    .single();
+  if (error || !data) return fallo(error, "poner el hueco");
+  return { ok: true, data: { id: (data as { id: string }).id } };
+}
+
+export interface CambiosDeHueco {
+  dia?: number;
+  microcycleId?: string;
+  workoutId?: number;
+  fijado?: boolean;
+  notas?: string | null;
+}
+
+/** Cambia un hueco y sube su revisión (así «Aplicar» sabe que cambió). */
+export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: CambiosDeHueco): Promise<Resultado> {
+  const { data: actual, error: lErr } = await supabase
+    .from("group_plan_slots")
+    .select("id, periodization_id, revision, borrado_en")
+    .eq("id", slotId)
+    .maybeSingle();
+  if (lErr || !actual) return fallo(lErr, "leer el hueco");
+  const a = actual as { periodization_id: string; revision: number; borrado_en: string | null };
+  if (a.borrado_en) return { ok: false, error: "Ese hueco está quitado." };
+  const patch: Record<string, unknown> = { revision: a.revision + 1, updated_at: new Date().toISOString() };
+  if (c.dia != null) {
+    if (!Number.isInteger(c.dia) || c.dia < 1 || c.dia > 7) return { ok: false, error: "Día no válido." };
+    patch.day_of_week = c.dia;
+  }
+  if (c.microcycleId != null) {
+    if (!(await semanaDelPlan(supabase, a.periodization_id, c.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
+    patch.microcycle_id = c.microcycleId;
+  }
+  if (c.workoutId != null) {
+    const co = await coordenadaParaHueco(supabase, c.workoutId);
+    if (!co.ok) return co;
+    Object.assign(patch, co.data, { workout_id: c.workoutId, titulo: null });
+  }
+  if (c.fijado != null) patch.fijado = c.fijado;
+  if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
+  const { error } = await supabase.from("group_plan_slots").update(patch).eq("id", slotId);
+  if (error) return fallo(error, "cambiar el hueco");
+  return { ok: true, data: null };
+}
+
+/** Quita (o devuelve) un hueco: borrado en blando, revisión +1. */
+export async function quitarHueco(supabase: SupabaseLike, slotId: string, devolver = false): Promise<Resultado> {
+  const { data: actual, error: lErr } = await supabase
+    .from("group_plan_slots")
+    .select("revision")
+    .eq("id", slotId)
+    .maybeSingle();
+  if (lErr || !actual) return fallo(lErr, "leer el hueco");
+  const ahora = new Date().toISOString();
+  const { error } = await supabase
+    .from("group_plan_slots")
+    .update({
+      borrado_en: devolver ? null : ahora,
+      revision: (actual as { revision: number }).revision + 1,
+      updated_at: ahora,
+    })
+    .eq("id", slotId);
+  if (error) return fallo(error, devolver ? "devolver el hueco" : "quitar el hueco");
+  return { ok: true, data: null };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Vista previa de «Aplicar»                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Una acción de la vista previa, con nombres en vez de ids. */
+export interface AccionVista {
+  tipo: AccionDeAplicar["tipo"];
+  huecoId: string;
+  fechaDelGrupo: string;
+  fecha: string | null;
+  /** Lo que entra (o lo que tiene ahora en conflicto). */
+  titulo: string | null;
+  /** Lo que tenía (reemplazar). */
+  antes: string | null;
+  aviso: string | null;
+  movido: boolean;
+  porque: string | null;
+  /** En un conflicto: lo que el grupo le daría ahora (para ver los dos lado a lado). */
+  delGrupo?: string | null;
+}
+
+export interface AtletaVista {
+  athleteId: string;
+  nombre: string;
+  destino: string;
+  resumen: PlanDeAtleta["resumen"];
+  escribe: boolean;
+  acciones: AccionVista[];
+}
+
+export interface VistaPrevia {
+  plan: { id: string; nombre: string };
+  resumen: ResumenDeAplicacion;
+  atletas: AtletaVista[];
+}
+
+function textoDeDestino(d: DestinoDelAtleta): string {
+  if (d.tipo === "vinculado") return `En su plan «${d.nombre}»`;
+  if (d.tipo === "enlazar") return `Se enlaza a su plan «${d.nombre}» (las semanas con entrenos suyos no se pisan)`;
+  return "Se le crea un plan con la estructura del grupo";
+}
+
+function planificar(datos: DatosParaAplicar, decisiones: ReadonlyMap<string, DecisionDeConflicto>, hoy: string, todos?: string[]) {
+  return planificarAplicacion({
+    huecos: datos.huecos,
+    semanasDelGrupo: datos.semanasDelGrupo,
+    atletas: datos.atletas,
+    index: datos.index,
+    niveles: datos.traducciones,
+    hoy,
+    decisiones,
+    todosLosHuecos: todos,
+  });
+}
+
+async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: PlanDeAtleta[]): Promise<AtletaVista[]> {
+  const ids: number[] = [];
+  const filaPorId = new Map<string, { workoutId: number | null; titulo: string | null }>();
+  for (const a of datos.atletas) for (const f of a.filas) filaPorId.set(f.id, { workoutId: f.workoutId, titulo: f.titulo });
+  // En un conflicto, lo que el grupo le daría ahora (a su nivel): «ver los dos».
+  const huecoPorId = new Map(datos.huecos.map((h) => [h.id, h] as const));
+  const atletaDe = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
+  const delGrupoAhora = new Map<string, { workoutId: number | null; titulo: string | null }>();
+  for (const p of planes) {
+    const at = atletaDe.get(p.athleteId)!;
+    for (const a of p.acciones) {
+      if (a.tipo !== "conflicto" && a.tipo !== "mantener") continue;
+      const h = huecoPorId.get(a.huecoId);
+      if (!h) continue;
+      const r = resolverHueco({
+        hueco: h,
+        index: datos.index,
+        niveles: datos.traducciones,
+        nivelDelAtleta: at.niveles[h.disciplina] ?? null,
+        nivelPorDefecto: at.nivelPorDefecto,
+      });
+      delGrupoAhora.set(`${p.athleteId}:${a.huecoId}`, { workoutId: r.workoutId, titulo: r.titulo });
+      if (r.workoutId != null) ids.push(r.workoutId);
+    }
+  }
+  for (const p of planes) {
+    for (const a of p.acciones) {
+      if (a.tipo === "crear" || a.tipo === "reemplazar") {
+        if (a.entreno.workoutId != null) ids.push(a.entreno.workoutId);
+        if (a.tipo === "reemplazar" && a.antes.workoutId != null) ids.push(a.antes.workoutId);
+      }
+      if ((a.tipo === "conflicto" || a.tipo === "mantener") && a.override.assignmentId) {
+        const w = filaPorId.get(a.override.assignmentId)?.workoutId;
+        if (w != null) ids.push(w);
+      }
+    }
+  }
+  const titulos = await titulosDeEntrenos(supabase, ids);
+  const nombre = (w: number | null, t: string | null) => t ?? (w != null ? (titulos.get(w) ?? `Entreno ${w}`) : null);
+  const atletaPorId = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
+  return planes.map((p) => ({
+    athleteId: p.athleteId,
+    nombre: p.nombre,
+    destino: textoDeDestino(atletaPorId.get(p.athleteId)!.destino),
+    resumen: p.resumen,
+    escribe: p.escribe,
+    acciones: p.acciones
+      .filter((a) => a.tipo !== "sin_cambio")
+      .map((a): AccionVista => {
+        const base = { tipo: a.tipo, huecoId: a.huecoId, fechaDelGrupo: a.fechaDelGrupo };
+        if (a.tipo === "crear") {
+          return { ...base, fecha: a.fecha, titulo: nombre(a.entreno.workoutId, a.entreno.titulo), antes: null, aviso: a.aviso, movido: a.movidoA != null, porque: null };
+        }
+        if (a.tipo === "reemplazar") {
+          return {
+            ...base,
+            fecha: a.fecha,
+            titulo: nombre(a.entreno.workoutId, a.entreno.titulo),
+            antes: nombre(a.antes.workoutId, a.antes.titulo),
+            aviso: a.aviso,
+            movido: a.movidoA != null,
+            porque: a.adoptado ? "Adoptas lo del grupo" : null,
+          };
+        }
+        if (a.tipo === "quitar") {
+          return { ...base, fecha: a.fecha, titulo: null, antes: null, aviso: null, movido: false, porque: a.motivo === "hueco_borrado" ? "El grupo quitó este hueco" : "Estaba repetida" };
+        }
+        if (a.tipo === "conflicto" || a.tipo === "mantener" || a.tipo === "respetado") {
+          const f = a.override.assignmentId ? filaPorId.get(a.override.assignmentId) : null;
+          const g = delGrupoAhora.get(`${p.athleteId}:${a.huecoId}`);
+          return {
+            delGrupo: g ? nombre(g.workoutId, g.titulo) : null,
+            ...base,
+            fecha: null,
+            titulo: f ? nombre(f.workoutId, f.titulo) : null,
+            antes: null,
+            aviso: null,
+            movido: false,
+            porque: a.override.tipo === "quitado" ? "Lo quitaste para este atleta" : a.override.tipo === "movido" ? "Lo moviste para este atleta" : "Lo cambiaste para este atleta",
+          };
+        }
+        if (a.tipo === "sin_dia") return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: a.porque };
+        if (a.tipo === "semana_suya") {
+          return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: `Esa semana ya tiene ${a.entrenosSuyos} entreno${a.entrenosSuyos === 1 ? "" : "s"} suyo${a.entrenosSuyos === 1 ? "" : "s"}: no se pisa` };
+        }
+        return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: null };
+      }),
+  }));
+}
+
+function mapaDeDecisiones(decisiones: Record<string, DecisionDeConflicto> | undefined): Map<string, DecisionDeConflicto> {
+  const m = new Map<string, DecisionDeConflicto>();
+  for (const [k, v] of Object.entries(decisiones ?? {})) if (v === "adoptar" || v === "mantener") m.set(k, v);
+  return m;
+}
+
+export async function previsualizarAplicacion(
+  supabase: SupabaseLike,
+  planId: string,
+  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: readonly string[]; hoy?: string } = {},
+): Promise<Resultado<VistaPrevia>> {
+  const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
+  if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
+  const planes = planificar(c.data, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso());
+  return {
+    ok: true,
+    data: { plan: { id: c.data.plan.id, nombre: c.data.plan.nombre }, resumen: resumirAplicacion(planes), atletas: await aVista(supabase, c.data, planes) },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Aplicar                                                                     */
+/* -------------------------------------------------------------------------- */
+
+interface LoteDeAtleta {
+  athlete_id: string;
+  periodization_id: string;
+  lote_id: string | null;
+  plan_creado: boolean;
+  plan_enlazado: boolean;
+}
+
+interface OverrideCrudo extends Record<string, unknown> {
+  athlete_id: string;
+  slot_id: string;
+}
+
+export interface ResultadoAplicar {
+  applicationId: string | null;
+  version: number;
+  resumen: ResumenDeAplicacion;
+  errores: Array<{ nombre: string; error: string }>;
+}
+
+/** Escribe lo que toca a UN atleta. Devuelve su lote y los overrides que cambió (para deshacer). */
+async function escribirAtleta(
+  supabase: SupabaseLike,
+  datos: DatosParaAplicar,
+  atleta: AtletaCargado,
+  plan: PlanDeAtleta,
+  applicationId: string | null,
+  etiqueta: string,
+): Promise<Resultado<{ lote: LoteDeAtleta; overridesAntes: OverrideCrudo[] }>> {
+  // 1 · Su plan.
+  let athletePlanId: string;
+  let semanaIdPorLunes = { ...atleta.semanaIdPorLunes };
+  let planCreado = false;
+  let planEnlazado = false;
+  if (atleta.destino.tipo === "crear") {
+    const { data: mesos } = await supabase
+      .from("mesocycles")
+      .select("id, phase_id, start_date, end_date, order_index, loading_pattern")
+      .eq("periodization_id", datos.plan.id);
+    const bloques = ((mesos ?? []) as Array<{ id: string; phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>).sort(
+      (a, b) => a.order_index - b.order_index,
+    );
+    const { data: micros } = await supabase
+      .from("microcycles")
+      .select("mesocycle_id, week_start, microcycle_type")
+      .in("mesocycle_id", bloques.map((b) => b.id));
+    const idx = new Map(bloques.map((b, i) => [b.id, i] as const));
+    const estGrupo = {
+      start_date: datos.plan.start_date,
+      end_date: datos.plan.end_date,
+      bloques: bloques.map(({ phase_id, start_date, end_date, order_index, loading_pattern }) => ({ phase_id, start_date, end_date, order_index, loading_pattern })),
+      semanas: ((micros ?? []) as Array<{ mesocycle_id: string; week_start: string; microcycle_type: string | null }>)
+        .map((m) => ({ bloque: idx.get(m.mesocycle_id) ?? 0, week_start: m.week_start, microcycle_type: m.microcycle_type }))
+        .sort((a, b) => a.week_start.localeCompare(b.week_start)),
+    };
+    const est = estructuraParaElAtleta(estGrupo, atleta.destino.cicloPropio);
+    const { data: p, error: pErr } = await supabase
+      .from("periodizations")
+      .insert({ athlete_id: atleta.athleteId, group_plan_id: datos.plan.id, name: datos.plan.nombre, start_date: est.start_date, end_date: est.end_date })
+      .select("id")
+      .single();
+    if (pErr || !p) return fallo(pErr, `crear el plan de ${atleta.nombre}`);
+    athletePlanId = (p as { id: string }).id;
+    const r = await insertarEstructura(supabase, athletePlanId, est.bloques, est.semanas);
+    if (!r.ok) {
+      await supabase.from("periodizations").delete().eq("id", athletePlanId);
+      return r;
+    }
+    semanaIdPorLunes = r.data.semanaIdPorLunes;
+    planCreado = true;
+  } else {
+    athletePlanId = atleta.destino.planId;
+    if (atleta.destino.tipo === "enlazar") {
+      const { error } = await supabase.from("periodizations").update({ group_plan_id: datos.plan.id }).eq("id", athletePlanId);
+      if (error) return fallo(error, `enlazar el plan de ${atleta.nombre}`);
+      planEnlazado = true;
+    }
+  }
+
+  // 2 · Lo de antes de lo que se toca (para deshacer exacto).
+  const tocadas = plan.acciones.flatMap((a) => (a.tipo === "reemplazar" || a.tipo === "quitar" ? [a.assignmentId] : []));
+  const borradas: SesionGuardada[] = [];
+  for (let i = 0; i < tocadas.length; i += 200) {
+    const { data, error } = await supabase.from("workout_assignments").select("*").in("id", tocadas.slice(i, i + 200));
+    if (error) return fallo(error, `leer el calendario de ${atleta.nombre}`);
+    for (const f of (data ?? []) as Array<Record<string, unknown>>) borradas.push({ fila: f, items: [] });
+  }
+
+  // 3 · Crear.
+  const nuevas = plan.acciones
+    .filter((a): a is Extract<AccionDeAplicar, { tipo: "crear" }> => a.tipo === "crear")
+    .map((a) => ({
+      microcycle_id: semanaIdPorLunes[a.weekStart],
+      scheduled_date: a.fecha,
+      workout_id: a.entreno.workoutId,
+      custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
+      status: "planned",
+      // Es trabajo del entrenador (su plan del grupo): el motor no escribe
+      // encima de esta semana (semanas-del-entrenador.ts).
+      is_manual_override: true,
+      group_slot_id: a.huecoId,
+      group_slot_revision: a.revision,
+      group_application_id: applicationId,
+      grupo_aviso: a.aviso,
+    }))
+    .filter((f) => f.microcycle_id != null);
+  const creadas: string[] = [];
+  for (let i = 0; i < nuevas.length; i += 200) {
+    const { data, error } = await supabase.from("workout_assignments").insert(nuevas.slice(i, i + 200)).select("id");
+    if (error) return fallo(error, `poner los entrenos de ${atleta.nombre}`);
+    for (const r of (data ?? []) as Array<{ id: string }>) creadas.push(r.id);
+  }
+
+  // 4 · Reemplazar en su sitio (mismo id: sus mensajes y su feedback siguen enganchados).
+  for (const a of plan.acciones) {
+    if (a.tipo !== "reemplazar") continue;
+    const microcycle_id = semanaIdPorLunes[a.weekStart];
+    if (!microcycle_id) continue;
+    const { error } = await supabase
+      .from("workout_assignments")
+      .update({
+        microcycle_id,
+        scheduled_date: a.fecha,
+        workout_id: a.entreno.workoutId,
+        custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
+        session_id: null,
+        planned_tss: null,
+        planned_duration_s: null,
+        override_warmup_session_id: null,
+        override_cooldown_session_id: null,
+        is_manual_override: true,
+        group_slot_revision: a.revision,
+        group_application_id: applicationId,
+        grupo_aviso: a.aviso,
+      })
+      .eq("id", a.assignmentId)
+      .eq("status", "planned");
+    if (error) return fallo(error, `cambiar un entreno de ${atleta.nombre}`);
+    creadas.push(a.assignmentId);
+  }
+
+  // 5 · Quitar.
+  const quitar = plan.acciones.flatMap((a) => (a.tipo === "quitar" ? [a.assignmentId] : []));
+  if (quitar.length > 0) {
+    const { error } = await supabase.from("workout_assignments").delete().in("id", quitar).eq("status", "planned");
+    if (error) return fallo(error, `quitar entrenos de ${atleta.nombre}`);
+  }
+
+  // 6 · Conflictos decididos.
+  const adoptados = plan.acciones.flatMap((a) => (a.tipo === "reemplazar" && a.adoptado ? [a.huecoId] : []));
+  const mantenidos = plan.acciones.filter((a): a is Extract<AccionDeAplicar, { tipo: "mantener" }> => a.tipo === "mantener");
+  const decididos = [...adoptados, ...mantenidos.map((m) => m.huecoId)];
+  let overridesAntes: OverrideCrudo[] = [];
+  if (decididos.length > 0) {
+    const { data } = await supabase
+      .from("group_slot_overrides")
+      .select("*")
+      .eq("athlete_id", atleta.athleteId)
+      .in("slot_id", decididos);
+    overridesAntes = (data ?? []) as OverrideCrudo[];
+    if (adoptados.length > 0) {
+      const { error } = await supabase.from("group_slot_overrides").delete().eq("athlete_id", atleta.athleteId).in("slot_id", adoptados);
+      if (error) return fallo(error, `adoptar lo del grupo en ${atleta.nombre}`);
+    }
+    for (const m of mantenidos) {
+      const { error } = await supabase
+        .from("group_slot_overrides")
+        .update({ revision_vista: m.revisionDelGrupo, actualizado_en: new Date().toISOString() })
+        .eq("athlete_id", atleta.athleteId)
+        .eq("slot_id", m.huecoId);
+      if (error) return fallo(error, `mantener lo de ${atleta.nombre}`);
+    }
+  }
+
+  // 7 · Su lote de deshacer (el «Deshacer» de su plan de siempre también lo ve).
+  const loteId = await guardarLote(supabase, {
+    periodizationId: athletePlanId,
+    tipo: "grupo",
+    resumen: etiqueta,
+    contenido: { creadas, borradas, rejilla_creada: [], rejilla_antes: [], sellos_antes: [] },
+  });
+
+  return {
+    ok: true,
+    data: {
+      lote: { athlete_id: atleta.athleteId, periodization_id: athletePlanId, lote_id: loteId, plan_creado: planCreado, plan_enlazado: planEnlazado },
+      overridesAntes,
+    },
+  };
+}
+
+/**
+ * «Aplicar»: recalcula la vista previa (nunca se fía de la del navegador) y
+ * escribe atleta a atleta. Un atleta que falla no para a los demás: su error
+ * va al resultado. Todo queda en UNA versión con sus lotes, deshacible de una
+ * vez (`deshacerAplicacion`).
+ */
+export async function aplicarPlanDelGrupo(
+  supabase: SupabaseLike,
+  planId: string,
+  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: readonly string[]; hoy?: string } = {},
+): Promise<Resultado<ResultadoAplicar>> {
+  const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
+  if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
+  const datos = c.data;
+  const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso());
+  const resumen = resumirAplicacion(planes);
+
+  const { data: ultimas, error: vErr } = await supabase
+    .from("group_plan_applications")
+    .select("version")
+    .eq("periodization_id", planId)
+    .order("version", { ascending: false })
+    .limit(1);
+  if (vErr) return fallo(vErr, "leer la versión");
+  const version = (((ultimas ?? []) as Array<{ version: number }>)[0]?.version ?? 0) + 1;
+  const { data: ap, error: aErr } = await supabase
+    .from("group_plan_applications")
+    .insert({ periodization_id: planId, version, resumen: { frase: resumen.frase }, lotes: [] })
+    .select("id")
+    .single();
+  if (aErr || !ap) return fallo(aErr, "guardar la versión");
+  const applicationId = (ap as { id: string }).id;
+
+  const lotes: LoteDeAtleta[] = [];
+  const overridesAntes: OverrideCrudo[] = [];
+  const errores: Array<{ nombre: string; error: string }> = [];
+  const atletaPorId = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
+  for (const p of planes) {
+    if (!p.escribe) continue;
+    try {
+      const r = await escribirAtleta(supabase, datos, atletaPorId.get(p.athleteId)!, p, applicationId, `Plan del grupo · versión ${version}`);
+      if (r.ok) {
+        lotes.push(r.data.lote);
+        overridesAntes.push(...r.data.overridesAntes);
+      } else errores.push({ nombre: p.nombre, error: r.error });
+    } catch (err) {
+      errores.push({ nombre: p.nombre, error: err instanceof Error ? err.message : "Error inesperado." });
+    }
+  }
+
+  const { error: uErr } = await supabase
+    .from("group_plan_applications")
+    .update({
+      lotes,
+      resumen: {
+        frase: resumen.frase,
+        overrides_antes: overridesAntes,
+        por_atleta: planes.map((p) => ({ athlete_id: p.athleteId, nombre: p.nombre, ...p.resumen })),
+        errores,
+      },
+    })
+    .eq("id", applicationId);
+  if (uErr) console.error("[plan del grupo] guardar los lotes de la versión", uErr.message);
+
+  return { ok: true, data: { applicationId, version, resumen, errores } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Deshacer la aplicación entera (D5)                                          */
+/* -------------------------------------------------------------------------- */
+
+export async function deshacerAplicacion(
+  supabase: SupabaseLike,
+  applicationId: string,
+): Promise<Resultado<{ atletas: number; errores: string[] }>> {
+  const { data, error } = await supabase
+    .from("group_plan_applications")
+    .select("id, periodization_id, version, lotes, resumen, deshecho_en")
+    .eq("id", applicationId)
+    .maybeSingle();
+  if (error || !data) return fallo(error, "leer la aplicación");
+  const ap = data as {
+    periodization_id: string;
+    version: number;
+    lotes: LoteDeAtleta[] | null;
+    resumen: { overrides_antes?: OverrideCrudo[] } | null;
+    deshecho_en: string | null;
+  };
+  if (ap.deshecho_en) return { ok: false, error: "Esa aplicación ya estaba deshecha." };
+  const { data: vivas } = await supabase
+    .from("group_plan_applications")
+    .select("id, version")
+    .eq("periodization_id", ap.periodization_id)
+    .is("deshecho_en", null)
+    .order("version", { ascending: false })
+    .limit(1);
+  const ultima = ((vivas ?? []) as Array<{ id: string }>)[0];
+  if (ultima && ultima.id !== applicationId) return { ok: false, error: "Solo se puede deshacer la última aplicación del grupo." };
+
+  const errores: string[] = [];
+  let atletas = 0;
+  for (const l of ap.lotes ?? []) {
+    if (l.lote_id) {
+      const r = await deshacerLote(supabase, l.lote_id);
+      if (!r.ok) {
+        errores.push(r.error);
+        continue;
+      }
+    }
+    atletas += 1;
+    if (l.plan_creado) {
+      // El plan que se le creó: si se ha quedado vacío, se va con la aplicación.
+      const { data: mesos } = await supabase.from("mesocycles").select("id").eq("periodization_id", l.periodization_id);
+      const mesoIds = ((mesos ?? []) as Array<{ id: string }>).map((m) => m.id);
+      const { data: micros } = mesoIds.length > 0 ? await supabase.from("microcycles").select("id").in("mesocycle_id", mesoIds) : { data: [] };
+      const microIds = ((micros ?? []) as Array<{ id: string }>).map((m) => m.id);
+      const { count } = microIds.length > 0
+        ? await supabase.from("workout_assignments").select("id", { count: "exact", head: true }).in("microcycle_id", microIds)
+        : { count: 0 };
+      if ((count ?? 0) === 0) await supabase.from("periodizations").delete().eq("id", l.periodization_id);
+    } else if (l.plan_enlazado) {
+      await supabase.from("periodizations").update({ group_plan_id: null }).eq("id", l.periodization_id);
+    }
+  }
+  const antes = ap.resumen?.overrides_antes ?? [];
+  if (antes.length > 0) {
+    const { error: oErr } = await supabase.from("group_slot_overrides").upsert(antes, { onConflict: "athlete_id,slot_id" });
+    if (oErr) errores.push("No he podido devolver tus cambios a mano tal como estaban.");
+  }
+  await supabase.from("group_plan_applications").update({ deshecho_en: new Date().toISOString() }).eq("id", applicationId);
+  return { ok: true, data: { atletas, errores } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lo individual: registrar, volver, mantener                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que hace falta saber de una fila del grupo ANTES de tocarla. */
+export interface FilaDelGrupoAntes {
+  assignmentId: string;
+  athleteId: string;
+  slotId: string;
+  revision: number;
+  foto: FotoDeEntreno;
+}
+
+/**
+ * Antes de editar/mover/quitar una fila: ¿es del grupo? Devuelve su foto
+ * (lo que tenía el grupo para este atleta). FAIL-SOFT: sin la migración, sin
+ * vínculo o ante cualquier error, `null` y el camino sigue como siempre.
+ */
+export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: string): Promise<FilaDelGrupoAntes | null> {
+  try {
+    // Primero, solo la columna del vínculo: sin la migración da 42703 y aquí
+    // se acaba (en silencio: es el estado esperado antes de aplicarla).
+    const { data, error } = await supabase
+      .from("workout_assignments")
+      .select("id, scheduled_date, workout_id, custom_description, group_slot_id")
+      .eq("id", assignmentId)
+      .maybeSingle();
+    if (error) {
+      if (!isMissingColumnError(error) && !isMissingRelationError(error)) {
+        console.warn("[plan del grupo] leer la fila antes de tocarla:", error.message);
+      }
+      return null;
+    }
+    const r = data as {
+      id: string;
+      scheduled_date: string;
+      workout_id: number | null;
+      custom_description: string | null;
+      group_slot_id: string | null;
+    } | null;
+    if (!r?.group_slot_id) return null;
+    const [hRes, aRes, wRes] = await Promise.all([
+      supabase.from("group_plan_slots").select("revision, discipline, zone").eq("id", r.group_slot_id).maybeSingle(),
+      supabase
+        .from("workout_assignments")
+        .select("microcycles ( mesocycles ( periodizations ( athlete_id ) ) )")
+        .eq("id", assignmentId)
+        .maybeSingle(),
+      r.workout_id != null
+        ? supabase.from("workouts").select("description").eq("id", r.workout_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+    const uno = <T,>(v: unknown): T | null => (Array.isArray(v) ? (v[0] as T) : (v as T)) ?? null;
+    const mc = uno<{ mesocycles?: unknown }>((aRes.data as { microcycles?: unknown } | null)?.microcycles);
+    const me = uno<{ periodizations?: unknown }>(mc?.mesocycles);
+    const pe = uno<{ athlete_id?: string | null }>(me?.periodizations);
+    const hueco = hRes.data as { revision: number; discipline: string; zone: string | null } | null;
+    if (!pe?.athlete_id || !hueco) return null;
+    return {
+      assignmentId: r.id,
+      athleteId: pe.athlete_id,
+      slotId: r.group_slot_id,
+      revision: hueco.revision,
+      foto: {
+        fecha: r.scheduled_date,
+        titulo: r.custom_description ?? (wRes.data as { description?: string | null } | null)?.description ?? null,
+        workoutId: r.workout_id,
+        disciplina: hueco.discipline,
+        zona: hueco.zone,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Foto de la fila AHORA (después del cambio). */
+async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise<FotoDeEntreno | null> {
+  const { data } = await supabase
+    .from("workout_assignments")
+    .select("scheduled_date, workout_id, custom_description, workouts ( description )")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  const r = data as { scheduled_date: string; workout_id: number | null; custom_description: string | null; workouts?: unknown } | null;
+  if (!r) return null;
+  const w = (Array.isArray(r.workouts) ? r.workouts[0] : r.workouts) as { description?: string | null } | null;
+  return { fecha: r.scheduled_date, titulo: r.custom_description ?? w?.description ?? null, workoutId: r.workout_id };
+}
+
+/**
+ * Después de editar/mover/quitar una fila del grupo: REGISTRA el cambio
+ * individual (D3), fundido con el que ya hubiera para ese atleta y hueco. Si
+ * algo falla, lo dice en el log y no tumba el gesto del entrenador (que ya se
+ * hizo): el riesgo es que el próximo «Aplicar» lo trate como sin tocar, y por
+ * eso se loguea como error.
+ */
+export async function registrarCambioIndividual(
+  supabase: SupabaseLike,
+  antes: FilaDelGrupoAntes | null,
+  gesto: GestoSobreLaFila,
+): Promise<void> {
+  if (!antes) return;
+  try {
+    const despues = gesto === "quitar" ? null : await fotoActual(supabase, antes.assignmentId);
+    // Mover al MISMO día no es un cambio.
+    if (gesto === "mover" && despues && despues.fecha === antes.foto.fecha) return;
+    const { data: prev } = await supabase
+      .from("group_slot_overrides")
+      .select("tipo, antes, despues, assignment_id, revision_vista")
+      .eq("athlete_id", antes.athleteId)
+      .eq("slot_id", antes.slotId)
+      .maybeSingle();
+    const previo = prev
+      ? ({
+          tipo: (prev as { tipo: CambioRegistrado["tipo"] }).tipo,
+          antes: (prev as { antes: FotoDeEntreno }).antes,
+          despues: (prev as { despues: FotoDeEntreno | null }).despues,
+          assignmentId: (prev as { assignment_id: string | null }).assignment_id,
+          revisionVista: (prev as { revision_vista: number }).revision_vista,
+        } satisfies CambioRegistrado)
+      : null;
+    const c = fundirCambio(previo, {
+      tipo: tipoDeCambio(gesto),
+      antes: antes.foto,
+      despues,
+      assignmentId: gesto === "quitar" ? null : antes.assignmentId,
+      revisionVista: antes.revision,
+    });
+    const { error } = await supabase.from("group_slot_overrides").upsert(
+      {
+        athlete_id: antes.athleteId,
+        slot_id: antes.slotId,
+        tipo: c.tipo,
+        assignment_id: c.assignmentId,
+        revision_vista: c.revisionVista,
+        antes: c.antes,
+        despues: c.despues,
+        actualizado_en: new Date().toISOString(),
+      },
+      { onConflict: "athlete_id,slot_id" },
+    );
+    if (error) console.error("[plan del grupo] registrar el cambio individual:", error.message);
+  } catch (err) {
+    console.error("[plan del grupo] registrar el cambio individual:", err);
+  }
+}
+
+/**
+ * El «Deshacer» de «Quitar» devolvió una fila del grupo: la lápida sobra. Si
+ * antes de quitarla ya estaba cambiada, vuelve a «cambiado»; si no, el
+ * override se va (la fila vuelve a ser del grupo). Fail-soft.
+ */
+export async function alDevolverFilaDelGrupo(supabase: SupabaseLike, fila: Record<string, unknown>): Promise<void> {
+  const slotId = typeof fila.group_slot_id === "string" ? fila.group_slot_id : null;
+  const id = typeof fila.id === "string" ? fila.id : null;
+  if (!slotId || !id) return;
+  try {
+    const antes = await antesDeTocarFila(supabase, id);
+    if (!antes) return;
+    const { data } = await supabase
+      .from("group_slot_overrides")
+      .select("tipo, antes")
+      .eq("athlete_id", antes.athleteId)
+      .eq("slot_id", slotId)
+      .maybeSingle();
+    const o = data as { tipo: string; antes: FotoDeEntreno } | null;
+    if (!o || o.tipo !== "quitado") return;
+    const igual = o.antes.workoutId === antes.foto.workoutId && o.antes.fecha === antes.foto.fecha;
+    if (igual) {
+      await supabase.from("group_slot_overrides").delete().eq("athlete_id", antes.athleteId).eq("slot_id", slotId);
+    } else {
+      await supabase
+        .from("group_slot_overrides")
+        .update({
+          tipo: o.antes.workoutId === antes.foto.workoutId ? "movido" : "cambiado",
+          assignment_id: id,
+          despues: antes.foto,
+          actualizado_en: new Date().toISOString(),
+        })
+        .eq("athlete_id", antes.athleteId)
+        .eq("slot_id", slotId);
+    }
+  } catch (err) {
+    console.error("[plan del grupo] devolver la fila:", err);
+  }
+}
+
+/** Devuelve sesiones con su id (el «Deshacer» de quitar) y arregla su lápida. */
+export async function devolverSesionesDelGrupo(supabase: SupabaseLike, guardadas: readonly SesionGuardada[]) {
+  const r = await restaurarSesiones(supabase, guardadas);
+  if (r.ok) for (const g of guardadas) await alDevolverFilaDelGrupo(supabase, g.fila);
+  return r;
+}
+
+/** «Visto»: el porqué de una fila movida de día ya está revisado. */
+export async function marcarRevisado(supabase: SupabaseLike, assignmentId: string): Promise<Resultado> {
+  const { error } = await supabase.from("workout_assignments").update({ grupo_aviso: null }).eq("id", assignmentId);
+  if (error) return fallo(error, "marcar revisado");
+  return { ok: true, data: null };
+}
+
+/** «Mantener el mío»: el conflicto se cierra; la fila sigue siendo tuya. */
+export async function mantenerElMio(supabase: SupabaseLike, athleteId: string, slotId: string): Promise<Resultado> {
+  const { data: h, error: hErr } = await supabase.from("group_plan_slots").select("revision").eq("id", slotId).maybeSingle();
+  if (hErr || !h) return fallo(hErr, "leer el hueco");
+  const { error } = await supabase
+    .from("group_slot_overrides")
+    .update({ revision_vista: (h as { revision: number }).revision, actualizado_en: new Date().toISOString() })
+    .eq("athlete_id", athleteId)
+    .eq("slot_id", slotId);
+  if (error) return fallo(error, "mantener el tuyo");
+  return { ok: true, data: null };
+}
+
+/**
+ * «Volver a lo del grupo» en UN hueco de UN atleta: borra tu cambio y le
+ * aplica la versión vigente del hueco (a su nivel, en su día), con su lote de
+ * deshacer. Si el hueco cae en una semana ya vivida o hecha, no se toca y se
+ * dice.
+ */
+export async function volverALoDelGrupo(
+  supabase: SupabaseLike,
+  athleteId: string,
+  slotId: string,
+  hoy: string = todayIso(),
+): Promise<Resultado<{ hecho: string }>> {
+  const { data: h, error: hErr } = await supabase
+    .from("group_plan_slots")
+    .select("periodization_id")
+    .eq("id", slotId)
+    .maybeSingle();
+  if (hErr || !h) return fallo(hErr, "leer el hueco");
+  const planId = (h as { periodization_id: string }).periodization_id;
+  const c = await cargarParaAplicar(supabase, planId, { soloAtletas: [athleteId] });
+  if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
+  const atleta = c.data.atletas[0];
+  if (!atleta) return { ok: false, error: "Este atleta ya no está en el grupo." };
+
+  const { data: ov } = await supabase
+    .from("group_slot_overrides")
+    .select("*")
+    .eq("athlete_id", athleteId)
+    .eq("slot_id", slotId)
+    .maybeSingle();
+
+  const datos: DatosParaAplicar = {
+    ...c.data,
+    huecos: c.data.huecos.filter((x) => x.id === slotId),
+    atletas: [{ ...atleta, overrides: atleta.overrides.filter((o) => o.slotId !== slotId) }],
+  };
+  const [plan] = planificar(datos, new Map(), hoy, c.data.huecos.map((x) => x.id));
+  if (!plan) return { ok: false, error: "No he podido calcularlo." };
+  const accion = plan.acciones[0];
+  if (accion && (accion.tipo === "pasado" || accion.tipo === "fuera_de_su_plan" || accion.tipo === "sin_dia" || accion.tipo === "semana_suya")) {
+    return { ok: false, error: "Ese hueco ya pasó o no tiene día en su plan: no se puede volver a lo del grupo." };
+  }
+  if (ov) {
+    const { error } = await supabase.from("group_slot_overrides").delete().eq("athlete_id", athleteId).eq("slot_id", slotId);
+    if (error) return fallo(error, "borrar tu cambio");
+  }
+  if (plan.escribe) {
+    const r = await escribirAtleta(supabase, datos, datos.atletas[0]!, plan, null, "Volver a lo del grupo");
+    if (!r.ok) {
+      if (ov) await supabase.from("group_slot_overrides").upsert(ov, { onConflict: "athlete_id,slot_id" });
+      return r;
+    }
+  }
+  return { ok: true, data: { hecho: plan.escribe ? "Vuelve a tener lo del grupo." : "Ya tenía lo del grupo." } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Salir del grupo (D9)                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Al salir del grupo, lo futuro que le llegó del grupo se queda como SUYO:
+ * su plan deja de recibir el del grupo y sus filas futuras pierden el vínculo
+ * (siguen siendo trabajo del entrenador: el motor no las pisa). Lo pasado
+ * guarda su vínculo como historia. Sus cambios a mano frente a ese grupo ya
+ * no significan nada y se van. Fail-soft: sin la migración no hay nada que
+ * desvincular.
+ */
+export async function desvincularDelPlanDelGrupo(
+  supabase: SupabaseLike,
+  athleteIds: readonly string[],
+  grupoId: string,
+  hoy: string = todayIso(),
+): Promise<{ entrenos: number }> {
+  if (athleteIds.length === 0) return { entrenos: 0 };
+  try {
+    const { data: planesDelGrupo, error } = await supabase.from("periodizations").select("id").eq("group_id", grupoId);
+    if (error || !planesDelGrupo || (planesDelGrupo as unknown[]).length === 0) return { entrenos: 0 };
+    const gpIds = (planesDelGrupo as Array<{ id: string }>).map((p) => p.id);
+    const { data: suyos } = await supabase
+      .from("periodizations")
+      .select("id")
+      .in("athlete_id", [...athleteIds])
+      .in("group_plan_id", gpIds);
+    const planIds = ((suyos ?? []) as Array<{ id: string }>).map((p) => p.id);
+    let entrenos = 0;
+    if (planIds.length > 0) {
+      const { data: mesos } = await supabase.from("mesocycles").select("id").in("periodization_id", planIds);
+      const mesoIds = ((mesos ?? []) as Array<{ id: string }>).map((m) => m.id);
+      const { data: micros } = mesoIds.length > 0 ? await supabase.from("microcycles").select("id").in("mesocycle_id", mesoIds) : { data: [] };
+      const microIds = ((micros ?? []) as Array<{ id: string }>).map((m) => m.id);
+      for (let i = 0; i < microIds.length; i += 50) {
+        const { data: cambiadas } = await supabase
+          .from("workout_assignments")
+          .update({ group_slot_id: null, grupo_aviso: null, is_manual_override: true })
+          .in("microcycle_id", microIds.slice(i, i + 50))
+          .not("group_slot_id", "is", null)
+          .eq("status", "planned")
+          .gte("scheduled_date", hoy)
+          .select("id");
+        entrenos += ((cambiadas ?? []) as unknown[]).length;
+      }
+      await supabase.from("periodizations").update({ group_plan_id: null }).in("id", planIds);
+    }
+    const { data: slots } = await supabase.from("group_plan_slots").select("id").in("periodization_id", gpIds);
+    const slotIds = ((slots ?? []) as Array<{ id: string }>).map((s) => s.id);
+    if (slotIds.length > 0) {
+      await supabase.from("group_slot_overrides").delete().in("athlete_id", [...athleteIds]).in("slot_id", slotIds);
+    }
+    return { entrenos };
+  } catch (err) {
+    console.error("[plan del grupo] desvincular al salir del grupo:", err);
+    return { entrenos: 0 };
+  }
+}
+
+/** ¿Tiene plan este grupo? (para ofrecer la vista previa del alta). Fail-soft. */
+export async function planDelGrupoVigente(supabase: SupabaseLike, grupoId: string, hoy: string = todayIso()): Promise<string | null> {
+  try {
+    const { data, error } = await supabase
+      .from("periodizations")
+      .select("id")
+      .eq("group_id", grupoId)
+      .gte("end_date", hoy)
+      .order("start_date", { ascending: false })
+      .limit(1);
+    if (error) return null;
+    return ((data ?? []) as Array<{ id: string }>)[0]?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export { claveDeConflicto };
