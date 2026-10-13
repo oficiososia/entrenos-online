@@ -16,6 +16,7 @@ import {
 } from "@/components/domain/zone-tokens";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
+import { TouchLabel } from "@/components/ui/touch-label";
 import { MesocycleModePanel } from "./mesocycle-mode-panel";
 import { fetchPeriodizationInverse } from "@/app/(app)/periodization/[id]/foto-actions";
 import { updateMesocycle } from "@/app/(app)/periodization/actions";
@@ -487,9 +488,11 @@ export function MesocycleBar({
               onClick={() => persistHours(null)}
               disabled={pendingHours}
               title="Quitar las horas propias — volver a las del atleta"
-              className="inline-flex shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              aria-label="Quitar las horas propias y volver a las del atleta"
+              className="touch-target inline-flex shrink-0 items-center gap-0.5 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="size-2.5" aria-hidden="true" />
+              <TouchLabel className="text-[10px]">Quitar</TouchLabel>
             </button>
           ) : null}
           {periodizationId ? (

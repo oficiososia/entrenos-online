@@ -320,10 +320,11 @@ function FamilyProposalCardBody({ proposal }: { proposal: ProposeFamilyOutput })
                             <button
                               type="button"
                               onClick={() => handleDeletePeldano(activeLevelTab, idx)}
-                              className="size-7 flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
+                              className="touch-target size-7 flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
                               title="Eliminar peldaño"
+                              aria-label={`Eliminar el peldaño ${idx + 1}`}
                             >
-                              <Trash2 className="size-3.5" />
+                              <Trash2 className="size-3.5" aria-hidden="true" />
                             </button>
                           </div>
                         ))}

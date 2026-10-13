@@ -60,6 +60,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -1598,24 +1599,26 @@ function StrengthItemLine({
         <Button
           variant="ghost"
           size="icon"
-          className="size-6 text-muted-foreground"
+          className={`size-6 text-muted-foreground ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
           disabled={busy || index === 0}
           onClick={onMoveUp}
           aria-label="Subir ejercicio"
           title="Subir"
         >
           <ArrowUp className="size-3.5" aria-hidden="true" />
+          <TouchLabel>Subir</TouchLabel>
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="size-6 text-muted-foreground"
+          className={`size-6 text-muted-foreground ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
           disabled={busy || index === total - 1}
           onClick={onMoveDown}
           aria-label="Bajar ejercicio"
           title="Bajar"
         >
           <ArrowDown className="size-3.5" aria-hidden="true" />
+          <TouchLabel>Bajar</TouchLabel>
         </Button>
         <Button
           variant="ghost"
@@ -1657,13 +1660,14 @@ function StrengthItemLine({
           <Button
             variant="ghost"
             size="icon"
-            className="ml-auto size-6 text-muted-foreground hover:text-destructive"
+            className={`ml-auto size-6 text-muted-foreground hover:text-destructive ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
             disabled={busy}
             onClick={() => setConfirmDelete(true)}
             aria-label="Borrar ejercicio"
             title="Borrar"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
+            <TouchLabel>Borrar</TouchLabel>
           </Button>
         )}
       </div>

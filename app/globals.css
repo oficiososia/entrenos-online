@@ -100,6 +100,49 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * `touch-target` — el dedo del iPad acierta sin que el escritorio cambie.
+ *
+ * El entrenador trabaja en un iPad Pro de 13" táctil (sin hover); los
+ * controles densos de escritorio (botones de 24-28 px, pestañas de 25) quedan
+ * por debajo de los 44 px que pide Apple. Esta utilidad AMPLÍA EL ÁREA
+ * TÁCTIL sin tocar el aspecto: con puntero grueso (`pointer: coarse`) pinta un
+ * pseudo-elemento invisible centrado en el control que mide, como mínimo,
+ * `--touch-min` (44 px por defecto) en cada eje — y solo en el eje que se
+ * queda corto: un botón de 120 px de ancho solo crece a lo alto. Con ratón
+ * (`pointer: fine`) la regla ni se emite: cero cambios.
+ *
+ * Usa `::before` y no `::after` porque `::after` ya lo ocupan el indicador de
+ * las pestañas y el área del interruptor.
+ *
+ * Reglas de uso:
+ *  - Un `<input>` no admite pseudo-elementos: para casillas, `ui/checkbox`;
+ *    para campos de texto, altura real (`ui/input`).
+ *  - En rejillas densas donde el área ampliada se solaparía con el vecino
+ *    (hueco < 10 px entre controles), el último en el DOM gana el solape. Si
+ *    estorba, se apaga con `[--touch-min:0px]` en el control y se le da altura
+ *    real en esa pantalla.
+ *  - `overflow: hidden` en el propio control recorta el área ampliada.
+ */
+@utility touch-target {
+  @media (pointer: coarse) {
+    &:where(:not(.absolute, .fixed, .sticky, [class*=":absolute"], [class*=":fixed"])) {
+      position: relative;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: var(--touch-min, 44px);
+      min-height: var(--touch-min, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/*
  * `riel:` — el lateral de la app se está viendo como CARRIL DE ICONOS.
  * Cuelga del `data-lateral` que pinta `components/layout/app-shell.tsx`:
  * `plegado` lo pliega siempre; `auto` (sin preferencia guardada) lo pliega solo
