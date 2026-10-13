@@ -171,6 +171,24 @@ describe("ValidationQueuePanel", () => {
     ).toBeTruthy();
   });
 
+  it("unos metros increíbles de catálogo (1 m en «16x1' Z4 r=1'») no se pintan como dosis", () => {
+    // Barrido funcional 13-oct: el bloque guardaba 1 «metro» (el conteo de
+    // una repetición mal guardado) y la cola pintaba «1 m» mientras la vista
+    // de semanas, con los suelos de credibilidad de formatAssignmentTarget,
+    // no pintaba nada inventado. La cola usa ahora la misma etiqueta.
+    const generated = makeAssignment({
+      id: "a1",
+      custom_description: GENERATED_NOTE,
+      workout: {
+        ...makeAssignment({ id: "x" }).workout!,
+        description: "16x1' PZ4 en llano. R':1'PZ1",
+        block: { ...makeAssignment({ id: "x" }).workout!.block!, target_volume_meters: 1, target_duration_seconds: null },
+      },
+    });
+    render(<ValidationQueuePanel mesocycles={makeMesocycles([generated])} {...baseProps} />);
+    expect(screen.queryByText("1 m")).toBeNull();
+  });
+
   it("agrupa por mesociclo y muestra el conteo", () => {
     const generated = makeAssignment({
       id: "a1",

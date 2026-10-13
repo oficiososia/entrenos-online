@@ -9,8 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
-import { formatDuration, formatVolume } from "@/lib/format";
-import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
+import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
@@ -77,11 +76,9 @@ function GeneratedItemCard({
   // La duración del PLAN manda sobre la del catálogo (fuente única en
   // `lib/workouts/assignment-duration.ts`): esta cola pinta ASIGNACIONES, no
   // piezas de biblioteca.
-  const target = block
-    ? block.target_volume_meters
-      ? formatVolume(block.target_volume_meters)
-      : formatDuration(segundosDelEntrenoDirecto(assignment))
-    : null;
+  // Con los mismos suelos de credibilidad que el resto de la app: 1 «metro»
+  // guardado es un conteo de repeticiones, no una dosis que pintar.
+  const target = block ? formatAssignmentTarget(assignment) : null;
   // F1 · LESIÓN: además del marcador histórico de contenido generado
   // (hueco de catálogo), reconoce el de RESTRICCIÓN aplicada (tope de zona
   // de la ficha del atleta) — ver RESTRICTION_ADAPTED_MARKER en
