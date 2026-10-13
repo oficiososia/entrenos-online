@@ -19,6 +19,12 @@
  *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
  *     se QUITA; si está tocada, es suya y se queda
  *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
+ *   · la semana ya tiene entrenos SUYOS (de su plan, no del grupo) y el grupo
+ *     todavía no ha llegado a ella → «semana suya»: no se crea nada encima
+ *     (la guarda de semanas del entrenador, ampliada al grupo: un alta con
+ *     plan propio en marcha no dobla la carga). Las semanas a las que el
+ *     grupo ya llegó siguen recibiendo sus cambios: añadir un entreno suyo un
+ *     día no bloquea el resto del grupo.
  *
  * Nada de esto escribe: `plan-del-grupo-escritura.ts` ejecuta exactamente las
  * acciones que devuelve este módulo, y la vista previa enseña exactamente las
@@ -105,6 +111,12 @@ export interface EntradaAplicar {
   hoy: string;
   /** Clave `athleteId:slotId` → lo que decidió para ese conflicto. */
   decisiones?: ReadonlyMap<string, DecisionDeConflicto>;
+  /**
+   * TODOS los huecos del plan cuando `huecos` es solo una parte («Volver a lo
+   * del grupo» en un hueco): así las filas de los demás huecos siguen
+   * contando como del grupo y no como «semana suya».
+   */
+  todosLosHuecos?: readonly string[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -154,6 +166,7 @@ export type AccionDeAplicar =
   | (Base & { tipo: "sin_dia"; porque: string })
   | (Base & { tipo: "pasado" })
   | (Base & { tipo: "fuera_de_su_plan" })
+  | (Base & { tipo: "semana_suya"; entrenosSuyos: number })
   | (Base & { tipo: "sin_cambio"; assignmentId: string });
 
 export interface ResumenDeAtleta {
@@ -169,6 +182,7 @@ export interface ResumenDeAtleta {
   sinDia: number;
   pasados: number;
   fueraDeSuPlan: number;
+  semanasSuyas: number;
 }
 
 export interface PlanDeAtleta {
@@ -218,6 +232,7 @@ function resumenVacio(): ResumenDeAtleta {
     sinDia: 0,
     pasados: 0,
     fueraDeSuPlan: 0,
+    semanasSuyas: 0,
   };
 }
 
@@ -238,6 +253,7 @@ function resumir(acciones: readonly AccionDeAplicar[]): ResumenDeAtleta {
     else if (a.tipo === "sin_dia") r.sinDia += 1;
     else if (a.tipo === "pasado") r.pasados += 1;
     else if (a.tipo === "fuera_de_su_plan") r.fueraDeSuPlan += 1;
+    else if (a.tipo === "semana_suya") r.semanasSuyas += 1;
   }
   return r;
 }
@@ -265,6 +281,19 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
 
   const huecos = ordenarHuecos(e.huecos);
   const huecosVivos = new Set(huecos.filter((h) => !h.borrado).map((h) => h.id));
+  const delPlan = new Set([...huecos.map((h) => h.id), ...(e.todosLosHuecos ?? [])]);
+
+  // Semanas SUYAS: con entrenos de su plan que no son del grupo, y a las que
+  // el grupo aún no ha llegado (ninguna fila vinculada a este plan).
+  const suyasPorSemana = new Map<string, number>();
+  const conGrupo = new Set<string>();
+  for (const f of atleta.filas) {
+    const ws = atleta.semanas.find((s) => f.fecha >= s.weekStart && f.fecha <= shiftIso(s.weekStart, 6))?.weekStart;
+    if (!ws) continue;
+    if (f.groupSlotId && delPlan.has(f.groupSlotId)) conGrupo.add(ws);
+    else suyasPorSemana.set(ws, (suyasPorSemana.get(ws) ?? 0) + 1);
+  }
+  const semanaSuya = (ws: string): number => (conGrupo.has(ws) ? 0 : (suyasPorSemana.get(ws) ?? 0));
 
   // Lo que se va colocando en esta pasada (día del atleta), por semana, para
   // que la elección de día de un hueco vea a los anteriores.
@@ -348,6 +377,10 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
 
     // 3 · Lo hecho y lo pasado no se tocan.
     const actual = filas[0] ?? null;
+    if (!actual && semanaSuya(h.weekStart) > 0) {
+      acciones.push({ ...base, tipo: "semana_suya", entrenosSuyos: semanaSuya(h.weekStart) });
+      continue;
+    }
     if (actual && (actual.status !== "planned" || actual.fecha < e.hoy)) {
       acciones.push({ ...base, tipo: "pasado" });
       continue;
@@ -483,6 +516,7 @@ export interface ResumenDeAplicacion {
   sinDia: number;
   pasados: number;
   fueraDeSuPlan: number;
+  semanasSuyas: number;
   /** «Afecta a 9 atletas · 31 entrenos cambian · …» */
   frase: string;
 }
@@ -508,6 +542,9 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
   if (t.sinDia > 0) partes.push(`${plural(t.sinDia, "sin día posible", "sin día posible")}`);
   if (t.pasados > 0) partes.push(`${plural(t.pasados, "ya pasado o hecho: no se toca", "ya pasados o hechos: no se tocan")}`);
   if (t.fueraDeSuPlan > 0) partes.push(`${plural(t.fueraDeSuPlan, "fuera de su plan", "fuera de su plan")}`);
+  if (t.semanasSuyas > 0) {
+    partes.push(`${plural(t.semanasSuyas, "hueco en semana con entrenos suyos: no se pisa", "huecos en semanas con entrenos suyos: no se pisan")}`);
+  }
   return {
     atletas: planes.length,
     atletasAfectados: afectados,
@@ -520,6 +557,7 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
     sinDia: t.sinDia,
     pasados: t.pasados,
     fueraDeSuPlan: t.fueraDeSuPlan,
+    semanasSuyas: t.semanasSuyas,
     frase: partes.join(" · "),
   };
 }

@@ -26,6 +26,7 @@ import {
   type PertenenciaCruda,
 } from "./grupos";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import { desvincularDelPlanDelGrupo, planDelGrupoVigente } from "./plan-del-grupo-escritura";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
 export type ResultadoCon<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -123,12 +124,25 @@ const COLUMNAS_PERTENENCIA_CRUDA = "athlete_id, group_id, ciclo_propio, objetivo
  * Mueve `ids` a `destino` (null = sin grupo). Devuelve las pertenencias que
  * tenían ANTES, para que «Deshacer» las restaure tal cual (con sus
  * excepciones).
+ *
+ * Plan del grupo (fase 2): quien SALE de un grupo con plan se queda con sus
+ * entrenos futuros como suyos, desvinculados (D9; `desvinculados` los cuenta
+ * para decirlo). Quien ENTRA en un grupo con plan no recibe nada todavía:
+ * `planDelDestino` permite a la pantalla ofrecer la vista previa del alta
+ * (nada se escribe sin ver qué entra).
  */
 export async function moverAtletas(
   supabase: SupabaseLike,
   ids: readonly string[],
   destino: string | null,
-): Promise<ResultadoCon<{ anteriores: PertenenciaCruda[]; idsMovidos: string[] }>> {
+): Promise<
+  ResultadoCon<{
+    anteriores: PertenenciaCruda[];
+    idsMovidos: string[];
+    desvinculados: number;
+    planDelDestino: string | null;
+  }>
+> {
   const unicos = [...new Set(ids)].filter((id) => typeof id === "string" && id.length > 0);
   if (unicos.length === 0) return { ok: false, error: "Elige al menos un atleta." };
   if (unicos.length > 200) return { ok: false, error: "Como mucho 200 atletas de una vez." };
@@ -152,7 +166,19 @@ export async function moverAtletas(
     if (error) return fallo(error, "mover al grupo");
   }
   const idsMovidos = [...plan.borrar, ...plan.escribir.map((p) => p.athlete_id)];
-  return { ok: true, data: { anteriores, idsMovidos } };
+
+  // D9: los que dejan su grupo anterior se quedan con lo suyo, desvinculado.
+  let desvinculados = 0;
+  const porGrupoAnterior = new Map<string, string[]>();
+  for (const a of anteriores) {
+    if (!idsMovidos.includes(a.athlete_id) || a.group_id === destino) continue;
+    porGrupoAnterior.set(a.group_id, [...(porGrupoAnterior.get(a.group_id) ?? []), a.athlete_id]);
+  }
+  for (const [grupo, atletas] of porGrupoAnterior) {
+    desvinculados += (await desvincularDelPlanDelGrupo(supabase, atletas, grupo)).entrenos;
+  }
+  const planDelDestino = destino && idsMovidos.length > 0 ? await planDelGrupoVigente(supabase, destino) : null;
+  return { ok: true, data: { anteriores, idsMovidos, desvinculados, planDelDestino } };
 }
 
 /**

@@ -66,6 +66,7 @@ import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import { marcarPorSesion } from "@/lib/periodization/registro-de-sugerencias";
 import type { ActionResult } from "./actions";
+import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
 /* -------------------------------------------------------------------------- */
 /* Schema (defensivo — la action es frontera externa)                          */
@@ -309,6 +310,10 @@ export async function editAssignmentStructure(
     ...(vehicle.kind === "fork" ? { newWorkoutId: finalWorkoutId } : {}),
   });
 
+  // Editar una sesión que viene del plan del grupo es un cambio individual
+  // (D3): se registra con lo que tenía el grupo, para que se vea y no se pise.
+  const delGrupo = await antesDeTocarFila(supabase, assignmentId);
+
   const firstAttempt = await supabase
     .from("workout_assignments")
     .update(patch as never)
@@ -339,6 +344,8 @@ export async function editAssignmentStructure(
     }
     return { ok: false, error: "No hemos podido guardar la edición en el calendario." };
   }
+
+  await registrarCambioIndividual(supabase, delGrupo, "editar");
 
   // ── 6. Derivadas del block + revalidación ─────────────────────────────────
   // El block ganó (o cambió) un peldaño: mecánica de escalera al día. La

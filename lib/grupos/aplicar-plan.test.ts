@@ -138,6 +138,30 @@ describe("planificarAtleta — atleta que aún no tiene nada del grupo", () => {
   });
 });
 
+describe("semanas suyas (la guarda de semanas, ampliada al grupo)", () => {
+  it("alta con plan propio en marcha: la semana con entrenos suyos no recibe nada encima", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [SERIES_MARTES] }),
+      atleta({ filas: [fila({ id: "suyo", fecha: "2026-10-21", groupSlotId: null, groupSlotRevision: null })] }),
+    );
+    expect(p.acciones[0]).toMatchObject({ tipo: "semana_suya", entrenosSuyos: 1 });
+    expect(p.escribe).toBe(false);
+  });
+
+  it("si el grupo ya llegó a esa semana, añadir uno suyo no bloquea al resto del grupo", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [SERIES_MARTES, RODAJE_JUEVES] }),
+      atleta({
+        filas: [
+          fila({ id: "a1", fecha: "2026-10-20" }),
+          fila({ id: "suyo", fecha: "2026-10-21", groupSlotId: null, groupSlotRevision: null }),
+        ],
+      }),
+    );
+    expect(porHueco(p, "h-rodaje")[0]).toMatchObject({ tipo: "crear" });
+  });
+});
+
 describe("vínculo vivo", () => {
   it("vinculada, sin tocar y al día → nada", () => {
     const p = planificarAtleta(

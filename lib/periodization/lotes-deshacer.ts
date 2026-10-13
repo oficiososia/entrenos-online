@@ -41,7 +41,7 @@ export interface SupabaseLike {
   from: (table: string) => any;
 }
 
-export type TipoDeLote = "rellenar" | "regenerar" | "completar_semana" | "duplicar" | "horizonte";
+export type TipoDeLote = "rellenar" | "regenerar" | "completar_semana" | "duplicar" | "horizonte" | "grupo";
 
 type Fila = Record<string, unknown>;
 
@@ -286,20 +286,41 @@ export async function conLote<T>(
     const despues = await fotoDelPlan(supabase, plan);
     if (!despues) return { resultado, loteId: null };
     const contenido = diferenciaEntreFotos(antes, despues);
-    if (loteVacio(contenido)) return { resultado, loteId: null };
+    return { resultado, loteId: await guardarLote(supabase, { ...args, contenido }) };
+  } catch (err) {
+    console.error("[lotes] guardar el lote:", err);
+    return { resultado, loteId: null };
+  }
+}
+
+/**
+ * Guarda un lote ya calculado. Lo usa `conLote` (diferencia entre dos fotos)
+ * y quien sabe EXACTAMENTE qué cambió sin necesidad de foto — «Aplicar» el
+ * plan del grupo (`lib/grupos/plan-del-grupo-escritura.ts`), que además
+ * actualiza filas en su sitio: una fila actualizada va en `creadas` (su
+ * versión nueva) Y en `borradas` (la de antes), y `deshacerLote` la borra y
+ * la devuelve tal cual estaba, con su mismo id. `null` si no hay nada que
+ * guardar o no se pudo (nunca lanza).
+ */
+export async function guardarLote(
+  supabase: SupabaseLike,
+  args: { periodizationId: string; tipo: TipoDeLote; resumen?: string; contenido: ContenidoDeLote },
+): Promise<string | null> {
+  if (loteVacio(args.contenido)) return null;
+  try {
     const { data, error } = await supabase
       .from(TABLA)
-      .insert({ periodization_id: plan, tipo: args.tipo, resumen: args.resumen ?? null, ...contenido })
+      .insert({ periodization_id: args.periodizationId, tipo: args.tipo, resumen: args.resumen ?? null, ...args.contenido })
       .select("id")
       .maybeSingle();
     if (error) {
       console.error("[lotes] guardar el lote:", error.message);
-      return { resultado, loteId: null };
+      return null;
     }
-    return { resultado, loteId: (data as { id?: string } | null)?.id ?? null };
+    return (data as { id?: string } | null)?.id ?? null;
   } catch (err) {
     console.error("[lotes] guardar el lote:", err);
-    return { resultado, loteId: null };
+    return null;
   }
 }
 
@@ -456,6 +477,13 @@ const COLUMNAS_RESTAURABLES = [
   "generated_status",
   "is_manual_override",
   "created_at",
+  // El vínculo con el plan del grupo (migración 20261013200000): una fila
+  // devuelta vuelve con su hueco, su revisión y su aviso. Sin la migración la
+  // fila no los trae y `soloColumnas` no los escribe.
+  "group_slot_id",
+  "group_slot_revision",
+  "group_application_id",
+  "grupo_aviso",
 ] as const;
 const COLUMNAS_DE_EJERCICIO = [
   "assignment_id",
