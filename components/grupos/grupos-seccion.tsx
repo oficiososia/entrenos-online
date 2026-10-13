@@ -33,7 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { FILTRO_SIN_GRUPO, textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
+import { FILTRO_SIN_GRUPO, textoBorrarGrupo, textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import type { GrupoResumen } from "@/lib/grupos/grupos-queries";
 import { borrarGrupoAction } from "@/app/(app)/athletes/grupos-actions";
 import { PuntoDeGrupo } from "@/components/grupos/grupo-chip";
@@ -234,11 +234,7 @@ export function GruposSeccion({
           <DialogHeader>
             <DialogTitle>Borrar grupo</DialogTitle>
             <DialogDescription>
-              ¿Borrar «{borrando?.nombre}»?{" "}
-              {borrando && borrando.miembros.length > 0
-                ? `Sus ${borrando.miembros.length} atleta${borrando.miembros.length === 1 ? "" : "s"} quedan sin grupo y vuelve a mandar su ficha. `
-                : ""}
-              Las carreras del grupo se borran con él; las carreras propias de cada atleta y sus planes no se tocan.
+              {borrando ? textoBorrarGrupo(borrando.nombre, borrando.miembros.length) : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

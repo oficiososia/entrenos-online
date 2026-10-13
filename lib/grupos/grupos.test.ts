@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   planDeMovimiento,
+  textoBorrarGrupo,
   textoCiclo,
   textoDias,
   textoHoras,
@@ -77,5 +78,21 @@ describe("formateo", () => {
     expect(textoDias(null)).toBe("—");
     expect(textoHoras(7.5)).toBe("7,5 h");
     expect(textoHoras(null)).toBe("—");
+  });
+});
+
+describe("textoBorrarGrupo", () => {
+  // Barrido funcional 13-oct: decía «Sus 1 atleta quedan» y callaba que el
+  // PLAN DE TEMPORADA del grupo (con todos sus huecos) se borra con él
+  // (periodizations.group_id on delete cascade).
+  it("concuerda en singular y avisa de que el plan del grupo se borra", () => {
+    const t = textoBorrarGrupo("Élite", 1);
+    expect(t).toContain("Su atleta queda sin grupo");
+    expect(t).toMatch(/plan de temporada.*se borran con él/);
+  });
+
+  it("plural y sin atletas", () => {
+    expect(textoBorrarGrupo("Élite", 3)).toContain("Sus 3 atletas quedan sin grupo");
+    expect(textoBorrarGrupo("Élite", 0)).not.toMatch(/quedan? sin grupo/);
   });
 });
