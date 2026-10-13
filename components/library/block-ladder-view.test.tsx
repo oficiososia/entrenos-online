@@ -517,18 +517,18 @@ describe("Una columna que vale lo mismo en todas las filas no informa", () => {
   });
 });
 
-describe("Veinte iconos en una tabla que él está LEYENDO", () => {
+describe("Diez botones en una tabla que él está LEYENDO", () => {
   const diez: LadderRung[] = Array.from({ length: 10 }, (_, i) => ({
     ...B3_P1,
     id: 5000 + i,
     variation_index: i + 1,
   }));
 
-  it("los botones de copiar existen —dos por fila— pero no se pintan solos", () => {
+  it("el botón de copiar existe —uno por fila— pero no se pinta solo", () => {
     const { container } = render(<BlockLadderView rungs={diez} disciplineCode="carrera" />);
     // Siguen ahí: nada de capacidad perdida.
-    expect(screen.getAllByRole("button", { name: /Copiar/ }).length).toBe(20);
-    // Y cada pareja vive dentro de un contenedor que solo se enciende al
+    expect(screen.getAllByRole("button", { name: "Copiar" }).length).toBe(10);
+    // Y cada botón vive dentro de un contenedor que solo se enciende al
     // posarse en la fila (o al llegar con el tabulador).
     const escondidos = container.querySelectorAll(
       ".opacity-0.group-hover\\/fila\\:opacity-100",
@@ -630,8 +630,9 @@ describe("Lo que solo vive aquí, y por eso no se fue con la escalera", () => {
     const filas = container.querySelectorAll('tr[id^="peldano-"]');
     expect(filas.length).toBe(10);
     for (const fila of filas) {
+      // UN «Copiar ▾» por peldaño; sus dos acciones viven en el menú.
       const botones = fila.querySelectorAll("button");
-      expect(botones.length).toBe(2);
+      expect(botones.length).toBe(1);
     }
   });
 });

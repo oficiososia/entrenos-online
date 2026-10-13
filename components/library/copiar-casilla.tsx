@@ -296,7 +296,7 @@ function MenuDeCopia({
         {etiqueta}
         {copia === null ? <ChevronDown aria-hidden="true" /> : null}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-40">
+      <DropdownMenuContent align="start" className="w-auto min-w-40">
         {VIAS.map(({ via, etiqueta: nombre }) => {
           const texto = textos[via];
           const hayTexto = texto.length > 0;

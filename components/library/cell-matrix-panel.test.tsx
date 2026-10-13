@@ -436,6 +436,16 @@ beforeEach(() => {
   });
 });
 
+/**
+ * Abre el «Copiar ▾» de una casilla. Base UI abre el menú al BAJAR el botón con
+ * el ratón, de ahí el `mouseDown`.
+ */
+function abrirCopiar(boton: HTMLElement) {
+  fireEvent.pointerDown(boton, { button: 0, pointerType: "mouse" });
+  fireEvent.mouseDown(boton, { button: 0 });
+  fireEvent.click(boton);
+}
+
 describe("CellMatrixPanel", () => {
   it("pinta la rejilla: una columna por volumen y una fila por continuidad", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
@@ -970,14 +980,15 @@ describe("CellMatrixPanel", () => {
   /* LLEVÁRSELA — la rejilla dejó de ser un callejón sin salida                */
   /* ------------------------------------------------------------------------ */
 
-  it("cada casilla se puede copiar a los DOS destinos, desde dentro de la tabla", async () => {
+  it("cada casilla se puede copiar a los DOS destinos, con UN solo «Copiar ▾» desde dentro de la tabla", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vistaPuerto() });
     render(<CellMatrixPanel workoutId={1262} />);
 
     await waitFor(() => expect(screen.getByText("6x8'Z4")).toBeTruthy());
     const tabla = within(screen.getByRole("table"));
-    const aTp = tabla.getAllByRole("button", { name: "TrainingPeaks" });
-    const aIcu = tabla.getAllByRole("button", { name: "intervals.icu" });
+    const botones = tabla.getAllByRole("button", { name: "Copiar" });
+    // Los dos destinos viven en el menú, no como botones sueltos.
+    expect(tabla.queryAllByRole("button", { name: /^(TrainingPeaks|intervals\.icu)$/ })).toHaveLength(0);
     // Uno por casilla, ni uno más: los huecos no se pueden copiar. Las de dos
     // tamaños SÍ cuentan desde que el conversor se las lleva enteras — el botón
     // estuvo escondido en ellas justo mientras copiaban de menos.
@@ -987,8 +998,10 @@ describe("CellMatrixPanel", () => {
       (n, r) => n + r.cells.filter((c) => c !== null).length,
       0,
     );
-    expect(aTp).toHaveLength(casillas);
-    expect(aIcu).toHaveLength(casillas);
+    expect(botones).toHaveLength(casillas);
+    abrirCopiar(botones[0]!);
+    expect(await screen.findByRole("menuitem", { name: "TrainingPeaks" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "intervals.icu" })).toBeTruthy();
     // Copiar no publica ni guarda: la única llamada al servidor sigue siendo la
     // de lectura que ya se hizo al montar.
     expect(proponerMatrizCelda).toHaveBeenCalledTimes(1);
@@ -1246,8 +1259,10 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     render(<CellMatrixPanel workoutId={55} />);
 
     const compuesta = (await screen.findByText("2x(2x50Z7 + 2x25Z7)")).closest("div")!;
-    expect(within(compuesta).getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
-    expect(within(compuesta).getByRole("button", { name: "intervals.icu" })).toBeTruthy();
+    const boton = within(compuesta).getByRole("button", { name: "Copiar" });
+    abrirCopiar(boton);
+    expect(await screen.findByRole("menuitem", { name: "TrainingPeaks" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "intervals.icu" })).toBeTruthy();
     // La leyenda ya no dice que no se copien: se copian.
     expect(screen.getByText("4x50 + 4x25")).toBeTruthy();
     expect(screen.queryByText(/Todavía no se copian/)).toBeNull();
@@ -1267,7 +1282,8 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     render(<CellMatrixPanel workoutId={55} />);
 
     const compuesta = (await screen.findByText("2x(2x50Z7 + 2x25Z7)")).closest("div")!;
-    fireEvent.click(within(compuesta).getByRole("button", { name: "TrainingPeaks" }));
+    abrirCopiar(within(compuesta).getByRole("button", { name: "Copiar" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "TrainingPeaks" }));
 
     await waitFor(() => expect(copiado).toHaveLength(1));
     // Los 300 m enteros, y desde el 2026-08-27 REPARTIDOS EN SUS DOS BLOQUES:
