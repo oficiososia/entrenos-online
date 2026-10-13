@@ -353,10 +353,10 @@ export function DuplicateWeekDialog({
                 />
               </div>
               {necesitaConfirmar ? (
-                <label className="flex items-start gap-2 text-xs text-destructive">
+                <label className="flex items-start gap-2 text-xs text-destructive pointer-coarse:min-h-11">
                   <input
                     type="checkbox"
-                    className="mt-0.5"
+                    className="mt-0.5 pointer-coarse:size-5"
                     checked={confirmoLoMio}
                     onChange={(e) => setConfirmoLoMio(e.target.checked)}
                     disabled={pending}

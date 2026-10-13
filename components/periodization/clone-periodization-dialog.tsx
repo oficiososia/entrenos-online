@@ -215,9 +215,10 @@ export function ClonePeriodizationDialog({
             <span className="text-sm font-medium">Atletas destino</span>
             <div className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border border-border/60 px-2.5 py-2">
               {targetOptions.map((a) => (
-                <label key={a.id} className="flex items-center gap-2 text-sm">
+                <label key={a.id} className="flex items-center gap-2 text-sm pointer-coarse:min-h-11">
                   <input
                     type="checkbox"
+                    className="pointer-coarse:size-5"
                     checked={targetAthleteIds.includes(a.id)}
                     disabled={pending}
                     onChange={(e) =>

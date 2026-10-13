@@ -389,7 +389,7 @@ function EffortFields({
             })
           }}
           className={cn(
-            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
+            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-3",
             mode === "distance"
               ? "bg-accent text-accent-foreground"
               : "bg-background text-muted-foreground hover:text-foreground",
@@ -407,7 +407,7 @@ function EffortFields({
             })
           }}
           className={cn(
-            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
+            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-3",
             mode === "duration"
               ? "bg-accent text-accent-foreground"
               : "bg-background text-muted-foreground hover:text-foreground",
