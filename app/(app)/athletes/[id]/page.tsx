@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { type DisciplineCode } from "@/components/domain/discipline-badge";
 import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { createClient } from "@/lib/supabase/server";
@@ -407,9 +408,10 @@ export default async function AthleteProfilePage({
               render={<Link href="/athletes" />}
               aria-label="Volver a atletas"
               title="Volver a atletas"
-              className="-ml-1.5 shrink-0"
+              className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
             >
               <ArrowLeft aria-hidden="true" />
+              <TouchLabel>Atletas</TouchLabel>
             </Button>
             {/* El nombre sale UNA vez (aquí) y el avatar también: con
                 «Subir/Cambiar foto» al lado, no repetido en «Datos». */}

@@ -24,6 +24,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { Badge } from "@/components/ui/badge";
 import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteAnalysisTabs } from "@/app/(app)/athletes/[id]/athlete-detail-tabs";
@@ -195,9 +196,10 @@ export default async function AthleteAnalysisPage({
               render={<Link href="/athletes" />}
               aria-label="Volver a atletas"
               title="Volver a atletas"
-              className="-ml-1.5 shrink-0"
+              className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
             >
               <ArrowLeft aria-hidden="true" />
+              <TouchLabel>Atletas</TouchLabel>
             </Button>
             <AthleteAvatar
               firstName={athlete.first_name}

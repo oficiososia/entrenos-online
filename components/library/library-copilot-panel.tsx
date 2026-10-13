@@ -23,6 +23,7 @@ import {
   IMPROVE_QUICK_PROMPTS,
 } from "@/components/library/quick-prompts";
 import { Button } from "@/components/ui/button";
+import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
@@ -485,12 +486,13 @@ export function LibraryCopilotPanel({
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 shrink-0"
+          className={`size-7 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
           onClick={onCollapse}
           aria-label="Ocultar copiloto"
           title="Ocultar copiloto"
         >
           <PanelRightClose className="size-4" />
+          <TouchLabel>Ocultar</TouchLabel>
         </Button>
       </div>
 
@@ -563,12 +565,13 @@ export function LibraryCopilotPanel({
             <Button
               variant="ghost"
               size="icon"
-              className="-mr-1 -mt-0.5 size-6 shrink-0"
+              className={`-mr-1 -mt-0.5 size-6 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
               onClick={clearAbout}
               aria-label="Dejar de hablar de este entreno"
               title="Dejar de hablar de este entreno"
             >
               <X className="size-3.5" />
+              <TouchLabel>Quitar</TouchLabel>
             </Button>
           </div>
 
