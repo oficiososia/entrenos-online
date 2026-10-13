@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Search, Edit, Trash2, Loader2, BookOpen, FileText } from "lucide-react";
@@ -314,7 +315,13 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex flex-col gap-1.5">
                       <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2">
-                        {doc.title}
+                        {/* Leer el documento (la misma página que abren las citas). */}
+                        <Link
+                          href={`/knowledge/${doc.id}`}
+                          className="underline-offset-2 outline-none hover:underline focus-visible:underline"
+                        >
+                          {doc.title}
+                        </Link>
                       </CardTitle>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {getCategoryBadge(doc.category)}
@@ -341,6 +348,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                         size="icon-sm"
                         onClick={() => handleEditClick(doc)}
                         title="Editar documento"
+                        aria-label={`Editar «${doc.title}»`}
                         className="h-8 w-8 text-muted-foreground hover:text-foreground"
                       >
                         <Edit className="h-4 w-4" />
@@ -350,6 +358,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                         size="icon-sm"
                         onClick={() => setDeleteConfirmId(doc.id)}
                         title="Eliminar documento"
+                        aria-label={`Eliminar «${doc.title}»`}
                         className="h-8 w-8 hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
