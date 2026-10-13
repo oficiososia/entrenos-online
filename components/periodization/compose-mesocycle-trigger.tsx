@@ -256,7 +256,7 @@ export function ComposeMesocycleTrigger({
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             Componer un bloque nuevo
@@ -341,7 +341,7 @@ export function ComposeMesocycleTrigger({
           </p>
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
           <DialogClose render={<Button variant="ghost" size="sm" />}>Cerrar</DialogClose>
         </DialogFooter>
       </DialogContent>

@@ -180,7 +180,7 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             Ajustar el volumen del plan
@@ -296,7 +296,7 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
           )}
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
           <DialogClose render={<Button variant="ghost" size="sm" />}>Cerrar</DialogClose>
           <Button size="sm" onClick={pedirPropuesta} disabled={calculando} className="gap-1.5">
             {calculando ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
@@ -358,7 +358,7 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             Reformar el % por zona
@@ -430,7 +430,7 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
           )}
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
           <DialogClose render={<Button variant="ghost" size="sm" />}>Cerrar</DialogClose>
           <Button size="sm" onClick={pedirPropuesta} disabled={calculando} className="gap-1.5">
             {calculando ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
@@ -490,7 +490,7 @@ function PeriodizacionInversa({
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             {activa ? "Desactivar la periodización inversa" : "Activar la periodización inversa"}
@@ -530,7 +530,7 @@ function PeriodizacionInversa({
           )}
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
           <DialogClose render={<Button variant="ghost" size="sm" />}>Cerrar</DialogClose>
         </DialogFooter>
       </DialogContent>

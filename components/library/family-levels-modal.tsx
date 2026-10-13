@@ -201,7 +201,7 @@ function FamilyLevelsBody({ proposal, onClose }: FamilyLevelsBodyProps) {
         )}
       </div>
 
-      <DialogFooter className="px-6 py-4">
+      <DialogFooter className="mx-0 mb-0 px-6 py-4">
         <Button
           variant="ghost"
           size="sm"
@@ -243,7 +243,7 @@ export function FamilyLevelsModal({
 }: FamilyLevelsModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+      <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">
         <DialogHeader className="border-b border-border px-6 py-4">
           <DialogTitle className="text-base font-semibold leading-snug">
             {proposal.name}
