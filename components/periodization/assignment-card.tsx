@@ -34,6 +34,7 @@ import { resumenDeLoHecho } from "@/lib/periodization/vista-semanas";
 import { useTimeline } from "./timeline-context";
 import { quitarConDeshacer } from "./quitar-con-deshacer";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
+import { MarcaDelGrupoEnTarjeta } from "@/components/grupos/plan-del-grupo/vinculo-en-el-plan";
 
 interface AssignmentCardProps {
   assignment: AssignmentRow;
@@ -43,8 +44,9 @@ interface AssignmentCardProps {
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
-  const { openDetailSheet, movingAssignmentId, unreadByAssignment, hechoPorAsignacion, periodizationId } =
+  const { openDetailSheet, movingAssignmentId, unreadByAssignment, hechoPorAsignacion, periodizationId, grupoPorAsignacion } =
     useTimeline();
+  const marcaDelGrupo = grupoPorAsignacion?.[assignment.id];
   const unread = unreadByAssignment[assignment.id] ?? 0;
   // Lo hecho (actividad emparejada o marcada) y de quién es: las dos cosas que
   // la vista de semanas enseña de cada sesión sin abrirla.
@@ -210,6 +212,10 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             ) : null}
           </div>
         ) : null}
+
+        {/* Plan del grupo: si viene del grupo, si la cambiaste tú, si hay
+            conflicto o algo que revisar — a la vista, sin pasar el ratón. */}
+        <MarcaDelGrupoEnTarjeta marca={marcaDelGrupo} />
 
         {/* Las acciones a la VISTA (antes solo aparecían al pasar el ratón):
             cada botón es una caja de 24px (FIX D, Review 2.0), el click no

@@ -11,7 +11,7 @@
  *     las lápidas, los conflictos y lo que hay que revisar.
  *
  * Tres estados, nunca dos (el mismo contrato que `grupos-queries.ts`):
- * `pendiente` (la migración 20261013200000 no está aplicada: la pantalla lo
+ * `pendiente` (la migración 20261013200100 no está aplicada: la pantalla lo
  * dice), `error` (no se pudo leer: se dice, no se enseña «sin plan») y los
  * datos. Cliente estructural (`SupabaseLike`): corre en Next y en tests.
  *
@@ -32,8 +32,6 @@ import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo
 import { esGruposSinActivar, fetchPertenencia, leerObjetivosEfectivos, type SupabaseLike } from "./pertenencia";
 
 export type { SupabaseLike };
-
-export const MIGRACION_PLAN_DEL_GRUPO = "20261013200000_plan_del_grupo";
 
 /* -------------------------------------------------------------------------- */
 /* Filas crudas → modelo                                                       */
@@ -805,6 +803,9 @@ export type VinculoDelPlan =
       marcas: Record<string, MarcaDelGrupo>;
       /** Todos los cambios tuyos en este atleta (incluidas las lápidas, que no tienen fila). */
       cambios: Array<{ slotId: string; tipo: TipoDeCambio; conflicto: boolean; frase: string; fecha: string; assignmentId: string | null }>;
+      /** Filas del grupo con algo que revisar (movidas de día, sin equivalente…), con su porqué. */
+      revisar: Array<{ assignmentId: string; fecha: string; aviso: string }>;
+      athleteId: string;
     };
 
 /**
@@ -859,11 +860,11 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
     const mesoIds = ((mRes.data ?? []) as Array<{ id: string }>).map((m) => m.id);
     const sRes = mesoIds.length > 0 ? await supabase.from("microcycles").select("id").in("mesocycle_id", mesoIds) : { data: [] };
     const microIds = ((sRes.data ?? []) as Array<{ id: string }>).map((s) => s.id);
-    const filas: Array<{ id: string; group_slot_id: string | null; grupo_aviso: string | null }> = [];
+    const filas: Array<{ id: string; group_slot_id: string | null; grupo_aviso: string | null; scheduled_date: string; status: string }> = [];
     for (let i = 0; i < microIds.length; i += 50) {
       const { data, error } = await supabase
         .from("workout_assignments")
-        .select("id, group_slot_id, grupo_aviso")
+        .select("id, group_slot_id, grupo_aviso, scheduled_date, status")
         .in("microcycle_id", microIds.slice(i, i + 50))
         .not("group_slot_id", "is", null);
       if (error) return esGruposSinActivar(error) ? { estado: "pendiente" } : { estado: "sin_grupo" };
@@ -908,12 +909,19 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
       })
       .sort((x, y) => x.fecha.localeCompare(y.fecha));
 
+    const revisar = filas
+      .filter((f) => f.grupo_aviso && f.status === "planned" && huecos.has(f.group_slot_id ?? ""))
+      .map((f) => ({ assignmentId: f.id, fecha: f.scheduled_date, aviso: f.grupo_aviso! }))
+      .sort((x, y) => x.fecha.localeCompare(y.fecha));
+
     return {
       estado: "activo",
       grupo: { id: g.id, nombre: g.name, color: g.color },
       groupPlanId: p.group_plan_id,
       marcas,
       cambios,
+      revisar,
+      athleteId: p.athlete_id,
     };
   } catch (err) {
     console.error("[leerVinculoDelPlanDelAtleta]", err);

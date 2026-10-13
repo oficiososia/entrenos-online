@@ -53,6 +53,8 @@ import {
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
+import { leerVinculoDelPlanDelAtleta } from "@/lib/grupos/plan-del-grupo-queries";
+import { VinculoDelGrupoAviso } from "@/components/grupos/plan-del-grupo/vinculo-en-el-plan";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
@@ -164,6 +166,7 @@ export default async function PeriodizationDetailPage({
     unreadByAssignment,
     escalerasRes,
     hechoPorAsignacion,
+    vinculoDelGrupo,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -218,6 +221,10 @@ export default async function PeriodizationDetailPage({
     // LO HECHO de cada sesión (actividad de Strava emparejada) para la vista
     // de semanas: una lectura por tramos, nunca lanza.
     fetchHechoPorAsignacion(supabase, periodization.athlete.id, allAssignmentIds),
+    // PLAN DEL GRUPO: qué sesiones vienen del plan de su grupo, cuáles cambió
+    // él (con lo que tenía el grupo), lápidas, conflictos y lo que revisar.
+    // Fail-soft: sin la migración o sin grupo, el plan se pinta como siempre.
+    leerVinculoDelPlanDelAtleta(supabase, periodization.id),
   ]);
 
   // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
@@ -903,6 +910,8 @@ export default async function PeriodizationDetailPage({
                     queda repartido el plan. Solo con el horizonte ENCENDIDO:
                     apagado, el motor materializa el plan entero y no hay nada
                     que explicar. */}
+                {vinculoDelGrupo.estado === "activo" ? <VinculoDelGrupoAviso vinculo={vinculoDelGrupo} /> : null}
+
                 {horizonte ? (
                   <HorizonteNota
                     horizonte={horizonte}
@@ -935,6 +944,7 @@ export default async function PeriodizationDetailPage({
                   hechoPorAsignacion={hechoPorAsignacion}
                   tipoPorMicrociclo={tipoPorMicrociclo}
                   semanaPorDefecto={semanaPorDefecto}
+                  grupoPorAsignacion={vinculoDelGrupo.estado === "activo" ? vinculoDelGrupo.marcas : undefined}
                 />
 
                 {/* Avisos de entrenamiento por semana (carga que sube de golpe,

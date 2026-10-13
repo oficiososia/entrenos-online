@@ -477,7 +477,7 @@ const COLUMNAS_RESTAURABLES = [
   "generated_status",
   "is_manual_override",
   "created_at",
-  // El vínculo con el plan del grupo (migración 20261013200000): una fila
+  // El vínculo con el plan del grupo (migración 20261013200100): una fila
   // devuelta vuelve con su hueco, su revisión y su aviso. Sin la migración la
   // fila no los trae y `soloColumnas` no los escribe.
   "group_slot_id",

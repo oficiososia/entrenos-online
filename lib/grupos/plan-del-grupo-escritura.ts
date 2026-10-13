@@ -12,7 +12,7 @@
  *
  * Cliente estructural; RLS decide qué es del entrenador. Ninguna regla de
  * negocio vive aquí: se calculan en los módulos puros y aquí se escriben.
- * Sin la migración 20261013200000 todas devuelven «pendiente de activar» y los
+ * Sin la migración 20261013200100 todas devuelven «pendiente de activar» y los
  * ganchos de las filas del atleta no hacen nada.
  *
  * Lo llaman las server actions finas de
@@ -36,7 +36,7 @@ import {
 } from "./aplicar-plan";
 import { fundirCambio, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
 import { estructuraDelPlanDelGrupo, estructuraParaElAtleta, lunesDe, semanasHastaLaCarrera } from "./estructura-del-plan";
-import { coordenadaDeEntreno } from "./hueco";
+import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
   cargarParaAplicar,
@@ -51,7 +51,7 @@ import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 export type Resultado<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
 export const MENSAJE_PLAN_PENDIENTE =
-  "El plan del grupo está pendiente de activar: falta aplicar la migración 20261013200000_plan_del_grupo.";
+  "El plan del grupo está pendiente de activar: falta aplicar la migración 20261013200100_plan_del_grupo.";
 
 function fallo(error: { code?: string; message?: string } | null | undefined, donde: string): { ok: false; error: string } {
   if (esGruposSinActivar(error)) return { ok: false, error: MENSAJE_PLAN_PENDIENTE };
@@ -310,6 +310,8 @@ export interface AccionVista {
   aviso: string | null;
   movido: boolean;
   porque: string | null;
+  /** En un conflicto: lo que el grupo le daría ahora (para ver los dos lado a lado). */
+  delGrupo?: string | null;
 }
 
 export interface AtletaVista {
@@ -350,6 +352,27 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
   const ids: number[] = [];
   const filaPorId = new Map<string, { workoutId: number | null; titulo: string | null }>();
   for (const a of datos.atletas) for (const f of a.filas) filaPorId.set(f.id, { workoutId: f.workoutId, titulo: f.titulo });
+  // En un conflicto, lo que el grupo le daría ahora (a su nivel): «ver los dos».
+  const huecoPorId = new Map(datos.huecos.map((h) => [h.id, h] as const));
+  const atletaDe = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
+  const delGrupoAhora = new Map<string, { workoutId: number | null; titulo: string | null }>();
+  for (const p of planes) {
+    const at = atletaDe.get(p.athleteId)!;
+    for (const a of p.acciones) {
+      if (a.tipo !== "conflicto" && a.tipo !== "mantener") continue;
+      const h = huecoPorId.get(a.huecoId);
+      if (!h) continue;
+      const r = resolverHueco({
+        hueco: h,
+        index: datos.index,
+        niveles: datos.traducciones,
+        nivelDelAtleta: at.niveles[h.disciplina] ?? null,
+        nivelPorDefecto: at.nivelPorDefecto,
+      });
+      delGrupoAhora.set(`${p.athleteId}:${a.huecoId}`, { workoutId: r.workoutId, titulo: r.titulo });
+      if (r.workoutId != null) ids.push(r.workoutId);
+    }
+  }
   for (const p of planes) {
     for (const a of p.acciones) {
       if (a.tipo === "crear" || a.tipo === "reemplazar") {
@@ -394,7 +417,9 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
         }
         if (a.tipo === "conflicto" || a.tipo === "mantener" || a.tipo === "respetado") {
           const f = a.override.assignmentId ? filaPorId.get(a.override.assignmentId) : null;
+          const g = delGrupoAhora.get(`${p.athleteId}:${a.huecoId}`);
           return {
+            delGrupo: g ? nombre(g.workoutId, g.titulo) : null,
             ...base,
             fecha: null,
             titulo: f ? nombre(f.workoutId, f.titulo) : null,
@@ -953,6 +978,13 @@ export async function devolverSesionesDelGrupo(supabase: SupabaseLike, guardadas
   const r = await restaurarSesiones(supabase, guardadas);
   if (r.ok) for (const g of guardadas) await alDevolverFilaDelGrupo(supabase, g.fila);
   return r;
+}
+
+/** «Visto»: el porqué de una fila movida de día ya está revisado. */
+export async function marcarRevisado(supabase: SupabaseLike, assignmentId: string): Promise<Resultado> {
+  const { error } = await supabase.from("workout_assignments").update({ grupo_aviso: null }).eq("id", assignmentId);
+  if (error) return fallo(error, "marcar revisado");
+  return { ok: true, data: null };
 }
 
 /** «Mantener el mío»: el conflicto se cierra; la fila sigue siendo tuya. */

@@ -4,6 +4,7 @@ import * as React from "react";
 
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
+import type { MarcaDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
 
 interface TimelineContextValue {
   openAddSheet: (microcycleId: string, date: string) => void;
@@ -43,6 +44,13 @@ interface TimelineContextValue {
    * igual que antes de la feature.
    */
   unreadByAssignment: Record<string, number>;
+  /**
+   * PLAN DEL GRUPO: de cada sesión que viene del plan del grupo, su marca
+   * («Del grupo», «Cambiado por ti», «Conflicto», «Revisar»). Por contexto,
+   * por el mismo motivo que los dos de arriba. Opcional: `{}`/ausente = el
+   * plan no recibe el de un grupo y la tarjeta se pinta como siempre.
+   */
+  grupoPorAsignacion?: Record<string, MarcaDelGrupo>;
 }
 
 const TimelineContext = React.createContext<TimelineContextValue | null>(null);

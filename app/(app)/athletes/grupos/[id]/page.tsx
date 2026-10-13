@@ -6,20 +6,37 @@ import { ArrowLeft } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
+import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
+import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { Button } from "@/components/ui/button";
 import { GrupoFicha } from "@/components/grupos/grupo-ficha";
 
 /**
  * Ficha de un GRUPO de atletas: lo que decide (ciclo, días y horas de
- * referencia), sus atletas con sus excepciones y sus carreras A/B/C. Se llega
- * desde la sección de grupos de `/athletes`.
+ * referencia), sus atletas con sus excepciones, sus carreras A/B/C y su PLAN
+ * DE TEMPORADA (fase 2: huecos, «Aplicar» con vista previa, cambios
+ * individuales). Se llega desde la sección de grupos de `/athletes`; con
+ * `?alta=<ids>` (desde «Mover a grupo») abre la vista previa del alta de esos
+ * atletas.
  */
-export default async function GrupoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function GrupoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ alta?: string }>;
+}) {
   await requireUser();
   const { id } = await params;
+  const { alta } = await searchParams;
   const supabase = await createClient();
   const res = await fetchGrupoConDetalle(supabase, id);
+  const plan = res.estado === "activo" ? await leerPlanDelGrupo(supabase, id) : null;
+  const altaIds = (alta ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
 
   const volver = (
     <Button variant="ghost" size="sm" render={<Link href="/athletes" />} className="-ml-2 self-start">
@@ -64,6 +81,7 @@ export default async function GrupoPage({ params }: { params: Promise<{ id: stri
           }))}
         />
       )}
+      {plan ? <PlanDelGrupo grupoId={id} plan={plan} alta={altaIds.length > 0 ? altaIds : null} /> : null}
     </div>
   );
 }

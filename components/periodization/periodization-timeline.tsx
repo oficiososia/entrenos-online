@@ -52,6 +52,7 @@ import { AddAssignmentSheet } from "./add-assignment-sheet";
 import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import { TimelineProvider } from "./timeline-context";
+import type { MarcaDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
@@ -186,6 +187,8 @@ interface PeriodizationTimelineProps {
   tipoPorMicrociclo?: Record<string, string | null>;
   /** La semana sobre la que abre el conmutador si no se ha tocado ninguna (la en curso). */
   semanaPorDefecto?: string | null;
+  /** Plan del grupo: la marca de cada sesión que viene del grupo, por id (`leerVinculoDelPlanDelAtleta`). */
+  grupoPorAsignacion?: Record<string, MarcaDelGrupo>;
 }
 
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
@@ -193,6 +196,7 @@ const EMPTY_ESTADOS: Record<string, EstadoDeSemana> = {};
 const EMPTY_PREVISTOS: Record<string, ResumenSemanaPrevista> = {};
 const EMPTY_HECHO: Record<string, ActividadHecha> = {};
 const EMPTY_TIPOS: Record<string, string | null> = {};
+const EMPTY_GRUPO: Record<string, MarcaDelGrupo> = {};
 const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 
 export function PeriodizationTimeline({
@@ -216,6 +220,7 @@ export function PeriodizationTimeline({
   hechoPorAsignacion = EMPTY_HECHO,
   tipoPorMicrociclo = EMPTY_TIPOS,
   semanaPorDefecto = null,
+  grupoPorAsignacion = EMPTY_GRUPO,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -335,8 +340,9 @@ export function PeriodizationTimeline({
       periodizationId,
       movingAssignmentId,
       unreadByAssignment,
+      grupoPorAsignacion,
     }),
-    [movingAssignmentId, unreadByAssignment, hueco, hechoPorAsignacion, periodizationId, allMicrocyclesFlat, numeroDeSemana],
+    [movingAssignmentId, unreadByAssignment, hueco, hechoPorAsignacion, periodizationId, allMicrocyclesFlat, numeroDeSemana, grupoPorAsignacion],
   );
 
   // Fusión "Objetivo del bloque" (docs/specs pendiente de archivar):

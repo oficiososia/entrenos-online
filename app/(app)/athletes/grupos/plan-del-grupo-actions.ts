@@ -20,6 +20,7 @@ import {
   crearPlanDelGrupo,
   deshacerAplicacion,
   mantenerElMio,
+  marcarRevisado,
   ponerHueco,
   previsualizarAplicacion,
   quitarHueco,
@@ -180,6 +181,16 @@ export async function mantenerElMioAction(athleteId: string, slotId: string): Pr
   if (!a.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await mantenerElMio(supabase, a.data, s.data);
+  if (r.ok) revalidarPlan(null);
+  return r;
+}
+
+export async function marcarRevisadoAction(assignmentId: string): Promise<Resultado> {
+  await requireUser();
+  const a = UUID.safeParse(assignmentId);
+  if (!a.success) return { ok: false, error: "Sesión no válida." };
+  const supabase = await createClient();
+  const r = await marcarRevisado(supabase, a.data);
   if (r.ok) revalidarPlan(null);
   return r;
 }

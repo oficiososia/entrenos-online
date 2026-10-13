@@ -51,6 +51,9 @@
 --   cambio solo si la columna `group_slot_id` existe (si no, no hay nada del
 --   grupo que registrar).
 --
+-- REQUIERE 20261013200000_grupos_rls_sin_recursion (va antes): la política
+-- del plan de grupo usa su `fn_grupo_del_entrenador`.
+--
 -- RLS
 --   El entrenador ve y escribe el plan de SUS grupos (las funciones
 --   `fn_*_managed_by_coach` aprenden que un plan puede ser de un grupo), sus
@@ -166,10 +169,12 @@ $function$;
 
 -- La política de `periodizations` mira `athlete_id`; la del grupo va aparte.
 drop policy if exists periodizations_group_owner on public.periodizations;
+-- Con la función SECURITY DEFINER de 20261013200000 (una subconsulta a
+-- athlete_groups volvería a entrar en el círculo de RLS que esa arregla).
 create policy periodizations_group_owner on public.periodizations
   for all
-  using (group_id in (select g.id from public.athlete_groups g where g.coach_id = (select auth.uid())))
-  with check (group_id in (select g.id from public.athlete_groups g where g.coach_id = (select auth.uid())));
+  using (group_id is not null and public.fn_grupo_del_entrenador(group_id))
+  with check (group_id is not null and public.fn_grupo_del_entrenador(group_id));
 
 -- 3 · Los huecos del plan del grupo ---------------------------------------------
 

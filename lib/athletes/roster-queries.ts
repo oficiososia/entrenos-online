@@ -636,7 +636,7 @@ export async function countCoachPeriodizations(
   const includeTest = options.includeTest ?? false;
 
   // RLS already scopes `periodizations` to the current coach. Un plan de
-  // GRUPO (`athlete_id` null, migración 20261013200000) no es un plan de
+  // GRUPO (`athlete_id` null, migración 20261013200100) no es un plan de
   // atleta: no cuenta aquí (la rama con `athletes!inner` ya lo excluye).
   const countAll = () =>
     supabase

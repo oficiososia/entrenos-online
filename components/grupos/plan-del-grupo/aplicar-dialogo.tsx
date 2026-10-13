@@ -1,0 +1,362 @@
+"use client";
+
+/**
+ * aplicar-dialogo.tsx — «APLICAR A LOS ATLETAS» con VISTA PREVIA (D4): antes
+ * de escribir nada, a quién afecta, qué entra, qué cambia, qué se quita, qué
+ * se queda como lo cambiaste tú, qué se mueve de día (y por qué) y qué
+ * conflictos hay. Los conflictos se deciden uno a uno o en bloque (D6:
+ * adoptar lo del grupo / mantener lo tuyo); sin decidir, se quedan como están
+ * y siguen a la vista en la ficha del grupo y en el plan del atleta.
+ *
+ * La vista previa la calcula el servidor con el MISMO planificador que luego
+ * escribe (`lib/grupos/aplicar-plan.ts`); al confirmar se recalcula (nunca se
+ * fía de lo que tiene el navegador). El resultado se deshace entero desde el
+ * aviso (D5). Lo monta `plan-del-grupo.tsx`.
+ */
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowRight, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { formatLongDate } from "@/lib/periodization/utils";
+import type { AccionVista, AtletaVista, VistaPrevia } from "@/lib/grupos/plan-del-grupo-escritura";
+import {
+  aplicarPlanDelGrupoAction,
+  deshacerAplicacionAction,
+  previsualizarAplicacionAction,
+} from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+
+type Decision = "adoptar" | "mantener";
+
+const clave = (athleteId: string, huecoId: string) => `${athleteId}:${huecoId}`;
+
+function esDeConflicto(a: AccionVista): boolean {
+  return a.tipo === "conflicto" || a.tipo === "mantener" || (a.tipo === "reemplazar" && a.porque === "Adoptas lo del grupo");
+}
+
+export function AplicarDialogo({
+  abierto,
+  onCerrar,
+  grupoId,
+  planId,
+  soloAtletas,
+}: {
+  abierto: boolean;
+  onCerrar: () => void;
+  grupoId: string;
+  planId: string;
+  /** Alta: solo estos atletas (los que acaban de entrar). */
+  soloAtletas?: string[] | null;
+}) {
+  const router = useRouter();
+  const [decisiones, setDecisiones] = React.useState<Record<string, Decision>>({});
+  const [vista, setVista] = React.useState<{ tipo: "cargando" } | { tipo: "ok"; data: VistaPrevia } | { tipo: "error"; error: string }>({
+    tipo: "cargando",
+  });
+  const [aplicando, startTransition] = React.useTransition();
+
+  React.useEffect(() => {
+    if (!abierto) return;
+    let vivo = true;
+    // Al cambiar una decisión se recalcula con la vista anterior a la vista
+    // (no se vacía la pantalla mientras llega la nueva).
+    previsualizarAplicacionAction(planId, { decisiones, soloAtletas: soloAtletas ?? undefined })
+      .then((r) => vivo && setVista(r.ok ? { tipo: "ok", data: r.data } : { tipo: "error", error: r.error }))
+      .catch(() => vivo && setVista({ tipo: "error", error: "No he podido calcular la vista previa." }));
+    return () => {
+      vivo = false;
+    };
+  }, [abierto, planId, decisiones, soloAtletas]);
+
+  function decidirTodos(d: Decision, claves: readonly string[]) {
+    setDecisiones((prev) => {
+      const next = { ...prev };
+      for (const k of claves) next[k] = d;
+      return next;
+    });
+  }
+
+  function aplicar() {
+    startTransition(async () => {
+      const r = await aplicarPlanDelGrupoAction(grupoId, planId, { decisiones, soloAtletas: soloAtletas ?? undefined });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const { applicationId, version, resumen, errores } = r.data;
+      if (errores.length > 0) {
+        toast.error(`No se pudo aplicar a ${errores.map((e) => e.nombre).join(", ")}`, {
+          description: errores.map((e) => `${e.nombre}: ${e.error}`).join(" · "),
+        });
+      }
+      toast.success(`Aplicada la versión ${version}`, {
+        description: resumen.frase,
+        duration: 12_000,
+        action: applicationId
+          ? {
+              label: "Deshacer",
+              onClick: () => {
+                void deshacerAplicacionAction(grupoId, applicationId).then((d) => {
+                  if (!d.ok) toast.error(d.error);
+                  else {
+                    toast.success(`Deshecha la versión ${version}`, {
+                      description: d.data.errores.length > 0 ? d.data.errores.join(" · ") : undefined,
+                    });
+                    router.refresh();
+                  }
+                });
+              },
+            }
+          : undefined,
+      });
+      setDecisiones({});
+      onCerrar();
+      router.refresh();
+    });
+  }
+
+  const data = vista.tipo === "ok" ? vista.data : null;
+  const afectados = data?.resumen.atletasAfectados ?? 0;
+
+  return (
+    <Dialog open={abierto} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{soloAtletas && soloAtletas.length > 0 ? "Alta en el plan del grupo" : "Aplicar el plan del grupo"}</DialogTitle>
+          <DialogDescription>
+            Vista previa: no se escribe nada hasta que confirmes. Lo pasado y lo hecho no se tocan; lo que cambiaste a mano
+            en un atleta se respeta.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+          {vista.tipo === "cargando" ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Calculando qué recibe cada atleta…
+            </div>
+          ) : vista.tipo === "error" ? (
+            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+              {vista.error}
+            </p>
+          ) : (
+            <VistaPreviaContenido
+              data={vista.data}
+              decisiones={decisiones}
+              onDecidir={(k, d) => setDecisiones((p) => ({ ...p, [k]: d }))}
+              onDecidirTodos={decidirTodos}
+            />
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onCerrar} disabled={aplicando}>
+            Cancelar
+          </Button>
+          <Button onClick={aplicar} disabled={aplicando || data == null || afectados === 0}>
+            {aplicando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            {afectados === 0 ? "Nada que aplicar" : `Aplicar a ${afectados} atleta${afectados === 1 ? "" : "s"}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * El cuerpo de la vista previa: la frase, los conflictos en bloque y cada
+ * atleta con lo que le pasa. Presentacional (los datos y las decisiones
+ * llegan de fuera).
+ */
+export function VistaPreviaContenido({
+  data,
+  decisiones,
+  onDecidir,
+  onDecidirTodos,
+}: {
+  data: VistaPrevia;
+  decisiones: Record<string, Decision>;
+  onDecidir: (clave: string, d: Decision) => void;
+  onDecidirTodos: (d: Decision, claves: readonly string[]) => void;
+}) {
+  const conflictos = data.atletas.flatMap((a) => a.acciones.filter(esDeConflicto).map((x) => clave(a.athleteId, x.huecoId)));
+  return (
+    <>
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-sm font-medium" data-resumen-aplicar>
+        {data.resumen.frase}
+      </p>
+      {conflictos.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm">
+          <AlertTriangle className="size-4 text-amber-600" aria-hidden="true" />
+          <span className="mr-auto">
+            {conflictos.length} conflicto{conflictos.length === 1 ? "" : "s"}: los cambiaste tú y el grupo los ha cambiado
+            después.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => onDecidirTodos("adoptar", conflictos)}>
+            Adoptar lo del grupo en todos
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => onDecidirTodos("mantener", conflictos)}>
+            Mantener lo tuyo en todos
+          </Button>
+        </div>
+      ) : null}
+      <ul className="flex flex-col gap-2">
+        {data.atletas.map((a) => (
+          <AtletaEnLaVista
+            key={a.athleteId}
+            atleta={a}
+            decisiones={decisiones}
+            onDecidir={onDecidir}
+            onDecidirTodos={(d) =>
+              onDecidirTodos(
+                d,
+                a.acciones.filter(esDeConflicto).map((x) => clave(a.athleteId, x.huecoId)),
+              )
+            }
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const ETIQUETA: Record<AccionVista["tipo"], string> = {
+  crear: "Entra",
+  reemplazar: "Cambia",
+  quitar: "Se quita",
+  conflicto: "Conflicto",
+  mantener: "Se queda tu cambio",
+  respetado: "Tu cambio se respeta",
+  sin_dia: "Sin día",
+  pasado: "Ya pasó o está hecho: no se toca",
+  fuera_de_su_plan: "Fuera de su plan",
+  semana_suya: "No se pisa",
+  sin_cambio: "Sin cambio",
+};
+
+const COLOR: Partial<Record<AccionVista["tipo"], string>> = {
+  crear: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200",
+  reemplazar: "bg-sky-500/15 text-sky-800 dark:text-sky-200",
+  quitar: "bg-destructive/10 text-destructive",
+  conflicto: "bg-amber-500/20 text-amber-900 dark:text-amber-100",
+  mantener: "bg-violet-500/15 text-violet-800 dark:text-violet-200",
+  respetado: "bg-violet-500/15 text-violet-800 dark:text-violet-200",
+};
+
+function AtletaEnLaVista({
+  atleta,
+  decisiones,
+  onDecidir,
+  onDecidirTodos,
+}: {
+  atleta: AtletaVista;
+  decisiones: Record<string, Decision>;
+  onDecidir: (k: string, d: Decision) => void;
+  onDecidirTodos: (d: Decision) => void;
+}) {
+  const r = atleta.resumen;
+  const n = (k: number, uno: string, varios: string) => (k > 0 ? `${k} ${k === 1 ? uno : varios}` : null);
+  const partes = [
+    n(r.entran, "entra", "entran"),
+    n(r.cambian, "cambia", "cambian"),
+    n(r.quitan, "se quita", "se quitan"),
+    n(r.movidos, "movido de día", "movidos de día"),
+    n(r.tuyos, "cambio tuyo se respeta", "cambios tuyos se respetan"),
+    n(r.conflictos, "conflicto", "conflictos"),
+    n(r.semanasSuyas, "en semana suya", "en semanas suyas"),
+    n(r.sinDia, "sin día", "sin día"),
+  ].filter(Boolean);
+  const conflictosDeEste = atleta.acciones.filter(esDeConflicto).length;
+  // Lo ruidoso (pasado) se cuenta pero no se lista.
+  const visibles = atleta.acciones.filter((a) => a.tipo !== "pasado");
+  return (
+    <li className="rounded-md border border-border">
+      <details open={r.conflictos > 0}>
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="font-medium">{atleta.nombre}</span>
+          <span className="text-xs text-muted-foreground">{partes.length > 0 ? partes.join(" · ") : "nada cambia"}</span>
+          {r.pasados > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              · {r.pasados === 1 ? "1 ya pasado: no se toca" : `${r.pasados} ya pasados: no se tocan`}
+            </span>
+          ) : null}
+          <span className="basis-full text-xs text-muted-foreground">{atleta.destino}</span>
+        </summary>
+        <div className="flex flex-col gap-1.5 border-t border-border px-3 py-2">
+          {conflictosDeEste > 1 ? (
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => onDecidirTodos("adoptar")}>
+                Adoptar lo del grupo en todos los de {atleta.nombre.split(" ")[0]}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => onDecidirTodos("mantener")}>
+                Mantener tus cambios
+              </Button>
+            </div>
+          ) : null}
+          {visibles.length === 0 ? <p className="text-xs text-muted-foreground">Nada que hacer con este atleta.</p> : null}
+          {visibles.map((a, i) => (
+            <FilaDeAccion
+              key={`${a.huecoId}-${a.tipo}-${i}`}
+              a={a}
+              decision={decisiones[clave(atleta.athleteId, a.huecoId)]}
+              onDecidir={(d) => onDecidir(clave(atleta.athleteId, a.huecoId), d)}
+            />
+          ))}
+        </div>
+      </details>
+    </li>
+  );
+}
+
+function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: Decision | undefined; onDecidir: (d: Decision) => void }) {
+  const conflicto = esDeConflicto(a);
+  return (
+    <div className="flex flex-col gap-1 rounded-md bg-muted/30 px-2 py-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", COLOR[a.tipo] ?? "bg-muted text-muted-foreground")}>
+          {a.tipo === "reemplazar" && a.porque === "Adoptas lo del grupo" ? "Adoptas lo del grupo" : ETIQUETA[a.tipo]}
+        </span>
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatLongDate(a.fecha ?? a.fechaDelGrupo)}</span>
+        {a.antes ? (
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <span className="text-muted-foreground line-through">{a.antes}</span>
+            <ArrowRight className="size-3" aria-hidden="true" />
+          </span>
+        ) : null}
+        {a.titulo && !(conflicto && a.delGrupo) ? <span className="min-w-0">{a.titulo}</span> : null}
+      </div>
+      {a.porque && a.porque !== "Adoptas lo del grupo" ? <p className="text-xs text-muted-foreground">{a.porque}</p> : null}
+      {conflicto && a.delGrupo ? (
+        <div className="grid gap-1 text-xs sm:grid-cols-2">
+          <span className="rounded border border-border px-1.5 py-1">
+            <span className="text-muted-foreground">Tiene ahora (tuyo): </span>
+            {a.titulo ?? "—"}
+          </span>
+          <span className="rounded border border-border px-1.5 py-1">
+            <span className="text-muted-foreground">El grupo ahora (a su nivel): </span>
+            {a.delGrupo}
+          </span>
+        </div>
+      ) : null}
+      {a.aviso ? (
+        <p className="rounded bg-sky-500/10 px-1.5 py-1 text-xs text-sky-900 dark:text-sky-100">
+          {a.movido ? "Para revisar: " : ""}
+          {a.aviso}
+        </p>
+      ) : null}
+      {conflicto ? (
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant={decision === "adoptar" ? "default" : "outline"} onClick={() => onDecidir("adoptar")} aria-pressed={decision === "adoptar"}>
+            Adoptar lo del grupo
+          </Button>
+          <Button size="sm" variant={decision === "mantener" ? "default" : "outline"} onClick={() => onDecidir("mantener")} aria-pressed={decision === "mantener"}>
+            Mantener tu cambio
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
