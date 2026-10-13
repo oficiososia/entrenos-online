@@ -116,6 +116,7 @@ export function LadderCopyActions({
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="pointer-coarse:size-11"
         onClick={() => copy("laps", laps)}
         disabled={!hasLaps}
         aria-label={copied === "laps" ? COPIED_LABEL : "Copiar bloques"}
@@ -132,6 +133,7 @@ export function LadderCopyActions({
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="pointer-coarse:size-11"
         onClick={() => copy("description", prose)}
         disabled={!hasProse}
         aria-label={copied === "description" ? COPIED_LABEL : "Copiar descripción"}

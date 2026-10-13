@@ -185,7 +185,10 @@ export function CopiarCasilla({
     <div
       className={cn(
         "flex items-center gap-1 opacity-0 transition-opacity",
-        "group-hover/casilla:opacity-100 focus-within:opacity-100",
+        // iPad: sin hover no hay con qué «posarse», así que con puntero grueso
+        // los botones se ven siempre (si no, los 44 px de abajo serían un
+        // botón invisible que copia al tocar sin saberlo).
+        "group-hover/casilla:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
         className,
       )}
     >
@@ -273,7 +276,7 @@ function BotonDeVia({
       size="xs"
       // La casilla escribe en 10px: el `xs` de la casa (h-6, text-xs) encima de
       // ella se lee como otro plano. Se ajusta la densidad, no el componente.
-      className="h-5 px-1 text-xs font-normal text-muted-foreground hover:text-foreground"
+      className="h-5 px-1 text-xs font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3 hover:text-foreground"
       onClick={() => onCopiar(via, texto)}
       disabled={!hayTexto}
       title={

@@ -169,7 +169,7 @@ export function ProgresionBarra({
         <button
           type="button"
           onClick={salir}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <X className="size-3" aria-hidden />
           Descartar
@@ -433,7 +433,7 @@ function BotonMinusculo({
       disabled={deshabilitado}
       aria-label={etiqueta}
       title={etiqueta}
-      className="rounded px-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-30"
+      className="rounded px-1 text-xs leading-none text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-30"
     >
       {children}
     </button>

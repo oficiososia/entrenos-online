@@ -118,7 +118,7 @@ export function ProgresionSelector({
         <button
           type="button"
           onClick={onNueva}
-          className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Plus className="size-3" aria-hidden />
           Nueva progresión
@@ -156,7 +156,7 @@ function Pastilla({
       aria-pressed={activa}
       title={titulo}
       className={cn(
-        "rounded-full border px-2 py-0.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "rounded-full border px-2 py-0.5 text-xs transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         activa
           ? "border-foreground/60 bg-foreground text-background"
           : "border-border text-foreground hover:bg-muted",
@@ -242,7 +242,7 @@ function ProgresionEncendida({
           type="button"
           onClick={onEditar}
           disabled={ocupado}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
         >
           <Pencil className="size-3" aria-hidden />
           Editar el orden
@@ -251,7 +251,7 @@ function ProgresionEncendida({
           type="button"
           onClick={onBorrar}
           disabled={ocupado}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
           title="Se borra la progresión, no los entrenos"
         >
           <Trash2 className="size-3" aria-hidden />

@@ -309,7 +309,7 @@ export function CellMatrixPanel({
       <Leyenda matriz={matriz} />
 
       <details className="group">
-        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+        <summary className="cursor-pointer text-xs text-muted-foreground pointer-coarse:py-3.5 hover:text-foreground">
           De dónde sale esta rejilla
           {matriz.avisos.length > 0
             ? ` · ${matriz.avisos.length} ${matriz.avisos.length === 1 ? "aviso" : "avisos"}`
@@ -1276,7 +1276,10 @@ function Casilla({
               ": encadena el que quieras desde los botones de abajo."
             : undefined
         }
-        className={CASILLA_PINCHABLE}
+        // iPad: el botón de la casilla llega a 44 de alto de verdad y absorbe
+        // el hueco que sobra en la casilla (`flex-1`), de modo que TODA la
+        // casilla, y no solo la franja del texto, abre el editor.
+        className={cn(CASILLA_PINCHABLE, "pointer-coarse:min-h-11 pointer-coarse:flex-1")}
       >
         {/* LO QUE ESCRIBIÓ ÉL, o —si la casilla es una propuesta— la notación del
             motor con su descanso. Ver el bloque de arriba y `descansoDeCasilla`.
@@ -1447,6 +1450,10 @@ function Casilla({
           </span>
         ) : null}
       </button>
+      {/* El pie de la casilla (enlaces a peldaño + copiar). En escritorio el
+          envoltorio no existe (`contents`); en iPad es UNA fila para que los
+          enlaces y los botones de 44 px no sumen dos alturas. */}
+      <div className="contents pointer-coarse:flex pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-2">
       {/* ── VARIOS ENTRENOS TUYOS: SE ENCADENA EL QUE ÉL DIGA ────────────────
           La rejilla no los separa (mismo volumen, mismo trozo, mismo descanso
           entre repeticiones y los mismos bloques), pero son entrenos distintos y
@@ -1471,7 +1478,7 @@ function Casilla({
                 }
                 title={t.texto}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded border px-1 py-0.5 text-[11px] leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                  "inline-flex items-center gap-1 rounded border px-1 py-0.5 text-[11px] leading-none transition-colors pointer-coarse:min-h-11 pointer-coarse:px-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                   paso !== undefined
                     ? "border-foreground/60 bg-foreground text-background"
                     : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1499,7 +1506,7 @@ function Casilla({
                 key={t.id}
                 href={`#peldano-${t.indice}`}
                 title={t.texto}
-                className="text-xs leading-snug text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="text-xs leading-snug text-muted-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-1 hover:text-foreground"
               >
                 peldaño {t.indice}
               </a>
@@ -1541,6 +1548,7 @@ function Casilla({
         // correcto en la duda, pero peor información de la que hay aquí mismo.
         rasgos={{ descansoCompleto, descansoDerivado }}
       />
+      </div>
     </div>
   );
 }
@@ -1785,7 +1793,7 @@ function Avisos({ avisos }: { avisos: string[] }) {
   if (avisos.length === 0) return null;
   return (
     <details className="rounded border bg-background px-2 py-1.5">
-      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground pointer-coarse:py-3.5">
         {avisos.length} {avisos.length === 1 ? "aviso" : "avisos"} de la rejilla
       </summary>
       <ul className="mt-1.5 space-y-1">
