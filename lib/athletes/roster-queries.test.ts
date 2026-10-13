@@ -48,7 +48,10 @@ function makeBuilder(result: FakeResult, eqCalls: EqCall[] = []) {
       return builder;
     },
     in: () => builder,
-    not: () => builder,
+    not: (column: string, op: string, value: unknown) => {
+      eqCalls.push({ column: `not:${column}:${op}`, value });
+      return builder;
+    },
     gte: () => builder,
     lte: () => builder,
     order: () => builder,
@@ -307,7 +310,11 @@ describe("countCoachPeriodizations", () => {
     });
     const n = await countCoachPeriodizations(supabase, { includeTest: true });
     expect(n).toBe(16);
-    expect(supabase.__eqCalls("periodizations")).toEqual([]);
+    // Sin join ni filtro de prueba — pero un plan de GRUPO (athlete_id null)
+    // no es un plan de atleta y no cuenta (plan del grupo, fase 2).
+    expect(supabase.__eqCalls("periodizations")).toEqual([
+      { column: "not:athlete_id:is", value: null },
+    ]);
   });
 
   it("cae al conteo sin filtrar cuando la columna is_test no existe (pre-deploy)", async () => {

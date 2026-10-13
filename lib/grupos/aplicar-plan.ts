@@ -1,0 +1,531 @@
+/**
+ * aplicar-plan.ts — QUÉ PASA EN CADA ATLETA al pulsar «Aplicar» en el plan
+ * del grupo (D4): la vista previa y, la misma, el guion de la escritura. Puro
+ * y determinista: sin BD, sin reloj (la fecha de hoy entra como argumento),
+ * sin LLM.
+ *
+ * ── LA TABLA DE DECISIÓN, POR ATLETA Y POR HUECO ────────────────────────────
+ *   · el día ya pasó, o la fila está hecha/saltada → NO se toca («pasado»)
+ *   · el entrenador lo cambió a mano en este atleta (override) →
+ *       – el grupo no ha vuelto a cambiar el hueco → se respeta («tu cambio»)
+ *       – el grupo lo cambió después → CONFLICTO: no se toca y se pregunta
+ *         (D6: mantener el suyo / adoptar el del grupo, uno a uno o en bloque)
+ *   · no tiene la fila → se CREA, resuelta a su nivel (hueco.ts) y en su día
+ *     (dia-del-hueco.ts, D8); si no entrena ese día, se mueve con su porqué
+ *   · tiene la fila vinculada y sin tocar →
+ *       – igual a lo que toca → nada
+ *       – distinta (el grupo cambió el hueco, cambió su nivel, cambió el día) →
+ *         se REEMPLAZA (mismo id de fila: se conservan sus mensajes)
+ *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
+ *     se QUITA; si está tocada, es suya y se queda
+ *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
+ *
+ * Nada de esto escribe: `plan-del-grupo-escritura.ts` ejecuta exactamente las
+ * acciones que devuelve este módulo, y la vista previa enseña exactamente las
+ * mismas. Una sola fuente de verdad para lo que se ve y lo que se hace.
+ */
+
+import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import { shiftIso } from "@/lib/periodization/utils";
+import { elegirDiaDelHueco, nombreDelDia, type SesionDeLaSemana } from "./dia-del-hueco";
+import {
+  ajusteDeSemana,
+  resolverHueco,
+  type EntrenoResuelto,
+  type HuecoDelGrupo,
+  type NivelesDelCatalogo,
+} from "./hueco";
+
+/* -------------------------------------------------------------------------- */
+/* Entradas                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Una semana del plan del grupo. */
+export interface SemanaDelGrupo {
+  id: string;
+  weekStart: string;
+  descarga: boolean;
+}
+
+/** Una fila del calendario del atleta (en el plan que recibe el grupo). */
+export interface FilaDelAtleta {
+  id: string;
+  fecha: string;
+  microcycleId: string;
+  disciplina: string | null;
+  zona: string | null;
+  workoutId: number | null;
+  titulo: string | null;
+  status: "planned" | "completed" | "skipped";
+  groupSlotId: string | null;
+  groupSlotRevision: number | null;
+}
+
+/** Lo que el entrenador cambió a mano en este atleta sobre un hueco. */
+export interface OverrideDelAtleta {
+  slotId: string;
+  tipo: "quitado" | "cambiado" | "movido";
+  assignmentId: string | null;
+  revisionVista: number;
+}
+
+/** Una semana del plan del atleta (la que recibe los huecos). */
+export interface SemanaDelAtleta {
+  /** null = la semana se creará con el plan (alta). */
+  id: string | null;
+  weekStart: string;
+  descarga: boolean;
+}
+
+export interface AtletaParaAplicar {
+  athleteId: string;
+  nombre: string;
+  semanas: readonly SemanaDelAtleta[];
+  /** Nivel N por código de disciplina (sin entrada = no declarado). */
+  niveles: Readonly<Partial<Record<string, number>>>;
+  nivelPorDefecto: number;
+  /** Días que entrena (bloque→grupo→ficha ya resuelto). null = los 7. */
+  diasDisponibles: readonly number[] | null;
+  filas: readonly FilaDelAtleta[];
+  overrides: readonly OverrideDelAtleta[];
+  /** Fechas de SUS carreras (las que cuentan): ese día no se pone nada; la víspera, solo activación. */
+  carreras: readonly string[];
+}
+
+/** Lo que el entrenador decidió en la vista previa para un conflicto (D6). */
+export type DecisionDeConflicto = "adoptar" | "mantener";
+
+export interface EntradaAplicar {
+  huecos: readonly HuecoDelGrupo[];
+  semanasDelGrupo: readonly SemanaDelGrupo[];
+  atletas: readonly AtletaParaAplicar[];
+  index: readonly CatalogBlockRow[];
+  niveles: NivelesDelCatalogo;
+  /** Hoy, `YYYY-MM-DD`. Lo anterior a hoy no se toca. */
+  hoy: string;
+  /** Clave `athleteId:slotId` → lo que decidió para ese conflicto. */
+  decisiones?: ReadonlyMap<string, DecisionDeConflicto>;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Salida                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface LoQueTeniaElGrupo {
+  fecha: string;
+  workoutId: number | null;
+  titulo: string | null;
+}
+
+interface Base {
+  huecoId: string;
+  /** Fecha del hueco en el GRUPO. */
+  fechaDelGrupo: string;
+}
+
+export type AccionDeAplicar =
+  | (Base & {
+      tipo: "crear";
+      fecha: string;
+      weekStart: string;
+      entreno: EntrenoResuelto;
+      revision: number;
+      /** El porqué de algo que hay que revisar (día movido, sin equivalente…). */
+      aviso: string | null;
+      movidoA: number | null;
+    })
+  | (Base & {
+      tipo: "reemplazar";
+      assignmentId: string;
+      fecha: string;
+      weekStart: string;
+      antes: { fecha: string; workoutId: number | null; titulo: string | null };
+      entreno: EntrenoResuelto;
+      revision: number;
+      aviso: string | null;
+      movidoA: number | null;
+      /** El conflicto que el entrenador decidió adoptar (borra el override). */
+      adoptado: boolean;
+    })
+  | (Base & { tipo: "quitar"; assignmentId: string; fecha: string; motivo: "hueco_borrado" | "duplicada" })
+  | (Base & { tipo: "conflicto"; override: OverrideDelAtleta; revisionDelGrupo: number })
+  | (Base & { tipo: "mantener"; override: OverrideDelAtleta; revisionDelGrupo: number })
+  | (Base & { tipo: "respetado"; override: OverrideDelAtleta })
+  | (Base & { tipo: "sin_dia"; porque: string })
+  | (Base & { tipo: "pasado" })
+  | (Base & { tipo: "fuera_de_su_plan" })
+  | (Base & { tipo: "sin_cambio"; assignmentId: string });
+
+export interface ResumenDeAtleta {
+  entran: number;
+  cambian: number;
+  quitan: number;
+  /** Se quedan como los cambiaste tú (el grupo no los ha vuelto a tocar). */
+  tuyos: number;
+  conflictos: number;
+  /** Conflictos que decidiste mantener o adoptar en esta aplicación. */
+  decididos: number;
+  movidos: number;
+  sinDia: number;
+  pasados: number;
+  fueraDeSuPlan: number;
+}
+
+export interface PlanDeAtleta {
+  athleteId: string;
+  nombre: string;
+  acciones: AccionDeAplicar[];
+  resumen: ResumenDeAtleta;
+  /** ¿Escribe algo? (crear/reemplazar/quitar o decidir un conflicto) */
+  escribe: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Utilidades                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export function claveDeConflicto(athleteId: string, slotId: string): string {
+  return `${athleteId}:${slotId}`;
+}
+
+export function fechaDelHueco(h: Pick<HuecoDelGrupo, "weekStart" | "dia">): string {
+  return shiftIso(h.weekStart, h.dia - 1);
+}
+
+function diaDeLaSemana(weekStart: string, fecha: string): number {
+  const a = Date.UTC(+weekStart.slice(0, 4), +weekStart.slice(5, 7) - 1, +weekStart.slice(8, 10));
+  const b = Date.UTC(+fecha.slice(0, 4), +fecha.slice(5, 7) - 1, +fecha.slice(8, 10));
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+/** Orden estable de los huecos: semana, día, orden, id. */
+function ordenarHuecos(hs: readonly HuecoDelGrupo[]): HuecoDelGrupo[] {
+  return [...hs].sort(
+    (a, b) =>
+      a.weekStart.localeCompare(b.weekStart) || a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id),
+  );
+}
+
+function resumenVacio(): ResumenDeAtleta {
+  return {
+    entran: 0,
+    cambian: 0,
+    quitan: 0,
+    tuyos: 0,
+    conflictos: 0,
+    decididos: 0,
+    movidos: 0,
+    sinDia: 0,
+    pasados: 0,
+    fueraDeSuPlan: 0,
+  };
+}
+
+function resumir(acciones: readonly AccionDeAplicar[]): ResumenDeAtleta {
+  const r = resumenVacio();
+  for (const a of acciones) {
+    if (a.tipo === "crear") {
+      r.entran += 1;
+      if (a.movidoA != null) r.movidos += 1;
+    } else if (a.tipo === "reemplazar") {
+      r.cambian += 1;
+      if (a.movidoA != null) r.movidos += 1;
+      if (a.adoptado) r.decididos += 1;
+    } else if (a.tipo === "quitar") r.quitan += 1;
+    else if (a.tipo === "conflicto") r.conflictos += 1;
+    else if (a.tipo === "mantener") r.decididos += 1;
+    else if (a.tipo === "respetado") r.tuyos += 1;
+    else if (a.tipo === "sin_dia") r.sinDia += 1;
+    else if (a.tipo === "pasado") r.pasados += 1;
+    else if (a.tipo === "fuera_de_su_plan") r.fueraDeSuPlan += 1;
+  }
+  return r;
+}
+
+const ESCRIBE = new Set<AccionDeAplicar["tipo"]>(["crear", "reemplazar", "quitar", "mantener"]);
+
+/* -------------------------------------------------------------------------- */
+/* El planificador                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que pasará en UN atleta. PURA. */
+export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): PlanDeAtleta {
+  const acciones: AccionDeAplicar[] = [];
+  const semanaDelGrupo = new Map(e.semanasDelGrupo.map((s) => [s.weekStart, s] as const));
+  const semanaDelAtleta = new Map(atleta.semanas.map((s) => [s.weekStart, s] as const));
+  const overridePorHueco = new Map(atleta.overrides.map((o) => [o.slotId, o] as const));
+  const vinculadas = new Map<string, FilaDelAtleta[]>();
+  for (const f of atleta.filas) {
+    if (!f.groupSlotId) continue;
+    const arr = vinculadas.get(f.groupSlotId) ?? [];
+    arr.push(f);
+    vinculadas.set(f.groupSlotId, arr);
+  }
+  for (const arr of vinculadas.values()) arr.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id));
+
+  const huecos = ordenarHuecos(e.huecos);
+  const huecosVivos = new Set(huecos.filter((h) => !h.borrado).map((h) => h.id));
+
+  // Lo que se va colocando en esta pasada (día del atleta), por semana, para
+  // que la elección de día de un hueco vea a los anteriores.
+  const colocadas = new Map<string, Array<SesionDeLaSemana & { huecoId: string }>>();
+
+  /** Lo que hay esa semana sin contar las filas de huecos vivos que esta pasada recoloca. */
+  function semanaBase(weekStart: string): SesionDeLaSemana[] {
+    const fin = shiftIso(weekStart, 6);
+    const propias = atleta.filas
+      .filter((f) => f.fecha >= weekStart && f.fecha <= fin)
+      .filter((f) => {
+        if (!f.groupSlotId || !huecosVivos.has(f.groupSlotId)) return true;
+        // Las tocadas a mano, las hechas y las de días vividos se quedan donde están.
+        return overridePorHueco.has(f.groupSlotId) || f.status !== "planned" || f.fecha < e.hoy;
+      })
+      .map((f) => ({ dia: diaDeLaSemana(weekStart, f.fecha), disciplina: f.disciplina ?? "otro", zona: f.zona }));
+    return [...propias, ...(colocadas.get(weekStart) ?? [])];
+  }
+
+  // Primero los que se quedan en su día; después los que hay que mover (los
+  // duros antes), para que cada movido vea la semana ya montada.
+  const dias = new Set(atleta.diasDisponibles && atleta.diasDisponibles.length > 0 ? atleta.diasDisponibles : [1, 2, 3, 4, 5, 6, 7]);
+  const vivos = huecos.filter((h) => !h.borrado);
+  const prioridad = (h: HuecoDelGrupo) => (dias.has(h.dia) ? 0 : 1);
+  const enOrden = [...vivos].sort(
+    (a, b) =>
+      a.weekStart.localeCompare(b.weekStart) ||
+      prioridad(a) - prioridad(b) ||
+      (b.zona ?? "").localeCompare(a.zona ?? "") ||
+      a.dia - b.dia ||
+      a.orden - b.orden ||
+      a.id.localeCompare(b.id),
+  );
+
+  for (const h of enOrden) {
+    const fechaDelGrupo = fechaDelHueco(h);
+    const base = { huecoId: h.id, fechaDelGrupo };
+    const filas = vinculadas.get(h.id) ?? [];
+    const override = overridePorHueco.get(h.id);
+
+    // 0 · Lo pasado no se toca: ni se crea hacia atrás (un alta empieza hoy)
+    //     ni se recoloca un hueco del grupo que ya pasó en otro día.
+    if (fechaDelGrupo < e.hoy) {
+      const ya = filas[0];
+      // Solo se cuenta como «pasado» lo que habría cambiado: lo que ya le
+      // llegó en su versión vigente no es noticia.
+      if (ya && (ya.groupSlotRevision ?? 0) >= h.revision) {
+        acciones.push({ ...base, tipo: "sin_cambio", assignmentId: ya.id });
+      } else {
+        acciones.push({ ...base, tipo: "pasado" });
+      }
+      continue;
+    }
+
+    // 1 · Lo tocado a mano manda.
+    if (override) {
+      const decision = e.decisiones?.get(claveDeConflicto(atleta.athleteId, h.id));
+      const cambioElGrupo = h.revision > override.revisionVista;
+      if (!cambioElGrupo) {
+        acciones.push({ ...base, tipo: "respetado", override });
+        continue;
+      }
+      if (decision === "mantener") {
+        acciones.push({ ...base, tipo: "mantener", override, revisionDelGrupo: h.revision });
+        continue;
+      }
+      if (decision !== "adoptar") {
+        acciones.push({ ...base, tipo: "conflicto", override, revisionDelGrupo: h.revision });
+        continue;
+      }
+      // «Adoptar el del grupo» sigue abajo como si no estuviera tocado.
+    }
+    const adoptado = override != null;
+
+    // 2 · Su semana.
+    const sa = semanaDelAtleta.get(h.weekStart);
+    if (!sa) {
+      acciones.push({ ...base, tipo: "fuera_de_su_plan" });
+      continue;
+    }
+
+    // 3 · Lo hecho y lo pasado no se tocan.
+    const actual = filas[0] ?? null;
+    if (actual && (actual.status !== "planned" || actual.fecha < e.hoy)) {
+      acciones.push({ ...base, tipo: "pasado" });
+      continue;
+    }
+
+    // 4 · El entreno a su nivel (D1) con su semana (D7).
+    const sg = semanaDelGrupo.get(h.weekStart);
+    const entreno = resolverHueco({
+      hueco: h,
+      index: e.index,
+      niveles: e.niveles,
+      nivelDelAtleta: atleta.niveles[h.disciplina] ?? null,
+      nivelPorDefecto: atleta.nivelPorDefecto,
+      ajuste: ajusteDeSemana(sg?.descarga ?? false, sa.descarga),
+    });
+
+    // 5 · Su día (D8).
+    const finDeSemana = shiftIso(h.weekStart, 6);
+    const bloqueados: number[] = [];
+    for (let d = 1; d <= 7; d++) if (shiftIso(h.weekStart, d - 1) < e.hoy) bloqueados.push(d);
+    let vispera: number | null = null;
+    for (const c of atleta.carreras) {
+      if (c >= h.weekStart && c <= finDeSemana) bloqueados.push(diaDeLaSemana(h.weekStart, c));
+      const v = shiftIso(c, -1);
+      if (v >= h.weekStart && v <= finDeSemana) vispera = diaDeLaSemana(h.weekStart, v);
+    }
+    const dia = elegirDiaDelHueco({
+      diaDelGrupo: h.dia,
+      disciplina: h.disciplina,
+      zona: h.zona,
+      diasDisponibles: atleta.diasDisponibles,
+      semana: semanaBase(h.weekStart),
+      diasBloqueados: bloqueados,
+      vispera,
+    });
+    if (dia.estado === "sin_dia") {
+      if (actual) {
+        // Tenía la fila (de antes) y ahora no hay día: se queda donde estaba, avisado.
+        acciones.push({ ...base, tipo: "sin_cambio", assignmentId: actual.id });
+      } else {
+        acciones.push({ ...base, tipo: "sin_dia", porque: dia.porque });
+      }
+      continue;
+    }
+    const fecha = shiftIso(h.weekStart, dia.dia - 1);
+    if (fecha < e.hoy) {
+      acciones.push({ ...base, tipo: "pasado" });
+      continue;
+    }
+    const lista = colocadas.get(h.weekStart) ?? [];
+    lista.push({ dia: dia.dia, disciplina: h.disciplina, zona: h.zona, huecoId: h.id });
+    colocadas.set(h.weekStart, lista);
+
+    const avisos = [dia.estado === "movido" ? dia.porque : null, entreno.nota].filter((x): x is string => !!x);
+    const aviso = avisos.length > 0 ? avisos.join(" ") : null;
+    const movidoA = dia.estado === "movido" ? dia.dia : null;
+
+    if (!actual) {
+      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, aviso, movidoA });
+    } else {
+      const igual =
+        !adoptado &&
+        actual.fecha === fecha &&
+        actual.workoutId === entreno.workoutId &&
+        (entreno.workoutId != null || (actual.titulo ?? null) === (entreno.titulo ?? null)) &&
+        (actual.groupSlotRevision ?? 0) >= h.revision;
+      if (igual) {
+        acciones.push({ ...base, tipo: "sin_cambio", assignmentId: actual.id });
+      } else {
+        acciones.push({
+          ...base,
+          tipo: "reemplazar",
+          assignmentId: actual.id,
+          fecha,
+          weekStart: h.weekStart,
+          antes: { fecha: actual.fecha, workoutId: actual.workoutId, titulo: actual.titulo },
+          entreno,
+          revision: h.revision,
+          aviso,
+          movidoA,
+          adoptado,
+        });
+      }
+    }
+    // Duplicadas del mismo hueco (no debería haber): sobran.
+    for (const extra of filas.slice(1)) {
+      if (extra.status === "planned" && extra.fecha >= e.hoy) {
+        acciones.push({ ...base, tipo: "quitar", assignmentId: extra.id, fecha: extra.fecha, motivo: "duplicada" });
+      }
+    }
+  }
+
+  // 6 · Huecos que el grupo borró.
+  for (const h of huecos.filter((x) => x.borrado)) {
+    if (overridePorHueco.has(h.id)) continue; // tocado a mano: es suyo
+    for (const f of vinculadas.get(h.id) ?? []) {
+      if (f.status !== "planned" || f.fecha < e.hoy) continue;
+      acciones.push({ huecoId: h.id, fechaDelGrupo: fechaDelHueco(h), tipo: "quitar", assignmentId: f.id, fecha: f.fecha, motivo: "hueco_borrado" });
+    }
+  }
+
+  // Orden de lectura: por fecha del grupo.
+  acciones.sort((a, b) => a.fechaDelGrupo.localeCompare(b.fechaDelGrupo) || a.huecoId.localeCompare(b.huecoId));
+  return {
+    athleteId: atleta.athleteId,
+    nombre: atleta.nombre,
+    acciones,
+    resumen: resumir(acciones),
+    escribe: acciones.some((a) => ESCRIBE.has(a.tipo)),
+  };
+}
+
+/** Lo que pasará en TODOS los atletas del grupo. PURA. */
+export function planificarAplicacion(e: EntradaAplicar): PlanDeAtleta[] {
+  return [...e.atletas]
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || a.athleteId.localeCompare(b.athleteId))
+    .map((a) => planificarAtleta(e, a));
+}
+
+/* -------------------------------------------------------------------------- */
+/* El resumen de la vista previa                                               */
+/* -------------------------------------------------------------------------- */
+
+export interface ResumenDeAplicacion {
+  atletas: number;
+  atletasAfectados: number;
+  entran: number;
+  cambian: number;
+  quitan: number;
+  tuyos: number;
+  conflictos: number;
+  movidos: number;
+  sinDia: number;
+  pasados: number;
+  fueraDeSuPlan: number;
+  /** «Afecta a 9 atletas · 31 entrenos cambian · …» */
+  frase: string;
+}
+
+function plural(n: number, uno: string, varios: string): string {
+  return `${n} ${n === 1 ? uno : varios}`;
+}
+
+/** La cabecera de la vista previa. PURA. */
+export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeAplicacion {
+  const t = resumenVacio();
+  for (const p of planes) {
+    for (const k of Object.keys(t) as Array<keyof ResumenDeAtleta>) t[k] += p.resumen[k];
+  }
+  const afectados = planes.filter((p) => p.escribe).length;
+  const partes: string[] = [`Afecta a ${plural(afectados, "atleta", "atletas")} de ${planes.length}`];
+  if (t.entran > 0) partes.push(`${plural(t.entran, "entreno entra", "entrenos entran")}`);
+  if (t.cambian > 0) partes.push(`${plural(t.cambian, "cambia", "cambian")}`);
+  if (t.quitan > 0) partes.push(`${plural(t.quitan, "se quita", "se quitan")}`);
+  if (t.movidos > 0) partes.push(`${plural(t.movidos, "movido de día", "movidos de día")} (a revisar)`);
+  if (t.tuyos > 0) partes.push(`${plural(t.tuyos, "cambio tuyo se respeta", "cambios tuyos se respetan")}`);
+  if (t.conflictos > 0) partes.push(`${plural(t.conflictos, "conflicto por decidir", "conflictos por decidir")}`);
+  if (t.sinDia > 0) partes.push(`${plural(t.sinDia, "sin día posible", "sin día posible")}`);
+  if (t.pasados > 0) partes.push(`${plural(t.pasados, "ya pasado o hecho: no se toca", "ya pasados o hechos: no se tocan")}`);
+  if (t.fueraDeSuPlan > 0) partes.push(`${plural(t.fueraDeSuPlan, "fuera de su plan", "fuera de su plan")}`);
+  return {
+    atletas: planes.length,
+    atletasAfectados: afectados,
+    entran: t.entran,
+    cambian: t.cambian,
+    quitan: t.quitan,
+    tuyos: t.tuyos,
+    conflictos: t.conflictos,
+    movidos: t.movidos,
+    sinDia: t.sinDia,
+    pasados: t.pasados,
+    fueraDeSuPlan: t.fueraDeSuPlan,
+    frase: partes.join(" · "),
+  };
+}
+
+/** «martes → jueves» para el movido de día. PURA. */
+export function textoDeMovido(diaDelGrupo: number, movidoA: number | null): string | null {
+  if (movidoA == null || movidoA === diaDelGrupo) return null;
+  return `${nombreDelDia(diaDelGrupo)} → ${nombreDelDia(movidoA)}`;
+}
