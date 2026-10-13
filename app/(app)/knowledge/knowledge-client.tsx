@@ -186,7 +186,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
               placeholder="Buscar documento..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-9"
+              className="pl-9 h-9 pointer-coarse:h-11"
             />
           </div>
 
@@ -194,6 +194,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "all" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("all")}
             >
               Todos
@@ -201,6 +202,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "material_tecnico" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("material_tecnico")}
             >
               Material Técnico
@@ -208,6 +210,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "zonas" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("zonas")}
             >
               Zonas
@@ -215,6 +218,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "periodizacion" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("periodizacion")}
             >
               Periodización
@@ -222,6 +226,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "reglamento" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("reglamento")}
             >
               Reglamento
@@ -229,6 +234,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
             <Button
               variant={categoryFilter === "general" ? "secondary" : "ghost"}
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setCategoryFilter("general")}
             >
               General
@@ -241,7 +247,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
               aria-label="Filtrar por metodología"
               value={methodologyFilter}
               onChange={(e) => setMethodologyFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
             >
               <option value="all">Toda metodología</option>
               <option value="transversal">Transversal (sin metodología)</option>
@@ -255,7 +261,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
               aria-label="Filtrar por deporte"
               value={sportFilter}
               onChange={(e) => setSportFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
             >
               <option value="all">Todo deporte</option>
               <option value="transversal">Transversal (sin deporte)</option>
@@ -314,11 +320,11 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                 <CardHeader className="relative pb-2 border-b border-border/50">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex flex-col gap-1.5">
-                      <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2">
+                      <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2 pointer-coarse:py-2">
                         {/* Leer el documento (la misma página que abren las citas). */}
                         <Link
                           href={`/knowledge/${doc.id}`}
-                          className="underline-offset-2 outline-none hover:underline focus-visible:underline"
+                          className="touch-target underline-offset-2 outline-none hover:underline focus-visible:underline"
                         >
                           {doc.title}
                         </Link>
@@ -349,7 +355,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                         onClick={() => handleEditClick(doc)}
                         title="Editar documento"
                         aria-label={`Editar «${doc.title}»`}
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        className="h-8 w-8 pointer-coarse:size-11 text-muted-foreground hover:text-foreground"
                       >
                         <Edit className="h-4 w-4" />
                       </Button>
@@ -359,7 +365,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                         onClick={() => setDeleteConfirmId(doc.id)}
                         title="Eliminar documento"
                         aria-label={`Eliminar «${doc.title}»`}
-                        className="h-8 w-8 hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                        className="h-8 w-8 pointer-coarse:size-11 hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

@@ -476,7 +476,7 @@ function EditableStringList({
         {value.map((item, idx) => (
           <div key={idx} className="flex gap-1.5">
             <Input
-              className="h-8 text-sm flex-1"
+              className="h-8 text-sm flex-1 pointer-coarse:h-11"
               value={item}
               onChange={(e) => update(idx, e.target.value)}
               disabled={disabled}
@@ -486,7 +486,7 @@ function EditableStringList({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+              className="h-8 w-8 shrink-0 pointer-coarse:size-11 text-muted-foreground hover:text-destructive"
               onClick={() => remove(idx)}
               disabled={disabled}
             >
@@ -555,7 +555,7 @@ function ZonesEditor({
               min={0}
               max={100}
               step={1}
-              className="h-8 text-sm w-24 font-mono"
+              className="h-8 text-sm w-24 font-mono pointer-coarse:h-11"
               value={z.target_pct}
               onChange={(e) => update(idx, Number(e.target.value))}
               disabled={disabled}
@@ -684,7 +684,7 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
 
         {phase.ai_guidance && (
           <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
               <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Guidance para la IA
               <ChevronRight
@@ -855,7 +855,7 @@ function PhaseEditCard({
         <div className="space-y-1.5">
           <Label className="text-xs font-semibold text-foreground">Foco de la fase</Label>
           <Input
-            className="h-8 text-sm"
+            className="h-8 text-sm pointer-coarse:h-11"
             value={form.phase_focus}
             onChange={(e) => set("phase_focus", e.target.value)}
             disabled={isPending}
@@ -881,7 +881,7 @@ function PhaseEditCard({
             <Label className="text-xs font-semibold text-foreground">TSS mín/sem</Label>
             <Input
               type="number"
-              className="h-8 text-sm font-mono"
+              className="h-8 text-sm font-mono pointer-coarse:h-11"
               value={form.tss_weekly_min}
               onChange={(e) => set("tss_weekly_min", e.target.value)}
               disabled={isPending}
@@ -893,7 +893,7 @@ function PhaseEditCard({
             <Label className="text-xs font-semibold text-foreground">TSS máx/sem</Label>
             <Input
               type="number"
-              className="h-8 text-sm font-mono"
+              className="h-8 text-sm font-mono pointer-coarse:h-11"
               value={form.tss_weekly_max}
               onChange={(e) => set("tss_weekly_max", e.target.value)}
               disabled={isPending}
@@ -905,7 +905,7 @@ function PhaseEditCard({
             <Label className="text-xs font-semibold text-foreground">Ses. calidad/sem</Label>
             <Input
               type="number"
-              className="h-8 text-sm font-mono"
+              className="h-8 text-sm font-mono pointer-coarse:h-11"
               value={form.quality_sessions_per_week}
               onChange={(e) => set("quality_sessions_per_week", e.target.value)}
               disabled={isPending}
@@ -918,7 +918,7 @@ function PhaseEditCard({
             <Label className="text-xs font-semibold text-foreground">Descarga %vol</Label>
             <Input
               type="number"
-              className="h-8 text-sm font-mono"
+              className="h-8 text-sm font-mono pointer-coarse:h-11"
               value={form.deload_volume_reduction_pct}
               onChange={(e) => set("deload_volume_reduction_pct", e.target.value)}
               disabled={isPending}
@@ -1184,7 +1184,7 @@ function MethodologyDetail({ methodology }: { methodology: MethodologyWithRules 
 
             {methodology.evidence_summary && (
               <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                   <BarChart2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Resumen de evidencia
                   <ChevronRight
@@ -1348,7 +1348,7 @@ function MethodologyEditDetail({
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold text-foreground">Nombre</Label>
             <Input
-              className="h-9 text-sm"
+              className="h-9 text-sm pointer-coarse:h-11"
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
               disabled={isPending}
@@ -1472,7 +1472,7 @@ function MethodologyEditDetail({
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                      className="h-7 gap-1 text-xs opacity-0 transition-opacity pointer-coarse:h-11 pointer-coarse:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                       onClick={() => setEditingPhase(phase.phase_code)}
                       aria-label={`Editar fase ${PHASE_LABELS[phase.phase_code] ?? phase.phase_code}`}
                     >
@@ -1540,7 +1540,7 @@ export function MethodologyRulesClient({ methodologies }: MethodologyRulesClient
                 variant={active ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => handleSelectMethodology(m.code)}
-                className="text-sm"
+                className="text-sm pointer-coarse:h-11"
               >
                 {m.name}
               </Button>
