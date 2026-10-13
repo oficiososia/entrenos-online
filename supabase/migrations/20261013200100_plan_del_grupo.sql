@@ -51,7 +51,7 @@
 --   cambio solo si la columna `group_slot_id` existe (si no, no hay nada del
 --   grupo que registrar).
 --
--- REQUIERE 20261013200000_grupos_rls_sin_recursion (va antes): la política
+-- REQUIERE 20261013090000_grupos_rls_sin_recursion (va antes): la política
 -- del plan de grupo usa su `fn_grupo_del_entrenador`.
 --
 -- RLS
@@ -169,7 +169,7 @@ $function$;
 
 -- La política de `periodizations` mira `athlete_id`; la del grupo va aparte.
 drop policy if exists periodizations_group_owner on public.periodizations;
--- Con la función SECURITY DEFINER de 20261013200000 (una subconsulta a
+-- Con la función SECURITY DEFINER de 20261013090000 (una subconsulta a
 -- athlete_groups volvería a entrar en el círculo de RLS que esa arregla).
 create policy periodizations_group_owner on public.periodizations
   for all

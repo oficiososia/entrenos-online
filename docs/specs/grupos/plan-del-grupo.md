@@ -1,9 +1,10 @@
 # El plan de temporada del grupo — diseño (fase 2, sin código)
 
 > Estado: **construido el 13-oct-2026** (decisiones del dueño D1-D9 abajo,
-> todas como la recomendación salvo D8, que es más exigente). Migraciones
-> `20261013200000_grupos_rls_sin_recursion.sql` y
-> `20261013200100_plan_del_grupo.sql`, SIN APLICAR. Lo que se construyó y en
+> todas como la recomendación salvo D8, que es más exigente). Migración
+> `20261013200100_plan_del_grupo.sql`, SIN APLICAR, que va encima del arreglo
+> de RLS de main `20261013090000_grupos_rls_sin_recursion.sql` (usa su
+> `fn_grupo_del_entrenador`). Lo que se construyó y en
 > qué se apartó de este diseño, en [§11](#11--lo-construido-13-oct-2026).
 > La fase 1 (grupos, pertenencia, herencia de ciclo y carreras, resolvedor
 > único) está en `lib/grupos/` y en la migración
