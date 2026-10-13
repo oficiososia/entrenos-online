@@ -752,7 +752,9 @@ export async function fillFotoGridCore(
   if (zoneTargetsByMicro.size === 0) {
     return {
       ok: false,
-      error: "No hay objetivos de zona (%). La periodización necesita una metodología con plantilla de zonas para poder repartir.",
+      error:
+        "No hay objetivos de zona (%): el plan necesita una metodología con plantilla de zonas para poder repartir. " +
+        "Asígnasela en «Editar» (cabecera del plan) y vuelve a pulsar «Rellenar foto».",
     };
   }
 
