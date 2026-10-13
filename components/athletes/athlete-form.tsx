@@ -252,7 +252,7 @@ export function AthleteForm({
           ))}
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-foreground">
+        <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground">
           {/* Checkbox nativo: el repo no tiene componente Checkbox en
               components/ui (sólo Switch). El value lo escribimos a un hidden
               field para que el FormData siempre lleve "true"/"false". */}
@@ -503,7 +503,7 @@ export function AthleteForm({
             />
           </div>
           {gender === "female" ? (
-            <label className="flex items-center gap-2 text-sm text-foreground">
+            <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground">
               <input
                 type="checkbox"
                 checked={menstrualCycleTracking}

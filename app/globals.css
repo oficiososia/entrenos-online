@@ -509,3 +509,20 @@
     --mobile-bar-height: 0px;
   }
 }
+
+/*
+ * Documentos de la base de conocimiento (`.markdown-preview`, en la lectura y en
+ * la vista previa del editor). Una tabla ancha lleva su PROPIO scroll
+ * horizontal (el `div.md-tabla` lo pone `lib/knowledge/envolver-tablas.ts`) y,
+ * con el dedo, los enlaces del texto ganan 8 px de aire arriba y abajo: el
+ * padding de una caja en línea agranda la zona que se toca sin mover las
+ * líneas.
+ */
+.markdown-preview .md-tabla {
+  overflow-x: auto;
+}
+@media (pointer: coarse) {
+  .markdown-preview a {
+    padding-block: 0.5rem;
+  }
+}

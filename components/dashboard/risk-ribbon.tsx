@@ -71,7 +71,7 @@ export function RiskRibbon({
         <button
           type="button"
           onClick={() => onFilter?.("fatigue")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30"
         >
           <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
           {fatigued === 1
@@ -86,7 +86,7 @@ export function RiskRibbon({
         <button
           type="button"
           onClick={() => onFilter?.("no-sync")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
         >
           <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
           {noSync === 1
@@ -99,7 +99,7 @@ export function RiskRibbon({
         <button
           type="button"
           onClick={() => onFilter?.("missed")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-orange-500/10 px-3 py-1 text-xs font-medium text-orange-700 transition-colors hover:bg-orange-500/20 dark:text-orange-400"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-orange-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-orange-700 transition-colors hover:bg-orange-500/20 dark:text-orange-400"
         >
           <CalendarX className="size-3.5 shrink-0" aria-hidden="true" />
           {missed === 1
@@ -111,7 +111,7 @@ export function RiskRibbon({
         <button
           type="button"
           onClick={() => onFilter?.("unread-messages")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
         >
           <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
           {withUnread === 1

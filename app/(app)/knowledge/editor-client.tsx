@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { saveDocumentAction } from "./knowledge-actions";
+import { envolverTablas } from "@/lib/knowledge/envolver-tablas";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
@@ -59,7 +60,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
 
   const previewHtml = useMemo(() => {
     try {
-      return DOMPurify.sanitize(marked.parse(markdown || "") as string);
+      return envolverTablas(DOMPurify.sanitize(marked.parse(markdown || "") as string));
     } catch (err) {
       console.error(err);
       return "";
@@ -174,7 +175,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   disabled={isPending}
-                  className="h-9 text-sm"
+                  className="h-9 text-sm pointer-coarse:h-11"
                 />
               </div>
 
@@ -184,7 +185,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-category"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   disabled={isPending}
@@ -206,7 +207,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-methodology"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   value={methodologyCode}
                   onChange={(e) => setMethodologyCode(e.target.value)}
                   disabled={isPending}
@@ -229,7 +230,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-sport"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   value={sportCode}
                   onChange={(e) => setSportCode(e.target.value)}
                   disabled={isPending}
@@ -254,7 +255,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
 
@@ -268,7 +269,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
 
@@ -285,7 +286,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                   value={edition}
                   onChange={(e) => setEdition(e.target.value)}
                   disabled={isPending}
-                  className="h-9 text-sm"
+                  className="h-9 text-sm pointer-coarse:h-11"
                 />
               </div>
               <div className="space-y-1.5">
@@ -298,7 +299,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                   value={effectiveOn}
                   onChange={(e) => setEffectiveOn(e.target.value)}
                   disabled={isPending}
-                  className="h-9 text-sm"
+                  className="h-9 text-sm pointer-coarse:h-11"
                 />
                 <p className="text-[10px] text-muted-foreground leading-normal">
                   La fecha hasta la que el CONTENIDO está actualizado — no la fecha de impresión

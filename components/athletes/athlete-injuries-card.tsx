@@ -633,7 +633,7 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
                     if (s !== "historica") setResolvedOn("");
                   }}
                   className={cn(
-                    "inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium transition-colors outline-none pointer-coarse:h-11 focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? `${STATUS_CLASS[s]} font-semibold`
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -712,7 +712,7 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
                   title={alias.hint}
                   onClick={() => toggleAlias(alias.codes)}
                   className={cn(
-                    "inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium transition-colors outline-none pointer-coarse:h-11 focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? "border-foreground/30 bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -733,7 +733,7 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
                   type="button"
                   disabled={isPending}
                   onClick={() => setCodes((curr) => curr.filter((c) => c !== code))}
-                  className="inline-flex h-7 items-center gap-1 rounded-md border border-foreground/30 bg-foreground px-2 text-[11px] font-medium text-background"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-foreground/30 bg-foreground px-2 text-[11px] font-medium text-background pointer-coarse:h-11 pointer-coarse:px-3"
                   title="Quitar esta restricción"
                 >
                   {restrictionLabel(code)}

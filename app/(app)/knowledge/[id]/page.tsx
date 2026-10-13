@@ -8,6 +8,7 @@ import { requireUser, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { headingToAnchor } from "@/lib/knowledge/slug";
 import { citationVigenciaLabel } from "@/lib/knowledge/citation";
+import { envolverTablas } from "@/lib/knowledge/envolver-tablas";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
@@ -61,7 +62,7 @@ function renderMarkdownWithAnchors(markdown: string): string {
   const html = marked.parse(markdown) as string;
   // Conserva el atributo `id` en los headings tras sanear (DOMPurify ya lo
   // permite por defecto; lo declaramos explícito para que no se pierda).
-  return DOMPurify.sanitize(html, { ADD_ATTR: ["id"] });
+  return envolverTablas(DOMPurify.sanitize(html, { ADD_ATTR: ["id"] }));
 }
 
 export default async function ViewKnowledgePage({ params }: ViewPageProps) {

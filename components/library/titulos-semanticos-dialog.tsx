@@ -152,7 +152,7 @@ export function TitulosSemanticosDialog({ tipo, disciplina, onClose }: Props) {
 
   return (
     <Dialog open onOpenChange={(o) => (!o && !guardando ? onClose() : undefined)}>
-      <DialogContent className="flex max-h-[88vh] flex-col gap-3 overflow-hidden sm:max-w-3xl">
+      <DialogContent className="flex max-h-[88vh] flex-col gap-3 overflow-hidden pointer-coarse:overflow-hidden sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Ponerle título a estos calentamientos</DialogTitle>
           <DialogDescription>

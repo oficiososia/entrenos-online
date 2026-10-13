@@ -158,7 +158,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="flex items-center gap-2 text-sm font-medium">
+          <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm font-medium">
             <input
               type="checkbox"
               className="size-4"
@@ -243,7 +243,7 @@ function Miembros({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembr
               ].filter(Boolean) as string[];
               return (
                 <li key={m.athleteId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <Link href={`/athletes/${m.athleteId}`} className="text-sm font-medium hover:underline">
+                  <Link href={`/athletes/${m.athleteId}`} className="text-sm font-medium pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline">
                     {m.nombre}
                   </Link>
                   {excepciones.length > 0 ? (

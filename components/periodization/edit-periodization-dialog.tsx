@@ -249,7 +249,7 @@ export function EditPeriodizationDialog({
         {!isControlled ? (
           <DialogTrigger
             render={
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="pointer-coarse:min-w-11">
                 <Pencil aria-hidden="true" />
                 Editar
               </Button>

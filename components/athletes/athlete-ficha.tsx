@@ -540,7 +540,7 @@ function DatosCard({ dv }: { dv: AthleteFichaValues }) {
           athleteId={athleteId}
           origin={fieldOrigins.menstrual_cycle_tracking}
         >
-          <label className="flex items-center gap-2 text-sm text-foreground">
+          <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground">
             <input
               type="checkbox"
               checked={menstrual}
@@ -594,7 +594,7 @@ function DatosCard({ dv }: { dv: AthleteFichaValues }) {
         athleteId={athleteId}
         origin={fieldOrigins.includes_gym}
       >
-        <label className="flex items-center gap-2 text-sm text-foreground">
+        <label className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground">
           {/* Checkbox nativo: el repo no tiene componente Checkbox en
               components/ui (sólo Switch). El valor viaja en el hidden de
               abajo para que el FormData lleve siempre "true"/"false". */}
@@ -896,7 +896,7 @@ function PorDisciplinaCard({
                       }
                       aria-label={`Años de experiencia en ${d.name}`}
                       disabled={disabled}
-                      className="h-7 w-16"
+                      className="h-7 w-16 pointer-coarse:h-11"
                     />
                     <span className="text-xs text-muted-foreground">años</span>
                   </div>
@@ -952,7 +952,7 @@ function ThresholdCell({
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Link
         href={zonesHref}
-        className="inline-flex items-center gap-1 rounded-sm text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex items-center gap-1 rounded-sm text-sm text-foreground underline-offset-4 outline-none pointer-coarse:min-h-11 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={
           label
             ? `${kind} de ${row.name}: ${label}. Editar en Zonas`
@@ -971,7 +971,7 @@ function ThresholdCell({
         <Link
           href={zonesHref}
           data-testid="ficha-threshold-proposal"
-          className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-amber-700 outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300"
+          className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-amber-700 outline-none pointer-coarse:min-h-11 hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300"
           title={
             row.proposal.currentLabel
               ? `El atleta propone ${row.proposal.proposedLabel} (tuyo ahora: ${row.proposal.currentLabel}). Se adopta o descarta en Zonas.`

@@ -251,7 +251,7 @@ function SignalChips({
   const overflow = signals.slice(MAX_VISIBLE_SIGNAL_CHIPS);
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-2">
       {visible.map((signal) => {
         const Icon = SIGNAL_ICON[signal.kind];
         const href = signalHref(signal.kind, athleteId);
@@ -261,7 +261,7 @@ function SignalChips({
               render={
                 <Badge
                   render={href ? <Link href={href} /> : <button type="button" />}
-                  className={`gap-1 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
+                  className={`gap-1 pointer-coarse:min-h-11 pointer-coarse:px-3 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
                 >
                   <Icon className="size-3" aria-hidden="true" />
                   {signal.label}
@@ -279,7 +279,7 @@ function SignalChips({
               <Badge
                 render={<button type="button" />}
                 variant="outline"
-                className="text-muted-foreground"
+                className="text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:px-3"
               >
                 +{overflow.length}
               </Badge>
@@ -484,7 +484,7 @@ export function AthleteRosterTable({
                 <TableCell>
                   <Link
                     href={`/athletes/${row.id}`}
-                    className="flex items-center gap-2 hover:underline"
+                    className="flex items-center gap-2 pointer-coarse:min-h-11 hover:underline"
                   >
                     <Avatar size="sm">
                       {row.avatar_url ? (
@@ -618,7 +618,7 @@ export function AthleteRosterTable({
               <div className="flex items-center justify-between gap-2">
                 <Link
                   href={`/athletes/${row.id}`}
-                  className="flex items-center gap-2 hover:underline"
+                  className="flex items-center gap-2 pointer-coarse:min-h-11 hover:underline"
                 >
                   <Avatar size="sm">
                     {row.avatar_url ? (

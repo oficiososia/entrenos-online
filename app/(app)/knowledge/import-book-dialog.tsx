@@ -220,7 +220,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -229,7 +229,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
               </Label>
               <select
                 id="book-category"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 disabled={isPending}
@@ -253,7 +253,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
             </Label>
             <select
               id="book-mode"
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
               value={mode}
               onChange={(e) => handleModeChange(e.target.value as "book" | "normative")}
               disabled={isPending}
@@ -276,7 +276,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
               </Label>
               <select
                 id="book-methodology"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 value={methodologyCode}
                 onChange={(e) => setMethodologyCode(e.target.value)}
                 disabled={isPending}
@@ -295,7 +295,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
               </Label>
               <select
                 id="book-sport"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 value={sportCode}
                 onChange={(e) => setSportCode(e.target.value)}
                 disabled={isPending}
@@ -321,7 +321,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -334,7 +334,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
           </div>
@@ -352,7 +352,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 value={edition}
                 onChange={(e) => setEdition(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -365,7 +365,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 value={effectiveOn}
                 onChange={(e) => setEffectiveOn(e.target.value)}
                 disabled={isPending}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11"
               />
               <p className="text-[10px] text-muted-foreground leading-normal">
                 La fecha hasta la que el CONTENIDO está actualizado — no la de impresión ni la

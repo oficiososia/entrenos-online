@@ -395,7 +395,7 @@ export function AthletesTable({
                       <Link
                         href={`/athletes/${row.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        className="touch-target text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {fullName}
                       </Link>

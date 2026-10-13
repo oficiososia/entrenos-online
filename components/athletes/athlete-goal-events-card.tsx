@@ -323,6 +323,7 @@ function EventRowView({
             type="button"
             variant="ghost"
             size="sm"
+            className="pointer-coarse:size-11"
             onClick={onEdit}
             disabled={isDeleting}
           >
@@ -335,7 +336,7 @@ function EventRowView({
             size="sm"
             onClick={onDelete}
             disabled={isDeleting}
-            className="text-destructive hover:text-destructive"
+            className="pointer-coarse:size-11 text-destructive hover:text-destructive"
           >
             {isDeleting ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -591,7 +592,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
                     disabled={isPending}
                     onClick={() => setPriority(p)}
                     className={cn(
-                      "inline-flex h-9 min-w-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex h-9 min-w-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors outline-none pointer-coarse:h-11 focus-visible:ring-2 focus-visible:ring-ring",
                       selected
                         ? PRIORITY_CLASS[p] + " font-semibold"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -666,7 +667,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
               <legend className="text-sm font-medium">Añadir también a</legend>
               <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border border-border/60 px-2.5 py-2">
                 {otrosAtletas.map((a) => (
-                  <label key={a.id} className="flex items-center gap-2 text-sm">
+                  <label key={a.id} className="flex items-center gap-2 pointer-coarse:min-h-11 text-sm">
                     <input
                       type="checkbox"
                       checked={tambienPara.includes(a.id)}

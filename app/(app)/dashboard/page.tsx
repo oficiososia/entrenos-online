@@ -433,7 +433,7 @@ async function LibrarySection({
     console.error("[LibrarySection]", err);
     return (
       <details className="group" open>
-        <summary className="flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-1 pointer-coarse:py-3.5 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
           <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">
             ›
           </span>
@@ -502,7 +502,7 @@ async function LibrarySection({
 
   return (
     <details className="group" open={totalAthletes === 0}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 pointer-coarse:py-3.5 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
         <span
           className="inline-block transition-transform group-open:rotate-90"
           aria-hidden="true"

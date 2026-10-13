@@ -1099,7 +1099,7 @@ export function ConversationalPeriodizationSurface({
         <button
           type="button"
           onClick={handleGoToForm}
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="touch-target text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           Prefiero el formulario (me llevo lo rellenado)
         </button>
@@ -1998,7 +1998,7 @@ function CoachWeekPatternLine() {
   if (pattern == null) return null;
 
   const editLinkClass =
-    "font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
+    "touch-target font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
 
   return (
     <div className="sm:col-span-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs">
