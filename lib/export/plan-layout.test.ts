@@ -7,6 +7,7 @@ import {
   dayLabel,
   PLAN_INDEX_HEADER,
   uniqueName,
+  weekCsvFilename,
   weekFolderName,
   weekTag,
   type PlanIndexRow,
@@ -71,6 +72,15 @@ describe("weekTag / weekFolderName", () => {
 
   it("sin fecha de inicio, solo el número", () => {
     expect(weekFolderName(3, null)).toBe("S03");
+  });
+});
+
+describe("weekCsvFilename", () => {
+  // Antes el CSV de una semana se llamaba con la fecha de HOY: exportar las
+  // 14 semanas daba 14 «entrenos-semana-2026-10-13(n).csv» indistinguibles
+  // (barrido funcional del 13-oct). Ahora se llama como el zip de la semana.
+  it("se llama por la semana, como su .zip, no por el día en que se exporta", () => {
+    expect(weekCsvFilename(1, "2026-10-19")).toBe("entrenos-S01-2026-10-19.csv");
   });
 });
 

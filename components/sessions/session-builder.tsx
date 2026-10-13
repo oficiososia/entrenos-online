@@ -119,6 +119,7 @@ export function SessionBuilder({
     "all",
   )
 
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -419,6 +420,9 @@ export function SessionBuilder({
 
   return (
     <DndContext
+      // `id` estable entre servidor y cliente: sin él dnd-kit numera el
+      // `aria-describedby` con un contador global y la hidratación no casa.
+      id={dndId}
       sensors={sensors}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}

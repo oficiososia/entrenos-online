@@ -38,6 +38,12 @@ import { cambiarHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grup
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
 
+const DIA_CORTO = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+/** «mar 20 oct». */
+function diaYFecha(iso: string): string {
+  return `${DIA_CORTO[parseDate(iso).getUTCDay()]} ${formatShortDate(iso)}`;
+}
+
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
@@ -317,6 +323,15 @@ function TarjetaDeHueco({
       {linea ? <p className="text-[11px] text-muted-foreground">{linea}</p> : null}
       {verComoAtleta && recibe?.nota ? (
         <p className="rounded bg-amber-500/10 px-1 py-0.5 text-[11px] text-amber-800 dark:text-amber-200">{recibe.nota}</p>
+      ) : null}
+      {verComoAtleta && recibe?.enSuPlan ? (
+        <p
+          className="rounded bg-amber-500/10 px-1 py-0.5 text-[11px] text-amber-800 dark:text-amber-200"
+          title={recibe.enSuPlan.aviso ?? undefined}
+        >
+          En su plan: {diaYFecha(recibe.enSuPlan.fecha)}
+          {recibe.enSuPlan.aviso ? ` — ${recibe.enSuPlan.aviso}` : ""}
+        </p>
       ) : null}
       {hueco.notas ? <p className="text-[11px] italic text-muted-foreground">{hueco.notas}</p> : null}
       {cambio ? (

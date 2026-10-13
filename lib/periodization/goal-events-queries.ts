@@ -102,7 +102,9 @@ export async function fetchGoalEventsByAthlete(
 
   return data.map<CoachGoalEvent>((row) => ({
     id: row.id,
-    athlete_id: row.athlete_id,
+    // La consulta ya filtra por este atleta; desde que existen las carreras de
+    // GRUPO la columna admite null, y el id pedido es el que vale.
+    athlete_id: row.athlete_id ?? athleteId,
     periodization_id: (row as { periodization_id?: string | null }).periodization_id ?? null,
     event_date: row.event_date,
     name: row.name,
@@ -167,14 +169,17 @@ export async function fetchCoachAGoalEvents(
     return { events: [], readError: true };
   }
 
-  const events = data.map((row) => ({
+  // El `.not(...)` de arriba ya las deja fuera; el filtro lo repite para que
+  // el tipo lo sepa (la columna admite null desde las carreras de grupo).
+  const events = data.flatMap((row) =>
+    row.athlete_id == null ? [] : [{
     id: row.id,
     athlete_id: row.athlete_id,
     periodization_id:
       (row as { periodization_id?: string | null }).periodization_id ?? null,
     event_date: row.event_date,
     name: row.name,
-  }));
+  }]);
 
   return { events, readError: false };
 }

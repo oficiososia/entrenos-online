@@ -378,8 +378,9 @@ export function DuplicateWeekDialog({
                 Progresar los entrenos
               </span>
               <span className="text-xs text-muted-foreground">
-                Activado: cada semana sube un peldaño más que la anterior (la siguiente +1, la
-                otra +2…), sin pasar del último de su escalera; la descarga baja.
+                {progresar
+                  ? "Activado: cada semana sube un peldaño más que la anterior (la siguiente +1, la otra +2…), sin pasar del último de su escalera; la descarga baja."
+                  : "Desactivado: copia los mismos entrenos, sin cambiar de peldaño."}
               </span>
             </div>
             <Switch

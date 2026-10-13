@@ -79,6 +79,14 @@ export function weekFolderName(weekNumber: number, weekStart: string | null): st
 }
 
 /**
+ * Nombre del CSV de UNA semana: el mismo que su .zip («entrenos-S03-2026-08-10»),
+ * para que exportar varias semanas no dé ficheros con el mismo nombre.
+ */
+export function weekCsvFilename(weekNumber: number, weekStart: string | null): string {
+  return `entrenos-${weekFolderName(weekNumber, weekStart)}.csv`;
+}
+
+/**
  * Carpeta de los entrenos dentro del zip. Los ficheros NO llevan semana ni día
  * en el nombre a propósito: cada uno es un entreno que se usa en muchas fechas
  * (un `S03-D2-` sería mentira en las otras). El día lo dice `_INDICE.csv`.

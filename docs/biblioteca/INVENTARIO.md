@@ -1349,9 +1349,9 @@ LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 | `duracionQueManda` | función | LA REGLA. La duración del PLAN manda; sin ella, la del catálogo; sin ninguna, `0` («nadie ha guardado cuánto dura», que no es «dura cero» — quien lo pinte debe distinguirlo, ver `plan-totals.tsx`). | 2 | 1 | 0 |
 | `BloqueMedible` · | interfaz | Lo mínimo del bloque de catálogo que hace falta para medir una asignación. | 0 | 0 | 0 |
 | `AsignacionMedible` · | interfaz | Lo mínimo de una asignación para saber cuánto dura. Estructural a propósito: vale igual con un `AssignmentRow` completo, con la fila cruda de una consulta de export y con las construcciones parciales de los tests. | 0 | 0 | 0 |
-| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 3 | 1 | 0 |
+| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 | 1 | 0 |
 | `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 2 | 1 | 0 |
-| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 3 | 1 | 0 |
+| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 4 | 1 | 0 |
 
 #### `lib/workouts/assignment-prescription.ts`
 

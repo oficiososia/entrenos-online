@@ -1339,7 +1339,8 @@ export function ConversationalPeriodizationSurface({
                       className="text-xs text-muted-foreground"
                     >
                       El motor reparte menos en base y descarga
-                      automáticamente.
+                      automáticamente. Lo que pongas aquí se guarda como las
+                      horas/semana de su ficha.
                     </p>
                   </div>
 

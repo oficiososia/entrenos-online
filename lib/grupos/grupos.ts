@@ -80,6 +80,25 @@ export function validarHerencia(
 /* -------------------------------------------------------------------------- */
 
 /** «3+1» o «Por fase» (null: el ciclo lo decide la fase del bloque). */
+/**
+ * La pregunta de «Borrar grupo». Dice TODO lo que se va: el grupo, sus
+ * carreras y su plan de temporada (con sus huecos) se borran en cascada; los
+ * atletas, sus carreras propias y sus planes se quedan.
+ */
+export function textoBorrarGrupo(nombre: string, miembros: number): string {
+  const atletas =
+    miembros === 0
+      ? ""
+      : miembros === 1
+        ? "Su atleta queda sin grupo y vuelve a mandar su ficha. "
+        : `Sus ${miembros} atletas quedan sin grupo y vuelve a mandar la ficha de cada uno. `;
+  return (
+    `¿Borrar «${nombre}»? ${atletas}` +
+    "Las carreras del grupo y su plan de temporada (con sus huecos) se borran con él; " +
+    "las carreras propias de cada atleta y sus planes se quedan como están."
+  );
+}
+
 export function textoCiclo(n: number | null | undefined): string {
   return n != null ? `${n}+1` : "Por fase";
 }

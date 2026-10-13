@@ -31,6 +31,7 @@ import {
   prescripcionServida,
 } from "@/lib/workouts/assignment-prescription";
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
+import { weekCsvFilename } from "@/lib/export/plan-layout";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 
 /** Resultado de un export: filas + zonas usadas + metadatos para el filename. */
@@ -271,7 +272,12 @@ export async function getMicrocycleExport(
     periodization,
     (mcId) => mcId === microcycleId,
   );
-  return build(sessions, definitions, `entrenos-semana-${isoToday()}.csv`);
+  // Número y fecha de la semana dentro del plan, como el .zip de la semana.
+  const semanas = periodization.mesocycles
+    .flatMap((m) => m.microcycles)
+    .sort((a, b) => a.week_start.localeCompare(b.week_start));
+  const idx = semanas.findIndex((mc) => mc.id === microcycleId);
+  return build(sessions, definitions, weekCsvFilename(idx + 1, semanas[idx]?.week_start ?? null));
 }
 
 /** Una sesión/assignment concreta → CSV TrainingPeaks. */

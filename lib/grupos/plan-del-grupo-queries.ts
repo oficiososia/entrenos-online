@@ -185,6 +185,39 @@ export interface RecibeElAtleta {
   titulo: string;
   texto: string | null;
   nota: string | null;
+  /**
+   * Si en SU plan ese entreno cayó en otro día (al aplicar se movió porque no
+   * entrena el día del grupo): la fecha real y el porqué. null = mismo día o
+   * todavía no aplicado. La rejilla pinta el hueco en el día del grupo, así
+   * que sin esto «ver como Luis» diría un día que no es el suyo.
+   */
+  enSuPlan: { fecha: string; aviso: string | null } | null;
+}
+
+/** Un entreno ya aplicado a un atleta desde un hueco del grupo. */
+export interface AsignacionDelHueco {
+  athleteId: string;
+  slotId: string;
+  fecha: string;
+  aviso: string | null;
+}
+
+/**
+ * Anota en `recibe` los huecos cuyo entreno está en otro día en el plan del
+ * atleta. Puro: muta solo `recibe` y nunca crea atletas ni huecos que no
+ * estuvieran ya.
+ */
+export function anotarDiaEnSuPlan(
+  recibe: Record<string, Record<string, RecibeElAtleta>>,
+  asignaciones: ReadonlyArray<AsignacionDelHueco>,
+  fechaDelHueco: ReadonlyMap<string, string>,
+): void {
+  for (const a of asignaciones) {
+    const r = recibe[a.athleteId]?.[a.slotId];
+    const delGrupo = fechaDelHueco.get(a.slotId);
+    if (!r || !delGrupo || a.fecha === delGrupo) continue;
+    r.enSuPlan = { fecha: a.fecha, aviso: a.aviso };
+  }
 }
 
 /** Un cambio individual de un atleta, listo para pintar en la ficha del grupo. */
@@ -350,9 +383,44 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
           titulo: r.titulo ?? (r.workoutId != null ? (titulos.get(r.workoutId) ?? `Entreno ${r.workoutId}`) : "Entreno"),
           texto: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
           nota: r.nota,
+          enSuPlan: null,
         };
       }
       recibe[athleteId] = porHueco;
+    }
+    // Dónde quedó de verdad cada entreno en el plan de cada atleta (si se
+    // movió de día al aplicar). Un fallo de lectura aquí no tumba la ficha:
+    // la vista sigue igual que antes, sin la anotación.
+    const atletaDelPlan = new Map([...planDe].map(([athleteId, planId]) => [planId, athleteId] as const));
+    if (atletaDelPlan.size > 0 && vivos.length > 0) {
+      const asigRes = await supabase
+        .from("workout_assignments")
+        .select("group_slot_id, scheduled_date, grupo_aviso, microcycles ( mesocycles ( periodization_id ) )")
+        .in("group_slot_id", vivos.map((h) => h.id));
+      if (asigRes.error) {
+        console.error("[leerPlanDelGrupo] asignaciones del grupo", asigRes.error);
+      } else {
+        const asignaciones: AsignacionDelHueco[] = [];
+        for (const fila of (asigRes.data ?? []) as Array<{
+          group_slot_id: string | null;
+          scheduled_date: string;
+          grupo_aviso: string | null;
+          microcycles?: unknown;
+        }>) {
+          const micro = (Array.isArray(fila.microcycles) ? fila.microcycles[0] : fila.microcycles) as
+            | { mesocycles?: unknown }
+            | null
+            | undefined;
+          const meso = (Array.isArray(micro?.mesocycles) ? micro?.mesocycles[0] : micro?.mesocycles) as
+            | { periodization_id?: string }
+            | null
+            | undefined;
+          const athleteId = meso?.periodization_id ? atletaDelPlan.get(meso.periodization_id) : undefined;
+          if (!athleteId || !fila.group_slot_id) continue;
+          asignaciones.push({ athleteId, slotId: fila.group_slot_id, fecha: fila.scheduled_date, aviso: fila.grupo_aviso });
+        }
+        anotarDiaEnSuPlan(recibe, asignaciones, new Map(vivos.map((h) => [h.id, shiftIso(h.weekStart, h.dia - 1)] as const)));
+      }
     }
 
     const nombrePorId = new Map(miembros.map((m) => [m.athleteId, m.nombre] as const));
