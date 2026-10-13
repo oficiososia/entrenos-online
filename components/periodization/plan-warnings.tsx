@@ -146,7 +146,7 @@ export function PlanWarnings({ warnings }: { warnings: PlanWarningRow[] }) {
   return (
     <section id="plan-avisos" aria-label="Avisos del plan" className={wrapperCls}>
       <details className="group/warnings">
-        <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
           <HeaderContent count={warnings.length} />
           <ChevronDown
             className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/warnings:rotate-180"

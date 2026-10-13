@@ -296,7 +296,7 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
         </div>
         <Link
           href={`/athletes/${a.id}`}
-          className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+          className="touch-target text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
           Editar atleta
         </Link>
@@ -407,7 +407,7 @@ function MicrocycleTypeCell({
                 : "Sin tipo de semana. Elige uno o usa «Rellenar foto» para que el motor lo asigne."
             }
             className={cn(
-              "h-6 w-full truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
+              "h-6 pointer-coarse:h-11 w-full truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
               meta ? meta.cls : "bg-muted text-muted-foreground",
               // Derivado: mismo color (es el plan del motor), borde punteado
               // para distinguir "calculado ahora" de "guardado en la semana".
@@ -427,7 +427,7 @@ function MicrocycleTypeCell({
               onClick={() => handlePick(t)}
               title={MICROCYCLE_TYPE_META[t].description}
               className={cn(
-                "flex items-baseline justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:opacity-80",
+                "flex items-baseline justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:opacity-80 pointer-coarse:min-h-11 pointer-coarse:items-center",
                 MICROCYCLE_TYPE_META[t].cls,
               )}
             >
@@ -440,7 +440,7 @@ function MicrocycleTypeCell({
           <button
             type="button"
             onClick={() => handlePick(null)}
-            className="mt-1 rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted"
+            className="mt-1 rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted pointer-coarse:min-h-11"
           >
             Limpiar
           </button>
@@ -576,7 +576,7 @@ function PlanVolumeCell({
               : undefined
         }
         className={cn(
-          "h-6 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
+          "h-6 pointer-coarse:h-11 w-full rounded border border-transparent bg-transparent px-1 text-center font-mono text-xs tabular-nums pointer-coarse:w-44 pointer-coarse:text-base hover:border-border focus:border-primary focus:outline-none disabled:opacity-50",
           isOverride && CELL_OVERRIDE_CLS,
           isComputedFallback && "italic text-muted-foreground",
         )}
@@ -686,7 +686,7 @@ function ZoneDistributionCell({
                 : "Sesiones planeadas en esta zona. Se reparten desde el % de zona, pero si las escribes aquí quedan marcadas como manuales y «Regenerar» las respeta."
             }
             className={cn(
-              "relative h-6 w-full rounded border border-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border disabled:opacity-50",
+              "relative h-6 pointer-coarse:h-11 w-full rounded border border-transparent px-1 text-center font-mono text-xs tabular-nums hover:border-border disabled:opacity-50",
               hasAny ? "font-medium text-foreground" : EMPTY_CELL_CLS,
               isOverride && CELL_OVERRIDE_CLS,
             )}
@@ -743,7 +743,7 @@ function ZoneDistributionCell({
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, [d.code]: e.target.value }))
                   }
-                  className="h-7 font-mono tabular-nums"
+                  className="h-7 pointer-coarse:h-11 font-mono tabular-nums"
                 />
               </label>
             ))}
@@ -783,7 +783,7 @@ function ZoneMinutesCell({
     <span
       title="Minutos en esta zona. Para cambiarlo, edita las horas del plan o el % de zona."
       className={cn(
-        "flex h-6 w-full items-center justify-center rounded px-1 text-center font-mono text-xs tabular-nums",
+        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center rounded px-1 text-center font-mono text-xs tabular-nums",
         display ? "text-foreground/80" : EMPTY_CELL_CLS,
       )}
     >
@@ -849,7 +849,7 @@ function TestCell({
             type="button"
             disabled={isPending}
             className={cn(
-              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
+              "h-6 pointer-coarse:h-11 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
               current ? "font-medium text-foreground" : EMPTY_CELL_CLS,
             )}
           >
@@ -934,7 +934,7 @@ function NotesCell({
             type="button"
             disabled={isPending}
             className={cn(
-              "h-6 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
+              "h-6 pointer-coarse:h-11 w-full truncate rounded border border-transparent px-1 text-left text-xs hover:border-border disabled:opacity-50",
               current ? "font-medium text-foreground" : EMPTY_CELL_CLS,
             )}
           >
@@ -1054,7 +1054,7 @@ function MesocycleObjectiveCell({
                 : "Sin objetivo — clic para escribir uno"
             }
             className={cn(
-              "block w-full rounded border border-transparent px-1.5 py-1 text-left leading-snug hover:border-border disabled:opacity-50",
+              "block w-full rounded border border-transparent px-1.5 py-1 text-left leading-snug hover:border-border pointer-coarse:min-h-11 disabled:opacity-50",
               hasObjective
                 ? "font-medium text-foreground"
                 : "italic text-muted-foreground",
@@ -1180,7 +1180,7 @@ function UnavailableCell({ title }: { title: string }) {
   return (
     <span
       title={title}
-      className="flex h-6 w-full items-center justify-center text-amber-600/90 dark:text-amber-400/90"
+      className="flex h-6 pointer-coarse:h-11 w-full items-center justify-center text-amber-600/90 dark:text-amber-400/90"
     >
       <AlertTriangle className="size-3" aria-hidden="true" />
     </span>
@@ -1414,7 +1414,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
             }}
             disabled={isPending}
             aria-label="Rellenar desde la semana"
-            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground"
+            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
           >
             <option value="">todo el plan</option>
             {semanasElegibles.map((s) => (
@@ -1528,7 +1528,7 @@ function SegmentedToggle<T extends string>({
           type="button"
           onClick={() => onChange(opt)}
           className={cn(
-            "rounded px-2 py-0.5 transition-colors",
+            "rounded px-2 py-0.5 transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
             value === opt
               ? "bg-background text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
@@ -2611,7 +2611,7 @@ function FotoTable({
                 >
                   <span
                     className={cn(
-                      "flex h-6 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
+                      "flex h-6 pointer-coarse:h-11 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
                       cls,
                     )}
                   >

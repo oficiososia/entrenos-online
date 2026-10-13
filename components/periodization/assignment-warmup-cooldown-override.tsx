@@ -157,7 +157,7 @@ export function AssignmentWarmupCooldownOverride({
               }}
               disabled={saving !== null}
             >
-              <SelectTrigger className="flex-1 text-xs">
+              <SelectTrigger className="flex-1 text-xs pointer-coarse:min-w-0">
                 <SelectValue>
                   {overrideWu
                     ? (warmupOptions.find((o) => o.id === overrideWu)?.name ??
@@ -256,7 +256,7 @@ export function AssignmentWarmupCooldownOverride({
               }}
               disabled={saving !== null}
             >
-              <SelectTrigger className="flex-1 text-xs">
+              <SelectTrigger className="flex-1 text-xs pointer-coarse:min-w-0">
                 <SelectValue>
                   {overrideCd
                     ? (cooldownOptions.find((o) => o.id === overrideCd)?.name ??

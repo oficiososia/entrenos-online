@@ -160,7 +160,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
           assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
-          draggable && "cursor-grab active:cursor-grabbing",
+          draggable && "cursor-grab active:cursor-grabbing pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
           isDragging && "opacity-30",
           isMoving && "pointer-events-none opacity-50",
         )}
@@ -221,7 +221,11 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             cada botón es una caja de 24px (FIX D, Review 2.0), el click no
             burbujea a la tarjeta, y «Quitar» va lejos de los otros dos y se
             deshace desde el toast. */}
-        <div className="-my-1 flex items-center gap-1 text-muted-foreground/70">
+        {/* En iPad esta fila NO se pinta: tres cajas de 44 px no caben en una
+            tarjeta de ~110 px, y a 24 px el dedo se equivoca de botón. Las tres
+            acciones (completar, saltar, quitar) están, a 44 px, en el pie del
+            detalle que abre tocar la tarjeta. */}
+        <div className="-my-1 flex items-center gap-1 text-muted-foreground/70 pointer-coarse:hidden">
           <button
             type="button"
             onClick={(e) =>

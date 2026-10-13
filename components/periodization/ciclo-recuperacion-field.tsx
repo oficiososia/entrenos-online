@@ -125,7 +125,7 @@ export function CicloRecuperacionField({
               type="button"
               disabled={isPending}
               title={title}
-              className="inline-flex items-baseline gap-1 self-start rounded border border-transparent font-mono tabular-nums text-foreground hover:border-border hover:bg-muted/50 disabled:opacity-50"
+              className="touch-target inline-flex items-baseline gap-1 self-start rounded border border-transparent font-mono tabular-nums text-foreground hover:border-border hover:bg-muted/50 disabled:opacity-50"
             >
               <span>{cicloValueLabel(ciclo)}</span>
               <span className="text-[10px] font-sans normal-case text-muted-foreground">
@@ -144,7 +144,7 @@ export function CicloRecuperacionField({
               type="button"
               onClick={() => handlePick(null)}
               className={cn(
-                "rounded px-2 py-1 text-left text-xs hover:bg-muted",
+                "rounded px-2 py-1 text-left text-xs hover:bg-muted pointer-coarse:min-h-11",
                 overrideValue == null && "bg-muted font-medium",
               )}
             >
@@ -167,7 +167,7 @@ export function CicloRecuperacionField({
                 type="button"
                 onClick={() => handlePick(n)}
                 className={cn(
-                  "rounded px-2 py-1 text-left font-mono text-xs tabular-nums hover:bg-muted",
+                  "rounded px-2 py-1 text-left font-mono text-xs tabular-nums hover:bg-muted pointer-coarse:min-h-11",
                   overrideValue === n && "bg-muted font-medium",
                 )}
               >

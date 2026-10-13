@@ -259,7 +259,7 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
 
       {/* --------------------------- Diales del coach (avanzado) --------------------------- */}
       <details className="group/dials flex flex-col gap-3 border-t pt-3" open={hasActiveDials}>
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 pointer-coarse:min-h-11 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
           <ChevronDown className="size-3 transition-transform group-open/dials:rotate-180" aria-hidden />
           Ajuste avanzado · diales
         </summary>
@@ -270,7 +270,7 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+                className="h-6 gap-1 px-1.5 text-xs text-muted-foreground pointer-coarse:h-11"
                 disabled={reverting}
                 onClick={onRevert}
               >
@@ -366,10 +366,10 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
                 </>
               ) : null}
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={onDiscardDraft} disabled={saving}>
+                <Button variant="ghost" size="sm" className="h-6 text-xs pointer-coarse:h-11" onClick={onDiscardDraft} disabled={saving}>
                   Descartar
                 </Button>
-                <Button size="sm" className="h-6 text-xs" onClick={onApply} disabled={saving || previewLoading}>
+                <Button size="sm" className="h-6 text-xs pointer-coarse:h-11" onClick={onApply} disabled={saving || previewLoading}>
                   Aplicar cambios
                 </Button>
               </div>
@@ -434,7 +434,7 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-5 shrink-0 px-1 text-xs text-muted-foreground"
+                  className="h-5 shrink-0 px-1 text-xs text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3"
                   onClick={() => onRemoveObjective(o.id)}
                 >
                   Quitar

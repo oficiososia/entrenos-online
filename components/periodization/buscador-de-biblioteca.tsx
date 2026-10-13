@@ -236,7 +236,7 @@ export function BuscadorDeBiblioteca({
             variant={selectedDisc === c.code ? "default" : "outline"}
             size="sm"
             onClick={() => setSelectedDisc(c.code)}
-            className="h-6 px-2 text-xs"
+            className="h-6 px-2 text-xs pointer-coarse:h-11"
             aria-pressed={selectedDisc === c.code}
           >
             {c.icon}
@@ -258,7 +258,7 @@ export function BuscadorDeBiblioteca({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar en tu biblioteca…"
-          className="h-8 pl-7 text-xs"
+          className="h-8 pl-7 text-xs pointer-coarse:h-11"
         />
       </div>
 

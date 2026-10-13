@@ -173,7 +173,7 @@ export function StepRow({
           {/* Handle */}
           <button
             type="button"
-            className="mt-0.5 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+            className="touch-target mt-0.5 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
             aria-label="Mover paso"
             {...attributes}
             {...listeners}
@@ -211,6 +211,7 @@ export function StepRow({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                className="pointer-coarse:size-11"
                 aria-label="Sacar de la serie"
                 title="Sacar de la serie"
                 onClick={() => onMoveOutOfRepeat(path)}
@@ -226,6 +227,7 @@ export function StepRow({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                className="pointer-coarse:size-11"
                 aria-label="Mover a la serie anterior"
                 title="Mover a la serie anterior"
                 onClick={() => onMoveIntoRepeat(path)}
@@ -238,6 +240,7 @@ export function StepRow({
                 type="button"
                 variant="destructive"
                 size="xs"
+                className="pointer-coarse:h-11"
                 onClick={() => onRemove(path)}
                 onBlur={() => setConfirmDelete(false)}
               >
@@ -248,6 +251,7 @@ export function StepRow({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                className="pointer-coarse:size-11"
                 aria-label="Eliminar paso"
                 onClick={() => setConfirmDelete(true)}
               >
@@ -266,7 +270,7 @@ export function StepRow({
               onPatch(path, { note: v.trim() === "" ? undefined : v })
             }}
             placeholder="Nota (opcional)"
-            className="h-7 text-xs"
+            className="h-7 pointer-coarse:h-11 text-xs"
             maxLength={120}
           />
         ) : null}
@@ -308,7 +312,7 @@ function AddChildButton({
       type="button"
       variant="outline"
       size="xs"
-      className="text-[11px]"
+      className="text-[11px] pointer-coarse:h-11"
       onClick={onClick}
     >
       {label}
@@ -341,7 +345,7 @@ function RepeatFields({
           const n = Number.parseInt(e.target.value, 10)
           onPatch(path, { reps: Number.isFinite(n) && n >= 1 ? n : undefined })
         }}
-        className="h-7 w-16 text-xs"
+        className="h-7 pointer-coarse:h-11 w-16 text-xs"
       />
       <span className="text-[11px]">x</span>
     </label>
@@ -385,7 +389,7 @@ function EffortFields({
             })
           }}
           className={cn(
-            "px-2 py-0.5 text-[11px] transition-colors",
+            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
             mode === "distance"
               ? "bg-accent text-accent-foreground"
               : "bg-background text-muted-foreground hover:text-foreground",
@@ -403,7 +407,7 @@ function EffortFields({
             })
           }}
           className={cn(
-            "px-2 py-0.5 text-[11px] transition-colors",
+            "px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
             mode === "duration"
               ? "bg-accent text-accent-foreground"
               : "bg-background text-muted-foreground hover:text-foreground",
@@ -428,7 +432,7 @@ function EffortFields({
             })
           }}
           placeholder="m"
-          className="h-7 w-20 text-xs"
+          className="h-7 pointer-coarse:h-11 w-20 text-xs"
         />
       ) : (
         <Input
@@ -440,7 +444,7 @@ function EffortFields({
             onPatch(path, { duration_s: secs ?? undefined })
           }}
           placeholder="mm:ss"
-          className="h-7 w-20 font-mono text-xs"
+          className="h-7 pointer-coarse:h-11 w-20 font-mono text-xs"
         />
       )}
 
@@ -455,7 +459,7 @@ function EffortFields({
           onPatchTarget(path, { ...step.target, zone: v })
         }}
       >
-        <SelectTrigger size="sm" className="h-7 w-20 text-[11px]">
+        <SelectTrigger size="sm" className="h-7 pointer-coarse:h-11 w-20 text-[11px]">
           <SelectValue placeholder="Zona" />
         </SelectTrigger>
         <SelectContent>
@@ -483,7 +487,7 @@ function EffortFields({
               onPatch(path, { send_off_s: secs ?? undefined })
             }}
             placeholder="mm:ss"
-            className="h-7 w-16 font-mono text-xs"
+            className="h-7 pointer-coarse:h-11 w-16 font-mono text-xs"
           />
         </label>
       ) : null}
@@ -545,7 +549,7 @@ function RampZoneSelect({
         if (typeof v === "string" && v !== "") onChange(v)
       }}
     >
-      <SelectTrigger size="sm" className="h-7 w-20 text-[11px]">
+      <SelectTrigger size="sm" className="h-7 pointer-coarse:h-11 w-20 text-[11px]">
         <SelectValue placeholder="Zona" />
       </SelectTrigger>
       <SelectContent>

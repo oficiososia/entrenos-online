@@ -103,7 +103,7 @@ export function MethodologyActiveBadge({
         <button
           type="button"
           onClick={onChangeClick}
-          className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className="touch-target text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
           Cambiar en «Editar periodización»
         </button>

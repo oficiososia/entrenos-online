@@ -448,7 +448,7 @@ export function MesocycleStructureMenu({
               title={`Estructura del bloque ${phaseName} — insertar, mover o eliminar`}
               aria-label={`Estructura del bloque ${phaseName}`}
               className={cn(
-                "shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                "shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground touch-target",
                 movePending && "pointer-events-none opacity-50",
               )}
             />
@@ -519,7 +519,7 @@ export function AddMesocycleButton({ periodizationId, phases }: AddMesocycleButt
         type="button"
         onClick={() => setOpen(true)}
         title="Añadir un bloque al final del plan"
-        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground transition-colors touch-target hover:bg-muted hover:text-foreground"
       >
         <Plus className="size-3" aria-hidden="true" />
         Añadir bloque

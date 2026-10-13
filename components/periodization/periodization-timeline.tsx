@@ -7,7 +7,8 @@ import {
   type DragEndEvent,
   type DragStartEvent,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -372,9 +373,13 @@ export function PeriodizationTimeline({
   }, [periodizationId]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 4 },
-    }),
+    // Ratón: arrastra a los 4 px. Dedo: PRESIÓN LARGA (250 ms) — con
+    // `PointerSensor` el dedo no arrastraba nada: el navegador interpretaba el
+    // gesto como scroll y cancelaba el puntero. Con la pausa, deslizar sigue
+    // desplazando la semana y solo «mantener y arrastrar» mueve una sesión.
+    // («Mover a…» del detalle es la alternativa sin arrastre.)
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor),
   );
 
@@ -638,7 +643,7 @@ export function PeriodizationTimeline({
                 type="button"
                 aria-label="Colapsar panel de entrenos"
                 onClick={() => setPanelOpen(false)}
-                className="absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                className="touch-target absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>

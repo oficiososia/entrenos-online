@@ -175,12 +175,12 @@ export function AvisoSemanasVacias({
           />
         ) : null}
         {horizonteActivo ? (
-          <Button size="sm" variant="outline" className="h-7" onClick={rellenar} disabled={pending}>
+          <Button size="sm" variant="outline" className="h-7 pointer-coarse:h-11" onClick={rellenar} disabled={pending}>
             {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
             Rellenar con la máquina
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" className="h-7" onClick={ahoraNo} disabled={pending}>
+        <Button size="sm" variant="ghost" className="h-7 pointer-coarse:h-11" onClick={ahoraNo} disabled={pending}>
           Ahora no
         </Button>
       </div>

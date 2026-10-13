@@ -167,7 +167,12 @@ export function WorkoutsSidePanel({
           Entrenos disponibles
         </h2>
         <p className="text-xs text-muted-foreground">
-          Arrastra a un día del timeline para asignar.
+          <span className="pointer-coarse:hidden">Arrastra a un día del timeline para asignar.</span>
+          {/* Con el dedo: pulsación larga para arrastrar (deslizar solo desplaza
+              la lista); el «＋» de cada día es el camino sin arrastre. */}
+          <span className="hidden pointer-coarse:inline">
+            Mantén pulsado un entreno y arrástralo a un día, o usa el «＋» del día.
+          </span>
         </p>
       </div>
       <div className="flex flex-wrap gap-1">
@@ -178,7 +183,7 @@ export function WorkoutsSidePanel({
             variant={selectedDiscipline === t.code ? "default" : "outline"}
             size="sm"
             onClick={() => onSelectDiscipline(t.code)}
-            className="h-7 px-2 text-xs"
+            className="h-7 px-2 text-xs pointer-coarse:h-11"
           >
             {t.icon}
             {t.label}
@@ -199,7 +204,7 @@ export function WorkoutsSidePanel({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar…"
-          className="h-8 pl-7 text-xs"
+          className="h-8 pl-7 text-xs pointer-coarse:h-11"
         />
       </div>
       {availableTags.length > 0 ? (
