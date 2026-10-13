@@ -150,7 +150,10 @@ export function MicrocycleGrid({
       <div className={COLUMNAS_SEMANA}>
         <div
           className={cn(
-            "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs",
+            // En iPad los botones de la cabecera ganan un área táctil de 44 px
+            // (`touch-target`, 10 px por arriba y por abajo): con 6 px de hueco
+            // entre filas el de abajo se comería el pie del de arriba. 12 px lo evita.
+            "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3",
             descarga && "border-dashed",
           )}
         >
@@ -191,7 +194,7 @@ export function MicrocycleGrid({
             </span>
           ) : null}
           <TargetTssInput microcycleId={microcycle.id} initialValue={microcycle.target_tss} />
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 pointer-coarse:gap-y-3">
             <DuplicateWeekDialog
               sourceMicrocycleId={microcycle.id}
               sourceWeekStart={microcycle.week_start}
@@ -211,7 +214,7 @@ export function MicrocycleGrid({
             ) : null}
           </div>
           {total > 0 ? (
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1 pointer-coarse:gap-y-3">
               <PublishWeekButton
                 periodizationId={periodizationId}
                 microcycleId={microcycle.id}
