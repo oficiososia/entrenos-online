@@ -119,7 +119,7 @@ export function OptionButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none pointer-coarse:min-h-11 pointer-coarse:px-3.5 focus-visible:ring-2 focus-visible:ring-ring",
         selected
           ? "border-foreground/30 bg-foreground text-background"
           : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -163,6 +163,7 @@ export function DayToggles({
             className={cn(
               "inline-flex items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               size === "sm" ? "h-7 w-7" : "h-8 w-8",
+              "pointer-coarse:size-11",
               selected
                 ? "border-foreground/30 bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -210,7 +211,7 @@ export function HistoryBtn({
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="text-muted-foreground hover:text-foreground"
+          className="text-muted-foreground pointer-coarse:size-11 hover:text-foreground"
           aria-label={`Ver historial de cambios de ${label}`}
           title={`Historial de ${label}`}
           data-testid="field-history-trigger"
@@ -243,7 +244,7 @@ export function FieldHeader({
   athleteId,
 }: FieldHeaderProps) {
   return (
-    <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+    <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5 pointer-coarse:min-h-11">
       {children}
       <div className="flex items-center gap-1">
         <HistoryBtn

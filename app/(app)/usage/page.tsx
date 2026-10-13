@@ -361,8 +361,8 @@ export default async function UsagePage({ searchParams }: PageProps) {
                 aria-selected={isActive}
                 className={
                   isActive
-                    ? "rounded-sm bg-foreground px-3 py-1 font-medium text-background"
-                    : "rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
+                    ? "touch-target rounded-sm bg-foreground px-3 py-1 font-medium text-background"
+                    : "touch-target rounded-sm px-3 py-1 text-muted-foreground hover:text-foreground"
                 }
               >
                 {opt.label}

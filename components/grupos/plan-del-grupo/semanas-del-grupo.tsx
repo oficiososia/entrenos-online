@@ -171,7 +171,7 @@ export function SemanasDelGrupo({
                       aria-label={`Añadir hueco el ${DIAS_LARGOS[i]} de la semana ${s.numero}`}
                       aria-expanded={abierto}
                       className={cn(
-                        "mt-auto flex min-h-8 items-center justify-center gap-1 rounded border border-dashed border-border py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "mt-auto flex min-h-8 items-center justify-center gap-1 rounded border border-dashed border-border py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         abierto && "border-primary text-foreground",
                       )}
                     >
@@ -258,7 +258,7 @@ function TarjetaDeHueco({
             render={
               <button
                 type="button"
-                className="ml-auto flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="touch-target ml-auto flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label={`Acciones del hueco ${hueco.tituloVisible}`}
                 disabled={pendiente}
               />

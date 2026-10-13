@@ -76,7 +76,7 @@ export function HerenciaNota({
     >
       <span className="text-foreground">
         <PuntoDeGrupo color={grupo.color} className="mr-1.5 align-middle" />
-        <Link href={`/athletes/grupos/${grupo.id}`} className="underline-offset-2 hover:underline">
+        <Link href={`/athletes/grupos/${grupo.id}`} className="underline-offset-2 touch-target hover:underline">
           {frase}
         </Link>
       </span>
@@ -85,7 +85,7 @@ export function HerenciaNota({
           type="button"
           size="xs"
           variant="ghost"
-          className="h-6 px-1.5 text-[11px]"
+          className="h-6 px-1.5 text-[11px] pointer-coarse:h-11"
           onClick={() => cambiar(true)}
           disabled={isPending}
         >
@@ -98,7 +98,7 @@ export function HerenciaNota({
           type="button"
           size="xs"
           variant="ghost"
-          className="h-6 px-1.5 text-[11px]"
+          className="h-6 px-1.5 text-[11px] pointer-coarse:h-11"
           onClick={() => cambiar(false)}
           disabled={isPending}
         >

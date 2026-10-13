@@ -47,14 +47,14 @@ export default async function PerfilPage() {
               de entrenador se editan en{" "}
               <Link
                 href="/settings"
-                className="font-medium text-foreground underline underline-offset-2"
+                className="touch-target font-medium text-foreground underline underline-offset-2"
               >
                 Ajustes
               </Link>
               , y los datos de un atleta desde{" "}
               <Link
                 href="/athletes"
-                className="font-medium text-foreground underline underline-offset-2"
+                className="touch-target font-medium text-foreground underline underline-offset-2"
               >
                 su ficha
               </Link>

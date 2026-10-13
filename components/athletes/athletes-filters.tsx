@@ -94,7 +94,7 @@ export function AthletesFilters({
           checked={initialOnlyActive}
           onCheckedChange={handleToggleActive}
         />
-        <Label htmlFor="athletes-only-active" className="cursor-pointer">
+        <Label htmlFor="athletes-only-active" className="cursor-pointer pointer-coarse:py-3.5">
           Solo activos
         </Label>
       </div>

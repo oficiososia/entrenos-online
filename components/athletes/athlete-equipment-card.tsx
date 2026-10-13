@@ -140,7 +140,7 @@ function EquipmentEditor({
           {EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
             <label
               key={key}
-              className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
+              className="flex cursor-pointer items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground"
               title={hint}
             >
               <input
@@ -167,7 +167,7 @@ function EquipmentEditor({
           {GYM_EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
             <label
               key={key}
-              className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
+              className="flex cursor-pointer items-center gap-2 pointer-coarse:min-h-11 text-sm text-foreground"
               title={hint}
             >
               <input
@@ -296,7 +296,7 @@ function DayPicker({
             disabled={disabled}
             aria-pressed={selected}
             className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "border-foreground/30 bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:text-foreground",
