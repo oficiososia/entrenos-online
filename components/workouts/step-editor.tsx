@@ -244,6 +244,7 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
   // effect (corre tras el primer commit en cliente, evita mismatch de hidratación).
   const mounted = useMountedPortal()
 
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -453,6 +454,9 @@ export function StepEditor({ value, onChange, disciplineCode }: StepEditorProps)
         </p>
       ) : (
         <DndContext
+          // `id` estable entre servidor y cliente: sin él dnd-kit numera el
+          // `aria-describedby` con un contador global y la hidratación no casa.
+          id={dndId}
           sensors={sensors}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
