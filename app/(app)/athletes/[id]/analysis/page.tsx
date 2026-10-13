@@ -24,6 +24,9 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { AthleteAvatar } from "@/components/domain/athlete-avatar";
+import { AthleteAnalysisTabs } from "@/app/(app)/athletes/[id]/athlete-detail-tabs";
 import { fetchAthleteById } from "@/lib/athletes/queries";
 import {
   getAthletePmcForecast,
@@ -179,27 +182,47 @@ export default async function AthleteAnalysisPage({
   const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<Link href={`/athletes/${id}`} />}
-          className="-ml-2"
-        >
-          <ArrowLeft aria-hidden="true" />
-          Volver al perfil de {athlete.first_name}
-        </Button>
-      </div>
-
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Análisis — {fullName}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Calendario, carga (PMC) y actividades sincronizadas desde Strava.
-        </p>
-      </header>
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
+      {/* Misma cabecera y mismas pestañas que la ficha (`/athletes/[id]`), con
+          «Análisis y carga» marcada: se lee como parte de la ficha. */}
+      <AthleteAnalysisTabs
+        athleteId={id}
+        header={
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              render={<Link href="/athletes" />}
+              aria-label="Volver a atletas"
+              title="Volver a atletas"
+              className="-ml-1.5 shrink-0"
+            >
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+            <AthleteAvatar
+              firstName={athlete.first_name}
+              lastName={athlete.last_name}
+              photoUrl={athlete.photo_url}
+              size="md"
+            />
+            <div className="flex min-w-0 flex-col">
+              <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+                {fullName}
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                {athlete.email ? (
+                  <span className="truncate">{athlete.email}</span>
+                ) : null}
+                {athlete.is_active ? (
+                  <Badge variant="secondary">Activo</Badge>
+                ) : (
+                  <Badge variant="outline">Inactivo</Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        }
+      />
 
       <Tabs defaultValue="calendar" className="w-full">
         <TabsList>
