@@ -71,7 +71,7 @@ export function VistaPreviaEnvio({
 
   return (
     <details className={cn("group rounded-md border border-border", className)}>
-      <summary className="cursor-pointer select-none px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
+      <summary className="cursor-pointer select-none px-3 py-2 text-xs pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center text-muted-foreground hover:text-foreground">
         {resumen}
       </summary>
       <div className="flex flex-col gap-3 border-t border-border px-3 py-3">

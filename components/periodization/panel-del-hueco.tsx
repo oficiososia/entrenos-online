@@ -347,7 +347,7 @@ function TarjetaDeSugerencia({
         onClick={() => setAbierta((v) => !v)}
         aria-expanded={abierta}
         aria-controls={idDetalle}
-        className="flex items-start gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-start gap-1.5 text-left pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {abierta ? (
           <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -379,12 +379,12 @@ function TarjetaDeSugerencia({
         </div>
       ) : null}
       <div className="flex items-center gap-1.5">
-        <Button size="sm" className="h-7" onClick={poner} disabled={pending || puesta}>
+        <Button size="sm" className="h-7 pointer-coarse:h-11" onClick={poner} disabled={pending || puesta}>
           {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
           {puesta ? "Puesto" : "Poner"}
         </Button>
         {!puesta ? (
-          <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={descartar} disabled={pending}>
+          <Button size="sm" variant="ghost" className="h-7 text-muted-foreground pointer-coarse:h-11" onClick={descartar} disabled={pending}>
             <X aria-hidden />
             Descartar
           </Button>

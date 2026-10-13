@@ -212,14 +212,14 @@ export function PlanDayCalendar({
   return (
     <div className="flex flex-col gap-3">
       {/* Selector de semana */}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1 pointer-coarse:gap-1.5">
         {weeks.map((w, i) => (
           <button
             key={w.microcycle_id}
             type="button"
             onClick={() => setSel(i)}
             className={cn(
-              "min-w-[30px] rounded-md border border-border border-b-[3px] px-1.5 py-1 text-xs tabular-nums transition-colors",
+              "min-w-[30px] rounded-md border border-border border-b-[3px] px-1.5 py-1 text-xs tabular-nums transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
               PHASE_TOKENS[planPhaseFromTrainingPhaseCode(w.phase_code ?? undefined)]
                 .accentBorder,
               i === sel

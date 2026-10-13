@@ -203,7 +203,10 @@ export function PeriodizationDetailTabs({
     <CambiarPestanaContext.Provider value={handleTabChange}>
     <Tabs value={activeTab} onValueChange={(v) => handleTabChange(String(v))} className="w-full">
       {/* En móvil las seis pestañas no caben: se desplazan ellas, no la página. */}
-      <div className="max-w-full overflow-x-auto">
+      {/* En iPad el área táctil ampliada de cada pestaña (44 px, ui/tabs) se
+          recortaba contra este contenedor de desplazamiento (medido: 33 px de
+          alto). `py-2` le deja sitio y `-my-2` lo compensa: el aspecto no cambia. */}
+      <div className="max-w-full overflow-x-auto pointer-coarse:-my-2 pointer-coarse:py-2">
       <TabsList>
         <TabsTrigger value="resumen">Resumen</TabsTrigger>
         <TabsTrigger value="foto" className="gap-1.5">

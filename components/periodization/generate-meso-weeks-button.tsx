@@ -470,7 +470,7 @@ export function GenerateMesoWeeksButton({
             <label
               key={row.id}
               className={cn(
-                "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
+                "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors pointer-coarse:min-h-11",
                 row.isFull
                   ? "border-border/60 text-muted-foreground"
                   : row.selected
@@ -483,7 +483,7 @@ export function GenerateMesoWeeksButton({
                 checked={row.selected}
                 disabled={running || row.isFull}
                 onChange={() => toggleRow(row.id)}
-                className="size-3.5 accent-primary"
+                className="size-3.5 accent-primary pointer-coarse:size-5"
                 aria-label={`Semana del ${formatShortDate(row.week_start)}`}
               />
               <span className="font-medium text-foreground">

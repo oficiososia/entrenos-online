@@ -695,7 +695,7 @@ export function AssignmentDetailSheet({
                     type="date"
                     value={moverA}
                     onChange={(e) => setMoverA(e.target.value)}
-                    className="h-8 w-40 text-xs"
+                    className="h-8 w-40 text-xs pointer-coarse:h-11"
                     disabled={pending}
                   />
                   <Button
@@ -1474,7 +1474,7 @@ function StrengthBody({
         <Button
           variant="outline"
           size="sm"
-          className="h-7 shrink-0 gap-1 text-xs"
+          className="h-7 shrink-0 gap-1 text-xs pointer-coarse:h-11"
           onClick={() => setAddOpen((v) => !v)}
         >
           <Plus className="size-3.5" aria-hidden="true" />
@@ -1623,7 +1623,7 @@ function StrengthItemLine({
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 gap-1 px-1.5 text-xs"
+          className="h-6 gap-1 px-1.5 text-xs pointer-coarse:h-11 pointer-coarse:px-3"
           disabled={busy}
           onClick={onEdit}
         >
@@ -1636,7 +1636,7 @@ function StrengthItemLine({
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-xs"
+              className="h-6 px-1.5 text-xs pointer-coarse:h-11 pointer-coarse:px-3"
               disabled={busy}
               onClick={() => setConfirmDelete(false)}
             >
@@ -1645,7 +1645,7 @@ function StrengthItemLine({
             <Button
               variant="destructive"
               size="sm"
-              className="h-6 px-1.5 text-xs"
+              className="h-6 px-1.5 text-xs pointer-coarse:h-11 pointer-coarse:px-3"
               disabled={busy}
               onClick={onDelete}
             >
@@ -1821,10 +1821,10 @@ function StrengthItemEditor({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={500}
-          className="h-8 text-xs"
+          className="h-8 text-xs pointer-coarse:h-11"
         />
       </label>
-      <label className="flex items-center gap-2 text-xs text-foreground">
+      <label className="flex items-center gap-2 text-xs text-foreground pointer-coarse:min-h-11">
         <input
           type="checkbox"
           checked={principal}
@@ -1836,7 +1836,7 @@ function StrengthItemEditor({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 text-xs"
+          className="h-7 text-xs pointer-coarse:h-11"
           disabled={saving}
           onClick={onClose}
         >
@@ -1844,7 +1844,7 @@ function StrengthItemEditor({
         </Button>
         <Button
           size="sm"
-          className="h-7 text-xs"
+          className="h-7 text-xs pointer-coarse:h-11"
           disabled={saving}
           onClick={onSave}
         >
@@ -1996,7 +1996,7 @@ function StrengthAddForm({
             <select
               value={exerciseId ?? ""}
               onChange={(e) => setExerciseId(Number(e.target.value))}
-              className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground"
+              className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
             >
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -2030,10 +2030,10 @@ function StrengthAddForm({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={500}
-              className="h-8 text-xs"
+              className="h-8 text-xs pointer-coarse:h-11"
             />
           </label>
-          <label className="flex items-center gap-2 text-xs text-foreground">
+          <label className="flex items-center gap-2 text-xs text-foreground pointer-coarse:min-h-11">
             <input
               type="checkbox"
               checked={principal}
@@ -2044,7 +2044,7 @@ function StrengthAddForm({
           <div className="flex justify-end">
             <Button
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 text-xs pointer-coarse:h-11"
               disabled={saving || exerciseId == null}
               onClick={onSave}
             >
@@ -2086,7 +2086,7 @@ function NumField({
         min={min}
         max={max}
         onChange={(e) => onChange(e.target.value)}
-        className="h-8 text-xs tabular-nums"
+        className="h-8 text-xs tabular-nums pointer-coarse:h-11"
       />
     </label>
   );

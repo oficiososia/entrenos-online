@@ -336,7 +336,7 @@ function TargetTssInput({
           }
         }}
         className={cn(
-          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1",
+          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1 pointer-coarse:h-11 pointer-coarse:w-20",
           pending && "opacity-50",
         )}
       />

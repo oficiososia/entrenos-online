@@ -144,7 +144,9 @@ export function ConmutadorDeVista({
       aria-pressed={actual === v}
       onClick={() => ir(v)}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // Altura real de 44 px en táctil: los dos botones van a 2 px uno del otro y
+        // un área invisible ampliada se solaparía con la del vecino.
+        "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         actual === v
           ? "bg-background text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",

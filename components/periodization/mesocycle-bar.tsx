@@ -114,6 +114,14 @@ const MODE_BADGE_META: Record<BlockMode, { label: string; className: string }> =
 const MODE_BADGE_BASE =
   "shrink-0 rounded-full border px-1.5 py-0.5 text-xs font-medium leading-none transition-colors";
 
+/**
+ * Área táctil de los controles de la barra en iPad: invisible (`touch-target`),
+ * para que el pill del modo y los textos de horas/objetivo conserven su tamaño.
+ * La barra gana 8 px de aire arriba y abajo (`py-2`) para que el área de 44 px
+ * no se solape con la de la barra de al lado, que está a 4 px.
+ */
+const ALTO_TACTIL = "touch-target";
+
 /* -------------------------------------------------------------------------- */
 /* Edición inline (Obj1) — primitivo compartido por horas/semana y objetivo   */
 /* -------------------------------------------------------------------------- */
@@ -181,6 +189,7 @@ function MesoInlineField({
   placeholder,
   triggerClassName,
   inputClassName,
+  truncar = false,
 }: {
   display: React.ReactNode;
   title: string;
@@ -193,6 +202,8 @@ function MesoInlineField({
   placeholder?: string;
   triggerClassName?: string;
   inputClassName?: string;
+  /** Recorta el valor con «…» (el objetivo, que puede ser largo). */
+  truncar?: boolean;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState("");
@@ -228,10 +239,13 @@ function MesoInlineField({
         title={title}
         className={cn(
           "inline-block shrink-0 rounded px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+          ALTO_TACTIL,
           triggerClassName,
         )}
       >
-        {display}
+        {/* El recorte con «…» va en un span y no en el botón: `overflow: hidden`
+            en el propio botón recortaba su área táctil ampliada. */}
+        {truncar ? <span className="block truncate">{display}</span> : display}
       </button>
     );
   }
@@ -261,7 +275,7 @@ function MesoInlineField({
         }
       }}
       className={cn(
-        "h-5 shrink-0 border-none bg-muted/40 px-1 text-xs shadow-none focus-visible:bg-background focus-visible:ring-1",
+        "h-5 shrink-0 border-none bg-muted/40 px-1 text-xs shadow-none pointer-coarse:h-11 focus-visible:bg-background focus-visible:ring-1",
         inputClassName,
       )}
     />
@@ -403,6 +417,7 @@ export function MesocycleBar({
               className={cn(
                 MODE_BADGE_BASE,
                 "hover:opacity-80",
+                ALTO_TACTIL,
                 modeMeta ? modeMeta.className : "border-dashed border-border text-muted-foreground",
               )}
               title="Modo de bloque — pulsa para verlo o cambiarlo"
@@ -441,7 +456,7 @@ export function MesocycleBar({
         // `flex-wrap` deja que esos controles caigan a una segunda línea DENTRO
         // de la barra en vez de desbordar fuera de pantalla. A partir de `sm`
         // vuelve a ser una sola fila (`flex-nowrap`) como el gantt de desktop.
-        "relative flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs sm:flex-nowrap",
+        "relative flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs sm:flex-nowrap pointer-coarse:gap-x-3 pointer-coarse:py-2",
       )}
       style={{
         // `color-mix` en vez de concatenar alpha al hex (`${hex}1a`): aquello
@@ -530,7 +545,8 @@ export function MesocycleBar({
               pending={pendingObjective}
               validate={validateObjectiveDraft}
               onCommit={(value) => persistObjective(value)}
-              triggerClassName="max-w-[120px] truncate"
+              triggerClassName="max-w-[120px]"
+              truncar
               inputClassName="w-32"
             />
           ) : null}
