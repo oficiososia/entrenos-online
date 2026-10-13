@@ -233,7 +233,7 @@ export function NewPieceForm({
                 aria-checked={active}
                 onClick={() => setDisciplineCode(d.code)}
                 className={cn(
-                  "rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "rounded-full transition-all pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   active
                     ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
                     : "opacity-75 hover:opacity-100",
@@ -497,7 +497,7 @@ function SimplePieceForm({
               aria-label="Rol de la serie 1"
               value={firstRole ?? ""}
               onChange={(e) => setFirstRole((e.target.value || null) as SwimRole | null)}
-              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
             >
               <option value="">Sin rol</option>
               {SWIM_ROLES.map((r) => (
@@ -549,7 +549,7 @@ function SimplePieceForm({
                   ),
                 )
               }
-              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
             >
               <option value="">Sin rol</option>
               {SWIM_ROLES.map((r) => (
@@ -571,7 +571,7 @@ function SimplePieceForm({
                   )
                 }
                 placeholder="m"
-                className="h-7 w-[4.5rem] text-xs"
+                className="h-7 w-[4.5rem] text-xs pointer-coarse:h-11 pointer-coarse:w-24"
               />
               <Input
                 aria-label={`Minutos de la serie ${i + 2}`}
@@ -586,13 +586,13 @@ function SimplePieceForm({
                   )
                 }
                 placeholder="min"
-                className="h-7 w-[4.5rem] text-xs"
+                className="h-7 w-[4.5rem] text-xs pointer-coarse:h-11 pointer-coarse:w-24"
               />
               <button
                 type="button"
                 onClick={() => setExtra((prev) => prev.filter((x) => x.key !== s.key))}
                 aria-label={`Quitar la serie ${i + 2}`}
-                className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                className="inline-flex items-center justify-center rounded p-1 text-muted-foreground pointer-coarse:size-11 hover:bg-destructive/10 hover:text-destructive"
               >
                 <Minus aria-hidden="true" className="size-4" />
               </button>
@@ -690,7 +690,7 @@ function SimplePieceForm({
         <button
           type="button"
           onClick={() => setNotesOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
+          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground pointer-coarse:min-h-11 hover:text-foreground"
         >
           <span>Notas internas (opcional)</span>
           {notesOpen ? (
@@ -904,7 +904,7 @@ function LegacyMainBlockFallback({
               <button
                 type="button"
                 onClick={() => setRows((prev) => prev.filter((r) => r.id !== row.id))}
-                className="mt-2 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                className="mt-2 inline-flex items-center justify-center rounded p-1 text-muted-foreground pointer-coarse:size-11 hover:bg-destructive/10 hover:text-destructive"
                 aria-label="Eliminar fila"
               >
                 <Minus className="size-4" aria-hidden="true" />

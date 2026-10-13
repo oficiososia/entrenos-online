@@ -306,7 +306,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
                 (nivel, peldaño y zona).{" "}
                 <button
                   type="button"
-                  className="underline underline-offset-2"
+                  className="touch-target underline underline-offset-2"
                   onClick={() => setCamino("celda")}
                 >
                   Tráelos por «Traer una celda entera»
@@ -395,7 +395,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
                       )
                     }
                     className={cn(
-                      "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+                      "touch-target flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
                       p.include ? "border-accent bg-accent text-accent-foreground" : "border-border",
                     )}
                   >

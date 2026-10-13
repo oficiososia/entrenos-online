@@ -1066,7 +1066,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             cliente (propuestas, lecturas, costes) y desmontarlo al cerrar lo
             perdería; así solo se pliega. */}
         <details className="group mt-4">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 pointer-coarse:min-h-11 hover:text-foreground hover:underline">
             <Sparkles className="size-3.5" aria-hidden="true" />
             Pedírselo al agente
           </summary>
@@ -1202,7 +1202,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               disc?.code && zone?.code && objective.code ? (
                 <Link
                   href={`/library/celda/${disc.code}/${zone.code}/${objective.code}`}
-                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground hover:underline"
                   title="Abrir la coordenada entera: sus 10 niveles y la matriz de continuidad × volumen"
                 >
                   {objective.name}
