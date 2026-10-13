@@ -50,7 +50,15 @@
 
 import * as React from "react";
 
+import { ChevronDown } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   avisoDeCasillaSinDescanso,
   casillaAEstructura,
@@ -188,7 +196,9 @@ export function CopiarCasilla({
         // iPad: sin hover no hay con qué «posarse», así que con puntero grueso
         // los botones se ven siempre (si no, los 44 px de abajo serían un
         // botón invisible que copia al tocar sin saberlo).
-        "group-hover/casilla:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+        // `has-[[aria-expanded=true]]`: con el menú abierto el puntero está sobre
+        // el menú y no sobre la casilla, y el disparador no puede esfumarse.
+        "group-hover/casilla:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
         className,
       )}
     >
@@ -228,64 +238,84 @@ export function CopiarCasilla({
         </span>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-1">
-        <BotonDeVia
-          via="trainingpeaks"
-          etiqueta="TrainingPeaks"
-          texto={textos.trainingpeaks}
-          copia={copia}
-          onCopiar={copiar}
-        />
-        <BotonDeVia
-          via="icu"
-          etiqueta="intervals.icu"
-          texto={textos.icu}
-          copia={copia}
-          onCopiar={copiar}
-        />
-      </div>
+      <MenuDeCopia
+        textos={textos}
+        copia={copia}
+        onCopiar={copiar}
+      />
     </div>
   );
 }
 
+const VIAS: ReadonlyArray<{ via: Via; etiqueta: string }> = [
+  { via: "trainingpeaks", etiqueta: "TrainingPeaks" },
+  { via: "icu", etiqueta: "intervals.icu" },
+];
+
 /**
- * Un botón de vía. Se saca aparte porque los dos comparten TODO menos la
- * etiqueta y el texto, y tenerlos duplicados es como se acaba arreglando el
- * feedback en uno y no en el otro.
+ * UN solo botón «Copiar ▾» que abre el menú con las dos vías. Antes eran dos
+ * botones sueltos en cada casilla (y a 44 px con el dedo, los dos a la vez): la
+ * rejilla perdía densidad para ofrecer algo que se elige una vez por copia. Con
+ * un solo disparador la casilla vuelve a medir lo que mide su entreno, y las dos
+ * vías siguen a un toque.
+ *
+ * El feedback («Copiado ✓» / «No se pudo copiar») se pinta en el propio
+ * disparador, que es lo único que queda a la vista cuando el menú se cierra.
  */
-function BotonDeVia({
-  via,
-  etiqueta,
-  texto,
+function MenuDeCopia({
+  textos,
   copia,
   onCopiar,
 }: {
-  via: Via;
-  etiqueta: string;
-  texto: string;
+  textos: Record<Via, string>;
   copia: EstadoCopia;
   onCopiar: (via: Via, texto: string) => void;
 }) {
-  const hayTexto = texto.length > 0;
-  const esta = copia?.via === via ? copia.resultado : null;
+  const etiqueta =
+    copia?.resultado === "ok"
+      ? "Copiado ✓"
+      : copia?.resultado === "fallo"
+        ? "No se pudo copiar"
+        : "Copiar";
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      // La casilla escribe en 10px: el `xs` de la casa (h-6, text-xs) encima de
-      // ella se lee como otro plano. Se ajusta la densidad, no el componente.
-      className="h-5 px-1 text-xs font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3 hover:text-foreground"
-      onClick={() => onCopiar(via, texto)}
-      disabled={!hayTexto}
-      title={
-        hayTexto
-          ? `Copia esta casilla en formato ${etiqueta}. No guarda nada ni publica nada: solo la deja en tu portapapeles.`
-          : `Esta casilla no produce texto de ${etiqueta}.`
-      }
-    >
-      {esta === "ok" ? "Copiado ✓" : esta === "fallo" ? "No se pudo copiar" : etiqueta}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            // La casilla escribe en 10px: el `xs` de la casa (h-6, text-xs) encima
+            // de ella se lee como otro plano. Se ajusta la densidad, no el componente.
+            className="h-5 px-1 text-xs font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3 hover:text-foreground"
+            title="Copia esta casilla al portapapeles (TrainingPeaks o intervals.icu). No guarda nada ni publica nada."
+          />
+        }
+      >
+        {etiqueta}
+        {copia === null ? <ChevronDown aria-hidden="true" /> : null}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-40">
+        {VIAS.map(({ via, etiqueta: nombre }) => {
+          const texto = textos[via];
+          const hayTexto = texto.length > 0;
+          return (
+            <DropdownMenuItem
+              key={via}
+              disabled={!hayTexto}
+              onClick={() => onCopiar(via, texto)}
+              title={
+                hayTexto
+                  ? `Copia esta casilla en formato ${nombre}. No guarda nada ni publica nada: solo la deja en tu portapapeles.`
+                  : `Esta casilla no produce texto de ${nombre}.`
+              }
+            >
+              {nombre}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

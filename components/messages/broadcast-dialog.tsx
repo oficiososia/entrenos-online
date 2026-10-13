@@ -123,7 +123,7 @@ function BroadcastForm({
   }
 
   return (
-    <DialogContent className="flex max-h-[90vh] w-full max-w-lg flex-col gap-0 p-0 pointer-coarse:overflow-visible">
+    <DialogContent className="flex max-h-[90vh] w-full max-w-lg flex-col gap-0 p-0">
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Megaphone aria-hidden="true" className="size-4" />
@@ -199,7 +199,7 @@ function BroadcastForm({
           ) : null}
         </div>
 
-      <DialogFooter className="border-t border-border px-5 py-3">
+      <DialogFooter className="mx-0 mb-0 border-t border-border px-5 py-3">
         <Button
           type="button"
           variant="ghost"

@@ -936,7 +936,7 @@ function LadderRungRow({
             disciplineCode={copyDiscipline}
             warmup={warmupPiece}
             cooldown={cooldownPiece}
-            className="justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover/fila:opacity-100 pointer-coarse:opacity-100"
+            className="justify-end opacity-0 transition-opacity focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 group-hover/fila:opacity-100 pointer-coarse:opacity-100"
           />
         ) : null}
       </td>
