@@ -1,4 +1,5 @@
 import { formatNumber } from "@/lib/format";
+import { ChartReadout } from "@/components/ui/chart-readout";
 import type { AggregatedBestEffort } from "@/lib/strava/best-efforts-aggregate";
 
 /**
@@ -91,8 +92,15 @@ export function PaceCurveChart({
     yTicks.push(Math.round((yMax / yTickCount) * i));
   }
 
+  // Lectura con el dedo (iPad): el mismo texto que el <title> de cada punto.
+  const textosPuntos = efforts.map(
+    (e) => `${fmtDistance(e.distance_m)} · ${fmtTime(e.best_seconds)} · ${fmtDate(e.achieved_at)}`,
+  );
+  const xsPuntos = efforts.map((e) => xOf(e.distance_m) / WIDTH);
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
+      <ChartReadout textos={textosPuntos} xs={xsPuntos}>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="w-full"
@@ -179,6 +187,7 @@ export function PaceCurveChart({
           );
         })}
       </svg>
+      </ChartReadout>
 
       <ul className="flex flex-col gap-1 text-xs">
         {efforts.map((e) => (

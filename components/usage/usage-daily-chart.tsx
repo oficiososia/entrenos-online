@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { ChartReadout } from "@/components/ui/chart-readout";
+
 export interface UsageDailyPoint {
   day: string; // ISO date YYYY-MM-DD
   real_cost: number;
@@ -44,25 +46,33 @@ export function UsageDailyChart({
     ...points.map((p) => Math.max(p.real_cost, p.sonnet_cost)),
   );
 
+  // El texto de cada día: el `title` de la barra con ratón y, con el dedo
+  // (iPad, donde no hay hover), la línea de lectura de `ChartReadout`.
+  const textos = points.map((p) =>
+    [
+      new Date(p.day + "T00:00:00").toLocaleDateString("es-ES", {
+        day: "2-digit",
+        month: "short",
+      }),
+      `Real: ${formatUsd(p.real_cost)}`,
+      `Sonnet: ${formatUsd(p.sonnet_cost)}`,
+    ].join(" · "),
+  );
+
   return (
     <div className="flex flex-col gap-3">
+      <ChartReadout textos={textos}>
       <div className="flex h-40 items-end gap-px overflow-x-auto pb-2">
-        {points.map((p) => {
+        {points.map((p, i) => {
           const realPct = (p.real_cost / maxValue) * 100;
           const sonnetPct = (p.sonnet_cost / maxValue) * 100;
-          const tooltip = [
-            new Date(p.day + "T00:00:00").toLocaleDateString("es-ES", {
-              day: "2-digit",
-              month: "short",
-            }),
-            `Real: ${formatUsd(p.real_cost)}`,
-            `Sonnet: ${formatUsd(p.sonnet_cost)}`,
-          ].join(" · ");
+          const tooltip = textos[i];
           return (
             <div
               key={p.day}
               className="group relative flex h-full min-w-[10px] flex-1 flex-col justify-end"
               title={tooltip}
+              data-chart-stop={i}
             >
               {/* Marcador hipotético Sonnet: línea punteada superior */}
               {p.sonnet_cost > 0 ? (
@@ -82,6 +92,7 @@ export function UsageDailyChart({
           );
         })}
       </div>
+      </ChartReadout>
 
       {/* Eje X — primer y último día */}
       <div className="flex justify-between text-xs text-muted-foreground">

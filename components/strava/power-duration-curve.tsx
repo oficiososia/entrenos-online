@@ -1,4 +1,5 @@
 import { formatNumber } from "@/lib/format";
+import { ChartReadout } from "@/components/ui/chart-readout";
 import type { MmpPoint } from "@/lib/strava/mmp";
 import { evalPdc, type PdcModel } from "@/lib/strava/power-duration";
 
@@ -123,9 +124,16 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
     poor: "Ajuste débil",
   };
 
+  // Lectura con el dedo (iPad): el mismo texto que el <title> de cada punto.
+  const textosPuntos = visible.map(
+    (p) => `${fmtDuration(p.duration_s)} · ${p.max_watts}W${p.degraded ? " (aprox.)" : ""}`,
+  );
+  const xsPuntos = visible.map((p) => xOf(p.duration_s) / WIDTH);
+
   return (
     <div className="grid gap-4 md:grid-cols-[1fr_220px]">
       <div className="flex flex-col gap-3">
+        <ChartReadout textos={textosPuntos} xs={xsPuntos} marcoClassName="[&>svg]:block">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="w-full"
@@ -221,6 +229,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
             );
           })}
         </svg>
+        </ChartReadout>
 
         <div className="text-muted-foreground flex items-center gap-4 text-[11px]">
           <span className="flex items-center gap-1.5">

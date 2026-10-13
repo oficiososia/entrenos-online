@@ -1,4 +1,5 @@
 import { formatNumber } from "@/lib/format";
+import { ChartReadout } from "@/components/ui/chart-readout";
 import type { PmcPoint } from "@/lib/strava/metrics";
 
 /**
@@ -130,8 +131,20 @@ export function PmcChart({
   // "last" para la leyenda numérica = último histórico (CTL/ATL/TSB de HOY).
   const last = points[histN - 1];
 
+  // Lectura con el dedo (iPad): una línea por día, la misma que el <title> de
+  // las barras pero también para los días sin carga.
+  const textosDia =
+    variant === "full"
+      ? all.map(
+          (p, i) =>
+            `${p.date}${i >= histN ? " (plan)" : ""} — TSS ${p.tss} · CTL ${p.ctl} · ATL ${p.atl} · TSB ${p.tsb}`,
+        )
+      : [];
+  const xsDia = all.map((_, i) => xFor(i) / W);
+
   return (
     <div className={className}>
+      <ChartReadout textos={textosDia} xs={xsDia}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
@@ -391,6 +404,7 @@ export function PmcChart({
           </g>
         )}
       </svg>
+      </ChartReadout>
 
       {variant === "full" && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground">
