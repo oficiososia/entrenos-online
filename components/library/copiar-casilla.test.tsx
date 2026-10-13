@@ -27,6 +27,22 @@ beforeEach(() => {
   });
 });
 
+/**
+ * Abre el menú «Copiar ▾» y pulsa una de sus dos vías. Base UI abre el menú con
+ * el ratón al BAJAR el botón (no al soltarlo), de ahí el `mouseDown`.
+ */
+function abrirMenu() {
+  const disparador = screen.getByRole("button", { name: /^Copiar/ });
+  fireEvent.pointerDown(disparador, { button: 0, pointerType: "mouse" });
+  fireEvent.mouseDown(disparador, { button: 0 });
+  fireEvent.click(disparador);
+}
+
+async function copiarPor(via: "TrainingPeaks" | "intervals.icu") {
+  abrirMenu();
+  fireEvent.click(await screen.findByRole("menuitem", { name: via }));
+}
+
 /** Su `6x8'` del bloque 21, con la métrica que trae su semilla. */
 function pintarSeisPorOcho(metrica: "power" | null = "power") {
   render(
@@ -41,15 +57,19 @@ function pintarSeisPorOcho(metrica: "power" | null = "power") {
 }
 
 describe("CopiarCasilla", () => {
-  it("ofrece las DOS vías, con su nombre", () => {
+  it("ofrece UN solo botón «Copiar» que abre las DOS vías, con su nombre", async () => {
     pintarSeisPorOcho();
-    expect(screen.getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "intervals.icu" })).toBeTruthy();
+    // Un solo botón por casilla, no dos: las vías no están hasta abrir el menú.
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    abrirMenu();
+    expect(await screen.findByRole("menuitem", { name: "TrainingPeaks" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "intervals.icu" })).toBeTruthy();
   });
 
   it("copia a TrainingPeaks el texto exacto de su casilla, con PZ4 y su % de FTP", async () => {
     pintarSeisPorOcho();
-    fireEvent.click(screen.getByRole("button", { name: "TrainingPeaks" }));
+    await copiarPor("TrainingPeaks");
 
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir).toHaveBeenCalledWith("6x 8' @ PZ4 (94-105% FTP)");
@@ -57,7 +77,7 @@ describe("CopiarCasilla", () => {
 
   it("copia a intervals.icu su mini-lenguaje (`m` son minutos allí)", async () => {
     pintarSeisPorOcho();
-    fireEvent.click(screen.getByRole("button", { name: "intervals.icu" }));
+    await copiarPor("intervals.icu");
 
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir).toHaveBeenCalledWith("6x\n- 8m 94-105%");
@@ -65,7 +85,7 @@ describe("CopiarCasilla", () => {
 
   it("sin métrica en la semilla NO inventa una: copia `Z4` pelado", async () => {
     pintarSeisPorOcho(null);
-    fireEvent.click(screen.getByRole("button", { name: "TrainingPeaks" }));
+    await copiarPor("TrainingPeaks");
 
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir).toHaveBeenCalledWith("6x 8' @ Z4");
@@ -89,15 +109,16 @@ describe("CopiarCasilla", () => {
     expect(aviso.getAttribute("title")).toContain("el descanso lo pones tú");
   });
 
-  it("avisa pero NO veta: los botones siguen habilitados", () => {
+  it("avisa pero NO veta: el botón y las dos vías siguen habilitados", async () => {
     pintarSeisPorOcho();
     expect(screen.getByLabelText(/sin descanso/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "TrainingPeaks" }).hasAttribute("disabled")).toBe(
-      false,
-    );
-    expect(screen.getByRole("button", { name: "intervals.icu" }).hasAttribute("disabled")).toBe(
-      false,
-    );
+    expect(screen.getByRole("button", { name: "Copiar" }).hasAttribute("disabled")).toBe(false);
+    abrirMenu();
+    const tp = await screen.findByRole("menuitem", { name: "TrainingPeaks" });
+    expect(tp.hasAttribute("data-disabled")).toBe(false);
+    expect(
+      screen.getByRole("menuitem", { name: "intervals.icu" }).hasAttribute("data-disabled"),
+    ).toBe(false);
   });
 
   it("con UNA sola repetición no avisa: ahí no falta ningún descanso", () => {
@@ -111,7 +132,7 @@ describe("CopiarCasilla", () => {
       />,
     );
     expect(screen.queryByLabelText(/sin descanso/)).toBeNull();
-    expect(screen.getByRole("button", { name: "TrainingPeaks" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar" })).toBeTruthy();
   });
 
   /* ------------------------------------------------------------------------ */
@@ -125,7 +146,7 @@ describe("CopiarCasilla", () => {
         disciplina="natacion"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "intervals.icu" }));
+    await copiarPor("intervals.icu");
 
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir).toHaveBeenCalledWith("7x\n- 200 mtr 94-105% Pace");
@@ -136,7 +157,7 @@ describe("CopiarCasilla", () => {
     escribir.mockRejectedValue(new Error("sin permiso"));
     pintarSeisPorOcho();
 
-    fireEvent.click(screen.getByRole("button", { name: "TrainingPeaks" }));
+    await copiarPor("TrainingPeaks");
 
     await screen.findByRole("button", { name: "No se pudo copiar" });
     expect(screen.queryByRole("button", { name: "Copiado ✓" })).toBeNull();
@@ -191,7 +212,7 @@ describe("CopiarCasilla · el descanso viaja, y se dice de quién es", () => {
     // el destino — justo el número que la rejilla se acababa de molestar en
     // sacar de sus propios peldaños.
     pintarConSalidaSuya();
-    fireEvent.click(screen.getByRole("button", { name: "TrainingPeaks" }));
+    await copiarPor("TrainingPeaks");
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir).toHaveBeenCalledTimes(1);
     expect(escribir.mock.calls[0]![0]).toContain("c/1'45\"");
@@ -199,7 +220,7 @@ describe("CopiarCasilla · el descanso viaja, y se dice de quién es", () => {
 
   it("y en intervals.icu también", async () => {
     pintarConSalidaSuya();
-    fireEvent.click(screen.getByRole("button", { name: "intervals.icu" }));
+    await copiarPor("intervals.icu");
     await screen.findByRole("button", { name: "Copiado ✓" });
     expect(escribir.mock.calls[0]![0]).toContain("c/1m45");
   });

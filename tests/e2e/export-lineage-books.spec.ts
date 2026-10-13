@@ -150,28 +150,26 @@ test.describe("Copiar para TrainingPeaks @auth-required @flow", () => {
       "TODO: no se alcanzó ningún detalle de pieza (catálogo de natación sin celdas pobladas en este entorno)",
     );
 
-    // CopyToTrainingPeaks se renderiza por peldaño en la escalera (y como
-    // fallback en la sección Estructura). Solo aparece en disciplinas copiables
-    // (natación/ciclismo/carrera) → aquí, natación, siempre debe haber al menos
-    // un botón "Copiar bloques" o "Copiar descripción".
-    const copyLaps = page
-      .getByRole("button", { name: /copiar bloques/i })
+    // Cada peldaño de la escalera lleva UN solo botón «Copiar ▾» (desde el
+    // 13-oct) que abre un menú con «Copiar bloques» y «Copiar descripción». La
+    // sección Estructura (fallback sin peldaños) sigue con los dos botones
+    // sueltos de `CopyToTrainingPeaks`. Solo aparece en disciplinas copiables
+    // (natación/ciclismo/carrera) → aquí, natación, debe haber al menos uno.
+    const disparador = page
+      .getByRole("button", { name: /^copiar$/i })
+      .and(page.locator("button:not([disabled])"))
       .first();
-    const copyProse = page
-      .getByRole("button", { name: /copiar descripci[oó]n/i })
-      .first();
+    const sueltos = page.getByRole("button", { name: /copiar (bloques|descripci[oó]n)/i });
 
-    // Al menos uno de los dos debe existir (un peldaño sin laps deshabilita el
-    // de bloques pero sigue presente en el DOM).
-    const lapsCount = await copyLaps.count();
-    const proseCount = await copyProse.count();
-    expect(lapsCount + proseCount).toBeGreaterThan(0);
+    const hayMenu = (await disparador.count()) > 0;
+    expect(hayMenu || (await sueltos.count()) > 0).toBe(true);
 
-    if (lapsCount > 0) {
-      await expect(copyLaps).toBeVisible();
-    }
-    if (proseCount > 0) {
-      await expect(copyProse).toBeVisible();
+    if (hayMenu) {
+      await disparador.scrollIntoViewIfNeeded();
+      await disparador.click();
+      await expect(page.getByRole("menuitem", { name: /copiar bloques/i })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /copiar descripci[oó]n/i })).toBeVisible();
+      await page.keyboard.press("Escape");
     }
   });
 
@@ -196,25 +194,31 @@ test.describe("Copiar para TrainingPeaks @auth-required @flow", () => {
       "TODO: no se alcanzó ningún detalle de pieza (catálogo de natación sin celdas pobladas en este entorno)",
     );
 
-    // Buscamos un botón "Copiar bloques" HABILITADO (un peldaño con laps). Si
-    // todos están deshabilitados (sin estructura parseada), el test se omite.
-    const enabledCopyLaps = page
-      .getByRole("button", { name: /copiar bloques/i })
+    // Buscamos el «Copiar ▾» de un peldaño HABILITADO y, dentro, «Copiar
+    // bloques» habilitado (un peldaño con laps). Si no hay, el test se omite.
+    const disparador = page
+      .getByRole("button", { name: /^copiar$/i })
       .and(page.locator("button:not([disabled])"))
       .first();
 
-    if ((await enabledCopyLaps.count()) === 0) {
+    if ((await disparador.count()) === 0) {
       test.skip(
         true,
-        "TODO: ningún peldaño con estructura copiable (botón 'Copiar bloques' habilitado) en esta pieza",
+        "TODO: ningún peldaño con estructura copiable (botón «Copiar ▾» habilitado) en esta pieza",
       );
       return;
     }
 
-    await enabledCopyLaps.scrollIntoViewIfNeeded();
-    await enabledCopyLaps.click();
+    await disparador.scrollIntoViewIfNeeded();
+    await disparador.click();
+    const copiarBloques = page.getByRole("menuitem", { name: /copiar bloques/i });
+    if (await copiarBloques.evaluate((el) => el.hasAttribute("data-disabled"))) {
+      test.skip(true, "TODO: el primer peldaño copiable no tiene laps que copiar");
+      return;
+    }
+    await copiarBloques.click();
 
-    // Feedback visual: el botón cambia su texto a "Copiado ✓" durante ~1.8s.
+    // Feedback visual: el disparador cambia su texto a "Copiado ✓" durante ~1.8s.
     await expect(
       page.getByRole("button", { name: /copiado/i }).first(),
     ).toBeVisible({ timeout: 4_000 });

@@ -13,13 +13,13 @@
  * comportamiento por defecto, no un modo aparte (encargo del coach: "que se
  * copiara con su calentamiento y su suelto").
  *
- * La ÚNICA diferencia con `CopyToTrainingPeaks` es la presentación: aquí el
- * texto vive en `aria-label` + `title` en vez de dentro del botón, para que las
- * dos acciones quepan en una fila de ~28px sin romper la densidad de la tabla.
- * El NOMBRE ACCESIBLE se conserva exactamente ("Copiar bloques" / "Copiar
- * descripción" → "Copiado ✓"), así que lectores de pantalla y los tests e2e
- * (`tests/e2e/export-lineage-books.spec.ts`, que consulta por rol+nombre) siguen
- * viendo lo mismo que antes. La señal de "esto no cruzará estructurado" y el
+ * La ÚNICA diferencia con `CopyToTrainingPeaks` es la presentación: aquí las
+ * dos acciones viven detrás de UN solo botón «Copiar ▾» (13-oct: dos iconos de
+ * 44 px por peldaño con el dedo comían la fila) que abre un menú con
+ * «Copiar bloques» y «Copiar descripción». Los nombres de las dos acciones se
+ * conservan como ítems del menú (rol `menuitem`; el e2e
+ * `tests/e2e/export-lineage-books.spec.ts` abre el menú y los consulta por
+ * rol+nombre), y el botón pasa a «Copiado ✓» un momento. La señal de "esto no cruzará estructurado" y el
  * alcance del copiado (con/sin calentamiento) viajan en el `title` — no hay
  * sitio para texto persistente en 28px sin romper la densidad de la tabla.
  *
@@ -28,9 +28,15 @@
  */
 
 import * as React from "react";
-import { ClipboardCheck, Copy, FileText } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   composeTrainingPeaksSession,
@@ -112,43 +118,47 @@ export function LadderCopyActions({
 
   return (
     <div className={cn("flex items-center gap-0.5", className)}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="pointer-coarse:size-11"
-        onClick={() => copy("laps", laps)}
-        disabled={!hasLaps}
-        aria-label={copied === "laps" ? COPIED_LABEL : "Copiar bloques"}
-        title={hasLaps ? lapsTitle : "Sin estructura que copiar"}
-      >
-        {copied === "laps" ? (
-          <ClipboardCheck aria-hidden="true" />
-        ) : (
-          <Copy aria-hidden="true" />
-        )}
-      </Button>
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="pointer-coarse:size-11"
-        onClick={() => copy("description", prose)}
-        disabled={!hasProse}
-        aria-label={copied === "description" ? COPIED_LABEL : "Copiar descripción"}
-        title={
-          hasProse
-            ? "Copiar la descripción (drills, técnica, material) para TrainingPeaks"
-            : "Sin descripción que copiar"
-        }
-      >
-        {copied === "description" ? (
-          <ClipboardCheck aria-hidden="true" />
-        ) : (
-          <FileText aria-hidden="true" />
-        )}
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="font-normal text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:px-3"
+              disabled={!hasLaps && !hasProse}
+              title={
+                hasLaps || hasProse
+                  ? "Copiar este peldaño para TrainingPeaks: bloques (laps) o descripción"
+                  : "Sin estructura ni descripción que copiar"
+              }
+            />
+          }
+        >
+          {copied ? COPIED_LABEL : "Copiar"}
+          {copied ? null : <ChevronDown aria-hidden="true" />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-44">
+          <DropdownMenuItem
+            disabled={!hasLaps}
+            onClick={() => copy("laps", laps)}
+            title={hasLaps ? lapsTitle : "Sin estructura que copiar"}
+          >
+            Copiar bloques
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!hasProse}
+            onClick={() => copy("description", prose)}
+            title={
+              hasProse
+                ? "Copiar la descripción (drills, técnica, material) para TrainingPeaks"
+                : "Sin descripción que copiar"
+            }
+          >
+            Copiar descripción
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
