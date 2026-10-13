@@ -102,6 +102,9 @@ export function LibraryTopbar() {
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-1.5 border-b-2 px-1 pb-2 pt-1 text-sm font-medium transition-colors duration-100",
+                  // iPad: la pestaña mide 44 de alto de verdad (el hueco entre filas
+                  // del `flex-wrap` es de 8 px y un área invisible se solaparía).
+                  "pointer-coarse:min-h-11 pointer-coarse:px-2 pointer-coarse:py-0",
                   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                   isActive
                     ? "border-primary text-primary"
@@ -137,6 +140,7 @@ export function LibraryTopbar() {
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100",
+                  "pointer-coarse:min-h-11 pointer-coarse:px-4",
                   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                   isActive
                     ? "bg-primary/10 text-primary font-medium"

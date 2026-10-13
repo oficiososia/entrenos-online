@@ -90,9 +90,9 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-lg border">
         <table
-          className="w-full table-fixed border-collapse"
+          className="w-full min-w-[44rem] table-fixed border-collapse"
           aria-label="Catálogo por zona y objetivo"
         >
           <thead className="sticky top-0 z-10 bg-background">

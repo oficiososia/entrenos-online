@@ -24,10 +24,15 @@ interface LibraryWorkspaceProps {
 
 function useIsDesktop(): boolean {
   // Desktop-first para coincidir con el render del servidor; se corrige al montar.
-  // Corte en lg (1024px): por debajo no hay sitio para rejilla + columna lateral.
+  // Corte en xl (1280px): por debajo no hay sitio para rejilla + columna
+  // lateral. El iPad Pro de 13" en vertical mide 1024: con el copiloto anclado
+  // (380 px) la matriz se quedaba en ~500 px junto al lateral plegado en
+  // carril, así que ahí el copiloto es un panel deslizante que se cierra
+  // tocando fuera. El corte coincide con el de `MEDIA_RIEL_AUTO` (el lateral
+  // vuelve a ir entero a partir de 1280), que es cuando de verdad hay sitio.
   const [isDesktop, setIsDesktop] = React.useState(true);
   React.useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
+    const mq = window.matchMedia("(min-width: 1280px)");
     const update = () => setIsDesktop(mq.matches);
     update();
     mq.addEventListener("change", update);
@@ -48,7 +53,8 @@ function CopilotFallback() {
  * Biblioteca: el catálogo (children) es el contenido principal y el copiloto
  * (chat + voz) es un ASISTENTE. En desktop vive ANCLADO como columna lateral
  * derecha a alto completo — nunca flota sobre la rejilla, así jamás tapa la
- * celda de la que se está hablando. En móvil es un panel deslizante (Sheet).
+ * celda de la que se está hablando. Por debajo de 1280 px (móvil y el iPad en
+ * vertical) es un panel deslizante (Sheet) de ancho acotado.
  *
  * A PETICIÓN (decisión del dueño, 11-oct): el panel arranca SIEMPRE cerrado y
  * solo se abre con su botón o con un gesto explícito sobre un entreno
@@ -191,7 +197,7 @@ export function LibraryWorkspace({
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-full border bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+          className="fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-full border bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition-transform pointer-coarse:min-h-11 hover:scale-105"
           aria-label="Abrir copiloto"
         >
           <Sparkles className="size-4" />
