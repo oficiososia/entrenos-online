@@ -601,7 +601,7 @@ export default async function PeriodizationDetailPage({
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Link
                 href={`/athletes/${periodization.athlete.id}`}
-                className="inline-flex items-center gap-1 hover:text-foreground"
+                className="touch-target inline-flex items-center gap-1 hover:text-foreground"
               >
                 <User className="size-3" aria-hidden="true" />
                 {periodization.athlete.first_name}{" "}

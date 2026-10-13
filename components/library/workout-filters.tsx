@@ -68,7 +68,7 @@ function DimensionAccordion({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex w-full items-center justify-between px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-muted/40",
+          "flex w-full items-center justify-between px-2.5 py-2 text-left text-xs font-medium transition-colors pointer-coarse:min-h-11 hover:bg-muted/40",
           hasActive && "text-primary",
         )}
         aria-expanded={open}
@@ -88,7 +88,7 @@ function DimensionAccordion({
         )}
       </button>
       {open ? (
-        <div className="flex flex-wrap gap-1 px-2.5 pb-2.5 pt-0">
+        <div className="flex flex-wrap gap-1 px-2.5 pb-2.5 pt-0 pointer-coarse:gap-1.5">
           {tags.map((tag) => {
             const active = selectedTags.includes(tag.code);
             return (
@@ -98,7 +98,7 @@ function DimensionAccordion({
                 onClick={() => onToggle(tag.code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                   active
                     ? "border-accent bg-accent text-accent-foreground"
                     : "border-border bg-background text-muted-foreground hover:border-accent/50 hover:text-foreground",
@@ -157,7 +157,7 @@ export function WorkoutFilters({
             variant="ghost"
             size="sm"
             onClick={() => onChange([])}
-            className="h-6 gap-1 px-1.5 text-xs"
+            className="h-6 gap-1 px-1.5 text-xs pointer-coarse:h-11"
             aria-label="Limpiar filtros de tags"
           >
             <X className="size-3" aria-hidden="true" />
