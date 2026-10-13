@@ -14,8 +14,9 @@
  * target_duration_seconds manda» (`lib/periodization/assign-catalog-workouts.ts`)—
  * y solo la rellena cuando ha RECORTADO o ALARGADO la pieza compartida (el
  * largo que escala con la distancia del objetivo, el tope de la víspera
- * blindada). Si está, es porque la del catálogo ya no describe lo que el plan
- * prescribe.
+ * blindada y, desde el 13-oct, los rodajes Z1/Z2 que reparten las horas de la
+ * semana — `lib/periodization/duracion-al-presupuesto.ts`). Si está, es porque
+ * la del catálogo ya no describe lo que el plan prescribe.
  *
  * ── POR QUÉ ESTE FICHERO EXISTE ─────────────────────────────────────────────
  * La regla vivía escrita UNA vez, dentro de `lib/methodologies/compliance.ts`,

@@ -190,6 +190,7 @@ import { dayOffsetInWeek } from "./duplicate-week";
 import { selectRungBySemantics, type RungPolicy } from "./select-rung-by-semantics";
 import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
+import { repartirPresupuestoDeLaSemana, type SesionAlPresupuesto } from "./duracion-al-presupuesto";
 import type { EngineConstraints, RestrictionDiscipline } from "@/lib/athletes/injuries";
 
 export interface SupabaseLike {
@@ -793,11 +794,13 @@ export function buildLongTargetIndex(
 }
 
 /**
- * Duración PLANEADA (segundos) a escribir en la asignación. SOLO la sesión
- * LARGA (isLong, marcada por buildWeekSchedule — una por disciplina-larga y
- * semana) recibe el target; el resto de sesiones de esa disciplina esa semana
- * no se tocan (siguen heredando `workout_blocks.target_duration_seconds`, el
- * default del catálogo). null = sin override (usa el default del catálogo):
+ * OBJETIVO del largo (segundos) para esta ocurrencia. SOLO la sesión LARGA
+ * (isLong, marcada por buildWeekSchedule — una por disciplina-larga y semana)
+ * tiene target. Ya no es la duración que se escribe tal cual: entra como
+ * referencia en el reparto del presupuesto de la semana
+ * (`repartirPresupuestoDeLaSemana`, duracion-al-presupuesto.ts), que la ajusta
+ * junto con los rodajes para que la semana sume sus horas; sin horas
+ * sembradas, se escribe tal cual (como antes). null = sin target:
  * o esta ocurrencia no es la larga, o no había target para (microciclo,
  * disciplina) — p.ej. sin coachId aguas arriba, fillFotoGridCore no siembra
  * horas y longSessionTargets llega vacío; el largo simplemente no escala, no
@@ -976,17 +979,17 @@ function toFiniteNumber(v: unknown): number | null {
 
 /** Columnas del índice SIN las de dureza (fallback si la migración no está). */
 const CATALOG_SELECT_BASE =
-  "id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id)";
+  "id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
 /** Índice CON dureza: `workouts.hardness` + `workout_blocks.hardness_span` (D4.3). */
 const CATALOG_SELECT_HARDNESS =
-  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id, hardness_span)";
+  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
 /**
  * Índice COMPLETO: lo anterior + `workout_blocks.progression_semantics`, que es
  * lo que le dice al motor QUÉ ES cada celda (rampa / rotación / creciente) y por
  * tanto qué política de peldaño aplicarle. Ver `select-rung-by-semantics.ts`.
  */
 const CATALOG_SELECT_SEMANTICS =
-  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, family_id, hardness_span, progression_semantics)";
+  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
 
 /**
  * La CASCADA defensiva del SELECT del catálogo, de más completa a más pobre.
@@ -1069,6 +1072,7 @@ export async function loadCatalogIndex(
         objective_id: number;
         level_id: number;
         estimated_tss: number | null;
+        target_duration_seconds?: number | null;
         family_id?: string | null;
         hardness_span?: number | string | null;
         progression_semantics?: unknown;
@@ -1085,6 +1089,7 @@ export async function loadCatalogIndex(
         objectiveId: b.objective_id,
         levelId: b.level_id,
         estimatedTss: b.estimated_tss,
+        targetDurationS: toFiniteNumber(b.target_duration_seconds),
         variationIndex: w.variation_index ?? null,
         familyId: b.family_id ?? null,
         hardness: toFiniteNumber(w.hardness),
@@ -1449,6 +1454,12 @@ export async function assignCatalogWorkouts(
   // Lookup (microciclo|disciplina) → duración objetivo del largo, para aplicar
   // a la sesión LARGA de cada disciplina más abajo (ver resolveLongDurationOverride).
   const longTargetIndex = buildLongTargetIndex(longSessionTargets);
+  // Y su TECHO por distancia (`max_s`): hasta dónde puede crecer el largo si el
+  // reparto del presupuesto de la semana deja horas sin usar.
+  const longCeilingIndex = new Map<string, number>();
+  for (const t of longSessionTargets ?? []) {
+    if (t.max_s != null) longCeilingIndex.set(`${t.microcycle_id}|${t.discipline}`, t.max_s);
+  }
 
   // Estructura del plan.
   const { data: mesoRows } = await supabase.from("mesocycles").select("id, phase_id").eq("periodization_id", periodizationId);
@@ -1642,21 +1653,27 @@ export async function assignCatalogWorkouts(
   // ocupados y qué sesiones descuentan de la rejilla. Si no se puede leer, no
   // se escribe: completar a ciegas sería sumarse encima de lo suyo.
   let completarOcupados: Set<number> | null = null;
-  let completarExistentes: Array<{ discipline_id: number | null; zone_id: number | null }> = [];
+  let completarExistentes: Array<{ discipline_id: number | null; zone_id: number | null; segundos: number | null }> = [];
   if (completarId != null && scopeIds.includes(completarId)) {
     const { data: ya, error: yaErr } = await supabase
       .from("workout_assignments")
-      .select("scheduled_date, workout_id")
+      .select("scheduled_date, workout_id, planned_duration_s")
       .eq("microcycle_id", completarId);
     if (yaErr) return { ok: false, error: `No he podido leer lo que ya hay en la semana: ${yaErr.message}` };
-    const filasYa = (ya ?? []) as Array<{ scheduled_date: string; workout_id: number | null }>;
+    const filasYa = (ya ?? []) as Array<{ scheduled_date: string; workout_id: number | null; planned_duration_s?: number | null }>;
     completarOcupados = diasOcupados(microById.get(completarId)!.week_start, filasYa);
     const porWorkout = new Map(index.map((r) => [r.workoutId, r] as const));
     completarExistentes = filasYa
       .filter((f) => f.workout_id != null)
       .map((f) => {
         const b = porWorkout.get(f.workout_id!);
-        return { discipline_id: b?.disciplineId ?? null, zone_id: b?.zoneId ?? null };
+        return {
+          discipline_id: b?.disciplineId ?? null,
+          zone_id: b?.zoneId ?? null,
+          // Lo que ya ocupa del presupuesto de la semana (la regla de
+          // assignment-duration.ts: la del plan manda, si no la del catálogo).
+          segundos: f.planned_duration_s ?? b?.targetDurationS ?? null,
+        };
       });
   }
 
@@ -1667,9 +1684,18 @@ export async function assignCatalogWorkouts(
     .in("microcycle_id", scopeIds);
   const durHByMicroDisc = new Map<string, number>();
   const sessByMicroDisc = new Map<string, number>();
+  /**
+   * PRESUPUESTO de horas (segundos) por (microciclo|disciplina) — lo que la
+   * Foto pinta como «PLAN (h:mm)». Solo las filas que lo traen: sin fila no
+   * hay presupuesto y las sesiones conservan su dosis (paso 4).
+   */
+  const budgetSByMicroDisc = new Map<string, number>();
   for (const r of (pvRows ?? []) as Array<{ microcycle_id: string; discipline_id: number; planned_duration_s: number | null; planned_sessions_count: number | null }>) {
     const k = `${r.microcycle_id}|${r.discipline_id}`;
     durHByMicroDisc.set(k, (durHByMicroDisc.get(k) ?? 0) + (r.planned_duration_s ?? 0) / 3600);
+    if (r.planned_duration_s != null) {
+      budgetSByMicroDisc.set(k, (budgetSByMicroDisc.get(k) ?? 0) + r.planned_duration_s);
+    }
     sessByMicroDisc.set(k, (sessByMicroDisc.get(k) ?? 0) + (r.planned_sessions_count ?? 0));
   }
   const sessionsByMicro = new Map<string, number>();
@@ -1976,6 +2002,12 @@ export async function assignCatalogWorkouts(
       restrictionCapped: boolean;
       day: number;
       isLong: boolean;
+      /**
+       * Dosis EN TIEMPO de la pieza servida (`workout_blocks.
+       * target_duration_seconds`). `null` = se mide en metros o es generada.
+       * La usa el reparto del presupuesto de la semana (paso 4).
+       */
+      catalogDurationS: number | null;
       /** PATH B: la sesión generada, para escribirla en `custom_description`. */
       generatedSession?: GeneratedSession;
       /**
@@ -2080,6 +2112,7 @@ export async function assignCatalogWorkouts(
           restrictionCapped: false,
           day: 0,
           isLong: o.isLong,
+          catalogDurationS: null,
           generatedSession: res.generatedSession,
         });
         continue;
@@ -2252,6 +2285,7 @@ export async function assignCatalogWorkouts(
         restrictionCapped,
         day: 0,
         isLong: o.isLong,
+        catalogDurationS: block.targetDurationS ?? null,
         // J5: si el nivel entregado quedó por encima del tope, la nota de
         // abajo lo cuenta con el nivel REAL del bloque, no con la zona.
         levelExceededUp: res.levelExceededUp === true,
@@ -2362,24 +2396,72 @@ export async function assignCatalogWorkouts(
     // (3) Carga por sesión ponderada por la zona ENTREGADA (un Z3 servido para un
     //     Z4 pesa como Z3, no como Z4 — el número no miente) sobre el target_tss.
     const totalW = placed.reduce((sum, p) => sum + sessWeight(p.deliveredZone, microId, p.discId), 0);
-    for (const p of placed) {
+
+    // (4) LAS HORAS DE LA SEMANA LAS PONE EL PRESUPUESTO (duracion-al-
+    //     presupuesto.ts, barrido funcional 13-oct): antes solo la larga se
+    //     medía contra las horas de su disciplina; el resto heredaba la dosis
+    //     del catálogo, indexada al NIVEL, y el calendario sumaba el doble que
+    //     la Foto. Por disciplina: la calidad (Z3+), los metros y la víspera
+    //     se quedan como están; los rodajes Z1/Z2 y la larga reparten lo que
+    //     queda. Lo que el entrenador ya tenía en la semana (completar)
+    //     también ocupa presupuesto.
+    const plannedDurationByIdx = new Map<number, number | null>();
+    {
+      const idxByDisc = new Map<number, number[]>();
+      placed.forEach((p, k) => {
+        const arr = idxByDisc.get(p.discId);
+        if (arr) arr.push(k);
+        else idxByDisc.set(p.discId, [k]);
+      });
+      const existentesSemana = microId === completarId ? completarExistentes : [];
+      for (const [discId, idxs] of idxByDisc) {
+        const vispera = new Map<number, number>();
+        const sesiones: SesionAlPresupuesto[] = idxs.map((k) => {
+          const p = placed[k]!;
+          const longS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
+          if (blindadosSemanaSet?.has(p.day)) {
+            // J1 · lo que cae en la VÍSPERA BLINDADA es la activación: su
+            // duración se TOPA por doctrina (`VISPERA_ACTIVACION_TOPE_MIN`, a
+            // calibrar por el coach) — recorta el default del catálogo sin
+            // tocar el contenido compartido. Fija: no entra en el reparto.
+            const topeS = Math.min(longS ?? VISPERA_ACTIVACION_TOPE_MIN * 60, VISPERA_ACTIVACION_TOPE_MIN * 60);
+            vispera.set(k, topeS);
+            return { papel: "fija", segundos: topeS };
+          }
+          if (longS != null) {
+            return {
+              papel: "larga",
+              objetivoS: longS,
+              techoS: longCeilingIndex.get(`${microId}|${p.discCode}`) ?? null,
+            };
+          }
+          if (!p.generatedSession && esZonaSinEscaleraPorDiseno(p.deliveredZone)) {
+            return { papel: "suave", segundos: p.catalogDurationS };
+          }
+          return { papel: "fija", segundos: p.catalogDurationS };
+        });
+        const yaPuestas: SesionAlPresupuesto[] = existentesSemana
+          .filter((e) => e.discipline_id === discId)
+          .map((e) => ({ papel: "fija", segundos: e.segundos }));
+        const reparto = repartirPresupuestoDeLaSemana(
+          budgetSByMicroDisc.get(`${microId}|${discId}`) ?? null,
+          [...sesiones, ...yaPuestas],
+        );
+        idxs.forEach((k, j) => {
+          plannedDurationByIdx.set(k, vispera.get(k) ?? reparto[j] ?? null);
+        });
+      }
+    }
+
+    for (const [placedIdx, p] of placed.entries()) {
       const perSessionTss = micro.target_tss != null && totalW > 0
         ? Math.round((micro.target_tss * sessWeight(p.deliveredZone, microId, p.discId)) / totalW)
         : p.estimatedTss;
-      // Override de duración SOLO para la sesión LARGA de su disciplina esta
-      // semana (resolveLongDurationOverride) — el resto hereda la duración del
-      // catálogo (planned_duration_s null → target_duration_seconds manda,
-      // sin cambios). Así el rodaje/salida larga escala con la DISTANCIA del
-      // objetivo (raíz del veredicto de realismo it13) sin tocar el contenido
-      // compartido del catálogo (workout_blocks es multi-atleta).
-      const longDurationS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
-      // J1 · lo que cae en la VÍSPERA BLINDADA es la activación: su duración
-      // se TOPA por doctrina (`VISPERA_ACTIVACION_TOPE_MIN`, a calibrar por
-      // el coach) — recorta el default del catálogo sin tocar el contenido
-      // compartido, igual que ya hace el override del largo.
-      const plannedDurationS = blindadosSemanaSet?.has(p.day)
-        ? Math.min(longDurationS ?? VISPERA_ACTIVACION_TOPE_MIN * 60, VISPERA_ACTIVACION_TOPE_MIN * 60)
-        : longDurationS;
+      // Duración del PLAN para esta sesión (paso 4): la larga escala con la
+      // DISTANCIA del objetivo (it13), los rodajes reparten el presupuesto de
+      // la semana, la víspera se topa. `null` = manda la del catálogo. Nunca
+      // se toca el contenido compartido (workout_blocks es multi-atleta).
+      const plannedDurationS = plannedDurationByIdx.get(placedIdx) ?? null;
       // F1 · LESIÓN: el tope de zona tiene su PROPIO marcador — el motivo es
       // la ficha del atleta, no un hueco de catálogo, y el coach necesita
       // distinguir los dos para saber qué acción tomar (ver

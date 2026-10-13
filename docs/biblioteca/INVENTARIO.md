@@ -1342,14 +1342,14 @@ LAS TRES VARIANTES DE UN MISMO CALENTAMIENTO — corta, media y larga.
 
 LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
-<sub>168 líneas · 6 exports · llamantes: 10 de app, 1 de test, 0 de script</sub>
+<sub>169 líneas · 6 exports · llamantes: 10 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `duracionQueManda` | función | LA REGLA. La duración del PLAN manda; sin ella, la del catálogo; sin ninguna, `0` («nadie ha guardado cuánto dura», que no es «dura cero» — quien lo pinte debe distinguirlo, ver `plan-totals.tsx`). | 2 | 1 | 0 |
 | `BloqueMedible` · | interfaz | Lo mínimo del bloque de catálogo que hace falta para medir una asignación. | 0 | 0 | 0 |
 | `AsignacionMedible` · | interfaz | Lo mínimo de una asignación para saber cuánto dura. Estructural a propósito: vale igual con un `AssignmentRow` completo, con la fila cruda de una consulta de export y con las construcciones parciales de los tests. | 0 | 0 | 0 |
-| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 | 1 | 0 |
+| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 | 2 | 0 |
 | `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 2 | 1 | 0 |
 | `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 4 | 1 | 0 |
 
@@ -1486,7 +1486,7 @@ EL ESQUELETO DE LA MATRIZ DE UNA CELDA. Puro, determinista, sin LLM.
 
 coach-duration.ts — REDONDEO DE ENTRENADOR para duraciones de SESIÓN generadas (bici/carrera).
 
-<sub>125 líneas · 7 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>125 líneas · 7 exports · llamantes: 3 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1495,7 +1495,7 @@ coach-duration.ts — REDONDEO DE ENTRENADOR para duraciones de SESIÓN generada
 | `COACH_DURATION_MIN_MINUTES` | const | Suelo del resultado para entradas positivas: una duración de sesión generada nunca baja del primer múltiplo (5'). Entradas ≤ 0 o no finitas devuelven 0 ("sin sesión"), nunca un negativo. [doctrina] | 0 | 1 | 0 |
 | `COACH_ROUNDING_MIN_SESSION_MINUTES` | const | Puerta para callers que cuantizan valores de ESCALA MIXTA (p. ej. el escalado por niveles de block-resolver, que ve tanto continuos de 150' como piezas de 90"): el redondeo de entrenador solo se aplica a partir de esta duración — por debaj… | 1 | 0 | 0 |
 | `roundCoachSessionMinutes` | función | Redondea una duración de SESIÓN (minutos) al múltiplo de entrenador MÁS CERCANO según su banda: 151 → 150 · 172 → 165 · 47 → 45 · 90 → 90. | 1 | 1 | 0 |
-| `roundCoachSessionSeconds` | función | Variante en SEGUNDOS (la unidad de `planned_duration_s` y las estructuras). | 1 | 1 | 0 |
+| `roundCoachSessionSeconds` | función | Variante en SEGUNDOS (la unidad de `planned_duration_s` y las estructuras). | 2 | 1 | 0 |
 | `floorCoachSessionMinutes` | función | Variante HACIA ABAJO: el mayor múltiplo de entrenador ≤ `minutes`. La usa el dimensionado del largo cuando el redondeo al más cercano subiría por encima de un TECHO duro (el cap de presupuesto semanal): antes de reventar el presupuesto, se… | 1 | 1 | 0 |
 
 #### `lib/workouts/codigos.ts`

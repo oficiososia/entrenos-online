@@ -25,6 +25,7 @@ import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
   resolveLongSessionDuration,
+  resolveLongSessionCeiling,
   planPhaseFromTrainingPhaseCode,
   computeLimiterVolumeBonus,
   resolveEffectiveLimiterDiscipline,
@@ -77,6 +78,15 @@ export interface LongSessionTarget {
   microcycle_id: string;
   discipline: Discipline;
   duration_s: number;
+  /**
+   * TECHO del largo esa semana (`resolveLongSessionCeiling`): lo que mediría
+   * por distancia y progresión SIN recortarlo por las horas. `duration_s` ya
+   * viene recortado suponiendo que las demás sesiones se llevan su reserva; si
+   * al repartir de verdad (`duracion-al-presupuesto.ts`) sobran horas, el
+   * largo puede crecer hasta aquí y no más. Ausente = sin margen (techo =
+   * `duration_s`).
+   */
+  max_s?: number;
 }
 
 export type SeedPlanVolumeResult =
@@ -722,7 +732,7 @@ export async function seedPlanVolumeCore(
       const weeklyHoursDisc = hours[disc] ?? 0;
       const weeklySessionsDisc = cappedByDisc[disc] ?? 0;
       if (weeklyHoursDisc <= 0 || weeklySessionsDisc <= 0) continue;
-      const longS = resolveLongSessionDuration({
+      const longInput = {
         modality,
         distance,
         discipline: disc,
@@ -730,8 +740,16 @@ export async function seedPlanVolumeCore(
         weekly_discipline_hours: weeklyHoursDisc,
         weekly_sessions: weeklySessionsDisc,
         micro_type_factor: hoursFactor,
-      });
-      if (longS > 0) longSessionTargets.push({ microcycle_id: mc.id, discipline: disc, duration_s: longS });
+      };
+      const longS = resolveLongSessionDuration(longInput);
+      if (longS > 0) {
+        longSessionTargets.push({
+          microcycle_id: mc.id,
+          discipline: disc,
+          duration_s: longS,
+          max_s: Math.max(longS, resolveLongSessionCeiling(longInput)),
+        });
+      }
     }
 
     // GYM: la fila de fuerza. El CONTEO (`gymSessions`) sale del reparto de

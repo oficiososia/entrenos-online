@@ -786,7 +786,7 @@ El sistema mide carga de tres formas, y **no son intercambiables**:
 
 | Moneda | Qué mide | Dónde vive | Cuándo se usa |
 |---|---|---|---|
-| **Horas** | Tiempo | `microcycle_plan_volume.planned_duration_s` | El presupuesto. Es la moneda del reparto por disciplina |
+| **Horas** | Tiempo | `microcycle_plan_volume.planned_duration_s` | El presupuesto. Es la moneda del reparto por disciplina — y **decide cuánto dura cada sesión**: el motor reparte las horas de la semana entre sus rodajes Z1/Z2 y la larga (la calidad y lo que va en metros conservan su dosis), así que la Foto y el calendario suman lo mismo ±10 % (`duracion-al-presupuesto.ts`, desde el 13-oct; antes el calendario llegaba al doble) |
 | **TSS** | Carga con intensidad, modelo TrainingPeaks | `microcycles.target_tss`, `workout_assignments.planned_tss`; el PMC NO se guarda: se calcula al vuelo (`lib/strava/metrics-sql.ts`) | Rampa, CTL/ATL/TSB, avisos de riesgo |
 | **ECO** | Escuela Cejuela: minutos en zona × valor de zona × **factor de disciplina** | Calculado (`lib/planning/eco-load.ts`), no persistido | La moneda **primaria de la doctrina ancla** |
 
