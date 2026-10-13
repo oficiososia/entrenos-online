@@ -241,7 +241,7 @@ function Ficha({
             ? "Sin colgar"
             : `En ${pieza.bloquesQueLaUsan} ${pieza.bloquesQueLaUsan === 1 ? "bloque" : "bloques"}`}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <Button
             type="button"
             variant="ghost"
@@ -281,7 +281,7 @@ function Ficha({
           ) : null}
           <Link
             href={`/library/piezas/${pieza.id}`}
-            className="rounded px-2 py-1 font-medium text-primary underline-offset-2 hover:underline"
+            className="rounded px-2 py-1 font-medium text-primary underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-3 hover:underline"
           >
             Abrir
           </Link>
@@ -467,7 +467,7 @@ export function WarmupShelvesPanel({
             {l.esProblema && l.clave === "sin_colgar" ? (
               <Link
                 href={`/library/reparto?tipo=${tipo === "warmup" ? "calentamiento" : "vuelta"}`}
-                className="mt-1 inline-block text-xs font-medium text-primary underline-offset-2 hover:underline"
+                className="mt-1 inline-block text-xs font-medium text-primary underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline"
               >
                 Repartirlas a los bloques
               </Link>
@@ -476,7 +476,7 @@ export function WarmupShelvesPanel({
               <button
                 type="button"
                 onClick={() => setFiltro((f) => ({ ...f, tamano: "sin_medida" }))}
-                className="mt-1 text-xs font-medium text-primary underline-offset-2 hover:underline"
+                className="mt-1 text-xs font-medium text-primary underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline"
               >
                 Ver cuáles son
               </button>
@@ -504,7 +504,7 @@ export function WarmupShelvesPanel({
               }
               placeholder="Buscar en la notación: 400, drills, Z3…"
               aria-label="Buscar en la notación de las piezas"
-              className="h-8 pl-8"
+              className="h-8 pl-8 pointer-coarse:h-11"
             />
           </div>
 
@@ -749,7 +749,7 @@ function Pildora({
       onClick={onClick}
       aria-pressed={activa}
       className={cn(
-        "rounded-full border px-2.5 py-1 text-xs transition-colors",
+        "rounded-full border px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3.5",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         activa
           ? "border-primary bg-primary/10 font-medium text-primary"

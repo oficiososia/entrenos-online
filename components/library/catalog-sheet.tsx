@@ -837,7 +837,7 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
               onClick={() => setLadderMode(m)}
               aria-pressed={ladderMode === m}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium transition-colors",
+                "rounded px-2 py-0.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
                 ladderMode === m
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-accent",
@@ -2215,7 +2215,7 @@ function PeldanosEditor({
           return (
           <React.Fragment key={i}>
           <div className="flex items-start gap-1.5">
-            <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5">
+            <div className="flex w-7 shrink-0 flex-col items-center gap-0.5 pt-1.5 pointer-coarse:w-11">
               <span className="text-center text-xs font-semibold tabular-nums text-muted-foreground">
                 {row.peldano}
               </span>
@@ -2226,7 +2226,7 @@ function PeldanosEditor({
                   onClick={() => handleTogglePeldanoLock(row.id, row.peldano, row.peldano_locked)}
                   disabled={lockPending}
                   className={cn(
-                    "rounded p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                    "inline-flex items-center justify-center rounded p-0.5 transition-colors pointer-coarse:size-11 focus-visible:outline-2 focus-visible:outline-ring",
                     row.peldano_locked
                       ? "text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
                       : "text-muted-foreground hover:text-muted-foreground hover:bg-accent",
@@ -2247,7 +2247,7 @@ function PeldanosEditor({
                 <button
                   type="button"
                   onClick={() => onTalkAbout(row.id)}
-                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  className="inline-flex items-center justify-center rounded p-0.5 text-muted-foreground transition-colors pointer-coarse:size-11 hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label={`Hablar del peldaño ${row.peldano} con el copiloto`}
                   title="Hablar de este peldaño con el copiloto"
                 >
@@ -2268,7 +2268,7 @@ function PeldanosEditor({
                 type="button"
                 data-testid={`colgadas-toggle-${row.id}`}
                 onClick={() => toggleParent(row.id)}
-                className="shrink-0 rounded px-1 pt-1.5 text-xs font-bold text-violet-600 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-400 dark:hover:bg-violet-950/40"
+                className="shrink-0 rounded px-1 pt-1.5 text-xs font-bold text-violet-600 transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-400 dark:hover:bg-violet-950/40"
                 aria-expanded={!rowCollapsed}
                 aria-label={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} del peldaño ${row.peldano}`}
                 title={`${rowColgadas.length} alternativa${rowColgadas.length === 1 ? "" : "s"} colgada${rowColgadas.length === 1 ? "" : "s"} de este peldaño`}

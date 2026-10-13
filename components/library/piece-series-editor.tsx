@@ -458,7 +458,7 @@ export function PieceSeriesEditor({
                         swimRole: (e.target.value || null) as SwimRole | null,
                       })
                     }
-                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <option value="">Sin rol</option>
                     {SWIM_ROLES.map((r) => (
@@ -500,7 +500,7 @@ export function PieceSeriesEditor({
                       value={s.volume}
                       onChange={(e) => update(s.key, { volume: e.target.value })}
                       placeholder="m"
-                      className="h-7 w-[4.5rem] text-xs"
+                      className="h-7 w-[4.5rem] text-xs pointer-coarse:h-11 pointer-coarse:w-24"
                     />
                     <Input
                       aria-label={`Minutos de la serie ${i + 1}`}
@@ -513,7 +513,7 @@ export function PieceSeriesEditor({
                         update(s.key, { durationMin: e.target.value })
                       }
                       placeholder="min"
-                      className="h-7 w-[4.5rem] text-xs"
+                      className="h-7 w-[4.5rem] text-xs pointer-coarse:h-11 pointer-coarse:w-24"
                     />
                   </div>
                 ) : (
@@ -534,7 +534,7 @@ export function PieceSeriesEditor({
                       onClick={() => move(i, -1)}
                       disabled={i === 0}
                       aria-label={`Subir la serie ${i + 1}`}
-                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                      className="inline-flex items-center justify-center rounded p-1 text-muted-foreground pointer-coarse:size-11 hover:bg-muted hover:text-foreground disabled:opacity-30"
                     >
                       <ArrowUp aria-hidden="true" className="size-3.5" />
                     </button>
@@ -543,7 +543,7 @@ export function PieceSeriesEditor({
                       onClick={() => move(i, 1)}
                       disabled={i === series.length - 1}
                       aria-label={`Bajar la serie ${i + 1}`}
-                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                      className="inline-flex items-center justify-center rounded p-1 text-muted-foreground pointer-coarse:size-11 hover:bg-muted hover:text-foreground disabled:opacity-30"
                     >
                       <ArrowDown aria-hidden="true" className="size-3.5" />
                     </button>
@@ -559,7 +559,7 @@ export function PieceSeriesEditor({
                           ? "Una pieza necesita al menos una serie"
                           : undefined
                       }
-                      className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+                      className="inline-flex items-center justify-center rounded p-1 text-muted-foreground pointer-coarse:size-11 hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
                     >
                       <Trash2 aria-hidden="true" className="size-3.5" />
                     </button>

@@ -337,7 +337,7 @@ export function CellLevelsScreen({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <Link
           href={backHref}
-          className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground transition-colors pointer-coarse:min-h-11 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           Catálogo de {DISC_LABELS[disc]}
@@ -422,7 +422,7 @@ export function CellLevelsScreen({
             <>
               <Link
                 href={`/library/blocks/${filaDelNivel.id}`}
-                className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 title="Ficha completa del bloque: peldaños, progresión y estructura"
               >
                 Ficha de N{nivelDeLaMatriz}
@@ -438,7 +438,7 @@ export function CellLevelsScreen({
                 type="button"
                 onClick={() => vaciarNivel(nivelDeLaMatriz)}
                 disabled={pending}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-muted hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
                 title={`Borra el entreno de N${nivelDeLaMatriz}`}
               >
                 <Trash2 className="size-3" aria-hidden />
@@ -757,7 +757,7 @@ function TalkAboutControl({
   if (peldanos.length === 0) return null;
 
   const triggerClass =
-    "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+    "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   if (peldanos.length === 1) {
     const p = peldanos[0]!;

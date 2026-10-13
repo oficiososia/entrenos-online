@@ -427,7 +427,7 @@ export function LibraryCopilotPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 min-w-0 gap-1 px-1.5 font-semibold"
+                  className="h-7 min-w-0 gap-1 px-1.5 font-semibold pointer-coarse:h-11"
                   disabled={switching}
                   aria-label="Cambiar de conversación"
                 >
@@ -532,7 +532,7 @@ export function LibraryCopilotPanel({
                     key={p.label}
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
+                    className="h-7 text-xs pointer-coarse:h-11"
                     onClick={() => apiRef.current?.send(p.prompt)}
                   >
                     {p.label}
@@ -603,7 +603,7 @@ export function LibraryCopilotPanel({
                     key={p.label}
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
+                    className="h-7 text-xs pointer-coarse:h-11"
                     onClick={() => apiRef.current?.send(p.prompt)}
                   >
                     {p.label}
@@ -642,7 +642,7 @@ export function LibraryCopilotPanel({
                 key={p.label}
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs"
+                className="h-7 text-xs pointer-coarse:h-11"
                 onClick={() => apiRef.current?.send(p.prompt)}
               >
                 {p.label}
@@ -661,7 +661,7 @@ export function LibraryCopilotPanel({
             data-testid="suggestions-toggle"
             onClick={() => setShowSuggestions((v) => !v)}
             aria-expanded={suggestionsExpanded}
-            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors pointer-coarse:h-11 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronRight
               className={cn(
@@ -687,7 +687,7 @@ export function LibraryCopilotPanel({
                   key={action.label}
                   variant="outline"
                   size="sm"
-                  className="h-7 text-xs"
+                  className="h-7 text-xs pointer-coarse:h-11"
                   onClick={() => apiRef.current?.send(action.prompt)}
                 >
                   {action.label}
@@ -709,7 +709,7 @@ export function LibraryCopilotPanel({
                       key={s.id}
                       variant="outline"
                       size="sm"
-                      className="h-7 text-xs"
+                      className="h-7 text-xs pointer-coarse:h-11"
                       onClick={() => apiRef.current?.send(s.prompt)}
                     >
                       {s.label}

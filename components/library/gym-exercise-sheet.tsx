@@ -467,7 +467,7 @@ function FichaCuerpo({
                 <span className="text-foreground">{divName.enElCodigo}</span>{" "}
                 <button
                   type="button"
-                  className="underline underline-offset-2 hover:text-foreground"
+                  className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground"
                   onClick={() => setName(divName.enElCodigo)}
                 >
                   poner el del código
@@ -479,7 +479,7 @@ function FichaCuerpo({
                 Aviso — en la base: «{divNote.enLaBase}» · en el código: «{divNote.enElCodigo}»{" "}
                 <button
                   type="button"
-                  className="underline underline-offset-2 hover:text-foreground"
+                  className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground"
                   onClick={() => setNote(divNote.enElCodigo === "—" ? "" : divNote.enElCodigo)}
                 >
                   poner el del código
@@ -504,7 +504,7 @@ function FichaCuerpo({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={120}
-              className="h-8 text-sm"
+              className="h-8 text-sm pointer-coarse:h-11"
             />
           </div>
 

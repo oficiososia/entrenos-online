@@ -192,7 +192,7 @@ export function ImportTpCelda() {
         <div className="flex flex-wrap items-center gap-3">
           {/* Un `label` de verdad, no un `Button`: aquí lo que abre el selector
               del sistema es el `<input type="file">` que va dentro. */}
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
             <FileUp aria-hidden="true" className="size-4" />
             Elegir el ZIP o el CSV
             <input type="file" accept=".zip,.csv,text/csv" className="sr-only" onChange={onFichero} />
@@ -582,7 +582,7 @@ function Celda({
           aria-label={`Incluir ${tituloCelda(celda)}`}
           onClick={() => onMarcar(!marcada)}
           className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+            "touch-target flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
             marcada ? "border-accent bg-accent text-accent-foreground" : "border-border",
           )}
         >

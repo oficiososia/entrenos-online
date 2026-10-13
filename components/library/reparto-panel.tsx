@@ -331,7 +331,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
               onClick={() => setDisciplina(d)}
               aria-current={disciplina === d ? "true" : undefined}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100",
+                "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100 pointer-coarse:min-h-11 pointer-coarse:px-4",
                 disciplina === d
                   ? "bg-primary/10 font-medium text-primary"
                   : "border text-muted-foreground hover:text-foreground",
@@ -625,7 +625,7 @@ function FilaReparto({
       <td className="px-3 py-2">
         <Link
           href={`/library/blocks/${fila.blockId}`}
-          className="font-medium text-foreground underline-offset-2 hover:underline"
+          className="font-medium text-foreground underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline"
         >
           {fila.nombre ?? `Bloque ${fila.blockId}`}
         </Link>
@@ -651,7 +651,7 @@ function FilaReparto({
         {sinCandidatas ? (
           <p className="text-muted-foreground">
             No tienes {texto.plural} de esta disciplina.{" "}
-            <Link href="/library/new" className="underline underline-offset-2">
+            <Link href="/library/new" className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
               Crea uno
             </Link>
             .
@@ -765,7 +765,7 @@ function TipoLink({ kind, activo }: { kind: TipoDePieza; activo: boolean }) {
       href={`/library/reparto?tipo=${kind === "warmup" ? "calentamiento" : "vuelta"}`}
       aria-current={activo ? "page" : undefined}
       className={cn(
-        "flex items-center gap-1.5 border-b-2 px-1 pb-1.5 pt-1 text-sm font-medium transition-colors duration-100",
+        "flex items-center gap-1.5 border-b-2 px-1 pb-1.5 pt-1 text-sm font-medium transition-colors duration-100 pointer-coarse:min-h-11 pointer-coarse:px-2 pointer-coarse:py-0",
         activo
           ? "border-primary text-primary"
           : "border-transparent text-muted-foreground hover:text-foreground",

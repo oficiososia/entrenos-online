@@ -221,7 +221,7 @@ export function SessionSegmentRow({
         {useSortableDnd ? (
           <button
             type="button"
-            className="cursor-grab touch-none text-muted-foreground/50 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target cursor-grab touch-none text-muted-foreground/50 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Arrastrar para reordenar"
             {...attributes}
             {...listeners}
@@ -348,7 +348,7 @@ export function SessionSegmentRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-[11px] text-muted-foreground"
+            className="h-7 px-2 text-[11px] text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3"
             onClick={onClear}
             aria-label="Quitar contenido del segmento"
           >
@@ -362,7 +362,7 @@ export function SessionSegmentRow({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-muted-foreground hover:text-destructive"
+          className="h-7 px-2 text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 hover:text-destructive"
           onClick={onRemove}
           aria-label="Eliminar este segmento"
         >
@@ -414,7 +414,7 @@ export function SessionSegmentRow({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-[11px]"
+                className="h-7 px-2 text-[11px] pointer-coarse:h-11 pointer-coarse:px-3"
                 onClick={onToggleFreeText}
               >
                 Convertir a texto libre
@@ -471,7 +471,7 @@ function SegmentEmptyState({
           aria-selected={mode === "visual"}
           onClick={onSwitchToVisual}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors",
+            "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors pointer-coarse:min-h-11",
             mode === "visual"
               ? "bg-background text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
@@ -486,7 +486,7 @@ function SegmentEmptyState({
           aria-selected={mode === "text"}
           onClick={onSwitchToFreeText}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors",
+            "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors pointer-coarse:min-h-11",
             mode === "text"
               ? "bg-background text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
@@ -499,9 +499,15 @@ function SegmentEmptyState({
 
       {/* Instrucción contextual */}
       {mode === "visual" ? (
-        <p className="text-[11px] text-muted-foreground">
-          Arrastra un entreno desde la biblioteca.
-        </p>
+        <>
+          <p className="text-[11px] text-muted-foreground">
+            Arrastra un entreno desde la biblioteca.
+          </p>
+          {/* Sin ratón no se «arrastra» a la primera: hay que mantener pulsado. */}
+          <p className="hidden text-[11px] text-muted-foreground pointer-coarse:block">
+            Con el dedo: mantén pulsado el entreno de la lista y arrástralo hasta aquí.
+          </p>
+        </>
       ) : (
         <p className="text-[11px] text-muted-foreground">
           Escribe la notación y pulsa el botón para activar el editor.

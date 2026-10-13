@@ -300,7 +300,7 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Buscar ejercicio…"
-              className="h-7 w-52 pl-8 text-xs"
+              className="h-7 w-52 pl-8 text-xs pointer-coarse:h-11"
               aria-label="Buscar ejercicio"
             />
           </div>
@@ -336,7 +336,7 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
             <select
               value={patron ?? ""}
               onChange={(e) => setPatron(e.target.value === "" ? null : e.target.value)}
-              className="h-7 rounded-md border bg-background px-2 text-xs"
+              className="h-7 rounded-md border bg-background px-2 text-xs pointer-coarse:h-11 pointer-coarse:text-base"
               aria-label="Filtrar por patrón"
             >
               <option value="">Patrón: todos</option>
@@ -368,7 +368,7 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 text-xs"
+                className="h-7 text-xs pointer-coarse:h-11"
                 onClick={() => {
                   setPatron(null);
                   setQ("");
@@ -845,7 +845,7 @@ function DivergenciaBanner({
         <Button
           variant="ghost"
           size="sm"
-          className="ml-auto h-6 text-xs"
+          className="ml-auto h-6 text-xs pointer-coarse:h-11"
           onClick={() => setAbierto((v) => !v)}
         >
           {abierto ? "Ocultar" : "Ver cuáles"}
@@ -918,7 +918,7 @@ function MaterialFilter({
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant={value == null ? "secondary" : "default"} size="sm" className="h-7 text-xs" />
+          <Button variant={value == null ? "secondary" : "default"} size="sm" className="h-7 text-xs pointer-coarse:h-11" />
         }
       >
         <SlidersHorizontal className="size-3.5" aria-hidden="true" />
@@ -951,7 +951,7 @@ function MaterialFilter({
                   <button
                     type="button"
                     onClick={() => onAtleta(a)}
-                    className={`w-full rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted ${
+                    className={`w-full rounded-md px-1.5 py-1 text-left text-xs transition-colors pointer-coarse:min-h-11 hover:bg-muted ${
                       a.id === atletaId ? "bg-primary/15" : ""
                     }`}
                   >
@@ -983,10 +983,10 @@ function MaterialFilter({
           {GYM_EQUIPMENT_FLAGS.map((f) => {
             const marcado = value != null && value.includes(f.key);
             return (
-              <label key={f.key} className="flex items-start gap-2 text-xs">
+              <label key={f.key} className="flex items-start gap-2 text-xs pointer-coarse:min-h-11 pointer-coarse:items-center">
                 <input
                   type="checkbox"
-                  className="mt-0.5"
+                  className="mt-0.5 pointer-coarse:size-5"
                   checked={marcado}
                   onChange={(e) => {
                     const base = value ?? [];
@@ -1006,10 +1006,10 @@ function MaterialFilter({
           })}
         </div>
         <div className="mt-2 flex gap-2 border-t pt-2">
-          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => onChange([])}>
+          <Button variant="outline" size="sm" className="h-7 text-xs pointer-coarse:h-11" onClick={() => onChange([])}>
             Solo peso corporal
           </Button>
-          <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onChange(null)}>
+          <Button variant="ghost" size="sm" className="h-7 text-xs pointer-coarse:h-11" onClick={() => onChange(null)}>
             Sin restricción
           </Button>
         </div>
@@ -1038,7 +1038,7 @@ function FiltroChip({
       disabled={disabled}
       title={disabled ? "No hay ninguno en este estado." : undefined}
       className={[
-        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors pointer-coarse:h-11 pointer-coarse:px-3.5",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         "disabled:cursor-not-allowed disabled:opacity-45",
         active
@@ -1077,7 +1077,7 @@ function SegmentedItem({
       onClick={onClick}
       aria-pressed={active}
       className={[
-        "inline-flex h-6 items-center rounded-md px-2.5 text-xs transition-colors",
+        "inline-flex h-6 items-center rounded-md px-2.5 text-xs transition-colors pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         active
           ? "bg-primary font-medium text-primary-foreground"

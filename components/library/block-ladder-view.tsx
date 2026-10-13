@@ -869,7 +869,7 @@ function LadderRungRow({
             {" "}
             <a
               href={`#peldano-${parentVariationIndex}`}
-              className="whitespace-nowrap text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="whitespace-nowrap text-xs text-muted-foreground underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground hover:underline"
             >
               sale del {parentVariationIndex}
             </a>
@@ -926,7 +926,8 @@ function LadderRungRow({
       ) : null}
 
       {/* Acciones — al posarse en la fila, no siempre. Mismo patrón que la
-          rejilla (`copiar-casilla.tsx`), `focus-within` incluido. */}
+          rejilla (`copiar-casilla.tsx`), `focus-within` incluido. En iPad no
+          hay hover: con puntero grueso se ven siempre. */}
       <td className={cn(CELL, "text-right")}>
         {copyDiscipline ? (
           <LadderCopyActions
@@ -935,7 +936,7 @@ function LadderRungRow({
             disciplineCode={copyDiscipline}
             warmup={warmupPiece}
             cooldown={cooldownPiece}
-            className="justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover/fila:opacity-100"
+            className="justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover/fila:opacity-100 pointer-coarse:opacity-100"
           />
         ) : null}
       </td>

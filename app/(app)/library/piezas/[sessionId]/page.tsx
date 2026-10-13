@@ -361,7 +361,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
           <p className="mt-1 text-[13px] leading-snug">{prov.summary}</p>
           {prov.detail ? (
             <details className="mt-2">
-              <summary className="cursor-pointer text-[11px] uppercase tracking-wide opacity-70">
+              <summary className="cursor-pointer text-[11px] uppercase tracking-wide opacity-70 pointer-coarse:py-3.5">
                 Nota completa
               </summary>
               <p className="mt-1 whitespace-pre-wrap text-[12px] leading-snug opacity-90">
@@ -383,7 +383,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
                 <Link
                   key={`${b.role}-${b.id}`}
                   href={`/library/blocks/${b.id}`}
-                  className="rounded-full border border-border bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
+                  className="rounded-full border border-border bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-colors pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-3 hover:border-accent hover:text-foreground"
                 >
                   #{b.id}
                   <span className="ml-1 not-italic opacity-70">

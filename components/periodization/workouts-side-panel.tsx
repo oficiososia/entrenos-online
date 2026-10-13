@@ -323,6 +323,9 @@ function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
       {...listeners}
       {...attributes}
       data-dragging={isDragging || undefined}
+      // Presión larga para arrastrar con el dedo: sin esto iOS seleccionaría el
+      // texto o abriría el menú de copiar en vez de empezar el arrastre.
+      className="pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]"
     >
       <WorkoutItemPreview workout={workout} isDragging={isDragging} />
     </div>
