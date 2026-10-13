@@ -5,22 +5,18 @@ import { Check, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
-import { disciplineLabel } from "@/lib/format";
 import { formatZoneRange, type ZoneRange, type ZoneSource } from "@/lib/zones";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import {
@@ -115,14 +111,37 @@ function SourceChip({ source }: { source: ZoneSource | undefined }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Tabla                                                                       */
+/* Matriz                                                                      */
 /* -------------------------------------------------------------------------- */
 
+/** El origen que manda en una columna: el más repetido entre sus zonas SIN contar los manuales. */
+function origenDeColumna(zones: ZoneRange[]): ZoneSource | undefined {
+  const cuenta = new Map<ZoneSource, number>();
+  for (const z of zones) {
+    if (z.source == null || z.source === "override") continue;
+    cuenta.set(z.source, (cuenta.get(z.source) ?? 0) + 1);
+  }
+  let mejor: ZoneSource | undefined;
+  let max = 0;
+  for (const [src, n] of cuenta) {
+    if (n > max) {
+      mejor = src;
+      max = n;
+    }
+  }
+  return mejor;
+}
+
 /**
- * Tabla de zonas del atleta, EDITABLE por zona. Para cada disciplina con umbral
- * efectivo (nivel o umbral del atleta) muestra las 8 zonas (Z1-Z8) con su rango,
- * un chip de origen y acciones de editar/restablecer. Si no hay umbral ni nivel,
- * invita a definir uno.
+ * Zonas del atleta como MATRIZ: una fila por zona (Z1-Z8) y una columna por
+ * disciplina (natación, ciclismo, carrera), cada celda con su rango. Antes era
+ * una tabla larga por disciplina (24 filas con chip y lápiz cada una).
+ *
+ * El origen del rango («Umbral» / «Nivel») va UNA vez en la cabecera de la
+ * columna; en la celda solo aparece cuando difiere de ese (un «Manual»). Cada
+ * celda es un botón de 44 px que abre el editor de ESA zona — override a mano,
+ * con «restablecer» si ya lo era. Sin umbral ni nivel, la columna lo dice y
+ * sus celdas quedan en «—».
  */
 export function AthleteZonesTable({
   athleteId,
@@ -134,73 +153,109 @@ export function AthleteZonesTable({
     byDisciplineId.set(z.disciplineId, z);
   }
 
+  // Las filas son las zonas, en el orden en que las trae la primera disciplina
+  // que las tenga; el nombre de la zona, el primero que aparezca.
+  const filas: { zoneCode: string; label: string }[] = [];
+  for (const d of disciplines) {
+    for (const z of byDisciplineId.get(d.id)?.zones ?? []) {
+      if (!filas.some((f) => f.zoneCode === z.zoneCode)) {
+        filas.push({ zoneCode: z.zoneCode, label: z.label });
+      }
+    }
+  }
+
+  const columnas = disciplines.map((d) => {
+    const zones = byDisciplineId.get(d.id)?.zones ?? [];
+    return { d, zones, origen: origenDeColumna(zones) };
+  });
+
   return (
-    <div className="flex flex-col gap-5">
-      {disciplines.map((d) => {
-        const data = byDisciplineId.get(d.id);
-        const hasZones = data != null && data.zones.length > 0;
-
-        return (
-          <div key={d.id} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <DisciplineBadge code={d.code} size="sm" />
-            </div>
-
-            {hasZones ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[64px]">Zona</TableHead>
-                    <TableHead>Intensidad</TableHead>
-                    <TableHead className="text-right">Rango</TableHead>
-                    <TableHead className="w-[120px]" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.zones.map((z) => (
-                    <ZoneRow
-                      key={z.zoneCode}
-                      athleteId={athleteId}
-                      disciplineId={d.id}
-                      disciplineCode={d.code}
-                      zone={z}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-4 text-sm text-muted-foreground">
-                Define el umbral o el nivel de {disciplineLabel(d.code)} para ver
-                sus zonas.
-              </p>
-            )}
-          </div>
-        );
-      })}
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[34rem] border-separate border-spacing-0 text-sm">
+        <thead>
+          <tr>
+            <th className="w-[11rem] pb-2 text-left text-xs font-medium text-muted-foreground">
+              Zona
+            </th>
+            {columnas.map(({ d, zones, origen }) => (
+              <th key={d.id} className="pb-2 text-left font-normal">
+                <div className="flex items-center gap-2">
+                  <DisciplineBadge code={d.code} size="sm" />
+                  {zones.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      sin umbral ni nivel
+                    </span>
+                  ) : (
+                    <SourceChip source={origen} />
+                  )}
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((fila) => (
+            <tr key={fila.zoneCode} className="group/fila">
+              <td className="border-t border-border pr-2">
+                <div className="flex h-11 items-center gap-2">
+                  {isZoneCode(fila.zoneCode) ? (
+                    <ZoneBadge code={fila.zoneCode} size="sm" />
+                  ) : (
+                    <span className="font-mono text-xs">{fila.zoneCode}</span>
+                  )}
+                  <span className="truncate text-foreground">{fila.label}</span>
+                </div>
+              </td>
+              {columnas.map(({ d, zones, origen }) => {
+                const zone = zones.find((z) => z.zoneCode === fila.zoneCode);
+                return (
+                  <td key={d.id} className="border-t border-border pr-2">
+                    {zone ? (
+                      <ZoneCell
+                        athleteId={athleteId}
+                        disciplineId={d.id}
+                        disciplineCode={d.code}
+                        zone={zone}
+                        origenColumna={origen}
+                      />
+                    ) : (
+                      <span className="flex h-11 items-center text-muted-foreground">
+                        —
+                      </span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Fila de zona (con edición inline)                                           */
+/* Celda de zona (con edición en popover)                                      */
 /* -------------------------------------------------------------------------- */
 
-function ZoneRow({
+function ZoneCell({
   athleteId,
   disciplineId,
   disciplineCode,
   zone,
+  origenColumna,
 }: {
   athleteId: string;
   disciplineId: number;
   disciplineCode: DisciplineCode;
   zone: ZoneRange;
+  origenColumna: ZoneSource | undefined;
 }) {
   const router = useRouter();
   const isCycling = disciplineCode === "ciclismo";
   const isOverride = zone.source === "override";
 
-  const [editing, setEditing] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [resetting, setResetting] = React.useState(false);
 
@@ -222,14 +277,12 @@ function ZoneRow({
   const [lowStr, setLowStr] = React.useState(initLow);
   const [highStr, setHighStr] = React.useState(initHigh);
 
-  function startEdit() {
-    setLowStr(initLow);
-    setHighStr(initHigh);
-    setEditing(true);
-  }
-
-  function cancelEdit() {
-    setEditing(false);
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setLowStr(initLow);
+      setHighStr(initHigh);
+    }
+    setOpen(next);
   }
 
   function parseValue(raw: string): number | "invalid" | null {
@@ -288,7 +341,7 @@ function ZoneRow({
         return;
       }
       toast.success(`Zona ${zone.zoneCode} guardada.`);
-      setEditing(false);
+      setOpen(false);
       router.refresh();
     } finally {
       setSaving(false);
@@ -309,7 +362,7 @@ function ZoneRow({
         return;
       }
       toast.success(`Zona ${zone.zoneCode} restablecida.`);
-      setEditing(false);
+      setOpen(false);
       router.refresh();
     } finally {
       setResetting(false);
@@ -318,121 +371,105 @@ function ZoneRow({
 
   const placeholder = isCycling ? "3.80" : "4:05";
   const inputMode = isCycling ? "decimal" : "numeric";
+  // En ritmo el primer campo es el extremo RÁPIDO (high); en W/kg, el bajo.
+  const primero = isCycling ? lowStr : highStr;
+  const segundo = isCycling ? highStr : lowStr;
+  const setPrimero = isCycling ? setLowStr : setHighStr;
+  const setSegundo = isCycling ? setHighStr : setLowStr;
+  const nombreZona = `Zona ${zone.zoneCode} de ${disciplineCode}`;
 
   return (
-    <TableRow>
-      <TableCell>
-        {isZoneCode(zone.zoneCode) ? (
-          <ZoneBadge code={zone.zoneCode} size="sm" />
-        ) : (
-          <span className="font-mono text-xs">{zone.zoneCode}</span>
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        aria-label={`Editar ${nombreZona}`}
+        className={cn(
+          "group/celda flex h-11 w-full items-center justify-between gap-2 rounded-md px-1.5 text-left font-mono tabular-nums text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+          open && "bg-muted/60",
         )}
-      </TableCell>
-      <TableCell className="text-sm text-foreground">
+      >
+        <span className="truncate">{formatZoneRange(zone, disciplineCode)}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {isOverride || (zone.source != null && zone.source !== origenColumna) ? (
+            <SourceChip source={zone.source} />
+          ) : null}
+          <Pencil
+            className="size-3 text-muted-foreground/50"
+            aria-hidden="true"
+          />
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 gap-3 p-3">
         <div className="flex items-center gap-2">
-          <span>{zone.label}</span>
+          {isZoneCode(zone.zoneCode) ? (
+            <ZoneBadge code={zone.zoneCode} size="sm" />
+          ) : null}
+          <span className="font-medium">{zone.label}</span>
           <SourceChip source={zone.source} />
         </div>
-      </TableCell>
-
-      {editing ? (
-        <TableCell colSpan={2}>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <Input
-              value={isCycling ? lowStr : highStr}
-              onChange={(e) =>
-                isCycling
-                  ? setLowStr(e.target.value)
-                  : setHighStr(e.target.value)
-              }
-              inputMode={inputMode}
-              placeholder={placeholder}
-              aria-label={isCycling ? "Mínimo" : "Más rápido"}
-              className="h-8 w-20 font-mono tabular-nums"
-            />
-            <span className="text-muted-foreground">–</span>
-            <Input
-              value={isCycling ? highStr : lowStr}
-              onChange={(e) =>
-                isCycling
-                  ? setHighStr(e.target.value)
-                  : setLowStr(e.target.value)
-              }
-              inputMode={inputMode}
-              placeholder={placeholder}
-              aria-label={isCycling ? "Máximo" : "Más lento"}
-              className="h-8 w-20 font-mono tabular-nums"
-            />
+        <div className="flex items-center gap-1.5">
+          <Input
+            value={primero}
+            onChange={(e) => setPrimero(e.target.value)}
+            inputMode={inputMode}
+            placeholder={placeholder}
+            aria-label={isCycling ? "Mínimo" : "Más rápido"}
+            className="h-11 min-w-0 flex-1 font-mono tabular-nums"
+          />
+          <span className="text-muted-foreground">–</span>
+          <Input
+            value={segundo}
+            onChange={(e) => setSegundo(e.target.value)}
+            inputMode={inputMode}
+            placeholder={placeholder}
+            aria-label={isCycling ? "Máximo" : "Más lento"}
+            className="h-11 min-w-0 flex-1 font-mono tabular-nums"
+          />
+        </div>
+        <div className="flex items-center justify-end gap-1.5">
+          {isOverride ? (
             <Button
               type="button"
-              size="icon"
-              variant="default"
-              className="size-8"
-              onClick={() => void handleSave()}
-              disabled={saving}
-              aria-label="Guardar zona"
+              variant="ghost"
+              onClick={() => void handleReset()}
+              disabled={resetting || saving}
+              aria-label={`Restablecer zona ${zone.zoneCode}`}
+              className="mr-auto h-11 px-3"
             >
-              {saving ? (
+              {resetting ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Check className="size-3.5" aria-hidden="true" />
+                <RotateCcw className="size-3.5" aria-hidden="true" />
               )}
+              Automático
             </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="size-8"
-              onClick={cancelEdit}
-              disabled={saving}
-              aria-label="Cancelar"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </Button>
-          </div>
-        </TableCell>
-      ) : (
-        <>
-          <TableCell className="text-right font-mono tabular-nums text-foreground">
-            {formatZoneRange(zone, disciplineCode)}
-          </TableCell>
-          <TableCell>
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-8"
-                onClick={startEdit}
-                aria-label={`Editar zona ${zone.zoneCode}`}
-              >
-                <Pencil className="size-3.5" aria-hidden="true" />
-              </Button>
-              {isOverride ? (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => void handleReset()}
-                  disabled={resetting}
-                  aria-label={`Restablecer zona ${zone.zoneCode}`}
-                  title="Restablecer al cálculo automático"
-                >
-                  {resetting ? (
-                    <Loader2
-                      className="size-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                  )}
-                </Button>
-              ) : null}
-            </div>
-          </TableCell>
-        </>
-      )}
-    </TableRow>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setOpen(false)}
+            disabled={saving}
+            aria-label="Cancelar"
+            className="size-11"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            onClick={() => void handleSave()}
+            disabled={saving}
+            aria-label="Guardar zona"
+            className="size-11"
+          >
+            {saving ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Check className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
