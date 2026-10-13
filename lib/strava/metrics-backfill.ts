@@ -2,14 +2,22 @@
  * `backfillTssForAthlete`: recalcula y guarda el TSS y el IF de las actividades
  * de un atleta que aún no lo tienen.
  *
- * Lo llama `app/api/coach/recompute-tss/[athleteId]/route.ts`.
+ * Lo llaman `app/api/coach/recompute-tss/[athleteId]/route.ts` y las actions
+ * de umbrales del entrenador; en la app del atleta, su recálculo y la traída
+ * de intervals.icu.
  */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { computeTSS, type ActivityForTss } from "./metrics";
+import { entradaTss } from "@/lib/actividades/fusion";
+import {
+  esFaltaDeEsquema,
+  leerActividades,
+  type ClienteActividades,
+} from "@/lib/actividades/leer";
+import { computeTSS } from "./metrics";
 import { getAthleteThresholds } from "./metrics-sql";
 
 type SC = SupabaseClient<Database>;
@@ -26,28 +34,30 @@ export interface BackfillResult {
   blocked: number;
 }
 
-interface ActivityRow {
-  id: number;
-  sport_type: string | null;
-  moving_time_s: number | null;
-  distance_m: number | null;
-  average_heartrate: number | null;
-  weighted_average_watts: number | null;
-  average_watts: number | null;
-  suffer_score: number | null;
+/** Un UPDATE de TSS pendiente, sobre la fila representante de una actividad. */
+interface Trabajo {
+  /** Id canónico de la actividad. */
+  id: string;
+  tabla: "strava_activities" | "intervals_activities";
+  filaId: number | string;
+  tss: number;
+  ifFactor: number | null;
 }
 
-const SELECT_COLS =
-  "id, sport_type, moving_time_s, distance_m, average_heartrate, " +
-  "weighted_average_watts, average_watts, suffer_score";
-
 /**
- * Recalcula y persiste TSS/IF de las actividades de `athleteId` que aún no
- * tengan TSS. Devuelve el balance (actualizadas / saltadas / sin base /
- * bloqueadas).
+ * Recalcula y persiste TSS/IF de las ACTIVIDADES de `athleteId` (de cualquier
+ * fuente, ya fundidas: `lib/actividades/`) que aún no tengan TSS propio.
+ * Devuelve el balance (actualizadas / saltadas / sin base / bloqueadas).
+ *
+ * El TSS se calcula sobre la actividad FUNDIDA (si el pulso solo llega por
+ * intervals.icu, el hrTSS sale igual) y se guarda en su fila REPRESENTANTE:
+ * la de Strava si la tiene; si no, la de intervals.icu (columna `tss` de la
+ * migración 20261013100000 — sin ella, esas filas cuentan como saltadas y su
+ * TSS se toma al leer de la carga de intervals.icu).
  *
  * Si `forceAll` es `true`, recalcula también las que ya tenían TSS
- * (útil cuando el atleta acaba de cambiar sus umbrales).
+ * (útil cuando el atleta acaba de cambiar sus umbrales). `desde` (ISO) acota
+ * a las que empezaron desde esa fecha.
  *
  * OJO con `blocked` — aquí vivía un fallo mudo que dejó la cadena
  * Strava → TSS → CTL → PMC muerta durante semanas. Cuando RLS deja un UPDATE
@@ -57,53 +67,50 @@ const SELECT_COLS =
  * recálculo que nunca ocurrió. Por eso el UPDATE lleva `.select("id")`: si la
  * respuesta viene vacía, la fila no se tocó y se cuenta aparte. Siempre que
  * `blocked` sea > 0 el problema es de permisos (política RLS de UPDATE o
- * grant de columna sobre `strava_activities`), no de los datos del atleta.
+ * grant de columna sobre la tabla de la fuente), no de los datos del atleta.
  */
 export async function backfillTssForAthlete(
   supabase: SC,
   athleteId: string,
-  options: { forceAll?: boolean } = {},
+  options: { forceAll?: boolean; desde?: string } = {},
 ): Promise<BackfillResult> {
-  const thresholds = await getAthleteThresholds(supabase, athleteId);
-
-  let q = supabase
-    .from("strava_activities")
-    .select(SELECT_COLS)
-    .eq("athlete_id", athleteId);
-  if (!options.forceAll) q = q.is("tss", null);
-
-  const { data, error } = await q;
-  if (error) {
-    console.error("[metrics-backfill]", error);
+  const [thresholds, lectura] = await Promise.all([
+    getAthleteThresholds(supabase, athleteId),
+    leerActividades(supabase as ClienteActividades, {
+      athleteIds: [athleteId],
+      desde: options.desde,
+    }),
+  ]);
+  if (!lectura.ok) {
+    console.error("[metrics-backfill]", lectura.error);
     return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
   }
 
-  const rows = (data ?? []) as unknown as ActivityRow[];
+  const actividades = options.forceAll
+    ? lectura.actividades
+    : lectura.actividades.filter((a) => a.tss_procedencia !== "propio");
   let updated = 0;
   let skipped = 0;
   let unscored = 0;
   let blocked = 0;
 
-  // Fase 1 — cálculo puro, sin tocar la red. Cada fila sale con su TSS listo o
-  // se contabiliza como "sin base" aquí mismo.
-  const jobs: { id: number; tss: number; ifFactor: number | null }[] = [];
-  for (const r of rows) {
-    const input: ActivityForTss = {
-      sportType: r.sport_type,
-      movingTimeS: r.moving_time_s,
-      distanceM: r.distance_m != null ? Number(r.distance_m) : null,
-      averageHeartrate: r.average_heartrate,
-      weightedAverageWatts: r.weighted_average_watts,
-      averageWatts: r.average_watts,
-      sufferScore: r.suffer_score,
-    };
-    const result = computeTSS(input, thresholds);
+  // Fase 1 — cálculo puro, sin tocar la red. Cada actividad sale con su TSS
+  // listo o se contabiliza como "sin base" aquí mismo.
+  const jobs: Trabajo[] = [];
+  for (const a of actividades) {
+    const result = computeTSS(entradaTss(a), thresholds);
     if (result.tss == null) {
       unscored++;
       skipped++;
       continue;
     }
-    jobs.push({ id: r.id, tss: result.tss, ifFactor: result.ifFactor });
+    jobs.push({
+      id: a.id,
+      tabla: a.strava_id != null ? "strava_activities" : "intervals_activities",
+      filaId: a.strava_id ?? a.intervals_id!,
+      tss: result.tss,
+      ifFactor: result.ifFactor,
+    });
   }
 
   // Fase 2 — los UPDATE, en tandas (traído de entrenos-atleta, 413be85).
@@ -119,16 +126,16 @@ export async function backfillTssForAthlete(
   // el pooler de Supabase: 8 en vuelo es suficiente para que el tiempo lo
   // marque la latencia y no la suma, sin convertir un guardado en una tormenta.
   const CONCURRENCY = 8;
-  type UpdateOutcome = { id: number; touched: number; error: unknown };
+  type UpdateOutcome = { id: string; touched: number; error: { code?: string } | null };
   const outcomes: UpdateOutcome[] = [];
   for (let i = 0; i < jobs.length; i += CONCURRENCY) {
     const batch = jobs.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(
       batch.map(async (j) => {
-        const { data: touched, error: upErr } = await supabase
-          .from("strava_activities")
+        const { data: touched, error: upErr } = await (supabase as ClienteActividades)
+          .from(j.tabla)
           .update({ tss: j.tss, if_factor: j.ifFactor })
-          .eq("id", j.id)
+          .eq("id", j.filaId)
           .select("id");
         return { id: j.id, touched: touched?.length ?? 0, error: upErr };
       }),
@@ -141,8 +148,14 @@ export async function backfillTssForAthlete(
   // sola vez y nombra una actividad concreta, salen igual que cuando esto era
   // un bucle secuencial. El paralelismo cambia cuándo viajan las peticiones,
   // no qué se cuenta ni qué se registra.
+  let sinMigracion = 0;
   for (const o of outcomes) {
-    if (o.error) {
+    if (o.error && esFaltaDeEsquema(o.error)) {
+      // Fila de intervals.icu sin la columna `tss` (migración sin aplicar):
+      // no es un fallo, su TSS se toma al leer de la carga de intervals.icu.
+      sinMigracion++;
+      skipped++;
+    } else if (o.error) {
       console.error("[metrics-backfill] update", o.id, o.error);
       skipped++;
     } else if (o.touched === 0) {
@@ -152,7 +165,7 @@ export async function backfillTssForAthlete(
         console.error(
           `[metrics-backfill] el UPDATE de tss/if_factor no tocó ninguna fila (actividad ${o.id}, atleta ${athleteId}). ` +
             "PostgREST no da error porque RLS devuelve 204 con cero filas: nada de lo calculado se está guardando. " +
-            "Revisa la política de UPDATE y el grant de columna de strava_activities.",
+            "Revisa la política de UPDATE y el grant de columna de la tabla de la fuente.",
         );
       }
       blocked++;
@@ -160,6 +173,13 @@ export async function backfillTssForAthlete(
     } else {
       updated++;
     }
+  }
+
+  if (sinMigracion > 0) {
+    console.warn(
+      `[metrics-backfill] ${sinMigracion} actividades solo de intervals.icu sin columna tss ` +
+        "(migración 20261013100000 sin aplicar): cuentan con la carga de intervals.icu.",
+    );
   }
 
   return { updated, skipped, unscored, blocked };

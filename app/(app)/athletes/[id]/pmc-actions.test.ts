@@ -64,9 +64,9 @@ interface AssignmentRow {
   scheduled_date: string
   status: string
   actual_tss: number | null
-  actual_tss_source: "coach" | "strava" | null
+  actual_tss_source: "coach" | "actividad" | null
   completed_at: string | null
-  completed_by: "athlete" | "coach" | "strava" | null
+  completed_by: "athlete" | "coach" | "actividad" | null
   /** Embedded shape esperado por las queries de las actions. */
   workouts: {
     block_id: number
@@ -388,8 +388,8 @@ function makeAssignment(
   athleteId = ATHLETE_OK,
   opts: {
     completed?: boolean
-    source?: "coach" | "strava"
-    completedBy?: "athlete" | "coach" | "strava"
+    source?: "coach" | "actividad"
+    completedBy?: "athlete" | "coach" | "actividad"
   } = {},
 ): AssignmentRow {
   const hecho = opts.completed !== false
@@ -497,8 +497,8 @@ describe("fetchPmcRange — se calcula al vuelo, no se lee de una tabla", () => 
     const hecha = isoBack(1)
     fixture.assignments.push(
       makeAssignment(ASSIGN_OK_1, planificada, 2, 100, ATHLETE_OK, {
-        source: "strava",
-        completedBy: "strava",
+        source: "actividad",
+        completedBy: "actividad",
       }),
     )
     fixture.activities.push(act(hecha, "Ride", 100, ASSIGN_OK_1))

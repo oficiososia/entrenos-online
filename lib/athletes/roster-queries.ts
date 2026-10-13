@@ -18,6 +18,10 @@ import {
   pmcDesdeElArranque,
 } from "@/lib/strava/metrics";
 import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
+import {
+  ultimaActividadPorAtleta,
+  type ClienteActividades,
+} from "@/lib/actividades/leer";
 import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import {
   type CoachGoalEvent,
@@ -85,27 +89,15 @@ function weeksUntil(eventDateIso: string, todayIsoStr: string): number {
 
 /* ---------- Batch helpers (1 query each, for ALL athletes) ---------- */
 
-/** One query: latest activity date per athlete. */
+/**
+ * La fecha de la última actividad de cada atleta, de cualquier fuente (Strava
+ * o intervals.icu): `ultimaActividadPorAtleta`, lib/actividades/leer.ts.
+ */
 async function batchLastActivity(
   supabase: SC,
   athleteIds: string[],
 ): Promise<Map<string, string>> {
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select("athlete_id, start_date_local")
-    .in("athlete_id", athleteIds)
-    .order("start_date_local", { ascending: false });
-
-  const map = new Map<string, string>();
-  if (error || !data) return map;
-
-  for (const row of data as { athlete_id: string; start_date_local: string }[]) {
-    // Rows are ordered desc; first seen per athlete is the latest.
-    if (!map.has(row.athlete_id)) {
-      map.set(row.athlete_id, row.start_date_local);
-    }
-  }
-  return map;
+  return ultimaActividadPorAtleta(supabase as ClienteActividades, athleteIds);
 }
 
 interface ComplianceResult {

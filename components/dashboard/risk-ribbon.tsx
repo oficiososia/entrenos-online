@@ -90,8 +90,8 @@ export function RiskRibbon({
         >
           <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
           {noSync === 1
-            ? "1 atleta sin datos de Strava"
-            : `${noSync} atletas sin datos de Strava`}{" "}
+            ? "1 atleta sin actividades"
+            : `${noSync} atletas sin actividades`}{" "}
           <span className="opacity-70">+{NO_SYNC_DAYS}d</span>
         </button>
       )}

@@ -66,7 +66,8 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `lib/athletes/` | Ficha, roster, zonas y umbrales (con sus propuestas), lesiones, foto |
 | `lib/grupos/` | Grupos de atletas: el ÚNICO resolvedor de «quién manda» (`quien-manda.ts`: excepción del atleta → grupo → ficha), la pertenencia y las carreras efectivas que lee el motor (`pertenencia.ts`), lecturas de pantalla y escrituras. Plan del grupo (fase 2): [`specs/grupos/plan-del-grupo.md`](specs/grupos/plan-del-grupo.md) |
 | `lib/strength/` | Fuerza: catálogo de ejercicios, plan de sesión, pantalla de gimnasio |
-| `lib/strava/` | Métricas de actividades: PMC, MMP/curva de potencia, zonas, emparejado con asignaciones |
+| `lib/actividades/` | **LA ACTIVIDAD** (una sesión hecha, de Strava o de intervals.icu): `reglas.ts` (tolerancias y prioridad por campo), `fusion.ts` (detección de la misma sesión y fusión), `streams.ts`, `leer.ts` (la ÚNICA lectura de actividades), `emparejar.ts`. ESPEJO idéntico en la app del atleta. Diseño en [`specs/actividades-multifuente/diseno.md`](specs/actividades-multifuente/diseno.md) |
+| `lib/strava/` | Métricas de actividades (de cualquier fuente, leídas por `lib/actividades/`): PMC, MMP/curva de potencia, zonas, emparejado con asignaciones |
 | `lib/intervals/` | La CONEXIÓN con intervals.icu (credenciales, plataformas, roster) |
 | `lib/publish/` | La PUBLICACIÓN del plan hacia intervals.icu y ficheros de entreno (traduce el plan a su formato) |
 | `lib/export/` | Exportación CSV/ZWO/TrainingPeaks |

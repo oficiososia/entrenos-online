@@ -1,6 +1,6 @@
 /**
  * POST /api/coach/recompute-tss/[athleteId]: recalcula TSS e IF de todas las
- * actividades de Strava del atleta con `backfillTssForAthlete` (lib/strava).
+ * actividades del atleta (de cualquier fuente) con `backfillTssForAthlete` (lib/strava).
  *
  * Lo llaman por fetch components/athletes/athlete-thresholds-card.tsx (tras editar
  * umbrales) y components/strava/activities-table.tsx.
@@ -15,7 +15,7 @@ import { backfillTssForAthlete } from "@/lib/strava/metrics-backfill";
 /**
  * POST /api/coach/recompute-tss/[athleteId]
  *
- * Force-recomputes TSS/IF for every Strava activity of `athleteId`. The coach
+ * Force-recomputes TSS/IF for every activity (any source) of `athleteId`. The coach
  * triggers this after editing the athlete's physiology thresholds. RLS scopes
  * the writes to athletes the coach owns.
  */

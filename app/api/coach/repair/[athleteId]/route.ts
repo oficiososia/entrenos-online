@@ -1,6 +1,7 @@
 /**
- * POST /api/coach/repair/[athleteId]: relanza el emparejado automático de actividades
- * de Strava con asignaciones sobre las actividades no manuales del atleta.
+ * POST /api/coach/repair/[athleteId]: relanza el emparejado automático de las
+ * actividades del atleta (de Strava y de intervals.icu) con sus sesiones, sobre
+ * las no emparejadas a mano (`reEmparejarActividades`, lib/actividades).
  *
  * Lo llama por fetch components/strava/activities-table.tsx.
  */
@@ -9,13 +10,15 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { reEmparejarActividades } from "@/lib/actividades/emparejar";
+import type { ClienteActividades } from "@/lib/actividades/leer";
 
 /**
  * POST /api/coach/repair/[athleteId]
  *
- * Re-runs the persistent pairing trigger (auto_match_activity_to_assignment)
- * over every non-manual `strava_activities` row belonging to `athleteId`. RLS
- * ensures the current coach owns the athlete — if not, no rows match.
+ * Vuelve a pedir el emparejado a la base para cada actividad no manual de
+ * `athleteId`, de las dos fuentes. RLS garantiza que el entrenador es el suyo:
+ * si no, no sale ninguna fila.
  */
 export async function POST(
   _request: NextRequest,
@@ -44,33 +47,10 @@ export async function POST(
     );
   }
 
-  const { data: rows, error: listErr } = await supabase
-    .from("strava_activities")
-    .select("id")
-    .eq("athlete_id", athleteId)
-    .eq("manual_pair", false);
-  if (listErr) {
-    console.error("[coach.repair] list", listErr);
-    return NextResponse.json(
-      { ok: false, error: listErr.message },
-      { status: 500 },
-    );
+  const r = await reEmparejarActividades(supabase as ClienteActividades, athleteId);
+  if (!r.ok) {
+    console.error("[coach.repair] list", r.error);
+    return NextResponse.json({ ok: false, error: r.error }, { status: 500 });
   }
-
-  let repaired = 0;
-  let failed = 0;
-  for (const r of rows ?? []) {
-    const id = r.id as number;
-    const { error } = await supabase.rpc("auto_match_activity_to_assignment", {
-      p_activity_id: id,
-    });
-    if (error) {
-      failed++;
-      console.warn("[coach.repair] rpc", id, error.message);
-    } else {
-      repaired++;
-    }
-  }
-
-  return NextResponse.json({ ok: true, repaired, failed });
+  return NextResponse.json({ ok: true, repaired: r.repaired, failed: r.failed });
 }

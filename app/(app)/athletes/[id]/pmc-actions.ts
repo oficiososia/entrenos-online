@@ -268,9 +268,23 @@ export interface AssignmentTssRow {
   discipline_id: number | null
   planned_tss: number | null
   actual_tss: number | null
-  /** De dónde sale `actual_tss`: corrección del entrenador o copia de Strava. */
-  actual_tss_source: "coach" | "strava" | null
+  /**
+   * De dónde sale `actual_tss`: corrección del entrenador, o la suma de sus
+   * actividades emparejadas (de Strava o de intervals.icu).
+   */
+  actual_tss_source: "coach" | "actividad" | null
   completed: boolean
+}
+
+/**
+ * El origen del TSS real en el vocabulario del código. La base lo guardaba
+ * como 'strava' hasta la migración 20261013100100, que lo renombra a
+ * 'actividad' (puede venir de intervals.icu): se aceptan los dos.
+ */
+function origenDelTss(v: string | null): AssignmentTssRow["actual_tss_source"] {
+  if (v === "coach") return "coach"
+  if (v === "actividad" || v === "strava") return "actividad"
+  return null
 }
 
 /**
@@ -335,10 +349,7 @@ export async function fetchAssignmentsParaTss(
       discipline_id: block?.discipline_id ?? null,
       planned_tss: r.planned_tss !== null ? Number(r.planned_tss) : null,
       actual_tss: r.actual_tss !== null ? Number(r.actual_tss) : null,
-      actual_tss_source:
-        r.actual_tss_source === "coach" || r.actual_tss_source === "strava"
-          ? r.actual_tss_source
-          : null,
+      actual_tss_source: origenDelTss(r.actual_tss_source),
       completed: r.completed_at !== null,
     }
   })
@@ -360,10 +371,10 @@ export async function fetchAssignmentsParaTss(
  * atleta marcaba y el cumplimiento no veía lo que corregía el entrenador.
  *
  * ── Y LA DESHACE: `actualTss: null` QUITA la corrección (2026-09-21) ────────
- * Quitar devuelve el TSS a lo que diga Strava (si la sesión tiene una
- * actividad emparejada, el trigger vuelve a poner su TSS; si no, queda
- * vacío). El «hecho» solo se deshace si lo había puesto el ENTRENADOR
- * (`completed_by = 'coach'`): si lo marcó el atleta o lo emparejó Strava, la
+ * Quitar devuelve el TSS al de sus actividades (si la sesión tiene alguna
+ * emparejada, de Strava o de intervals.icu, el trigger vuelve a poner su TSS;
+ * si no, queda vacío). El «hecho» solo se deshace si lo había puesto el
+ * ENTRENADOR (`completed_by = 'coach'`): si lo marcó el atleta o lo emparejó una actividad, la
  * sesión sigue hecha —quitar una corrección de carga no dice que no se
  * entrenara—.
  */

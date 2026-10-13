@@ -98,7 +98,14 @@ Detalle suyo que condiciona el diseño: **su OAuth no emite refresh token**. Un
 401 significa «que vuelva a conectar», nunca «renueva por detrás». Por eso no
 hay ninguna rama de refresco en el código: no existe.
 
-## 5. Deduplicado (`lib/intervals-icu/dedupe.ts`, app del atleta)
+## 5. Deduplicado — hoy en `lib/actividades/fusion.ts` (las dos apps)
+
+> **2026-10-13:** `lib/intervals-icu/dedupe.ts` se retiró. La detección de «la
+> misma sesión» vive ya en UN sitio, `lib/actividades/` (ESPEJO en las dos
+> apps), con lo que se leen TODAS las actividades; diseño completo en
+> [`../actividades-multifuente/diseno.md`](../actividades-multifuente/diseno.md).
+> Lo de abajo es la regla, que sigue igual (más el enlace guardado y «gana la
+> más cercana»).
 
 El atleta hace UNA salida; si tiene Strava aquí y también dentro de
 intervals.icu, llega por dos caminos y sin coser se contaría dos veces.

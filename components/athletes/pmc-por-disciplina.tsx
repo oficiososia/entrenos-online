@@ -265,7 +265,7 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
         {ultimoDia ? (
           <>
             {" "}
-            Cifras a {ultimoDia}, calculadas ahora con el TSS de Strava y las
+            Cifras a {ultimoDia}, calculadas ahora con el TSS de sus actividades y las
             correcciones a mano del entrenador.
           </>
         ) : null}

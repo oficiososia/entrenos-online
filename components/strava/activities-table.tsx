@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import type { ActivityLite } from "@/lib/strava/coach-queries";
+import { etiquetaOrigen } from "@/lib/actividades/fusion";
 import { sportLabel, sportToDiscipline } from "@/lib/strava/discipline";
 import { formatNumber } from "@/lib/format";
 import { VerdictBadge } from "./verdict-badge";
@@ -34,7 +35,7 @@ export interface ActivitiesTableProps {
     { title: string; scheduled_date: string }
   >;
   /** Verdicts pre-computed on server for each activity that has a match. */
-  verdicts: Record<number, Verdict | null>;
+  verdicts: Record<string, Verdict | null>;
 }
 
 function formatHm(secs: number | null | undefined): string {
@@ -202,6 +203,12 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
                           manual
                         </Badge>
                       )}
+                      <span
+                        className="text-[10px] text-muted-foreground"
+                        title={`Llega por ${etiquetaOrigen(a)}`}
+                      >
+                        {etiquetaOrigen(a)}
+                      </span>
                     </span>
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums text-sm">
