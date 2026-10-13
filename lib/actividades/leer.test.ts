@@ -29,11 +29,12 @@ function clienteFalso(opts: {
       range: () => api,
       then(ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
         if (tabla === "intervals_activities" && opts.sinMigracion) {
-          if (sel.includes("intervals_activity_details")) {
-            return Promise.resolve({ data: null, error: { code: "PGRST200", message: "no relationship" } }).then(ok, ko);
-          }
+          // Como PostgREST de verdad: primero la columna, luego la relación.
           if (/\btss\b/.test(sel)) {
             return Promise.resolve({ data: null, error: { code: "42703", message: "column tss does not exist" } }).then(ok, ko);
+          }
+          if (sel.includes("intervals_activity_details")) {
+            return Promise.resolve({ data: null, error: { code: "PGRST200", message: "no relationship" } }).then(ok, ko);
           }
         }
         const data = tabla === "strava_activities" ? (opts.strava ?? []) : tabla === "intervals_activities" ? (opts.intervals ?? []) : [];
@@ -88,6 +89,31 @@ describe("leerActividades — funciona SIN la migración", () => {
       expect(ultima.sel).not.toMatch(/\btss\b|intervals_activity_details/);
     } finally {
       warn.mockRestore();
+    }
+  });
+
+  it("varias lecturas A LA VEZ sin la migración: todas salen bien (el listón lo baja cada una por su cuenta)", async () => {
+    // Módulo fresco: sin lo que hayan aprendido los tests de arriba.
+    vi.resetModules();
+    const fresco = await import("./leer");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { supabase } = clienteFalso({ intervals: [icu], sinMigracion: true });
+      const rs = await Promise.all([
+        fresco.leerActividades(supabase, { athleteIds: ["a1"], detalle: ["hr_zone_buckets"] }),
+        fresco.leerActividades(supabase, { athleteIds: ["a1"] }),
+        fresco.leerActividades(supabase, { athleteIds: ["a1"], detalle: ["streams"] }),
+        fresco.leerActividades(supabase, { athleteIds: ["a1"], limite: 5 }),
+      ]);
+      for (const r of rs) {
+        expect(r.ok).toBe(true);
+        if (r.ok) expect(r.actividades.map((a) => a.id)).toEqual(["i1"]);
+      }
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
     }
   });
 

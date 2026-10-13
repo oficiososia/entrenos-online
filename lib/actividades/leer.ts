@@ -267,9 +267,17 @@ async function leerIntervals(
   const pedido = (f.detalle ?? []).length > 0;
   const detallePedido = (f.detalle ?? []).filter((c) => DETALLE_ICU.includes(c));
 
+  // Lo que ESTA lectura intenta. Se decide sobre copias locales y no sobre
+  // `esquemaIcu`: varias lecturas corren a la vez, y si una baja el listón
+  // mientras otra espera su respuesta, la segunda tiene que saber qué pidió
+  // ella (medido en pantalla el 2026-10-13: con el estado compartido, una
+  // lectura concurrente se quedaba sin nada que quitar y devolvía el 42703).
+  let usaExtra = esquemaIcu.extra;
+  let usaDetalle = esquemaIcu.detalle && detallePedido.length > 0;
+
   for (let intento = 0; intento < 3; intento++) {
-    const columnas = esquemaIcu.extra ? [...ICU_BASE, ...ICU_EXTRA] : ICU_BASE;
-    const tabla = esquemaIcu.detalle && detallePedido.length > 0 ? "intervals_activity_details" : null;
+    const columnas = usaExtra ? [...ICU_BASE, ...ICU_EXTRA] : ICU_BASE;
+    const tabla = usaDetalle ? "intervals_activity_details" : null;
     const sel = seleccion(columnas, tabla, tabla ? detallePedido : []);
     const r = await leerTabla<Record<string, unknown>>(() => {
       const q = consultar(supabase, "intervals_activities", sel);
@@ -279,18 +287,30 @@ async function leerIntervals(
       return { filas: r.filas.map((x) => conDetalle<FilaIntervals>(x, tabla, pedido)), error: null };
     }
     if (!esFaltaDeEsquema(r.error)) return { filas: [], error: r.error.message };
-    // Sin la migración: primero se deja el detalle, luego las columnas nuevas.
+    // Sin la migración. Una relación que falta (PGRST200) es el detalle; una
+    // columna (42703/PGRST204), las columnas nuevas. Si no se sabe, primero el
+    // detalle y luego las columnas.
     esquemaIcu.comprobadoEn = Date.now();
-    if (tabla) {
+    const esDetalle = r.error.code === "PGRST200" || r.error.code === "PGRST205";
+    let quitado: string;
+    if (usaDetalle && (esDetalle || !usaExtra)) {
+      usaDetalle = false;
       esquemaIcu.detalle = false;
-    } else if (esquemaIcu.extra) {
+      quitado = "su detalle";
+    } else if (usaExtra) {
+      usaExtra = false;
       esquemaIcu.extra = false;
+      quitado = "las columnas nuevas";
+    } else if (usaDetalle) {
+      usaDetalle = false;
+      esquemaIcu.detalle = false;
+      quitado = "su detalle";
     } else {
       return { filas: [], error: r.error.message };
     }
     console.warn(
       "[actividades.leer] intervals_activities sin la migración 20261013100000 " +
-        `(${r.error.code}): se lee sin ${tabla ? "su detalle" : "las columnas nuevas"}.`,
+        `(${r.error.code}): se lee sin ${quitado}.`,
     );
   }
   return { filas: [], error: "intervals_activities: esquema inesperado" };

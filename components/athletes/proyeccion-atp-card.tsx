@@ -288,7 +288,7 @@ export function ProyeccionAtpCard({
           la de «Global con proyección». La última escritura fue el 29-ago y el
           motor la seguía leyendo como «el CTL de hoy». Ahora sale del MISMO
           cálculo al vuelo que todas las demás (`ctlAnclaDeHoy` →
-          `getCtlDeHoy`, lib/strava/metrics-sql.ts: Strava + correcciones del
+          `getCtlDeHoy`, lib/strava/metrics-sql.ts: sus actividades + correcciones del
           entrenador, arranque único `PMC_ARRANQUE_DIAS`), así que es el mismo
           número que el PMC de abajo, el motor y la app del atleta. Nada que
           recalcular a mano.
