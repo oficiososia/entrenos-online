@@ -5,7 +5,8 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -121,7 +122,12 @@ export function SessionBuilder({
 
   const dndId = React.useId()
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    // Ratón: arrastra a los 4 px. Dedo: PRESIÓN LARGA (250 ms) — con
+    // `PointerSensor` el dedo no arrastraba un entreno de la lista (el
+    // navegador lo leía como scroll y cancelaba el puntero). Misma técnica que
+    // el calendario del plan. Subir/bajar un bloque tiene su asa de siempre.
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -455,7 +461,7 @@ export function SessionBuilder({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej: Sesión Z4 carrera lunes"
                 maxLength={120}
-                className="h-9"
+                className="h-9 pointer-coarse:h-11"
               />
             </div>
 
@@ -471,7 +477,7 @@ export function SessionBuilder({
                       type="button"
                       onClick={() => setDiscipline(code)}
                       className={cn(
-                        "rounded-md border border-border bg-background px-1 py-0.5 transition-colors",
+                        "rounded-md border border-border bg-background px-1 py-0.5 transition-colors pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-2",
                         discipline === code
                           ? "ring-2 ring-accent"
                           : "opacity-70 hover:opacity-100",
@@ -556,7 +562,7 @@ export function SessionBuilder({
             type="button"
             variant="outline"
             size="sm"
-            className="mt-1 self-start"
+            className="mt-1 self-start pointer-coarse:h-11"
             onClick={addSegment}
           >
             <PlusCircle className="size-4" aria-hidden="true" />
@@ -585,6 +591,7 @@ export function SessionBuilder({
               type="button"
               variant="outline"
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={() => setAssignOpen(true)}
               disabled={pending !== null}
             >
@@ -594,6 +601,7 @@ export function SessionBuilder({
             <Button
               type="button"
               size="sm"
+              className="pointer-coarse:h-11"
               onClick={handleSave}
               disabled={pending !== null}
             >
