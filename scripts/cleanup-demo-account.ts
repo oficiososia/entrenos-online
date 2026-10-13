@@ -114,7 +114,8 @@ function isSyntheticYear(startDate: string, endDate: string): boolean {
 interface PeriodizationRow {
   id: string;
   name: string;
-  athlete_id: string;
+  /** null en los planes de GRUPO (`group_plan_id`), que no son de un atleta. */
+  athlete_id: string | null;
   start_date: string;
   end_date: string;
   created_at: string;
