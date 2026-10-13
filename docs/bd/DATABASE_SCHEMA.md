@@ -169,10 +169,18 @@ materializa (RPCs atómicas).
 | `knowledge_documents` | Documento fuente de doctrina. | `title`, `category`, `description`, `source`, `methodology_code` (NULL=transversal; si no, SOLO se recupera con esa metodología activa), `sport_code` (NULL=transversal; aísla doctrina por deporte), `edition` (etiqueta libre "Edición 2026", NULL=sin dato), `effective_on` (fecha desde la que el CONTENIDO rige — no la de impresión del PDF, NULL=sin dato; migración `20260829161404`) | lectura authenticated; escritura service_role + coach (migración 20260723120000) |
 | `knowledge_chunks` | Chunk embebido (pgvector 1536, índice HNSW coseno). | `document_id` FK, `chunk_index`, `content`, `heading` (ancla del deep-link de citas), `embedding` vector(1536) — modelo `text-embedding-3-small`, `metadata` JSONB (hoy siempre `{}`, reservado) | ídem |
 
-## 9. Strava
+## 9. Actividades: Strava e intervals.icu
 
-Tablas pobladas por la app del ATLETA vía RPCs `strava_*` (SECURITY DEFINER, definidas
-directamente en remoto; ver RPC_REFERENCE). El coach las lee para el emparejado real-vs-plan.
+**Una actividad = una sesión hecha, con N filas de fuente** (`strava_activities` e
+`intervals_activities`). NADIE lee una tabla de fuente directamente: todo pasa por
+`lib/actividades/leer.ts` (las dos apps), que detecta la misma sesión y la funde campo a
+campo. Regla de la base: una fila de `intervals_activities` con `matched_strava_id` NO es
+una actividad (es una fuente más de la de Strava). Diseño:
+[`specs/actividades-multifuente/diseno.md`](../specs/actividades-multifuente/diseno.md).
+
+Las de Strava las pobla la app del ATLETA vía RPCs `strava_*` (SECURITY DEFINER, definidas
+directamente en remoto; ver RPC_REFERENCE); las de intervals.icu, su traída
+(`/api/intervals-icu/sync`, con la sesión del atleta).
 
 | Tabla | Propósito | Columnas clave | RLS |
 | --- | --- | --- | --- |
@@ -180,3 +188,9 @@ directamente en remoto; ver RPC_REFERENCE). El coach las lee para el emparejado 
 | `strava_activities` | Actividad importada (resumen). | `id` (id de Strava), `athlete_id`, `sport_type`, `start_date(_local)`, `distance_m`, `moving_time_s`, `elapsed_time_s`, `average_*`/`max_*` (hr, watts, speed, cadence), `weighted_average_watts`, `kilojoules`, `suffer_score`, `pool_length`, `tss` + `if_factor` (calculados por `lib/strava/metrics-backfill.ts`), `matched_assignment_id` FK + `manual_pair` (emparejado con el plan) | atleta dueño escribe (vía RPC); coach lee |
 | `strava_activity_details` | Detalle 1:1 (JSONB crudos de la API de Strava). | `activity_id` PK, `laps`, `splits_metric`, `streams`, `best_efforts`, `hr_zone_buckets`, `power_zone_buckets` (ver JSONB_SCHEMAS §7) | ídem |
 | `strava_athlete_meta` | Zonas y stats del atleta en Strava (1:1). | `athlete_id` PK, `hr_zones`, `power_zones`, `stats` JSONB | ídem |
+| `intervals_activities` | Actividad traída de intervals.icu (que la recibe del reloj: Garmin, COROS…). | `id` TEXT (`i…`), `athlete_id`, `source` (plataforma de origen), `external_id`, `strava_id`¹, resúmenes (`average_*`, `max_*`, `training_load` = su carga, `intensity`), `tss` + `if_factor`¹ (NUESTRO, si es la representante), `matched_strava_id` FK (gemela de Strava), `matched_assignment_id` FK + `manual_pair`¹, `datos`¹ JSONB (la actividad entera de su API) | atleta y su coach: todo (el atleta escribe la traída) |
+| `intervals_activity_details`¹ | Detalle 1:1 de la de intervals.icu, con la forma del de Strava. | `activity_id` PK FK, `hr_zone_buckets`, `power_zone_buckets`, `pace_zone_times`, `streams` (compactados a 1 s), `laps` | ídem |
+
+¹ Migración `20261013100000` (sin aplicar a 2026-10-13). El «hecho» de una asignación
+(`completed_by`/`actual_tss_source = 'actividad'`) sale de sus actividades de las DOS
+tablas desde `20261013100100`; antes, solo de Strava (valor `'strava'`).

@@ -23,8 +23,6 @@ import { esFaltaDeEsquema, type ClienteActividades } from "./leer";
 export interface ResultadoEmparejar {
   repaired: number;
   failed: number;
-  /** Ids canónicos reintentados (de las dos fuentes). */
-  ids: string[];
 }
 
 /** PGRST202: la función no está en la caché de PostgREST (migración sin aplicar). */
@@ -68,7 +66,6 @@ export async function reEmparejarActividades(
 
   let repaired = 0;
   let failed = 0;
-  const ids: string[] = [];
 
   for (const r of (s.data ?? []) as Array<{ id: number }>) {
     const { error } = await supabase.rpc("auto_match_activity_to_assignment", { p_activity_id: r.id });
@@ -77,7 +74,6 @@ export async function reEmparejarActividades(
       console.warn("[actividades.emparejar] strava", r.id, error.message);
     } else {
       repaired++;
-      ids.push(String(r.id));
     }
   }
 
@@ -92,9 +88,8 @@ export async function reEmparejarActividades(
       console.warn("[actividades.emparejar] intervals", r.id, error.message);
     } else {
       repaired++;
-      ids.push(r.id);
     }
   }
 
-  return { ok: true, repaired, failed, ids };
+  return { ok: true, repaired, failed };
 }
