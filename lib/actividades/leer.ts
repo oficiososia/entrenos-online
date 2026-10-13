@@ -347,6 +347,44 @@ export async function leerActividades(
 }
 
 /**
+ * La fecha (hora local, ISO) de la ÚLTIMA actividad de cada atleta, de
+ * cualquier fuente. Ligera a propósito (dos columnas por tabla, lo más
+ * reciente primero): la usa el roster del entrenador para «última actividad».
+ * Una fila de intervals.icu con gemela no cuenta aparte, pero tampoco hace
+ * falta fundir: su gemela empieza a la misma hora. Atleta sin nada = ausente.
+ * Un fallo se registra y devuelve lo que se pudo leer.
+ */
+export async function ultimaActividadPorAtleta(
+  supabase: ClienteActividades,
+  athleteIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (athleteIds.length === 0) return out;
+  const [s, i] = await Promise.all([
+    consultar(supabase, "strava_activities", "athlete_id, start_date_local")
+      .in("athlete_id", athleteIds)
+      .order("start_date_local", { ascending: false }),
+    consultar(supabase, "intervals_activities", "athlete_id, start_date_local, matched_strava_id")
+      .in("athlete_id", athleteIds)
+      .order("start_date_local", { ascending: false }),
+  ]);
+  for (const r of [s, i]) {
+    if (r.error) {
+      console.error("[actividades.ultimaActividadPorAtleta]", r.error.message);
+      continue;
+    }
+    for (const fila of (r.data ?? []) as Array<{ athlete_id: string; start_date_local: string; matched_strava_id?: unknown }>) {
+      if (fila.matched_strava_id != null) continue;
+      const previa = out.get(fila.athlete_id);
+      if (!previa || fila.start_date_local.slice(0, 19) > previa.slice(0, 19)) {
+        out.set(fila.athlete_id, fila.start_date_local);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * UNA actividad por su id canónico (el de Strava en decimal, o el de
  * intervals.icu que empieza por `i`), con lo que aporte su gemela de la otra
  * fuente. `actividad: null` = no existe (o no es de quien pregunta: RLS).

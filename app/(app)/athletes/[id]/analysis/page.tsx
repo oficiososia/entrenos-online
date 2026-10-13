@@ -156,7 +156,7 @@ export default async function AthleteAnalysisPage({
     });
   }
 
-  const verdicts: Record<number, Verdict | null> = {};
+  const verdicts: Record<string, Verdict | null> = {};
   for (const a of recentActivities) {
     if (!a.matched_assignment_id) {
       verdicts[a.id] = null;
@@ -197,7 +197,8 @@ export default async function AthleteAnalysisPage({
           Análisis — {fullName}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Calendario, carga (PMC) y actividades sincronizadas desde Strava.
+          Calendario, carga (PMC) y actividades de tu atleta — lleguen por Strava
+          o por intervals.icu (su reloj), cada sesión una vez.
         </p>
       </header>
 
@@ -290,7 +291,7 @@ export default async function AthleteAnalysisPage({
               <CardTitle>Carga por disciplina</CardTitle>
               <CardDescription>
                 Cuatro series independientes (natación, ciclismo, carrera y
-                global), calculadas al abrir la pantalla con el TSS de Strava y
+                global), calculadas al abrir la pantalla con el TSS de sus actividades y
                 las correcciones a mano del entrenador. Es el mismo CTL que la
                 gráfica global de abajo y que la app del atleta.
               </CardDescription>

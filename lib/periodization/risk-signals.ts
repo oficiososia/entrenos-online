@@ -69,7 +69,7 @@ import type { RampDiscipline } from "@/lib/planning/ctl-objetivo";
 /* -------------------------------------------------------------------------- */
 
 /**
- * Ventana de historial REAL (días de `strava_activities`) que
+ * Ventana de historial REAL (días de actividades, `lib/actividades`) que
  * `roster-queries.ts` debe pedir para que este módulo tenga suficiente
  * profundidad: 1 semana aguda + hasta 4 semanas crónicas (ACWR,
  * `coach-metrics.ts`) + 1 semana de margen = 6 semanas.
@@ -153,7 +153,7 @@ export interface RiskSignal {
   priority: number;
 }
 
-/** Serie diaria REAL (de `computePMC` sobre `strava_activities.tss`), en
+/** Serie diaria REAL (de `computePMC` sobre el TSS de las actividades), en
  * orden cronológico (más antiguo -> más reciente). Solo los campos que este
  * módulo consume — deliberadamente NO acopla al tipo `PmcPoint` de
  * `lib/strava/metrics.ts` para que los fixtures de test sean triviales. */

@@ -13,7 +13,7 @@ import {
 
 /**
  * Entrada del entrenador al PMC por disciplina: el TSS real por sesión
- * (`upsertActualTss`). El TSS que estima Strava sale de potencia o de ritmo;
+ * (`upsertActualTss`). El TSS de sus actividades sale de potencia, ritmo o pulso;
  * cuando el entrenador sabe que la sesión costó otra cosa, escribe el número y
  * manda sobre lo medido.
  *
@@ -88,7 +88,7 @@ export function PmcTssPanel({
         setMsg({
           ok: true,
           text: quitar
-            ? "Corrección quitada: la sesión vuelve a su TSS de Strava."
+            ? "Corrección quitada: la sesión vuelve al TSS de su actividad."
             : "TSS real guardado: la sesión cuenta como hecha y el PMC ya lo recoge.",
         });
         router.refresh();
@@ -118,9 +118,10 @@ export function PmcTssPanel({
       <div>
         <h4 className="text-sm font-semibold">TSS real por sesión</h4>
         <p className="mt-1 text-xs text-muted-foreground">
-          Lo que no se corrige aquí se toma de Strava. Al guardar un TSS real la
-          sesión cuenta como hecha y manda sobre lo medido. Para deshacerlo,
-          deja el TSS vacío al guardar: la sesión vuelve a su TSS de Strava.
+          Lo que no se corrige aquí se toma de sus actividades (Strava o
+          intervals.icu). Al guardar un TSS real la sesión cuenta como hecha y
+          manda sobre lo medido. Para deshacerlo, deja el TSS vacío al guardar:
+          la sesión vuelve al TSS de su actividad.
           {/* Aquí NO se nombra el botón de quitar entre «…»: solo existe en las
               sesiones que YA tienen corrección, así que prometerlo en un texto
               fijo sería nombrar un control que la mayoría de las veces no está
@@ -195,8 +196,8 @@ export function PmcTssPanel({
                       >
                         {a.actual_tss === null
                           ? "sin TSS real"
-                          : a.actual_tss_source === "strava"
-                            ? `real ${formatNumber(a.actual_tss, "auto")} · Strava`
+                          : a.actual_tss_source === "actividad"
+                            ? `real ${formatNumber(a.actual_tss, "auto")} · actividad`
                             : `corregido ${formatNumber(a.actual_tss, "auto")}`}
                       </span>
                       <Button
@@ -218,8 +219,8 @@ export function PmcTssPanel({
                           clic de propina. Solo aparece cuando hay algo que
                           quitar, así que la fila normal no se ensucia. */}
                       {/* Solo se quita lo que puso el entrenador: el TSS de
-                          Strava sale de la actividad emparejada y vuelve solo. */}
-                      {a.actual_tss !== null && a.actual_tss_source !== "strava" ? (
+                          la actividad emparejada vuelve solo. */}
+                      {a.actual_tss !== null && a.actual_tss_source !== "actividad" ? (
                         <Button
                           size="sm"
                           variant="ghost"

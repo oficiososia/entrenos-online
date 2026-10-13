@@ -1,7 +1,9 @@
 /**
- * Lecturas del coach sobre la actividad de Strava de un atleta: asignaciones de
- * un rango con sus actividades emparejadas y veredicto, actividades recientes,
- * zonas agregadas, curva de potencia máxima (MMP) y mejores esfuerzos.
+ * Lecturas del coach sobre las ACTIVIDADES de un atleta (de cualquier fuente:
+ * Strava o intervals.icu, ya fundidas por `lib/actividades/leer.ts`):
+ * asignaciones de un rango con sus actividades emparejadas y veredicto,
+ * actividades recientes, zonas agregadas, curva de potencia máxima (MMP),
+ * mejores esfuerzos y lo hecho de cada asignación de un plan.
  *
  * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y, para los tipos,
  * `components/strava/activities-table.tsx` y
@@ -38,9 +40,13 @@ import {
   type BestEffortRow,
 } from "./best-efforts-aggregate";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
+import type { Actividad } from "@/lib/actividades/fusion";
+import type { Fuente } from "@/lib/actividades/reglas";
+import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer";
 
 export interface ActivityLite {
-  id: number;
+  /** Id canónico (lib/actividades): el de Strava en decimal, o el de intervals.icu (`i…`). */
+  id: string;
   name: string | null;
   sport_type: string | null;
   start_date_local: string;
@@ -54,6 +60,32 @@ export interface ActivityLite {
   manual_pair: boolean;
   matched_assignment_id: string | null;
   hr_zone_buckets?: ZoneBucket[] | null;
+  /** De qué fuentes llega (para el indicador discreto de origen). */
+  fuentes: Fuente[];
+  /** Plataforma de origen según intervals.icu (GARMIN_CONNECT…), o STRAVA. */
+  origen: string | null;
+}
+
+/** La actividad fundida, reducida a lo que pintan las pantallas del coach. */
+function aLite(a: Actividad): ActivityLite {
+  return {
+    id: a.id,
+    name: a.name,
+    sport_type: a.sport_type,
+    start_date_local: a.start_date_local,
+    distance_m: a.distance_m,
+    moving_time_s: a.moving_time_s,
+    total_elevation_gain: a.total_elevation_gain,
+    average_heartrate: a.average_heartrate,
+    average_watts: a.average_watts,
+    tss: a.tss,
+    if_factor: a.if_factor,
+    manual_pair: a.manual_pair,
+    matched_assignment_id: a.matched_assignment_id,
+    hr_zone_buckets: a.detalle?.hr_zone_buckets ?? null,
+    fuentes: a.fuentes,
+    origen: a.origen,
+  };
 }
 
 export interface AssignmentForCoach {
@@ -84,12 +116,6 @@ interface RawAssignment {
     disciplines: { code: string } | null;
   } | null;
 }
-
-const ACTIVITY_FIELDS =
-  "id, name, sport_type, start_date_local, distance_m, moving_time_s, " +
-  "total_elevation_gain, average_heartrate, average_watts, tss, if_factor, " +
-  "manual_pair, matched_assignment_id, " +
-  "strava_activity_details ( hr_zone_buckets )";
 
 /**
  * Fetches assignments for one athlete in a date range, with their matched
@@ -138,47 +164,25 @@ export async function fetchAthleteAssignmentsRange(
   const raws = aRes.data as unknown as RawAssignment[];
   const ids = raws.map((r) => r.id);
 
-  type Joined = ActivityLite & {
-    strava_activity_details: { hr_zone_buckets: ZoneBucket[] | null } | null;
-  };
-
-  let activities: Joined[] = [];
-  if (ids.length > 0) {
-    const actRes = await supabase
-      .from("strava_activities")
-      .select(ACTIVITY_FIELDS)
-      .eq("athlete_id", athleteId)
-      .in("matched_assignment_id", ids);
-    if (actRes.error) {
-      console.error("[fetchAthleteAssignmentsRange] act", actRes.error);
-    } else {
-      activities = (actRes.data ?? []) as unknown as Joined[];
-    }
-  }
-
+  // Las actividades emparejadas con esas asignaciones, de cualquier fuente.
   const byAssignment = new Map<string, ActivityLite[]>();
-  for (const a of activities) {
-    const id = a.matched_assignment_id;
-    if (!id) continue;
-    const lite: ActivityLite = {
-      id: a.id,
-      name: a.name,
-      sport_type: a.sport_type,
-      start_date_local: a.start_date_local,
-      distance_m: a.distance_m,
-      moving_time_s: a.moving_time_s,
-      total_elevation_gain: a.total_elevation_gain,
-      average_heartrate: a.average_heartrate,
-      average_watts: a.average_watts,
-      tss: a.tss,
-      if_factor: a.if_factor,
-      manual_pair: a.manual_pair,
-      matched_assignment_id: id,
-      hr_zone_buckets: a.strava_activity_details?.hr_zone_buckets ?? null,
-    };
-    const list = byAssignment.get(id) ?? [];
-    list.push(lite);
-    byAssignment.set(id, list);
+  if (ids.length > 0) {
+    const lectura = await leerActividades(supabase as ClienteActividades, {
+      athleteIds: [athleteId],
+      asignaciones: ids,
+      detalle: ["hr_zone_buckets"],
+    });
+    if (!lectura.ok) {
+      console.error("[fetchAthleteAssignmentsRange] act", lectura.error);
+    } else {
+      for (const a of lectura.actividades) {
+        const id = a.matched_assignment_id;
+        if (!id) continue;
+        const list = byAssignment.get(id) ?? [];
+        list.push(aLite(a));
+        byAssignment.set(id, list);
+      }
+    }
   }
 
   return raws.map<AssignmentForCoach>((r) => {
@@ -224,33 +228,22 @@ export async function fetchAthleteAssignmentsRange(
   });
 }
 
-/** Top-N recent activities for the athlete. */
+/** Las N actividades más recientes del atleta (de cualquier fuente). */
 export async function fetchAthleteRecentActivities(
   athleteId: string,
   limit = 30,
 ): Promise<ActivityLite[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select(
-      `id, name, sport_type, start_date_local, distance_m, moving_time_s,
-       total_elevation_gain, average_heartrate, average_watts, tss, if_factor,
-       manual_pair, matched_assignment_id,
-       strava_activity_details ( hr_zone_buckets )`,
-    )
-    .eq("athlete_id", athleteId)
-    .order("start_date_local", { ascending: false })
-    .limit(limit);
-  if (error || !data) {
-    if (error) console.error("[fetchAthleteRecentActivities]", error);
+  const lectura = await leerActividades(supabase as ClienteActividades, {
+    athleteIds: [athleteId],
+    limite: limit,
+    detalle: ["hr_zone_buckets"],
+  });
+  if (!lectura.ok) {
+    console.error("[fetchAthleteRecentActivities]", lectura.error);
     return [];
   }
-  return (data as unknown as ActivityLite[]).map((a) => ({
-    ...a,
-    hr_zone_buckets:
-      (a as unknown as { strava_activity_details?: { hr_zone_buckets: ZoneBucket[] | null } | null })
-        .strava_activity_details?.hr_zone_buckets ?? null,
-  }));
+  return lectura.actividades.map(aLite);
 }
 
 /** Fetch the linked workout_assignment for a list of activity matches. */
@@ -298,50 +291,29 @@ export async function fetchAthleteZonesAggregate(
   metric: ZoneMetric,
   discipline: DisciplineCode | "all",
 ): Promise<AggregatedZones> {
-  let query = supabase
-    .from("strava_activities")
-    .select(
-      "sport_type, start_date_local, strava_activity_details ( hr_zone_buckets, power_zone_buckets )",
-    )
-    .eq("athlete_id", athleteId)
-    .order("start_date_local", { ascending: false });
-
+  let desde: string | undefined;
   if (days < 9999) {
     const since = new Date();
     since.setUTCDate(since.getUTCDate() - days);
-    query = query.gte("start_date_local", since.toISOString());
+    desde = since.toISOString();
   }
 
-  const { data, error } = await query;
-  if (error || !data) {
-    if (error) console.error("[fetchAthleteZonesAggregate]", error);
+  const lectura = await leerActividades(supabase as ClienteActividades, {
+    athleteIds: [athleteId],
+    desde,
+    detalle: ["hr_zone_buckets", "power_zone_buckets"],
+  });
+  if (!lectura.ok) {
+    console.error("[fetchAthleteZonesAggregate]", lectura.error);
     return aggregateZones([], metric, discipline);
   }
 
-  type Joined = {
-    sport_type: string | null;
-    start_date_local: string;
-    strava_activity_details:
-      | { hr_zone_buckets: unknown; power_zone_buckets: unknown }
-      | { hr_zone_buckets: unknown; power_zone_buckets: unknown }[]
-      | null;
-  };
-
-  const rows: AggregateZoneRow[] = (data as unknown as Joined[]).map((r) => {
-    const detRaw = Array.isArray(r.strava_activity_details)
-      ? r.strava_activity_details[0]
-      : r.strava_activity_details;
-    return {
-      sport_type: r.sport_type,
-      start_date_local: r.start_date_local,
-      hr_zone_buckets:
-        (detRaw?.hr_zone_buckets as AggregateZoneRow["hr_zone_buckets"]) ??
-        null,
-      power_zone_buckets:
-        (detRaw?.power_zone_buckets as AggregateZoneRow["power_zone_buckets"]) ??
-        null,
-    };
-  });
+  const rows: AggregateZoneRow[] = lectura.actividades.map((a) => ({
+    sport_type: a.sport_type,
+    start_date_local: a.start_date_local,
+    hr_zone_buckets: (a.detalle?.hr_zone_buckets as AggregateZoneRow["hr_zone_buckets"]) ?? null,
+    power_zone_buckets: (a.detalle?.power_zone_buckets as AggregateZoneRow["power_zone_buckets"]) ?? null,
+  }));
 
   return aggregateZones(rows, metric, discipline);
 }
@@ -352,49 +324,15 @@ export async function fetchAthleteZonesAggregate(
    Sigue patrón de `fetchAthleteZonesAggregate`.                               */
 /* -------------------------------------------------------------------------- */
 
-interface CompactStreamsShape {
-  bucket_s: number;
-  sampled_at_s?: number[];
-  watts?: number[];
-}
-
-const CYCLING_SPORTS = [
-  "Ride",
-  "VirtualRide",
-  "GravelRide",
-  "MountainBikeRide",
-  "EBikeRide",
-  "EMountainBikeRide",
-];
-
-const RUNNING_SPORTS = ["Run", "TrailRun", "VirtualRun"];
-
-interface MmpRowRaw {
-  id: number;
-  sport_type: string | null;
-  start_date_local: string;
-  strava_activity_details:
-    | { streams: CompactStreamsShape | null }
-    | { streams: CompactStreamsShape | null }[]
-    | null;
-}
-
-function extractStreams(row: MmpRowRaw): CompactStreamsShape | null {
-  const det = Array.isArray(row.strava_activity_details)
-    ? row.strava_activity_details[0]
-    : row.strava_activity_details;
-  return det?.streams ?? null;
-}
-
-function toMmpInputs(rows: MmpRowRaw[]): MmpStreamInput[] {
+function toMmpInputs(actividades: readonly Actividad[]): MmpStreamInput[] {
   const out: MmpStreamInput[] = [];
-  for (const r of rows) {
-    const s = extractStreams(r);
+  for (const a of actividades) {
+    const s = a.detalle?.streams;
     if (!s || !Array.isArray(s.watts) || s.watts.length === 0) continue;
     if (!Number.isFinite(s.bucket_s) || s.bucket_s <= 0) continue;
     out.push({
-      activity_id: r.id,
-      start_date_local: r.start_date_local,
+      activity_id: a.id,
+      start_date_local: a.start_date_local,
       bucket_s: s.bucket_s,
       watts: s.watts,
     });
@@ -427,22 +365,18 @@ export async function fetchAthleteMmp(
   const previousSince = new Date(now);
   previousSince.setUTCDate(previousSince.getUTCDate() - days * 2);
 
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select(
-      "id, sport_type, start_date_local, strava_activity_details ( streams )",
-    )
-    .eq("athlete_id", athleteId)
-    .in("sport_type", CYCLING_SPORTS)
-    .gte("start_date_local", previousSince.toISOString())
-    .order("start_date_local", { ascending: false });
-
-  if (error || !data) {
-    if (error) console.error("[fetchAthleteMmp]", error);
+  const lectura = await leerActividades(supabase as ClienteActividades, {
+    athleteIds: [athleteId],
+    desde: previousSince.toISOString(),
+    detalle: ["streams"],
+  });
+  if (!lectura.ok) {
+    console.error("[fetchAthleteMmp]", lectura.error);
     return { current: emptyMmp(), previous: emptyMmp() };
   }
 
-  const rows = data as unknown as MmpRowRaw[];
+  // Solo ciclismo (con vatios).
+  const rows = lectura.actividades.filter((a) => sportToDiscipline(a.sport_type) === "ciclismo");
   const currentIso = currentSince.toISOString();
   const currentRows = rows.filter((r) => r.start_date_local >= currentIso);
   const previousRows = rows.filter((r) => r.start_date_local < currentIso);
@@ -464,57 +398,42 @@ export async function fetchAthleteBestEfforts(
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - days);
 
-  const { data, error } = await supabase
-    .from("strava_activities")
-    .select(
-      "id, sport_type, start_date_local, strava_activity_details ( best_efforts )",
-    )
-    .eq("athlete_id", athleteId)
-    .in("sport_type", RUNNING_SPORTS)
-    .gte("start_date_local", since.toISOString())
-    .order("start_date_local", { ascending: false });
-
-  if (error || !data) {
-    if (error) console.error("[fetchAthleteBestEfforts]", error);
+  const lectura = await leerActividades(supabase as ClienteActividades, {
+    athleteIds: [athleteId],
+    desde: since.toISOString(),
+    detalle: ["best_efforts"],
+  });
+  if (!lectura.ok) {
+    console.error("[fetchAthleteBestEfforts]", lectura.error);
     return [];
   }
 
-  type Joined = {
-    id: number;
-    start_date_local: string;
-    sport_type: string | null;
-    strava_activity_details:
-      | { best_efforts: unknown }
-      | { best_efforts: unknown }[]
-      | null;
-  };
-
-  const rows: BestEffortRow[] = (data as unknown as Joined[]).map((r) => {
-    const det = Array.isArray(r.strava_activity_details)
-      ? r.strava_activity_details[0]
-      : r.strava_activity_details;
-    const be = det?.best_efforts;
-    return {
-      activity_id: r.id,
-      start_date_local: r.start_date_local,
-      best_efforts: Array.isArray(be)
-        ? (be as { name: string; distance: number; moving_time: number }[])
-        : null,
-    };
-  });
+  // Solo carrera.
+  const rows: BestEffortRow[] = lectura.actividades
+    .filter((a) => sportToDiscipline(a.sport_type) === "carrera")
+    .map((a) => {
+      const be = a.detalle?.best_efforts;
+      return {
+        activity_id: a.id,
+        start_date_local: a.start_date_local,
+        best_efforts: Array.isArray(be)
+          ? (be as { name: string; distance: number; moving_time: number }[])
+          : null,
+      };
+    });
 
   return computeBestEffortsAggregated(rows);
 }
 
 /**
  * LO HECHO de cada asignación de un plan, para la vista de semanas
- * (components/periodization/microcycle-grid.tsx): la actividad de Strava
- * emparejada (`matched_assignment_id`) reducida a duración, distancia y TSS.
+ * (components/periodization/microcycle-grid.tsx): la actividad emparejada
+ * (`matched_assignment_id`, de cualquier fuente) reducida a duración,
+ * distancia y TSS.
  *
- * Una lectura por tramos de 100 ids (la URL de PostgREST con cientos de uuids
- * se pasa de largo). NUNCA lanza: ante un fallo devuelve lo que pudo leer y la
- * vista simplemente no pinta el «✓» de las que faltan — lo hecho es un extra
- * sobre lo planificado, no algo que tumbe la pantalla.
+ * NUNCA lanza: ante un fallo devuelve vacío y la vista simplemente no pinta el
+ * «✓» — lo hecho es un extra sobre lo planificado, no algo que tumbe la
+ * pantalla.
  */
 export interface HechoDeAsignacion {
   moving_time_s: number | null;
@@ -528,35 +447,22 @@ export async function fetchHechoPorAsignacion(
   assignmentIds: readonly string[],
 ): Promise<Record<string, HechoDeAsignacion>> {
   const out: Record<string, HechoDeAsignacion> = {};
-  const num = (v: unknown): number | null => {
-    if (v == null) return null;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  };
-  for (let i = 0; i < assignmentIds.length; i += 100) {
-    const parte = assignmentIds.slice(i, i + 100);
-    try {
-      const { data, error } = await supabase
-        .from("strava_activities")
-        .select("matched_assignment_id, moving_time_s, distance_m, tss")
-        .eq("athlete_id", athleteId)
-        .in("matched_assignment_id", parte);
-      if (error) {
-        console.error("[fetchHechoPorAsignacion]", error.message);
-        continue;
-      }
-      for (const r of (data ?? []) as Array<Record<string, unknown>>) {
-        const id = r.matched_assignment_id;
-        if (typeof id !== "string" || out[id]) continue;
-        out[id] = {
-          moving_time_s: num(r.moving_time_s),
-          distance_m: num(r.distance_m),
-          tss: num(r.tss),
-        };
-      }
-    } catch (err) {
-      console.error("[fetchHechoPorAsignacion]", err);
+  try {
+    const lectura = await leerActividades(supabase as ClienteActividades, {
+      athleteIds: [athleteId],
+      asignaciones: assignmentIds,
+    });
+    if (!lectura.ok) {
+      console.error("[fetchHechoPorAsignacion]", lectura.error);
+      return out;
     }
+    for (const a of lectura.actividades) {
+      const id = a.matched_assignment_id;
+      if (!id || out[id]) continue;
+      out[id] = { moving_time_s: a.moving_time_s, distance_m: a.distance_m, tss: a.tss };
+    }
+  } catch (err) {
+    console.error("[fetchHechoPorAsignacion]", err);
   }
   return out;
 }
