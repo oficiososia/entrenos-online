@@ -320,7 +320,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                 <CardHeader className="relative pb-2 border-b border-border/50">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex flex-col gap-1.5">
-                      <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2 pointer-coarse:py-2">
+                      <CardTitle className="line-clamp-2 text-base font-semibold leading-tight text-foreground pr-2 pointer-coarse:py-3">
                         {/* Leer el documento (la misma página que abren las citas). */}
                         <Link
                           href={`/knowledge/${doc.id}`}
