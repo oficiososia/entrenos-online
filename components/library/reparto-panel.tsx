@@ -22,6 +22,7 @@ import { AlertTriangle, Flame, Loader2, Snowflake } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -612,8 +613,7 @@ function FilaReparto({
   return (
     <tr className="border-t align-top hover:bg-muted/20">
       <td className="px-3 py-2">
-        <input
-          type="checkbox"
+        <Checkbox
           className="size-4 accent-primary"
           checked={marcada}
           disabled={sinCandidatas}

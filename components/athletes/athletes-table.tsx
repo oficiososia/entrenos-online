@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -257,8 +258,7 @@ export function AthletesTable({
               >
                 <div className="flex items-start gap-2">
                   {grupos ? (
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       className="mt-2 size-4 shrink-0"
                       aria-label={`Seleccionar a ${fullName}`}
                       checked={seleccionVisible.includes(row.id)}
@@ -334,9 +334,8 @@ export function AthletesTable({
           <TableHeader>
             <TableRow>
               {grupos ? (
-                <TableHead className="w-[36px]">
-                  <input
-                    type="checkbox"
+                <TableHead className="w-[36px] pointer-coarse:pl-4">
+                  <Checkbox
                     className="size-4 align-middle"
                     aria-label="Seleccionar todos los atletas de la lista"
                     checked={todosMarcados}
@@ -376,9 +375,8 @@ export function AthletesTable({
                   )}
                 >
                   {grupos ? (
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
+                    <TableCell className="pointer-coarse:pl-4" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
                         className="size-4 align-middle"
                         aria-label={`Seleccionar a ${fullName}`}
                         checked={seleccionVisible.includes(row.id)}

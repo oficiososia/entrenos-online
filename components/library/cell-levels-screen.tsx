@@ -719,7 +719,9 @@ function SelectorDeNivel({
             aria-pressed={n === valor}
             title={tiene ? `Ver la matriz de N${n}` : `N${n} todavía no tiene entreno`}
             className={cn(
-              "rounded px-1.5 py-0.5 text-xs tabular-nums transition-colors",
+              // En iPad el botón crece DE VERDAD (los números van pegados y
+              // un área invisible de 44 px se solaparía con el vecino).
+              "rounded px-1.5 py-0.5 text-xs tabular-nums transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
               n === valor
                 ? "bg-foreground text-background"
                 : tiene

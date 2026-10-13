@@ -36,6 +36,7 @@ import * as React from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -516,8 +517,7 @@ function ElPlan({
               const k = clave(c);
               return (
                 <li key={k} className="flex items-baseline gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     className="size-3.5 accent-primary"
                     checked={marcadas.has(k)}
                     onChange={(e) => onMarcar(k, e.target.checked)}
@@ -632,8 +632,7 @@ function LaPropuesta({
           const k = clave(c);
           return (
             <li key={k} className="flex items-start gap-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 className="mt-0.5 size-4 accent-primary"
                 checked={marcadas.has(k)}
                 onChange={(e) => onMarcar(k, e.target.checked)}
