@@ -1,13 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, Clock, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   DisciplineBadge,
   type DisciplineCode,
@@ -15,12 +14,13 @@ import {
 import { upsertAthleteThreshold } from "@/app/(app)/athletes/actions";
 import { upsertAthleteHeartRates } from "@/app/(app)/athletes/[id]/physiology-actions";
 import { formatRelative } from "@/components/athletes/field-origin-badge";
+import { ProposalInline } from "@/components/athletes/athlete-threshold-proposals-card";
+import { avisarUmbralGuardado } from "@/components/athletes/umbral-guardado-aviso";
+import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
 import {
   computeMissingPhysiology,
   deriveCyclingWatts,
   deriveCyclingWkg,
-  mensajeUmbralGuardado,
-  type TssRecalculo,
 } from "@/lib/athletes/threshold-sync";
 import { formatNumber } from "@/lib/format";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
@@ -70,12 +70,17 @@ interface AthleteThresholdsCardProps {
   physiology: PhysiologySnapshot;
   /** `athletes.body_weight_kg` — para convertir W/kg ⇄ W en ciclismo. */
   bodyWeightKg: number | null;
+  /**
+   * Propuestas de umbral del atleta (atleta→coach), ya resueltas a algo
+   * pintable. Cada una se pinta DENTRO de la fila de su disciplina.
+   */
+  notices?: ThresholdProposalNotice[];
 }
 
-const PACE_UNIT_LABEL: Record<DisciplineCode, string> = {
-  natacion: "min:seg / 100m",
-  carrera: "min:seg / km",
-  ciclismo: "W/kg",
+/** Unidad que acompaña al campo de ritmo, como sufijo. */
+const PACE_SUFFIX: Record<"natacion" | "carrera", string> = {
+  natacion: "/100m",
+  carrera: "/km",
 };
 
 /** Días sin remedir el umbral a partir de los cuales avisamos que está antiguo (8 semanas). */
@@ -137,20 +142,7 @@ function isStaleIso(iso: string | null): boolean {
   );
 }
 
-/**
- * El aviso tras guardar un umbral cuenta lo que de verdad pasó con el TSS
- * (`mensajeUmbralGuardado`). Antes decía «Zonas y TSS al día» siempre, y el
- * TSS no se recalculaba hasta pulsar «Recalcular TSS».
- */
-export function avisarUmbralGuardado(tss: TssRecalculo | undefined): void {
-  if (!tss) {
-    toast.success("Umbral guardado. Zonas al día.");
-    return;
-  }
-  const { tono, texto } = mensajeUmbralGuardado(tss);
-  if (tono === "ok") toast.success(texto);
-  else toast.warning(texto);
-}
+
 
 /* -------------------------------------------------------------------------- */
 /* Panel unificado                                                             */
@@ -158,16 +150,21 @@ export function avisarUmbralGuardado(tss: TssRecalculo | undefined): void {
 
 /**
  * Panel ÚNICO de umbrales del atleta (Hallazgo #8 Review 2.0 — antes había
- * dos paneles desincronizados del mismo concepto). Por disciplina: natación
- * CSS, ciclismo FTP en W/kg + W, carrera ritmo umbral; más un bloque general
- * de FC. Una sola escritura alimenta a los dos consumidores: zonas Z1-Z8
+ * dos paneles desincronizados del mismo concepto). Una FILA por disciplina:
+ * natación CSS, ciclismo FTP en W/kg + W, carrera ritmo umbral y FC. Una sola
+ * escritura por fila alimenta a los dos consumidores: zonas Z1-Z8
  * (`athlete_thresholds`) y TSS/PMC (`athlete_physiology`).
+ *
+ * Compacto por densidad, no por esconder: cada valor sigue editable en línea
+ * (unidad como sufijo del campo), la antigüedad es un indicador pequeño y la
+ * propuesta del atleta cuelga de la fila de su disciplina.
  */
 export function AthleteThresholdsCard({
   athleteId,
   disciplines,
   physiology,
   bodyWeightKg,
+  notices = [],
 }: AthleteThresholdsCardProps) {
   const missing = computeMissingPhysiology({
     ftpWatts: physiology.ftp_watts,
@@ -175,26 +172,36 @@ export function AthleteThresholdsCard({
     thresholdPaceSPerKm: physiology.threshold_pace_s_per_km,
     cssSwimSPer100m: physiology.css_swim_s_per_100m,
   });
+  const noticeOf = (disciplineId: number) =>
+    notices.find((n) => n.disciplineId === disciplineId) ?? null;
 
   return (
-    <div className="flex flex-col divide-y divide-border">
-      {disciplines.map((d) =>
-        d.code === "ciclismo" ? (
-          <CyclingRow
-            key={d.disciplineId}
-            athleteId={athleteId}
-            discipline={d}
-            ftpWatts={physiology.ftp_watts}
-            bodyWeightKg={bodyWeightKg}
-          />
-        ) : (
-          <PaceRow key={d.disciplineId} athleteId={athleteId} discipline={d} />
-        ),
-      )}
+    <div className="flex flex-col">
+      <div className="flex flex-col divide-y divide-border">
+        {disciplines.map((d) =>
+          d.code === "ciclismo" ? (
+            <CyclingRow
+              key={d.disciplineId}
+              athleteId={athleteId}
+              discipline={d}
+              ftpWatts={physiology.ftp_watts}
+              bodyWeightKg={bodyWeightKg}
+              notice={noticeOf(d.disciplineId)}
+            />
+          ) : (
+            <PaceRow
+              key={d.disciplineId}
+              athleteId={athleteId}
+              discipline={d}
+              notice={noticeOf(d.disciplineId)}
+            />
+          ),
+        )}
 
-      <HeartRateRow athleteId={athleteId} physiology={physiology} />
+        <HeartRateRow athleteId={athleteId} physiology={physiology} />
+      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2">
         {physiology.readError ? (
           /* NO se puede afirmar que falten: no se han podido leer. Decir
              «mete estos valores» sobre umbrales que quizá ya están medidos es
@@ -208,9 +215,9 @@ export function AthleteThresholdsCard({
               aria-hidden="true"
             />
             <span>
-              No se han podido leer los umbrales de este atleta.{" "}
-              <strong>No significa que falten</strong> — si los ves en blanco,
-              no los vuelvas a meter hasta recargar.
+              No se han podido leer los umbrales.{" "}
+              <strong>No significa que falten</strong>: no los vuelvas a meter
+              hasta recargar.
             </span>
           </p>
         ) : missing.length > 0 ? (
@@ -223,14 +230,11 @@ export function AthleteThresholdsCard({
               aria-hidden="true"
             />
             <span>
-              Sin estos valores no podemos calcular el TSS automático ni la
-              curva PMC: {missing.map((m) => m.label).join(", ")}.
+              Sin TSS ni PMC hasta tener: {missing.map((m) => m.label).join(", ")}.
             </span>
           </p>
         ) : (
-          <span className="text-xs text-muted-foreground">
-            Umbrales completos: TSS automático y curva PMC operativos.
-          </span>
+          <span className="flex-1" />
         )}
         <RecomputeTssButton athleteId={athleteId} />
       </div>
@@ -239,23 +243,168 @@ export function AthleteThresholdsCard({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Frescura compartida (F7)                                                    */
+/* Piezas de fila                                                              */
 /* -------------------------------------------------------------------------- */
 
-function FreshnessLabel({ iso }: { iso: string | null }) {
-  if (!iso) return null;
+/**
+ * Antigüedad del umbral (F7): un indicador pequeño, no una frase. Pasadas ocho
+ * semanas sin remedir se pinta en ámbar y con el triángulo — el color solo no
+ * se lee en un iPad al sol, y el hover no existe.
+ */
+function Antiguedad({ iso }: { iso: string | null }) {
+  if (!iso) return <span />;
   const stale = isStaleIso(iso);
+  const cuando = formatRelative(iso);
   return (
     <span
+      data-testid="umbral-antiguedad"
+      data-stale={stale ? "true" : "false"}
+      title={
+        stale
+          ? `Actualizado ${cuando} · revisa si sigue vigente`
+          : `Actualizado ${cuando}`
+      }
       className={
         stale
-          ? "text-[10px] text-amber-600 dark:text-amber-400"
-          : "text-[10px] text-muted-foreground"
+          ? "inline-flex items-center gap-1 text-xs whitespace-nowrap text-amber-600 dark:text-amber-400"
+          : "inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
       }
     >
-      Actualizado {formatRelative(iso)}
-      {stale ? " · revisa si sigue vigente" : ""}
+      {stale ? (
+        <TriangleAlert className="size-3" aria-hidden="true" />
+      ) : (
+        <Clock className="size-3" aria-hidden="true" />
+      )}
+      {cuando}
     </span>
+  );
+}
+
+/**
+ * Un valor editable con la unidad como SUFIJO y, a lo sumo, una palabra corta
+ * delante («CSS», «FTP»). El nombre completo para lector de pantalla va en
+ * `aria-label`, no en pantalla.
+ */
+function Campo({
+  id,
+  etiqueta,
+  prefijo,
+  sufijo,
+  nota,
+  value,
+  onChange,
+  onEnter,
+  inputMode,
+  placeholder,
+}: {
+  id: string;
+  etiqueta: string;
+  prefijo?: string;
+  sufijo: string;
+  nota?: string;
+  value: string;
+  onChange: (v: string) => void;
+  onEnter: () => void;
+  inputMode: "numeric" | "decimal";
+  placeholder: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="w-11 shrink-0 text-xs text-muted-foreground">
+        {prefijo}
+      </span>
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        inputMode={inputMode}
+        placeholder={placeholder}
+        aria-label={etiqueta}
+        title={nota}
+        className="h-11 w-[5.25rem] font-mono tabular-nums"
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onEnter();
+          }
+        }}
+      />
+      <span className="w-12 shrink-0 text-xs text-muted-foreground">
+        {sufijo}
+      </span>
+    </div>
+  );
+}
+
+/** Guardar por fila: icono de 44 px, relleno solo cuando hay algo que guardar. */
+function BotonGuardar({
+  nombre,
+  dirty,
+  saving,
+  onSave,
+}: {
+  nombre: string;
+  dirty: boolean;
+  saving: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant={dirty ? "default" : "outline"}
+      onClick={onSave}
+      disabled={saving || !dirty}
+      aria-label={`Guardar ${nombre}`}
+      className="size-11 shrink-0 justify-self-end"
+    >
+      {saving ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <Check className="size-4" aria-hidden="true" />
+      )}
+    </Button>
+  );
+}
+
+/**
+ * Esqueleto común de las cuatro filas: disciplina · valor · valor · antigüedad
+ * (y propuesta del atleta, si hay) · guardar. En pantalla ancha son columnas
+ * fijas (las filas se alinean); en estrecha, las piezas se parten en líneas.
+ */
+function FilaUmbral({
+  testId,
+  nombre,
+  campoA,
+  campoB,
+  antiguedad,
+  guardar,
+  propuesta,
+}: {
+  testId: string;
+  nombre: React.ReactNode;
+  campoA: React.ReactNode;
+  campoB?: React.ReactNode;
+  antiguedad: React.ReactNode;
+  guardar: React.ReactNode;
+  propuesta?: React.ReactNode;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5 first:pt-0 md:grid md:grid-cols-[6rem_13.5rem_13.5rem_minmax(0,1fr)_auto]"
+    >
+      <div className="flex w-24 shrink-0 items-center md:w-auto">{nombre}</div>
+      {campoA}
+      {campoB ?? <span className="hidden md:block" />}
+      {/* Antigüedad y propuesta del atleta comparten la columna elástica: si
+          caben van en la misma línea y, si no, la propuesta baja debajo. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {antiguedad}
+        {propuesta}
+      </div>
+      {guardar}
+    </div>
   );
 }
 
@@ -266,9 +415,11 @@ function FreshnessLabel({ iso }: { iso: string | null }) {
 function PaceRow({
   athleteId,
   discipline,
+  notice,
 }: {
   athleteId: string;
   discipline: ThresholdDisciplineInput;
+  notice: ThresholdProposalNotice | null;
 }) {
   const router = useRouter();
   const initialValue = secondsToMmss(discipline.thresholdPaceSeconds);
@@ -284,6 +435,8 @@ function PaceRow({
   }
 
   const dirty = value.trim() !== initialValue.trim();
+  const esNatacion = discipline.code === "natacion";
+  const suffix = PACE_SUFFIX[esNatacion ? "natacion" : "carrera"];
 
   async function handleSave() {
     if (saving) return;
@@ -321,52 +474,40 @@ function PaceRow({
     }
   }
 
-  const inputId = `threshold-${discipline.code}`;
-
   return (
-    <div className="flex flex-wrap items-end gap-3 py-3 first:pt-0 last:pb-0">
-      <div className="flex w-28 shrink-0 items-center">
-        <DisciplineBadge code={discipline.code} size="sm" />
-      </div>
-
-      <div className="flex flex-1 flex-col gap-1.5">
-        <Label htmlFor={inputId} className="text-[11px] text-muted-foreground">
-          {discipline.code === "natacion"
-            ? "CSS / ritmo umbral"
-            : "Ritmo umbral"}{" "}
-          · {PACE_UNIT_LABEL[discipline.code]}
-        </Label>
-        <Input
-          id={inputId}
+    <FilaUmbral
+      testId={`umbral-fila-${discipline.code}`}
+      nombre={<DisciplineBadge code={discipline.code} size="sm" />}
+      campoA={
+        <Campo
+          id={`threshold-${discipline.code}`}
+          etiqueta={
+            esNatacion
+              ? "CSS, ritmo umbral de natación (min:seg por 100 m)"
+              : "Ritmo umbral de carrera (min:seg por km)"
+          }
+          prefijo={esNatacion ? "CSS" : "Ritmo"}
+          sufijo={suffix}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={setValue}
+          onEnter={() => void handleSave()}
           inputMode="numeric"
-          placeholder={discipline.code === "natacion" ? "1:30" : "4:00"}
-          className="h-9 max-w-[140px] font-mono tabular-nums"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void handleSave();
-            }
-          }}
+          placeholder={esNatacion ? "1:30" : "4:00"}
         />
-        <FreshnessLabel iso={discipline.updatedAt} />
-      </div>
-
-      <Button
-        type="button"
-        size="sm"
-        variant={dirty ? "default" : "outline"}
-        onClick={() => void handleSave()}
-        disabled={saving || !dirty}
-        className="shrink-0"
-      >
-        {saving ? (
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        ) : null}
-        Guardar
-      </Button>
-    </div>
+      }
+      antiguedad={<Antiguedad iso={discipline.updatedAt} />}
+      guardar={
+        <BotonGuardar
+          nombre={esNatacion ? "natación" : "carrera"}
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void handleSave()}
+        />
+      }
+      propuesta={
+        notice ? <ProposalInline athleteId={athleteId} notice={notice} /> : null
+      }
+    />
   );
 }
 
@@ -379,11 +520,13 @@ function CyclingRow({
   discipline,
   ftpWatts,
   bodyWeightKg,
+  notice,
 }: {
   athleteId: string;
   discipline: ThresholdDisciplineInput;
   ftpWatts: number | null;
   bodyWeightKg: number | null;
+  notice: ThresholdProposalNotice | null;
 }) {
   const router = useRouter();
   const initialWkg =
@@ -418,6 +561,16 @@ function CyclingRow({
           bodyWeightKg,
         )
       : null;
+
+  // La conversión W/kg ⇄ W no es una frase: es la ayuda del campo de vatios
+  // (su `title`) y, sin peso, un aviso corto al lado — porque ahí el entrenador
+  // tiene que rellenar los vatios a mano y en un iPad no hay hover que se lo diga.
+  const notaVatios =
+    bodyWeightKg != null
+      ? derivedWatts != null
+        ? `≈ ${derivedWatts} W con ${formatNumber(bodyWeightKg, "auto")} kg (si lo dejas vacío)`
+        : `W/kg ⇄ W con ${formatNumber(bodyWeightKg, "auto")} kg`
+      : "Sin peso del atleta: rellena los vatios a mano para el TSS";
 
   async function handleSave() {
     if (saving) return;
@@ -483,81 +636,58 @@ function CyclingRow({
   }
 
   return (
-    <div className="flex flex-wrap items-end gap-3 py-3 first:pt-0 last:pb-0">
-      <div className="flex w-28 shrink-0 items-center">
-        <DisciplineBadge code={discipline.code} size="sm" />
-      </div>
-
-      <div className="flex flex-1 flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label
-            htmlFor="threshold-ciclismo-wkg"
-            className="text-[11px] text-muted-foreground"
-          >
-            FTP · W/kg (zonas)
-          </Label>
-          <Input
-            id="threshold-ciclismo-wkg"
-            value={wkg}
-            onChange={(e) => setWkg(e.target.value)}
-            inputMode="decimal"
-            placeholder="4.0"
-            className="h-9 w-[110px] font-mono tabular-nums"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void handleSave();
-              }
-            }}
-          />
-          <FreshnessLabel iso={discipline.updatedAt} />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label
-            htmlFor="threshold-ciclismo-watts"
-            className="text-[11px] text-muted-foreground"
-          >
-            FTP · W (TSS)
-          </Label>
-          <Input
+    <FilaUmbral
+      testId="umbral-fila-ciclismo"
+      nombre={<DisciplineBadge code={discipline.code} size="sm" />}
+      campoA={
+        <Campo
+          id="threshold-ciclismo-wkg"
+          etiqueta="FTP en W/kg (ancla de las zonas)"
+          prefijo="FTP"
+          sufijo="W/kg"
+          value={wkg}
+          onChange={setWkg}
+          onEnter={() => void handleSave()}
+          inputMode="decimal"
+          placeholder="4.0"
+        />
+      }
+      campoB={
+        <div className="flex items-center gap-1.5">
+          <Campo
             id="threshold-ciclismo-watts"
+            etiqueta="FTP en vatios (base del TSS)"
+            sufijo="W"
+            nota={notaVatios}
             value={watts}
-            onChange={(e) => setWatts(e.target.value)}
+            onChange={setWatts}
+            onEnter={() => void handleSave()}
             inputMode="numeric"
             placeholder={derivedWatts != null ? String(derivedWatts) : "250"}
-            className="h-9 w-[110px] font-mono tabular-nums"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void handleSave();
-              }
-            }}
           />
-          <span className="text-[10px] text-muted-foreground">
-            {bodyWeightKg != null
-              ? derivedWatts != null
-                ? `≈ ${derivedWatts} W con ${formatNumber(bodyWeightKg, "auto")} kg (si lo dejas vacío)`
-                : `Convertimos W/kg ⇄ W con ${formatNumber(bodyWeightKg, "auto")} kg`
-              : "Sin peso del atleta: rellena los vatios a mano para el TSS"}
-          </span>
+          {bodyWeightKg == null ? (
+            <span
+              data-testid="ftp-sin-peso"
+              className="text-[10px] leading-tight text-amber-600 dark:text-amber-400"
+            >
+              sin peso
+            </span>
+          ) : null}
         </div>
-      </div>
-
-      <Button
-        type="button"
-        size="sm"
-        variant={dirty ? "default" : "outline"}
-        onClick={() => void handleSave()}
-        disabled={saving || !dirty}
-        className="shrink-0"
-      >
-        {saving ? (
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        ) : null}
-        Guardar
-      </Button>
-    </div>
+      }
+      antiguedad={<Antiguedad iso={discipline.updatedAt} />}
+      guardar={
+        <BotonGuardar
+          nombre="ciclismo"
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void handleSave()}
+        />
+      }
+      propuesta={
+        notice ? <ProposalInline athleteId={athleteId} notice={notice} /> : null
+      }
+    />
   );
 }
 
@@ -627,79 +757,49 @@ function HeartRateRow({
   }
 
   return (
-    <div className="flex flex-wrap items-end gap-3 py-3 last:pb-0">
-      <div className="flex w-28 shrink-0 items-center">
+    <FilaUmbral
+      testId="umbral-fila-fc"
+      nombre={
         <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-          FC · general
+          FC
         </span>
-      </div>
-
-      <div className="flex flex-1 flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label
-            htmlFor="physiology-threshold-hr"
-            className="text-[11px] text-muted-foreground"
-          >
-            FC umbral (lpm)
-          </Label>
-          <Input
-            id="physiology-threshold-hr"
-            value={thresholdHr}
-            onChange={(e) => setThresholdHr(e.target.value)}
-            inputMode="numeric"
-            placeholder="168"
-            className="h-9 w-[110px] font-mono tabular-nums"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void handleSave();
-              }
-            }}
-          />
-          <FreshnessLabel iso={physiology.updated_at} />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label
-            htmlFor="physiology-max-hr"
-            className="text-[11px] text-muted-foreground"
-          >
-            FC máxima (lpm)
-          </Label>
-          <Input
-            id="physiology-max-hr"
-            value={maxHr}
-            onChange={(e) => setMaxHr(e.target.value)}
-            inputMode="numeric"
-            placeholder="188"
-            className="h-9 w-[110px] font-mono tabular-nums"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void handleSave();
-              }
-            }}
-          />
-          <span className="text-[10px] text-muted-foreground">
-            LT2 sostenible ~1h · pico observado en test máximo
-          </span>
-        </div>
-      </div>
-
-      <Button
-        type="button"
-        size="sm"
-        variant={dirty ? "default" : "outline"}
-        onClick={() => void handleSave()}
-        disabled={saving || !dirty}
-        className="shrink-0"
-      >
-        {saving ? (
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        ) : null}
-        Guardar
-      </Button>
-    </div>
+      }
+      campoA={
+        <Campo
+          id="physiology-threshold-hr"
+          etiqueta="FC umbral en lpm (LT2 sostenible, ~1 h)"
+          prefijo="Umbral"
+          sufijo="lpm"
+          value={thresholdHr}
+          onChange={setThresholdHr}
+          onEnter={() => void handleSave()}
+          inputMode="numeric"
+          placeholder="168"
+        />
+      }
+      campoB={
+        <Campo
+          id="physiology-max-hr"
+          etiqueta="FC máxima en lpm (pico observado en test máximo)"
+          prefijo="Máx"
+          sufijo="lpm"
+          value={maxHr}
+          onChange={setMaxHr}
+          onEnter={() => void handleSave()}
+          inputMode="numeric"
+          placeholder="188"
+        />
+      }
+      antiguedad={<Antiguedad iso={physiology.updated_at} />}
+      guardar={
+        <BotonGuardar
+          nombre="FC"
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void handleSave()}
+        />
+      }
+    />
   );
 }
 
@@ -738,7 +838,7 @@ function RecomputeTssButton({ athleteId }: { athleteId: string }) {
       size="sm"
       onClick={() => void handleRecompute()}
       disabled={recomputing}
-      className="shrink-0"
+      className="h-11 shrink-0 px-3"
     >
       <RefreshCw
         className={recomputing ? "size-4 animate-spin" : "size-4"}

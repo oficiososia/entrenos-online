@@ -1,7 +1,7 @@
 import * as React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, LineChart } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import {
@@ -23,7 +23,6 @@ import {
   type PhysiologySnapshot,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
-import { AthleteThresholdProposalsCard } from "@/components/athletes/athlete-threshold-proposals-card";
 import { AthleteZonesTable } from "@/components/athletes/athlete-zones-table";
 import {
   AthleteFicha,
@@ -399,6 +398,7 @@ export default async function AthleteProfilePage({
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
       <AthleteDetailTabs
+        athleteId={athlete.id}
         header={
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
@@ -443,16 +443,6 @@ export default async function AthleteProfilePage({
               </div>
             </AthletePhotoUploader>
           </div>
-        }
-        actions={
-          <Button
-            variant="outline"
-            size="sm"
-            render={<Link href={`/athletes/${athlete.id}/analysis`} />}
-          >
-            <LineChart aria-hidden="true" />
-            Análisis y carga
-          </Button>
         }
         overviewContent={
           <AthleteFicha
@@ -575,39 +565,28 @@ export default async function AthleteProfilePage({
           />
         }
         zonesContent={
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Umbrales — panel ÚNICO: zonas Z1-Z8 + TSS/PMC (Hallazgo #8) */}
-            <Card>
+          <div className="flex flex-col gap-3">
+            {/* Una fila por disciplina; la propuesta del atleta cuelga de la
+                suya. De aquí salen las zonas Z1-Z8 y el TSS/PMC. */}
+            <Card size="sm">
               <CardHeader>
                 <CardTitle>Umbrales</CardTitle>
-                <CardDescription>
-                  CSS de natación, FTP de ciclismo (W/kg y W), ritmo umbral de
-                  carrera y FC. Una sola fuente: de aquí salen las zonas Z1-Z8
-                  y el TSS/PMC. El atleta también puede editarlos desde su app.
-                </CardDescription>
               </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <AthleteThresholdProposalsCard
-                  athleteId={athlete.id}
-                  notices={proposalNotices}
-                />
+              <CardContent>
                 <AthleteThresholdsCard
                   athleteId={athlete.id}
                   disciplines={thresholdInputs}
                   physiology={physiology}
                   bodyWeightKg={athlete.body_weight_kg}
+                  notices={proposalNotices}
                 />
               </CardContent>
             </Card>
 
-            {/* Zonas calculadas */}
-            <Card>
+            {/* Zonas Z1-Z8 × disciplina */}
+            <Card size="sm">
               <CardHeader>
-                <CardTitle>Zonas calculadas</CardTitle>
-                <CardDescription>
-                  Rangos reales por zona (Z1-Z8) según el umbral de cada
-                  disciplina.
-                </CardDescription>
+                <CardTitle>Zonas</CardTitle>
               </CardHeader>
               <CardContent>
                 <AthleteZonesTable

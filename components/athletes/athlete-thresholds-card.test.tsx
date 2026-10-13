@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 /**
- * Tests del panel UNIFICADO de umbrales (Hallazgo #8 Review 2.0): un solo
- * panel por disciplina (natación CSS · ciclismo W/kg + W · carrera ritmo)
- * + bloque FC general + aviso de TSS solo-si-falta + Recalcular TSS.
+ * Tests del panel UNIFICADO de umbrales (Hallazgo #8 Review 2.0): una fila
+ * por disciplina (natación CSS · ciclismo W/kg + W · carrera ritmo) + fila de
+ * FC + aviso de TSS solo-si-falta + Recalcular TSS + la propuesta del atleta
+ * colgando de la fila de su disciplina.
  *
  * Mocks:
  *  - next/navigation useRouter → refreshMock (vi.hoisted)
@@ -32,6 +33,8 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/app/(app)/athletes/actions", () => ({
   upsertAthleteThreshold: vi.fn(),
+  adoptThresholdProposal: vi.fn(),
+  discardThresholdProposal: vi.fn(),
 }));
 
 vi.mock("@/app/(app)/athletes/[id]/physiology-actions", () => ({
@@ -46,7 +49,11 @@ global.fetch = mockFetch;
 // ---------------------------------------------------------------------------
 
 import { toast } from "sonner";
-import { upsertAthleteThreshold } from "@/app/(app)/athletes/actions";
+import {
+  adoptThresholdProposal,
+  upsertAthleteThreshold,
+} from "@/app/(app)/athletes/actions";
+import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
 import { upsertAthleteHeartRates } from "@/app/(app)/athletes/[id]/physiology-actions";
 import {
   AthleteThresholdsCard,
@@ -109,6 +116,7 @@ function renderCard(
   overrides: Partial<{
     physiology: PhysiologySnapshot;
     bodyWeightKg: number | null;
+    notices: ThresholdProposalNotice[];
   }> = {},
 ) {
   return render(
@@ -119,6 +127,7 @@ function renderCard(
       bodyWeightKg={
         overrides.bodyWeightKg === undefined ? null : overrides.bodyWeightKg
       }
+      notices={overrides.notices}
     />,
   );
 }
@@ -135,42 +144,53 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("AthleteThresholdsCard — panel unificado", () => {
-  it("renderiza las 3 disciplinas + el bloque FC + Recalcular TSS en un único panel", () => {
+  it("renderiza las 3 disciplinas + la fila FC + Recalcular TSS en un único panel", () => {
     renderCard();
 
     expect(screen.getByText("Natación")).toBeTruthy();
     expect(screen.getByText("Ciclismo")).toBeTruthy();
     expect(screen.getByText("Carrera")).toBeTruthy();
-    expect(screen.getByText("FC · general")).toBeTruthy();
+    expect(screen.getByTestId("umbral-fila-fc")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /Recalcular TSS/i }),
     ).toBeTruthy();
-    // 4 botones Guardar: natación, ciclismo, carrera, FC.
-    expect(screen.getAllByRole("button", { name: "Guardar" })).toHaveLength(4);
+    // 4 botones Guardar (uno por fila): natación, ciclismo, carrera, FC.
+    expect(screen.getAllByRole("button", { name: /^Guardar / })).toHaveLength(4);
   });
 
-  it("muestra la frescura F7 ('Actualizado …') del umbral que la tiene, con aviso de antigüedad", () => {
+  it("sin párrafos explicativos: ninguna frase larga de ayuda en el panel", () => {
+    renderCard({ physiology: FULL_PHYSIOLOGY, bodyWeightKg: 60 });
+
+    expect(screen.queryByText(/Una sola fuente/)).toBeNull();
+    expect(screen.queryByText(/Umbrales completos/)).toBeNull();
+    expect(screen.queryByText(/Convertimos/)).toBeNull();
+  });
+
+  it("muestra la antigüedad F7 del umbral que la tiene, como indicador y en ámbar si es antigua", () => {
     renderCard();
 
     // Solo natación tiene updatedAt (hace ~2 meses ⇒ stale).
-    const freshness = screen.getByText(/Actualizado /);
-    expect(freshness.textContent).toContain("revisa si sigue vigente");
+    const indicador = screen.getByTestId("umbral-antiguedad");
+    expect(indicador.getAttribute("data-stale")).toBe("true");
+    expect(indicador.getAttribute("title")).toContain("revisa si sigue vigente");
+    expect(indicador.textContent).toMatch(/hace/);
   });
 
   it("dual ciclismo: muestra el hint de conversión con el peso y deriva vatios del W/kg", () => {
     renderCard({ bodyWeightKg: 60 });
 
-    // 5.2 W/kg × 60 kg = 312 W como derivación live (placeholder + hint).
-    expect(screen.getByText(/≈ 312 W con 60 kg/)).toBeTruthy();
-    const wattsInput = screen.getByLabelText(/FTP · W \(TSS\)/) as HTMLInputElement;
+    // 5.2 W/kg × 60 kg = 312 W como derivación live (placeholder + ayuda del campo).
+    const wattsInput = screen.getByLabelText(/FTP en vatios/) as HTMLInputElement;
     expect(wattsInput.placeholder).toBe("312");
+    expect(wattsInput.title).toMatch(/≈ 312 W con 60 kg/);
   });
 
   it("sin peso del atleta: pide los vatios a mano", () => {
     renderCard({ bodyWeightKg: null });
+    expect(screen.getByTestId("ftp-sin-peso")).toBeTruthy();
     expect(
-      screen.getByText(/Sin peso del atleta: rellena los vatios a mano/),
-    ).toBeTruthy();
+      (screen.getByLabelText(/FTP en vatios/) as HTMLInputElement).title,
+    ).toMatch(/Sin peso del atleta: rellena los vatios a mano/);
   });
 });
 
@@ -209,7 +229,7 @@ describe("aviso de datos TSS", () => {
     renderCard({ physiology: FULL_PHYSIOLOGY });
 
     expect(screen.queryByTestId("missing-physiology-warning")).toBeNull();
-    expect(screen.getByText(/Umbrales completos/)).toBeTruthy();
+    expect(screen.queryByTestId("physiology-read-error")).toBeNull();
   });
 });
 
@@ -224,9 +244,7 @@ describe("guardado unificado", () => {
     const input = screen.getByPlaceholderText("4:00");
     fireEvent.change(input, { target: { value: "3:45" } });
 
-    const buttons = screen.getAllByRole("button", { name: "Guardar" });
-    // Orden del panel: natación, ciclismo, carrera, FC.
-    fireEvent.click(buttons[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar carrera" }));
 
     await waitFor(() => {
       expect(upsertAthleteThreshold).toHaveBeenCalledWith({
@@ -242,11 +260,10 @@ describe("guardado unificado", () => {
   it("ciclismo: manda W/kg + vatios explícitos cuando el coach los escribe", async () => {
     renderCard({ bodyWeightKg: 60 });
 
-    const wattsInput = screen.getByLabelText(/FTP · W \(TSS\)/);
+    const wattsInput = screen.getByLabelText(/FTP en vatios/);
     fireEvent.change(wattsInput, { target: { value: "300" } });
 
-    const buttons = screen.getAllByRole("button", { name: "Guardar" });
-    fireEvent.click(buttons[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
 
     await waitFor(() => {
       expect(upsertAthleteThreshold).toHaveBeenCalledWith({
@@ -265,8 +282,7 @@ describe("guardado unificado", () => {
     const wkgInput = screen.getByPlaceholderText("4.0");
     fireEvent.change(wkgInput, { target: { value: "5.0" } });
 
-    const buttons = screen.getAllByRole("button", { name: "Guardar" });
-    fireEvent.click(buttons[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
 
     await waitFor(() => {
       expect(upsertAthleteThreshold).toHaveBeenCalledWith({
@@ -289,8 +305,7 @@ describe("guardado unificado", () => {
       target: { value: "190" },
     });
 
-    const buttons = screen.getAllByRole("button", { name: "Guardar" });
-    fireEvent.click(buttons[3]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar FC" }));
 
     await waitFor(() => {
       expect(upsertAthleteHeartRates).toHaveBeenCalledWith({
@@ -308,8 +323,7 @@ describe("guardado unificado", () => {
     const input = screen.getByPlaceholderText("4:00");
     fireEvent.change(input, { target: { value: "abc" } });
 
-    const buttons = screen.getAllByRole("button", { name: "Guardar" });
-    fireEvent.click(buttons[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar carrera" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(upsertAthleteThreshold).not.toHaveBeenCalled();
@@ -336,5 +350,53 @@ describe("guardado unificado", () => {
       );
     });
     expect(refreshMock).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Propuesta del atleta — integrada en la fila de su disciplina
+// ---------------------------------------------------------------------------
+
+describe("propuesta del atleta en la fila", () => {
+  const NOTICE: ThresholdProposalNotice = {
+    disciplineId: 2,
+    code: "ciclismo",
+    proposedAt: STALE_ISO,
+    proposedLabel: "2,66 W/kg",
+    currentLabel: "5,20 W/kg",
+    direction: "down",
+    proposedPaceSeconds: null,
+    proposedCyclingDecimal: 2.66,
+  };
+
+  it("cuelga de la fila de SU disciplina y no de un bloque aparte", () => {
+    renderCard({ notices: [NOTICE] });
+
+    const fila = screen.getByTestId("umbral-fila-ciclismo");
+    expect(fila.contains(screen.getByTestId("threshold-proposal"))).toBe(true);
+    expect(screen.getAllByTestId("threshold-proposal")).toHaveLength(1);
+    expect(screen.getByText("2,66 W/kg")).toBeTruthy();
+    expect(screen.getByText(/ahora 5,20 W\/kg/)).toBeTruthy();
+  });
+
+  it("Adoptar manda el valor propuesto por adoptThresholdProposal", async () => {
+    vi.mocked(adoptThresholdProposal).mockResolvedValue({ ok: true });
+    renderCard({ notices: [NOTICE] });
+
+    fireEvent.click(screen.getByRole("button", { name: /Adoptar/ }));
+
+    await waitFor(() => {
+      expect(adoptThresholdProposal).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        disciplineId: 2,
+        proposedPaceSeconds: null,
+        proposedCyclingDecimal: 2.66,
+      });
+    });
+  });
+
+  it("sin propuestas no pinta ninguna", () => {
+    renderCard();
+    expect(screen.queryByTestId("threshold-proposal")).toBeNull();
   });
 });
