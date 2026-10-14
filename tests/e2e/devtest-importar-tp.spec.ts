@@ -220,13 +220,24 @@ for (const o of ORIENTACIONES) {
       await expect(crear).toHaveText("Crear 1 atleta");
       await expect(crear).not.toContainText(/sesion/i);
       await expect(crear).toBeDisabled();
-      await expect(paso3.getByTestId("motivo-de-crear")).toContainText("Marca la casilla del consentimiento");
       await expect(paso3).toContainText("Tengo el consentimiento de estos atletas para importar su histórico de TrainingPeaks");
 
-      // Se marca para comprobar que se enciende… y se desmarca. NO se pulsa «Crear».
+      // Los dos estados de la base son válidos y cada uno tiene su motivo: sin
+      // la tabla de importaciones, el botón NO se enciende ni con la casilla y
+      // nombra la migración; con ella, solo falta la casilla. Se marca y se
+      // desmarca; NO se pulsa «Crear».
+      const motivo = paso3.getByTestId("motivo-de-crear");
       const casilla = paso3.getByTestId("casilla-consentimiento");
-      await casilla.check();
-      await expect(crear).toBeEnabled();
+      const sinMigracion = (await page.getByTestId("falta-migracion").count()) > 0;
+      if (sinMigracion) {
+        await expect(motivo).toContainText("Falta aplicar la migración 20261014130100_importaciones_tp.sql");
+        await casilla.check();
+        await expect(crear).toBeDisabled();
+      } else {
+        await expect(motivo).toContainText("Marca la casilla del consentimiento");
+        await casilla.check();
+        await expect(crear).toBeEnabled();
+      }
       await casilla.uncheck();
       await expect(crear).toBeDisabled();
 
