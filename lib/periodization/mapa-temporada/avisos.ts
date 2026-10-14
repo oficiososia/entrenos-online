@@ -18,8 +18,9 @@ import { RAMPA_TOPE_CTL_SEM } from "@/lib/planning/doctrina-carga";
 import { GYM_MINIMO_POR_FASE, GYM_SESIONES_POR_FASE } from "@/lib/periodization/doctrina-gimnasio";
 import { CTL_UNKNOWN_WARNING_CODE } from "@/lib/periodization/plan-warnings";
 import { formatShortDate } from "@/lib/periodization/utils";
+import { disciplineLabel } from "@/lib/format";
 import type { BloqueCalculado, DiaCarga, VentanaDeCarrera } from "./carga-prevista";
-import { diasEntre, sumarDias } from "./carga-prevista";
+import { DEPORTES_DE_RESISTENCIA, diasEntre, sumarDias } from "./carga-prevista";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type {
   AvisoMapa,
@@ -47,6 +48,16 @@ const fecha = formatShortDate;
 
 function nombreBloque(b: BloqueMapa, indice: number): string {
   return b.nombre ? `«${b.nombre}»` : `el bloque ${indice + 1}`;
+}
+
+/** «natación», «natación y carrera», «natación, ciclismo y carrera». */
+function listaDeDeportes(ds: string[]): string {
+  const n = ds.map((d) => disciplineLabel(d).toLowerCase());
+  return n.length <= 1 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`;
+}
+
+function mayuscula(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 /** Agrupa índices consecutivos que cumplen `pred` en tramos [desde, hasta]. */
@@ -145,6 +156,61 @@ function avisosDeEstructura(ctx: ContextoAvisos): AvisoMapa[] {
       bloque: b.indice,
       texto: `${nombreBloque(b.bloque, b.indice)} no tiene natación, bici ni carrera: su carga prevista es cero.`,
     });
+  }
+
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Casillas en blanco o escritas a mano                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lo que el mapa ha supuesto en las casillas: informa, nunca exige. Un bloque
+ * o deporte en blanco es una decisión legítima del entrenador («si no lo tiene
+ * claro, lo deja en blanco»), así que todo es `info`.
+ */
+function avisosDeCasillas(ctx: ContextoAvisos): AvisoMapa[] {
+  const out: AvisoMapa[] = [];
+  const fase = ctx.params.fase_si_en_blanco;
+
+  for (const b of ctx.bloques) {
+    const nombre = nombreBloque(b.bloque, b.indice);
+    const supuestos = DEPORTES_DE_RESISTENCIA.filter(
+      (d) => b.casillas[d].estado !== "no_entra" && b.casillas[d].fase_supuesta,
+    );
+    if (supuestos.length > 0) {
+      const todoEnBlanco =
+        DEPORTES_DE_RESISTENCIA.every((d) => b.casillas[d].estado === "en_blanco") &&
+        b.gimnasio.estado === "en_blanco";
+      out.push({
+        codigo: "carga_aproximada_sin_definir",
+        gravedad: "info",
+        desde: b.bloque.inicio,
+        hasta: b.bloque.fin,
+        bloque: b.indice,
+        texto: todoEnBlanco
+          ? `${mayuscula(nombre)} está en blanco: su carga es aproximada, calculada como un bloque de ` +
+            `${fase} con sus horas. Cuando lo tengas claro, ponle tipo y la curva será la suya.`
+          : `En ${nombre}, ${listaDeDeportes(supuestos)} no ${supuestos.length === 1 ? "tiene" : "tienen"} ` +
+            `tipo de bloque: su carga es aproximada, calculada como ${fase}.`,
+      });
+    }
+
+    for (const d of DEPORTES_DE_RESISTENCIA) {
+      const c = b.casillas[d];
+      if (c.zona_foco == null || c.carga !== "sin_carga") continue;
+      out.push({
+        codigo: "zona_foco_sin_carga",
+        gravedad: "info",
+        desde: b.bloque.inicio,
+        hasta: b.bloque.fin,
+        bloque: b.indice,
+        texto:
+          `En ${nombre}, ${listaDeDeportes([d])} lleva ${c.zona_foco} y «sin carga»: su carga se calcula ` +
+          `como solo rodajes (${ctx.params.zona_rodaje}); la ${c.zona_foco} queda anotada pero no suma.`,
+      });
+    }
   }
 
   return out;
@@ -358,11 +424,16 @@ function avisosDeCarga(ctx: ContextoAvisos): AvisoMapa[] {
     }
   }
 
-  // Fuerza: bloque con algún deporte en base y sin fuerza.
+  // Fuerza: bloque con algún deporte en base y la fuerza QUITADA (`null`). Si
+  // la casilla de fuerza está en blanco, o la base es supuesta, no se avisa:
+  // el entrenador aún no lo ha decidido y no se le exige.
   if (ctx.entrada.incluye_gimnasio !== false) {
     for (const b of ctx.bloques) {
-      if (b.bloque.tipos.gimnasio != null) continue;
-      if (!Object.values(b.fases).includes("base")) continue;
+      if (b.gimnasio.estado !== "no_entra") continue;
+      const baseElegida = DEPORTES_DE_RESISTENCIA.some(
+        (d) => !b.casillas[d].fase_supuesta && b.fases[d] === "base",
+      );
+      if (!baseElegida) continue;
       out.push({
         codigo: "fuerza_sin_bloque_en_base",
         gravedad: "aviso",
@@ -390,6 +461,7 @@ const ORDEN = { critico: 0, aviso: 1, info: 2 } as const;
 export function avisosDelMapa(ctx: ContextoAvisos): AvisoMapa[] {
   return [
     ...avisosDeEstructura(ctx),
+    ...avisosDeCasillas(ctx),
     ...avisosDeProcedencia(ctx),
     ...avisosDeCarreras(ctx),
     ...avisosDeCarga(ctx),

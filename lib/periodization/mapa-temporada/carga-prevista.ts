@@ -14,7 +14,8 @@
  *     `horas-del-bloque.ts`, resuelta por el llamante);
  *   · fase_d — el tipo que el entrenador eligió para ESE deporte en el bloque
  *     (`planPhaseFromTrainingPhaseCode`). Lo nuevo del mapa es que cada deporte
- *     puede estar en una fase distinta dentro del mismo bloque;
+ *     puede estar en una fase distinta dentro del mismo bloque, y que puede
+ *     dejarla EN BLANCO: entonces es `fase_si_en_blanco` (casillas.ts);
  *   · reparto_d — `timeShareFor(modalidad, distancia, fase_d)`, RENORMALIZADO
  *     entre los deportes que entran en el bloque: si el entrenador saca la
  *     natación de un bloque de duatlón, sus horas van a bici y carrera — el
@@ -29,9 +30,12 @@
  * atleta, no de la temporada — y la sobrecarga ±5% entre mesos de la misma
  * fase, que el entrenador expresa en el mapa con las horas de cada bloque.
  *
+ * Casilla `sin_carga`: horas × `factor_volumen_sin_carga` (y no se reparten).
+ *
  * TSS = `computeZoneWeightedTss(horas, mezcla de la metodología)` (target-tss.ts,
  * la vía principal del «TSS PLANEADO» de la Foto); sin mezcla, horas × IF² × 100
- * con `if_sin_mezcla`. La semana se reparte uniforme en sus 7 días, la misma
+ * con `if_sin_mezcla`. Si la casilla trae zona de foco o «sin carga», la
+ * mezcla es la suya (`mezclaDeCasilla`, casillas.ts). La semana se reparte uniforme en sus 7 días, la misma
  * aproximación que `projectWeeklyPmc`.
  *
  * ── CARRERAS ENCIMA DE LOS BLOQUES ──────────────────────────────────────────
@@ -62,10 +66,13 @@ import {
 } from "@/lib/periodization/phase-map";
 import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
+import { mezclaDeCasilla, resolverCasilla, resolverCasillaDeFuerza } from "./casillas";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type {
   BloqueMapa,
   CarreraMapa,
+  CasillaDeFuerzaEnMapa,
+  CasillaEnMapa,
   DeporteDeResistencia,
   EntradaMapaTemporada,
   ModificadorDia,
@@ -109,6 +116,9 @@ export interface BloqueCalculado {
   planes: Partial<Record<DeporteDeResistencia, WeekPlan[]>>;
   /** Fracción del tiempo de cada deporte, renormalizada entre los que entran. */
   reparto: Record<DeporteDeResistencia, number>;
+  /** Lo escrito en cada casilla y lo supuesto (casillas.ts). */
+  casillas: Record<DeporteDeResistencia, CasillaEnMapa>;
+  gimnasio: CasillaDeFuerzaEnMapa;
 }
 
 function esFechaIso(v: unknown): v is string {
@@ -134,6 +144,7 @@ function esDescargaOTransicion(code: TrainingPhaseCode | null | undefined): bool
 
 export function calcularBloques(
   entrada: EntradaMapaTemporada,
+  params: ParametrosMapaTemporada,
 ): { bloques: BloqueCalculado[]; horasReferencia: number; referenciaAsumida: boolean } {
   const referenciaUsable =
     entrada.horas_semana_referencia != null &&
@@ -155,11 +166,17 @@ export function calcularBloques(
       bloque.horas_semana != null && Number.isFinite(bloque.horas_semana) && bloque.horas_semana >= 0;
     const horas = propias ? (bloque.horas_semana as number) : horasReferencia;
 
+    const casillas: Record<DeporteDeResistencia, CasillaEnMapa> = {
+      natacion: resolverCasilla(bloque, "natacion", params),
+      ciclismo: resolverCasilla(bloque, "ciclismo", params),
+      carrera: resolverCasilla(bloque, "carrera", params),
+    };
     const fases: Partial<Record<DeporteDeResistencia, PlanPhase>> = {};
     const planes: Partial<Record<DeporteDeResistencia, WeekPlan[]>> = {};
     const crudo = ceros();
     for (const d of DEPORTES_DE_RESISTENCIA) {
-      const code = bloque.tipos[d];
+      // `null` solo si el deporte NO entra; en blanco ya trae la fase supuesta.
+      const code = casillas[d].fase;
       if (code == null) continue;
       const fase = planPhaseFromTrainingPhaseCode(code);
       fases[d] = fase;
@@ -168,7 +185,10 @@ export function calcularBloques(
       // IMPACTO y el bloque siguiente absorbe la recuperación.
       const pegadoAlSiguiente = siguiente != null && diasEntre(bloque.fin, siguiente.inicio) === 1;
       planes[d] = mesocycleWeekPlan(semanas, fase, {
-        endsInImpact: esCarga && pegadoAlSiguiente && esDescargaOTransicion(siguiente?.tipos[d]),
+        endsInImpact:
+          esCarga &&
+          pegadoAlSiguiente &&
+          esDescargaOTransicion(resolverCasilla(siguiente, d, params).fase),
         cicloSemanasDeCarga: entrada.ciclo_semanas_de_carga,
       });
       crudo[d] = timeShareFor(entrada.modalidad, entrada.distancia_referencia, fase)[d];
@@ -191,6 +211,8 @@ export function calcularBloques(
       fases,
       planes,
       reparto,
+      casillas,
+      gimnasio: resolverCasillaDeFuerza(bloque),
     } satisfies BloqueCalculado;
   });
 
@@ -271,12 +293,18 @@ export interface ResultadoCarga {
 
 function tssDeHoras(
   horas: number,
+  casilla: CasillaEnMapa,
   code: TrainingPhaseCode,
   entrada: EntradaMapaTemporada,
   params: ParametrosMapaTemporada,
   sinMezcla: Set<FourPhase>,
 ): number {
   if (horas <= 0) return 0;
+  // La casilla escrita a mano (zona de foco, sin carga) manda sobre la mezcla
+  // de la metodología para ESE deporte.
+  const propia = mezclaDeCasilla(casilla, params);
+  const conPropia = propia ? computeZoneWeightedTss(horas, propia) : null;
+  if (conPropia != null) return conPropia;
   const fase4 = fourPhaseFromMotorPhase(motorPhaseFromTrainingPhaseCode(code));
   const mezcla = entrada.mezclas_de_zonas?.[fase4];
   const conMezcla = mezcla ? computeZoneWeightedTss(horas, mezcla) : null;
@@ -307,12 +335,14 @@ export function cargaPrevista(
     const b = bloques[k]!;
     const fase = b.fases[d];
     const plan = b.planes[d];
-    const code = b.bloque.tipos[d];
+    const casilla = b.casillas[d];
+    const code = casilla.fase;
     let valor = { horas: 0, tss: 0 };
     if (fase != null && plan && code != null) {
       const factor = plan[Math.min(semana, plan.length - 1)]?.hoursFactor ?? 1;
-      const horas = b.horas * phaseVolumeFactor(fase) * b.reparto[d] * factor;
-      valor = { horas, tss: tssDeHoras(horas, code, entrada, params, sinMezcla) };
+      const sinCarga = casilla.carga === "sin_carga" ? params.factor_volumen_sin_carga : 1;
+      const horas = b.horas * phaseVolumeFactor(fase) * b.reparto[d] * factor * sinCarga;
+      valor = { horas, tss: tssDeHoras(horas, casilla, code, entrada, params, sinMezcla) };
     }
     memo.set(clave, valor);
     return valor;
