@@ -15,7 +15,6 @@ const en = (athlete_id: string, group_id: string, extra: Partial<PertenenciaCrud
   athlete_id,
   group_id,
   ciclo_propio: false,
-  objetivos_propios: false,
   dias_horas_propios: false,
   ...extra,
 });

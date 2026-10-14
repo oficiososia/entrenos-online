@@ -139,25 +139,26 @@ export interface ObjetivosLeidos<T> {
   /** Las carreras que cuentan (sin las bajas), cada una con su ventana. */
   data: Array<ConVentana<T>> | null;
   error: { code?: string; message: string } | null;
-  /**
-   * Para la frase de herencia: «grupo» si hereda alguna del grupo,
-   * «excepcion» si no hereda por la excepción, «ficha» en otro caso.
-   */
+  /** Para la frase de herencia: «grupo» si hereda alguna del grupo, «ficha» si no. */
   origen: OrigenHerencia;
   pertenencia: PertenenciaAGrupo | null;
   /** De `data`, las que vienen del grupo. */
   heredadas: Array<ConVentana<T>>;
   /** Carreras del grupo a las que no va (baja explícita). */
   noVa: T[];
-  /** Carreras del grupo que no hereda por la excepción. */
-  sinHeredar: T[];
+  /**
+   * TODAS las participaciones de su grupo (las que hereda, aquellas en las que
+   * está apuntado él y las de baja): la ficha del atleta las cambia una a una.
+   */
+  delGrupo: T[];
+  /** Sus participaciones, incluidas las bajas (para cruzarlas con `delGrupo`). */
+  propiasConBajas: T[];
   /** ¿Está aplicada la migración de carreras? */
   modelo: boolean;
 }
 
 function origenDe(pertenencia: PertenenciaAGrupo | null, heredadas: number): OrigenHerencia {
   if (!pertenencia) return "ficha";
-  if (pertenencia.excepciones.objetivos) return "excepcion";
   return heredadas > 0 ? "grupo" : "ficha";
 }
 
@@ -183,7 +184,7 @@ export async function leerObjetivosEfectivos<T = any>(
     leerParticipaciones<T & FilaDeParticipacion>(supabase, columnas, (q) => q.eq("athlete_id", athleteId)),
     opts.pertenencia !== undefined ? Promise.resolve(opts.pertenencia) : fetchPertenencia(supabase, athleteId),
   ]);
-  const vacio = { heredadas: [] as Array<ConVentana<T>>, noVa: [] as T[], sinHeredar: [] as T[] };
+  const vacio = { heredadas: [] as Array<ConVentana<T>>, noVa: [] as T[], delGrupo: [] as T[], propiasConBajas: [] as T[] };
   if (propiasRes.error) {
     const e = { code: propiasRes.error.code, message: propiasRes.error.message ?? "Error de lectura" };
     return { data: null, error: e, origen: "ficha", pertenencia, modelo: propiasRes.modelo, ...vacio };
@@ -210,7 +211,6 @@ export async function leerObjetivosEfectivos<T = any>(
 
   const r = carrerasEfectivas({
     grupo: pertenencia?.grupo ?? null,
-    noHereda: pertenencia?.excepciones.objetivos ?? false,
     propias: conVentana(propias),
     delGrupo: conVentana(delGrupo),
   });
@@ -221,7 +221,8 @@ export async function leerObjetivosEfectivos<T = any>(
     pertenencia,
     heredadas: r.heredadas,
     noVa: r.noVa,
-    sinHeredar: r.sinHeredar,
+    delGrupo,
+    propiasConBajas: propias,
     modelo: propiasRes.modelo,
   };
 }
@@ -305,7 +306,6 @@ export async function leerCarrerasEfectivasDeVarios<T = any>(
     const p = pertenencias.get(id) ?? null;
     const r = carrerasEfectivas({
       grupo: p?.grupo ?? null,
-      noHereda: p?.excepciones.objetivos ?? false,
       propias: conVentana(propiasPorAtleta.get(id) ?? []),
       delGrupo: conVentana(p ? (delGrupoPorGrupo.get(p.grupo.id) ?? []) : []),
     });

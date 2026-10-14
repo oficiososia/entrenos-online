@@ -121,7 +121,6 @@ export async function leerCalendarioDeCarreras(supabase: SupabaseLike, coachId: 
         ? Object.values(grupos.pertenencias).map((p) => ({
             athleteId: p.athlete_id,
             groupId: p.group_id,
-            noHereda: p.objetivos_propios,
           }))
         : [];
     const base = { atletas, grupos: gruposVista, gruposPendientes: grupos.estado === "pendiente" };
@@ -298,4 +297,32 @@ export async function infoDeCarreras(
     /* fail-soft */
   }
   return out;
+}
+
+/**
+ * Las carreras de tu calendario a partir de `desde` (YYYY-MM-DD) a las que se
+ * puede apuntar a un atleta desde su ficha, sin las que ya cuentan para él
+ * (`excluir`: sus carreras y las de su grupo). FAIL-SOFT: sin la migración o
+ * con error, lista vacía (la ficha no enseña el selector).
+ */
+export async function carrerasParaApuntar(
+  supabase: SupabaseLike,
+  coachId: string,
+  desde: string,
+  excluir: readonly (string | null | undefined)[],
+): Promise<Array<{ id: string; nombre: string; fecha: string }>> {
+  try {
+    const { data, error } = await supabase
+      .from("carreras")
+      .select("id, nombre, fecha")
+      .eq("coach_id", coachId)
+      .gte("fecha", desde)
+      .order("fecha", { ascending: true })
+      .limit(200);
+    if (error) return [];
+    const fuera = new Set(excluir.filter((x): x is string => typeof x === "string"));
+    return ((data ?? []) as Array<{ id: string; nombre: string; fecha: string }>).filter((c) => !fuera.has(c.id));
+  } catch {
+    return [];
+  }
 }

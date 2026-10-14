@@ -620,7 +620,6 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
                   athlete_id: "ath-1",
                   group_id: "g1",
                   ciclo_propio: false,
-                  objetivos_propios: false,
                   dias_horas_propios: grupo.excepcion,
                   athlete_groups: {
                     id: "g1",

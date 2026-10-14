@@ -118,7 +118,7 @@ export async function borrarGrupo(supabase: SupabaseLike, grupoId: string): Prom
 /* Mover atletas                                                               */
 /* -------------------------------------------------------------------------- */
 
-const COLUMNAS_PERTENENCIA_CRUDA = "athlete_id, group_id, ciclo_propio, objetivos_propios, dias_horas_propios";
+const COLUMNAS_PERTENENCIA_CRUDA = "athlete_id, group_id, ciclo_propio, dias_horas_propios";
 
 /**
  * Mueve `ids` a `destino` (null = sin grupo). Devuelve las pertenencias que
@@ -202,7 +202,17 @@ export async function restaurarPertenencias(
   if (restaurar.length > 0) {
     const { error } = await supabase
       .from("athlete_group_members")
-      .upsert(restaurar.map((p) => ({ ...p })), { onConflict: "athlete_id" });
+      // Campo a campo: una foto de antes del 14-oct puede traer
+      // `objetivos_propios` (retirada) y no debe volver a escribirse.
+      .upsert(
+        restaurar.map((p) => ({
+          athlete_id: p.athlete_id,
+          group_id: p.group_id,
+          ciclo_propio: p.ciclo_propio === true,
+          dias_horas_propios: p.dias_horas_propios === true,
+        })),
+        { onConflict: "athlete_id" },
+      );
     if (error) return fallo(error, "deshacer (restaurar)");
   }
   return { ok: true };

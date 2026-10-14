@@ -88,7 +88,7 @@ export function ApuntarDialogo({
         <DialogHeader>
           <DialogTitle>Apuntar a {carrera?.nombre ?? "la carrera"}</DialogTitle>
           <DialogDescription>
-            Un grupo entero (la heredan todos sus atletas salvo los que no heredan o tengan baja) o atletas sueltos: los
+            Un grupo entero (la heredan todos sus atletas salvo los que tengan baja) o atletas sueltos: los
             que comparten una carrera forman su subgrupo y pueden recibir el mismo entreno desde el plan del grupo.
           </DialogDescription>
         </DialogHeader>

@@ -63,13 +63,17 @@ import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
+import { carrerasParaApuntar, infoDeCarreras } from "@/lib/carreras/carreras-queries";
+import { carrerasDelGrupoParaElAtleta } from "@/lib/carreras/carreras-del-atleta";
+import {
+  ApuntarACarreraDelCalendario,
+  CarrerasDelGrupoDelAtleta,
+} from "@/components/carreras/carreras-del-grupo-del-atleta";
 import { fraseDeCarreras } from "@/lib/carreras/frases";
 import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
-import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
 
@@ -204,8 +208,8 @@ export default async function AthleteProfilePage({
       )
     : null;
   // Carreras que CUENTAN: las de su grupo ∪ las suyas (lib/carreras/), las
-  // mismas que lee el motor. Las heredadas, las bajas y las que no hereda se
-  // enseñan aparte: nada oculto.
+  // mismas que lee el motor. Cada carrera del grupo se cambia aquí UNA A UNA
+  // (va / no va, su prioridad): nada oculto y sin interruptor de todo o nada.
   const objetivos = grupoRef
     ? await leerObjetivosEfectivos<{
         id: string;
@@ -227,36 +231,37 @@ export default async function AthleteProfilePage({
         { pertenencia },
       )
     : null;
-  const comoTarjeta = (e: NonNullable<typeof objetivos>["noVa"][number]) => ({
-    id: e.id,
-    name: e.name,
-    event_date: e.event_date,
-    priority: (e.priority === "A" || e.priority === "B" ? e.priority : "C") as "A" | "B" | "C",
-    sport: (e.sport as GoalSport | null) ?? null,
-    distance: (e.distance as GoalDistance | null) ?? null,
-    notes: e.notes,
-    target_ctl: e.target_ctl,
-    tsb_target_race_day: e.tsb_target_race_day ?? 20,
-    carrera_id: e.carrera_id ?? null,
-  });
-  const carrerasDelGrupo = [...(objetivos?.heredadas ?? [])]
-    .sort((a, b) => a.event_date.localeCompare(b.event_date))
-    .map(comoTarjeta);
-  const noVaA = (objetivos?.noVa ?? []).map(comoTarjeta);
-  const sinHeredar = (objetivos?.sinHeredar ?? []).map(comoTarjeta);
+  const delGrupoParaFicha = objetivos
+    ? carrerasDelGrupoParaElAtleta(objetivos.delGrupo, objetivos.propiasConBajas)
+    : [];
+  // Las suyas que son de una carrera del grupo (su prioridad para ella) se
+  // cambian en la lista del grupo; aquí quedan las sueltas.
+  const suyasEnElGrupo = new Set(delGrupoParaFicha.map((c) => c.suParticipacionId).filter(Boolean));
+  const suyasSueltas = goalEvents.filter((e) => !suyasEnElGrupo.has(e.id));
   const objetivosFrase =
     grupoRef && objetivos
       ? fraseDeCarreras({
           grupo: grupoRef.nombre,
-          heredadas: carrerasDelGrupo.length,
-          propias: goalEvents.length,
-          noHereda: objetivos.origen === "excepcion",
+          heredadas: delGrupoParaFicha.filter((c) => c.estado !== "no_va").length,
+          propias: suyasSueltas.length,
+          noVa: delGrupoParaFicha.filter((c) => c.estado === "no_va").length,
         })
       : null;
   // Lugar, enlace y con cuántos la comparte (sin la migración: nada, la tarjeta de siempre).
   const infoCarreras = await infoDeCarreras(await createClient(), [
     ...goalEvents.map((e) => e.carrera_id),
-    ...carrerasDelGrupo.map((e) => e.carrera_id),
+    ...delGrupoParaFicha.map((c) => c.carreraId),
+  ]);
+  const infoDelGrupo = Object.fromEntries(
+    delGrupoParaFicha.flatMap((c) => {
+      const i = c.carreraId ? infoCarreras.get(c.carreraId) : undefined;
+      return i ? [[c.carreraId!, { lugar: i.lugar, fecha_fin: i.fecha_fin, enlace: i.enlace }]] : [];
+    }),
+  );
+  // Apuntarle a una carrera que YA está en tu calendario (sin duplicarla).
+  const paraApuntar = await carrerasParaApuntar(await createClient(), user.id, new Date().toISOString().slice(0, 10), [
+    ...goalEvents.map((e) => e.carrera_id),
+    ...delGrupoParaFicha.map((c) => c.carreraId),
   ]);
   const conInfo = <T extends { carrera_id?: string | null }>(e: T) => ({
     ...e,
@@ -627,50 +632,29 @@ export default async function AthleteProfilePage({
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 {grupoRef && objetivos && objetivosFrase ? (
-                  <HerenciaNota
+                  <HerenciaNota athleteId={athlete.id} grupo={grupoRef} origen="grupo" frase={objetivosFrase} />
+                ) : null}
+                {grupoRef && objetivos ? (
+                  <CarrerasDelGrupoDelAtleta
                     athleteId={athlete.id}
-                    grupo={grupoRef}
-                    campo="objetivos"
-                    origen={objetivos.origen === "excepcion" ? "excepcion" : "grupo"}
-                    frase={objetivosFrase}
-                    textoExcepcion="No heredar las carreras del grupo"
-                    textoVolver="Volver a heredar las del grupo"
+                    nombreAtleta={athlete.first_name || fullName}
+                    grupoNombre={grupoRef.nombre}
+                    carreras={delGrupoParaFicha}
+                    info={infoDelGrupo}
+                    editable={objetivos.modelo}
                   />
-                ) : null}
-                {carrerasDelGrupo.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Del grupo {grupoRef?.nombre} (quién va y sus días, en{" "}
-                      <Link href="/carreras" className="underline underline-offset-2">
-                        Carreras
-                      </Link>
-                      )
-                    </p>
-                    <AthleteGoalEventsCard athleteId={athlete.id} events={carrerasDelGrupo.map(conInfo)} soloLectura />
-                  </div>
-                ) : null}
-                {noVaA.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No va a {noVaA.length === 1 ? "esta carrera" : "estas carreras"} del grupo (baja):{" "}
-                    {noVaA.map((e) => `${e.name} (${e.event_date})`).join(", ")}. Se cambia en{" "}
-                    <Link href="/carreras" className="underline underline-offset-2">
-                      Carreras
-                    </Link>
-                    .
-                  </p>
-                ) : null}
-                {sinHeredar.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No hereda las {sinHeredar.length} del grupo ({sinHeredar.map((e) => e.name).join(", ")}): cuentan solo
-                    las suyas.
-                  </p>
                 ) : null}
                 {grupoRef && objetivos ? (
                   <p className="text-xs font-medium text-muted-foreground">Las suyas</p>
                 ) : null}
+                <ApuntarACarreraDelCalendario
+                  athleteId={athlete.id}
+                  nombreAtleta={athlete.first_name || fullName}
+                  carreras={paraApuntar}
+                />
                 <AthleteGoalEventsCard
                   athleteId={athlete.id}
-                  events={goalEvents.map(conInfo)}
+                  events={suyasSueltas.map(conInfo)}
                   otrosAtletas={await otrosAtletasDelEntrenador(athlete.id, user.id)}
                 />
               </CardContent>

@@ -4,7 +4,7 @@
  * tarjeta-de-carrera.tsx — UNA carrera del calendario. Cerrada, solo su
  * título y su fecha (la fila entera se toca, 44 px). Abierta: cuándo y dónde, su
  * enlace, QUIÉN VA (los grupos apuntados y cada atleta con su prioridad y por
- * qué va: «del grupo» o «apuntado»), quién NO va y por qué (baja, no hereda),
+ * qué va: «del grupo» o «apuntado»), quién NO va (su baja),
  * y sus días de afinamiento y transición. Todo a la vista y con las acciones
  * a un toque (iPad, sin hover). La monta `calendario-de-carreras.tsx`.
  */
@@ -297,8 +297,8 @@ export function TarjetaDeCarrera({
             {carrera.subgrupo.noVan.map((n) => (
               <span key={n.athleteId} className="inline-flex items-center gap-1">
                 <span className="text-foreground">{nombre(n.athleteId)}</span>
-                <span>({n.motivo === "baja" ? "baja" : "no hereda las del grupo"})</span>
-                {n.motivo === "baja" && n.participacionId && !soloLectura ? (
+                <span>(baja)</span>
+                {n.participacionId && !soloLectura ? (
                   <button
                     type="button"
                     className="rounded px-1.5 text-xs underline underline-offset-2 pointer-coarse:min-h-11 hover:text-foreground"
