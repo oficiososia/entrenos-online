@@ -117,6 +117,28 @@ describe("aplicarImportacion — el camino feliz", () => {
     expect(bd.filas("athlete_group_members")).toEqual([]);
   });
 
+  it("el grupo por defecto va a las líneas sin grupo, y un grupo nuevo desmarcado deja al atleta sin grupo", async () => {
+    const bd = baseDeDatos();
+    const r = await aplicarImportacion(
+      bd.cliente(),
+      COACH,
+      entrada("Ana;Pérez\nBea;Soto;;Club Norte\nCarla;Gil;;Otro", {
+        grupoPorDefecto: "Élite",
+        gruposQueNoSeCrean: ["otro"],
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // «Club Norte» sí nace; «Otro», desmarcado, no.
+    expect(bd.filas("athlete_groups").map((g) => g.name)).toEqual(["Élite", "Club Norte"]);
+    expect(Object.fromEntries(r.atletas.map((a) => [a.nombre, a.grupo]))).toEqual({
+      "Ana Pérez": "Élite",
+      "Bea Soto": "Club Norte",
+      "Carla Gil": null,
+    });
+    expect(bd.filas("athlete_group_members")).toHaveLength(2);
+  });
+
   it("reintentar la misma lista no duplica a nadie", async () => {
     const bd = baseDeDatos();
     await aplicarImportacion(bd.cliente(), COACH, entrada());

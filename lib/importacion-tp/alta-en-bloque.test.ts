@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { gruposACrear, leerAlta, lineasDesdeZips, textoDeLineas, type AtletaDelRoster, type GrupoExistente } from "./alta-en-bloque";
+import {
+  gruposACrear,
+  leerAlta,
+  lineasDesdeZips,
+  repetidasPorNombre,
+  textoDeLineas,
+  type AtletaDelRoster,
+  type GrupoExistente,
+} from "./alta-en-bloque";
 
 // Nombres y emails INVENTADOS.
 const roster: AtletaDelRoster[] = [
@@ -129,6 +137,50 @@ describe("leerAlta — el grupo", () => {
   it("los grupos de líneas que no se van a crear no cuentan", () => {
     const l = leerAlta("Mario;Ortiz;;Fantasma\nAna;Pérez;;Real", ctx);
     expect(gruposACrear(l)).toEqual(["Real"]);
+  });
+});
+
+describe("leerAlta — el grupo por defecto y los grupos que no se crean", () => {
+  it("las líneas sin grupo reciben el grupo por defecto; las que traen el suyo lo conservan", () => {
+    const l = leerAlta("Ana;Pérez\nBea;Soto;;Club Norte", { ...ctx, grupoPorDefecto: "Élite" });
+    expect(l[0]).toMatchObject({ estado: "nueva", grupo: "Élite", grupoId: "g1", crearGrupo: false });
+    expect(l[1]).toMatchObject({ estado: "nueva", grupo: "Club Norte", crearGrupo: true });
+  });
+
+  it("sin grupo por defecto, las líneas sin grupo siguen sin él", () => {
+    const [l] = leerAlta("Ana;Pérez", { ...ctx, grupoPorDefecto: null });
+    expect(l.grupo).toBeNull();
+  });
+
+  it("un grupo nuevo desmarcado en «crear el grupo X»: el atleta va SIN grupo y el grupo no se crea", () => {
+    const l = leerAlta("Ana;Pérez;;Club Norte\nBea;Soto;;club  norte\nCarla;Gil;;Otro", {
+      ...ctx,
+      gruposQueNoSeCrean: ["club norte"],
+    });
+    expect(l.map((x) => x.crearGrupo)).toEqual([false, false, true]);
+    expect(l[0].grupoId).toBeNull();
+    expect(l[0].mensaje).toContain("sin grupo");
+    expect(gruposACrear(l)).toEqual(["Otro"]);
+  });
+
+  it("desmarcar un grupo que ya existe no hace nada: se usa su id", () => {
+    const [l] = leerAlta("Ana;Pérez;;Élite", { ...ctx, gruposQueNoSeCrean: ["elite"] });
+    expect(l).toMatchObject({ grupoId: "g1", crearGrupo: false });
+  });
+});
+
+describe("repetidasPorNombre", () => {
+  it("avisa de las líneas nuevas cuyo nombre ya escribió otra línea nueva (sin tildes ni mayúsculas)", () => {
+    const l = leerAlta("Ana;Pérez\nBea;Soto\nANA;perez\nAna;Pérez;ana2@ejemplo.test", ctx);
+    expect([...repetidasPorNombre(l)]).toEqual([
+      [3, 1],
+      [4, 1],
+    ]);
+  });
+
+  it("no cuenta las líneas que ya existen ni las que tienen error", () => {
+    const l = leerAlta("Mario;Ortiz\nMario;Ortiz\nAna;Pérez;mal-email\nAna;Pérez;mal-email", ctx);
+    expect(repetidasPorNombre(l).size).toBe(0);
   });
 });
 

@@ -54,6 +54,10 @@ export interface EntradaAplicar {
   texto: string;
   /** La casilla de arriba del paso 3. */
   consentimiento: { declarado: boolean; version: string };
+  /** El grupo de las líneas que no traen uno (ver `ContextoDelAlta`). */
+  grupoPorDefecto?: string | null;
+  /** Grupos nuevos desmarcados en «crear el grupo X» (ver `ContextoDelAlta`). */
+  gruposQueNoSeCrean?: readonly string[];
   /** Las cifras de la pasada en seco, para enseñarlas luego en «Importaciones anteriores». */
   resumen?: Json;
 }
@@ -119,7 +123,11 @@ export async function aplicarImportacion(
   // 2 · El texto contra el roster de ahora.
   const contexto = await leerRosterYGrupos(supabase, coachId);
   if (!contexto.ok) return parar(contexto.error);
-  const lineas = leerAlta(entrada.texto, contexto);
+  const lineas = leerAlta(entrada.texto, {
+    ...contexto,
+    grupoPorDefecto: entrada.grupoPorDefecto,
+    gruposQueNoSeCrean: entrada.gruposQueNoSeCrean,
+  });
 
   // 3 · Nada se resuelve a medias.
   const conError = lineas.filter((l) => l.estado === "error");
@@ -206,7 +214,7 @@ export async function aplicarImportacion(
     }
     atletasIds.push(r.id);
     const grupoId = l.grupo === null ? null : (l.grupoId ?? grupoIdPorClave.get(claveDeGrupo(l.grupo)) ?? null);
-    hecho.atletas.push({ id: r.id, nombre: r.nombre, linea: l.numero, grupo: l.grupo });
+    hecho.atletas.push({ id: r.id, nombre: r.nombre, linea: l.numero, grupo: grupoId ? l.grupo : null });
     if (grupoId) grupoDeCada.set(r.id, grupoId);
     const e = await sellar({ atletas_creados: atletasIds });
     if (e) return fallo(e);

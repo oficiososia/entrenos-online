@@ -88,6 +88,17 @@ export interface LineaAlta {
 export interface ContextoDelAlta {
   roster: readonly AtletaDelRoster[];
   grupos: readonly GrupoExistente[];
+  /**
+   * El grupo que se da a las líneas que no traen uno (la pantalla lo pone al
+   * llegar desde «Importar atletas a este grupo»). Una línea con grupo propio
+   * conserva el suyo.
+   */
+  grupoPorDefecto?: string | null;
+  /**
+   * Los grupos nuevos (por `claveDeGrupo`) que el entrenador ha desmarcado en
+   * «crear el grupo X»: sus atletas se crean SIN grupo, y el grupo no nace.
+   */
+  gruposQueNoSeCrean?: readonly string[];
 }
 
 const NOMBRES_DE_CABECERA = new Set(["nombre", "nombres", "name", "first name", "firstname"]);
@@ -134,7 +145,7 @@ export function leerAlta(texto: string, contexto: ContextoDelAlta): LineaAlta[] 
     const nombre = celdas[0] ?? "";
     const apellidos = celdas[1] ?? "";
     const email = (celdas[2] ?? "") === "" ? null : celdas[2];
-    const grupoCrudo = celdas[3] ?? "";
+    const grupoCrudo = (celdas[3] ?? "") !== "" ? celdas[3] : (contexto.grupoPorDefecto ?? "");
     const linea: LineaAlta = {
       numero,
       nombre,
@@ -182,6 +193,7 @@ export function leerAlta(texto: string, contexto: ContextoDelAlta): LineaAlta[] 
     if (k && !rosterPorNombre.has(k)) rosterPorNombre.set(k, a);
   }
   const gruposPorClave = new Map(contexto.grupos.map((g) => [claveDeGrupo(g.nombre), g]));
+  const noSeCrean = new Set(contexto.gruposQueNoSeCrean ?? []);
 
   return base.map((l): LineaAlta => {
     if (l.estado !== "nueva") return l;
@@ -227,10 +239,39 @@ export function leerAlta(texto: string, contexto: ContextoDelAlta): LineaAlta[] 
     // 4 · Es nueva: ¿su grupo existe?
     if (l.grupo === null) return l;
     const existente = gruposPorClave.get(claveDeGrupo(l.grupo));
-    return existente
-      ? { ...l, grupoId: existente.id, crearGrupo: false }
-      : { ...l, grupoId: null, crearGrupo: true };
+    if (existente) return { ...l, grupoId: existente.id, crearGrupo: false };
+    if (noSeCrean.has(claveDeGrupo(l.grupo))) {
+      return {
+        ...l,
+        grupoId: null,
+        crearGrupo: false,
+        mensaje: `No has marcado crear el grupo «${l.grupo}»: este atleta se creará sin grupo.`,
+      };
+    }
+    return { ...l, grupoId: null, crearGrupo: true };
   });
+}
+
+/**
+ * Las líneas «nueva» cuyo nombre completo ya lo escribió otra línea «nueva»
+ * anterior: número de la línea → número de la primera que lo escribió.
+ *
+ * No es un error (dos personas pueden llamarse igual y se distinguen por el
+ * email), pero pegar la lista dos veces o pulsar «Rellenar con los nombres de
+ * los ZIP» sobre una lista ya escrita crearía dos fichas de la misma persona;
+ * la pantalla lo avisa para que decida el entrenador.
+ */
+export function repetidasPorNombre(lineas: readonly LineaAlta[]): Map<number, number> {
+  const primera = new Map<string, number>();
+  const repetidas = new Map<number, number>();
+  for (const l of lineas) {
+    if (l.estado !== "nueva") continue;
+    const k = nombreCompletoNormalizado(l.nombre, l.apellidos);
+    const antes = primera.get(k);
+    if (antes === undefined) primera.set(k, l.numero);
+    else repetidas.set(l.numero, antes);
+  }
+  return repetidas;
 }
 
 /**
@@ -285,7 +326,11 @@ export function lineasDesdeZips(nombresDeFichero: readonly string[]): LineaPropu
   return out;
 }
 
-/** Las líneas propuestas como el texto que se pega en el cuadro (separado por tabuladores). */
-export function textoDeLineas(lineas: readonly LineaPropuesta[]): string {
-  return lineas.map((l) => [l.nombre, l.apellidos, l.email, l.grupo].join("\t")).join("\n");
+/**
+ * Las líneas propuestas como el texto que se pega en el cuadro (por defecto
+ * separado por tabuladores; la pantalla usa «;», que se ve y se completa mejor
+ * a mano). `leerAlta` entiende cada línea por separado.
+ */
+export function textoDeLineas(lineas: readonly LineaPropuesta[], separador: "\t" | ";" = "\t"): string {
+  return lineas.map((l) => [l.nombre, l.apellidos, l.email, l.grupo].join(separador)).join("\n");
 }
