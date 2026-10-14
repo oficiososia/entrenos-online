@@ -1,6 +1,7 @@
 /**
  * plan-del-grupo-escritura.ts — LAS ESCRITURAS del plan de temporada del grupo:
- *   · crear el plan del grupo (estructura desde su carrera A y su ciclo);
+ *   · crear el plan del grupo con los bloques que el entrenador eligió en el
+ *     mapa de temporada (nada se decide por él; ver `crearPlanDelGrupo`);
  *   · poner, cambiar, quitar y devolver huecos (cada cambio sube la revisión);
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
@@ -21,13 +22,22 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
-import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
 import { MENSAJE_CARRERAS_PENDIENTE } from "@/lib/carreras/carreras-escritura";
-import { ventanaDeCarrera, type FilaParaVentana } from "@/lib/carreras/ventana-de-carrera";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
-import { shiftIso, todayIso } from "@/lib/periodization/utils";
+import { formatShortDate, todayIso } from "@/lib/periodization/utils";
+import {
+  erroresDelBorrador,
+  faseParaGuardar,
+  finDeBloque,
+  finDelBorrador,
+  inicioDeBloque,
+  semanasDelBorrador,
+  type BorradorDelMapa,
+} from "@/lib/periodization/mapa-temporada/borrador";
+import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import {
   claveDeConflicto,
   planificarAplicacion,
@@ -38,7 +48,7 @@ import {
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
 import { fundirCambio, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
-import { estructuraDelPlanDelGrupo, estructuraParaElAtleta, lunesDe, semanasHastaLaCarrera } from "./estructura-del-plan";
+import { estructuraParaElAtleta } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
@@ -66,20 +76,30 @@ function fallo(error: { code?: string; message?: string } | null | undefined, do
 /* Crear el plan del grupo                                                     */
 /* -------------------------------------------------------------------------- */
 
-const SEMANAS_SIN_CARRERA = 12;
-
 /**
- * Crea el plan del grupo: desde el próximo lunes (o `inicio`) hasta la semana
- * de su carrera A más cercana; sin carrera, `semanas` (12 por defecto). La
- * estructura sale de la doctrina de siempre (`estructura-del-plan.ts`) con el
- * ciclo del grupo.
+ * Crea el plan del grupo con los bloques que el entrenador ELIGIÓ en el mapa
+ * de temporada (`BorradorDelMapa`, lib/periodization/mapa-temporada/borrador.ts):
+ * sus límites, su nombre u objetivo, sus horas y la casilla de cada deporte.
+ * NADA se decide aquí (decisión del entrenador, 14-oct-2026: crear un plan
+ * nunca escribe de un clic ni elige fases por él). Lo único que se calcula es
+ * lo que la BD exige y no es una decisión suya: el `phase_id` de cada bloque
+ * (`faseParaGuardar`: la que él puso en más deportes, si no la sugerida, si
+ * no base) y el tipo de cada semana con el ciclo del grupo (la misma cuenta
+ * del motor).
+ *
+ * No crea un plan que se solape con otro del grupo: ese se abre en el mapa y
+ * se editan sus bloques. Si algo falla a medias, borra lo creado.
+ * Se deshace con `deshacerCreacionDelPlan` (bloques-del-plan-escritura.ts).
  */
 export async function crearPlanDelGrupo(
   supabase: SupabaseLike,
   grupoId: string,
-  opts: { inicio?: string; semanas?: number; hoy?: string } = {},
-): Promise<Resultado<{ planId: string; semanas: number }>> {
-  const hoy = opts.hoy ?? todayIso();
+  args: { borrador: BorradorDelMapa; nombre?: string | null },
+): Promise<Resultado<{ planId: string; semanas: number; aviso: string | null }>> {
+  const b = args.borrador;
+  const errores = erroresDelBorrador(b);
+  if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+
   const { data: g, error: gErr } = await supabase
     .from("athlete_groups")
     .select("id, name, recovery_cycle_weeks")
@@ -88,61 +108,86 @@ export async function crearPlanDelGrupo(
   if (gErr || !g) return fallo(gErr, "leer el grupo");
   const grupo = g as { id: string; name: string; recovery_cycle_weeks: number | null };
 
+  const inicio = b.inicio;
+  const fin = finDelBorrador(b);
   const { data: ya, error: yaErr } = await supabase
     .from("periodizations")
-    .select("id")
+    .select("id, name, start_date, end_date")
     .eq("group_id", grupoId)
-    .gte("end_date", hoy)
+    .lte("start_date", fin)
+    .gte("end_date", inicio)
     .limit(1);
   if (yaErr) return fallo(yaErr, "comprobar si ya tiene plan");
-  if (((ya ?? []) as unknown[]).length > 0) return { ok: false, error: "Este grupo ya tiene un plan en marcha." };
+  const solapado = ((ya ?? []) as Array<{ name: string; start_date: string; end_date: string }>)[0];
+  if (solapado) {
+    return {
+      ok: false,
+      error: `Se solapa con «${solapado.name}» (${formatShortDate(solapado.start_date)} – ${formatShortDate(solapado.end_date)}): ábrelo en el mapa y cambia sus bloques.`,
+    };
+  }
 
-  const lunesDeHoy = lunesDe(hoy);
-  const inicio = opts.inicio ? lunesDe(opts.inicio) : lunesDeHoy === hoy ? hoy : shiftIso(lunesDeHoy, 7);
+  const fases = await idsDeFase(supabase);
+  if (!fases.ok) return fases;
+  const tipos = tiposDeSemanaDelBorrador(b, grupo.recovery_cycle_weeks ?? null);
+  const bloques = b.bloques.map((x, i) => ({
+    phase_id: fases.data.get(faseParaGuardar(x)) ?? fases.data.get("base")!,
+    start_date: inicioDeBloque(b, i),
+    end_date: finDeBloque(b, i),
+    order_index: i,
+    loading_pattern: null,
+    coach_block_objective: x.objetivo,
+    weekly_hours_target: x.horas_semana,
+  }));
+  const semanas = semanasDelBorrador(b).map((s) => ({ bloque: s.bloque, week_start: s.lunes, microcycle_type: tipos.get(s.lunes) ?? null }));
 
-  // La primera A del grupo desde el inicio, con sus días de afinamiento
-  // (decididos carrera a carrera; sin fijar, por prioridad y distancia).
-  const { data: carrerasRaw } = await leerParticipaciones<FilaParaVentana & { name: string; event_date: string; distance: string | null }>(
-    supabase,
-    "name, event_date, priority, distance",
-    (q) => q.eq("group_id", grupoId).eq("priority", "A").gte("event_date", inicio).order("event_date", { ascending: true }).limit(1),
-  );
-  const carrera = (carrerasRaw ?? [])[0] ?? null;
-  const ventana = carrera ? ventanaDeCarrera(carrera) : null;
-  const semanas =
-    opts.semanas ?? (carrera ? (semanasHastaLaCarrera(inicio, carrera.event_date) ?? SEMANAS_SIN_CARRERA) : SEMANAS_SIN_CARRERA);
-  const est = estructuraDelPlanDelGrupo({
-    inicioLunes: inicio,
-    semanas,
-    distancia: carrera?.distance ?? null,
-    prioridad: "A",
-    ciclo: grupo.recovery_cycle_weeks,
-    diasAfinamiento: ventana && ventana.afinamiento.origen !== "prioridad" ? ventana.afinamiento.dias : null,
-  });
-
-  const nombre = carrera ? `${grupo.name} · ${carrera.name}` : `${grupo.name} · temporada`;
+  const nombre = (args.nombre ?? "").trim() || `${grupo.name} · temporada`;
   const { data: p, error: pErr } = await supabase
     .from("periodizations")
-    .insert({ group_id: grupoId, athlete_id: null, name: nombre.slice(0, 120), start_date: est.start_date, end_date: est.end_date })
+    .insert({ group_id: grupoId, athlete_id: null, name: nombre.slice(0, 120), start_date: inicio, end_date: fin })
     .select("id")
     .single();
   if (pErr || !p) return fallo(pErr, "crear el plan del grupo");
   const planId = (p as { id: string }).id;
 
-  const r = await insertarEstructura(supabase, planId, est.bloques, est.semanas);
+  const r = await insertarEstructura(supabase, planId, bloques, semanas);
   if (!r.ok) {
     await supabase.from("periodizations").delete().eq("id", planId);
     return r;
   }
-  return { ok: true, data: { planId, semanas: est.semanas.length } };
+  const c = await guardarCasillas(
+    supabase,
+    b.bloques.map((x, i) => ({ mesocycleId: r.data.mesoIdPorOrden[i]!, tipos: x.tipos })),
+  );
+  if (!c.ok) {
+    await supabase.from("periodizations").delete().eq("id", planId);
+    return c;
+  }
+  return { ok: true, data: { planId, semanas: semanas.length, aviso: c.aviso } };
+}
+
+/** `training_phases.code` → id, leído de BD (nunca un id escrito a mano). */
+export async function idsDeFase(supabase: SupabaseLike): Promise<Resultado<Map<string, number>>> {
+  const { data, error } = await supabase.from("training_phases").select("id, code");
+  if (error || !data) return fallo(error, "leer las fases");
+  const m = new Map(((data ?? []) as Array<{ id: number; code: string }>).map((r) => [r.code, r.id] as const));
+  if (!m.has("base")) return { ok: false, error: "No encuentro las fases de entrenamiento." };
+  return { ok: true, data: m };
 }
 
 async function insertarEstructura(
   supabase: SupabaseLike,
   planId: string,
-  bloques: ReadonlyArray<{ phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>,
+  bloques: ReadonlyArray<{
+    phase_id: number;
+    start_date: string;
+    end_date: string;
+    order_index: number;
+    loading_pattern: string | null;
+    coach_block_objective?: string | null;
+    weekly_hours_target?: number | null;
+  }>,
   semanas: ReadonlyArray<{ bloque: number; week_start: string; microcycle_type: string | null }>,
-): Promise<Resultado<{ semanaIdPorLunes: Record<string, string> }>> {
+): Promise<Resultado<{ semanaIdPorLunes: Record<string, string>; mesoIdPorOrden: string[] }>> {
   const { data: mesos, error: mErr } = await supabase
     .from("mesocycles")
     .insert(bloques.map((b) => ({ periodization_id: planId, ...b })))
@@ -158,7 +203,7 @@ async function insertarEstructura(
   if (sErr) return fallo(sErr, "crear las semanas");
   const semanaIdPorLunes: Record<string, string> = {};
   for (const m of (micros ?? []) as Array<{ id: string; week_start: string }>) semanaIdPorLunes[m.week_start] = m.id;
-  return { ok: true, data: { semanaIdPorLunes } };
+  return { ok: true, data: { semanaIdPorLunes, mesoIdPorOrden: bloques.map((b) => idPorOrden.get(b.order_index)!) } };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -1058,14 +1058,14 @@ EL TÍTULO DE UN CALENTAMIENTO — un NOMBRE, no una descripción.
 
 Tipos y constantes puros de la biblioteca de entrenamientos.
 
-<sub>237 líneas · 21 exports · llamantes: 18 de app, 1 de test, 0 de script</sub>
+<sub>237 líneas · 21 exports · llamantes: 21 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `StructureStatus` | reexport (barril) | *sin documentar* | 1 | 0 | 0 |
 | `SessionSegmentSummary` | reexport (barril) | *sin documentar* | 1 | 0 | 0 |
 | `DisciplineCode` | tipo | NOTA: este `DisciplineCode` es LOCAL a la biblioteca (grupos de calentamiento/cooldown/sesión, `TemplatesByDiscipline`/`SessionsByDiscipline` más abajo). NO es el mismo tipo que `lib/workouts/parser.ts` o `lib/workouts/trainingpeaks-format… | 2 | 0 | 0 |
-| `ZoneCode` | tipo | *sin documentar* | 3 | 0 | 0 |
+| `ZoneCode` | tipo | *sin documentar* | 5 | 0 | 0 |
 | `TemplateCardData` | interfaz | Card minimalista para una plantilla / segmento de warmup-cooldown. | 1 | 0 | 0 |
 | `SessionCardData` | interfaz | Card para una sesión compuesta del usuario. | 2 | 0 | 0 |
 | `TemplatesByDiscipline` | interfaz | Plantillas / sesiones agrupadas por disciplina, mismo shape que workouts. | 1 | 0 | 0 |
@@ -1076,7 +1076,7 @@ Tipos y constantes puros de la biblioteca de entrenamientos.
 | `SidebarDisc` | tipo | Disciplinas de la barra lateral de Biblioteca. "gimnasio" se sumó 2026-08-11 (decisión del entrenador: "gimnasio es disciplina de verdad, le falta la superficie") — pero NO tiene escalera de niveles (zona × objetivo × 10 peldaños) como las… | 2 | 0 | 0 |
 | `LadderDisc` | tipo | `SidebarDisc` MENOS "gimnasio" — las disciplinas con escalera de niveles. Úsalo en cualquier componente/función que hable de zona, objetivo, nivel o notación de pasos (CatalogMap, CatalogSheet, CellLevelsScreen, la ruta `/library/celda/...… | 8 | 0 | 0 |
 | `LADDER_DISCS` | const | *sin documentar* | 2 | 0 | 0 |
-| `VALID_ZONE_CODES` | const | *sin documentar* | 1 | 0 | 0 |
+| `VALID_ZONE_CODES` | const | *sin documentar* | 4 | 0 | 0 |
 | `OBJECTIVE_CODES` | const | *sin documentar* | 1 | 0 | 0 |
 | `ObjectiveCode` | tipo | *sin documentar* | 1 | 0 | 0 |
 | `OBJECTIVE_LABELS` · | const | *sin documentar* | 0 | 0 | 0 |
@@ -2110,7 +2110,7 @@ Generador PURO de ficheros `.zwo` (Zwift Workout) desde nuestro modelo `structur
 
 catalog.ts — El CATALOGO de ejercicios de fuerza para triatlon.
 
-<sub>651 líneas · 16 exports · llamantes: 10 de app, 4 de test, 0 de script</sub>
+<sub>651 líneas · 16 exports · llamantes: 14 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2119,9 +2119,9 @@ catalog.ts — El CATALOGO de ejercicios de fuerza para triatlon.
 | `StrengthPriority` | tipo | Prioridad en el plan de triatlon. P1 — nucleo: lo que la doctrina nombra explicitamente. P2 — complemento habitual. P3 — accesorio/opcional; el motor no lo prescribe solo. | 2 | 0 | 0 |
 | `STRENGTH_REGIMENS` | const | REGIMEN de prescripcion — cuatro, excluyentes. La decision de modelo mas importante del catalogo: dentro de una sesion la sentadilla va al 85% y la plancha no va a ningun %. Forzar un %1RM en todo obligaria a mentir en los accesorios. | 2 | 0 | 0 |
 | `StrengthRegimen` | tipo | *sin documentar* | 4 | 0 | 0 |
-| `STRENGTH_PHASES` | const | Fase de fuerza (`docs/metodologias/fuerza-resistencia.md`, tabla de fases). Distinta de `MotorPhase`: varias fases del plan mapean a la misma fase de fuerza. El mapeo vive en `session-plan.ts`. | 3 | 1 | 0 |
-| `StrengthPhase` | tipo | *sin documentar* | 8 | 1 | 0 |
-| `STRENGTH_PHASE_LABELS` | const | Etiquetas de coach para `STRENGTH_PHASES`. Términos ya usados en los comentarios de este fichero ("fuerza maxima" línea ~168, "adaptacion anatomica" en la nota de sentadilla goblet) — no son vocabulario nuevo, solo la primera vez que se mu… | 4 | 0 | 0 |
+| `STRENGTH_PHASES` | const | Fase de fuerza (`docs/metodologias/fuerza-resistencia.md`, tabla de fases). Distinta de `MotorPhase`: varias fases del plan mapean a la misma fase de fuerza. El mapeo vive en `session-plan.ts`. | 6 | 1 | 0 |
+| `StrengthPhase` | tipo | *sin documentar* | 10 | 1 | 0 |
+| `STRENGTH_PHASE_LABELS` | const | Etiquetas de coach para `STRENGTH_PHASES`. Términos ya usados en los comentarios de este fichero ("fuerza maxima" línea ~168, "adaptacion anatomica" en la nota de sentadilla goblet) — no son vocabulario nuevo, solo la primera vez que se mu… | 6 | 0 | 0 |
 | `STRENGTH_EQUIPMENT` · | const | Material necesario. Vocabulario controlado y deliberadamente GRUESO: es el que habra que espejar en la ficha del atleta, donde hoy `EQUIPMENT_FLAGS` (lib/athletes/injuries.ts:183-194) no tiene NINGUN material de gimnasio. Sin saber si el a… | 0 | 0 | 0 |
 | `StrengthEquipment` | tipo | *sin documentar* | 5 | 0 | 0 |
 | `STRENGTH_PATTERN_LABELS` | const | Etiquetas de coach para `STRENGTH_PATTERNS` — usadas por la pantalla Biblioteca > Gimnasio (components/library/gym-catalog-view.tsx) para mostrar el patrón de cada ejercicio del catálogo. No existían antes de esa pantalla (el motor solo co… | 4 | 0 | 0 |

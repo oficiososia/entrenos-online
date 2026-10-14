@@ -67,6 +67,20 @@ export const TRAINING_PHASE_CODES = [
 
 export type TrainingPhaseCode = (typeof TRAINING_PHASE_CODES)[number];
 
+/**
+ * Etiqueta legible de cada `training_phases.code` — la misma que
+ * `training_phases.name` en BD, para el código puro que no la lee (los avisos
+ * de lib/coaching/principles.ts y la casilla del mapa de temporada).
+ */
+export const TRAINING_PHASE_LABELS: Record<TrainingPhaseCode, string> = {
+  base: "Base",
+  especifico: "Específico",
+  pico: "Pico",
+  descarga: "Descarga",
+  transicion: "Transición",
+  mantenimiento: "Mantenimiento",
+};
+
 export function isTrainingPhaseCode(v: unknown): v is TrainingPhaseCode {
   return typeof v === "string" && (TRAINING_PHASE_CODES as readonly string[]).includes(v);
 }

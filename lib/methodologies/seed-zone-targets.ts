@@ -87,6 +87,22 @@ export type ZoneTargetSource = "methodology" | "coach_block" | "coach_manual" | 
 export const SCAFFOLD_METHODOLOGY_CODE = "cejuela";
 
 /**
+ * Las filas de `methodology_zone_templates` de una banda de distancia, con
+ * FALLBACK a 'all' si la metodología no tiene filas para esa banda. Es la
+ * ÚNICA implementación de este criterio: la usan la siembra de objetivos de
+ * zona (abajo) y el mapa de temporada (lib/grupos/mapa-del-grupo-queries.ts).
+ */
+export function plantillasDeLaBanda<T extends { distance_band?: string | null }>(
+  plantillas: readonly T[],
+  banda: string,
+): T[] {
+  const generico = () => plantillas.filter((t) => (t.distance_band ?? "all") === "all");
+  if (banda === "all") return generico();
+  const deLaBanda = plantillas.filter((t) => t.distance_band === banda);
+  return deLaBanda.length > 0 ? deLaBanda : generico();
+}
+
+/**
  * Contexto opcional del atleta para modular el % base de zona (Fase 3). Sin
  * este contexto, seedMicrocycleZoneTargets se comporta EXACTAMENTE como antes
  * de Fase 3 (inserta el % base de la plantilla sin ajustar).
@@ -276,15 +292,7 @@ export async function seedMicrocycleZoneTargets(
   // generico. Es la UNICA implementacion de este criterio: la copia cacheada
   // que vivia en lib/methodologies/queries.ts (fetchMethodologyZoneTargets) no
   // la llamaba nadie y se retiro el 2026-10-11.
-  const bandFiltered =
-    requestedBand === "all"
-      ? allTemplates.filter((t) => (t.distance_band ?? "all") === "all")
-      : (() => {
-          const forBand = allTemplates.filter((t) => t.distance_band === requestedBand);
-          return forBand.length > 0
-            ? forBand
-            : allTemplates.filter((t) => (t.distance_band ?? "all") === "all");
-        })();
+  const bandFiltered = plantillasDeLaBanda(allTemplates, requestedBand);
 
   // Group templates by phase_code for fast lookup.
   const templatesByPhase = new Map<string, ZoneTargetRow[]>();
