@@ -6,8 +6,12 @@
  *   Técnica/Libre/Rodajes → transicion · Base → base · Construcción → especifico ·
  *   Específico → pico · Mantenimiento → mantenimiento ·
  *   Adaptación → aa · Fuerza máxima → mxs · Potencia → conversion.
+ *
+ * Al final, las casillas en blanco o escritas a mano (petición del 14-oct) y
+ * la prueba de que lo que solo trae la fase da EXACTAMENTE lo mismo que antes.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -15,6 +19,11 @@ import { describe, expect, it } from "vitest";
 
 import { computeEventWindow, type EventDistance } from "@/lib/planning/event-windows";
 import { rampCapPerWeek } from "@/lib/planning/ctl-objetivo";
+import { planPhaseFromTrainingPhaseCode, phaseVolumeFactor } from "@/lib/periodization/discipline-volume";
+import { motorPhaseFromTrainingPhaseCode, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
+import { MICROCYCLE_TYPE_FACTORS, ZONE_IF } from "@/lib/periodization/target-tss";
+import type { StrengthPhase } from "@/lib/strength/catalog";
+import { PARAMETROS_MAPA_POR_DEFECTO } from "./parametros";
 import {
   calcularMapaTemporada,
   type BloqueMapa,
@@ -61,20 +70,31 @@ function lunesMas(semanas: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function bloque(nombre: string, semana: number, semanas: number, tipos: TiposDeBloque): BloqueMapa {
+/** Casillas con solo la fase (la forma de antes del 14-oct); `null` = no entra. */
+function t(
+  natacion: TrainingPhaseCode | null,
+  ciclismo: TrainingPhaseCode | null,
+  carrera: TrainingPhaseCode | null,
+  gimnasio: StrengthPhase | null,
+): TiposDeBloque {
+  const c = <F,>(fase: F | null) => (fase == null ? null : { fase });
+  return { natacion: c(natacion), ciclismo: c(ciclismo), carrera: c(carrera), gimnasio: c(gimnasio) };
+}
+
+function bloque(nombre: string, semana: number, semanas: number, tipos?: TiposDeBloque): BloqueMapa {
   const fin = new Date(`${lunesMas(semana + semanas)}T12:00:00Z`);
   fin.setUTCDate(fin.getUTCDate() - 1);
   return { nombre, inicio: lunesMas(semana), fin: fin.toISOString().slice(0, 10), tipos };
 }
 
 const BLOQUES_BOCETO: BloqueMapa[] = [
-  bloque("Transición", 0, 3, { natacion: "transicion", ciclismo: "transicion", carrera: "transicion", gimnasio: "aa" }),
-  bloque("Base 1", 3, 6, { natacion: "base", ciclismo: "base", carrera: "base", gimnasio: "mxs" }),
-  bloque("Base 2", 9, 7, { natacion: "base", ciclismo: "especifico", carrera: "base", gimnasio: "mxs" }),
-  bloque("Duatlón", 16, 13, { natacion: "mantenimiento", ciclismo: "pico", carrera: "pico", gimnasio: "conversion" }),
-  bloque("Triatlón 1", 29, 8, { natacion: "especifico", ciclismo: "pico", carrera: "pico", gimnasio: "mantenimiento" }),
-  bloque("Verano", 37, 9, { natacion: "pico", ciclismo: "especifico", carrera: "especifico", gimnasio: "mantenimiento" }),
-  bloque("Banyoles", 46, 6, { natacion: "pico", ciclismo: "pico", carrera: "pico", gimnasio: "mantenimiento" }),
+  bloque("Transición", 0, 3, t("transicion", "transicion", "transicion", "aa")),
+  bloque("Base 1", 3, 6, t("base", "base", "base", "mxs")),
+  bloque("Base 2", 9, 7, t("base", "especifico", "base", "mxs")),
+  bloque("Duatlón", 16, 13, t("mantenimiento", "pico", "pico", "conversion")),
+  bloque("Triatlón 1", 29, 8, t("especifico", "pico", "pico", "mantenimiento")),
+  bloque("Verano", 37, 9, t("pico", "especifico", "especifico", "mantenimiento")),
+  bloque("Banyoles", 46, 6, t("pico", "pico", "pico", "mantenimiento")),
 ];
 
 function adarraga(extra: Partial<EntradaMapaTemporada> = {}): EntradaMapaTemporada {
@@ -227,7 +247,7 @@ describe("avisos por reglas", () => {
     const m = calcularMapaTemporada(
       adarraga({
         ctl_inicial: 12,
-        bloques: [bloque("Choque", 0, 4, { natacion: "especifico", ciclismo: "especifico", carrera: "especifico", gimnasio: "mxs" })],
+        bloques: [bloque("Choque", 0, 4, t("especifico", "especifico", "especifico", "mxs"))],
         carreras: [],
         horas_semana_referencia: 14,
       }),
@@ -240,7 +260,7 @@ describe("avisos por reglas", () => {
     const m2 = calcularMapaTemporada(
       adarraga({
         ctl_inicial: 80,
-        bloques: [bloque("Choque", 0, 4, { natacion: "especifico", ciclismo: "especifico", carrera: "especifico", gimnasio: "mxs" })],
+        bloques: [bloque("Choque", 0, 4, t("especifico", "especifico", "especifico", "mxs"))],
         carreras: [],
         horas_semana_referencia: 14,
       }),
@@ -369,7 +389,7 @@ describe("procedencia y carga", () => {
   });
 
   it("sacar un deporte del bloque reparte sus horas entre los demás (el presupuesto lo pone la semana)", () => {
-    const tipos: TiposDeBloque = { natacion: "base", ciclismo: "base", carrera: "base", gimnasio: "mxs" };
+    const tipos: TiposDeBloque = t("base", "base", "base", "mxs");
     const conTodo = calcularMapaTemporada(
       adarraga({ carreras: [], bloques: [bloque("B", 0, 4, tipos)] }),
     );
@@ -384,7 +404,7 @@ describe("procedencia y carga", () => {
   });
 
   it("la ondulación sigue el ciclo del atleta (3+1): la cuarta semana es REC y pesa menos", () => {
-    const tipos: TiposDeBloque = { natacion: "base", ciclismo: "base", carrera: "base", gimnasio: "mxs" };
+    const tipos: TiposDeBloque = t("base", "base", "base", "mxs");
     const m = calcularMapaTemporada(adarraga({ carreras: [], bloques: [bloque("B", 0, 8, tipos)] }));
     expect(m.semanas.map((s) => s.tipos_de_semana.ciclismo)).toEqual([
       "CARGA", "CARGA", "IMPACTO", "REC", "CARGA", "CARGA", "IMPACTO", "REC",
@@ -393,7 +413,7 @@ describe("procedencia y carga", () => {
   });
 
   it("un deporte en descarga no se recorta otra vez en el afinamiento", () => {
-    const tipos: TiposDeBloque = { natacion: "descarga", ciclismo: "pico", carrera: "pico", gimnasio: "mantenimiento" };
+    const tipos: TiposDeBloque = t("descarga", "pico", "pico", "mantenimiento");
     const m = calcularMapaTemporada(
       adarraga({
         bloques: [bloque("Afino", 0, 2, tipos)],
@@ -413,5 +433,245 @@ describe("procedencia y carga", () => {
     const m = calcularMapaTemporada(adarraga({ carreras }));
     const dias = m.dias.filter((d) => d.fecha === "2027-01-30" || d.fecha === "2027-01-31");
     expect(dias.map((d) => d.tss)).toEqual([90, 90]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Casillas en blanco o escritas a mano (14-oct-2026)                          */
+/* -------------------------------------------------------------------------- */
+
+/** TSS de un deporte en los 7 días de la semana `i` del mapa. */
+function tssSemana(m: ReturnType<typeof calcularMapaTemporada>, i: number, d: "natacion" | "ciclismo" | "carrera") {
+  return m.dias.slice(i * 7, i * 7 + 7).reduce((s, x) => s + x.tss_por_deporte[d], 0);
+}
+
+describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de antes", () => {
+  // Huellas sha256 de la salida calculada con el código ANTERIOR a las
+  // casillas (cuando la casilla era el código de fase a secas), sobre los
+  // mismos cinco escenarios. Cualquier cambio de un solo decimal las rompe.
+  const HUELLAS: Record<string, string> = {
+    adarraga: "95e7e893b96e3b1c92ff7f5173351a0ec97754a563366ba714ee46ecabf6ac57",
+    mezcla: "a8fd8dc437cbf5ca6032301318a43c64352e638f5ef66562059bb4d865dac600",
+    sin_ctl: "91458597226519e1df7ed11ff79fecdc8528c182282d7904226c0223d21f34cf",
+    sin_nado: "f8d8ae4a4f06aed34909c337ef1ffda1b94e96bad6be1162970570c75e2b0761",
+    duatlon: "4cbab91f81509921fc19a568ad07461d52156a36e0b17b7b3448be6bd3d3ff1e",
+  };
+  const mezcla = [
+    { zone_code: "Z1", target_pct: 60 },
+    { zone_code: "Z2", target_pct: 25 },
+    { zone_code: "Z4", target_pct: 15 },
+  ];
+  const ESCENARIOS: Record<string, EntradaMapaTemporada> = {
+    adarraga: adarraga(),
+    mezcla: adarraga({ mezclas_de_zonas: { base: mezcla, build: mezcla, peak: mezcla, race: mezcla } }),
+    sin_ctl: adarraga({ ctl_inicial: null, horas_semana_referencia: null }),
+    // Deportes que NO entran (`null`), fuerza quitada, descarga y TSS de carrera.
+    sin_nado: adarraga({
+      carreras: [{ nombre: "T", fecha: "2026-10-24", prioridad: "A", distancia: "sprint", tss_carrera: 120 }],
+      bloques: [bloque("B", 0, 4, t(null, "base", "descarga", null)), bloque("C", 4, 3, t("pico", null, "base", "aa"))],
+    }),
+    duatlon: adarraga({
+      modalidad: "duathlon",
+      horas_maximas_semana: 8,
+      bloques: BLOQUES_BOCETO.map((b) => ({ ...b, horas_semana: 11 })),
+    }),
+  };
+
+  for (const [nombre, entrada] of Object.entries(ESCENARIOS)) {
+    it(nombre, () => {
+      const { inicio, fin, dias, semanas, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
+      const huella = createHash("sha256")
+        .update(JSON.stringify({ inicio, fin, dias, semanas, carreras, avisos, procedencia }))
+        .digest("hex");
+      expect(huella).toBe(HUELLAS[nombre]);
+    });
+  }
+});
+
+describe("casillas escritas a mano · el ejemplo del entrenador", () => {
+  // «Vamos a trabajar primero mantenimiento, zona 5 corriendo, zona 4 nadando,
+  // y nadando sin carga, solo rodajes.»
+  const aMano: TiposDeBloque = {
+    natacion: { fase: "mantenimiento", zona_foco: "Z4", carga: "sin_carga" },
+    ciclismo: { fase: "mantenimiento" },
+    carrera: { fase: "mantenimiento", zona_foco: "Z5", nota: "series cortas en cuesta" },
+  };
+  const soloFase = t("mantenimiento", "mantenimiento", "mantenimiento", null);
+  const entrada = (tipos: TiposDeBloque, extra: Partial<EntradaMapaTemporada> = {}) =>
+    adarraga({ carreras: [], bloques: [bloque("Mantenimiento", 0, 4, tipos)], ...extra });
+  const m = calcularMapaTemporada(entrada(aMano));
+  const ref = calcularMapaTemporada(entrada(soloFase));
+  const P = PARAMETROS_MAPA_POR_DEFECTO;
+
+  it("natación sin carga: volumen × factor_volumen_sin_carga y todo a IF de rodaje", () => {
+    expect(P.factor_volumen_sin_carga).toBe(MICROCYCLE_TYPE_FACTORS.REC);
+    for (let i = 0; i < 4; i++) {
+      const h = m.semanas[i]!.horas.natacion;
+      expect(h).toBeCloseTo(ref.semanas[i]!.horas.natacion * P.factor_volumen_sin_carga, 1);
+      // TSS = horas × IF(Z2)² × 100: la Z4 no suma.
+      expect(Math.abs(tssSemana(m, i, "natacion") - h * ZONE_IF.Z2! ** 2 * 100)).toBeLessThan(1.5);
+    }
+  });
+
+  it("carrera con Z5 de foco: más TSS por hora que el rodaje, mismas horas", () => {
+    const porHora = (0.8 * ZONE_IF.Z2! ** 2 + 0.2 * ZONE_IF.Z5! ** 2) * 100; // 57,25
+    for (let i = 0; i < 4; i++) {
+      const h = m.semanas[i]!.horas.carrera;
+      expect(h).toBe(ref.semanas[i]!.horas.carrera);
+      expect(Math.abs(tssSemana(m, i, "carrera") - h * porHora)).toBeLessThan(1.5); // redondeos semana · día · horas
+      expect(tssSemana(m, i, "carrera")).toBeGreaterThan(tssSemana(ref, i, "carrera"));
+    }
+  });
+
+  it("la bici, que solo trae la fase, no cambia; y las horas que pierde la natación no se reparten", () => {
+    for (let i = 0; i < 4; i++) {
+      expect(m.semanas[i]!.horas.ciclismo).toBe(ref.semanas[i]!.horas.ciclismo);
+      expect(tssSemana(m, i, "ciclismo")).toBeCloseTo(tssSemana(ref, i, "ciclismo"), 5);
+      expect(m.semanas[i]!.horas_total).toBeLessThan(ref.semanas[i]!.horas_total);
+    }
+  });
+
+  it("devuelve lo escrito para pintarlo, con la nota tal cual", () => {
+    const b = m.bloques[0]!;
+    expect(b.nombre).toBe("Mantenimiento");
+    expect(b.casillas.carrera).toEqual({
+      estado: "definida",
+      fase: "mantenimiento",
+      fase_supuesta: false,
+      zona_foco: "Z5",
+      carga: null,
+      nota: "series cortas en cuesta",
+    });
+    expect(b.casillas.natacion.carga).toBe("sin_carga");
+    expect(b.gimnasio.estado).toBe("en_blanco");
+  });
+
+  it("avisa (info) de que la Z4 de una natación sin carga no suma; no hay nada sin definir", () => {
+    const zs = m.avisos.filter((a) => a.codigo === "zona_foco_sin_carga");
+    expect(zs).toHaveLength(1);
+    expect(zs[0]!.gravedad).toBe("info");
+    expect(zs[0]!.texto).toContain("natación lleva Z4 y «sin carga»");
+    expect(codigos(m)).not.toContain("carga_aproximada_sin_definir");
+  });
+
+  it("el reparto de la zona de foco y el factor de «sin carga» son parámetros", () => {
+    const pisado = calcularMapaTemporada(
+      entrada(aMano, { parametros: { pct_zona_foco: 50, factor_volumen_sin_carga: 0.5 } }),
+    );
+    expect(pisado.semanas[0]!.horas.natacion).toBeCloseTo(ref.semanas[0]!.horas.natacion * 0.5, 1);
+    expect(tssSemana(pisado, 0, "carrera")).toBeGreaterThan(tssSemana(m, 0, "carrera"));
+  });
+});
+
+describe("casillas en blanco", () => {
+  it("el defecto de la fase en blanco es el del motor (null → base)", () => {
+    expect(planPhaseFromTrainingPhaseCode(PARAMETROS_MAPA_POR_DEFECTO.fase_si_en_blanco)).toBe(
+      planPhaseFromTrainingPhaseCode(null),
+    );
+    expect(motorPhaseFromTrainingPhaseCode(PARAMETROS_MAPA_POR_DEFECTO.fase_si_en_blanco)).toBe(
+      motorPhaseFromTrainingPhaseCode(null),
+    );
+  });
+
+  it("un bloque entero en blanco no rompe nada: carga aproximada como base, y solo un aviso info", () => {
+    const sinTipos: BloqueMapa = { nombre: "Ya veremos", inicio: "2026-10-05", fin: "2026-11-01" };
+    const vacio: BloqueMapa = { ...sinTipos, tipos: {} };
+    const comoBase = t("base", "base", "base", null);
+    const base = calcularMapaTemporada(adarraga({ carreras: [], bloques: [{ ...sinTipos, tipos: comoBase }] }));
+    for (const b of [sinTipos, vacio]) {
+      const m = calcularMapaTemporada(adarraga({ carreras: [], bloques: [b] }));
+      expect(m.dias).toHaveLength(28);
+      expect(m.dias.every((d) => d.tss > 0)).toBe(true);
+      expect(m.dias.map((d) => d.tss)).toEqual(base.dias.map((d) => d.tss));
+      const aviso = m.avisos.filter((a) => a.codigo === "carga_aproximada_sin_definir");
+      expect(aviso).toHaveLength(1);
+      expect(aviso[0]!.gravedad).toBe("info");
+      expect(aviso[0]!.texto).toBe(
+        "«Ya veremos» está en blanco: su carga es aproximada, calculada como un bloque de base con sus " +
+          "horas. Cuando lo tengas claro, ponle tipo y la curva será la suya.",
+      );
+      // Ni «sin deportes» ni «base sin fuerza»: no se le exige rellenarlo.
+      expect(codigos(m)).not.toContain("bloque_sin_deportes");
+      expect(codigos(m)).not.toContain("fuerza_sin_bloque_en_base");
+      expect(m.avisos.every((a) => a.gravedad !== "critico")).toBe(true);
+      expect(m.bloques[0]!.casillas.natacion).toEqual({
+        estado: "en_blanco",
+        fase: "base",
+        fase_supuesta: true,
+        zona_foco: null,
+        carga: null,
+        nota: null,
+      });
+      expect(m.semanas[0]!.tipo_gimnasio).toBeNull();
+    }
+  });
+
+  it("la fase supuesta es un parámetro", () => {
+    const b: BloqueMapa = { inicio: "2026-10-05", fin: "2026-11-01" };
+    const base = calcularMapaTemporada(adarraga({ carreras: [], bloques: [b] }));
+    const mant = calcularMapaTemporada(
+      adarraga({ carreras: [], bloques: [b], parametros: { fase_si_en_blanco: "mantenimiento" } }),
+    );
+    const ratio = phaseVolumeFactor("maintenance") / phaseVolumeFactor("base");
+    expect(mant.semanas[0]!.horas_total).toBeCloseTo(base.semanas[0]!.horas_total * ratio, 1);
+    expect(mant.avisos.find((a) => a.codigo === "carga_aproximada_sin_definir")!.texto).toContain(
+      "un bloque de mantenimiento",
+    );
+  });
+
+  it("la fuerza en blanco en un bloque de base no avisa; quitada (`null`), sí", () => {
+    const enBlanco: TiposDeBloque = { natacion: { fase: "base" }, ciclismo: { fase: "base" }, carrera: { fase: "base" } };
+    const quitada: TiposDeBloque = { ...enBlanco, gimnasio: null };
+    const conBlanco = calcularMapaTemporada(adarraga({ carreras: [], bloques: [bloque("B", 0, 4, enBlanco)] }));
+    const conNull = calcularMapaTemporada(adarraga({ carreras: [], bloques: [bloque("B", 0, 4, quitada)] }));
+    expect(codigos(conBlanco)).not.toContain("fuerza_sin_bloque_en_base");
+    expect(codigos(conNull)).toContain("fuerza_sin_bloque_en_base");
+  });
+});
+
+describe("casillas: temporada con bloques por fase, en blanco y a mano", () => {
+  const porFase = bloque("Base", 0, 4, t("base", "base", "base", "mxs"));
+  const enBlanco = bloque("Sin decidir", 4, 3);
+  const aMano = bloque("A mano", 7, 4, {
+    natacion: { zona_foco: "Z3" },
+    ciclismo: null,
+    carrera: { fase: "especifico", nota: "pista los martes" },
+    gimnasio: { nota: "lo decido en diciembre" },
+  });
+  const m = calcularMapaTemporada(adarraga({ carreras: [], bloques: [porFase, enBlanco, aMano] }));
+
+  it("las 11 semanas tienen carga, sin huecos ni avisos críticos", () => {
+    expect(m.dias).toHaveLength(77);
+    expect(m.dias.every((d) => d.bloque != null && d.tss > 0)).toBe(true);
+    expect(m.avisos.every((a) => a.gravedad !== "critico")).toBe(true);
+  });
+
+  it("el bloque por fase sale igual que calculado solo", () => {
+    const solo = calcularMapaTemporada(adarraga({ carreras: [], bloques: [porFase] }));
+    expect(m.dias.slice(0, 28).map((d) => d.tss)).toEqual(solo.dias.map((d) => d.tss));
+  });
+
+  it("avisa de lo aproximado en el blanco y en el deporte sin tipo del bloque a mano — no en el de fases", () => {
+    const aprox = m.avisos.filter((a) => a.codigo === "carga_aproximada_sin_definir");
+    expect(aprox.map((a) => a.bloque)).toEqual([1, 2]);
+    expect(aprox[0]!.texto).toContain("«Sin decidir» está en blanco");
+    expect(aprox[1]!.texto).toBe(
+      "En «A mano», natación no tiene tipo de bloque: su carga es aproximada, calculada como base.",
+    );
+  });
+
+  it("el bloque a mano: la bici no entra, la natación lleva su zona sobre la fase supuesta y la fuerza guarda su nota", () => {
+    const b = m.bloques[2]!;
+    expect(b.casillas.ciclismo.estado).toBe("no_entra");
+    expect(b.casillas.natacion).toMatchObject({ estado: "definida", fase: "base", fase_supuesta: true, zona_foco: "Z3" });
+    expect(b.casillas.carrera).toMatchObject({ fase: "especifico", fase_supuesta: false, nota: "pista los martes" });
+    expect(b.gimnasio).toEqual({ estado: "en_blanco", fase: null, nota: "lo decido en diciembre" });
+    for (const s of m.semanas.slice(7)) {
+      expect(s.horas.ciclismo).toBe(0);
+      expect(s.tipos_de_semana.ciclismo).toBeUndefined();
+      expect(s.tipo_gimnasio).toBeNull();
+    }
+    const nadoPorHora = tssSemana(m, 7, "natacion") / m.semanas[7]!.horas.natacion;
+    expect(Math.abs(nadoPorHora - (0.8 * ZONE_IF.Z2! ** 2 + 0.2 * ZONE_IF.Z3! ** 2) * 100)).toBeLessThan(1);
   });
 });

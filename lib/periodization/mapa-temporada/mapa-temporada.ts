@@ -1,7 +1,9 @@
 /**
  * mapa-temporada.ts — EL MAPA DE TEMPORADA, sin pantalla y sin BD: de los
  * bloques que el entrenador elige a mano (mismos límites para todos los
- * deportes, un TIPO por deporte en cada bloque) y sus carreras, a la carga
+ * deportes, una CASILLA por deporte en cada bloque: fase, zona de foco, «sin
+ * carga» y nota, todo opcional y todo en blanco si aún no lo sabe — ver
+ * `TiposDeBloque`) y sus carreras, a la carga
  * diaria y semanal prevista, la forma prevista (CTL/ATL/TSB) y los avisos por
  * reglas. Sin IA: «números calculados con reglas; la IA solo comenta si se lo
  * pides» (boceto aprobado por el entrenador, 14-oct-2026).
@@ -21,8 +23,9 @@
  * carrera (`computeEventWindow`), la ondulación de las semanas
  * (`mesocycleWeekPlan`), el volumen y el reparto por fase
  * (`phaseVolumeFactor`/`timeShareFor`) y el TSS desde horas
- * (`computeZoneWeightedTss`). Lo único propio son las reglas de `avisos.ts` y
- * los tres parámetros de `parametros.ts`.
+ * (`computeZoneWeightedTss`). Lo único propio son las reglas de `avisos.ts`,
+ * la lectura de las casillas (`casillas.ts`) y los parámetros de
+ * `parametros.ts`.
  *
  * Diferencia con la proyección ATP (`lib/planning/proyeccion-atp.ts`): aquella
  * contesta «¿cuánto tengo que entrenar para llegar a X?» (cálculo inverso);
@@ -73,7 +76,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
   const bloquesInvalidos = entrada.bloques
     .map((b, i) => (bloqueValido(b) ? -1 : i))
     .filter((i) => i >= 0);
-  const { bloques, horasReferencia, referenciaAsumida } = calcularBloques(entrada);
+  const { bloques, horasReferencia, referenciaAsumida } = calcularBloques(entrada, params);
   const ventanas = ventanasDeCarreras(entrada);
   const carga = cargaPrevista(entrada, bloques, ventanas, params);
 
@@ -154,7 +157,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
         horas_total: r2(horas.natacion + horas.ciclismo + horas.carrera),
         tss: Math.round(tss),
         tipos_de_semana,
-        tipo_gimnasio: kb == null ? null : bloques[kb]!.bloque.tipos.gimnasio,
+        tipo_gimnasio: kb == null ? null : bloques[kb]!.gimnasio.fase,
         ctl: ultimo ? r1(ultimo.ctl) : null,
         atl: ultimo ? r1(ultimo.atl) : null,
         tsb: ultimo ? r1(ultimo.tsb) : null,
@@ -219,6 +222,14 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
   return {
     inicio: carga?.inicio ?? null,
     fin: carga?.fin ?? null,
+    bloques: bloques.map((b) => ({
+      indice: b.indice,
+      nombre: b.bloque.nombre ?? null,
+      inicio: b.bloque.inicio,
+      fin: b.bloque.fin,
+      casillas: b.casillas,
+      gimnasio: b.gimnasio,
+    })),
     dias,
     semanas,
     carreras,

@@ -2,7 +2,7 @@
  * parametros.ts — Los PARÁMETROS DE DOCTRINA del mapa de temporada que no
  * existían en ningún otro sitio, con su defecto y su procedencia.
  *
- * Lo lee `mapa-temporada.ts`; el llamante puede pisar cualquiera con
+ * Lo lee `mapa-temporada.ts` (y `casillas.ts`, `carga-prevista.ts`); el llamante puede pisar cualquiera con
  * `entrada.parametros`. Norma del dueño: los valores de doctrina los calibra
  * el entrenador, no el código — aquí se proponen, no se recalibran.
  *
@@ -23,8 +23,18 @@
  */
 
 import type { EventPriority } from "@/lib/planning/event-windows";
+import type { ZoneCode } from "@/lib/library/types";
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors";
+import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { ZONE_IF } from "@/lib/periodization/target-tss";
+
+/**
+ * La zona del «rodaje aeróbico» que el mapa supone cuando no sabe más: la de
+ * `if_sin_mezcla`, la base de una casilla con zona de foco y toda la carga de
+ * una casilla `sin_carga`. Una sola constante para que las tres suposiciones
+ * no puedan divergir por defecto.
+ */
+const ZONA_RODAJE_POR_DEFECTO: ZoneCode = "Z2";
 
 export interface ParametrosMapaTemporada {
   /**
@@ -63,13 +73,60 @@ export interface ParametrosMapaTemporada {
    * `taperWeeksForEvent`). `[heuristica]` que la regla se limite a las A.
    */
   prioridades_que_chocan: EventPriority[];
+
+  /* ── Casillas en blanco o escritas a mano (14-oct-2026) ─────────────────── */
+
+  /**
+   * Fase con la que se calcula una casilla de resistencia sin fase (en blanco,
+   * o con solo zona/carga/nota). Defecto `base`: es el defecto que ya aplica el
+   * motor a una fase que no se conoce (`planPhaseFromTrainingPhaseCode(null)`
+   * y `motorPhaseFromTrainingPhaseCode(null)` → base, «fallback seguro» de
+   * phase-map.ts), con la ondulación del ciclo del atleta como cualquier
+   * bloque. `[SUPOSICIÓN]`: no dice qué haría él; por eso se AVISA
+   * (`carga_aproximada_sin_definir`) y nunca se le exige rellenarlo.
+   */
+  fase_si_en_blanco: TrainingPhaseCode;
+
+  /**
+   * Zona del rodaje aeróbico (`ZoneCode`): la base de la mezcla de una casilla
+   * con `zona_foco` y la zona entera de una casilla `sin_carga` («solo
+   * rodajes»). Defecto Z2, la misma zona de la que sale `if_sin_mezcla`
+   * (`ZONE_IF.Z2`). `[SUPOSICIÓN]` — en natación su rodaje suave es Z1 (su
+   * corpus, ago-2026); si lo quiere así, es este parámetro.
+   */
+  zona_rodaje: ZoneCode;
+
+  /**
+   * % del tiempo de ESE deporte que se supone en su `zona_foco`; el resto va a
+   * `zona_rodaje`. El TSS sale de `computeZoneWeightedTss` con esa mezcla.
+   * Defecto 20: el 80/20 de la distribución polarizada (Seiler & Kjerland
+   * 2006; Seiler 2010 — la misma referencia de la regla 1 de
+   * lib/coaching/principles.ts). `[SUPOSICIÓN]` sobre una `[heuristica]`: no es
+   * su reparto medido; lo calibra él.
+   */
+  pct_zona_foco: number;
+
+  /**
+   * Factor sobre las horas de un deporte con `carga: "sin_carga"`, encima del
+   * de su fase y su semana. Defecto `MICROCYCLE_TYPE_FACTORS.REC` (0,67), su
+   * descarga MEDIDA (P8): «sin carga» se lee como una semana de descarga de ese
+   * deporte durante todo el bloque. Con `mantenimiento` (0,6) deja el deporte
+   * en 0,40 de la referencia, el volumen de una transición (`phaseVolumeFactor`).
+   * `[SUPOSICIÓN]`. Las horas que se quitan NO pasan a otros deportes: «sin
+   * carga» es pedir menos, no repartir.
+   */
+  factor_volumen_sin_carga: number;
 }
 
 export const PARAMETROS_MAPA_POR_DEFECTO: ParametrosMapaTemporada = {
   rango_tsb_por_prioridad: {},
-  if_sin_mezcla: ZONE_IF.Z2!,
+  if_sin_mezcla: ZONE_IF[ZONA_RODAJE_POR_DEFECTO]!,
   factor_carga_transicion: MICROCYCLE_TYPE_FACTORS.REC!,
   prioridades_que_chocan: ["A"],
+  fase_si_en_blanco: "base",
+  zona_rodaje: ZONA_RODAJE_POR_DEFECTO,
+  pct_zona_foco: 20,
+  factor_volumen_sin_carga: MICROCYCLE_TYPE_FACTORS.REC!,
 };
 
 /** Los parámetros efectivos: los defectos con lo que pise el llamante encima. */

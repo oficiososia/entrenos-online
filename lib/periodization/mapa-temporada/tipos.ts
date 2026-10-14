@@ -14,6 +14,8 @@
  *     (`TRAINING_PHASE_CODES`, phase-map.ts);
  *   · tipo de bloque de fuerza: la fase de fuerza (`STRENGTH_PHASES`,
  *     lib/strength/catalog.ts: aa · mxs · conversion · mantenimiento);
+ *   · zona de foco de una casilla: `ZoneCode` (lib/library/types.ts, Z1…Z8 —
+ *     las mismas claves que `ZONE_IF`);
  *   · prioridad y distancia de carrera: las de `event-windows.ts`;
  *   · tipo de semana: `MicrocycleType` (peak-weeks.ts);
  *   · gravedad del aviso: la de la proyección ATP (`proyeccion-atp.ts`).
@@ -23,6 +25,7 @@ import type { EventDistance, EventPriority } from "@/lib/planning/event-windows"
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 import type { RampDiscipline } from "@/lib/planning/ctl-objetivo";
 import type { AvisoProyeccion } from "@/lib/planning/proyeccion-atp";
+import type { ZoneCode } from "@/lib/library/types";
 import type { StrengthPhase } from "@/lib/strength/catalog";
 import type { Discipline, Modality } from "@/lib/periodization/discipline-volume";
 import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map";
@@ -32,19 +35,62 @@ import type { ParametrosMapaTemporada } from "./parametros";
 export type DeporteDeResistencia = Discipline;
 
 /**
- * El tipo que el entrenador elige para cada deporte en un bloque. `null` = ese
- * deporte NO entra en el bloque (su carga es 0 y sus horas se reparten entre
- * los que sí entran).
+ * Cómo de cargado va un deporte en el bloque. `sin_carga` = «sin cargar, solo
+ * rodajes» (palabras del entrenador, 14-oct-2026): su volumen baja con
+ * `factor_volumen_sin_carga` y su TSS se estima entero en `zona_rodaje`.
+ * `normal` (o `null`) = lo que pida la fase.
+ */
+export type CargaDeCasilla = "normal" | "sin_carga";
+
+/**
+ * La CASILLA de un deporte de resistencia en un bloque: lo que el entrenador
+ * escribe para ese deporte. TODO es opcional — «si no lo tiene claro, lo puede
+ * dejar en blanco o ir poniendo las cosas completamente a mano» (14-oct-2026),
+ * p. ej. «primero mantenimiento, zona 5 corriendo, zona 4 nadando, y nadando
+ * sin carga, solo rodajes».
+ *
+ *   · `fase` — el tipo de bloque (`training_phases.code`). Sin ella, el cálculo
+ *     usa `parametros.fase_si_en_blanco` y lo avisa (`carga_aproximada_sin_definir`);
+ *   · `zona_foco` — la zona que se trabaja en ese deporte (`ZoneCode`, el
+ *     vocabulario de la biblioteca): la carga se estima como rodaje + una parte
+ *     (`pct_zona_foco`) en esa zona;
+ *   · `carga` — ver `CargaDeCasilla`;
+ *   · `nota` — texto libre. No toca el cálculo: se devuelve tal cual.
+ */
+export interface CasillaDeResistencia {
+  fase?: TrainingPhaseCode | null;
+  zona_foco?: ZoneCode | null;
+  carga?: CargaDeCasilla | null;
+  nota?: string | null;
+}
+
+/** La casilla del gimnasio: su fase de fuerza y una nota. No suma TSS. */
+export interface CasillaDeFuerza {
+  fase?: StrengthPhase | null;
+  nota?: string | null;
+}
+
+/**
+ * Las casillas de un bloque, una por deporte. Tres estados por deporte, y la
+ * diferencia entre los dos primeros es A PROPÓSITO:
+ *
+ *   · `null` = ese deporte NO entra en el bloque (lo de siempre): su carga es
+ *     0 y sus horas se reparten entre los que sí entran;
+ *   · ausente, o casilla sin fase, zona ni carga (vacía o solo con nota) = EN
+ *     BLANCO: el entrenador aún no lo ha decidido. Entra con una carga
+ *     APROXIMADA (`fase_si_en_blanco`) y se avisa en `info`; nunca se le exige
+ *     rellenarlo;
+ *   · casilla con algo = definida (lo que falte se supone igual que arriba).
  *
  * El gimnasio lleva su fase de fuerza y **no suma TSS**: es la decisión que ya
  * aplica el motor (`assign-strength-sessions.ts` escribe `planned_tss: null`
  * — «sin TSS» y «TSS cero» no son lo mismo para un entrenador).
  */
 export interface TiposDeBloque {
-  natacion: TrainingPhaseCode | null;
-  ciclismo: TrainingPhaseCode | null;
-  carrera: TrainingPhaseCode | null;
-  gimnasio: StrengthPhase | null;
+  natacion?: CasillaDeResistencia | null;
+  ciclismo?: CasillaDeResistencia | null;
+  carrera?: CasillaDeResistencia | null;
+  gimnasio?: CasillaDeFuerza | null;
 }
 
 /** Un bloque del mapa: los MISMOS límites para todos los deportes. */
@@ -57,7 +103,8 @@ export interface BloqueMapa {
   inicio: string;
   /** Último día del bloque, INCLUSIVE. */
   fin: string;
-  tipos: TiposDeBloque;
+  /** Ausente (o `{}`) = el bloque entero EN BLANCO: ver `TiposDeBloque`. */
+  tipos?: TiposDeBloque;
   /**
    * Horas/semana del bloque (`mesocycles.weekly_hours_target`). `null` = hereda
    * `horas_semana_referencia`. Es la primera rama de la cascada de
@@ -206,6 +253,8 @@ export type CodigoAvisoMapa =
   | "bloques_solapados"
   | "semanas_sin_bloque"
   | "bloque_sin_deportes"
+  | "carga_aproximada_sin_definir"
+  | "zona_foco_sin_carga"
   | "horas_asumidas"
   | "ctl_desconocido"
   | "carga_estimada_sin_metodologia"
@@ -231,9 +280,46 @@ export interface AvisoMapa {
   carrera?: number;
 }
 
+/**
+ * Estado de una casilla tal como la ha leído el cálculo (ver `TiposDeBloque`).
+ */
+export type EstadoCasilla = "no_entra" | "en_blanco" | "definida";
+
+/** Una casilla de resistencia resuelta: lo escrito y lo que se ha supuesto. */
+export interface CasillaEnMapa {
+  estado: EstadoCasilla;
+  /** Fase con la que se ha calculado. `null` solo si `no_entra`. */
+  fase: TrainingPhaseCode | null;
+  /** `true` = el entrenador no la puso: es `fase_si_en_blanco`. */
+  fase_supuesta: boolean;
+  zona_foco: ZoneCode | null;
+  carga: CargaDeCasilla | null;
+  /** Tal cual la escribió el entrenador. */
+  nota: string | null;
+}
+
+export interface CasillaDeFuerzaEnMapa {
+  estado: EstadoCasilla;
+  fase: StrengthPhase | null;
+  nota: string | null;
+}
+
+/** Cada bloque válido, con sus casillas resueltas, para que la pantalla las pinte. */
+export interface BloqueEnMapa {
+  /** Índice en `bloques` de la entrada. */
+  indice: number;
+  nombre: string | null;
+  inicio: string;
+  fin: string;
+  casillas: Record<DeporteDeResistencia, CasillaEnMapa>;
+  gimnasio: CasillaDeFuerzaEnMapa;
+}
+
 export interface MapaTemporada {
   inicio: string | null;
   fin: string | null;
+  /** Bloques válidos ordenados por inicio, con lo escrito y lo supuesto. */
+  bloques: BloqueEnMapa[];
   dias: DiaMapa[];
   semanas: SemanaMapa[];
   carreras: CarreraEnMapa[];
