@@ -65,9 +65,15 @@ la app del atleta) y UNA lectura de BD (`lib/carreras/leer-carreras.ts`):
   (su prioridad, su plan). Sin el modelo (sin migración) «la misma» es mismo
   día + mismo nombre, o mismo día si la suya es la de un plan.
 - La baja quita esa carrera del grupo para él y **se enseña** (`noVa`).
-- **`objetivos_propios` pasa a significar «no hereda las carreras del grupo»**
-  — solo cuando el entrenador lo marca; por defecto se heredan. En la ficha el
-  botón dice «No heredar las carreras del grupo».
+- **Cada carrera del grupo se cambia una a una** en la ficha del atleta
+  (respuesta del dueño del 14-oct, «pues se pueden cambiar»): **va / no va**
+  (la baja) y **su prioridad para él** (apuntarle él: su participación manda
+  sobre la del grupo; «Volver a lo del grupo» la quita), y se le apunta a
+  otras carreras del calendario o se le añaden las suyas. La regla es la misma
+  (`lib/carreras/carreras-del-atleta.ts` lee `carrerasEfectivas` al revés).
+  El interruptor de todo o nada `objetivos_propios` («no heredar ninguna») se
+  RETIRÓ del código el 14-oct (0 de 6 pertenencias lo tenían a true); la
+  columna queda sin uso y se borra con la migración que retire el espejo.
 - El **subgrupo de una carrera** (`subgruposPorCarrera`) son los atletas para
   los que esa carrera cuenta, calculados con la MISMA función: lo que se ve en
   el calendario es lo que lee el motor.
@@ -93,9 +99,21 @@ prioridad y distancia** (`computeEventWindow`, la tabla de siempre: A sprint
   metodología, el plan del grupo y la proyección ATP.
 - **Carreras intermedias** (la liga): `efectoDeCarrerasEnLaSemana` recorta las
   horas de la semana en la que caen sus días de afinamiento y de transición
-  (recorte de su prioridad, 50 % A / 30 % B, prorrateado por día, suelo 0,4).
-  Lo aplica la siembra de volumen. Una liga A con 4+0 no toca la semana de
-  carga siguiente; con el 7+7 por defecto sí (test).
+  **FIJADOS** (recorte de su prioridad, 50 % A / 30 % B, prorrateado por día,
+  suelo 0,4). Lo aplica la siembra de volumen. «Solo si fijo los días» (el
+  dueño, 14-oct): **sin días fijados, una intermedia no recorta nada**; el
+  defecto por prioridad es solo para la carrera objetivo (`diasQueCuentan`).
+  Una liga A con 4+0 no toca la semana de carga siguiente (test).
+- **Qué hacen los días de transición** (`tipo_transicion`, en la carrera y,
+  como excepción, en la participación): «solo baja el volumen» (el defecto)
+  o «baja volumen e intensidad (nada por encima de Z2)». «Que lo diga el
+  entrenador» (14-oct): el control se ve siempre junto a los − / + de días.
+  Con «volumen e intensidad», sus días de transición que cuentan van a la
+  reserva de carrera como `diasSoloSuaves` y el reparto de días no pone ahí
+  nada por encima de Z2 (`softDays` del scheduler y del desborde: el mismo
+  mecanismo que la víspera blindada, sin su tope de una sesión ni su veto de
+  la larga). Si una semana no tiene otro día, se avisa
+  (`avisosTransicionSuave`). La fuerza no tiene zona y no se toca.
 
 ## El mismo entreno para el subgrupo
 
@@ -120,7 +138,7 @@ previa, cambios individuales visibles); no hay un segundo plan:
   fechas, lugar, deporte/distancia (la oficial y la del motor), por equipos,
   categorías, **enlace** y fuente; **quién va** (grupos con su prioridad y
   cada atleta: «del grupo» o «apuntado», con su prioridad); **quién no va y
-  por qué** (baja · no hereda) con «Volver a apuntar»; afinamiento y
+  por qué** (su baja) con «Volver a apuntar»; afinamiento y
   transición con − / + (44 px) y «por defecto (A, Sprint)»; alta y edición;
   apuntar grupos o atletas; prioridad propia de un heredado; días propios de
   un participante; borrar con lo que arrastra dicho. **Importar** pegando el
@@ -128,9 +146,11 @@ previa, cambios individuales visibles); no hay un segundo plan:
   «grupo» apuntadas al grupo elegido; lo que ya está no se duplica.
 - Sin la migración: «pendiente de activar» y las carreras de hoy, agrupadas
   como las agrupará la migración, en solo lectura.
-- Ficha del atleta: de dónde le vienen («hereda 5 del grupo + la suya»), las
-  del grupo (solo lectura), las bajas y las suyas, con lugar, web y «la
-  comparten N». Ficha del grupo: sus carreras con lo mismo.
+- Ficha del atleta: de dónde le vienen («hereda 4 del grupo (no va a 1) + la
+  suya»); cada carrera del grupo con **Va / No va** y **Prioridad para él
+  A·B·C** a un toque (y «Volver a lo del grupo»); «Apuntarle a una de tu
+  calendario»; y las suyas, con lugar, web y «la comparten N». Ficha del
+  grupo: sus carreras con lo mismo.
 - App del atleta: las de su grupo y las suyas; las del grupo, sin editar.
 
 ## Decisiones que el dueño debe validar
@@ -142,17 +162,18 @@ previa, cambios individuales visibles); no hay un segundo plan:
    Si quiere doctrina propia de supersprint (volumen, taper), es otra decisión.
 3. **Fusión en la migración** de filas idénticas de atletas distintos (eran la
    misma carrera dada de alta a varios).
-4. **`objetivos_propios` = «no hereda las del grupo»**, y por defecto se
-   heredan Y cuentan las suyas sueltas (antes, sin plan, no contaban).
-5. **Carreras intermedias recortan volumen por defecto** (7+7 en una A
-   sprint). Es lo que pidió «carrera a carrera», pero cambia el volumen de
-   quien tenga A intermedias sin tocar nada: con la liga, fijar 4+0 (o lo que
-   decida) en cada jornada.
-6. **La transición de una intermedia solo recorta volumen**: no veta todavía
-   la intensidad de esos días (haría falta una restricción «solo suave» en el
-   repartidor de días; hoy solo existe la de la víspera).
-7. **El atleta no puede quitarse una baja** desde su app; sí editar y borrar
-   lo suyo. Si edita una carrera compartida, error explícito.
+4. ~~`objetivos_propios` = «no hereda las del grupo»~~ **DECIDIDA 14-oct**:
+   «pues se pueden cambiar» — una a una en la ficha; el interruptor se
+   retiró. Por defecto se heredan Y cuentan las suyas sueltas.
+5. ~~Carreras intermedias recortan volumen por defecto~~ **DECIDIDA 14-oct**:
+   «solo si fijo los días» — sin fijar, no recortan.
+6. ~~La transición solo recorta volumen~~ **DECIDIDA 14-oct**: «que lo diga
+   el entrenador» — `tipo_transicion` por carrera y por participante.
+7. **El atleta no puede quitarse una baja** desde su app (**CONFIRMADA
+   14-oct**, «no, solo el entrenador»): su app no las enseña ni las lee como
+   suyas, y el trigger `fn_participacion_baja_protegida` rechaza que él la
+   borre o la cambie (también darle la vuelta a `participa`; test PGlite).
+   Sí edita y borra lo suyo. Si edita una carrera compartida, error explícito.
 8. **Borrar una carrera con huecos de subgrupo** está bloqueado hasta pasar
    esos huecos a todo el grupo.
 

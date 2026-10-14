@@ -81,6 +81,7 @@ export function CarreraDialogo({
       notas: f.notas,
       dias_afinamiento: carrera?.dias_afinamiento ?? null,
       dias_transicion: carrera?.dias_transicion ?? null,
+      tipo_transicion: carrera?.tipo_transicion ?? null,
     };
     startTransition(async () => {
       const r = carrera ? await actualizarCarreraAction(carrera.id, entrada) : await crearCarreraAction(entrada);

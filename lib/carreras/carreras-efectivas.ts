@@ -20,9 +20,11 @@
  *     filas no traen `carrera_id`), «la misma carrera» es el mismo día y el
  *     mismo nombre, o el mismo día si la suya está vinculada a un plan (la
  *     regla de antes para la carrera del plan).
- * La excepción `objetivos_propios` de la pertenencia significa ahora «NO
- * HEREDA las carreras del grupo»: la marca el entrenador a propósito, y
- * entonces cuentan solo las suyas.
+ *
+ * No hay un «no hereda NINGUNA» (la excepción `objetivos_propios`, retirada
+ * el 14-oct-2026: «pues se pueden cambiar»): cada carrera del grupo se cambia
+ * UNA A UNA para cada atleta — va / no va (la baja) y su prioridad (su
+ * participación manda sobre la del grupo) — y se le añaden las suyas.
  *
  * Por encima queda lo que el entrenador fija EN UN PLAN (la carrera vinculada
  * con `periodization_id`): eso lo resuelve `selectPlanTargetEvent` sobre la
@@ -61,8 +63,6 @@ export interface GrupoDeCarreras {
 export interface EntradaCarrerasEfectivas<T> {
   /** El grupo del atleta, o null. */
   grupo: GrupoDeCarreras | null;
-  /** Excepción `objetivos_propios`: no hereda las carreras del grupo. */
-  noHereda: boolean;
   /** Sus participaciones (incluidas las bajas). */
   propias: readonly T[];
   /** Las participaciones de su grupo. */
@@ -76,8 +76,6 @@ export interface CarrerasResueltas<T> {
   heredadas: T[];
   /** Carreras del grupo a las que NO va (baja explícita). Para enseñarlas. */
   noVa: T[];
-  /** Carreras del grupo que no hereda por la excepción. Para enseñarlas. */
-  sinHeredar: T[];
 }
 
 function normalizarNombre(n: string | null | undefined): string {
@@ -100,8 +98,7 @@ export function esLaMismaCarrera(propia: FilaDeParticipacion, delGrupo: FilaDePa
 export function carrerasEfectivas<T extends FilaDeParticipacion>(e: EntradaCarrerasEfectivas<T>): CarrerasResueltas<T> {
   const van = e.propias.filter((p) => p.participa !== false);
   const bajas = e.propias.filter((p) => p.participa === false);
-  if (!e.grupo) return { eventos: [...van], heredadas: [], noVa: [], sinHeredar: [] };
-  if (e.noHereda) return { eventos: [...van], heredadas: [], noVa: [], sinHeredar: [...e.delGrupo] };
+  if (!e.grupo) return { eventos: [...van], heredadas: [], noVa: [] };
 
   const heredadas: T[] = [];
   const noVa: T[] = [];
@@ -117,7 +114,7 @@ export function carrerasEfectivas<T extends FilaDeParticipacion>(e: EntradaCarre
   // Sin heredadas, el orden de entrada (el de siempre, bit a bit, para quien
   // desempate por orden); con heredadas, por fecha (orden estable).
   const eventos = heredadas.length > 0 ? [...van, ...heredadas].sort(porFecha) : [...van];
-  return { eventos, heredadas, noVa, sinHeredar: [] };
+  return { eventos, heredadas, noVa };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -137,8 +134,6 @@ export interface ParticipacionDeCalendario extends FilaDeParticipacion {
 export interface PertenenciaDeCalendario {
   athleteId: string;
   groupId: string;
-  /** Excepción `objetivos_propios`: no hereda las carreras del grupo. */
-  noHereda: boolean;
 }
 
 export interface QuienVa {
@@ -155,8 +150,9 @@ export interface QuienVa {
 export interface QuienNoVa {
   athleteId: string;
   grupoId: string;
-  motivo: "baja" | "no_hereda";
-  /** La participación de baja (para «volver a apuntarle»). null si es por la excepción. */
+  /** Hoy solo hay un motivo: su BAJA de una carrera de su grupo. */
+  motivo: "baja";
+  /** La participación de baja (para «volver a apuntarle»). */
   participacionId: string | null;
 }
 
@@ -206,7 +202,6 @@ export function subgruposPorCarrera(
     const delGrupo = m ? (delGrupoDe.get(m.groupId) ?? []) : [];
     const r = carrerasEfectivas({
       grupo: m ? { id: m.groupId, nombre: "", color: "" } : null,
-      noHereda: m?.noHereda ?? false,
       propias,
       delGrupo,
     });
@@ -223,10 +218,6 @@ export function subgruposPorCarrera(
     for (const g of r.noVa) {
       const baja = propias.find((p) => p.participa === false && esLaMismaCarrera(p, g)) ?? null;
       de(g.carrera_id).noVan.push({ athleteId, grupoId: m!.groupId, motivo: "baja", participacionId: baja?.id ?? null });
-    }
-    for (const g of r.sinHeredar) {
-      if (propias.some((p) => p.participa !== false && esLaMismaCarrera(p, g))) continue; // apuntado él: va
-      de(g.carrera_id).noVan.push({ athleteId, grupoId: m!.groupId, motivo: "no_hereda", participacionId: null });
     }
   }
   return out;

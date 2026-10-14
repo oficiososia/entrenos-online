@@ -23,6 +23,7 @@ import {
   fijarDiasDeParticipacion,
   importarCarreras,
   quitarParticipacion,
+  type DiasYTransicion,
   type InformeDeApuntar,
   type InformeDeImportar,
   type Participante,
@@ -62,7 +63,7 @@ export async function borrarCarreraAction(carreraId: string): Promise<Resultado>
 
 export async function fijarDiasDeCarreraAction(
   carreraId: string,
-  dias: { dias_afinamiento?: number | null; dias_transicion?: number | null },
+  dias: DiasYTransicion,
 ): Promise<Resultado> {
   await requireUser();
   const r = await fijarDiasDeCarrera(await createClient(), carreraId, dias);
@@ -72,7 +73,7 @@ export async function fijarDiasDeCarreraAction(
 
 export async function fijarDiasDeParticipacionAction(
   participacionId: string,
-  dias: { dias_afinamiento?: number | null; dias_transicion?: number | null },
+  dias: DiasYTransicion,
 ): Promise<Resultado> {
   await requireUser();
   const r = await fijarDiasDeParticipacion(await createClient(), participacionId, dias);

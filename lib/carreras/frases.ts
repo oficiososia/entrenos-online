@@ -9,13 +9,14 @@ function n(k: number, uno: string, varios: string): string {
 }
 
 /**
- * «En grupo Adarraga: hereda 5 carreras del grupo + sus 1» /
- * «En grupo Adarraga: no hereda las del grupo; cuentan sus 2».
+ * «En grupo Adarraga: hereda 5 carreras del grupo + la suya» /
+ * «En grupo Adarraga: hereda 4 carreras del grupo (no va a 1) + sus 2».
  */
-export function fraseDeCarreras(e: { grupo: string; heredadas: number; propias: number; noHereda: boolean }): string {
+export function fraseDeCarreras(e: { grupo: string; heredadas: number; propias: number; noVa?: number }): string {
   const quien = `En grupo ${e.grupo}`;
-  if (e.noHereda) return `${quien}: no hereda las carreras del grupo; cuentan ${e.propias === 1 ? "su carrera" : `sus ${e.propias}`}`;
+  const bajas = e.noVa && e.noVa > 0 ? ` (no va a ${e.noVa})` : "";
+  if (e.heredadas === 0 && bajas) return `${quien}: no va a ninguna del grupo${bajas}; cuentan ${e.propias === 1 ? "su carrera" : `sus ${e.propias}`}`;
   if (e.heredadas === 0) return `${quien}: el grupo no tiene carreras; cuentan ${e.propias === 1 ? "su carrera" : `sus ${e.propias}`}`;
   const propias = e.propias === 0 ? "" : ` + ${e.propias === 1 ? "la suya" : `sus ${e.propias}`}`;
-  return `${quien}: hereda ${n(e.heredadas, "carrera", "carreras")} del grupo${propias}`;
+  return `${quien}: hereda ${n(e.heredadas, "carrera", "carreras")} del grupo${bajas}${propias}`;
 }

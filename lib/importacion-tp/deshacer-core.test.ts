@@ -21,7 +21,7 @@ function baseDeDatos(): BdFalsa {
     athletes: [{ id: "viejo-1", coach_id: COACH, first_name: "Elena", last_name: "Vidal", email: "elena@ejemplo.test" }],
     athlete_groups: [{ id: "g-elite", coach_id: COACH, name: "Élite" }],
     athlete_group_members: [
-      { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: false, objetivos_propios: false, dias_horas_propios: false },
+      { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: false, dias_horas_propios: false },
     ],
     tp_importaciones: [],
   });
@@ -113,7 +113,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
     // Una importación (de cuando mover existentes era posible): Elena estaba en Élite y la pasó a Club Norte.
     bd.tablas.athlete_groups.push({ id: "g-norte", coach_id: COACH, name: "Club Norte", created_at: "x", updated_at: "x" });
     bd.tablas.athlete_group_members = [
-      { athlete_id: "viejo-1", group_id: "g-norte", ciclo_propio: false, objetivos_propios: false, dias_horas_propios: false },
+      { athlete_id: "viejo-1", group_id: "g-norte", ciclo_propio: false, dias_horas_propios: false },
     ];
     bd.tablas.tp_importaciones.push({
       id: "imp-x",
@@ -121,7 +121,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
       atletas_creados: [],
       grupos_creados: ["g-norte"],
       pertenencias_antes: [
-        { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: true, objetivos_propios: false, dias_horas_propios: false },
+        { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: true, dias_horas_propios: false },
       ],
       deshecha_at: null,
     });
@@ -129,7 +129,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
     expect(r).toMatchObject({ ok: true, atletasBorrados: 0, gruposBorrados: 1 });
     // Vuelve a Élite, con su excepción de antes.
     expect(bd.filas("athlete_group_members")).toEqual([
-      { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: true, objetivos_propios: false, dias_horas_propios: false },
+      { athlete_id: "viejo-1", group_id: "g-elite", ciclo_propio: true, dias_horas_propios: false },
     ]);
     expect(bd.filas("athlete_groups").map((g) => g.id)).toEqual(["g-elite"]);
   });

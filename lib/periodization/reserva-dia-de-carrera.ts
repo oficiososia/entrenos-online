@@ -21,6 +21,12 @@
  *   · `visperasIntermedias` — la víspera de un evento B/C: NO se bloquea (un B
  *     se corre a menudo como entreno); si aterriza algo duro/largo se AVISA
  *     por `plan_warnings` (`vispera_evento_intermedio`).
+ *   · `diasSoloSuaves` — los días de TRANSICIÓN de una carrera que el
+ *     entrenador marcó «baja volumen e intensidad» (`tipo_transicion`,
+ *     lib/carreras/ventana-de-carrera.ts → `diasDeTransicionSuave`): siguen
+ *     siendo entrenables, pero nada por encima de Z2 (`softDays` del
+ *     scheduler). De la objetivo cuentan sus días (fijados o por defecto); de
+ *     una intermedia, solo los fijados.
  *
  * El evento OBJETIVO se resuelve con `selectPlanTargetEvent`
  * (resolve-target-event.ts) — la MISMA selección que siembra la banda de
@@ -45,6 +51,7 @@ import {
   RESERVAR_DIA_EVENTOS_INTERMEDIOS,
 } from "./doctrina-dia-de-carrera";
 import { formatDate, getISOWeekStart, parseDate, shiftIso } from "./utils";
+import { diasDeTransicionSuave, type VentanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 
 /** Forma mínima de una fila de `athlete_goal_events` que la reserva necesita.
  *  Extiende la de la selección de objetivo para usar EXACTAMENTE el mismo
@@ -54,6 +61,8 @@ export interface EventoParaReserva extends GoalEventForTargetSelection {
   name?: string | null;
   /** "A" | "B" | "C" (texto libre tolerado: solo se muestra en el aviso). */
   priority?: string | null;
+  /** Afinamiento/transición que cuentan (la pone `leerObjetivosEfectivos`). Sin ella, sin días suaves. */
+  ventana?: VentanaDeCarrera;
 }
 
 /** Víspera de un evento B/C intermedio: material del AVISO, nunca un veto. */
@@ -72,6 +81,8 @@ export interface ReservaSemana {
   diasBlindados: number[];
   /** Vísperas de eventos B/C: aviso si cae algo duro/largo, sin bloqueo. */
   visperasIntermedias: VisperaIntermedia[];
+  /** Días de transición «baja volumen e intensidad»: nada por encima de Z2. */
+  diasSoloSuaves: number[];
 }
 
 /** microcycle_id → reserva de esa semana. Semana ausente = sin eventos. */
@@ -136,7 +147,7 @@ export function computeReservasDeCarrera(
   const entry = (microId: string): ReservaSemana => {
     let e = out.get(microId);
     if (!e) {
-      e = { diasReservados: [], diasBlindados: [], visperasIntermedias: [] };
+      e = { diasReservados: [], diasBlindados: [], visperasIntermedias: [], diasSoloSuaves: [] };
       out.set(microId, e);
     }
     return e;
@@ -197,11 +208,32 @@ export function computeReservasDeCarrera(
     });
   }
 
+  // 2b. Transición «baja volumen e intensidad» (decisión del entrenador
+  //     carrera a carrera): sus días quedan solo para lo suave.
+  const suavizar = (iso: string): void => {
+    const loc = locateInPlan(iso, microByWeekStart);
+    if (!loc) return;
+    const e = entry(loc.microId);
+    if (!e.diasSoloSuaves.includes(loc.day)) e.diasSoloSuaves.push(loc.day);
+  };
+  for (const ev of dated) {
+    if (!ev.ventana) continue;
+    const esObjetivo = targetDate != null && ev.event_date === targetDate;
+    const iso = (ev.event_date as string).slice(0, 10);
+    for (const d of diasDeTransicionSuave({ id: ev.id ?? null, event_date: iso, ventana: ev.ventana }, esObjetivo)) {
+      suavizar(d);
+    }
+  }
+
   // 3. Limpieza final: la reserva gana al blindaje (precedencia 1) y los
   //    arrays salen ordenados — el consumidor puede comparar sin normalizar.
   for (const e of out.values()) {
     e.diasReservados.sort((a, b) => a - b);
     e.diasBlindados = e.diasBlindados.filter((d) => !e.diasReservados.includes(d)).sort((a, b) => a - b);
+    // Un día de carrera no es entrenable y la víspera ya es más estricta.
+    e.diasSoloSuaves = e.diasSoloSuaves
+      .filter((d) => !e.diasReservados.includes(d) && !e.diasBlindados.includes(d))
+      .sort((a, b) => a - b);
     e.visperasIntermedias = e.visperasIntermedias
       .filter((v) => !e.diasReservados.includes(v.day) && !e.diasBlindados.includes(v.day))
       .sort((a, b) => a.day - b.day || a.eventDate.localeCompare(b.eventDate));

@@ -96,6 +96,7 @@ function leerEntrada(o: Record<string, unknown>, fila: number, bloque: Bloque | 
     notas: str("notas"),
     dias_afinamiento: o.afinamiento ?? null,
     dias_transicion: o.transicion ?? null,
+    tipo_transicion: null,
   });
 
   let error: string | null = null;

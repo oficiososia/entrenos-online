@@ -40,12 +40,11 @@
  *              carrera; 10 h. Hereda todo.
  *
  * POR QUÉ LA A DE JAVI NO SE ESCRIBE. Hoy una carrera propia solo cuenta junto
- * a las del grupo si está VINCULADA a un plan suyo (`objetivosEfectivos`,
- * `lib/grupos/quien-manda.ts`); suelta, queda en `propiasSinUso`. Y con la
- * excepción `objetivos_propios` cuentan SOLO las suyas: dejaría de heredar las
- * carreras del grupo. Lo que él quiere —la liga del grupo MÁS su campeonato—
- * es el modelo de «carrera compartida / subgrupo por objetivo», que aún no
- * existe. El ensayo lo enseña como pendiente.
+ * a las del grupo si está VINCULADA a un plan suyo. Lo que él quiere —la liga
+ * del grupo MÁS su campeonato— es el modelo de «carrera compartida / subgrupo
+ * por objetivo» (lib/carreras/, 14-oct-2026: las del grupo ∪ las suyas, y cada
+ * carrera del grupo se cambia una a una). El ensayo lo enseña como pendiente
+ * hasta que se aplique su migración.
  *
  * Las carreras del GRUPO no se inventan: son el calendario real que pasa el
  * entrenador en un JSON (`--carreras-grupo=<ruta.json>`), una lista o un
@@ -335,15 +334,14 @@ const ATLETAS: AtletaDemo[] = [
     ajusteUmbral: { natacion: 0, ciclismo: 0, carrera: 0 },
     available_days: [1, 2, 3, 5, 6, 7],
     weekly_hours_target: 9,
-    // Sin `objetivos_propios`: con la excepción dejaría de heredar las del grupo.
     excepciones: {},
     objetivoPendiente: {
       nombre: "Campeonato de España de Duatlón",
       fecha: "2027-04-03",
       lugar: "Avilés",
       motivo:
-        "falta el modelo de carrera compartida: suelta no cuenta junto a las del grupo y con " +
-        "objetivos_propios perdería las 5 del grupo",
+        "falta aplicar el modelo de carrera compartida (migración 20261014100000): con él, la suya " +
+        "cuenta junto a las 5 del grupo",
     },
     casuistica: "N6 que, además de la liga del grupo, va a por SU campeonato (pendiente del modelo compartido)",
   },
@@ -864,7 +862,7 @@ async function main(): Promise<void> {
 
   const { data: miembros, error: mErr } = await sb
     .from("athlete_group_members")
-    .select("athlete_id, ciclo_propio, objetivos_propios, dias_horas_propios, athletes ( first_name, last_name )")
+    .select("athlete_id, ciclo_propio, dias_horas_propios, athletes ( first_name, last_name )")
     .eq("group_id", GRUPO_ID);
   if (mErr) throw new Error(`athlete_group_members: ${mErr.message}`);
   const { data: carrerasGrupo, error: cgErr } = await sb
@@ -972,7 +970,7 @@ async function main(): Promise<void> {
     );
     if (a.performance_limiter_run) console.log(`   limitador en carrera: ${a.performance_limiter_run}`);
     const exc = Object.keys(a.excepciones);
-    console.log(`   grupo: ${exc.length === 0 ? "sin excepciones (hereda todo)" : `excepción ${exc.map((c) => ({ ciclo: "ciclo_propio", objetivos: "objetivos_propios", diasHoras: "dias_horas_propios" })[c as CampoDeExcepcion]).join(", ")}`}`);
+    console.log(`   grupo: ${exc.length === 0 ? "sin excepciones (hereda todo)" : `excepción ${exc.map((c) => ({ ciclo: "ciclo_propio", diasHoras: "dias_horas_propios" })[c as CampoDeExcepcion]).join(", ")}`}`);
     if (p.lesion) {
       console.log(
         `   lesión ACTIVA: ${p.lesion.title} · ${p.lesion.body_zone} ${p.lesion.side} · ${p.lesion.severity} · desde ${p.lesion.started_on}`,

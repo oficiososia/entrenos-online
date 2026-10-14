@@ -25,12 +25,13 @@ import {
   type SubgrupoDeCarrera,
 } from "./carreras-efectivas";
 import { esCarrerasSinActivar } from "./leer-carreras";
-import { diasPorDefecto } from "./ventana-de-carrera";
+import { diasPorDefecto, type TipoTransicion } from "./ventana-de-carrera";
 
 export interface ParticipacionVista extends ParticipacionDeCalendario {
   notes: string | null;
   dias_afinamiento: number | null;
   dias_transicion: number | null;
+  tipo_transicion: TipoTransicion | null;
 }
 
 export interface AtletaDelCalendario {
@@ -65,7 +66,7 @@ export type CalendarioDeCarreras =
   | { estado: "error"; mensaje: string };
 
 const COLUMNAS_PARTICIPACION_MODELO =
-  "id, carrera_id, athlete_id, group_id, priority, participa, notes, periodization_id, dias_afinamiento, dias_transicion, event_date, name";
+  "id, carrera_id, athlete_id, group_id, priority, participa, notes, periodization_id, dias_afinamiento, dias_transicion, tipo_transicion, event_date, name";
 const COLUMNAS_PARTICIPACION_ANTES =
   "id, athlete_id, group_id, priority, notes, periodization_id, event_date, name, sport, distance, created_at";
 
@@ -120,7 +121,6 @@ export async function leerCalendarioDeCarreras(supabase: SupabaseLike, coachId: 
         ? Object.values(grupos.pertenencias).map((p) => ({
             athleteId: p.athlete_id,
             groupId: p.group_id,
-            noHereda: p.objetivos_propios,
           }))
         : [];
     const base = { atletas, grupos: gruposVista, gruposPendientes: grupos.estado === "pendiente" };
@@ -223,6 +223,7 @@ async function calendarioSinModelo(
       notas: null,
       dias_afinamiento: null,
       dias_transicion: null,
+      tipo_transicion: null,
       alta: "migracion",
       alta_detalle: null,
     });
@@ -240,6 +241,7 @@ async function calendarioSinModelo(
         name: f.name,
         dias_afinamiento: null,
         dias_transicion: null,
+        tipo_transicion: null,
       });
     }
   }
@@ -295,4 +297,32 @@ export async function infoDeCarreras(
     /* fail-soft */
   }
   return out;
+}
+
+/**
+ * Las carreras de tu calendario a partir de `desde` (YYYY-MM-DD) a las que se
+ * puede apuntar a un atleta desde su ficha, sin las que ya cuentan para él
+ * (`excluir`: sus carreras y las de su grupo). FAIL-SOFT: sin la migración o
+ * con error, lista vacía (la ficha no enseña el selector).
+ */
+export async function carrerasParaApuntar(
+  supabase: SupabaseLike,
+  coachId: string,
+  desde: string,
+  excluir: readonly (string | null | undefined)[],
+): Promise<Array<{ id: string; nombre: string; fecha: string }>> {
+  try {
+    const { data, error } = await supabase
+      .from("carreras")
+      .select("id, nombre, fecha")
+      .eq("coach_id", coachId)
+      .gte("fecha", desde)
+      .order("fecha", { ascending: true })
+      .limit(200);
+    if (error) return [];
+    const fuera = new Set(excluir.filter((x): x is string => typeof x === "string"));
+    return ((data ?? []) as Array<{ id: string; nombre: string; fecha: string }>).filter((c) => !fuera.has(c.id));
+  } catch {
+    return [];
+  }
 }

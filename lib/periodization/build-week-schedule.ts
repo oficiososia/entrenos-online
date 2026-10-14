@@ -66,6 +66,11 @@ export interface BuildWeekInput {
    * evento no viaja por aquí: el caller lo quita de `availableDays` antes.
    */
   shieldedDays?: readonly number[];
+  /**
+   * Días de TRANSICIÓN SUAVE (nada por encima de Z2): pasa tal cual a
+   * `scheduleWeek` — ver `ScheduleConstraints.softDays`.
+   */
+  softDays?: readonly number[];
 }
 
 export interface BuiltWeek extends ScheduleResult {
@@ -142,6 +147,7 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
     availableDays: input.availableDays,
     pinnedDays: input.pinnedDays,
     shieldedDays: input.shieldedDays,
+    softDays: input.softDays,
   });
   return { ...sched, sessions };
 }

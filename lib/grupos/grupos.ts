@@ -126,7 +126,6 @@ export interface PertenenciaCruda {
   athlete_id: string;
   group_id: string;
   ciclo_propio: boolean;
-  objetivos_propios: boolean;
   dias_horas_propios: boolean;
 }
 
@@ -161,17 +160,20 @@ export function planDeMovimiento(
       athlete_id: id,
       group_id: destino,
       ciclo_propio: false,
-      objetivos_propios: false,
       dias_horas_propios: false,
     });
   }
   return { borrar: [], escribir, sinCambio };
 }
 
-/** Campos en los que un atleta puede tener excepción frente a su grupo. */
+/**
+ * Campos en los que un atleta puede tener excepción frente a su grupo. Las
+ * CARRERAS no son un campo de todo-o-nada: cada carrera del grupo se cambia
+ * una a una en su ficha (va / no va, su prioridad) — `objetivos_propios` se
+ * retiró el 14-oct-2026 (lib/carreras/carreras-efectivas.ts).
+ */
 export const CAMPOS_DE_EXCEPCION = {
   ciclo: "ciclo_propio",
-  objetivos: "objetivos_propios",
   diasHoras: "dias_horas_propios",
 } as const;
 

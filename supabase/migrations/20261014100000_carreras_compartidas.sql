@@ -49,6 +49,16 @@
 --      intención). null = el defecto que el motor deriva de la prioridad y la
 --      distancia (`computeEventWindow`, lib/planning/event-windows.ts). El
 --      valor que cuenta lo resuelve `lib/carreras/ventana-de-carrera.ts`.
+--      Enmienda del 14-oct (respuestas del dueño, antes de aplicar nada):
+--        · «Solo si fijo los días»: en una carrera INTERMEDIA del plan solo
+--          recortan los días FIJADOS (aquí o en la participación); el defecto
+--          por prioridad solo vale para la carrera objetivo. Es regla de
+--          código (ventana-de-carrera.ts), no cambia el esquema.
+--        · «Que lo diga el entrenador»: `tipo_transicion` (en la carrera y,
+--          con el mismo nombre, en la participación) dice qué hacen los días
+--          de transición: 'volumen' (solo baja el volumen) o
+--          'volumen_e_intensidad' (además, nada por encima de Z2). null = el
+--          defecto, solo volumen (lo de antes).
 --   6. El CHECK del nombre pasa de 120 a 200 caracteres (lo que deja el
 --      formulario; hallazgo de scripts/demo-grupo.ts).
 --
@@ -75,6 +85,15 @@
 --   /carreras dice «pendiente de activar» y enseña las carreras de hoy en
 --   solo lectura. Lo que cambia sin migración es solo la REGLA de herencia
 --   (las del grupo ∪ las propias), que vive en código.
+--
+-- `athlete_group_members.objetivos_propios` (de 20261012400000) QUEDA SIN USO
+--   («no hereda las carreras del grupo»): desde el 14-oct cada carrera del
+--   grupo se cambia una a una en la ficha del atleta (va / no va, su
+--   prioridad), y ninguna de las dos apps la lee ya. 0 de 6 pertenencias la
+--   tenían a true el 14-oct. NO se borra aquí: el código ya desplegado la lee
+--   y esta migración se aplica en cualquier orden respecto al despliegue. Se
+--   borra en la migración que retire el espejo (`git grep objetivos_propios`
+--   fuera de migraciones y tipos generados debe dar cero).
 --
 -- REQUIERE las migraciones de grupos (20261012400000, 20261013090000) y, para
 -- el punto 4, la del plan del grupo (20261013200100; si falta, se salta).
@@ -117,7 +136,7 @@
 --   drop trigger if exists trg_carrera_despues on public.carreras;
 --   alter table public.group_plan_slots drop column if exists carrera_id;
 --   alter table public.athlete_goal_events drop column carrera_id, drop column participa,
---     drop column dias_afinamiento, drop column dias_transicion;
+--     drop column dias_afinamiento, drop column dias_transicion, drop column tipo_transicion;
 --   drop table public.carreras;
 --   drop function public.fn_participacion_antes(), public.fn_participacion_borrada(),
 --     public.fn_participacion_baja_protegida(), public.fn_carrera_despues(), public.fn_mis_carreras();
@@ -166,6 +185,8 @@ create table if not exists public.carreras (
   -- prioridad y distancia (lib/carreras/ventana-de-carrera.ts).
   dias_afinamiento smallint check (dias_afinamiento is null or dias_afinamiento between 0 and 42),
   dias_transicion smallint check (dias_transicion is null or dias_transicion between 0 and 60),
+  -- Qué hacen los días de transición. null = solo volumen (el defecto).
+  tipo_transicion text check (tipo_transicion is null or tipo_transicion in ('volumen', 'volumen_e_intensidad')),
   -- Notas de LA CARRERA (las de cada participante van en su participación).
   notas text check (notas is null or char_length(notas) <= 2000),
   -- Cómo entró: en el calendario, importada, creada desde una participación
@@ -179,6 +200,13 @@ create table if not exists public.carreras (
   updated_at timestamptz not null default now(),
   constraint carreras_fin_despues_del_inicio check (fecha_fin is null or fecha_fin >= fecha)
 );
+
+-- Por si la tabla ya existía de una versión anterior de esta migración.
+alter table public.carreras
+  add column if not exists tipo_transicion text
+  check (tipo_transicion is null or tipo_transicion in ('volumen', 'volumen_e_intensidad'));
+comment on column public.carreras.tipo_transicion is
+  'Qué hacen los días de transición: volumen (solo baja el volumen) o volumen_e_intensidad (además, nada por encima de Z2). null = volumen. Lo lee lib/carreras/ventana-de-carrera.ts.';
 
 comment on table public.carreras is
   'Una carrera del calendario del entrenador. Quién va y con qué prioridad: athlete_goal_events (la participación, de un atleta o de un grupo). Resolvedor de las carreras de un atleta: lib/carreras/carreras-efectivas.ts.';
@@ -209,6 +237,10 @@ alter table public.athlete_goal_events
   add column if not exists dias_afinamiento smallint check (dias_afinamiento is null or dias_afinamiento between 0 and 42);
 alter table public.athlete_goal_events
   add column if not exists dias_transicion smallint check (dias_transicion is null or dias_transicion between 0 and 60);
+-- Excepción de UN participante a qué hacen los días de transición (null = lo de la carrera).
+alter table public.athlete_goal_events
+  add column if not exists tipo_transicion text
+  check (tipo_transicion is null or tipo_transicion in ('volumen', 'volumen_e_intensidad'));
 
 comment on column public.athlete_goal_events.carrera_id is
   'La carrera. name/event_date/sport/distance de esta fila son su ESPEJO de lectura (triggers); la fuente es carreras.';
@@ -570,6 +602,18 @@ create trigger trg_participacion_baja_protegida
 
 -- Toda participación tiene su carrera (el trigger la pone en el alta).
 alter table public.athlete_goal_events alter column carrera_id set not null;
+
+-- `objetivos_propios` queda sin uso (ver la cabecera); se dice en la columna.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'athlete_group_members' and column_name = 'objetivos_propios'
+  ) then
+    comment on column public.athlete_group_members.objetivos_propios is
+      'SIN USO desde 14-oct-2026: las carreras del grupo se cambian una a una (va / no va, prioridad propia) en athlete_goal_events. Se borra con la migración que retire el espejo de la participación.';
+  end if;
+end $$;
 
 -- 5 · Huecos del plan del grupo «solo para los que van a X» -----------------------------
 
