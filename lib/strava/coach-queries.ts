@@ -45,7 +45,7 @@ import type { Fuente } from "@/lib/actividades/reglas";
 import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer";
 
 export interface ActivityLite {
-  /** Id canónico (lib/actividades): el de Strava en decimal, o el de intervals.icu (`i…`). */
+  /** Id canónico (lib/actividades): el de Strava en decimal, el de intervals.icu (`i…`) o el de TrainingPeaks (`tp-…`). */
   id: string;
   name: string | null;
   sport_type: string | null;
@@ -62,8 +62,14 @@ export interface ActivityLite {
   hr_zone_buckets?: ZoneBucket[] | null;
   /** De qué fuentes llega (para el indicador discreto de origen). */
   fuentes: Fuente[];
-  /** Plataforma de origen según intervals.icu (GARMIN_CONNECT…), o STRAVA. */
+  /** Plataforma de origen según intervals.icu (GARMIN_CONNECT…), STRAVA o TRAININGPEAKS. */
   origen: string | null;
+  /**
+   * Solo tiene día, no hora (viene de TrainingPeaks): `start_date_local` es la
+   * medianoche de su día. Ninguna pantalla debe pintar esa hora como si fuera
+   * real; la fecha sí.
+   */
+  sin_hora: boolean;
 }
 
 /** La actividad fundida, reducida a lo que pintan las pantallas del coach. */
@@ -85,6 +91,7 @@ function aLite(a: Actividad): ActivityLite {
     hr_zone_buckets: a.detalle?.hr_zone_buckets ?? null,
     fuentes: a.fuentes,
     origen: a.origen,
+    sin_hora: a.sin_hora,
   };
 }
 

@@ -12,8 +12,13 @@
  * ESPEJO idéntico).
  */
 
-/** De dónde llega una fila. */
-export type Fuente = "strava" | "intervals";
+/**
+ * De dónde llega una fila. `trainingpeaks` es la fuente del HISTÓRICO: lo que
+ * el entrenador importa de las descargas de TrainingPeaks de sus atletas
+ * (`trainingpeaks_activities`). Es anterior al plan vivo y no tiene hora de
+ * comienzo, solo día: ver `sin_hora` en `fusion.ts`.
+ */
+export type Fuente = "strava" | "intervals" | "trainingpeaks";
 
 /**
  * Cuánto puede separarse el comienzo de la misma sesión, en minutos. Los
@@ -23,7 +28,12 @@ export type Fuente = "strava" | "intervals";
  */
 export const TOLERANCIA_INICIO_MIN = 20;
 
-/** Cuánto puede diferir la duración en movimiento, en tanto por uno. */
+/**
+ * Cuánto puede diferir la duración en movimiento, en tanto por uno. La misma
+ * tolerancia casa una sesión de TrainingPeaks con una fuente viva: como no
+ * tiene hora, no hay `TOLERANCIA_INICIO_MIN` que valga; se casa por el MISMO
+ * DÍA local, la misma familia de deporte y esta duración.
+ */
 export const TOLERANCIA_DURACION = 0.1;
 
 /** Campos de la actividad que se funden (los de resumen y los de detalle). */
@@ -58,12 +68,30 @@ export type CampoFusionable =
   | "streams"
   | "laps"
   | "splits_metric"
-  | "best_efforts";
+  | "best_efforts"
+  // Lo que solo da TrainingPeaks: lo que el atleta declara de la sesión.
+  | "rpe"
+  | "sensacion"
+  | "comentario_atleta"
+  | "comentario_entrenador";
 
-/** Lo medido por el reloj: manda intervals.icu (recibe el FICHERO). */
-const MEDIDO: readonly Fuente[] = ["intervals", "strava"];
+/**
+ * Lo medido por el reloj: manda intervals.icu (recibe el FICHERO). TrainingPeaks
+ * va la ÚLTIMA: es un histórico sin fichero y, mientras haya una fuente viva de
+ * la misma sesión, no rellena nada medido (`TP_RELLENA_MEDIDO`).
+ */
+const MEDIDO: readonly Fuente[] = ["intervals", "strava", "trainingpeaks"];
 /** Lo que pone el atleta a mano o solo da Strava. */
-const DE_STRAVA: readonly Fuente[] = ["strava", "intervals"];
+const DE_STRAVA: readonly Fuente[] = ["strava", "intervals", "trainingpeaks"];
+/**
+ * Lo que solo TrainingPeaks sabe (RPE, sensación, comentarios). intervals.icu
+ * tiene `perceived_exertion` y `feel`, pero la app no los lee ni los escribe, y
+ * su `feel` va de 1 a 5 con el 1 como «fuerte» según su API; la sensación de
+ * TrainingPeaks no está contrastada con esa escala. Mezclarlas en un campo sin
+ * convertir sería inventar un dato. Si algún día se leen, se añaden aquí
+ * DESPUÉS de convertir la escala.
+ */
+const DE_TRAININGPEAKS: readonly Fuente[] = ["trainingpeaks"];
 
 /**
  * Prioridad por campo: se toma el PRIMER valor no vacío recorriendo la lista.
@@ -110,7 +138,61 @@ export const REGLAS_FUSION: Readonly<Record<CampoFusionable, readonly Fuente[]>>
   laps: MEDIDO,
   splits_metric: DE_STRAVA,
   best_efforts: DE_STRAVA,
+  rpe: DE_TRAININGPEAKS,
+  sensacion: DE_TRAININGPEAKS,
+  comentario_atleta: DE_TRAININGPEAKS,
+  comentario_entrenador: DE_TRAININGPEAKS,
 };
+
+/**
+ * ¿TrainingPeaks rellena un campo MEDIDO que la fuente viva de la misma sesión
+ * no trae? NO.
+ *
+ * Por qué: «Deshacer» una importación tiene que devolver el CTL EXACTO. El TSS
+ * se calcula sobre los campos fundidos y se GUARDA en la fila representante
+ * (la de Strava, por ejemplo). Si TrainingPeaks rellenara el pulso que a
+ * Strava le falta, el TSS recalculado saldría de un pulso que solo existe
+ * mientras la fila de TrainingPeaks esté, se guardaría en la fila de Strava y
+ * SOBREVIVIRÍA a deshacer: un CTL que no se devuelve. Con `false`, el TSS de
+ * una actividad con fuente viva depende solo de esas fuentes.
+ *
+ * Una sesión que SOLO existe en TrainingPeaks sí usa todo lo suyo (no hay con
+ * qué mezclarla). Con `true`, TrainingPeaks rellena lo medido que falte, en
+ * último lugar (la prioridad de `REGLAS_FUSION`).
+ */
+export const TP_RELLENA_MEDIDO = false;
+
+/**
+ * Los campos que cuentan como «medidos» para `TP_RELLENA_MEDIDO`: los que
+ * entran en el TSS (el deporte decide la disciplina) o describen lo que midió
+ * el reloj. El nombre, la descripción y la hora quedan fuera: ninguno mueve
+ * una carga.
+ */
+export const CAMPOS_MEDIDOS: readonly CampoFusionable[] = [
+  "sport_type",
+  "distance_m",
+  "moving_time_s",
+  "elapsed_time_s",
+  "total_elevation_gain",
+  "average_speed_ms",
+  "max_speed",
+  "average_cadence",
+  "pool_length",
+  "average_heartrate",
+  "max_heartrate",
+  "average_watts",
+  "weighted_average_watts",
+  "max_watts",
+  "kilojoules",
+  "calories",
+  "trainer",
+  "device_name",
+  "hr_zone_buckets",
+  "power_zone_buckets",
+  "pace_zone_times",
+  "streams",
+  "laps",
+];
 
 /**
  * Si la actividad no tiene TSS NUESTRO guardado (sin umbrales, sin recalcular
@@ -120,6 +202,17 @@ export const REGLAS_FUSION: Readonly<Record<CampoFusionable, readonly Fuente[]>>
  * una actividad que solo llega por intervals.icu no contaría en el PMC.
  */
 export const TSS_RESPALDO_CARGA_INTERVALS = true;
+
+/**
+ * Si la actividad no tiene TSS NUESTRO, ¿se toma el TSS que calculó
+ * TrainingPeaks (`tss_tp`)? NO: lo calculó con SUS umbrales de entonces (que
+ * no son los de hoy) y metería en el CTL una carga que la app no puede
+ * explicar ni recalcular. Una sesión de TrainingPeaks cuenta en el PMC con el
+ * TSS que calcula la app con los umbrales del atleta (`computeTSS`), o no
+ * cuenta. Si algún día cambia, es esta línea (y entonces `tss_tp` entra
+ * detrás de la carga de intervals.icu).
+ */
+export const TSS_RESPALDO_TP = false;
 
 /**
  * Plataformas de origen (el `source` de intervals.icu) cuyo dato ES de Strava

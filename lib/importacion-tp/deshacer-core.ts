@@ -87,7 +87,8 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   strava_athlete_meta: "datos de Strava",
   strava_activities: "actividades de Strava",
   intervals_activities: "actividades de intervals.icu",
-  // F2: la tabla aún no existe; mientras tanto se salta en silencio.
+  // F2: su migración (20261014140000) puede no estar aplicada; mientras tanto
+  // la tabla no existe y se salta en silencio.
   trainingpeaks_activities: "actividades de TrainingPeaks",
 };
 

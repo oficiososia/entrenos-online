@@ -187,6 +187,9 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
               const verdict = verdicts[a.id] ?? null;
               return (
                 <TableRow key={a.id}>
+                  {/* Solo la fecha, nunca la hora: una sesión de TrainingPeaks
+                      (`a.sin_hora`) tiene día y no hora, y esta tabla no pinta
+                      ninguna. Si algún día se pinta, ahí hay que respetar `sin_hora`. */}
                   <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                     {a.start_date_local.slice(0, 10)}
                   </TableCell>

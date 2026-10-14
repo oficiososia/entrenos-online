@@ -355,6 +355,29 @@ F1 se parte en dos entregas:
   en el resultado.** Pendiente de probar en vivo (con escritura real) por una
   persona: crear y deshacer.
 
+### Estado de F2a (14-oct) — `trainingpeaks` como tercera fuente, sin el importador
+
+Construida en `entrenos-online` (rama `f2a-tp-actividades`), **sin aplicar la
+migración** `20261014140000_actividades_trainingpeaks.sql` (después de
+desplegar las DOS apps). Hecho: `Fuente` con `"trainingpeaks"`; `fusion.ts`
+(`FilaTp`, `emparejarTp`, `Actividad.sin_hora`, `trainingpeaks_id`, `rpe`,
+`sensacion` y los dos comentarios); `leer.ts` (`leerTp` tolera la tabla
+ausente, `leerActividad("tp-…")`, la ventana del día entero);
+`metrics-backfill.ts` (guarda el TSS en la fila representante, y si va sola en
+la de TrainingPeaks); `lib/importacion-tp/deporte.ts`. Falta F2b (escribir las
+filas desde el importador) y copiar los ficheros ESPEJO a `entrenos-atleta`.
+
+Decisiones que la spec no fijaba: `TP_RELLENA_MEDIDO = false` (una actividad
+con fuente viva toma lo medido —y el deporte— solo de Strava/intervals.icu;
+TrainingPeaks aporta RPE, sensación y comentarios): así el TSS que se guarda en
+la fila viva no depende de la de TrainingPeaks y Deshacer devuelve el CTL
+exacto. `solo_strava` sigue siendo `true` para Strava + TrainingPeaks (lo
+medido es de Strava); es `false` para una sesión solo de TrainingPeaks.
+`rpe`/`sensacion` no se mezclan con `perceived_exertion`/`feel` de intervals.icu
+(la app no los lee y sus escalas no están contrastadas). La tabla de
+TrainingPeaks no se "recuerda" ausente: es una consulta más, en paralelo, que
+PostgREST contesta desde su caché.
+
 Decisiones de F1a que la spec no fijaba: `aplicarImportacion` se **niega a
 aplicar si alguna línea tiene error** (no resuelve ambigüedades sola) y salta
 las `ya_existe` sin moverlas de grupo; el mismo email en una ficha ajena

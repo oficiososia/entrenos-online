@@ -1,33 +1,80 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { esFaltaDeEsquema, leerActividades, type ClienteActividades } from "./leer";
+import {
+  esFaltaDeEsquema,
+  leerActividad,
+  leerActividades,
+  ultimaActividadPorAtleta,
+  type ClienteActividades,
+} from "./leer";
 
 /**
  * Cliente falso: devuelve las filas de cada tabla, y para `intervals_activities`
  * puede simular que la migración 20261013100000 NO está aplicada (falla todo
- * `select` que nombre una columna nueva o su tabla de detalle).
+ * `select` que nombre una columna nueva o su tabla de detalle). Para
+ * `trainingpeaks_activities` puede simular que su tabla NO existe
+ * (`tpAusente`, la migración 20261014140000 sin aplicar) o que falla por otra
+ * cosa (`tpFalla`). Recuerda la ventana de fechas de cada lectura.
  */
 function clienteFalso(opts: {
   strava?: Array<Record<string, unknown>>;
   intervals?: Array<Record<string, unknown>>;
+  tp?: Array<Record<string, unknown>>;
   sinMigracion?: boolean;
+  tpAusente?: boolean;
+  tpFalla?: boolean;
 }) {
   const selects: Array<{ tabla: string; sel: string }> = [];
+  const ventanas: Array<{ tabla: string; gte: string | null; lte: string | null }> = [];
+  const filasDe = (tabla: string) =>
+    tabla === "strava_activities"
+      ? (opts.strava ?? [])
+      : tabla === "intervals_activities"
+        ? (opts.intervals ?? [])
+        : tabla === "trainingpeaks_activities"
+          ? (opts.tp ?? [])
+          : [];
+  const errorDe = (tabla: string) => {
+    if (tabla !== "trainingpeaks_activities") return null;
+    if (opts.tpAusente) return { code: "PGRST205", message: "Could not find the table 'public.trainingpeaks_activities'" };
+    if (opts.tpFalla) return { code: "57014", message: "canceling statement due to statement timeout" };
+    return null;
+  };
   function from(tabla: string) {
     let sel = "";
+    let eqId: unknown = undefined;
+    const ventana = { tabla, gte: null as string | null, lte: null as string | null };
     const api = {
       select(s: string) {
         sel = s;
         selects.push({ tabla, sel: s });
+        ventanas.push(ventana);
         return api;
       },
       in: () => api,
-      gte: () => api,
-      lte: () => api,
+      gte(_col: string, v: string) {
+        ventana.gte = v;
+        return api;
+      },
+      lte(_col: string, v: string) {
+        ventana.lte = v;
+        return api;
+      },
+      eq(col: string, v: unknown) {
+        if (col === "id") eqId = v;
+        return api;
+      },
       order: () => api,
       limit: () => api,
       range: () => api,
+      maybeSingle: async () => {
+        const error = errorDe(tabla);
+        if (error) return { data: null, error };
+        return { data: filasDe(tabla).find((f) => f.id === eqId) ?? null, error: null };
+      },
       then(ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+        const error = errorDe(tabla);
+        if (error) return Promise.resolve({ data: null, error }).then(ok, ko);
         if (tabla === "intervals_activities" && opts.sinMigracion) {
           // Como PostgREST de verdad: primero la columna, luego la relación.
           if (/\btss\b/.test(sel)) {
@@ -37,13 +84,12 @@ function clienteFalso(opts: {
             return Promise.resolve({ data: null, error: { code: "PGRST200", message: "no relationship" } }).then(ok, ko);
           }
         }
-        const data = tabla === "strava_activities" ? (opts.strava ?? []) : tabla === "intervals_activities" ? (opts.intervals ?? []) : [];
-        return Promise.resolve({ data, error: null }).then(ok, ko);
+        return Promise.resolve({ data: filasDe(tabla), error: null }).then(ok, ko);
       },
     };
     return api;
   }
-  return { supabase: { from } as unknown as ClienteActividades, selects };
+  return { supabase: { from } as unknown as ClienteActividades, selects, ventanas };
 }
 
 const icu = {
@@ -121,5 +167,186 @@ describe("leerActividades — funciona SIN la migración", () => {
     const { supabase, selects } = clienteFalso({});
     expect(await leerActividades(supabase, { athleteIds: [] })).toEqual({ ok: true, actividades: [] });
     expect(selects).toHaveLength(0);
+  });
+});
+
+/* --------------------------------------------------- TrainingPeaks (3.ª fuente) */
+
+const ID_TP = "tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427";
+const filaTp = {
+  id: ID_TP,
+  athlete_id: "a1",
+  workout_day: "2026-08-20",
+  start_date_local: "2026-08-20T00:00:00+00:00",
+  sport_type: "Ride",
+  moving_time_s: 3600,
+  distance_m: 30000,
+  rpe: 6,
+  tss: 50,
+};
+const stravaDeLaTarde = {
+  id: 77,
+  athlete_id: "a1",
+  start_date_local: "2026-08-20T18:00:00+00:00",
+  sport_type: "Ride",
+  moving_time_s: 3500,
+  tss: 60,
+  matched_assignment_id: null,
+};
+
+describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
+  it("sin la tabla (migración sin aplicar) la lectura sale igual, sin error ni ruido", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { supabase } = clienteFalso({ intervals: [icu], tpAusente: true });
+      const r = await leerActividades(supabase, { athleteIds: ["a1"] });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.actividades.map((a) => a.id)).toEqual(["i1"]);
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("lee la tabla y funde su fila con la de Strava del mismo día: UNA actividad, con el RPE de TrainingPeaks", async () => {
+    const { supabase, selects } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
+    const r = await leerActividades(supabase, { athleteIds: ["a1"] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.actividades).toHaveLength(1);
+    expect(r.actividades[0].id).toBe("77");
+    expect(r.actividades[0].rpe).toBe(6);
+    expect(r.actividades[0].fuentes).toEqual(["strava", "trainingpeaks"]);
+    // Pide el día (`workout_day`) para casar, y no pide los comentarios en las listas.
+    const sel = selects.find((s) => s.tabla === "trainingpeaks_activities")!.sel;
+    expect(sel).toContain("workout_day");
+    expect(sel).not.toContain("comentario_atleta");
+  });
+
+  it("una sesión que solo está en TrainingPeaks sale con su día y sin hora", async () => {
+    const { supabase } = clienteFalso({ tp: [filaTp] });
+    const r = await leerActividades(supabase, { athleteIds: ["a1"], completa: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.actividades).toHaveLength(1);
+    expect(r.actividades[0].id).toBe(ID_TP);
+    expect(r.actividades[0].sin_hora).toBe(true);
+    expect(r.actividades[0].start_date_local.slice(0, 10)).toBe("2026-08-20");
+  });
+
+  it("con `completa` pide también los comentarios; con detalle pedido sale vacío, no ausente", async () => {
+    const { supabase, selects } = clienteFalso({ tp: [filaTp] });
+    const r = await leerActividades(supabase, { athleteIds: ["a1"], completa: true, detalle: ["streams"] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(selects.find((s) => s.tabla === "trainingpeaks_activities")!.sel).toContain("comentario_atleta");
+    expect(r.actividades[0].detalle?.streams).toBeNull();
+  });
+
+  it("para emparejar con ASIGNACIONES no se lee TrainingPeaks (no tiene emparejado con el plan)", async () => {
+    const { supabase, selects } = clienteFalso({ strava: [{ ...stravaDeLaTarde, matched_assignment_id: "wa1" }], tp: [filaTp] });
+    const r = await leerActividades(supabase, { athleteIds: ["a1"], asignaciones: ["wa1"] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(selects.some((s) => s.tabla === "trainingpeaks_activities")).toBe(false);
+    expect(r.actividades.map((a) => a.id)).toEqual(["77"]);
+    expect(r.actividades[0].rpe).toBeNull();
+  });
+
+  it("un fallo de TrainingPeaks que NO es de esquema se devuelve: media carga sería un CTL falso", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { supabase } = clienteFalso({ strava: [stravaDeLaTarde], tpFalla: true });
+      const r = await leerActividades(supabase, { athleteIds: ["a1"] });
+      expect(r).toEqual({ ok: false, error: expect.stringContaining("statement timeout") });
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
+describe("leerActividad — por su id canónico, de cualquiera de las tres fuentes", () => {
+  it("«tp-…»: lee la fila de TrainingPeaks y busca su gemela viva en el DÍA ENTERO (no en ±6 h)", async () => {
+    const { supabase, ventanas } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
+    const r = await leerActividad(supabase, ID_TP);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // La de Strava empezó a las 18:00; TrainingPeaks cae a medianoche: 18 h antes.
+    expect(r.actividad?.id).toBe("77");
+    expect(r.actividad?.trainingpeaks_id).toBe(ID_TP);
+    expect(r.actividad?.rpe).toBe(6);
+    const lecturaStrava = ventanas.filter((v) => v.tabla === "strava_activities").at(-1)!;
+    expect(lecturaStrava.gte).toBe("2026-08-20T00:00:00.000Z");
+    expect(lecturaStrava.lte).toBe("2026-08-20T23:59:59.999Z");
+  });
+
+  it("«tp-…» sin gemela viva: la actividad es la de TrainingPeaks, sin hora", async () => {
+    const { supabase } = clienteFalso({ tp: [filaTp] });
+    const r = await leerActividad(supabase, ID_TP);
+    expect(r.ok && r.actividad?.id).toBe(ID_TP);
+    expect(r.ok && r.actividad?.sin_hora).toBe(true);
+  });
+
+  it("«tp-…» cuando la tabla no existe: no hay actividad, no hay error", async () => {
+    const { supabase } = clienteFalso({ tpAusente: true });
+    expect(await leerActividad(supabase, ID_TP)).toEqual({ ok: true, actividad: null });
+  });
+
+  it("«tp-…» que no existe (o de otro atleta: RLS) → null", async () => {
+    const { supabase } = clienteFalso({ tp: [] });
+    expect(await leerActividad(supabase, ID_TP)).toEqual({ ok: true, actividad: null });
+  });
+
+  it("el id de Strava encuentra también a su gemela de TrainingPeaks, aunque esté a más de 6 h", async () => {
+    const { supabase, ventanas } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
+    const r = await leerActividad(supabase, "77");
+    expect(r.ok && r.actividad?.trainingpeaks_id).toBe(ID_TP);
+    expect(r.ok && r.actividad?.rpe).toBe(6);
+    // La ventana de la tercera tabla llega a la medianoche del día (18 h antes
+    // de la salida, fuera de los ±6 h de antes) y cubre el día entero.
+    const lecturaTp = ventanas.filter((v) => v.tabla === "trainingpeaks_activities").at(-1)!;
+    expect(lecturaTp.gte).toBe("2026-08-20T00:00:00.000Z");
+    expect(lecturaTp.lte! >= "2026-08-20T23:59:59.999Z").toBe(true);
+  });
+
+  it("un id que no es de ninguna fuente → null, sin consultar", async () => {
+    const { supabase, selects } = clienteFalso({});
+    expect(await leerActividad(supabase, "no-es-un-id")).toEqual({ ok: true, actividad: null });
+    expect(await leerActividad(supabase, "tp-123")).toEqual({ ok: true, actividad: null });
+    expect(selects).toHaveLength(0);
+  });
+});
+
+describe("ultimaActividadPorAtleta — de cualquier fuente", () => {
+  it("cuenta TrainingPeaks; la fuente viva del mismo día gana por la hora", async () => {
+    const { supabase } = clienteFalso({
+      strava: [{ athlete_id: "a1", start_date_local: "2026-08-20T07:00:00+00:00" }],
+      tp: [
+        { athlete_id: "a1", start_date_local: "2026-08-20T00:00:00+00:00" },
+        { athlete_id: "a2", start_date_local: "2026-07-01T00:00:00+00:00" },
+      ],
+    });
+    const m = await ultimaActividadPorAtleta(supabase, ["a1", "a2"]);
+    expect(m.get("a1")).toBe("2026-08-20T07:00:00+00:00");
+    expect(m.get("a2")).toBe("2026-07-01T00:00:00+00:00");
+  });
+
+  it("sin la tabla de TrainingPeaks no es un fallo", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { supabase } = clienteFalso({
+        strava: [{ athlete_id: "a1", start_date_local: "2026-08-20T07:00:00+00:00" }],
+        tpAusente: true,
+      });
+      const m = await ultimaActividadPorAtleta(supabase, ["a1"]);
+      expect(m.get("a1")).toBe("2026-08-20T07:00:00+00:00");
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 });

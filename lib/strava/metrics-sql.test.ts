@@ -59,6 +59,10 @@ function clienteFalso(opts: {
   actividades?: typeof ACTIVIDADES;
   /** Filas de `intervals_activities` (la otra fuente). */
   intervals?: Array<Record<string, unknown>>;
+  /** Filas de `trainingpeaks_activities` (la tercera fuente). */
+  tp?: Array<Record<string, unknown>>;
+  /** La migración de TrainingPeaks sin aplicar: la tabla no existe (PGRST205). */
+  tpAusente?: boolean;
   correcciones?: unknown[];
   futuras?: unknown[];
   falla?: string;
@@ -93,6 +97,12 @@ function clienteFalso(opts: {
             onRejected,
           );
         }
+        if (tabla === "trainingpeaks_activities" && opts.tpAusente) {
+          return Promise.resolve({
+            data: null,
+            error: { code: "PGRST205", message: "Could not find the table 'public.trainingpeaks_activities'" },
+          }).then(onFulfilled, onRejected);
+        }
         const esCorreccion = ll.eqs.some(([c]) => c === "actual_tss_source");
         const data =
           tabla === "strava_activities"
@@ -101,6 +111,10 @@ function clienteFalso(opts: {
               )
             : tabla === "intervals_activities"
               ? (opts.intervals ?? []).filter(
+                  (a) => ll.gte === null || String(a.start_date_local) >= ll.gte,
+                )
+              : tabla === "trainingpeaks_activities"
+              ? (opts.tp ?? []).filter(
                   (a) => ll.gte === null || String(a.start_date_local) >= ll.gte,
                 )
               : tabla === "workout_assignments"
@@ -235,6 +249,70 @@ describe("la carga lee la ACTIVIDAD, no una tabla (Strava + intervals.icu)", () 
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("la carga lee la ACTIVIDAD también de TrainingPeaks (histórico importado)", () => {
+  const ayer = isoBack(1);
+  const tp = (over: Record<string, unknown>) => ({
+    id: "tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427",
+    athlete_id: ATLETA,
+    workout_day: ayer,
+    start_date_local: `${ayer}T00:00:00+00:00`,
+    sport_type: "Ride",
+    moving_time_s: 3600,
+    tss: 45,
+    ...over,
+  });
+
+  it("una sesión solo de TrainingPeaks con TSS suma en SU día (la medianoche del día)", async () => {
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades: [], tp: [tp({})] }).supabase,
+      ATLETA,
+    );
+    expect(pmc!.porDisciplina[2].find((p) => p.date === ayer)!.tss).toBe(45);
+  });
+
+  it("la misma sesión por Strava y por TrainingPeaks cuenta UNA vez, con el TSS de la fila viva", async () => {
+    const actividades = [{ ...ACTIVIDADES[0], id: 1, start_date_local: `${ayer}T08:00:00Z`, tss: 100 }];
+    const pmc = await getAthletePmcCompleto(clienteFalso({ actividades, tp: [tp({ tss: 45 })] }).supabase, ATLETA);
+    expect(pmc!.global.find((p) => p.date === ayer)!.tss).toBe(100);
+  });
+
+  it("sin el TSS nuestro, el de TrainingPeaks NO entra en la carga", async () => {
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades: [], tp: [tp({ tss: null, tss_tp: 300 })] }).supabase,
+      ATLETA,
+    );
+    // Ni un punto de carga: la sesión existe, pero su TSS (el de TrainingPeaks) no es carga.
+    expect((pmc?.global ?? []).every((p) => p.tss === 0)).toBe(true);
+    expect(pmc?.global.find((p) => p.date === ayer)?.tss ?? 0).toBe(0);
+  });
+
+  it("sin la migración de TrainingPeaks (tabla ausente) el CTL es EXACTAMENTE el de antes, sin ruido", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const con = await getCtlDeHoy(clienteFalso({ tpAusente: true }).supabase, ATLETA);
+      const sin = await getCtlDeHoy(clienteFalso().supabase, ATLETA);
+      expect(con).toEqual(sin);
+      expect(con).not.toBeNull();
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("DESHACER devuelve el CTL al decimal: con y sin las filas de TrainingPeaks fundidas con Strava, el CTL es el mismo", async () => {
+    // 270 días de Strava + una fila de TrainingPeaks por cada día (la misma sesión).
+    const filasTp = ACTIVIDADES.map((a, i) =>
+      tp({ id: `tp-00000000-0000-0000-0000-${String(i).padStart(12, "0")}`, workout_day: a.start_date_local.slice(0, 10), start_date_local: `${a.start_date_local.slice(0, 10)}T00:00:00+00:00`, moving_time_s: 3600, tss: null, rpe: 6 }),
+    );
+    // Strava con duración, para que la regla por día las funda.
+    const actividades = ACTIVIDADES.map((a, i) => ({ ...a, id: i + 1, moving_time_s: 3600 }));
+    const con = await getCtlDeHoy(clienteFalso({ actividades, tp: filasTp }).supabase, ATLETA);
+    const sin = await getCtlDeHoy(clienteFalso({ actividades }).supabase, ATLETA);
+    expect(con).toEqual(sin);
+    expect(con!.diasConCarga).toBe(270);
   });
 });
 

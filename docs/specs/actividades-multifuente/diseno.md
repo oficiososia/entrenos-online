@@ -193,3 +193,29 @@ entrenador. La 2 exige la 1.
 - Webhook de intervals.icu: llegará con su alta de OAuth; hoy la traída es a
   mano (botón «Sincronizar»).
 - La captura del tiempo (`weather`) y los tramos siguen siendo de Strava.
+
+## 10. Tercera fuente: TrainingPeaks (14-oct)
+
+`trainingpeaks_activities` (migración `20261014140000`, sin aplicar) guarda lo
+HECHO que el entrenador importa de las descargas de TrainingPeaks. Entra como
+tercera fuente (`Fuente = "trainingpeaks"`); el diseño completo y sus porqués,
+en [`../importador-tp-atletas/propuesta.md`](../importador-tp-atletas/propuesta.md)
+§3.1. Lo que cambia respecto a lo de arriba:
+
+- **No tiene hora.** Se casa con la fuente viva por MISMO DÍA local + familia
+  de deporte + duración a `TOLERANCIA_DURACION` (§3 no aplica: no hay
+  comienzo ± 20 min). Varias candidatas → la de duración más cercana; cada
+  fuente viva reclama como mucho una fila de TrainingPeaks; dos filas de
+  TrainingPeaks no se funden entre sí.
+- **Representante**: Strava → intervals.icu → TrainingPeaks (solo cuando va
+  sola; entonces `Actividad.sin_hora`).
+- **Fusión (§4)**: TrainingPeaks va la última en todas las listas, y mientras
+  haya fuente viva NO rellena lo medido ni el deporte (`TP_RELLENA_MEDIDO =
+  false`): el TSS guardado en la fila viva no depende de ella y Deshacer
+  devuelve el CTL exacto. Aporta `rpe`, `sensacion` y los comentarios.
+- **TSS**: el NUESTRO, guardado en la representante (si va sola, en su tabla).
+  El de TrainingPeaks (`tss_tp`) nunca entra en la carga (`TSS_RESPALDO_TP`).
+- **Sin triggers** en su tabla: no marca «hecho» ninguna asignación.
+- **Ids**: `tp-<uuid>`; `leerActividad` elige tabla por el prefijo y, para ella,
+  lee el día entero (la medianoche de TrainingPeaks queda muy lejos de la
+  hora de su gemela).

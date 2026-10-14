@@ -175,7 +175,8 @@ function esDiaReal(iso: string): boolean {
   return f.getUTCFullYear() === a && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;
 }
 
-const esDayOff = (tipo: string) => tipo.replace(/\s+/g, "").toLowerCase() === "dayoff";
+/** ¿Es un «Day Off»? Lo usan aquí (para no contarlo) y `deporte.ts` (que no le da deporte). */
+export const esDayOff = (tipo: string) => tipo.replace(/\s+/g, "").toLowerCase() === "dayoff";
 
 /** Lee el texto de un `workouts.csv`. */
 export function leerFilasDeTp(texto: string): LecturaFilas {

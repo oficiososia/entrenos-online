@@ -11,7 +11,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { entradaTss } from "@/lib/actividades/fusion";
+import { entradaTss, type Actividad } from "@/lib/actividades/fusion";
 import {
   esFaltaDeEsquema,
   leerActividades,
@@ -38,10 +38,26 @@ export interface BackfillResult {
 interface Trabajo {
   /** Id canónico de la actividad. */
   id: string;
-  tabla: "strava_activities" | "intervals_activities";
+  tabla: "strava_activities" | "intervals_activities" | "trainingpeaks_activities";
   filaId: number | string;
   tss: number;
   ifFactor: number | null;
+}
+
+/**
+ * En qué fila se guarda el TSS de una actividad: la de Strava si la tiene; si
+ * no, la de intervals.icu; si no, la de TrainingPeaks (que solo va sola cuando
+ * ninguna fuente viva es su gemela). Es la fila REPRESENTANTE de `fusion.ts`.
+ *
+ * Una actividad fundida con una fuente viva NUNCA guarda su TSS en la fila de
+ * TrainingPeaks, y por eso «Deshacer» una importación (que borra esas filas)
+ * no se lleva ningún TSS que cuente en el CTL.
+ */
+function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
+  if (a.strava_id != null) return { tabla: "strava_activities", filaId: a.strava_id };
+  if (a.intervals_id != null) return { tabla: "intervals_activities", filaId: a.intervals_id };
+  if (a.trainingpeaks_id != null) return { tabla: "trainingpeaks_activities", filaId: a.trainingpeaks_id };
+  return null;
 }
 
 /**
@@ -53,7 +69,9 @@ interface Trabajo {
  * intervals.icu, el hrTSS sale igual) y se guarda en su fila REPRESENTANTE:
  * la de Strava si la tiene; si no, la de intervals.icu (columna `tss` de la
  * migración 20261013100000 — sin ella, esas filas cuentan como saltadas y su
- * TSS se toma al leer de la carga de intervals.icu).
+ * TSS se toma al leer de la carga de intervals.icu); si no, la de
+ * TrainingPeaks (`trainingpeaks_activities.tss`, migración 20261014140000;
+ * sin la migración no hay filas de TrainingPeaks que recalcular).
  *
  * Si `forceAll` es `true`, recalcula también las que ya tenían TSS
  * (útil cuando el atleta acaba de cambiar sus umbrales). `desde` (ISO) acota
@@ -104,10 +122,16 @@ export async function backfillTssForAthlete(
       skipped++;
       continue;
     }
+    const destino = destinoDelTss(a);
+    if (!destino) {
+      // No puede pasar (una actividad siempre tiene alguna fila); si pasara, no
+      // es un permiso denegado: no se cuenta como `blocked`.
+      skipped++;
+      continue;
+    }
     jobs.push({
       id: a.id,
-      tabla: a.strava_id != null ? "strava_activities" : "intervals_activities",
-      filaId: a.strava_id ?? a.intervals_id!,
+      ...destino,
       tss: result.tss,
       ifFactor: result.ifFactor,
     });
