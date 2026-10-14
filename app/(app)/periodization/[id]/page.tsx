@@ -735,6 +735,7 @@ export default async function PeriodizationDetailPage({
 
       {/* Contenido principal en pestañas: Resumen, Foto, Calendario, Cumplimiento */}
       <PeriodizationDetailTabs
+        temporadaHref={`/periodization/${periodization.id}/temporada`}
         resumen={
           <>
             {/* Cabina de mando: lo primero que se ve. */}
