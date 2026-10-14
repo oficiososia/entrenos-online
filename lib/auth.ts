@@ -15,7 +15,11 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/database.types";
 
-type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+/** Las columnas del perfil que se leen aquí (no la fila entera). */
+type Profile = Pick<
+  Database["public"]["Tables"]["profiles"]["Row"],
+  "id" | "display_name" | "role" | "voice_provider" | "created_at"
+>;
 
 /**
  * Returns the currently authenticated Supabase user, or `null` if there is no

@@ -88,13 +88,12 @@ export function conmutarVisible(
 /**
  * Estado leído de la base.
  *  - `ok`: leído; `visibles` es lo que él encendió.
- *  - `sin_columna`: la migración aún no está aplicada — todo oculto y los
- *    interruptores no pueden guardar.
- *  - `error`: la lectura falló por otra cosa — todo oculto (son funciones sin
- *    uso: ocultarlas por error no le quita nada) y Ajustes lo dice.
+ *  - `error`: la lectura falló — todo oculto (son funciones sin uso:
+ *    ocultarlas por error no le quita nada), los interruptores no guardan y
+ *    Ajustes lo dice.
  */
 export interface EstadoFuncionesEnReserva {
-  estado: "ok" | "sin_columna" | "error";
+  estado: "ok" | "error";
   visibles: ClaveFuncionEnReserva[];
 }
 

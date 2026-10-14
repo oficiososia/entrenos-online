@@ -30,22 +30,6 @@ export function createMcpSupabaseClient(config: McpConfig): McpSupabase {
   });
 }
 
-/**
- * El MISMO cliente, visto sin los tipos generados.
- *
- * `lib/database.types.ts` va por detrás de la BD remota a propósito (ver
- * `docs/bd/DATABASE_SCHEMA.md` §0: `plan_warnings`, `athlete_injuries` y
- * `mesocycles.coach_block_adjusted` existen en remoto pero no en el fichero).
- * Consultarlas con el cliente tipado no compila; consultarlas con este
- * "hueco" tipado sí, y el fallo — si la tabla tampoco está en ESA base de
- * datos — se maneja como fail-soft en el sitio de llamada.
- *
- * Úsalo SOLO para esas tablas y siempre con manejo explícito del error.
- */
-export function untyped(supabase: McpSupabase): SupabaseClient {
-  return supabase as unknown as SupabaseClient;
-}
-
 export type CoachCheck =
   | { ok: true; coachId: string; displayName: string | null }
   | { ok: false; reason: "perfil_no_encontrado" | "no_es_coach" | "error_bd"; detail: string };

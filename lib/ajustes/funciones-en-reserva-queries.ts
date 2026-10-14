@@ -7,19 +7,16 @@
  * (`app/(app)/periodization/page.tsx` y `[id]/page.tsx`), la página de
  * Ajustes, y la action `updateFuncionEnReserva` de `app/(app)/settings/actions.ts`.
  *
- * FAIL-SOFT: con la migración sin aplicar la columna no existe (42703 /
- * PGRST204) y la lectura devuelve «todo oculto» en vez de romper la página. La
- * columna no está en `database.types.ts` hasta que se aplique y se regeneren
- * los tipos, así que se consulta con el cliente sin tipar de esquema.
+ * FAIL-SOFT: si la lectura falla, todo queda oculto (son funciones sin uso:
+ * ocultarlas por error no le quita nada) y Ajustes lo dice; nunca rompe la
+ * página.
  */
 import "server-only";
 
 import { cache } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import {
   conmutarVisible,
   normalizarVisibles,
@@ -27,30 +24,20 @@ import {
   type EstadoFuncionesEnReserva,
 } from "./funciones-en-reserva";
 
-export const COLUMNA_FUNCIONES_EN_RESERVA = "funciones_en_reserva_visibles";
+type Cliente = Awaited<ReturnType<typeof createClient>>;
 
-/** Cliente sin tipar: la columna aún no está en los tipos generados. */
-async function clienteSinTipar(): Promise<SupabaseClient> {
-  return (await createClient()) as unknown as SupabaseClient;
-}
-
-async function leerFila(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<EstadoFuncionesEnReserva> {
+async function leerFila(supabase: Cliente, userId: string): Promise<EstadoFuncionesEnReserva> {
   const { data, error } = await supabase
     .from("profiles")
-    .select(COLUMNA_FUNCIONES_EN_RESERVA)
+    .select("funciones_en_reserva_visibles")
     .eq("id", userId)
     .maybeSingle();
 
   if (error) {
-    if (isMissingColumnError(error)) return { estado: "sin_columna", visibles: [] };
     console.error("[leerFuncionesEnReserva]", error);
     return { estado: "error", visibles: [] };
   }
-  const fila = data as Record<string, unknown> | null;
-  return { estado: "ok", visibles: normalizarVisibles(fila?.[COLUMNA_FUNCIONES_EN_RESERVA]) };
+  return { estado: "ok", visibles: normalizarVisibles(data?.funciones_en_reserva_visibles) };
 }
 
 /**
@@ -61,7 +48,7 @@ export const leerFuncionesEnReserva = cache(
   async (): Promise<EstadoFuncionesEnReserva> => {
     const user = await getCurrentUser();
     if (!user) return { estado: "ok", visibles: [] };
-    return leerFila(await clienteSinTipar(), user.id);
+    return leerFila(await createClient(), user.id);
   },
 );
 
@@ -80,15 +67,8 @@ export async function guardarFuncionEnReserva(
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
 
-  const supabase = await clienteSinTipar();
+  const supabase = await createClient();
   const actual = await leerFila(supabase, user.id);
-  if (actual.estado === "sin_columna") {
-    return {
-      ok: false,
-      error:
-        "Todavía no se puede guardar: falta aplicar un cambio en la base de datos. Mientras tanto siguen ocultas.",
-    };
-  }
   if (actual.estado === "error") {
     return { ok: false, error: "No he podido leer tus ajustes. Inténtalo de nuevo." };
   }
@@ -96,7 +76,7 @@ export async function guardarFuncionEnReserva(
   const siguientes = conmutarVisible(actual.visibles, clave, visible);
   const { data, error } = await supabase
     .from("profiles")
-    .update({ [COLUMNA_FUNCIONES_EN_RESERVA]: siguientes })
+    .update({ funciones_en_reserva_visibles: siguientes })
     .eq("id", user.id)
     .select("id");
 

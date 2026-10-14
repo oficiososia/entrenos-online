@@ -163,9 +163,6 @@ const FUENTE_POR_DEFECTO = "https://live2025.fetri.es/Calendar";
 /** El CHECK `athlete_goal_events_name_check` corta en 120 (el formulario deja 200). */
 const MAX_NOMBRE_CARRERA_BD = 120;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SinTipos = { from: (tabla: string) => any };
-
 const APPLY = process.argv.includes("--apply");
 const CLEAN = process.argv.includes("--clean");
 const BORRAR_CARRERAS = process.argv.includes("--borrar-carreras-grupo");
@@ -871,10 +868,8 @@ async function main(): Promise<void> {
     .eq("group_id", GRUPO_ID)
     .order("event_date");
   if (cgErr) throw new Error(`carreras del grupo: ${cgErr.message}`);
-  // ¿Está la carrera compartida (migración 20261014100000)? Sin tipos aún:
-  // el cliente tipado no conoce la tabla hasta regenerar database.types.ts.
-  const sinTipos = sb as unknown as SinTipos;
-  const { error: modeloErr } = await sinTipos.from("carreras").select("id").limit(1);
+  // ¿Está la carrera compartida (migración 20261014100000)?
+  const { error: modeloErr } = await sb.from("carreras").select("id").limit(1);
   const conModelo = !modeloErr;
   console.log(
     conModelo
@@ -991,8 +986,8 @@ async function main(): Promise<void> {
   let listaModelo: ListaLeida | null = null;
   if (CARRERAS_PATH && conModelo) {
     listaModelo = leerListaDeCarreras(readFileSync(CARRERAS_PATH, "utf8"));
-    const { data: yaRaw } = await sinTipos.from("carreras").select("nombre, fecha").eq("coach_id", coachId);
-    const ya = new Set(((yaRaw ?? []) as Array<{ nombre: string; fecha: string }>).map((c) => claveDeCarrera(c.nombre, c.fecha)));
+    const { data: yaRaw } = await sb.from("carreras").select("nombre, fecha").eq("coach_id", coachId);
+    const ya = new Set((yaRaw ?? []).map((c) => claveDeCarrera(c.nombre, c.fecha)));
     console.log(`\nCalendario desde ${CARRERAS_PATH}: ${listaModelo.carreras.length} carreras`);
     for (const e of listaModelo.errores) console.log(`   ✗ ${e}`);
     for (const c of listaModelo.carreras) {
@@ -1046,15 +1041,15 @@ async function main(): Promise<void> {
   }
   if (conModelo && BORRAR_CARRERAS) {
     // Con la carrera compartida, las de este script se reconocen por su alta.
-    const { data: suyas } = await sinTipos
+    const { data: suyas } = await sb
       .from("carreras")
       .select("id, nombre")
       .eq("coach_id", coachId)
       .eq("alta_detalle", ALTA_DETALLE);
-    const lista = (suyas ?? []) as Array<{ id: string; nombre: string }>;
+    const lista = suyas ?? [];
     console.log(`   carreras del calendario dadas de alta por este script: ${lista.length}${CLEAN ? " — se borran" : ""}`);
     if (CLEAN && lista.length > 0) {
-      const { error } = await sinTipos.from("carreras").delete().in("id", lista.map((c) => c.id));
+      const { error } = await sb.from("carreras").delete().in("id", lista.map((c) => c.id));
       if (error) throw new Error(`borrar carreras del script: ${error.message}`);
     }
   }

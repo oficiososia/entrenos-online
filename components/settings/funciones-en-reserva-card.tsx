@@ -50,12 +50,6 @@ export function FuncionesEnReservaCard({ inicial }: FuncionesEnReservaCardProps)
 
   return (
     <div className="flex flex-col gap-4">
-      {inicial.estado === "sin_columna" ? (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
-          Todavía no se pueden volver a mostrar: falta aplicar un cambio en la base de datos.
-          Mientras tanto las cuatro siguen ocultas y su contenido está intacto.
-        </p>
-      ) : null}
       {inicial.estado === "error" ? (
         <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-snug text-destructive">
           No he podido leer tus ajustes, así que las enseño todas como ocultas. Recarga la página

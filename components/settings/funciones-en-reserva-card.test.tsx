@@ -3,8 +3,8 @@
 /**
  * Ajustes › En reserva. Lo que importa: las cuatro salen apagadas por defecto,
  * un toque (en el interruptor o en su texto) guarda UNA sola vez lo pedido, un
- * fallo deja el interruptor como estaba, y sin la columna en la base no se
- * puede conmutar.
+ * fallo deja el interruptor como estaba, y si no se pudo leer la preferencia
+ * lo dice y no se puede conmutar.
  */
 
 import * as React from "react";
@@ -54,9 +54,9 @@ describe("FuncionesEnReservaCard", () => {
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("true"));
   });
 
-  it("sin la columna en la base lo dice y no deja conmutar", () => {
-    render(<FuncionesEnReservaCard inicial={{ estado: "sin_columna", visibles: [] }} />);
-    expect(screen.getByText(/falta aplicar un cambio en la base de datos/)).toBeTruthy();
+  it("si no se pudo leer lo dice y no deja conmutar", () => {
+    render(<FuncionesEnReservaCard inicial={{ estado: "error", visibles: [] }} />);
+    expect(screen.getByText(/No he podido leer tus ajustes/)).toBeTruthy();
     for (const s of screen.getAllByRole("switch")) {
       expect(s.getAttribute("aria-disabled") === "true" || s.hasAttribute("data-disabled")).toBe(true);
     }
