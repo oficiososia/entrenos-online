@@ -81,6 +81,7 @@ import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
 import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque"
 import { fetchPertenencia } from "@/lib/grupos/pertenencia"
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -359,13 +360,14 @@ const getAthleteProfile = tool({
     // Vector rico (Fase 2): evento de prioridad A vinculado (si existe), para
     // target_ctl/tsb_target_race_day/prioridad. Best-effort - un atleta puede
     // no tener eventos todavia.
-    const { data: goalEvents } = await supabase
-      .from("athlete_goal_events")
-      .select("event_date, priority, sport, distance, target_ctl, tsb_target_race_day")
-      .eq("athlete_id", athlete_id)
-      .order("event_date", { ascending: true });
+    // Las que CUENTAN (las de su grupo ∪ las suyas, lib/carreras/), por fecha.
+    const { data: goalEvents } = await leerObjetivosEfectivos(
+      supabase,
+      athlete_id,
+      "event_date, priority, sport, distance, target_ctl, tsb_target_race_day",
+    );
     const priorityAEvent = (
-      (goalEvents ?? []) as Array<{
+      [...(goalEvents ?? [])].sort((a, b) => String(a.event_date).localeCompare(String(b.event_date))) as Array<{
         event_date: string;
         priority: string;
         sport: string | null;

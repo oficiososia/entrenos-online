@@ -80,6 +80,7 @@ const cambiarSchema = z.object({
   workoutId: z.number().int().positive().optional(),
   fijado: z.boolean().optional(),
   notas: z.string().max(2000).nullable().optional(),
+  carreraId: UUID.nullable().optional(),
 });
 
 export async function cambiarHuecoAction(

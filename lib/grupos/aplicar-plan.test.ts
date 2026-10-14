@@ -328,3 +328,49 @@ describe("planificarAplicacion + resumirAplicacion", () => {
     expect(r.frase).toMatch(/1 conflicto por decidir/);
   });
 });
+
+describe("huecos del SUBGRUPO de una carrera («solo para los que van a X»)", () => {
+  const AVILES = "c-aviles";
+  const ESPECIFICO = hueco({ id: "h-especifico", dia: 2, carreraId: AVILES });
+
+  it("al que va a la carrera le llega el mismo entreno, a su nivel", () => {
+    const p = planificarAtleta(entrada({ huecos: [ESPECIFICO] }), atleta({ carrerasIds: [AVILES] }));
+    expect(p.acciones.map((a) => a.tipo)).toEqual(["crear"]);
+  });
+
+  it("al que no va no se le crea nada, y se dice", () => {
+    const p = planificarAtleta(entrada({ huecos: [ESPECIFICO] }), atleta({ carrerasIds: [] }));
+    expect(p.acciones.map((a) => a.tipo)).toEqual(["no_va"]);
+    expect(p.resumen.noVa).toBe(1);
+    expect(p.escribe).toBe(false);
+  });
+
+  it("si ya lo tenía (le dieron de baja después), se le quita lo que no está hecho", () => {
+    const tenia = fila({ id: "f1", fecha: "2026-10-20", groupSlotId: "h-especifico" });
+    const p = planificarAtleta(entrada({ huecos: [ESPECIFICO] }), atleta({ carrerasIds: [], filas: [tenia] }));
+    expect(p.acciones).toEqual([expect.objectContaining({ tipo: "quitar", assignmentId: "f1", motivo: "no_va" })]);
+  });
+
+  it("lo tocado a mano en él no se quita aunque ya no vaya", () => {
+    const tenia = fila({ id: "f1", fecha: "2026-10-20", groupSlotId: "h-especifico" });
+    const p = planificarAtleta(
+      entrada({ huecos: [ESPECIFICO] }),
+      atleta({
+        carrerasIds: [],
+        filas: [tenia],
+        overrides: [{ slotId: "h-especifico", tipo: "cambiado", assignmentId: "f1", revisionVista: 1 }],
+      }),
+    );
+    expect(p.acciones.map((a) => a.tipo)).toEqual(["no_va"]);
+  });
+
+  it("la cabecera de la vista previa lo cuenta", () => {
+    const planes = planificarAplicacion(
+      entrada({
+        huecos: [ESPECIFICO],
+        atletas: [atleta({ athleteId: "javi", nombre: "Javi", carrerasIds: [AVILES] }), atleta({ carrerasIds: [] })],
+      }),
+    );
+    expect(resumirAplicacion(planes).frase).toMatch(/1 hueco de un subgrupo no le toca a quien no va/);
+  });
+});

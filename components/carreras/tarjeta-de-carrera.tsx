@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -386,7 +387,9 @@ function MenuDeParticipante({
         {etiqueta}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>{titulo}</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{titulo}</DropdownMenuLabel>
+        </DropdownMenuGroup>
         {(["A", "B", "C"] as const).map((p) =>
           p === participacion.priority ? null : (
             <DropdownMenuItem key={p} onClick={() => hacer(() => cambiarPrioridadAction(participacion.id, p), `${titulo}: prioridad ${p}`)}>
@@ -450,7 +453,9 @@ function MenuDeHeredado({
         {etiqueta}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>{titulo} · va con su grupo</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{titulo} · va con su grupo</DropdownMenuLabel>
+        </DropdownMenuGroup>
         {(["A", "B", "C"] as const).map((p) =>
           p === prioridadDelGrupo ? null : (
             <DropdownMenuItem key={p} onClick={() => onPrioridadPropia(p)}>

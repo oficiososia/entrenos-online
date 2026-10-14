@@ -157,7 +157,8 @@ export interface InformeCarreraAtleta {
 }
 
 /**
- * Da de alta la MISMA carrera (A/B/C) para cada atleta. Uno a uno, para que un
+ * Da de alta la MISMA carrera (A/B/C) para cada atleta: con la carrera
+ * compartida, UNA carrera y una participación por atleta. Uno a uno, para que un
  * atleta que falla (RLS, un dato raro) no tumbe a los demás. Si un atleta ya
  * tiene una carrera con el mismo nombre ese mismo día, no se duplica: se dice.
  * Sin plan vinculado (`periodization_id` null): cada plan la enlaza después.
@@ -181,6 +182,31 @@ export async function altaDeCarreraParaVarios(
           .filter((e) => e.name.trim().toLowerCase() === carrera.name.trim().toLowerCase())
           .map((e) => e.athlete_id),
   );
+  // UNA carrera para todos (carrera compartida, migración 20261014100000):
+  // los que van a la misma carrera forman su subgrupo. Sin la migración, la
+  // tabla no existe y cada uno lleva su fila como siempre.
+  const nuevos = ids.filter((id) => !yaTienen.has(id));
+  let carreraId: string | null = null;
+  if (nuevos.length > 1) {
+    try {
+      const { data: c, error: cErr } = await supabase
+        .from("carreras")
+        .insert({
+          coach_id: userId,
+          nombre: carrera.name,
+          fecha: carrera.event_date,
+          deporte: carrera.sport,
+          distancia: carrera.distance,
+          alta: "participacion",
+        })
+        .select("id")
+        .single();
+      if (!cErr && c) carreraId = (c as { id: string }).id;
+    } catch {
+      carreraId = null;
+    }
+  }
+
   const out: InformeCarreraAtleta[] = [];
   for (const athleteId of ids) {
     if (yaTienen.has(athleteId)) {
@@ -190,6 +216,7 @@ export async function altaDeCarreraParaVarios(
     const { error } = await supabase.from("athlete_goal_events").insert({
       athlete_id: athleteId,
       ...carrera,
+      ...(carreraId ? { carrera_id: carreraId } : {}),
       created_by: userId,
       periodization_id: null,
     });

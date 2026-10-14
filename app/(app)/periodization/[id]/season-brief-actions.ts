@@ -25,6 +25,7 @@
  * Tampoco hay retry-on-mismatch: las hermanas hacen un intento + error honesto.
  */
 
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { z } from "zod";
 
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
@@ -122,10 +123,12 @@ export async function interpretSeasonBrief(input: {
 
   // --- Evento objetivo del plan (misma selección determinista que el motor:
   // selectPlanTargetEvent, no evs[0]) ---
-  const { data: eventRows, error: eventsErr } = await supabase
-    .from("athlete_goal_events")
-    .select("name, distance, event_date, periodization_id")
-    .eq("athlete_id", perio.athlete_id);
+  // Las carreras que CUENTAN para el atleta (las de su grupo ∪ las suyas).
+  const { data: eventRows, error: eventsErr } = await leerObjetivosEfectivos(
+    supabase,
+    perio.athlete_id,
+    "name, distance, event_date, periodization_id",
+  );
   if (eventsErr) console.error("[interpretSeasonBrief] athlete_goal_events", eventsErr);
   const events = (eventRows ?? []) as Array<{
     name: string | null;

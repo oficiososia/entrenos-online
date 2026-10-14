@@ -332,4 +332,17 @@ describe("migración 20261014100000_carreras_compartidas", () => {
     await db.exec(`insert into group_plan_slots (titulo, carrera_id) values ('Específico', '${carrera_id}')`);
     await expect(db.exec(`delete from carreras where id = '${carrera_id}'`)).rejects.toThrow(/foreign key/i);
   });
+
+  it("afinamiento y transición: en la carrera y, como excepción, en la participación (con su rango)", async () => {
+    const [{ carrera_id }] = await filas<{ carrera_id: string }>(
+      db,
+      "select carrera_id from athlete_goal_events where id = '30000000-0000-0000-0000-000000000001'",
+    );
+    await db.exec(`update carreras set dias_afinamiento = 4, dias_transicion = 0 where id = '${carrera_id}'`);
+    await db.exec(`update athlete_goal_events set dias_afinamiento = 10 where id = '30000000-0000-0000-0000-000000000002'`);
+    await expect(db.exec(`update carreras set dias_afinamiento = 43 where id = '${carrera_id}'`)).rejects.toThrow(/check/i);
+    // Cambiar los días de la carrera no toca el espejo ni choca con «compartida».
+    const [r] = await filas<{ dias_afinamiento: number }>(db, `select dias_afinamiento from carreras where id = '${carrera_id}'`);
+    expect(r.dias_afinamiento).toBe(4);
+  });
 });
