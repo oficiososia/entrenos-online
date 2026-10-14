@@ -7,8 +7,8 @@
  *
  * Todo se escribe con el MODELO REAL de la app y, donde existe, con su propia
  * función de `lib/`:
- *   - `athletes` con la misma fila que arma `createAthlete`
- *     (`app/(app)/athletes/actions.ts`), validada con su esquema
+ *   - `athletes` con la misma fila que arma `crearAtleta`
+ *     (`lib/athletes/alta.ts`, que usa `createAthlete`), validada con su esquema
  *     (`athleteCreateSchema`) y su banda ATP (`validateAtpVolumeBand`);
  *     `is_test = true`, apellido con « (prueba)», sin `user_id` ni email;
  *   - `athlete_discipline_levels` (N1-N10 por disciplina, la única fuente del

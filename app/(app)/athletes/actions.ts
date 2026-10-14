@@ -21,7 +21,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  athleteCreateSchema,
   athleteLevelSchema,
   athleteThresholdSchema,
   athleteUpdateSchema,
@@ -30,8 +29,8 @@ import {
   zoneOverrideSchema,
   firstZodMessage,
 } from "@/lib/schemas";
-import { registrarError } from "@/lib/errores-registro";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
+import { crearAtleta, type DatosAlta } from "@/lib/athletes/alta";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
 import {
   buildPhysiologyMirror,
@@ -45,24 +44,6 @@ import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };
-
-interface DisciplineLite {
-  id: number;
-  code: string;
-}
-
-async function fetchDisciplinesByCode(): Promise<Map<string, number>> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("disciplines")
-    .select("id, code");
-  if (error || !data) return new Map();
-  const map = new Map<string, number>();
-  for (const d of data as DisciplineLite[]) {
-    map.set(d.code, d.id);
-  }
-  return map;
-}
 
 async function fetchLevelIdByN(n: number): Promise<number | null> {
   const supabase = await createClient();
@@ -82,7 +63,7 @@ async function fetchLevelIdByN(n: number): Promise<number | null> {
 export async function createAthlete(
   formData: FormData,
 ): Promise<ActionResult<{ id: string }>> {
-  const raw = {
+  const raw: DatosAlta = {
     first_name: String(formData.get("first_name") ?? ""),
     last_name: String(formData.get("last_name") ?? ""),
     email: formData.get("email"),
@@ -108,195 +89,26 @@ export async function createAthlete(
     intervals_icu_athlete_id: formData.get("intervals_icu_athlete_id"),
   };
 
-  const parsed = athleteCreateSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: firstZodMessage(parsed.error) };
-  }
-
-  const bandError = validateAtpVolumeBand({
-    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
-    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
-    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
-  });
-  if (bandError) {
-    return { ok: false, error: bandError };
-  }
-
   const user = await getCurrentUser();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
 
+  // Validar, resolver catálogos, insertar y deshacer a medias: todo en
+  // `lib/athletes/alta.ts`, el MISMO camino que usa el alta en bloque del
+  // importador. Esta acción solo traduce el FormData y decide qué pasa después
+  // (refrescar y redirigir: de ahí que el diálogo nunca reciba un `ok: true`).
   const supabase = await createClient();
-
-  // Niveles pedidos por el entrenador en el formulario, ANTES de tocar la BD.
-  const initialLevels: Array<{ code: string; n: number }> = [];
-  if (parsed.data.level_natacion != null) {
-    initialLevels.push({ code: "natacion", n: parsed.data.level_natacion });
-  }
-  if (parsed.data.level_ciclismo != null) {
-    initialLevels.push({ code: "ciclismo", n: parsed.data.level_ciclismo });
-  }
-  if (parsed.data.level_carrera != null) {
-    initialLevels.push({ code: "carrera", n: parsed.data.level_carrera });
-  }
-
-  /*
-   * LOS CATÁLOGOS SE RESUELVEN ANTES DE CREAR NADA.
-   *
-   * Antes iban después del INSERT del atleta y en modo "best effort": si
-   * `disciplines` o `athlete_levels` no se podían leer, el mapa salía vacío,
-   * ningún `level_id` se resolvía, el insert de niveles se saltaba entero y el
-   * atleta quedaba creado SIN los niveles que él acababa de elegir. Y no había
-   * dónde decírselo: esta acción termina en `redirect()`, así que no existe un
-   * `{ ok: false }` que la pantalla pueda pintar — el entrenador aterrizaba en
-   * la ficha del atleta nuevo sin saber que le faltaba lo que más manda (el
-   * nivel por disciplina gobierna qué entrenos del catálogo recibe).
-   *
-   * Resolver primero convierte una escritura a medias en un "no se ha creado
-   * nada y te digo por qué", que sí cabe en el `{ ok: false }` que el diálogo
-   * ya sabe pintar — y el formulario conserva lo escrito porque el diálogo no
-   * se cierra.
-   */
-  let levelIdByN = new Map<number, number>();
-  let disciplineMap = new Map<string, number>();
-  if (initialLevels.length > 0) {
-    disciplineMap = await fetchDisciplinesByCode();
-    const { data: levelRows, error: levelRowsErr } = await supabase
-      .from("athlete_levels")
-      .select("id, n");
-    if (levelRowsErr) {
-      return {
-        ok: false,
-        error: registrarError("atletas.crear.leer_niveles", levelRowsErr, {
-          userId: user.id,
-          queIntentaba: "Leer el catálogo de niveles para guardar el nivel del atleta",
-        }).mensaje,
-      };
-    }
-    levelIdByN = new Map((levelRows ?? []).map((r) => [r.n, r.id]));
-
-    const sinResolver = initialLevels.filter(
-      (l) => disciplineMap.get(l.code) == null || levelIdByN.get(l.n) == null,
-    );
-    if (sinResolver.length > 0) {
-      // El catálogo se leyó pero no contiene lo que él eligió. Crear el atleta
-      // igualmente sería escribir a medias: se para aquí, sin nada escrito.
-      return {
-        ok: false,
-        error:
-          `No hemos podido guardar ${sinResolver.length === 1 ? "el nivel" : "los niveles"} de ` +
-          `${sinResolver.map((l) => l.code).join(", ")}: no ${sinResolver.length === 1 ? "está" : "están"} ` +
-          "en el catálogo de niveles. No se ha creado el atleta. Avísanos: esto es cosa nuestra.",
-      };
-    }
-  }
-
-  const insertPayload = {
-    coach_id: user.id,
-    first_name: parsed.data.first_name,
-    last_name: parsed.data.last_name,
-    email: parsed.data.email ?? null,
-    birthdate: parsed.data.birthdate ?? null,
-    available_days: parsed.data.available_days,
-    weekly_hours_target: parsed.data.weekly_hours_target ?? null,
-    recovery_cycle_weeks: parsed.data.recovery_cycle_weeks ?? null,
-    min_weekly_hours: parsed.data.min_weekly_hours ?? null,
-    max_weekly_hours: parsed.data.max_weekly_hours ?? null,
-    // Sólo escribimos modality si se eligió una concreta. Si llega null el
-    // form no lo tocó y dejamos el DEFAULT de la columna.
-    ...(parsed.data.modality != null ? { modality: parsed.data.modality } : {}),
-    includes_gym: parsed.data.includes_gym,
-    // Fase 1 copiloto de individualizacion — vector rico del atleta.
-    body_weight_kg: parsed.data.body_weight_kg ?? null,
-    performance_limiter_swim: parsed.data.performance_limiter_swim ?? null,
-    performance_limiter_bike: parsed.data.performance_limiter_bike ?? null,
-    performance_limiter_run: parsed.data.performance_limiter_run ?? null,
-    gender: parsed.data.gender ?? null,
-    menstrual_cycle_tracking: parsed.data.menstrual_cycle_tracking,
-    intervals_icu_athlete_id: parsed.data.intervals_icu_athlete_id ?? null,
-  };
-
-  const { data: created, error: insertErr } = await supabase
-    .from("athletes")
-    .insert(insertPayload)
-    .select("id")
-    .single();
-
-  if (insertErr || !created) {
-    console.error("[createAthlete] insert", insertErr);
-    return {
-      ok: false,
-      error: "No hemos podido crear el atleta. Inténtalo de nuevo.",
-    };
-  }
-
-  if (initialLevels.length > 0) {
-    // Todo resuelto ya arriba: aquí no puede faltar ninguno (si faltaba, se
-    // devolvió antes de crear el atleta).
-    const inserts = initialLevels.map((lvl) => ({
-      athlete_id: created.id,
-      discipline_id: disciplineMap.get(lvl.code)!,
-      level_id: levelIdByN.get(lvl.n)!,
-    }));
-
-    const { error: lvlErr } = await supabase
-      .from("athlete_discipline_levels")
-      .insert(inserts);
-    if (lvlErr) {
-      /*
-       * SE DESHACE. Antes esto era `console.error` y seguía adelante con el
-       * comentario "no se tumba la creación entera: el atleta ya existe" — y
-       * ahí estaba la mentira: el atleta existía, sí, pero SIN el nivel que
-       * gobierna qué entrenos del catálogo recibe, y el entrenador aterrizaba
-       * en su ficha sin una sola señal. Un atleta a medias es peor que ningún
-       * atleta, porque el que no existe se vuelve a crear y el que está mal
-       * genera planes al nivel equivocado en silencio.
-       *
-       * Borrar aquí es seguro: el atleta se acaba de insertar en esta misma
-       * llamada y no puede tener nada colgando todavía. Si el borrado tampoco
-       * sale, se dice explícitamente en vez de fingir — es el único caso en
-       * que sí queda una fila suelta, y él tiene que saberlo para borrarla.
-       */
-      const motivo = registrarError("atletas.crear.escribir_niveles", lvlErr, {
-        userId: user.id,
-        queIntentaba: "Guardar el nivel por disciplina del atleta nuevo",
-        contexto: { athlete_id: created.id, niveles: inserts.length },
-      }).mensaje;
-
-      const { error: rollbackErr } = await supabase
-        .from("athletes")
-        .delete()
-        .eq("id", created.id);
-      if (rollbackErr) {
-        registrarError("atletas.crear.deshacer", rollbackErr, {
-          userId: user.id,
-          queIntentaba: "Deshacer el atleta a medio crear",
-          contexto: { athlete_id: created.id },
-        });
-        revalidatePath("/athletes", "page");
-        // AQUÍ NO SE PREFIJA CON `motivo`, A PROPÓSITO. Las frases genéricas de
-        // la puerta única prometen "No se ha guardado nada a medias" — cierto
-        // en la rama de abajo (el atleta se borró) y FALSO justo aquí, que es
-        // el único caso en que de verdad queda una fila suelta. Pegar las dos
-        // daba un mensaje que se desmiente a sí mismo en la frase siguiente,
-        // y encima en el momento en que más falta hace que le crea. El detalle
-        // técnico no se pierde: los dos `registrarError` ya lo anotaron.
-        return {
-          ok: false,
-          error:
-            "No hemos podido guardar el nivel del atleta y tampoco hemos podido deshacer lo hecho: " +
-            `el atleta "${parsed.data.first_name} ${parsed.data.last_name}" se ha quedado creado SIN niveles. ` +
-            "Búscalo en la lista de atletas y ponle los niveles a mano, o bórralo y vuelve a crearlo. " +
-            "Queda anotado por dentro con todo el detalle.",
-        };
-      }
-      return { ok: false, error: `${motivo} El atleta no se ha creado: vuelve a intentarlo.` };
-    }
+  const result = await crearAtleta(supabase, user.id, raw);
+  if (!result.ok) {
+    // La fila suelta existe de verdad: la lista tiene que refrescarse para que
+    // él la encuentre y la borre.
+    if (result.atletaSueltoId) revalidatePath("/athletes", "page");
+    return { ok: false, error: result.error };
   }
 
   revalidatePath("/athletes", "page");
-  redirect(`/athletes/${created.id}`);
+  redirect(`/athletes/${result.id}`);
 }
 
 // ---------------------------------------------------------------------------
