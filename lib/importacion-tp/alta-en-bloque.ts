@@ -33,7 +33,7 @@
  *     `emparejar.ts`) → **ya_existe**;
  *   · y el nombre es otro (un padre que da su email para dos hijos) →
  *     **error** `email_usado_por_otra_ficha`. Un índice único lo impide de
- *     todos modos (`20261014100000_atletas_email_unico.sql`).
+ *     todos modos (`20261014130000_atletas_email_unico.sql`).
  *
  * Puro: recibe el roster y los grupos ya leídos.
  */

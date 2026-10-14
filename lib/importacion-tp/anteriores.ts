@@ -9,7 +9,7 @@
  *
  *   · `ok` — las importaciones, de la más reciente a la más antigua (puede ser
  *     una lista vacía de verdad: no ha importado nada).
- *   · `falta_migracion` — la tabla no existe (`20261014100100_importaciones_tp.sql`
+ *   · `falta_migracion` — la tabla no existe (`20261014130100_importaciones_tp.sql`
  *     sin aplicar). La pantalla lo dice con todas sus letras y desactiva el
  *     botón de crear, porque sin ella no se puede apuntar la importación ni,
  *     por tanto, deshacerla. NO es «no has importado nada».

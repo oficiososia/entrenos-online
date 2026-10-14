@@ -218,7 +218,7 @@ describe("aplicarImportacion — lo que la para antes de escribir nada", () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error).toBe(MENSAJE_FALTA_LA_MIGRACION);
-    expect(r.error).toContain("20261014100100_importaciones_tp.sql");
+    expect(r.error).toContain("20261014130100_importaciones_tp.sql");
     expect(bd.filas("athletes")).toHaveLength(1);
     expect(bd.filas("athlete_groups")).toHaveLength(1);
   });

@@ -63,7 +63,7 @@ function pintar(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) {
       grupoInicialId={null}
       avisoDelEnlace={null}
       anteriores={anterioresVacias}
-      nombreDeLaMigracion="20261014100100_importaciones_tp.sql"
+      nombreDeLaMigracion="20261014130100_importaciones_tp.sql"
       {...extra}
     />,
   );
@@ -300,7 +300,7 @@ describe("paso 3 · la pasada en seco", () => {
     escribir("Ana;Muestra");
     fireEvent.click(screen.getByTestId("casilla-consentimiento"));
     expect((screen.getByTestId("boton-crear") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("motivo-de-crear").textContent).toContain("20261014100100_importaciones_tp.sql");
+    expect(screen.getByTestId("motivo-de-crear").textContent).toContain("20261014130100_importaciones_tp.sql");
   });
 
   it("sin ficheros se puede crear igualmente: la pantalla lo dice", () => {
@@ -453,7 +453,7 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
 
   it("la migración que falta, con su nombre, y NO «no has importado nada»", () => {
     pintar({ anteriores: { estado: "falta_migracion" } });
-    expect(within(region()).getByTestId("falta-migracion").textContent).toContain("20261014100100_importaciones_tp.sql");
+    expect(within(region()).getByTestId("falta-migracion").textContent).toContain("20261014130100_importaciones_tp.sql");
     expect(within(region()).queryByText("Todavía no has importado nada.")).toBeNull();
   });
 

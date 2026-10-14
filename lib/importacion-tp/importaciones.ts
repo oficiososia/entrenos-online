@@ -9,7 +9,7 @@
  *
  * ## Sin la migración, un error EXPLÍCITO
  *
- * `tp_importaciones` la crea `20261014100100_importaciones_tp.sql`, que aplica
+ * `tp_importaciones` la crea `20261014130100_importaciones_tp.sql`, que aplica
  * el dueño a mano. Si el código está desplegado y la tabla no (PGRST205 /
  * 42P01), aplicar y deshacer devuelven «falta aplicar la migración …»: nunca
  * se traga ni se enseña como «no hay importaciones» (un error de lectura
@@ -23,7 +23,7 @@ import { esGruposSinActivar, type SupabaseLike } from "@/lib/grupos/pertenencia"
 import { registrarError } from "@/lib/errores-registro";
 import type { AtletaDelRoster, GrupoExistente } from "./alta-en-bloque";
 
-export const MIGRACION_IMPORTACIONES = "20261014100100_importaciones_tp.sql";
+export const MIGRACION_IMPORTACIONES = "20261014130100_importaciones_tp.sql";
 
 type ErrorPg = { code?: string | null; message?: string | null } | null | undefined;
 

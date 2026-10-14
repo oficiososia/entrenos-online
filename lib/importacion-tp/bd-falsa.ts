@@ -44,7 +44,7 @@ export class BdFalsa {
   consultas: Consulta[] = [];
   /** Tablas que «no existen» (migración sin aplicar): toda operación da PGRST205. */
   ausentes = new Set<string>();
-  /** Simula `athletes_email_unico` (migración 20261014100000 aplicada). */
+  /** Simula `athletes_email_unico` (migración 20261014130000 aplicada). */
   emailUnico = true;
   private fallos: Fallo[] = [];
   private contador = 0;

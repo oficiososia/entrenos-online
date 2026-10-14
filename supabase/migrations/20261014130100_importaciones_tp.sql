@@ -5,7 +5,7 @@
 -- ⚠ APLICAR CON F1 del importador (docs/specs/importador-tp-atletas/
 --   propuesta.md §3.4 y §3.8, migración 2). Sin ella el código NO falla en
 --   silencio: `aplicarImportacion` y `deshacerImportacion` devuelven un error
---   explícito «falta aplicar la migración 20261014100100_importaciones_tp.sql»
+--   explícito «falta aplicar la migración 20261014130100_importaciones_tp.sql»
 --   en vez de enseñar «no hay importaciones».
 --
 -- QUÉ
