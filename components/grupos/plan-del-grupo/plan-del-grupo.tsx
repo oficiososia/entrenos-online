@@ -13,8 +13,9 @@
  */
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarPlus, CornerUpLeft, Loader2, Send, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CalendarRange, CornerUpLeft, Loader2, Send, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,6 @@ import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { PlanDelGrupoLeido } from "@/lib/grupos/plan-del-grupo-queries";
 import {
-  crearPlanDelGrupoAction,
   deshacerAplicacionAction,
   mantenerElMioAction,
   volverALoDelGrupoAction,
@@ -78,28 +78,17 @@ export function PlanDelGrupo({
 }
 
 function SinPlan({ grupoId }: { grupoId: string }) {
-  const router = useRouter();
-  const [pendiente, startTransition] = React.useTransition();
+  // Crear el plan NUNCA escribe de un clic (decisión del entrenador, 14-oct):
+  // abre el mapa de temporada en borrador, donde elige inicio, fin y bloques,
+  // y solo «Crear el plan» —con vista previa— escribe.
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-sm text-muted-foreground">
-        Este grupo aún no tiene plan. Se crea desde el próximo lunes hasta la semana de su carrera A (o 12 semanas si no
-        tiene), con su ciclo de recuperación. Después pones los huecos y lo aplicas a sus atletas cuando quieras.
+        Este grupo aún no tiene plan. Se crea en el mapa de temporada: eliges inicio y fin (una carrera o una fecha) y los
+        bloques, y lo que quieras de cada deporte. Nada se guarda hasta que pulses «Crear el plan» y veas lo que se escribe.
       </p>
-      <Button
-        disabled={pendiente}
-        onClick={() =>
-          startTransition(async () => {
-            const r = await crearPlanDelGrupoAction(grupoId);
-            if (!r.ok) toast.error(r.error);
-            else {
-              toast.success(`Plan del grupo creado: ${r.data.semanas} semanas`);
-              router.refresh();
-            }
-          })
-        }
-      >
-        {pendiente ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CalendarPlus aria-hidden="true" />}
+      <Button render={<Link href={`/athletes/grupos/${grupoId}/temporada`} />} className="min-h-11">
+        <CalendarPlus aria-hidden="true" />
         Crear el plan del grupo
       </Button>
     </div>
@@ -150,6 +139,10 @@ function ConPlan({ grupoId, plan, alta }: { grupoId: string; plan: Activo; alta:
             Deshacer versión {ultima.version}
           </Button>
         ) : null}
+        <Button variant="outline" render={<Link href={`/athletes/grupos/${grupoId}/temporada?plan=${plan.plan.id}`} />}>
+          <CalendarRange aria-hidden="true" />
+          Mapa de temporada
+        </Button>
         <Button onClick={() => setAplicar({ abierto: true, solo: null })} disabled={plan.miembros.length === 0}>
           <Send aria-hidden="true" />
           Aplicar a los atletas

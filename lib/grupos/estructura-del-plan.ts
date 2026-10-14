@@ -26,6 +26,15 @@ import { formatDate, getISOWeekStart, parseDate, shiftIso } from "@/lib/periodiz
 /** training_phases.id → code canónicos (los mismos que `buildDefaultMacro`). */
 const CODIGO_DE_FASE: Record<number, string> = { 1: "base", 2: "especifico", 3: "pico", 4: "descarga" };
 
+/**
+ * El `training_phases.code` de un `phase_id` de `buildDefaultMacro` (1..4).
+ * `null` para cualquier otro id: quien tenga la fila de BD usa su `code`. Lo
+ * usa la propuesta de bloques del mapa de temporada (mapa-temporada/borrador.ts).
+ */
+export function codigoDeFaseDelMacro(phaseId: number): string | null {
+  return CODIGO_DE_FASE[phaseId] ?? null;
+}
+
 export interface BloqueDelPlan {
   phase_id: number;
   start_date: string;
@@ -54,17 +63,6 @@ export const SEMANAS_MAX = 52;
 /** El lunes de la semana de `iso`. PURA. */
 export function lunesDe(iso: string): string {
   return formatDate(getISOWeekStart(parseDate(iso)));
-}
-
-/**
- * Cuántas semanas van desde el lunes de inicio hasta la semana de la carrera
- * (incluida). `null` si la carrera es anterior o la ventana se sale de rango.
- */
-export function semanasHastaLaCarrera(inicioLunes: string, fechaCarrera: string): number | null {
-  const fin = lunesDe(fechaCarrera);
-  const dias = (Date.parse(`${fin}T00:00:00Z`) - Date.parse(`${inicioLunes}T00:00:00Z`)) / 86_400_000;
-  const semanas = Math.round(dias / 7) + 1;
-  return semanas >= SEMANAS_MIN && semanas <= SEMANAS_MAX ? semanas : null;
 }
 
 /** Tipos de semana con un ciclo dado (N cargas + 1 descarga; null = por fase). PURA. */

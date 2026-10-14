@@ -63,6 +63,7 @@
 import { disciplineLabel } from "@/lib/format";
 import { addDays, formatDate, formatShortDate, parseDate } from "@/lib/periodization/utils";
 import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-factors";
+import { TRAINING_PHASE_LABELS } from "@/lib/periodization/phase-map";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                             */
@@ -551,14 +552,7 @@ function isDeclaredDeloadWeek(
  * aquí no llega (este módulo es puro y recibe el código), así que se mapea lo
  * mínimo y se cae al propio código si no está listado.
  */
-const PHASE_LABEL: Record<string, string> = {
-  base: "Base",
-  especifico: "Específico",
-  pico: "Pico",
-  descarga: "Descarga",
-  transicion: "Transición",
-  mantenimiento: "Mantenimiento",
-};
+const PHASE_LABEL: Record<string, string> = TRAINING_PHASE_LABELS;
 
 function phaseLabel(phaseCode: string | null): string {
   const code = (phaseCode ?? "").trim().toLowerCase();

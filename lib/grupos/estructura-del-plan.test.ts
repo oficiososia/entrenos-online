@@ -4,8 +4,8 @@ import {
   esDescarga,
   estructuraDelPlanDelGrupo,
   estructuraParaElAtleta,
+  codigoDeFaseDelMacro,
   lunesDe,
-  semanasHastaLaCarrera,
 } from "./estructura-del-plan";
 
 describe("la estructura del plan del grupo", () => {
@@ -31,9 +31,9 @@ describe("la estructura del plan del grupo", () => {
     expect(estructuraParaElAtleta(grupo, null).semanas).toEqual(grupo.semanas);
   });
 
-  it("semanas hasta la carrera (incluida) y el lunes de una fecha", () => {
+  it("el lunes de una fecha y el código de fase de un phase_id del macro", () => {
     expect(lunesDe("2026-10-22")).toBe("2026-10-19");
-    expect(semanasHastaLaCarrera("2026-10-19", "2027-02-06")).toBe(16);
-    expect(semanasHastaLaCarrera("2026-10-19", "2026-10-01")).toBeNull();
+    expect(codigoDeFaseDelMacro(2)).toBe("especifico");
+    expect(codigoDeFaseDelMacro(6)).toBeNull();
   });
 });

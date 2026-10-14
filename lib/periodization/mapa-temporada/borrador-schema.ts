@@ -1,0 +1,65 @@
+/**
+ * borrador-schema.ts — La validación de BORDE del borrador del mapa de
+ * temporada cuando cruza de la pantalla al servidor (las server actions del
+ * plan del grupo). Solo forma y rangos; las reglas (semanas, deportes que
+ * entran) están en `erroresDelBorrador` (borrador.ts), que se aplica después.
+ */
+
+import { z } from "zod";
+
+import { TRAINING_PHASE_CODES } from "@/lib/periodization/phase-map";
+import { STRENGTH_PHASES } from "@/lib/strength/catalog";
+import { VALID_ZONE_CODES } from "@/lib/library/types";
+import { NOTA_MAX, OBJETIVO_MAX, SEMANAS_MAX, type BorradorDelMapa } from "./borrador";
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
+const NOTA = z.string().max(NOTA_MAX).nullable().optional();
+
+const casillaDeResistencia = z
+  .object({
+    fase: z.enum(TRAINING_PHASE_CODES).nullable().optional(),
+    zona_foco: z.enum(VALID_ZONE_CODES as [string, ...string[]]).nullable().optional(),
+    carga: z.enum(["normal", "sin_carga"]).nullable().optional(),
+    nota: NOTA,
+  })
+  .nullable()
+  .optional();
+
+const casillaDeFuerza = z
+  .object({ fase: z.enum(STRENGTH_PHASES).nullable().optional(), nota: NOTA })
+  .nullable()
+  .optional();
+
+export const borradorSchema = z.object({
+  inicio: FECHA,
+  bloques: z
+    .array(
+      z.object({
+        clave: z.string().min(1).max(120),
+        id: z.string().uuid().nullable(),
+        semanas: z.number().int().min(1).max(SEMANAS_MAX),
+        objetivo: z.string().max(OBJETIVO_MAX).nullable(),
+        horas_semana: z.number().min(0).max(40).nullable(),
+        fase_sugerida: z.enum(TRAINING_PHASE_CODES).nullable(),
+        tipos: z.object({
+          natacion: casillaDeResistencia,
+          ciclismo: casillaDeResistencia,
+          carrera: casillaDeResistencia,
+          gimnasio: casillaDeFuerza,
+        }),
+      }),
+    )
+    .min(1, "El plan necesita al menos un bloque.")
+    .max(SEMANAS_MAX),
+});
+
+/**
+ * Valida el borrador que llega del navegador. Conserva la diferencia entre
+ * «ausente» (en blanco) y `null` (no entra) de cada casilla: zod deja fuera
+ * las claves ausentes y mantiene los `null`.
+ */
+export function parsearBorrador(v: unknown): { ok: true; borrador: BorradorDelMapa } | { ok: false; error: string } {
+  const r = borradorSchema.safeParse(v);
+  if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Borrador no válido." };
+  return { ok: true, borrador: r.data as BorradorDelMapa };
+}
