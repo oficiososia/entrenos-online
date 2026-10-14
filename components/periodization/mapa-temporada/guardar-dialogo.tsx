@@ -3,11 +3,11 @@
 /**
  * guardar-dialogo.tsx — La VISTA PREVIA antes de escribir, en el mapa de
  * temporada. Nada se escribe hasta pulsar el botón de este diálogo:
- *   · «crear»: lo que se va a crear (bloques, fechas, casillas), calculado
- *     aquí del borrador, y `crearPlanDelGrupoAction`;
- *   · «guardar»: lo que cambia en el plan del grupo (`vistaPreviaDeBloquesAction`,
- *     las mismas frases que luego se escriben) y `guardarBloquesAction`.
- * En los dos casos lo dice: los planes de los atletas no se tocan.
+ *   · «crear»: lo que se va a crear (bloques, fechas, casillas, descarga),
+ *     calculado aquí del borrador, y `acciones.crear`;
+ *   · «guardar»: lo que cambia en el plan (`acciones.vistaPrevia`, las mismas
+ *     frases que luego se escriben) y `acciones.guardar`.
+ * Las acciones llegan ya atadas a su dueño (`AccionesDelMapa`, fuente.ts).
  */
 
 import * as React from "react";
@@ -31,33 +31,31 @@ import {
   type BorradorDelMapa,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { formatShortDate } from "@/lib/periodization/utils";
-import {
-  crearPlanDelGrupoAction,
-  guardarBloquesAction,
-  vistaPreviaDeBloquesAction,
-} from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
+import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 
 type Vista = { tipo: "cargando" } | { tipo: "error"; error: string } | { tipo: "ok"; frases: string[]; bloqueos: string[]; sinCambios: boolean };
 
 export function GuardarDialogo({
   abierto,
   modo,
-  grupoId,
+  acciones,
   planId,
   borrador,
   nombre,
-  atletasDelGrupo,
+  nota,
   onCerrar,
   onCreado,
   onGuardado,
 }: {
   abierto: boolean;
   modo: "crear" | "guardar";
-  grupoId: string;
+  acciones: AccionesDelMapa;
   planId: string | null;
   borrador: BorradorDelMapa;
   nombre: string;
-  atletasDelGrupo: number;
+  /** A quién llega lo guardado (la pone la página del dueño). */
+  nota: string | null;
   onCerrar: () => void;
   onCreado: (planId: string, nombre: string) => void;
   onGuardado: (antes: BorradorDelMapa) => void;
@@ -68,13 +66,13 @@ export function GuardarDialogo({
   React.useEffect(() => {
     if (!abierto || modo !== "guardar" || !planId) return;
     let vivo = true;
-    vistaPreviaDeBloquesAction(planId, borrador).then((r) => {
+    acciones.vistaPrevia(planId, borrador).then((r) => {
       if (vivo) setRemota({ para: borrador, vista: r.ok ? { tipo: "ok", ...r.data } : { tipo: "error", error: r.error } });
     });
     return () => {
       vivo = false;
     };
-  }, [abierto, modo, planId, borrador]);
+  }, [abierto, modo, planId, borrador, acciones]);
 
   const vista: Vista = React.useMemo(() => {
     if (modo === "crear") return { tipo: "ok", frases: frasesDeCreacion(borrador, nombre), bloqueos: [], sinCambios: false };
@@ -85,7 +83,7 @@ export function GuardarDialogo({
     setEscribiendo(true);
     try {
       if (modo === "crear") {
-        const r = await crearPlanDelGrupoAction(grupoId, { borrador, nombre });
+        const r = await acciones.crear({ borrador, nombre });
         if (!r.ok) {
           toast.error(r.error);
           return;
@@ -95,7 +93,7 @@ export function GuardarDialogo({
         onCerrar();
         onCreado(r.data.planId, nombre);
       } else if (planId) {
-        const r = await guardarBloquesAction(grupoId, planId, borrador);
+        const r = await acciones.guardar(planId, borrador);
         if (!r.ok) {
           toast.error(r.error);
           return;
@@ -115,12 +113,8 @@ export function GuardarDialogo({
     <Dialog open={abierto} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{modo === "crear" ? "Crear el plan del grupo" : "Guardar los cambios del plan"}</DialogTitle>
-          <DialogDescription>
-            Vista previa: no se ha escrito nada. {atletasDelGrupo > 0 ? `Los planes de tus ${atletasDelGrupo} atletas no se tocan: ` : ""}
-            lo del grupo les llega cuando pulses «Aplicar a los atletas» en el plan del grupo, y lo que cambiaste a mano en
-            ellos se respeta.
-          </DialogDescription>
+          <DialogTitle>{modo === "crear" ? "Crear el plan" : "Guardar los cambios"}</DialogTitle>
+          <DialogDescription>Vista previa: no se ha escrito nada.{nota ? ` ${nota}` : ""}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 text-sm">
           {vista.tipo === "cargando" ? (
@@ -169,7 +163,11 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
     `Se crea «${nombre}»: del ${formatShortDate(b.inicio)} al ${formatShortDate(finDelBorrador(b))}, ${semanasTotales(b)} semanas en ${b.bloques.length} ${b.bloques.length === 1 ? "bloque" : "bloques"}.`,
   ];
   b.bloques.forEach((x, i) => {
-    frases.push(`${nombreDeBloque(b, i)}: ${textoDeTramo(inicioDeBloque(b, i), finDeBloque(b, i), x.semanas)}${x.horas_semana != null ? ` · ${x.horas_semana} h/sem` : ""}.`);
+    frases.push(
+      `${nombreDeBloque(b, i)}: ${textoDeTramo(inicioDeBloque(b, i), finDeBloque(b, i), x.semanas)}${x.horas_semana != null ? ` · ${x.horas_semana} h/sem` : ""}${
+        x.patron ? ` · ${textoDelPatron(x.patron).toLowerCase()}` : ""
+      }.`,
+    );
     const escritas = DEPORTES_DEL_MAPA.filter((d) => estadoDeCasilla(x.tipos, d) !== "en_blanco" || notaDeCasilla(x.tipos, d));
     if (escritas.length === 0) frases.push("  Todos los deportes en blanco.");
     for (const d of escritas) {
@@ -177,6 +175,7 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
       frases.push(`  ${NOMBRE_DEL_DEPORTE[d]}: ${textoDeCasilla(x.tipos, d)}${nota ? ` («${nota}»)` : ""}.`);
     }
   });
-  frases.push("La carga y descarga de cada semana sale del ciclo del grupo, como siempre.");
+  const aMano = Object.keys(b.semanas_a_mano ?? {}).filter((l) => l >= b.inicio && l <= finDelBorrador(b)).sort();
+  for (const l of aMano) frases.push(`Semana del ${formatShortDate(l)}: ${b.semanas_a_mano![l] === "REC" ? "descarga" : "carga"}.`);
   return frases;
 }

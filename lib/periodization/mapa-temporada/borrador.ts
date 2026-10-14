@@ -22,7 +22,10 @@
  *   · `horas_semana` es `mesocycles.weekly_hours_target` (null = hereda);
  *   · `fase_sugerida` es la fase GUARDADA en el bloque (`phase_id`) o la que
  *     propuso el motor: se ENSEÑA como pista («el motor proponía Específico»)
- *     y nunca se mete sola en una casilla — eso lo hace él con un toque.
+ *     y nunca se mete sola en una casilla — eso lo hace él con un toque;
+ *   · `patron` es `mesocycles.loading_pattern` («sin descarga», 3+1…; vacío =
+ *     el ciclo del grupo) y `semanas_a_mano` las semanas que él pone en carga
+ *     o descarga (`microcycles.microcycle_type`): ver `descargas.ts`.
  *
  * Diferencia con `mesocycle-structure.ts`: aquel inserta, borra y permuta
  * mesociclos de un plan de atleta DESPLAZANDO lo que hay detrás (y sus
@@ -34,6 +37,7 @@ import { lunesDe, SEMANAS_MAX, codigoDeFaseDelMacro, estructuraDelPlanDelGrupo }
 import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
+import type { PatronDeDescarga, SemanaAMano } from "./descargas";
 import type {
   BloqueMapa,
   CasillaDeFuerza,
@@ -70,12 +74,16 @@ export interface BloqueBorrador {
   /** Fase guardada o propuesta por el motor: una PISTA, no una casilla. */
   fase_sugerida: TrainingPhaseCode | null;
   tipos: TiposDeBloque;
+  /** `loading_pattern`: «sin», «3+1»…; ausente o null = el ciclo del grupo. */
+  patron?: PatronDeDescarga | null;
 }
 
 export interface BorradorDelMapa {
   /** Lunes del primer bloque. */
   inicio: string;
   bloques: BloqueBorrador[];
+  /** Semanas puestas a mano en carga o descarga, por lunes (`descargas.ts`). */
+  semanas_a_mano?: Record<string, SemanaAMano>;
 }
 
 export type Resultado<T> = { ok: true; borrador: T } | { ok: false; error: string };
@@ -188,6 +196,26 @@ export function textoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): s
   return partes.length > 0 ? partes.join(" · ") : "en blanco";
 }
 
+/**
+ * Lo que se lee en la CELDA de la tabla del mapa: vacío si está en blanco,
+ * «—» si no entra, y si no lo elegido en corto («Específico · Z4 · sin carga»).
+ */
+export function textoCortoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): string {
+  const estado = estadoDeCasilla(tipos, deporte);
+  if (estado === "no_entra") return "—";
+  if (estado === "en_blanco") return "";
+  const c = tipos[deporte]!;
+  const partes: string[] = [];
+  const fase = nombreDeFase(deporte, c.fase ?? null);
+  if (fase) partes.push(fase);
+  if (deporte !== "gimnasio") {
+    const r = c as CasillaDeResistencia;
+    if (r.zona_foco) partes.push(r.zona_foco);
+    if (r.carga === "sin_carga") partes.push("sin carga");
+  }
+  return partes.join(" · ");
+}
+
 export function notaDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): string | null {
   const c = tipos[deporte];
   const n = c?.nota?.trim();
@@ -285,6 +313,7 @@ export function dividirBloque(b: BorradorDelMapa, i: number, semanasPrimero: num
     horas_semana: x.horas_semana,
     fase_sugerida: x.fase_sugerida,
     tipos: clonarTipos(x.tipos),
+    patron: x.patron ?? null,
   });
   const bloques = [...b.bloques];
   bloques.splice(i, 1, primero, segundo);
@@ -498,6 +527,34 @@ export function usarFaseSugerida(b: BorradorDelMapa, i: number): Resultado<Borra
 }
 
 /* -------------------------------------------------------------------------- */
+/* Descarga                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** El patrón de descarga del bloque `i` (`null` = el ciclo del grupo). */
+export function ponerPatron(b: BorradorDelMapa, i: number, patron: PatronDeDescarga | null): Resultado<BorradorDelMapa> {
+  const x = b.bloques[i];
+  if (!x) return { ok: false, error: "Ese bloque no existe." };
+  if ((x.patron ?? null) === patron) return { ok: true, borrador: b };
+  const bloques = [...b.bloques];
+  bloques[i] = { ...x, patron };
+  // Las semanas a mano de ese bloque se quedan: siguen siendo lo que él puso.
+  return { ok: true, borrador: conBloques(b, bloques) };
+}
+
+/**
+ * Tocar una semana en la fila «Tipo»: si estaba puesta a mano, vuelve a lo que
+ * salga del patrón; si no, se pone a mano en lo contrario de lo que se ve
+ * (`esDescargaAhora`).
+ */
+export function alternarSemana(b: BorradorDelMapa, lunes: string, esDescargaAhora: boolean): Resultado<BorradorDelMapa> {
+  if (!semanasDelBorrador(b).some((s) => s.lunes === lunes)) return { ok: false, error: "Esa semana no está en el plan." };
+  const aMano = { ...(b.semanas_a_mano ?? {}) };
+  if (aMano[lunes]) delete aMano[lunes];
+  else aMano[lunes] = esDescargaAhora ? "CARGA" : "REC";
+  return { ok: true, borrador: { ...b, semanas_a_mano: aMano } };
+}
+
+/* -------------------------------------------------------------------------- */
 /* Validar y traducir                                                          */
 /* -------------------------------------------------------------------------- */
 
@@ -519,14 +576,28 @@ export function erroresDelBorrador(b: BorradorDelMapa): string[] {
 
 /** Los bloques en la forma que lee el motor (`calcularMapaTemporada`). */
 export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
-  return b.bloques.map((x, i) => ({
-    id: x.clave,
-    nombre: nombreDeBloque(b, i),
-    inicio: inicioDeBloque(b, i),
-    fin: finDeBloque(b, i),
-    tipos: x.tipos,
-    horas_semana: x.horas_semana,
-  }));
+  const aMano = b.semanas_a_mano ?? {};
+  return b.bloques.map((x, i) => {
+    const inicio = inicioDeBloque(b, i);
+    return {
+      id: x.clave,
+      nombre: nombreDeBloque(b, i),
+      inicio,
+      fin: finDeBloque(b, i),
+      tipos: x.tipos,
+      horas_semana: x.horas_semana,
+      patron_de_descarga: x.patron ?? null,
+      semanas_a_mano: Array.from({ length: x.semanas }, (_, k) => aMano[shiftIso(inicio, 7 * k)] ?? null),
+    };
+  });
+}
+
+/** Las semanas a mano de un bloque, por posición (la forma de `resolveWeekPlansByMicrocycle`). */
+export function semanasAManoDelBloque(b: BorradorDelMapa, i: number): Array<SemanaAMano | null> {
+  const x = b.bloques[i];
+  if (!x) return [];
+  const inicio = inicioDeBloque(b, i);
+  return Array.from({ length: x.semanas }, (_, k) => b.semanas_a_mano?.[shiftIso(inicio, 7 * k)] ?? null);
 }
 
 /**

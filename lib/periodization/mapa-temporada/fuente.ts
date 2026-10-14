@@ -1,0 +1,187 @@
+/**
+ * fuente.ts — LO QUE LA PANTALLA DEL MAPA DE TEMPORADA NECESITA, sea quien
+ * sea el dueño del plan (un grupo hoy; un atleta, después: un plan de atleta es
+ * una `periodizations` con `athlete_id` como el del grupo lo es con
+ * `group_id`). Los componentes de `components/periodization/mapa-temporada/`
+ * solo conocen esto: los datos ya resueltos (`DatosDelMapa`) y las acciones
+ * de escribir (`AccionesDelMapa`), que les pasa la página de cada dueño. Nada
+ * de `lib/grupos` dentro de los componentes.
+ *
+ * Lo rellena hoy `lib/grupos/mapa-del-grupo-queries.ts` (+ las server actions
+ * del grupo). Aquí viven también, puros, la entrada del motor «viendo como» un
+ * atleta (`entradaDelMapa`) y la carrera de referencia.
+ */
+
+import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
+import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
+import type { Modality } from "@/lib/periodization/discipline-volume";
+import type { FourPhase } from "@/lib/periodization/phase-map";
+import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
+import type { EstructuraGuardada } from "./cambios-de-bloques";
+import type { CarreraMapa, EntradaMapaTemporada, MezclaDeZonas } from "./tipos";
+
+export type Resultado<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* Carreras                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface QuienVaAlMapa {
+  athleteId: string;
+  nombre: string;
+  prioridad: EventPriority;
+}
+
+/** Una carrera en la tabla del mapa. */
+export interface CarreraDelMapa {
+  /** carrera_id o «fecha|nombre». */
+  clave: string;
+  /** `carreras.id` si está el modelo de carreras compartidas. */
+  carreraId: string | null;
+  nombre: string;
+  fecha: string;
+  /** La del dueño si es suya; si no, la más alta entre los que van. */
+  prioridad: EventPriority;
+  distancia: string | null;
+  deporte: string | null;
+  /** ¿Es para todos (del grupo, o del atleta en su plan) o de un subgrupo? */
+  delGrupo: boolean;
+  van: QuienVaAlMapa[];
+  /** Miembros del grupo para los que NO cuenta (baja, no hereda, no apuntado). */
+  noVan: string[];
+  afinamiento: DiasDeVentana | null;
+  transicion: DiasDeVentana | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Ver como»: el atleta con el que se calculan CTL y TSB                      */
+/* -------------------------------------------------------------------------- */
+
+/** Lo de un atleta que el motor del mapa necesita. */
+export interface AtletaParaElMapa {
+  horas: number | null;
+  horasMaximas: number | null;
+  ciclo: number | null;
+  ctl: number | null;
+  modalidad: Modality;
+  edad: number | null;
+  incluyeGimnasio: boolean;
+  carreras: CarreraMapa[];
+}
+
+/** Un atleta de la lista «CTL de» (en un plan individual, él solo). */
+export interface AtletaDelMapa extends AtletaParaElMapa {
+  id: string;
+  nombre: string;
+  /** De dónde salen sus horas: «grupo», «excepcion», «atleta». */
+  origenHoras: string | null;
+  /** Nivel N por disciplina (natacion, ciclismo, carrera). */
+  niveles: Partial<Record<string, number>>;
+}
+
+export type BandaDeDistancia = "short" | "long" | "all";
+
+/* -------------------------------------------------------------------------- */
+/* El plan y los datos de la pantalla                                          */
+/* -------------------------------------------------------------------------- */
+
+/** El plan que se abre en el mapa, con su estructura guardada. */
+export interface PlanDelMapa {
+  id: string;
+  nombre: string;
+  inicio: string;
+  fin: string;
+  guardado: EstructuraGuardada;
+  /** Huecos vivos del plan del grupo (los entrenos ya puestos); 0 en un plan de atleta. */
+  huecos: number;
+  /** Veces que se ha aplicado a los atletas. */
+  aplicaciones: number;
+  /** Planes de atletas que cuelgan de este. */
+  planesDeAtletas: number;
+  /** ¿Están las columnas de la casilla (migración 20261014163000)? */
+  casillasCompletas: boolean;
+}
+
+export interface DatosDelMapa {
+  hoy: string;
+  /** El dueño del plan: el grupo, o el atleta en su plan individual. */
+  dueno: { nombre: string; ciclo: number | null; horas: number | null };
+  plan: PlanDelMapa | null;
+  /** «CTL de»: los atletas con los que se puede calcular la forma. */
+  atletas: AtletaDelMapa[];
+  /** Las carreras del dueño en la forma del motor (sin «CTL de»). */
+  carrerasParaMotor: CarreraMapa[];
+  carreras: CarreraDelMapa[];
+  mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+  /** Avisos de lectura que no tumban la pantalla. */
+  avisosDeLectura: string[];
+}
+
+/** Lo que devuelve la vista previa de guardar. */
+export interface VistaPreviaDelMapa {
+  frases: string[];
+  bloqueos: string[];
+  sinCambios: boolean;
+}
+
+/**
+ * Las escrituras del mapa, ya atadas a su dueño (en el grupo, las server
+ * actions con el `grupoId` puesto con `.bind`). Nada se escribe sin pasar
+ * antes por `vistaPrevia` (guardar) o por la vista previa de crear.
+ */
+export interface AccionesDelMapa {
+  crear: (input: { borrador: BorradorDelMapa; nombre: string }) => Promise<Resultado<{ planId: string; semanas: number; aviso: string | null }>>;
+  vistaPrevia: (planId: string, borrador: BorradorDelMapa) => Promise<Resultado<VistaPreviaDelMapa>>;
+  /** Devuelve el borrador de antes: guardarlo es «Deshacer». */
+  guardar: (planId: string, borrador: BorradorDelMapa) => Promise<Resultado<{ antes: BorradorDelMapa; aviso: string | null }>>;
+  antesDeDeshacerCreacion: (planId: string) => Promise<Resultado<{ huecos: number; nombre: string }>>;
+  deshacerCreacion: (planId: string) => Promise<Resultado<{ nombre: string }>>;
+}
+
+/* -------------------------------------------------------------------------- */
+/* La entrada del motor                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La carrera que fija la distancia de referencia del mapa (reparto de tiempo
+ * entre deportes y banda de la metodología): la ÚLTIMA A dentro del mapa —el
+ * objetivo de la temporada—; si no hay A, la última carrera dentro; si no,
+ * ninguna (el reparto neutro, olímpico).
+ */
+export function carreraDeReferencia(carreras: readonly CarreraMapa[], inicio: string, fin: string): CarreraMapa | null {
+  const dentro = carreras.filter((c) => c.fecha >= inicio && c.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return [...dentro].reverse().find((c) => c.prioridad === "A") ?? dentro[dentro.length - 1] ?? null;
+}
+
+/**
+ * La entrada de `calcularMapaTemporada` para un borrador, «viendo como» un
+ * atleta (su CTL de partida, sus horas, su ciclo, sus carreras) o, sin atleta,
+ * como el dueño (sus horas y su ciclo, sus carreras y sin CTL: el grupo no
+ * tiene forma propia). PURA.
+ */
+export function entradaDelMapa(args: {
+  borrador: BorradorDelMapa;
+  atleta: AtletaParaElMapa | null;
+  grupo: { horas: number | null; ciclo: number | null };
+  carrerasDelGrupo: CarreraMapa[];
+  mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+}): EntradaMapaTemporada {
+  const { borrador, atleta } = args;
+  const carreras = atleta ? atleta.carreras : args.carrerasDelGrupo;
+  const ref = carreraDeReferencia(carreras, borrador.inicio, finDelBorrador(borrador));
+  const distancia: EventDistance = ref?.distancia ?? "custom";
+  return {
+    bloques: aBloquesDelMotor(borrador),
+    carreras,
+    horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
+    horas_maximas_semana: atleta?.horasMaximas ?? null,
+    ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
+    ctl_inicial: atleta?.ctl ?? null,
+    modalidad: atleta?.modalidad ?? "triathlon",
+    distancia_referencia: distancia,
+    edad_atleta: atleta?.edad ?? null,
+    incluye_gimnasio: atleta?.incluyeGimnasio ?? true,
+    mezclas_de_zonas: args.mezclasPorBanda[distanceToBand(distancia)],
+  };
+}

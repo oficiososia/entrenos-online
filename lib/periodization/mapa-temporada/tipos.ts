@@ -30,6 +30,7 @@ import type { StrengthPhase } from "@/lib/strength/catalog";
 import type { Discipline, Modality } from "@/lib/periodization/discipline-volume";
 import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map";
 import type { ParametrosMapaTemporada } from "./parametros";
+import type { PatronDeDescarga, SemanaAMano } from "./descargas";
 
 /** Los tres deportes que suman carga (TSS). El gimnasio no: ver `TiposDeBloque`. */
 export type DeporteDeResistencia = Discipline;
@@ -111,6 +112,13 @@ export interface BloqueMapa {
    * `horas-del-bloque.ts`; la de grupo → ficha la resuelve el llamante.
    */
   horas_semana?: number | null;
+  /**
+   * Patrón de descarga del bloque (`descargas.ts`): «sin», «3+1»… Ausente =
+   * `ciclo_semanas_de_carga` de la entrada (el del grupo).
+   */
+  patron_de_descarga?: PatronDeDescarga | null;
+  /** Semanas puestas a mano en carga o descarga, por posición en el bloque. */
+  semanas_a_mano?: ReadonlyArray<SemanaAMano | null>;
 }
 
 /**

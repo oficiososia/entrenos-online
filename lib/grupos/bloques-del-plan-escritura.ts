@@ -102,7 +102,7 @@ async function planearDesdeBD(
     data: {
       plan: p.data,
       cambios: planificarCambios(actual.guardado, borrador, p.data.ciclo),
-      antes: borradorDesdeGuardado(actual.guardado),
+      antes: borradorDesdeGuardado(actual.guardado, p.data.ciclo),
     },
   };
 }
@@ -176,7 +176,7 @@ async function escribirCambios(
           start_date: b.inicio,
           end_date: b.fin,
           order_index: b.order_index,
-          loading_pattern: null,
+          loading_pattern: b.loading_pattern,
           coach_block_objective: b.objetivo,
           weekly_hours_target: b.horas,
         })),
@@ -203,6 +203,7 @@ async function escribirCambios(
         phase_id: idDeFase(b.phase_code),
         coach_block_objective: b.objetivo,
         weekly_hours_target: b.horas,
+        loading_pattern: b.loading_pattern,
       })
       .eq("id", b.clave);
     if (error) return fallo(error, "cambiar un bloque");

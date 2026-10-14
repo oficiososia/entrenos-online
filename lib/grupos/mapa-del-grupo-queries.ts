@@ -33,39 +33,19 @@ import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { modalidadDeFicha } from "@/lib/periodization/modalidad";
-import type { Modality } from "@/lib/periodization/discipline-volume";
 import type { FourPhase } from "@/lib/periodization/phase-map";
 import type { CarreraMapa, MezclaDeZonas } from "@/lib/periodization/mapa-temporada/tipos";
 import { plantillasDeLaBanda, SCAFFOLD_METHODOLOGY_CODE } from "@/lib/methodologies/seed-zone-targets";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
 import { carrerasDelMapa, carrerasParaElMotor, type CarreraDelMapa, type ParticipacionLeida } from "./mapa-del-grupo";
+import type { AtletaDelMapa, BandaDeDistancia } from "@/lib/periodization/mapa-temporada/fuente";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import { cargarTraducciones, nivelesDeAtletas } from "./plan-del-grupo-queries";
 import { leerPlanDelMapa, type PlanDelMapa } from "./bloques-del-plan-queries";
 
 export type { PlanDelMapa };
 
-export type BandaDeDistancia = "short" | "long" | "all";
-
-export interface AtletaDelMapa {
-  id: string;
-  nombre: string;
-  /** CTL de partida hoy (`ctlAnclaDeHoy`). `null` = no hay ancla. */
-  ctl: number | null;
-  horas: number | null;
-  /** De dónde salen sus horas: «grupo», «excepcion», «atleta». */
-  origenHoras: string | null;
-  horasMaximas: number | null;
-  incluyeGimnasio: boolean;
-  modalidad: Modality;
-  edad: number | null;
-  ciclo: number | null;
-  /** Nivel N por disciplina (natacion, ciclismo, carrera). */
-  niveles: Partial<Record<string, number>>;
-  /** Sus carreras (las del grupo ∪ las suyas), en la forma del motor. */
-  carreras: CarreraMapa[];
-}
-
+export type { AtletaDelMapa, BandaDeDistancia } from "@/lib/periodization/mapa-temporada/fuente";
 
 export type MapaDelGrupoLeido =
   | { estado: "pendiente" }

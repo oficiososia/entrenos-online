@@ -20,6 +20,7 @@ import {
   proponerBorrador,
   semanasEntre,
   semanasTotales,
+  textoCortoDeCasilla,
   textoDeCasilla,
   unirConSiguiente,
   usarFaseSugerida,
@@ -122,6 +123,9 @@ describe("el borrador del mapa: casillas", () => {
     expect(estadoDeCasilla(b.bloques[0]!.tipos, "gimnasio")).toBe("no_entra");
     expect(textoDeCasilla(b.bloques[0]!.tipos, "natacion")).toBe("Z4 · sin carga, solo rodajes");
     expect(textoDeCasilla(b.bloques[0]!.tipos, "gimnasio")).toBe("no entra");
+    expect(textoCortoDeCasilla(b.bloques[0]!.tipos, "natacion")).toBe("Z4 · sin carga");
+    expect(textoCortoDeCasilla(b.bloques[0]!.tipos, "ciclismo")).toBe("");
+    expect(textoCortoDeCasilla(b.bloques[0]!.tipos, "gimnasio")).toBe("—");
     const vacia = ok(ponerCasilla(b, 0, "natacion", { fase: null, zona_foco: null, carga: null, nota: "  " }));
     expect("natacion" in vacia.bloques[0]!.tipos).toBe(false);
   });

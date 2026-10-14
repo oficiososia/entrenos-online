@@ -9,6 +9,14 @@ import { formatShortDate } from "@/lib/periodization/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { MapaDeTemporada } from "@/components/periodization/mapa-temporada/mapa-de-temporada";
+import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import {
+  antesDeDeshacerCreacionAction,
+  crearPlanDelGrupoAction,
+  deshacerCreacionAction,
+  guardarBloquesAction,
+  vistaPreviaDeBloquesAction,
+} from "../../plan-del-grupo-actions";
 
 /**
  * `/athletes/grupos/[id]/temporada` — EL MAPA DE TEMPORADA del grupo: sus
@@ -49,7 +57,7 @@ export default async function TemporadaDelGrupoPage({
           datos.estado === "ok"
             ? `${datos.atletas.length} ${datos.atletas.length === 1 ? "atleta" : "atletas"} · ${datos.carreras.length} ${
                 datos.carreras.length === 1 ? "carrera" : "carreras"
-              } a la vista · los números salen de reglas, sin IA`
+              }`
             : undefined
         }
         actions={
@@ -87,8 +95,40 @@ export default async function TemporadaDelGrupoPage({
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({datos.mensaje})</p>
         </div>
       ) : (
-        <MapaDeTemporada key={esNuevo ? "nuevo" : (datos.plan?.id ?? "nuevo")} grupoId={id} datos={datos} nuevo={esNuevo} />
+        <MapaDeTemporada
+          key={esNuevo ? "nuevo" : (datos.plan?.id ?? "nuevo")}
+          datos={{
+            hoy: datos.hoy,
+            dueno: { nombre: datos.grupo.nombre, ciclo: datos.grupo.ciclo, horas: datos.grupo.horas },
+            plan: datos.plan,
+            atletas: datos.atletas,
+            carrerasParaMotor: datos.carrerasDelGrupoParaMotor,
+            carreras: datos.carreras,
+            mezclasPorBanda: datos.mezclasPorBanda,
+            avisosDeLectura: datos.avisosDeLectura,
+          }}
+          acciones={accionesDelGrupo(id)}
+          nuevo={esNuevo}
+          ruta={`/athletes/grupos/${id}/temporada`}
+          claveBorradorLocal={`mapa-temporada:${id}:borrador-nuevo`}
+          notaDeVistaPrevia={
+            datos.atletas.length > 0
+              ? `Los planes de tus ${datos.atletas.length} atletas no se tocan hasta «Aplicar a los atletas».`
+              : null
+          }
+        />
       )}
     </div>
   );
+}
+
+/** Las escrituras del mapa, atadas a ESTE grupo (server actions con `.bind`). */
+function accionesDelGrupo(grupoId: string): AccionesDelMapa {
+  return {
+    crear: crearPlanDelGrupoAction.bind(null, grupoId),
+    vistaPrevia: vistaPreviaDeBloquesAction,
+    guardar: guardarBloquesAction.bind(null, grupoId),
+    antesDeDeshacerCreacion: antesDeDeshacerCreacionAction,
+    deshacerCreacion: deshacerCreacionAction.bind(null, grupoId),
+  };
 }

@@ -10,6 +10,7 @@
 
 import { leerCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import type { EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import type { PlanDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { SupabaseLike } from "./pertenencia";
 
 function num(v: unknown): number | null {
@@ -18,21 +19,7 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export interface PlanDelMapa {
-  id: string;
-  nombre: string;
-  inicio: string;
-  fin: string;
-  guardado: EstructuraGuardada;
-  /** Huecos vivos del plan del grupo (los entrenos ya puestos). */
-  huecos: number;
-  /** Veces que se ha aplicado a los atletas. */
-  aplicaciones: number;
-  /** Planes de atletas que cuelgan de este. */
-  planesDeAtletas: number;
-  /** ¿Están las columnas de la casilla (migración 20261014163000)? */
-  casillasCompletas: boolean;
-}
+export type { PlanDelMapa };
 
 /** El plan del grupo `p` con su estructura. `null` (y un aviso) si no se pudo leer. */
 export async function leerPlanDelMapa(
@@ -43,7 +30,7 @@ export async function leerPlanDelMapa(
   const [mRes, aRes, vRes] = await Promise.all([
     supabase
       .from("mesocycles")
-      .select("id, start_date, end_date, order_index, coach_block_objective, weekly_hours_target, training_phases ( code )")
+      .select("id, start_date, end_date, order_index, coach_block_objective, weekly_hours_target, loading_pattern, training_phases ( code )")
       .eq("periodization_id", p.id),
     supabase.from("group_plan_applications").select("id", { count: "exact", head: true }).eq("periodization_id", p.id),
     supabase.from("periodizations").select("id", { count: "exact", head: true }).eq("group_plan_id", p.id),
@@ -59,6 +46,7 @@ export async function leerPlanDelMapa(
     order_index: number;
     coach_block_objective: string | null;
     weekly_hours_target: unknown;
+    loading_pattern?: string | null;
     training_phases?: { code?: string } | Array<{ code?: string }> | null;
   }>;
   const ids = mesos.map((m) => m.id);
@@ -93,6 +81,7 @@ export async function leerPlanDelMapa(
           objetivo: m.coach_block_objective ?? null,
           horas: num(m.weekly_hours_target),
           tipos: casillas.porBloque.get(m.id) ?? {},
+          loading_pattern: m.loading_pattern ?? null,
         };
       }),
     semanas: ((sRes.data ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>).map(
