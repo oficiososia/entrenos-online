@@ -129,8 +129,7 @@ export function AthleteInjuriesCard({
           Las lesiones todavía no están disponibles.
         </p>
         <p className="max-w-md text-xs text-muted-foreground">
-          Falta aplicar la migración de la ficha deportiva en esta base de datos. El
-          resto de la ficha funciona con normalidad.
+          Falta la migración de la ficha deportiva.
         </p>
       </div>
     );
@@ -214,10 +213,6 @@ export function AthleteInjuriesCard({
         <div className="mt-2 flex flex-col items-center gap-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-center">
           <HeartPulse className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium text-foreground">Sin lesiones registradas.</p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            Anota aquí lo que hoy llevas en la cabeza: qué le duele, desde cuándo y qué
-            no puede hacer. Lo que declares como restricción viaja al plan.
-          </p>
         </div>
       ) : (
         <div className="mt-2 flex flex-col gap-2">
@@ -647,10 +642,10 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
           </div>
           <p className="text-[11px] text-muted-foreground">
             {status === "activa"
-              ? "Activa: sus restricciones están en vigor."
+              ? "Restricciones en vigor"
               : status === "recuperandose"
-                ? "Recuperándose: el motor recuerda las restricciones, pero no las impone (estás reintroduciendo carga)."
-                : "Histórica: sin efecto en el plan; queda como memoria del atleta."}
+                ? "Restricciones sin imponer"
+                : "Sin efecto en el plan"}
           </p>
         </div>
 
@@ -685,20 +680,14 @@ function InjuryForm({ athleteId, injury: editing, onClose }: InjuryFormProps) {
               value={resolvedOn}
               onChange={(e) => setResolvedOn(e.target.value)}
               disabled={isPending || status !== "historica"}
+              title="Solo lesiones históricas"
             />
-            <p className="text-[11px] text-muted-foreground">
-              Solo para lesiones históricas.
-            </p>
           </div>
         </div>
 
         {/* ----------------------- Restricciones ----------------------- */}
         <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3">
-          <Label>Qué NO puede hacer</Label>
-          <p className="text-[11px] text-muted-foreground">
-            Elige en tu idioma; el motor lo traduce solo. Sin nada marcado, la lesión
-            queda registrada pero no cambia el plan.
-          </p>
+          <Label title="Sin nada marcado, no cambia el plan">Qué NO puede hacer</Label>
 
           <div className="flex flex-wrap gap-2">
             {COACH_RESTRICTION_ALIASES.map((alias) => {

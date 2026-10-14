@@ -103,7 +103,7 @@ describe("las propuestas que se quedaron en el aire vuelven a aparecer", () => {
     expect(texto).toContain("20%");
     expect(texto).toContain("24%");
     expect(texto).toMatch(/Afecta a 4 semanas/u);
-    expect(texto).toMatch(/1 están editadas a mano y no se tocan/u);
+    expect(texto).toMatch(/1 editadas a mano \(sin tocar\)/u);
   });
 
   it("una zona de calidad a cero se enseña a cero: no la resucita al 2%", async () => {

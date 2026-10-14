@@ -102,6 +102,7 @@ function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
     <ol
       className="flex flex-wrap items-stretch gap-1"
       data-testid="trayectoria-paradas"
+      title="S = semana del plan · p = peldaño · debajo, dureza"
     >
       {celda.paradas.map((p) => (
         <li
@@ -134,9 +135,9 @@ function pieDeCelda(celda: TrayectoriaDeCelda): string {
     return `${sesiones} · usa ${celda.peldanosUsados} de sus ${celda.peldanos.length} peldaños`;
   }
   if (celda.estado === "plana_por_diseno") {
-    return `${sesiones} · Z1 y Z2 no llevan escalera: son rodajes, la dosis la pone la semana`;
+    return `${sesiones} · Z1/Z2 sin escalera`;
   }
-  return `${sesiones} · un único peldaño, así que el atleta repite la misma forma`;
+  return `${sesiones} · un único peldaño`;
 }
 
 function CeldaDeTrayectoria({ celda }: { celda: TrayectoriaDeCelda }) {
@@ -190,10 +191,10 @@ function SinCelda({ coordenada }: { coordenada: CoordenadaSinCelda }) {
       </div>
       <p className="text-xs text-muted-foreground">
         {coordenada.motivo === "generada"
-          ? "Tu biblioteca no tiene esta coordenada: el motor escribió la sesión en la zona correcta y está pendiente de que la valides."
-          : "Tu biblioteca no tiene esta coordenada: el motor sirvió un entreno de la zona vecina."}{" "}
-        {coordenada.sesiones}{" "}
-        {coordenada.sesiones === 1 ? "sesión" : "sesiones"} ({semanas}).
+          ? "Generada, por validar"
+          : "De la zona vecina"}{" "}
+        · {coordenada.sesiones}{" "}
+        {coordenada.sesiones === 1 ? "sesión" : "sesiones"} ({semanas})
       </p>
     </li>
   );
@@ -229,10 +230,7 @@ export function TrayectoriaDelPlanView({
 
   if (grupos.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Todavía no hay entrenos asignados de los que enseñar la progresión.
-        Rellena la foto y genera el calendario.
-      </p>
+      <p className="text-sm text-muted-foreground">Sin entrenos asignados</p>
     );
   }
 
@@ -242,19 +240,12 @@ export function TrayectoriaDelPlanView({
       className="flex flex-col gap-4"
       data-testid="trayectoria-del-plan"
     >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="trayectoria-heading"
-          className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-        >
-          Progresión por celda
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Cada celda de tu biblioteca que sale varias veces en el plan, con el
-          peldaño que le toca cada semana y su dureza (escala 1-10). Las que no
-          suben también salen: verlas es el punto.
-        </p>
-      </div>
+      <h2
+        id="trayectoria-heading"
+        className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+      >
+        Progresión por celda
+      </h2>
 
       {grupos.map((g) => (
         <section key={g.disciplina} className="flex flex-col gap-2">
@@ -280,16 +271,6 @@ export function TrayectoriaDelPlanView({
         </section>
       ))}
 
-      <p className="text-xs text-muted-foreground">
-        <span className={cn(CHIP_BASE, CHIP_CALMA, "mr-1.5 align-middle")}>
-          Cómo se lee
-        </span>
-        <span className="font-mono">S3 · p2</span> = en la semana 3 del plan le
-        toca el peldaño 2 de esa celda; debajo, su dureza. «Sin escalera
-        todavía» es una celda que existe y solo tiene un peldaño — se arregla
-        añadiéndole peldaños. «Sin celda» es una coordenada que tu biblioteca no
-        tiene — se arregla creándola.
-      </p>
     </section>
   );
 }

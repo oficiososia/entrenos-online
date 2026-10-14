@@ -166,14 +166,6 @@ export function WorkoutsSidePanel({
         <h2 className="text-sm font-semibold text-foreground">
           Entrenos disponibles
         </h2>
-        <p className="text-xs text-muted-foreground">
-          <span className="pointer-coarse:hidden">Arrastra a un día del timeline para asignar.</span>
-          {/* Con el dedo: pulsación larga para arrastrar (deslizar solo desplaza
-              la lista); el «＋» de cada día es el camino sin arrastre. */}
-          <span className="hidden pointer-coarse:inline">
-            Mantén pulsado un entreno y arrástralo a un día, o usa el «＋» del día.
-          </span>
-        </p>
       </div>
       <div className="flex flex-wrap gap-1">
         {DISCIPLINE_TABS.map((t) => (

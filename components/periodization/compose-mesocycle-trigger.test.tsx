@@ -124,6 +124,6 @@ describe("el control dice lo que hace, y no ofrece lo que no puede", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: /Componer un bloque nuevo/u })).toBeNull();
-    expect(screen.getByText(/este bloque no tiene una fase reconocida/u)).toBeTruthy();
+    expect(screen.getByText(/Bloque sin fase reconocida/u)).toBeTruthy();
   });
 });

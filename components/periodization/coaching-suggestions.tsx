@@ -56,13 +56,7 @@ export function CoachingSuggestionsPanel({
         </span>
       </div>
 
-      {total === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          El plan es coherente con los fundamentos de polarización 80/20,
-          sobrecarga progresiva, especificidad y recuperación. No se detectan
-          desviaciones reseñables.
-        </p>
-      ) : (
+      {total === 0 ? null : (
         <ul className="flex flex-col gap-3">
           {microcycles.map((mc) => (
             <li key={mc.microcycleId} className="flex flex-col gap-1.5">

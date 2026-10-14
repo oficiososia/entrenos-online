@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -87,10 +86,6 @@ export function ApuntarDialogo({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Apuntar a {carrera?.nombre ?? "la carrera"}</DialogTitle>
-          <DialogDescription>
-            Un grupo entero (la heredan todos sus atletas salvo los que tengan baja) o atletas sueltos: los
-            que comparten una carrera forman su subgrupo y pueden recibir el mismo entreno desde el plan del grupo.
-          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

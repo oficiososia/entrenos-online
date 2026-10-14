@@ -19,7 +19,7 @@ import { AlertTriangle, CalendarPlus, CalendarRange, CornerUpLeft, Loader2, Send
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { PlanDelGrupoLeido } from "@/lib/grupos/plan-del-grupo-queries";
@@ -48,18 +48,13 @@ export function PlanDelGrupo({
     <Card id="plan">
       <CardHeader>
         <CardTitle>Plan de temporada del grupo</CardTitle>
-        <CardDescription>
-          Pones los huecos una vez (escalera y peldaño) y cada atleta recibe el entreno de su nivel, en su día. Lo que
-          cambies a mano en un atleta se ve aquí y no se vuelve a pisar.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {plan.estado === "pendiente" ? (
           <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
             <p className="font-medium">Plan del grupo · pendiente de activar</p>
             <p className="mt-1 text-muted-foreground">
-              Falta aplicar la migración <code className="font-mono">20261013200100_plan_del_grupo</code>. Mientras tanto
-              cada atleta tiene su plan como siempre; nada de lo del grupo se escribe.
+              Falta la migración <code className="font-mono">20261013200100_plan_del_grupo</code>.
             </p>
           </div>
         ) : plan.estado === "error" ? (
@@ -83,10 +78,7 @@ function SinPlan({ grupoId }: { grupoId: string }) {
   // y solo «Crear el plan» —con vista previa— escribe.
   return (
     <div className="flex flex-col items-start gap-3">
-      <p className="text-sm text-muted-foreground">
-        Este grupo aún no tiene plan. Se crea en el mapa de temporada: eliges inicio y fin (una carrera o una fecha) y los
-        bloques, y lo que quieras de cada deporte. Nada se guarda hasta que pulses «Crear el plan» y veas lo que se escribe.
-      </p>
+      <p className="text-sm text-muted-foreground">Sin plan</p>
       <Button render={<Link href={`/athletes/grupos/${grupoId}/temporada`} />} className="min-h-11">
         <CalendarPlus aria-hidden="true" />
         Crear el plan del grupo
@@ -155,7 +147,7 @@ function ConPlan({ grupoId, plan, alta }: { grupoId: string; plan: Activo; alta:
       <p className="text-xs text-muted-foreground">
         {ultima
           ? `Última aplicación: versión ${ultima.version}${ultima.deshecha ? " (deshecha)" : ""}${ultima.frase ? ` — ${ultima.frase}` : ""}.`
-          : "Todavía no se ha aplicado a nadie."}
+          : "Sin aplicar."}
         {plan.pendientesDeAplicar > 0
           ? ` ${plan.pendientesDeAplicar} hueco${plan.pendientesDeAplicar === 1 ? "" : "s"} cambiado${plan.pendientesDeAplicar === 1 ? "" : "s"} sin aplicar.`
           : ""}
@@ -180,7 +172,7 @@ function ConPlan({ grupoId, plan, alta }: { grupoId: string; plan: Activo; alta:
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Este grupo no tiene atletas: el plan no llega a nadie todavía.</p>
+        <p className="text-sm text-muted-foreground">Sin atletas</p>
       )}
 
       {plan.cambios.length > 0 ? <CambiosIndividuales cambios={plan.cambios} conflictos={conflictos} /> : null}
@@ -212,7 +204,10 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
       )}
     >
       <details open>
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
+        <summary
+          title="«Aplicar» no los pisa"
+          className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden"
+        >
           <span className="font-medium">
             {cambios.length} cambio{cambios.length === 1 ? "" : "s"} individual{cambios.length === 1 ? "" : "es"}
           </span>
@@ -222,7 +217,6 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
               {conflictos} por decidir
             </span>
           ) : null}
-          <span className="text-xs text-muted-foreground">«Aplicar» no los pisa.</span>
         </summary>
         <ul className="mt-2 flex flex-col gap-1.5">
           {cambios.map((c) => (

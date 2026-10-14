@@ -353,20 +353,19 @@ export function AthleteForm({
               selected={recoveryCycle === "3"}
               disabled={disabled}
               onClick={() => setRecoveryCycle((curr) => (curr === "3" ? "" : "3"))}
+              title="Inexpertos o >40 años"
             >
-              Cada 3 semanas (inexpertos o &gt;40 años)
+              Cada 3 semanas
             </OptionButton>
             <OptionButton
               selected={recoveryCycle === "4"}
               disabled={disabled}
               onClick={() => setRecoveryCycle((curr) => (curr === "4" ? "" : "4"))}
+              title="Veteranos o <40 años"
             >
-              Cada 4 semanas (veteranos o &lt;40 años)
+              Cada 4 semanas
             </OptionButton>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            {`Una de cada ${recoveryCycle || "3 o 4"} semanas será de descarga.`}
-          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -388,9 +387,6 @@ export function AthleteForm({
               disabled={disabled}
               aria-invalid={bandError ? true : undefined}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Referencia: ~40-50% del promedio semanal.
-            </p>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${formId}-max_weekly_hours`}>
@@ -410,9 +406,6 @@ export function AthleteForm({
               disabled={disabled}
               aria-invalid={bandError ? true : undefined}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Referencia: ~120-150% del promedio semanal.
-            </p>
           </div>
         </div>
 

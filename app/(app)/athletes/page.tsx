@@ -160,8 +160,7 @@ export default async function AthletesPage({
         // Todo lo que hay está oculto: decirlo, en vez de dejar la página muda
         // o mandar al coach al empty state de "crea tu primer atleta".
         <p className="text-sm text-muted-foreground">
-          Todos tus atletas están marcados como de prueba. Activa «Mostrar
-          atletas de prueba» para verlos.
+          Solo atletas de prueba (ocultos)
         </p>
       ) : null}
     </div>

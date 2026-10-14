@@ -134,55 +134,26 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         </Button>
       </div>
 
-      {/* Cabecera COMPACTA (rediseño 2026-08-03, skill ui-ux-pro-max): una
-          línea de qué es el paso; el párrafo largo que explicaba las dos
-          partes de cada tarjeta pasó a ser ayuda plegada opt-in — la
-          explicación no puede ocupar más pantalla que los controles. */}
+      {/* Cabecera: solo el título (regla del entrenador, 14-oct: nada de
+          párrafos que expliquen el paso). */}
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Objetivos de los bloques
         </h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Antes de la foto: fija el <strong className="font-medium text-foreground">patrón
-          semanal</strong> (qué días van la larga y la calidad) y, por cada bloque, su{" "}
-          <strong className="font-medium text-foreground">modo</strong> y la{" "}
-          <strong className="font-medium text-foreground">intención de cada disciplina</strong>.
-          Se aplican todos los bloques juntos.
-        </p>
-        <details className="group/pagehelp max-w-2xl">
-          <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-            <span aria-hidden="true" className="mr-1 inline-block transition-transform group-open/pagehelp:rotate-90">
-              ›
-            </span>
-            ¿Cómo funciona este paso?
-          </summary>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Cada bloque va en dos partes:{" "}
-            <strong className="font-medium text-foreground">todo el bloque</strong> (modo
-            —base, calidad, descarga o afinamiento—, punto débil y frase de objetivo) y{" "}
-            <strong className="font-medium text-foreground">cada disciplina</strong> (cuáles
-            trabajan —natación, bici, carrera y fuerza— y con qué énfasis). El modo mueve el
-            reparto de zona de ese bloque; las frases solo describen la intención. Nada cambia
-            hasta que guardes.
-          </p>
-        </details>
       </header>
 
-      {/* El aviso PEDÍA una acción sin dar el camino ("asigna una metodología
-          (desde el plan)"): ahora lleva al sitio exacto donde se asigna — la
-          pestaña Resumen del plan, cuya tarjeta de metodología abre el diálogo
-          con el selector. */}
+      {/* El aviso lleva al sitio exacto donde se asigna — la pestaña Resumen
+          del plan, cuya tarjeta de metodología abre el diálogo con el
+          selector. Sin metodología, los modos no se aplican al plan. */}
       {!periodization.methodology_id ? (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
-          Este plan no tiene metodología asignada. Puedes fijar objetivos
-          igualmente, pero para que estos objetivos y modos se apliquen al plan{" "}
+          Sin metodología: los modos no se aplican ·{" "}
           <Link
             href={`/periodization/${periodization.id}?tab=resumen`}
             className="font-medium underline underline-offset-2 hover:no-underline"
           >
             asígnale una metodología
           </Link>
-          .
         </p>
       ) : null}
 
@@ -212,19 +183,9 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
         aria-labelledby="weekly-pattern-heading"
         className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
       >
-        <div className="flex flex-col gap-1">
-          <h2 id="weekly-pattern-heading" className="text-sm font-semibold text-foreground">
-            Patrón semanal
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Fija el día de la <strong className="font-medium text-foreground">larga</strong> y los
-            días —hasta 3— de la{" "}
-            <strong className="font-medium text-foreground">calidad</strong> de cada disciplina
-            (p.ej. &ldquo;la larga de bici el domingo, la calidad de carrera martes y
-            jueves&rdquo;). Los días que marques se respetan. Si alguno no cabe —el atleta no
-            entrena ese día, ya hay otra sesión dura, o dos calidades quedan pegadas— te avisa.
-          </p>
-        </div>
+        <h2 id="weekly-pattern-heading" className="text-sm font-semibold text-foreground">
+          Patrón semanal
+        </h2>
         <WeeklyPatternGrid periodizationId={periodization.id} initialPreferences={dayPreferences} />
       </section>
 
@@ -250,16 +211,9 @@ export default async function BlockObjectivesPage({ params }: BlockObjectivesPag
           aria-labelledby="componer-bloque"
           className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
         >
-          <div className="flex flex-col gap-1">
-            <h2 id="componer-bloque" className="text-sm font-semibold text-foreground">
-              ¿Te falta un bloque?
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Dices cuántas semanas y con qué carácter, y el motor te propone el bloque
-              entero: qué semana carga, cuál impacta y cuál descarga, y el % por zona de
-              cada una. Lo ves antes de crear nada.
-            </p>
-          </div>
+          <h2 id="componer-bloque" className="text-sm font-semibold text-foreground">
+            ¿Te falta un bloque?
+          </h2>
           <div>
             <ComposeMesocycleTrigger
               periodizationId={periodization.id}

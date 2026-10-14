@@ -79,9 +79,8 @@ export function ImportarDialogo({
         <DialogHeader>
           <DialogTitle>Importar carreras</DialogTitle>
           <DialogDescription>
-            Pega el JSON del calendario (una lista, o «grupo» y «subgrupos») o un CSV con cabecera (nombre, fecha, fin,
-            lugar, prioridad, deporte, distancia, por_equipos, categorias, enlace…). Nada se escribe hasta que pulses
-            «Importar».
+            JSON o CSV con cabecera: nombre, fecha, fin, lugar, prioridad, deporte, distancia, por_equipos,
+            categorias, enlace
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">

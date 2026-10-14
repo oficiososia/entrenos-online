@@ -45,7 +45,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -1084,15 +1083,9 @@ export function ConversationalPeriodizationSurface({
     <div className="mx-auto flex min-h-[calc(100svh-var(--mobile-bar-height))] w-full max-w-screen-2xl flex-col px-4 py-5 sm:px-6">
       {/* ── CABECERA ──────────────────────────────────────────────────── */}
       <header className="flex flex-wrap items-end justify-between gap-2 pb-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-            Nueva periodización
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Habla o escribe en lenguaje natural. El copiloto rellena el
-            borrador; puedes corregir cualquier campo a mano.
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          Nueva periodización
+        </h1>
         {/* Escape hatch: se lleva lo ya rellenado al formulario clásico. Es un
             <button> y no un <Link> porque antes de navegar hay que guardar el
             borrador (ver handleGoToForm). */}
@@ -1331,17 +1324,8 @@ export function ConversationalPeriodizationSurface({
                         updateField("weekly_hours", e.target.value)
                       }
                       placeholder="P. ej. 8"
-                      aria-describedby="cp-hours-help"
                       className={ringFor("weekly_hours")}
                     />
-                    <p
-                      id="cp-hours-help"
-                      className="text-xs text-muted-foreground"
-                    >
-                      El motor reparte menos en base y descarga
-                      automáticamente. Lo que pongas aquí se guarda como las
-                      horas/semana de su ficha.
-                    </p>
                   </div>
 
                   {/* Días de entrenamiento: atributo del atleta (no del plan).
@@ -1360,14 +1344,14 @@ export function ConversationalPeriodizationSurface({
                         </span>
                       ) : (
                         <span className="text-muted-foreground">
-                          Dilo por voz: p. ej. martes, jueves y sábado
+                          Sin días
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {capturedForAthlete && capturedForAthlete.length > 0
-                        ? "Se guardan en el perfil del atleta al crear."
-                        : "Se toman del perfil del atleta."}
+                        ? "Se guardan en su perfil"
+                        : "Del perfil del atleta"}
                     </p>
                   </div>
 
@@ -1740,18 +1724,17 @@ export function ConversationalPeriodizationSurface({
                       return (
                         <p className="mt-2 text-xs text-muted-foreground">
                           {mesosDirty
-                            ? "Estructura ajustada a mano. Usa Reiniciar a sugerida para volver a la propuesta del motor."
+                            ? "Ajustada a mano"
                             : selected
-                              ? `Estructura propuesta según ${selected.name}. Ajustala a mano o refinala con IA.`
-                              : "Sin metodología: bloques de 4 semanas. Selecciona una metodología para una estructura por fases."}
+                              ? `Según ${selected.name}`
+                              : "Sin metodología: bloques de 4 semanas"}
                         </p>
                       );
                     })()}
                   </>
                 ) : (
                   <p className="mt-2.5 text-xs text-muted-foreground">
-                    Indica inicio y fin para ver la estructura, o añade un
-                    mesociclo a mano.
+                    Sin estructura
                   </p>
                 )}
               </div>
@@ -1766,7 +1749,7 @@ export function ConversationalPeriodizationSurface({
                   ? `Falta ${missing.join(", ")}.`
                   : !mesosValid
                     ? "Revisa la estructura del plan: cada mesociclo necesita fase, inicio y fin válidos."
-                    : "Todo listo. Puedes crearlo aquí o pedírmelo en el chat."}
+                    : "Todo listo"}
               </p>
               <Button onClick={handleCreate} disabled={!canCreate}>
                 {submitting ? (
@@ -2027,23 +2010,11 @@ function CoachWeekPatternLine() {
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Preferencias de días — por defecto</DialogTitle>
-            <DialogDescription>
-              El día por defecto de la larga y de la calidad de cada disciplina — lo que sueles
-              llamar &quot;tu semana tipo&quot;. Cada plan nuevo nace con este patrón ya puesto
-              (y lo ajustas plan a plan en Objetivos).
-            </DialogDescription>
           </DialogHeader>
           <WeeklyPatternGrid
             initialPreferences={draft}
             persist={draftPersist}
             onChange={setDraft}
-            footnote={
-              <p className="text-xs text-muted-foreground">
-                Esto es lo que se pone de partida en cada plan nuevo. Cambiarlo no toca los
-                planes ya creados. Los clics de aquí arriba no se guardan solos: pulsa{" "}
-                <span className="font-medium text-foreground">Guardar</span> para aplicarlos.
-              </p>
-            }
           />
           <DialogFooter className="sm:items-center">
             <span className="mr-auto text-xs text-muted-foreground" aria-live="polite">
@@ -2081,8 +2052,7 @@ function CoachWeekPatternLine() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Descartar cambios sin guardar?</AlertDialogTitle>
             <AlertDialogDescription>
-              Has tocado tu semana tipo pero no has pulsado Guardar. Si cierras ahora, esos
-              cambios se pierden y el default sigue como estaba.
+              Se pierden los cambios de tu semana tipo.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

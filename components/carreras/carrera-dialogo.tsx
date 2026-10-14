@@ -102,11 +102,9 @@ export function CarreraDialogo({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{carrera ? "Editar carrera" : "Nueva carrera"}</DialogTitle>
-          <DialogDescription>
-            {carrera && (participantes ?? 0) > 1
-              ? `La cambias para los ${participantes} que van: es la misma carrera para todos.`
-              : "Una carrera de tu calendario. Después apuntas a quién va, con la prioridad de cada uno."}
-          </DialogDescription>
+          {carrera && (participantes ?? 0) > 1 ? (
+            <DialogDescription>Cambia para los {participantes} que van</DialogDescription>
+          ) : null}
         </DialogHeader>
         <form onSubmit={guardar} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

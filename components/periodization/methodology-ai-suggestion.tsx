@@ -143,11 +143,6 @@ export function MethodologyAiSuggestion({
           <Sparkles className="size-3.5" aria-hidden="true" />
           Sugerir metodología con IA
         </Button>
-        {!canSuggest && (
-          <p className="text-xs text-muted-foreground">
-            Rellena atleta y fechas para habilitar la sugerencia.
-          </p>
-        )}
       </div>
     );
   }

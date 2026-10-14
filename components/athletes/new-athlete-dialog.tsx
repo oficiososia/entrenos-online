@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -83,10 +82,6 @@ export function NewAthleteDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Nuevo atleta</DialogTitle>
-          <DialogDescription>
-            Añade un atleta a tu lista. Los niveles son opcionales y podrás
-            ajustarlos más tarde desde el perfil.
-          </DialogDescription>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} noValidate>

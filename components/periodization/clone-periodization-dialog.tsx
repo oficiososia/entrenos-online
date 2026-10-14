@@ -39,7 +39,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -75,7 +74,6 @@ interface ClonePeriodizationDialogProps {
 
 export function ClonePeriodizationDialog({
   sourcePeriodizationId,
-  sourcePeriodizationName,
   sourceAthleteId,
   athletes,
   testAthleteIds = [],
@@ -175,10 +173,6 @@ export function ClonePeriodizationDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Clonar periodización a otros atletas</DialogTitle>
-          <DialogDescription>
-            Copia toda la estructura de &ldquo;{sourcePeriodizationName}&rdquo; (mesociclos,
-            semanas y entrenos) a un plan nuevo, re-anclada a la fecha que elijas.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
@@ -200,7 +194,7 @@ export function ClonePeriodizationDialog({
                     <span className={leFaltaNivel(r.informeNivel) ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>
                       {r.informeNivel ? fraseDeNiveles(r.informeNivel.niveles) : "Sin adaptación de nivel."}
                       {r.informeNivel && r.informeNivel.sinEquivalente > 0
-                        ? ` · ${r.informeNivel.sinEquivalente} sesión(es) sin equivalente a su nivel: se quedan como en el origen (avisado en el plan).`
+                        ? ` · ${r.informeNivel.sinEquivalente} sesión(es) sin equivalente a su nivel (como en el origen)`
                         : ""}
                       {(r.partesNoCopiadas ?? []).length > 0
                         ? ` · No se copió: ${(r.partesNoCopiadas ?? []).map((p) => p.parte).join("; ")}.`
@@ -243,26 +237,6 @@ export function ClonePeriodizationDialog({
               onChange={(e) => setNewStartDate(e.target.value)}
               required
             />
-          </div>
-
-          <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
-            <p>
-              Se copian mesociclos, semanas y entrenos (siempre como planificados —
-              no se copia el historial de cumplimiento del atleta origen).
-            </p>
-            <p>
-              Las horas, el reparto de zona y{" "}
-              <span className="font-medium text-foreground">
-                los entrenos de cada sesión
-              </span>{" "}
-              se adaptan al nivel del atleta destino, disciplina por disciplina; solo se
-              conservan los ajustes que fijaste a mano en el origen.
-            </p>
-            <p>
-              Si alguna sesión no tiene un equivalente en tu biblioteca para ese nivel, se
-              deja el entreno original y queda avisado en el plan — nunca se inventa
-              contenido.
-            </p>
           </div>
         </div>
 

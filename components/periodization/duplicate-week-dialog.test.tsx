@@ -41,12 +41,12 @@ function abrir(initialProgresar?: boolean) {
 describe("DuplicateWeekDialog · texto de «Progresar»", () => {
   it("apagado: dice que copia sin cambiar de peldaño, no que progresa", () => {
     abrir(false)
-    expect(screen.queryByText(/Activado: cada semana sube un peldaño/)).toBeNull()
-    expect(screen.getByText(/Desactivado: copia los mismos entrenos/)).toBeTruthy()
+    expect(screen.queryByText(/\+1 peldaño por semana/)).toBeNull()
+    expect(screen.getByText(/Mismos peldaños/)).toBeTruthy()
   })
 
-  it("encendido: explica la progresión", () => {
+  it("encendido: dice que progresa", () => {
     abrir(true)
-    expect(screen.getByText(/Activado: cada semana sube un peldaño/)).toBeTruthy()
+    expect(screen.getByText(/\+1 peldaño por semana/)).toBeTruthy()
   })
 })

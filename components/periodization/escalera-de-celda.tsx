@@ -48,9 +48,9 @@ function BarraDeDureza({ hardness }: { hardness: number | null }) {
 function frasePlana(estado: PosicionEnLaEscalera["estado"], total: number): string {
   const cabeza = total === 1 ? "1 peldaño" : `${total} peldaños`;
   if (estado === "plana_por_diseno") {
-    return `${cabeza} — esta celda no lleva escalera por diseño: Z1 y Z2 son rodajes, se definen por función y la dosis la pone la semana.`;
+    return `${cabeza} · sin escalera por diseño (Z1/Z2)`;
   }
-  return `${cabeza} — esta celda no tiene escalera todavía.`;
+  return `${cabeza} · sin escalera todavía`;
 }
 
 export function EscaleraDeLaCelda({
@@ -85,14 +85,13 @@ export function EscaleraDeLaCelda({
 
       {hayEscalera && peldano == null ? (
         <p className="text-xs text-muted-foreground">
-          Este entreno no está entre los {total} peldaños de la celda — lo has
-          traído de fuera o ya no vive en ella.
+          Fuera de la escalera ({total} peldaños)
         </p>
       ) : null}
 
       {esCopiaPropia ? (
         <p className="text-xs text-muted-foreground">
-          Estás viendo tu copia propia; el peldaño señalado es del que deriva.
+          Copia propia · peldaño del original
         </p>
       ) : null}
 

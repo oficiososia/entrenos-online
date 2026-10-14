@@ -332,7 +332,6 @@ export function WeeklyPatternGrid({
           />
           Ca = calidad · hasta {MAX_QUALITY_PINS_PER_DISCIPLINE} días
         </span>
-        <span>Clic para fijar · clic en un día activo para quitarlo.</span>
       </div>
 
       {footnote}

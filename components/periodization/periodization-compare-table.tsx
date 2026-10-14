@@ -158,7 +158,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                   groupAverage={data.group_averages.horas_run_avg}
                   format={(v) => formatNumber(v, 1)}
                   rationale={(v, avg) =>
-                    `${formatNumber(v, 1)}h/sem carrera (media ${formatNumber(avg, 1)}h).${row.limiter?.startsWith("carrera") ? " Carrera es el limitador, así que se le da más volumen." : ""}`
+                    `${formatNumber(v, 1)}h/sem carrera (media ${formatNumber(avg, 1)}h).`
                   }
                 />
                 <DeviationCell
@@ -167,15 +167,8 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
                   format={(v) =>
                     v > 0 ? `+${formatNumber(v, 1)}` : formatNumber(v, 1)
                   }
-                  /* El `0.30` del final NO se localiza: es FÓRMULA, no medida.
-                     Con coma, `min(0,30×CTL, 8)` se lee como min de TRES
-                     argumentos (0 · 30×CTL · 8); la coma decimal obligaría a
-                     pasar el separador a `;` e inventar una notación que no
-                     usa nadie. Es además la constante de una decisión LOCKED
-                     del entrenador, y se cita igual que está escrita en la
-                     doctrina. Las dos medidas de la misma frase SÍ llevan coma. */
                   rationale={(v, avg) =>
-                    `Ramp medio ${formatNumber(v, 1)} CTL/sem (media ${formatNumber(avg, 1)}). Gobernado por el cap híbrido D-B: min(0.30×CTL, 8).`
+                    `Ramp medio ${formatNumber(v, 1)} CTL/sem (media ${formatNumber(avg, 1)}).`
                   }
                 />
               </tr>

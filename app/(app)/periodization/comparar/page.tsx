@@ -79,10 +79,6 @@ export default async function PeriodizationComparePage({
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Comparar atletas
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Vista de varianza: por qué dos atletas llevan un énfasis distinto,
-          lado a lado, con el razonamiento expuesto.
-        </p>
       </div>
 
       <TestAthletesToggle
@@ -108,17 +104,14 @@ export default async function PeriodizationComparePage({
         // pinta el picker justo encima, y mandaba a pulsar un botón que en esta
         // pantalla no existe: solo aparece cuando hay filas que marcar.
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          <p>
-            Esta vista compara DOS periodizaciones o más, y todavía no hay
-            ninguna.
-          </p>
+          <p>Sin periodizaciones</p>
           <Button size="sm" render={<Link href="/periodization/nueva" />}>
             Crear la primera periodización
           </Button>
         </div>
       ) : (
         <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Selecciona 2 o más periodizaciones arriba y pulsa «Comparar».
+          Elige 2 o más periodizaciones
         </div>
       )}
     </div>

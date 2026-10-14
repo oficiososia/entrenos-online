@@ -88,7 +88,7 @@ function Contenido({ hueco, grupoId, planId }: { hueco: HuecoAbiertoDelGrupo; gr
         return;
       }
       toast.success("Hueco puesto", {
-        description: "Llega a cada atleta, a su nivel, al pulsar «Aplicar».",
+        description: "Pendiente de aplicar",
         action: {
           label: "Deshacer",
           onClick: () => void quitarHuecoAction(grupoId, r.data.id).then(() => router.refresh()),
@@ -116,11 +116,6 @@ function Contenido({ hueco, grupoId, planId }: { hueco: HuecoAbiertoDelGrupo; gr
         </SheetDescription>
       </SheetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <p className="rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground">
-          El hueco guarda la ESCALERA y el PELDAÑO del entreno que pongas. Cada atleta recibirá el mismo peldaño de esa
-          escalera a su nivel. Las sugerencias usan el nivel de referencia del grupo (la mediana de sus atletas).
-        </p>
-
         <section aria-labelledby="sug-grupo" className="flex flex-col gap-3">
           <h3 id="sug-grupo" className="text-sm font-semibold">
             De tu biblioteca, para este hueco
@@ -131,14 +126,17 @@ function Contenido({ hueco, grupoId, planId }: { hueco: HuecoAbiertoDelGrupo; gr
             </div>
           ) : respuesta.tipo === "error" ? (
             <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
-              {respuesta.error} El buscador de abajo sigue funcionando.
+              {respuesta.error}
             </p>
           ) : (
             respuesta.data.porDisciplina
               .filter((d) => d.disciplina !== "fuerza")
               .map((d) => (
                 <div key={d.disciplina} className="flex flex-col gap-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h4
+                    className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                    title={niveles[d.disciplina] ? "Mediana de los niveles del grupo" : undefined}
+                  >
                     {NOMBRE[d.disciplina]}
                     {niveles[d.disciplina] ? ` · referencia N${niveles[d.disciplina]}` : ""}
                   </h4>

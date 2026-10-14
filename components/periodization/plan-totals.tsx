@@ -236,16 +236,13 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
       <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Totales del plan
       </p>
-      {/* QUÉ ESTÁ SUMANDO ESTA CASILLA, dicho — mismas palabras que la cabecera
-          del panel de Cumplimiento (app/(app)/periodization/[id]/page.tsx), que
-          es donde esta aclaración ya funcionaba. Sin ella, este total y el
-          presupuesto de la Foto se leen como dos versiones del mismo número: en
-          «IM ancla» son 213h07' contra 306h54' y ninguno está roto. */}
-      <p className="mb-2 max-w-prose text-xs text-muted-foreground">
-        Estas horas salen de las sesiones que tienes puestas en el calendario,
-        no de lo que el atleta haya ejecutado. Tampoco son el presupuesto del
-        plan —eso son las «horas planeadas» de la Foto—, así que las dos cifras
-        no tienen por qué coincidir.
+      {/* QUÉ ESTÁ SUMANDO ESTA CASILLA, como etiqueta corta — la misma que la
+          cabecera del panel de Cumplimiento (app/(app)/periodization/[id]/page.tsx).
+          Sin ella, este total y el presupuesto de la Foto se leen como dos
+          versiones del mismo número: en «IM ancla» son 213h07' contra 306h54'
+          y ninguno está roto. */}
+      <p className="mb-2 text-xs text-muted-foreground">
+        Horas del plan, no de lo hecho · no son las horas de la Foto
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {items.map((it) => (

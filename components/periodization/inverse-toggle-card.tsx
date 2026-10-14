@@ -177,9 +177,6 @@ export function InverseToggleCard({ output }: InverseToggleCardProps) {
             {output.microcycles_affected === 1 ? "microciclo" : "microciclos"}
           </span>
         </div>
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Invierte el arco de intensidad entre fases · confirmación explícita requerida
-        </span>
       </div>
 
       {/* Preview antes->después por fase */}

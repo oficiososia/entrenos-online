@@ -18,7 +18,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -259,10 +258,6 @@ export function EditPeriodizationDialog({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Editar periodización</DialogTitle>
-            <DialogDescription>
-              Actualiza los datos básicos del plan. Los mesociclos no se
-              modifican desde aquí.
-            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
@@ -335,8 +330,7 @@ export function EditPeriodizationDialog({
             </div>
             {eventNeedsDate ? (
               <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
-                Ponle fecha al evento: sin ella no se guardan ni su nombre, ni
-                la prioridad, ni el deporte, ni la distancia.
+                Sin fecha, el evento no se guarda
               </p>
             ) : null}
             <div className="grid grid-cols-3 gap-3">

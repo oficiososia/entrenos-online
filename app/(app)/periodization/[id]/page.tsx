@@ -719,9 +719,6 @@ export default async function PeriodizationDetailPage({
         <span className="text-sm font-medium text-foreground">
           Objetivos de los bloques
         </span>
-        <span className="text-xs text-muted-foreground">
-          Fija el modo y la intención de cada mesociclo antes de la foto.
-        </span>
         <Button
           variant="outline"
           size="sm"
@@ -862,10 +859,7 @@ export default async function PeriodizationDetailPage({
               <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
                 {periodization.mesocycles.length === 0 ? (
                   <>
-                    <p>
-                      Este plan todavía no tiene bloques, así que no hay semanas
-                      que repartir. Crea el primero y vuelve.
-                    </p>
+                    <p>Sin bloques</p>
                     {trainingPhases.length > 0 ? (
                       <AddMesocycleButton
                         periodizationId={periodization.id}
@@ -875,11 +869,7 @@ export default async function PeriodizationDetailPage({
                   </>
                 ) : (
                   <>
-                    <p>
-                      Las semanas de este plan todavía no tienen rejilla.
-                      Rellénala y quedará repartida por zona según el % del
-                      método.
-                    </p>
+                    <p>Semanas sin rejilla</p>
                     <FotoFillToolbar periodizationId={periodization.id} />
                   </>
                 )}
@@ -893,20 +883,11 @@ export default async function PeriodizationDetailPage({
               /* Sin bloques, la única acción posible es CREAR el primero, y
                  ahora se ofrece aquí mismo. El texto anterior mandaba al botón
                  «Editar» de la esquina «para definir la estructura
-                 manualmente», y ese diálogo dice literalmente lo contrario
-                 ("Los mesociclos no se modifican desde aquí"). */
+                 manualmente», y ese diálogo no toca los mesociclos. */
               <Card>
                 <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
                   <p className="text-sm font-medium text-foreground">
-                    Esta periodización no tiene bloques todavía.
-                  </p>
-                  <p className="max-w-md text-xs text-muted-foreground">
-                    Crea el primero y sus semanas se generan con él. Después,
-                    fija su intención en{" "}
-                    <span className="font-medium text-foreground">
-                      Objetivos de los bloques
-                    </span>{" "}
-                    y reparte la foto.
+                    Sin bloques
                   </p>
                   {trainingPhases.length > 0 ? (
                     <AddMesocycleButton
@@ -1011,20 +992,16 @@ export default async function PeriodizationDetailPage({
               >
                 Cumplimiento de zonas por metodología
               </h2>
-              {/* LAS DOS ACLARACIONES QUE EVITAN DOS MENTIRAS, dichas UNA VEZ
-                  (repetirlas en cada tarjeta serían diez párrafos iguales):
+              {/* LAS DOS ACLARACIONES QUE EVITAN DOS MENTIRAS, como etiqueta
+                  corta y UNA VEZ (no en cada tarjeta):
                   (a) esto es el PLAN midiéndose a sí mismo, no lo ejecutado —
                       la columna se llamaba «real» sin una sola actividad
                       sincronizada en toda la base;
                   (b) su total NO es el presupuesto semanal de la Foto, y por
                       eso las dos pestañas dan cifras distintas para la misma
                       semana sin que ninguna esté rota. */}
-              <p className="mb-2 max-w-prose text-xs text-muted-foreground">
-                Estos porcentajes son los del <strong>plan</strong>: salen de las
-                sesiones que tienes puestas en el calendario, no de lo que el
-                atleta haya ejecutado. Su total tampoco es el presupuesto de
-                horas de la semana —eso son las «horas planeadas» de la Foto—,
-                así que las dos cifras no tienen por qué coincidir.
+              <p className="mb-2 text-xs text-muted-foreground">
+                % del plan, no de lo hecho · no son las horas de la Foto
               </p>
               <div className="flex flex-col gap-3">
                 {periodization.mesocycles.flatMap((meso) =>

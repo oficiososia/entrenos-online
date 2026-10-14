@@ -722,19 +722,15 @@ function ZoneDistributionCell({
           20260809120000_zone_distribution_manual_override.sql), igual que sus
           hermanas `microcycle_plan_volume` y `microcycle_zone_targets`.
           `upsertZoneDistribution` la marca al guardar y `fillFotoGridCore` en
-          modo "overwrite" ni borra ni reescribe esas filas. Este aviso decía lo
-          contrario porque entonces era verdad; ahora dice lo que hace el motor.
+          modo "overwrite" ni borra ni reescribe esas filas. (El aviso que lo
+          explicaba aquí se quitó el 14-oct —pantallas sin explicaciones—; lo
+          dice el `title` de la celda.)
 
           NOTA: el punto ámbar de la celda sigue reflejando el override del %
           (`microcycle_zone_targets`), que es el único que llega hasta aquí por
           props (fetch-foto-core). Las sesiones marcadas se preservan igual, solo
           que todavía sin distintivo propio en la rejilla.
         */}
-        <p className="mb-2 text-xs leading-snug text-muted-foreground">
-          Lo que escribas aquí queda marcado como <strong>manual</strong>:
-          «Regenerar» recalcula el resto de la rejilla pero ya no vuelve a tocar
-          estas sesiones.
-        </p>
         <div className="flex flex-col gap-2">
           {disciplines
             .filter((d) => d.code !== "gimnasio")
@@ -1078,10 +1074,6 @@ function MesocycleObjectiveCell({
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Objetivo del bloque
         </p>
-        <p className="mb-2 text-xs leading-snug text-muted-foreground">
-          Nota del coach para todo el bloque (hasta 500 caracteres). No mueve
-          la rejilla ni el calendario — es solo la intención por escrito.
-        </p>
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -1276,10 +1268,8 @@ function CalendarDriftBanner({
       </div>
       <p className="text-sm leading-snug text-amber-800/90 dark:text-amber-200/90">
         {drift.staleWeeks === 1 ? "1 semana tiene" : `${drift.staleWeeks} semanas tienen`}{" "}
-        sesiones del reparto anterior{weeksLabel}. Actualizarlas las rehace con la
-        distribución actual ({drift.replaceable}{" "}
-        {drift.replaceable === 1 ? "sesión automática" : "sesiones automáticas"}).
-        Lo que hayas puesto, editado o validado a mano no se toca.
+        sesiones del reparto anterior{weeksLabel} · {drift.replaceable}{" "}
+        {drift.replaceable === 1 ? "sesión automática" : "sesiones automáticas"} a rehacer
       </p>
       <div className="mt-2">
         <Button size="sm" onClick={accept} disabled={isPending}>
@@ -1369,7 +1359,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
         );
         if (r.filledMicrocycles === 0) {
           toast.info(
-            "Todas las semanas ya tenían rejilla. Usa «Regenerar» para rehacerla." + suyas,
+            "Todas las semanas ya tenían rejilla." + suyas,
           );
         } else {
           // El recuento de celdas es el de las REALMENTE escritas; las que el
@@ -1441,25 +1431,6 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
       >
         Regenerar
       </Button>
-      <span className="text-xs text-muted-foreground">
-        Reparte sesiones por zona según el % del método. «Rellenar» solo toca
-        semanas vacías; «Regenerar» recalcula todas (desde la semana elegida).
-        Las semanas en las que ya pusiste entrenos no se tocan nunca.
-      </span>
-      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span
-          aria-hidden
-          className="inline-block size-1.5 rounded-full bg-amber-500 dark:bg-amber-400"
-        />
-        Editado a mano: el motor nunca recalcula estas celdas.
-      </span>
-      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span
-          aria-hidden
-          className="inline-block h-3 w-4 rounded border border-dashed border-foreground/30 bg-muted"
-        />
-        Tipo de semana punteado: lo prevé el motor, todavía sin guardar.
-      </span>
 
       {/* Los tres ajustes del plan (volumen, % por zona y periodización
           inversa) que hasta hoy solo se podían pedir escribiéndole al
@@ -1475,20 +1446,12 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
           <AlertDialogHeader>
             <AlertDialogTitle>Regenerar toda la rejilla de zonas</AlertDialogTitle>
             <AlertDialogDescription>
-              Recalcula la distribución por zona de{" "}
+              Se recalcula{" "}
               <strong>
-                {desde ? `todas las semanas desde el ${formatShortDateEs(desde)}` : "todas las semanas"}
-              </strong>{" "}
-              que no tengan ediciones manuales marcadas. Las semanas en las que
-              ya pusiste entrenos no se tocan. Las celdas de horas y
-              % de zona editadas a mano (marca ámbar) se preservan intactas.
-              Los tipos, fechas, competiciones y volúmenes no editados a mano
-              se recalculan.{" "}
-              <strong>
-                Las sesiones por zona que hayas escrito en el popover de una
-                celda también se preservan
-              </strong>{" "}
-              (quedan marcadas como manuales al guardarlas). ¿Continuar?
+                {desde ? `desde el ${formatShortDateEs(desde)}` : "todo el plan"}
+              </strong>
+              . Se conservan: semanas con entrenos tuyos, celdas editadas a mano
+              (ámbar) y sesiones por zona escritas a mano. ¿Continuar?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1758,10 +1721,7 @@ export function PeriodizationFotoView({
         <AthleteContextCard data={data} />
         <FotoDataIssuesBanner issues={dataIssues} />
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          <p>
-            Este plan todavía no tiene semanas. Añade un bloque desde la pestaña
-            Calendario y vuelve aquí para repartirlo.
-          </p>
+          <p>Sin semanas</p>
           <FotoFillToolbar periodizationId={data.periodization.id} />
         </div>
       </section>
@@ -2786,11 +2746,8 @@ function FotoTable({
          * borra la semana que acaba de duplicar.
          */
         <p className="px-2 py-1.5 text-xs text-muted-foreground">
-          En {semanasEnDesacuerdo} semana{semanasEnDesacuerdo === 1 ? "" : "s"} el
-          calendario no tiene las sesiones que presupuestaste en la foto (marcadas
-          «presupuestadas · reales»). La foto no se recalcula al duplicar, mover o
-          borrar entrenos: ni las horas, ni el ECO, ni el ACWR, ni el tipo de semana,
-          que lo fijaste tú. Decide cuál de los dos números cambias.
+          {semanasEnDesacuerdo} semana{semanasEnDesacuerdo === 1 ? "" : "s"} con sesiones
+          presupuestadas ≠ reales (la foto no se recalcula)
         </p>
       ) : null}
     </div>

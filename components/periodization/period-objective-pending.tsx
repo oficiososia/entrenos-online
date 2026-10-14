@@ -179,10 +179,7 @@ function Propuesta({
       ) : null}
 
       {sinReparto ? (
-        <p className="text-xs text-muted-foreground">
-          Estas semanas todavía no tienen repartido el % por zona, así que no podemos
-          enseñarte el antes y el después. Rellena la foto primero si quieres verlo.
-        </p>
+        <p className="text-xs text-muted-foreground">Sin % por zona repartido</p>
       ) : (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -203,9 +200,8 @@ function Propuesta({
         Afecta a {propuesta.weeksAffected}{" "}
         {propuesta.weeksAffected === 1 ? "semana" : "semanas"}
         {propuesta.weeksLocked > 0
-          ? `, de las que ${propuesta.weeksLocked} están editadas a mano y no se tocan`
+          ? ` · ${propuesta.weeksLocked} editadas a mano (sin tocar)`
           : ""}
-        . Para deshacerlo tendrías que ir semana a semana o volver a mover los diales.
       </p>
 
       <div className="flex justify-end gap-2">
@@ -283,15 +279,9 @@ export function PeriodObjectivePending({ periodizationId }: PeriodObjectivePendi
       aria-labelledby="objetivos-pendientes"
       className="flex flex-col gap-3 rounded-md border border-primary/30 bg-primary/5 p-4"
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="objetivos-pendientes" className="text-sm font-semibold text-foreground">
-          Propuestas de objetivo sin responder
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Objetivos que le pediste al copiloto y quedaron a medias. Aquí puedes aplicarlos o
-          descartarlos sin volver al chat. Nada se ha escrito todavía.
-        </p>
-      </div>
+      <h2 id="objetivos-pendientes" className="text-sm font-semibold text-foreground">
+        Propuestas de objetivo sin responder
+      </h2>
 
       {error ? (
         <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-snug text-destructive">

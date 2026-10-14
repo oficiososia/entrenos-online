@@ -531,7 +531,7 @@ export function AssignmentDetailSheet({
                   {assignment.autoria === "tuya"
                     ? " · puesta por ti"
                     : assignment.autoria === "maquina"
-                      ? " · la puso la máquina (si la tocas, pasa a ser tuya)"
+                      ? " · de la máquina"
                       : null}
                 </SheetDescription>
                 {/* Lo hecho junto a lo planificado: el desglose de abajo es lo
@@ -963,8 +963,8 @@ function ExportSection({
   const zwoUnavailableNote =
     zwo && !zwo.ok
       ? zwo.reason === "swim"
-        ? "La natación va como texto: pégala y estructúrala en TrainingPeaks."
-        : "Sin equivalente en el .zwo: esta sesión va como texto (usa Copiar)."
+        ? "Natación: va como texto"
+        : "Sin equivalente en .zwo: va como texto"
       : null;
 
   return (
@@ -1003,13 +1003,12 @@ function ExportSection({
             ) : null}
             {sesionCompleta.fase === "error" ? (
               <p className="text-xs text-destructive">
-                {sesionCompleta.mensaje} Lo que copies ahora llevará solo el bloque principal.
+                {sesionCompleta.mensaje} · se copia solo el principal
               </p>
             ) : null}
             {piezas && !piezas.calentamiento && !piezas.vueltaALaCalma ? (
               <p className="text-xs text-muted-foreground">
-                Este bloque no tiene calentamiento ni vuelta a la calma asociados: se copia solo el
-                principal. Puedes asignárselos arriba, en «Calent./Vuelta».
+                Sin calentamiento ni vuelta a la calma: se copia solo el principal
               </p>
             ) : null}
           </>
@@ -1040,14 +1039,14 @@ function ExportSection({
         <VistaPreviaEnvio
           descripcion={plainText}
           tituloDescripcion="El texto entero"
-          ayudaDescripcion="Título, día y bloques, tal cual se pegan en TrainingPeaks."
+          ayudaDescripcion=""
           resumen="Mira el texto de la sesión entera"
         />
         {zwo?.ok && zwo.degradedSteps > 0 ? (
           <p className="text-xs text-muted-foreground">
             {zwo.degradedSteps === 1
-              ? "1 paso sin equivalente en .zwo va como texto en la descripción del fichero."
-              : `${zwo.degradedSteps} pasos sin equivalente en .zwo van como texto en la descripción del fichero.`}
+              ? "1 paso sin equivalente en .zwo (va como texto)"
+              : `${zwo.degradedSteps} pasos sin equivalente en .zwo (van como texto)`}
           </p>
         ) : null}
         {zwoUnavailableNote ? (
@@ -1076,8 +1075,7 @@ function ExportSection({
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Para tu Excel/Sheets, no para TrainingPeaks: TP no tiene botón de
-          importar CSV, este fichero no entra solo.
+          No se importa en TrainingPeaks
         </p>
       </section>
     </div>
@@ -1262,8 +1260,7 @@ function WorkoutBody({
             parte encoge, y esa decisión es del entrenador. */}
         {avisoDosis ? (
           <p className="text-xs text-amber-600 dark:text-amber-500">
-            {avisoDosis} — el plan manda; su reparto dentro de la pieza lo
-            decides tú.
+            {avisoDosis} — manda el plan
           </p>
         ) : null}
       </section>
@@ -1497,7 +1494,7 @@ function StrengthBody({
         <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
           <Dumbbell className="size-5 text-muted-foreground" aria-hidden="true" />
           <p className="text-xs text-muted-foreground">
-            Sesión de fuerza sin ejercicios detallados. Añade uno o regenera el plan.
+            Sin ejercicios
           </p>
         </div>
       ) : (

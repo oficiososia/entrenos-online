@@ -45,15 +45,16 @@ export interface ComplianceGateResult {
   showPanels: boolean;
   /** Motivo de bloqueo, o null cuando `showPanels` es true. */
   emptyReason: ComplianceEmptyReason | null;
-  /** Mensaje accionable en español para el motivo de bloqueo, o null. */
+  /** Etiqueta corta del motivo de bloqueo, o null. */
   message: string | null;
 }
 
 const MESSAGES: Record<ComplianceEmptyReason, string> = {
-  no_methodology:
-    "Disponible cuando la periodización tiene una metodología asignada. Añádela con el botón Editar (arriba a la derecha).",
-  no_microcycles:
-    "Esta periodización todavía no tiene mesociclos con semanas generadas. Abre Objetivos de los bloques y usa Rellenar foto, o créalos manualmente con el botón Editar.",
+  // Etiquetas cortas (regla del entrenador, 14-oct: sin frases que expliquen
+  // la pantalla). El camino vivo a tener semanas es la pestaña Foto
+  // («Rellenar foto») y el enlace «Objetivos de los bloques» de la cabecera.
+  no_methodology: "Sin metodología asignada",
+  no_microcycles: "Sin semanas",
 };
 
 export function resolveComplianceGate({

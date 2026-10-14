@@ -604,9 +604,6 @@ export function AddAssignmentSheet({
                     rows={6}
                     className="font-mono text-sm"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Útil para entrenos puntuales no presentes en el catálogo.
-                  </p>
                 </div>
                 <div className="mt-auto flex justify-end gap-2">
                   <Button
@@ -644,10 +641,6 @@ export function AddAssignmentSheet({
                 />
                 <p className="text-sm font-medium text-foreground">
                   Aún no has creado sesiones.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Las sesiones son entrenos de varias partes (calentamiento,
-                  principal y vuelta a la calma).
                 </p>
                 <Button
                   size="sm"

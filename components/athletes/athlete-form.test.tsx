@@ -125,19 +125,20 @@ describe("AthleteForm — texto sin jerga", () => {
     expect(text).not.toContain("TP recomienda");
     expect(text).not.toContain("deload");
     expect(text).not.toContain("(ATP)");
-    expect(text).toContain("Referencia: ~40-50% del promedio semanal.");
+    // Sin textos que expliquen (regla del entrenador, 14-oct): la referencia
+    // de la banda va en el placeholder «Sugerido: …», no en un párrafo.
+    expect(text).not.toContain("Referencia:");
+    expect(text).not.toContain("será de descarga");
   });
 
-  it("el ciclo de recuperación se explica con el número, no con una N literal", () => {
+  it("el ciclo de recuperación se nombra con el número, no con una N literal", () => {
     const { container } = render(
       <AthleteForm
         formId="test-form"
         defaultValues={{ recovery_cycle_weeks: "3" }}
       />,
     );
-    expect(container.textContent).toContain(
-      "Una de cada 3 semanas será de descarga.",
-    );
+    expect(container.textContent).toContain("Cada 3 semanas");
     expect(container.textContent).not.toContain("Cada N semanas");
   });
 });

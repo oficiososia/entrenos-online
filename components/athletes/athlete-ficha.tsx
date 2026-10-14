@@ -256,10 +256,7 @@ export function AthleteFicha({
           del cuerpo y el entorno; a la derecha lo del entrenador y el reloj. */}
       <div className="mt-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
-          <FichaCard
-            title="Lesiones y restricciones"
-            description="Lo que marques como restricción llega al plan: disciplina excluida, tope de zona y sin gimnasio ya se aplican al generar; duración, bloque y terreno todavía solo avisan. El atleta ve sus lesiones en su app."
-          >
+          <FichaCard title="Lesiones y restricciones">
             {/* Las lesiones y sus restricciones viven en UN sitio, la lista de
                 arriba (athlete_injuries): llegan al motor y a los copilotos.
                 El texto libre «Notas de restricciones» se retiró el 12-oct; lo
@@ -267,35 +264,26 @@ export function AthleteFicha({
             {lesiones}
           </FichaCard>
 
-          <FichaCard
-            title="Material y entorno"
-            description="Los días de piscina y su largo tienen efecto directo sobre el plan; el resto da contexto a los copilotos."
-          >
+          <FichaCard title="Material y entorno">
             {material}
           </FichaCard>
         </div>
 
         <div className="flex flex-col gap-3">
-          <FichaCard
-            title="Notas privadas del entrenador"
-            description="El atleta nunca las ve."
-          >
+          <FichaCard title="Notas privadas del entrenador">
             {/* UNA sola caja de notas: `coach_notes`. Las «Notas antiguas»
                 (`athletes.notes`) se fundieron aquí el 12-oct. */}
             {notasPrivadas}
           </FichaCard>
 
-          <FichaCard
-            title="Conexiones · intervals.icu"
-            description="El puente hasta su reloj: lo que publicas llega a su calendario de intervals.icu, y por el mismo puente vuelve lo que entrena."
-          >
+          <FichaCard title="Conexiones · intervals.icu">
             <Campo
               label="Id de intervals.icu"
               htmlFor={`${FORM_ID}-intervals_icu_athlete_id`}
-              hint="Lo ve en intervals.icu → Ajustes. Necesita haberte aceptado como entrenador allí."
             >
               <Input
                 id={`${FORM_ID}-intervals_icu_athlete_id`}
+                title="intervals.icu → Ajustes (tiene que haberte aceptado como entrenador)"
                 name="intervals_icu_athlete_id"
                 form={FORM_ID}
                 inputMode="numeric"
@@ -320,10 +308,6 @@ export function AthleteFicha({
           noValidate
           className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1"
         >
-          <p className="mr-auto text-[11px] text-muted-foreground">
-            Niveles, lesiones, material y notas privadas se guardan aparte, en
-            su tarjeta.
-          </p>
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}
@@ -334,7 +318,11 @@ export function AthleteFicha({
               Hay cambios sin guardar
             </span>
           ) : null}
-          <Button type="submit" disabled={isPending}>
+          <Button
+            type="submit"
+            disabled={isPending}
+            title="Niveles, lesiones, material y notas privadas se guardan en su tarjeta"
+          >
             {isPending ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -743,10 +731,6 @@ function DisponibilidadCard({
           />
         </Campo>
       </div>
-      <p className="-mt-1.5 text-[11px] text-muted-foreground">
-        Referencia: la más fácil ~40-50% y la más difícil ~120-150% del promedio
-        semanal (horas/semana).
-      </p>
       {bandError ? (
         <p
           role="alert"
@@ -760,7 +744,6 @@ function DisponibilidadCard({
       <Campo
         label="Ciclo de recuperación"
         field="recovery_cycle_weeks"
-        hint={`Una de cada ${recoveryCycle || "3 o 4"} semanas será de descarga.`}
       >
         <input
           type="hidden"
@@ -776,12 +759,13 @@ function DisponibilidadCard({
         >
           {(
             [
-              ["3", "Cada 3 semanas (inexpertos o >40 años)"],
-              ["4", "Cada 4 semanas (veteranos o <40 años)"],
+              ["3", "Cada 3 semanas", "Inexpertos o >40 años"],
+              ["4", "Cada 4 semanas", "Veteranos o <40 años"],
             ] as const
-          ).map(([value, label]) => (
+          ).map(([value, label, nota]) => (
             <OptionButton
               key={value}
+              title={nota}
               selected={recoveryCycle === value}
               disabled={disabled || grupo?.ciclo?.mandaElGrupo === true}
               onClick={() => {
@@ -825,7 +809,6 @@ function PorDisciplinaCard({
     <FichaCard
       title="Por disciplina"
       className="lg:col-span-2"
-      description="El nivel se guarda al elegirlo. El umbral se edita en Zonas (de ahí salen las zonas Z1-Z8 y el TSS). El limitador es el valor por defecto de cada bloque del plan."
     >
       <Table className="min-w-[760px]">
         <TableHeader>

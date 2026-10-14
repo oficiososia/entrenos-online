@@ -236,12 +236,11 @@ export function ComposeMesocycleTrigger({
   };
 
   // Sin código de fase no se puede materializar nada. En vez de un botón que
-  // solo falla al pulsarlo, se dice con una frase.
+  // solo falla al pulsarlo, se dice con una etiqueta.
   if (!phaseCode) {
     return (
       <p className="text-xs text-muted-foreground">
-        Para componer un bloque nuevo hace falta saber la fase de este: este bloque no
-        tiene una fase reconocida.
+        Bloque sin fase reconocida
       </p>
     );
   }
@@ -262,11 +261,8 @@ export function ComposeMesocycleTrigger({
             Componer un bloque nuevo
           </DialogTitle>
           <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-            Dices cuántas semanas y con qué carácter, y el motor te propone la ondulación
-            de carga y el reparto por zona de cada semana. Se{" "}
-            <strong className="font-medium text-foreground">añade al final del plan</strong>,
-            en fase {phaseName.toLowerCase()}, arrancando el{" "}
-            {formatearFechaCorta(arranque)}. Los bloques que ya tienes no se tocan.
+            Al final del plan · fase {phaseName.toLowerCase()} · desde el{" "}
+            {formatearFechaCorta(arranque)}
           </DialogDescription>
         </DialogHeader>
 
@@ -327,17 +323,11 @@ export function ComposeMesocycleTrigger({
             </div>
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            {MODOS.find((m) => m.valor === modo)?.ayuda}{" "}
-            {BANDAS.find((b) => b.valor === banda)?.ayuda}
-          </p>
-
           <ComposeMesocycleProposalCard output={salida} />
 
           <p className="text-xs text-muted-foreground">
-            Nada se ha escrito todavía. Si lo aceptas se crea el bloque con sus{" "}
-            {semanas === 1 ? "1 semana" : `${semanas} semanas`}; para deshacerlo tendrías
-            que borrar el bloque desde el menú del calendario.
+            Sin guardar · aceptar crea{" "}
+            {semanas === 1 ? "1 semana" : `${semanas} semanas`} (sin deshacer)
           </p>
         </div>
 

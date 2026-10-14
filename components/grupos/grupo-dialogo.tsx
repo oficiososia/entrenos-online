@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -74,10 +73,6 @@ export function GrupoDialogo({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{grupo ? "Editar grupo" : "Nuevo grupo"}</DialogTitle>
-          <DialogDescription>
-            El grupo decide el ciclo de recuperación, las carreras y los días y horas de referencia; sus atletas lo
-            heredan salvo excepción.
-          </DialogDescription>
         </DialogHeader>
         <form onSubmit={guardar} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

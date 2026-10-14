@@ -14,7 +14,6 @@ export function EmptyAthletes({ onCreate }: EmptyAthletesProps) {
     <EmptyState
       icon={<Users className="size-8 text-muted-foreground" aria-hidden="true" />}
       title="Aún no tienes atletas"
-      description="Crea el primero para empezar a planificar entrenos. Solo necesitas nombre, niveles por disciplina y disponibilidad semanal."
       action={{ label: "Crear atleta", onClick: onCreate }}
     />
   );

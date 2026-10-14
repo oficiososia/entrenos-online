@@ -41,8 +41,8 @@ export function CompletarSemanaButton({
       const f = r.strengthAssignmentsCreated ?? 0;
       toastConDeshacer(
         n + f === 0
-          ? "No había huecos que completar: esta semana ya cubre lo que pide la Foto, o no quedan días libres."
-          : `He puesto ${n + f} entreno${n + f === 1 ? "" : "s"} en los días libres. Lo tuyo no se ha tocado.`,
+          ? "Sin huecos que completar"
+          : `He puesto ${n + f} entreno${n + f === 1 ? "" : "s"} en los días libres`,
         r.loteId,
         () => router.refresh(),
       );

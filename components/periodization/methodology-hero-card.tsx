@@ -58,10 +58,6 @@ export function MethodologyMissingCard({
           <p className="text-sm font-medium text-foreground">
             Este plan no tiene metodología asignada
           </p>
-          <p className="text-xs text-muted-foreground">
-            Asígnala para ver el cumplimiento de zonas y poder generar semanas
-            con IA.
-          </p>
         </div>
         {/* El rótulo dice el RESULTADO ("asignar metodología"), que es lo que
             un estado vacío tiene que prometer; el `title` dice el MEDIO, para

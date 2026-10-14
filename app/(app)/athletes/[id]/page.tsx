@@ -7,7 +7,6 @@ import { requireUser } from "@/lib/auth";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -41,7 +40,6 @@ import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
-import { altaOauthHecha } from "@/lib/intervals/oauth";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import {
@@ -580,7 +578,6 @@ export default async function AthleteProfilePage({
                 llegaAlDispositivo={icuLink.estado?.llegaAlDispositivo ?? false}
                 frase={icuLink.estado ? frasePorCadena(icuLink.estado) : null}
                 platformsCheckedAt={icuLink.platformsCheckedAt}
-                oauthDisponible={altaOauthHecha()}
                 readError={icuLink.readError}
               />
             }
@@ -625,10 +622,6 @@ export default async function AthleteProfilePage({
             <Card>
               <CardHeader>
                 <CardTitle>Próximos eventos</CardTitle>
-                <CardDescription>
-                  Carreras objetivo (A) y eventos secundarios (B/C). Sirven para
-                  alinear el plan: el atleta los ve también en su app.
-                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 {grupoRef && objetivos && objetivosFrase ? (
@@ -720,9 +713,6 @@ export default async function AthleteProfilePage({
                   />
                   <p className="text-sm font-medium text-foreground">
                     Sin periodizaciones todavía.
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Crea un plan para empezar a planificar mesociclos.
                   </p>
                 </CardContent>
               </Card>

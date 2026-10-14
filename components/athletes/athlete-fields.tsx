@@ -101,6 +101,8 @@ interface OptionButtonProps {
   onClick: () => void;
   children: React.ReactNode;
   className?: string;
+  /** Nota corta al pasar o mantener (la referencia que no cabe en la etiqueta). */
+  title?: string;
 }
 
 /** Una opción de un grupo `radiogroup` pintada como botón. */
@@ -110,6 +112,7 @@ export function OptionButton({
   onClick,
   children,
   className,
+  title,
 }: OptionButtonProps) {
   return (
     <button
@@ -118,6 +121,7 @@ export function OptionButton({
       aria-checked={selected}
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={cn(
         "inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none pointer-coarse:min-h-11 pointer-coarse:px-3.5 focus-visible:ring-2 focus-visible:ring-ring",
         selected

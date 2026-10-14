@@ -92,16 +92,10 @@ export function GruposSeccion({
   return (
     <section aria-labelledby="grupos-titulo" className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <h2 id="grupos-titulo" className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-            <Users className="size-4 text-muted-foreground" aria-hidden="true" />
-            Grupos
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            El grupo decide el ciclo de recuperación, las carreras A/B/C y los días y horas de referencia. Sus atletas
-            lo heredan salvo excepción, que se fija en la ficha de cada uno.
-          </p>
-        </div>
+        <h2 id="grupos-titulo" className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Users className="size-4 text-muted-foreground" aria-hidden="true" />
+          Grupos
+        </h2>
         {datos.estado === "activo" ? (
           <Button size="sm" variant="outline" onClick={() => setCreando(true)}>
             <Plus aria-hidden="true" />
@@ -117,8 +111,7 @@ export function GruposSeccion({
         >
           <p className="font-medium">Grupos · pendiente de activar</p>
           <p className="mt-0.5 text-muted-foreground">
-            Falta aplicar en la base de datos la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>.
-            Mientras tanto nadie está en un grupo y cada atleta usa su ficha; la lista de abajo funciona igual.
+            Falta la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>.
           </p>
         </div>
       ) : datos.estado === "error" ? (
@@ -245,10 +238,7 @@ export function GruposSeccion({
       )}
 
       {datos.estado === "activo" && datos.grupos.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Todavía no tienes grupos. Crea uno y mueve a tus atletas desde la lista: selecciónalos y pulsa «Mover a
-          grupo».
-        </p>
+        <p className="text-xs text-muted-foreground">Sin grupos</p>
       ) : null}
 
       <GrupoDialogo abierto={creando} onCerrar={() => setCreando(false)} />

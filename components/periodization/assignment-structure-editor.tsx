@@ -28,7 +28,6 @@ import { useRouter } from "next/navigation";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -112,17 +111,12 @@ export function AssignmentStructureEditor({
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Editar sesión</DialogTitle>
-          <DialogDescription>
-            Se guarda como tu copia propia: el entreno del catálogo no cambia y
-            el motor no pisará tu edición al regenerar.
-          </DialogDescription>
         </DialogHeader>
 
         {!hasTree ? (
           <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/40 p-3">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Este entreno no tiene estructura editable — reconstruye los pasos
-              desde su notación:
+              Sin estructura editable · notación
             </p>
             <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
               {workoutDescription || "—"}

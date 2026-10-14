@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -572,9 +571,6 @@ export function NewPeriodizationDialog({
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva periodización</DialogTitle>
-          <DialogDescription>
-            Define el plan en tres pasos: datos básicos, mesociclos y revisión.
-          </DialogDescription>
         </DialogHeader>
 
         <Tabs
@@ -688,12 +684,6 @@ export function NewPeriodizationDialog({
                       ))}
                     </SelectContent>
                   </Select>
-                  {methodologyId ? (
-                    <p className="text-xs text-muted-foreground">
-                      {methodologies.find((m) => m.id === methodologyId)
-                        ?.description_short ?? ""}
-                    </p>
-                  ) : null}
                 </div>
               ) : null}
               {/* AI methodology suggestion — visible only when athlete + dates are set */}
@@ -892,17 +882,14 @@ export function NewPeriodizationDialog({
                   );
                   return selectedMethodology ? (
                     <p className="text-xs text-muted-foreground">
-                      Estructura propuesta según{" "}
+                      Según{" "}
                       <span className="font-medium text-foreground">
                         {selectedMethodology.name}
                       </span>
-                      . Edita las fases o fechas como necesites.
                     </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      Estructura por defecto: base → específico → pico →
-                      afinamiento. Selecciona una metodología en el paso 1 para
-                      ajustar el reparto de fases.
+                      Estructura por defecto
                     </p>
                   );
                 })()}
@@ -947,10 +934,8 @@ export function NewPeriodizationDialog({
                   propósito en silencio. */}
               {!eventDate ? (
                 <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
-                  Sin fecha de evento: la estructura se ancla en el{" "}
-                  <span className="font-medium">fin del plan</span> y el
-                  afinamiento cierra ese día. Si hay una carrera objetivo,
-                  ponle fecha en el paso 1 y la estructura se re-anclará a ella.
+                  Sin fecha de evento: anclado al{" "}
+                  <span className="font-medium">fin del plan</span>
                 </p>
               ) : null}
               {/* AI-REFINE: result card shown above the mesocycle list */}

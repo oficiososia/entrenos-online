@@ -208,9 +208,6 @@ export function AthleteGoalEventsCard({
           <p className="text-sm font-medium text-foreground">
             Sin eventos planificados todavía.
           </p>
-          <p className="text-xs text-muted-foreground">
-            Añade una carrera objetivo o test para enfocar el plan.
-          </p>
         </div>
       ) : (
         // Cada fila: SOLO el título y su fecha al lado (decisión del entrenador,
@@ -289,7 +286,7 @@ function DetalleDeCarrera({
         [
           "Distancia",
           c?.distancia_oficial
-            ? `${c.distancia_oficial}${event.distance ? ` (${distanceLabel(event.distance)} para el motor)` : ""}`
+            ? `${c.distancia_oficial}${event.distance ? ` (${distanceLabel(event.distance)})` : ""}`
             : event.distance
               ? distanceLabel(event.distance)
               : "—",
@@ -303,7 +300,6 @@ function DetalleDeCarrera({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{event?.name}</DialogTitle>
-          <DialogDescription>Todo lo de esta carrera. Quién va y sus días de afinamiento y transición, en Carreras.</DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           {filas.map(([k, v]) => (
@@ -472,10 +468,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
           <DialogTitle>
             {mode === "edit" ? "Editar evento" : "Nuevo evento"}
           </DialogTitle>
-          <DialogDescription>
-            Define la carrera objetivo (prioridad A) o un test/preparación
-            (B/C). {aviso ?? "El atleta lo verá en su app."}
-          </DialogDescription>
+          {aviso ? <DialogDescription>{aviso}</DialogDescription> : null}
         </DialogHeader>
 
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -627,9 +620,6 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
                 onChange={(e) => setTargetCtl(e.target.value)}
                 disabled={isPending}
               />
-              <p className="text-[11px] text-muted-foreground">
-                CTL (forma acumulada) esperado en la fecha del evento.
-              </p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="goal-event-tsb-target">TSB objetivo (día A)</Label>
@@ -642,13 +632,11 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
                 max={100}
                 step={1}
                 placeholder="20"
+                title="Por defecto +20 · B: 0 a 10 · C: −10 a 0"
                 value={tsbTargetRaceDay}
                 onChange={(e) => setTsbTargetRaceDay(e.target.value)}
                 disabled={isPending}
               />
-              <p className="text-[11px] text-muted-foreground">
-                Default +20. Carrera B: 0-10, carrera C: -10-0.
-              </p>
             </div>
           </div>
 
