@@ -4,6 +4,8 @@ import {
   fourPhaseFromMotorPhase,
   motorPhaseFromTrainingPhaseCode,
   motorPhaseFromTrainingPhaseCodeOrNull,
+  isTrainingPhaseCode,
+  TRAINING_PHASE_CODES,
   type MotorPhase,
 } from "./phase-map";
 
@@ -77,5 +79,19 @@ describe("fourPhaseFromMotorPhase", () => {
       taper: "race", // volumen recortado MANTENIENDO intensidad (Bosquet/Mujika)
       recovery: "base", // transicion post-competicion: carga baja
     });
+  });
+});
+
+describe("TRAINING_PHASE_CODES (vocabulario cerrado de training_phases.code)", () => {
+  it("son los seis canónicos y todos tienen traducción", () => {
+    expect([...TRAINING_PHASE_CODES]).toEqual([
+      "base", "especifico", "pico", "descarga", "transicion", "mantenimiento",
+    ]);
+    for (const c of TRAINING_PHASE_CODES) {
+      expect(isTrainingPhaseCode(c)).toBe(true);
+      expect(motorPhaseFromTrainingPhaseCodeOrNull(c)).not.toBeNull();
+    }
+    expect(isTrainingPhaseCode("build")).toBe(false);
+    expect(isTrainingPhaseCode("constructor")).toBe(false);
   });
 });

@@ -406,6 +406,49 @@ const PHASE_VOLUME_FACTOR: Record<PlanPhase, number> = {
 };
 
 /**
+ * Factor de VOLUMEN macro de una fase (`PHASE_VOLUME_FACTOR`). Lectura pública
+ * para quien compone las horas por su cuenta —el mapa de temporada
+ * (`lib/periodization/mapa-temporada/`), donde cada deporte de un bloque puede
+ * estar en una fase distinta— sin copiar la tabla. Fase desconocida → 1.
+ */
+export function phaseVolumeFactor(phase: PlanPhase): number {
+  return PHASE_VOLUME_FACTOR[phase] ?? 1;
+}
+
+/**
+ * Repartos FIJOS de las modalidades que no son triatlón (monodeporte: todo a su
+ * disciplina; duatlón: 55/45 bici-carrera, el perfil de la prueba).
+ */
+const SHARE_FIJO_POR_MODALIDAD: Partial<Record<Modality, DisciplineSessions>> = {
+  running: { natacion: 0, ciclismo: 0, carrera: 1 },
+  cycling: { natacion: 0, ciclismo: 1, carrera: 0 },
+  swimming: { natacion: 1, ciclismo: 0, carrera: 0 },
+  duathlon: { natacion: 0, ciclismo: 0.55, carrera: 0.45 },
+};
+
+/**
+ * Fracción del TIEMPO semanal de cada disciplina (suma 1), ANTES del sesgo del
+ * limitador: la tabla `TRI_TIME_SHARE` en triatlón (distancia no-tri → la fila
+ * olímpica, neutra) y el reparto fijo en las demás modalidades. Es la parte
+ * de `resolveDisciplineHours` que no depende del atleta; la usa también el
+ * mapa de temporada para repartir las horas de un bloque cuando un deporte no
+ * entra en él.
+ */
+export function timeShareFor(
+  modality: Modality,
+  distance: EventDistance,
+  phase: PlanPhase,
+): DisciplineSessions {
+  const fijo = modality !== "triathlon" ? SHARE_FIJO_POR_MODALIDAD[modality] : undefined;
+  if (fijo) return fijo;
+  const distKey =
+    distance === "sprint" || distance === "olympic" || distance === "70.3" || distance === "ironman"
+      ? distance
+      : "olympic"; // custom / non-tri distance → olympic as the neutral default
+  return TRI_TIME_SHARE[distKey][phase];
+}
+
+/**
  * Resolves the deterministic weekly session count per discipline.
  *
  * Steps: (1) base from the competitive reference table; (2) scale by level tier
@@ -721,41 +764,19 @@ export function resolveDisciplineHours(input: ResolveHoursInput): DisciplineHour
       // TypeError esperando dentro. Un solo camino al presupuesto asumido.
       : fallbackWeeklyHours(input.modality);
   // Macro phase periodization: base ramps, build = peak reference, taper ~50%.
-  const scaled = weekly * factor * PHASE_VOLUME_FACTOR[input.phase];
+  const scaled = weekly * factor * phaseVolumeFactor(input.phase);
 
-  // Running modality: all duration to carrera.
-  if (input.modality === "running") {
-    return { natacion: 0, ciclismo: 0, carrera: round2(scaled) };
-  }
+  const share = timeShareFor(input.modality, input.distance, input.phase);
 
-  // Cycling modality: all duration to ciclismo.
-  if (input.modality === "cycling") {
-    return { natacion: 0, ciclismo: round2(scaled), carrera: 0 };
-  }
-
-  // Swimming modality: all duration to natacion.
-  if (input.modality === "swimming") {
-    return { natacion: round2(scaled), ciclismo: 0, carrera: 0 };
-  }
-
-  // Duathlon modality: split between ciclismo and carrera (no natacion).
-  // Use a 55/45 base split (bike-heavy, consistent with duathlon race profile).
-  if (input.modality === "duathlon") {
+  // Monodeporte y duatlón: el reparto es fijo, sin limitador (no hay tres
+  // disciplinas entre las que mover tiempo).
+  if (input.modality !== "triathlon" && SHARE_FIJO_POR_MODALIDAD[input.modality]) {
     return {
-      natacion: 0,
-      ciclismo: round2(scaled * 0.55),
-      carrera: round2(scaled * 0.45),
+      natacion: round2(scaled * share.natacion),
+      ciclismo: round2(scaled * share.ciclismo),
+      carrera: round2(scaled * share.carrera),
     };
   }
-
-  const distKey =
-    input.distance === "sprint" ||
-    input.distance === "olympic" ||
-    input.distance === "70.3" ||
-    input.distance === "ironman"
-      ? input.distance
-      : "olympic"; // custom / non-tri distance → olympic as the neutral default
-  const share = TRI_TIME_SHARE[distKey][input.phase];
 
   // D-A: sesgo del limitador proporcional a la brecha, aplicado solo cuando
   // hay reparto real entre 3 disciplinas (triatlon). El bonus se recalcula
