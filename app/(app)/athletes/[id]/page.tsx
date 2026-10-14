@@ -675,18 +675,27 @@ export default async function AthleteProfilePage({
                   </>
                 )}
               </p>
-              <Button
-                variant="outline"
-                size="sm"
-                render={
-                  <Link
-                    href={`/periodization/nueva?athlete=${encodeURIComponent(athlete.id)}`}
-                  />
-                }
-              >
-                <CalendarRange aria-hidden="true" />
-                Nueva periodización
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={<Link href={`/athletes/${athlete.id}/temporada`} />}
+                >
+                  Temporada
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={
+                    <Link
+                      href={`/periodization/nueva?athlete=${encodeURIComponent(athlete.id)}`}
+                    />
+                  }
+                >
+                  <CalendarRange aria-hidden="true" />
+                  Nueva periodización
+                </Button>
+              </div>
             </div>
             {/* «Sin periodizaciones todavía» SOLO cuando el vacío está
                 confirmado. Con la lectura caída ese cartel —y su «crea un

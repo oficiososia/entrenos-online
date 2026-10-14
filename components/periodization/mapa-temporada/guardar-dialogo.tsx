@@ -4,9 +4,11 @@
  * guardar-dialogo.tsx — La VISTA PREVIA antes de escribir, en el mapa de
  * temporada. Nada se escribe hasta pulsar el botón de este diálogo:
  *   · «crear»: lo que se va a crear (bloques, fechas, casillas, descarga),
- *     calculado aquí del borrador, y `acciones.crear`;
+ *     calculado aquí del borrador, con lo que lo impediría si el dueño lo
+ *     comprueba (`acciones.vistaPreviaDeCreacion`), y `acciones.crear`;
  *   · «guardar»: lo que cambia en el plan (`acciones.vistaPrevia`, las mismas
- *     frases que luego se escriben) y `acciones.guardar`.
+ *     frases que luego se escriben) y `acciones.guardar`. Si el plan de un
+ *     atleta viene del de su grupo, guardar pide marcar que lo confirma.
  * Las acciones llegan ya atadas a su dueño (`AccionesDelMapa`, fuente.ts).
  */
 
@@ -34,7 +36,13 @@ import { formatShortDate } from "@/lib/periodization/utils";
 import { textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 
-type Vista = { tipo: "cargando" } | { tipo: "error"; error: string } | { tipo: "ok"; frases: string[]; bloqueos: string[]; sinCambios: boolean };
+const SIN_CONEXION = "No se pudo comparar con lo guardado. Vuelve a intentarlo.";
+const SIN_COMPROBAR = "No se pudo comprobar si se puede crear. Vuelve a intentarlo.";
+
+type Vista =
+  | { tipo: "cargando" }
+  | { tipo: "error"; error: string }
+  | { tipo: "ok"; frases: string[]; bloqueos: string[]; sinCambios: boolean; confirmarVinculo?: boolean };
 
 export function GuardarDialogo({
   abierto,
@@ -62,22 +70,57 @@ export function GuardarDialogo({
 }) {
   const [remota, setRemota] = React.useState<{ para: BorradorDelMapa; vista: Vista } | null>(null);
   const [escribiendo, setEscribiendo] = React.useState(false);
+  const [confirmado, setConfirmado] = React.useState(false);
 
+  const comprobarCreacion = acciones.vistaPreviaDeCreacion;
   React.useEffect(() => {
-    if (!abierto || modo !== "guardar" || !planId) return;
+    if (!abierto) return;
     let vivo = true;
-    acciones.vistaPrevia(planId, borrador).then((r) => {
-      if (vivo) setRemota({ para: borrador, vista: r.ok ? { tipo: "ok", ...r.data } : { tipo: "error", error: r.error } });
-    });
+    if (modo === "guardar" && planId) {
+      acciones
+        .vistaPrevia(planId, borrador)
+        .then((r) => {
+          if (vivo) setRemota({ para: borrador, vista: r.ok ? { tipo: "ok", ...r.data } : { tipo: "error", error: r.error } });
+        })
+        .catch(() => {
+          if (vivo) setRemota({ para: borrador, vista: { tipo: "error", error: SIN_CONEXION } });
+        });
+    } else if (modo === "crear" && comprobarCreacion) {
+      comprobarCreacion(borrador)
+        .then((r) => {
+          if (vivo) {
+            setRemota({
+              para: borrador,
+              vista: r.ok ? { tipo: "ok", frases: [], bloqueos: r.data.bloqueos, sinCambios: false } : { tipo: "error", error: r.error },
+            });
+          }
+        })
+        .catch(() => {
+          if (vivo) setRemota({ para: borrador, vista: { tipo: "error", error: SIN_COMPROBAR } });
+        });
+    }
     return () => {
       vivo = false;
     };
-  }, [abierto, modo, planId, borrador, acciones]);
+  }, [abierto, modo, planId, borrador, acciones, comprobarCreacion]);
 
   const vista: Vista = React.useMemo(() => {
-    if (modo === "crear") return { tipo: "ok", frases: frasesDeCreacion(borrador, nombre), bloqueos: [], sinCambios: false };
-    return remota && remota.para === borrador ? remota.vista : { tipo: "cargando" };
-  }, [modo, borrador, nombre, remota]);
+    const deServidor = remota && remota.para === borrador ? remota.vista : ({ tipo: "cargando" } as const);
+    if (modo === "crear") {
+      const local = frasesDeCreacion(borrador, nombre);
+      if (!comprobarCreacion) return { tipo: "ok", frases: local, bloqueos: [], sinCambios: false };
+      if (deServidor.tipo === "ok") return { ...deServidor, frases: local };
+      // Sin la comprobación no se crea: lo que falló va como lo que lo impide.
+      if (deServidor.tipo === "error") return { tipo: "ok", frases: local, bloqueos: [deServidor.error], sinCambios: false };
+      return deServidor;
+    }
+    return deServidor;
+  }, [modo, borrador, nombre, remota, comprobarCreacion]);
+
+  function cerrar() {
+    setConfirmado(false);
+    onCerrar();
+  }
 
   async function confirmar() {
     setEscribiendo(true);
@@ -90,17 +133,17 @@ export function GuardarDialogo({
         }
         if (r.data.aviso) toast.warning(r.data.aviso);
         toast.success(`Plan creado: ${r.data.semanas} semanas.`);
-        onCerrar();
+        cerrar();
         onCreado(r.data.planId, nombre);
       } else if (planId) {
-        const r = await acciones.guardar(planId, borrador);
+        const r = await acciones.guardar(planId, borrador, { confirmarVinculo: confirmado });
         if (!r.ok) {
           toast.error(r.error);
           return;
         }
         if (r.data.aviso) toast.warning(r.data.aviso);
         toast.success("Bloques guardados.");
-        onCerrar();
+        cerrar();
         onGuardado(r.data.antes);
       }
     } finally {
@@ -108,9 +151,13 @@ export function GuardarDialogo({
     }
   }
 
-  const listo = vista.tipo === "ok" && vista.bloqueos.length === 0 && !vista.sinCambios;
+  const pideConfirmar = vista.tipo === "ok" && vista.confirmarVinculo === true;
+  const listo = vista.tipo === "ok" && vista.bloqueos.length === 0 && !vista.sinCambios && (!pideConfirmar || confirmado);
   return (
-    <Dialog open={abierto} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+    <Dialog
+      open={abierto}
+      onOpenChange={(o) => (!o ? cerrar() : undefined)}
+    >
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{modo === "crear" ? "Crear el plan" : "Guardar los cambios"}</DialogTitle>
@@ -140,11 +187,22 @@ export function GuardarDialogo({
                   </li>
                 ))}
               </ul>
+              {pideConfirmar ? (
+                <label className="mt-1 flex min-h-11 items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    checked={confirmado}
+                    onChange={(e) => setConfirmado(e.target.checked)}
+                  />
+                  Cambiar sus bloques igualmente
+                </label>
+              ) : null}
             </>
           )}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={onCerrar} disabled={escribiendo}>
+          <Button variant="ghost" onClick={cerrar} disabled={escribiendo}>
             Seguir editando
           </Button>
           <Button onClick={confirmar} disabled={!listo || escribiendo}>

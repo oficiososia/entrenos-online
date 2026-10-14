@@ -1,23 +1,25 @@
 "use client";
 
 /**
- * mapa-de-temporada.tsx — EL MAPA DE TEMPORADA DEL GRUPO
- * (`/athletes/grupos/[id]/temporada`): una TABLA como la Foto del plan
+ * mapa-de-temporada.tsx — EL MAPA DE TEMPORADA de un plan, del grupo
+ * (`/athletes/grupos/[id]/temporada`) o de un atleta
+ * (`/athletes/[id]/temporada`): una TABLA como la Foto del plan
  * (`tabla-del-mapa.tsx`), la temporada entera por meses — carreras en su
  * semana, el bloque de cada deporte, el bloque, tipo de semana, horas, CTL y
- * TSB «de» un atleta del grupo (el grupo no tiene CTL propio) — y debajo los
+ * TSB «de» un atleta (el grupo no tiene CTL propio; en el plan de un atleta,
+ * él solo) — y debajo los
  * avisos por reglas. Sin IA. Cambio del entrenador del 14-oct-2026: menos
  * texto, una tabla densa, y un pop-up pequeño por celda.
  *
  * Dos modos y una regla: NADA se escribe hasta que él lo pide, y siempre con
  * vista previa y deshacer.
- *   · BORRADOR (el grupo no tiene plan, o pide uno nuevo): elige inicio y fin
+ *   · BORRADOR (el dueño no tiene plan, o pide uno nuevo): elige inicio y fin
  *     (una carrera o una fecha), divide/une/mueve bloques y rellena lo que
  *     quiera; «Crear el plan» enseña lo que se va a escribir y solo entonces
  *     escribe. Después, «Deshacer» borra el plan recién creado (con aviso).
- *   · PLAN (el plan del grupo que ya existe): los mismos gestos sobre sus
- *     bloques; «Guardar cambios» con vista previa; «Deshacer» vuelve a como
- *     estaba. Los planes de los atletas no se tocan.
+ *   · PLAN (el que ya existe): los mismos gestos sobre sus bloques;
+ *     «Guardar cambios» con vista previa; «Deshacer» vuelve a como estaba. Ni
+ *     los planes de los atletas (desde el grupo) ni sus entrenos se tocan.
  *
  * El cálculo (`calcularMapaTemporada`, puro) corre AQUÍ, en el navegador, a
  * cada gesto. AGNÓSTICO DEL DUEÑO del plan (grupo o atleta): la página le da
@@ -115,7 +117,7 @@ function guardarBorradorLocal(clave: string, v: { borrador: BorradorDelMapa; nom
   }
 }
 
-/** El borrador con el que se abre un plan nuevo: del próximo lunes a la primera A del grupo (o 16 semanas). */
+/** El borrador con el que se abre un plan nuevo: del próximo lunes a la primera A del dueño (o 16 semanas). */
 function borradorInicial(d: DatosDelMapa): BorradorDelMapa {
   const lunesHoy = lunesDe(d.hoy);
   const inicio = lunesHoy === d.hoy ? d.hoy : shiftIso(lunesHoy, 7);
@@ -233,7 +235,8 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
     if (!u) return;
     startDeshacer(async () => {
       if (u.tipo === "editado" && plan) {
-        const r = await acciones.guardar(plan.id, u.antes);
+        // Volver a lo de antes ya lo confirmó al guardar (si el plan venía del de su grupo).
+        const r = await acciones.guardar(plan.id, u.antes, { confirmarVinculo: true });
         if (!r.ok) toast.error(r.error);
         else {
           toast.success("Deshecho: los bloques están como antes.");
@@ -245,7 +248,7 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
       if (u.tipo === "creado") {
         const antes = await acciones.antesDeDeshacerCreacion(u.planId);
         if (!antes.ok) toast.error(antes.error);
-        else setBorrarCreado({ planId: u.planId, ...antes.data });
+        else setBorrarCreado({ planId: u.planId, nombre: antes.data.nombre, huecos: antes.data.huecos ?? 0 });
       }
     });
   }

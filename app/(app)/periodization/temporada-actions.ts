@@ -12,8 +12,9 @@
  * `crearPlanDelAtletaAction`. Cambiar bloques: vista previa, guardar (que
  * devuelve el borrador de antes) y deshacer (guardar ese borrador).
  *
- * Las llama la página `/periodization/[id]/temporada` (su pantalla se cablea
- * con los componentes de `components/periodization/mapa-temporada/`).
+ * Las ata a su atleta la página `/athletes/[id]/temporada` (`AccionesDelMapa`,
+ * lib/periodization/mapa-temporada/fuente.ts) y las llama `MapaDeTemporada`
+ * (components/periodization/mapa-temporada/).
  */
 
 import { revalidatePath } from "next/cache";
@@ -39,7 +40,7 @@ const UUID = z.string().uuid({ message: "ID inválido." });
 
 function revalidarPlan(planId: string): void {
   revalidatePath(`/periodization/${planId}`, "page");
-  revalidatePath(`/periodization/${planId}/temporada`, "page");
+  revalidatePath("/athletes/[id]/temporada", "page");
 }
 
 /** Lo que se escribiría al crear el plan del atleta, sin escribir nada. */
@@ -69,6 +70,7 @@ export async function crearPlanDelAtletaAction(
   const r = await crearPlanDelAtleta(supabase, a.data, { borrador: b.borrador, nombre: nombre.data ?? null });
   if (r.ok) {
     revalidatePath("/periodization", "page");
+    revalidatePath(`/athletes/${a.data}`, "page");
     revalidarPlan(r.data.planId);
   }
   return r;
@@ -122,6 +124,9 @@ export async function deshacerCreacionDelAtletaAction(planId: string): Promise<R
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const supabase = await createClient();
   const r = await deshacerCreacionDelAtleta(supabase, p.data);
-  if (r.ok) revalidatePath("/periodization", "page");
+  if (r.ok) {
+    revalidatePath("/periodization", "page");
+    revalidatePath("/athletes/[id]", "page");
+  }
   return r;
 }
