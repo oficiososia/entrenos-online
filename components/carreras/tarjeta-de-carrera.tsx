@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * tarjeta-de-carrera.tsx — UNA carrera del calendario: cuándo y dónde, su
+ * tarjeta-de-carrera.tsx — UNA carrera del calendario. Cerrada, solo su
+ * título y su fecha (la fila entera se toca, 44 px). Abierta: cuándo y dónde, su
  * enlace, QUIÉN VA (los grupos apuntados y cada atleta con su prioridad y por
  * qué va: «del grupo» o «apuntado»), quién NO va y por qué (baja, no hereda),
  * y sus días de afinamiento y transición. Todo a la vista y con las acciones
@@ -11,7 +12,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -47,8 +48,6 @@ const PRIORIDAD_CLASE: Record<"A" | "B" | "C", string> = {
   C: "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
 };
 
-const MESES_LARGOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
 type Resultado = { ok: boolean; error?: string };
 
 export function TarjetaDeCarrera({
@@ -76,7 +75,9 @@ export function TarjetaDeCarrera({
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
   const pasada = (carrera.fecha_fin ?? carrera.fecha) < hoy;
-  const [, mes, dia] = carrera.fecha.split("-").map(Number);
+  // Cerrada, la fila es SOLO el título y su fecha al lado (decisión del
+  // entrenador, 14-oct); al tocarla se abre con todo lo demás.
+  const [abierta, setAbierta] = React.useState(false);
 
   function hacer(accion: () => Promise<Resultado>, ok: string) {
     startTransition(async () => {
@@ -102,81 +103,96 @@ export function TarjetaDeCarrera({
   return (
     <article
       data-carrera={carrera.id}
-      className={cn("flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:p-4", pasada && "opacity-70")}
+      className={cn(
+        "flex flex-col gap-3 rounded-lg border border-border bg-card px-3 sm:px-4",
+        abierta ? "py-3 sm:py-4" : "py-0.5",
+        pasada && "opacity-70",
+      )}
     >
-      <div className="flex items-start gap-3">
-        <div className="flex w-12 shrink-0 flex-col items-center rounded-md border border-border bg-muted/40 py-1">
-          <span className="font-mono text-lg font-semibold leading-none tabular-nums">{dia}</span>
-          <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{MESES_LARGOS[mes - 1]}</span>
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="text-sm font-semibold leading-snug text-foreground">{carrera.nombre}</h3>
-          <p className="text-xs text-muted-foreground">
-            <span className="font-mono tabular-nums">{textoDeFechas(carrera.fecha, carrera.fecha_fin)}</span>
-            {carrera.lugar ? ` · ${carrera.lugar}` : ""}
-          </p>
-          <div className="flex flex-wrap items-center gap-1">
-            {carrera.deporte ? <Badge variant="outline">{etiquetaDeporteEvento(carrera.deporte)}</Badge> : null}
-            {carrera.distancia ? (
-              <Badge variant="outline">
-                {carrera.distancia_oficial
-                  ? `${carrera.distancia_oficial} (${distanceLabel(carrera.distancia as GoalDistance)} para el motor)`
-                  : distanceLabel(carrera.distancia as GoalDistance)}
-              </Badge>
-            ) : null}
-            {carrera.por_equipos ? <Badge variant="outline">Por equipos / relevos</Badge> : null}
-            {carrera.categorias.map((c) => (
-              <Badge key={c} variant="secondary">
-                {c}
-              </Badge>
-            ))}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {carrera.enlace ? (
-            <Button
-              variant="outline"
-              size="sm"
-              render={<a href={carrera.enlace} target="_blank" rel="noopener noreferrer" />}
-              className="pointer-coarse:min-h-11"
-              aria-label={`Abrir la página de ${carrera.nombre} (${dominioDe(carrera.enlace)})`}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAbierta((v) => !v)}
+          aria-expanded={abierta}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <h3 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground">{carrera.nombre}</h3>
+          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            {textoDeFechas(carrera.fecha, null)}
+          </span>
+          <ChevronDown
+            className={cn("size-4 shrink-0 text-muted-foreground transition-transform", abierta && "rotate-180")}
+            aria-hidden="true"
+          />
+        </button>
+        {abierta && !soloLectura ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="touch-target flex size-8 items-center justify-center rounded-md text-muted-foreground pointer-coarse:size-11 hover:bg-muted hover:text-foreground"
+                  aria-label={`Acciones de ${carrera.nombre}`}
+                  disabled={pendiente}
+                />
+              }
             >
-              <ExternalLink aria-hidden="true" />
-              <span className="hidden sm:inline">{dominioDe(carrera.enlace)}</span>
-            </Button>
+              {pendiente ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="size-4" aria-hidden="true" />}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onApuntar}>
+                <UserPlus aria-hidden="true" />
+                Apuntar grupo o atletas…
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onEditar}>
+                <Pencil aria-hidden="true" />
+                Editar carrera
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={onBorrar}>
+                <Trash2 aria-hidden="true" />
+                Borrar del calendario
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+
+      {abierta ? (
+        <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <p className="text-xs text-muted-foreground">
+          <span className="font-mono tabular-nums">{textoDeFechas(carrera.fecha, carrera.fecha_fin)}</span>
+          {carrera.lugar ? ` · ${carrera.lugar}` : ""}
+        </p>
+        <div className="flex flex-wrap items-center gap-1">
+          {carrera.deporte ? <Badge variant="outline">{etiquetaDeporteEvento(carrera.deporte)}</Badge> : null}
+          {carrera.distancia ? (
+            <Badge variant="outline">
+              {carrera.distancia_oficial
+                ? `${carrera.distancia_oficial} (${distanceLabel(carrera.distancia as GoalDistance)} para el motor)`
+                : distanceLabel(carrera.distancia as GoalDistance)}
+            </Badge>
           ) : null}
-          {soloLectura ? null : (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className="touch-target flex size-8 items-center justify-center rounded-md text-muted-foreground pointer-coarse:size-11 hover:bg-muted hover:text-foreground"
-                    aria-label={`Acciones de ${carrera.nombre}`}
-                    disabled={pendiente}
-                  />
-                }
-              >
-                {pendiente ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="size-4" aria-hidden="true" />}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onApuntar}>
-                  <UserPlus aria-hidden="true" />
-                  Apuntar grupo o atletas…
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onEditar}>
-                  <Pencil aria-hidden="true" />
-                  Editar carrera
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onBorrar}>
-                  <Trash2 aria-hidden="true" />
-                  Borrar del calendario
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          {carrera.por_equipos ? <Badge variant="outline">Por equipos / relevos</Badge> : null}
+          {carrera.categorias.map((c) => (
+            <Badge key={c} variant="secondary">
+              {c}
+            </Badge>
+          ))}
         </div>
+        {carrera.enlace ? (
+          <Button
+            variant="outline"
+            size="sm"
+            render={<a href={carrera.enlace} target="_blank" rel="noopener noreferrer" />}
+            className="pointer-coarse:min-h-11"
+            aria-label={`Abrir la página de ${carrera.nombre} (${dominioDe(carrera.enlace)})`}
+          >
+            <ExternalLink aria-hidden="true" />
+            {dominioDe(carrera.enlace)}
+          </Button>
+        ) : null}
       </div>
 
       {/* Quién va */}
@@ -340,6 +356,8 @@ export function TarjetaDeCarrera({
             </>
           ) : null}
         </p>
+      ) : null}
+        </>
       ) : null}
     </article>
   );
