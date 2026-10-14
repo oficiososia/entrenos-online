@@ -45,13 +45,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ArrowLeft,
-  CornerDownLeft,
-  ExternalLink,
-  MessagesSquare,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, ExternalLink, MessagesSquare, PenLine, Trash2 } from "lucide-react";
 
 import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
@@ -62,8 +56,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
+import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
 import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
 import { ProgresionBarra } from "@/components/library/progresion-barra";
 import { ProgresionSelector } from "@/components/library/progresion-selector";
@@ -72,12 +66,7 @@ import {
   type BlancoPinchado,
 } from "@/components/library/progresion-blanco-dialog";
 import { useProgresionesDeCelda } from "@/components/library/use-progresiones-de-celda";
-import {
-  upsertCatalogCell,
-  clearCatalogCell,
-} from "@/app/(app)/library/catalog-cell-actions";
-// GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
-import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
+import { clearCatalogCell } from "@/app/(app)/library/catalog-cell-actions";
 import { cn } from "@/lib/utils";
 import { nombreParaMostrar } from "@/lib/library/nombre-de-celda";
 import { SCAFFOLD_LEVELS, type ScaffoldObjective } from "@/lib/library/catalog-scaffold";
@@ -142,19 +131,19 @@ export function CellLevelsScreen({
 
   const backHref = `/library?type=block&disc=${disc}`;
 
-  /* ---- Escribir un nivel que todavía no existe ---------------------------
-     La rejilla se construye A PARTIR de un entreno suyo, así que un nivel sin
-     ninguno no tiene rejilla que enseñar ni casilla que pinchar. Crearlo era lo
-     único de la lista de abajo que no tenía otra puerta EN ESTA PANTALLA, así
-     que se conserva aquí mismo, dentro de la sección de la matriz y para el
-     nivel seleccionado — no para diez. Guarda con `upsertCatalogCell`, la misma
-     acción que usan las casillas de la rejilla: no hay una segunda ruta de
-     escritura. */
+  /* ---- Escribir un entreno en el nivel seleccionado -----------------------
+     Una sola puerta, el panel «Escribir un entreno» (`escribir-entreno-panel`),
+     con dos entradas en esta pantalla: tocar una casilla de la rejilla (lo
+     monta `CellMatrixPanel`) y el botón «Escribir un entreno» de aquí, para
+     cuando no sabe en qué casilla va —la casilla la deduce el texto— o el nivel
+     todavía no tiene ninguno. Aquí había un «Crear N10» con su propio campo que
+     guardaba por `upsertCatalogCell` (peldaño 1 y bajada en silencio): se ha
+     fundido en el panel el 2026-10-14. */
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [draft, setDraft] = React.useState("");
   const [pending, startTransition] = React.useTransition();
+  const escribir = useEscribirEntreno();
 
   const coordOf = React.useCallback(
     (n: number) => ({
@@ -188,43 +177,6 @@ export function CellLevelsScreen({
     [router, pathname, searchParams],
   );
 
-  /** Cuenta la propagación de familia cuando se guarda el canónico. */
-  function toastSave(n: number, family?: { levels_written: number; levels_skipped: number }) {
-    if (!family) {
-      toast.success(`N${n} guardado`);
-      return;
-    }
-    toast.success(
-      family.levels_skipped > 0
-        ? `N${n} guardado · ${family.levels_written} niveles propagados, ${family.levels_skipped} bloqueados a mano`
-        : `N${n} guardado · ${family.levels_written} niveles propagados`,
-    );
-  }
-
-  /** Escribe el entreno del nivel seleccionado cuando todavía no tiene ninguno. */
-  function crearNivel(n: number) {
-    const text = draft.trim();
-    if (!text) {
-      toast.error("Escribe el contenido del nivel.");
-      return;
-    }
-    startTransition(async () => {
-      const res = await guardarAunquePierda((confirmar_perdida) =>
-        upsertCatalogCell({ ...coordOf(n), text, confirmar_perdida }),
-      );
-      if (!res) return; // el entrenador ha dicho que no quiere perderlo
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toastSave(n, res.data?.family);
-      // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: hay que decirlo.
-      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
-      setDraft("");
-      router.refresh();
-    });
-  }
-
   function vaciarNivel(n: number) {
     if (
       typeof window !== "undefined" &&
@@ -239,7 +191,6 @@ export function CellLevelsScreen({
         return;
       }
       toast.success(`N${n} vaciado`);
-      setDraft("");
       router.refresh();
     });
   }
@@ -273,6 +224,23 @@ export function CellLevelsScreen({
    * clave: el modo vive por encima y la cadena no se pierde al remontarla.
    */
   const [recargaRejilla, setRecargaRejilla] = React.useState(0);
+
+  /** Abre el panel de escribir para el nivel seleccionado, sin casilla. */
+  function abrirEscribir() {
+    escribir?.abrir({
+      coordenada: {
+        disciplina: disc,
+        zona: zone,
+        objetivo: objective.code,
+        objetivoNombre: objective.name,
+        nivel: nivelDeLaMatriz,
+        blockId: filaDelNivel?.id ?? null,
+      },
+      // Con rejilla en pantalla, la casilla se DEDUCE del texto.
+      semillaRejilla: semillaDeLaMatriz,
+      onGuardado: () => setRecargaRejilla((n) => n + 1),
+    });
+  }
 
   const enModo = progresiones.enCurso !== null;
 
@@ -433,6 +401,19 @@ export function CellLevelsScreen({
           ) : null}
 
           <div className="ml-auto flex shrink-0 items-center gap-3">
+            {escribir ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={abrirEscribir}
+                className="pointer-coarse:min-h-11"
+                title={`Escribe, dicta o pega un entreno de N${nivelDeLaMatriz}: la celda se deduce del texto`}
+              >
+                <PenLine className="size-3.5" aria-hidden />
+                Escribir un entreno
+              </Button>
+            ) : null}
             {filaDelNivel ? (
               <button
                 type="button"
@@ -582,14 +563,7 @@ export function CellLevelsScreen({
               }}
             />
           ) : (
-            <CrearNivel
-              n={nivelDeLaMatriz}
-              disc={disc}
-              draft={draft}
-              pending={pending}
-              onDraftChange={setDraft}
-              onCrear={() => crearNivel(nivelDeLaMatriz)}
-            />
+            <NivelVacio n={nivelDeLaMatriz} onEscribir={abrirEscribir} />
           )}
         </div>
       </section>
@@ -619,67 +593,25 @@ export function CellLevelsScreen({
 
 /**
  * La rejilla se MIDE de un entreno suyo. Sin ninguno no hay rejilla, así que
- * aquí no se puede pinchar una casilla: hay que escribir el primero.
- *
- * Era lo único de la lista de abajo sin otra puerta en esta pantalla — el texto
- * que había («escribe uno abajo y la matriz sale sola») apuntaba justo a la
- * lista que se ha quitado. Guarda con `upsertCatalogCell`, la MISMA acción que
- * las casillas de la rejilla, y con el mismo freno de pérdida.
+ * aquí no se puede tocar una casilla: hay que escribir el primero, y se escribe
+ * por la misma puerta que todo lo demás (el panel «Escribir un entreno»).
  */
-function CrearNivel({
-  n,
-  disc,
-  draft,
-  pending,
-  onDraftChange,
-  onCrear,
-}: {
-  n: number;
-  disc: LadderDisc;
-  draft: string;
-  pending: boolean;
-  onDraftChange: (text: string) => void;
-  onCrear: () => void;
-}) {
+function NivelVacio({ n, onEscribir }: { n: number; onEscribir: () => void }) {
   return (
     <div className="rounded-md border border-dashed p-3">
-      <p className="text-sm text-foreground">
-        N{n} todavía no tiene ningún entreno del que partir.
-      </p>
+      <p className="text-sm text-foreground">N{n} todavía no tiene ningún entreno del que partir.</p>
       <p className="mt-0.5 text-xs text-muted-foreground">
         Escribe el primero y la rejilla sale sola.
       </p>
-
-      {/* Enter guarda; Shift+Enter escribe un salto de línea. Es el tecleado
-          rápido de la hoja, sin el «y baja al siguiente nivel»: aquí no hay
-          siguiente nivel al que bajar — se escribe el que está seleccionado. */}
-      <div
-        className="mt-2"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            onCrear();
-          }
-        }}
+      <Button
+        type="button"
+        size="sm"
+        className="mt-2 pointer-coarse:min-h-11"
+        onClick={onEscribir}
       >
-        <NotationInput
-          value={draft}
-          onChange={onDraftChange}
-          disciplineCode={DISC_TO_NOTATION[disc]}
-          rows={3}
-          ariaLabel={`Entreno de N${n}`}
-        />
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={onCrear} disabled={pending}>
-          {pending ? "Guardando…" : `Crear N${n}`}
-        </Button>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <CornerDownLeft className="size-3" aria-hidden />
-          Enter guarda
-        </span>
-      </div>
+        <PenLine className="size-3.5" aria-hidden />
+        Escribir el primero de N{n}
+      </Button>
     </div>
   );
 }

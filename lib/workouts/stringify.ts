@@ -32,9 +32,8 @@
  * notación al carácter, porque la diferencia estaba justo en el estilo y el
  * material que aquí no se escribían: *«la diferencia existe en el dato y se
  * pierde en lo que el entrenador lee»*. Este fichero es lo que él LEE cuando el
- * copiloto le propone una sesión (`swim-tools.ts`, `expert-review-button.tsx`,
- * `dictated-description.ts`), así que callarse el `BR PA` no es un detalle de
- * formato: es decirle que el entreno es otro.
+ * copiloto le propone una sesión (`swim-tools.ts`, `expert-review-button.tsx`), así que
+ * callarse el `BR PA` no es un detalle de formato: es decirle que el entreno es otro.
  *
  * ── DÓNDE VA CADA COSA, Y POR QUÉ AHÍ ────────────────────────────────────────
  *

@@ -34,10 +34,12 @@ export const PLANNING_ONLY_TOOLS = new Set([
 ]);
 
 export const LIBRARY_ONLY_TOOLS = new Set([
+  // «CRÉAME ESTO» abre el panel de escribir YA RELLENO: el copiloto no escribe
+  // el entreno principal por su cuenta (el entrenador, 2026-10-14).
+  "abrir_escribir_entreno",
   "create_library_piece",
   "create_library_session",
   "edit_ladder",
-  "propose_family",
   // CRECER LA REJILLA (columna nueva o fila progresada). Es del agente de
   // biblioteca y no del de natación a propósito: la rejilla es de CUALQUIER
   // disciplina —la que más columnas tiene hoy es carrera— y el motor al que

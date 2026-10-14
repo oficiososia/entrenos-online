@@ -3,11 +3,11 @@
 /**
  * Server actions de natación hacia la biblioteca: guardar un bloque generado
  * (saveSwimBlockToCatalog), aplicar una variación (applySwimVariation), guardar una
- * sesión completa (saveSwimSessionToLibrary) y guardar o estructurar un entreno
- * dictado por voz (saveDictatedWorkoutToCatalog, structureDictatedWorkout).
+ * sesión completa (saveSwimSessionToLibrary). El camino de guardar un dictado
+ * por voz como pieza se retiró el 2026-10-14.
  *
  * Las llaman components/chat/swim-session-card.tsx y components/library/
- * (expert-review-button, dictate-piece-dialog).
+ * (expert-review-button).
  */
 
 import { revalidatePath, updateTag } from "next/cache";
@@ -29,17 +29,7 @@ import {
 } from "@/lib/library/catalog-cell-core";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import { isValidStructure } from "@/lib/workouts/structure";
-import type { DisciplineCode } from "@/lib/workouts/parser";
-import { deriveDictatedDescription } from "@/lib/library/dictated-description";
-import {
-  splitDictatedWorkout,
-  type DictatedWorkoutSplit,
-} from "@/lib/ai/voice-workout-split";
-import { modelFor } from "@/lib/ai/model-config";
 import { hashWorkoutContent } from "./workout-content-hash";
-
-/** Disciplinas válidas para el dictado (el split ya es agnóstico). */
-const DICTATION_DISCIPLINES = ["natacion", "ciclismo", "carrera"] as const;
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -426,164 +416,4 @@ export async function saveSwimSessionToLibrary(
   // cuando el coach no da uno, lo compone aquí `defaultSwimSessionName`. Sin
   // esto, la confirmación tendría que ADIVINARLO y podría mentir.
   return { ok: true, data: { session_id: sessionRow.id, name } };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Dictado por voz → pieza de catálogo                                         */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Entrada de `saveDictatedWorkoutToCatalog`: igual coordenada que
- * `saveSwimBlockToCatalog`, pero la estructura viene del SPLIT del dictado de
- * voz (`splitDictatedWorkout.laps`) y su parseo puede ser "parsed" o "partial"
- * (el coach revisó la tarjeta). El `description` es la capa de notas/prosa.
- */
-const saveDictatedSchema = z.object({
-  zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
-  objective_code: z.enum(OBJECTIVE_CODES),
-  level_n: z
-    .number()
-    .int()
-    .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n), {
-      message: "Nivel fuera de rango",
-    }),
-  /** Disciplina elegida por el coach (default natación). El split es agnóstico. */
-  discipline_code: z.enum(DICTATION_DISCIPLINES).default("natacion"),
-  /** Notas del coach (capa de prosa del split). Se guarda como description. */
-  description: z.string().trim().max(4000),
-  /** Esqueleto `laps` del split (JSON). Se guarda tal cual, sin re-parsear. */
-  structure: z.unknown(),
-  /** Estado honesto del esqueleto parseado del dictado. */
-  structure_status: z.enum(["parsed", "partial"]),
-});
-
-export type SaveDictatedWorkoutInput = z.input<typeof saveDictatedSchema>;
-
-/**
- * Guarda un entreno DICTADO por voz (ya partido en laps+notas y revisado por el
- * coach en la tarjeta) como pieza reutilizable del catálogo. Disciplina fija =
- * natación. Reusa el mismo núcleo que `saveSwimBlockToCatalog`
- * (`upsertCellWithStructureCore`): upsert del block en su coordenada + variación
- * nueva con la estructura DADA, preservando el `structure_status` honesto del
- * split (NO re-parsea el texto). La `description` legible es la capa de notas.
- */
-export async function saveDictatedWorkoutToCatalog(
-  input: SaveDictatedWorkoutInput,
-): Promise<ActionResult<{ block_id: number; variation_index: number }>> {
-  const user = await requireUser();
-
-  const parsed = saveDictatedSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
-  }
-
-  // El dictado debe traer un esqueleto válido (la tarjeta deshabilita guardar si
-  // `laps` es null, pero blindamos también en servidor).
-  if (!isValidStructure(parsed.data.structure)) {
-    return {
-      ok: false,
-      error: "El dictado no tiene una estructura válida que guardar. Revisa la estructura.",
-    };
-  }
-
-  const coord: CellCoord = {
-    discipline_code: parsed.data.discipline_code,
-    zone_code: parsed.data.zone_code,
-    objective_code: parsed.data.objective_code,
-    level_n: parsed.data.level_n,
-  };
-
-  // La description (lo que se ve como notación del bloque en la celda del
-  // catálogo) se deriva en cascada para que la celda SIEMPRE muestre el entreno
-  // real, no un marcador de fallback:
-  //   1. notas del coach (prosa del split), si las hay;
-  //   2. si no, la NOTACIÓN legible derivada del esqueleto `laps`
-  //      (stringifyStructure), para que un dictado de pura notación no pierda
-  //      el entreno tras la celda;
-  //   3. último recurso: marcador, solo si no hay ni prosa ni laps serializables.
-  const description = deriveDictatedDescription(
-    parsed.data.description,
-    parsed.data.structure as WorkoutStructure,
-    parsed.data.discipline_code,
-  );
-
-  const supabase = await createClient();
-  const out = await upsertCellWithStructureCore(
-    supabase,
-    user.id,
-    coord,
-    description,
-    parsed.data.structure,
-    parsed.data.structure_status,
-    // `coach_dictated`: lo dictó él por voz. Esta ruta guardaba NULL desde
-    // siempre, aunque el CHECK de la BD reservaba un valor `'voice'` desde la
-    // migración 20260627190100 que ningún camino escribió jamás: una etiqueta
-    // muerta sobre un camino vivo.
-    "coach_dictated",
-  );
-  if (!out.ok) return out;
-
-  updateTag(`library:blocks:${user.id}`);
-  revalidatePath("/library", "page");
-
-  return { ok: true, data: out.data };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Split del dictado (server-side, con LLM de fallback)                         */
-/* -------------------------------------------------------------------------- */
-
-/** Versión serializable del split para mandar al cliente (sin tipos no-JSON). */
-export interface DictationSplitResult {
-  laps: DictatedWorkoutSplit["laps"];
-  lapsStatus: DictatedWorkoutSplit["lapsStatus"];
-  notes: string;
-  warnings: string[];
-}
-
-const splitInputSchema = z.object({
-  transcript: z.string().trim().min(1, "No hay nada que estructurar.").max(4000),
-  /** Disciplina elegida por el coach (default natación). El split es agnóstico. */
-  discipline_code: z.enum(DICTATION_DISCIPLINES).default("natacion"),
-});
-
-/**
- * Estructura una transcripción dictada en (laps, notas) en el servidor. El
- * camino determinista no necesita modelo; cuando no produce un esqueleto
- * utilizable, cae al LLM (`modelFor("workout_parse")`). La disciplina la elige
- * el coach (default natación) y se propaga al split, que ya es agnóstico. Se
- * ejecuta como action para que el LLM viva en servidor.
- */
-export async function structureDictatedWorkout(input: {
-  transcript: string;
-  discipline_code?: DisciplineCode;
-}): Promise<ActionResult<DictationSplitResult>> {
-  await requireUser();
-
-  const parsed = splitInputSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
-  }
-
-  try {
-    const split = await splitDictatedWorkout(parsed.data.transcript, {
-      disciplineCode: parsed.data.discipline_code,
-      llm: { model: modelFor("workout_parse") },
-    });
-    return {
-      ok: true,
-      data: {
-        laps: split.laps,
-        lapsStatus: split.lapsStatus,
-        notes: split.notes,
-        warnings: split.warnings,
-      },
-    };
-  } catch (err) {
-    console.error("[structureDictatedWorkout] split failed", err);
-    return {
-      ok: false,
-      error: "No hemos podido estructurar el dictado. Inténtalo de nuevo.",
-    };
-  }
 }

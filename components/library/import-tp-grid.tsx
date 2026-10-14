@@ -32,6 +32,7 @@ import { MEASURED_ACCURACY } from "@/lib/workouts/grid-autofill";
 import type { ImportedWorkout, TPImportResult } from "@/lib/workouts/import-trainingpeaks";
 import { ETIQUETA_ROL } from "@/lib/workouts/segmentar-sesion";
 import { ImportTpCelda } from "@/components/library/import-tp-celda";
+import { CLAVE_PEGADO_PARA_IMPORTAR } from "@/lib/library/lectura-de-entreno";
 import {
   readTrainingPeaksPaste,
   previewImportedGrid,
@@ -85,13 +86,26 @@ const CONFIDENCE_STYLE: Record<CellConfidence, { ring: string; chip: string; lab
  */
 type CaminoImportacion = "celda" | "autocompletar";
 
+/** El pegado que dejó el panel «Escribir un entreno», o `null`. Nunca lanza. */
+function leerAparcado(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const t = window.sessionStorage.getItem(CLAVE_PEGADO_PARA_IMPORTAR);
+    return t && t.trim() ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
-  const [camino, setCamino] = React.useState<CaminoImportacion>("celda");
+  // Lo aparcado por el panel, leído UNA vez (ver más abajo).
+  const [aparcado] = React.useState<string | null>(leerAparcado);
+  const [camino, setCamino] = React.useState<CaminoImportacion>(aparcado ? "autocompletar" : "celda");
   const discipline = (["natacion", "ciclismo", "carrera"] as const).includes(disciplineCode as Discipline)
     ? (disciplineCode as Discipline)
     : null;
 
-  const [text, setText] = React.useState("");
+  const [text, setText] = React.useState(aparcado ?? "");
   const [reading, setReading] = React.useState(false);
   const [read, setRead] = React.useState<TPImportResult | null>(null);
   const [placements, setPlacements] = React.useState<Placement[]>([]);
@@ -104,6 +118,21 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
   const [approved, setApproved] = React.useState<Set<string>>(new Set());
   const [saving, setSaving] = React.useState(false);
   const [savedCount, setSavedCount] = React.useState<number | null>(null);
+
+  /* ---- Lo que el panel «Escribir un entreno» no guarda ------------------
+     Si allí se pegan VARIOS entrenos de golpe, el panel los manda aquí (su
+     decisión del 2026-10-14: el panel guarda uno; varios van al importador).
+     Llegan aparcados en `sessionStorage`: se LEEN al montar (sin un setState
+     dentro de un efecto, que dispara renders en cascada) y la clave se borra
+     después, para que no reaparezcan al volver. Sin título de TrainingPeaks
+     no hay coordenada que leer, así que entran por «autocompletar». */
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.removeItem(CLAVE_PEGADO_PARA_IMPORTAR);
+    } catch {
+      // Sin almacenamiento no hay nada que limpiar.
+    }
+  }, []);
 
   /* ---- Paso 1: leer el pegado ----------------------------------------- */
   async function onRead() {

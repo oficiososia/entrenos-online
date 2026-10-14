@@ -32,7 +32,6 @@ import {
   ChevronRight,
   CornerDownLeft,
   ExternalLink,
-  Layers,
   Lock,
   LockOpen,
   MessagesSquare,
@@ -99,10 +98,7 @@ import {
 } from "@/app/(app)/library/catalog-cell-actions";
 // GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
 import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
-import {
-  proposeCatalogColumn,
-  proposeCatalogLadder,
-} from "@/app/(app)/library/catalog-ai-actions";
+import { proposeCatalogColumn } from "@/app/(app)/library/catalog-ai-actions";
 import {
   promoteAlternative,
   discardAlternative,
@@ -112,10 +108,6 @@ import {
   ColumnFillDialog,
   type ColumnFillProposal,
 } from "@/components/library/column-fill-dialog";
-import {
-  LadderFillDialog,
-  type LadderFillProposal,
-} from "@/components/library/ladder-fill-dialog";
 
 const DISC_LABELS: Record<string, string> = {
   natacion: "Natación",
@@ -267,7 +259,6 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
   const [batching, startBatch] = React.useTransition();
   const [generating, startGen] = React.useTransition();
   const [colFill, setColFill] = React.useState<ColumnFillProposal | null>(null);
-  const [ladderFill, setLadderFill] = React.useState<LadderFillProposal | null>(null);
 
   // collapsedZones: zonas sin contenido plegadas por defecto.
   // Se computa como derived state — las zonas vacías están plegadas
@@ -518,74 +509,6 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
       });
     },
     [activeDisc, colFill, router],
-  );
-
-  /* ---- AI ladder fill (peldaños dentro de una celda) ------------------- */
-
-  const generateLadder = React.useCallback(
-    (coord: CellCoord, targetText: string) => {
-      const t = targetText.trim();
-      if (!t) {
-        toast.error("Escribe primero el entreno de referencia.");
-        return;
-      }
-      setEditing(null);
-      const toastId = toast.loading("Generando peldaños con IA…");
-      startGen(async () => {
-        const res = await proposeCatalogLadder({
-          discipline_code: activeDisc,
-          zone_code: coord.zone,
-          objective_code: coord.objCode,
-          level_n: coord.level,
-          target_text: t,
-        });
-        toast.dismiss(toastId);
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-        setLadderFill({
-          zone: coord.zone,
-          objCode: coord.objCode,
-          objName: OBJ_NAME_BY_CODE[coord.objCode] ?? coord.objCode,
-          level: coord.level,
-          targetText: t,
-          rationale: res.data.rationale,
-          examplesUsed: res.data.examples_used,
-          peldanos: res.data.peldanos,
-        });
-      });
-    },
-    [activeDisc],
-  );
-
-  const applyLadder = React.useCallback(
-    (peldanos: Array<{ peldano: number; text: string }>) => {
-      if (!ladderFill) return;
-      startBatch(async () => {
-        const res = await guardarAunquePierda((confirmar_perdida) =>
-          setCatalogLadder({
-            discipline_code: activeDisc,
-            zone_code: ladderFill.zone,
-            objective_code: ladderFill.objCode,
-            level_n: ladderFill.level,
-            peldanos,
-            confirmar_perdida,
-          }),
-        );
-        if (!res) return; // el entrenador ha dicho que no quiere perderlo
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-        toast.success(
-          `Escalera ${ladderFill.zone} N${ladderFill.level} · ${res.data?.count ?? peldanos.length} peldaños`,
-        );
-        setLadderFill(null);
-        router.refresh();
-      });
-    },
-    [activeDisc, ladderFill, router],
   );
 
   /* ---- Excel-style operations ------------------------------------------ */
@@ -1111,9 +1034,6 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
                                 onGenerateColumn={(text) =>
                                   generateColumn(coord, text)
                                 }
-                                onGenerateLadder={(text) =>
-                                  generateLadder(coord, text)
-                                }
                                 onTalkAbout={talkAbout}
                                 onRefresh={() => router.refresh()}
                                 familySiblings={
@@ -1140,15 +1060,6 @@ export function CatalogSheet({ rows, activeDisc }: CatalogSheetProps) {
           pending={batching}
           onApply={applyColumn}
           onCancel={() => setColFill(null)}
-        />
-      ) : null}
-
-      {ladderFill ? (
-        <LadderFillDialog
-          proposal={ladderFill}
-          pending={batching}
-          onApply={applyLadder}
-          onCancel={() => setLadderFill(null)}
         />
       ) : null}
 
@@ -1220,7 +1131,6 @@ interface CatalogCellProps {
   onSavedAdvance: () => void;
   onFillDown: (text: string) => void;
   onGenerateColumn: (text: string) => void;
-  onGenerateLadder: (text: string) => void;
   /** Lleva ESE peldaño (workouts.id) a la conversación del copiloto. */
   onTalkAbout: (workoutId: number) => void;
   /** Called after a lock/unlock toggle to trigger a data refresh. */
@@ -1267,7 +1177,6 @@ function CatalogCell({
   onSavedAdvance,
   onFillDown,
   onGenerateColumn,
-  onGenerateLadder,
   onTalkAbout,
   onRefresh,
   familySiblings,
@@ -1488,7 +1397,6 @@ function CatalogCell({
             onSavedAdvance={onSavedAdvance}
             onFillDown={onFillDown}
             onGenerateColumn={onGenerateColumn}
-            onGenerateLadder={onGenerateLadder}
             onTalkAbout={onTalkAbout}
             onRefresh={onRefresh}
           />
@@ -1535,7 +1443,6 @@ interface CellEditorProps {
   onSavedAdvance: () => void;
   onFillDown: (text: string) => void;
   onGenerateColumn: (text: string) => void;
-  onGenerateLadder: (text: string) => void;
   /** Lleva ESE peldaño (workouts.id) a la conversación del copiloto. */
   onTalkAbout: (workoutId: number) => void;
   onRefresh: () => void;
@@ -1653,7 +1560,6 @@ function SingleCellEditor({
   onSavedAdvance,
   onFillDown,
   onGenerateColumn,
-  onGenerateLadder,
   onTalkAbout,
   onRefresh,
 }: CellEditorProps) {
@@ -1685,16 +1591,9 @@ function SingleCellEditor({
         toast.error(res.error);
         return;
       }
-      // F4: propagation feedback when N10 was saved and a family was synced.
-      if (res.data?.family) {
-        const { levels_written, levels_skipped } = res.data.family;
-        const msg = levels_skipped > 0
-          ? `Familia re-sincronizada · ${levels_written} nivel${levels_written !== 1 ? "es" : ""} · ${levels_skipped} fijado${levels_skipped !== 1 ? "s" : ""}`
-          : `Familia re-sincronizada · ${levels_written} nivel${levels_written !== 1 ? "es" : ""}`;
-        toast.success(msg);
-      } else {
-        toast.success(`Guardado · ${coord.zone} N${coord.level}`);
-      }
+      // Guardar NO baja a otros niveles (el entrenador, 2026-10-14): bajar es
+      // el botón «Bajar a todos los niveles», con su vista previa.
+      toast.success(`Guardado · ${coord.zone} N${coord.level}`);
       // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: cuando eso pasa hay que
       // decirlo. Separado del éxito para que no se lea como parte de él, igual
       // que el aviso de las celdas omitidas del lote.
@@ -1854,17 +1753,6 @@ function SingleCellEditor({
         </Button>
       ) : null}
 
-      {/* Generar la escalera de peldaños (fraccionado→continuo) de esta celda. */}
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        className="w-full"
-        onClick={() => onGenerateLadder(text)}
-        disabled={pending || !text.trim()}
-      >
-        <Layers className="mr-1 size-4" /> Generar peldaños con IA
-      </Button>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <kbd className="rounded border bg-muted px-1 font-sans text-xs font-medium">
@@ -1912,7 +1800,6 @@ function PeldanosEditor({
   ladderHealth,
   semantics,
   onClose,
-  onGenerateLadder,
   onTalkAbout,
   onRefresh,
 }: CellEditorProps) {
@@ -2042,16 +1929,8 @@ function PeldanosEditor({
         toast.error(res.error);
         return;
       }
-      // F4: propagation feedback when N10 peldaños trigger a family sync.
-      if (res.data?.family) {
-        const { levels_written, levels_skipped } = res.data.family;
-        const msg = levels_skipped > 0
-          ? `Familia re-sincronizada · ${levels_written} nivel${levels_written !== 1 ? "es" : ""} · ${levels_skipped} fijado${levels_skipped !== 1 ? "s" : ""}`
-          : `Familia re-sincronizada · ${levels_written} nivel${levels_written !== 1 ? "es" : ""}`;
-        toast.success(msg);
-      } else {
-        toast.success(`Guardados ${peldanos.length} peldaños · ${coord.zone} N${coord.level}`);
-      }
+      // Guardar NO baja a otros niveles: ver arriba.
+      toast.success(`Guardados ${peldanos.length} peldaños · ${coord.zone} N${coord.level}`);
       router.refresh();
       onClose();
     });
@@ -2315,17 +2194,6 @@ function PeldanosEditor({
           disabled={pending}
         >
           {pending ? "Guardando…" : "Guardar peldaños"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => onGenerateLadder(rows[0]?.text ?? "")}
-          disabled={pending}
-          aria-label="Regenerar peldaños con IA"
-          title="Regenerar la escalera con IA"
-        >
-          <Layers className="size-4" />
         </Button>
         <Button
           type="button"

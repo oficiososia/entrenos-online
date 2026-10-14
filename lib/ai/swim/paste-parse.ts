@@ -28,6 +28,7 @@ import { z } from "zod";
 
 import { mensajeYRegistro } from "@/lib/errores-registro";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { ROLE_LABEL_PREFIX } from "@/lib/workouts/segmentar-sesion";
 import {
   normalizeNotation,
   repairBrokenGroupNotation,
@@ -188,18 +189,10 @@ const FILLER_WORDS =
 /** Prefijos de lista/viñeta/numeración que el coach pega desde otra app. */
 const BULLET_PREFIX = /^\s*(?:[-*•·–—]|\d+[.)]|[a-z][.)])\s+/i;
 
-/**
- * Etiqueta de rol al inicio de la línea ("Calentamiento:", "Main set:"). Sin
- * dígitos a propósito: un send-off escrito con dos puntos ("8x100 c/1:40") no
- * puede confundirse con una etiqueta y perder medio set.
- *
- * EXPORTADA porque el importador de TrainingPeaks la necesita igual, y tener
- * dos gramáticas de etiqueta era justamente el fallo: aquel lector no quitaba
- * la etiqueta antes de parsear y una serie perfectamente legible
- * (`Principal: 3x(100Z6 …)`) salía como "no se entiende". Si cambia el límite
- * de 40 caracteres, cambia para los dos lectores a la vez.
- */
-export const ROLE_LABEL_PREFIX = /^[^:\d]{0,40}:\s*/;
+// La etiqueta de rol («Calentamiento:», «Main set:») vive en
+// `lib/workouts/segmentar-sesion.ts`, que es PURO: el lector de TrainingPeaks
+// la necesita también en el panel del cliente, y este módulo es `server-only`.
+// Una gramática, un sitio.
 
 /* ========================================================================== */
 /* Extracción de metadatos y limpieza de notación                              */

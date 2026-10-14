@@ -1,0 +1,396 @@
+"use server";
+
+/**
+ * ESCRIBIR UN ENTRENO EN LA BIBLIOTECA — la única puerta, en acciones finas.
+ *
+ * Las llama el panel «Escribir un entreno» (`components/library/
+ * escribir-entreno-panel.tsx`), que se abre al tocar una casilla de la rejilla
+ * [su «celda»], desde el botón «Escribir un entreno» de la pantalla del bloque,
+ * desde «+ Nuevo › Bloque» y desde la tarjeta del copiloto cuando le piden
+ * «créame esto». Tres acciones:
+ *
+ *   `escribirEntreno`          — guarda la parte principal en LA casilla elegida
+ *                                (`escribirPeldanoCore`: el peldaño exacto, o uno
+ *                                nuevo al final) y, si él lo deja marcado, el
+ *                                calentamiento y la vuelta a la calma como
+ *                                PIEZAS del nivel (`saveWarmupsToLibrary`). NO
+ *                                baja a otros niveles: eso es un botón suyo.
+ *   `deshacerEscribirEntreno`  — el «Deshacer» del aviso: lo deja todo como
+ *                                estaba, con la foto que devolvió la escritura.
+ *   `leerConIA`                — el botón «Que lo lea la IA», solo a petición y
+ *                                solo cuando el lector dejó algo en ámbar. La IA
+ *                                TRADUCE a su notación; la estructura la vuelve a
+ *                                construir el lector determinista en el panel.
+ *
+ * ── EL DESHACER VIAJA EN EL CLIENTE ─────────────────────────────────────────
+ * Como el resto de deshaceres de la app (`deshacerPuesta`): el aviso lleva lo
+ * necesario para volver atrás y nada se guarda en una tabla. Lo que vuelve se
+ * valida aquí y se escribe con la sesión del entrenador (RLS): solo puede
+ * devolver a su estado anterior filas que ya podía escribir.
+ */
+
+import { revalidatePath, updateTag } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { modelFor } from "@/lib/ai/model-config";
+import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
+import {
+  SCAFFOLD_LEVELS,
+  SCAFFOLD_OBJECTIVES,
+  SCAFFOLD_ZONE_CODES,
+} from "@/lib/library/catalog-scaffold";
+import {
+  deshacerPeldanoCore,
+  escribirPeldanoCore,
+  type PeldanoEscrito,
+} from "@/lib/library/catalog-cell-core";
+import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
+import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
+
+export type ActionResult<T = void> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      error: string;
+      /** El guardado se ha parado porque reduciría lo guardado. Ver `guardarAunquePierda`. */
+      perdida?: { resumen: string; metros: number; series: number; pasos: number };
+    };
+
+const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
+const ZONE_CODES = SCAFFOLD_ZONE_CODES as readonly string[];
+const OBJECTIVE_CODES = SCAFFOLD_OBJECTIVES.map((o) => o.code) as [string, ...string[]];
+/** El nivel de referencia: el único desde el que se OFRECE bajar a los demás. */
+const NIVEL_DE_REFERENCIA = Math.max(...(SCAFFOLD_LEVELS as readonly number[]));
+
+const coordSchema = z.object({
+  discipline_code: z.enum(DISCIPLINE_CODES),
+  zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
+  objective_code: z.enum(OBJECTIVE_CODES),
+  level_n: z
+    .number()
+    .int()
+    .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n), { message: "Nivel fuera de rango" }),
+});
+
+/**
+ * De dónde viene el texto → su procedencia en `workouts.source`. La lee la
+ * rejilla para no firmarle lo que no escribió:
+ *   · escrito → `coach_authored` (lo tecleó aquí)
+ *   · dictado → `coach_dictated` (lo dijo él; lo transcribió la máquina)
+ *   · pegado  → `coach_imported` (su texto, traído de TrainingPeaks u otro sitio)
+ *   · ia      → `coach_approved` (la IA lo pasó a su notación y él lo aceptó)
+ */
+const ORIGEN_A_SOURCE: Record<"escrito" | "dictado" | "pegado" | "ia", WorkoutSource> = {
+  escrito: "coach_authored",
+  dictado: "coach_dictated",
+  pegado: "coach_imported",
+  ia: "coach_approved",
+};
+
+const escribirSchema = coordSchema.extend({
+  /** Un peldaño EXACTO (la casilla tocada) o uno nuevo al final de la espina. */
+  destino: z.union([z.number().int().min(1).max(10), z.literal("nuevo")]),
+  texto: z.string().trim().min(1, "Escribe el entreno antes de guardarlo.").max(4000),
+  origen: z.enum(["escrito", "dictado", "pegado", "ia"]),
+  /** Las partes que él ha dejado marcadas para guardarse como piezas. */
+  piezas: z
+    .object({
+      calentamiento: z.array(z.string().trim().min(1).max(2000)).max(20).optional(),
+      vuelta: z.array(z.string().trim().min(1).max(2000)).max(20).optional(),
+    })
+    .optional(),
+  confirmar_perdida: z.boolean().optional(),
+});
+
+export type EscribirEntrenoInput = z.input<typeof escribirSchema>;
+
+/** Una pieza creada al guardar, con lo que había colgado antes en su hueco. */
+interface PiezaCreada {
+  session_id: string;
+  kind: "warmup" | "cooldown";
+  puntero_antes: string | null;
+}
+
+export interface TokenDeshacer {
+  zone_code: string;
+  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">;
+  piezas: PiezaCreada[];
+  /** El bloque estaba marcado «es el entreno completo» antes de colgarle piezas. */
+  entero_antes: boolean;
+}
+
+export interface EntrenoEscrito {
+  block_id: number;
+  workout_id: number;
+  variation_index: number;
+  /** Se ha guardado en N10: el panel OFRECE bajar a los otros niveles (nunca solo). */
+  ofrecer_bajar: boolean;
+  /** Piezas guardadas y colgadas del nivel. */
+  piezas: Array<{ kind: "warmup" | "cooldown"; name: string }>;
+  /** Algo salió bien a medias y hay que decirlo (p. ej. la pieza no se pudo colgar). */
+  aviso?: string;
+  deshacer: TokenDeshacer;
+}
+
+const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
+  warmup: "Calentamiento",
+  cooldown: "Vuelta a la calma",
+};
+
+export async function escribirEntreno(
+  input: EscribirEntrenoInput,
+): Promise<ActionResult<EntrenoEscrito>> {
+  const user = await requireUser();
+  const parsed = escribirSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const { destino, texto, origen, piezas, confirmar_perdida, ...coord } = parsed.data;
+  const supabase = await createClient();
+
+  try {
+    const out = await escribirPeldanoCore(
+      supabase,
+      user.id,
+      coord,
+      destino,
+      texto,
+      ORIGEN_A_SOURCE[origen],
+      { confirmarPerdida: confirmar_perdida },
+    );
+    if (!out.ok) {
+      return {
+        ok: false,
+        error: out.error,
+        ...(out.perdida ? { perdida: out.perdida } : {}),
+      };
+    }
+    const escrito = out.data;
+    const avisos: string[] = out.aviso ? [out.aviso] : [];
+
+    /* ── LAS PIEZAS: calentamiento y vuelta a la calma del texto ───────────
+       Se cuelgan del NIVEL (un `workout_blocks` es un nivel de una celda), por
+       la acción que ya lo hacía (`saveWarmupsToLibrary`). Antes se fotografían
+       los dos punteros para que deshacer deje colgado lo que estaba. */
+    const creadas: PiezaCreada[] = [];
+    const guardadas: EntrenoEscrito["piezas"] = [];
+    let enteroAntes = false;
+    const pedidas: Array<{ kind: "warmup" | "cooldown"; partes: string[] }> = [
+      { kind: "warmup" as const, partes: piezas?.calentamiento ?? [] },
+      { kind: "cooldown" as const, partes: piezas?.vuelta ?? [] },
+    ].filter((p) => p.partes.length > 0);
+
+    if (pedidas.length > 0) {
+      const { data: punteros, error: punterosErr } = await supabase
+        .from("workout_blocks")
+        .select("default_warmup_session_id, default_cooldown_session_id, is_whole_workout")
+        .eq("id", escrito.block_id)
+        .maybeSingle();
+      if (punterosErr || !punteros) {
+        avisos.push("El entreno se ha guardado, pero no se ha podido leer el nivel para colgarle las piezas.");
+      } else {
+        enteroAntes = punteros.is_whole_workout === true;
+        for (const p of pedidas) {
+          const name = `${NOMBRE_PIEZA[p.kind]} · ${coord.zone_code} · N${coord.level_n}`;
+          const res = await saveWarmupsToLibrary({
+            discipline_code: coord.discipline_code,
+            kind: p.kind,
+            attach_to_block_id: escrito.block_id,
+            proposals: [
+              {
+                name,
+                text: p.partes.join(" + "),
+                series: p.partes.map((t) => ({ text: t })),
+              },
+            ],
+          });
+          if (!res.ok) {
+            avisos.push(`El entreno se ha guardado, pero ${NOMBRE_PIEZA[p.kind].toLowerCase()} no: ${res.error}`);
+            continue;
+          }
+          const sesion = res.data?.saved[0];
+          if (!sesion) continue;
+          creadas.push({
+            session_id: sesion.session_id,
+            kind: p.kind,
+            puntero_antes:
+              p.kind === "warmup" ? punteros.default_warmup_session_id : punteros.default_cooldown_session_id,
+          });
+          guardadas.push({ kind: p.kind, name });
+          if (res.data?.attach_warning) avisos.push(res.data.attach_warning);
+        }
+      }
+    }
+
+    updateTag(`library:blocks:${user.id}`);
+    revalidatePath("/library", "layout");
+
+    return {
+      ok: true,
+      data: {
+        block_id: escrito.block_id,
+        workout_id: escrito.workout_id,
+        variation_index: escrito.variation_index,
+        ofrecer_bajar: coord.level_n === NIVEL_DE_REFERENCIA,
+        piezas: guardadas,
+        ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
+        deshacer: {
+          zone_code: coord.zone_code,
+          escrito: {
+            block_id: escrito.block_id,
+            workout_id: escrito.workout_id,
+            bloque_creado: escrito.bloque_creado,
+            antes: escrito.antes,
+            cabecera_antes: escrito.cabecera_antes,
+          },
+          piezas: creadas,
+          entero_antes: enteroAntes,
+        },
+      },
+    };
+  } catch (err) {
+    // Una excepción NO puede romper el contrato: sin esto el panel se quedaría
+    // en «Guardando…» para siempre.
+    console.error("[escribirEntreno]", err);
+    return { ok: false, error: "No se ha podido guardar el entreno. Inténtalo de nuevo." };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Deshacer                                                                    */
+/* -------------------------------------------------------------------------- */
+
+const fotoSchema = z.object({
+  workout_id: z.number().int().positive(),
+  description: z.string().nullable(),
+  structure: z.unknown(),
+  structure_status: z.string().nullable(),
+  source: z.string().nullable(),
+  execution_notes: z.string().nullable(),
+});
+
+const deshacerSchema = z.object({
+  zone_code: z.enum(ZONE_CODES as [string, ...string[]]),
+  escrito: z.object({
+    block_id: z.number().int().positive(),
+    workout_id: z.number().int().positive(),
+    bloque_creado: z.boolean(),
+    antes: fotoSchema.nullable(),
+    cabecera_antes: z
+      .object({
+        structure: z.unknown(),
+        target_duration_seconds: z.number().nullable(),
+        target_volume_meters: z.number().nullable(),
+      })
+      .nullable(),
+  }),
+  piezas: z
+    .array(
+      z.object({
+        session_id: z.string().uuid(),
+        kind: z.enum(["warmup", "cooldown"]),
+        puntero_antes: z.string().uuid().nullable(),
+      }),
+    )
+    .max(2),
+  entero_antes: z.boolean(),
+});
+
+export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = deshacerSchema.safeParse(token);
+  if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const t = parsed.data;
+  const supabase = await createClient();
+
+  try {
+    // 1. Las piezas: borrar la creada (el FK deja el puntero a NULL) y volver a
+    //    colgar la que había. Solo se borran piezas SUYAS recién creadas.
+    for (const p of t.piezas) {
+      const { error } = await supabase
+        .from("workout_sessions")
+        .delete()
+        .eq("id", p.session_id)
+        .eq("owner_user_id", user.id);
+      if (error) return { ok: false, error: "No se ha podido quitar la pieza que se creó al guardar." };
+      if (p.puntero_antes) {
+        const r = await updateBlockWarmupCooldown({
+          blockId: t.escrito.block_id,
+          ...(p.kind === "warmup"
+            ? { default_warmup_session_id: p.puntero_antes }
+            : { default_cooldown_session_id: p.puntero_antes }),
+        });
+        if (!r.ok) return { ok: false, error: r.error };
+      }
+    }
+    if (t.entero_antes && t.piezas.length > 0 && !t.escrito.bloque_creado) {
+      const r = await updateBlockWarmupCooldown({ blockId: t.escrito.block_id, is_whole_workout: true });
+      if (!r.ok) return { ok: false, error: r.error };
+    }
+
+    // 2. El peldaño (y la cabecera, y el bloque si nació con esta escritura).
+    const res = await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
+    if (!res.ok) return { ok: false, error: res.error };
+
+    updateTag(`library:blocks:${user.id}`);
+    revalidatePath("/library", "layout");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    console.error("[deshacerEscribirEntreno]", err);
+    return { ok: false, error: "No se ha podido deshacer. Revisa la casilla." };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Que lo lea la IA» — solo con botón                                         */
+/* -------------------------------------------------------------------------- */
+
+const leerConIASchema = z.object({
+  texto: z.string().trim().min(1).max(4000),
+  discipline_code: z.enum(DISCIPLINE_CODES),
+});
+
+export interface LecturaDeLaIA {
+  /** Su texto, pasado a SU notación por la IA. Una parte por línea. */
+  notacion: string;
+  /** Lo que la IA ha dejado fuera de la notación (técnica, sensaciones…). */
+  prosa: string;
+}
+
+/**
+ * La IA TRADUCE; no guarda ni decide. Usa el mismo respaldo con modelo que ya
+ * tenía el dictado (`splitDictatedWorkout`, gpt-5-nano por `workout_parse`),
+ * forzado porque él lo ha pedido. Lo que devuelve es TEXTO: el panel lo vuelve
+ * a pasar por el lector determinista, y es esa lectura —no la de la IA— la que
+ * se guarda.
+ */
+export async function leerConIA(
+  input: z.input<typeof leerConIASchema>,
+): Promise<ActionResult<LecturaDeLaIA>> {
+  await requireUser();
+  const parsed = leerConIASchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  try {
+    const split = await splitDictatedWorkout(parsed.data.texto, {
+      disciplineCode: parsed.data.discipline_code,
+      llm: { model: modelFor("workout_parse") },
+      forzarModelo: true,
+    });
+    const segmentos = (split.segments ?? []).map((s) => s.text.trim()).filter(Boolean);
+    if (split.source !== "llm" || segmentos.length === 0) {
+      return {
+        ok: false,
+        error:
+          split.warnings.find((w) => w.startsWith("El modelo")) ??
+          "La IA no ha sacado ninguna serie de ese texto. Escríbelo tú en tu notación.",
+      };
+    }
+    return { ok: true, data: { notacion: segmentos.join("\n"), prosa: split.notes } };
+  } catch (err) {
+    console.error("[leerConIA]", err);
+    return { ok: false, error: "La IA no ha podido leerlo. Inténtalo de nuevo o escríbelo tú." };
+  }
+}

@@ -6,9 +6,18 @@
  * (setCatalogLadder) y bloquear niveles o peldaños (toggleLevelLock,
  * togglePeldanoLock). Invalidan la caché de la biblioteca con `updateTag`.
  *
- * Las llaman components/library/catalog-sheet.tsx, cell-levels-screen.tsx y
- * editor-casilla.tsx; también las importan lib/ai/library-write-tools.ts y
- * app/(app)/library/family-actions.ts.
+ * Las llaman components/library/catalog-sheet.tsx y cell-levels-screen.tsx
+ * (vaciar); también las importa lib/ai/library-write-tools.ts.
+ *
+ * ── GUARDAR NO BAJA A OTROS NIVELES (el entrenador, 2026-10-14) ─────────────
+ * Hasta esa fecha, guardar en el nivel de referencia disparaba `propagateFamily`
+ * en silencio desde aquí. Ya no: bajar es SIEMPRE un botón suyo con vista previa
+ * (`AdaptToLevelsDialog` → `adaptToAllLevels`). Guardar en un nivel que no es el
+ * de referencia sigue poniéndole el candado (`level_locked`), que es lo que
+ * impide que una bajada posterior pise lo que escribió a mano.
+ *
+ * Escribir UN entreno en una casilla concreta ya no pasa por aquí: va por
+ * `escribir-entreno-actions.ts` (el panel «Escribir un entreno»).
  */
 
 import { revalidatePath, updateTag } from "next/cache";
@@ -27,7 +36,6 @@ import {
   clearCellCore,
   clearCellsBatchCore,
   setLadderCore,
-  resolveCellIds,
   markBlockLevelLocked,
   markPeldanoLocked,
   unlockBlockLevel,
@@ -37,8 +45,6 @@ import {
   type CellCoord,
   type CoreResult,
 } from "@/lib/library/catalog-cell-core";
-import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
-import { propagateFamily } from "@/lib/library/propagate-family";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -158,12 +164,6 @@ export interface CellSaveData {
    * pantalla lo saca por `toast.warning` — `components/library/catalog-sheet.tsx`.
    */
   aviso?: string;
-  /** Presente solo cuando se guardó N10 y se disparó la propagación. */
-  family?: {
-    family_id: string;
-    levels_written: number;
-    levels_skipped: number;
-  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -176,7 +176,7 @@ function bustCache(userId: string) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Lógica F3: nivel-ancla del autor → crear familia + propagar; resto → lock  */
+/* Nivel-ancla del autor: el que NO lleva candado al guardarse a mano         */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -236,70 +236,6 @@ async function resolveAuthorAnchorLevel(
     console.error("[resolveAuthorAnchorLevel]", err);
     return 10;
   }
-}
-
-/**
- * Después de que el bloque SEMILLA fue escrito (core OK), resuelve/crea la
- * familia y llama a propagateFamily anclando en el nivel del autor.
- *
- * @param supabase    - Cliente Supabase (server con cookies).
- * @param userId      - ID del coach/owner.
- * @param coord       - Coordenada de la celda (level_n === anchorLevel).
- * @param blockId     - ID del bloque semilla ya escrito.
- * @param anchorLevel - Nivel del autor en esta disciplina (semilla). Default 10.
- * @returns Datos de la familia + resultado de la propagación, o null si falló.
- */
-async function handleCanonicalSave(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  coord: CellCoord,
-  blockId: number,
-  anchorLevel = 10,
-): Promise<CellSaveData["family"] | null> {
-  // Resolver IDs de coordenada (ya los tenemos del core, pero los re-resolvemos
-  // para no cambiar la firma del core — cost mínimo, 1 query por tabla).
-  const resolved = await resolveCellIds(supabase, coord);
-  if (!resolved.ok) return null;
-  const { ids } = resolved;
-
-  // 1. Resolver o crear la familia para esta coordenada.
-  const familyResult = await resolveOrCreateFamily(supabase, {
-    disciplineId: ids.discipline_id,
-    zoneId: ids.zone_id,
-    objectiveId: ids.objective_id,
-    ownerUserId: userId,
-    canonicalBlockId: blockId,
-  });
-  if (!familyResult.ok) return null;
-
-  // 2. Disparar propagación (todos los niveles ≠ ancla desde la semilla).
-  //    OJO: desde la contención, `propagateFamily` NO propaga si la familia no
-  //    tiene `scaling_rule` calibrada (antes caía a `defaultScalingRule`, que
-  //    ignora la estructura semilla y sobrescribiría el catálogo con valores
-  //    genéricos). En ese caso devuelve ok:false SIN escribir nada y esta
-  //    función devuelve null → la celda se guarda igual, simplemente no arrastra
-  //    los otros niveles. El coach calibra la regla de la familia (F6) y
-  //    re-propaga desde "Adaptar a todos los niveles".
-  //    methodologyCode y phaseCode: no disponibles en la action de celda
-  //    (requeriría pasar el contexto del macro activo) y hoy inertes.
-  const propResult = await propagateFamily(familyResult.familyId, supabase, {
-    methodologyCode: null,
-    phaseCode: null,
-    anchorLevel,
-  });
-
-  if (!propResult.ok) {
-    // La propagación falló pero la familia ya existe — no fallamos la acción
-    // principal (la semilla ya se guardó). Devolvemos null para que el caller
-    // no incluya los datos de familia en la respuesta.
-    return null;
-  }
-
-  return {
-    family_id: familyResult.familyId,
-    levels_written: propResult.levelsWritten,
-    levels_skipped: propResult.levelsSkipped,
-  };
 }
 
 /**
@@ -363,16 +299,11 @@ export async function upsertCatalogCell(
     if (!out.ok) return out;
 
     const blockId = out.data.block_id;
-    let family: CellSaveData["family"] | undefined = undefined;
 
-    // 2. Branching F3 — anclado en el nivel del AUTOR (no en N10 fijo).
+    // 2. El nivel del AUTOR es la semilla: no se canda y NO se propaga (bajar
+    //    es un botón suyo). Cualquier otro nivel escrito a mano se canda.
     const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
-    if (coord.level_n === anchorLevel) {
-      // RAMA NUEVA (anclaje): el autor guarda a SU nivel → es la semilla.
-      // Crear/actualizar familia y propagar en ambas direcciones desde aquí.
-      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId, anchorLevel);
-      if (famData) family = famData;
-    } else {
+    if (coord.level_n !== anchorLevel) {
       // No es el nivel del autor: override manual del nivel derivado.
       // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
       // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
@@ -384,7 +315,7 @@ export async function upsertCatalogCell(
     }
 
     bustCache(user.id);
-    return { ok: true, data: { block_id: blockId, family, ...(out.aviso ? { aviso: out.aviso } : {}) } };
+    return { ok: true, data: { block_id: blockId, ...(out.aviso ? { aviso: out.aviso } : {}) } };
   } catch (err) {
     console.error("[upsertCatalogCell]", err);
     return { ok: false, error: "No se pudo guardar la celda. Inténtalo de nuevo." };
@@ -512,16 +443,11 @@ export async function setCatalogLadder(
     if (!out.ok) return out;
 
     const blockId = out.data.block_id;
-    let family: CellSaveData["family"] | undefined = undefined;
 
-    // 2. Branching F3 — anclado en el nivel del AUTOR (no en N10 fijo).
+    // 2. Igual que `upsertCatalogCell`: el nivel del autor ni se canda ni
+    //    propaga; los demás se candan, nivel y peldaños escritos.
     const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
-    if (coord.level_n === anchorLevel) {
-      // RAMA NUEVA (anclaje): el autor guarda a SU nivel → es la semilla.
-      // Crear/actualizar familia y propagar en ambas direcciones desde aquí.
-      const famData = await handleCanonicalSave(supabase, user.id, coord as CellCoord, blockId, anchorLevel);
-      if (famData) family = famData;
-    } else {
+    if (coord.level_n !== anchorLevel) {
       // No es el nivel del autor: override manual con escalera → marcar el nivel
       // Y cada peldaño escrito. Necesitamos los IDs de los workouts recién escritos.
       const { data: writtenWorkouts, error: writtenErr } = await supabase
@@ -541,7 +467,7 @@ export async function setCatalogLadder(
     bustCache(user.id);
     return {
       ok: true,
-      data: { block_id: blockId, count: out.data.count, family, ...(out.aviso ? { aviso: out.aviso } : {}) },
+      data: { block_id: blockId, count: out.data.count, ...(out.aviso ? { aviso: out.aviso } : {}) },
     };
   } catch (err) {
     console.error("[setCatalogLadder]", err);

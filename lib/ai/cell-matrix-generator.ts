@@ -11,8 +11,8 @@
  * VOLUMEN —lo único que el prompt le obligaba a comprobar multiplicando— cuadró
  * exacto en los 30 peldaños.
  *
- * Y hay una causa detrás de todo eso: `generateLadderProposal` NO VERIFICA
- * NADA. Parsea, ordena y devuelve lo que diga el modelo. `findOrGenerateRung`
+ * Y hay una causa detrás de todo eso: el antiguo generador genérico de escaleras (retirado el
+ * 2026-10-14) NO VERIFICABA NADA. Parsea, ordena y devuelve lo que diga el modelo. `findOrGenerateRung`
  * sí mide dureza, ley dura y mecánica; el de escaleras, cero. Por eso pasó todo.
  *
  * Aquí la forma es dato de entrada y se COMPRUEBA que el texto devuelto la
@@ -296,7 +296,7 @@ Escribe cada casilla pedida con su recupero. Devuelve fila y columna tal y como 
 
 /**
  * Verifica UNA casilla contra su forma Y contra su fila. Es lo que
- * `generateLadderProposal` no hacía: comprobar que el texto devuelto es el
+ * el antiguo generador genérico de escaleras (retirado el 2026-10-14) no hacía: comprobar que el texto devuelto es el
  * entreno que se pidió.
  *
  * Son DOS comprobaciones distintas y hacen falta las dos:

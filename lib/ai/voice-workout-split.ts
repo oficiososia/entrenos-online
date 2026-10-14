@@ -102,6 +102,14 @@ export interface SplitOptions {
    * tocar la red ni importar el SDK en el test.
    */
   generate?: GenerateSplitFn;
+  /**
+   * Ir al modelo AUNQUE el camino determinista haya sacado algo. Es el botón
+   * «Que lo lea la IA» del panel de escribir un entreno: él lo pulsa porque ve
+   * en ámbar lo que el lector NO ha entendido, y un «a medias» del lector no
+   * es motivo para no hacerle caso. Sin esto, cualquier cosa medible se
+   * quedaba en el camino determinista y el botón no haría nada.
+   */
+  forzarModelo?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -495,7 +503,7 @@ export async function splitDictatedWorkout(
     parseResult.status !== "unparsed" &&
     hasMeaningfulStructure(parseResult.structure);
 
-  if (parsedOk && parseResult && parseResult.structure) {
+  if (parsedOk && parseResult && parseResult.structure && !(opts.forzarModelo && opts.llm)) {
     // Notas = prosa separada + notas que el parser dejó colgando en el árbol.
     const stepNotes = collectStepNotes(parseResult.structure);
     const notes = joinNotes(prose, ...stepNotes);

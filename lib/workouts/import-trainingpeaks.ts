@@ -36,13 +36,15 @@ import {
   splitIslands,
   norm as normSesion,
   ETIQUETA_ROL,
+  ROLE_LABEL_PREFIX,
   type FormaSesion,
   type RolSegmento,
 } from "@/lib/workouts/segmentar-sesion";
-// La MISMA gramática de etiqueta que el lector de natación. Tener dos era el
-// fallo: aquél la quitaba antes de parsear y éste no, así que una serie
-// perfectamente legible salía "no se entiende" solo por llevar "Principal:".
-import { ROLE_LABEL_PREFIX } from "@/lib/ai/swim/paste-parse";
+// `ROLE_LABEL_PREFIX` (arriba) es la MISMA gramática de etiqueta que el lector
+// de natación. Tener dos era el fallo: aquél la quitaba antes de parsear y éste
+// no, así que una serie legible salía "no se entiende" solo por llevar
+// "Principal:". Vive en `segmentar-sesion.ts` (puro) para que este lector
+// pueda correr también en el navegador.
 
 /* ========================================================================== */
 /* Privacidad: la lista blanca de columnas                                     */
@@ -541,7 +543,7 @@ export function piezasAccesorias(w: ImportedWorkout): PiezaAccesoria[] {
  *
  * En texto suelto, los párrafos separados por línea en blanco son entrenos
  * distintos; si no hay líneas en blanco, cada línea es un entreno — que es la
- * misma convención que ya usa la pantalla de creación (`MainBlockEditor`).
+ * misma convención que el panel «Escribir un entreno».
  */
 export function parseTrainingPeaksPaste(
   raw: string,
@@ -609,7 +611,7 @@ export function parseTrainingPeaksPaste(
    *   · línea en blanco de por medio  → párrafos distintos = entrenos distintos
    *   · las líneas FORMAN una sesión  → es UN entreno con sus partes
    *   · ninguna de las dos            → cada línea es un entreno, que es la
-   *     convención que ya usa la pantalla de creación (`MainBlockEditor`)
+   *     convención del panel «Escribir un entreno»
    *
    * «Forman una sesión» ya NO se decide con un léxico de palabras. Aquello
    * buscaba "calentamiento" / "vuelta a la calma" en el texto, y medido contra

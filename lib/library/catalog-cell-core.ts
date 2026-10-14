@@ -20,6 +20,7 @@ import {
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
@@ -501,8 +502,9 @@ async function alinearCabeceraDeBlock(
  *
  * OJO — antes esta interfaz llevaba también `source?: string | null`, y ese
  * `?` era el agujero: `insertNextVariation` solo escribía la procedencia «si
- * el llamante pasa linaje», así que la ruta del dictado por voz
- * (`saveDictatedWorkoutToCatalog`), que no pasaba ninguno, guardaba NULL —
+ * el llamante pasa linaje», así que la ruta del dictado por voz de entonces
+ * (retirada el 2026-10-14: hoy se dicta en el panel «Escribir un entreno»),
+ * que no pasaba ninguno, guardaba NULL —
  * pese a que el CHECK de la BD llevaba un valor `'voice'` reservado desde la
  * migración 20260627190100 que NADIE escribió nunca. Ahora `source` es un
  * parámetro propio y obligatorio, fuera de esta interfaz opcional.
@@ -1194,4 +1196,294 @@ export async function setLadderCore(
         }
       : {}),
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* escribir UN peldaño EXACTO (la puerta «Escribir un entreno»)                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lo que había en un peldaño ANTES de escribirlo. Viaja al cliente dentro del
+ * «Deshacer» y vuelve aquí si lo pulsa (`deshacerPeldanoCore`). Solo lleva las
+ * columnas que la escritura toca: las de dureza se RECALCULAN de la estructura
+ * al restaurar, igual que en cualquier escritura (D4.3).
+ */
+export interface FotoDePeldano {
+  workout_id: number;
+  description: string | null;
+  structure: unknown;
+  structure_status: string | null;
+  source: string | null;
+  execution_notes: string | null;
+}
+
+/** La cabecera del bloque antes de escribir (solo cambia al tocar el peldaño 1). */
+export interface FotoDeCabecera {
+  structure: unknown;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+}
+
+export interface PeldanoEscrito {
+  block_id: number;
+  workout_id: number;
+  variation_index: number;
+  /** El bloque (ese nivel de esa celda) no existía y lo ha creado esta escritura. */
+  bloque_creado: boolean;
+  /** `null` = el peldaño estaba vacío: deshacer es borrarlo. */
+  antes: FotoDePeldano | null;
+  /** `null` = la cabecera no se ha tocado. */
+  cabecera_antes: FotoDeCabecera | null;
+}
+
+/**
+ * Escribe `text` en EL peldaño que se le dice —o en uno nuevo al final de la
+ * espina— y en ningún otro sitio.
+ *
+ * ── POR QUÉ NO SE REUSA UNA DE LAS TRES QUE HABÍA ───────────────────────────
+ * Es la que sustituye a `upsertCellCore` en la rejilla, y cada una de las otras
+ * hacía algo que aquí no se puede hacer:
+ *   · `upsertCellCore` escribe SIEMPRE el peldaño 1 — el fallo que motivó esto:
+ *     tocar la casilla de la fila 3 pisaba el entreno del peldaño 1.
+ *   · `setLadderCore` sí escribe el índice exacto, pero reescribe la CABECERA
+ *     del bloque con el primer peldaño que le pasen: escribir el 5 suelto
+ *     dejaba la cabecera valiendo el 5.
+ *   · `insertarPeldanos` solo inserta, y exige que el bloque ya exista.
+ * Aquí: índice exacto, la cabecera solo cuando se escribe el peldaño 1 o el
+ * bloque nace, y SIN propagar ni candar — bajar a otros niveles es un botón
+ * suyo (`AdaptToLevelsDialog`), nunca un efecto del guardado.
+ *
+ * Devuelve la FOTO de lo que había para que el «Deshacer» sea exacto.
+ */
+export async function escribirPeldanoCore(
+  supabase: Db,
+  userId: string,
+  coord: CellCoord,
+  destino: number | "nuevo",
+  text: string,
+  source: WorkoutSource,
+  opts?: OpcionesEscritura,
+): Promise<CoreResult<PeldanoEscrito>> {
+  const resolved = await resolveCellIds(supabase, coord);
+  if (!resolved.ok) return resolved;
+  const { ids } = resolved;
+
+  const description = text.trim();
+  if (!description) return { ok: false, error: "Escribe el entreno antes de guardarlo." };
+  const p = parseCell(description, coord.discipline_code);
+
+  const { data: bloque, error: bloqueErr } = await supabase
+    .from("workout_blocks")
+    .select("id, structure, target_duration_seconds, target_volume_meters")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id)
+    .maybeSingle();
+  if (bloqueErr) {
+    console.error("[escribirPeldanoCore] fallo leyendo el bloque:", bloqueErr);
+    return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
+  }
+
+  // ── EL ÍNDICE ────────────────────────────────────────────────────────────
+  let indice: number;
+  if (destino === "nuevo") {
+    let ultimo = 0;
+    if (bloque) {
+      // Solo la ESPINA: con alternativas colgadas (índice NULL) el ORDER BY
+      // DESC pone los NULL primero. Mismo cuidado que `insertNextVariation`.
+      const { data: max, error: maxErr } = await supabase
+        .from("workouts")
+        .select("variation_index")
+        .eq("block_id", bloque.id)
+        .not("variation_index", "is", null)
+        .order("variation_index", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (maxErr) return { ok: false, error: readableSupabaseError(maxErr.message) };
+      ultimo = max?.variation_index ?? 0;
+    }
+    indice = ultimo + 1;
+  } else {
+    indice = destino;
+  }
+  if (!Number.isInteger(indice) || indice < 1 || indice > TOPE_ESPINA) {
+    return { ok: false, error: `No cabe otro entreno en este nivel: ${PROCEDENCIA_TOPE_ESPINA}.` };
+  }
+
+  // ── LA FOTO DE LO QUE HABÍA ─────────────────────────────────────────────
+  let antes: FotoDePeldano | null = null;
+  if (bloque) {
+    const { data: fila, error: filaErr } = await supabase
+      .from("workouts")
+      .select("id, description, structure, structure_status, source, execution_notes")
+      .eq("block_id", bloque.id)
+      .eq("variation_index", indice)
+      .maybeSingle();
+    if (filaErr) {
+      console.error("[escribirPeldanoCore] fallo leyendo el peldaño:", filaErr);
+      return { ok: false, error: "No se ha podido leer lo que hay en esa casilla. La consulta falló." };
+    }
+    if (fila) {
+      antes = {
+        workout_id: fila.id,
+        description: fila.description,
+        structure: fila.structure,
+        structure_status: fila.structure_status,
+        source: fila.source,
+        execution_notes: fila.execution_notes,
+      };
+      // GUARDAR NO DESTRUYE — el mismo freno que el resto de puertas.
+      if (!opts?.confirmarPerdida) {
+        const perdida = await perdidaSiSeEscribe(supabase, bloque.id, indice, p.structure);
+        if (perdida) return bloqueoPorPerdida(perdida);
+      }
+    }
+  }
+
+  // ── LA CABECERA: solo si el bloque nace o se escribe su peldaño 1 ────────
+  let blockId: number;
+  let cabeceraAntes: FotoDeCabecera | null = null;
+  if (!bloque || indice === 1) {
+    if (bloque) {
+      cabeceraAntes = {
+        structure: bloque.structure,
+        target_duration_seconds: bloque.target_duration_seconds,
+        target_volume_meters: bloque.target_volume_meters,
+      };
+    }
+    const { data: fila, error } = await supabase
+      .from("workout_blocks")
+      .upsert(
+        {
+          ...ids,
+          name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
+          target_duration_seconds: p.targetDurationSeconds,
+          target_volume_meters: p.targetVolumeMeters,
+          structure: p.structure as never,
+          owner_user_id: userId,
+        },
+        { onConflict: "discipline_id,zone_id,objective_id,level_id" },
+      )
+      .select("id")
+      .single();
+    if (error || !fila) return { ok: false, error: readableSupabaseError(error?.message) };
+    blockId = fila.id;
+  } else {
+    blockId = bloque.id;
+  }
+
+  const w = await writeBaseVariation(
+    supabase,
+    blockId,
+    indice,
+    description,
+    p.status,
+    p.structure,
+    coord.zone_code,
+    source,
+    p.executionNotes,
+    opts,
+  );
+  if (w.perdida) return bloqueoPorPerdida(w.perdida);
+  if (w.error) return { ok: false, error: w.error };
+  if (w.conservada && indice === 1) {
+    await alinearCabeceraDeBlock(supabase, blockId, w.structureEscrita ?? null);
+  }
+
+  // Cero filas es un fallo, no un éxito: una policy puede tragarse el INSERT
+  // y PostgREST contesta 200 igual.
+  const { data: escrito, error: escritoErr } = await supabase
+    .from("workouts")
+    .select("id")
+    .eq("block_id", blockId)
+    .eq("variation_index", indice)
+    .maybeSingle();
+  if (escritoErr || !escrito) {
+    return { ok: false, error: "No se ha podido comprobar lo guardado. Vuelve a abrir la celda." };
+  }
+
+  await syncBlockLadderMechanic(supabase, blockId);
+
+  return {
+    ok: true,
+    data: {
+      block_id: blockId,
+      workout_id: escrito.id,
+      variation_index: indice,
+      bloque_creado: !bloque,
+      antes,
+      cabecera_antes: cabeceraAntes,
+    },
+    aviso: w.conservada,
+  };
+}
+
+/**
+ * DESHACER `escribirPeldanoCore`: deja el peldaño (y la cabecera, si se tocó)
+ * como estaban. Si el peldaño no existía se borra; si el bloque lo creó la
+ * escritura y se ha quedado sin peldaños, se borra también — un nivel vacío
+ * que nadie pidió no debe quedarse en el mapa.
+ */
+export async function deshacerPeldanoCore(
+  supabase: Db,
+  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">,
+  zonaDeLaCelda: string,
+): Promise<CoreResult> {
+  if (escrito.antes) {
+    const a = escrito.antes;
+    const structure = (a.structure ?? null) as WorkoutStructure | null;
+    const { data, error } = await supabase
+      .from("workouts")
+      .update({
+        description: a.description ?? "",
+        structure: a.structure as never,
+        structure_status: a.structure_status ?? "unparsed",
+        source: a.source as never,
+        execution_notes: a.execution_notes,
+        ...computeWorkoutHardnessPatch(structure, { cellZone: zonaDeLaCelda }),
+      })
+      .eq("id", a.workout_id)
+      .eq("block_id", escrito.block_id)
+      .select("id");
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    if (!data || data.length === 0) {
+      return { ok: false, error: "No se ha podido devolver la casilla a como estaba." };
+    }
+  } else {
+    const { error } = await supabase
+      .from("workouts")
+      .delete()
+      .eq("id", escrito.workout_id)
+      .eq("block_id", escrito.block_id);
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+  }
+
+  if (escrito.cabecera_antes) {
+    const c = escrito.cabecera_antes;
+    const { error } = await supabase
+      .from("workout_blocks")
+      .update({
+        structure: c.structure as never,
+        target_duration_seconds: c.target_duration_seconds,
+        target_volume_meters: c.target_volume_meters,
+      })
+      .eq("id", escrito.block_id);
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+  }
+
+  if (escrito.bloque_creado) {
+    const { count, error: countErr } = await supabase
+      .from("workouts")
+      .select("id", { count: "exact", head: true })
+      .eq("block_id", escrito.block_id);
+    if (!countErr && (count ?? 0) === 0) {
+      const { error } = await supabase.from("workout_blocks").delete().eq("id", escrito.block_id);
+      if (error) return { ok: false, error: readableSupabaseError(error.message) };
+      return { ok: true, data: undefined };
+    }
+  }
+
+  await syncBlockLadderMechanic(supabase, escrito.block_id);
+  return { ok: true, data: undefined };
 }

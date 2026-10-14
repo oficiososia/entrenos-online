@@ -37,7 +37,6 @@ vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
 
 vi.mock("@/app/(app)/library/catalog-ai-actions", () => ({
   proposeCatalogColumn: vi.fn(),
-  proposeCatalogLadder: vi.fn(),
 }));
 
 /* -------------------------------------------------------------------------- */

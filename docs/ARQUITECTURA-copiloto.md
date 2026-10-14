@@ -65,7 +65,7 @@ selecciona, y `lib/ai/agent-router.test.ts` cruza los conjuntos contra `chatTool
 | Agente | Conjuntos | Tools propias |
 |---|---|---|
 | `planificacion` | PLANNING_ONLY + MODIFICATION + SHARED | metodología activa, atletas, perfil, periodización activa, resumen de microciclo, `propose_assignment` / `propose_session` / `propose_microcycle_plan`, objetivos del mesociclo, ajustes de volumen y carga, `shape_foto_distribution`, `set_period_objective`, `set_inverse`, `compose_mesocycle` |
-| `biblioteca` | LIBRARY_ONLY + MODIFICATION + ALTERNATIVE + SHARED | `create_library_piece`, `create_library_session`, `edit_ladder`, `propose_family`, `grow_cell_matrix` |
+| `biblioteca` | LIBRARY_ONLY + MODIFICATION + ALTERNATIVE + SHARED | `abrir_escribir_entreno`, `create_library_piece` (solo calentamiento / vuelta), `create_library_session`, `edit_ladder`, `grow_cell_matrix` |
 | `natacion` | NATACION + MODIFICATION + ALTERNATIVE + SHARED | `generate_swim_session`, `vary_swim_session`, `generate_swim_block`, `vary_swim_block`, `generate_swim_ladder`, `transform_swim_workout`, `propose_swim_warmups`, `generate_swim_technique_block`, `edit_swim_part` |
 
 Compartidas: MODIFICATION (`explain_workout`, `progress_workout`,
@@ -142,26 +142,39 @@ exigen `status === "parsed"` y descartan con aviso lo que no parsea.
 | Alta de plan | `/api/ai/refine-mesocycles`, `/api/ai/suggest-methodology`, `lib/ai/periodization-draft-prompt.ts` | `components/periodization/new-periodization-dialog.tsx`, `conversational-periodization.tsx` |
 | «Cuéntame la temporada» | `lib/ai/season-brief.ts` | `app/(app)/periodization/[id]/season-brief-actions.ts` |
 | Borrador de respuesta al atleta | `lib/ai/messages/draft.ts` | `app/(app)/mensajes/actions.ts` |
-| Voz | `lib/ai/voice.ts` (Whisper) + `lib/ai/voice-workout-split.ts` | `POST /api/voice/transcribe`; `app/(app)/library/swim-catalog-actions.ts` |
+| Voz | `lib/ai/voice.ts` (Whisper) + `lib/ai/voice-workout-split.ts` (respaldo con modelo de «Que lo lea la IA») | `POST /api/voice/transcribe`; `app/(app)/library/escribir-entreno-actions.ts` |
 
 El **servidor MCP de dominio** (`app/api/mcp/route.ts` + `lib/mcp/`) expone el
 mismo dominio a clientes externos con la misma postura: lectura + propuesta.
 Referencia en [`bd/MCP.md`](./bd/MCP.md).
 
-## 7. El flujo de biblioteca: dictar → guardar → mejorar → exportar
+## 7. El flujo de biblioteca: escribir → guardar → mejorar → exportar
+
+Desde el 2026-10-14 hay UNA puerta para meter un entreno: el panel «Escribir un
+entreno». Se abre tocando una casilla de la rejilla, con «Escribir un entreno»
+en la pantalla del bloque, con «+ Nuevo › Entreno» o desde la tarjeta del
+copiloto cuando le piden «créame esto» (`abrir_escribir_entreno`: el copiloto
+prepara, el entrenador guarda).
 
 ```
-[1] DICTAR   components/library/dictate-piece-dialog.tsx
-               → POST /api/voice/transcribe (lib/ai/voice.ts)
-               → lib/ai/voice-workout-split.ts (laps + notes)
-               → components/voice/workout-split-card.tsx (laps editables, coordenada, disciplina)
-[2] GUARDAR  app/(app)/library/swim-catalog-actions.ts
-               → lib/library/catalog-cell-core.ts (variation_index = max+1)
-               → lib/library/catalog-scaffold.ts (coordenada válida)
+[1] ESCRIBIR components/library/escribir-entreno-panel.tsx (+ escribir-entreno-context.tsx)
+               · escribir / dictar (POST /api/voice/transcribe) / pegar, en UNA caja
+               · lectura al instante y sin IA: lib/library/lectura-de-entreno.ts
+                 (= lib/workouts/import-trainingpeaks.ts); lo no entendido, en ámbar
+               · «Que lo lea la IA» SOLO con botón y solo con ámbar:
+                 escribir-entreno-actions.ts::leerConIA → voice-workout-split.ts
+               · dónde cae: cell-matrix-actions.ts::ubicarTextoEnLaRejilla
+               · varios entrenos pegados → importador por lotes (/library/new?kind=import_tp)
+[2] GUARDAR  app/(app)/library/escribir-entreno-actions.ts::escribirEntreno
+               → lib/library/catalog-cell-core.ts::escribirPeldanoCore (EL peldaño tocado,
+                 o uno nuevo al final; sin propagar)
+               → calentamiento / vuelta como piezas del nivel (warmup-save-actions.ts)
+               → aviso con «Deshacer» (deshacerEscribirEntreno)
+               → en N10 se OFRECE «Bajar a los otros niveles» (AdaptToLevelsDialog), nunca solo
 [3] MEJORAR  app/(app)/library/blocks/[blockId]/page.tsx (?improve=<id>)
                → library-copilot-panel → agente natación / biblioteca sobre esa semilla
-[4] LINAJE   parent_workout_id + source (coach / llm_variation / voice)
-               → lib/library/version-lineage.ts; se lee en la columna «Origen» de la escalera
+[4] LINAJE   parent_workout_id + source (coach_authored / coach_dictated / coach_imported /
+             coach_approved si lo tradujo la IA) → lib/library/version-lineage.ts
 [5] EXPORTAR components/library/copy-to-trainingpeaks.tsx → lib/workouts/trainingpeaks-format.ts
 ```
 

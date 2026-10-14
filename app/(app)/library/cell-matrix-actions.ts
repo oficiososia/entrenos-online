@@ -11,7 +11,7 @@
  * Deliberadamente NO escribe nada: ni en `workouts`, ni en `workout_blocks`, ni
  * en ningún sitio. Guardar una casilla es otra decisión del entrenador y tiene
  * su propio estado de revisión (`machine_generated` hasta que él la mire); ese
- * camino ya existe (`catalog-cell-actions.ts`, `save-block-actions.ts`) y no se
+ * camino ya existe (`catalog-cell-actions.ts`) y no se
  * toca desde aquí.
  *
  * La acción es FINA: valida, lee, y delega toda la aritmética en
@@ -30,7 +30,10 @@ import {
 import {
   COLUMNAS_POR_DEFECTO,
   construirMatrizCelda,
+  medirPeldanos,
+  ubicarPeldanos,
   unidadDeCelda,
+  type CoordenadaCasilla,
   type MatrizCelda,
   type PeldanoDeCelda,
   type ValorConProcedencia,
@@ -397,4 +400,82 @@ export async function proponerMatrizCelda(
       metrica: metricaDeLaEstructura(fila.structure),
     },
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* ¿Dónde cae este texto en la rejilla? — también SOLO LEE                     */
+/* -------------------------------------------------------------------------- */
+
+const ubicarSchema = z.object({
+  /** El peldaño del que parte la rejilla que está en pantalla. */
+  workout_id: z.number().int().positive(),
+  /** Lo que él acaba de escribir: la parte principal, ya separada. */
+  texto: z.string().trim().min(1).max(4000),
+});
+
+export interface UbicacionDeTexto {
+  /** La casilla donde cae, o `null` si la rejilla no tiene sitio para él. */
+  casilla: CoordenadaCasilla | null;
+  /** Por qué no cae en ninguna, en su idioma. `null` cuando sí cae. */
+  motivo: string | null;
+  /** Los peldaños que YA ocupan esa casilla (para decir qué se sustituiría). */
+  ocupadaPor: Array<{ indice: number; texto: string }>;
+}
+
+/**
+ * DÓNDE CAE UN ENTRENO QUE TODAVÍA NO SE HA GUARDADO.
+ *
+ * Es la respuesta del panel «Escribir un entreno» cuando él no ha tocado una
+ * casilla («la celda se deduce del texto»), y la comprobación cuando sí la ha
+ * tocado (si no coinciden, se le dice y elige él). No hay geometría nueva: es
+ * la MISMA rejilla de `proponerMatrizCelda` y el MISMO `ubicarPeldanos` con el
+ * que la pantalla coloca sus peldaños — un texto suyo y un peldaño guardado se
+ * colocan con la misma vara, o la casilla que se le promete no sería la que
+ * luego se pinta.
+ */
+export async function ubicarTextoEnLaRejilla(
+  input: z.input<typeof ubicarSchema>,
+): Promise<ActionResult<UbicacionDeTexto>> {
+  const parsed = ubicarSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const vista = await proponerMatrizCelda({ workout_id: parsed.data.workout_id });
+  if (!vista.ok) return vista;
+  const { matriz, coordenada, ritmoZona } = vista.data;
+  if (!matriz.medible) {
+    return { ok: true, data: { casilla: null, motivo: matriz.motivo, ocupadaPor: [] } };
+  }
+
+  // `structure: null` a propósito: lo que se mide es SU texto, con la misma
+  // regla con la que se mide un peldaño sin estructura guardada.
+  const medidos = medirPeldanos(
+    [{ id: 0, texto: parsed.data.texto, structure: null, source: "coach_authored" }],
+    coordenada.disciplina,
+    coordenada.zona,
+    ritmoZona?.valor ?? null,
+  );
+  const [ubicado] = ubicarPeldanos(matriz.esqueleto, medidos, matriz.semilla.unidad);
+  if (!ubicado) {
+    return {
+      ok: true,
+      data: { casilla: null, motivo: "No se ha podido medir lo que has escrito.", ocupadaPor: [] },
+    };
+  }
+  const casilla = ubicado.casilla;
+  const ocupadaPor = casilla
+    ? matriz.peldanosUbicados
+        .filter((u) => u.casilla?.fila === casilla.fila && u.casilla?.col === casilla.col)
+        .filter((u): u is typeof u & { indice: number } => typeof u.indice === "number")
+        .map((u) => ({ indice: u.indice, texto: u.texto }))
+    : [];
+  // El motivo de `ubicarPeldanos` habla de un peldaño guardado («(workout 0)»).
+  // Éste todavía no lo está: se quita esa coletilla para no inventar un id.
+  // Y la coletilla final («Este entreno tuyo no está en su propio mapa») habla
+  // de un peldaño que ya es de la celda: aquí sobra.
+  const motivo =
+    ubicado.motivo
+      ?.replace(/\s*\(workout 0\)/g, "")
+      .replace(/\.\s*Este entreno[^.]*\.$/, ".") ?? null;
+  return { ok: true, data: { casilla, motivo, ocupadaPor } };
 }

@@ -28,12 +28,13 @@ vi.mock("@/app/(app)/library/cell-matrix-actions", () => ({
   proponerMatrizCelda: (...args: unknown[]) => proponerMatrizCelda(...args),
 }));
 
-/* Escribir una casilla pasa por el editor, y el editor por estas cuatro. Se
-   mockean porque son server actions (tocan `next/headers`), no para esquivar
-   nada: lo que se comprueba es CON QUÉ se llaman y CUÁNDO. */
-const upsertCatalogCell = vi.fn();
-vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
-  upsertCatalogCell: (...args: unknown[]) => upsertCatalogCell(...args),
+/* ESCRIBIR UNA CASILLA ABRE EL PANEL «Escribir un entreno», que vive en el
+   layout de la biblioteca. Aquí solo se mira QUÉ le pide la rejilla al
+   abrirlo — la casilla exacta y los peldaños que la ocupan —; lo que hace el
+   panel lo prueba `escribir-entreno-panel.test.tsx`. */
+const abrirEscribir = vi.fn();
+vi.mock("@/components/library/escribir-entreno-context", () => ({
+  useEscribirEntreno: () => ({ abrir: abrirEscribir }),
 }));
 
 const getAdaptPreview = vi.fn();
@@ -421,7 +422,7 @@ const IMPACTO_LIMPIO: ImpactoDeEscribirCelda = {
 
 beforeEach(() => {
   proponerMatrizCelda.mockReset();
-  upsertCatalogCell.mockReset();
+  abrirEscribir.mockReset();
   getAdaptPreview.mockReset();
   adaptToAllLevels.mockReset();
   medirImpactoDeEscribirCelda.mockReset();
@@ -430,10 +431,6 @@ beforeEach(() => {
   avisos.error.mockReset();
   medirImpactoDeEscribirCelda.mockResolvedValue({ ok: true, data: IMPACTO_LIMPIO });
   getAdaptPreview.mockResolvedValue({ ok: true, data: nivelesConAncla(5) });
-  upsertCatalogCell.mockResolvedValue({
-    ok: true,
-    data: { block_id: 1, family: { family_id: "f", levels_written: 9, levels_skipped: 0 } },
-  });
 });
 
 /**
@@ -1050,7 +1047,7 @@ describe("CellMatrixPanel", () => {
   /* RELLENARLA — la rejilla dejó de ser de solo lectura (2026-08-17)          */
   /* ------------------------------------------------------------------------ */
 
-  it("se pincha una casilla y se abre para escribirla, con su notación dentro", async () => {
+  it("se pincha una casilla y abre el panel de escribir EN ESA casilla, con su texto", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
@@ -1059,16 +1056,25 @@ describe("CellMatrixPanel", () => {
     );
     fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
 
-    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
-    // SE ABRE CON LO QUE SE VE. La casilla enseña su entreno, así que el editor
-    // trae SU texto; traer la reconstrucción del motor sería ofrecerle cambiar su
-    // entreno por el nuestro sin decirlo.
-    expect(campo.value).toBe('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"');
-    // Y se dice DÓNDE se está escribiendo, que es la celda entera y no la casilla.
-    expect(screen.getByText(/Lo que guardes aquí es el entreno de esta celda en N5/)).toBeTruthy();
+    expect(abrirEscribir).toHaveBeenCalledTimes(1);
+    const peticion = abrirEscribir.mock.calls[0]![0];
+    // SE ABRE CON LO QUE SE VE: su texto, no la reconstrucción del motor.
+    expect(peticion.casilla.notacion).toBe('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"');
+    // Y LA CASILLA SABE QUÉ PELDAÑO LA OCUPA: guardar escribe ESE, no el 1 a
+    // ciegas (el fallo que había hasta el 2026-10-14).
+    expect(peticion.casilla.peldanos).toEqual([
+      { indice: 1, texto: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"' },
+    ]);
+    expect(peticion.coordenada).toMatchObject({
+      disciplina: "natacion",
+      zona: "Z4",
+      objetivo: "desarrollo_habilidad",
+      nivel: 5,
+    });
+    expect(peticion.semillaRejilla).toBe(3575);
   });
 
-  it("abrir una casilla NO escribe nada: guardar es siempre un clic suyo", async () => {
+  it("abrir una casilla NO escribe nada ni baja de nivel", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
@@ -1076,13 +1082,12 @@ describe("CellMatrixPanel", () => {
       expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
     );
     fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
-    await screen.findByLabelText("Entreno de esta celda");
 
-    expect(upsertCatalogCell).not.toHaveBeenCalled();
     expect(adaptToAllLevels).not.toHaveBeenCalled();
+    expect(proponerMatrizCelda).toHaveBeenCalledTimes(1);
   });
 
-  it("el texto lo valida el PARSER de verdad, antes de guardar", async () => {
+  it("guardar desde el panel hace que la rejilla vuelva a leer", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
@@ -1090,105 +1095,21 @@ describe("CellMatrixPanel", () => {
       expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
     );
     fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
-    const campo = await screen.findByLabelText("Entreno de esta celda");
-
-    // Su notación se entiende…
-    expect(screen.getByText("✓ Estructura reconocida")).toBeTruthy();
-    // …y lo que no, se dice. No es una regex nueva: es `parseWorkoutDescription`.
-    fireEvent.change(campo, { target: { value: "asdfgh" } });
-    await waitFor(() => expect(screen.getByText("Notación no reconocida")).toBeTruthy());
-  });
-
-  it("antes de guardar dice a cuántos niveles baja y quién lo tiene ya en el calendario", async () => {
-    medirImpactoDeEscribirCelda.mockResolvedValue({
-      ok: true,
-      data: {
-        ...IMPACTO_LIMPIO,
-        enElCalendario: 2,
-        enElCalendarioOtrosNiveles: 1,
-        proximaFecha: "2026-08-21",
-      },
-    });
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
-    render(<CellMatrixPanel workoutId={3575} />);
-
-    await waitFor(() =>
-      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
-    );
-    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
-
-    expect(await screen.findByText(/Baja a los otros 9 niveles/)).toBeTruthy();
-    expect(
-      screen.getByText(/3 entrenos ya puestos en el calendario salen de aquí; el más próximo, el 21/),
-    ).toBeTruthy();
-  });
-
-  it("guardar escribe en la coordenada de la celda y la pantalla vuelve a leer", async () => {
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
-    render(<CellMatrixPanel workoutId={3575} />);
-
-    await waitFor(() =>
-      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
-    );
-    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
-    await screen.findByLabelText("Entreno de esta celda");
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-
-    await waitFor(() => expect(upsertCatalogCell).toHaveBeenCalledTimes(1));
-    // La MISMA acción que la hoja del catálogo, con la coordenada de la celda.
-    expect(upsertCatalogCell).toHaveBeenCalledWith({
-      discipline_code: "natacion",
-      zone_code: "Z4",
-      objective_code: "desarrollo_habilidad",
-      level_n: 5,
-      text: '3x200Z4 r=15" R=100Z1 4x200Z4 r=15"',
-      confirmar_perdida: false,
-    });
-    // REFRESCAR DE VERDAD: la tabla (la pinta el cliente) y la escalera de
-    // arriba (la pinta el servidor). Ya pasó dos veces que no se veía.
+    const peticion = abrirEscribir.mock.calls[0]![0];
+    peticion.onGuardado();
     await waitFor(() => expect(proponerMatrizCelda).toHaveBeenCalledTimes(2));
-    expect(nav.refresh).toHaveBeenCalled();
   });
 
-  it("un hueco también se escribe: se abre vacío y Guardar espera a que escriba", async () => {
+  it("un hueco también se escribe: abre el panel vacío y sin peldaño que pisar", async () => {
     proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
     render(<CellMatrixPanel workoutId={3575} />);
 
     await waitFor(() => expect(screen.getAllByText("+ escribe el tuyo").length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByText("+ escribe el tuyo")[0]!);
 
-    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
-    expect(campo.value).toBe("");
-    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-
-    fireEvent.change(campo, { target: { value: "10x100Z4 r=15\"" } });
-    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
-  });
-
-  it("cuando no está dicho cómo cambia de nivel, lo DICE en vez de fallar", async () => {
-    medirImpactoDeEscribirCelda.mockResolvedValue({
-      ok: true,
-      data: { ...IMPACTO_LIMPIO, sabeBajarDeNivel: false },
-    });
-    proponerMatrizCelda.mockResolvedValue({ ok: true, data: vista(0) });
-    render(<CellMatrixPanel workoutId={3575} />);
-
-    await waitFor(() =>
-      expect(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"')).toBeTruthy(),
-    );
-    fireEvent.click(within(screen.getByRole("table")).getByText('3x200Z4 r=15" R=100Z1 4x200Z4 r=15"'));
-
-    expect(
-      await screen.findByText(/todavía no está dicho cuánto cambia este entreno de un nivel/),
-    ).toBeTruthy();
-    // Y se puede guardar igual: la celda es suya, lo que falta es la bajada.
-    expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    const peticion = abrirEscribir.mock.calls[0]![0];
+    expect(peticion.casilla.notacion).toBe("");
+    expect(peticion.casilla.peldanos).toEqual([]);
   });
 });
 
@@ -1301,8 +1222,7 @@ describe("CellMatrixPanel — su celda Z7·N2, la de los «no cabe»", () => {
     render(<CellMatrixPanel workoutId={55} />);
 
     fireEvent.click(await screen.findByText("2x(2x50Z7 + 2x25Z7)"));
-    const campo = (await screen.findByLabelText(/entreno/i)) as HTMLTextAreaElement;
-    expect(campo.value).toContain("2x(2x50Z7 + 2x25Z7)");
+    expect(abrirEscribir.mock.calls[0]![0].casilla.notacion).toContain("2x(2x50Z7 + 2x25Z7)");
   });
 
   it("los diez entrenos suyos caben: ni una línea de «no caben»", async () => {
@@ -1462,8 +1382,7 @@ describe("CellMatrixPanel — un hueco es un hueco, no un error", () => {
     await waitFor(() => expect(screen.getAllByText("+ escribe el tuyo").length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByText("+ escribe el tuyo")[0]!);
 
-    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
-    expect(campo.value).toBe("");
+    expect(abrirEscribir.mock.calls[0]![0].casilla.notacion).toBe("");
   });
 });
 
@@ -1940,8 +1859,7 @@ describe("CellMatrixPanel — la casilla enseña el DESCANSO", () => {
       expect(code.textContent).toBe("11x2'Z4");
     }
     fireEvent.click(screen.getAllByText("11x2'Z4")[0]!);
-    const campo = (await screen.findByLabelText("Entreno de esta celda")) as HTMLTextAreaElement;
-    expect(campo.value).toBe("11x2'Z4");
+    expect(abrirEscribir.mock.calls[0]![0].casilla.notacion).toBe("11x2'Z4");
   });
 });
 

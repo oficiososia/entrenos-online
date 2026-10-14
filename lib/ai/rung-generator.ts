@@ -84,7 +84,7 @@ type Unit = "s" | "m";
 
 /**
  * Coordenada de celda. Nombres alineados con el resto del catálogo
- * (`CellCoord` en lib/library/catalog-cell-core.ts, `ColumnParams`/`LadderParams`
+ * (`CellCoord` en lib/library/catalog-cell-core.ts, `ColumnParams`
  * en lib/ai/catalog-generators.ts) para que una celda se identifique igual en
  * todo el codebase.
  */

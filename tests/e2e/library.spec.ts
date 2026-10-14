@@ -132,8 +132,9 @@ test.describe("Library @auth-required", () => {
   }) => {
     await page.goto("/library", { waitUntil: "commit" });
     // El botón "Nuevo" (dropdown) vive en el topbar; aria-label estable. Es el
-    // disparador del menú de creación (Bloque / Calentamiento / Cooldown /
-    // Sesión → /library/new?kind=...).
+    // disparador del menú de creación (Entreno abre el panel «Escribir un
+    // entreno»; Calentamiento / Cooldown / Importar → /library/new?kind=...;
+    // Sesión → /sessions/new).
     const newBtn = page.getByRole("button", {
       name: /crear nuevo elemento de biblioteca/i,
     });
@@ -142,9 +143,9 @@ test.describe("Library @auth-required", () => {
 
     // El destino real del menú es el editor de creación. Verificamos que la ruta
     // existe y renderiza su formulario (no dependemos de la apertura del portal
-    // del dropdown, frágil bajo el dev server). kind=main_block es la opción
-    // "Bloque".
-    await page.goto("/library/new?kind=main_block", { waitUntil: "commit" });
+    // del dropdown, frágil bajo el dev server). kind=warmup es la opción
+    // "Calentamiento".
+    await page.goto("/library/new?kind=warmup", { waitUntil: "commit" });
     await expect(
       page
         .getByRole("heading")

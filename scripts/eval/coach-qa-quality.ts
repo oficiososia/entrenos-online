@@ -13,7 +13,7 @@
  * ── A/B DE MODELO `chat` (gpt-5 vs gpt-5-mini) ────────────────────────────
  * QUÉ COMPARA: la EXPERIENCIA del copiloto respondiendo preguntas de
  * entrenador — calidad de la respuesta, uso de tools (search_knowledge /
- * search_workouts / propose_family) y aprovechamiento del RAG. El modelo del
+ * search_workouts / abrir_escribir_entreno) y aprovechamiento del RAG. El modelo del
  * AGENTE-bajo-prueba se toma de la env `CHAT_MODEL` (default gpt-5, el actual de
  * la task `chat`). NO toca el default de producción. Aquí no hay LLM-juez: la
  * salida (_coach-qa-report.json) la juzga el coach / entrenador-juez.
@@ -257,19 +257,16 @@ async function searchWorkoutsServiceRole(
 /* Schemas reutilizados                                                        */
 /* -------------------------------------------------------------------------- */
 
-const proposeFamilyInputSchema = z.object({
-  name: z.string(),
+// `propose_family` se retiró del copiloto el 2026-10-14: crear un entreno abre
+// el panel «Escribir un entreno» relleno (`abrir_escribir_entreno`), y eso es
+// lo que el harness captura ahora para las preguntas de biblioteca.
+const abrirEscribirEntrenoInputSchema = z.object({
+  texto: z.string(),
   discipline_code: z.enum(["natacion", "ciclismo", "carrera"]),
-  zone_code: z.string(),
-  objective_code: z.string(),
-  levels: z
-    .array(
-      z.object({
-        level_n: z.number().int().min(1).max(10),
-        peldanos: z.array(z.string()).min(1),
-      }),
-    )
-    .length(10),
+  zone_code: z.string().nullable(),
+  objective_code: z.string().nullable(),
+  level_n: z.number().int().min(1).max(10).nullable(),
+  nota: z.string().nullable(),
 });
 
 /* -------------------------------------------------------------------------- */
@@ -372,30 +369,27 @@ async function runQuestion(
     },
   });
 
-  // propose_family — solo para preguntas library; captura el structured output sin persistir
-  const proposeFamilyTool = tool({
+  // abrir_escribir_entreno — solo para preguntas library; captura el texto que
+  // prepararía para el panel, sin abrir nada ni persistir.
+  const abrirEscribirEntrenoTool = tool({
     description:
-      "Propone una familia de 10 niveles (N1..N10) diseñados como progresión coherente. " +
+      "Prepara un entreno para que el coach lo guarde: abre el panel «Escribir un entreno» relleno. " +
       "No persiste nada — captura la propuesta para el harness de evaluación.",
-    inputSchema: proposeFamilyInputSchema,
+    inputSchema: abrirEscribirEntrenoInputSchema,
     execute: async (args) => {
       toolCalls.push({
-        name: "propose_family",
+        name: "abrir_escribir_entreno",
         args,
-        resultSummary: `Familia: ${args.name} | ${args.discipline_code} ${args.zone_code} | ${args.levels.length} niveles`,
+        resultSummary: `Entreno: ${args.discipline_code} ${args.zone_code ?? "?"} N${args.level_n ?? "?"} | ${args.texto.slice(0, 80)}`,
       });
-      // Devolvemos una confirmación ligera; no tocamos la DB
-      return {
-        ok: true,
-        preview: `Propuesta capturada: ${args.name} (${args.discipline_code} ${args.zone_code})`,
-      };
+      return { ok: true, preview: "Panel preparado (harness: no se abre nada)." };
     },
   });
 
   const tools = {
     search_knowledge: searchKnowledgeTool,
     search_workouts: searchWorkoutsTool,
-    ...(q.agent === "library" ? { propose_family: proposeFamilyTool } : {}),
+    ...(q.agent === "library" ? { abrir_escribir_entreno: abrirEscribirEntrenoTool } : {}),
   } as ToolSet;
 
   const result = await generateText({
