@@ -10,12 +10,19 @@
  * Lo llama la pantalla de importación. Puro: recibe los ficheros ya leídos
  * (`filas.ts`) y las huellas ya importadas; no toca BD.
  *
- * ## Qué NO hace (F1)
+ * ## El cruce con lo que el atleta ya tiene (F2b)
  *
- * Nada de Strava ni de TSS: el deduplicado contra las fuentes vivas y el TSS
- * con los umbrales de hoy son F2. Y «ya estaban» queda a cero mientras no haya
- * nada importado: el que escribe lo hecho (F2) pasará aquí las huellas que ya
- * guarda. La firma ya las admite para que esa fase no cambie este módulo.
+ * Con `cruces` (lo que `cruce-core.ts` lee de cada atleta que ya existe: sus
+ * sesiones vivas de Strava e intervals.icu y sus umbrales) cada tarjeta lleva
+ * además `cruce`: cuántas sesiones nuevas se funden, cuántas entran solas y
+ * cuántas de estas tendrán TSS (`cruce.ts`). Sin los datos de un atleta,
+ * `cruce` es `null` (todavía no se han leído: la pantalla dice que está
+ * comprobando, no inventa un cero). «Ya estaban» sale de `yaImportadas`: las
+ * huellas que el atleta ya tiene guardadas. Para un atleta que aún no existe no
+ * hay nada guardado ni nada vivo, y la pantalla le pasa un cruce vacío.
+ *
+ * `filasAGuardar` es la otra cara: QUÉ filas hay que mandar al servidor (las
+ * hechas que no estaban), con el `orden` que fija su huella.
  *
  * ## Qué es una «fila»
  *
@@ -24,8 +31,10 @@
  * `planificadasQueEntran` no suman `filasUnicas`.
  */
 
+import { cruzar, type CruceDeAtleta, type DatosDelCruce, type SesionNueva } from "./cruce";
 import type { FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
+import type { SesionAGuardar } from "./sesiones";
 import { temporadaDe } from "./temporada";
 
 /** Un fichero ya leído. */
@@ -39,7 +48,7 @@ export interface FicheroLeido {
   sinDia?: number;
 }
 
-/** Lo que ya está guardado de un atleta (en F1, siempre vacío). */
+/** Lo que ya está guardado de un atleta (las huellas de `trainingpeaks_activities`; lo planificado, vacío hasta F4). */
 export interface HuellasYaImportadas {
   hechas: ReadonlySet<string>;
   planificadas: ReadonlySet<string>;
@@ -77,6 +86,12 @@ export interface TarjetaDeAtleta {
   rango: { desde: string; hasta: string } | null;
   /** Las temporadas que salen, en orden, con lo que entra en cada una. */
   temporadas: TemporadaCortada[];
+  /**
+   * Qué pasará con las sesiones hechas que entran: cuántas se funden, cuántas
+   * van solas, cuántas tendrán TSS. `null` si no se han leído los datos de este
+   * atleta (la pantalla dice que está comprobando).
+   */
+  cruce: CruceDeAtleta | null;
 }
 
 export interface PasadaEnSeco {
@@ -87,27 +102,37 @@ export interface PasadaEnSeco {
 
 const VACIAS: HuellasYaImportadas = { hechas: new Set(), planificadas: new Set() };
 
+/** Los ficheros asignados, agrupados por atleta (los sin asignar, aparte). */
+function porAtleta(ficheros: readonly FicheroLeido[]): Map<string, FicheroLeido[]> {
+  const out = new Map<string, FicheroLeido[]>();
+  for (const f of ficheros) {
+    if (f.atletaRef === null) continue;
+    out.set(f.atletaRef, [...(out.get(f.atletaRef) ?? []), f]);
+  }
+  return out;
+}
+
+function unionDe(atletaRef: string, suyos: readonly FicheroLeido[]) {
+  return unirFicheros(
+    atletaRef,
+    suyos.map((f) => ({ nombre: f.nombre, filas: f.filas })),
+  );
+}
+
 export function pasadaEnSeco(
   ficheros: readonly FicheroLeido[],
   yaImportadas: ReadonlyMap<string, HuellasYaImportadas> = new Map(),
+  cruces: ReadonlyMap<string, DatosDelCruce> = new Map(),
 ): PasadaEnSeco {
   const sinAsignar = ficheros
     .filter((f) => f.atletaRef === null)
     .map((f) => ({ nombre: f.nombre, filas: f.filas.length }));
 
-  const porAtleta = new Map<string, FicheroLeido[]>();
-  for (const f of ficheros) {
-    if (f.atletaRef === null) continue;
-    porAtleta.set(f.atletaRef, [...(porAtleta.get(f.atletaRef) ?? []), f]);
-  }
-
   const atletas: TarjetaDeAtleta[] = [];
-  for (const [atletaRef, suyos] of porAtleta) {
+  for (const [atletaRef, suyos] of porAtleta(ficheros)) {
     const ya = yaImportadas.get(atletaRef) ?? VACIAS;
-    const union = unirFicheros(
-      atletaRef,
-      suyos.map((f) => ({ nombre: f.nombre, filas: f.filas })),
-    );
+    const union = unionDe(atletaRef, suyos);
+    const nuevas: SesionNueva[] = [];
 
     let hechasQueEntran = 0;
     let hechasYaEstaban = 0;
@@ -132,6 +157,7 @@ export function pasadaEnSeco(
         else {
           hechasQueEntran++;
           tarjeta.hechas++;
+          nuevas.push({ fila, huella });
         }
       }
       if (fila.planificado) {
@@ -158,8 +184,30 @@ export function pasadaEnSeco(
       sinDia: suyos.reduce((n, f) => n + (f.sinDia ?? 0), 0),
       rango: desde !== null && hasta !== null ? { desde, hasta } : null,
       temporadas: [...temporadas.values()].sort((a, b) => a.inicio.localeCompare(b.inicio)),
+      cruce: cruces.has(atletaRef) ? cruzar(nuevas, cruces.get(atletaRef)!) : null,
     });
   }
 
   return { atletas, sinAsignar };
+}
+
+/**
+ * Las filas que hay que MANDAR al servidor para guardar, por atleta: las
+ * sesiones hechas, sin repetidas entre ZIP y sin las que el atleta ya tiene
+ * guardadas, con el `orden` que fija su huella. Es exactamente lo que
+ * `pasadaEnSeco` cuenta como `hechasQueEntran`.
+ */
+export function filasAGuardar(
+  ficheros: readonly FicheroLeido[],
+  yaImportadas: ReadonlyMap<string, HuellasYaImportadas> = new Map(),
+): Map<string, SesionAGuardar[]> {
+  const out = new Map<string, SesionAGuardar[]>();
+  for (const [atletaRef, suyos] of porAtleta(ficheros)) {
+    const ya = yaImportadas.get(atletaRef) ?? VACIAS;
+    const sesiones = unionDe(atletaRef, suyos)
+      .unicas.filter(({ fila, huella }) => fila.hecho && !ya.hechas.has(huella))
+      .map(({ fila, orden }) => ({ orden, crudo: fila.crudo }));
+    if (sesiones.length > 0) out.set(atletaRef, sesiones);
+  }
+  return out;
 }

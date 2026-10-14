@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COLUMNAS_TP, leerFilasDeTp } from "./filas";
+import { COLUMNAS_TP, filaDeCrudo, leerFilasDeTp } from "./filas";
 
 /** Una celda con comillas si hace falta. */
 const q = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
@@ -193,5 +193,44 @@ describe("leerFilasDeTp — hecho, planificado y lo que se descarta", () => {
     expect(h.sensacion).toBe(4);
     expect(h.tssTp).toBe(62.5);
     expect(h.comentarioAtleta).toBe("Piernas pesadas");
+  });
+});
+
+describe("filaDeCrudo — el mismo sitio donde una fila pasa a hecha o planificada (lo usa también el servidor)", () => {
+  const crudoDe = (extra: Record<string, string> = {}): Record<string, string> => ({
+    ...Object.fromEntries(COLUMNAS_TP.map((c) => [c, ""])),
+    ...ENTRENO_HECHO,
+    ...extra,
+  });
+
+  it("da la misma fila que leerFilasDeTp para la misma fila del CSV", () => {
+    const leida = leerFilasDeTp(csv(todas, [ENTRENO_HECHO]));
+    expect(leida.ok).toBe(true);
+    if (!leida.ok) return;
+    const r = filaDeCrudo(leida.filas[0].crudo);
+    expect(r.tipo).toBe("fila");
+    if (r.tipo === "fila") expect(r.fila).toEqual(leida.filas[0]);
+  });
+
+  it("solo con `crudo` (lo que viaja al servidor) reconstruye lo hecho: duración, pulso, RPE, comentarios, TSS de TP", () => {
+    const r = filaDeCrudo(crudoDe());
+    expect(r.tipo).toBe("fila");
+    if (r.tipo !== "fila") return;
+    expect(r.fila).toMatchObject({ dia: "2025-03-10", tipo: "Run", titulo: "Rodaje" });
+    expect(r.fila.hecho).toMatchObject({ fcMedia: 148, rpe: 6, sensacion: 4, tssTp: 62.5, comentarioAtleta: "Piernas pesadas" });
+    expect(r.fila.hecho?.duracionH).toBeCloseTo(1.0166666);
+  });
+
+  it("Day Off y fecha ilegible no son fila; una columna que falta cuenta como vacía", () => {
+    expect(filaDeCrudo(crudoDe({ WorkoutType: "Day Off" }))).toEqual({ tipo: "day_off" });
+    expect(filaDeCrudo(crudoDe({ WorkoutDay: "10/03/2025" }))).toEqual({ tipo: "sin_dia" });
+    const r = filaDeCrudo({ WorkoutType: "Bike", WorkoutDay: "2025-03-10", TimeTotalInHours: "2" });
+    expect(r.tipo === "fila" && r.fila.hecho?.fcMedia).toBeNull();
+    expect(r.tipo === "fila" && r.fila.titulo).toBe("");
+  });
+
+  it("sin duración no es hecha (aunque tenga comentario)", () => {
+    const r = filaDeCrudo(crudoDe({ TimeTotalInHours: "", AthleteComments: "no pude nadar" }));
+    expect(r.tipo === "fila" && r.fila.hecho).toBeNull();
   });
 });

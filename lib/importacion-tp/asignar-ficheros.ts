@@ -38,6 +38,17 @@ export const refDeLinea = (l: Pick<LineaAlta, "numero" | "nombre" | "apellidos">
 
 export const esRefDeLinea = (ref: string): boolean => ref.startsWith("linea:");
 
+/**
+ * El número de línea del texto pegado al que apunta una `refDeLinea`
+ * (`linea:3:ana muestra` → 3), o `null` si no es una referencia de línea. Es lo
+ * que une un fichero asignado a una línea NUEVA con el atleta que `aplicar`
+ * crea para ella (`AtletaCreado.linea`).
+ */
+export function numeroDeRefDeLinea(ref: string): number | null {
+  const m = /^linea:(\d+):/.exec(ref);
+  return m ? Number(m[1]) : null;
+}
+
 /** Los atletas a los que se puede asignar un fichero (ver la cabecera). */
 export function candidatos(roster: readonly AtletaDelRoster[], lineas: readonly LineaAlta[]): Candidato[] {
   return [

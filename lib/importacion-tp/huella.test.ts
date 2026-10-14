@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Hecho } from "./filas";
-import { huellasDelFichero, normalizarTitulo, unirFicheros } from "./huella";
+import { construirHuella, huellasDelFichero, normalizarTitulo, unirFicheros } from "./huella";
 
 interface F {
   dia: string;
@@ -118,5 +118,32 @@ describe("unirFicheros", () => {
       { nombre: "b.zip", filas: [f("2025-03-10", "Run", "Rodaje", otra)] },
     ]);
     expect(r.unicas[0].fila.hecho).toBe(HECHO);
+  });
+});
+
+describe("construirHuella — lo que escribe el servidor con el id REAL del atleta", () => {
+  it("con el orden de la unión da la misma huella que la pantalla, cambiando solo el atleta", () => {
+    const doble = [f("2025-03-10", "Swim", "Nado", HECHO), f("2025-03-10", "Swim", "Nado", HECHO)];
+    const r = unirFicheros("linea:1:ana muestra", [{ nombre: "a.zip", filas: doble }]);
+    expect(r.unicas.map((u) => u.orden)).toEqual([1, 2]);
+    const enElServidor = r.unicas.map((u) => construirHuella("atleta-real", u.fila, u.orden));
+    expect(enElServidor).toEqual(huellasDelFichero("atleta-real", doble));
+    expect(new Set(enElServidor).size).toBe(2);
+  });
+
+  it("el orden viaja con la fila: el segundo trozo de una doble sesión NO se numera como el primero", () => {
+    // Si el servidor renumerase por trozo, la 2.ª sesión (sola en su trozo) sería «orden 1» y chocaría con la 1.ª.
+    const segunda = f("2025-03-10", "Swim", "Nado", HECHO);
+    expect(construirHuella("a1", segunda, 2)).not.toBe(construirHuella("a1", segunda, 1));
+    expect(huellasDelFichero("a1", [segunda])[0]).toBe(construirHuella("a1", segunda, 1));
+  });
+
+  it("la unión conserva el orden de la fila que se queda cuando una descarga posterior la trae hecha", () => {
+    const r = unirFicheros("a1", [
+      { nombre: "lunes.zip", filas: [f("2025-03-10", "Run", "Rodaje"), f("2025-03-10", "Run", "Rodaje")] },
+      { nombre: "viernes.zip", filas: [f("2025-03-10", "Run", "Rodaje", HECHO), f("2025-03-10", "Run", "Rodaje", HECHO)] },
+    ]);
+    expect(r.unicas.map((u) => u.orden)).toEqual([1, 2]);
+    expect(r.unicas.every((u) => u.fila.hecho === HECHO)).toBe(true);
   });
 });

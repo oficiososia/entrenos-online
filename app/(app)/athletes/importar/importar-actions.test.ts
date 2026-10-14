@@ -1,0 +1,145 @@
+/**
+ * Las server actions FINAS de la importación de TrainingPeaks: lo que se prueba
+ * aquí es el BORDE (qué admite zod, quién es el usuario, qué revalida) y que
+ * delegan en el núcleo; la lógica está probada contra la base falsa en
+ * `lib/importacion-tp/*.test.ts`.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
+import { COLUMNAS_TP } from "@/lib/importacion-tp/filas";
+
+const COACH = "coach-1";
+const ATLETA = "11111111-1111-4111-8111-111111111111";
+const IMP = "22222222-2222-4222-8222-222222222222";
+
+const { revalidatePathMock, estado } = vi.hoisted(() => ({
+  revalidatePathMock: vi.fn(),
+  estado: { bd: null as unknown as { cliente: () => unknown } },
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
+vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
+
+const { aplicarImportacionAction, cruceAction, guardarSesionesAction } = await import("./importar-actions");
+
+const vacia = Object.fromEntries(COLUMNAS_TP.map((c) => [c, ""])) as Record<string, string>;
+const sesion = (dia: string, extra: Record<string, string> = {}) => ({
+  orden: 1,
+  crudo: { ...vacia, WorkoutDay: dia, WorkoutType: "Run", Title: "Rodaje", TimeTotalInHours: "1", HeartRateAverage: "150", ...extra },
+});
+
+function baseDeDatos(): BdFalsa {
+  return new BdFalsa({
+    athletes: [{ id: ATLETA, coach_id: COACH, first_name: "Ana", last_name: "Muestra", email: null }],
+    tp_importaciones: [{ id: IMP, coach_id: COACH, deshecha_at: null }],
+    athlete_physiology: [{ athlete_id: ATLETA, threshold_hr: 170 }],
+    trainingpeaks_activities: [],
+  });
+}
+
+beforeEach(() => {
+  revalidatePathMock.mockReset();
+  estado.bd = baseDeDatos();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("guardarSesionesAction", () => {
+  it("guarda el trozo; sin `ultimo` NO calcula la carga y NO revalida (cada trozo no refresca la pantalla)", async () => {
+    const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], false);
+    expect(r).toEqual({ ok: true, guardadas: 1, yaEstaban: 0, descartadas: 0, carga: null, errorDeCarga: null });
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+    expect((estado.bd as BdFalsa).hechas("update", "trainingpeaks_activities")).toHaveLength(0);
+  });
+
+  it("con `ultimo` calcula NUESTRO TSS de las que van solas y devuelve la cuenta", async () => {
+    const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01"), sesion("2026-03-02")], true);
+    expect(r).toMatchObject({ ok: true, guardadas: 2, errorDeCarga: null });
+    if (r.ok) expect(r.carga).toEqual({ guardadas: 2, fundidas: 0, solas: 2, conTss: 2, sinTss: [], bloqueadas: 0 });
+  });
+
+  it("si las sesiones se guardan pero la carga no se puede calcular, lo dice sin perder lo guardado", async () => {
+    (estado.bd as BdFalsa).fallar("strava_activities", "select", { code: "57014", message: "statement timeout" });
+    const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.carga).toBeNull();
+    expect(r.errorDeCarga).toMatch(/Recalcular TSS/);
+    expect((estado.bd as BdFalsa).filas("trainingpeaks_activities")).toHaveLength(1);
+  });
+
+  it("un fallo del núcleo se devuelve tal cual, con lo que llegó a guardar", async () => {
+    (estado.bd as BdFalsa).ausentes.add("trainingpeaks_activities");
+    const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], true);
+    expect(r).toMatchObject({ ok: false, guardadas: 0 });
+    if (!r.ok) expect(r.error).toContain("20261014140000_actividades_trainingpeaks.sql");
+  });
+
+  it("el borde: ids que no son uuid, trozos vacíos o de más de 500, orden inválido — no llegan a la base", async () => {
+    const malas = [
+      guardarSesionesAction("no-uuid", ATLETA, [sesion("2026-03-01")], false),
+      guardarSesionesAction(IMP, "no-uuid", [sesion("2026-03-01")], false),
+      guardarSesionesAction(IMP, ATLETA, [], false),
+      guardarSesionesAction(IMP, ATLETA, Array.from({ length: 501 }, () => sesion("2026-03-01")), false),
+      guardarSesionesAction(IMP, ATLETA, [{ orden: 0, crudo: {} }], false),
+      guardarSesionesAction(IMP, ATLETA, [{ orden: 1, crudo: { Title: "x".repeat(30_001) } }], false),
+    ];
+    for (const r of await Promise.all(malas)) {
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/forma esperada/);
+    }
+    expect((estado.bd as BdFalsa).consultas).toEqual([]);
+  });
+});
+
+describe("cruceAction", () => {
+  it("lee lo que el atleta ya tiene y no escribe nada", async () => {
+    const r = await cruceAction([ATLETA], "2026-03-01", "2026-04-30");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.atletas[0]).toMatchObject({ atletaId: ATLETA, vivas: [], huellas: [], umbrales: { thresholdHr: 170 } });
+    expect((estado.bd as BdFalsa).consultas.filter((c) => c.op !== "select")).toEqual([]);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("el borde: sin atletas, más de 50, ids sin forma, fechas mal o al revés", async () => {
+    for (const r of [
+      await cruceAction([], "2026-03-01", "2026-04-30"),
+      await cruceAction(Array.from({ length: 51 }, () => ATLETA), "2026-03-01", "2026-04-30"),
+      await cruceAction(["x"], "2026-03-01", "2026-04-30"),
+      await cruceAction([ATLETA], "01/03/2026", "2026-04-30"),
+      await cruceAction([ATLETA], "2026-05-01", "2026-04-30"),
+    ]) {
+      expect(r.ok).toBe(false);
+    }
+    expect((estado.bd as BdFalsa).consultas).toEqual([]);
+  });
+});
+
+describe("aplicarImportacionAction", () => {
+  const consentimiento = { declarado: true, version: "2026-10-14" };
+
+  it("`conFicheros` deja apuntar una importación sin atletas nuevos y revalida", async () => {
+    const r = await aplicarImportacionAction({
+      texto: "Ana;Muestra",
+      grupoPorDefecto: null,
+      gruposQueNoSeCrean: [],
+      consentimiento,
+      conFicheros: true,
+      resumen: { hechas: 3 },
+    });
+    expect(r.ok).toBe(true);
+    expect(revalidatePathMock).toHaveBeenCalled();
+    expect((estado.bd as BdFalsa).filas("tp_importaciones")).toHaveLength(2);
+  });
+
+  it("sin `conFicheros`, la misma lista no tiene nada que crear", async () => {
+    const r = await aplicarImportacionAction({ texto: "Ana;Muestra", grupoPorDefecto: null, gruposQueNoSeCrean: [], consentimiento });
+    expect(r.ok).toBe(false);
+  });
+});

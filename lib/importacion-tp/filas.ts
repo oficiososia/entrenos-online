@@ -178,6 +178,72 @@ function esDiaReal(iso: string): boolean {
 /** ¿Es un «Day Off»? Lo usan aquí (para no contarlo) y `deporte.ts` (que no le da deporte). */
 export const esDayOff = (tipo: string) => tipo.replace(/\s+/g, "").toLowerCase() === "dayoff";
 
+export type FilaDeCrudo =
+  | { tipo: "fila"; fila: FilaTp }
+  | { tipo: "day_off" }
+  | { tipo: "sin_dia" };
+
+/**
+ * UNA fila del CSV, ya troceada por columnas (`crudo`: nombre canónico de
+ * columna → texto), a su fila tipada. Es EL sitio donde una fila de TP pasa a
+ * hecha/planificada: lo usa `leerFilasDeTp` al leer el fichero y, en el
+ * servidor, el que guarda las sesiones (`sesiones-core.ts`), que recibe solo
+ * `crudo` y lo vuelve a interpretar aquí en vez de fiarse de lo que el
+ * navegador dice haber entendido.
+ *
+ * Las claves de `crudo` son los nombres de `COLUMNAS_TP` tal cual; una columna
+ * que falta cuenta como vacía. La fila devuelta GUARDA ese mismo objeto en
+ * `crudo` (no lo copia: son decenas de miles de filas); quien lo pasa no debe
+ * tocarlo después.
+ */
+export function filaDeCrudo(crudo: Record<string, string>): FilaDeCrudo {
+  const celda = (nombre: string): string => crudo[nombre] ?? "";
+
+  const tipo = celda("WorkoutType").trim();
+  if (esDayOff(tipo)) return { tipo: "day_off" };
+  const dia = celda("WorkoutDay").trim();
+  if (!esDiaReal(dia)) return { tipo: "sin_dia" };
+
+  const titulo = celda("Title").trim();
+  const descripcion = celda("WorkoutDescription");
+
+  const durHecha = numero(celda("TimeTotalInHours"));
+  const hecho: Hecho | null =
+    durHecha != null && durHecha > 0
+      ? {
+          duracionH: durHecha,
+          distanciaM: numero(celda("DistanceInMeters")),
+          fcMedia: numero(celda("HeartRateAverage")),
+          fcMax: numero(celda("HeartRateMax")),
+          potenciaMedia: numero(celda("PowerAverage")),
+          potenciaMax: numero(celda("PowerMax")),
+          energiaKj: numero(celda("Energy")),
+          velocidadMedia: numero(celda("VelocityAverage")),
+          velocidadMax: numero(celda("VelocityMax")),
+          cadenciaMedia: numero(celda("CadenceAverage")),
+          cadenciaMax: numero(celda("CadenceMax")),
+          rpe: numero(celda("Rpe")),
+          sensacion: numero(celda("Feeling")),
+          comentarioAtleta: celda("AthleteComments"),
+          comentarioEntrenador: celda("CoachComments"),
+          ifTp: numero(celda("IF")),
+          tssTp: numero(celda("TSS")),
+        }
+      : null;
+
+  const durPlan = numero(celda("PlannedDuration"));
+  const distPlan = numero(celda("PlannedDistanceInMeters"));
+  const planificado: Planificado | null =
+    (durPlan != null && durPlan > 0) || (distPlan != null && distPlan > 0) || descripcion.trim() !== ""
+      ? {
+          duracionH: durPlan != null && durPlan > 0 ? durPlan : null,
+          distanciaM: distPlan != null && distPlan > 0 ? distPlan : null,
+        }
+      : null;
+
+  return { tipo: "fila", fila: { dia, tipo, titulo, descripcion, planificado, hecho, crudo } };
+}
+
 /** Lee el texto de un `workouts.csv`. */
 export function leerFilasDeTp(texto: string): LecturaFilas {
   const tabla = parseCsv(texto, { separadores: "," });
@@ -206,11 +272,6 @@ export function leerFilasDeTp(texto: string): LecturaFilas {
     };
   }
 
-  const celda = (fila: string[], nombre: string): string => {
-    const i = posicion.get(clave(nombre));
-    return i == null ? "" : (fila[i] ?? "");
-  };
-
   const filas: FilaTp[] = [];
   let total = 0;
   let dayOff = 0;
@@ -219,59 +280,20 @@ export function leerFilasDeTp(texto: string): LecturaFilas {
 
   for (const fila of tabla.slice(1)) {
     total++;
-    const tipo = celda(fila, "WorkoutType").trim();
-    if (esDayOff(tipo)) {
-      dayOff++;
-      continue;
-    }
-    const dia = celda(fila, "WorkoutDay").trim();
-    if (!esDiaReal(dia)) {
-      sinDia++;
-      continue;
-    }
-
     const crudo: Record<string, string> = {};
     for (const [k, i] of posicion) crudo[CONOCIDAS.get(k)!] = fila[i] ?? "";
 
-    const titulo = celda(fila, "Title").trim();
-    const descripcion = celda(fila, "WorkoutDescription");
-
-    const durHecha = numero(celda(fila, "TimeTotalInHours"));
-    const hecho: Hecho | null =
-      durHecha != null && durHecha > 0
-        ? {
-            duracionH: durHecha,
-            distanciaM: numero(celda(fila, "DistanceInMeters")),
-            fcMedia: numero(celda(fila, "HeartRateAverage")),
-            fcMax: numero(celda(fila, "HeartRateMax")),
-            potenciaMedia: numero(celda(fila, "PowerAverage")),
-            potenciaMax: numero(celda(fila, "PowerMax")),
-            energiaKj: numero(celda(fila, "Energy")),
-            velocidadMedia: numero(celda(fila, "VelocityAverage")),
-            velocidadMax: numero(celda(fila, "VelocityMax")),
-            cadenciaMedia: numero(celda(fila, "CadenceAverage")),
-            cadenciaMax: numero(celda(fila, "CadenceMax")),
-            rpe: numero(celda(fila, "Rpe")),
-            sensacion: numero(celda(fila, "Feeling")),
-            comentarioAtleta: celda(fila, "AthleteComments"),
-            comentarioEntrenador: celda(fila, "CoachComments"),
-            ifTp: numero(celda(fila, "IF")),
-            tssTp: numero(celda(fila, "TSS")),
-          }
-        : null;
-
-    const durPlan = numero(celda(fila, "PlannedDuration"));
-    const distPlan = numero(celda(fila, "PlannedDistanceInMeters"));
-    const planificado: Planificado | null =
-      (durPlan != null && durPlan > 0) || (distPlan != null && distPlan > 0) || descripcion.trim() !== ""
-        ? {
-            duracionH: durPlan != null && durPlan > 0 ? durPlan : null,
-            distanciaM: distPlan != null && distPlan > 0 ? distPlan : null,
-          }
-        : null;
-
-    if (!hecho && !planificado) vacias++;
-    filas.push({ dia, tipo, titulo, descripcion, planificado, hecho, crudo });
+    const leida = filaDeCrudo(crudo);
+    if (leida.tipo === "day_off") {
+      dayOff++;
+      continue;
+    }
+    if (leida.tipo === "sin_dia") {
+      sinDia++;
+      continue;
+    }
+    if (!leida.fila.hecho && !leida.fila.planificado) vacias++;
+    filas.push(leida.fila);
   }
 
   // Todas las filas con datos sin una fecha legible: no es un fallo de unas

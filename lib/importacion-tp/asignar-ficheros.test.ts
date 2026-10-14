@@ -151,3 +151,14 @@ describe("rellenarConLosZip", () => {
     expect(l).toMatchObject({ estado: "nueva", nombre: "Marta", apellidos: "Zubiri", email: null, grupo: null });
   });
 });
+
+describe("numeroDeRefDeLinea — de la referencia de una línea nueva a su número de línea", () => {
+  it("lee el número de `refDeLinea` y nada más", async () => {
+    const { numeroDeRefDeLinea } = await import("./asignar-ficheros");
+    const linea = leerAlta("Ana;Muestra\nBea;Soto", ctx)[1];
+    expect(numeroDeRefDeLinea(refDeLinea(linea))).toBe(2);
+    expect(numeroDeRefDeLinea("linea:12:ana muestra")).toBe(12);
+    expect(numeroDeRefDeLinea("r1")).toBeNull();
+    expect(numeroDeRefDeLinea("linea:x:ana")).toBeNull();
+  });
+});

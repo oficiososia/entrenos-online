@@ -4,6 +4,7 @@ import {
   esFaltaDeEsquema,
   leerActividad,
   leerActividades,
+  leerGruposVivos,
   ultimaActividadPorAtleta,
   type ClienteActividades,
 } from "./leer";
@@ -348,5 +349,51 @@ describe("ultimaActividadPorAtleta — de cualquier fuente", () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+describe("leerGruposVivos — las fuentes vivas agrupadas, sin TrainingPeaks (la pasada en seco del importador)", () => {
+  const strava = {
+    id: 5,
+    athlete_id: "a1",
+    start_date_local: "2026-10-01T08:05:00+00:00",
+    sport_type: "Run",
+    moving_time_s: 2400,
+  };
+
+  it("devuelve las filas crudas agrupadas por sesión y NO lee la tabla de TrainingPeaks", async () => {
+    const { supabase, selects } = clienteFalso({
+      strava: [strava],
+      intervals: [icu],
+      tp: [{ id: "tp-x", athlete_id: "a1", workout_day: "2026-10-01", start_date_local: "2026-10-01T00:00:00+00:00" }],
+    });
+    const r = await leerGruposVivos(supabase, { athleteIds: ["a1"], desde: "2026-10-01", hasta: "2026-10-01" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Strava (08:05) e intervals.icu (08:00) son la misma sesión: UN grupo con las dos filas.
+    expect(r.grupos).toHaveLength(1);
+    expect(r.grupos[0].strava?.id).toBe(5);
+    expect(r.grupos[0].intervals?.id).toBe("i1");
+    expect(r.grupos[0].tp).toBeNull();
+    expect(selects.some((s) => s.tabla === "trainingpeaks_activities")).toBe(false);
+  });
+
+  it("sin atletas no lee nada; un fallo se devuelve (no se pinta como «no hay sesiones»)", async () => {
+    const { supabase, selects } = clienteFalso({});
+    expect(await leerGruposVivos(supabase, { athleteIds: [] })).toEqual({ ok: true, grupos: [] });
+    expect(selects).toHaveLength(0);
+
+    const roto = {
+      from: () => {
+        const api: Record<string, unknown> = {};
+        for (const m of ["select", "in", "gte", "lte", "order", "limit", "range"]) api[m] = () => api;
+        api.then = (ok?: (v: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { code: "57014", message: "statement timeout" } }).then(ok);
+        return api;
+      },
+    } as unknown as ClienteActividades;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await leerGruposVivos(roto, { athleteIds: ["a1"] });
+    expect(r).toEqual({ ok: false, error: "statement timeout" });
   });
 });

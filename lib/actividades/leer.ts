@@ -6,7 +6,8 @@
  * varias vías sale UNA vez.
  *
  * La llaman el PMC/CTL (`lib/strava/metrics-sql.ts`), el recálculo del TSS
- * (`metrics-backfill.ts`), las consultas del entrenador
+ * (`metrics-backfill.ts`), la pasada en seco del importador de TrainingPeaks
+ * (`leerGruposVivos`, solo las fuentes vivas), las consultas del entrenador
  * (`lib/strava/coach-queries.ts`, `lib/athletes/roster-queries.ts`) y las de
  * la app del atleta (feed, calendario, detalle, analítica, pulso máximo).
  *
@@ -30,6 +31,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  agruparFuentes,
   esIdIntervals,
   esIdTp,
   resolverActividades,
@@ -39,6 +41,7 @@ import {
   type FilaIntervals,
   type FilaStrava,
   type FilaTp,
+  type GrupoDeFuentes,
 } from "./fusion";
 
 /**
@@ -410,6 +413,29 @@ export async function leerActividades(
   let actividades = resolverActividades(s.filas, [...i.filas, ...gemelas], t.filas);
   if (f.limite != null) actividades = actividades.slice(0, f.limite);
   return { ok: true, actividades };
+}
+
+/**
+ * Las sesiones VIVAS (Strava e intervals.icu) de uno o varios atletas, ya
+ * agrupadas por sesión pero SIN fundir y SIN leer TrainingPeaks. Es lo que
+ * necesita la pasada en seco del importador de TrainingPeaks (`cruce.ts`) para
+ * contestar «cuántas sesiones del fichero se funden con lo que ya hay» con el
+ * MISMO `emparejarTp` que usará la lectura real, sobre las MISMAS filas: dar
+ * solo la actividad fundida cambiaría de qué fuente sale la duración y el
+ * resultado podría diferir. Mismo filtro que `leerActividades` (sin `limite` ni
+ * `asignaciones`, que no tienen sentido aquí).
+ */
+export async function leerGruposVivos(
+  supabase: ClienteActividades,
+  f: Pick<FiltroActividades, "athleteIds" | "desde" | "hasta">,
+): Promise<{ ok: true; grupos: GrupoDeFuentes[] } | { ok: false; error: string }> {
+  if (f.athleteIds.length === 0) return { ok: true, grupos: [] };
+  const [s, i] = await Promise.all([leerStrava(supabase, f), leerIntervals(supabase, f)]);
+  if (s.error || i.error) {
+    console.error("[actividades.leerGruposVivos]", s.error ?? i.error);
+    return { ok: false, error: (s.error ?? i.error)! };
+  }
+  return { ok: true, grupos: agruparFuentes(s.filas, i.filas) };
 }
 
 /**

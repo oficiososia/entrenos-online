@@ -88,7 +88,7 @@ describe("aplicarImportacion — el camino feliz", () => {
     expect(r.gruposCreados).toEqual([{ id: norte.id, nombre: "Club Norte" }]);
   });
 
-  it("en F1 NO se escribe ninguna fila de TrainingPeaks: solo atletas, grupos, pertenencias y el sello", async () => {
+  it("aplicar NO guarda ninguna sesión de TrainingPeaks (eso es de sesiones-core, por trozos): solo atletas, grupos, pertenencias y el sello", async () => {
     const bd = baseDeDatos();
     await aplicarImportacion(bd.cliente(), COACH, entrada());
     const escritas = new Set(bd.consultas.filter((c) => c.op !== "select").map((c) => c.tabla));
@@ -273,5 +273,62 @@ describe("aplicarImportacion — cuando algo falla a medias", () => {
     expect(r.ok).toBe(false);
     // El primer grupo nuevo ya no se puede sellar: ni un solo atleta se llega a crear.
     expect(bd.filas("athletes")).toHaveLength(1);
+  });
+});
+
+describe("aplicarImportacion — una importación SIN atletas nuevos (las sesiones son de atletas que ya existen)", () => {
+  it("con ficheros asignados se apunta igualmente: solo el sello, sin crear ni mover nada", async () => {
+    const bd = baseDeDatos();
+    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Elena;Vidal", { conFicheros: true, resumen: { hechas: 12 } }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.atletas).toEqual([]);
+    expect(r.gruposCreados).toEqual([]);
+    expect(r.yaExistian.map((l) => l.nombre)).toEqual(["Elena"]);
+    expect(bd.filas("athletes")).toHaveLength(1);
+    expect(bd.filas("athlete_group_members")).toEqual([]);
+    const [imp] = bd.filas("tp_importaciones");
+    expect(imp).toMatchObject({ id: r.importacionId, coach_id: COACH, atletas_creados: [], grupos_creados: [], resumen: { hechas: 12 } });
+    expect(typeof imp.consentimiento_declarado_at).toBe("string");
+    // Lo único que se escribe es el sello.
+    expect([...new Set(bd.consultas.filter((c) => c.op !== "select").map((c) => c.tabla))]).toEqual(["tp_importaciones"]);
+  });
+
+  it("con el cuadro de texto vacío y ficheros también vale (todos los atletas son del roster)", async () => {
+    const bd = baseDeDatos();
+    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("", { conFicheros: true }));
+    expect(r.ok).toBe(true);
+    expect(bd.filas("tp_importaciones")).toHaveLength(1);
+  });
+
+  it("sin ficheros sigue igual: nada que crear es un error y no escribe", async () => {
+    const bd = baseDeDatos();
+    const sin = await aplicarImportacion(bd.cliente(), COACH, entrada("Elena;Vidal"));
+    expect(sin.ok).toBe(false);
+    const vacia = await aplicarImportacion(bd.cliente(), COACH, entrada("", { conFicheros: false }));
+    expect(vacia.ok).toBe(false);
+    expect(bd.consultas.filter((c) => c.op !== "select")).toEqual([]);
+  });
+
+  it("con ficheros pero con una línea en error: sigue sin resolverse a medias", async () => {
+    const bd = baseDeDatos();
+    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Mario;Ortiz;correo-roto", { conFicheros: true }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("1 línea con error");
+    expect(bd.consultas.filter((c) => c.op !== "select")).toEqual([]);
+  });
+
+  it("con ficheros y atletas nuevos hace las dos cosas: crea y apunta", async () => {
+    const bd = baseDeDatos();
+    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Mario;Ortiz;mario@ejemplo.test", { conFicheros: true }));
+    expect(r.ok && r.atletas.map((a) => a.nombre)).toEqual(["Mario Ortiz"]);
+  });
+
+  it("sin la migración de tp_importaciones tampoco apunta una importación sin atletas", async () => {
+    const bd = baseDeDatos();
+    bd.ausentes.add("tp_importaciones");
+    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Elena;Vidal", { conFicheros: true }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe(MENSAJE_FALTA_LA_MIGRACION);
   });
 });

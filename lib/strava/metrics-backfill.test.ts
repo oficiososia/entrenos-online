@@ -210,3 +210,48 @@ describe("backfillTssForAthlete — en qué fila se guarda el TSS", () => {
     expect(escrituras[0].tabla).toBe("trainingpeaks_activities");
   });
 });
+
+describe("backfillTssForAthlete — `soloFuente: \"trainingpeaks\"` (el importador no toca lo vivo)", () => {
+  const OTRO_TP = "tp-2b4e28ba-2fa1-11d2-883f-0016d3cca427";
+
+  it("solo las actividades cuya representante es la de TrainingPeaks: la de Strava sin TSS NO se escribe", async () => {
+    const { supabase, escrituras } = clienteFalso({
+      // Una de Strava sin TSS (la hay en cualquier atleta que aún no ha recalculado).
+      strava: [strava()],
+      // Una de TP fundida con esa de Strava, y otra de TP que va sola otro día.
+      tp: [tp({ moving_time_s: 3500 }), tp({ id: OTRO_TP, workout_day: "2026-08-25", start_date_local: "2026-08-25T00:00:00+00:00" })],
+    });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { soloFuente: "trainingpeaks" });
+    expect(r).toEqual({ updated: 1, skipped: 0, unscored: 0, blocked: 0 });
+    expect(escrituras).toHaveLength(1);
+    expect(escrituras[0].tabla).toBe("trainingpeaks_activities");
+    expect(escrituras[0].id).toBe(OTRO_TP);
+  });
+
+  it("tampoco escribe en intervals.icu", async () => {
+    const { supabase, escrituras } = clienteFalso({ intervals: [icu()], tp: [tp()] });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { soloFuente: "trainingpeaks" });
+    expect(r.updated).toBe(0);
+    expect(escrituras).toHaveLength(0);
+  });
+
+  it("sin la opción, todo como siempre: la de Strava sí se escribe", async () => {
+    const { supabase, escrituras } = clienteFalso({ strava: [strava()], tp: [tp({ moving_time_s: 3500 })] });
+    await backfillTssForAthlete(supabase, ATLETA);
+    expect(escrituras.map((e) => e.tabla)).toEqual(["strava_activities"]);
+  });
+
+  it("deshacer devuelve el TSS exacto: tras borrar las filas de TP, ninguna fila viva cambió", async () => {
+    // El TSS que esta opción escribió vive en la fila de TP; las vivas siguen como estaban.
+    const { supabase, escrituras } = clienteFalso({ strava: [strava()], intervals: [icu({ id: "i9", start_date_local: "2026-09-01T07:00:00" })], tp: [tp({ moving_time_s: 3500 })] });
+    await backfillTssForAthlete(supabase, ATLETA, { soloFuente: "trainingpeaks" });
+    expect(escrituras.filter((e) => e.tabla !== "trainingpeaks_activities")).toEqual([]);
+  });
+
+  it("con forceAll y soloFuente recalcula solo las de TP que van solas", async () => {
+    const { supabase, escrituras } = clienteFalso({ strava: [strava({ tss: 50 })], tp: [tp({ tss: 40, id: OTRO_TP, workout_day: "2026-08-25", start_date_local: "2026-08-25T00:00:00+00:00" })] });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { soloFuente: "trainingpeaks", forceAll: true });
+    expect(r.updated).toBe(1);
+    expect(escrituras.map((e) => e.tabla)).toEqual(["trainingpeaks_activities"]);
+  });
+});

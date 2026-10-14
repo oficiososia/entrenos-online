@@ -77,6 +77,13 @@ function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
  * (útil cuando el atleta acaba de cambiar sus umbrales). `desde` (ISO) acota
  * a las que empezaron desde esa fecha.
  *
+ * `soloFuente: "trainingpeaks"` limita el recálculo a las actividades cuya fila
+ * REPRESENTANTE es la de TrainingPeaks (las que van solas, sin gemela de Strava
+ * ni de intervals.icu). Lo usa el importador de TrainingPeaks tras guardar un
+ * histórico: así NUNCA escribe TSS en una fila viva que no lo tenía, porque ese
+ * TSS sobreviviría a «Deshacer» y el CTL no volvería exacto. Sin la opción, todo
+ * como siempre.
+ *
  * OJO con `blocked` — aquí vivía un fallo mudo que dejó la cadena
  * Strava → TSS → CTL → PMC muerta durante semanas. Cuando RLS deja un UPDATE
  * en cero filas, PostgREST NO devuelve error: responde 204. Comprobar solo
@@ -90,7 +97,7 @@ function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
 export async function backfillTssForAthlete(
   supabase: SC,
   athleteId: string,
-  options: { forceAll?: boolean; desde?: string } = {},
+  options: { forceAll?: boolean; desde?: string; soloFuente?: "trainingpeaks" } = {},
 ): Promise<BackfillResult> {
   const [thresholds, lectura] = await Promise.all([
     getAthleteThresholds(supabase, athleteId),
@@ -104,9 +111,13 @@ export async function backfillTssForAthlete(
     return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
   }
 
-  const actividades = options.forceAll
+  const candidatas = options.forceAll
     ? lectura.actividades
     : lectura.actividades.filter((a) => a.tss_procedencia !== "propio");
+  const actividades =
+    options.soloFuente === "trainingpeaks"
+      ? candidatas.filter((a) => destinoDelTss(a)?.tabla === "trainingpeaks_activities")
+      : candidatas;
   let updated = 0;
   let skipped = 0;
   let unscored = 0;

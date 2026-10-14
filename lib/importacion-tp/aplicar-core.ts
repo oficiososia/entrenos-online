@@ -1,10 +1,13 @@
 /**
- * APLICAR LA IMPORTACIÓN (F1) — crea los atletas y los grupos de la lista que
- * el entrenador pegó y deja apuntado todo lo que creó, para poder deshacerlo.
- * **En F1 no se escribe NINGUNA fila de TrainingPeaks**: ni actividades ni
- * corpus; eso llega en F2 y F4, con su propia migración.
+ * APLICAR LA IMPORTACIÓN — apunta la importación, crea los atletas y los grupos
+ * de la lista que el entrenador pegó y deja apuntado todo lo que creó, para
+ * poder deshacerlo. **NO guarda ninguna sesión de TrainingPeaks**: eso lo hace
+ * `sesiones-core.ts` después, atleta a atleta y por trozos, con el
+ * `importacionId` que devuelve esto (un server action admite ~1 MB y los ZIP
+ * viajan en trozos). Los atletas creados aquí y los que ya existían se tratan
+ * igual cuando llegan sus sesiones.
  *
- * Lo llama la server action fina de la pantalla de importación (F1b). Recibe
+ * Lo llama la server action fina de la pantalla de importación. Recibe
  * el cliente de Supabase del entrenador (la RLS decide qué es suyo): nada
  * salta RLS ni usa service_role.
  *
@@ -15,7 +18,11 @@
  *      ellos (`leerAlta`): el servidor no se fía de los estados que le manda
  *      el navegador, que pueden estar viejos (otra pestaña, otro dispositivo).
  *   3. Si alguna línea sale con error, para: ninguna ambigüedad se resuelve
- *      sola. Las `ya_existe` se saltan (no se duplican ni se mueven).
+ *      sola. Las `ya_existe` se saltan (no se duplican ni se mueven). Sin
+ *      ninguna línea NUEVA tampoco hay nada que crear, SALVO que la pantalla
+ *      diga que hay ficheros asignados (`conFicheros`): entonces la importación
+ *      solo apunta el sello al que se colgarán las sesiones de atletas que ya
+ *      existen.
  *   4. Apunta la importación en `tp_importaciones` ANTES de crear nada, con el
  *      consentimiento declarado (fecha + versión del texto): todo lo que se
  *      cree después queda sellado por ella.
@@ -60,6 +67,12 @@ export interface EntradaAplicar {
   gruposQueNoSeCrean?: readonly string[];
   /** Las cifras de la pasada en seco, para enseñarlas luego en «Importaciones anteriores». */
   resumen?: Json;
+  /**
+   * La pantalla tiene ficheros asignados con sesiones por guardar: la
+   * importación puede apuntarse aunque no haya ningún atleta NUEVO que crear
+   * (las sesiones son de atletas que ya existen).
+   */
+  conFicheros?: boolean;
 }
 
 export interface AtletaCreado {
@@ -139,7 +152,7 @@ export async function aplicarImportacion(
   }
   const yaExistian = lineas.filter((l) => l.estado === "ya_existe");
   const nuevas = lineas.filter((l) => l.estado === "nueva");
-  if (nuevas.length === 0) {
+  if (nuevas.length === 0 && !entrada.conFicheros) {
     return parar(
       lineas.length === 0
         ? "La lista está vacía: pega una línea por atleta."
@@ -162,7 +175,7 @@ export async function aplicarImportacion(
     return parar(
       errorDeImportaciones("importacion_tp.apuntar", errSello ?? { message: "sin fila" }, {
         coachId,
-        queIntentaba: "Apuntar la importación antes de crear los atletas",
+        queIntentaba: "Apuntar la importación antes de crear los atletas y guardar las sesiones",
       }),
     );
   }

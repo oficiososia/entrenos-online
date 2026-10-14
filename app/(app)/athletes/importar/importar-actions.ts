@@ -6,13 +6,19 @@
  * las pantallas que pintan atletas y grupos. Las llama
  * `components/athletes/importar-tp/`.
  *
- * Las dos reciben el cliente del entrenador (la RLS decide qué es suyo): nada
- * aquí salta RLS. El navegador solo manda TEXTO y banderas — nunca el ZIP ni
- * sus filas (un server action admite 1 MB y el ZIP se abre en el navegador) —
- * y el servidor vuelve a leer el roster antes de crear nada
- * (`aplicarImportacion`).
+ * Todas reciben el cliente del entrenador (la RLS decide qué es suyo): nada
+ * aquí salta RLS. El navegador abre los ZIP él mismo y NUNCA manda el fichero:
+ * un server action admite 1 MB. Lo que viaja es:
  *
- * En F1 aplicar crea atletas y grupos; NO guarda ninguna sesión.
+ *   · `aplicarImportacionAction`: TEXTO y banderas (crea atletas y grupos y
+ *     apunta la importación; el servidor vuelve a leer el roster).
+ *   · `cruceAction`: ids y fechas; devuelve lo que cada atleta YA tiene, para la
+ *     pasada en seco (solo lee).
+ *   · `guardarSesionesAction`: un trozo de sesiones de UN atleta, como
+ *     `{ orden, crudo }` (las columnas del CSV); el servidor las interpreta de
+ *     nuevo. La pantalla las parte para no pasar de ~600 KB por llamada
+ *     (`sesiones.ts`). Con `ultimo`, calcula además la carga de ese atleta.
+ *   · `deshacerImportacionAction`: borra por sello.
  */
 
 import { revalidatePath } from "next/cache";
@@ -21,7 +27,11 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarImportacion, type ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
+import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-core";
+import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
+import type { ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
+import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 
 const MAX_TEXTO = 100_000;
 
@@ -31,6 +41,8 @@ const entradaAplicar = z.object({
   gruposQueNoSeCrean: z.array(z.string().max(200)).max(200),
   consentimiento: z.object({ declarado: z.boolean(), version: z.string().max(40) }),
   resumen: z.record(z.string().max(40), z.number().finite()).optional(),
+  /** Hay ficheros asignados con sesiones por guardar: se admite una importación sin atletas nuevos. */
+  conFicheros: z.boolean().optional(),
 });
 
 export type EntradaDeLaPantalla = z.input<typeof entradaAplicar>;
@@ -61,6 +73,98 @@ export async function aplicarImportacionAction(entrada: EntradaDeLaPantalla): Pr
   // Aunque falle a medias, lo escrito (y sellado) ya cambia lo que hay que pintar.
   if (r.ok || r.importacionId) revalidarTodo();
   return r;
+}
+
+/* ------------------------------------------------------------------ */
+/* El cruce de la pasada en seco                                       */
+/* ------------------------------------------------------------------ */
+
+/** Cuántos atletas por llamada: cada uno son varias consultas. */
+const MAX_ATLETAS_DEL_CRUCE = 50;
+
+const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const entradaCruce = z.object({
+  atletaIds: z.array(z.uuid()).min(1).max(MAX_ATLETAS_DEL_CRUCE),
+  desde: dia,
+  hasta: dia,
+});
+
+/**
+ * Lo que cada atleta (que ya existe) tiene en Strava, intervals.icu y
+ * TrainingPeaks entre `desde` y `hasta`, y sus umbrales de hoy. Solo lee.
+ */
+export async function cruceAction(atletaIds: string[], desde: string, hasta: string): Promise<ResultadoCruce> {
+  const user = await requireUser();
+  const valida = entradaCruce.safeParse({ atletaIds, desde, hasta });
+  if (!valida.success || valida.data.desde > valida.data.hasta) {
+    return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página y vuelve a intentarlo." };
+  }
+  const supabase = await createClient();
+  return leerCruce(supabase, user.id, valida.data.atletaIds, valida.data.desde, valida.data.hasta);
+}
+
+/* ------------------------------------------------------------------ */
+/* Guardar las sesiones                                                */
+/* ------------------------------------------------------------------ */
+
+/** Sesiones por llamada: el servidor las inserta de 500 en 500. */
+const MAX_SESIONES_POR_LLAMADA = 500;
+
+const sesion = z.object({
+  orden: z.number().int().min(1).max(10_000),
+  // Las columnas del CSV por su nombre (45 como mucho); el servidor se queda solo con las de la lista firmada.
+  crudo: z
+    .record(z.string().max(60), z.string().max(30_000))
+    .refine((c) => Object.keys(c).length <= 100, "demasiadas columnas"),
+});
+
+const entradaGuardar = z.object({
+  importacionId: z.uuid(),
+  atletaId: z.uuid(),
+  filas: z.array(sesion).min(1).max(MAX_SESIONES_POR_LLAMADA),
+  ultimo: z.boolean(),
+});
+
+/**
+ * Guarda un trozo de sesiones HECHAS de un atleta bajo una importación. Con
+ * `ultimo` (el último trozo de ese atleta) calcula además NUESTRO TSS de las
+ * que van solas y devuelve la cuenta (`carga-core.ts`). Reintentar no duplica:
+ * lo que ya estaba cuenta como «ya estaba».
+ */
+export async function guardarSesionesAction(
+  importacionId: string,
+  atletaId: string,
+  filas: Array<{ orden: number; crudo: Record<string, string> }>,
+  ultimo: boolean,
+): Promise<ResultadoGuardarAccion> {
+  const user = await requireUser();
+  const valida = entradaGuardar.safeParse({ importacionId, atletaId, filas, ultimo });
+  if (!valida.success) {
+    return {
+      ok: false,
+      error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página.",
+      guardadas: 0,
+      yaEstaban: 0,
+      descartadas: 0,
+    };
+  }
+  const supabase = await createClient();
+  const g = await guardarSesiones(supabase, user.id, valida.data.importacionId, valida.data.atletaId, valida.data.filas);
+  if (!g.ok) return g;
+
+  let carga: ResultadoCarga | null = null;
+  let errorDeCarga: string | null = null;
+  if (valida.data.ultimo) {
+    const c = await calcularCarga(supabase, user.id, valida.data.importacionId, valida.data.atletaId);
+    if (c.ok) {
+      const { ok: _ok, ...resto } = c;
+      void _ok;
+      carga = resto;
+    } else {
+      errorDeCarga = `${c.error} Las sesiones están guardadas; puedes recalcular su carga con «Recalcular TSS» en la ficha del atleta.`;
+    }
+  }
+  return { ...g, carga, errorDeCarga };
 }
 
 export async function deshacerImportacionAction(importacionId: string): Promise<ResultadoDeshacer> {

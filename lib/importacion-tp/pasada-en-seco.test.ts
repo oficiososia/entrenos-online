@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { FilaTp, Hecho } from "./filas";
 import { huellasDelFichero } from "./huella";
-import { pasadaEnSeco, type FicheroLeido } from "./pasada-en-seco";
+import type { DatosDelCruce } from "./cruce";
+import { filasAGuardar, pasadaEnSeco, type FicheroLeido } from "./pasada-en-seco";
 
 const HECHO = { duracionH: 1 } as Hecho;
 
@@ -114,5 +115,109 @@ describe("pasadaEnSeco", () => {
     expect(t.filasUnicas).toBe(0);
     expect(t.rango).toBeNull();
     expect(t.temporadas).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* F2b: el cruce y lo que hay que guardar                              */
+/* ------------------------------------------------------------------ */
+
+const hechoCompleto = (extra: Partial<Hecho> = {}): Hecho => ({
+  duracionH: 1,
+  distanciaM: null,
+  fcMedia: 150,
+  fcMax: null,
+  potenciaMedia: null,
+  potenciaMax: null,
+  energiaKj: null,
+  velocidadMedia: null,
+  velocidadMax: null,
+  cadenciaMedia: null,
+  cadenciaMax: null,
+  rpe: null,
+  sensacion: null,
+  comentarioAtleta: "",
+  comentarioEntrenador: "",
+  ifTp: null,
+  tssTp: null,
+  ...extra,
+});
+const filaHecha = (dia: string, tipo: string, titulo: string, crudo: Record<string, string> = {}): FilaTp => ({
+  dia,
+  tipo,
+  titulo,
+  descripcion: "",
+  planificado: null,
+  hecho: hechoCompleto(),
+  crudo,
+});
+
+describe("pasadaEnSeco — el cruce con lo que el atleta ya tiene", () => {
+  const filas = [filaHecha("2026-04-02", "Run", "Rodaje"), filaHecha("2026-04-03", "Run", "Otro"), filaHecha("2026-04-04", "Bike", "Bici")];
+  const umbrales = { ftpWatts: null, thresholdHr: 170, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
+
+  it("sin los datos del atleta, `cruce` es null (todavía no se ha leído: no se inventa un cero)", () => {
+    const [t] = pasadaEnSeco([f("a.zip", "a1", filas)]).atletas;
+    expect(t.cruce).toBeNull();
+  });
+
+  it("con ellos: se funden las que coinciden con una viva, y el resto entra solo con su TSS", () => {
+    const cruces = new Map<string, DatosDelCruce>([
+      ["a1", { vivas: [{ dia: "2026-04-02", deporte: "Run", duracionS: 3600 }], umbrales }],
+    ]);
+    const [t] = pasadaEnSeco([f("a.zip", "a1", filas)], new Map(), cruces).atletas;
+    expect(t.hechasQueEntran).toBe(3);
+    expect(t.cruce).toMatchObject({ fundidas: 1, solas: 2, conTss: 2, sinUmbrales: false });
+  });
+
+  it("lo que ya estaba NO se vuelve a cruzar ni a contar como nueva", () => {
+    const ya = new Map([["a1", { hechas: new Set(huellasDelFichero("a1", filas).slice(0, 1)), planificadas: new Set<string>() }]]);
+    const cruces = new Map<string, DatosDelCruce>([["a1", { vivas: [{ dia: "2026-04-02", deporte: "Run", duracionS: 3600 }], umbrales }]]);
+    const [t] = pasadaEnSeco([f("a.zip", "a1", filas)], ya, cruces).atletas;
+    expect(t.hechasYaEstaban).toBe(1);
+    expect(t.hechasQueEntran).toBe(2);
+    // La que ya estaba era la que se fundía con la viva: ahora no hay nada que fundir.
+    expect(t.cruce).toMatchObject({ fundidas: 0, solas: 2 });
+  });
+
+  it("un atleta nuevo (ref de línea) con un cruce vacío: todo solo y sin carga hasta tener umbrales", () => {
+    const cruces = new Map<string, DatosDelCruce>([["linea:1:ana", { vivas: [], umbrales: null }]]);
+    const [t] = pasadaEnSeco([f("a.zip", "linea:1:ana", filas)], new Map(), cruces).atletas;
+    expect(t.cruce).toMatchObject({ fundidas: 0, solas: 3, conTss: 0, sinUmbrales: true });
+  });
+});
+
+describe("filasAGuardar — lo que se manda al servidor", () => {
+  const crudo = (n: string) => ({ Title: n });
+
+  it("solo las HECHAS, sin repetidas entre ZIP, con el orden que fija su huella", () => {
+    const doble = [filaHecha("2025-03-10", "Swim", "Nado", crudo("a")), filaHecha("2025-03-10", "Swim", "Nado", crudo("b"))];
+    const plan = fila("2025-03-11", "Run", "Solo plan"); // planificada, no hecha
+    const r = filasAGuardar([f("a.zip", "a1", [...doble, plan]), f("copia.zip", "a1", doble)]);
+    expect(r.get("a1")).toEqual([
+      { orden: 1, crudo: crudo("a") },
+      { orden: 2, crudo: crudo("b") },
+    ]);
+  });
+
+  it("coincide con `hechasQueEntran` y deja fuera lo que ya estaba", () => {
+    const filas = [filaHecha("2025-03-10", "Run", "A"), filaHecha("2025-03-11", "Run", "B"), filaHecha("2025-03-12", "Run", "C")];
+    const huellas = huellasDelFichero("a1", filas);
+    const ya = new Map([["a1", { hechas: new Set([huellas[1]]), planificadas: new Set<string>() }]]);
+    const guardar = filasAGuardar([f("a.zip", "a1", filas)], ya);
+    const [t] = pasadaEnSeco([f("a.zip", "a1", filas)], ya).atletas;
+    expect(guardar.get("a1")).toHaveLength(t.hechasQueEntran);
+    expect(guardar.get("a1")).toHaveLength(2);
+  });
+
+  it("sin nada nuevo, el atleta no aparece; los ficheros sin atleta no se guardan", () => {
+    const filas = [filaHecha("2025-03-10", "Run", "A")];
+    const ya = new Map([["a1", { hechas: new Set(huellasDelFichero("a1", filas)), planificadas: new Set<string>() }]]);
+    expect(filasAGuardar([f("a.zip", "a1", filas), f("suelto.csv", null, filas)], ya).size).toBe(0);
+  });
+
+  it("una fila hecha por dos atletas distintos es de cada uno", () => {
+    const r = filasAGuardar([f("a.zip", "a1", [filaHecha("2025-03-10", "Run", "A")]), f("b.zip", "a2", [filaHecha("2025-03-10", "Run", "A")])]);
+    expect([...r.keys()]).toEqual(["a1", "a2"]);
   });
 });

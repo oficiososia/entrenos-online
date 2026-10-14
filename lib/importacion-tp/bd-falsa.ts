@@ -3,12 +3,14 @@
  * `lib/importacion-tp/` y `lib/athletes/alta.ts`.
  *
  * Imita lo mínimo de PostgREST que usan el alta del atleta, las escrituras de
- * grupos y el aplicar/deshacer de la importación: `select` (con `eq`, `in`,
- * `is`, `gte`, `order`, `range`, `limit`, `single`, `maybeSingle`), `insert`,
- * `update`, `delete` y `upsert` (con `.select()` para devolver filas), un id
- * automático donde la tabla lo genera, borrado en cascada, restricciones
- * únicas y fallos inyectables por tabla y operación. No es un simulador de
- * SQL: cada test dice qué tablas existen y qué contienen.
+ * grupos y el aplicar/deshacer/guardar de la importación: `select` (con `eq`,
+ * `in`, `is`, `gte`, `order`, `range`, `limit`, `single`, `maybeSingle` y el
+ * recuento `{ count: "exact", head: true }`), `insert`, `update`, `delete` y
+ * `upsert` (con `.select()` para devolver filas), un id automático donde la
+ * tabla lo genera, borrado en cascada, restricciones únicas (un `insert` de
+ * varias filas es ATÓMICO, como en Postgres: si una choca no entra ninguna) y
+ * fallos inyectables por tabla y operación. No es un simulador de SQL: cada
+ * test dice qué tablas existen y qué contienen.
  *
  * Ningún código de la app lo importa (lo vigila `git grep`): solo
  * `*.test.ts`.
@@ -39,6 +41,26 @@ interface Fallo {
 
 const AHORA = "2026-10-14T10:00:00.000Z";
 
+const ES_FECHA = /^\d{4}-\d{2}-\d{2}/;
+const CON_ZONA = /(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/**
+ * Compara como Postgres: dos fechas/instantes por su instante (una hora sin zona
+ * se lee como UTC), el resto por su texto. Sin esto `2026-03-01T00:00:00+00:00`
+ * saldría MENOR que `2026-03-01T00:00:00Z` por ser `+` < `Z`.
+ */
+function comparar(a: unknown, b: unknown): number {
+  const sa = String(a);
+  const sb = String(b);
+  if (ES_FECHA.test(sa) && ES_FECHA.test(sb)) {
+    const t = (s: string) => Date.parse(s.length > 10 && !CON_ZONA.test(s) ? `${s}Z` : s.length === 10 ? `${s}T00:00:00Z` : s);
+    const ta = t(sa);
+    const tb = t(sb);
+    if (Number.isFinite(ta) && Number.isFinite(tb)) return ta === tb ? 0 : ta < tb ? -1 : 1;
+  }
+  return sa === sb ? 0 : sa < sb ? -1 : 1;
+}
+
 export class BdFalsa {
   tablas: Record<string, Fila[]> = {};
   consultas: Consulta[] = [];
@@ -49,8 +71,8 @@ export class BdFalsa {
   private fallos: Fallo[] = [];
   private contador = 0;
 
-  private readonly idAutomatico = new Set(["athletes", "athlete_groups", "tp_importaciones"]);
-  private readonly porDefecto: Record<string, () => Fila> = {
+  private readonly idAutomatico = new Set(["athletes", "athlete_groups", "tp_importaciones", "trainingpeaks_activities"]);
+  private readonly porDefecto: Record<string, (fila: Fila) => Fila> = {
     athletes: () => ({ user_id: null, photo_path: null, coach_notes: null }),
     athlete_groups: () => ({ created_at: AHORA, updated_at: AHORA }),
     tp_importaciones: () => ({
@@ -60,14 +82,23 @@ export class BdFalsa {
       pertenencias_antes: [],
       resumen: {},
     }),
+    // `start_date_local` es una columna GENERADA de la base: la medianoche UTC de `workout_day`.
+    trainingpeaks_activities: (n) => ({
+      tss: null,
+      if_factor: null,
+      created_at: AHORA,
+      start_date_local: `${String(n.workout_day)}T00:00:00+00:00`,
+    }),
   };
   /** Padre → [tabla hija, columna]: lo que la FK `on delete cascade` borra. */
   private readonly cascadas: Record<string, Array<[string, string]>> = {
     athletes: [
       ["athlete_discipline_levels", "athlete_id"],
       ["athlete_group_members", "athlete_id"],
+      ["trainingpeaks_activities", "athlete_id"],
     ],
     athlete_groups: [["athlete_group_members", "group_id"]],
+    tp_importaciones: [["trainingpeaks_activities", "importacion_id"]],
   };
 
   constructor(tablas: Record<string, Fila[]> = {}) {
@@ -106,6 +137,8 @@ export class BdFalsa {
   private consulta(tabla: string) {
     const q: Consulta = { tabla, op: "select", filtros: [] };
     let conRetorno = false;
+    let soloContar = false;
+    let contar = false;
     let modo: "single" | "maybe" | null = null;
     let desdeHasta: [number, number] | null = null;
     let limite: number | null = null;
@@ -130,15 +163,15 @@ export class BdFalsa {
           case "is":
             return v === null ? x == null : x === v;
           case "gte":
-            return String(x) >= String(v);
+            return comparar(x, v) >= 0;
           case "lte":
-            return String(x) <= String(v);
+            return comparar(x, v) <= 0;
           default:
             return true;
         }
       });
 
-    const ejecutar = (): { data: unknown; error: { code?: string; message: string } | null } => {
+    const ejecutar = (): { data: unknown; count?: number; error: { code?: string; message: string } | null } => {
       this.consultas.push(q);
 
       if (this.ausentes.has(tabla)) {
@@ -157,8 +190,10 @@ export class BdFalsa {
       const filas = (this.tablas[tabla] ??= []);
       let resultado: Fila[] = [];
 
+      let total: number | undefined;
       if (q.op === "select") {
         resultado = filas.filter(coincide).map((f) => ({ ...f }));
+        if (contar) total = resultado.length;
         if (orden) {
           const { col, asc } = orden;
           resultado.sort((a, c) => (String(a[col]) < String(c[col]) ? -1 : 1) * (asc ? 1 : -1));
@@ -167,9 +202,11 @@ export class BdFalsa {
         if (limite != null) resultado = resultado.slice(0, limite);
       } else if (q.op === "insert" || q.op === "upsert") {
         const nuevas = (Array.isArray(q.valor) ? q.valor : [q.valor]) as Fila[];
+        // Atómico: las filas se aceptan en una lista aparte y solo entran si TODAS caben.
+        const aceptadas: Fila[] = [];
         for (const n of nuevas) {
-          const base: Fila = { ...(this.porDefecto[tabla]?.() ?? {}), ...n };
-          if (this.idAutomatico.has(tabla) && base.id == null) base.id = `${tabla}-${++this.contador}`;
+          const base: Fila = { ...(this.porDefecto[tabla]?.(n) ?? {}), ...n };
+          if (this.idAutomatico.has(tabla) && base.id == null) base.id = this.idNuevo(tabla);
           if (q.op === "upsert") {
             const i = filas.findIndex((f) => onConflict.every((c) => f[c] === base[c]));
             if (i >= 0) {
@@ -178,11 +215,12 @@ export class BdFalsa {
               continue;
             }
           }
-          const choque = this.choqueUnico(tabla, base, filas);
+          const choque = this.choqueUnico(tabla, base, [...filas, ...aceptadas]);
           if (choque) return { data: null, error: choque };
-          filas.push(base);
+          aceptadas.push(base);
           resultado.push({ ...base });
         }
+        filas.push(...aceptadas);
       } else if (q.op === "update") {
         for (const f of filas.filter(coincide)) {
           Object.assign(f, q.valor as Fila);
@@ -197,18 +235,21 @@ export class BdFalsa {
 
       const devuelve = q.op === "select" || conRetorno;
       if (!devuelve) return { data: null, error: null };
+      if (soloContar) return { data: null, count: total, error: null };
       if (modo === "single") {
         return resultado.length === 1
           ? { data: resultado[0], error: null }
           : { data: null, error: { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" } };
       }
       if (modo === "maybe") return { data: resultado[0] ?? null, error: null };
-      return { data: resultado, error: null };
+      return { data: resultado, count: total, error: null };
     };
 
     const b: Record<string, unknown> = {
-      select: () => {
+      select: (_columnas?: string, opciones?: { count?: string; head?: boolean }) => {
         if (q.op !== "select") conRetorno = true;
+        if (opciones?.count) contar = true;
+        if (opciones?.head) soloContar = true;
         return b;
       },
       insert: (v: unknown) => ((q.op = "insert"), (q.valor = v), b),
@@ -235,6 +276,13 @@ export class BdFalsa {
     return b;
   }
 
+  /** Un id con la forma real de cada tabla (`tp-<uuid>` en la de TrainingPeaks). */
+  private idNuevo(tabla: string): string {
+    const n = ++this.contador;
+    if (tabla === "trainingpeaks_activities") return `tp-00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    return `${tabla}-${n}`;
+  }
+
   private cascada(tabla: string, borrada: Fila): void {
     for (const [hija, col] of this.cascadas[tabla] ?? []) {
       this.tablas[hija] = (this.tablas[hija] ?? []).filter((f) => f[col] !== borrada.id);
@@ -246,6 +294,14 @@ export class BdFalsa {
       const e = typeof nueva.email === "string" ? nueva.email.trim().toLowerCase() : "";
       if (e && existentes.some((f) => typeof f.email === "string" && f.email.trim().toLowerCase() === e)) {
         return { code: "23505", message: 'duplicate key value violates unique constraint "athletes_email_unico"' };
+      }
+    }
+    if (tabla === "trainingpeaks_activities") {
+      if (existentes.some((f) => f.athlete_id === nueva.athlete_id && f.huella === nueva.huella)) {
+        return {
+          code: "23505",
+          message: 'duplicate key value violates unique constraint "trainingpeaks_activities_huella_unica"',
+        };
       }
     }
     if (tabla === "athlete_groups") {
