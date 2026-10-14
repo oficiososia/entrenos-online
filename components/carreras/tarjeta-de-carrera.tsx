@@ -104,7 +104,8 @@ export function TarjetaDeCarrera({
   const tipo = carrera.tipo_transicion;
   // El defecto por prioridad SOLO cuenta si es la carrera final de un plan
   // («solo si fijo los días», 14-oct): a mitad de plan, sin fijar, no recorta.
-  const textoDefectoDias = `Por defecto (${carrera.porDefecto.prioridad}${carrera.distancia ? `, ${distanceLabel(carrera.distancia as GoalDistance)}` : ""}): solo si es la carrera final del plan. A mitad de plan, sin fijar, no recorta nada.`;
+  const textoDefectoDias = `Por defecto (${carrera.porDefecto.prioridad}${carrera.distancia ? `, ${distanceLabel(carrera.distancia as GoalDistance)}` : ""})`;
+  const algunDiaSinFijar = af == null || tr == null;
 
   return (
     <article
@@ -350,6 +351,12 @@ export function TarjetaDeCarrera({
             )
           }
         />
+        {algunDiaSinFijar ? (
+          <p className="basis-full text-[11px] text-muted-foreground">
+            Los días «por defecto» solo cuentan si es la carrera final de un plan. Si cae a mitad de plan, sin fijarlos
+            no recorta nada: fíjalos aquí (o solo para un participante) si quieres que recorte.
+          </p>
+        ) : null}
       </section>
 
       {carrera.notas || carrera.fuente ? (

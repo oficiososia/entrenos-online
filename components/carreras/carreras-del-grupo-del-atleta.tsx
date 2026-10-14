@@ -2,8 +2,8 @@
 
 /**
  * carreras-del-grupo-del-atleta.tsx — En la ficha de un atleta, las carreras
- * de SU GRUPO, cada una cambiable a un toque: ¿va o no va? y su prioridad
- * PARA ÉL (la suya manda sobre la del grupo). Y apuntarle a otra carrera del
+ * de SU GRUPO, cada una cambiable a un toque: ¿va o no va? y SU prioridad
+ * (la suya manda sobre la del grupo). Y apuntarle a otra carrera del
  * calendario. Sustituye al interruptor de todo-o-nada «No heredar las
  * carreras del grupo» (decisión del entrenador, 14-oct-2026: «pues se pueden
  * cambiar»). La regla vive en lib/carreras/ (carreras-del-atleta.ts, la misma
@@ -86,7 +86,7 @@ export function CarrerasDelGrupoDelAtleta({
   return (
     <section aria-label={`Carreras del grupo ${grupoNombre}`} className="flex flex-col gap-2">
       <p className="text-xs text-muted-foreground">
-        Del grupo {grupoNombre}. Cámbialas una a una: si {nombreAtleta} va y con qué prioridad para él. Los días de
+        Del grupo {grupoNombre}. Cámbialas una a una: si {nombreAtleta} va y con qué prioridad. Los días de
         afinamiento y transición, en{" "}
         <Link href="/carreras" className="underline underline-offset-2">
           Carreras
@@ -152,7 +152,7 @@ export function CarrerasDelGrupoDelAtleta({
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span id={`prio-${c.grupoParticipacionId}`} className="text-xs text-muted-foreground">
-                    Prioridad para él
+                    Su prioridad
                   </span>
                   <div role="radiogroup" aria-labelledby={`prio-${c.grupoParticipacionId}`} className="flex items-center gap-1">
                     {PRIORIDADES.map((p) => (
@@ -182,10 +182,10 @@ export function CarrerasDelGrupoDelAtleta({
                   {c.estado === "va_con_el_grupo"
                     ? `Como el grupo (${c.prioridadDelGrupo})`
                     : c.estado === "no_va"
-                      ? "Baja: solo tú la quitas (él no puede desde su app)"
+                      ? "Baja: solo tú la quitas; desde su app no puede"
                       : c.conPlan
                         ? `Es la carrera de un plan suyo · el grupo la tiene en ${c.prioridadDelGrupo}`
-                        : `Solo para él · el grupo la tiene en ${c.prioridadDelGrupo}`}
+                        : `Solo para ${nombreAtleta} · el grupo la tiene en ${c.prioridadDelGrupo}`}
                 </span>
                 {c.estado === "va_con_la_suya" && !c.conPlan && c.suParticipacionId ? (
                   <button
