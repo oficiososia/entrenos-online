@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import {
@@ -117,6 +118,11 @@ interface PeriodizationDetailTabsProps {
   porValidarCount?: number;
   /** Cumplimiento de metodología o hint si no aplica. */
   cumplimiento: React.ReactNode;
+  /**
+   * El mapa de temporada del plan (`/periodization/[id]/temporada`). No es una
+   * pestaña sino otra página: va como enlace al final de la barra.
+   */
+  temporadaHref?: string;
 }
 
 /**
@@ -139,6 +145,7 @@ export function PeriodizationDetailTabs({
   porValidar,
   porValidarCount,
   cumplimiento,
+  temporadaHref,
 }: PeriodizationDetailTabsProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -206,7 +213,7 @@ export function PeriodizationDetailTabs({
       {/* En iPad el área táctil ampliada de cada pestaña (44 px, ui/tabs) se
           recortaba contra este contenedor de desplazamiento (medido: 33 px de
           alto). `py-2` le deja sitio y `-my-2` lo compensa: el aspecto no cambia. */}
-      <div className="max-w-full overflow-x-auto pointer-coarse:-my-2 pointer-coarse:py-2">
+      <div className="flex max-w-full items-center overflow-x-auto pointer-coarse:-my-2 pointer-coarse:py-2">
       <TabsList>
         <TabsTrigger value="resumen">Resumen</TabsTrigger>
         <TabsTrigger value="foto" className="gap-1.5">
@@ -230,6 +237,14 @@ export function PeriodizationDetailTabs({
         </TabsTrigger>
         <TabsTrigger value="cumplimiento">Cumplimiento</TabsTrigger>
       </TabsList>
+      {temporadaHref ? (
+        <Link
+          href={temporadaHref}
+          className="touch-target ml-1 inline-flex min-h-8 shrink-0 items-center rounded-md px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground"
+        >
+          Temporada
+        </Link>
+      ) : null}
       </div>
 
       {/* `gap-8` (y no el `gap-6` de las demás): el Resumen está organizado en

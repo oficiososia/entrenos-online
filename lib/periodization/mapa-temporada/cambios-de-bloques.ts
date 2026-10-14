@@ -17,11 +17,16 @@
  *     se queda como estaba;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
+ * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
+ * «huecos» son los entrenos de cada semana (`workout_assignments`), y quitar
+ * una semana con entrenos es el mismo bloqueo, dicho en sus palabras.
+ *
  * Deshacer = aplicar el borrador de antes con esta misma función: como las
  * semanas conservan su id, el viaje de ida y vuelta las deja en su sitio.
  *
  * Lo llaman `lib/grupos/bloques-del-plan-escritura.ts` (vista previa y
- * escritura) y `cambios-de-bloques.test.ts`.
+ * escritura del grupo), `plan-del-atleta-escritura.ts` (los del atleta) y
+ * `cambios-de-bloques.test.ts`.
  */
 
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
@@ -119,7 +124,13 @@ function horasTxt(h: number | null): string {
 }
 
 /** El plan de cambios para pasar de `actual` a `borrador`. PURA. */
-export function planificarCambios(actual: EstructuraGuardada, b: BorradorDelMapa, ciclo: number | null): PlanDeCambios {
+export function planificarCambios(
+  actual: EstructuraGuardada,
+  b: BorradorDelMapa,
+  ciclo: number | null,
+  opts: { de?: "grupo" | "atleta" } = {},
+): PlanDeCambios {
+  const deAtleta = opts.de === "atleta";
   const frases: string[] = [];
   const bloqueos: string[] = [];
   const idsActuales = new Set(actual.bloques.map((x) => x.id));
@@ -159,7 +170,9 @@ export function planificarCambios(actual: EstructuraGuardada, b: BorradorDelMapa
     if (claveDeLunes.has(s.lunes)) continue;
     if (s.huecos > 0) {
       bloqueos.push(
-        `La semana del ${formatShortDate(s.lunes)} tiene ${s.huecos} ${s.huecos === 1 ? "hueco" : "huecos"} del plan del grupo y saldría del plan: ${s.huecos === 1 ? "quítalo" : "quítalos"} antes en el plan del grupo (o no acortes el plan por ahí).`,
+        deAtleta
+          ? `La semana del ${formatShortDate(s.lunes)} tiene ${s.huecos} ${s.huecos === 1 ? "entreno" : "entrenos"} y saldría del plan: ${s.huecos === 1 ? "quítalo" : "quítalos"} antes en Semanas (o no acortes el plan por ahí).`
+          : `La semana del ${formatShortDate(s.lunes)} tiene ${s.huecos} ${s.huecos === 1 ? "hueco" : "huecos"} del plan del grupo y saldría del plan: ${s.huecos === 1 ? "quítalo" : "quítalos"} antes en el plan del grupo (o no acortes el plan por ahí).`,
       );
     } else {
       semanasQueSeQuitan.push(s.id);
@@ -243,7 +256,7 @@ export function planificarCambios(actual: EstructuraGuardada, b: BorradorDelMapa
   const recalculadas = tiposDeSemana.filter((t) => semanaActualPorLunes.has(t.lunes)).length;
   if (recalculadas > 0) {
     frases.push(
-      `${recalculadas} ${recalculadas === 1 ? "semana cambia" : "semanas cambian"} de carga o descarga (el ciclo del grupo, contado desde el nuevo inicio de su bloque).`,
+      `${recalculadas} ${recalculadas === 1 ? "semana cambia" : "semanas cambian"} de carga o descarga (${deAtleta ? "su ciclo" : "el ciclo del grupo"}, contado desde el nuevo inicio de su bloque).`,
     );
   }
 
