@@ -3197,6 +3197,45 @@ export type Database = {
           },
         ]
       }
+      tp_importaciones: {
+        Row: {
+          atletas_creados: string[]
+          coach_id: string
+          consentimiento_declarado_at: string
+          consentimiento_version: string
+          created_at: string
+          deshecha_at: string | null
+          grupos_creados: string[]
+          id: string
+          pertenencias_antes: Json
+          resumen: Json
+        }
+        Insert: {
+          atletas_creados?: string[]
+          coach_id?: string
+          consentimiento_declarado_at: string
+          consentimiento_version: string
+          created_at?: string
+          deshecha_at?: string | null
+          grupos_creados?: string[]
+          id?: string
+          pertenencias_antes?: Json
+          resumen?: Json
+        }
+        Update: {
+          atletas_creados?: string[]
+          coach_id?: string
+          consentimiento_declarado_at?: string
+          consentimiento_version?: string
+          created_at?: string
+          deshecha_at?: string | null
+          grupos_creados?: string[]
+          id?: string
+          pertenencias_antes?: Json
+          resumen?: Json
+        }
+        Relationships: []
+      }
       training_methodologies: {
         Row: {
           ai_system_instructions: string

@@ -1,0 +1,98 @@
+/**
+ * EL NOMBRE DE UN ZIP DE TRAININGPEAKS — de quién es y qué rango cubre.
+ *
+ * El `workouts.csv` de «Export Data» NO dice de quién es, pero el ZIP que lo
+ * trae sí: TrainingPeaks lo llama
+ * `WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` (fechas ISO), y el
+ * navegador añade « (1)», « (2)»… si ya había uno igual en Descargas. Ese
+ * nombre es la ÚNICA señal de pertenencia que existe, y por eso el emparejado
+ * (`emparejar.ts`) se apoya en él y se lo enseña al entrenador en vez de
+ * fiarse en silencio.
+ *
+ * Esta función solo LEE el nombre: no sabe quién es el atleta ni toca la BD.
+ *
+ * ## Lo que se tolera, y lo que no se sabe
+ *
+ * Medido el 14-oct sobre los exports reales: cada nombre trae dos palabras
+ * (apellido y nombre) separadas por guion. Lo que NO se ha podido medir es
+ * cómo codifica TP un nombre con espacios (apellidos compuestos, dos nombres)
+ * o con tildes, así que el lector acepta todas las formas razonables: guion,
+ * guion bajo, espacio o `+` entre palabras, `%20`/`%C3%B1` en estilo URL, y
+ * tildes compuestas o descompuestas (los nombres que salen de macOS/iPadOS
+ * vienen descompuestos). Devuelve las PALABRAS, no «apellido» y «nombre»:
+ * con apellidos compuestos no hay forma fiable de partirlas, y comparar como
+ * conjunto de palabras (sin orden) no lo necesita.
+ *
+ * Los ficheros que no son un ZIP de TP (`workouts.csv` suelto, un `.fit`, un
+ * PDF) devuelven `null`: quien llama los trata como «hay que elegir atleta a
+ * mano». Lo mismo si las fechas no son un calendario real o van al revés.
+ *
+ * Puro: sin red, sin BD, sin React. Corre en el navegador (el ZIP se abre
+ * allí) y en Node.
+ */
+
+export interface NombreDelZip {
+  /**
+   * Las palabras del nombre, tal como vienen (con su tilde y sus mayúsculas) y
+   * en el orden del fichero. Vacío si el ZIP no lleva nombre
+   * (`WorkoutExport-<desde>-<hasta>.zip`).
+   */
+  palabras: string[];
+  /** Primer día del rango, `AAAA-MM-DD`. */
+  desde: string;
+  /** Último día del rango, `AAAA-MM-DD`. */
+  hasta: string;
+  /** El nombre llevaba « (N)»: es una copia de otra descarga. */
+  copia: boolean;
+}
+
+const FECHA = String.raw`\d{4}-\d{2}-\d{2}`;
+// Tras «WorkoutExport» y su separador: [palabras del nombre y separador]
+// seguidas de las dos fechas. El nombre es opcional (ZIP sin nombre).
+const PATRON = new RegExp(String.raw`^WorkoutExport[-_\s+]+(?:(.*?)[-_\s+]+)?(${FECHA})-(${FECHA})$`, "i");
+
+/** ¿`AAAA-MM-DD` es un día del calendario? (`2025-02-30` no lo es). */
+function esDiaReal(iso: string): boolean {
+  const [a, m, d] = iso.split("-").map(Number);
+  const f = new Date(Date.UTC(a, m - 1, d));
+  return f.getUTCFullYear() === a && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;
+}
+
+function decodificar(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s; // un «%» suelto no es una codificación: se deja como está
+  }
+}
+
+/**
+ * Lee el nombre de un fichero que el entrenador ha elegido. `null` si no es un
+ * ZIP de «Export Data» de TrainingPeaks.
+ */
+export function leerNombreDelZip(nombre: string): NombreDelZip | null {
+  // Solo el nombre, sin la ruta que algunos navegadores dejan delante.
+  let base = decodificar(nombre.split(/[\\/]/).pop() ?? "").normalize("NFC").trim();
+
+  // La extensión: `.zip` se quita; cualquier otra (`.csv`, `.fit`) no es un ZIP.
+  const ext = /\.([A-Za-z0-9]{1,5})$/.exec(base);
+  if (ext) {
+    if (ext[1].toLowerCase() !== "zip") return null;
+    base = base.slice(0, ext.index);
+  }
+
+  // « (1)», « (2)»… que añade el navegador a las descargas repetidas.
+  let copia = false;
+  base = base.replace(/\s*\(\d+\)\s*$/, () => {
+    copia = true;
+    return "";
+  });
+
+  const m = PATRON.exec(base.trim());
+  if (!m) return null;
+  const [, crudas, desde, hasta] = m;
+  if (!esDiaReal(desde) || !esDiaReal(hasta) || desde > hasta) return null;
+
+  const palabras = (crudas ?? "").split(/[-_\s+]+/).filter((p) => p !== "");
+  return { palabras, desde, hasta, copia };
+}

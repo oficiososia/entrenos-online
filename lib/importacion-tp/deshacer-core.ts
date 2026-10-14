@@ -1,0 +1,323 @@
+/**
+ * DESHACER UNA IMPORTACIÓN (F1) — devuelve los grupos como estaban, borra los
+ * atletas y grupos que la importación creó SI siguen intactos, y marca la
+ * importación como deshecha. Lo que NO puede borrar sin llevarse trabajo del
+ * entrenador lo deja y lo devuelve con su motivo.
+ *
+ * Lo llama la server action fina de la pantalla («Deshacer», en la misma
+ * pantalla y en «Importaciones anteriores»). Recibe el cliente del entrenador:
+ * la RLS decide qué es suyo.
+ *
+ * ## En este orden
+ *
+ *   1. Lee la importación (`tp_importaciones`). Sin la tabla: error explícito
+ *      «falta aplicar la migración …». Ya deshecha: no se repite.
+ *   2. `restaurarPertenencias`: los atletas que movió vuelven al grupo que
+ *      tenían (los creados por ella, a ninguno). Si falla, para: no se borra
+ *      nada con las pertenencias a medias.
+ *   3. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
+ *   4. Borra los grupos creados que quedaron vacíos y sin tocar.
+ *   5. Marca `deshecha_at`. La fila no se borra: queda el rastro.
+ *
+ * ## Cuándo un atleta creado NO se borra
+ *
+ * Un atleta recién creado por la importación no tiene nada colgado; si ahora
+ * sí, borrarlo se llevaría trabajo (y la FK en cascada lo borraría en
+ * silencio). Se conserva si:
+ *   · tiene cuenta (`user_id`: se registró con su email), o
+ *   · tiene foto o notas del entrenador (`photo_path`, `coach_notes`), o
+ *   · tiene filas en CUALQUIERA de las tablas que cuelgan de `athletes`
+ *     (`TABLAS_QUE_CUELGAN`), o
+ *   · no se ha podido COMPROBAR alguna de ellas (ante la duda, no se borra), o
+ *   · el borrado no ha ocurrido (la RLS no lo dejó).
+ *
+ * Las tablas de `TABLAS_QUE_CUELGAN` salen de las claves foráneas hacia
+ * `athletes` leídas en producción el 14-oct-2026 (20 tablas), quitando las dos
+ * que el propio alta crea (`athlete_discipline_levels` y `athlete_group_members`,
+ * esta última ya restaurada en el paso 2). Si una tabla nueva cuelga de
+ * `athletes`, hay que añadirla aquí: es la lista de «esto es trabajo que no se
+ * borra sin avisar». Una tabla que aún no existe (migración sin aplicar) no
+ * cuenta como fallo. En F2, `trainingpeaks_activities` ya está en la lista: las
+ * actividades de ESTA importación se borran por sello antes de llegar aquí, así
+ * que solo bloquean las de otra.
+ *
+ * ## Cuándo un grupo creado NO se borra
+ *
+ * Si ya tiene miembros, plan (`periodizations.group_id`), carreras
+ * (`athlete_goal_events.group_id`), o el entrenador lo ha modificado
+ * (`updated_at` distinto de `created_at`: el trigger de `athlete_groups` lo
+ * actualiza en cada edición).
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+import { esFaltaDeEsquema } from "@/lib/actividades/leer";
+import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
+import type { PertenenciaCruda } from "@/lib/grupos/grupos";
+import { errorDeImportaciones } from "./importaciones";
+import { registrarError } from "@/lib/errores-registro";
+
+type Cliente = SupabaseClient<Database>;
+
+/** Tabla → cómo se dice en el motivo (en el idioma del entrenador). */
+export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
+  periodizations: "un plan de entrenamiento",
+  athlete_thresholds: "umbrales",
+  athlete_physiology: "datos de fisiología",
+  athlete_threshold_proposals: "propuestas de umbral",
+  athlete_zone_overrides: "zonas personalizadas",
+  athlete_goal_events: "carreras objetivo",
+  athlete_injuries: "lesiones",
+  athlete_family_progress: "progresión en familias de entrenos",
+  athlete_field_history: "cambios hechos en su ficha",
+  coach_athlete_messages: "mensajes",
+  group_slot_overrides: "excepciones del plan de su grupo",
+  sugerencias_decisiones: "decisiones del sugeridor",
+  push_subscriptions: "notificaciones activadas",
+  strava_connections: "una conexión de Strava",
+  strava_athlete_meta: "datos de Strava",
+  strava_activities: "actividades de Strava",
+  intervals_icu_connections: "una conexión de intervals.icu",
+  intervals_activities: "actividades de intervals.icu",
+  // F2: la tabla aún no existe; mientras tanto se salta en silencio.
+  trainingpeaks_activities: "actividades de TrainingPeaks",
+};
+
+export interface Conservado {
+  tipo: "atleta" | "grupo";
+  id: string;
+  nombre: string;
+  motivo: string;
+}
+
+export type ResultadoDeshacer =
+  | {
+      ok: true;
+      importacionId: string;
+      atletasBorrados: number;
+      gruposBorrados: number;
+      /** Lo que se ha quedado, cada cosa con su porqué. */
+      conservados: Conservado[];
+    }
+  | { ok: false; error: string };
+
+const TROZO = 100;
+
+function trozos<T>(xs: readonly T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+/**
+ * Cuáles de `ids` tienen alguna fila en `tabla.columna`. Pregunta por trozos y,
+ * si una respuesta se llena (PostgREST corta en 1.000 sin avisar), vuelve a
+ * preguntar SIN los ya encontrados: cada vuelta encuentra al menos uno nuevo,
+ * así que termina y no se pierde ninguno.
+ */
+async function conFilas(
+  supabase: Cliente,
+  tabla: string,
+  columna: string,
+  ids: readonly string[],
+): Promise<{ ok: true; con: Set<string> } | { ok: false; motivo: string }> {
+  const con = new Set<string>();
+  for (const lote of trozos(ids, TROZO)) {
+    let pendientes = [...lote];
+    while (pendientes.length > 0) {
+      // El cliente va tipado con las tablas conocidas; aquí la tabla es un dato.
+      const { data, error } = await (supabase as unknown as { from: (t: string) => any }) // eslint-disable-line @typescript-eslint/no-explicit-any
+        .from(tabla)
+        .select(columna)
+        .in(columna, pendientes)
+        .limit(1000);
+      if (error) {
+        if (esFaltaDeEsquema(error)) break; // tabla o columna que aún no existe: no cuelga nada
+        return { ok: false, motivo: `no he podido comprobar ${tabla}` };
+      }
+      const halladas = new Set<string>(((data ?? []) as Array<Record<string, string>>).map((r) => r[columna]));
+      if (halladas.size === 0) break;
+      for (const h of halladas) con.add(h);
+      pendientes = pendientes.filter((id) => !halladas.has(id));
+    }
+  }
+  return { ok: true, con };
+}
+
+export async function deshacerImportacion(
+  supabase: Cliente,
+  coachId: string,
+  importacionId: string,
+): Promise<ResultadoDeshacer> {
+  // 1 · La importación.
+  const { data: fila, error: errLeer } = await supabase
+    .from("tp_importaciones")
+    .select("id, coach_id, atletas_creados, grupos_creados, pertenencias_antes, deshecha_at")
+    .eq("id", importacionId)
+    .maybeSingle();
+  if (errLeer) {
+    return {
+      ok: false,
+      error: errorDeImportaciones("importacion_tp.leer_importacion", errLeer, {
+        coachId,
+        queIntentaba: "Leer la importación que quieres deshacer",
+      }),
+    };
+  }
+  // La RLS ya filtra por entrenador; la comprobación explícita es la segunda llave.
+  if (!fila || fila.coach_id !== coachId) {
+    return { ok: false, error: "No encuentro esa importación. Puede que ya no sea tuya o que se haya borrado." };
+  }
+  if (fila.deshecha_at) return { ok: false, error: "Esa importación ya estaba deshecha." };
+
+  const atletasCreados = fila.atletas_creados ?? [];
+  const gruposCreados = fila.grupos_creados ?? [];
+  const antes = (Array.isArray(fila.pertenencias_antes) ? fila.pertenencias_antes : []) as unknown as PertenenciaCruda[];
+
+  // 2 · Los grupos como estaban. Si falla, no se borra nada.
+  const tocados = [...new Set([...atletasCreados, ...antes.map((p) => p.athlete_id)])];
+  const restaurado = await restaurarPertenencias(supabase, tocados, antes);
+  if (!restaurado.ok) {
+    return { ok: false, error: `No he podido devolver los grupos a como estaban: ${restaurado.error} No se ha borrado nada.` };
+  }
+
+  const conservados: Conservado[] = [];
+
+  // 3 · Los atletas creados que siguen intactos.
+  const borrables = new Set<string>();
+  const nombreDe = new Map<string, string>();
+  const bloqueo = new Map<string, string[]>(); // atleta → motivos
+  const bloquear = (id: string, motivo: string) => bloqueo.set(id, [...(bloqueo.get(id) ?? []), motivo]);
+
+  for (const lote of trozos(atletasCreados, TROZO)) {
+    const { data, error } = await supabase
+      .from("athletes")
+      .select("id, first_name, last_name, user_id, photo_path, coach_notes")
+      .in("id", lote);
+    if (error) {
+      return {
+        ok: false,
+        error: registrarError("importacion_tp.deshacer.leer_atletas", error, {
+          userId: coachId,
+          queIntentaba: "Comprobar que los atletas de la importación siguen intactos",
+        }).mensaje + " No se ha borrado ningún atleta.",
+      };
+    }
+    for (const a of data ?? []) {
+      nombreDe.set(a.id, `${a.first_name} ${a.last_name}`);
+      borrables.add(a.id);
+      if (a.user_id) bloquear(a.id, "ya tiene cuenta (se registró con su email)");
+      if (a.photo_path) bloquear(a.id, "tiene foto");
+      if (a.coach_notes && a.coach_notes.trim() !== "") bloquear(a.id, "tiene notas tuyas");
+    }
+  }
+
+  const aComprobar = [...borrables];
+  let sinComprobar: string | null = null;
+  for (const tabla of Object.keys(TABLAS_QUE_CUELGAN)) {
+    const r = await conFilas(supabase, tabla, "athlete_id", aComprobar);
+    if (!r.ok) {
+      sinComprobar = r.motivo;
+      break;
+    }
+    for (const id of r.con) bloquear(id, `tiene ${TABLAS_QUE_CUELGAN[tabla]}`);
+  }
+  if (sinComprobar) {
+    // Ante la duda no se borra ninguno: es mejor dejar de más que llevarse trabajo.
+    for (const id of aComprobar) bloquear(id, `no he podido comprobar si tiene datos (${sinComprobar})`);
+  }
+
+  const paraBorrar = aComprobar.filter((id) => !bloqueo.has(id));
+  let atletasBorrados = 0;
+  const borrados = new Set<string>();
+  for (const lote of trozos(paraBorrar, TROZO)) {
+    const { data, error } = await supabase.from("athletes").delete().in("id", lote).select("id");
+    if (error) {
+      for (const id of lote) bloquear(id, "no se ha podido borrar");
+      registrarError("importacion_tp.deshacer.borrar_atletas", error, {
+        userId: coachId,
+        queIntentaba: "Borrar los atletas que creó la importación",
+      });
+      continue;
+    }
+    for (const r of data ?? []) borrados.add(r.id);
+  }
+  atletasBorrados = borrados.size;
+  for (const id of paraBorrar) {
+    // La RLS puede dejar una fila sin borrar sin dar error.
+    if (!borrados.has(id) && !bloqueo.has(id)) bloquear(id, "no se ha podido borrar");
+  }
+  for (const id of aComprobar) {
+    const motivos = bloqueo.get(id);
+    if (motivos) conservados.push({ tipo: "atleta", id, nombre: nombreDe.get(id) ?? id, motivo: motivos.join("; ") });
+  }
+
+  // 4 · Los grupos creados que quedaron vacíos y sin tocar.
+  let gruposBorrados = 0;
+  if (gruposCreados.length > 0) {
+    const { data: grupos, error: errGrupos } = await supabase
+      .from("athlete_groups")
+      .select("id, name, created_at, updated_at")
+      .in("id", gruposCreados);
+    if (errGrupos) {
+      registrarError("importacion_tp.deshacer.leer_grupos", errGrupos, {
+        userId: coachId,
+        queIntentaba: "Comprobar que los grupos de la importación siguen vacíos",
+      });
+      for (const id of gruposCreados) {
+        conservados.push({ tipo: "grupo", id, nombre: id, motivo: "no he podido comprobarlo" });
+      }
+    } else {
+      const ids = (grupos ?? []).map((g) => g.id);
+      const conMiembros = await conFilas(supabase, "athlete_group_members", "group_id", ids);
+      const conPlan = await conFilas(supabase, "periodizations", "group_id", ids);
+      const conCarreras = await conFilas(supabase, "athlete_goal_events", "group_id", ids);
+      const paraBorrarG: string[] = [];
+      for (const g of grupos ?? []) {
+        const motivos: string[] = [];
+        if (!conMiembros.ok || !conPlan.ok || !conCarreras.ok) motivos.push("no he podido comprobar si está vacío");
+        else {
+          if (conMiembros.con.has(g.id)) motivos.push("ya tiene atletas");
+          if (conPlan.con.has(g.id)) motivos.push("tiene un plan");
+          if (conCarreras.con.has(g.id)) motivos.push("tiene carreras");
+        }
+        if (g.updated_at !== g.created_at) motivos.push("lo has modificado");
+        if (motivos.length > 0) conservados.push({ tipo: "grupo", id: g.id, nombre: g.name, motivo: motivos.join("; ") });
+        else paraBorrarG.push(g.id);
+      }
+      if (paraBorrarG.length > 0) {
+        const { data, error } = await supabase.from("athlete_groups").delete().in("id", paraBorrarG).select("id");
+        if (error) {
+          registrarError("importacion_tp.deshacer.borrar_grupos", error, {
+            userId: coachId,
+            queIntentaba: "Borrar los grupos que creó la importación",
+          });
+        }
+        const borradosG = new Set((data ?? []).map((r) => r.id));
+        gruposBorrados = borradosG.size;
+        for (const id of paraBorrarG) {
+          if (!borradosG.has(id)) conservados.push({ tipo: "grupo", id, nombre: id, motivo: "no se ha podido borrar" });
+        }
+      }
+    }
+  }
+
+  // 5 · Marcar la importación como deshecha.
+  const { error: errMarcar } = await supabase
+    .from("tp_importaciones")
+    .update({ deshecha_at: new Date().toISOString() })
+    .eq("id", importacionId);
+  if (errMarcar) {
+    return {
+      ok: false,
+      error:
+        errorDeImportaciones("importacion_tp.deshacer.marcar", errMarcar, {
+          coachId,
+          queIntentaba: "Marcar la importación como deshecha",
+        }) + ` Ya se ha borrado: ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
+    };
+  }
+
+  return { ok: true, importacionId, atletasBorrados, gruposBorrados, conservados };
+}

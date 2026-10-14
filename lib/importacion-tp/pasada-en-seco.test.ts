@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+
+import type { FilaTp, Hecho } from "./filas";
+import { huellasDelFichero } from "./huella";
+import { pasadaEnSeco, type FicheroLeido } from "./pasada-en-seco";
+
+const HECHO = { duracionH: 1 } as Hecho;
+
+function fila(dia: string, tipo: string, titulo: string, o: { hecho?: boolean; plan?: boolean } = {}): FilaTp {
+  return {
+    dia,
+    tipo,
+    titulo,
+    descripcion: "",
+    planificado: o.plan === false ? null : { duracionH: 1, distanciaM: null },
+    hecho: o.hecho ? HECHO : null,
+    crudo: {},
+  };
+}
+
+const temporada2425: FilaTp[] = [
+  fila("2024-07-01", "Run", "A", { hecho: true }),
+  fila("2024-12-10", "Bike", "B", { hecho: true }),
+  fila("2024-12-10", "Bike", "B", { hecho: true }), // doble sesión
+  fila("2025-03-01", "Swim", "C"), // solo planificada
+  fila("2025-07-01", "Bike", "Frontera", { hecho: true }),
+];
+const temporada2526: FilaTp[] = [
+  fila("2025-07-01", "Bike", "Frontera", { hecho: true }), // la misma del día frontera
+  fila("2025-09-15", "Run", "D", { hecho: true }),
+  fila("2026-02-02", "Swim", "E"),
+  fila("2026-02-03", "Swim", "Solo título", { plan: false }), // ni hecha ni planificada
+];
+
+const f = (nombre: string, atletaRef: string | null, filas: FilaTp[], extra: Partial<FicheroLeido> = {}): FicheroLeido => ({
+  nombre,
+  atletaRef,
+  filas,
+  ...extra,
+});
+
+describe("pasadaEnSeco", () => {
+  it("dos descargas de 12 meses y una copia «(1)»: la copia entera y el día frontera cuentan como repetidos", () => {
+    const r = pasadaEnSeco([
+      f("24-25.zip", "a1", temporada2425, { dayOff: 1 }),
+      f("25-26.zip", "a1", temporada2526),
+      f("25-26 (1).zip", "a1", temporada2526),
+    ]);
+    expect(r.sinAsignar).toEqual([]);
+    expect(r.atletas).toHaveLength(1);
+    const t = r.atletas[0];
+    expect(t.filasLeidas).toBe(5 + 4 + 4);
+    // Repetidas: la frontera de la segunda descarga (1) + las 4 de la copia.
+    expect(t.repetidasEntreZip).toBe(5);
+    expect(t.filasUnicas).toBe(8);
+    expect(t.ficheros).toEqual([
+      { nombre: "24-25.zip", filas: 5, repetidas: 0 },
+      { nombre: "25-26.zip", filas: 4, repetidas: 1 },
+      { nombre: "25-26 (1).zip", filas: 4, repetidas: 4 },
+    ]);
+    // Hechas: A, B, B, Frontera, D. Planificadas: todas menos la de solo título.
+    expect(t.hechasQueEntran).toBe(5);
+    expect(t.planificadasQueEntran).toBe(7);
+    expect(t.sinContenido).toBe(1);
+    expect(t.hechasYaEstaban).toBe(0);
+    expect(t.planificadasYaEstaban).toBe(0);
+    expect(t.dayOff).toBe(1);
+  });
+
+  it("el rango y las temporadas cortadas el 1-jul: el día 1-jul abre la siguiente", () => {
+    const [t] = pasadaEnSeco([f("24-25.zip", "a1", temporada2425), f("25-26.zip", "a1", temporada2526)]).atletas;
+    expect(t.rango).toEqual({ desde: "2024-07-01", hasta: "2026-02-03" });
+    expect(t.temporadas.map((x) => [x.etiqueta, x.inicio, x.fin, x.hechas, x.planificadas])).toEqual([
+      ["24/25", "2024-07-01", "2025-06-30", 3, 4],
+      ["25/26", "2025-07-01", "2026-06-30", 2, 3],
+    ]);
+  });
+
+  it("lo que ya estaba de una importación anterior no vuelve a entrar", () => {
+    const huellas = huellasDelFichero("a1", temporada2425);
+    const ya = new Map([
+      [
+        "a1",
+        {
+          // Las dos primeras hechas ya estaban guardadas como actividades.
+          hechas: new Set([huellas[0], huellas[1]]),
+          planificadas: new Set([huellas[3]]),
+        },
+      ],
+    ]);
+    const [t] = pasadaEnSeco([f("24-25.zip", "a1", temporada2425)], ya).atletas;
+    expect(t.hechasYaEstaban).toBe(2);
+    expect(t.hechasQueEntran).toBe(2);
+    expect(t.planificadasYaEstaban).toBe(1);
+    expect(t.planificadasQueEntran).toBe(4);
+  });
+
+  it("varios atletas: una tarjeta cada uno, y las mismas filas de dos atletas no se funden", () => {
+    const r = pasadaEnSeco([f("a.zip", "a1", temporada2526), f("b.zip", "a2", temporada2526)]);
+    expect(r.atletas.map((t) => [t.atletaRef, t.filasUnicas, t.repetidasEntreZip])).toEqual([
+      ["a1", 4, 0],
+      ["a2", 4, 0],
+    ]);
+  });
+
+  it("un fichero sin atleta no entra: va a «sinAsignar»", () => {
+    const r = pasadaEnSeco([f("a.zip", "a1", temporada2526), f("suelto.csv", null, temporada2425)]);
+    expect(r.sinAsignar).toEqual([{ nombre: "suelto.csv", filas: 5 }]);
+    expect(r.atletas).toHaveLength(1);
+  });
+
+  it("un atleta sin filas: tarjeta a cero y sin rango", () => {
+    const [t] = pasadaEnSeco([f("vacio.zip", "a1", [])]).atletas;
+    expect(t.filasUnicas).toBe(0);
+    expect(t.rango).toBeNull();
+    expect(t.temporadas).toEqual([]);
+  });
+});
