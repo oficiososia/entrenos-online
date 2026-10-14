@@ -25,12 +25,13 @@ import {
   type SubgrupoDeCarrera,
 } from "./carreras-efectivas";
 import { esCarrerasSinActivar } from "./leer-carreras";
-import { diasPorDefecto } from "./ventana-de-carrera";
+import { diasPorDefecto, type TipoTransicion } from "./ventana-de-carrera";
 
 export interface ParticipacionVista extends ParticipacionDeCalendario {
   notes: string | null;
   dias_afinamiento: number | null;
   dias_transicion: number | null;
+  tipo_transicion: TipoTransicion | null;
 }
 
 export interface AtletaDelCalendario {
@@ -65,7 +66,7 @@ export type CalendarioDeCarreras =
   | { estado: "error"; mensaje: string };
 
 const COLUMNAS_PARTICIPACION_MODELO =
-  "id, carrera_id, athlete_id, group_id, priority, participa, notes, periodization_id, dias_afinamiento, dias_transicion, event_date, name";
+  "id, carrera_id, athlete_id, group_id, priority, participa, notes, periodization_id, dias_afinamiento, dias_transicion, tipo_transicion, event_date, name";
 const COLUMNAS_PARTICIPACION_ANTES =
   "id, athlete_id, group_id, priority, notes, periodization_id, event_date, name, sport, distance, created_at";
 
@@ -223,6 +224,7 @@ async function calendarioSinModelo(
       notas: null,
       dias_afinamiento: null,
       dias_transicion: null,
+      tipo_transicion: null,
       alta: "migracion",
       alta_detalle: null,
     });
@@ -240,6 +242,7 @@ async function calendarioSinModelo(
         name: f.name,
         dias_afinamiento: null,
         dias_transicion: null,
+        tipo_transicion: null,
       });
     }
   }

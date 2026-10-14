@@ -74,8 +74,8 @@ function tieneColumna(columnas: string, c: string): boolean {
   return new RegExp(`(^|[\\s,])${c}([\\s,]|$)`).test(columnas);
 }
 
-/** La carrera embebida: sus días de afinamiento y transición. */
-const CARRERA_EMBEBIDA = "carreras ( dias_afinamiento, dias_transicion )";
+/** La carrera embebida: sus días de afinamiento y transición, y qué hacen los de transición. */
+const CARRERA_EMBEBIDA = "carreras ( dias_afinamiento, dias_transicion, tipo_transicion )";
 
 /** Las columnas pedidas + las que la resolución (y la ventana) necesitan. */
 export function columnasParaResolver(columnas: string, modelo: boolean): string {
@@ -86,7 +86,7 @@ export function columnasParaResolver(columnas: string, modelo: boolean): string 
     "name",
     "priority",
     "distance",
-    ...(modelo ? ["carrera_id", "participa", "dias_afinamiento", "dias_transicion"] : []),
+    ...(modelo ? ["carrera_id", "participa", "dias_afinamiento", "dias_transicion", "tipo_transicion"] : []),
   ];
   const extra = necesarias.filter((c) => !tieneColumna(columnas, c));
   if (modelo && !/carreras\s*\(/.test(columnas)) extra.push(CARRERA_EMBEBIDA);

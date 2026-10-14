@@ -16,6 +16,7 @@ import {
   type DeporteEvento,
   type DistanciaEvento,
 } from "@/lib/periodization/vocabulario-modalidad";
+import { esTipoTransicion, type TipoTransicion } from "./ventana-de-carrera";
 
 /** Lo que el entrenador escribe de una carrera. */
 export interface DatosDeCarrera {
@@ -40,6 +41,12 @@ export interface DatosDeCarrera {
   /** null = el defecto por prioridad (ventana-de-carrera.ts). */
   dias_afinamiento: number | null;
   dias_transicion: number | null;
+  /**
+   * Qué hacen los días de transición: «volumen» (solo baja el volumen) o
+   * «volumen_e_intensidad» (además, nada por encima de Z2). null = el
+   * defecto, solo volumen (ventana-de-carrera.ts).
+   */
+  tipo_transicion: TipoTransicion | null;
 }
 
 /** Una carrera leída de la base. */
@@ -50,7 +57,7 @@ export interface Carrera extends DatosDeCarrera {
 }
 
 export const COLUMNAS_CARRERA =
-  "id, nombre, fecha, fecha_fin, lugar, deporte, distancia, distancia_oficial, por_equipos, categorias, enlace, fuente, notas, dias_afinamiento, dias_transicion, alta, alta_detalle";
+  "id, nombre, fecha, fecha_fin, lugar, deporte, distancia, distancia_oficial, por_equipos, categorias, enlace, fuente, notas, dias_afinamiento, dias_transicion, tipo_transicion, alta, alta_detalle";
 
 export const LIMITES = {
   nombre: 200,
@@ -205,6 +212,8 @@ export function validarCarrera(e: EntradaDeCarrera): { ok: true; datos: DatosDeC
   if (af === "mal") return { ok: false, error: `Los días de afinamiento van de 0 a ${LIMITES.diasAfinamiento}.` };
   const tr = dias(e.dias_transicion, LIMITES.diasTransicion);
   if (tr === "mal") return { ok: false, error: `Los días de transición van de 0 a ${LIMITES.diasTransicion}.` };
+  const tipo = e.tipo_transicion == null || e.tipo_transicion === "" ? null : e.tipo_transicion;
+  if (tipo != null && !esTipoTransicion(tipo)) return { ok: false, error: "Qué hacen los días de transición: no lo entiendo." };
   const porEquipos = e.por_equipos === true || e.por_equipos === "true" || e.por_equipos === "on";
   return {
     ok: true,
@@ -223,6 +232,7 @@ export function validarCarrera(e: EntradaDeCarrera): { ok: true; datos: DatosDeC
       notas,
       dias_afinamiento: af,
       dias_transicion: tr,
+      tipo_transicion: tipo,
     },
   };
 }

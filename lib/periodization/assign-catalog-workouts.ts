@@ -164,7 +164,9 @@ import { formatShortDate, shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import {
+  cabeEnDiaDeTransicionSuave,
   esActivacionDeVispera,
+  TRANSICION_ZONA_MAX,
   VISPERA_ACTIVACION_TOPE_MIN,
 } from "./doctrina-dia-de-carrera";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
@@ -517,6 +519,12 @@ export type AssignResult =
       reservaDeCarrera: {
         semanasConDiaReservado: number;
         avisosVisperaIntermedia: string[];
+        /**
+         * Días de transición «baja volumen e intensidad» en los que, aun así,
+         * cayó algo por encima de Z2 (solo pasa si la semana no tenía otro
+         * día donde ponerlo). Frases hechas, como las de la víspera.
+         */
+        avisosTransicionSuave: string[];
       };
       /**
        * BRECHA DE NIVEL, agregada por (disciplina, zona, nivel entregado): las
@@ -638,6 +646,13 @@ export interface AssignDaysOptions {
    * `countPlacementBreaches` existe para no repetir.
    */
   shieldedDays?: readonly number[];
+  /**
+   * Días de TRANSICIÓN SUAVE (nada por encima de Z2): el desborde tampoco
+   * manda ahí una sesión más intensa salvo que no quede ningún otro día —
+   * mismo contrato que `ScheduleConstraints.softDays` y que la víspera
+   * («una fila necesita fecha»); ese caso se AVISA aguas arriba.
+   */
+  softDays?: readonly number[];
 }
 
 /**
@@ -686,6 +701,7 @@ export function assignDays(
   // igual que siempre.
   const shieldSet = new Set(options?.shieldedDays ?? []);
   const capForDay = (d: number): number => (shieldSet.has(d) ? 1 : maxPerDay);
+  const softSet = new Set(options?.softDays ?? []);
   const queue = new Map<string, number[]>();
   const load = new Map<number, number>();
   const hardDays = new Set<number>();
@@ -739,6 +755,11 @@ export function assignDays(
         const poolSinVispera = pool.filter((d) => !shieldSet.has(d));
         if (poolSinVispera.length > 0) candidates = poolSinVispera;
       }
+    }
+    // Días de transición suave: igual que la víspera, solo si queda otro.
+    if (softSet.size > 0 && !cabeEnDiaDeTransicionSuave(s.zone)) {
+      const sinSuaves = candidates.filter((d) => !softSet.has(d));
+      if (sinSuaves.length > 0) candidates = sinSuaves;
     }
     const hard = isHardZone(s.zone);
     let best = candidates[0]!;
@@ -1179,7 +1200,7 @@ function emptyPlacementBreaches(): PlacementBreaches {
 const ALL_WEEK_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 function emptyReservaDeCarrera(): (AssignResult & { ok: true })["reservaDeCarrera"] {
-  return { semanasConDiaReservado: 0, avisosVisperaIntermedia: [] };
+  return { semanasConDiaReservado: 0, avisosVisperaIntermedia: [], avisosTransicionSuave: [] };
 }
 
 function emptyHardnessLadder(): (AssignResult & { ok: true })["hardnessLadder"] {
@@ -1778,6 +1799,7 @@ export async function assignCatalogWorkouts(
   /** J1 · Ver AssignResult.reservaDeCarrera. */
   let semanasConDiaReservado = 0;
   const avisosVisperaIntermedia: string[] = [];
+  const avisosTransicionSuave: string[] = [];
   /**
    * BRECHA DE NIVEL, acumulada por (disciplina|zona|nivel entregado) — nunca por
    * asignación: 27 avisos de nado Z3 serían un muro. Ver el § de plan-warnings.ts.
@@ -1907,6 +1929,9 @@ export async function assignCatalogWorkouts(
       weekAvailableDays = ALL_WEEK_DAYS.filter((d) => !diasReservadosSemana.has(d));
     }
     const shieldedDaysSemana = reserva?.diasBlindados ?? [];
+    // Días de transición de una carrera que el entrenador marcó «baja volumen
+    // e intensidad» (lib/carreras/ventana-de-carrera.ts → reserva).
+    const softDaysSemana = reserva?.diasSoloSuaves ?? [];
     const blindadosSemanaSet =
       shieldedDaysSemana.length > 0 ? new Set(shieldedDaysSemana) : null;
     if (inScopeWeek && diasReservadosSemana) semanasConDiaReservado += 1;
@@ -1932,6 +1957,8 @@ export async function assignCatalogWorkouts(
       poolDays: poolDaysForSwim,
       // J1: la víspera del evento objetivo, blindada (ver ScheduleConstraints).
       shieldedDays: shieldedDaysSemana,
+      // Transición «baja volumen e intensidad»: nada por encima de Z2.
+      softDays: softDaysSemana,
     });
     // La semana ya colocada se expone tal cual (ver AssignResult.weekSchedules):
     // es la fuente de "que dias son duros" para la fuerza (fase 2b).
@@ -2332,9 +2359,25 @@ export async function assignCatalogWorkouts(
         maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY,
         allowedDaysBySession,
         shieldedDays: shieldedDaysSemana,
+        softDays: softDaysSemana,
       },
     );
     placed.forEach((p, k) => { p.day = days[k]!; });
+
+    // Transición «baja volumen e intensidad»: si aun así cayó algo por encima
+    // de Z2 (la semana no tenía otro día), se dice — nunca en silencio.
+    if (softDaysSemana.length > 0) {
+      for (const d of softDaysSemana) {
+        const sesiones = placed.filter((p) => p.day === d && !cabeEnDiaDeTransicionSuave(p.zoneCode));
+        if (sesiones.length === 0) continue;
+        if (avisosTransicionSuave.length >= 6) break;
+        avisosTransicionSuave.push(
+          `${formatShortDate(shiftIso(micro.week_start, d - 1))} es de transición «baja volumen e intensidad» y lleva ${sesiones
+            .map((s) => `${s.discCode} ${s.zoneCode}`)
+            .join(" + ")}: no quedaba otro día esa semana. Nada debería pasar de Z${TRANSICION_ZONA_MAX}.`,
+        );
+      }
+    }
 
     // J1 · VÍSPERA DE EVENTO B/C: no se bloquea (un B se corre a menudo como
     // entreno), pero si aterrizó algo que no es una activación suave, se
@@ -2635,7 +2678,7 @@ export async function assignCatalogWorkouts(
     restrictedZoneCappedCount,
     restrictedZoneCapGapCount,
     schedWarningWeeks,
-    reservaDeCarrera: { semanasConDiaReservado, avisosVisperaIntermedia },
+    reservaDeCarrera: { semanasConDiaReservado, avisosVisperaIntermedia, avisosTransicionSuave },
     placementBreaches,
     deleted: engineOwned.length,
     preserved: survivors.length,

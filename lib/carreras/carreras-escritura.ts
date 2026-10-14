@@ -18,6 +18,7 @@ import type { SupabaseLike } from "@/lib/grupos/pertenencia";
 import { validarCarrera, type DatosDeCarrera, type EntradaDeCarrera } from "./carrera";
 import { claveDeCarrera, type CarreraLeida } from "./importar";
 import { esCarrerasSinActivar } from "./leer-carreras";
+import { esTipoTransicion } from "./ventana-de-carrera";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
 export type ResultadoCon<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -79,11 +80,23 @@ export async function actualizarCarrera(supabase: SupabaseLike, carreraId: strin
   return { ok: true };
 }
 
-/** Solo los días (el control rápido del calendario). null = vuelve al defecto. */
+/**
+ * Lo que el control rápido fija de una carrera o de un participante: los días
+ * de afinamiento y de transición, y qué hacen los de transición
+ * (`tipo_transicion`). Cada campo, solo si viene; null = vuelve al defecto
+ * (o, en un participante, a lo de la carrera).
+ */
+export interface DiasYTransicion {
+  dias_afinamiento?: number | null;
+  dias_transicion?: number | null;
+  tipo_transicion?: string | null;
+}
+
+/** Solo los días y la transición (el control rápido del calendario). null = vuelve al defecto. */
 export async function fijarDiasDeCarrera(
   supabase: SupabaseLike,
   carreraId: string,
-  dias: { dias_afinamiento?: number | null; dias_transicion?: number | null },
+  dias: DiasYTransicion,
 ): Promise<Resultado> {
   const patch = diasValidados(dias);
   if (!patch.ok) return patch;
@@ -96,7 +109,7 @@ export async function fijarDiasDeCarrera(
 export async function fijarDiasDeParticipacion(
   supabase: SupabaseLike,
   participacionId: string,
-  dias: { dias_afinamiento?: number | null; dias_transicion?: number | null },
+  dias: DiasYTransicion,
 ): Promise<Resultado> {
   const patch = diasValidados(dias);
   if (!patch.ok) return patch;
@@ -105,11 +118,14 @@ export async function fijarDiasDeParticipacion(
   return { ok: true };
 }
 
-function diasValidados(dias: {
-  dias_afinamiento?: number | null;
-  dias_transicion?: number | null;
-}): ResultadoCon<Record<string, number | null>> {
-  const out: Record<string, number | null> = {};
+function diasValidados(dias: DiasYTransicion): ResultadoCon<Record<string, number | string | null>> {
+  const out: Record<string, number | string | null> = {};
+  if ("tipo_transicion" in dias) {
+    const t = dias.tipo_transicion;
+    if (t == null) out.tipo_transicion = null;
+    else if (!esTipoTransicion(t)) return { ok: false, error: "Qué hacen los días de transición: «volumen» o «volumen e intensidad»." };
+    else out.tipo_transicion = t;
+  }
   for (const [k, max] of [
     ["dias_afinamiento", 42],
     ["dias_transicion", 60],

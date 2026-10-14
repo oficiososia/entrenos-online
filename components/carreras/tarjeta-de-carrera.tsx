@@ -41,6 +41,8 @@ import {
   quitarParticipacionAction,
 } from "@/app/(app)/carreras/actions";
 import { DiasDeCarrera } from "./dias-de-carrera";
+import { TipoDeTransicion } from "./tipo-de-transicion";
+import { TEXTO_TIPO_TRANSICION, type TipoTransicion } from "@/lib/carreras/ventana-de-carrera";
 
 const PRIORIDAD_CLASE: Record<"A" | "B" | "C", string> = {
   A: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
@@ -99,6 +101,10 @@ export function TarjetaDeCarrera({
   const nombre = (id: string) => atletas.get(id)?.nombre ?? "Atleta";
   const af = carrera.dias_afinamiento;
   const tr = carrera.dias_transicion;
+  const tipo = carrera.tipo_transicion;
+  // El defecto por prioridad SOLO cuenta si es la carrera final de un plan
+  // («solo si fijo los días», 14-oct): a mitad de plan, sin fijar, no recorta.
+  const textoDefectoDias = `Por defecto (${carrera.porDefecto.prioridad}${carrera.distancia ? `, ${distanceLabel(carrera.distancia as GoalDistance)}` : ""}): solo si es la carrera final del plan. A mitad de plan, sin fijar, no recorta nada.`;
 
   return (
     <article
@@ -239,7 +245,7 @@ export function TarjetaDeCarrera({
                   <span className="font-medium text-foreground">{nombre(v.athleteId)}</span>
                   <PrioridadBadge p={v.prioridad} />
                   <span className="text-[11px] text-muted-foreground">{v.via === "grupo" ? "del grupo" : "apuntado"}</span>
-                  {propia && (propia.dias_afinamiento != null || propia.dias_transicion != null) ? (
+                  {propia && (propia.dias_afinamiento != null || propia.dias_transicion != null || propia.tipo_transicion != null) ? (
                     <span className="text-[11px] text-violet-700 dark:text-violet-300">· días propios</span>
                   ) : null}
                 </span>
@@ -311,7 +317,7 @@ export function TarjetaDeCarrera({
       </section>
 
       {/* Afinamiento y transición: carrera a carrera */}
-      <section aria-label="Afinamiento y transición" className="flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-2">
+      <section aria-label="Afinamiento y transición" className="flex flex-wrap gap-x-6 gap-y-3 border-t border-border pt-2">
         <DiasDeCarrera
           etiqueta="Afinamiento antes"
           valor={af ?? carrera.porDefecto.afinamiento}
@@ -319,7 +325,7 @@ export function TarjetaDeCarrera({
           fijado={af != null}
           max={42}
           disabled={soloLectura || pendiente}
-          textoDefecto={`Por defecto (${carrera.porDefecto.prioridad}${carrera.distancia ? `, ${distanceLabel(carrera.distancia as GoalDistance)}` : ""})`}
+          textoDefecto={textoDefectoDias}
           onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_afinamiento: d }), d == null ? "Afinamiento por defecto" : `Afinamiento: ${d} días`)}
         />
         <DiasDeCarrera
@@ -329,8 +335,20 @@ export function TarjetaDeCarrera({
           fijado={tr != null}
           max={60}
           disabled={soloLectura || pendiente}
-          textoDefecto={`Por defecto (${carrera.porDefecto.prioridad}${carrera.distancia ? `, ${distanceLabel(carrera.distancia as GoalDistance)}` : ""})`}
+          textoDefecto={textoDefectoDias}
           onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_transicion: d }), d == null ? "Transición por defecto" : `Transición: ${d} días`)}
+        />
+        <TipoDeTransicion
+          valor={tipo ?? "volumen"}
+          fijado={tipo != null}
+          textoDefecto="Sin decidir: solo baja el volumen"
+          disabled={soloLectura || pendiente}
+          onCambiar={(t: TipoTransicion | null) =>
+            hacer(
+              () => fijarDiasDeCarreraAction(carrera.id, { tipo_transicion: t }),
+              t == null ? "Transición: solo volumen (sin decidir)" : `Transición: ${TEXTO_TIPO_TRANSICION[t].toLowerCase()}`,
+            )
+          }
         />
       </section>
 

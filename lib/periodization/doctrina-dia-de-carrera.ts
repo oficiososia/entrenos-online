@@ -71,6 +71,31 @@ export const RESERVAR_DIA_EVENTOS_INTERMEDIOS = true;
 export const BLINDAR_VISPERA_EVENTOS_INTERMEDIOS = false;
 
 /**
+ * PARÁMETRO DEL ENTRENADOR · zona MÁXIMA en los días de TRANSICIÓN de una
+ * carrera cuyo `tipo_transicion` es «volumen_e_intensidad». **Valor 2, sus
+ * palabras del 14-oct-2026: «baja volumen e intensidad (nada por encima de
+ * Z2)».** La decisión de QUÉ carreras lo llevan es suya, carrera a carrera
+ * (y por participante), en el Calendario de carreras; el defecto (null) es
+ * «solo volumen» y entonces nada de esto aplica
+ * (lib/carreras/ventana-de-carrera.ts).
+ *
+ * A diferencia de la víspera, el día de transición suave NO limita el número
+ * de sesiones ni veta la larga: solo la intensidad. El volumen ya lo baja el
+ * recorte de horas de la semana (`efectoDeCarrerasEnLaSemana`).
+ */
+export const TRANSICION_ZONA_MAX = 2;
+
+/**
+ * ¿Esta sesión puede caer en un día de TRANSICIÓN SUAVE? Solo si su zona no
+ * pasa de `TRANSICION_ZONA_MAX`. Una zona ilegible (null, "-" de la fuerza…)
+ * NO cabe — ante la duda, fuera (mismo criterio conservador que la víspera).
+ */
+export function cabeEnDiaDeTransicionSuave(zone: string | null | undefined): boolean {
+  const n = zoneNumber(zone);
+  return n != null && n <= TRANSICION_ZONA_MAX;
+}
+
+/**
  * ¿Esta sesión puede caer en un día BLINDADO (la víspera del evento objetivo)?
  * Solo la activación: suave (≤ `VISPERA_ZONA_MAX`) y NO larga. Una zona
  * ilegible (null, "-" de la fuerza…) NO es activación — ante la duda, fuera

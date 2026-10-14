@@ -1086,7 +1086,7 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       // salida temprana de alcance vacío no se reservó nada (ni se leyó el
       // atleta). Mismo motivo que hardnessLadder para estar aquí: este test
       // compara la forma COMPLETA del resultado a propósito.
-      reservaDeCarrera: { semanasConDiaReservado: 0, avisosVisperaIntermedia: [] },
+      reservaDeCarrera: { semanasConDiaReservado: 0, avisosVisperaIntermedia: [], avisosTransicionSuave: [] },
     });
     expect(deletedIds).toEqual([]);
     expect(insertedRows).toEqual([]);
@@ -2875,7 +2875,7 @@ describe("assignCatalogWorkouts — J1: el día de la carrera se reserva y la v�
     expect(r2).toEqual(r1);
     expect(conTabla.insertedRows).toEqual(legado.insertedRows);
     expect(legado.insertedRows.length).toBeGreaterThan(0);
-    if (r1.ok) expect(r1.reservaDeCarrera).toEqual({ semanasConDiaReservado: 0, avisosVisperaIntermedia: [] });
+    if (r1.ok) expect(r1.reservaDeCarrera).toEqual({ semanasConDiaReservado: 0, avisosVisperaIntermedia: [], avisosTransicionSuave: [] });
   });
 
   it("un evento de OTRO plan del atleta en la ventana también reserva su día (el atleta corre igual)", async () => {
@@ -2896,5 +2896,23 @@ describe("assignCatalogWorkouts — J1: el día de la carrera se reserva y la v�
         .filter((r) => r.scheduled_date === "2026-01-10")
         .every((r) => r.workout_id !== WORKOUT_Z4),
     ).toBe(true);
+  });
+});
+
+describe("assignDays — desborde y días de transición suave", () => {
+  it("el desborde no manda una sesión por encima de Z2 a un día suave si queda otro", () => {
+    // El scheduler no colocó nada (desborde puro): días 1-3 suaves, 4 libre.
+    const out = assignDays([], [{ discipline: "carrera", zone: "Z4" }], [1, 2, 3, 4], { softDays: [1, 2, 3] });
+    expect(out).toEqual([4]);
+  });
+
+  it("lo suave puede caer en un día suave", () => {
+    const out = assignDays([], [{ discipline: "carrera", zone: "Z2" }], [1, 4], { softDays: [1] });
+    expect(out).toEqual([1]);
+  });
+
+  it("si TODOS los días son suaves, la fila necesita fecha: cae igual (y se avisa aguas arriba)", () => {
+    const out = assignDays([], [{ discipline: "carrera", zone: "Z4" }], [1, 2], { softDays: [1, 2] });
+    expect([1, 2]).toContain(out[0]);
   });
 });
