@@ -6,17 +6,17 @@
  *
  * Lo que resuelve, cada cosa en su fuente única (la cabecera de
  * `lib/periodization/mapa-temporada/mapa-temporada.ts` dice qué pide):
- *   · horas de cada atleta → `horasDelAtleta` (horas-del-bloque.ts: grupo → ficha);
- *   · ciclo → `resolverCicloDeRecuperacion` (con la pertenencia: excepción → grupo → ficha);
+ *   · cada atleta → `atletaDelMapa` (mapa-temporada/fuente-del-atleta.ts, la
+ *     misma cuenta que el plan de un atleta): horas por `horasDelAtleta`
+ *     (grupo → ficha), ciclo por `resolverCicloDeRecuperacion` (excepción →
+ *     grupo → ficha) y sus carreras;
  *   · CTL de partida → `ctlAnclaDeHoy` (ctl-de-hoy.ts; `null` = no hay ancla);
  *   · carreras → `leerCarrerasEfectivasDeVarios` y `leerParticipaciones`
  *     (lib/carreras/leer-carreras.ts, el ÚNICO resolvedor), agrupadas para
  *     pintar por `carrerasDelMapa` (mapa-del-grupo.ts);
- *   · mezclas de zonas → `methodology_zone_templates` de la metodología del
- *     plan (o la de andamiaje, como la siembra), por banda con
- *     `plantillasDeLaBanda`;
- *   · el plan del grupo que ya exista → sus mesociclos, semanas, huecos por
- *     semana y casillas (`leerCasillas`).
+ *   · mezclas de zonas → `leerMezclasDeZonas` (mapa-temporada/mezclas-queries.ts);
+ *   · el plan del grupo que ya exista → `leerPlanDelMapa` (sus mesociclos,
+ *     semanas, huecos por semana y casillas).
  *
  * El grupo no tiene CTL propio: cada atleta trae el suyo y la pantalla deja
  * elegir «ver como …».
@@ -29,16 +29,13 @@ import "server-only";
 
 import { leerCarrerasEfectivasDeVarios, leerParticipaciones, leerPertenenciasDeVarios, type ConVentana } from "@/lib/carreras/leer-carreras";
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
-import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
-import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
-import { modalidadDeFicha } from "@/lib/periodization/modalidad";
-import type { FourPhase } from "@/lib/periodization/phase-map";
-import type { CarreraMapa, MezclaDeZonas } from "@/lib/periodization/mapa-temporada/tipos";
-import { plantillasDeLaBanda, SCAFFOLD_METHODOLOGY_CODE } from "@/lib/methodologies/seed-zone-targets";
+import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
+import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, num, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
+import { leerMezclasDeZonas } from "@/lib/periodization/mapa-temporada/mezclas-queries";
 import { carrerasDelMapa, carrerasParaElMotor, type CarreraDelMapa, type ParticipacionLeida } from "./mapa-del-grupo";
-import type { AtletaDelMapa, BandaDeDistancia } from "@/lib/periodization/mapa-temporada/fuente";
+import type { AtletaDelMapa, MezclasPorBanda } from "@/lib/periodization/mapa-temporada/fuente";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import { cargarTraducciones, nivelesDeAtletas } from "./plan-del-grupo-queries";
 import { leerPlanDelMapa, type PlanDelMapa } from "./bloques-del-plan-queries";
@@ -62,29 +59,11 @@ export type MapaDelGrupoLeido =
       /** Las carreras del grupo (las de todos), en la forma del motor: el «ver como» sin atletas. */
       carrerasDelGrupoParaMotor: CarreraMapa[];
       carreras: CarreraDelMapa[];
-      mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+      mezclasPorBanda: MezclasPorBanda;
       metodologia: string | null;
       /** Avisos de lectura que no tumban la pantalla. */
       avisosDeLectura: string[];
     };
-
-function nombreDe(a: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
-  return `${a?.first_name ?? ""} ${a?.last_name ?? ""}`.trim() || "Atleta";
-}
-
-function edadEn(birthdate: string | null | undefined, hoy: string): number | null {
-  if (!birthdate) return null;
-  const n = Date.parse(`${birthdate}T00:00:00Z`);
-  const h = Date.parse(`${hoy}T00:00:00Z`);
-  if (!Number.isFinite(n) || !Number.isFinite(h) || h < n) return null;
-  return Math.floor((h - n) / (365.2425 * 86_400_000));
-}
-
-function num(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : null;
-}
 
 const COLUMNAS_CARRERA = "name, event_date, priority, distance, sport";
 
@@ -101,9 +80,7 @@ export async function leerMapaDelGrupo(
       supabase.from("athlete_groups").select("id, name, recovery_cycle_weeks, weekly_hours_target").eq("id", grupoId).maybeSingle(),
       supabase
         .from("athlete_group_members")
-        .select(
-          "athlete_id, athletes ( first_name, last_name, modality, weekly_hours_target, max_weekly_hours, includes_gym, birthdate, recovery_cycle_weeks )",
-        )
+        .select(`athlete_id, athletes ( ${COLUMNAS_FICHA_DEL_MAPA} )`)
         .eq("group_id", grupoId),
       supabase
         .from("periodizations")
@@ -153,39 +130,18 @@ export async function leerMapaDelGrupo(
     if (delGrupoRes.error) avisosDeLectura.push("No se pudieron leer las carreras del grupo.");
 
     const atletas: AtletaDelMapa[] = miembrosCrudos
-      .map((m, i) => {
-        const a = m.a as {
-          first_name?: string | null;
-          last_name?: string | null;
-          modality?: string | null;
-          weekly_hours_target?: unknown;
-          max_weekly_hours?: unknown;
-          includes_gym?: boolean | null;
-          birthdate?: string | null;
-          recovery_cycle_weeks?: number | null;
-        };
-        const pertenencia = pertenencias.get(m.athleteId) ?? null;
-        const horas = horasDelAtleta(num(a.weekly_hours_target), pertenencia);
-        const ciclo = resolverCicloDeRecuperacion(
-          { recovery_cycle_weeks_override: elegido?.recovery_cycle_weeks_override ?? null },
-          { recovery_cycle_weeks: a.recovery_cycle_weeks ?? null },
-          pertenencia,
-        );
-        return {
+      .map((m, i) =>
+        atletaDelMapa({
           id: m.athleteId,
-          nombre: nombreDe(a),
+          ficha: m.a as FichaParaElMapa,
+          pertenencia: pertenencias.get(m.athleteId) ?? null,
+          cicloDelPlan: elegido?.recovery_cycle_weeks_override ?? null,
           ctl: ctls[i] ?? null,
-          horas: horas.horas,
-          origenHoras: horas.origen,
-          horasMaximas: num(a.max_weekly_hours),
-          incluyeGimnasio: a.includes_gym !== false,
-          modalidad: modalidadDeFicha(a.modality ?? null) ?? "triathlon",
-          edad: edadEn(a.birthdate, hoy),
-          ciclo: ciclo?.semanasDeCarga ?? null,
           niveles: niveles.get(m.athleteId) ?? {},
-          carreras: carrerasParaElMotor(efectivas.porAtleta.get(m.athleteId) ?? []),
-        };
-      })
+          carreras: efectivas.porAtleta.get(m.athleteId) ?? [],
+          hoy,
+        }),
+      )
       .sort((x, y) => x.nombre.localeCompare(y.nombre, "es"));
 
     const delGrupo: Array<ConVentana<ParticipacionLeida>> = ((delGrupoRes.error ? [] : delGrupoRes.data) ?? []).map((f) => ({
@@ -200,7 +156,7 @@ export async function leerMapaDelGrupo(
 
     // Mezclas de zonas: la metodología del plan o, sin ella, la de andamiaje
     // (el mismo criterio que la siembra de objetivos de zona).
-    const { mezclasPorBanda, metodologia } = await leerMezclas(supabase, elegido?.methodology_id ?? null);
+    const { mezclasPorBanda, metodologia } = await leerMezclasDeZonas(supabase, elegido?.methodology_id ?? null);
 
     const plan = elegido ? await leerPlanDelMapa(supabase, elegido, avisosDeLectura) : null;
 
@@ -222,40 +178,5 @@ export async function leerMapaDelGrupo(
   } catch (err) {
     console.error("[leerMapaDelGrupo]", err);
     return { estado: "error", mensaje: err instanceof Error ? err.message : "Error de lectura" };
-  }
-}
-
-async function leerMezclas(
-  supabase: SupabaseLike,
-  methodologyId: string | null,
-): Promise<{ mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>; metodologia: string | null }> {
-  const vacio = { mezclasPorBanda: { short: {}, long: {}, all: {} }, metodologia: null };
-  try {
-    let id = methodologyId;
-    let nombre: string | null = null;
-    const q = supabase.from("training_methodologies").select("id, name, code");
-    const { data: met } = id ? await q.eq("id", id).maybeSingle() : await q.eq("code", SCAFFOLD_METHODOLOGY_CODE).maybeSingle();
-    if (met) {
-      id = (met as { id: string }).id;
-      nombre = (met as { name?: string | null }).name ?? null;
-    }
-    if (!id) return vacio;
-    const { data, error } = await supabase
-      .from("methodology_zone_templates")
-      .select("phase_code, zone_code, target_pct, distance_band")
-      .eq("methodology_id", id);
-    if (error || !data) return vacio;
-    const filas = data as Array<{ phase_code: string; zone_code: string; target_pct: number; distance_band: string | null }>;
-    const porBanda = (banda: BandaDeDistancia) => {
-      const out: Partial<Record<FourPhase, MezclaDeZonas>> = {};
-      for (const f of plantillasDeLaBanda(filas, banda)) {
-        if (f.phase_code !== "base" && f.phase_code !== "build" && f.phase_code !== "peak" && f.phase_code !== "race") continue;
-        (out[f.phase_code] ??= []).push({ zone_code: f.zone_code, target_pct: Number(f.target_pct) });
-      }
-      return out;
-    };
-    return { mezclasPorBanda: { short: porBanda("short"), long: porBanda("long"), all: porBanda("all") }, metodologia: nombre };
-  } catch {
-    return vacio;
   }
 }

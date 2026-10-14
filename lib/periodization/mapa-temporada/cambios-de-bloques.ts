@@ -15,7 +15,10 @@
  *   · el tipo de semana (carga/descarga) se recalcula con el ciclo SOLO en los
  *     bloques que cambian (nuevos, con otras fechas, otra fase u otro patrón
  *     de descarga); en el resto solo cambian las semanas que él pasó a mano de
- *     carga a descarga o al revés (`descargas.ts`);
+ *     carga a descarga o al revés (`descargas.ts`). Y una semana con el tipo
+ *     PUESTO A MANO en BD (en la Foto: distinto del que da el patrón de su
+ *     bloque) no se pisa al recalcular, salvo que cambie de bloque o que él
+ *     la pase en el mapa de carga a descarga o al revés;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
  * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
@@ -286,14 +289,33 @@ export function planificarCambios(
 
   // Tipo de semana recalculado en los bloques que cambian; en los demás, solo
   // las semanas que pasan de carga a descarga o al revés (las que él tocó).
+  // Un tipo PUESTO A MANO en BD (en la Foto o en el mapa: distinto del que da
+  // el patrón de su bloque guardado) no se pisa al recalcular: solo cambia si
+  // la semana cambia de bloque o si él la pasa en el mapa de carga a descarga
+  // o al revés.
   const tipos = tiposDeSemanaDelBorrador(b, ciclo);
+  const delPatronGuardado = tiposDeSemanaDelBorrador(bloquesDesdeGuardado(actual), ciclo);
+  const aManoGuardado = borradorDesdeGuardado(actual, ciclo).semanas_a_mano ?? {};
   const tiposDeSemana: PlanDeCambios["tiposDeSemana"] = [];
   const aMano = b.semanas_a_mano ?? {};
+  let conservadas = 0;
   for (const s of semanasBorrador) {
     const clave = bloques[s.bloque]!.clave;
     const nuevo = tipos.get(s.lunes) ?? "CARGA";
     const ya = semanaActualPorLunes.get(s.lunes);
     const cambiaDeClase = ya != null && esSemanaDeDescarga(ya.microcycle_type) !== esSemanaDeDescarga(nuevo);
+    const tipoAMano =
+      ya != null && ya.mesocycle_id === clave && ya.microcycle_type != null && delPatronGuardado.get(s.lunes) !== ya.microcycle_type;
+    if (ya && tipoAMano) {
+      const tocadaEnElMapa = (aMano[s.lunes] ?? null) !== (aManoGuardado[s.lunes] ?? null);
+      if (tocadaEnElMapa && cambiaDeClase) {
+        tiposDeSemana.push({ lunes: s.lunes, tipo: nuevo });
+        frases.push(`Semana del ${formatShortDate(s.lunes)}: ${esSemanaDeDescarga(nuevo) ? "descarga" : "carga"}.`);
+      } else if (clavesConTipoNuevo.has(clave) && ya.microcycle_type !== nuevo) {
+        conservadas += 1;
+      }
+      continue;
+    }
     if (!ya || clavesConTipoNuevo.has(clave) || cambiaDeClase) {
       if (!ya || ya.microcycle_type !== nuevo) tiposDeSemana.push({ lunes: s.lunes, tipo: nuevo });
     }
@@ -310,6 +332,11 @@ export function planificarCambios(
   if (recalculadas > 0) {
     frases.push(
       `${recalculadas} ${recalculadas === 1 ? "semana cambia" : "semanas cambian"} de carga o descarga (${deAtleta ? "su ciclo" : "el ciclo del grupo"}, contado desde el nuevo inicio de su bloque).`,
+    );
+  }
+  if (conservadas > 0) {
+    frases.push(
+      `${conservadas === 1 ? "1 semana con el tipo puesto a mano lo conserva" : `${conservadas} semanas con el tipo puesto a mano lo conservan`}.`,
     );
   }
 

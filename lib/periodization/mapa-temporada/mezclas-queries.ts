@@ -5,18 +5,15 @@
  * que la siembra de objetivos de zona, `seed-zone-targets.ts`). Fail-soft:
  * cualquier fallo ⇒ sin mezclas (el motor estima con su IF por defecto y avisa).
  *
- * ORIGEN: es la función privada `leerMezclas` de
- * `lib/grupos/mapa-del-grupo-queries.ts`, sacada aquí sin cambios para que la
- * use también el mapa del atleta. Al juntar, el grupo importa esta y borra la
- * suya (cambio exacto en el informe del 14-oct-2026).
- *
- * Lo llama `fuente-del-atleta-queries.ts`. Cliente estructural.
+ * Es la ÚNICA lectura de mezclas del mapa: la usan el grupo
+ * (`lib/grupos/mapa-del-grupo-queries.ts`) y el atleta
+ * (`fuente-del-atleta-queries.ts`). Cliente estructural.
  */
 
 import { plantillasDeLaBanda, SCAFFOLD_METHODOLOGY_CODE } from "@/lib/methodologies/seed-zone-targets";
 import type { FourPhase } from "@/lib/periodization/phase-map";
 import type { SupabaseLike } from "./casillas-queries";
-import type { BandaDeDistancia, MezclasPorBanda } from "./fuente-del-atleta";
+import type { BandaDeDistancia, MezclasPorBanda } from "./fuente";
 import type { MezclaDeZonas } from "./tipos";
 
 export async function leerMezclasDeZonas(

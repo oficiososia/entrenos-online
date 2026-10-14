@@ -20,9 +20,11 @@
  *     borrar semanas se vuelve a mirar que sigan vacías;
  *   · si viene del plan de un grupo, no escribe sin `confirmarVinculo`.
  *
- * La lógica pura es la del grupo (`borrador.ts`, `cambios-de-bloques.ts`) y
- * la escritura la de `escribir-cambios.ts`. Crear es escribir los cambios
- * desde un plan vacío: no hay un segundo escritor.
+ * La lógica pura es la del grupo (`borrador.ts`, `cambios-de-bloques.ts`,
+ * `descargas.ts`) y la escritura la de `escribir-cambios.ts`, el mismo escritor
+ * que el grupo: la descarga de cada bloque (`loading_pattern`) y el tipo de
+ * cada semana se guardan igual. Crear es escribir los cambios desde un plan
+ * vacío: no hay un segundo escritor.
  *
  * Lo llaman las server actions de `app/(app)/periodization/temporada-actions.ts`
  * y `plan-del-atleta-escritura.test.ts`. Cliente estructural.
@@ -119,7 +121,7 @@ async function planearDesdeBD(supabase: SupabaseLike, planId: string, borrador: 
     vinculo: plan.vinculo,
     confirmarVinculo: revision.confirmarVinculo,
   };
-  return { ok: true, data: { plan, cambios, antes: borradorDesdeGuardado(plan.guardado), vista } };
+  return { ok: true, data: { plan, cambios, antes: borradorDesdeGuardado(plan.guardado, ciclo), vista } };
 }
 
 /** Lo que cambiaría en los bloques del plan del atleta, sin escribir nada. */

@@ -19,8 +19,19 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { borradorEnBlanco, cambiarFin, dividirBloque, moverLimite, ponerCasilla, ponerObjetivo, unirConSiguiente, type BorradorDelMapa } from "./borrador";
-import { borradorDesdeGuardado, planificarCambios } from "./cambios-de-bloques";
+import {
+  alternarSemana,
+  borradorEnBlanco,
+  cambiarFin,
+  dividirBloque,
+  moverLimite,
+  ponerCasilla,
+  ponerObjetivo,
+  ponerPatron,
+  unirConSiguiente,
+  type BorradorDelMapa,
+} from "./borrador";
+import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador } from "./cambios-de-bloques";
 import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
 import { escribirCambiosDeBloques } from "./escribir-cambios";
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
@@ -154,7 +165,8 @@ async function borradorGuardado(planId: string): Promise<BorradorDelMapa> {
   );
   const r = await leerPlanDelAtleta(sb, p!);
   if (!r.ok) throw new Error(r.error);
-  return borradorDesdeGuardado(r.data.guardado);
+  // Con su ciclo (3, el de su ficha), como lo abre la pantalla.
+  return borradorDesdeGuardado(r.data.guardado, 3);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -357,5 +369,48 @@ describe("la escritura vuelve a mirar las semanas antes de quitarlas", () => {
     const sinMirar = await escribirCambiosDeBloques(sb, planId, cambios);
     expect(sinMirar.ok).toBe(true);
     expect(await filas(db, "select 1 from workout_assignments")).toHaveLength(0);
+  });
+});
+
+describe("la descarga en el plan del atleta (el mismo escritor que el grupo)", () => {
+  it("guarda y lee el patrón de descarga de cada bloque y la semana puesta a mano en carga o descarga", async () => {
+    let b = borradorDeAna();
+    b = ok(ponerPatron(b, 1, "sin")); // «Duatlón» sin descarga
+    b = ok(ponerPatron(b, 2, "2+1"));
+    b = ok(alternarSemana(b, "2026-10-26", false)); // la 2.ª semana de «Base», a mano en descarga
+    const planId = await crear(b);
+    const mesos = await filas<{ order_index: number; loading_pattern: string | null }>(
+      db,
+      `select order_index, loading_pattern from mesocycles where periodization_id = '${planId}' order by order_index`,
+    );
+    expect(mesos.map((m) => m.loading_pattern)).toEqual([null, "custom", "2+1"]);
+    const [semana] = await filas<{ microcycle_type: string }>(
+      db,
+      `select mc.microcycle_type from microcycles mc join mesocycles m on m.id = mc.mesocycle_id
+       where m.periodization_id = '${planId}' and mc.week_start = '2026-10-26'`,
+    );
+    expect(semana!.microcycle_type).toBe("REC");
+    const leido = await borradorGuardado(planId);
+    expect(leido.bloques.map((x) => x.patron ?? null)).toEqual([null, "sin", "2+1"]);
+    expect(leido.semanas_a_mano).toEqual({ "2026-10-26": "REC" });
+  });
+
+  it("cambiar los bloques no pisa el tipo de semana puesto a mano en la Foto", async () => {
+    const planId = await crear();
+    // «Duatlón» (23-nov … 20-dic): en la Foto, su 2.ª semana pasa a otro tipo de carga.
+    const [antes] = await filas<{ id: string; microcycle_type: string }>(
+      db,
+      `select mc.id, mc.microcycle_type from microcycles mc join mesocycles m on m.id = mc.mesocycle_id
+       where m.periodization_id = '${planId}' and mc.week_start = '2026-11-30'`,
+    );
+    const manual = antes!.microcycle_type === "IMPACTO" ? "CARGA" : "IMPACTO";
+    await db.exec(`update microcycles set microcycle_type = '${manual}' where id = '${antes!.id}'`);
+    // «Base» crece una semana: «Duatlón» empieza el 30-nov y su ciclo se recuenta.
+    const movido = ok(moverLimite(await borradorGuardado(planId), 0, 1));
+    expect(tiposDeSemanaDelBorrador(movido, 3).get("2026-11-30")).not.toBe(manual);
+    const r = await guardarBloquesDelAtleta(sb, planId, movido);
+    expect(r.ok).toBe(true);
+    const [despues] = await filas<{ id: string; microcycle_type: string }>(db, `select id, microcycle_type from microcycles where id = '${antes!.id}'`);
+    expect(despues!.microcycle_type).toBe(manual);
   });
 });

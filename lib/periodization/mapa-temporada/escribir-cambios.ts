@@ -1,7 +1,9 @@
 /**
- * escribir-cambios.ts — Escribe en BD un `PlanDeCambios`
- * (cambios-de-bloques.ts) sobre CUALQUIER plan: mesociclos, semanas, tipo de
- * semana, fechas del plan y casillas. No decide nada: lo que se escribe es
+ * escribir-cambios.ts — EL ÚNICO ESCRITOR de los bloques de un plan desde el
+ * mapa de temporada: escribe en BD un `PlanDeCambios` (cambios-de-bloques.ts)
+ * sobre CUALQUIER plan, del grupo o de un atleta: mesociclos (con su patrón de
+ * descarga, `loading_pattern`), semanas, tipo de semana (`microcycle_type`,
+ * carga/descarga, `descargas.ts`), fechas del plan y casillas. No decide nada: lo que se escribe es
  * exactamente lo que `planificarCambios` dice, y lo que no se puede tocar ya
  * llegó como bloqueo.
  *
@@ -13,15 +15,12 @@
  * Crear un plan es este mismo camino desde un plan VACÍO (`ESTRUCTURA_VACIA`):
  * todos los bloques y semanas son nuevos. Así no hay un segundo escritor.
  *
- * ORIGEN: es la función privada `escribirCambios` de
- * `lib/grupos/bloques-del-plan-escritura.ts`, sacada aquí sin cambiar su
- * orden ni sus escrituras para que la use también el plan del ATLETA. Al
- * juntar, el grupo importa esta y borra la suya (cambio exacto en el informe
- * del 14-oct-2026). Lo único nuevo es `antesDeQuitarSemanas`: el plan de un
- * atleta tiene entrenos colgando de sus semanas y, entre la vista previa y la
- * escritura, alguien pudo poner uno — se comprueba justo antes de borrar.
+ * Lo propio de cada dueño llega por opciones: `antesDeQuitarSemanas` (el plan
+ * de un atleta tiene entrenos colgando de sus semanas y, entre la vista previa
+ * y la escritura, alguien pudo poner uno — se comprueba justo antes de borrar).
  *
- * Lo llaman `plan-del-atleta-escritura.ts` y sus tests. Cliente estructural.
+ * Lo llaman `lib/grupos/bloques-del-plan-escritura.ts` (el grupo),
+ * `plan-del-atleta-escritura.ts` (el atleta) y sus tests. Cliente estructural.
  */
 
 import { idsDeFase } from "@/lib/grupos/plan-del-grupo-escritura";
@@ -78,7 +77,7 @@ export async function escribirCambiosDeBloques(
           start_date: b.inicio,
           end_date: b.fin,
           order_index: b.order_index,
-          loading_pattern: null,
+          loading_pattern: b.loading_pattern,
           coach_block_objective: b.objetivo,
           weekly_hours_target: b.horas,
         })),
@@ -94,7 +93,7 @@ export async function escribirCambiosDeBloques(
   }
   for (const b of c.bloques) if (b.existe) idDe.set(b.clave, b.clave);
 
-  // 2 · Bloques que siguen: fechas, orden, fase, objetivo y horas.
+  // 2 · Bloques que siguen: fechas, orden, fase, objetivo, horas y descarga.
   for (const b of c.bloques.filter((x) => x.existe)) {
     const { error } = await supabase
       .from("mesocycles")
@@ -105,13 +104,14 @@ export async function escribirCambiosDeBloques(
         phase_id: idDeFase(b.phase_code),
         coach_block_objective: b.objetivo,
         weekly_hours_target: b.horas,
+        loading_pattern: b.loading_pattern,
       })
       .eq("id", b.clave);
     if (error) return fallo(error, "cambiar un bloque");
   }
 
   const tipoDe = new Map(c.tiposDeSemana.map((t) => [t.lunes, t.tipo] as const));
-  // 3 · Semanas que cambian de bloque (conservan su id: lo que cuelga de ellas va con ellas).
+  // 3 · Semanas que cambian de bloque (conservan su id: lo que cuelga de ellas —huecos del grupo, entrenos del atleta— va con ellas).
   const movidas = new Set<string>();
   for (const s of c.semanasQueSeMueven) {
     const cambios: Record<string, unknown> = { mesocycle_id: idDe.get(s.a) };

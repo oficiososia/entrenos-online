@@ -1,6 +1,6 @@
 /**
  * fuente-del-atleta-queries.ts — LA LECTURA del mapa de temporada de UN
- * ATLETA (`/periodization/[id]/temporada`): lo mismo que
+ * ATLETA (`/athletes/[id]/temporada`): lo mismo que
  * `leerMapaDelGrupo` (lib/grupos/mapa-del-grupo-queries.ts) da para un grupo,
  * pero desde el plan del atleta, todo ya RESUELTO para que la pantalla
  * recalcule el mapa en el navegador a cada gesto.
@@ -19,8 +19,9 @@
  *     plan del grupo.
  *
  * Estados explícitos: no_existe, error y ok. Sin plan, `plan` es null y la
- * pantalla abre un borrador. Lo llama la página
- * `app/(app)/periodization/[id]/temporada/page.tsx`.
+ * pantalla abre un borrador. Lo llaman las páginas
+ * `app/(app)/athletes/[id]/temporada/page.tsx` (el mapa) y
+ * `app/(app)/periodization/[id]/temporada/page.tsx` (`duenoDelPlan`, para ir a él).
  */
 
 import "server-only";
@@ -48,12 +49,20 @@ const COLUMNAS_CARRERA = "name, event_date, priority, distance, sport";
 
 type FilaDePlan = FilaDePlanDelAtleta & { methodology_id: string | null; recovery_cycle_weeks_override: number | null };
 
-/** El atleta dueño de un plan (para abrir el mapa desde `/periodization/[id]`). `null` si no es de un atleta. */
-export async function atletaDelPlan(supabase: SupabaseLike, planId: string): Promise<{ athleteId: string } | null | "error"> {
-  const { data, error } = await supabase.from("periodizations").select("id, athlete_id").eq("id", planId).maybeSingle();
+/**
+ * El dueño de un plan (para abrir su mapa desde `/periodization/[id]/temporada`):
+ * un atleta o un grupo. `null` si el plan no existe o no es de ninguno.
+ */
+export async function duenoDelPlan(
+  supabase: SupabaseLike,
+  planId: string,
+): Promise<{ athleteId: string } | { grupoId: string } | null | "error"> {
+  const { data, error } = await supabase.from("periodizations").select("id, athlete_id, group_id").eq("id", planId).maybeSingle();
   if (error) return "error";
-  const p = data as { athlete_id: string | null } | null;
-  return p?.athlete_id ? { athleteId: p.athlete_id } : null;
+  const p = data as { athlete_id: string | null; group_id: string | null } | null;
+  if (p?.athlete_id) return { athleteId: p.athlete_id };
+  if (p?.group_id) return { grupoId: p.group_id };
+  return null;
 }
 
 /** El mapa de temporada del atleta, con el plan `planId` (o el vigente, o el más reciente). */

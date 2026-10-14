@@ -7,9 +7,11 @@
  * de escribir (`AccionesDelMapa`), que les pasa la página de cada dueño. Nada
  * de `lib/grupos` dentro de los componentes.
  *
- * Lo rellena hoy `lib/grupos/mapa-del-grupo-queries.ts` (+ las server actions
- * del grupo). Aquí viven también, puros, la entrada del motor «viendo como» un
- * atleta (`entradaDelMapa`) y la carrera de referencia.
+ * Lo rellenan `lib/grupos/mapa-del-grupo-queries.ts` (+ las server actions
+ * del grupo) y, para el plan de un atleta, `fuente-del-atleta.ts`
+ * (`datosDelMapaDelAtleta`, + `app/(app)/periodization/temporada-actions.ts`).
+ * Aquí viven también, puros, la entrada del motor «viendo como» un atleta
+ * (`entradaDelMapa`) y la carrera de referencia.
  */
 
 import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
@@ -82,6 +84,9 @@ export interface AtletaDelMapa extends AtletaParaElMapa {
 
 export type BandaDeDistancia = "short" | "long" | "all";
 
+/** La mezcla de zonas por banda de distancia y fase (`mezclas-queries.ts`). */
+export type MezclasPorBanda = Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+
 /* -------------------------------------------------------------------------- */
 /* El plan y los datos de la pantalla                                          */
 /* -------------------------------------------------------------------------- */
@@ -113,7 +118,7 @@ export interface DatosDelMapa {
   /** Las carreras del dueño en la forma del motor (sin «CTL de»). */
   carrerasParaMotor: CarreraMapa[];
   carreras: CarreraDelMapa[];
-  mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+  mezclasPorBanda: MezclasPorBanda;
   /** Avisos de lectura que no tumban la pantalla. */
   avisosDeLectura: string[];
 }
@@ -123,6 +128,16 @@ export interface VistaPreviaDelMapa {
   frases: string[];
   bloqueos: string[];
   sinCambios: boolean;
+  /**
+   * El plan de un atleta que viene del plan de su grupo: guardar pide que lo
+   * confirme (la frase del vínculo ya va en `frases`). El grupo no lo usa.
+   */
+  confirmarVinculo?: boolean;
+}
+
+export interface OpcionesDeGuardar {
+  /** Ya confirmó que cambia los bloques de un plan que viene del de su grupo. */
+  confirmarVinculo?: boolean;
 }
 
 /**
@@ -132,10 +147,13 @@ export interface VistaPreviaDelMapa {
  */
 export interface AccionesDelMapa {
   crear: (input: { borrador: BorradorDelMapa; nombre: string }) => Promise<Resultado<{ planId: string; semanas: number; aviso: string | null }>>;
+  /** Lo que impediría crear el plan (p. ej. se solapa con otro suyo), sin escribir. Opcional. */
+  vistaPreviaDeCreacion?: (borrador: BorradorDelMapa) => Promise<Resultado<{ bloqueos: string[] }>>;
   vistaPrevia: (planId: string, borrador: BorradorDelMapa) => Promise<Resultado<VistaPreviaDelMapa>>;
   /** Devuelve el borrador de antes: guardarlo es «Deshacer». */
-  guardar: (planId: string, borrador: BorradorDelMapa) => Promise<Resultado<{ antes: BorradorDelMapa; aviso: string | null }>>;
-  antesDeDeshacerCreacion: (planId: string) => Promise<Resultado<{ huecos: number; nombre: string }>>;
+  guardar: (planId: string, borrador: BorradorDelMapa, opts?: OpcionesDeGuardar) => Promise<Resultado<{ antes: BorradorDelMapa; aviso: string | null }>>;
+  /** `huecos`: los del plan del grupo que se irían con él (el de un atleta no tiene). */
+  antesDeDeshacerCreacion: (planId: string) => Promise<Resultado<{ huecos?: number; nombre: string }>>;
   deshacerCreacion: (planId: string) => Promise<Resultado<{ nombre: string }>>;
 }
 
@@ -165,7 +183,7 @@ export function entradaDelMapa(args: {
   atleta: AtletaParaElMapa | null;
   grupo: { horas: number | null; ciclo: number | null };
   carrerasDelGrupo: CarreraMapa[];
-  mezclasPorBanda: Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+  mezclasPorBanda: MezclasPorBanda;
 }): EntradaMapaTemporada {
   const { borrador, atleta } = args;
   const carreras = atleta ? atleta.carreras : args.carrerasDelGrupo;
