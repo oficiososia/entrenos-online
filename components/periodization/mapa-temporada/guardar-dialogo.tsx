@@ -3,11 +3,13 @@
 /**
  * guardar-dialogo.tsx — La VISTA PREVIA antes de escribir, en el mapa de
  * temporada. Nada se escribe hasta pulsar el botón de este diálogo:
- *   · «crear»: lo que se va a crear (bloques, fechas, casillas), calculado
- *     aquí del borrador, y `crearPlanDelGrupoAction`;
- *   · «guardar»: lo que cambia en el plan del grupo (`vistaPreviaDeBloquesAction`,
- *     las mismas frases que luego se escriben) y `guardarBloquesAction`.
- * En los dos casos lo dice: los planes de los atletas no se tocan.
+ *   · «crear»: lo que se va a crear (bloques, fechas, casillas, descarga),
+ *     calculado aquí del borrador, con lo que lo impediría si el dueño lo
+ *     comprueba (`acciones.vistaPreviaDeCreacion`), y `acciones.crear`;
+ *   · «guardar»: lo que cambia en el plan (`acciones.vistaPrevia`, las mismas
+ *     frases que luego se escriben) y `acciones.guardar`. Si el plan de un
+ *     atleta viene del de su grupo, guardar pide marcar que lo confirma.
+ * Las acciones llegan ya atadas a su dueño (`AccionesDelMapa`, fuente.ts).
  */
 
 import * as React from "react";
@@ -31,78 +33,117 @@ import {
   type BorradorDelMapa,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { formatShortDate } from "@/lib/periodization/utils";
-import {
-  crearPlanDelGrupoAction,
-  guardarBloquesAction,
-  vistaPreviaDeBloquesAction,
-} from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
+import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 
-type Vista = { tipo: "cargando" } | { tipo: "error"; error: string } | { tipo: "ok"; frases: string[]; bloqueos: string[]; sinCambios: boolean };
+const SIN_CONEXION = "No se pudo comparar con lo guardado. Vuelve a intentarlo.";
+const SIN_COMPROBAR = "No se pudo comprobar si se puede crear. Vuelve a intentarlo.";
+
+type Vista =
+  | { tipo: "cargando" }
+  | { tipo: "error"; error: string }
+  | { tipo: "ok"; frases: string[]; bloqueos: string[]; sinCambios: boolean; confirmarVinculo?: boolean };
 
 export function GuardarDialogo({
   abierto,
   modo,
-  grupoId,
+  acciones,
   planId,
   borrador,
   nombre,
-  atletasDelGrupo,
+  nota,
   onCerrar,
   onCreado,
   onGuardado,
 }: {
   abierto: boolean;
   modo: "crear" | "guardar";
-  grupoId: string;
+  acciones: AccionesDelMapa;
   planId: string | null;
   borrador: BorradorDelMapa;
   nombre: string;
-  atletasDelGrupo: number;
+  /** A quién llega lo guardado (la pone la página del dueño). */
+  nota: string | null;
   onCerrar: () => void;
   onCreado: (planId: string, nombre: string) => void;
   onGuardado: (antes: BorradorDelMapa) => void;
 }) {
   const [remota, setRemota] = React.useState<{ para: BorradorDelMapa; vista: Vista } | null>(null);
   const [escribiendo, setEscribiendo] = React.useState(false);
+  const [confirmado, setConfirmado] = React.useState(false);
 
+  const comprobarCreacion = acciones.vistaPreviaDeCreacion;
   React.useEffect(() => {
-    if (!abierto || modo !== "guardar" || !planId) return;
+    if (!abierto) return;
     let vivo = true;
-    vistaPreviaDeBloquesAction(planId, borrador).then((r) => {
-      if (vivo) setRemota({ para: borrador, vista: r.ok ? { tipo: "ok", ...r.data } : { tipo: "error", error: r.error } });
-    });
+    if (modo === "guardar" && planId) {
+      acciones
+        .vistaPrevia(planId, borrador)
+        .then((r) => {
+          if (vivo) setRemota({ para: borrador, vista: r.ok ? { tipo: "ok", ...r.data } : { tipo: "error", error: r.error } });
+        })
+        .catch(() => {
+          if (vivo) setRemota({ para: borrador, vista: { tipo: "error", error: SIN_CONEXION } });
+        });
+    } else if (modo === "crear" && comprobarCreacion) {
+      comprobarCreacion(borrador)
+        .then((r) => {
+          if (vivo) {
+            setRemota({
+              para: borrador,
+              vista: r.ok ? { tipo: "ok", frases: [], bloqueos: r.data.bloqueos, sinCambios: false } : { tipo: "error", error: r.error },
+            });
+          }
+        })
+        .catch(() => {
+          if (vivo) setRemota({ para: borrador, vista: { tipo: "error", error: SIN_COMPROBAR } });
+        });
+    }
     return () => {
       vivo = false;
     };
-  }, [abierto, modo, planId, borrador]);
+  }, [abierto, modo, planId, borrador, acciones, comprobarCreacion]);
 
   const vista: Vista = React.useMemo(() => {
-    if (modo === "crear") return { tipo: "ok", frases: frasesDeCreacion(borrador, nombre), bloqueos: [], sinCambios: false };
-    return remota && remota.para === borrador ? remota.vista : { tipo: "cargando" };
-  }, [modo, borrador, nombre, remota]);
+    const deServidor = remota && remota.para === borrador ? remota.vista : ({ tipo: "cargando" } as const);
+    if (modo === "crear") {
+      const local = frasesDeCreacion(borrador, nombre);
+      if (!comprobarCreacion) return { tipo: "ok", frases: local, bloqueos: [], sinCambios: false };
+      if (deServidor.tipo === "ok") return { ...deServidor, frases: local };
+      // Sin la comprobación no se crea: lo que falló va como lo que lo impide.
+      if (deServidor.tipo === "error") return { tipo: "ok", frases: local, bloqueos: [deServidor.error], sinCambios: false };
+      return deServidor;
+    }
+    return deServidor;
+  }, [modo, borrador, nombre, remota, comprobarCreacion]);
+
+  function cerrar() {
+    setConfirmado(false);
+    onCerrar();
+  }
 
   async function confirmar() {
     setEscribiendo(true);
     try {
       if (modo === "crear") {
-        const r = await crearPlanDelGrupoAction(grupoId, { borrador, nombre });
+        const r = await acciones.crear({ borrador, nombre });
         if (!r.ok) {
           toast.error(r.error);
           return;
         }
         if (r.data.aviso) toast.warning(r.data.aviso);
         toast.success(`Plan creado: ${r.data.semanas} semanas.`);
-        onCerrar();
+        cerrar();
         onCreado(r.data.planId, nombre);
       } else if (planId) {
-        const r = await guardarBloquesAction(grupoId, planId, borrador);
+        const r = await acciones.guardar(planId, borrador, { confirmarVinculo: confirmado });
         if (!r.ok) {
           toast.error(r.error);
           return;
         }
         if (r.data.aviso) toast.warning(r.data.aviso);
         toast.success("Bloques guardados.");
-        onCerrar();
+        cerrar();
         onGuardado(r.data.antes);
       }
     } finally {
@@ -110,17 +151,17 @@ export function GuardarDialogo({
     }
   }
 
-  const listo = vista.tipo === "ok" && vista.bloqueos.length === 0 && !vista.sinCambios;
+  const pideConfirmar = vista.tipo === "ok" && vista.confirmarVinculo === true;
+  const listo = vista.tipo === "ok" && vista.bloqueos.length === 0 && !vista.sinCambios && (!pideConfirmar || confirmado);
   return (
-    <Dialog open={abierto} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+    <Dialog
+      open={abierto}
+      onOpenChange={(o) => (!o ? cerrar() : undefined)}
+    >
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{modo === "crear" ? "Crear el plan del grupo" : "Guardar los cambios del plan"}</DialogTitle>
-          <DialogDescription>
-            Vista previa: no se ha escrito nada. {atletasDelGrupo > 0 ? `Los planes de tus ${atletasDelGrupo} atletas no se tocan: ` : ""}
-            lo del grupo les llega cuando pulses «Aplicar a los atletas» en el plan del grupo, y lo que cambiaste a mano en
-            ellos se respeta.
-          </DialogDescription>
+          <DialogTitle>{modo === "crear" ? "Crear el plan" : "Guardar los cambios"}</DialogTitle>
+          <DialogDescription>Vista previa: no se ha escrito nada.{nota ? ` ${nota}` : ""}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 text-sm">
           {vista.tipo === "cargando" ? (
@@ -146,11 +187,22 @@ export function GuardarDialogo({
                   </li>
                 ))}
               </ul>
+              {pideConfirmar ? (
+                <label className="mt-1 flex min-h-11 items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    checked={confirmado}
+                    onChange={(e) => setConfirmado(e.target.checked)}
+                  />
+                  Cambiar sus bloques igualmente
+                </label>
+              ) : null}
             </>
           )}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={onCerrar} disabled={escribiendo}>
+          <Button variant="ghost" onClick={cerrar} disabled={escribiendo}>
             Seguir editando
           </Button>
           <Button onClick={confirmar} disabled={!listo || escribiendo}>
@@ -169,7 +221,11 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
     `Se crea «${nombre}»: del ${formatShortDate(b.inicio)} al ${formatShortDate(finDelBorrador(b))}, ${semanasTotales(b)} semanas en ${b.bloques.length} ${b.bloques.length === 1 ? "bloque" : "bloques"}.`,
   ];
   b.bloques.forEach((x, i) => {
-    frases.push(`${nombreDeBloque(b, i)}: ${textoDeTramo(inicioDeBloque(b, i), finDeBloque(b, i), x.semanas)}${x.horas_semana != null ? ` · ${x.horas_semana} h/sem` : ""}.`);
+    frases.push(
+      `${nombreDeBloque(b, i)}: ${textoDeTramo(inicioDeBloque(b, i), finDeBloque(b, i), x.semanas)}${x.horas_semana != null ? ` · ${x.horas_semana} h/sem` : ""}${
+        x.patron ? ` · ${textoDelPatron(x.patron).toLowerCase()}` : ""
+      }.`,
+    );
     const escritas = DEPORTES_DEL_MAPA.filter((d) => estadoDeCasilla(x.tipos, d) !== "en_blanco" || notaDeCasilla(x.tipos, d));
     if (escritas.length === 0) frases.push("  Todos los deportes en blanco.");
     for (const d of escritas) {
@@ -177,6 +233,7 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
       frases.push(`  ${NOMBRE_DEL_DEPORTE[d]}: ${textoDeCasilla(x.tipos, d)}${nota ? ` («${nota}»)` : ""}.`);
     }
   });
-  frases.push("La carga y descarga de cada semana sale del ciclo del grupo, como siempre.");
+  const aMano = Object.keys(b.semanas_a_mano ?? {}).filter((l) => l >= b.inicio && l <= finDelBorrador(b)).sort();
+  for (const l of aMano) frases.push(`Semana del ${formatShortDate(l)}: ${b.semanas_a_mano![l] === "REC" ? "descarga" : "carga"}.`);
   return frases;
 }

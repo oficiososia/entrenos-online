@@ -1,33 +1,27 @@
 /**
  * estructura-guardada-queries.ts — Lee los BLOQUES de un plan cualquiera tal
  * como están en BD (mesociclos, semanas y la casilla de cada deporte) en la
- * forma del mapa de temporada (`EstructuraGuardada`, cambios-de-bloques.ts).
+ * forma del mapa de temporada (`EstructuraGuardada`, cambios-de-bloques.ts),
+ * con el patrón de descarga de cada bloque (`loading_pattern`) y el tipo de
+ * cada semana (`microcycle_type`), que `descargas.ts` sabe leer.
  *
  * Lo que cuelga de cada semana (los huecos del plan de un grupo, los entrenos
  * del plan de un atleta) NO se decide aquí: lo cuenta quien llama
  * (`contarPorSemana`), porque es lo único que cambia entre los dos.
  *
- * ORIGEN: es la parte común de `leerPlanDelMapa`
- * (`lib/grupos/bloques-del-plan-queries.ts`), sin los huecos del grupo y sin
- * el `training_phases ( code )` embebido (la fase se traduce con una lectura
- * de `training_phases`). Al juntar, `leerPlanDelMapa` puede llamar a esta con
- * su contador de huecos (cambio exacto en el informe del 14-oct-2026).
  * Además devuelve lo que el entrenador fijó A MANO en cada bloque fuera de su
  * casilla (modo, limitador, «ajustado»), que el plan de un atleta no deja
  * perder al quitar un bloque.
  *
- * Lo llaman `plan-del-atleta-queries.ts` y sus tests. Cliente estructural.
+ * Es la ÚNICA lectura de la estructura: la usan el grupo
+ * (`lib/grupos/bloques-del-plan-queries.ts`, con sus huecos) y el atleta
+ * (`plan-del-atleta-queries.ts`, con sus entrenos), y sus tests. Cliente
+ * estructural.
  */
 
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { leerCasillas, type SupabaseLike } from "./casillas-queries";
-import type { BloqueAMano } from "./fuente-del-atleta";
-
-function num(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : null;
-}
+import { num, type BloqueAMano } from "./fuente-del-atleta";
 
 export interface EstructuraLeida {
   guardado: EstructuraGuardada;
@@ -51,7 +45,7 @@ export async function leerEstructuraGuardada(
     supabase
       .from("mesocycles")
       .select(
-        "id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, coach_block_mode, coach_limiter_discipline, coach_block_adjusted",
+        "id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted",
       )
       .eq("periodization_id", p.id),
     supabase.from("training_phases").select("id, code"),
@@ -67,6 +61,7 @@ export async function leerEstructuraGuardada(
     phase_id: number | null;
     coach_block_objective: string | null;
     weekly_hours_target: unknown;
+    loading_pattern: string | null;
     coach_block_mode: string | null;
     coach_limiter_discipline: string | null;
     coach_block_adjusted: boolean | null;
@@ -106,6 +101,7 @@ export async function leerEstructuraGuardada(
         objetivo: m.coach_block_objective ?? null,
         horas: num(m.weekly_hours_target),
         tipos: casillas.porBloque.get(m.id) ?? {},
+        loading_pattern: m.loading_pattern ?? null,
       })),
     semanas: semanas.map((s) => ({
       id: s.id,

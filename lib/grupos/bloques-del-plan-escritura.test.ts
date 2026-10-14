@@ -313,6 +313,39 @@ describe("cambiar los bloques de un plan que ya existe", () => {
     expect(bd.t.mesocycles!.map((m) => m.end_date)).toEqual(["2026-11-29", "2027-01-10", "2027-01-31"]);
   });
 
+  it("la descarga del bloque y una semana a mano se guardan (loading_pattern y microcycle_type) y se deshacen", async () => {
+    const { bd, planId } = await conPlan();
+    const { borradorDesdeGuardado } = await import("@/lib/periodization/mapa-temporada/cambios-de-bloques");
+    const { alternarSemana, ponerPatron } = await import("@/lib/periodization/mapa-temporada/borrador");
+    const ciclo = (bd.t.athlete_groups?.[0]?.recovery_cycle_weeks as number | null | undefined) ?? null;
+    const leido = await leerPlanDelMapa(bd.cliente(), bd.t.periodizations![0] as never, []);
+    const inicial = borradorDesdeGuardado(leido!.guardado, ciclo);
+    const tiposAntes = bd.t.microcycles!.map((m) => [m.week_start, m.microcycle_type]);
+    // Base sin descarga, y la 2ª semana del Duatlón (7-dic) a descarga.
+    let b = ok(ponerPatron(inicial, 0, "sin"));
+    b = ok(alternarSemana(b, "2026-12-07", false));
+    const v = await vistaPreviaDeBloques(bd.cliente(), planId, b);
+    expect(v.ok && v.data.frases.some((f) => f.includes("Sin descarga"))).toBe(true);
+    expect(v.ok && v.data.frases).toContain("Semana del 7 dic: descarga.");
+    const r = await guardarBloquesDelPlan(bd.cliente(), planId, b);
+    if (!r.ok) throw new Error(r.error);
+    const base = bd.t.mesocycles!.find((m) => m.start_date === "2026-10-19")!;
+    expect(base.loading_pattern).toBe("custom");
+    const semanasBase = bd.t.microcycles!.filter((m) => m.mesocycle_id === base.id);
+    expect(semanasBase.some((m) => m.microcycle_type === "REC")).toBe(false);
+    expect(bd.t.microcycles!.find((m) => m.week_start === "2026-12-07")!.microcycle_type).toBe("REC");
+    // Releído, el mapa lo enseña igual: Base «sin descarga» y esa semana a mano.
+    const releido = await leerPlanDelMapa(bd.cliente(), bd.t.periodizations![0] as never, []);
+    const vuelta = borradorDesdeGuardado(releido!.guardado, ciclo);
+    expect(vuelta.bloques[0]!.patron).toBe("sin");
+    expect(vuelta.semanas_a_mano?.["2026-12-07"]).toBe("REC");
+    // Deshacer.
+    const d = await guardarBloquesDelPlan(bd.cliente(), planId, r.data.antes);
+    if (!d.ok) throw new Error(d.error);
+    expect(bd.t.microcycles!.map((m) => [m.week_start, m.microcycle_type])).toEqual(tiposAntes);
+    expect(bd.t.mesocycles!.find((m) => m.start_date === "2026-10-19")!.loading_pattern ?? null).toBeNull();
+  });
+
   it("dividir y luego deshacer: el bloque nuevo desaparece y sus semanas vuelven", async () => {
     const { bd, planId, guardado } = await conPlan();
     const { borradorDesdeGuardado } = await import("@/lib/periodization/mapa-temporada/cambios-de-bloques");

@@ -51,6 +51,7 @@
 
 import { computeEventWindow, type EventWindow } from "@/lib/planning/event-windows";
 import { mesocycleWeekPlan, type WeekPlan } from "@/lib/periodization/mesocycle-progression";
+import { aplicarSemanasAMano, cicloDelPatron } from "./descargas";
 import {
   fallbackWeeklyHours,
   phaseVolumeFactor,
@@ -184,13 +185,20 @@ export function calcularBloques(
       // Contiguo y con descarga/transición detrás para ESTE deporte → cierra en
       // IMPACTO y el bloque siguiente absorbe la recuperación.
       const pegadoAlSiguiente = siguiente != null && diasEntre(bloque.fin, siguiente.inicio) === 1;
-      planes[d] = mesocycleWeekPlan(semanas, fase, {
-        endsInImpact:
-          esCarga &&
-          pegadoAlSiguiente &&
-          esDescargaOTransicion(resolverCasilla(siguiente, d, params).fase),
-        cicloSemanasDeCarga: entrada.ciclo_semanas_de_carga,
-      });
+      // El patrón de descarga del bloque (o el ciclo del grupo) y las semanas
+      // que él puso a mano en carga o descarga (`descargas.ts`).
+      const ciclo = cicloDelPatron(bloque.patron_de_descarga, entrada.ciclo_semanas_de_carga);
+      planes[d] = aplicarSemanasAMano(
+        mesocycleWeekPlan(semanas, fase, {
+          endsInImpact:
+            esCarga &&
+            pegadoAlSiguiente &&
+            esDescargaOTransicion(resolverCasilla(siguiente, d, params).fase),
+          cicloSemanasDeCarga: ciclo.cicloSemanasDeCarga,
+          sinDescarga: ciclo.sinDescarga,
+        }),
+        bloque.semanas_a_mano ?? [],
+      );
       crudo[d] = timeShareFor(entrada.modalidad, entrada.distancia_referencia, fase)[d];
     }
     const activos = DEPORTES_DE_RESISTENCIA.filter((d) => fases[d] != null);

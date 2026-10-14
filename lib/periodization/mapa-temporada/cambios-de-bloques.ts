@@ -13,8 +13,12 @@
  *   · quitar una semana que tiene huecos del grupo NO se hace: es un bloqueo
  *     con su porqué («quítalos antes en el plan del grupo»);
  *   · el tipo de semana (carga/descarga) se recalcula con el ciclo SOLO en los
- *     bloques que cambian (nuevos, con otras fechas o con otra fase); el resto
- *     se queda como estaba;
+ *     bloques que cambian (nuevos, con otras fechas, otra fase u otro patrón
+ *     de descarga); en el resto solo cambian las semanas que él pasó a mano de
+ *     carga a descarga o al revés (`descargas.ts`). Y una semana con el tipo
+ *     PUESTO A MANO en BD (en la Foto: distinto del que da el patrón de su
+ *     bloque) no se pisa al recalcular, salvo que cambie de bloque o que él
+ *     la pase en el mapa de carga a descarga o al revés;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
  * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
@@ -51,6 +55,15 @@ import {
   type BorradorDelMapa,
 } from "./borrador";
 import type { TiposDeBloque } from "./tipos";
+import {
+  cicloDelPatron,
+  esSemanaDeDescarga,
+  patronAGuardar,
+  patronDesdeGuardado,
+  semanasAManoDesdeGuardado,
+  textoDelPatron,
+  type PatronDeDescarga,
+} from "./descargas";
 
 /** El plan tal como está en BD, en lo que importa aquí. */
 export interface EstructuraGuardada {
@@ -64,6 +77,8 @@ export interface EstructuraGuardada {
     objetivo: string | null;
     horas: number | null;
     tipos: TiposDeBloque;
+    /** `mesocycles.loading_pattern` (ver `descargas.ts`). */
+    loading_pattern?: string | null;
   }>;
   semanas: Array<{ id: string; lunes: string; mesocycle_id: string; microcycle_type: string | null; huecos: number }>;
 }
@@ -78,6 +93,8 @@ export interface BloqueAEscribir {
   phase_code: TrainingPhaseCode;
   objetivo: string | null;
   horas: number | null;
+  /** Lo que se guarda en `loading_pattern`. */
+  loading_pattern: string | null;
 }
 
 export interface PlanDeCambios {
@@ -103,15 +120,34 @@ export interface PlanDeCambios {
 }
 
 /**
- * Tipo de cada semana con el ciclo del grupo — la MISMA cuenta del motor
- * (`resolveWeekPlansByMicrocycle`). Devuelve lunes → tipo.
+ * Tipo de cada semana con el patrón de descarga de su bloque (o el ciclo del
+ * grupo) — la MISMA cuenta del motor (`resolveWeekPlansByMicrocycle`) — y,
+ * encima, las semanas que él puso a mano en carga o descarga. Devuelve
+ * lunes → tipo.
  */
 export function tiposDeSemanaDelBorrador(b: BorradorDelMapa, ciclo: number | null): Map<string, string> {
   const semanas = semanasDelBorrador(b);
-  const mesos = b.bloques.map((x) => ({ id: x.clave, phase: planPhaseFromTrainingPhaseCode(faseParaGuardar(x)) }));
+  const mesos = b.bloques.map((x) => ({
+    id: x.clave,
+    phase: planPhaseFromTrainingPhaseCode(faseParaGuardar(x)),
+    ...cicloDelPatron(x.patron, ciclo),
+  }));
   const micros = semanas.map((s) => ({ id: s.lunes, mesocycle_id: b.bloques[s.bloque]!.clave, week_start: s.lunes }));
   const plans = resolveWeekPlansByMicrocycle(mesos, micros, { cicloSemanasDeCarga: ciclo });
-  return new Map(semanas.map((s) => [s.lunes, plans.get(s.lunes)?.type ?? "CARGA"] as const));
+  const aMano = b.semanas_a_mano ?? {};
+  return new Map(
+    semanas.map((s) => {
+      const t = plans.get(s.lunes)?.type ?? "CARGA";
+      const m = aMano[s.lunes];
+      if (m === "REC" && !esSemanaDeDescarga(t)) return [s.lunes, "REC"] as const;
+      if (m === "CARGA" && esSemanaDeDescarga(t)) return [s.lunes, "CARGA"] as const;
+      return [s.lunes, t] as const;
+    }),
+  );
+}
+
+function textoPatron(p: PatronDeDescarga | null | undefined): string {
+  return p ? textoDelPatron(p) : "el ciclo del grupo";
 }
 
 function textoCasillaCompleta(t: TiposDeBloque, d: (typeof DEPORTES_DEL_MAPA)[number]): string {
@@ -148,6 +184,7 @@ export function planificarCambios(
       phase_code: faseParaGuardar(x),
       objetivo: x.objetivo,
       horas: x.horas_semana,
+      loading_pattern: patronAGuardar(x.patron),
     };
   });
   const quedan = new Set(bloques.filter((x) => x.existe).map((x) => x.clave));
@@ -218,6 +255,14 @@ export function planificarCambios(
     if ((antes.horas ?? null) !== (w.horas ?? null)) {
       frases.push(`«${nombre}»: horas ${horasTxt(antes.horas)} → ${horasTxt(w.horas)}.`);
     }
+    const patronAntes = patronDesdeGuardado(
+      antes.loading_pattern ?? null,
+      actual.semanas.filter((s) => s.mesocycle_id === antes.id).map((s) => s.microcycle_type),
+    );
+    if ((patronAntes ?? null) !== (x.patron ?? null)) {
+      frases.push(`«${nombre}»: descarga ${textoPatron(patronAntes)} → ${textoPatron(x.patron)}.`);
+      clavesConTipoNuevo.add(w.clave);
+    }
     if (!mismasCasillas(antes.tipos, x.tipos)) {
       casillas.push({ clave: w.clave, tipos: x.tipos });
       for (const d of DEPORTES_DEL_MAPA) {
@@ -242,21 +287,56 @@ export function planificarCambios(
     frases.push(`Salen del plan ${semanasQueSeQuitan.length} ${semanasQueSeQuitan.length === 1 ? "semana vacía" : "semanas vacías"}.`);
   }
 
-  // Tipo de semana recalculado en los bloques que cambian.
+  // Tipo de semana recalculado en los bloques que cambian; en los demás, solo
+  // las semanas que pasan de carga a descarga o al revés (las que él tocó).
+  // Un tipo PUESTO A MANO en BD (en la Foto o en el mapa: distinto del que da
+  // el patrón de su bloque guardado) no se pisa al recalcular: solo cambia si
+  // la semana cambia de bloque o si él la pasa en el mapa de carga a descarga
+  // o al revés.
   const tipos = tiposDeSemanaDelBorrador(b, ciclo);
+  const delPatronGuardado = tiposDeSemanaDelBorrador(bloquesDesdeGuardado(actual), ciclo);
+  const aManoGuardado = borradorDesdeGuardado(actual, ciclo).semanas_a_mano ?? {};
   const tiposDeSemana: PlanDeCambios["tiposDeSemana"] = [];
+  const aMano = b.semanas_a_mano ?? {};
+  let conservadas = 0;
   for (const s of semanasBorrador) {
     const clave = bloques[s.bloque]!.clave;
     const nuevo = tipos.get(s.lunes) ?? "CARGA";
     const ya = semanaActualPorLunes.get(s.lunes);
-    if (!ya || clavesConTipoNuevo.has(clave)) {
+    const cambiaDeClase = ya != null && esSemanaDeDescarga(ya.microcycle_type) !== esSemanaDeDescarga(nuevo);
+    const tipoAMano =
+      ya != null && ya.mesocycle_id === clave && ya.microcycle_type != null && delPatronGuardado.get(s.lunes) !== ya.microcycle_type;
+    if (ya && tipoAMano) {
+      const tocadaEnElMapa = (aMano[s.lunes] ?? null) !== (aManoGuardado[s.lunes] ?? null);
+      if (tocadaEnElMapa && cambiaDeClase) {
+        tiposDeSemana.push({ lunes: s.lunes, tipo: nuevo });
+        frases.push(`Semana del ${formatShortDate(s.lunes)}: ${esSemanaDeDescarga(nuevo) ? "descarga" : "carga"}.`);
+      } else if (clavesConTipoNuevo.has(clave) && ya.microcycle_type !== nuevo) {
+        conservadas += 1;
+      }
+      continue;
+    }
+    if (!ya || clavesConTipoNuevo.has(clave) || cambiaDeClase) {
       if (!ya || ya.microcycle_type !== nuevo) tiposDeSemana.push({ lunes: s.lunes, tipo: nuevo });
     }
+    if (ya && cambiaDeClase && !clavesConTipoNuevo.has(clave)) {
+      frases.push(
+        `Semana del ${formatShortDate(s.lunes)}: ${esSemanaDeDescarga(nuevo) ? "descarga" : "carga"}${aMano[s.lunes] ? "" : " (como sale del ciclo)"}.`,
+      );
+    }
   }
-  const recalculadas = tiposDeSemana.filter((t) => semanaActualPorLunes.has(t.lunes)).length;
+  const recalculadas = tiposDeSemana.filter((t) => {
+    const ya = semanaActualPorLunes.get(t.lunes);
+    return ya != null && clavesConTipoNuevo.has(claveDeLunes.get(t.lunes) ?? "");
+  }).length;
   if (recalculadas > 0) {
     frases.push(
       `${recalculadas} ${recalculadas === 1 ? "semana cambia" : "semanas cambian"} de carga o descarga (${deAtleta ? "su ciclo" : "el ciclo del grupo"}, contado desde el nuevo inicio de su bloque).`,
+    );
+  }
+  if (conservadas > 0) {
+    frases.push(
+      `${conservadas === 1 ? "1 semana con el tipo puesto a mano lo conserva" : `${conservadas} semanas con el tipo puesto a mano lo conservan`}.`,
     );
   }
 
@@ -292,9 +372,18 @@ function estadoDeTodas(t: TiposDeBloque): "todo_en_blanco" | "algo" {
 
 /**
  * El borrador de un plan guardado: un bloque por cada racha de semanas del
- * mismo mesociclo, en orden de fecha. PURA.
+ * mismo mesociclo, en orden de fecha, con su patrón de descarga; y las semanas
+ * cuyo tipo guardado no coincide (carga vs descarga) con el que sale del
+ * patrón, como semanas a mano (`descargas.ts`). `ciclo` = el del grupo. PURA.
  */
-export function borradorDesdeGuardado(actual: EstructuraGuardada): BorradorDelMapa {
+export function borradorDesdeGuardado(actual: EstructuraGuardada, ciclo: number | null = null): BorradorDelMapa {
+  const base = bloquesDesdeGuardado(actual);
+  const guardados = actual.semanas.map((s) => ({ lunes: s.lunes, tipo: s.microcycle_type }));
+  const semanas_a_mano = semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(base, ciclo), guardados);
+  return Object.keys(semanas_a_mano).length > 0 ? { ...base, semanas_a_mano } : base;
+}
+
+function bloquesDesdeGuardado(actual: EstructuraGuardada): BorradorDelMapa {
   const semanas = [...actual.semanas].sort((a, b) => a.lunes.localeCompare(b.lunes));
   const porId = new Map(actual.bloques.map((x) => [x.id, x] as const));
   const bloques: BorradorDelMapa["bloques"] = [];
@@ -315,6 +404,10 @@ export function borradorDesdeGuardado(actual: EstructuraGuardada): BorradorDelMa
       horas_semana: m?.horas ?? null,
       fase_sugerida: (m?.phase_code as TrainingPhaseCode | null) ?? null,
       tipos: m?.tipos ?? {},
+      patron: patronDesdeGuardado(
+        m?.loading_pattern ?? null,
+        actual.semanas.filter((x) => x.mesocycle_id === s.mesocycle_id).map((x) => x.microcycle_type),
+      ),
     });
   }
   return { inicio: semanas[0]?.lunes ?? actual.inicio, bloques };

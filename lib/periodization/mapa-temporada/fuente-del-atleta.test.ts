@@ -1,7 +1,7 @@
 /**
  * La fuente del mapa de temporada de UN atleta, en puro: que cada dato sale de
  * su fuente única (horas grupo → ficha, ciclo plan → excepción → grupo →
- * ficha), que la entrada del motor es la del atleta (su CTL, sus horas, su
+ * ficha), que los datos del mapa y la entrada del motor son los del atleta (su CTL, sus horas, su
  * ciclo, sus carreras) y qué plan se abre. Y las reglas propias del plan del
  * atleta (`revisarCambiosDelAtleta`).
  */
@@ -12,8 +12,9 @@ import type { ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import type { PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 import { borradorEnBlanco, dividirBloque, unirConSiguiente, type BorradorDelMapa } from "./borrador";
-import { planificarCambios, type EstructuraGuardada } from "./cambios-de-bloques";
-import { atletaDelMapa, carrerasDelAtletaParaPintar, edadEn, entradaDelMapaDelAtleta, planElegido } from "./fuente-del-atleta";
+import { borradorDesdeGuardado, planificarCambios, type EstructuraGuardada } from "./cambios-de-bloques";
+import { entradaDelMapa } from "./fuente";
+import { atletaDelMapa, carrerasDelAtletaParaPintar, datosDelMapaDelAtleta, edadEn, planElegido } from "./fuente-del-atleta";
 import { calcularMapaTemporada } from "./mapa-temporada";
 import { revisarCambiosDelAtleta } from "./plan-del-atleta";
 
@@ -86,8 +87,8 @@ describe("atletaDelMapa", () => {
   });
 });
 
-describe("entradaDelMapaDelAtleta", () => {
-  it("es la entrada del motor con lo del atleta y el mapa se calcula", () => {
+describe("datosDelMapaDelAtleta", () => {
+  it("el atleta es el dueño y el único de «CTL de»; la entrada del motor es la suya y el mapa se calcula", () => {
     const a = atletaDelMapa({
       id: "a1",
       ficha: FICHA,
@@ -98,8 +99,31 @@ describe("entradaDelMapaDelAtleta", () => {
       carreras: [carrera({ event_date: "2027-01-10" })],
       hoy: HOY,
     });
+    const datos = datosDelMapaDelAtleta({
+      estado: "ok",
+      hoy: HOY,
+      atleta: a,
+      plan: null,
+      otrosPlanes: [],
+      carreras: carrerasDelAtletaParaPintar({ id: "a1", nombre: a.nombre }, [carrera({ event_date: "2027-01-10" })]),
+      mezclasPorBanda: { short: {}, long: {}, all: {} },
+      metodologia: null,
+      grupo: null,
+      avisosDeLectura: [],
+    });
+    expect(datos.dueno).toEqual({ nombre: "Ana Ruiz", ciclo: 3, horas: 7.5 });
+    expect(datos.atletas.map((x) => x.id)).toEqual(["a1"]);
+    expect(datos.plan).toBeNull();
+    // En su plan, sus carreras son «del dueño» (no de un subgrupo).
+    expect(datos.carreras.every((c) => c.delGrupo)).toBe(true);
     const b = ok(borradorEnBlanco("2026-10-19", "2027-01-10"));
-    const e = entradaDelMapaDelAtleta({ borrador: b, atleta: a, mezclasPorBanda: { short: {}, long: {}, all: {} } });
+    const e = entradaDelMapa({
+      borrador: b,
+      atleta: datos.atletas[0]!,
+      grupo: datos.dueno,
+      carrerasDelGrupo: datos.carrerasParaMotor,
+      mezclasPorBanda: datos.mezclasPorBanda,
+    });
     expect(e).toMatchObject({ ctl_inicial: 40, horas_semana_referencia: 7.5, ciclo_semanas_de_carga: 3, incluye_gimnasio: false, edad_atleta: 35 });
     expect(e.carreras).toHaveLength(1);
     const mapa = calcularMapaTemporada(e);
@@ -139,13 +163,8 @@ describe("revisarCambiosDelAtleta", () => {
       ],
     };
   }
-  const borrador: BorradorDelMapa = {
-    inicio: "2026-10-19",
-    bloques: [
-      { clave: "m1", id: "m1", semanas: 2, objetivo: "Base", horas_semana: null, fase_sugerida: "base", tipos: {} },
-      { clave: "m2", id: "m2", semanas: 2, objetivo: "Duatlón", horas_semana: null, fase_sugerida: "base", tipos: {} },
-    ],
-  };
+  // El borrador con el que se abre: el del plan guardado (con sus semanas a mano).
+  const borrador: BorradorDelMapa = borradorDesdeGuardado(plan());
 
   it("sin cambios no dice nada ni pide confirmar, aunque venga del grupo", () => {
     const g = plan();

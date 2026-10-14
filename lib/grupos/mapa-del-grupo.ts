@@ -11,8 +11,9 @@
  * los que cuenta. «La misma carrera» es la del resolvedor: `carrera_id` si
  * está el modelo de carreras compartidas; si no, mismo día y mismo nombre.
  *
- * Y la ENTRADA del motor «viendo como» un atleta (`entradaDelMapa`), que la
- * pantalla recalcula a cada gesto en el navegador.
+ * Los TIPOS que ve la pantalla (`CarreraDelMapa`…) y la entrada del motor
+ * (`entradaDelMapa`) viven en `lib/periodization/mapa-temporada/fuente.ts`,
+ * agnósticos del dueño del plan; aquí se reexportan.
  *
  * Lo llaman `mapa-del-grupo-queries.ts`, el mapa de temporada
  * (`components/periodization/mapa-temporada/`) y `mapa-del-grupo.test.ts`.
@@ -20,13 +21,17 @@
 
 import type { ConVentana } from "@/lib/carreras/leer-carreras";
 import { distanciaDeTexto } from "@/lib/carreras/carrera";
-import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
-import type { CarreraMapa, EntradaMapaTemporada, MezclaDeZonas } from "@/lib/periodization/mapa-temporada/tipos";
-import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
-import type { Modality } from "@/lib/periodization/discipline-volume";
-import type { FourPhase } from "@/lib/periodization/phase-map";
-import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
+import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+
+export {
+  carreraDeReferencia,
+  entradaDelMapa,
+  type AtletaParaElMapa,
+  type CarreraDelMapa,
+  type QuienVaAlMapa,
+} from "@/lib/periodization/mapa-temporada/fuente";
 
 /** Una participación tal como la devuelve la lectura de carreras. */
 export interface ParticipacionLeida {
@@ -37,33 +42,6 @@ export interface ParticipacionLeida {
   priority: string | null;
   distance: string | null;
   sport?: string | null;
-}
-
-export interface QuienVaAlMapa {
-  athleteId: string;
-  nombre: string;
-  prioridad: EventPriority;
-}
-
-/** Una carrera encima del mapa. */
-export interface CarreraDelMapa {
-  /** carrera_id o «fecha|nombre». */
-  clave: string;
-  /** `carreras.id` si está el modelo de carreras compartidas. */
-  carreraId: string | null;
-  nombre: string;
-  fecha: string;
-  /** La del grupo si es del grupo; si no, la más alta entre los que van. */
-  prioridad: EventPriority;
-  distancia: string | null;
-  deporte: string | null;
-  /** ¿Es una carrera del GRUPO (para todos) o de un subgrupo? */
-  delGrupo: boolean;
-  van: QuienVaAlMapa[];
-  /** Miembros del grupo para los que NO cuenta (baja, no hereda, no apuntado). */
-  noVan: string[];
-  afinamiento: DiasDeVentana | null;
-  transicion: DiasDeVentana | null;
 }
 
 export function prioridadDe(p: string | null | undefined): EventPriority {
@@ -169,63 +147,4 @@ export function carrerasDelMapa(args: {
   return [...out.values()].sort(
     (a, b) => ORDEN_PRIORIDAD[a.prioridad] - ORDEN_PRIORIDAD[b.prioridad] || a.fecha.localeCompare(b.fecha),
   );
-}
-
-/* -------------------------------------------------------------------------- */
-/* La entrada del motor, «viendo como» un atleta                               */
-/* -------------------------------------------------------------------------- */
-
-/** Lo de un atleta que el mapa necesita (lo resuelve `mapa-del-grupo-queries.ts`). */
-export interface AtletaParaElMapa {
-  horas: number | null;
-  horasMaximas: number | null;
-  ciclo: number | null;
-  ctl: number | null;
-  modalidad: Modality;
-  edad: number | null;
-  incluyeGimnasio: boolean;
-  carreras: CarreraMapa[];
-}
-
-/**
- * La carrera que fija la distancia de referencia del mapa (reparto de tiempo
- * entre deportes y banda de la metodología): la ÚLTIMA A dentro del mapa —el
- * objetivo de la temporada—; si no hay A, la última carrera dentro; si no,
- * ninguna (el reparto neutro, olímpico).
- */
-export function carreraDeReferencia(carreras: readonly CarreraMapa[], inicio: string, fin: string): CarreraMapa | null {
-  const dentro = carreras.filter((c) => c.fecha >= inicio && c.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  return [...dentro].reverse().find((c) => c.prioridad === "A") ?? dentro[dentro.length - 1] ?? null;
-}
-
-/**
- * La entrada de `calcularMapaTemporada` para un borrador, «viendo como» un
- * atleta del grupo (su CTL de partida, sus horas, su ciclo, sus carreras) o,
- * sin atleta, como el grupo (sus horas y su ciclo, sus carreras y sin CTL:
- * el grupo no tiene forma propia). PURA.
- */
-export function entradaDelMapa(args: {
-  borrador: BorradorDelMapa;
-  atleta: AtletaParaElMapa | null;
-  grupo: { horas: number | null; ciclo: number | null };
-  carrerasDelGrupo: CarreraMapa[];
-  mezclasPorBanda: Record<"short" | "long" | "all", Partial<Record<FourPhase, MezclaDeZonas>>>;
-}): EntradaMapaTemporada {
-  const { borrador, atleta } = args;
-  const carreras = atleta ? atleta.carreras : args.carrerasDelGrupo;
-  const ref = carreraDeReferencia(carreras, borrador.inicio, finDelBorrador(borrador));
-  const distancia: EventDistance = ref?.distancia ?? "custom";
-  return {
-    bloques: aBloquesDelMotor(borrador),
-    carreras,
-    horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
-    horas_maximas_semana: atleta?.horasMaximas ?? null,
-    ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
-    ctl_inicial: atleta?.ctl ?? null,
-    modalidad: atleta?.modalidad ?? "triathlon",
-    distancia_referencia: distancia,
-    edad_atleta: atleta?.edad ?? null,
-    incluye_gimnasio: atleta?.incluyeGimnasio ?? true,
-    mezclas_de_zonas: args.mezclasPorBanda[distanceToBand(distancia)],
-  };
 }

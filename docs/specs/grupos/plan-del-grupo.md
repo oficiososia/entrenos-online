@@ -302,3 +302,35 @@ plan 19-oct→31-ene con 5 bloques y fases elegidas por el motor. Desde hoy:
 - La casilla por deporte vive en `mesocycle_discipline_intent` (migración
   20261014163000, sin aplicar). «Aplicar» todavía no copia las casillas a los
   planes de los atletas: es parte de la propuesta de entrenos, que va después.
+
+## El mapa como TABLA (14-oct-2026, tarde)
+
+Queja del entrenador: «tiene que ser mucho más usable, en una TABLA; esto es
+muy IA, con un montón de descripciones». Primer paso, sin tirar lo anterior
+(borrador, guardar, motor):
+
+- La rejilla y la gráfica grande salen: el mapa es una tabla con el aspecto de
+  la Foto (`estilo-tabla-de-semanas.ts`, compartido con ella) sobre la
+  TEMPORADA entera (`temporada.ts`: como poco 52 semanas y hasta la última
+  carrera + transición), cabecera por MESES; filas Carreras (banderas en su
+  semana, en carriles), Natación/Bici/Carrera/Fuerza, Bloque, Tipo, Horas, CTL
+  y TSB. Lo que el plan no cubre sale rayado «sin plan».
+- Tocar la celda de un deporte abre un pop-up SOLO de ese deporte (tipo, zona,
+  sin carga, nota, «No entra», «Vaciar»; la palabra «a mano» desaparece);
+  tocar la celda «Bloque», el de semanas, DESCARGA, carga/descarga por semana,
+  nombre, horas, dividir y unir. El editor grande de cuatro tarjetas se retiró.
+- Descarga por bloque: `mesocycles.loading_pattern` (sin descarga = `custom`
+  sin ninguna REC; ver `descargas.ts`). Semana a mano en carga/descarga:
+  `microcycles.microcycle_type`, la misma columna que la fila «Tipo» de la
+  Foto; sin columna nueva (al leer, «a mano» = lo guardado no coincide con el
+  patrón). Todo con la vista previa de «Guardar cambios…» y deshacer.
+- Fuera textos explicativos y avisos que explican la pantalla
+  (`avisosALaVista`).
+- Los componentes ya no importan `lib/grupos`: reciben `DatosDelMapa` y
+  `AccionesDelMapa` (`fuente.ts`) para poder abrir el mismo mapa en el plan de
+  un atleta.
+
+Pendiente (pasos siguientes, cuando él vea este): la pestaña «Cargas (Foto)»
+en la misma pantalla — hoy `/periodization/[id]` da 404 con el plan del grupo
+(su lectura asume atleta) — y «Alargar hasta <carrera>».
+

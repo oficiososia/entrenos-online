@@ -55,6 +55,14 @@ import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/meso
 import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
+import {
+  BLOCK_START_CLS,
+  CELL_CLS,
+  CLASE_TIPO_DE_SEMANA,
+  EMPTY_CELL_CLS,
+  ROW_LABEL_CLS,
+  ZEBRA_ROW_CLS,
+} from "./estilo-tabla-de-semanas";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
@@ -104,28 +112,28 @@ const MICROCYCLE_TYPE_META: Record<
   CARGA: {
     label: etiquetaDeTipo("CARGA"),
     description: "Semana de carga: el trabajo de acumulación del bloque.",
-    cls: "bg-red-100 text-red-900 dark:bg-red-900/30 dark:text-red-200",
+    cls: CLASE_TIPO_DE_SEMANA.CARGA,
   },
   IMPACTO: {
     label: etiquetaDeTipo("IMPACTO"),
     description: "Semana pico: la de más carga del bloque.",
-    cls: "bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/30 dark:text-purple-200",
+    cls: CLASE_TIPO_DE_SEMANA.IMPACTO,
   },
   AJUSTE: {
     label: etiquetaDeTipo("AJUSTE"),
     description: "Puesta a punto (taper): el volumen baja hacia la competición.",
-    cls: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+    cls: CLASE_TIPO_DE_SEMANA.AJUSTE,
   },
   REC: {
     label: etiquetaDeTipo("REC"),
     description:
       "Descarga (REC): el volumen cae para asimilar el bloque. Cierra el ciclo de carga.",
-    cls: "bg-emerald-100 font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-500/60 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-400/50",
+    cls: CLASE_TIPO_DE_SEMANA.REC,
   },
   RECU: {
     label: etiquetaDeTipo("RECU"),
     description: "Recuperación / transición: semana regenerativa, sin estímulo.",
-    cls: "bg-sky-100 font-semibold text-sky-900 ring-1 ring-inset ring-sky-500/60 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-400/50",
+    cls: CLASE_TIPO_DE_SEMANA.RECU,
   },
 };
 
@@ -1781,15 +1789,8 @@ export function PeriodizationFotoView({
 
 /* ---------- Table ---------- */
 
-const ROW_LABEL_CLS =
-  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-xs font-medium uppercase tracking-wider text-foreground/70";
-const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
-/** Vacío: casi invisible, un único glifo (P0.2). Nunca "—" en celdas de datos. */
-const EMPTY_CELL_CLS = "text-muted-foreground";
-/** Regla vertical más marcada en la primera columna de cada bloque de mesociclo/fase (P1.1). */
-const BLOCK_START_CLS = "border-l-2 border-l-border";
-/** Zebra para las filas de métrica "planas" (sin color semántico propio) (P1.1). */
-const ZEBRA_ROW_CLS = "even:bg-muted/20";
+/* Las clases de la tabla (fila, celda, vacío, inicio de bloque, zebra) viven en
+   `estilo-tabla-de-semanas.ts`: las comparte la tabla del mapa de temporada. */
 
 /**
  * Fase 4: contrato de "tres estados de celda" (P0.1/P0.2 de revision-mockup.md).

@@ -1,42 +1,32 @@
 /**
- * fuente-del-atleta.ts — Lo PURO del mapa de temporada de UN ATLETA: la misma
- * entrada que da `lib/grupos/mapa-del-grupo*` para el grupo, pero desde el
- * plan del atleta (una `periodizations` con `athlete_id`). Sin BD.
+ * fuente-del-atleta.ts — Lo PURO del mapa de temporada de UN ATLETA: los
+ * mismos `DatosDelMapa` (fuente.ts) que da `lib/grupos/mapa-del-grupo*` para
+ * el grupo, pero desde el plan del atleta (una `periodizations` con
+ * `athlete_id`). Sin BD.
  *
- * No hay un mapa nuevo: el atleta es el caso «ver como» del grupo con un solo
- * atleta y sin grupo. Por eso se REUSA, sin copiar:
- *   · `AtletaDelMapa` (lib/grupos/mapa-del-grupo-queries.ts), la forma de un
- *     atleta para el mapa;
- *   · `carrerasParaElMotor` y `carrerasDelMapa` (lib/grupos/mapa-del-grupo.ts),
- *     que traducen y agrupan las carreras que ya resolvió el ÚNICO resolvedor
- *     (`lib/carreras/leer-carreras.ts`);
- *   · `entradaDelMapa` (mapa-del-grupo.ts), la entrada de
- *     `calcularMapaTemporada` «viendo como» un atleta.
+ * No hay un mapa nuevo: el atleta es el caso «CTL de» del grupo con un solo
+ * atleta y sin grupo. Por eso se REUSA, sin copiar: los tipos y
+ * `entradaDelMapa` de `fuente.ts`, y `carrerasParaElMotor` y `carrerasDelMapa`
+ * (lib/grupos/mapa-del-grupo.ts), que traducen y agrupan las carreras que ya
+ * resolvió el ÚNICO resolvedor (`lib/carreras/leer-carreras.ts`).
  *
  * Lo propio de aquí es `atletaDelMapa`: de la ficha, la pertenencia, el ciclo
- * del plan, el CTL y las carreras a `AtletaDelMapa`. Es la MISMA cuenta que
- * `leerMapaDelGrupo` hace en línea para cada miembro; al juntar, el grupo la
- * importa de aquí (ver el informe del 14-oct-2026) y deja de tenerla en línea.
+ * del plan, el CTL y las carreras a `AtletaDelMapa`. Es la ÚNICA cuenta: el
+ * mapa del grupo (`leerMapaDelGrupo`) la usa para cada miembro.
  *
- * Lo llaman `fuente-del-atleta-queries.ts` (la lectura) y la pantalla
- * `/periodization/[id]/temporada`; lo prueba `fuente-del-atleta.test.ts`.
+ * Lo llaman `fuente-del-atleta-queries.ts` (la lectura),
+ * `lib/grupos/mapa-del-grupo-queries.ts` y la página
+ * `/athletes/[id]/temporada`; lo prueba `fuente-del-atleta.test.ts`.
  */
 
 import type { ConVentana } from "@/lib/carreras/leer-carreras";
-import { carrerasDelMapa, carrerasParaElMotor, entradaDelMapa, type CarreraDelMapa, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
-import type { AtletaDelMapa, BandaDeDistancia } from "@/lib/grupos/mapa-del-grupo-queries";
+import { carrerasDelMapa, carrerasParaElMotor, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import type { PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { modalidadDeFicha } from "@/lib/periodization/modalidad";
-import type { FourPhase } from "@/lib/periodization/phase-map";
-import type { BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
-import type { EntradaMapaTemporada, MezclaDeZonas } from "./tipos";
-
-export type { AtletaDelMapa, BandaDeDistancia, CarreraDelMapa };
-
-export type MezclasPorBanda = Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
+import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } from "./fuente";
 
 /** Las columnas de `athletes` que el mapa necesita. */
 export const COLUMNAS_FICHA_DEL_MAPA =
@@ -117,6 +107,7 @@ export function atletaDelMapa(args: {
 /**
  * Las carreras que se pintan encima del mapa del atleta: las suyas (las de su
  * grupo ∪ las propias, ya resueltas), con la misma agrupación que el grupo.
+ * En su plan todas son «del dueño» (`delGrupo`): no hay subgrupos.
  */
 export function carrerasDelAtletaParaPintar(
   atleta: { id: string; nombre: string },
@@ -126,22 +117,7 @@ export function carrerasDelAtletaParaPintar(
     delGrupo: [],
     porAtleta: new Map([[atleta.id, eventos]]),
     miembros: [{ athleteId: atleta.id, nombre: atleta.nombre }],
-  });
-}
-
-/** La entrada de `calcularMapaTemporada` para un borrador del atleta. PURA. */
-export function entradaDelMapaDelAtleta(args: {
-  borrador: BorradorDelMapa;
-  atleta: AtletaDelMapa;
-  mezclasPorBanda: MezclasPorBanda;
-}): EntradaMapaTemporada {
-  return entradaDelMapa({
-    borrador: args.borrador,
-    atleta: args.atleta,
-    grupo: { horas: args.atleta.horas, ciclo: args.atleta.ciclo },
-    carrerasDelGrupo: args.atleta.carreras,
-    mezclasPorBanda: args.mezclasPorBanda,
-  });
+  }).map((c) => ({ ...c, delGrupo: true }));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -210,6 +186,37 @@ export type MapaDelAtletaLeido =
       grupo: { id: string; nombre: string } | null;
       avisosDeLectura: string[];
     };
+
+/**
+ * Los datos de la pantalla del mapa (`DatosDelMapa`) para el plan de un
+ * atleta: él es el dueño y el único de «CTL de»; sus carreras son las del
+ * motor. Sin plan, `plan` es null y la pantalla abre un borrador. PURA.
+ */
+export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estado: "ok" }>): DatosDelMapa {
+  const { atleta, plan } = leido;
+  return {
+    hoy: leido.hoy,
+    dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas },
+    plan: plan
+      ? {
+            id: plan.id,
+            nombre: plan.nombre,
+            inicio: plan.inicio,
+            fin: plan.fin,
+            guardado: plan.guardado,
+            huecos: 0,
+            aplicaciones: 0,
+            planesDeAtletas: 0,
+            casillasCompletas: plan.casillasCompletas,
+          }
+        : null,
+    atletas: [atleta],
+    carrerasParaMotor: atleta.carreras,
+    carreras: leido.carreras,
+    mezclasPorBanda: leido.mezclasPorBanda,
+    avisosDeLectura: leido.avisosDeLectura,
+  };
+}
 
 /** El plan abierto: el pedido; si no, el que cubre hoy; si no, el más reciente. */
 export function planElegido<T extends { id: string; start_date: string; end_date: string }>(

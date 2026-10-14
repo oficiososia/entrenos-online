@@ -15,11 +15,11 @@
  *     del plan del GRUPO. Los huecos del grupo cuelgan de semanas que se
  *     conservan; quitar una semana con huecos es un bloqueo.
  *
- * Orden de escritura (para que ningún `on delete cascade` se lleve nada):
- * bloques nuevos → bloques que siguen → semanas que cambian de bloque →
- * semanas nuevas → tipos de semana → semanas vacías que salen → bloques que
- * salen (ya sin semanas) → fechas del plan → casillas. Si algo falla a medias,
- * se intenta volver al borrador de antes con la misma función.
+ * Lo escribe el ÚNICO escritor de bloques, `escribirCambiosDeBloques`
+ * (mapa-temporada/escribir-cambios.ts), el mismo que el plan de un atleta: su
+ * orden evita que ningún `on delete cascade` se lleve nada, y guarda la
+ * descarga de cada bloque y el tipo de cada semana. Si algo falla a medias, se
+ * intenta volver al borrador de antes con la misma función.
  *
  * Lo llaman las server actions de `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
  * Cliente estructural.
@@ -27,10 +27,10 @@
 
 import { erroresDelBorrador, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado, planificarCambios, type PlanDeCambios } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
-import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
+import { escribirCambiosDeBloques } from "@/lib/periodization/mapa-temporada/escribir-cambios";
 import { leerPlanDelMapa } from "./bloques-del-plan-queries";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
-import { idsDeFase, MENSAJE_PLAN_PENDIENTE, type Resultado } from "./plan-del-grupo-escritura";
+import { MENSAJE_PLAN_PENDIENTE, type Resultado } from "./plan-del-grupo-escritura";
 
 type ErrorBD = { code?: string; message?: string } | null | undefined;
 
@@ -102,7 +102,7 @@ async function planearDesdeBD(
     data: {
       plan: p.data,
       cambios: planificarCambios(actual.guardado, borrador, p.data.ciclo),
-      antes: borradorDesdeGuardado(actual.guardado),
+      antes: borradorDesdeGuardado(actual.guardado, p.data.ciclo),
     },
   };
 }
@@ -138,11 +138,11 @@ export async function guardarBloquesDelPlan(
   if (cambios.bloqueos.length > 0) return { ok: false, error: cambios.bloqueos.join(" ") };
   if (cambios.sinCambios) return { ok: true, data: { antes, frases: [], aviso: null } };
 
-  const escrito = await escribirCambios(supabase, planId, cambios);
+  const escrito = await escribirCambiosDeBloques(supabase, planId, cambios);
   if (!escrito.ok) {
     // Volver a como estaba (mejor esfuerzo, con la misma función).
     const vuelta = await planearDesdeBD(supabase, planId, antes);
-    const restaurado = vuelta.ok && vuelta.data.cambios.bloqueos.length === 0 ? await escribirCambios(supabase, planId, vuelta.data.cambios) : null;
+    const restaurado = vuelta.ok && vuelta.data.cambios.bloqueos.length === 0 ? await escribirCambiosDeBloques(supabase, planId, vuelta.data.cambios) : null;
     return {
       ok: false,
       error:
@@ -152,124 +152,6 @@ export async function guardarBloquesDelPlan(
     };
   }
   return { ok: true, data: { antes, frases: cambios.frases, aviso: escrito.data.aviso } };
-}
-
-async function escribirCambios(
-  supabase: SupabaseLike,
-  planId: string,
-  c: PlanDeCambios,
-): Promise<Resultado<{ aviso: string | null }>> {
-  const fases = await idsDeFase(supabase);
-  if (!fases.ok) return fases;
-  const idDeFase = (code: string) => fases.data.get(code) ?? fases.data.get("base")!;
-
-  // 1 · Bloques nuevos.
-  const idDe = new Map<string, string>();
-  const nuevos = c.bloques.filter((b) => !b.existe);
-  if (nuevos.length > 0) {
-    const { data, error } = await supabase
-      .from("mesocycles")
-      .insert(
-        nuevos.map((b) => ({
-          periodization_id: planId,
-          phase_id: idDeFase(b.phase_code),
-          start_date: b.inicio,
-          end_date: b.fin,
-          order_index: b.order_index,
-          loading_pattern: null,
-          coach_block_objective: b.objetivo,
-          weekly_hours_target: b.horas,
-        })),
-      )
-      .select("id, order_index");
-    if (error) return fallo(error, "crear los bloques nuevos");
-    const porOrden = new Map(((data ?? []) as Array<{ id: string; order_index: number }>).map((m) => [m.order_index, m.id] as const));
-    for (const b of nuevos) {
-      const id = porOrden.get(b.order_index);
-      if (!id) return { ok: false, error: "No se pudieron crear los bloques nuevos." };
-      idDe.set(b.clave, id);
-    }
-  }
-  for (const b of c.bloques) if (b.existe) idDe.set(b.clave, b.clave);
-
-  // 2 · Bloques que siguen: fechas, orden, fase, objetivo y horas.
-  for (const b of c.bloques.filter((x) => x.existe)) {
-    const { error } = await supabase
-      .from("mesocycles")
-      .update({
-        start_date: b.inicio,
-        end_date: b.fin,
-        order_index: b.order_index,
-        phase_id: idDeFase(b.phase_code),
-        coach_block_objective: b.objetivo,
-        weekly_hours_target: b.horas,
-      })
-      .eq("id", b.clave);
-    if (error) return fallo(error, "cambiar un bloque");
-  }
-
-  const tipoDe = new Map(c.tiposDeSemana.map((t) => [t.lunes, t.tipo] as const));
-  // 3 · Semanas que cambian de bloque (conservan su id: sus huecos van con ellas).
-  const movidas = new Set<string>();
-  for (const s of c.semanasQueSeMueven) {
-    const cambios: Record<string, unknown> = { mesocycle_id: idDe.get(s.a) };
-    if (tipoDe.has(s.lunes)) {
-      cambios.microcycle_type = tipoDe.get(s.lunes);
-      movidas.add(s.lunes);
-    }
-    const { error } = await supabase.from("microcycles").update(cambios).eq("id", s.id);
-    if (error) return fallo(error, "mover una semana de bloque");
-  }
-
-  // 4 · Semanas nuevas.
-  if (c.semanasNuevas.length > 0) {
-    const { error } = await supabase.from("microcycles").insert(
-      c.semanasNuevas.map((s) => ({ mesocycle_id: idDe.get(s.a), week_start: s.lunes, microcycle_type: tipoDe.get(s.lunes) ?? null })),
-    );
-    if (error) return fallo(error, "añadir semanas");
-    for (const s of c.semanasNuevas) movidas.add(s.lunes);
-  }
-
-  // 5 · Tipo de semana de las que se quedan en su bloque pero cambian de carga/descarga.
-  const restantes = c.tiposDeSemana.filter((t) => !movidas.has(t.lunes));
-  if (restantes.length > 0) {
-    const ids = [...idDe.values()];
-    for (const t of restantes) {
-      const { error } = await supabase
-        .from("microcycles")
-        .update({ microcycle_type: t.tipo })
-        .eq("week_start", t.lunes)
-        .in("mesocycle_id", ids);
-      if (error) return fallo(error, "cambiar el tipo de una semana");
-    }
-  }
-
-  // 6 · Semanas vacías que salen del plan.
-  if (c.semanasQueSeQuitan.length > 0) {
-    const { error } = await supabase.from("microcycles").delete().in("id", c.semanasQueSeQuitan);
-    if (error) return fallo(error, "quitar semanas vacías");
-  }
-
-  // 7 · Bloques que salen (sus semanas ya se movieron o salieron).
-  if (c.bloquesQueSeQuitan.length > 0) {
-    const { error } = await supabase.from("mesocycles").delete().in("id", c.bloquesQueSeQuitan);
-    if (error) return fallo(error, "quitar bloques");
-  }
-
-  // 8 · Fechas del plan.
-  const { error: pErr } = await supabase.from("periodizations").update({ start_date: c.inicio, end_date: c.fin }).eq("id", planId);
-  if (pErr) return fallo(pErr, "cambiar las fechas del plan");
-
-  // 9 · Casillas.
-  if (c.casillas.length > 0) {
-    const g = await guardarCasillas(
-      supabase,
-      c.casillas.map((x) => ({ mesocycleId: idDe.get(x.clave)!, tipos: x.tipos })),
-    );
-    if (!g.ok) return g;
-    return { ok: true, data: { aviso: g.aviso } };
-  }
-  return { ok: true, data: { aviso: null } };
 }
 
 /* -------------------------------------------------------------------------- */
