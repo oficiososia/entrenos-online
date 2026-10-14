@@ -280,14 +280,15 @@ if (!CONTRA_ARNES) {
     test("«Importar atletas a este grupo» lleva a la pantalla con ese grupo ya puesto", async ({ page }) => {
       const acciones = await vigilarLasAcciones(page);
       await page.goto("/athletes", { waitUntil: "domcontentloaded", timeout: 90_000 });
-      const enlaceAlGrupo = page.locator('a[href^="/athletes/grupos/"]').first();
+      // En /athletes cada grupo enlaza a su FILTRO (`/athletes?grupo=<id>`); su
+      // página se abre desde el menú de acciones. De ese filtro sale el id.
+      const filtroDelGrupo = page.locator('a[href^="/athletes?grupo="]').first();
       await expect(
-        enlaceAlGrupo,
+        filtroDelGrupo,
         "hace falta al menos un grupo en /athletes para comprobar el enlace del grupo",
       ).toBeVisible({ timeout: 60_000 });
-      const href = (await enlaceAlGrupo.getAttribute("href"))!;
-      const grupoId = href.split("/").pop()!;
-      await page.goto(href, { waitUntil: "domcontentloaded", timeout: 90_000 });
+      const grupoId = new URL((await filtroDelGrupo.getAttribute("href"))!, "http://x").searchParams.get("grupo")!;
+      await page.goto(`/athletes/grupos/${grupoId}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
 
       const importar = page.getByRole("button", { name: "Importar atletas a este grupo" });
       await expect(importar).toBeVisible({ timeout: 60_000 });

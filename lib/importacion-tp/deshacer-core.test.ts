@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aplicarImportacion } from "./aplicar-core";
 import { BdFalsa } from "./bd-falsa";
 import { CONSENTIMIENTO_VERSION } from "./consentimiento";
-import { deshacerImportacion } from "./deshacer-core";
+import { deshacerImportacion, TABLAS_DEL_ATLETA, TABLAS_QUE_CUELGAN } from "./deshacer-core";
 import { MENSAJE_FALTA_LA_MIGRACION } from "./importaciones";
 
 // Nombres y emails INVENTADOS.
@@ -203,6 +203,23 @@ describe("deshacerImportacion — lo que NO borra, con su motivo", () => {
     expect(r.conservados.filter((c) => c.tipo === "atleta")).toHaveLength(4);
     expect(r.conservados[0].motivo).toContain("no he podido comprobar");
     expect(bd.filas("athletes")).toHaveLength(5);
+  });
+
+  it("las tablas del PROPIO atleta, que el entrenador no puede leer, no impiden borrar (prueba en vivo del 14-oct)", async () => {
+    // En producción `intervals_icu_connections` da 42501 al entrenador y las
+    // otras dos devuelven cero filas por RLS: preguntarlas bloqueaba TODO
+    // borrado. Las cubre la regla del `user_id`, así que ni se preguntan.
+    const bd = baseDeDatos();
+    const { importacionId } = await aplicada(bd);
+    for (const tabla of TABLAS_DEL_ATLETA) {
+      bd.fallar(tabla, "select", { code: "42501", message: `permission denied for table ${tabla}` });
+    }
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, atletasBorrados: 4, conservados: [] });
+  });
+
+  it("las dos listas no se pisan: una tabla del atleta nunca se pregunta como trabajo del entrenador", () => {
+    for (const tabla of TABLAS_DEL_ATLETA) expect(Object.keys(TABLAS_QUE_CUELGAN)).not.toContain(tabla);
   });
 
   it("una tabla que aún no existe (migración sin aplicar) no cuenta como fallo", async () => {

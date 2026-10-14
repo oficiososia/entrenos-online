@@ -41,6 +41,16 @@
  * actividades de ESTA importación se borran por sello antes de llegar aquí, así
  * que solo bloquean las de otra.
  *
+ * Fuera de la lista quedan las tablas DEL PROPIO ATLETA (`TABLAS_DEL_ATLETA`):
+ * el entrenador no puede leerlas (`intervals_icu_connections` guarda tokens y no
+ * tiene ni permiso de lectura para `authenticated`; `strava_connections` y
+ * `push_subscriptions` no tienen política para él y devuelven cero filas sin
+ * error). Preguntarlas daría «no he podido comprobar» siempre —y ningún atleta
+ * creado se borraría jamás, como pasó en la prueba en vivo del 14-oct— o un
+ * «no tiene» que no se ha comprobado. Y no hace falta: solo el atleta las llena,
+ * desde SU app, y para eso necesita cuenta; un atleta con cuenta (`user_id`) ya
+ * se conserva por la primera regla.
+ *
  * ## Cuándo un grupo creado NO se borra
  *
  * Si ya tiene miembros, plan (`periodizations.group_id`), carreras
@@ -74,15 +84,23 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   coach_athlete_messages: "mensajes",
   group_slot_overrides: "excepciones del plan de su grupo",
   sugerencias_decisiones: "decisiones del sugeridor",
-  push_subscriptions: "notificaciones activadas",
-  strava_connections: "una conexión de Strava",
   strava_athlete_meta: "datos de Strava",
   strava_activities: "actividades de Strava",
-  intervals_icu_connections: "una conexión de intervals.icu",
   intervals_activities: "actividades de intervals.icu",
   // F2: la tabla aún no existe; mientras tanto se salta en silencio.
   trainingpeaks_activities: "actividades de TrainingPeaks",
 };
+
+/**
+ * Las que cuelgan de `athletes` pero solo llena el atleta desde su app (exigen
+ * su cuenta) y el entrenador no puede leer: NO se preguntan; las cubre la regla
+ * del `user_id` (ver la cabecera).
+ */
+export const TABLAS_DEL_ATLETA: readonly string[] = [
+  "intervals_icu_connections",
+  "strava_connections",
+  "push_subscriptions",
+];
 
 export interface Conservado {
   tipo: "atleta" | "grupo";
