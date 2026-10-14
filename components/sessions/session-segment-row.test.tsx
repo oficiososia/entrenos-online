@@ -14,7 +14,6 @@
  *
  * Estrategia de mocks:
  *  - dnd-kit: useDroppable y useSortable → stubs sin efectos DOM.
- *  - SaveBlockDialog: stub vacío (server action + Dialog complejo).
  *  - sonner/toast: no es necesario aquí (no se usa en este componente).
  */
 
@@ -57,12 +56,6 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: () => "" } },
 }))
 
-// SaveBlockDialog: tiene server action + Dialog interno complejo.
-// Lo sustituimos por un placeholder inerte.
-vi.mock("@/components/library/save-block-dialog", () => ({
-  SaveBlockDialog: () => <span data-testid="save-block-dialog-stub" />,
-}))
-
 // ZoneBadge: se importa dinámicamente; lo dejamos real (es ligero).
 
 // ---------------------------------------------------------------------------
@@ -79,18 +72,6 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser"
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
-/** CatalogDimensions mínimo para satisfacer el tipo */
-const CATALOG_STUB: SessionSegmentRowProps["catalog"] = {
-  disciplines: [
-    { id: 1, code: "natacion", name: "Natación" },
-    { id: 2, code: "ciclismo", name: "Ciclismo" },
-    { id: 3, code: "carrera", name: "Carrera" },
-  ],
-  zonesByDiscipline: {},
-  objectives: [],
-  levelRows: [],
-}
 
 /** Estado vacío */
 const EMPTY_STATE: SlotState = {
@@ -126,7 +107,6 @@ function baseProps(
     state: EMPTY_STATE,
     disciplineCode: "natacion",
     sortable: false,
-    catalog: CATALOG_STUB,
     onKindChange: vi.fn(),
     onSetFreeText: vi.fn(),
     onSetDurationSeconds: vi.fn(),

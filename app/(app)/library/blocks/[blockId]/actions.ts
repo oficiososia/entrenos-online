@@ -12,8 +12,9 @@
  * Actions exposed:
  *   - `acceptProgressionRules` ─ accept current OR edited rules, generate variations.
  *   - `rejectProgressionRules` ─ clear rules + delete cached variations.
- *   - `requestAiProgressionProposal` ─ call the AI endpoint and persist the
- *      proposal as pending review.
+ *   - (`requestAiProgressionProposal`, que pedía a la IA una propuesta de reglas
+ *     al crear un bloque, se retiró el 2026-10-14: su único llamante era la
+ *     rama `main_block` de `createPiece`, retirada ese día.)
  *
  * RLS handles authorization (block owner OR canonical row). Defensive owner
  * check in each action gives us a readable error instead of a silent zero-row
@@ -260,91 +261,6 @@ export async function rejectProgressionRules(input: {
     // Non-fatal: the rules are gone; orphan variation rows would be stale but
     // harmless. Log and continue.
     console.warn("[rejectProgressionRules] delete variations (non-fatal):", delErr);
-  }
-
-  updateTag(`library:blocks:${loaded.userId}`);
-  revalidatePath(pathFor(blockId), "page");
-  return { ok: true };
-}
-
-/* -------------------------------------------------------------------------- */
-/* requestAiProgressionProposal                                                 */
-/* -------------------------------------------------------------------------- */
-
-interface AiProposalResponse {
-  proposed: ProgressionRules;
-  rationale?: string;
-  examples_used?: number;
-}
-
-/**
- * Calls `/api/ai/propose-progression` and persists the proposal as
- * `progression_rules` with source='ai' and accepted_at=NULL (pending review).
- *
- * Designed to also be invoked fire-and-forget from `createPiece` — see
- * `new-piece-actions.ts`. In that path the user has already left the form and
- * a failure here just leaves the block without rules (and surfaces no error).
- */
-export async function requestAiProgressionProposal(input: {
-  blockId: number;
-  mesoWeeks?: number;
-}): Promise<SimpleResult> {
-  const parsed = z
-    .object({
-      blockId: z.number().int().positive(),
-      mesoWeeks: z.number().int().min(1).max(12).optional(),
-    })
-    .safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Datos inválidos." };
-
-  const { blockId, mesoWeeks } = parsed.data;
-  const meso = mesoWeeks ?? 4;
-
-  const loaded = await loadOwnedBlock(blockId);
-  if (!loaded.ok) return { ok: false, error: loaded.error };
-  const { supabase } = loaded;
-
-  // Build absolute URL — server actions don't get one for free.
-  // Prefer NEXT_PUBLIC_SITE_URL, fall back to VERCEL_URL, finally localhost.
-  const base =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
-    "http://localhost:3000";
-
-  let aiResponse: AiProposalResponse;
-  try {
-    const res = await fetch(`${base}/api/ai/propose-progression`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ block_id: blockId, meso_weeks: meso }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      console.error("[requestAiProgressionProposal] HTTP", res.status, text);
-      return { ok: false, error: "La IA no pudo proponer reglas ahora mismo." };
-    }
-    aiResponse = (await res.json()) as AiProposalResponse;
-  } catch (err) {
-    console.error("[requestAiProgressionProposal] fetch:", err);
-    return { ok: false, error: "Error de red llamando a la IA." };
-  }
-
-  if (!aiResponse?.proposed) {
-    return { ok: false, error: "La IA devolvió una respuesta inválida." };
-  }
-
-  const { error: updErr } = await supabase
-    .from("workout_blocks")
-    .update({
-      progression_rules: aiResponse.proposed as unknown as Record<string, unknown>,
-      progression_proposal_source: "ai",
-      progression_rules_accepted_at: null,
-    })
-    .eq("id", blockId);
-
-  if (updErr) {
-    console.error("[requestAiProgressionProposal] persist:", updErr);
-    return { ok: false, error: "No se pudo guardar la propuesta." };
   }
 
   updateTag(`library:blocks:${loaded.userId}`);

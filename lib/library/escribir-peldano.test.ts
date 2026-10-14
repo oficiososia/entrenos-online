@@ -1,0 +1,193 @@
+/**
+ * ESCRIBIR UN PELDAÑO EXACTO — `escribirPeldanoCore` y su deshacer.
+ *
+ * Es el arreglo del fallo que encontró el mapa de puertas del 2026-10-14:
+ * tocar una casilla de la rejilla y guardar escribía SIEMPRE el peldaño 1 del
+ * nivel (y además bajaba en silencio a los demás). Aquí se prueba contra una
+ * base en memoria que:
+ *   · escribe el índice pedido y ningún otro;
+ *   · «nuevo» va al final de la espina, sin pisar nada;
+ *   · la cabecera del bloque solo cambia si se escribe el peldaño 1;
+ *   · deshacer deja las filas EXACTAMENTE como estaban (y borra el bloque si
+ *     lo creó la escritura).
+ */
+
+import { describe, expect, it } from "vitest";
+
+import { deshacerPeldanoCore, escribirPeldanoCore } from "@/lib/library/catalog-cell-core";
+
+type Fila = Record<string, unknown>;
+
+/** Una base mínima en memoria con la parte de PostgREST que usa el núcleo. */
+function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }) {
+  const tablas: Record<string, Fila[]> = {
+    workout_blocks: inicial.workout_blocks.map((f) => ({ ...f })),
+    workouts: inicial.workouts.map((f) => ({ ...f })),
+  };
+  let siguienteId = 1000;
+
+  function from(tabla: string) {
+    if (["disciplines", "zones", "objectives", "athlete_levels"].includes(tabla)) {
+      const c = {
+        select: () => c,
+        eq: () => c,
+        single: () => Promise.resolve({ data: { id: 1 }, error: null }),
+        maybeSingle: () => Promise.resolve({ data: { id: 1 }, error: null }),
+      };
+      return c;
+    }
+    const filas = tablas[tabla]!;
+    type Filtro = (f: Fila) => boolean;
+    function consulta(op: { tipo: "select" | "update" | "delete"; payload?: Fila; head?: boolean }) {
+      const filtros: Filtro[] = [];
+      let orden: { col: string; asc: boolean } | null = null;
+      let limite: number | null = null;
+      const aplicar = () => {
+        let r = filas.filter((f) => filtros.every((fn) => fn(f)));
+        if (orden) {
+          const { col, asc } = orden;
+          r = [...r].sort((a, b) => ((a[col] as number) - (b[col] as number)) * (asc ? 1 : -1));
+        }
+        if (limite !== null) r = r.slice(0, limite);
+        return r;
+      };
+      const ejecutar = () => {
+        const r = aplicar();
+        if (op.tipo === "update") for (const f of r) Object.assign(f, op.payload);
+        if (op.tipo === "delete") for (const f of r) filas.splice(filas.indexOf(f), 1);
+        return r;
+      };
+      const c = {
+        select: () => c,
+        eq: (col: string, v: unknown) => (filtros.push((f) => f[col] === v), c),
+        not: (col: string) => (filtros.push((f) => f[col] !== null && f[col] !== undefined), c),
+        order: (col: string, o?: { ascending?: boolean }) => ((orden = { col, asc: o?.ascending !== false }), c),
+        limit: (n: number) => ((limite = n), c),
+        maybeSingle: () => Promise.resolve({ data: ejecutar()[0] ?? null, error: null }),
+        single: () => Promise.resolve({ data: ejecutar()[0] ?? null, error: null }),
+        then: (ok: (v: unknown) => unknown) => {
+          const r = ejecutar();
+          return Promise.resolve(op.head ? { count: r.length, error: null } : { data: r, error: null }).then(ok);
+        },
+      };
+      return c;
+    }
+    return {
+      select: (_cols?: string, o?: { head?: boolean }) => consulta({ tipo: "select", head: o?.head }),
+      update: (payload: Fila) => consulta({ tipo: "update", payload }),
+      delete: () => consulta({ tipo: "delete" }),
+      insert: (payload: Fila) => {
+        const fila = { id: siguienteId++, ...payload };
+        filas.push(fila);
+        const r = { data: [fila], error: null };
+        return { select: () => Promise.resolve(r), then: (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok) };
+      },
+      upsert: (payload: Fila) => {
+        let fila = filas.find((f) => f.level_id === payload.level_id && f.zone_id === payload.zone_id);
+        if (fila) Object.assign(fila, payload);
+        else {
+          fila = { id: siguienteId++, ...payload };
+          filas.push(fila);
+        }
+        const f = fila;
+        return { select: () => ({ single: () => Promise.resolve({ data: f, error: null }) }) };
+      },
+    };
+  }
+  return { client: { from } as unknown as Parameters<typeof escribirPeldanoCore>[0], tablas };
+}
+
+const COORD = { discipline_code: "natacion" as const, zone_code: "Z4", objective_code: "desarrollo_habilidad", level_n: 5 };
+
+const CABECERA = { structure: { version: 1, steps: [] }, target_duration_seconds: null, target_volume_meters: 800 };
+
+function conTresPeldanos() {
+  return baseEnMemoria({
+    workout_blocks: [
+      { id: 50, discipline_id: 1, zone_id: 1, objective_id: 1, level_id: 1, ...CABECERA, zones: { code: "Z4" } },
+    ],
+    workouts: [1, 2, 3].map((i) => ({
+      id: 600 + i,
+      block_id: 50,
+      variation_index: i,
+      description: `${i * 4}x100Z4`,
+      structure: null,
+      structure_status: "unparsed",
+      source: "coach_imported",
+      execution_notes: null,
+    })),
+  });
+}
+
+describe("escribirPeldanoCore", () => {
+  it("escribe EL peldaño pedido (el 3) y deja el 1 y la cabecera como estaban", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 3, '9x100Z4 r=15"', "coach_authored");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.variation_index).toBe(3);
+    expect(r.data.antes?.description).toBe("12x100Z4");
+    expect(r.data.cabecera_antes).toBeNull();
+    const porIndice = new Map(tablas.workouts!.map((w) => [w.variation_index, w]));
+    expect(porIndice.get(3)!.description).toBe('9x100Z4 r=15"');
+    expect(porIndice.get(3)!.source).toBe("coach_authored");
+    expect(porIndice.get(1)!.description).toBe("4x100Z4");
+    expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(800);
+  });
+
+  it("«nuevo» va al final de la espina sin pisar nada", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    expect(r.ok && r.data.variation_index).toBe(4);
+    expect(tablas.workouts).toHaveLength(4);
+    expect(tablas.workouts!.filter((w) => w.variation_index !== 4).map((w) => w.description)).toEqual([
+      "4x100Z4",
+      "8x100Z4",
+      "12x100Z4",
+    ]);
+  });
+
+  it("deshacer devuelve el peldaño a como estaba", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 3, "9x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    const d = await deshacerPeldanoCore(client, r.data, "Z4");
+    expect(d.ok).toBe(true);
+    const tres = tablas.workouts!.find((w) => w.variation_index === 3)!;
+    expect(tres.description).toBe("12x100Z4");
+    expect(tres.source).toBe("coach_imported");
+  });
+
+  it("deshacer un peldaño nuevo lo borra; si el bloque lo creó la escritura, también el bloque", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.bloque_creado).toBe(true);
+    expect(r.data.variation_index).toBe(1);
+    expect(tablas.workout_blocks).toHaveLength(1);
+    const d = await deshacerPeldanoCore(client, r.data, "Z4");
+    expect(d.ok).toBe(true);
+    expect(tablas.workouts).toHaveLength(0);
+    expect(tablas.workout_blocks).toHaveLength(0);
+  });
+
+  it("escribir el peldaño 1 sí toca la cabecera, y deshacer la restaura", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.cabecera_antes?.target_volume_meters).toBe(800);
+    expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(2000);
+    await deshacerPeldanoCore(client, r.data, "Z4");
+    expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(800);
+  });
+
+  it("no cabe un undécimo peldaño: lo dice y no escribe", async () => {
+    const { client, tablas } = baseEnMemoria({
+      workout_blocks: [{ id: 50, discipline_id: 1, zone_id: 1, objective_id: 1, level_id: 1, ...CABECERA }],
+      workouts: Array.from({ length: 10 }, (_, i) => ({ id: 700 + i, block_id: 50, variation_index: i + 1, description: "1x100Z4" })),
+    });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "2x100Z4", "coach_authored");
+    expect(r.ok).toBe(false);
+    expect(tablas.workouts).toHaveLength(10);
+  });
+});

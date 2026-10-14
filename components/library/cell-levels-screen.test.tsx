@@ -43,11 +43,16 @@ const avisos = vi.hoisted(() => ({
 }));
 vi.mock("sonner", () => ({ toast: avisos }));
 
-const upsertCatalogCell = vi.fn();
 const clearCatalogCell = vi.fn();
 vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
-  upsertCatalogCell: (...args: unknown[]) => upsertCatalogCell(...args),
   clearCatalogCell: (...args: unknown[]) => clearCatalogCell(...args),
+}));
+
+/* ESCRIBIR va por el panel «Escribir un entreno», que vive en el layout. Aquí
+   solo se mira QUÉ le pide esta pantalla al abrirlo. */
+const abrirEscribir = vi.fn();
+vi.mock("@/components/library/escribir-entreno-context", () => ({
+  useEscribirEntreno: () => ({ abrir: abrirEscribir }),
 }));
 
 /* BAJAR A TODOS LOS NIVELES — con dobles, porque el camino de verdad escribe en
@@ -122,7 +127,6 @@ const DIEZ_NIVELES = Array.from({ length: 10 }, (_, i) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  upsertCatalogCell.mockResolvedValue({ ok: true, data: {} });
   clearCatalogCell.mockResolvedValue({ ok: true });
   // Se queda colgado a propósito: al diálogo le basta con haber PEDIDO el
   // preview para lo que estos tests miden, y así ninguno depende de cómo se
@@ -256,45 +260,46 @@ describe("CellLevelsScreen — las puertas del nivel seleccionado", () => {
 /* Un nivel sin entreno: la rejilla no se puede medir, así que se escribe      */
 /* -------------------------------------------------------------------------- */
 
-describe("CellLevelsScreen — un nivel vacío se crea aquí mismo", () => {
-  it("no remite a una lista de abajo que ya no existe", () => {
+describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
+  it("un nivel vacío no remite a una lista de abajo: abre el panel de escribir", () => {
     pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
 
     fireEvent.click(screen.getByRole("button", { name: "7" }));
     expect(screen.queryByTestId("rejilla")).toBeNull();
     expect(screen.getByText(/N7 todavía no tiene ningún entreno/)).toBeTruthy();
-    // El texto viejo decía «escribe uno ABAJO y la matriz sale sola».
     expect(screen.queryByText(/abajo/i)).toBeNull();
-    expect(screen.getByRole("button", { name: "Crear N7" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Escribir el primero de N7/ }));
+
+    expect(abrirEscribir).toHaveBeenCalledTimes(1);
+    expect(abrirEscribir.mock.calls[0]![0].coordenada).toMatchObject({
+      disciplina: "natacion",
+      zona: "Z7",
+      objetivo: "mantenimiento",
+      nivel: 7,
+      blockId: null,
+    });
+    // Sin rejilla no hay casilla que deducir.
+    expect(abrirEscribir.mock.calls[0]![0].semillaRejilla).toBeNull();
   });
 
-  it("guarda en la coordenada del nivel seleccionado", () => {
-    pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
+  it("«Escribir un entreno» abre el panel en el nivel a la vista, con la rejilla para ubicarlo", () => {
+    pintar(DIEZ_NIVELES);
 
-    fireEvent.click(screen.getByRole("button", { name: "7" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Entreno de N7" }), {
-      target: { value: '6x100Z7 r=30"' },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Crear N7" }));
+    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /Escribir un entreno/ }));
 
-    expect(upsertCatalogCell).toHaveBeenCalledWith({
-      discipline_code: "natacion",
-      zone_code: "Z7",
-      objective_code: "mantenimiento",
-      level_n: 7,
-      text: '6x100Z7 r=30"',
-      confirmar_perdida: false,
-    });
+    const peticion = abrirEscribir.mock.calls[0]![0];
+    expect(peticion.coordenada.nivel).toBe(4);
+    // Sin casilla tocada: la casilla la DEDUCE el texto contra esta rejilla.
+    expect(peticion.casilla).toBeUndefined();
+    expect(typeof peticion.semillaRejilla).toBe("number");
   });
 
-  it("en blanco no escribe nada: lo dice y para", () => {
-    pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
-
-    fireEvent.click(screen.getByRole("button", { name: "7" }));
-    fireEvent.click(screen.getByRole("button", { name: "Crear N7" }));
-
-    expect(upsertCatalogCell).not.toHaveBeenCalled();
-    expect(avisos.error).toHaveBeenCalled();
+  it("abrir el panel no escribe nada", () => {
+    pintar(DIEZ_NIVELES);
+    fireEvent.click(screen.getByRole("button", { name: /Escribir un entreno/ }));
+    expect(clearCatalogCell).not.toHaveBeenCalled();
+    expect(adaptToAllLevels).not.toHaveBeenCalled();
   });
 });
 

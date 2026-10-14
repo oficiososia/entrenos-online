@@ -2,7 +2,7 @@
  * Metadata por tipo de segmento (icono, etiqueta, acento, descripción).
  *
  * Extraído de `session-segment-row.tsx` para poder reusarlo sin arrastrar
- * las dependencias pesadas de ese módulo (dnd-kit, Select, SaveBlockDialog,
+ * las dependencias pesadas de ese módulo (dnd-kit, Select,
  * parser...) en sitios que solo necesitan el mapa de metadata — p.ej. el
  * resumen compacto de bloques en la celda de periodización
  * (`session-blocks-summary.tsx`).

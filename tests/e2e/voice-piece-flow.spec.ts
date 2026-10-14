@@ -1,21 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { mockChatStream, mockVoiceTranscribe } from "../helpers/mocks";
+import { mockChatStream } from "../helpers/mocks";
 
 /**
- * Bucle voz → guardar → mejorar → aplicar del copiloto de biblioteca.
+ * Bucle guardar → mejorar → aplicar del copiloto de biblioteca.
  *
- * Tres funcionalidades, todas @auth-required y SIN coste (rutas de IA mockeadas):
+ * Dos funcionalidades, ambas @auth-required y SIN coste (rutas de IA mockeadas).
+ * (El diálogo de dictado de piezas se retiró el 2026-10-14 y sus tests con él.)
  *
- *  1. VOZ → split → "Guardar pieza" (DictatePieceDialog + WorkoutSplitCard):
- *     en /library (natación, hoja del catálogo) el botón "Dictar pieza" abre un
- *     diálogo con grabador. Con la notación LIMPIA "8x100 crol Z3 c/1'45" el split
- *     parsea sin LLM. El grabador real necesita getUserMedia + MediaRecorder; lo
- *     stubbeamos vía addInitScript para que el flujo llegue a la WorkoutSplitCard.
- *  2. "Mejorar con IA" (app/(app)/library/blocks/[blockId]/page.tsx): en el detalle
+ *  1. "Mejorar con IA" (app/(app)/library/blocks/[blockId]/page.tsx): en el detalle
  *     de una pieza de natación con peldaño base, el botón navega a ?improve=<id> y
  *     el copiloto muestra el banner "Mejorar esta pieza".
- *  3. APLICAR variación (SwimSessionCard → ApplyVariationButtons): con /api/chat
+ *  2. APLICAR variación (SwimSessionCard → ApplyVariationButtons): con /api/chat
  *     mockeado emitiendo un tool-output de `vary_swim_block` con `target_workout_id`,
  *     la card muestra "Guardar como variación" y "Reemplazar".
  *
@@ -29,103 +25,6 @@ const hasAuth =
 /* -------------------------------------------------------------------------- */
 /* Helpers locales                                                             */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Stub de getUserMedia + MediaRecorder ANTES de cargar la página. El recorder
- * (components/voice/use-voice-recorder.ts) llama a navigator.mediaDevices
- * .getUserMedia() y crea un MediaRecorder; al hacer stop() emite un blob no
- * vacío y dispara fetch("/api/voice/transcribe"). Con este stub no hace falta
- * micrófono ni audio real: al iniciar emitimos un chunk fake y, al parar,
- * disparamos los eventos `dataavailable` + `stop` de forma síncrona.
- *
- * Se combina con `mockVoiceTranscribe`, que intercepta la ruta y devuelve la
- * transcripción fija — así el blob es irrelevante (lo descarta el mock de red).
- */
-async function stubRecorder(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    // getUserMedia → un MediaStream con un track parable (no se usa audio real).
-    const fakeTrack = {
-      stop() {
-        /* noop */
-      },
-    } as unknown as MediaStreamTrack;
-    const fakeStream = {
-      getTracks: () => [fakeTrack],
-    } as unknown as MediaStream;
-
-    const nav = navigator as unknown as {
-      mediaDevices?: { getUserMedia?: (c: unknown) => Promise<MediaStream> };
-    };
-    if (!nav.mediaDevices) {
-      Object.defineProperty(navigator, "mediaDevices", {
-        configurable: true,
-        value: {},
-      });
-    }
-    nav.mediaDevices!.getUserMedia = () => Promise.resolve(fakeStream);
-
-    // MediaRecorder mínimo que el hook necesita: start(timeslice) → emite un
-    // chunk; stop() → emite el último chunk + el evento "stop".
-    class FakeMediaRecorder {
-      static isTypeSupported(): boolean {
-        return true;
-      }
-      mimeType = "audio/webm";
-      state: "inactive" | "recording" = "inactive";
-      private listeners: Record<string, ((ev: unknown) => void)[]> = {};
-      constructor(_stream: unknown, opts?: { mimeType?: string }) {
-        if (opts?.mimeType) this.mimeType = opts.mimeType;
-      }
-      addEventListener(type: string, cb: (ev: unknown) => void) {
-        (this.listeners[type] ??= []).push(cb);
-      }
-      removeEventListener() {
-        /* noop */
-      }
-      private emit(type: string, ev: unknown) {
-        for (const cb of this.listeners[type] ?? []) cb(ev);
-      }
-      start() {
-        this.state = "recording";
-        // Un chunk no vacío para que el blob final tenga size > 0.
-        const data = new Blob(["fake-audio"], { type: this.mimeType });
-        setTimeout(() => this.emit("dataavailable", { data }), 0);
-      }
-      stop() {
-        this.state = "inactive";
-        const data = new Blob(["fake-audio-tail"], { type: this.mimeType });
-        this.emit("dataavailable", { data });
-        this.emit("stop", {});
-      }
-    }
-    (
-      window as unknown as { MediaRecorder: unknown }
-    ).MediaRecorder = FakeMediaRecorder;
-  });
-}
-
-/**
- * Abre el diálogo "Dictar pieza" de forma resiliente a la hidratación. El
- * trigger (components/library/dictate-piece-dialog.tsx) es un client component
- * cuyo onClick puede no estar cableado todavía cuando navegamos con
- * waitUntil:"commit" (el botón es visible vía SSR pero React aún no ha hidratado
- * el handler). Reintentamos el click hasta que el dialog aparezca. Devuelve el
- * role="dialog" ya visible (Base UI Dialog, etiquetado por "Dictar pieza").
- */
-async function openDictateDialog(page: Page) {
-  const dictateBtn = page.getByRole("button", { name: /dictar pieza/i });
-  await expect(dictateBtn).toBeVisible({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
-  await expect(async () => {
-    if (!(await dialog.first().isVisible().catch(() => false))) {
-      await dictateBtn.click();
-    }
-    await expect(
-      dialog.getByText(/^dictar pieza$/i).first(),
-    ).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
-  return dialog;
-}
 
 /**
  * Abre el copiloto flotante (FAB "Copiloto") y devuelve el contenedor del diálogo
@@ -256,7 +155,7 @@ function varySwimBlockEvents(
 /* Suite                                                                       */
 /* -------------------------------------------------------------------------- */
 
-test.describe("Voz → guardar → mejorar → aplicar @auth-required @flow", () => {
+test.describe("Guardar → mejorar → aplicar @auth-required @flow", () => {
   test.skip(!hasAuth, "Requiere usuario test autenticado");
 
   // El dev server compila /library y el detalle de bloque bajo demanda (primer
@@ -264,88 +163,7 @@ test.describe("Voz → guardar → mejorar → aplicar @auth-required @flow", ()
   test.setTimeout(120_000);
 
   /* ---------------------------------------------------------------------- */
-  /* 1. VOZ → split → guardar como pieza                                    */
-  /* ---------------------------------------------------------------------- */
-
-  test("Dictar pieza: el diálogo abre con su grabador y el selector de disciplina", async ({
-    page,
-  }) => {
-    // La hoja del catálogo de natación es donde vive "Dictar pieza"
-    // (app/(app)/library/page.tsx: solo en isSheet && disc === "natacion").
-    await page.goto("/library?type=block&disc=natacion", {
-      waitUntil: "commit",
-    });
-
-    // Diálogo abierto: título "Dictar pieza" (DialogTitle).
-    const dialog = await openDictateDialog(page);
-
-    // Fase de grabación: botón "Grabar" (RecordPhase) presente.
-    await expect(
-      dialog.getByRole("button", { name: /^grabar$/i }),
-    ).toBeVisible({ timeout: 10_000 });
-  });
-
-  test("Dictar pieza: voz → split parseado → 'Guardar pieza' (camino determinista)", async ({
-    page,
-  }) => {
-    // Stub del grabador (getUserMedia + MediaRecorder) ANTES de cargar la página.
-    await stubRecorder(page);
-    // Notación LIMPIA → splitDictatedWorkout parsea sin LLM.
-    await mockVoiceTranscribe(page, { text: "8x100 crol Z3 c/1'45" });
-
-    await page.goto("/library?type=block&disc=natacion", {
-      waitUntil: "commit",
-    });
-
-    const dialog = await openDictateDialog(page);
-
-    // Grabar → (stub emite chunk) → Detener → transcribe (mock) → fase "review".
-    await dialog.getByRole("button", { name: /^grabar$/i }).click();
-    const stopBtn = dialog.getByRole("button", { name: /detener/i });
-    await expect(stopBtn).toBeVisible({ timeout: 10_000 });
-    await stopBtn.click();
-
-    // Fase "review": el textarea de transcripción se rellena con el mock y
-    // aparece el botón "Estructurar".
-    const transcript = dialog.getByLabel(/texto transcrito/i);
-    await expect(transcript).toHaveValue(/8x100\s*crol\s*Z3/i, {
-      timeout: 15_000,
-    });
-    const structureBtn = dialog.getByRole("button", { name: /estructurar/i });
-    await expect(structureBtn).toBeVisible();
-    await structureBtn.click();
-
-    // Fase "split": WorkoutSplitCard. La estructura editable (NotationInput) +
-    // el selector de coordenada (Zona/Objetivo/Nivel) deben aparecer.
-    await expect(
-      dialog.getByText(/estructura \(laps\)/i),
-    ).toBeVisible({ timeout: 20_000 });
-    await expect(dialog.getByLabel(/^zona$/i)).toBeVisible();
-    await expect(dialog.getByLabel(/^objetivo$/i)).toBeVisible();
-    await expect(dialog.getByLabel(/^nivel$/i)).toBeVisible();
-
-    // Rellenar la coordenada mínima (Base UI Select: abrir y elegir opción).
-    await dialog.getByLabel(/^zona$/i).click();
-    await page.getByRole("option", { name: /^Z3$/ }).click();
-    await dialog.getByLabel(/^objetivo$/i).click();
-    await page.getByRole("option").first().click();
-    await dialog.getByLabel(/^nivel$/i).click();
-    await page.getByRole("option", { name: /^N3$/ }).click();
-
-    // "Guardar pieza" se habilita con laps válidos + coordenada completa.
-    const saveBtn = dialog.getByRole("button", { name: /guardar pieza/i });
-    await expect(saveBtn).toBeEnabled({ timeout: 10_000 });
-    await saveBtn.click();
-
-    // Éxito: confirmación "Pieza guardada en el catálogo" (estado saved de la
-    // card) o el toast equivalente. Defensivo: cualquiera de los dos.
-    await expect(
-      page.getByText(/pieza guardada en el cat[aá]logo/i).first(),
-    ).toBeVisible({ timeout: 20_000 });
-  });
-
-  /* ---------------------------------------------------------------------- */
-  /* 2. "Mejorar con IA" → ?improve=<id> → banner "Mejorar esta pieza"      */
+  /* 1. "Mejorar con IA" → ?improve=<id> → banner "Mejorar esta pieza"      */
   /* ---------------------------------------------------------------------- */
 
   // El botón "Mejorar con IA" solo existe en el detalle de una pieza de NATACIÓN
@@ -382,7 +200,7 @@ test.describe("Voz → guardar → mejorar → aplicar @auth-required @flow", ()
   });
 
   /* ---------------------------------------------------------------------- */
-  /* 3. APLICAR variación: vary_swim_block → "Guardar como variación" +     */
+  /* 2. APLICAR variación: vary_swim_block → "Guardar como variación" +     */
   /*    "Reemplazar" (ApplyVariationButtons)                                */
   /* ---------------------------------------------------------------------- */
 

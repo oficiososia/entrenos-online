@@ -67,7 +67,7 @@ function Button({
   // primitivos que componen sin `"use client"` (dialog, sheet, alert-dialog y
   // select sí lo llevan). Al ser un componente de servidor, cuando una página
   // RSC crea el elemento y lo pasa como prop a un componente de cliente
-  // —`<DictatePieceDialog trigger={<Button/>}/>` en /library— React lo RENDERIZA
+  // —`<AlgúnDialog trigger={<Button/>}/>` en una página— React lo RENDERIZA
   // en la pasada RSC y congela su salida en el payload. En ese momento el botón
   // todavía no está compuesto, así que se congelaba `data-slot="button"`; el
   // cliente hidrata desde ese payload y, como Base UI resuelve

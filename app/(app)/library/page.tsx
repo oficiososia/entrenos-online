@@ -17,13 +17,11 @@ import { LibraryTransitionsGrid } from "@/components/library/library-transitions
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
-import { DictatePieceDialog } from "@/components/library/dictate-piece-dialog";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
 import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Mic } from "lucide-react";
 import type { LadderDisc } from "@/lib/library/types";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -129,16 +127,6 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             >
               {vista === "hoja" ? "Ver mapa" : "Ver hoja completa"}
             </Link>
-            {nav.disc === "natacion" ? (
-              <DictatePieceDialog
-                trigger={
-                  <Button type="button" variant="outline" size="sm">
-                    <Mic aria-hidden />
-                    Dictar pieza
-                  </Button>
-                }
-              />
-            ) : null}
           </div>
         </div>
       ) : null}

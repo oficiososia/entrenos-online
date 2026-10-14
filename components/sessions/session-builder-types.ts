@@ -42,8 +42,7 @@ export interface SlotState {
  * `id` es un identificador local estable (no va a la DB) para dnd-kit.
  *
  * `level` es un nivel por segmento (N1-N10, opcional). Se usa como ayuda de
- * autoría: (a) prefill del nivel en "Guardar como bloque" para ese segmento,
- * y (b) filtro del panel lateral cuando se activa la disciplina de ese
+ * autoría: filtro del panel lateral cuando se activa la disciplina de ese
  * segmento. No se persiste en DB (session_segments no tiene columna level).
  * Un nuevo segmento hereda el nivel global de sesión si está fijado.
  */

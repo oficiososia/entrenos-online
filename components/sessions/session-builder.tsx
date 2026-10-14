@@ -62,7 +62,6 @@ import {
   type SegmentItem,
   type SegmentKind,
 } from "./session-builder-types"
-import type { CatalogDimensions } from "@/components/library/save-block-dialog"
 import { isDisciplineCode } from "@/lib/workouts/codigos"
 
 interface SessionBuilderProps {
@@ -73,11 +72,6 @@ interface SessionBuilderProps {
     order_index: number
   }>
   levels: Array<{ id: number; n: number }>
-  /**
-   * Dimensiones del catálogo (disciplinas, zonas, objetivos, niveles) para el
-   * dialog "Guardar como bloque". Se carga en el server component de la página.
-   */
-  catalog: CatalogDimensions
   athletes: Array<{ id: string; first_name: string; last_name: string }>
 }
 
@@ -92,7 +86,6 @@ function effectiveDuration(item: SegmentItem): number | null {
 export function SessionBuilder({
   disciplines,
   levels,
-  catalog,
   athletes,
 }: SessionBuilderProps) {
   const router = useRouter()
@@ -542,7 +535,6 @@ export function SessionBuilder({
                   level={seg.level}
                   onLevelChange={(l) => changeSegmentLevel(seg.id, l)}
                   sortable={true}
-                  catalog={catalog}
                   onKindChange={(k) => changeSegmentKind(seg.id, k)}
                   onSetFreeText={(t) => updateSegment(seg.id, { mode: "free", free_text: t })}
                   onSetDurationSeconds={(s) => updateSegment(seg.id, { duration_seconds: s })}

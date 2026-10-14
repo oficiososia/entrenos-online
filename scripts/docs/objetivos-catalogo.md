@@ -121,7 +121,7 @@ El catálogo de entrenos organiza cada bloque de entrenamiento según cinco cód
 
 ### Inferencia del objetivo al diseñar
 
-Cuando se diseña con `propose_family` o `edit_ladder`, el objetivo se infiere de la estructura:
+Cuando el copiloto prepara un entreno (`abrir_escribir_entreno`) o edita una escalera (`edit_ladder`), el objetivo se infiere de la estructura:
 - Estructura fraccionado→continuo con mismo volumen total = `desarrollo_progresion`
 - Series sostenidas de duración media con recuperaciones moderadas = `desarrollo_habilidad`
 - Series muy cortas con mucho descanso = `desarrollo_activar`

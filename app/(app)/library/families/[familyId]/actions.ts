@@ -232,7 +232,7 @@ export async function requestAiFamilyScalingRule(input: {
   const { family, supabase, userId } = loaded;
   const canonicalBlockId = family.canonical_block_id!;
 
-  // Build absolute URL (mirrors requestAiProgressionProposal convention)
+  // Build absolute URL: server actions don't get one for free.
   const base =
     process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||

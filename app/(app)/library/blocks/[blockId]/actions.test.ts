@@ -3,13 +3,11 @@
  *
  *   - acceptProgressionRules (accept-as-is + edit-and-accept)
  *   - rejectProgressionRules
- *   - requestAiProgressionProposal
  *
  * Mocks:
  *   - requireUser (siempre user-123)
  *   - createClient (fake supabase fluent client)
  *   - generateAllVariations (lo stubeamos para no tocar resolveBlockFor)
- *   - global.fetch (para requestAiProgressionProposal)
  *   - next/cache (no-op)
  */
 
@@ -38,7 +36,6 @@ vi.mock("@/lib/library/variation-cache", () => ({
 import {
   acceptProgressionRules,
   rejectProgressionRules,
-  requestAiProgressionProposal,
   updateBlockWarmupCooldown,
 } from "./actions";
 
@@ -380,62 +377,6 @@ describe("rejectProgressionRules", () => {
   it("rechaza si no es del coach", async () => {
     fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
     const res = await rejectProgressionRules({ blockId: 100 });
-    expect(res.ok).toBe(false);
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-/* requestAiProgressionProposal                                                 */
-/* -------------------------------------------------------------------------- */
-
-describe("requestAiProgressionProposal", () => {
-  beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
-  });
-
-  it("persiste rules con source='ai' y accepted_at=NULL en éxito", async () => {
-    fixture.blocks.push(ownedBlock());
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({ proposed: SAMPLE_RULES, rationale: "..." }),
-    });
-
-    const res = await requestAiProgressionProposal({ blockId: 100 });
-    expect(res.ok).toBe(true);
-
-    const upd = fixture.updates[0];
-    expect(upd.values.progression_rules).toEqual(SAMPLE_RULES);
-    expect(upd.values.progression_proposal_source).toBe("ai");
-    expect(upd.values.progression_rules_accepted_at).toBeNull();
-  });
-
-  it("propaga error legible cuando el endpoint responde !ok", async () => {
-    fixture.blocks.push(ownedBlock());
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: false,
-      status: 502,
-      text: async () => "boom",
-    });
-
-    const res = await requestAiProgressionProposal({ blockId: 100 });
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.error.toLowerCase()).toContain("ia");
-  });
-
-  it("captura errores de red", async () => {
-    fixture.blocks.push(ownedBlock());
-    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("ECONN"));
-
-    const res = await requestAiProgressionProposal({ blockId: 100 });
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.error.toLowerCase()).toContain("red");
-  });
-
-  it("rechaza si el bloque no es del coach", async () => {
-    fixture.blocks.push(ownedBlock({ owner_user_id: "other" }));
-    const res = await requestAiProgressionProposal({ blockId: 100 });
     expect(res.ok).toBe(false);
   });
 });

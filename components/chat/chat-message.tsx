@@ -37,7 +37,7 @@ import {
   ProposalBatchCard,
   type ProposalBatchCardData,
 } from "@/components/chat/proposal-batch-card";
-import { FamilyProposalCard } from "@/components/library/family-proposal-card";
+import { EscribirEntrenoCard } from "@/components/chat/escribir-entreno-card";
 import {
   FotoProposalCard,
   type FotoProposalOutput,
@@ -1134,9 +1134,10 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
         />
       );
     }
-    case "propose_family":
-      // La IA propone una familia de entrenos (N10 canónico + propagación a N1..N9)
-      return <FamilyProposalCard output={part.output} />;
+    case "abrir_escribir_entreno":
+      // «Créame esto»: el copiloto NO escribe; la tarjeta abre el panel de
+      // escribir YA RELLENO y guarda él. Ver `escribir-entreno-card.tsx`.
+      return <EscribirEntrenoCard output={part.output} />;
     case "generate_workout_alternative":
     case "raise_workout_volume": {
       // Sin tarjeta dedicada todavía: el shape de éxito cae a GenericToolPart

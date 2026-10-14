@@ -2318,7 +2318,7 @@ export async function generateSwimBlock(
      * `scripts/eval/`: `recordAiUsage` resuelve el usuario del contexto de
      * request y, fuera de él, se rinde EN SILENCIO — así que toda generación
      * lanzada desde un script quedaba sin registrar y su coste, invisible.
-     * Mismo parámetro y misma razón que en `generateLadderProposal`.
+     * Mismo parámetro y misma razón que en `generateColumnProposal`.
      */
     usageUserId?: string | null;
     /** Metadatos mezclados en `ai_usage.metadata` (p.ej. `{ run_id }`). */
@@ -2731,7 +2731,8 @@ Genera ${count} peldaños (1 = más fraccionado, ${count} = continuo) de la MISM
  * Genera la ESCALERA de peldaños de una serie principal de NATACIÓN, reutilizando
  * la maquinaria endurecida del generador de nado (normalización + reparación +
  * parser de natación) y AÑADIENDO redondeo de distancias a piscina. A diferencia
- * de `generateLadderProposal` genérico (que rechaza vía schema estricto y rompe
+ * del antiguo generador genérico de escaleras (retirado el 2026-10-14; rechazaba
+ * vía schema estricto y rompía
  * en natación por las distancias in-nadables), aquí el schema es LAXO y la
  * validación es POSTERIOR y TOLERANTE (sanea y avisa, no rechaza), evitando el
  * timeout / "response did not match schema" que sufría el genérico con nado.

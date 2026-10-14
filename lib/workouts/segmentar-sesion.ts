@@ -59,6 +59,20 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
  */
 export type RolSegmento = "preparation" | "activation" | "main" | "cooldown";
 
+/**
+ * Etiqueta de rol al inicio de la línea ("Calentamiento:", "Main set:"). Sin
+ * dígitos a propósito: un send-off escrito con dos puntos ("8x100 c/1:40") no
+ * puede confundirse con una etiqueta y perder medio set.
+ *
+ * EXPORTADA porque el importador de TrainingPeaks y el lector de natación
+ * pegada (`lib/ai/swim/paste-parse.ts`) la necesitan igual, y tener
+ * dos gramáticas de etiqueta era justamente el fallo: aquel lector no quitaba
+ * la etiqueta antes de parsear y una serie perfectamente legible
+ * (`Principal: 3x(100Z6 …)`) salía como "no se entiende". Si cambia el límite
+ * de 40 caracteres, cambia para los dos lectores a la vez.
+ */
+export const ROLE_LABEL_PREFIX = /^[^:\d]{0,40}:\s*/;
+
 /** Cómo se le dice a cada papel EN PANTALLA. En su idioma, nunca el código. */
 export const ETIQUETA_ROL: Record<RolSegmento, string> = {
   preparation: "Calentamiento",

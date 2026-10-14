@@ -29,9 +29,11 @@
  * con el descanso dentro quedan **5**, en 5 celdas. La columna no era lo que
  * sostenía la lectura: el descanso sí.
  *
- * Cada casilla —llena o hueca— abre `EditorCasilla`, que guarda con
- * `upsertCatalogCell`: la MISMA acción que usa la hoja, para que no haya una
- * segunda ruta de escritura. El panel no guarda por su cuenta ni premarca.
+ * Cada casilla —llena o hueca— abre el panel «Escribir un entreno»
+ * (`escribir-entreno-panel.tsx`), la única puerta para meter un entreno, y le
+ * dice QUÉ casilla es y qué peldaños la ocupan: guardar escribe en ESA casilla
+ * (hasta el 2026-10-14 escribía siempre el peldaño 1 y bajaba solo a los otros
+ * niveles). El panel de la rejilla no guarda por su cuenta ni premarca.
  *
  * La escalera vive DENTRO de la rejilla (su corrección, 2026-08-16), así que se
  * marcan TODOS sus peldaños vía `matriz.peldanosUbicados` — no solo la semilla —
@@ -57,7 +59,7 @@ import {
   CrecerRejillaDialog,
   type PeticionDeCrecimiento,
 } from "@/components/library/crecer-rejilla-dialog";
-import { EditorCasilla, type CasillaParaEditar } from "@/components/library/editor-casilla";
+import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
 import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
 import {
   casillasDeFila,
@@ -176,6 +178,7 @@ export function CellMatrixPanel({
   onUnidad?: (unidad: "m" | "s") => void;
 }) {
   const router = useRouter();
+  const escribir = useEscribirEntreno();
   const [estado, setEstado] = React.useState<EstadoPanel>({ fase: "cargando", para: workoutId });
   /**
    * REFRESCAR DE VERDAD. Sube uno cada vez que se guarda, y el efecto vuelve a
@@ -192,8 +195,6 @@ export function CellMatrixPanel({
    * se veía; no se repite ninguna de las dos.
    */
   const [recarga, setRecarga] = React.useState(0);
-  /** La casilla abierta para escribir. `null` = no hay ninguna. */
-  const [editando, setEditando] = React.useState<CasillaParaEditar | null>(null);
   /** El crecimiento que se está mirando (columna nueva o fila). `null` = ninguno. */
   const [creciendo, setCreciendo] = React.useState<PeticionDeCrecimiento | null>(null);
 
@@ -275,12 +276,36 @@ export function CellMatrixPanel({
    * La leyenda va DEBAJO porque encima empujaría la rejilla hacia abajo, que es
    * exactamente lo que él cortó.
    */
-  // Lo que hay HOY escrito como entreno de esta celda en este nivel: el
-  // peldaño 1, que es exactamente lo que `upsertCatalogCell` sustituye. Sale
-  // de lo ya leído — ni una consulta más — y se enseña dentro del editor para
-  // que se vea qué se cambia antes de cambiarlo.
-  const textoActual =
-    matriz.peldanosUbicados.find((u) => u.indice === 1)?.texto?.trim() || null;
+  /**
+   * TOCAR UNA CASILLA ABRE EL PANEL DE ESCRIBIR, con la casilla y los peldaños
+   * que ya la ocupan. Sale de lo ya leído: ni una consulta más.
+   */
+  function abrirCasilla(c: { fila: number; col: number; notacion: string }) {
+    if (!escribir || estado.fase !== "listo") return;
+    const { matriz: m, coordenada: co } = estado.vista;
+    if (!m.medible) return;
+    escribir.abrir({
+      coordenada: {
+        disciplina: co.disciplina,
+        zona: co.zona,
+        objetivo: co.objetivo,
+        objetivoNombre: co.objetivoNombre,
+        nivel: co.nivel,
+        blockId: co.blockId,
+      },
+      casilla: {
+        ...c,
+        peldanos: m.peldanosUbicados
+          .filter((u) => u.casilla?.fila === c.fila && u.casilla?.col === c.col)
+          .filter((u): u is typeof u & { indice: number } => typeof u.indice === "number")
+          .map((u) => ({ indice: u.indice, texto: u.texto })),
+      },
+      semillaRejilla: workoutId,
+      // La tabla vuelve a leer (la pinta el cliente) y la escalera de arriba
+      // también (esa la pinta el servidor). Ver `recarga`.
+      onGuardado: () => setRecarga((n) => n + 1),
+    });
+  }
 
   return (
     <div className="space-y-3">
@@ -293,7 +318,7 @@ export function CellMatrixPanel({
         nivel={coordenada.nivel}
         semilla={workoutId}
         modo={modo}
-        onEditar={setEditando}
+        onEditar={abrirCasilla}
         onCrecer={setCreciendo}
       />
 
@@ -321,28 +346,6 @@ export function CellMatrixPanel({
           <Avisos avisos={matriz.avisos} />
         </div>
       </details>
-
-      {/* LA CLAVE NO ES DECORATIVA. React conserva el estado de un componente
-          que se re-renderiza: sin atarla a la casilla abierta Y a la recarga, el
-          campo seguiría enseñando el texto de la casilla anterior después de
-          guardar. Mismo problema y misma cura que el selector de calentamiento
-          de la ficha del bloque. */}
-      {editando ? (
-        <EditorCasilla
-          key={`${editando.fila}:${editando.col}:${recarga}`}
-          abierto
-          onCerrar={() => setEditando(null)}
-          coordenada={coordenada}
-          casilla={editando}
-          textoActual={textoActual}
-          onGuardado={() => {
-            // La tabla vuelve a leer (la pinta el cliente) y la escalera de
-            // arriba también (esa la pinta el servidor). Ver `recarga`.
-            setRecarga((n) => n + 1);
-            router.refresh();
-          }}
-        />
-      ) : null}
 
       {/* CRECER LA REJILLA. La clave lleva la petición por el mismo motivo que
           la del editor lleva la casilla: React conserva el estado de un
@@ -636,7 +639,7 @@ function Rejilla({
   /** El modo de progresión, si está montado. */
   modo?: ModoProgresionEnRejilla;
   /** Ha pinchado una casilla para escribirla. */
-  onEditar: (casilla: CasillaParaEditar) => void;
+  onEditar: (casilla: { fila: number; col: number; notacion: string }) => void;
   /** Ha pedido crecer: otra columna, o progresar una fila. */
   onCrecer: (peticion: PeticionDeCrecimiento) => void;
 }) {

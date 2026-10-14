@@ -21,8 +21,8 @@
  * lib/library/propagate-family.ts, una vez por block tocado — nunca dentro
  * del bucle de escritura de CADA peldaño individual, para no multiplicar
  * lecturas. `upsertCellsBatchCore` (fill-down de hasta 400 celdas) y los
- * caminos que crean un block NUEVO de un solo peldaño (createBlockFromSegment,
- * el RPC create_workout_and_assign) deliberadamente NO la llaman: con 0-1
+ * caminos que crean un block NUEVO de un solo peldaño (el RPC
+ * create_workout_and_assign) deliberadamente NO la llaman: con 0-1
  * peldaños `computeLadderMechanic` siempre da `null` — ver el informe de la
  * tarea D4.3 para el detalle de qué sitios la usan y cuáles no.
  */

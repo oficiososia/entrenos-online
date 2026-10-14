@@ -1024,8 +1024,8 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             mientras la lista de series de justo debajo (props del servidor) ya
             enseñaba la nueva — el panel se contradecía consigo mismo. Atar la
             clave a los ids fuerza el remontaje justo cuando cambia lo asociado.
-            Mismo problema y misma cura que en `main-block-post-create.tsx`,
-            que allí se resuelve con un contador de cliente. */}
+            Atar la clave a lo asociado es la cura estándar del estado de
+            cliente que sobrevive a un re-render del servidor. */}
         <BlockWarmupCooldownPicker
           key={`${b.default_warmup_session_id ?? "sin-calentamiento"}:${
             b.default_cooldown_session_id ?? "sin-vuelta"

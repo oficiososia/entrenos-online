@@ -1,7 +1,17 @@
 /**
- * Tools de escritura del copiloto de biblioteca (export `libraryWriteTools`): `create_library_piece`,
- * `create_library_session`, `edit_ladder`, `propose_family` y `grow_cell_matrix`.
+ * Tools de escritura del copiloto de biblioteca (export `libraryWriteTools`): `abrir_escribir_entreno`,
+ * `create_library_piece` (solo calentamiento / vuelta a la calma), `create_library_session`,
+ * `edit_ladder` y `grow_cell_matrix`.
  * Las monta lib/ai/tools.ts dentro de `chatTools`; el router las asigna según los conjuntos de lib/ai/agent-tools.ts.
+ *
+ * ── CREAR UN ENTRENO NO LO HACE EL COPILOTO (el entrenador, 2026-10-14) ─────
+ * Cuando le piden «créame esto», el copiloto NO escribe: `abrir_escribir_entreno`
+ * devuelve el texto y la coordenada, y la tarjeta del chat abre el panel
+ * «Escribir un entreno» YA RELLENO — la misma puerta, el mismo lector y el mismo
+ * deshacer que usa él a mano. Por eso se retiraron ese día `propose_family` (la IA
+ * escribía los diez niveles de golpe, contra su regla «se hace en N10 y se baja
+ * con un botón») y la rama `main_block` de `create_library_piece`, que creaba la
+ * cabecera de un bloque SIN ningún peldaño.
  */
 import "server-only";
 
@@ -69,10 +79,12 @@ function summarizeBlocks(blocks: Array<z.infer<typeof blockSchema>>): string {
 }
 
 /**
- * Crea una pieza de biblioteca (calentamiento, bloque principal o vuelta a la
- * calma) reutilizando la server action `createPiece` — la MISMA vía que el
- * formulario, por lo que respeta el modelo nuevo (N10, owner_user_id, tags,
- * propuesta de progresión IA).
+ * Crea una pieza de biblioteca (calentamiento o vuelta a la calma) reutilizando
+ * la server action `createPiece` — la MISMA vía que el formulario.
+ *
+ * El entreno PRINCIPAL ya no se crea por aquí: la rama `main_block` creaba la
+ * cabecera de un bloque sin peldaños (no salía en la rejilla) y se retiró el
+ * 2026-10-14. Para eso está `abrir_escribir_entreno`.
  *
  * Compuerta de confirmación: con `confirm=false` (por defecto) NO escribe nada;
  * devuelve una previsualización para que el coach la apruebe. Solo con
@@ -80,13 +92,14 @@ function summarizeBlocks(blocks: Array<z.infer<typeof blockSchema>>): string {
  */
 const createLibraryPiece = tool({
   description:
-    "Crea una pieza de biblioteca (warmup | main_block | cooldown) para el coach. " +
+    "Crea una pieza de calentamiento (warmup) o vuelta a la calma (cooldown) para el coach. " +
+    "NUNCA para el entreno principal de un bloque: para eso usa abrir_escribir_entreno. " +
     "SIEMPRE llama primero con confirm=false para mostrar una previsualización; " +
     "solo usa confirm=true cuando el coach apruebe explícitamente.",
   inputSchema: z.object({
     kind: z
-      .enum(["warmup", "main_block", "cooldown"])
-      .describe("Tipo de pieza."),
+      .enum(["warmup", "cooldown"])
+      .describe("Tipo de pieza: calentamiento o vuelta a la calma."),
     name: z.string().trim().min(1).max(120).describe("Nombre de la pieza."),
     discipline_code: z
       .enum(["natacion", "ciclismo", "carrera"])
@@ -160,9 +173,8 @@ const createLibraryPiece = tool({
       name,
       discipline_code,
       summary,
-      ...(result.target === "block"
-        ? { target: "block" as const, block_id: result.block_id }
-        : { target: "session" as const, session_id: result.session_id }),
+      target: "session" as const,
+      session_id: result.session_id,
     };
   },
 });
@@ -309,8 +321,9 @@ const peldanoInputSchema = z.object({
  * Edita la escalera de peldaños de una coordenada del catálogo.
  * Envuelve setCatalogLadder de catalog-cell-actions.ts.
  *
- * Si la coordenada es N10 (canónico), la server action dispara automáticamente
- * la propagación a N1–N9 de la familia (no reimplementada aquí).
+ * NO baja a otros niveles (desde el 2026-10-14 guardar nunca propaga): bajar es
+ * el botón «Bajar a todos los niveles» de la pantalla del bloque, con su vista
+ * previa.
  *
  * Compuerta de confirmación: confirm=false devuelve previsualización sin tocar la DB;
  * confirm=true persiste los peldaños.
@@ -319,7 +332,8 @@ const editLadder = tool({
   description:
     "Edita la escalera de peldaños de una celda del catálogo (coordenada disciplina + zona + objetivo + nivel). " +
     "Cada peldaño/nivel debe incluir ÚNICAMENTE el bloque principal (\"bloque principal\"), excluyendo estrictamente calentamientos, vueltas a la calma o series auxiliares. " +
-    "Si el nivel es N10, la propagación a N1–N9 se dispara automáticamente. " +
+    "NO baja a otros niveles: si el coach quiere, que use el botón «Bajar a todos los niveles» de la pantalla del bloque. " +
+    "Para CREAR un entreno nuevo no uses esta tool: usa abrir_escribir_entreno. " +
     "SIEMPRE llama primero con confirm=false para mostrar una previsualización; " +
     "solo usa confirm=true cuando el coach apruebe explícitamente.",
   inputSchema: z.object({
@@ -384,7 +398,6 @@ const editLadder = tool({
         coord: coordLabel,
         level_n,
         is_canonical: level_n === 10,
-        will_propagate: level_n === 10,
         peldanos_count: peldanos.length,
         peldanos_preview: peldanosSummary,
       };
@@ -423,137 +436,63 @@ const editLadder = tool({
       level_n,
       block_id: result.data?.block_id,
       peldanos_written: result.data?.count,
-      ...(result.data?.family
-        ? {
-            propagation: {
-              family_id: result.data.family.family_id,
-              levels_written: result.data.family.levels_written,
-              levels_skipped: result.data.family.levels_skipped,
-            },
-          }
-        : {}),
     };
   },
 });
 
 /* -------------------------------------------------------------------------- */
-/* propose_family                                                              */
+/* abrir_escribir_entreno                                                       */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Propone una FAMILIA de 10 niveles diseñada directamente por la IA.
+ * «CRÉAME ESTO» — el copiloto prepara, el entrenador guarda.
  *
- * La IA diseña los 10 niveles como una progresión coherente fácil→difícil:
- * - Mismo ejercicio/estructura en todos los niveles.
- * - N1 = más fácil (menos volumen o más recuperación).
- * - N10 = más exigente (la sesión completa objetivo).
- * - Todos los niveles tienen el MISMO número de peldaños (paralelos).
- * - Escalado progresivo en volumen/repeticiones/distancia/tiempo o recuperación.
- *
- * NO persiste nada: devuelve un objeto de propuesta que el frontend usa para
- * abrir el modal de revisión. El coach revisa los 10 niveles y guarda con
- * `saveFamilyFromProposal` cuando confirma.
- *
- * Usar cuando el coach pida "crear un entrenamiento/bloque para todos los niveles"
- * o una familia. Los peldaños van en notación de texto (p. ej. "8x800Z5 r=2'").
+ * No escribe nada. Devuelve el texto en SU notación y la coordenada que el
+ * copiloto deduce; la tarjeta del chat (`components/chat/escribir-entreno-card.tsx`)
+ * pinta un botón que abre el panel «Escribir un entreno» con todo relleno. Allí
+ * lo lee el lector determinista, se ve en ámbar lo que no entiende, y guarda él
+ * —con deshacer—. Es la misma puerta que usa a mano: no hay un segundo camino de
+ * escritura para el entreno principal.
  */
-const proposeFamily = tool({
+const abrirEscribirEntreno = tool({
   description:
-    "Propone un entreno como una FAMILIA de 10 niveles (N1..N10) diseñados DIRECTAMENTE por la IA como progresión coherente fácil→difícil. " +
-    "REGLAS DE DISEÑO: (1) Mismo ejercicio/estructura en todos los niveles — escala volumen/reps/distancia/tiempo y/o recuperación. " +
-    "(2) N1 = el más fácil (menos volumen o más recuperación); N10 = el más exigente (bloque principal objetivo, NUNCA sesión completa). " +
-    "(3) Todos los niveles deben tener el MISMO número de peldaños (paralelos). " +
-    "(4) Los peldaños (variaciones) en la lista de cada nivel representan una escalera de progresión de densidad desde el más fraccionado al más continuo (Peldaño 1 = más fraccionado, Peldaño N = más continuo/desafiante, p. ej. P1: '16x100Z3 r=25\"', P2: '8x200Z3 r=30\"', P3: '4x400Z3 r=35\"', P4: '2x800Z3 r=40\"'), manteniendo aproximadamente el mismo volumen total de trabajo en la zona objetivo. " +
-    "TODOS los peldaños de todos los niveles deben estar en la zona indicada por zone_code. No mezcles diferentes zonas en los peldaños. NUNCA uses los peldaños para representar calentamiento, serie principal y soltado; solo deben representar variantes de densidad del bloque principal. " +
-    "(5) Los peldaños van en notación de texto, p. ej. '8x800Z5 r=2\\'', y deben incluir ÚNICAMENTE el bloque principal, excluyendo calentamientos, vueltas a la calma o series auxiliares. " +
-    "(6) La escalera de peldaños debe terminar cuando se alcanza el bloque continuo objetivo. NO añadas peldaños extra una vez llegado al peldaño más continuo — la escalera está completa en ese punto. El número de peldaños lo dicta la progresión natural de fraccionado a continuo. " +
-    "OBJETIVO (objective_code) — INFERENCIA OBLIGATORIA: " +
-    "desarrollo_progresion si el coach menciona 'umbral', 'VO2', 'progresión', 'desarrollo de [zona]', escalera fraccionado→continuo — ejemplo: 'familia Z4 natación, desarrollo de umbral' → objective_code='desarrollo_progresion'. " +
-    "desarrollo_habilidad para series sostenidas o trabajo técnico con calidad. " +
-    "desarrollo_activar para sesiones de activación/recuperación activa de bajo volumen. " +
-    "mantenimiento para microciclos de descarga o conservar adaptación. " +
-    "desarrollo_generico es ÚLTIMO RECURSO: NUNCA lo uses si el coach menciona umbral, VO2, progresión o zona concreta. " +
-    "REALISMO DE DISTANCIAS — NATACIÓN: distancias por repetición DEBEN ser múltiplos limpios de 25 m (50/100/200/300/400/500…). NUNCA uses distancias como 217/220/225/233 m. Para escalar volumen entre niveles ajusta el NÚMERO DE REPETICIONES (no la distancia), aceptando ±10% de variación de volumen. El peldaño continuo final es 1×N, NUNCA 2×N. Incorrecto: N5=5×220, N6=6×217. Correcto: N5=5×200, N6=6×200. CARRERA/CICLISMO: usa distancias y tiempos redondos (400/800/1000 m, 3'/5'/8'…), nunca fracciones arbitrarias. " +
-    "NO escribe nada: el coach revisa los 10 niveles en un modal y guarda cuando confirma. " +
-    "Usar cuando el coach pida 'crear un entrenamiento/bloque para todos los niveles' o una familia. " +
-    "OBLIGATORIO: Llama a esta herramienta de inmediato si el coach pide un entreno 'para todos los niveles', 'para todos los atletas', o una 'familia'. No intentes describir o proponer la progresión de niveles en texto plano en la conversación; hazlo directamente a través del JSON de esta herramienta.",
+    "Prepara un entreno para que el coach lo guarde en la biblioteca: abre el panel «Escribir un entreno» YA RELLENO. " +
+    "Úsala SIEMPRE que el coach pida crear, escribir, meter, guardar o añadir un entreno (o un bloque/peldaño) a la biblioteca, " +
+    "en vez de escribirlo tú. NO escribe nada: el coach revisa la lectura y guarda (con deshacer). " +
+    "El texto va en la notación del catálogo y puede llevar calentamiento y vuelta a la calma en líneas aparte " +
+    "(el panel los separa y los ofrece como piezas). Si no sabes la zona, el objetivo o el nivel, déjalos a null: los elige él. " +
+    "Para variantes de un entreno que ya existe, propón el texto aquí también.",
   inputSchema: z.object({
-    name: z
+    texto: z
       .string()
       .trim()
       .min(1)
-      .max(120)
-      .describe("Nombre del entreno (común a toda la familia)."),
-    discipline_code: z
-      .enum(["natacion", "ciclismo", "carrera"])
-      .describe("Disciplina del entreno."),
-    zone_code: z
-      .string()
-      .min(1)
-      .max(10)
-      .describe("Código de zona, p. ej. Z1..Z8."),
+      .max(4000)
+      .describe("El entreno en notación del catálogo; partes en líneas aparte (calentamiento, serie principal, vuelta a la calma)."),
+    discipline_code: z.enum(["natacion", "ciclismo", "carrera"]).describe("Disciplina."),
+    zone_code: z.string().max(10).nullable().describe("Zona Z1..Z8 si se sabe; null si no."),
     objective_code: z
       .string()
-      .min(1)
       .max(80)
-      .describe(
-        "Código de objetivo — INFERENCIA OBLIGATORIA: " +
-        "(1) desarrollo_progresion: CUALQUIER mención de 'umbral', 'VO2', 'progresión', 'desarrollo de zona/Z4/Z5', escalera fraccionado→continuo. Ejemplo: 'familia Z4 desarrollo de umbral' → desarrollo_progresion. NUNCA uses desarrollo_generico cuando el coach menciona umbral, VO2, progresión o zona concreta. " +
-        "(2) desarrollo_habilidad: series sostenidas en zona, 'habilidad de mantener', trabajo técnico con calidad. " +
-        "(3) desarrollo_activar: volumen bajo + mucho descanso, 'activación', 'recuperación activa', Z1–Z2 pre-competición. " +
-        "(4) mantenimiento: descarga, conservar adaptación sin sobrecarga, microciclo de mantenimiento. " +
-        "(5) desarrollo_generico: ÚLTIMO RECURSO, solo si el coach no da ninguna intención de desarrollo ni menciona zona, umbral, VO2 ni progresión.",
-      ),
-    levels: z
-      .array(
-        z.object({
-          level_n: z
-            .number()
-            .int()
-            .min(1)
-            .max(10)
-            .describe("Número de nivel (1 = más fácil, 10 = más exigente)."),
-          peldanos: z
-            .array(z.string().trim().min(1).max(4000))
-            .min(1)
-            .describe(
-              "Peldaños del entreno en este nivel, en notación de texto del catálogo, p. ej. ['4x800Z5 r=2\\'30\"']. " +
-              "Deben representar una escalera de densidad desde el más fraccionado (Peldaño 1) al más continuo (Peldaño N), manteniendo aproximadamente el mismo volumen total de trabajo en la zona objetivo. " +
-              "TODOS los peldaños deben estar estrictamente en la zona especificada por zone_code (no mezclar zonas). " +
-              "Deben incluir ÚNICAMENTE el bloque principal, excluyendo calentamientos, vueltas a la calma o series auxiliares. " +
-              "NUNCA uses los peldaños para representar calentamiento, serie principal y soltado de forma secuencial. " +
-              "Todos los niveles deben tener el mismo número de peldaños. " +
-              "La escalera termina naturalmente al alcanzar el bloque continuo — no añadir peldaños extra después. " +
-              "REALISMO DE DISTANCIAS — NATACIÓN: distancias por repetición DEBEN ser múltiplos de 25 m (50/100/200/400…). NUNCA uses distancias como 217/220/225 m. Para escalar volumen entre niveles ajusta el número de reps, no la distancia. El peldaño continuo final es 1×N, NUNCA 2×N. CARRERA/CICLISMO: usa distancias y tiempos redondos (400/800/1000 m, 3'/5'/8'…), nunca fracciones arbitrarias.",
-            ),
-        }),
-      )
-      .length(10)
-      .describe(
-        "Exactamente 10 niveles (N1..N10), ordenados de menor a mayor dificultad. N1 = más fácil, N10 = más exigente. Misma estructura/ejercicio en todos; escala volumen, reps, distancia, tiempo o recuperación progresivamente. Cada nivel debe contener ÚNICAMENTE el bloque principal (bloque principal), sin calentamientos, vueltas a la calma ni series auxiliares.",
-      ),
+      .nullable()
+      .describe("Código de objetivo del catálogo si se sabe (p. ej. desarrollo_habilidad); null si no."),
+    level_n: z.number().int().min(1).max(10).nullable().describe("Nivel 1..10 si se sabe; null si no."),
+    nota: z
+      .string()
+      .max(400)
+      .nullable()
+      .describe("Una línea para el coach sobre lo que has preparado; null si no hace falta."),
   }),
-  execute: async ({ name, discipline_code, zone_code, objective_code, levels }) => {
-    // Generar resumen legible basado en los peldaños de N10 (nivel más exigente)
-    const n10 = levels.find((l) => l.level_n === 10);
-    const summaryPeldanos = n10
-      ? n10.peldanos
-          .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
-          .join(" | ")
-      : levels[levels.length - 1]?.peldanos
-          .map((p, i) => `P${i + 1}: ${p.length > 80 ? p.slice(0, 80) + "…" : p}`)
-          .join(" | ") ?? "";
-    const summary = `N10: ${summaryPeldanos}`;
-
-    // No escribe nada: devuelve propuesta para que el frontend abra el modal
+  execute: async ({ texto, discipline_code, zone_code, objective_code, level_n, nota }) => {
+    logEvent({ event: "chat.library.abrir_escribir_entreno", status: "ok" });
     return {
-      proposal: "family" as const,
-      name,
+      abrir: "escribir_entreno" as const,
+      texto,
       discipline_code,
-      zone_code,
-      objective_code,
-      levels,
-      summary,
+      zone_code: zone_code ?? null,
+      objective_code: objective_code ?? null,
+      level_n: level_n ?? null,
+      nota: nota ?? null,
     };
   },
 });
@@ -835,9 +774,9 @@ const growCellMatrix = tool({
 });
 
 export const libraryWriteTools = {
+  abrir_escribir_entreno: abrirEscribirEntreno,
   create_library_piece: createLibraryPiece,
   create_library_session: createLibrarySession,
   edit_ladder: editLadder,
-  propose_family: proposeFamily,
   grow_cell_matrix: growCellMatrix,
 } as const;

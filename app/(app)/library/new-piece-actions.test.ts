@@ -9,12 +9,6 @@
  * Casos cubiertos:
  *  - warmup → INSERT en workout_sessions + session_segment + tags en workout_session_tags
  *  - cooldown → idem (segment_kind="cooldown")
- *  - main_block (sin progression) → INSERT en workout_blocks + tags en workout_tag_assignments + NUNCA toca workout_sessions
- *  - main_block (con progression rules) → progression_rules persiste en columna jsonb
- *  - main_block → zone_id derivado de la zona "primary" (la de mayor peso reps×duración)
- *  - main_block → owner_user_id = auth.uid()
- *  - main_block → si la disciplina no existe → error legible
- *  - main_block → si la zona no existe para la disciplina → error legible
  *  - input inválido (zod) → error legible
  */
 
@@ -31,16 +25,6 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   updateTag: vi.fn(),
-}));
-
-// Mock the fire-and-forget AI trigger so it doesn't try to call fetch().
-// Tests assert against this mock to verify it's called (or not) per branch.
-const requestAiProgressionProposalMock = vi.fn(async (_input: unknown) => ({
-  ok: true,
-}));
-vi.mock("@/app/(app)/library/blocks/[blockId]/actions", () => ({
-  requestAiProgressionProposal: (input: unknown) =>
-    requestAiProgressionProposalMock(input),
 }));
 
 // Fixture global, mutado por cada test.
@@ -269,29 +253,6 @@ function cooldownInput(): CreatePieceInput {
   };
 }
 
-function mainBlockInput(): CreatePieceInput {
-  return {
-    kind: "main_block",
-    name: "4×8' Z4 umbral",
-    discipline_code: "natacion",
-    structure: {
-      blocks: [{ reps: 4, zone: "Z4", duration_s: 480, volume_m: null }],
-      description: "Umbral con cadencia controlada",
-    },
-  };
-}
-
-const SAMPLE_PROGRESSION = {
-  weeks: 4,
-  deload_week: 4,
-  deload_pct: 0.6,
-  dimension: "reps" as const,
-  by_level: {
-    N1: { base: 2, increment: 1 },
-    N10: { base: 8, increment: 1 },
-  },
-};
-
 /**
  * Las filas de `session_segments` que se intentaron insertar, aplanadas. El
  * insert es SIEMPRE un array desde que una pieza puede nacer con N series.
@@ -312,7 +273,6 @@ function segmentRows(): Array<Record<string, unknown>> {
 
 beforeEach(() => {
   supabaseFixture = emptyFixture();
-  requestAiProgressionProposalMock.mockClear();
 });
 
 describe("createPiece — warmup", () => {
@@ -457,183 +417,25 @@ describe("createPiece — cooldown", () => {
   });
 });
 
-describe("createPiece — main_block", () => {
-  it("inserta en workout_blocks y NO en workout_sessions", async () => {
-    const result = await createPiece(mainBlockInput());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.target).toBe("block");
-    if (result.target !== "block") return;
-    expect(result.block_id).toBe(9001);
-
-    const blockInserts = supabaseFixture.inserts.filter(
-      (i) => i.table === "workout_blocks",
-    );
-    const sessionInserts = supabaseFixture.inserts.filter(
-      (i) => i.table === "workout_sessions",
-    );
-    const segmentInserts = supabaseFixture.inserts.filter(
-      (i) => i.table === "session_segments",
-    );
-    expect(blockInserts).toHaveLength(1);
-    expect(sessionInserts).toHaveLength(0);
-    expect(segmentInserts).toHaveLength(0);
-  });
-
-  it("setea owner_user_id = auth.uid() y los defaults correctos", async () => {
-    await createPiece(mainBlockInput());
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.owner_user_id).toBe("user-123");
-    expect(blockVals.discipline_id).toBe(1);
-    expect(blockVals.zone_id).toBe(10); // Z4 + natacion → id 10
-    expect(blockVals.objective_id).toBe(5); // desarrollo_generico
-    expect(blockVals.level_id).toBe(10); // n=10
-    expect(blockVals.target_duration_seconds).toBe(4 * 480);
-  });
-
-  it("persiste structure como jsonb en la columna structure", async () => {
-    await createPiece(mainBlockInput());
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    const structure = blockVals.structure as { blocks: unknown[]; description: string };
-    expect(structure).toBeDefined();
-    expect(structure.blocks).toHaveLength(1);
-    expect(structure.description).toBe("Umbral con cadencia controlada");
-  });
-
-  it("persiste progression_rules en su columna dedicada (no en notes)", async () => {
-    await createPiece({ ...mainBlockInput(), progressionRules: SAMPLE_PROGRESSION });
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.progression_rules).toEqual(SAMPLE_PROGRESSION);
-    // notes no debe contener el marker hack legacy.
-    const notes = (blockVals.notes as string | null) ?? "";
-    expect(notes).not.toContain("[progression_rules:");
-  });
-
-  it("progression_rules = null cuando no se pasa", async () => {
-    await createPiece(mainBlockInput());
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.progression_rules).toBeNull();
-  });
-
-  it("con progression_rules en el form → source='coach', accepted_at fijado, NO llama a la IA", async () => {
-    await createPiece({ ...mainBlockInput(), progressionRules: SAMPLE_PROGRESSION });
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.progression_proposal_source).toBe("coach");
-    expect(blockVals.progression_rules_accepted_at).toBeTruthy();
-    // Esperar a que el microtask del fire-and-forget se procese.
-    await new Promise((r) => setTimeout(r, 0));
-    expect(requestAiProgressionProposalMock).not.toHaveBeenCalled();
-  });
-
-  it("sin progression_rules → source=NULL + accepted_at=NULL + dispara llamada a la IA (fire-and-forget)", async () => {
-    const result = await createPiece(mainBlockInput());
-    expect(result.ok).toBe(true);
-    if (!result.ok || result.target !== "block") return;
-
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.progression_rules).toBeNull();
-    expect(blockVals.progression_proposal_source).toBeNull();
-    expect(blockVals.progression_rules_accepted_at).toBeNull();
-
-    // El trigger se hace via dynamic import dentro de un microtask. Esperamos.
-    await new Promise((r) => setTimeout(r, 10));
-    expect(requestAiProgressionProposalMock).toHaveBeenCalledTimes(1);
-    expect(requestAiProgressionProposalMock).toHaveBeenCalledWith({
-      blockId: result.block_id,
-    });
-  });
-
-  it("deriva zone_id de la zona 'primary' (mayor reps×duración)", async () => {
-    // Mezcla Z3 (1 rep × 60s = 60) + Z4 (4×480 = 1920). Z4 debe ganar.
-    const input: CreatePieceInput = {
-      kind: "main_block",
-      name: "Z3 calentito + Z4 fuerte",
-      discipline_code: "natacion",
-      structure: {
-        blocks: [
-          { reps: 1, zone: "Z3", duration_s: 60, volume_m: null },
-          { reps: 4, zone: "Z4", duration_s: 480, volume_m: null },
-        ],
-      },
-    };
-    await createPiece(input);
-    const blockVals = supabaseFixture.inserts.find(
-      (i) => i.table === "workout_blocks",
-    )!.values as Record<string, unknown>;
-    expect(blockVals.zone_id).toBe(10); // Z4 natación
-  });
-
-  it("upserts tags en workout_tag_assignments con source='auto_form'", async () => {
-    await createPiece(mainBlockInput());
-    const tagUpserts = supabaseFixture.upserts.filter(
-      (u) => u.table === "workout_tag_assignments",
-    );
-    expect(tagUpserts).toHaveLength(1);
-    const rows = tagUpserts[0].values as Array<Record<string, unknown>>;
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) {
-      expect(r.block_id).toBe(9001);
-      expect(r.source).toBe("auto_form");
-      expect(typeof r.tag_id).toBe("number");
-    }
-    // Z4 → tag "umbral" debe estar.
-    const tagIds = rows.map((r) => r.tag_id);
-    expect(tagIds).toContain(100); // umbral
-  });
-
-  it("rechaza si la disciplina no existe", async () => {
-    const input = { ...mainBlockInput(), discipline_code: "fantasma" };
-    const result = await createPiece(input);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("Disciplina");
-  });
-
-  it("rechaza si la zona no existe para la disciplina", async () => {
-    // Z8 no está en el fixture para ninguna disciplina.
-    const input: CreatePieceInput = {
-      kind: "main_block",
-      name: "Z8 inexistente",
-      discipline_code: "natacion",
-      structure: {
-        blocks: [{ reps: 4, zone: "Z8", duration_s: 60, volume_m: null }],
-      },
-    };
-    const result = await createPiece(input);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.toLowerCase()).toContain("zona");
-  });
-
-  it("NO toca workout_session_tags", async () => {
-    await createPiece(mainBlockInput());
-    const sessTagUpserts = supabaseFixture.upserts.filter(
-      (u) => u.table === "workout_session_tags",
-    );
-    expect(sessTagUpserts).toHaveLength(0);
-  });
-});
-
 describe("createPiece — input validation", () => {
   it("rechaza nombre vacío", async () => {
-    const result = await createPiece({ ...mainBlockInput(), name: "   " });
+    const result = await createPiece({ ...warmupInput(), name: "   " });
     expect(result.ok).toBe(false);
   });
 
   it("rechaza discipline_code vacío", async () => {
-    const result = await createPiece({ ...mainBlockInput(), discipline_code: "" });
+    const result = await createPiece({ ...warmupInput(), discipline_code: "" });
     expect(result.ok).toBe(false);
+  });
+
+  it("rechaza el bloque principal: ya no se crea por aquí", async () => {
+    const result = await createPiece({
+      ...warmupInput(),
+      kind: "main_block" as unknown as "warmup",
+    });
+    expect(result.ok).toBe(false);
+    expect(
+      supabaseFixture.inserts.filter((i) => i.table === "workout_blocks"),
+    ).toHaveLength(0);
   });
 });

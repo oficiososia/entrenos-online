@@ -8,10 +8,11 @@
  *
  * La rejilla ya se LEE bien —su notación, el descanso, la duración, los huecos
  * con su motivo— pero solo se podía escribir una casilla suelta, y además
- * siempre la misma: `EditorCasilla` guarda con `upsertCatalogCell`, que escribe
- * el peldaño 1 de la celda. Pinchar la casilla de la fila 7 y guardar cambiaba
- * el peldaño 1. Esto es lo que faltaba: escribir un CONJUNTO de casillas, cada
- * una en su sitio.
+ * siempre la misma: el editor de entonces guardaba con `upsertCatalogCell`,
+ * que escribe el peldaño 1 de la celda. Pinchar la casilla de la fila 7 y
+ * guardar cambiaba el peldaño 1 (eso se arregló el 2026-10-14: hoy la casilla
+ * abre el panel «Escribir un entreno», que escribe EN ella). Esto es lo que
+ * faltaba: escribir un CONJUNTO de casillas, cada una en su sitio.
  *
  * ── ESTE MÓDULO ES PURO ─────────────────────────────────────────────────────
  * No lee la base, no llama al LLM y no escribe. Decide QUÉ casillas componen
@@ -22,8 +23,9 @@
  * ── LO QUE ÉL ESCRIBIÓ NO SE PISA, Y AQUÍ ES DONDE SE DECIDE ────────────────
  * Una casilla que ya tiene un entreno suyo NO entra en el conjunto. Ni con
  * aviso ni con opción de sobrescribir: la rejilla crece por donde está vacía.
- * Reescribir lo suyo tiene su propia puerta (`EditorCasilla`), que enseña qué
- * sustituye antes de sustituirlo.
+ * Reescribir lo suyo tiene su propia puerta (el panel «Escribir un entreno»,
+ * `components/library/escribir-entreno-panel.tsx`), que enseña qué sustituye
+ * antes de sustituirlo y lo deja deshacer.
  */
 
 import {

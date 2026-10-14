@@ -36,10 +36,6 @@ import type {
   SlotState,
 } from "@/components/sessions/session-builder-types"
 import {
-  SaveBlockDialog,
-  type CatalogDimensions,
-} from "@/components/library/save-block-dialog"
-import {
   parseWorkoutDescription,
   type ParseResult,
 } from "@/lib/workouts/parser"
@@ -77,13 +73,11 @@ export interface SessionSegmentRowProps {
   kind: SegmentKind
   state: SlotState
   /**
-   * Disciplina activa en el builder (para prerellenar el dialog de guardar).
-   * Pasado como código, se resuelve a ID dentro del dialog usando catalog.
+   * Disciplina activa en el builder (parser del texto libre del segmento).
    */
   disciplineCode: DisciplineCode | null
   /**
    * Nivel por segmento (N1-N10, opcional). null = sin nivel específico.
-   * Se usa como prefill del nivel en "Guardar como bloque" para este segmento.
    * No se persiste en DB.
    */
   level?: number | null
@@ -91,8 +85,6 @@ export interface SessionSegmentRowProps {
   onLevelChange?: (level: number | null) => void
   /** Si es `true`, dnd-kit sortable está activo y se muestra el grip. */
   sortable: boolean
-  /** Dimensiones del catálogo para el dialog "Guardar como bloque". */
-  catalog: CatalogDimensions
   onKindChange: (kind: SegmentKind) => void
   onSetFreeText: (text: string) => void
   onSetDurationSeconds: (seconds: number | null) => void
@@ -123,7 +115,6 @@ export function SessionSegmentRow({
   level = null,
   onLevelChange,
   sortable: useSortableDnd,
-  catalog,
   onKindChange,
   onSetFreeText,
   onSetDurationSeconds,
@@ -171,39 +162,6 @@ export function SessionSegmentRow({
     : state.mode === "workout" && state.workout?.target_duration_seconds
       ? formatSessionDuration(state.workout.target_duration_seconds)
       : null
-
-  // Resolver discipline_id desde el código para el dialog
-  const defaultDisciplineId =
-    disciplineCode != null
-      ? (catalog.disciplines.find((d) => d.code === disciplineCode)?.id ?? null)
-      : null
-
-  // Resolver level_id desde el nivel por segmento para prefill del dialog
-  const defaultLevelId = React.useMemo(
-    () =>
-      level != null
-        ? (catalog.levelRows.find((l) => l.n === level)?.id ?? null)
-        : null,
-    [level, catalog.levelRows],
-  )
-
-  // Construir el contenido del segmento para el dialog
-  const segmentContent = React.useMemo(() => {
-    if (state.mode === "workout" && state.workout) {
-      return {
-        kind: "workout" as const,
-        workout: state.workout,
-      }
-    }
-    if (state.mode === "free" && state.free_text?.trim()) {
-      return {
-        kind: "free_text" as const,
-        description: state.free_text.trim(),
-        disciplineCode: disciplineCode ?? "natacion",
-      }
-    }
-    return null
-  }, [state, disciplineCode])
 
   return (
     <section
@@ -419,16 +377,6 @@ export function SessionSegmentRow({
               >
                 Convertir a texto libre
               </Button>
-            ) : null}
-
-            {/* Botón "Guardar como bloque" — solo cuando hay contenido */}
-            {segmentContent != null ? (
-              <SaveBlockDialog
-                content={segmentContent}
-                defaultDisciplineId={defaultDisciplineId}
-                defaultLevelId={defaultLevelId}
-                catalog={catalog}
-              />
             ) : null}
           </div>
 
